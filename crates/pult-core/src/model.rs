@@ -4,6 +4,7 @@
 //! part of the show; see [`crate::state`].
 
 use crate::attribute::{Attribute, PresetKind};
+use crate::color;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -599,6 +600,62 @@ pub struct ChannelDef {
     /// numbered 1..=n without gaps.
     #[serde(default, skip_serializing_if = "is_zero_u16")]
     pub cell: u16,
+    /// Named DMX ranges (wheel slots, strobe, macros), sorted by `from`.
+    /// Empty for plain linear channels.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ranges: Vec<ChannelRange>,
+    /// Physical span for Pan/Tilt in degrees: value 0 → `[0]`, 1 → `[1]`
+    /// (e.g. `[-270, 270]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physical: Option<[f32; 2]>,
+}
+
+/// A named part of a channel's value range, e.g. a colour wheel slot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChannelRange {
+    /// Start and end, normalised `0.0..=1.0`, inclusive.
+    pub from: f32,
+    pub to: f32,
+    pub name: String,
+    /// Colour the range shows ("#rrggbb"): colour wheel slots, macros.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+impl ChannelRange {
+    /// The value that selects this range: its middle.
+    pub fn center(&self) -> f32 {
+        (self.from + self.to) / 2.0
+    }
+}
+
+impl ChannelDef {
+    /// A plain channel: no cell, no ranges, no physical span.
+    pub fn new(attribute: Attribute, offset: u16) -> Self {
+        ChannelDef {
+            attribute,
+            offset,
+            fine: None,
+            default: 0.0,
+            cell: 0,
+            ranges: vec![],
+            physical: None,
+        }
+    }
+
+    /// The named range a value falls in.
+    pub fn range_at(&self, v: f32) -> Option<&ChannelRange> {
+        const EPS: f32 = 0.5 / 255.0;
+        self.ranges
+            .iter()
+            .rev()
+            .find(|r| r.from <= v + EPS && v <= r.to + EPS)
+    }
+
+    /// Value in degrees for channels with a physical span.
+    pub fn degrees(&self, v: f32) -> Option<f32> {
+        self.physical.map(|[a, b]| a + (b - a) * v)
+    }
 }
 
 fn is_zero_u16(v: &u16) -> bool {
@@ -743,7 +800,75 @@ impl Preset {
                 }
             }
         }
+        self.convert_colors(show, targets, &mut out);
         out
+    }
+
+    /// Colour for units the preset holds no colour for: converted from
+    /// the preset's RGB, CMY or wheel values (see [`crate::color`]).
+    fn convert_colors(
+        &self,
+        show: &Show,
+        targets: &[FixtureId],
+        out: &mut Vec<(FixtureId, Attribute, f32)>,
+    ) {
+        if !self.attributes().iter().any(color::is_color_source) {
+            return;
+        }
+        let colored: BTreeSet<FixtureId> = out
+            .iter()
+            .filter(|(_, a, _)| color::is_color_source(a))
+            .map(|(id, _, _)| *id)
+            .collect();
+        let mut units: Vec<FixtureId> = Vec::new();
+        let candidates = [
+            Attribute::ColorR,
+            Attribute::ColorG,
+            Attribute::ColorB,
+            Attribute::Other("ColorSub_C".into()),
+            Attribute::Other("ColorSub_M".into()),
+            Attribute::Other("ColorSub_Y".into()),
+            Attribute::ColorWheel,
+        ];
+        for a in &candidates {
+            for id in show.expand(targets, a) {
+                if !colored.contains(&id) && !units.contains(&id) {
+                    units.push(id);
+                }
+            }
+        }
+        for id in units {
+            let Some(u) = show.unit(id) else { continue };
+            let Some(rgb) = self.rgb_for(show, &u) else {
+                continue;
+            };
+            for (a, v) in color::values_for(rgb, u.mode, id.cell) {
+                out.push((id, a, v));
+            }
+        }
+    }
+
+    /// The colour this preset shows on a unit: from the unit's own layers
+    /// (fixture → type → global), else from any layer that holds a colour.
+    fn rgb_for(&self, show: &Show, u: &Unit) -> Option<color::Rgb> {
+        let own = |a: &Attribute| self.value_for(u.id, &u.fixture.fixture_type, a);
+        let layer = |vals: &AttributeValues, unit: Option<Unit>| {
+            let get = |a: &Attribute| vals.get(a).copied();
+            color::rgb_of(&get, unit.as_ref().map(|u| (u.mode, u.id.cell)))
+        };
+        color::rgb_of(&own, Some((u.mode, u.id.cell)))
+            .or_else(|| layer(&self.global, None))
+            .or_else(|| {
+                self.per_type.iter().find_map(|(t, vals)| {
+                    let f = show.fixtures.iter().find(|f| f.fixture_type == *t)?;
+                    layer(vals, show.unit(f.id))
+                })
+            })
+            .or_else(|| {
+                self.per_fixture
+                    .iter()
+                    .find_map(|(id, vals)| layer(vals, show.unit(*id)))
+            })
     }
 }
 
@@ -798,6 +923,31 @@ pub struct Phaser {
     /// 0 or 1 = off.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub blocks: u32,
+    /// What the phaser does when its line stops (cue change, sequence off,
+    /// programmer cleared).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_stop: OnStop,
+    /// Fade-out time for `OnStop::Fade` where nothing else gives one (a
+    /// cue change uses the cue's fade), seconds.
+    #[serde(default = "one_f32")]
+    pub stop_fade: f32,
+}
+
+/// What a phaser does when it stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnStop {
+    /// Fades out: over the cue's fade on a cue change, else `stop_fade`.
+    #[default]
+    Fade,
+    /// Stops at once.
+    Snap,
+    /// Every fixture runs to the end of its cycle, then stops.
+    Finish,
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
 }
 
 impl Phaser {
@@ -827,6 +977,8 @@ impl Phaser {
             size: 1.0,
             wings: 0,
             blocks: 0,
+            on_stop: OnStop::Fade,
+            stop_fade: 1.0,
         }
     }
 }
@@ -1026,7 +1178,7 @@ pub enum Trigger {
 /// target plus content, both resolved live every frame. A line that targets a
 /// group picks up fixtures added to that group later; a line that uses a
 /// preset picks up later edits to that preset.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CueLine {
     pub target: Target,
     pub content: LineContent,
@@ -1035,6 +1187,51 @@ pub struct CueLine {
     pub fade: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay: Option<f32>,
+    /// Individual fade / delay per fixture (MA3's Fade and Delay layers):
+    /// a delay fanned across the fixtures makes the line ripple in. A cell
+    /// without an entry uses its fixture's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub timing: BTreeMap<FixtureId, FixtureTiming>,
+    /// Phaser lines: where each fixture sits in the phase spread, as
+    /// (slot, slots), taken from the programmer's MAtricks and selection
+    /// grid when the phaser was applied. Empty = the phaser's own Blocks
+    /// and Wings over the target in order.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spread: BTreeMap<FixtureId, (u32, u32)>,
+}
+
+/// A fixture's own fade and delay; `None` = the line's (or cue's).
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct FixtureTiming {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay: Option<f32>,
+}
+
+impl CueLine {
+    /// Fade and delay of one unit on this line (its own, its fixture's,
+    /// the line's, then the cue's `(fade, delay)`).
+    pub fn timing_of(&self, id: FixtureId, cue: (f32, f32)) -> (f32, f32) {
+        let own = self
+            .timing
+            .get(&id)
+            .or_else(|| self.timing.get(&id.main()))
+            .copied()
+            .unwrap_or_default();
+        (
+            own.fade.or(self.fade).unwrap_or(cue.0),
+            own.delay.or(self.delay).unwrap_or(cue.1),
+        )
+    }
+    /// Longest fade + delay of the line's fixtures, given the cue's.
+    pub fn duration(&self, cue: (f32, f32)) -> f32 {
+        let line = (self.fade.unwrap_or(cue.0), self.delay.unwrap_or(cue.1));
+        self.timing
+            .values()
+            .map(|t| t.fade.unwrap_or(line.0) + t.delay.unwrap_or(line.1))
+            .fold(line.0 + line.1, f32::max)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1044,6 +1241,12 @@ pub enum Target {
     Fixtures(Vec<FixtureId>),
 }
 
+impl Default for Target {
+    fn default() -> Self {
+        Target::Fixtures(Vec::new())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LineContent {
@@ -1051,6 +1254,12 @@ pub enum LineContent {
     Values(AttributeValues),
     Preset(PresetId),
     Phaser(PhaserId),
+}
+
+impl Default for LineContent {
+    fn default() -> Self {
+        LineContent::Values(AttributeValues::new())
+    }
 }
 
 // ------------------------------------------------------------ executors ----

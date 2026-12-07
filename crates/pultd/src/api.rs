@@ -112,6 +112,22 @@ pub enum Command {
     ApplyPhaser {
         phaser: PhaserId,
     },
+    /// Fade / Delay encoder layers: moves the individual fade (`delay:
+    /// false`) or delay of the active selection by `delta` seconds. `fan`:
+    /// each fixture moves by `delta` times its MAtricks fan position, so
+    /// the first stays and the last moves most (a ripple).
+    NudgeTiming {
+        #[serde(default)]
+        delay: bool,
+        delta: f32,
+        #[serde(default)]
+        fan: bool,
+    },
+    /// Removes the individual fade (or delay) of the active selection.
+    ClearTiming {
+        #[serde(default)]
+        delay: bool,
+    },
     /// MA3 three-step Clear: selection, then active values, then all.
     Clear,
     ClearSelection,

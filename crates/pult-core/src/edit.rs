@@ -904,6 +904,7 @@ pub fn remove_from_lines(
                     content: LineContent::Values(v),
                     fade: l.fade,
                     delay: l.delay,
+                    ..Default::default()
                 });
             }
         }
@@ -1028,6 +1029,7 @@ mod tests {
             content: LineContent::Preset(3),
             fade: None,
             delay: None,
+            ..Default::default()
         });
         edit(&mut show, r#"{"op":"delete_fixtures","ids":[11]}"#).unwrap();
         assert!(!show.groups[0].fixtures.contains(&crate::fid(11)));
@@ -1107,6 +1109,7 @@ mod tests {
             content: LineContent::Values(Default::default()),
             fade: None,
             delay: None,
+            ..Default::default()
         });
         edit(
             &mut show,
@@ -1211,6 +1214,7 @@ mod tests {
             content: c,
             fade: None,
             delay: None,
+            ..Default::default()
         };
         let mut lines = vec![
             line(

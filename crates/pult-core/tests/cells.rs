@@ -89,6 +89,7 @@ fn htp_per_cell_across_sequences() {
         content: LineContent::Values([(Attribute::Dimmer, v)].into_iter().collect()),
         fade: None,
         delay: None,
+        ..Default::default()
     };
     for (id, lines) in [
         (70, vec![line(fids([301]), 0.4)]),
@@ -124,7 +125,7 @@ fn phaser_on_the_parent_spreads_across_cells() {
         .push(Phaser::wave(90, "Wave", Attribute::Dimmer, 0.0, 1.0));
     let mut st = EngineState::default();
     st.select(fids([301]));
-    st.apply_phaser(&show, 90).unwrap();
+    st.apply_phaser(&show, 90, 0.0).unwrap();
     let l = lamps(&show, &st, 0.0);
     let distinct: std::collections::BTreeSet<u8> = l.iter().copied().collect();
     assert!(distinct.len() >= 5, "phase spread over the lamps: {l:?}");

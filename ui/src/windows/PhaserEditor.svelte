@@ -11,7 +11,7 @@
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { expandUnits } from '../lib/fixtureId';
-  import { cyclePosition, stepStarts, lengthsFromStarts, value } from '../lib/phaser';
+  import { lineSlot, slotPosition, stepStarts, lengthsFromStarts, value } from '../lib/phaser';
   import { fixtureAttributes, orderAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
   import type { Phaser, Tile } from '../lib/types';
@@ -82,8 +82,11 @@
   });
   const bars = $derived.by(() => {
     if (!p) return [];
-    const fx = show ? expandUnits(show, pe.target.fixtures, attr) : [], speed = pe.speed;
-    return fx.map((id, k) => ({ id, h: Math.max(0, Math.min(1, pe.norm(value(p, attr, cyclePosition(p, now, speed, k, fx.length)) ?? 0))) }));
+    const fx = show ? expandUnits(show, pe.target.fixtures, attr) : [], speed = pe.speed, spread = pe.spread;
+    return fx.map((id, k) => {
+      const [i, n] = lineSlot(p, spread, id, k, fx.length);
+      return { id, h: Math.max(0, Math.min(1, pe.norm(value(p, attr, slotPosition(p, now, speed, i, n)) ?? 0))) };
+    });
   });
 
   // ---------------------------------------------------------- settings (large)
@@ -118,6 +121,9 @@
       { k: 'SIZE', v: `${Math.round((p.size ?? 1) * 100)} %`, edit: pctEdit((q) => q.size, (q, v) => (q.size = v), 2) },
       { k: 'WINGS', v: (p.wings ?? 0) > 1 ? String(p.wings) : 'Off', tap: () => pe.update((q) => { q.wings = cycleNum(q.wings ?? 0, [0, 2, 3, 4]); }) },
       { k: 'BLOCKS', v: String(Math.max(1, p.blocks ?? 0)), tap: () => pe.update((q) => { q.blocks = cycleNum(q.blocks ?? 0, [0, 2, 3, 4]); }) },
+      { k: 'ON STOP', v: { fade: `Fade out · ${+(p.stop_fade ?? 1).toFixed(1)} s`, snap: 'Snap off', finish: 'Finish cycle' }[p.on_stop ?? 'fade'],
+        tap: () => pe.update((q) => { const o = ['fade', 'snap', 'finish'] as const; q.on_stop = o[(o.indexOf(q.on_stop ?? 'fade') + 1) % 3]; }) },
+      { k: 'STOP FADE', v: `${+(p.stop_fade ?? 1).toFixed(2)} s`, edit: { get: () => p.stop_fade ?? 1, set: (n) => pe.update((q) => { q.stop_fade = Math.max(0, n); }), unit: 's' } },
       { k: 'BASE VALUE', v: pe.relative ? 'From cue (relative)' : 'Fixed (absolute)', tap: () => pe.toggleMode() },
       { k: 'NAME', v: p.name, tap: () => ui.type(`Label Phaser ${p.id} "`) },
     ];

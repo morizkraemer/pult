@@ -2,7 +2,8 @@
 // to draw the curve and to preview the spread across the group without
 // waiting for the engine. Keep the two in step.
 
-import type { Curve, Phaser, PhaserStep } from './types';
+import type { Curve, FixtureId, Phaser, PhaserStep } from './types';
+import { mainOf } from './fixtureId';
 
 const INTENSITY = new Set(['Dimmer']);
 export const isIntensity = (a: string) => INTENSITY.has(a);
@@ -30,6 +31,16 @@ export function lengthsFromStarts(starts: number[]): number[] {
   return starts.map((s, i) => Math.max(0.001, (i + 1 < starts.length ? starts[i + 1] : 1) - s) * starts.length);
 }
 
+/**
+ * A line's spread slot for a unit: the line's own (MAtricks / selection
+ * grid when the phaser was applied; a cell uses its fixture's), else the
+ * phaser's Blocks and Wings over the units in order.
+ */
+export function lineSlot(p: Phaser, spread: Record<string, [number, number]> | undefined, id: FixtureId, index: number, count: number): [number, number] {
+  const own = spread?.[String(id)] ?? spread?.[String(mainOf(id))];
+  return own ?? spreadSlot(p, index, count);
+}
+
 /** (slot, slots) after Blocks and Wings; equal slots share a phase. */
 export function spreadSlot(p: Phaser, index: number, count: number): [number, number] {
   const blocks = Math.max(1, p.blocks ?? 0);
@@ -51,6 +62,11 @@ const mod1 = (x: number) => ((x % 1) + 1) % 1;
 /** Cycle position 0..1 of fixture `index` of `count` at `t` seconds. */
 export function cyclePosition(p: Phaser, t: number, speed: number, index: number, count: number): number {
   const [i, n] = spreadSlot(p, index, count);
+  return slotPosition(p, t, speed, i, n);
+}
+
+/** Cycle position 0..1 of a fixture in spread slot `i` of `n` at `t` seconds. */
+export function slotPosition(p: Phaser, t: number, speed: number, i: number, n: number): number {
   const from = p.phase_from ?? 0, to = p.phase_to ?? 0;
   const spread = n === 0 ? 0 : ((to - from) * i) / n;
   return mod1((t * p.bpm) / 60 * speed + (from + spread) / 360);

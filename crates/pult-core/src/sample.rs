@@ -13,6 +13,8 @@ fn ch(attribute: crate::Attribute, offset: u16) -> ChannelDef {
         fine: None,
         default: 0.0,
         cell: 0,
+        ranges: vec![],
+        physical: None,
     }
 }
 
@@ -54,6 +56,7 @@ fn line(group: GroupId, content: LineContent) -> CueLine {
         content,
         fade: None,
         delay: None,
+        ..Default::default()
     }
 }
 
@@ -112,6 +115,8 @@ pub fn sample_types() -> Vec<FixtureType> {
                         fine: Some(1),
                         default: 0.5,
                         cell: 0,
+                        ranges: vec![],
+                        physical: Some([-270.0, 270.0]),
                     },
                     ChannelDef {
                         attribute: Tilt,
@@ -119,6 +124,8 @@ pub fn sample_types() -> Vec<FixtureType> {
                         fine: Some(3),
                         default: 0.5,
                         cell: 0,
+                        ranges: vec![],
+                        physical: Some([-135.0, 135.0]),
                     },
                     ch(Dimmer, 4),
                     ChannelDef {
@@ -127,6 +134,8 @@ pub fn sample_types() -> Vec<FixtureType> {
                         fine: None,
                         default: 1.0,
                         cell: 0,
+                        ranges: vec![],
+                        physical: None,
                     },
                     ch(ColorR, 6),
                     ch(ColorG, 7),
@@ -137,6 +146,8 @@ pub fn sample_types() -> Vec<FixtureType> {
                         fine: None,
                         default: 0.5,
                         cell: 0,
+                        ranges: vec![],
+                        physical: None,
                     },
                 ],
                 virtual_dimmer: false,
@@ -318,6 +329,8 @@ pub fn sample_show() -> Show {
             size: 1.0,
             wings: 0,
             blocks: 0,
+            on_stop: Default::default(),
+            stop_fade: 1.0,
         },
         Phaser {
             id: 2,
@@ -336,6 +349,8 @@ pub fn sample_show() -> Show {
             size: 1.0,
             wings: 0,
             blocks: 0,
+            on_stop: Default::default(),
+            stop_fade: 1.0,
         },
     ];
     show.sequences.push(Sequence {
@@ -486,6 +501,8 @@ fn phaser(
         size: 1.0,
         wings: 0,
         blocks: 0,
+        on_stop: Default::default(),
+        stop_fade: 1.0,
     }
 }
 

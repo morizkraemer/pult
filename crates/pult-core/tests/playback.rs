@@ -24,6 +24,7 @@ fn line(target: Target, vals: &[(Attribute, f32)]) -> CueLine {
         content: LineContent::Values(values(vals)),
         fade: None,
         delay: None,
+        ..Default::default()
     }
 }
 

@@ -410,6 +410,20 @@ than to a fixed device.
   (or all steps), Speed, Phase, Width, Transition, Size, Wings. In this layer
   the fixture sheet adds purple Phaser, Phase and step-value columns, and
   attributes run by the phaser turn purple.
+- **Phasers follow MAtricks**: with MAtricks (Blocks, Groups, Wings,
+  Shuffle, axis) or a selection grid set, `Phaser N` takes its phase
+  spread from them and keeps it in the line (`spread`); with neither, the
+  phaser's own Blocks and Wings apply.
+- **Fade and Delay layers** on the encoder bar give each selected fixture
+  its own fade or delay (programmer `timing`): the first encoder moves all
+  (Align shapes it), the second fans it across the selection (first 0,
+  last most), Reset removes it. Phasers applied in the programmer ripple in
+  by it, and Store writes it into the cue lines (`timing`), so cues fade
+  and phasers come in fixture by fixture on playback too.
+- **On stop** (phaser setting): Fade out (default; the cue's fade on a cue
+  change, else Stop fade), Snap off, or Finish cycle (each fixture runs to
+  the end of its cycle). Applies to cue changes, sequence Off and clearing
+  the programmer.
 - **Phaser editor** is a normal window (View 3 puts it next to the fixture
   sheet, sequence sheet, phaser pool and groups) and adapts to its size: from
   about 12×8 the full editor (curve, preview, step list with curve in/out,
