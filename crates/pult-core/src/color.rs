@@ -42,8 +42,37 @@ pub fn rgb_of(get: &dyn Fn(&Attribute) -> Option<f32>, wheel: Option<(&Mode, u16
 }
 
 /// The values that show `rgb` on one unit: its R/G/B (W/A off), else its
-/// C/M/Y, else the nearest coloured slot of its colour wheel.
+/// C/M/Y, else the nearest coloured slot of its colour wheel. A unit that
+/// mixes and also has a wheel (CMY + wheel spots) gets the wheel on Open,
+/// or a slot left there by an earlier cue would tint the mix.
 pub fn values_for(rgb: Rgb, mode: &Mode, cell: u16) -> Vec<(Attribute, f32)> {
+    let mut out = mixed_values_for(rgb, mode, cell);
+    if out.iter().any(|(a, _)| *a != Attribute::ColorWheel) {
+        if let Some(open) = open_slot(mode, cell) {
+            out.push((Attribute::ColorWheel, open));
+        }
+    }
+    out
+}
+
+/// The white (or "Open") slot of a unit's colour wheel, if it has one.
+fn open_slot(mode: &Mode, cell: u16) -> Option<f32> {
+    let ch = mode
+        .channels
+        .iter()
+        .find(|c| c.cell == cell && c.attribute == Attribute::ColorWheel)?;
+    ch.ranges
+        .iter()
+        .find(|r| r.color.as_deref().and_then(hex_rgb) == Some([1.0, 1.0, 1.0]))
+        .or_else(|| {
+            ch.ranges
+                .iter()
+                .find(|r| r.name.trim().eq_ignore_ascii_case("open"))
+        })
+        .map(|r| r.center())
+}
+
+fn mixed_values_for(rgb: Rgb, mode: &Mode, cell: u16) -> Vec<(Attribute, f32)> {
     use Attribute::*;
     let has = |a: &Attribute| mode.unit_has(cell, a);
     if [ColorR, ColorG, ColorB].iter().any(has) {
@@ -167,5 +196,23 @@ mod tests {
         let v = values_for([0.0, 0.0, 1.0], &rgbw, 0);
         assert_eq!(v.len(), 4);
         assert_eq!(v[3], (Attribute::ColorW, 0.0));
+    }
+
+    #[test]
+    fn cmy_with_a_wheel_puts_the_wheel_on_open() {
+        let mut m = wheel();
+        for (i, c) in ['C', 'M', 'Y'].iter().enumerate() {
+            m.channels.push(ChannelDef::new(sub(*c), 1 + i as u16));
+        }
+        let v = values_for([1.0, 0.0, 0.0], &m, 0);
+        assert_eq!(
+            v,
+            vec![
+                (sub('C'), 0.0),
+                (sub('M'), 1.0),
+                (sub('Y'), 1.0),
+                (Attribute::ColorWheel, 0.05)
+            ]
+        );
     }
 }

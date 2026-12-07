@@ -38,12 +38,15 @@ export function rgbOf(vals: Record<string, number>, wheel?: { show: Show; id: Fi
 /** Attributes a converted colour lands on for one unit. */
 export function convertTargets(show: Show, id: FixtureId): string[] {
   const has = new Set(unitAttributes(show, id));
-  const rgb = ['ColorR', 'ColorG', 'ColorB'].filter((a) => has.has(a));
-  if (rgb.length) return [...rgb, ...['ColorW', 'ColorA'].filter((a) => has.has(a))];
-  const cmy = ['C', 'M', 'Y'].map((c) => `ColorSub_${c}`).filter((a) => has.has(a));
-  if (cmy.length) return cmy;
   const m: Mode | undefined = modeOf(show, parts(id).fixture);
   const wheel = m?.channels.find((c) => (c.cell ?? 0) === parts(id).cell && c.attribute === 'ColorWheel');
+  // A mixing unit with a wheel gets the wheel on Open too (color.rs open_slot).
+  const open = wheel?.ranges?.some((r) => hexRgb(r.color)?.every((v) => v === 1) || r.name.trim().toLowerCase() === 'open')
+    ? ['ColorWheel'] : [];
+  const rgb = ['ColorR', 'ColorG', 'ColorB'].filter((a) => has.has(a));
+  if (rgb.length) return [...rgb, ...['ColorW', 'ColorA'].filter((a) => has.has(a)), ...open];
+  const cmy = ['C', 'M', 'Y'].map((c) => `ColorSub_${c}`).filter((a) => has.has(a));
+  if (cmy.length) return [...cmy, ...open];
   return wheel?.ranges?.some((r) => r.color) ? ['ColorWheel'] : [];
 }
 

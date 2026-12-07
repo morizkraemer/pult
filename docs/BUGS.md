@@ -81,3 +81,10 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | 41 | The send thread and the render thread ran two free 44 Hz clocks started at the same instant, so sends raced renders: when a send lands just before a publish it sends the previous frame again and skips one (a 23 ms hitch in slow fades). | fixed: the send thread phase-locks half a period after each publish; measured 22.72 ms ± 0.23 between frames |
 | 42 | `add_fixtures` with a start address over 512 silently patched to address 1 of the next universe (the new wrap rule). | fixed: start address must be 1-512 |
 | 43 | Reviewed panic recovery (command undo, poison-safe lock, render watchdog, poisoned render cache recovers via `into_inner`), `check_numbers` (no other fields use fade/delay/seconds/length; UI layout JSON has none), `sanitize`. `Show::sanitize` had taken over `validate`'s doc comment. | doc fixed; rest ok |
+
+## Review: richer fixture model (7163cab, 0cb0efd, 82c4d98)
+
+| # | Bug | Status |
+|---|-----|--------|
+| 44 | Colour conversion onto a fixture that mixes and also has a colour wheel (the Viper: CMY + wheel) set only C/M/Y. A wheel slot tracked from an earlier cue stayed in and tinted the converted colour. | fixed: the wheel goes to its Open (white) slot as well, in the engine and in the UI mirror |
+| 45 | Reviewed the bundled Viper ranges (sorted, inside 0-1, cover the channel), `range_at`, Pan/Tilt degrees, preset swatches, and the programmer attributes for converted presets. | ok |
