@@ -258,14 +258,22 @@ impl Engine {
                 self.show_changed();
             }
             Command::Edit { edit } => {
+                let renumbers = renumber_maps(std::slice::from_ref(&edit));
                 let mut r = pult_core::edit::apply_all(&mut self.show, vec![edit])
                     .map_err(|e| e.to_string())?;
+                renumbers
+                    .iter()
+                    .for_each(|m| self.state.renumber_fixtures(m));
                 self.show_changed();
                 return Ok(r.remove(0));
             }
             Command::EditBatch { edits } => {
+                let renumbers = renumber_maps(&edits);
                 let r =
                     pult_core::edit::apply_all(&mut self.show, edits).map_err(|e| e.to_string())?;
+                renumbers
+                    .iter()
+                    .for_each(|m| self.state.renumber_fixtures(m));
                 self.show_changed();
                 return Ok(json!(r));
             }
@@ -406,6 +414,20 @@ impl Engine {
     }
 }
 
+/// Fixture renumberings in a list of edits, in order, so runtime state can
+/// follow them.
+fn renumber_maps(edits: &[pult_core::edit::Edit]) -> Vec<Vec<(u32, u32)>> {
+    use pult_core::edit::Edit;
+    edits
+        .iter()
+        .filter_map(|e| match e {
+            Edit::RenumberFixture { from, to } => Some(vec![(*from, *to)]),
+            Edit::RenumberFixtures { map } => Some(map.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn exec_id(show: &Show, st: &EngineState, at: &ExecRef) -> Result<ExecutorId, String> {
     match (at.executor, at.slot) {
         (Some(id), _) => show
@@ -495,6 +517,40 @@ mod tests {
         )
         .unwrap();
         assert_eq!(e.show.executors[0].keys.len(), 2);
+    }
+
+    #[test]
+    fn renumbering_fixtures_keeps_everything() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[31]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Pan","value":0.2}"#,
+        )
+        .unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"renumber_fixture","from":31,"to":101}"#,
+        )
+        .unwrap();
+        assert!(e.show.fixture(101).is_some() && e.show.fixture(31).is_none());
+        assert!(e.show.group(2).unwrap().fixtures.contains(&101));
+        assert_eq!(e.state.programmer.selection, vec![101]);
+        assert!(e.state.programmer.values.contains_key(&101));
+        // Swap two ids in one go; taken ids are refused.
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"renumber_fixtures","map":[[1,2],[2,1]]}"#,
+        )
+        .unwrap();
+        assert!(cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"renumber_fixture","from":1,"to":11}"#
+        )
+        .unwrap_err()
+        .contains("already used"));
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert!(e.show.fixture(101).is_some());
     }
 
     #[test]

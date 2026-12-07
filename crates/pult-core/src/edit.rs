@@ -54,6 +54,16 @@ pub enum Edit {
     DeleteFixtures {
         ids: Vec<FixtureId>,
     },
+    /// Changes one fixture id everywhere it is used (groups, presets, cues).
+    RenumberFixture {
+        from: FixtureId,
+        to: FixtureId,
+    },
+    /// Several id changes at once, `[[from, to], ...]`; applied together,
+    /// so ids can be swapped or a block shifted onto itself.
+    RenumberFixtures {
+        map: Vec<(FixtureId, FixtureId)>,
+    },
 
     // ---- pools -----------------------------------------------------------
     PutGroup {
@@ -183,6 +193,65 @@ fn unknown(what: &'static str, id: impl ToString) -> EditError {
     EditError::Unknown(what, id.to_string())
 }
 
+/// Moves fixture ids everywhere they are referenced. Refuses unknown
+/// sources, repeated ids and targets held by fixtures that are not moving.
+pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Result<(), EditError> {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut m = BTreeMap::new();
+    let mut targets = BTreeSet::new();
+    for &(from, to) in map {
+        show.fixture(from).ok_or_else(|| unknown("fixture", from))?;
+        if m.insert(from, to).is_some() {
+            return Err(EditError::Invalid(format!(
+                "fixture {from} is renumbered twice"
+            )));
+        }
+        if !targets.insert(to) {
+            return Err(EditError::Invalid(format!(
+                "two fixtures would get id {to}"
+            )));
+        }
+    }
+    for &to in &targets {
+        if show.fixture(to).is_some() && !m.contains_key(&to) {
+            return Err(EditError::Invalid(format!(
+                "fixture id {to} is already used"
+            )));
+        }
+    }
+    let re = |id: &mut FixtureId| {
+        if let Some(n) = m.get(id) {
+            *id = *n;
+        }
+    };
+    for f in &mut show.fixtures {
+        re(&mut f.id);
+    }
+    show.fixtures.sort_by_key(|f| f.id);
+    for g in &mut show.groups {
+        g.fixtures.iter_mut().for_each(re);
+    }
+    for p in &mut show.presets {
+        p.per_fixture = std::mem::take(&mut p.per_fixture)
+            .into_iter()
+            .map(|(mut id, v)| {
+                re(&mut id);
+                (id, v)
+            })
+            .collect();
+    }
+    for s in &mut show.sequences {
+        for c in &mut s.cues {
+            for l in &mut c.lines {
+                if let Target::Fixtures(fs) = &mut l.target {
+                    fs.iter_mut().for_each(re);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Applies edits in order as one transaction: all or nothing.
 pub fn apply_all(show: &mut Show, edits: Vec<Edit>) -> Result<Vec<Value>, EditError> {
     let mut draft = show.clone();
@@ -307,6 +376,9 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 }
             }
         }
+
+        Edit::RenumberFixture { from, to } => renumber_fixtures(show, &[(from, to)])?,
+        Edit::RenumberFixtures { map } => renumber_fixtures(show, &map)?,
 
         Edit::PutGroup { group } => upsert(&mut show.groups, group, |g| g.id),
         Edit::DeleteGroup { id, force } => {
@@ -734,6 +806,46 @@ mod tests {
         .is_err());
         edit(&mut show, r#"{"op":"delete_cue","sequence":1,"number":10}"#).unwrap();
         assert_eq!(show.sequences[0].cues.len(), 3);
+    }
+
+    #[test]
+    fn renumber_fixtures_everywhere() {
+        let mut show = sample_show();
+        show.presets[0].per_fixture.insert(31, Default::default());
+        show.sequences[0].cues[0].lines.push(CueLine {
+            target: Target::Fixtures(vec![31, 1]),
+            content: LineContent::Values(Default::default()),
+            fade: None,
+            delay: None,
+        });
+        edit(
+            &mut show,
+            r#"{"op":"renumber_fixtures","map":[[31,40],[32,41]]}"#,
+        )
+        .unwrap();
+        assert!(show.fixture(40).is_some() && show.fixture(31).is_none());
+        assert_eq!(show.group(2).unwrap().fixtures, vec![40, 41]);
+        assert!(show.presets[0].per_fixture.contains_key(&40));
+        assert_eq!(
+            show.sequences[0].cues[0].lines.last().unwrap().target,
+            Target::Fixtures(vec![40, 1])
+        );
+        // Shifting a block onto itself works; collisions do not.
+        edit(
+            &mut show,
+            r#"{"op":"renumber_fixtures","map":[[40,41],[41,42]]}"#,
+        )
+        .unwrap();
+        assert_eq!(show.group(2).unwrap().fixtures, vec![41, 42]);
+        let before = show.clone();
+        assert!(edit(&mut show, r#"{"op":"renumber_fixture","from":41,"to":1}"#).is_err());
+        assert!(edit(&mut show, r#"{"op":"renumber_fixture","from":99,"to":100}"#).is_err());
+        assert!(edit(
+            &mut show,
+            r#"{"op":"renumber_fixtures","map":[[1,50],[2,50]]}"#
+        )
+        .is_err());
+        assert_eq!(show, before);
     }
 
     #[test]

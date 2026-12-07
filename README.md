@@ -212,6 +212,8 @@ Deleting something still in use is refused with the list of users unless
 | `put_fixture` | `fixture` |
 | `patch` | `fixture`, `patch` (`{universe, address}` or `null`) |
 | `delete_fixtures` | `ids` (also removes them from groups, presets and cues) |
+| `renumber_fixture` | `from`, `to`: changes a fixture id in groups, presets, cues and the programmer; refuses ids in use |
+| `renumber_fixtures` | `map: [[from, to], ...]`, applied together (swaps and shifting a block work) |
 | `put_group` / `delete_group` | `group` / `id`, `force?` |
 | `put_preset` / `delete_preset` | `preset` / `id`, `force?` |
 | `put_phaser` / `delete_phaser` | `phaser` / `id`, `force?` |

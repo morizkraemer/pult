@@ -580,6 +580,38 @@ impl EngineState {
         };
     }
 
+    /// Follows a fixture renumbering (see `edit::renumber_fixtures`), so the
+    /// programmer keeps its selection and values.
+    pub fn renumber_fixtures(&mut self, map: &[(FixtureId, FixtureId)]) {
+        let m: BTreeMap<FixtureId, FixtureId> = map.iter().copied().collect();
+        let re = |id: &mut FixtureId| {
+            if let Some(n) = m.get(id) {
+                *id = *n;
+            }
+        };
+        let p = &mut self.programmer;
+        p.selection.iter_mut().for_each(re);
+        for s in &mut p.sources {
+            if let SelectionSource::Fixture(f) = s {
+                re(f);
+            }
+        }
+        for values in [&mut p.values, &mut p.inactive_values] {
+            *values = std::mem::take(values)
+                .into_iter()
+                .map(|(mut id, v)| {
+                    re(&mut id);
+                    (id, v)
+                })
+                .collect();
+        }
+        for l in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
+            if let Target::Fixtures(fs) = &mut l.target {
+                fs.iter_mut().for_each(re);
+            }
+        }
+    }
+
     /// Refreshes the selection after the show changed (group edits, deleted
     /// fixtures or groups).
     pub fn refresh_selection(&mut self, show: &Show) {
