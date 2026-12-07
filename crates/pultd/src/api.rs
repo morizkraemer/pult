@@ -21,6 +21,8 @@ use tokio::sync::broadcast;
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
+    /// Does nothing; the UI times the round trip.
+    Ping,
     // show
     GetShow,
     PutShow {
@@ -224,9 +226,10 @@ pub fn router(state: AppState, ui_dir: Option<std::path::PathBuf>) -> Router {
     r.with_state(state)
 }
 
-/// Pushes state snapshots (10 Hz) and show changes to all clients.
+/// Pushes state snapshots (25 Hz) and show changes to all clients.
 pub async fn broadcaster(state: AppState) {
-    let mut tick = tokio::time::interval(Duration::from_millis(100));
+    let mut tick = tokio::time::interval(Duration::from_millis(40));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut last_rev = 0;
     loop {
         tick.tick().await;
@@ -354,6 +357,9 @@ pub fn handle(state: &AppState, text: &str) -> Value {
             return json!({ "type": "reply", "id": id, "ok": false, "error": format!("bad command: {e}") })
         }
     };
+    if matches!(cmd, Command::Ping) {
+        return json!({ "type": "reply", "id": id, "ok": true, "data": null });
+    }
     let result = state.engine.lock().unwrap().apply(cmd);
     match result {
         Ok(data) => json!({ "type": "reply", "id": id, "ok": true, "data": data }),

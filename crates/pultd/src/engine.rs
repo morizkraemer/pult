@@ -366,6 +366,7 @@ impl Engine {
             Command::Blackout { on } => st.blackout = on,
 
             Command::GetState => return Ok(self.snapshot()),
+            Command::Ping => {}
         }
         Ok(Value::Null)
     }

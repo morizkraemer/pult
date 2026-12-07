@@ -60,7 +60,7 @@
         <div class="lbl dim">Key {editing + 1} does</div>
         <div class="fns">
           {#each KEY_FUNCTIONS as f}
-            <button type="button" class="tile" class:sel={keys[editing] === f.id} onclick={() => setKey(editing!, f.id)} title={f.help}>
+            <button type="button" class="tile" class:sel={keys[editing] === f.id} onclick={() => setKey(editing!, f.id)}>
               <span class="l">{f.label || 'Empty'}</span><span class="n">{f.help}</span>
             </button>
           {/each}
@@ -82,7 +82,7 @@
   .fns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
   .fns .tile { height: 44px; }
   .fns .n { font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mini { height: 20px; width: 24px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; padding: 0; }
+  .mini { height: var(--chip-h); width: calc(var(--chip-h) + 6px); border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; padding: 0; }
   .mini.on { border-color: var(--sel); color: var(--sel); }
   .foot { margin-top: auto; }
   p { margin: 4px; line-height: 1.5; }

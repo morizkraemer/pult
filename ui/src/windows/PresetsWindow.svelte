@@ -42,7 +42,7 @@
 
 <div class="kinds">
   <span class="dim">{dynamic ? 'Dynamic' : 'Fixed'}</span>
-  {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={kind === p.kind} onclick={() => pick(p.kind)} title="Preset pool {p.pool} {p.name}">{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
+  {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={kind === p.kind} onclick={() => pick(p.kind)}>{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
   <button type="button" class="kind" class:on={kind === 'phaser'} onclick={() => pick('phaser')}>FX{#if count('phaser')}<span class="cnt">{count('phaser')}</span>{/if}</button>
 </div>
 <Pool title="Presets" bare {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} />
@@ -50,7 +50,7 @@
 <style>
   .kinds { display: flex; gap: 2px; padding: 3px 3px 0; align-items: center; flex-wrap: wrap; font-size: 10px; }
   .kinds .dim { padding: 0 4px; }
-  .kind { height: 22px; padding: 0 6px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; display: flex; gap: 4px; align-items: center; }
+  .kind { height: var(--chip-h); padding: 0 8px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; display: flex; gap: 4px; align-items: center; }
   .kind.on { border-color: var(--sel); color: var(--sel); }
   .cnt { color: var(--dim); font-family: var(--mono); }
 </style>

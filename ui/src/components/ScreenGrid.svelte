@@ -152,10 +152,10 @@
   .gw.moving { opacity: .5; }
   .wt { padding-left: 0; cursor: grab; touch-action: none; }
   .locked .wt { cursor: default; }
-  .logo { width: 24px; height: 23px; flex: none; border: 0; border-right: 1px solid var(--line); background: #232323; color: #a8a8a8; font-size: 13px; padding: 0; }
+  .logo { width: var(--bar-h); height: calc(var(--bar-h) - 1px); flex: none; border: 0; border-right: 1px solid var(--line); background: #232323; color: #a8a8a8; font-size: 13px; padding: 0; }
   .logo:hover { color: var(--sel); }
-  .logo.float { position: absolute; left: 0; top: 0; z-index: 2; width: 20px; height: 20px; border: 1px solid var(--line); opacity: .6; }
-  .rz { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; z-index: 2;
+  .logo.float { position: absolute; left: 0; top: 0; z-index: 2; width: var(--chip-h); height: var(--chip-h); border: 1px solid var(--line); opacity: .6; }
+  .rz { position: absolute; right: 0; bottom: 0; width: var(--chip-h); height: var(--chip-h); cursor: nwse-resize; touch-action: none; z-index: 2;
     background: linear-gradient(135deg, transparent 55%, #5a5a5a 55%); }
   .ghost { position: absolute; border: 2px dashed var(--sel); background: rgba(227, 192, 77, .08); pointer-events: none; z-index: 3; }
   .ghost.bad { border-color: var(--warn); background: rgba(217, 128, 128, .08); }

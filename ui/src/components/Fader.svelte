@@ -1,26 +1,34 @@
 <script lang="ts">
   // Vertical touch fader. Drag anywhere on the track; the value follows the
-  // finger relative to where it went down, so touching does not jump.
+  // finger relative to where it went down, so touching does not jump. Each
+  // fader follows one finger, so several faders can move at once.
+  import { latest } from '../lib/frame';
   let { value, onChange, label = '' }: { value: number; onChange: (v: number) => void; label?: string } = $props();
   let track: HTMLDivElement;
-  let start: { y: number; v: number } | null = null;
-  // While a finger is on it, show the finger, not the engine's 10 Hz echo.
+  let start: { y: number; v: number; id: number } | null = null;
+  // While a finger is on it, show the finger, not the engine's echo.
   let held = $state<number | null>(null);
   const shown = $derived(held ?? value);
+  const out = latest((v: number) => onChange(v));
 
   function down(e: PointerEvent) {
+    if (start) return; // a second finger on the same fader is ignored
     track.setPointerCapture(e.pointerId);
-    start = { y: e.clientY, v: value };
+    start = { y: e.clientY, v: value, id: e.pointerId };
     held = value;
   }
   function move(e: PointerEvent) {
-    if (!start) return;
+    if (!start || e.pointerId !== start.id) return;
     const h = track.clientHeight;
     const v = Math.max(0, Math.min(1, start.v + (start.y - e.clientY) / h));
     held = v;
-    onChange(v);
+    out.push(v);
   }
-  function up() { start = null; held = null; }
+  function up(e: PointerEvent) {
+    if (!start || e.pointerId !== start.id) return;
+    out.flush();
+    start = null; held = null;
+  }
   function key(e: KeyboardEvent) {
     const step = e.shiftKey ? 0.1 : 0.01;
     if (e.key === 'ArrowUp') onChange(Math.min(1, value + step));

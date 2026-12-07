@@ -222,6 +222,8 @@
   const route = $derived(show?.output.artnet.find((r) => r.universe === universe));
   const artnetLabel = $derived(route ? `Art-Net ${route.port_address >> 8}:${(route.port_address >> 4) & 15}:${route.port_address & 15}` : 'no Art-Net route');
   const lastU = $derived(Math.max(1, ...universesUsed));
+  // What the last touched channel holds (there is no hover on touch).
+  let mapInfo = $state('');
   function mapClick(i: number) {
     const id = cells[i].id;
     if (id !== null) { sel = [id]; panel = 'fixture'; editing = null; }
@@ -282,13 +284,14 @@
   </Window>
 
   <div class="side">
-    <Window title="Universe {universe}" info="{used} of 512 used">
+    <Window title="Universe {universe}" info="{used} of 512 used{mapInfo ? ` · ${mapInfo}` : ''}">
       {#snippet right()}
         <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>
         <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
         <span>{artnetLabel}</span>
       {/snippet}
-      <div class="map">{#each cells as c, i}<button type="button" style="background:{c.color}" title={c.title || String(i + 1)} aria-label={c.title || `Channel ${i + 1}`} onclick={() => mapClick(i)}></button>{/each}</div>
+      <div class="map">{#each cells as c, i}<button type="button" style="background:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
+        onpointerdown={() => (mapInfo = c.title || `${universe}.${i + 1} free`)} onclick={() => mapClick(i)}></button>{/each}</div>
       <div class="legend">
         {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
         <span><i style="background:var(--sel)"></i>selected</span>
@@ -392,10 +395,11 @@
   .note { padding: 4px 8px; font-size: 11px; flex: none; }
   .map { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 1px; padding: 6px; }
   .map button { height: 11px; border: 0; padding: 0; border-radius: 0; }
+  @media (any-pointer: coarse) { .map button { height: 22px; } }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 8px 8px; font-size: 11px; color: #a8a8a8; }
   .legend span { display: flex; align-items: center; gap: 5px; }
   .legend i { width: 10px; height: 10px; display: inline-block; }
-  .kind { height: 20px; padding: 0 7px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
+  .kind { height: var(--chip-h); min-width: var(--chip-h); padding: 0 8px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
   .kind:disabled { opacity: .35; }
   .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; }
   .tiles .tile { height: 50px; }

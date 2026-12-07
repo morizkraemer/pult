@@ -47,7 +47,7 @@
     {@const on = id != null && s.view === id}
     <button type="button" class="vb" class:on class:emp={id == null}
       onpointerdown={() => down(i)} onpointerup={up} onpointerleave={up} onpointercancel={up} onclick={() => tap(i)}
-      oncontextmenu={(e) => e.preventDefault()} title={id == null ? 'Empty: tap clears the screen, hold to store' : `View ${id}: tap to recall, hold to store`}>
+      oncontextmenu={(e) => e.preventDefault()}>
       <span class="n">{screens.number}.{i + 1}</span><span class="l">{label(id)}{on && s.changed ? ' *' : ''}</span>
     </button>
   {/each}

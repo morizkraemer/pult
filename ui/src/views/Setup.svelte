@@ -1,5 +1,6 @@
 <script lang="ts">
   import { engine } from '../lib/engine.svelte';
+  import { device } from '../lib/device.svelte';
   import Window from '../components/Window.svelte';
   import OutputEditor from '../components/OutputEditor.svelte';
 
@@ -39,6 +40,23 @@
     act(async () => { await engine.send({ cmd: 'load_show', name: s.name }); return `Loaded ${s.name} v${s.latest}`; });
   }
   const o = $derived(snap?.output);
+
+  // Round trip to the engine, measured while Setup is open.
+  $effect(() => {
+    if (!engine.connected) return;
+    const t = setInterval(async () => {
+      const t0 = performance.now();
+      try { await engine.send({ cmd: 'ping' }); device.rtt = performance.now() - t0; } catch { device.rtt = null; }
+    }, 1000);
+    return () => clearInterval(t);
+  });
+  const WAKE: Record<typeof device.wakeLock, string> = {
+    held: 'on, the screen stays awake',
+    released: 'off (tap anywhere to turn on)',
+    unsupported: 'not supported by this browser',
+    insecure: 'needs https (or localhost)',
+    failed: 'refused by the browser',
+  };
 </script>
 
 <div class="setup">
@@ -96,6 +114,19 @@
     </Window>
   </div>
   <div class="col side">
+    <Window title="This screen" info="touch, wake lock and latency of the device showing Pult" style="flex:none">
+      <div class="kv">
+        <span class="dim">Touch</span><span class="m">{device.touchPoints ? `${device.touchPoints} point${device.touchPoints === 1 ? '' : 's'}${device.touchPoints === 1 ? ' (no multi-touch)' : ''}` : 'none'}</span>
+        <span class="dim">Secure context</span><span class={device.secure ? '' : 'yl'}>{device.secure ? 'yes' : 'no: wake lock and app install need https'}</span>
+        <span class="dim">Wake lock</span><span class={device.wakeLock === 'held' ? 'pb' : 'yl'}>{WAKE[device.wakeLock]}</span>
+        <span class="dim">Engine round trip</span><span class="m">{device.rtt === null ? '–' : `${device.rtt.toFixed(1)} ms`}</span>
+      </div>
+      <div class="btns">
+        {#if device.canFullscreen}
+          <button type="button" class="tile c" class:sel={device.fullscreen} onclick={() => device.toggleFullscreen()}>{device.fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button>
+        {/if}
+      </div>
+    </Window>
     <Window title="Output" info="routes are part of the show; Apply sends them to the engine" style="flex:1">
       <OutputEditor />
       <div class="kv">
@@ -119,5 +150,5 @@
   .btns { display: flex; gap: 2px; align-items: center; padding: 0 3px 3px; }
   .btns .tile { width: 120px; height: 46px; }
   .btns span { padding-left: 10px; }
-  .load { height: 32px; width: 140px; }
+  .load { height: 40px; width: 140px; }
 </style>

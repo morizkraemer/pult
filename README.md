@@ -45,7 +45,23 @@ proxies `/ws` to `127.0.0.1:7400` and reloads on save.
 
 Options (`pultd --help`): `--listen`, `--shows <dir>`, `--show <name>`,
 `--show-version <n>`, `--ui <dir>` (default `ui/dist`), `--artnet-dest <ip[:port]>` (overrides the show's
-Art-Net routes), `--artnet-bind <ip>` (send from this interface, overrides the show), `--no-sacn`, `--fps` (default 44).
+Art-Net routes), `--artnet-bind <ip>` (send from this interface, overrides the show), `--no-sacn`, `--fps` (default 44),
+`--tls-cert <pem> --tls-key <pem>` (also serve HTTPS on `--https-listen`, default `0.0.0.0:7443`).
+
+### On a touchscreen or tablet
+
+- **FOH touchscreen**: `scripts/kiosk.sh [url]` (Linux, macOS) or
+  `scripts\kiosk.ps1 [url]` (Windows) opens Pult in Chrome kiosk mode with its
+  own profile: full screen, no pinch zoom, no swipe back, no crash bubbles.
+  Leave with Alt+F4. The scripts list the OS settings worth changing on a
+  show machine (sleep, edge swipes, touch keyboard).
+- **Tablets**: on plain `http://<ip>` a browser withholds wake lock and app
+  install (not a secure context). `scripts/make-cert.sh <ip>` makes a
+  certificate (mkcert if installed, else openssl); start pultd with
+  `--tls-cert certs/pult.pem --tls-key certs/pult-key.pem` and open
+  `https://<ip>:7443`. On iPad, Add to Home Screen then gives a full-screen app.
+- Setup → **This screen** shows touch points, secure context, wake lock and
+  the round trip to the engine, and has a Fullscreen button.
 
 With no saved show, `pultd` starts the built-in **sample show**: ten generic
 fixtures on universe 1 (dimmers, RGB pars with a virtual dimmer, RGBW washes,
@@ -148,7 +164,7 @@ The engine also pushes:
 
 - `hello` on connect (with the show),
 - `show` whenever the show changes,
-- `state` about 10 times a second: programmer, running playbacks with current
+- `state` 25 times a second: programmer, running playbacks with current
   and next cue, fader levels, grand master, blackout, resolved fixture values,
   DMX for every universe, and output status (interface in use and why the
   configured one is not, Art-Net source port, sACN CID, command-line
@@ -157,6 +173,7 @@ The engine also pushes:
 
 | Command | Fields |
 |---|---|
+| `ping` | does nothing; for timing the round trip |
 | `get_show` | |
 | `put_show` | `show`: replaces the whole show (validated first) |
 | `new_show` | `name`: starts an empty show |
@@ -279,6 +296,15 @@ than to a fixed device.
   grabbed; the Playbacks window has full executors whose keys follow each
   executor's key config, faders, the grand master, the sequence sheet and
   settings (keys, fader function) of the selected executor.
+
+- **Touch**: faders and encoders follow one finger each, so several move at
+  once; they send at most once per frame. Command, Go and Flash keys act on
+  press. Pinch and double-tap zoom, page scroll, pull-to-refresh, swipe back
+  and long-press menus are blocked (`app.css`, `lib/device.svelte.ts`). On a
+  touchscreen the command line does not open the OS keyboard (the command
+  keys type); the ABC key opens it for names. Title-bar chips grow on touch
+  screens (`--bar-h`, `--chip-h`). The screen is kept awake (wake lock) where
+  the browser allows it.
 
 The parser and planner (`ui/src/lib/commandline.ts`) are pure and tested
 (`npm test`).

@@ -1,7 +1,19 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { ui } from '../lib/ui.svelte';
+  import { device } from '../lib/device.svelte';
   let input: HTMLInputElement;
   let hist = -1;
+  // On a touchscreen the on-screen command keys do the typing, so tapping the
+  // line must not bring up the OS keyboard over half the desk. A hardware
+  // keyboard still types. The ABC key opens the OS keyboard for names.
+  let osKeyboard = $state(false);
+  const mode = $derived(device.touch && !osKeyboard ? 'none' : 'text');
+  function abc() {
+    osKeyboard = !osKeyboard;
+    if (osKeyboard) tick().then(() => input.focus());
+    else input.blur();
+  }
 
   function key(e: KeyboardEvent) {
     if (e.key === 'Enter') { hist = -1; ui.run(); }
@@ -26,9 +38,13 @@
 
 <div class="cl">
   <label for="cmdline" class="m dim">Pult&gt;</label>
-  <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} autocomplete="off" spellcheck="false"
+  <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} onblur={() => (osKeyboard = false)} inputmode={mode} autocomplete="off" spellcheck="false"
     placeholder="Fixture 1 Thru 4 At 50, Group 2 At Preset 3, Store Cue 5 …" />
   <span class="m echo {ui.echo.error ? 'err' : 'dim'}">{ui.echo.text}</span>
+  {#if device.touch}
+    <button type="button" class="abc" class:on={osKeyboard} onpointerdown={(e) => e.preventDefault()} onclick={abc}
+      aria-label="Show the on-screen keyboard">ABC</button>
+  {/if}
 </div>
 
 <style>
@@ -36,5 +52,7 @@
   input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--bright); font-size: 15px; caret-color: var(--sel); outline: none !important; }
   input::placeholder { color: #444; }
   label { font-size: 11px; }
+  .abc { height: 32px; padding: 0 12px; flex: none; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
+  .abc.on { border-color: var(--sel); color: var(--sel); }
   .echo { font-size: 11px; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

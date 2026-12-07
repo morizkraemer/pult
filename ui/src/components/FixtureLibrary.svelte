@@ -165,7 +165,7 @@
       <div class="pad dim">{query.trim() ? 'Nothing found.' : 'The library on this machine is empty. Type to search online.'}</div>
     {/if}
     {#each result?.hits ?? [] as h (hitKey(h))}
-      <button type="button" class="hit" disabled={busy !== null} onclick={() => use(h)} title={modesText(h)}>
+      <button type="button" class="hit" disabled={busy !== null} onclick={() => use(h)}>
         <div class="t">
           <span class="nm">{h.manufacturer} <b>{h.name}</b></span>
           <span class="tag src-{h.source}">{SOURCE_LABEL[h.source]}</span>
@@ -178,7 +178,7 @@
           {:else if h.in_library}Downloaded before · tap to add
           {:else}Tap to download and add{/if}
           {#if h.revision}<span> · rev {h.revision}</span>{/if}
-          {#if h.modes}<span> · {h.modes.length} mode{h.modes.length === 1 ? '' : 's'}</span>{/if}
+          {#if h.modes}<span> · {h.modes.length === 1 ? 'mode' : 'modes'} {modesText(h)}</span>{/if}
         </div>
       </button>
     {/each}
@@ -192,7 +192,7 @@
   .search, .login { display: flex; gap: 2px; padding: 8px 8px 4px; }
   .search input, .login input { flex: 1; }
   .chips { display: flex; gap: 2px; padding: 0 8px 4px; flex-wrap: wrap; }
-  .kind { height: 22px; padding: 0 7px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; }
+  .kind { height: var(--chip-h); padding: 0 8px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; }
   .kind.on { border-color: var(--sel); color: var(--sel); }
   input { height: 34px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font-size: 13px; min-width: 0; }
   input:focus { border-color: var(--sel); outline: none; }
