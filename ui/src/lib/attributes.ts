@@ -17,13 +17,13 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
 ];
 const BEAM = FEATURE_GROUPS[4];
 
-const KNOWN = new Set(FEATURE_GROUPS.flatMap((g) => g.attributes));
 
 /** Short column titles for the fixture sheet. */
 export const SHORT: Record<string, string> = {
   Dimmer: 'Dim', Pan: 'Pan', Tilt: 'Tilt', ColorR: 'R', ColorG: 'G', ColorB: 'B', ColorW: 'W',
   ColorA: 'A', ColorUV: 'UV', ColorWheel: 'CWheel', Shutter: 'Shut', Zoom: 'Zoom', Focus: 'Foc',
   Gobo: 'Gobo', GoboRotation: 'GRot', Prism: 'Prism', Iris: 'Iris', Frost: 'Frost', Speed: 'Speed', Control: 'Ctrl',
+  ColorSub_C: 'C', ColorSub_M: 'M', ColorSub_Y: 'Y', CTC: 'CTC', CTO: 'CTO', CTB: 'CTB', Gobo2: 'Gobo2',
 };
 
 /** Attributes a fixture has, through its type and mode. */
@@ -37,17 +37,31 @@ export function fixtureAttributes(show: Show, fixtureId: number): string[] {
   return out;
 }
 
-/** Attribute order used for columns and encoders: feature groups first, then the rest. */
+/** Attribute order used for columns and encoders: by feature group, the
+ * named attributes first in their listed order, then the rest by name. */
 export function orderAttributes(attrs: Iterable<string>): string[] {
-  const set = new Set(attrs);
-  const known = FEATURE_GROUPS.flatMap((g) => g.attributes).filter((a) => set.has(a));
-  const other = [...set].filter((a) => !KNOWN.has(a)).sort();
-  return [...known, ...other];
+  const rank = (a: string) => {
+    const g = FEATURE_GROUPS.indexOf(groupOf(a));
+    const i = FEATURE_GROUPS[g].attributes.indexOf(a);
+    return [g, i < 0 ? 999 : i] as const;
+  };
+  return [...new Set(attrs)].sort((a, b) => {
+    const [ga, ia] = rank(a), [gb, ib] = rank(b);
+    return ga - gb || ia - ib || a.localeCompare(b);
+  });
 }
 
-/** Feature group of an attribute; unknown attributes count as Beam, as in the engine. */
+const COLOR_PREFIXES = ['ColorSub_', 'ColorMix', 'CTC', 'CTO', 'CTB', 'ColorMacro'];
+
+/** Feature group of an attribute, by the engine's rules (Attribute::family):
+ * colour-mixing and colour-temperature names are Color, Gobo* is Gobo,
+ * anything else unknown is Beam. */
 export function groupOf(attr: string): FeatureGroup {
-  return FEATURE_GROUPS.find((g) => g.attributes.includes(attr)) ?? BEAM;
+  const g = FEATURE_GROUPS.find((x) => x.attributes.includes(attr));
+  if (g) return g;
+  if (COLOR_PREFIXES.some((p) => attr.startsWith(p))) return FEATURE_GROUPS[3];
+  if (attr.startsWith('Gobo')) return FEATURE_GROUPS[2];
+  return BEAM;
 }
 
 /** Fixture ids a programmer line touches. */
