@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pult engine – debug</title>
+<style>
+  /* Bare debug page. The real UI is a separate client of the same API. */
+  body { background:#111; color:#ccc; font:13px/1.4 system-ui, sans-serif; margin:12px; }
+  h2 { font-size:12px; text-transform:uppercase; color:#888; margin:16px 0 6px; }
+  button { background:#2a2a2a; color:#ddd; border:1px solid #444; padding:4px 8px; margin:2px; cursor:pointer; }
+  button.on { border-color:#e6c200; color:#e6c200; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .exec { border:1px solid #333; padding:6px; width:150px; }
+  .exec .cue { color:#5c5; min-height:2.8em; font-size:12px; }
+  input[type=range] { width:140px; }
+  #dmx { display:grid; grid-template-columns:repeat(32, 1fr); gap:1px; font:10px monospace; }
+  #dmx div { background:#1b1b1b; text-align:center; padding:2px 0; }
+  #status { color:#888; }
+  #log { color:#c66; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<div class="row"><b>Pult engine</b> <span id="status">connecting…</span></div>
+<div id="log"></div>
+
+<h2>Masters</h2>
+<div class="row">
+  GM <input id="gm" type="range" min="0" max="1" step="0.01" value="1">
+  <button id="bo">Blackout</button>
+  <button onclick="send({cmd:'save_show'})">Save show (new version)</button>
+</div>
+
+<h2>Executors</h2>
+<div id="execs" class="row"></div>
+
+<h2>Programmer</h2>
+<div class="row" id="groups"></div>
+<div class="row" id="presets"></div>
+<div class="row" id="attrs"></div>
+<div class="row">
+  <button onclick="send({cmd:'clear'})">Clear</button>
+  Store into sequence <select id="storeSeq"></select>
+  <button onclick="send({cmd:'store_cue', sequence:+storeSeq.value, name:'', fade:2})">Store cue</button>
+  <span id="prog"></span>
+</div>
+
+<h2>DMX universe 1</h2>
+<div id="dmx"></div>
+
+<script>
+let ws, show, state, nextId = 1;
+const $ = id => document.getElementById(id);
+const log = msg => { $('log').textContent = msg; if (msg) setTimeout(() => $('log').textContent = '', 4000); };
+function send(msg) { msg.id = nextId++; ws && ws.readyState === 1 && ws.send(JSON.stringify(msg)); }
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => $('status').textContent = 'connected';
+  ws.onclose = () => { $('status').textContent = 'disconnected, retrying…'; setTimeout(connect, 1000); };
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.type === 'hello' || m.type === 'show') { show = m.show; buildShow(); }
+    else if (m.type === 'state') { state = m; drawState(); }
+    else if (m.type === 'reply' && !m.ok) log(m.error);
+  };
+}
+
+function buildShow() {
+  const ex = $('execs'); ex.innerHTML = '';
+  for (const e of show.executors) {
+    const a = e.assignment, kind = Object.keys(typeof a === 'string' ? {[a]:1} : a)[0];
+    const label = kind === 'sequence' ? (show.sequences.find(s => s.id === a.sequence)?.name ?? '?')
+                : kind === 'group_master' ? 'Group ' + (show.groups.find(g => g.id === a.group_master)?.name ?? '?')
+                : kind;
+    const d = document.createElement('div'); d.className = 'exec';
+    d.innerHTML = `<div><b>${e.id}</b> ${label}</div><div class="cue" id="cue${e.id}"></div>
+      <input type="range" min="0" max="1" step="0.01" value="1" id="fader${e.id}">`;
+    if (kind === 'sequence') for (const [t, c] of [['Go','executor_go'],['Back','executor_back'],['Off','executor_off']]) {
+      const b = document.createElement('button'); b.textContent = t;
+      b.onclick = () => send({cmd:c, executor:e.id}); d.appendChild(b);
+    }
+    d.querySelector('input').oninput = ev => send({cmd:'fader', executor:e.id, value:+ev.target.value});
+    ex.appendChild(d);
+  }
+  $('groups').innerHTML = 'Groups: '; $('presets').innerHTML = 'Presets: ';
+  for (const g of show.groups) btn('groups', g.name, () => send({cmd:'select_group', group:g.id}), 'g' + g.id);
+  for (const p of show.presets) btn('presets', p.name, () => send({cmd:'apply_preset', preset:p.id}));
+  $('attrs').innerHTML = '';
+  for (const a of ['Dimmer','ColorR','ColorG','ColorB','ColorW','Pan','Tilt']) {
+    const l = document.createElement('label'); l.textContent = a + ' ';
+    const r = document.createElement('input'); Object.assign(r, {type:'range', min:0, max:1, step:0.01, value:0});
+    r.oninput = () => send({cmd:'set_attribute', attribute:a, value:+r.value});
+    l.appendChild(r); $('attrs').appendChild(l);
+  }
+  $('storeSeq').innerHTML = show.sequences.map(s => `<option value="${s.id}">${s.id} ${s.name}</option>`).join('');
+  const grid = $('dmx'); grid.innerHTML = '';
+  for (let i = 0; i < 512; i++) { const c = document.createElement('div'); c.title = 'ch ' + (i+1); grid.appendChild(c); }
+}
+
+function btn(parent, text, onclick, id) {
+  const b = document.createElement('button'); b.textContent = text; b.onclick = onclick; if (id) b.id = id;
+  $(parent).appendChild(b);
+}
+
+function drawState() {
+  const s = state.state, o = state.output;
+  $('status').textContent = `connected · ${state.show.name} ${state.show.version ? 'v' + state.show.version : '(unsaved)'}${state.show.dirty ? ' *' : ''} · ${o.fps.toFixed(1)} fps · late ≤ ${o.max_late_ms.toFixed(1)} ms · ${o.send_errors} send errors`;
+  if (document.activeElement !== $('gm')) $('gm').value = s.grand_master;
+  $('bo').classList.toggle('on', s.blackout);
+  for (const e of show?.executors ?? []) {
+    const f = $('fader' + e.id);
+    if (f && document.activeElement !== f) f.value = s.faders[e.id] ?? 1;
+    const seq = e.assignment.sequence, pb = state.playbacks.find(p => p.sequence === seq), c = $('cue' + e.id);
+    if (c) c.textContent = pb ? `${pb.cue_number} ${pb.cue_name}\nnext: ${pb.next_cue_number ?? '–'} ${pb.next_cue_name ?? ''}` : '';
+  }
+  for (const g of show?.groups ?? []) $('g' + g.id)?.classList.toggle('on', s.programmer.selection_group === g.id);
+  $('prog').textContent = `selected: ${s.programmer.selection.join(', ') || '–'}`;
+  const u = state.dmx['1'];
+  if (u) $('dmx').childNodes.forEach((c, i) => {
+    c.textContent = u[i]; c.style.background = u[i] ? `rgb(${40 + u[i]*0.6|0},${40 + u[i]*0.5|0},20)` : '#1b1b1b';
+  });
+}
+
+$('gm').oninput = e => send({cmd:'grand_master', value:+e.target.value});
+$('bo').onclick = () => send({cmd:'blackout', on:!state?.state.blackout});
+connect();
+</script>
+</body>
+</html>

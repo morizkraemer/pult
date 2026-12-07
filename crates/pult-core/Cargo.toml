@@ -1,0 +1,11 @@
+[package]
+name = "pult-core"
+description = "Show data model, playback state and the pure per-frame render for Pult"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

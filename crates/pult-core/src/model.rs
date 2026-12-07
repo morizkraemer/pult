@@ -1,0 +1,524 @@
+//! The show: everything that is saved to a show file.
+//!
+//! Runtime state (programmer, running sequences, fader positions) is *not*
+//! part of the show; see [`crate::state`].
+
+use crate::attribute::{Attribute, PresetKind};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+pub type FixtureTypeId = String;
+pub type FixtureId = u32;
+pub type GroupId = u32;
+pub type PresetId = u32;
+pub type PhaserId = u32;
+pub type SequenceId = u32;
+pub type ExecutorId = u32;
+
+/// Attribute values, normalised `0.0..=1.0`.
+pub type AttributeValues = BTreeMap<Attribute, f32>;
+
+/// Bumped whenever the on-disk format changes incompatibly.
+pub const SHOW_FORMAT_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Show {
+    pub format_version: u32,
+    pub name: String,
+    #[serde(default)]
+    pub fixture_types: Vec<FixtureType>,
+    #[serde(default)]
+    pub fixtures: Vec<Fixture>,
+    #[serde(default)]
+    pub groups: Vec<Group>,
+    #[serde(default)]
+    pub presets: Vec<Preset>,
+    #[serde(default)]
+    pub phasers: Vec<Phaser>,
+    #[serde(default)]
+    pub sequences: Vec<Sequence>,
+    #[serde(default)]
+    pub executors: Vec<Executor>,
+    #[serde(default)]
+    pub output: OutputConfig,
+}
+
+impl Show {
+    pub fn empty(name: impl Into<String>) -> Show {
+        Show {
+            format_version: SHOW_FORMAT_VERSION,
+            name: name.into(),
+            fixture_types: vec![],
+            fixtures: vec![],
+            groups: vec![],
+            presets: vec![],
+            phasers: vec![],
+            sequences: vec![],
+            executors: vec![],
+            output: OutputConfig::default(),
+        }
+    }
+
+    pub fn fixture(&self, id: FixtureId) -> Option<&Fixture> {
+        self.fixtures.iter().find(|f| f.id == id)
+    }
+    pub fn fixture_type(&self, id: &str) -> Option<&FixtureType> {
+        self.fixture_types.iter().find(|t| t.id == id)
+    }
+    pub fn group(&self, id: GroupId) -> Option<&Group> {
+        self.groups.iter().find(|g| g.id == id)
+    }
+    pub fn preset(&self, id: PresetId) -> Option<&Preset> {
+        self.presets.iter().find(|p| p.id == id)
+    }
+    pub fn sequence(&self, id: SequenceId) -> Option<&Sequence> {
+        self.sequences.iter().find(|s| s.id == id)
+    }
+    pub fn executor(&self, id: ExecutorId) -> Option<&Executor> {
+        self.executors.iter().find(|e| e.id == id)
+    }
+
+    /// The mode a fixture is patched in, if type and mode exist.
+    pub fn fixture_mode(&self, fixture: &Fixture) -> Option<(&FixtureType, &Mode)> {
+        let ft = self.fixture_type(&fixture.fixture_type)?;
+        let mode = ft.modes.iter().find(|m| m.name == fixture.mode)?;
+        Some((ft, mode))
+    }
+
+    /// Fixtures a cue line or programmer action targets, in order.
+    pub fn resolve_target(&self, target: &Target) -> Vec<FixtureId> {
+        match target {
+            Target::Fixtures(ids) => ids.clone(),
+            Target::Group(g) => self
+                .group(*g)
+                .map(|g| g.fixtures.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Checks references and the patch. Returns every problem found, so a UI
+    /// can show them all at once.
+    pub fn validate(&self) -> Vec<String> {
+        let mut errs = Vec::new();
+        if self.format_version != SHOW_FORMAT_VERSION {
+            errs.push(format!(
+                "show format version {} is not supported (expected {SHOW_FORMAT_VERSION})",
+                self.format_version
+            ));
+        }
+        dupes(
+            self.fixture_types.iter().map(|t| t.id.clone()),
+            "fixture type",
+            &mut errs,
+        );
+        dupes(self.fixtures.iter().map(|f| f.id), "fixture", &mut errs);
+        dupes(self.groups.iter().map(|g| g.id), "group", &mut errs);
+        dupes(self.presets.iter().map(|p| p.id), "preset", &mut errs);
+        dupes(self.phasers.iter().map(|p| p.id), "phaser", &mut errs);
+        dupes(self.sequences.iter().map(|s| s.id), "sequence", &mut errs);
+        dupes(self.executors.iter().map(|e| e.id), "executor", &mut errs);
+
+        for ft in &self.fixture_types {
+            for m in &ft.modes {
+                for c in &m.channels {
+                    let max = c.offset.max(c.fine.unwrap_or(0));
+                    if max >= m.footprint {
+                        errs.push(format!(
+                            "fixture type {} mode {}: channel {} lies outside footprint {}",
+                            ft.id, m.name, c.attribute, m.footprint
+                        ));
+                    }
+                }
+            }
+        }
+
+        // Patch: every fixture has a type/mode, fits in 512, no overlaps.
+        let mut used: HashMap<(u16, u16), FixtureId> = HashMap::new();
+        for f in &self.fixtures {
+            let Some((_, mode)) = self.fixture_mode(f) else {
+                errs.push(format!(
+                    "fixture {}: unknown type/mode {}/{}",
+                    f.id, f.fixture_type, f.mode
+                ));
+                continue;
+            };
+            let Some(p) = f.patch else { continue };
+            if p.universe == 0 {
+                errs.push(format!("fixture {}: universes start at 1", f.id));
+            }
+            if p.address == 0 || p.address as u32 + mode.footprint as u32 - 1 > 512 {
+                errs.push(format!(
+                    "fixture {}: address {} with footprint {} does not fit in 1-512",
+                    f.id, p.address, mode.footprint
+                ));
+                continue;
+            }
+            for ch in p.address..p.address + mode.footprint {
+                if let Some(other) = used.insert((p.universe, ch), f.id) {
+                    errs.push(format!(
+                        "fixture {} overlaps fixture {} at {}.{}",
+                        f.id, other, p.universe, ch
+                    ));
+                    break;
+                }
+            }
+        }
+
+        let fixture_ids: BTreeSet<_> = self.fixtures.iter().map(|f| f.id).collect();
+        for g in &self.groups {
+            for id in &g.fixtures {
+                if !fixture_ids.contains(id) {
+                    errs.push(format!("group {}: unknown fixture {}", g.id, id));
+                }
+            }
+        }
+        for s in &self.sequences {
+            for c in &s.cues {
+                for l in &c.lines {
+                    if let Some(e) = self.check_line(l) {
+                        errs.push(format!("sequence {} cue {}: {}", s.id, c.number, e));
+                    }
+                }
+            }
+        }
+        for e in &self.executors {
+            let bad = match &e.assignment {
+                Assignment::Sequence(id) => self
+                    .sequence(*id)
+                    .is_none()
+                    .then(|| format!("sequence {id}")),
+                Assignment::GroupMaster(id) => {
+                    self.group(*id).is_none().then(|| format!("group {id}"))
+                }
+                _ => None,
+            };
+            if let Some(b) = bad {
+                errs.push(format!("executor {}: unknown {}", e.id, b));
+            }
+        }
+        errs
+    }
+
+    fn check_line(&self, l: &CueLine) -> Option<String> {
+        if let Target::Group(g) = &l.target {
+            if self.group(*g).is_none() {
+                return Some(format!("unknown group {g}"));
+            }
+        }
+        match &l.content {
+            LineContent::Preset(p) if self.preset(*p).is_none() => {
+                Some(format!("unknown preset {p}"))
+            }
+            LineContent::Phaser(p) if !self.phasers.iter().any(|x| x.id == *p) => {
+                Some(format!("unknown phaser {p}"))
+            }
+            _ => None,
+        }
+    }
+}
+
+fn dupes<T: Ord + std::fmt::Display>(
+    ids: impl Iterator<Item = T>,
+    what: &str,
+    errs: &mut Vec<String>,
+) {
+    let mut seen = BTreeSet::new();
+    for id in ids {
+        if seen.contains(&id) {
+            errs.push(format!("duplicate {what} id {id}"));
+        } else {
+            seen.insert(id);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- patch ----
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FixtureType {
+    /// Stable key, e.g. "generic/rgbw".
+    pub id: FixtureTypeId,
+    pub manufacturer: String,
+    pub name: String,
+    pub modes: Vec<Mode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Mode {
+    pub name: String,
+    /// Number of DMX channels the mode occupies.
+    pub footprint: u16,
+    pub channels: Vec<ChannelDef>,
+    /// The fixture has no dimmer channel: the engine creates a virtual
+    /// Dimmer attribute and scales the colour channels by it.
+    #[serde(default)]
+    pub virtual_dimmer: bool,
+}
+
+impl Mode {
+    pub fn has_attribute(&self, a: &Attribute) -> bool {
+        (self.virtual_dimmer && *a == Attribute::Dimmer)
+            || self.channels.iter().any(|c| c.attribute == *a)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChannelDef {
+    pub attribute: Attribute,
+    /// 0-based offset of the coarse byte from the fixture's start address.
+    pub offset: u16,
+    /// 0-based offset of the fine byte for 16-bit attributes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fine: Option<u16>,
+    /// Value when nothing drives the attribute (0.0..=1.0).
+    #[serde(default)]
+    pub default: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DmxAddress {
+    /// Pult universe, 1-based (the patch sheet's "Universe 1").
+    pub universe: u16,
+    /// Start address, 1-512.
+    pub address: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Fixture {
+    pub id: FixtureId,
+    pub name: String,
+    pub fixture_type: FixtureTypeId,
+    pub mode: String,
+    /// `None` = unpatched (exists in the show, sends nothing).
+    #[serde(default)]
+    pub patch: Option<DmxAddress>,
+    /// Stage position in metres, for layout views and fans later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<[f32; 3]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Group {
+    pub id: GroupId,
+    pub name: String,
+    /// Order matters for phasers and fans.
+    pub fixtures: Vec<FixtureId>,
+}
+
+// -------------------------------------------------------------- presets ----
+
+/// A preset holds attribute values at three levels. When a fixture uses a
+/// preset the most specific level wins per attribute:
+/// fixture → fixture type → global. Global values let one "Red" preset work on
+/// any fixture that has red, which is what recipes need.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Preset {
+    pub id: PresetId,
+    pub name: String,
+    #[serde(default)]
+    pub kind: PresetKind,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub global: AttributeValues,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub per_type: BTreeMap<FixtureTypeId, AttributeValues>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub per_fixture: BTreeMap<FixtureId, AttributeValues>,
+}
+
+impl Preset {
+    /// Values this preset gives one fixture, restricted to attributes the
+    /// fixture's mode actually has.
+    pub fn values_for(&self, fixture: &Fixture, mode: &Mode) -> AttributeValues {
+        let mut out = AttributeValues::new();
+        let layers = [
+            Some(&self.global),
+            self.per_type.get(&fixture.fixture_type),
+            self.per_fixture.get(&fixture.id),
+        ];
+        for layer in layers.into_iter().flatten() {
+            for (a, v) in layer {
+                if mode.has_attribute(a) {
+                    out.insert(a.clone(), *v);
+                }
+            }
+        }
+        out
+    }
+}
+
+// -------------------------------------------------------------- phasers ----
+
+/// Model only for now; the phaser engine is a later build step.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Phaser {
+    pub id: PhaserId,
+    pub name: String,
+    pub waveform: Waveform,
+    pub attributes: Vec<Attribute>,
+    /// Cycles per minute at FX speed master 100%.
+    pub bpm: f32,
+    /// Phase spread across the group, degrees (0 = all in sync, 360 = one wave).
+    pub phase_spread: f32,
+    /// Amplitude, 0.0..=1.0.
+    pub size: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Waveform {
+    Sine,
+    Square,
+    Saw,
+    Triangle,
+}
+
+// ------------------------------------------------------------ sequences ----
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sequence {
+    pub id: SequenceId,
+    pub name: String,
+    pub cues: Vec<Cue>,
+    /// Tracking: a cue inherits every value from earlier cues it does not
+    /// change itself.
+    #[serde(default)]
+    pub tracking: bool,
+    /// Go after the last cue wraps to the first.
+    #[serde(default = "yes")]
+    pub wrap: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Cue {
+    /// Display number (1, 1.5, 2 …). Order in the list is the playback order.
+    pub number: f32,
+    #[serde(default)]
+    pub name: String,
+    /// Default fade for every line, seconds.
+    #[serde(default)]
+    pub fade: f32,
+    #[serde(default)]
+    pub delay: f32,
+    #[serde(default)]
+    pub trigger: Trigger,
+    pub lines: Vec<CueLine>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case", tag = "kind")]
+pub enum Trigger {
+    /// Wait for Go.
+    #[default]
+    Go,
+    /// Start when the previous cue's fade has finished.
+    Follow,
+    /// Start this many seconds after the previous cue started.
+    Wait { seconds: f32 },
+}
+
+/// One line of a cue. Stored values and recipes are the same structure: a
+/// target plus content, both resolved live every frame. A line that targets a
+/// group picks up fixtures added to that group later; a line that uses a
+/// preset picks up later edits to that preset.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CueLine {
+    pub target: Target,
+    pub content: LineContent,
+    /// Overrides the cue's fade for this line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay: Option<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Target {
+    Group(GroupId),
+    Fixtures(Vec<FixtureId>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineContent {
+    /// Literal values, applied to every targeted fixture that has the attribute.
+    Values(AttributeValues),
+    Preset(PresetId),
+    /// Not rendered yet (phaser engine is a later step).
+    Phaser(PhaserId),
+}
+
+// ------------------------------------------------------------ executors ----
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Executor {
+    pub id: ExecutorId,
+    /// Page and slot are placeholders until the page layout is decided.
+    #[serde(default = "one")]
+    pub page: u16,
+    pub slot: u16,
+    pub assignment: Assignment,
+    #[serde(default)]
+    pub fader: FaderFunction,
+}
+
+fn one() -> u16 {
+    1
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Assignment {
+    Sequence(SequenceId),
+    GroupMaster(GroupId),
+    GrandMaster,
+    FxSpeed,
+    Empty,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum FaderFunction {
+    /// Fader scales the sequence's intensity.
+    #[default]
+    Master,
+    /// Reserved: manual crossfade.
+    Crossfade,
+    /// Reserved: temp (on while fader is up).
+    Temp,
+}
+
+// --------------------------------------------------------------- output ----
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OutputConfig {
+    #[serde(default)]
+    pub artnet: Vec<ArtNetRoute>,
+}
+
+impl Default for OutputConfig {
+    fn default() -> Self {
+        OutputConfig {
+            artnet: vec![ArtNetRoute {
+                universe: 1,
+                port_address: 0,
+                destination: "127.0.0.1".into(),
+            }],
+        }
+    }
+}
+
+/// Sends one Pult universe to one Art-Net port address.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArtNetRoute {
+    /// Pult universe, 1-based.
+    pub universe: u16,
+    /// 15-bit Art-Net port address (net << 8 | subnet << 4 | universe).
+    pub port_address: u16,
+    /// IP of the node (unicast) or a broadcast address.
+    pub destination: String,
+}

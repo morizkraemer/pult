@@ -1,0 +1,209 @@
+//! WebSocket control API. JSON in both directions; see README for the full
+//! list. Requests look like `{"id": 7, "cmd": "go", "sequence": 1}`; the
+//! engine answers `{"type": "reply", "id": 7, "ok": true, "data": …}` and
+//! pushes `{"type": "state", …}` to every client ~10 times a second, plus
+//! `{"type": "show", "show": …}` whenever the show changes.
+
+use crate::engine::Shared;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::State;
+use axum::response::{Html, IntoResponse};
+use axum::routing::get;
+use axum::Router;
+use futures_util::{SinkExt, StreamExt};
+use pult_core::*;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::time::Duration;
+use tokio::sync::broadcast;
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum Command {
+    // show
+    GetShow,
+    PutShow {
+        show: Box<Show>,
+    },
+    SaveShow,
+    ListVersions {
+        name: Option<String>,
+    },
+    LoadShow {
+        name: Option<String>,
+        version: Option<u32>,
+    },
+    // programmer
+    Select {
+        fixtures: Vec<FixtureId>,
+    },
+    SelectGroup {
+        group: GroupId,
+    },
+    SetAttribute {
+        attribute: Attribute,
+        value: f32,
+    },
+    ApplyPreset {
+        preset: PresetId,
+    },
+    Clear,
+    StoreCue {
+        sequence: SequenceId,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        fade: f32,
+    },
+    StorePreset {
+        preset: PresetId,
+        name: Option<String>,
+        #[serde(default)]
+        kind: PresetKind,
+    },
+    // playback
+    Go {
+        sequence: SequenceId,
+    },
+    Back {
+        sequence: SequenceId,
+    },
+    Goto {
+        sequence: SequenceId,
+        cue: usize,
+    },
+    Off {
+        sequence: SequenceId,
+    },
+    ExecutorGo {
+        executor: ExecutorId,
+    },
+    ExecutorBack {
+        executor: ExecutorId,
+    },
+    ExecutorOff {
+        executor: ExecutorId,
+    },
+    Fader {
+        executor: ExecutorId,
+        value: f32,
+    },
+    GrandMaster {
+        value: f32,
+    },
+    Blackout {
+        on: bool,
+    },
+    GetState,
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    pub engine: Shared,
+    pub events: broadcast::Sender<String>,
+}
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route(
+            "/",
+            get(|| async { Html(include_str!("../static/debug.html")) }),
+        )
+        .route("/ws", get(ws_handler))
+        .with_state(state)
+}
+
+/// Pushes state snapshots (10 Hz) and show changes to all clients.
+pub async fn broadcaster(state: AppState) {
+    let mut tick = tokio::time::interval(Duration::from_millis(100));
+    let mut last_rev = 0;
+    loop {
+        tick.tick().await;
+        if state.events.receiver_count() == 0 {
+            continue;
+        }
+        let (snapshot, show) = {
+            let e = state.engine.lock().unwrap();
+            let show = (e.show_rev != last_rev).then(|| {
+                last_rev = e.show_rev;
+                json!({ "type": "show", "rev": e.show_rev, "show": e.show }).to_string()
+            });
+            (e.snapshot(), show)
+        };
+        if let Some(s) = show {
+            let _ = state.events.send(s);
+        }
+        let mut snapshot = snapshot;
+        snapshot["type"] = json!("state");
+        let _ = state.events.send(snapshot.to_string());
+    }
+}
+
+async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> impl IntoResponse {
+    ws.on_upgrade(move |socket| client(socket, state))
+}
+
+async fn client(socket: WebSocket, state: AppState) {
+    let (mut tx, mut rx) = socket.split();
+    let mut events = state.events.subscribe();
+
+    let hello = {
+        let e = state.engine.lock().unwrap();
+        json!({ "type": "hello", "engine": "pult", "version": env!("CARGO_PKG_VERSION"), "rev": e.show_rev, "show": e.show })
+    };
+    if tx
+        .send(Message::Text(hello.to_string().into()))
+        .await
+        .is_err()
+    {
+        return;
+    }
+
+    loop {
+        tokio::select! {
+            msg = rx.next() => {
+                let Some(Ok(msg)) = msg else { break };
+                let text = match msg {
+                    Message::Text(t) => t.to_string(),
+                    Message::Close(_) => break,
+                    _ => continue,
+                };
+                let reply = handle(&state, &text);
+                if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
+                    break;
+                }
+            }
+            ev = events.recv() => match ev {
+                Ok(text) => {
+                    if tx.send(Message::Text(text.into())).await.is_err() {
+                        break;
+                    }
+                }
+                // A slow client skips snapshots rather than stalling anyone.
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => break,
+            },
+        }
+    }
+}
+
+pub fn handle(state: &AppState, text: &str) -> Value {
+    let raw: Value = match serde_json::from_str(text) {
+        Ok(v) => v,
+        Err(e) => {
+            return json!({ "type": "reply", "id": null, "ok": false, "error": format!("bad json: {e}") })
+        }
+    };
+    let id = raw.get("id").cloned().unwrap_or(Value::Null);
+    let cmd: Command = match serde_json::from_value(raw) {
+        Ok(c) => c,
+        Err(e) => {
+            return json!({ "type": "reply", "id": id, "ok": false, "error": format!("bad command: {e}") })
+        }
+    };
+    let result = state.engine.lock().unwrap().apply(cmd);
+    match result {
+        Ok(data) => json!({ "type": "reply", "id": id, "ok": true, "data": data }),
+        Err(err) => json!({ "type": "reply", "id": id, "ok": false, "error": err }),
+    }
+}

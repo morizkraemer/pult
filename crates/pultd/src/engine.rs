@@ -1,0 +1,294 @@
+//! The engine: show + runtime state + clock, behind one mutex. Every command
+//! from any client goes through [`Engine::apply`], so controllers, the web UI
+//! and tests all drive the console the same way.
+
+use crate::api::Command;
+use pult_core::showfile::{ShowStore, VersionInfo};
+use pult_core::state::{self, EngineState};
+use pult_core::{render, Frame, Show};
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+pub type Shared = Arc<Mutex<Engine>>;
+
+pub struct Engine {
+    pub show: Show,
+    pub state: EngineState,
+    pub store: ShowStore,
+    /// Version the current show was loaded from or last saved as.
+    pub version: Option<u32>,
+    /// Unsaved changes since `version`.
+    pub dirty: bool,
+    /// Bumped on every show change so clients know to refetch it.
+    pub show_rev: u64,
+    pub last_frame: Option<Frame>,
+    pub stats: OutputStats,
+    start: Instant,
+}
+
+#[derive(Debug, Default, Clone, serde::Serialize)]
+pub struct OutputStats {
+    pub frames: u64,
+    pub packets_sent: u64,
+    pub send_errors: u64,
+    /// Worst lateness of a frame against its deadline in the last second.
+    pub max_late_ms: f64,
+    pub fps: f64,
+}
+
+impl Engine {
+    pub fn new(show: Show, store: ShowStore, version: Option<u32>) -> Engine {
+        Engine {
+            show,
+            state: EngineState::default(),
+            store,
+            version,
+            dirty: version.is_none(),
+            show_rev: 1,
+            last_frame: None,
+            stats: OutputStats::default(),
+            start: Instant::now(),
+        }
+    }
+
+    /// Engine time in seconds; the only clock the render ever sees.
+    pub fn now(&self) -> f64 {
+        self.start.elapsed().as_secs_f64()
+    }
+
+    /// One output frame: advance triggers, then render.
+    pub fn frame(&mut self) -> Frame {
+        let now = self.now();
+        self.state.tick(&self.show, now);
+        render(&self.show, &self.state, now)
+    }
+
+    fn show_changed(&mut self) {
+        self.dirty = true;
+        self.show_rev += 1;
+    }
+
+    pub fn apply(&mut self, cmd: Command) -> Result<Value, String> {
+        let now = self.now();
+        let show = &self.show;
+        let st = &mut self.state;
+        let e = |e: pult_core::StateError| e.to_string();
+        match cmd {
+            // ---- show ----------------------------------------------------
+            Command::GetShow => return Ok(json!(self.show)),
+            Command::PutShow { show } => {
+                let errs = show.validate();
+                if !errs.is_empty() {
+                    return Err(errs.join("; "));
+                }
+                self.show = *show;
+                self.show_changed();
+            }
+            Command::SaveShow => {
+                let info = self.store.save(&self.show).map_err(|e| e.to_string())?;
+                self.version = Some(info.version);
+                self.dirty = false;
+                return Ok(version_json(&info));
+            }
+            Command::ListVersions { name } => {
+                let name = name.unwrap_or_else(|| self.show.name.clone());
+                let v = self.store.versions(&name).map_err(|e| e.to_string())?;
+                return Ok(json!(v.iter().map(version_json).collect::<Vec<_>>()));
+            }
+            Command::LoadShow { name, version } => {
+                let name = name.unwrap_or_else(|| self.show.name.clone());
+                let (show, info) = self.store.load(&name, version).map_err(|e| e.to_string())?;
+                self.show = show;
+                self.state = EngineState::default();
+                self.version = Some(info.version);
+                self.dirty = false;
+                self.show_rev += 1;
+                return Ok(version_json(&info));
+            }
+
+            // ---- programmer ----------------------------------------------
+            Command::Select { fixtures } => st.select(fixtures),
+            Command::SelectGroup { group } => st.select_group(show, group).map_err(e)?,
+            Command::SetAttribute { attribute, value } => {
+                st.set_attribute(show, attribute, value).map_err(e)?
+            }
+            Command::ApplyPreset { preset } => st.apply_preset(show, preset).map_err(e)?,
+            Command::Clear => st.clear_programmer(),
+            Command::StoreCue {
+                sequence,
+                name,
+                fade,
+            } => {
+                let idx = state::store_cue(&mut self.show, &self.state, sequence, name, fade)
+                    .map_err(e)?;
+                self.show_changed();
+                return Ok(json!({ "cue_index": idx }));
+            }
+            Command::StorePreset { preset, name, kind } => {
+                state::store_preset(&mut self.show, &self.state, preset, name, kind).map_err(e)?;
+                self.show_changed();
+            }
+
+            // ---- playback ------------------------------------------------
+            Command::Go { sequence } => st.go(show, sequence, now).map_err(e)?,
+            Command::Back { sequence } => st.back(show, sequence, now).map_err(e)?,
+            Command::Goto { sequence, cue } => st.goto(show, sequence, cue, now).map_err(e)?,
+            Command::Off { sequence } => st.off(sequence),
+            Command::ExecutorGo { executor } => {
+                let s = EngineState::executor_sequence(show, executor).map_err(e)?;
+                st.go(show, s, now).map_err(e)?
+            }
+            Command::ExecutorBack { executor } => {
+                let s = EngineState::executor_sequence(show, executor).map_err(e)?;
+                st.back(show, s, now).map_err(e)?
+            }
+            Command::ExecutorOff { executor } => {
+                let s = EngineState::executor_sequence(show, executor).map_err(e)?;
+                st.off(s)
+            }
+            Command::Fader { executor, value } => st.set_fader(show, executor, value).map_err(e)?,
+            Command::GrandMaster { value } => st.set_grand_master(value),
+            Command::Blackout { on } => st.blackout = on,
+
+            Command::GetState => return Ok(self.snapshot()),
+        }
+        Ok(Value::Null)
+    }
+
+    /// Everything a UI needs to draw the current state.
+    pub fn snapshot(&self) -> Value {
+        let playbacks: Vec<Value> = self
+            .state
+            .playbacks
+            .iter()
+            .filter_map(|(id, pb)| {
+                let seq = self.show.sequence(*id)?;
+                let cue = seq.cues.get(pb.cue)?;
+                let next =
+                    seq.cues
+                        .get(pb.cue + 1)
+                        .or(if seq.wrap { seq.cues.first() } else { None });
+                Some(json!({
+                    "sequence": id,
+                    "cue_index": pb.cue,
+                    "cue_number": cue.number,
+                    "cue_name": cue.name,
+                    "next_cue_number": next.map(|c| c.number),
+                    "next_cue_name": next.map(|c| c.name.clone()),
+                }))
+            })
+            .collect();
+        let dmx: serde_json::Map<String, Value> = self
+            .last_frame
+            .iter()
+            .flat_map(|f| f.universes.iter())
+            .map(|(u, buf)| (u.to_string(), json!(buf.to_vec())))
+            .collect();
+        json!({
+            "time": self.now(),
+            "show": { "name": self.show.name, "version": self.version, "dirty": self.dirty, "rev": self.show_rev },
+            "state": self.state,
+            "playbacks": playbacks,
+            "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
+            "dmx": dmx,
+            "output": self.stats,
+        })
+    }
+}
+
+fn version_json(v: &VersionInfo) -> Value {
+    json!({ "version": v.version, "path": v.path })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pult_core::sample::sample_show;
+
+    fn engine() -> Engine {
+        let dir = std::env::temp_dir().join(format!(
+            "pultd-test-{}-{:?}",
+            std::process::id(),
+            Instant::now()
+        ));
+        Engine::new(sample_show(), ShowStore::new(dir), None)
+    }
+
+    fn cmd(e: &mut Engine, json: &str) -> Result<Value, String> {
+        let c: Command = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        e.apply(c)
+    }
+
+    #[test]
+    fn commands_drive_output() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":1.0}"#,
+        )
+        .unwrap();
+        assert_eq!(e.frame().universes[&1][0], 255);
+        cmd(&mut e, r#"{"cmd":"grand_master","value":0.5}"#).unwrap();
+        assert_eq!(e.frame().universes[&1][0], 128);
+        cmd(&mut e, r#"{"cmd":"blackout","on":true}"#).unwrap();
+        assert_eq!(e.frame().universes[&1][0], 0);
+    }
+
+    #[test]
+    fn errors_are_reported_not_panicked() {
+        let mut e = engine();
+        assert!(cmd(&mut e, r#"{"cmd":"go","sequence":99}"#)
+            .unwrap_err()
+            .contains("unknown sequence"));
+        assert!(cmd(&mut e, r#"{"cmd":"executor_go","executor":9}"#).is_err());
+        assert!(cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":1}"#
+        )
+        .unwrap_err()
+        .contains("nothing selected"));
+    }
+
+    #[test]
+    fn save_then_load_versions() {
+        let mut e = engine();
+        let v1 = cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
+        assert_eq!(v1["version"], 1);
+        assert!(!e.dirty);
+        cmd(&mut e, r#"{"cmd":"select_group","group":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"apply_preset","preset":3}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"store_cue","sequence":1,"name":"New"}"#).unwrap();
+        assert!(e.dirty);
+        cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
+        let list = cmd(&mut e, r#"{"cmd":"list_versions"}"#).unwrap();
+        assert_eq!(list.as_array().unwrap().len(), 2);
+        cmd(&mut e, r#"{"cmd":"load_show","version":1}"#).unwrap();
+        assert_eq!(e.show.sequences[0].cues.len(), 3);
+        assert_eq!(e.version, Some(1));
+    }
+
+    #[test]
+    fn put_show_rejects_invalid() {
+        let mut e = engine();
+        let mut bad = sample_show();
+        bad.groups[0].fixtures.push(12345);
+        let c = Command::PutShow {
+            show: Box::new(bad),
+        };
+        assert!(e.apply(c).is_err());
+        assert_eq!(e.show, sample_show());
+    }
+
+    #[test]
+    fn snapshot_has_playback_view() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"executor_go","executor":1}"#).unwrap();
+        e.last_frame = Some(e.frame());
+        let s = e.snapshot();
+        assert_eq!(s["playbacks"][0]["cue_name"], "Warm");
+        assert_eq!(s["playbacks"][0]["next_cue_name"], "Blue");
+        assert_eq!(s["dmx"]["1"].as_array().unwrap().len(), 512);
+    }
+}
