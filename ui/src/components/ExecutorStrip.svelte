@@ -24,7 +24,8 @@
   let held = $state<number | null>(null);
   function press(i: number) { held = i; engine.fire({ cmd: 'executor_key', ...ref, key: i, pressed: true }); }
   function release(i: number) { if (held !== i) return; held = null; engine.fire({ cmd: 'executor_key', ...ref, key: i, pressed: false }); }
-  const usable = (k: string) => !!e && e.assignment !== 'empty' && k !== 'empty' && (x.isSequence || k === 'select');
+  // The engine runs keys on sequence executors only (masters ignore them).
+  const usable = (k: string) => !!e && x.isSequence && k !== 'empty';
 </script>
 
 <div class="col">

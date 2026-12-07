@@ -693,6 +693,34 @@ pub struct Sequence {
     /// Pulling the master fader to 0 turns the sequence off (MA3 default).
     #[serde(default = "yes")]
     pub auto_stop: bool,
+    /// Who wins when sequences control the same attribute: a higher
+    /// priority always wins (intensity too); equal priorities merge as
+    /// usual (HTP intensity, latest Go for the rest).
+    #[serde(default, skip_serializing_if = "Priority::is_normal")]
+    pub priority: Priority,
+    /// Move in black: once a cue has finished, fixtures that are dark in it
+    /// and lit in the next cue already take the next cue's position, colour
+    /// and beam, so they do not move while fading up.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mib: bool,
+}
+
+/// MA3-style sequence priority (Swap/HTP/Super are not modelled).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Priority {
+    Lowest,
+    Low,
+    #[default]
+    Normal,
+    High,
+    Highest,
+}
+
+impl Priority {
+    pub fn is_normal(&self) -> bool {
+        *self == Priority::Normal
+    }
 }
 
 fn yes() -> bool {
@@ -804,6 +832,11 @@ pub enum KeyFunction {
     Off,
     /// Selects the fixtures the sequence uses.
     Select,
+    /// Go on this sequence and Off on every other running sequence.
+    Solo,
+    /// Tap tempo: on a speed master sets its BPM from the taps; on a
+    /// sequence, Go.
+    Learn,
     Empty,
 }
 
@@ -817,7 +850,12 @@ pub enum Assignment {
     Sequence(SequenceId),
     GroupMaster(GroupId),
     GrandMaster,
+    /// Speed master for phasers: global (phasers without their own speed
+    /// master use the first one) or chosen per phaser. Learn taps a BPM.
     FxSpeed,
+    /// Rate master: scales every cue fade, delay and wait (50% = normal,
+    /// 100% = twice as fast, 0 = nearly stopped).
+    RateMaster,
     Empty,
 }
 
@@ -827,8 +865,11 @@ pub enum FaderFunction {
     /// Fader scales the sequence's intensity; auto start/stop per sequence.
     #[default]
     Master,
-    /// Reserved: manual crossfade (not implemented yet; acts like Master).
+    /// Manual crossfade (MA3 X-Fade): moving the fader from one end to the
+    /// other performs a Go, and the fader position is the fade progress.
     Crossfade,
+    /// Rate for this sequence only: 50% = normal, 100% = twice as fast.
+    Rate,
     /// On while the fader is up, off at 0, whatever the sequence's auto
     /// start/stop settings; the fader is also the master.
     Temp,
