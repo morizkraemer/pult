@@ -61,7 +61,7 @@
   .info { font-size: 10px; color: #a8a8a8; }
   .run .info { color: var(--run); }
   .keys { display: grid; gap: 2px; }
-  .keys .tile { height: 46px; font-size: 11px; }
+  .keys .tile { height: 46px; font-size: 11px; touch-action: none; } /* a slide must not cancel a flash */
   .keys .tile:disabled { opacity: .3; }
   .nofader { flex: 1; background: #111; border: 1px solid #1d1d1d; }
 </style>

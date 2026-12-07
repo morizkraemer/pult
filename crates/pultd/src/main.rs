@@ -48,6 +48,17 @@ struct Args {
     /// fixture types, GDTF Share login). Not part of any show.
     #[arg(long, default_value = "library")]
     library: PathBuf,
+    /// HTTPS certificate (PEM). With --tls-key, Pult is also served over
+    /// HTTPS on --https-listen, which tablets need for wake lock and app
+    /// install. scripts/make-cert.sh makes one.
+    #[arg(long, requires = "tls_key")]
+    tls_cert: Option<PathBuf>,
+    /// HTTPS private key (PEM) for --tls-cert.
+    #[arg(long, requires = "tls_cert")]
+    tls_key: Option<PathBuf>,
+    /// Address for HTTPS when --tls-cert and --tls-key are given.
+    #[arg(long, default_value = "0.0.0.0:7443")]
+    https_listen: SocketAddr,
     /// Output frames per second.
     #[arg(long, default_value_t = 44.0)]
     fps: f64,
@@ -146,14 +157,39 @@ async fn main() -> anyhow_free::Result {
     };
     tokio::spawn(api::broadcaster(app_state.clone()));
 
-    let listener = tokio::net::TcpListener::bind(args.listen).await?;
+    let router = api::router(app_state, ui_dir);
+    if let (Some(cert), Some(key)) = (&args.tls_cert, &args.tls_key) {
+        let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key)
+            .await
+            .map_err(|e| format!("cannot read TLS certificate or key: {e}"))?;
+        // TCP_NODELAY: small fader and reply messages go out at once.
+        let acceptor = axum_server::tls_rustls::RustlsAcceptor::new(config)
+            .acceptor(axum_server::accept::NoDelayAcceptor::new());
+        let server = axum_server::bind(args.https_listen)
+            .acceptor(acceptor)
+            .serve(router.clone().into_make_service());
+        tracing::info!("UI also on https://{}/", args.https_listen);
+        tokio::spawn(async move {
+            if let Err(e) = server.await {
+                tracing::error!("HTTPS server stopped: {e}");
+            }
+        });
+    }
+
+    // TCP_NODELAY so small messages are not held back by Nagle's algorithm.
+    use axum::serve::ListenerExt;
+    let listener = tokio::net::TcpListener::bind(args.listen)
+        .await?
+        .tap_io(|tcp| {
+            let _ = tcp.set_nodelay(true);
+        });
     tracing::info!(
         "API on ws://{}/ws, UI on http://{}/, debug page on http://{}/debug",
         args.listen,
         args.listen,
         args.listen
     );
-    axum::serve(listener, api::router(app_state, ui_dir)).await?;
+    axum::serve(listener, router).await?;
     Ok(())
 }
 

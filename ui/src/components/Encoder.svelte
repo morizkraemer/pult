@@ -1,29 +1,37 @@
 <script lang="ts">
   // One encoder: drag up/down (or sideways) or use the mouse wheel. It sends
   // relative turns (nudges), so every fixture keeps its own offset, as on MA3.
+  // It follows one finger and sends at most once per frame.
+  import { summed } from '../lib/frame';
   let { name, value, active, inactive = false, onNudge }:
     { name: string; value: number | undefined; active: boolean; inactive?: boolean; onNudge: (delta: number) => void } = $props();
   let el: HTMLDivElement;
-  let last: { x: number; y: number } | null = null;
-  // Shows the finger's value between the engine's 10 Hz updates.
+  let last: { x: number; y: number; id: number } | null = null;
+  // Shows the finger's value between the engine's updates.
   let held = $state<number | null>(null);
   const shown = $derived(held ?? value);
+  const out = summed((d) => onNudge(d));
 
   function down(e: PointerEvent) {
+    if (last) return;
     el.setPointerCapture(e.pointerId);
-    last = { x: e.clientX, y: e.clientY };
+    last = { x: e.clientX, y: e.clientY, id: e.pointerId };
     held = value ?? 0;
   }
   function move(e: PointerEvent) {
-    if (!last) return;
+    if (!last || e.pointerId !== last.id) return;
     // 250 px of travel = full range; fine enough for touch, quick for a mouse.
     const d = (last.y - e.clientY + (e.clientX - last.x)) / 250;
     if (Math.abs(d) < 0.002) return;
-    last = { x: e.clientX, y: e.clientY };
+    last = { x: e.clientX, y: e.clientY, id: e.pointerId };
     held = Math.max(0, Math.min(1, (held ?? 0) + d));
-    onNudge(d);
+    out.push(d);
   }
-  function up() { last = null; held = null; }
+  function up(e: PointerEvent) {
+    if (!last || e.pointerId !== last.id) return;
+    out.flush();
+    last = null; held = null;
+  }
   function wheel(e: WheelEvent) {
     e.preventDefault();
     onNudge(-Math.sign(e.deltaY) * (e.shiftKey ? 0.1 : 0.01));

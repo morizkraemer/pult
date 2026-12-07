@@ -24,6 +24,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 socket2 = { version = "0.6", features = ["all"] }
 if-addrs = "0.16.0"
+axum-server = { version = "0.9", features = ["tls-rustls"] }
 
 [dev-dependencies]
 zip = { version = "9", default-features = false, features = ["deflate"] }

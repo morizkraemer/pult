@@ -63,7 +63,7 @@
       <section class="win" style="flex:1.6" aria-label="Presets">
         <div class="wt"><b>{ui.presetPool === 'phaser' ? 'Phasers' : `Presets ${pool?.pool} ${pool?.name}`}</b>
           <span style="flex:1"></span>
-          {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={ui.presetPool === p.kind} onclick={() => (ui.presetPool = p.kind)} title="Preset pool {p.pool} {p.name}">{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
+          {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={ui.presetPool === p.kind} onclick={() => (ui.presetPool = p.kind)}>{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
           <button type="button" class="kind" class:on={ui.presetPool === 'phaser'} onclick={() => (ui.presetPool = 'phaser')}>FX{#if count('phaser')}<span class="cnt">{count('phaser')}</span>{/if}</button>
         </div>
         <div class="wb"><Pool title="Presets" bare tiles={presetTiles} columns={6} minSlots={18} onTap={tapPreset} /></div>
@@ -92,7 +92,7 @@
   .bottom { flex: 1; }
   .dock { width: 318px; flex: none; }
   .status { padding: 8px 10px; font-size: 11px; line-height: 1.5; border-top: 1px solid var(--line); }
-  .kind { height: 20px; padding: 0 6px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; display: flex; gap: 4px; align-items: center; }
+  .kind { height: var(--chip-h); padding: 0 8px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; display: flex; gap: 4px; align-items: center; }
   .kind.on { border-color: var(--sel); color: var(--sel); }
   .cnt { color: var(--dim); font-family: var(--mono); }
 </style>
