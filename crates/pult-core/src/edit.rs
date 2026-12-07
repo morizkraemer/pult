@@ -172,6 +172,19 @@ pub enum Edit {
         to: usize,
     },
 
+    /// MA3 Block: the cue restates every value it tracks from earlier cues,
+    /// so later changes to those cues no longer reach it.
+    BlockCue {
+        sequence: SequenceId,
+        number: f32,
+    },
+    /// MA3 Unblock: drops this cue's hand values that only repeat what it
+    /// would track anyway.
+    UnblockCue {
+        sequence: SequenceId,
+        number: f32,
+    },
+
     // ---- executors -------------------------------------------------------
     /// Puts something on a page/slot, replacing whatever was there.
     Assign {
@@ -656,6 +669,59 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             c.lines.insert(to, l);
         }
 
+        Edit::BlockCue { sequence, number } => {
+            let (prev, own) = tracked_and_own(show, sequence, number)?;
+            let mut per: std::collections::BTreeMap<FixtureId, AttributeValues> =
+                Default::default();
+            for (k, v) in prev {
+                if !own.contains(&k) {
+                    per.entry(k.0).or_default().insert(k.1, v);
+                }
+            }
+            // One line per set of identical values.
+            let mut lines: Vec<(AttributeValues, Vec<FixtureId>)> = vec![];
+            for (f, v) in per {
+                match lines.iter_mut().find(|(x, _)| *x == v) {
+                    Some((_, fs)) => fs.push(f),
+                    None => lines.push((v, vec![f])),
+                }
+            }
+            let n = lines.len();
+            let c = cue_mut(show, sequence, number)?;
+            let mut new: Vec<CueLine> = lines
+                .into_iter()
+                .map(|(v, fs)| CueLine::new(Target::Fixtures(fs), LineContent::Values(v)))
+                .collect();
+            new.append(&mut c.lines);
+            c.lines = new;
+            return Ok(json!({ "lines": n }));
+        }
+        Edit::UnblockCue { sequence, number } => {
+            let (prev, _) = tracked_and_own(show, sequence, number)?;
+            let snapshot = show.clone();
+            let c = cue_mut(show, sequence, number)?;
+            let mut own: std::collections::BTreeMap<(FixtureId, crate::Attribute), f32> =
+                Default::default();
+            for l in &c.lines {
+                if let Some((ids, attrs)) = crate::render::release_keys(&snapshot, l) {
+                    own.retain(|(f, a), _| {
+                        !(ids.contains(f) && (attrs.is_empty() || attrs.contains(a)))
+                    });
+                }
+                for (f, a, v) in crate::render::line_values(&snapshot, l) {
+                    own.insert((f, a), v);
+                }
+            }
+            let mut same: std::collections::BTreeMap<FixtureId, AttributeValues> =
+                Default::default();
+            for (k, v) in own {
+                if prev.get(&k).is_some_and(|p| (p - v).abs() < 1e-6) {
+                    same.entry(k.0).or_default().insert(k.1, v);
+                }
+            }
+            let n = remove_from_lines(&snapshot, &mut c.lines, &[], &same);
+            return Ok(json!({ "lines": n }));
+        }
         Edit::Assign {
             page,
             slot,
@@ -719,6 +785,53 @@ fn upsert<T, K: PartialEq>(list: &mut Vec<T>, item: T, key: impl Fn(&T) -> K) {
 fn remove<T>(list: &mut Vec<T>, pred: impl Fn(&T) -> bool) -> Option<T> {
     let i = list.iter().position(pred)?;
     Some(list.remove(i))
+}
+
+/// For Block/Unblock: what the cue before `number` shows (tracked into
+/// it), and the keys the cue sets or releases itself.
+#[allow(clippy::type_complexity)]
+fn tracked_and_own(
+    show: &Show,
+    sequence: SequenceId,
+    number: f32,
+) -> Result<
+    (
+        std::collections::BTreeMap<(FixtureId, crate::Attribute), f32>,
+        std::collections::BTreeSet<(FixtureId, crate::Attribute)>,
+    ),
+    EditError,
+> {
+    let s = show
+        .sequence(sequence)
+        .ok_or_else(|| unknown("sequence", sequence))?;
+    let idx = s
+        .cues
+        .iter()
+        .position(|c| c.number == number)
+        .ok_or_else(|| unknown("cue", number))?;
+    if !s.tracking {
+        return Err(EditError::Invalid(format!(
+            "sequence {sequence} does not track; its cues already hold all their values"
+        )));
+    }
+    if idx == 0 {
+        return Ok((Default::default(), Default::default()));
+    }
+    let prev = crate::render::cue_state(show, s, idx - 1);
+    let mut own = std::collections::BTreeSet::new();
+    for l in &s.cues[idx].lines {
+        if let Some((ids, attrs)) = crate::render::release_keys(show, l) {
+            for k in prev.keys() {
+                if ids.contains(&k.0) && (attrs.is_empty() || attrs.contains(&k.1)) {
+                    own.insert(k.clone());
+                }
+            }
+        }
+        for (f, a, _) in crate::render::line_values(show, l) {
+            own.insert((f, a));
+        }
+    }
+    Ok((prev, own))
 }
 
 fn sort_cues(s: &mut Sequence) {
@@ -874,7 +987,9 @@ pub fn remove_from_lines(
                     target: Target::Fixtures(vec![*f]),
                     content: LineContent::Values(v),
                     fade: l.fade,
-                    delay: l.delay, fade_to: None, delay_to: None,
+                    delay: l.delay,
+                    fade_to: None,
+                    delay_to: None,
                 });
             }
         }
@@ -988,7 +1103,9 @@ mod tests {
             target: Target::Fixtures(crate::fids([11])),
             content: LineContent::Preset(3),
             fade: None,
-            delay: None, fade_to: None, delay_to: None,
+            delay: None,
+            fade_to: None,
+            delay_to: None,
         });
         edit(&mut show, r#"{"op":"delete_fixtures","ids":[11]}"#).unwrap();
         assert!(!show.groups[0].fixtures.contains(&crate::fid(11)));
@@ -1067,7 +1184,9 @@ mod tests {
             target: Target::Fixtures(crate::fids([31, 1])),
             content: LineContent::Values(Default::default()),
             fade: None,
-            delay: None, fade_to: None, delay_to: None,
+            delay: None,
+            fade_to: None,
+            delay_to: None,
         });
         edit(
             &mut show,
@@ -1171,7 +1290,9 @@ mod tests {
             target: t,
             content: c,
             fade: None,
-            delay: None, fade_to: None, delay_to: None,
+            delay: None,
+            fade_to: None,
+            delay_to: None,
         };
         let mut lines = vec![
             line(

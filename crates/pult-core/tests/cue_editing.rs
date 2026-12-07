@@ -36,6 +36,7 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
         None,
         StoreMode::Remove,
         false,
+        &[],
     )
     .unwrap();
     let cue = &show.sequences[0].cues[1];
@@ -58,6 +59,7 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
         None,
         StoreMode::Merge,
         false,
+        &[],
     )
     .unwrap();
     let lines_before = show.sequences[0].cues[2].lines.len();
@@ -70,6 +72,7 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
         None,
         StoreMode::Remove,
         false,
+        &[],
     )
     .unwrap();
     let cue = &show.sequences[0].cues[2];
@@ -89,7 +92,8 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
         None,
         None,
         StoreMode::Remove,
-        false
+        false,
+        &[]
     )
     .is_err());
     assert!(show.validate().is_empty());
@@ -102,7 +106,9 @@ fn store_remove_splits_a_shared_values_line() {
         target: Target::Fixtures(fids([1, 2])),
         content: LineContent::Values([(Attribute::Dimmer, 1.0)].into_iter().collect()),
         fade: Some(4.0),
-        delay: None, fade_to: None, delay_to: None,
+        delay: None,
+        fade_to: None,
+        delay_to: None,
     }];
     let mut st = EngineState::default();
     st.select(fids([1]));
@@ -116,6 +122,7 @@ fn store_remove_splits_a_shared_values_line() {
         None,
         StoreMode::Remove,
         false,
+        &[],
     )
     .unwrap();
     let lines = &show.sequences[0].cues[2].lines;
@@ -143,6 +150,7 @@ fn cue_only_keeps_the_next_cue_as_it_was() {
         None,
         StoreMode::Merge,
         true,
+        &[],
     )
     .unwrap();
     let seq = show.sequence(2).unwrap();
@@ -164,6 +172,7 @@ fn cue_only_keeps_the_next_cue_as_it_was() {
         None,
         StoreMode::Merge,
         false,
+        &[],
     )
     .unwrap();
     let s2 = show2.sequence(2).unwrap();

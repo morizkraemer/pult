@@ -75,6 +75,7 @@ const PLAYBACK_CMDS: &[&str] = &[
     "get_state",
     "list_shows",
     "list_versions",
+    "track_sheet",
     "go",
     "back",
     "goto",

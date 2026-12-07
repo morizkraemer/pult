@@ -447,7 +447,8 @@ fn add_cue_lines(show: &Show, cue: &Cue, own: bool, out: &mut CueValues) {
             }
         };
         for (fid, attr, v) in line_values(show, line) {
-            let timing = own.then(|| line.timing_at(cue.fade, cue.delay, if fan { pos(fid) } else { 0.0 }));
+            let timing =
+                own.then(|| line.timing_at(cue.fade, cue.delay, if fan { pos(fid) } else { 0.0 }));
             out.insert((fid, attr), (v, timing));
         }
     }
@@ -782,7 +783,10 @@ pub fn line_values(show: &Show, line: &CueLine) -> Vec<(FixtureId, Attribute, f3
 }
 
 /// Units a Release line hands back: the target's fixtures with their cells.
-pub fn release_keys<'a>(show: &Show, line: &'a CueLine) -> Option<(BTreeSet<FixtureId>, &'a [Attribute])> {
+pub fn release_keys<'a>(
+    show: &Show,
+    line: &'a CueLine,
+) -> Option<(BTreeSet<FixtureId>, &'a [Attribute])> {
     let LineContent::Release(attrs) = &line.content else {
         return None;
     };
@@ -795,9 +799,61 @@ pub fn release_keys<'a>(show: &Show, line: &'a CueLine) -> Option<(BTreeSet<Fixt
 }
 
 /// Drops released keys from a value map.
-fn apply_release<V>(
-    out: &mut BTreeMap<Key, V>,
-    (ids, attrs): (BTreeSet<FixtureId>, &[Attribute]),
-) {
+fn apply_release<V>(out: &mut BTreeMap<Key, V>, (ids, attrs): (BTreeSet<FixtureId>, &[Attribute])) {
     out.retain(|(f, a), _| !(ids.contains(f) && (attrs.is_empty() || attrs.contains(a))));
+}
+
+/// One cue of a track sheet: where each value of the cue comes from.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct TrackCue {
+    pub number: f32,
+    /// Values the cue's own lines set.
+    pub own: BTreeMap<FixtureId, AttributeValues>,
+    /// Values carried in from earlier cues (tracking sequences only).
+    pub tracked: BTreeMap<FixtureId, AttributeValues>,
+    /// Attributes this cue releases that an earlier cue still held.
+    pub released: BTreeMap<FixtureId, Vec<Attribute>>,
+}
+
+/// Track sheet of a sequence: per cue, own, tracked and released values.
+pub fn track_sheet(show: &Show, seq: &Sequence) -> Vec<TrackCue> {
+    let mut state: BTreeMap<Key, f32> = BTreeMap::new();
+    let mut out = Vec::with_capacity(seq.cues.len());
+    for cue in &seq.cues {
+        if !seq.tracking {
+            state.clear();
+        }
+        let before = state.clone();
+        let mut own: BTreeMap<Key, f32> = BTreeMap::new();
+        for line in &cue.lines {
+            if let Some(r) = release_keys(show, line) {
+                apply_release(&mut own, (r.0.clone(), r.1));
+                apply_release(&mut state, r);
+                continue;
+            }
+            for (f, a, v) in line_values(show, line) {
+                own.insert((f, a.clone()), v);
+                state.insert((f, a), v);
+            }
+        }
+        let mut t = TrackCue {
+            number: cue.number,
+            ..Default::default()
+        };
+        for ((f, a), v) in &state {
+            let slot = if own.contains_key(&(*f, a.clone())) {
+                &mut t.own
+            } else {
+                &mut t.tracked
+            };
+            slot.entry(*f).or_default().insert(a.clone(), *v);
+        }
+        for (f, a) in before.keys() {
+            if !state.contains_key(&(*f, a.clone())) {
+                t.released.entry(*f).or_default().push(a.clone());
+            }
+        }
+        out.push(t);
+    }
+    out
 }

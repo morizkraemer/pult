@@ -492,6 +492,17 @@ impl Engine {
             Command::Clear => st.clear_programmer(),
             Command::ClearSelection => st.clear_selection(),
             Command::ClearActive => st.clear_active(),
+            Command::Release { attributes } => st.release(show, attributes).map_err(e)?,
+            Command::Invert => st.invert_selection(show),
+            Command::ProgrammerTiming { delay, from, to } => {
+                st.set_timing(delay, from, to).map_err(e)?
+            }
+            Command::TrackSheet { sequence } => {
+                let s = show
+                    .sequence(sequence)
+                    .ok_or_else(|| format!("unknown sequence {sequence}"))?;
+                return Ok(json!(pult_core::render::track_sheet(show, s)));
+            }
             Command::ClearAll => st.clear_all(),
             Command::LoadCue { sequence, number } => {
                 st.load_cue(show, sequence, number).map_err(e)?
@@ -547,6 +558,7 @@ impl Engine {
                 fade,
                 mode,
                 cue_only,
+                filter,
             } => {
                 let number = state::store_cue(
                     &mut self.show,
@@ -557,6 +569,7 @@ impl Engine {
                     fade,
                     mode,
                     cue_only,
+                    &filter,
                 )
                 .map_err(e)?;
                 self.show_changed();
@@ -1454,5 +1467,46 @@ mod tests {
         .unwrap();
         assert!(e.show.input.bindings.is_empty());
         assert_eq!(e.snapshot()["input"]["devices"][0]["name"], "Pad");
+    }
+
+    #[test]
+    fn programming_depth_commands() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select_group","group":2}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Pan","value":0.9}"#,
+        )
+        .unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"ColorR","value":0.9}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"programmer_timing","from":0,"to":2}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"release","attributes":["Dimmer"]}"#).unwrap();
+        let r = cmd(
+            &mut e,
+            r#"{"cmd":"store_cue","sequence":2,"number":3,"filter":["position","dimmer"]}"#,
+        )
+        .unwrap();
+        assert_eq!(r["cue"], 3.0);
+        let sheet = cmd(&mut e, r#"{"cmd":"track_sheet","sequence":2}"#).unwrap();
+        let c3 = &sheet[2];
+        assert!((c3["own"]["31"]["Pan"].as_f64().unwrap() - 0.9).abs() < 1e-6);
+        assert!(c3["own"]["31"].get("ColorR").is_none());
+        assert_eq!(c3["released"]["31"][0], "Dimmer");
+        // Group 2 is still the selection: its inverse is empty.
+        cmd(&mut e, r#"{"cmd":"invert"}"#).unwrap();
+        assert!(e.state.programmer.selection.is_empty());
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[31]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"invert"}"#).unwrap();
+        assert_eq!(e.state.programmer.selection.len(), 9);
+        let r = cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"block_cue","sequence":2,"number":3}"#,
+        )
+        .unwrap();
+        assert!(r["lines"].as_u64().unwrap() > 0);
     }
 }

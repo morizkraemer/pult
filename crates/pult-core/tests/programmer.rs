@@ -245,7 +245,9 @@ fn update_replaces_same_kind_preset() {
         target: Target::Group(1),
         content: LineContent::Preset(3),
         fade: None,
-        delay: None, fade_to: None, delay_to: None,
+        delay: None,
+        fade_to: None,
+        delay_to: None,
     }));
     assert!(!lines.iter().any(|l| l.content == LineContent::Preset(2)));
 }

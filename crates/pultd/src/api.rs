@@ -112,6 +112,25 @@ pub enum Command {
     ApplyPhaser {
         phaser: PhaserId,
     },
+    /// MA3 Release: the selection's attributes (none = all) go back to
+    /// their default and, stored, stop tracking.
+    Release {
+        #[serde(default)]
+        attributes: Vec<Attribute>,
+    },
+    /// Selects the rest of the selected groups (or of all fixtures).
+    Invert,
+    /// `Fade 3` / `Delay 0 Thru 2` for the selection; no `from` = remove.
+    ProgrammerTiming {
+        #[serde(default)]
+        delay: bool,
+        from: Option<f32>,
+        to: Option<f32>,
+    },
+    /// Per cue: own, tracked and released values.
+    TrackSheet {
+        sequence: SequenceId,
+    },
     /// MA3 three-step Clear: selection, then active values, then all.
     Clear,
     ClearSelection,
@@ -138,6 +157,9 @@ pub enum Command {
         /// Tracking sequences: keep the next cue as it was (MA3 Cue Only).
         #[serde(default)]
         cue_only: bool,
+        /// Store filter: only these attribute families (empty = all).
+        #[serde(default)]
+        filter: Vec<PresetKind>,
     },
     StoreGroup {
         group: GroupId,

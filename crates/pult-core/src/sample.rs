@@ -53,7 +53,9 @@ fn line(group: GroupId, content: LineContent) -> CueLine {
         target: Target::Group(group),
         content,
         fade: None,
-        delay: None, fade_to: None, delay_to: None,
+        delay: None,
+        fade_to: None,
+        delay_to: None,
     }
 }
 

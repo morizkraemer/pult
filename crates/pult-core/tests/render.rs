@@ -173,7 +173,9 @@ fn ltp_latest_trigger_wins() {
                 target: Target::Group(1),
                 content: LineContent::Preset(3),
                 fade: None,
-                delay: None, fade_to: None, delay_to: None,
+                delay: None,
+                fade_to: None,
+                delay_to: None,
             }],
         }],
     });
@@ -331,6 +333,7 @@ fn store_cue_keeps_recipes() {
         None,
         StoreMode::Create,
         false,
+        &[],
     )
     .unwrap();
     let idx = show.sequences[0]
@@ -621,7 +624,9 @@ fn programmer_phaser_runs_without_a_sequence() {
         target: Target::Group(4),
         content: LineContent::Phaser(1),
         fade: None,
-        delay: None, fade_to: None, delay_to: None,
+        delay: None,
+        fade_to: None,
+        delay_to: None,
     });
     let u = render(&show, &st, 0.0).universes[&1];
     assert_eq!([u[0], u[1]], [255, 0]);
@@ -643,6 +648,7 @@ fn store_modes() {
         None,
         StoreMode::Create,
         false,
+        &[],
     )
     .unwrap_err();
     assert_eq!(err, StateError::CueExists(2.0));
@@ -655,6 +661,7 @@ fn store_modes() {
         None,
         StoreMode::Merge,
         false,
+        &[],
     )
     .unwrap();
     assert_eq!(show.sequences[0].cues[1].lines.len(), 5);
@@ -667,6 +674,7 @@ fn store_modes() {
         Some(1.0),
         StoreMode::Overwrite,
         false,
+        &[],
     )
     .unwrap();
     assert_eq!(show.sequences[0].cues[1].lines.len(), 1);
@@ -682,6 +690,7 @@ fn store_modes() {
         None,
         StoreMode::Create,
         false,
+        &[],
     )
     .unwrap();
     assert_eq!(show.sequences[0].cues[1].number, 1.5);
@@ -694,6 +703,7 @@ fn store_modes() {
         None,
         StoreMode::Create,
         false,
+        &[],
     )
     .unwrap();
     assert_eq!(show.sequence(50).unwrap().cues[0].number, 1.0);

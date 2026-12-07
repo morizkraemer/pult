@@ -2,7 +2,7 @@
 //! the show file. Mutations happen through methods here; the render reads
 //! state without changing it.
 
-use crate::attribute::Attribute;
+use crate::attribute::{Attribute, PresetKind};
 pub use crate::matricks::Axis;
 use crate::matricks::Matricks;
 use crate::model::*;
@@ -1176,7 +1176,9 @@ impl EngineState {
                 target,
                 content: LineContent::Preset(preset),
                 fade: None,
-                delay: None, fade_to: None, delay_to: None,
+                delay: None,
+                fade_to: None,
+                delay_to: None,
             });
         }
         Ok(())
@@ -1213,7 +1215,9 @@ impl EngineState {
                 target,
                 content,
                 fade: None,
-                delay: None, fade_to: None, delay_to: None,
+                delay: None,
+                fade_to: None,
+                delay_to: None,
             });
         }
         Ok(())
@@ -1279,19 +1283,40 @@ impl EngineState {
             .collect();
         // Fixtures with the same hand values share one line, so "Group 1 At
         // 100" stores as one line (Fixture 1 Thru 10, Dimmer 100), not ten.
-        type Timing = (Option<f32>, Option<f32>);
-        let mut shared: Vec<(Vec<FixtureId>, &AttributeValues, Timing)> = Vec::new();
+        let mut shared: Vec<(Vec<FixtureId>, &AttributeValues)> = Vec::new();
         for (id, vals) in &p.values {
-            let t = (p.fade.get(id).copied(), p.delay.get(id).copied());
-            match shared.iter_mut().find(|(_, v, tt)| *v == vals && *tt == t) {
-                Some((ids, _, _)) => ids.push(*id),
-                None => shared.push((vec![*id], vals, t)),
+            match shared.iter_mut().find(|(_, v)| *v == vals) {
+                Some((ids, _)) => ids.push(*id),
+                None => shared.push((vec![*id], vals)),
             }
         }
-        for (ids, vals, (fade, delay)) in shared {
-            let mut l = CueLine::new(Target::Fixtures(ids), LineContent::Values(vals.clone()));
-            (l.fade, l.delay) = (fade, delay);
-            lines.push(l);
+        // Timing that fans evenly along the fixtures stays one line; uneven
+        // timing splits the line per fixture.
+        let has =
+            |ids: &[FixtureId], m: &BTreeMap<FixtureId, f32>| ids.iter().any(|i| m.contains_key(i));
+        for (ids, vals) in shared {
+            let fade = fan_along(&ids, &p.fade);
+            let delay = fan_along(&ids, &p.delay);
+            let even = (fade.is_some() || !has(&ids, &p.fade))
+                && (delay.is_some() || !has(&ids, &p.delay));
+            let groups: Vec<Vec<FixtureId>> = if even {
+                vec![ids]
+            } else {
+                ids.into_iter().map(|i| vec![i]).collect()
+            };
+            for ids in groups {
+                let mut l = CueLine::new(
+                    Target::Fixtures(ids.clone()),
+                    LineContent::Values(vals.clone()),
+                );
+                if let Some((a, b)) = fan_along(&ids, &p.fade) {
+                    (l.fade, l.fade_to) = (Some(a), b);
+                }
+                if let Some((a, b)) = fan_along(&ids, &p.delay) {
+                    (l.delay, l.delay_to) = (Some(a), b);
+                }
+                lines.push(l);
+            }
         }
         lines
     }
@@ -1358,11 +1383,22 @@ impl EngineState {
 
     /// `Fade 3` / `Fade 0 Thru 3` (or Delay): timing for the active
     /// selection, fanned by MAtricks position; `None` removes it.
-    pub fn set_timing(&mut self, delay: bool, from: Option<f32>, to: Option<f32>) -> Result<(), StateError> {
+    pub fn set_timing(
+        &mut self,
+        delay: bool,
+        from: Option<f32>,
+        to: Option<f32>,
+    ) -> Result<(), StateError> {
         if self.programmer.selection.is_empty() {
             return Err(StateError::NoSelection);
         }
-        let ok = |v: f32| if v.is_finite() { v.clamp(0.0, 3600.0) } else { 0.0 };
+        let ok = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, 3600.0)
+            } else {
+                0.0
+            }
+        };
         let fan = self.programmer.fan_positions();
         let map = if delay {
             &mut self.programmer.delay
@@ -1742,6 +1778,7 @@ pub fn store_cue(
     fade: Option<f32>,
     mode: crate::edit::StoreMode,
     cue_only: bool,
+    filter: &[PresetKind],
 ) -> Result<f32, StateError> {
     use crate::edit::StoreMode;
     if state.programmer.is_empty() {
@@ -1752,7 +1789,35 @@ pub fn store_cue(
             return Err(StateError::NoCue(n, "store"));
         }
     }
-    let lines = state.programmer_as_lines(show);
+    let lines = filter_lines(show, state.programmer_as_lines(show), filter);
+    let (prog_lines, prog_values) = if filter.is_empty() {
+        (
+            state.programmer.lines.clone(),
+            state.programmer.values.clone(),
+        )
+    } else {
+        let values = state
+            .programmer
+            .values
+            .iter()
+            .map(|(f, v)| {
+                let v: AttributeValues = v
+                    .iter()
+                    .filter(|(a, _)| filter.contains(&a.family()))
+                    .map(|(a, x)| (a.clone(), *x))
+                    .collect();
+                (*f, v)
+            })
+            .filter(|(_, v)| !v.is_empty())
+            .collect();
+        (
+            filter_lines(show, state.programmer.lines.clone(), filter),
+            values,
+        )
+    };
+    if lines.is_empty() && mode != StoreMode::Remove {
+        return Err(StateError::EmptyProgrammer);
+    }
     if show.sequence(seq).is_none() {
         if mode == StoreMode::Remove {
             return Err(StateError::Unknown("sequence", seq));
@@ -1787,8 +1852,8 @@ pub fn store_cue(
                     crate::edit::remove_from_lines(
                         &snapshot,
                         &mut c.lines,
-                        &state.programmer.lines,
-                        &state.programmer.values,
+                        &prog_lines,
+                        &prog_values,
                     );
                 }
                 _ => crate::edit::merge_lines(&snapshot, &mut c.lines, lines),
@@ -1818,6 +1883,85 @@ pub fn store_cue(
         restore_next_cue(&snapshot, show, seq, number);
     }
     Ok(number)
+}
+
+/// Store filter (MA3 filter on Store): keeps only attributes whose family is
+/// in `filter` (empty = everything). Presets and phasers that are entirely
+/// inside the filter stay linked; a preset that is only partly inside becomes
+/// plain values; a mixed phaser is kept whole (it cannot be split).
+pub fn filter_lines(show: &Show, lines: Vec<CueLine>, filter: &[PresetKind]) -> Vec<CueLine> {
+    if filter.is_empty() {
+        return lines;
+    }
+    let ok = |a: &Attribute| filter.contains(&a.family());
+    let mut out = Vec::new();
+    for mut line in lines {
+        match &line.content {
+            LineContent::Values(v) => {
+                let v: AttributeValues = v
+                    .iter()
+                    .filter(|(a, _)| ok(a))
+                    .map(|(a, x)| (a.clone(), *x))
+                    .collect();
+                if v.is_empty() {
+                    continue;
+                }
+                line.content = LineContent::Values(v);
+                out.push(line);
+            }
+            LineContent::Preset(pid) => {
+                let Some(p) = show.preset(*pid) else { continue };
+                let attrs = p.attributes();
+                if attrs.iter().all(ok) {
+                    out.push(line);
+                } else if attrs.iter().any(ok) {
+                    let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+                    for (f, a, v) in crate::render::line_values(show, &line) {
+                        if ok(&a) {
+                            per.entry(f).or_default().insert(a, v);
+                        }
+                    }
+                    for (f, v) in per {
+                        let mut l = line.clone();
+                        l.target = Target::Fixtures(vec![f]);
+                        l.content = LineContent::Values(v);
+                        out.push(l);
+                    }
+                }
+            }
+            LineContent::Phaser(id) => {
+                let keep = show
+                    .phasers
+                    .iter()
+                    .find(|x| x.id == *id)
+                    .is_some_and(|ph| ph.steps.iter().any(|s| s.values.keys().any(ok)));
+                if keep {
+                    out.push(line);
+                }
+            }
+            LineContent::Release(attrs) => {
+                let attrs: Vec<Attribute> = if attrs.is_empty() {
+                    let mut all = BTreeSet::new();
+                    for f in show.resolve_target(&line.target) {
+                        for u in show.with_cells(f) {
+                            if let Some(unit) = show.unit(u) {
+                                all.extend(unit.attributes().into_iter().filter(|a| ok(a)));
+                            }
+                        }
+                    }
+                    all.into_iter().collect()
+                } else {
+                    attrs.iter().filter(|a| ok(a)).cloned().collect()
+                };
+                if attrs.is_empty() {
+                    continue;
+                }
+                line.content = LineContent::Release(attrs);
+                out.push(line);
+            }
+        }
+    }
+    out
 }
 
 /// Cue only: whatever the cue after `number` showed before the store and
@@ -1859,7 +2003,9 @@ fn restore_next_cue(before: &Show, show: &mut Show, seq: SequenceId, number: f32
             target: Target::Fixtures(vec![f]),
             content: LineContent::Values(v),
             fade: None,
-            delay: None, fade_to: None, delay_to: None,
+            delay: None,
+            fade_to: None,
+            delay_to: None,
         })
         .collect();
     let snapshot = show.clone();
@@ -2094,7 +2240,9 @@ pub fn update_cues(
                     target: Target::Fixtures(vec![*fid]),
                     content: LineContent::Values(keep),
                     fade: None,
-                    delay: None, fade_to: None, delay_to: None,
+                    delay: None,
+                    fade_to: None,
+                    delay_to: None,
                 });
             }
         }
