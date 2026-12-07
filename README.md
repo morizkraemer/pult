@@ -283,16 +283,22 @@ than to a fixed device.
   screen. Command line: `View 3`, `Store View 5 "Busk"`, `Delete View 5`,
   `Label View 2 "Cues"`, `Assign View 2 At ViewButton 1.4`. A new show starts
   with View 1 Program, View 2 Playback and View 3 Phaser.
-- **Phaser editor** (window type, View 3, and Menu > Phaser editor) follows the
-  v4 board: phaser pool (tap an empty tile to make one), the curve of the
-  chosen attribute with draggable steps (up/down = value, sideways = time),
-  a live preview of the spread across the selection or a group, the step
-  list (value, at, curve in/out; Add/Delete step, Reset) and the settings
-  (speed, speed master, phase, direction, width, transition, size, wings,
-  blocks, absolute/relative). `Edit Phaser 2` opens it. The encoder bar's
-  Phaser layer turns Speed, Phase, Width, Size and Wings of the same phaser.
-  Edits are live; a run of changes to one phaser is one Oops step.
-- **Menu** (under the view bar): Patch, Setup, Phaser editor and Configure display (screen
+- **Phasers** are made in the programmer, as on MA3: select fixtures, tap the
+  encoder bar's **Phaser** layer (runs the current phaser on the selection if
+  none is running). The layer shows a step bar (◀ ▶ phaser, All, 1/N…, + and −
+  step) and seven encoders: the selected step's value of the shown attribute
+  (or all steps), Speed, Phase, Width, Transition, Size, Wings. In this layer
+  the fixture sheet adds purple Phaser, Phase and step-value columns, and
+  attributes run by the phaser turn purple.
+- **Phaser editor** is a normal window (View 3 puts it next to the fixture
+  sheet, sequence sheet, phaser pool and groups) and adapts to its size: from
+  about 12×8 the full editor (curve, preview, step list with curve in/out,
+  every setting, optional pool column); around 9×6 curve, preview and step
+  list, with the settings on the encoder bar; at 6×4 curve and preview.
+  It edits the same phaser and step as the encoder bar. `Edit Phaser 2`
+  picks phaser 2 and turns on the Phaser layer. Edits are live; a run of
+  changes to one phaser is one Oops step.
+- **Menu** (under the view bar): Patch, Setup and Configure display (screen
   number, grid size, bars: view bar, command line, encoder bar, playback
   bar; Lock windows). Views and screens are saved in the show (`set_ui`
   keys `views` and `screen.N`).
