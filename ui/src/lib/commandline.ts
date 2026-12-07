@@ -3,7 +3,8 @@
 // and state. Both are pure so they can be tested without an engine.
 
 import type { ViewAction } from './layout';
-import { PRESET_POOLS, presetAddress, type Command, type Executor, type PresetKind, type Sequence, type Show } from './types';
+import { PRESET_POOLS, presetAddress, type Command, type Executor, type FixtureId, type PresetKind, type Sequence, type Show } from './types';
+import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton';
 export type Verb =
@@ -25,6 +26,8 @@ export interface Parsed {
   atObject?: ObjRef;
   label?: string;
   options: string[];
+  /** `Fixture 301 Patch 1.15`: the address after Patch ("1.15", "15", or "-" to unpatch). */
+  patch?: string;
 }
 
 // Words the operator may type, with MA3's usual short forms.
@@ -54,6 +57,7 @@ add(['goto'], { verb: 'goto' });
 add(['clear', 'clr'], { verb: 'clear' });
 add(['oops'], { verb: 'oops' });
 add(['edit', 'edi', 'ed'], { verb: 'edit' });
+add(['patch', 'pat'], { word: 'patch' });
 add(['at', '@'], { word: 'at' });
 add(['thru', 'through', 't'], { word: 'thru' });
 add(['full'], { word: 'full' });
@@ -115,6 +119,11 @@ export function parse(text: string): Parsed {
     if (w?.word === 'full' || w?.word === 'zero') {
       p.at = { level: w.word === 'full' ? 100 : 0 }; afterAt = true; i++; continue;
     }
+    if (w?.word === 'patch') {
+      const a = toks[i + 1];
+      if (a === undefined || !(a === '-' || /^\d+(\.\d+)?$/.test(a))) throw new Error('Patch needs an address, such as Patch 1.15');
+      p.patch = a; current = null; i += 2; continue;
+    }
     if (w?.word === '+' || w?.word === '-') { pendingSign = w.word === '+' ? 1 : -1; signPending = true; i++; continue; }
     if (w?.word === 'thru') {
       const last = current?.spans[current.spans.length - 1];
@@ -159,6 +168,43 @@ export function expand(o: ObjRef): number[] {
   return out;
 }
 
+/**
+ * Fixture ids a fixture object names, with cells: "301" is the fixture,
+ * "301.3" a cell; "301.1 Thru 301.5" and "301.1 Thru 5" are cells 1 to 5;
+ * "1 Thru 4" are fixtures. Cells are checked against the show when given.
+ */
+export function expandFixtures(o: ObjRef, show?: Show): FixtureId[] {
+  const out: FixtureId[] = [];
+  const key = (x: FixtureId) => String(x);
+  for (const s of o.spans) {
+    const a = parts(s.from.includes('.') ? s.from : parseInt(s.from));
+    let run: FixtureId[] = [];
+    if (s.to === undefined) run = [fid(a.fixture, a.cell)];
+    else if (a.cell === 0 && !s.to.includes('.')) {
+      const b = parseInt(s.to);
+      for (let n = Math.min(a.fixture, b); n <= Math.max(a.fixture, b); n++) run.push(n);
+      if (b < a.fixture) run.reverse();
+    } else {
+      // Cell range inside one fixture.
+      const b = s.to.includes('.') ? parts(s.to) : { fixture: a.fixture, cell: parseInt(s.to) };
+      if (b.fixture !== a.fixture) throw new Error('a cell range stays inside one fixture, such as 301.1 Thru 301.5');
+      if (a.cell === 0 && show) a.cell = 1;
+      for (let c = Math.min(a.cell, b.cell); c <= Math.max(a.cell, b.cell); c++) run.push(fid(a.fixture, c));
+      if (b.cell < a.cell) run.reverse();
+      if (show) {
+        const n = cellCount(modeOf(show, a.fixture));
+        run = run.filter((x) => parts(x).cell <= n);
+      }
+    }
+    for (const x of run) {
+      const k = out.findIndex((y) => key(y) === key(x));
+      if (s.sign === 1 && k < 0) out.push(x);
+      if (s.sign === -1 && k >= 0) out.splice(k, 1);
+    }
+  }
+  return out;
+}
+
 /** "4.3" stays an address string, "3" is an id. */
 export function presetRef(o: ObjRef): PresetRef {
   if (o.spans.length !== 1 || o.spans[0].to) throw new Error('give one preset, such as 4.3');
@@ -175,7 +221,7 @@ function single(o: ObjRef | undefined): number {
 
 export interface Context {
   show: Show;
-  selection: number[];
+  selection: FixtureId[];
   page: number;
   /** Executor the operator selected on screen (target for Store Cue / Go). */
   selectedExecutor: number | null;
@@ -191,6 +237,8 @@ export interface Plan {
   view?: ViewAction;
   /** Open this phaser in the phaser editor. */
   editPhaser?: number;
+  /** Stage a patch change in the Patch draft (Fixture 301 Patch 1.15). */
+  patch?: { fixtures: number[]; address: { universe: number; address: number } | null };
 }
 
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
@@ -348,8 +396,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
           if (!numbers.length) throw new Error(`no such cue in sequence ${sequence}`);
           return { commands: numbers.map((number) => ({ cmd: 'edit', op: 'delete_cue', sequence, number })) };
         }
-        case 'fixture':
-          return { commands: [{ cmd: 'edit', op: 'delete_fixtures', ids: expand(first) }] };
+        case 'fixture': {
+          const ids = expandFixtures(first);
+          if (ids.some(isCell)) throw new Error('cells are part of their fixture; delete the whole fixture');
+          return { commands: [{ cmd: 'edit', op: 'delete_fixtures', ids }] };
+        }
         case 'executor':
           return { commands: [{ cmd: 'edit', op: 'clear_slot', ...execRef(ctx, first.spans[0].from) }] };
         default: throw new Error(`can't delete a ${first.kind}`);
@@ -409,6 +460,21 @@ export function plan(p: Parsed, ctx: Context): Plan {
     }
   }
 
+  // Fixture 301 Patch 1.15: staged in the Patch draft, back to back.
+  if (p.patch !== undefined) {
+    if (first?.kind !== 'fixture') throw new Error('Fixture <n> Patch <universe>.<address>');
+    const ids = expandFixtures(first);
+    if (ids.some(isCell)) throw new Error('patch whole fixtures; cells move with their fixture');
+    const nums = ids as number[];
+    const missing = nums.filter((id) => !ctx.show.fixtures.some((f) => f.id === id));
+    if (missing.length) throw new Error(`no fixture ${missing.join(', ')}`);
+    if (p.patch === '-') return { commands: [], patch: { fixtures: nums, address: null } };
+    const [u, a] = p.patch.includes('.') ? p.patch.split('.').map(Number) : [null, Number(p.patch)];
+    const universe = u ?? ctx.show.fixtures.find((f) => f.id === nums[0])?.patch?.universe ?? 1;
+    if (!(universe >= 1) || !(a >= 1 && a <= 512)) throw new Error('addresses are universe.1 to universe.512');
+    return { commands: [], patch: { fixtures: nums, address: { universe, address: a } } };
+  }
+
   // No verb: select things, then apply At.
   if (!first) {
     if (p.at) { at(); return { commands: cmds }; }
@@ -417,13 +483,13 @@ export function plan(p: Parsed, ctx: Context): Plan {
   switch (first.kind) {
     case 'fixture': {
       // Fixtures add to the selection, as on MA3; "-" takes them out again.
-      const known = new Set(ctx.show.fixtures.map((f) => f.id));
-      const add = expand(first);
-      const removed = first.spans.filter((s) => s.sign === -1).flatMap((s) => expand({ kind: 'fixture', spans: [{ ...s, sign: 1 }] }));
-      const unknown = [...add, ...removed].filter((id) => !known.has(id));
+      const known = (id: FixtureId) => unitExists(ctx.show, id);
+      const add = expandFixtures(first, ctx.show);
+      const removed = first.spans.filter((s) => s.sign === -1).flatMap((s) => expandFixtures({ kind: 'fixture', spans: [{ ...s, sign: 1 }] }, ctx.show));
+      const unknown = [...add, ...removed].filter((id) => !known(id));
       if (unknown.length === add.length + removed.length) throw new Error(`no fixture ${unknown.join(', ')}`);
-      const addOk = add.filter((id) => known.has(id));
-      const remOk = removed.filter((id) => known.has(id) && !addOk.includes(id));
+      const addOk = add.filter(known);
+      const remOk = removed.filter((id) => known(id) && !addOk.includes(id));
       if (addOk.length) cmds.push({ cmd: 'select', fixtures: addOk, mode: 'add' });
       if (remOk.length) cmds.push({ cmd: 'select', fixtures: remOk, mode: 'remove' });
       break;

@@ -7,6 +7,7 @@ import { parse, plan, tokenize, type Context } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
+import { patchDraft } from './patchDraft.svelte';
 
 class Ui {
   line = $state('');
@@ -60,6 +61,10 @@ class Ui {
       }
       this.history = [text, ...this.history.slice(0, 49)];
       this.echo = { text, error: false };
+      if (p.patch) {
+        const n = patchDraft.stagePatch(p.patch.fixtures, p.patch.address);
+        this.echo = { text: `${n} change${n === 1 ? '' : 's'} staged: Apply in Patch`, error: false };
+      }
       this.line = '';
       return true;
     } catch (e) {

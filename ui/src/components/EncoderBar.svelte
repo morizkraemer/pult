@@ -3,6 +3,7 @@
   import { ui } from '../lib/ui.svelte';
   import { FEATURE_GROUPS, fixtureAttributes, groupOf, orderAttributes, programmerAttributes, SHORT } from '../lib/attributes';
   import Encoder from './Encoder.svelte';
+  import { expandUnits, unitDefault } from '../lib/fixtureId';
   import { phaserEdit } from '../lib/phaserEdit.svelte';
 
   const show = $derived(engine.show);
@@ -23,20 +24,18 @@
   const touched = $derived(show && prog ? programmerAttributes(show, prog.lines, prog.values) : new Map());
   const parked = $derived(show && prog ? programmerAttributes(show, prog.inactive_lines ?? [], prog.inactive_values ?? {}) : new Map());
 
-  // First selected fixture that has the attribute stands for the selection, as on MA3.
+  // First selected unit that has the attribute stands for the selection, as
+  // on MA3 (a fixture with cells hands its cell attributes to the cells).
   function valueOf(a: string): number | undefined {
-    const id = selection.find((f) => show && fixtureAttributes(show, f).includes(a));
+    if (!show) return undefined;
+    const id = expandUnits(show, selection, a)[0];
     if (id === undefined) return undefined;
     // Nothing playing on it: the fixture outputs its channel default.
-    return engine.snap?.fixtures?.[id]?.[a] ?? prog?.values[id]?.[a] ?? channelDefault(id, a);
+    return engine.snap?.fixtures?.[String(id)]?.[a] ?? prog?.values[String(id)]?.[a] ?? unitDefault(show, id, a);
   }
-  function channelDefault(id: number, a: string): number | undefined {
-    const f = show?.fixtures.find((x) => x.id === id);
-    const m = show?.fixture_types.find((t) => t.id === f?.fixture_type)?.modes.find((x) => x.name === f?.mode);
-    return m?.channels.find((c) => c.attribute === a)?.default;
-  }
-  const isActive = (a: string) => selection.some((id) => touched.get(id)?.has(a));
-  const isParked = (a: string) => selection.some((id) => parked.get(id)?.has(a));
+  const unitsWith = (a: string) => (show ? expandUnits(show, selection, a) : []);
+  const isActive = (a: string) => unitsWith(a).some((id) => touched.get(id)?.has(a));
+  const isParked = (a: string) => unitsWith(a).some((id) => parked.get(id)?.has(a));
   // As a window it fills its grid cells; as the screen's bar it has a fixed height.
   let { inWindow = false }: { inWindow?: boolean } = $props();
   const nudge = (a: string) => (delta: number) => engine.fire({ cmd: 'nudge_attribute', attribute: a, delta });

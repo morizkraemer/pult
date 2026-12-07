@@ -9,16 +9,18 @@
   import Window from '../components/Window.svelte';
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
-  import { changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, toDraft, type DraftFixture } from '../lib/patch';
+  import { changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, type DraftFixture } from '../lib/patch';
+  import { patchDraft } from '../lib/patchDraft.svelte';
+  import { cellCount, mainOf } from '../lib/fixtureId';
 
   const show = $derived(engine.show);
   const types = $derived(show?.fixture_types ?? []);
   const live = $derived(show?.fixtures ?? []);
 
-  let draft = $state<DraftFixture[]>([]);
-  let edited = $state(false);
-  $effect(() => { if (!edited) draft = toDraft($state.snapshot(live) as Fixture[]); });
-  const touch = () => { edited = true; note = null; };
+  // The draft lives in lib/patchDraft so the command line can stage into it.
+  const pd = patchDraft;
+  $effect(() => { pd.follow($state.snapshot(live) as Fixture[]); });
+  const touch = () => { pd.begin(); note = null; };
 
   let sel = $state<number[]>([]);
   let universe = $state(1);
@@ -28,20 +30,22 @@
   let note = $state<{ text: string; error: boolean } | null>(null);
   const fail = (text: string) => (note = { text, error: true });
 
-  const sorted = $derived([...draft].sort((a, b) => a.id - b.id));
-  const problems = $derived(conflicts(types, draft));
-  const counts = $derived(changeCount(live, draft));
+  const sorted = $derived([...pd.draft].sort((a, b) => a.id - b.id));
+  const problems = $derived(conflicts(types, pd.draft));
+  const counts = $derived(changeCount(live, pd.draft));
   const nChanges = $derived(counts.added + counts.changed + counts.deleted);
-  const dirty = $derived(edited && nChanges > 0);
-  const deleted = $derived(live.filter((f) => !draft.some((d) => d.from === f.id)));
+  const dirty = $derived(pd.edited && nChanges > 0);
+  const deleted = $derived(live.filter((f) => !pd.draft.some((d) => d.from === f.id)));
   const selected = $derived(sorted.filter((f) => sel.includes(f.id)));
   const one = $derived(selected.length === 1 ? selected[0] : null);
 
   const typeOf = (id: string) => types.find((t) => t.id === id);
   const typeName = (id: string) => { const t = typeOf(id); return t ? `${t.manufacturer} ${t.name}`.trim() : id; };
   const modesOf = (id: string) => typeOf(id)?.modes ?? [];
-  const groupsOf = (id: number) => (show?.groups ?? []).filter((g) => g.fixtures.includes(id)).map((g) => g.name).join(', ');
-  const universesUsed = $derived(new Set(draft.flatMap((f) => (f.patch ? [f.patch.universe] : []))));
+  // Groups holding the fixture or one of its cells.
+  const groupsOf = (id: number) => (show?.groups ?? []).filter((g) => g.fixtures.some((x) => mainOf(x) === id)).map((g) => g.name).join(', ');
+  const cellsOf = (f: Fixture) => cellCount(modesOf(f.fixture_type).find((m) => m.name === f.mode));
+  const universesUsed = $derived(new Set(pd.draft.flatMap((f) => (f.patch ? [f.patch.universe] : []))));
   const rowState = (f: DraftFixture) => {
     const o = live.find((x) => x.id === f.from);
     if (!o) return 'new';
@@ -56,8 +60,9 @@
   const typeInfo = (id: string) => {
     const t = typeOf(id)!;
     const chs = [...new Set(t.modes.map((m) => m.footprint))].join('/');
-    const n = draft.filter((f) => f.fixture_type === id).length;
-    return `${t.modes.length > 1 ? `${t.modes.length} modes · ` : ''}${chs} ch · ${n} patched`;
+    const n = pd.draft.filter((f) => f.fixture_type === id).length;
+    const cells = [...new Set(t.modes.map((m) => cellCount(m)).filter((c) => c > 0))].join('/');
+    return `${t.modes.length > 1 ? `${t.modes.length} modes · ` : ''}${chs} ch${cells ? ` · ${cells} cells` : ''} · ${n} patched`;
   };
 
   function click(id: number, e: MouseEvent) {
@@ -71,7 +76,7 @@
 
   // ── function row ──
   function unpatch() { if (!selected.length) return fail('Select fixtures first'); touch(); for (const f of selected) f.patch = null; }
-  function remove() { if (!selected.length) return fail('Select fixtures first'); touch(); draft = draft.filter((f) => !sel.includes(f.id)); sel = []; }
+  function remove() { if (!selected.length) return fail('Select fixtures first'); touch(); pd.draft = pd.draft.filter((f) => !sel.includes(f.id)); sel = []; }
   function changeType() {
     if (!selected.length) return fail('Select fixtures, then the new type on the left');
     setType(typeSel);
@@ -80,14 +85,14 @@
   async function apply() {
     if (problems.size) return fail(`Fix ${problems.size} problem${problems.size > 1 ? 's' : ''} first (red rows)`);
     try {
-      await engine.send({ cmd: 'edit_batch', edits: patchEdits(live, $state.snapshot(draft) as DraftFixture[]) });
+      await engine.send({ cmd: 'edit_batch', edits: patchEdits(live, $state.snapshot(pd.draft) as DraftFixture[]) });
       const c = counts;
       note = { text: `Applied: ${c.added} added, ${c.changed} changed, ${c.deleted} deleted. Oops undoes it.`, error: false };
       ui.echo = { text: 'Patch applied', error: false };
-      edited = false;
+      pd.edited = false;
     } catch (e) { fail((e as Error).message); }
   }
-  function discard() { edited = false; note = null; editing = null; sel = sel.filter((id) => live.some((f) => f.id === id)); }
+  function discard() { pd.edited = false; note = null; editing = null; sel = sel.filter((id) => live.some((f) => f.id === id)); }
 
   // ── selected fixture tiles ──
   let text = $state('');
@@ -105,7 +110,7 @@
     } else if (key === 'fid') {
       const start = parseInt(text);
       if (!(start >= 1)) return fail('IDs start at 1');
-      const others = new Set(draft.filter((f) => !sel.includes(f.id)).map((f) => f.id));
+      const others = new Set(pd.draft.filter((f) => !sel.includes(f.id)).map((f) => f.id));
       for (let i = 0; i < selected.length; i++) if (others.has(start + i)) return fail(`Fixture ${start + i} already exists`);
       touch();
       const ids = selected.map((_, i) => start + i);
@@ -123,7 +128,7 @@
   }
   function nextFree() {
     const size = selected.reduce((n, f) => n + Math.max(1, footprint(types, f)), 0);
-    const a = firstFree(types, draft, universe, size, 1, 1, sel);
+    const a = firstFree(types, pd.draft, universe, size, 1, 1, sel);
     if (a === null) return fail(`No room for ${size} channels in universe ${universe}`);
     text = `${universe}.${a}`; editing = 'patch'; commit();
   }
@@ -133,6 +138,13 @@
     for (const f of selected) { f.fixture_type = type; f.mode = mode; }
   }
   function setMode(mode: string) { editing = null; touch(); for (const f of selected) f.mode = mode; }
+  // Pan / Tilt invert (MA3 patch columns): tap flips; mixed selections all go on.
+  const inv = (k: 'invert_pan' | 'invert_tilt') => mixed(selected.map((f) => !!f[k]));
+  function toggleInvert(k: 'invert_pan' | 'invert_tilt') {
+    editing = null; touch();
+    const on = !(inv(k) ?? false);
+    for (const f of selected) { if (on) f[k] = true; else delete f[k]; }
+  }
   const keyDown = (e: KeyboardEvent) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') editing = null; };
   const autofocus = (el: HTMLInputElement) => { el.focus(); el.select(); };
 
@@ -158,11 +170,11 @@
   let idTouched = $state(false), nameTouched = $state(false), addrTouched = $state(false);
   $effect(() => { const ms = modesOf(typeSel); if (!ms.some((m) => m.name === addMode)) addMode = ms[0]?.name ?? ''; });
   const addSize = $derived(footprint(types, { fixture_type: typeSel, mode: addMode }));
-  $effect(() => { if (!idTouched) addId = freeIds(draft, Math.max(0, ...draft.map((f) => f.id)) + 1, Math.max(1, addCount)); });
+  $effect(() => { if (!idTouched) addId = freeIds(pd.draft, Math.max(0, ...pd.draft.map((f) => f.id)) + 1, Math.max(1, addCount)); });
   $effect(() => { if (!nameTouched) addName = typeOf(typeSel)?.name ?? ''; });
   $effect(() => {
     if (addrTouched) return;
-    const a = firstFree(types, draft, universe, addSize, Math.max(1, addCount));
+    const a = firstFree(types, pd.draft, universe, addSize, Math.max(1, addCount));
     addAddr = a === null ? '' : `${universe}.${a}`;
   });
   function openAdd() { panel = 'add'; editing = null; idTouched = nameTouched = addrTouched = false; }
@@ -170,13 +182,13 @@
     const n = Math.max(1, Math.min(512, Math.floor(addCount)));
     const p = parseAddress(addAddr, universe);
     if (p === undefined) return fail('Patch at: universe.address, like 1.1, or empty for unpatched');
-    for (let i = 0; i < n; i++) if (draft.some((f) => f.id === addId + i)) return fail(`Fixture ${addId + i} already exists`);
+    for (let i = 0; i < n; i++) if (pd.draft.some((f) => f.id === addId + i)) return fail(`Fixture ${addId + i} already exists`);
     touch();
     const made: DraftFixture[] = Array.from({ length: n }, (_, i) => ({
       id: addId + i, name: n > 1 ? `${addName} ${i + 1}` : addName, fixture_type: typeSel, mode: addMode,
       patch: p ? { universe: p.universe, address: p.address + i * Math.max(1, addSize) } : null,
     }));
-    draft = [...draft, ...made];
+    pd.draft = [...pd.draft, ...made];
     sel = made.map((f) => f.id);
     if (p) universe = p.universe;
     panel = 'fixture';
@@ -204,7 +216,7 @@
   const colorOf = (type: string) => PALETTE[Math.max(0, types.findIndex((t) => t.id === type)) % PALETTE.length];
   const cells = $derived.by(() => {
     const out: { color: string; title: string; id: number | null }[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null }));
-    for (const f of draft) {
+    for (const f of pd.draft) {
       const p = f.patch;
       if (!p || p.universe !== universe) continue;
       const color = sel.includes(f.id) ? 'var(--sel)' : colorOf(f.fixture_type);
@@ -218,7 +230,7 @@
     return out;
   });
   const used = $derived(cells.filter((c) => c.id !== null).length);
-  const legend = $derived(types.filter((t) => draft.some((f) => f.fixture_type === t.id && f.patch?.universe === universe)));
+  const legend = $derived(types.filter((t) => pd.draft.some((f) => f.fixture_type === t.id && f.patch?.universe === universe)));
   const route = $derived(show?.output.artnet.find((r) => r.universe === universe));
   const artnetLabel = $derived(route ? `Art-Net ${route.port_address >> 8}:${(route.port_address >> 4) & 15}:${route.port_address & 15}` : 'no Art-Net route');
   const lastU = $derived(Math.max(1, ...universesUsed));
@@ -247,7 +259,7 @@
     </div>
   </Window>
 
-  <Window title="Patch" info="{show?.name ?? ''} · {draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:1">
+  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:1">
     {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
     <div class="pt">
       <div class="scroll">
@@ -266,7 +278,7 @@
             {#each deleted as f (f.id)}
               <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td class="st err">deleted</td></tr>
             {/each}
-            {#if !draft.length && !deleted.length}<tr><td colspan="8" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="8" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
           </tbody>
         </table>
       </div>
@@ -277,7 +289,7 @@
         <button type="button" class="tile c" onclick={unpatch}>Unpatch</button>
         <button type="button" class="tile c" onclick={changeType}>Change type</button>
         <button type="button" class="tile c" onclick={remove}>Delete</button>
-        <button type="button" class="tile c" disabled={!edited} onclick={discard}>Discard</button>
+        <button type="button" class="tile c" disabled={!pd.edited} onclick={discard}>Discard</button>
         <button type="button" class="tile c" class:sel={dirty} class:bad={dirty && problems.size > 0} disabled={!dirty} onclick={apply}>Apply{dirty ? ` (${nChanges})` : ''}</button>
       </div>
     </div>
@@ -347,6 +359,13 @@
               <button type="button" class="tile" disabled={!selType} onclick={() => (editing = 'mode')}><span class="n">MODE</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
             {/if}
             <div class="tile ro"><span class="n">GROUPS</span><span class="l">{one ? groupsOf(one.id) || '–' : '…'}</span></div>
+            {#each [['invert_pan', 'PAN INVERT'], ['invert_tilt', 'TILT INVERT']] as const as [k, label]}
+              {@const v = inv(k)}
+              <button type="button" class="tile" class:sel={v === true} onclick={() => toggleInvert(k)}><span class="n">{label}</span><span class="l">{v === null ? 'mixed' : v ? 'Yes' : 'No'}</span></button>
+            {/each}
+            {#if one && cellsOf(one)}
+              <div class="tile ro"><span class="n">CELLS</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
+            {/if}
             {#if one?.position}
               <div class="tile ro"><span class="n">STAGE POSITION</span><span class="l">x {one.position[0].toFixed(1)} · y {one.position[1].toFixed(1)}</span></div>
             {/if}

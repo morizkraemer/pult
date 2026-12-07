@@ -1,7 +1,8 @@
 // Feature groups (MA3's Dimmer / Position / Gobo / Color / Beam / Focus /
 // Control) and helpers to read what the programmer holds.
 
-import type { CueLine, PresetKind, Show } from './types';
+import type { CueLine, FixtureId, PresetKind, Show } from './types';
+import { expandUnits, mainOf, parseFid, reachableAttributes } from './fixtureId';
 
 export interface FeatureGroup { name: string; kind: PresetKind; attributes: string[] }
 
@@ -26,15 +27,10 @@ export const SHORT: Record<string, string> = {
   ColorSub_C: 'C', ColorSub_M: 'M', ColorSub_Y: 'Y', CTC: 'CTC', CTO: 'CTO', CTB: 'CTB', Gobo2: 'Gobo2',
 };
 
-/** Attributes a fixture has, through its type and mode. */
-export function fixtureAttributes(show: Show, fixtureId: number): string[] {
-  const f = show.fixtures.find((x) => x.id === fixtureId);
-  const t = f && show.fixture_types.find((x) => x.id === f.fixture_type);
-  const m = t?.modes.find((x) => x.name === f!.mode);
-  if (!m) return [];
-  const out = m.channels.map((c) => c.attribute);
-  if (m.virtual_dimmer && !out.includes('Dimmer')) out.unshift('Dimmer');
-  return out;
+/** Attributes reachable through an id: a fixture's own and its cells', or
+ * one cell's (see lib/fixtureId.ts for the per-unit versions). */
+export function fixtureAttributes(show: Show, id: FixtureId): string[] {
+  return reachableAttributes(show, id);
 }
 
 /** Attribute order used for columns and encoders: by feature group, the
@@ -64,41 +60,45 @@ export function groupOf(attr: string): FeatureGroup {
   return BEAM;
 }
 
-/** Fixture ids a programmer line touches. */
-export function lineFixtures(show: Show, line: CueLine): number[] {
+/** Fixture ids a programmer line targets (fixtures or cells, as stored). */
+export function lineFixtures(show: Show, line: CueLine): FixtureId[] {
   return 'group' in line.target ? show.groups.find((g) => g.id === (line.target as { group: number }).group)?.fixtures ?? [] : line.target.fixtures;
 }
 
-/** Per fixture, the attributes the programmer holds (values or recipe lines). */
-export function programmerAttributes(show: Show, lines: CueLine[], values: Record<string, Record<string, number>>): Map<number, Set<string>> {
-  const out = new Map<number, Set<string>>();
-  const touch = (id: number, a: string) => {
+/** Per unit (fixture or cell), the attributes the programmer holds (values
+ * or recipe lines), after the engine's cell rules. */
+export function programmerAttributes(show: Show, lines: CueLine[], values: Record<string, Record<string, number>>): Map<FixtureId, Set<string>> {
+  const out = new Map<FixtureId, Set<string>>();
+  const touch = (id: FixtureId, a: string) => {
     if (!out.has(id)) out.set(id, new Set());
     out.get(id)!.add(a);
   };
   for (const line of lines) {
     const ids = lineFixtures(show, line);
-    let attrs: (id: number) => string[] = () => [];
+    let attrs: string[] = [];
+    // Preset: the unit must get a value at some level (engine Preset::value_for).
+    let gives: (id: FixtureId, a: string) => boolean = () => true;
     if ('preset' in line.content) {
       const p = show.presets.find((x) => x.id === (line.content as { preset: number }).preset);
-      if (p) attrs = (id) => {
-        const f = show.fixtures.find((x) => x.id === id);
-        return [...Object.keys(p.global ?? {}), ...Object.keys((f && p.per_type?.[f.fixture_type]) ?? {}), ...Object.keys(p.per_fixture?.[String(id)] ?? {})];
-      };
+      if (p) {
+        attrs = [...new Set([...Object.keys(p.global ?? {}), ...Object.values(p.per_type ?? {}).flatMap(Object.keys), ...Object.values(p.per_fixture ?? {}).flatMap(Object.keys)])];
+        gives = (id, a) => {
+          const type = show.fixtures.find((f) => f.id === mainOf(id))?.fixture_type ?? '';
+          return a in (p.global ?? {}) || a in (p.per_type?.[type] ?? {}) || a in (p.per_fixture?.[String(id)] ?? {}) || a in (p.per_fixture?.[String(mainOf(id))] ?? {});
+        };
+      }
     } else if ('values' in line.content) {
-      const keys = Object.keys(line.content.values);
-      attrs = () => keys;
+      attrs = Object.keys(line.content.values);
     } else if ('phaser' in line.content) {
       const ph = show.phasers.find((x) => x.id === (line.content as { phaser: number }).phaser);
-      const keys = [...new Set(ph?.steps.flatMap((s) => Object.keys(s.values)) ?? [])];
-      attrs = () => keys;
+      attrs = [...new Set(ph?.steps.flatMap((s) => Object.keys(s.values)) ?? [])];
     }
-    for (const id of ids) {
-      const has = new Set(fixtureAttributes(show, id));
-      for (const a of attrs(id)) if (has.has(a)) touch(id, a);
-    }
+    for (const a of attrs) for (const id of expandUnits(show, ids, a)) if (gives(id, a)) touch(id, a);
   }
-  for (const [id, vals] of Object.entries(values)) for (const a of Object.keys(vals)) touch(Number(id), a);
+  for (const [id, vals] of Object.entries(values)) {
+    const u = parseFid(id);
+    if (u !== undefined) for (const a of Object.keys(vals)) touch(u, a);
+  }
   return out;
 }
 

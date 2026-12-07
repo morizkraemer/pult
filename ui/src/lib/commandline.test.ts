@@ -149,3 +149,31 @@ describe('views', () => {
     expect(v('Assign View 2 At ViewButton 6')).toEqual({ op: 'assign', id: 2, button: 6 });
   });
 });
+
+describe('cells and patch', () => {
+  const strip = {
+    id: 'showtec/sunstrip-active', manufacturer: 'Showtec', name: 'Sunstrip Active',
+    modes: [{ name: '10 Channel', footprint: 10, channels: Array.from({ length: 10 }, (_, i) => ({ attribute: 'Dimmer', offset: i, default: 0, cell: i + 1 })) }],
+  };
+  const cshow: Show = { ...show, fixture_types: [strip], fixtures: [...show.fixtures, { id: 301, name: 'Strip', fixture_type: strip.id, mode: '10 Channel', patch: null }] };
+  const crun = (text: string) => plan(parse(text), ctx({ show: cshow }));
+  it('selects cells', () => {
+    expect(crun('Fixture 301.3').commands).toEqual([{ cmd: 'select', fixtures: ['301.3'], mode: 'add' }]);
+    expect(crun('301.1 Thru 301.3').commands[0].fixtures).toEqual(['301.1', '301.2', '301.3']);
+    expect(crun('301.8 Thru 12').commands[0].fixtures).toEqual(['301.8', '301.9', '301.10']);
+    expect(crun('301 Thru 301.2').commands[0].fixtures).toEqual(['301.1', '301.2']);
+    expect(crun('Fixture 301').commands[0].fixtures).toEqual([301]);
+    expect(crun('Fixture 301.1 Thru 301.4 - 301.2').commands[0].fixtures).toEqual(['301.1', '301.3', '301.4']);
+    expect(() => crun('Fixture 301.11')).toThrow(/no fixture/);
+    expect(() => crun('Fixture 301.1 Thru 302.2')).toThrow(/one fixture/);
+    expect(() => crun('Delete Fixture 301.2')).toThrow(/whole fixture/);
+  });
+  it('stages a patch', () => {
+    expect(crun('Fixture 301 Patch 1.15')).toEqual({ commands: [], patch: { fixtures: [301], address: { universe: 1, address: 15 } } });
+    expect(crun('Fixture 1 Thru 3 Patch 2.101').patch).toEqual({ fixtures: [1, 2, 3], address: { universe: 2, address: 101 } });
+    expect(crun('Fixture 4 Patch -').patch).toEqual({ fixtures: [4], address: null });
+    expect(() => crun('Fixture 301 Patch 1.600')).toThrow(/512/);
+    expect(() => crun('Fixture 99 Patch 1.1')).toThrow(/no fixture 99/);
+    expect(() => crun('Group 1 Patch 1.1')).toThrow();
+  });
+});

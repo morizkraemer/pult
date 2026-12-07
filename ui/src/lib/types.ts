@@ -1,16 +1,20 @@
 // Mirrors the engine's JSON (pult-core serde shapes). Keep in step with
 // crates/pult-core/src/model.rs and state.rs.
 
-export type FixtureId = number;
+/** 301 = fixture, "301.3" = cell 3 of fixture 301 (see lib/fixtureId.ts). */
+export type FixtureId = number | string;
 export type AttributeValues = Record<string, number>;
 
-export interface ChannelDef { attribute: string; offset: number; fine?: number; default: number }
+/** `cell`: 0 or missing = the fixture itself, 1.. = cell (sub-fixture). */
+export interface ChannelDef { attribute: string; offset: number; fine?: number; default: number; cell?: number }
 export interface Mode { name: string; footprint: number; channels: ChannelDef[]; virtual_dimmer?: boolean }
 export interface FixtureType { id: string; manufacturer: string; name: string; modes: Mode[] }
 export interface DmxAddress { universe: number; address: number }
 export interface Fixture {
-  id: FixtureId; name: string; fixture_type: string; mode: string;
+  /** Always a plain number: cells are not fixtures of their own. */
+  id: number; name: string; fixture_type: string; mode: string;
   patch: DmxAddress | null; position?: [number, number, number];
+  invert_pan?: boolean; invert_tilt?: boolean;
 }
 export interface Group { id: number; name: string; fixtures: FixtureId[] }
 export type PresetKind = 'dimmer' | 'position' | 'gobo' | 'color' | 'beam' | 'focus' | 'control' | 'all';

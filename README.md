@@ -111,9 +111,22 @@ only one of the programs.
 Everything saved lives in one JSON document (`pult_core::Show`):
 
 - **Fixture types** → modes → channels (attribute, coarse offset, optional fine
-  offset, default) and a `virtual_dimmer` flag.
+  offset, default, `cell`) and a `virtual_dimmer` flag.
 - **Fixtures**: id, name, type + mode, optional patch (universe 1-based,
-  address 1-512), optional stage position.
+  address 1-512), optional stage position, `invert_pan` / `invert_tilt`
+  (applied on output only).
+- **Multi-instance fixtures (cells)**, MA3 style: a channel with `cell: n`
+  belongs to cell `n` of its fixture, so fixture 301 has cells `301.1` …
+  `301.10` (JSON: a fixture id is a number, a cell id the string `"301.3"`).
+  Each cell is a fixture of its own for selection, groups, presets, cues,
+  HTP, masters and phaser/fan spread. A value given to the fixture lands on
+  the fixture if it has the attribute itself, else on every cell that has it
+  (`Fixture 301 At 50` sets all ten lamps of a Sunstrip; a phaser on 301
+  spreads across its cells). A group master on 301 also scales its cells.
+  OFL matrix pixels and GDTF geometry references (or repeated geometries,
+  like ten lamps each with a Dimmer) import as cells. Pult ships a Showtec
+  Sunstrip Active type (10 Channel mode, one lamp dimmer per cell) in the
+  local library.
 - **Groups**: ordered fixture lists.
 - **Presets**: values at three levels, global → per fixture type → per
   fixture (most specific wins). Global values make one "Red" work on any
@@ -323,12 +336,15 @@ than to a fixed device.
   number, grid size, bars: view bar, command line, encoder bar, playback
   bar; Lock windows). Views and screens are saved in the show (`set_ui`
   keys `views` and `screen.N`).
-- **Patch** follows the v4 mockup board: fixture types on the left (pick one, then Add fixtures or Change type; Import from library or a .gdtf file), the patch table with its function row (Add fixtures, Repatch, Unpatch, Change type, Delete, Discard, Apply), the universe map and the selected fixture on the right. Tap a fixture value (FID, Name, Patch, Type, Mode) to edit it; with several fixtures FID and Patch count up back to back. Changes are staged: overlaps show red and block Apply, Apply sends one all-or-nothing edit that Oops undoes. Tapping a free channel in the map patches the selection there.
+- **Patch** follows the v4 mockup board (selected fixture shows Pan/Tilt invert and its cells; types list their cell count): fixture types on the left (pick one, then Add fixtures or Change type; Import from library or a .gdtf file), the patch table with its function row (Add fixtures, Repatch, Unpatch, Change type, Delete, Discard, Apply), the universe map and the selected fixture on the right. Tap a fixture value (FID, Name, Patch, Type, Mode) to edit it; with several fixtures FID and Patch count up back to back. Changes are staged: overlaps show red and block Apply, Apply sends one all-or-nothing edit that Oops undoes. Tapping a free channel in the map patches the selection there.
 - **Command line** at the bottom, MA3 syntax: `Fixture 1 Thru 4 + 7 At 50`,
   `Group 2 + Group 5 At Preset 4.3`, `Phaser 2`, `Edit Phaser 2`, `Store Cue 5 /merge "Chorus"`,
   `Store Preset 4.12 "Lime"`, `Update`, `Update Preset 4.3`, `Store Executor 4`,
   `Assign Sequence 2 At Executor 1.3`, `Label Group 1 "Front"`,
-  `Delete Preset 4.7`, `Go Executor 1`, `Goto Cue 3`, `Page 2`, `Oops`.
+  `Delete Preset 4.7`, `Go Executor 1`, `Goto Cue 3`, `Page 2`, `Oops`,
+  cells `Fixture 301.3`, `301.1 Thru 301.5` (or `301.1 Thru 5`), and
+  `Fixture 301 Patch 1.15` (`Patch -` unpatches), which stages the change in
+  the Patch draft: Apply it in Patch.
   Fixtures and groups add to the selection (groups stay groups, so presets
   on them become recipes); `-` takes them out. A bare number is a fixture.
   Executors are `slot` on the current page or `page.slot`. Keys, pool tiles
@@ -382,4 +398,5 @@ Live download tests: `cargo test -p pult-library -- --ignored`.
 
 Crossfade fader function, generic controller mapping, the real venue patch,
 and the real UI. GDTF import reads modes, channels (8/16-bit) and defaults;
-multi-break fixtures, per-pixel geometries and wheels are not used yet.
+multi-break fixtures and wheels are not used yet; a multi-instance fixture's
+cells get numbers, not names, and the fixture sheet always lists every cell.

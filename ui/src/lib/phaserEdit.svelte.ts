@@ -8,7 +8,8 @@
 import { engine } from './engine.svelte';
 import { attributes, isIntensity, lengthsFromStarts, spreadSlot, stepStarts, wave } from './phaser';
 import { FEATURE_GROUPS, lineFixtures, SHORT, type FeatureGroup } from './attributes';
-import type { Phaser } from './types';
+import type { FixtureId, Phaser } from './types';
+import { expandUnits } from './fixtureId';
 
 const SEND_MS = 80;
 const HOLD_MS = 700;
@@ -87,7 +88,7 @@ class PhaserEdit {
   pct(v: number | undefined) { return v === undefined ? '–' : `${this.relative && v > 0 ? '+' : ''}${Math.round(v * 100)}`; }
 
   /** Fixtures the group preview shows, with a label. */
-  get target(): { label: string; fixtures: number[] } {
+  get target(): { label: string; fixtures: FixtureId[] } {
     const show = engine.show, prog = engine.snap?.state.programmer;
     const sel = prog?.selection ?? [];
     const group = (id: number) => {
@@ -114,13 +115,15 @@ class PhaserEdit {
    * Per fixture running the edited phaser in the programmer: its phase in
    * degrees (Blocks and Wings applied), as the engine spreads it.
    */
-  get phases(): Map<number, number> {
-    const out = new Map<number, number>();
+  get phases(): Map<FixtureId, number> {
+    const out = new Map<FixtureId, number>();
     const p = this.phaser, show = engine.show;
     if (!p || !show) return out;
     for (const l of engine.snap?.state.programmer.lines ?? []) {
       if (!('phaser' in l.content) || l.content.phaser !== p.id) continue;
-      const fx = lineFixtures(show, l);
+      // Spread across the units the edited attribute lands on (cells of a
+      // fixture with cells), as the engine does.
+      const fx = expandUnits(show, lineFixtures(show, l), this.attr);
       fx.forEach((id, k) => {
         const [i, n] = spreadSlot(p, k, fx.length);
         const from = p.phase_from ?? 0, to = p.phase_to ?? 0;

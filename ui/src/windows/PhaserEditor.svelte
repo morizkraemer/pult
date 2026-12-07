@@ -10,6 +10,7 @@
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
+  import { expandUnits } from '../lib/fixtureId';
   import { cyclePosition, stepStarts, lengthsFromStarts, value } from '../lib/phaser';
   import { fixtureAttributes, orderAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
@@ -81,7 +82,7 @@
   });
   const bars = $derived.by(() => {
     if (!p) return [];
-    const fx = pe.target.fixtures, speed = pe.speed;
+    const fx = show ? expandUnits(show, pe.target.fixtures, attr) : [], speed = pe.speed;
     return fx.map((id, k) => ({ id, h: Math.max(0, Math.min(1, pe.norm(value(p, attr, cyclePosition(p, now, speed, k, fx.length)) ?? 0))) }));
   });
 
