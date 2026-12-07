@@ -17,7 +17,9 @@ export function readLayouts(ui: Record<string, unknown> | undefined): Layout[] {
   return raw.flatMap((l): Layout[] => {
     if (!l || typeof l !== 'object' || typeof (l as Layout).id !== 'number') return [];
     const items = Array.isArray((l as Layout).items) ? (l as Layout).items.filter((i) => i && (typeof i.fixture === 'number' || typeof i.fixture === 'string') && Number.isFinite(i.x) && Number.isFinite(i.y)) : [];
-    return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items }];
+    // One spot per fixture (the last one wins).
+    const seen = new Map(items.map((i) => [String(i.fixture), i]));
+    return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items: [...seen.values()] }];
   }).sort((a, b) => a.id - b.id);
 }
 

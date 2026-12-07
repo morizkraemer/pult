@@ -119,8 +119,10 @@ export interface Programmer {
 /** `<` rise, `>` fall, `><` edges, `<>` centre. */
 export type Align = 'off' | 'rise' | 'fall' | 'edges' | 'centre';
 /** MA3 MAtricks on the selection; 0 or 1 = off. `shuffle` is a seed, 0 = off. */
-export interface Matricks { blocks: number; groups: number; wings: number; interleave: number; shuffle: number; align: Align }
-export const NO_MATRICKS: Matricks = { blocks: 0, groups: 0, wings: 0, interleave: 0, shuffle: 0, align: 'off' };
+/** Selection-grid axis MAtricks count along: columns, rows or diagonals. */
+export type Axis = 'x' | 'y' | 'xy';
+export interface Matricks { blocks: number; groups: number; wings: number; interleave: number; shuffle: number; align: Align; axis: Axis }
+export const NO_MATRICKS: Matricks = { blocks: 0, groups: 0, wings: 0, interleave: 0, shuffle: 0, align: 'off', axis: 'x' };
 
 export interface EngineState {
   programmer: Programmer;
@@ -154,7 +156,7 @@ export interface Snapshot {
   state: EngineState;
   playbacks: PlaybackView[];
   /** MAtricks result: active fixtures in order, fan position 0..1, Next/Prev steps. */
-  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number };
+  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number; grid?: [FixtureId, number, number][] };
   fixtures: Record<string, AttributeValues> | null;
   /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */
   blind_fixtures?: Record<string, AttributeValues> | null;

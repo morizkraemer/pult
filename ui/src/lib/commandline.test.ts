@@ -207,6 +207,7 @@ describe('fans and macros', () => {
     expect(run('Edit Macro 4').macro).toEqual({ op: 'edit', id: 4 });
     expect(run('Delete Macro 1 Thru 2').macro).toEqual({ op: 'delete', ids: [1, 2] });
     expect(run('Label Macro 2 "Blue"').macro).toEqual({ op: 'label', id: 2, name: 'Blue' });
+    expect(run('Label Group 2 MA wash').commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'group', id: 2, name: 'MA wash' }]);
   });
 });
 

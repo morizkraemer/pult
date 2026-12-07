@@ -16,16 +16,18 @@
 
   const dirty = $derived(!!stored && (name !== stored.name || JSON.stringify(lines) !== JSON.stringify(stored.lines)));
   const close = () => (screens.popup = null);
+  const current = () => ({ id, name: name.trim() || `Macro ${id}`, lines: lines.map((l) => l.trim()).filter(Boolean) });
   async function save(andClose = false) {
     try {
-      await ui.putMacro({ id, name: name.trim() || `Macro ${id}`, lines: lines.map((l) => l.trim()).filter(Boolean) });
+      await ui.putMacro(current());
       msg = { text: 'Saved', error: false };
       if (andClose) close();
     } catch (e) { msg = { text: (e as Error).message, error: true }; }
   }
   async function run() {
     if (dirty) await save();
-    try { await ui.runMacro(id); msg = { text: `Macro ${id} ran`, error: false }; }
+    // Runs what the editor shows, even before the show echoes the save.
+    try { await ui.runMacro(id, 0, current()); msg = { text: `Macro ${id} ran`, error: false }; }
     catch (e) { msg = { text: (e as Error).message, error: true }; }
   }
   async function del() {
