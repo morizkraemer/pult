@@ -477,6 +477,13 @@ fn output_loop(engine: Shared, slot: Slot, cfg: OutputConfig) {
         }
 
         next += period;
+        // Phase lock to the render thread: send half a period after each
+        // frame is published. Two free-running 44 Hz clocks would sooner or
+        // later line up, and then a send that races the render sends one
+        // frame twice and skips the next: a visible hitch in slow fades.
+        if stalled < period.as_secs_f64() {
+            next = frame.at + period + period / 2;
+        }
         let now = Instant::now();
         if next > now {
             std::thread::sleep(next - now);

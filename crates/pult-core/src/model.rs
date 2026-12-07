@@ -203,8 +203,6 @@ impl Show {
         }
     }
 
-    /// Checks references and the patch. Returns every problem found, so a UI
-    /// can show them all at once.
     /// Makes times usable: negative or non-finite fades, delays, waits and
     /// phaser numbers (from an old or hand-edited show file) become 0, or
     /// the default where 0 makes no sense. Returns what it changed.
@@ -263,6 +261,8 @@ impl Show {
         out
     }
 
+    /// Checks references and the patch. Returns every problem found, so a UI
+    /// can show them all at once.
     pub fn validate(&self) -> Vec<String> {
         let mut errs = Vec::new();
         if self.format_version != SHOW_FORMAT_VERSION {

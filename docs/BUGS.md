@@ -73,3 +73,11 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | 38 | Autosave was skipped on restart when it was based on an older version than the latest saved one, even when that older version had been loaded on purpose and edited: `load_show` v1 (v2 exists), edit, crash → Pult came back on v2 and the edits were gone. | fixed: an autosave written after the latest version file is restored; only a version saved *after* the autosave wins |
 | 39 | A Save changes only version and dirty, which the autosave did not compare, so the file kept the old base until something else changed. | fixed |
 | 40 | Reviewed the render cache: invalidated on every show change (incl. Oops, Load Show, restore) before any cue can start; Go/Back/Follow fade tests (#36, #37) pass through the cached path. Tried crash + restart with a running cue, programmer and grand master: all back. Show JSON for 1500 fixtures serialises in ~1.5 ms, so the autosave does not stall output. | ok |
+
+## Review: show safety (engine thread, 1bd84d1)
+
+| # | Bug | Status |
+|---|-----|--------|
+| 41 | The send thread and the render thread ran two free 44 Hz clocks started at the same instant, so sends raced renders: when a send lands just before a publish it sends the previous frame again and skips one (a 23 ms hitch in slow fades). | fixed: the send thread phase-locks half a period after each publish; measured 22.72 ms ± 0.23 between frames |
+| 42 | `add_fixtures` with a start address over 512 silently patched to address 1 of the next universe (the new wrap rule). | fixed: start address must be 1-512 |
+| 43 | Reviewed panic recovery (command undo, poison-safe lock, render watchdog, poisoned render cache recovers via `into_inner`), `check_numbers` (no other fields use fade/delay/seconds/length; UI layout JSON has none), `sanitize`. `Show::sanitize` had taken over `validate`'s doc comment. | doc fixed; rest ok |

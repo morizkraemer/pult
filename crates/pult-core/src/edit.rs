@@ -388,6 +388,9 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     "footprint {footprint} does not fit in a universe"
                 )));
             }
+            if address.is_some_and(|a| !(1..=512).contains(&a)) {
+                return Err(EditError::Invalid("address must be 1-512".into()));
+            }
             if count > 10_000 {
                 return Err(EditError::Invalid("count must be at most 10000".into()));
             }
