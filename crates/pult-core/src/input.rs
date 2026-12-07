@@ -511,6 +511,15 @@ fn exec_for(show: &Show, st: &EngineState, slot: u16, page: Option<u16>) -> Opti
     st.executor_at(show, page, slot).ok()
 }
 
+/// What the console shows for an executor fader (a grand master executor
+/// shows the grand master, which other controls move too).
+fn fader_level(show: &Show, st: &EngineState, id: ExecutorId) -> f32 {
+    match show.executor(id).map(|e| &e.assignment) {
+        Some(crate::Assignment::GrandMaster) => st.grand_master,
+        _ => st.fader(id),
+    }
+}
+
 fn pressed(ev: &InputEvent) -> bool {
     match ev.control {
         Control::Axis { .. } => ev.value.abs() >= 0.5,
@@ -531,10 +540,10 @@ fn drive(
     match &b.target {
         InputTarget::ExecutorFader { slot, page } => {
             let id = exec_for(show, st, *slot, *page)?;
-            let console = st.fader(id);
+            let console = fader_level(show, st, id);
             if pick_up(b, s, Some(id), console, level) {
                 let _ = st.set_fader(show, id, level, now);
-                s.sent = Some((Some(id), st.fader(id)));
+                s.sent = Some((Some(id), fader_level(show, st, id)));
             }
             None
         }
@@ -640,14 +649,9 @@ fn pick_up(b: &Binding, s: &BindState, target: Option<ExecutorId>, console: f32,
 /// Level of a target for feedback, 0..1.
 fn target_level(show: &Show, st: &EngineState, t: &InputTarget, s: &BindState) -> Option<f32> {
     Some(match t {
-        InputTarget::ExecutorFader { slot, page } => {
-            let id = exec_for(show, st, *slot, *page);
-            id.map(|id| match show.executor(id).map(|e| &e.assignment) {
-                Some(crate::Assignment::GrandMaster) => st.grand_master,
-                _ => st.fader(id),
-            })
-            .unwrap_or(0.0)
-        }
+        InputTarget::ExecutorFader { slot, page } => exec_for(show, st, *slot, *page)
+            .map(|id| fader_level(show, st, id))
+            .unwrap_or(0.0),
         InputTarget::GrandMaster => st.grand_master,
         InputTarget::ExecutorKey { slot, page, .. } => {
             let running = exec_for(show, st, *slot, *page)

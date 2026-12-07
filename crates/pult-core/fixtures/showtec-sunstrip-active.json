@@ -1,0 +1,74 @@
+{
+  "id": "showtec/sunstrip-active",
+  "manufacturer": "Showtec",
+  "name": "Sunstrip Active",
+  "modes": [
+    {
+      "name": "10 Channel",
+      "footprint": 10,
+      "channels": [
+        {
+          "attribute": "Dimmer",
+          "offset": 0,
+          "default": 0.0,
+          "cell": 1
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 1,
+          "default": 0.0,
+          "cell": 2
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 2,
+          "default": 0.0,
+          "cell": 3
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 3,
+          "default": 0.0,
+          "cell": 4
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 4,
+          "default": 0.0,
+          "cell": 5
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 5,
+          "default": 0.0,
+          "cell": 6
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 6,
+          "default": 0.0,
+          "cell": 7
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 7,
+          "default": 0.0,
+          "cell": 8
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 8,
+          "default": 0.0,
+          "cell": 9
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 9,
+          "default": 0.0,
+          "cell": 10
+        }
+      ],
+      "virtual_dimmer": false
+    }
+  ]
+}

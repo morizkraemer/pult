@@ -4,9 +4,8 @@
 //! Pult reads its own JSON format. What is read: every mode with its channel
 //! list (including `null` gaps, fine channels, switching channels and matrix
 //! inserts), each channel's attribute from its capabilities, and its default.
-//! Limits, the same as the GDTF importer: the pixels of a matrix share one
-//! attribute per template channel, and 24-bit channels keep their top two
-//! bytes. OFL says its format may change, so everything unknown degrades to
+//! Matrix pixels (and pixel groups) become cells, `301.1` … in the order
+//! the mode first uses them. 24-bit channels keep their top two bytes. OFL says its format may change, so everything unknown degrades to
 //! a plain named attribute instead of failing.
 
 use pult_core::{Attribute, ChannelDef, FixtureType, Mode};
@@ -28,6 +27,8 @@ struct Found<'a> {
     origin: String,
     /// `Some(coarse key)` when the key is a fine alias.
     fine_of: Option<String>,
+    /// The `$pixelKey` of a matrix (template) channel: its cell.
+    pixel: Option<String>,
 }
 
 pub struct Converter<'a> {
@@ -164,6 +165,7 @@ impl<'a> Converter<'a> {
                 def,
                 origin: key.to_string(),
                 fine_of: None,
+                pixel: None,
             });
         }
         // Fine alias of a plain channel.
@@ -173,16 +175,18 @@ impl<'a> Converter<'a> {
                     def: v.as_object()?,
                     origin: k.clone(),
                     fine_of: Some(k.clone()),
+                    pixel: None,
                 });
             }
         }
         // Template channel resolved with a pixel key ("Red 3", "Red 3 fine").
         for (t, v) in self.templates.into_iter().flatten() {
-            if match_template(t, key).is_some() {
+            if let Some(px) = match_template(t, key) {
                 return Some(Found {
                     def: v.as_object()?,
                     origin: t.clone(),
                     fine_of: None,
+                    pixel: Some(px),
                 });
             }
             for a in aliases(v) {
@@ -191,6 +195,7 @@ impl<'a> Converter<'a> {
                         def: v.as_object()?,
                         origin: t.clone(),
                         fine_of: Some(t.replace("$pixelKey", &px)),
+                        pixel: Some(px),
                     });
                 }
             }
@@ -223,24 +228,22 @@ impl<'a> Converter<'a> {
     fn mode(&self, name: String, slots: &[Option<String>]) -> Mode {
         let mut channels: Vec<ChannelDef> = Vec::new();
         let mut by_key: HashMap<String, usize> = HashMap::new();
-        let mut origin_of_attr: HashMap<Attribute, String> = HashMap::new();
+        let mut origin_of_attr: HashMap<(u16, Attribute), String> = HashMap::new();
+        // Matrix pixels become cells, numbered in order of first use.
+        let mut cell_of: HashMap<String, u16> = HashMap::new();
         let mut fines: Vec<(String, u16)> = Vec::new();
         let footprint = slots.len() as u16;
 
         for (i, slot) in slots.iter().enumerate() {
             let Some(key) = slot else { continue };
-            let mut key = key.clone();
-            let mut found = self.lookup(&key);
-            if found.is_none() {
-                match self.switch_target(&key) {
-                    Some(Some(t)) => {
-                        key = t;
-                        found = self.lookup(&key);
-                    }
-                    Some(None) => continue,
-                    None => {}
-                }
-            }
+            // Switching channels first: their alias ("Red 1 / Running
+            // Speed") can look like a matrix channel ("Red $pixelKey").
+            let key = match self.switch_target(key) {
+                Some(Some(t)) => t,
+                Some(None) => continue,
+                None => key.clone(),
+            };
+            let found = self.lookup(&key);
             let Some(found) = found else {
                 // Unknown key: keep the slot as a named attribute.
                 channels.push(ChannelDef {
@@ -248,6 +251,7 @@ impl<'a> Converter<'a> {
                     offset: i as u16,
                     fine: None,
                     default: 0.0,
+                    cell: 0,
                 });
                 continue;
             };
@@ -266,13 +270,20 @@ impl<'a> Converter<'a> {
             {
                 continue;
             }
+            let cell = match &found.pixel {
+                None => 0,
+                Some(px) => {
+                    let next = cell_of.len() as u16 + 1;
+                    *cell_of.entry(px.clone()).or_insert(next)
+                }
+            };
             let mut attribute = attribute_of(self.fixture, &key, found.def);
-            // Two different channels must not share an attribute; pixels of
-            // one template channel may (they move together).
-            match origin_of_attr.get(&attribute) {
+            // Two different channels of one unit must not share an
+            // attribute; each pixel is its own cell.
+            match origin_of_attr.get(&(cell, attribute.clone())) {
                 Some(o) if *o != found.origin => attribute = Attribute::Other(key.clone()),
                 _ => {
-                    origin_of_attr.insert(attribute.clone(), found.origin.clone());
+                    origin_of_attr.insert((cell, attribute.clone()), found.origin.clone());
                 }
             }
             by_key.insert(key.clone(), channels.len());
@@ -281,6 +292,7 @@ impl<'a> Converter<'a> {
                 attribute,
                 offset: i as u16,
                 fine: None,
+                cell,
             });
         }
         for (coarse, off) in fines {
@@ -594,6 +606,14 @@ mod tests {
             "{names:?}"
         );
         assert_eq!(m.channels.len(), 15);
+        // The matrix pixels are cells; the main unit keeps the rest.
+        let cells: Vec<u16> = m.channels.iter().map(|c| c.cell).collect();
+        assert_eq!(&cells[..9], &[0, 0, 0, 1, 1, 1, 2, 2, 2], "{cells:?}");
+        assert_eq!(m.cells(), 4);
+        for c in 1..=4 {
+            assert!(m.unit_has(c, &Attribute::ColorR), "cell {c}");
+        }
+        assert!(!m.unit_has(0, &Attribute::ColorR));
     }
 
     #[test]
@@ -636,7 +656,7 @@ mod tests {
         let mut show = sample_show();
         show.fixture_types.push(ft.clone());
         show.fixtures.push(Fixture {
-            id: 900,
+            id: 900.into(),
             name: "Flat".into(),
             fixture_type: ft.id.clone(),
             mode: mode.name.clone(),
@@ -645,10 +665,12 @@ mod tests {
                 address: 300,
             }),
             position: None,
+            invert_pan: false,
+            invert_tilt: false,
         });
         assert!(show.validate().is_empty(), "{:?}", show.validate());
         let mut st = EngineState::default();
-        st.select(vec![900]);
+        st.select(pult_core::fids([900]));
         st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
         let u = render(&show, &st, 0.0).universes[&1];
         let dim = mode

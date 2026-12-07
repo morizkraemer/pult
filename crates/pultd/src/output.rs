@@ -489,7 +489,7 @@ mod tests {
         )));
         {
             let mut e = engine.lock().unwrap();
-            e.state.select(vec![1]);
+            e.state.select(pult_core::fids([1]));
             let show = e.show.clone();
             e.state
                 .set_attribute(&show, pult_core::Attribute::Dimmer, 1.0)
@@ -550,7 +550,7 @@ mod sacn_tests {
         )));
         {
             let mut e = engine.lock().unwrap();
-            e.state.select(vec![2]);
+            e.state.select(pult_core::fids([2]));
             let show = e.show.clone();
             e.state
                 .set_attribute(&show, pult_core::Attribute::Dimmer, 1.0)
@@ -588,7 +588,7 @@ mod sacn_tests {
         )));
         {
             let mut e = engine.lock().unwrap();
-            e.state.select(vec![1]);
+            e.state.select(pult_core::fids([1]));
             let show = e.show.clone();
             e.state
                 .set_attribute(&show, pult_core::Attribute::Dimmer, 1.0)

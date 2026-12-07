@@ -5,7 +5,7 @@
 use crate::api::{Command, ExecRef};
 use pult_core::showfile::{ShowStore, VersionInfo};
 use pult_core::state::{self, EngineState};
-use pult_core::{render, ExecutorId, Frame, SequenceId, Show};
+use pult_core::{render, ExecutorId, FixtureId, Frame, SequenceId, Show};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -251,9 +251,8 @@ impl Engine {
         let show = &self.show;
         self.state.refresh_selection(show);
         let p = &mut self.state.programmer;
-        p.values.retain(|id, _| show.fixture(*id).is_some());
-        p.inactive_values
-            .retain(|id, _| show.fixture(*id).is_some());
+        p.values.retain(|id, _| show.unit(*id).is_some());
+        p.inactive_values.retain(|id, _| show.unit(*id).is_some());
         let line_ok = |l: &pult_core::CueLine| {
             let target = match &l.target {
                 pult_core::Target::Group(g) => show.group(*g).is_some(),
@@ -613,7 +612,7 @@ impl Engine {
 
 /// Fixture renumberings in a list of edits, in order, so runtime state can
 /// follow them.
-fn renumber_maps(edits: &[pult_core::edit::Edit]) -> Vec<Vec<(u32, u32)>> {
+fn renumber_maps(edits: &[pult_core::edit::Edit]) -> Vec<Vec<(FixtureId, FixtureId)>> {
     use pult_core::edit::Edit;
     edits
         .iter()
@@ -794,9 +793,14 @@ mod tests {
         )
         .unwrap();
         assert!(e.show.fixture(101).is_some() && e.show.fixture(31).is_none());
-        assert!(e.show.group(2).unwrap().fixtures.contains(&101));
-        assert_eq!(e.state.programmer.selection, vec![101]);
-        assert!(e.state.programmer.values.contains_key(&101));
+        assert!(e
+            .show
+            .group(2)
+            .unwrap()
+            .fixtures
+            .contains(&pult_core::fid(101)));
+        assert_eq!(e.state.programmer.selection, pult_core::fids([101]));
+        assert!(e.state.programmer.values.contains_key(&pult_core::fid(101)));
         // Swap two ids in one go; taken ids are refused.
         cmd(
             &mut e,
@@ -982,8 +986,8 @@ mod tests {
             r#"{"cmd":"edit","op":"delete_fixtures","ids":[11]}"#,
         )
         .unwrap();
-        assert_eq!(e.state.programmer.selection, vec![12]);
-        assert!(!e.state.programmer.values.contains_key(&11));
+        assert_eq!(e.state.programmer.selection, pult_core::fids([12]));
+        assert!(!e.state.programmer.values.contains_key(&pult_core::fid(11)));
         cmd(
             &mut e,
             r#"{"cmd":"edit","op":"delete_cue","sequence":1,"number":3}"#,
@@ -1040,7 +1044,7 @@ mod tests {
     fn put_show_rejects_invalid() {
         let mut e = engine();
         let mut bad = sample_show();
-        bad.groups[0].fixtures.push(12345);
+        bad.groups[0].fixtures.push(pult_core::fid(12345));
         let c = Command::PutShow {
             show: Box::new(bad),
         };

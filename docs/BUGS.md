@@ -45,3 +45,12 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | 25 | Executors | `Store Cue 5` with no executor selected is refused. Decided (Moriz): default to executor 1.1; the cue-editing thread builds it, verify after it merges. |
 | 26 | Executors | Keys on master executors: Select stayed enabled though the engine ignores keys on masters. **Fixed**: all keys on masters are greyed. |
 | 27 | Phaser editor | Not reviewed: the phaser editor thread is redesigning it. |
+
+## Reviews of other threads' merges
+
+| # | Thread / commit | Bug | Status |
+|---|------|-----|--------|
+| 28 | Phaser editor (969c24e, 13a409f) | Reviewed: tap runs the phaser, Phaser layer runs the current phaser on the selection. No bugs found. | ok |
+| 29 | Playback depth (ee5eddb) | Move in black moved fixtures that another sequence had lit: "dark" was judged on the MIB sequence's own output, and a later-triggered MIB sequence won LTP on position. Visible move on stage. | fixed: MIB prep values are applied after all playbacks merge, only where the fixture's Dimmer is 0 (test `move_in_black_leaves_fixtures_lit_by_another_sequence_alone`) |
+| 30 | Playback depth (9878666) + my #26 | Keys on master executors were all greyed, which also greyed the new Learn key on FX speed masters. | fixed: Learn stays usable on FX speed masters |
+| 31 | Playback depth | Reviewed crossfade, rate (incl. pause), priority, Solo, speed masters: no other bugs found. Release (off fade) is not rate-scaled by design. | ok |
