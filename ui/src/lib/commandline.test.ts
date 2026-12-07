@@ -128,6 +128,9 @@ describe('playback and edits', () => {
     expect(run('Label Preset 5.2 "Wider"').commands[0].id).toBe(9);
     expect(run('Delete Preset 5.2').commands).toEqual([{ cmd: 'edit', op: 'delete_preset', id: 9 }]);
   });
+  it('takes an unquoted name after Label', () => {
+    expect(run('Label Group 2 Front wash').commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'group', id: 2, name: 'Front wash' }]);
+  });
   it('explains unknown words', () => {
     expect(() => parse('Fixture 1 Blah')).toThrow('unknown word "Blah"');
   });

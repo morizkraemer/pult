@@ -4,7 +4,7 @@
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import type { WindowSettings } from '../lib/layout';
-  import type { CueLine, Show } from '../lib/types';
+  import { presetAddress, type CueLine, type Show } from '../lib/types';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -27,7 +27,8 @@
   }
   function content(show: Show, l: CueLine) {
     const c = l.content;
-    if ('preset' in c) { const id = c.preset; return `Preset ${id} ${show.presets.find((p) => p.id === id)?.name ?? ''}`; }
+    // Pool address (4.3), as typed and shown on the tiles, not the internal id.
+    if ('preset' in c) { const id = c.preset; const p = show.presets.find((x) => x.id === id); return p ? `Preset ${presetAddress(p)} ${p.name}` : `Preset ${id}`; }
     if ('phaser' in c) { const id = c.phaser; return `Phaser ${id} ${show.phasers.find((p) => p.id === id)?.name ?? ''}`; }
     return Object.entries(c.values).map(([a, v]) => `${a} ${Math.round(v * 100)}`).join(' · ');
   }

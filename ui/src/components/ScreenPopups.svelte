@@ -2,7 +2,7 @@
   // Pop-ups on top of the screen: Add window, window settings, Store view.
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
-  import type { WindowSettings } from '../lib/layout';
+  import { placeResized, type WindowSettings } from '../lib/layout';
   import { COMMON_SETTINGS, TABS, WINDOWS, settingValue, windowDef, type Tab } from '../windows/registry';
   import { PRESET_POOLS } from '../lib/types';
 
@@ -15,7 +15,15 @@
   const items = $derived.by<Item[]>(() => {
     if (p?.kind !== 'add') return [];
     const rect = p.rect;
-    const add = (type: (typeof WINDOWS)[number]['type'], settings?: WindowSettings) => () => screens.addWindow(type, rect, settings);
+    // A window drawn smaller than its minimum grows to it where there is room
+    // (a 3 × 2 phaser editor is unusable); the drawn size is the floor.
+    const add = (type: (typeof WINDOWS)[number]['type'], settings?: WindowSettings) => () => {
+      const min = windowDef(type)?.min ?? { w: 1, h: 1 };
+      const s = screens.screen;
+      const r = rect.w >= min.w && rect.h >= min.h ? rect
+        : placeResized(rect, Math.max(rect.w, min.w), Math.max(rect.h, min.h), s.grid, s.windows, { w: rect.w, h: rect.h });
+      screens.addWindow(type, r, settings);
+    };
     if (tab === 'Presets') {
       return [
         { label: 'Dynamic (follows feature group)', group: 'Presets', add: add('presets', { pool: 'dynamic' }) },

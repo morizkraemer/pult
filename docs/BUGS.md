@@ -21,3 +21,27 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | 11 | Command line | A bare preset number was the engine's internal id: `Store Preset 5` with Color up made a second 4.5 next to Magenta; `Preset 3` applied whatever had id 3. | Color feature group, `Store Preset 5` | fixed: a bare number is in the current feature group's pool (Color: 4.5), same as tapping the tile |
 | 12 | Show files | Oops after loading a show brought back the previous show while the header showed the loaded version. | Load a show, Oops | fixed: loading clears Oops |
 | 13 | Selection | Removing fixtures from a selected group duplicated fixture entries in the selection sources. | `Fixture 1 Thru 10 - 3`, `Fixture 1 + 3`, `Group 1 - 2` | fixed |
+
+## Round 2
+
+| # | Area | Bug | Repro | Status |
+|---|------|-----|-------|--------|
+| 14 | Playback | Off on a paused sequence never finished: the release fade froze with the pause, so the look stayed on stage. | Go, Pause, Off (sequence with an off fade) | fixed: Off resumes first |
+| 15 | Playback | Go during an Off fade carried on to the next cue instead of starting the sequence again. | Go, Go, Off, Go before the fade ends | fixed: starts from the first cue |
+| 16 | Playback | Renumbering the running cue (renumber_cue) would have moved the playback to whatever cue took its place. | renumber cue 3 to 0.5 while it runs | fixed with #2 |
+| 17 | Windows | A window drawn smaller than its minimum was added at that size (a 3 × 2 phaser editor). | draw 3 × 2 cells, add Phaser editor | fixed: grows to its minimum where there is room |
+| 18 | Sequence sheet | Preset lines showed the internal id ("Preset 21 White") instead of the address (4.1). | View 2, Main | fixed |
+| 19 | Fixture sheet | Rows followed the order fixtures were added, not their ids. | add a fixture with a low id in Patch | fixed: sorted by id |
+| 20 | Views | Deleting a view only cleared this screen's buttons; other screens kept a button to the deleted view. | screen 2 button on View 4, `Delete View 4` from screen 1 | fixed |
+| 21 | Command line | `Label Group 3 Front wash` without quotes was refused; after tapping a tile and typing a name on the ABC keyboard this is the natural input. | as written | fixed |
+
+## Open, not fixed
+
+| # | Area | Note |
+|---|------|------|
+| 22 | Fixture library | OFL import brings in "Reserved for future use 1–5" and similar no-function channels as attributes, so they get encoders and sheet columns (Viper Extended mode). Belongs to the library thread. |
+| 23 | Fixture library | Search and download could not be tested from the cloud sandbox: GitHub's API answered 403 there. Needs a try on the Mac. |
+| 24 | Fixture sheet | Attributes no cue or programmer touches show blank, while the encoders now show the channel default. MA3 shows defaults greyed; a small follow-up if wanted. |
+| 25 | Executors | `Store Cue 5` with no executor selected is refused. On MA3 there is always a selected executor (default: the first). Question for Moriz. |
+| 26 | Executors | Keys on group master and FX speed executors are shown (Go+, Flash, Off) but do nothing. |
+| 27 | Phaser editor | Not reviewed: the phaser editor thread is redesigning it. |

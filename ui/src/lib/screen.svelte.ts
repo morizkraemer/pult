@@ -130,8 +130,14 @@ class Screens {
     const missing = ids.filter((id) => !this.views.some((v) => v.id === id));
     if (missing.length === ids.length) throw new Error(`no view ${missing.join(', ')}`);
     this.saveViews(this.views.filter((v) => !ids.includes(v.id)));
-    const s = this.screen;
-    this.saveScreen({ ...s, buttons: s.buttons.map((b) => (b != null && ids.includes(b) ? null : b)), view: s.view != null && ids.includes(s.view) ? null : s.view });
+    // Every screen's buttons, not just this one's: another screen's button
+    // on a deleted view would show it and fail on tap.
+    const numbers = new Set([this.number, ...Object.keys(engine.show?.ui ?? {}).flatMap((k) => /^screen\.(\d+)$/.exec(k)?.[1] ?? []).map(Number)]);
+    for (const n of numbers) {
+      const s = this.screenOf(n);
+      if (!s.buttons.some((b) => b != null && ids.includes(b)) && !(s.view != null && ids.includes(s.view))) continue;
+      this.saveScreen({ ...s, buttons: s.buttons.map((b) => (b != null && ids.includes(b) ? null : b)), view: s.view != null && ids.includes(s.view) ? null : s.view }, n);
+    }
   }
 
   label(id: number, name: string) {

@@ -270,7 +270,8 @@ impl EngineState {
         if s.cues.is_empty() {
             return Err(StateError::EmptySequence(seq));
         }
-        let (from, next) = match self.playbacks.get(&seq) {
+        // A sequence fading out after Off starts again from its first cue.
+        let (from, next) = match self.playbacks.get(&seq).filter(|p| p.release.is_none()) {
             None => (None, 0),
             Some(p) if p.cue + 1 < s.cues.len() => (Some(p.cue), p.cue + 1),
             Some(p) if s.wrap => (Some(p.cue), 0),
@@ -287,7 +288,7 @@ impl EngineState {
         if s.cues.is_empty() {
             return Err(StateError::EmptySequence(seq));
         }
-        let (from, prev) = match self.playbacks.get(&seq) {
+        let (from, prev) = match self.playbacks.get(&seq).filter(|p| p.release.is_none()) {
             None => (None, s.cues.len() - 1),
             Some(p) if p.cue > 0 => (Some(p.cue), p.cue - 1),
             Some(p) if s.wrap => (Some(p.cue), s.cues.len() - 1),
@@ -319,6 +320,11 @@ impl EngineState {
     /// release fade cuts it.
     pub fn off(&mut self, show: &Show, seq: SequenceId, now: f64) {
         let fade = show.sequence(seq).map(|s| s.off_fade).unwrap_or(0.0);
+        // Off on a paused sequence must still go off: resume it first, or the
+        // release fade would stay frozen and the look would never leave stage.
+        if self.playbacks.get(&seq).is_some_and(|p| p.paused_at.is_some()) {
+            self.pause(seq, now);
+        }
         match self.playbacks.get_mut(&seq) {
             Some(p) if p.release.is_none() && fade > 0.0 => {
                 p.release = Some(Release {
@@ -596,9 +602,16 @@ impl EngineState {
                 if let Some(j) = n.cues.iter().position(|c| c.number == num) {
                     return Some(j);
                 }
-                // Renumbered in place: same list length, keep the slot.
+                // Renumbered: same count, and exactly one number is new.
                 if o.cues.len() == n.cues.len() {
-                    return Some(i);
+                    let mut fresh = n
+                        .cues
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, c)| !o.cues.iter().any(|x| x.number == c.number));
+                    if let (Some((j, _)), None) = (fresh.next(), fresh.next()) {
+                        return Some(j);
+                    }
                 }
                 None
             };

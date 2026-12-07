@@ -130,6 +130,9 @@ export function parse(text: string): Parsed {
       current.spans.push({ from: t, sign: pendingSign });
       pendingSign = 1; signPending = false; i++; continue;
     }
+    // Label Group 3 Front wash: after the object, the rest is the name, so
+    // a name typed without quotes (ABC keyboard after tapping a tile) works.
+    if (p.verb === 'label' && p.objects.length && p.label === undefined) { p.label = toks.slice(i).join(' '); break; }
     throw new Error(`unknown word "${raw}"`);
   }
 

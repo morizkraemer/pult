@@ -680,3 +680,28 @@ fn output_settings_default_and_validate() {
     show.output.interface = Some("192.168.1.10".into());
     assert!(show.validate().is_empty());
 }
+
+#[test]
+fn off_on_a_paused_sequence_still_goes_off() {
+    let mut show = sample_show();
+    show.sequences[1].off_fade = 2.0;
+    let mut st = EngineState::default();
+    st.go(&show, 2, 0.0).unwrap();
+    st.pause(2, 1.0);
+    st.off(&show, 2, 3.0);
+    st.tick(&show, 6.0);
+    assert!(!st.playbacks.contains_key(&2), "the release must not stay frozen");
+}
+
+#[test]
+fn go_during_release_starts_from_the_first_cue() {
+    let mut show = sample_show();
+    show.sequences[0].off_fade = 5.0;
+    let mut st = EngineState::default();
+    st.go(&show, 1, 0.0).unwrap();
+    st.go(&show, 1, 1.0).unwrap();
+    st.off(&show, 1, 2.0);
+    st.go(&show, 1, 3.0).unwrap();
+    assert_eq!(st.playbacks[&1].cue, 0);
+    assert!(st.playbacks[&1].release.is_none());
+}

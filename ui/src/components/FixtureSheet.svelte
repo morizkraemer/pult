@@ -13,6 +13,8 @@
   const columns = $derived(show ? orderAttributes(show.fixtures.flatMap((f) => fixtureAttributes(show, f.id))) : []);
   const has = $derived(new Map((show?.fixtures ?? []).map((f) => [f.id, new Set(fixtureAttributes(show!, f.id))])));
 
+  // By fixture id: added or renumbered fixtures sit at the end of show.fixtures.
+  const sorted = $derived([...(show?.fixtures ?? [])].sort((a, b) => a.id - b.id));
   const tap = (id: number) => engine.fire({ cmd: 'select', fixtures: [id], mode: 'toggle' });
   function cls(id: number, a: string) {
     if (!has.get(id)?.has(a)) return '';
@@ -26,7 +28,7 @@
 <table class="m">
   <thead><tr><th>FID</th><th class="sans">Name</th>{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
   <tbody>
-    {#each show?.fixtures ?? [] as f (f.id)}
+    {#each sorted as f (f.id)}
       {@const sel = selection.has(f.id)}
       {@const off = sel && stepped != null && stepped !== f.id}
       <tr class={sel && !off ? 'hl' : ''} onclick={() => tap(f.id)}>
