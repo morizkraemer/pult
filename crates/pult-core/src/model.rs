@@ -276,6 +276,12 @@ impl Show {
             if p.steps.is_empty() {
                 errs.push(format!("phaser {}: needs at least one step", p.id));
             }
+            if p.steps
+                .iter()
+                .any(|s| s.length.is_nan() || s.length <= 0.0 || s.length.is_infinite())
+            {
+                errs.push(format!("phaser {}: step lengths must be above 0", p.id));
+            }
             if let Some(m) = p.speed_master {
                 if self.executor(m).map(|e| &e.assignment) != Some(&Assignment::FxSpeed) {
                     errs.push(format!(
@@ -489,9 +495,9 @@ impl Preset {
 pub struct Phaser {
     pub id: PhaserId,
     pub name: String,
-    /// Values per step. An attribute missing from a step keeps the value of
-    /// the step before it (or the first step that sets it).
-    pub steps: Vec<AttributeValues>,
+    /// The steps, in order. An attribute missing from a step keeps the
+    /// value of the step before it (or the first step that sets it).
+    pub steps: Vec<PhaserStep>,
     #[serde(default)]
     pub mode: PhaserMode,
     /// Cycles per minute at speed master 100%.
@@ -515,10 +521,142 @@ pub struct Phaser {
     /// executor in the show, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed_master: Option<ExecutorId>,
+    /// Scales the phaser's swing. Intensity scales from 0, relative
+    /// phasers from no offset, other absolute values around the middle of
+    /// their steps. 1 = as stored.
+    #[serde(default = "one_f32")]
+    pub size: f32,
+    /// MA3 Wings: split the target into this many parts and mirror the
+    /// phase spread in every other part. 0 or 1 = off.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub wings: u32,
+    /// MA3 Blocks: this many neighbouring fixtures share one phase.
+    /// 0 or 1 = off.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub blocks: u32,
+}
+
+impl Phaser {
+    /// A two-step wave on one attribute: `low` → `high` with full
+    /// transition. What a new phaser starts as.
+    pub fn wave(
+        id: PhaserId,
+        name: impl Into<String>,
+        attr: Attribute,
+        low: f32,
+        high: f32,
+    ) -> Self {
+        Phaser {
+            id,
+            name: name.into(),
+            steps: vec![
+                PhaserStep::new([(attr.clone(), low)].into_iter().collect()),
+                PhaserStep::new([(attr, high)].into_iter().collect()),
+            ],
+            mode: PhaserMode::Absolute,
+            bpm: 60.0,
+            phase_from: 0.0,
+            phase_to: 360.0,
+            width: 1.0,
+            transition: 1.0,
+            speed_master: None,
+            size: 1.0,
+            wings: 0,
+            blocks: 0,
+        }
+    }
+}
+
+/// One phaser step. Older show files store a step as a bare map of
+/// values; those still load.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PhaserStep {
+    pub values: AttributeValues,
+    /// Share of the cycle this step takes, relative to the other steps
+    /// (all 1 = evenly spaced).
+    #[serde(default = "one_f32")]
+    pub length: f32,
+    /// Overrides the phaser's width for this step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f32>,
+    /// Overrides the phaser's transition for this step (the fade out of
+    /// this step into the next).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<f32>,
+    /// Shape of the second half of the fade into this step.
+    #[serde(default)]
+    pub curve_in: Curve,
+    /// Shape of the first half of the fade out of this step.
+    #[serde(default)]
+    pub curve_out: Curve,
+}
+
+impl PhaserStep {
+    pub fn new(values: AttributeValues) -> Self {
+        PhaserStep {
+            values,
+            length: 1.0,
+            width: None,
+            transition: None,
+            curve_in: Curve::Sine,
+            curve_out: Curve::Sine,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for PhaserStep {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Full {
+            values: AttributeValues,
+            #[serde(default = "one_f32")]
+            length: f32,
+            #[serde(default)]
+            width: Option<f32>,
+            #[serde(default)]
+            transition: Option<f32>,
+            #[serde(default)]
+            curve_in: Curve,
+            #[serde(default)]
+            curve_out: Curve,
+        }
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Repr {
+            Full(Full),
+            Bare(AttributeValues),
+        }
+        Ok(match Repr::deserialize(d)? {
+            Repr::Full(f) => PhaserStep {
+                values: f.values,
+                length: f.length,
+                width: f.width,
+                transition: f.transition,
+                curve_in: f.curve_in,
+                curve_out: f.curve_out,
+            },
+            Repr::Bare(values) => PhaserStep::new(values),
+        })
+    }
+}
+
+/// Shape of half a fade between two phaser steps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Curve {
+    /// Eases (cosine); two sine halves make a smooth S.
+    #[default]
+    Sine,
+    /// Straight line.
+    Linear,
 }
 
 fn one_f32() -> f32 {
     1.0
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

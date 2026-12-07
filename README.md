@@ -117,7 +117,11 @@ Everything saved lives in one JSON document (`pult_core::Show`):
 - **Phasers** (MA3-style): a list of steps (attribute values), absolute or
   relative, with BPM, phase from/to spread across the line's target in group
   order, width (intensity on-time per step) and transition (0 = chase, 1 =
-  smooth wave). A cue line or the programmer runs a phaser on a group; it
+  smooth wave), size (swing), wings (mirror the spread in N parts) and
+  blocks (N neighbours share a phase). Each step has values, a `length`
+  (share of the cycle), optional `width`/`transition` overrides and
+  `curve_in`/`curve_out` (`sine` or `linear`); a bare value map still loads
+  as a step. A cue line or the programmer runs a phaser on a group; it
   fades in and out with its cue. A speed master (FX speed executor, 50% =
   normal, 100% = double, 0 = stopped) scales the BPM.
 - **Sequences → cues → lines**. A line is `target` (group or fixtures) +

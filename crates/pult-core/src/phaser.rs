@@ -2,50 +2,115 @@
 //! gives an attribute at that point. Pure functions, used by the render.
 
 use crate::attribute::Attribute;
-use crate::model::Phaser;
+use crate::model::{Curve, Phaser, PhaserMode};
 use std::f32::consts::PI;
 
 /// Attributes a phaser drives (any attribute set in any step).
 pub fn attributes(p: &Phaser) -> Vec<Attribute> {
-    let mut out: Vec<Attribute> = p.steps.iter().flat_map(|s| s.keys().cloned()).collect();
+    let mut out: Vec<Attribute> = p
+        .steps
+        .iter()
+        .flat_map(|s| s.values.keys().cloned())
+        .collect();
     out.sort();
     out.dedup();
     out
 }
 
+/// Where the `index`-th of `count` fixtures sits in the spread, after
+/// Blocks and Wings: (slot, slots). Fixtures with the same slot share a
+/// phase.
+pub fn spread_slot(p: &Phaser, index: usize, count: usize) -> (usize, usize) {
+    let blocks = p.blocks.max(1) as usize;
+    let mut i = index / blocks;
+    let mut n = count.div_ceil(blocks);
+    let wings = p.wings.max(1) as usize;
+    if wings > 1 && n > 0 {
+        let part = n.div_ceil(wings);
+        let wing = i / part;
+        let k = i % part;
+        i = if wing % 2 == 1 { part - 1 - k } else { k };
+        n = part;
+    }
+    (i, n)
+}
+
 /// Cycle position 0..1 for the `index`-th of `count` fixtures at time `t`
 /// seconds with speed multiplier `speed`.
 pub fn cycle_position(p: &Phaser, t: f64, speed: f32, index: usize, count: usize) -> f32 {
-    let spread = if count == 0 {
+    let (i, n) = spread_slot(p, index, count);
+    let spread = if n == 0 {
         0.0
     } else {
-        (p.phase_to - p.phase_from) as f64 * index as f64 / count as f64
+        (p.phase_to - p.phase_from) as f64 * i as f64 / n as f64
     };
     let phase = (p.phase_from as f64 + spread) / 360.0;
     let x = t * p.bpm as f64 / 60.0 * speed as f64 + phase;
     x.rem_euclid(1.0) as f32
 }
 
-/// Value of one attribute at cycle position `x` (0..1). `None` if no step
-/// sets the attribute.
+/// Start of every step in the cycle (0..1), from the step lengths.
+pub fn step_starts(p: &Phaser) -> Vec<f32> {
+    let total: f32 = p.steps.iter().map(|s| s.length.max(0.0)).sum();
+    let n = p.steps.len();
+    let mut out = Vec::with_capacity(n);
+    let mut acc = 0.0;
+    for s in &p.steps {
+        out.push(if total > 0.0 {
+            acc / total
+        } else {
+            out.len() as f32 / n as f32
+        });
+        acc += s.length.max(0.0);
+    }
+    out
+}
+
+fn ease(c: Curve, u: f32) -> f32 {
+    match c {
+        Curve::Sine => (1.0 - (PI * u).cos()) / 2.0,
+        Curve::Linear => u,
+    }
+}
+
+/// Fade shape from one step into the next: the first half follows the
+/// outgoing step's curve, the second half the incoming step's.
+fn fade(out: Curve, inc: Curve, u: f32) -> f32 {
+    if u < 0.5 {
+        ease(out, u)
+    } else {
+        ease(inc, u)
+    }
+}
+
+/// Value of one attribute at cycle position `x` (0..1), Size applied.
+/// `None` if no step sets the attribute.
 pub fn value(p: &Phaser, attr: &Attribute, x: f32) -> Option<f32> {
     let n = p.steps.len();
-    let first = p.steps.iter().find_map(|s| s.get(attr).copied())?;
+    let first = p.steps.iter().find_map(|s| s.values.get(attr).copied())?;
     // Fill gaps: a step without the attribute keeps the previous step's value.
     let mut vals = Vec::with_capacity(n);
     let mut last = first;
     for s in &p.steps {
-        if let Some(v) = s.get(attr) {
+        if let Some(v) = s.values.get(attr) {
             last = *v;
         }
         vals.push(last);
     }
 
-    let pos = x.rem_euclid(1.0) * n as f32;
-    let i = (pos.floor() as usize).min(n - 1);
-    let mut local = pos - i as f32;
+    let x = x.rem_euclid(1.0);
+    let starts = step_starts(p);
+    let i = starts.iter().rposition(|s| *s <= x).unwrap_or(0);
+    let end = if i + 1 < n { starts[i + 1] } else { 1.0 };
+    let len = end - starts[i];
+    let mut local = if len > 0.0 {
+        (x - starts[i]) / len
+    } else {
+        0.0
+    };
 
-    let width = p.width.clamp(0.0, 1.0);
+    let step = &p.steps[i];
+    let width = step.width.unwrap_or(p.width).clamp(0.0, 1.0);
     if attr.is_intensity() && width < 1.0 {
         if local >= width {
             return Some(0.0);
@@ -55,37 +120,45 @@ pub fn value(p: &Phaser, attr: &Attribute, x: f32) -> Option<f32> {
 
     let a = vals[i];
     let b = vals[(i + 1) % n];
-    let tr = p.transition.clamp(0.0, 1.0);
-    if tr > 0.0 && local > 1.0 - tr {
+    let tr = step.transition.unwrap_or(p.transition).clamp(0.0, 1.0);
+    let v = if tr > 0.0 && local > 1.0 - tr {
         let u = (local - (1.0 - tr)) / tr;
-        let eased = (1.0 - (PI * u).cos()) / 2.0;
-        Some(a + (b - a) * eased)
+        let next = &p.steps[(i + 1) % n];
+        a + (b - a) * fade(step.curve_out, next.curve_in, u)
     } else {
-        Some(a)
+        a
+    };
+    Some(sized(p, attr, &vals, v))
+}
+
+fn sized(p: &Phaser, attr: &Attribute, vals: &[f32], v: f32) -> f32 {
+    let size = p.size.max(0.0);
+    if size == 1.0 {
+        return v;
     }
+    if attr.is_intensity() || p.mode == PhaserMode::Relative {
+        return v * size;
+    }
+    let lo = vals.iter().copied().fold(f32::INFINITY, f32::min);
+    let hi = vals.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let mid = (lo + hi) / 2.0;
+    mid + (v - mid) * size
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::PhaserMode;
+    use crate::model::PhaserStep;
 
     fn phaser(steps: &[f32], transition: f32, width: f32) -> Phaser {
-        Phaser {
-            id: 1,
-            name: "t".into(),
-            steps: steps
-                .iter()
-                .map(|v| [(Attribute::Dimmer, *v)].into_iter().collect())
-                .collect(),
-            mode: PhaserMode::Absolute,
-            bpm: 60.0,
-            phase_from: 0.0,
-            phase_to: 360.0,
-            width,
-            transition,
-            speed_master: None,
-        }
+        let mut p = Phaser::wave(1, "t", Attribute::Dimmer, 0.0, 1.0);
+        p.steps = steps
+            .iter()
+            .map(|v| PhaserStep::new([(Attribute::Dimmer, *v)].into_iter().collect()))
+            .collect();
+        p.width = width;
+        p.transition = transition;
+        p
     }
 
     fn approx(a: f32, b: f32) {
@@ -133,10 +206,82 @@ mod tests {
     #[test]
     fn missing_steps_hold_previous_value() {
         let mut p = phaser(&[0.2, 0.0], 0.0, 1.0);
-        p.steps[1].clear();
-        p.steps[1].insert(Attribute::Pan, 1.0);
+        p.steps[1].values.clear();
+        p.steps[1].values.insert(Attribute::Pan, 1.0);
         approx(value(&p, &Attribute::Dimmer, 0.75).unwrap(), 0.2);
         approx(value(&p, &Attribute::Pan, 0.25).unwrap(), 1.0);
         assert_eq!(value(&p, &Attribute::Tilt, 0.0), None);
+    }
+
+    #[test]
+    fn step_lengths_move_steps_in_time() {
+        let mut p = phaser(&[1.0, 0.0], 0.0, 1.0);
+        p.steps[0].length = 3.0; // step 1 takes 75 % of the cycle
+        let d = Attribute::Dimmer;
+        assert_eq!(step_starts(&p), vec![0.0, 0.75]);
+        approx(value(&p, &d, 0.7).unwrap(), 1.0);
+        approx(value(&p, &d, 0.8).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn per_step_width_and_transition_override() {
+        let mut p = phaser(&[1.0, 1.0], 0.0, 1.0);
+        p.steps[1].width = Some(0.5);
+        let d = Attribute::Dimmer;
+        approx(value(&p, &d, 0.2).unwrap(), 1.0);
+        approx(value(&p, &d, 0.9).unwrap(), 0.0);
+        let mut p = phaser(&[1.0, 0.0], 0.0, 1.0);
+        p.steps[0].transition = Some(1.0);
+        approx(value(&p, &d, 0.25).unwrap(), 0.5); // fading
+        approx(value(&p, &d, 0.75).unwrap(), 0.0); // hard cut back
+    }
+
+    #[test]
+    fn linear_curves_fade_in_a_straight_line() {
+        let mut p = phaser(&[1.0, 0.0], 1.0, 1.0);
+        for s in &mut p.steps {
+            s.curve_in = Curve::Linear;
+            s.curve_out = Curve::Linear;
+        }
+        approx(value(&p, &Attribute::Dimmer, 0.125).unwrap(), 0.75);
+    }
+
+    #[test]
+    fn size_scales_the_swing() {
+        let mut p = phaser(&[1.0, 0.0], 0.0, 1.0);
+        p.size = 0.5;
+        approx(value(&p, &Attribute::Dimmer, 0.1).unwrap(), 0.5);
+        p.steps = vec![
+            PhaserStep::new([(Attribute::Pan, 0.2)].into_iter().collect()),
+            PhaserStep::new([(Attribute::Pan, 0.8)].into_iter().collect()),
+        ];
+        approx(value(&p, &Attribute::Pan, 0.1).unwrap(), 0.35);
+        p.mode = PhaserMode::Relative;
+        approx(value(&p, &Attribute::Pan, 0.1).unwrap(), 0.1);
+    }
+
+    #[test]
+    fn blocks_and_wings_shape_the_spread() {
+        let mut p = phaser(&[1.0, 0.0], 0.0, 1.0);
+        p.blocks = 2;
+        assert_eq!(
+            (0..4).map(|k| spread_slot(&p, k, 4)).collect::<Vec<_>>(),
+            vec![(0, 2), (0, 2), (1, 2), (1, 2)]
+        );
+        p.blocks = 0;
+        p.wings = 2;
+        assert_eq!(
+            (0..6).map(|k| spread_slot(&p, k, 6).0).collect::<Vec<_>>(),
+            vec![0, 1, 2, 2, 1, 0]
+        );
+    }
+
+    #[test]
+    fn old_bare_steps_still_load() {
+        let p: PhaserStep = serde_json::from_str(r#"{"Dimmer":0.5}"#).unwrap();
+        assert_eq!(p.values[&Attribute::Dimmer], 0.5);
+        assert_eq!(p.length, 1.0);
+        let q: PhaserStep = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(p, q);
     }
 }

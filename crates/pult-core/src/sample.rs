@@ -287,7 +287,10 @@ pub fn sample_show() -> Show {
         Phaser {
             id: 1,
             name: "Dimmer wave".into(),
-            steps: vec![vals(&[(Dimmer, 1.0)]), vals(&[(Dimmer, 0.0)])],
+            steps: vec![
+                PhaserStep::new(vals(&[(Dimmer, 1.0)])),
+                PhaserStep::new(vals(&[(Dimmer, 0.0)])),
+            ],
             mode: PhaserMode::Absolute,
             bpm: 60.0,
             phase_from: 0.0,
@@ -295,11 +298,17 @@ pub fn sample_show() -> Show {
             width: 1.0,
             transition: 1.0,
             speed_master: None,
+            size: 1.0,
+            wings: 0,
+            blocks: 0,
         },
         Phaser {
             id: 2,
             name: "Pan sway".into(),
-            steps: vec![vals(&[(Pan, 0.1)]), vals(&[(Pan, -0.1)])],
+            steps: vec![
+                PhaserStep::new(vals(&[(Pan, 0.1)])),
+                PhaserStep::new(vals(&[(Pan, -0.1)])),
+            ],
             mode: PhaserMode::Relative,
             bpm: 30.0,
             phase_from: 0.0,
@@ -307,6 +316,9 @@ pub fn sample_show() -> Show {
             width: 1.0,
             transition: 1.0,
             speed_master: None,
+            size: 1.0,
+            wings: 0,
+            blocks: 0,
         },
     ];
     show.sequences.push(Sequence {
