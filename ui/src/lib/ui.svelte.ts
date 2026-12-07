@@ -7,6 +7,8 @@ import { parse, plan, tokenize, type Context } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
+import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
+import type { MacroAction } from './commandline';
 
 class Ui {
   line = $state('');
@@ -51,6 +53,7 @@ class Ui {
     try {
       for (const c of p.commands) await engine.send(c);
       if (p.view) screens.act(p.view);
+      if (p.macro) await this.macro(p.macro);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.editPhaser !== undefined) {
         // MA3: Edit Phaser opens it in the Phaser layer; the editor window,
@@ -65,6 +68,58 @@ class Ui {
     } catch (e) {
       this.fail((e as Error).message);
       return false;
+    }
+  }
+
+  // ------------------------------------------------------------ macros ----
+
+  get macros(): Macro[] { return readMacros(engine.show?.ui); }
+  /** Macro running now (its id), for the pool's highlight. */
+  runningMacro = $state<number | null>(null);
+  #depth = 0;
+
+  saveMacros(list: Macro[]) {
+    return engine.send({ cmd: 'set_ui', key: 'macros', value: list.length ? list : null });
+  }
+  async putMacro(m: Macro) { await this.saveMacros(putMacro(this.macros, m)); }
+
+  private async macro(a: MacroAction) {
+    switch (a.op) {
+      case 'run': return this.runMacro(a.id);
+      case 'edit':
+        if (!this.macros.some((m) => m.id === a.id)) await this.putMacro({ id: a.id, name: `Macro ${a.id}`, lines: [] });
+        screens.popup = { kind: 'macro', id: a.id };
+        return;
+      case 'delete': {
+        const left = this.macros.filter((m) => !a.ids.includes(m.id));
+        if (left.length === this.macros.length) throw new Error(`no macro ${a.ids.join(', ')}`);
+        return void (await this.saveMacros(left));
+      }
+      case 'label': {
+        const m = this.macros.find((x) => x.id === a.id);
+        if (!m) throw new Error(`no macro ${a.id}`);
+        return this.putMacro({ ...m, name: a.name });
+      }
+    }
+  }
+
+  /** Runs a macro's lines in order; "Wait n" pauses. Stops at the first error. */
+  async runMacro(id: number) {
+    const m = this.macros.find((x) => x.id === id);
+    if (!m) throw new Error(`no macro ${id}`);
+    if (this.#depth >= 4) throw new Error('macros call each other too deep');
+    this.#depth++;
+    this.runningMacro = id;
+    try {
+      for (const [i, line] of m.lines.entries()) {
+        if (!line.trim()) continue;
+        const wait = waitSeconds(line);
+        if (wait !== null) { await new Promise((r) => setTimeout(r, wait * 1000)); continue; }
+        if (!(await this.run(line))) throw new Error(`Macro ${id} line ${i + 1}: ${this.echo.text}`);
+      }
+    } finally {
+      this.#depth--;
+      if (!this.#depth) this.runningMacro = null;
     }
   }
 

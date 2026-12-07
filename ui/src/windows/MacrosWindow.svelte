@@ -1,0 +1,25 @@
+<script lang="ts">
+  // Macro pool (board "11 Macros"): a tap runs the macro, an empty tile
+  // opens a new one in the editor. With Store/Edit/Delete/Label typed, the
+  // tap completes the command, as on MA3.
+  import { ui } from '../lib/ui.svelte';
+  import type { WindowSettings } from '../lib/layout';
+  import type { Tile } from '../lib/types';
+  import Pool from '../components/Pool.svelte';
+
+  let { settings = {} }: { settings?: WindowSettings } = $props();
+  const tiles = $derived<Tile[]>(ui.macros.map((m) => ({ id: m.id, label: m.name || `Macro ${m.id}`, state: ui.runningMacro === m.id ? 'run' : '' })));
+  const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
+
+  function tap(id: number, empty: boolean) {
+    if (empty && !ui.line.trim()) { ui.run(`Store Macro ${id}`); return; }
+    ui.object(`Macro ${id}`);
+  }
+</script>
+
+<Pool title="Macros" bare {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} />
+{#if !tiles.length}<p class="dim hint">Tap an empty tile to write a macro: one command line per row. Edit Macro 3 changes one.</p>{/if}
+
+<style>
+  .hint { margin: 4px 8px; font-size: 11px; }
+</style>

@@ -15,11 +15,13 @@ class Engine {
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private retry = 500;
+  /** Called after every (re)connect, e.g. to tell the engine our screen. */
+  onOpen: (() => void)[] = [];
 
   connect(url = defaultUrl()) {
     const ws = new WebSocket(url);
     this.ws = ws;
-    ws.onopen = () => { this.connected = true; this.retry = 500; };
+    ws.onopen = () => { this.connected = true; this.retry = 500; for (const f of this.onOpen) f(); };
     ws.onclose = () => {
       this.connected = false;
       for (const p of this.pending.values()) p.reject(new Error('connection lost'));

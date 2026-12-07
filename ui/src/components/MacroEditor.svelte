@@ -1,0 +1,94 @@
+<script lang="ts">
+  // Edit Macro n: name and command lines, one per row, run top to bottom.
+  import { ui } from '../lib/ui.svelte';
+  import { screens } from '../lib/screen.svelte';
+
+  let { id }: { id: number } = $props();
+  const stored = $derived(ui.macros.find((m) => m.id === id));
+  let name = $state('');
+  let lines = $state<string[]>([]);
+  let loaded = $state(-1);
+  let msg = $state<{ text: string; error: boolean } | null>(null);
+  let confirmDelete = $state(false);
+  $effect(() => {
+    if (stored && loaded !== id) { name = stored.name; lines = [...stored.lines]; loaded = id; }
+  });
+
+  const dirty = $derived(!!stored && (name !== stored.name || JSON.stringify(lines) !== JSON.stringify(stored.lines)));
+  const close = () => (screens.popup = null);
+  async function save(andClose = false) {
+    try {
+      await ui.putMacro({ id, name: name.trim() || `Macro ${id}`, lines: lines.map((l) => l.trim()).filter(Boolean) });
+      msg = { text: 'Saved', error: false };
+      if (andClose) close();
+    } catch (e) { msg = { text: (e as Error).message, error: true }; }
+  }
+  async function run() {
+    if (dirty) await save();
+    try { await ui.runMacro(id); msg = { text: `Macro ${id} ran`, error: false }; }
+    catch (e) { msg = { text: (e as Error).message, error: true }; }
+  }
+  async function del() {
+    if (!confirmDelete) { confirmDelete = true; return; }
+    try { await ui.saveMacros(ui.macros.filter((m) => m.id !== id)); close(); }
+    catch (e) { msg = { text: (e as Error).message, error: true }; }
+  }
+  const lastCommand = $derived(ui.history.find((h) => !/^\s*(store|edit)\s+mac/i.test(h)) ?? '');
+  const moveLine = (i: number, d: number) => {
+    const j = i + d;
+    if (j < 0 || j >= lines.length) return;
+    const l = [...lines];
+    [l[i], l[j]] = [l[j], l[i]];
+    lines = l;
+  };
+</script>
+
+<div class="pop" role="dialog" aria-label="Edit macro {id}">
+  <div class="ph">Edit Macro {id}<span class="dim">one command line per row, run top to bottom</span><span style="flex:1"></span>
+    <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+  <label class="row"><span class="k">Name</span><input type="text" bind:value={name} placeholder="Macro {id}" /></label>
+  <div class="lines">
+    {#each lines as _, i}
+      <div class="ln">
+        <span class="m dim n">{i + 1}</span>
+        <input class="m" type="text" bind:value={lines[i]} placeholder="Group 4 At Preset 4.11" aria-label="Line {i + 1}" />
+        <button type="button" class="btn sm" onclick={() => moveLine(i, -1)} aria-label="Move line {i + 1} up">↑</button>
+        <button type="button" class="btn sm" onclick={() => moveLine(i, 1)} aria-label="Move line {i + 1} down">↓</button>
+        <button type="button" class="btn sm" onclick={() => (lines = lines.filter((_, k) => k !== i))} aria-label="Delete line {i + 1}">✕</button>
+      </div>
+    {:else}
+      <div class="dim empty">No lines yet.</div>
+    {/each}
+  </div>
+  <div class="acts">
+    <button type="button" class="btn" onclick={() => (lines = [...lines, ''])}>Add line</button>
+    <button type="button" class="btn" disabled={!lastCommand} onclick={() => (lines = [...lines, lastCommand])} title={lastCommand}>Add last command</button>
+    <button type="button" class="btn" onclick={() => (lines = [...lines, 'Wait 1'])}>Add wait</button>
+    <span style="flex:1"></span>
+    <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again to delete' : 'Delete'}</button>
+    <button type="button" class="btn" onclick={run}>Run</button>
+    <button type="button" class="btn on" onclick={() => save(true)}>{dirty ? 'Save' : 'Done'}</button>
+  </div>
+  {#if msg}<div class="foot {msg.error ? 'err' : 'pb'}">{msg.text}</div>{/if}
+  <div class="foot dim">Any command line works. "Wait 2" pauses two seconds. A line that fails stops the macro.</div>
+</div>
+
+<style>
+  .pop { position: fixed; z-index: 21; left: 50%; top: 10%; transform: translateX(-50%); width: min(640px, 94vw); max-height: 82vh; overflow: auto;
+    background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
+  .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
+  .ph .dim { font-weight: 400; font-size: 11px; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
+  .row .k { width: 80px; flex: none; color: #a8a8a8; }
+  .lines { padding: 6px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .ln { display: flex; gap: 4px; align-items: center; }
+  .n { width: 22px; text-align: right; }
+  input { height: 36px; flex: 1; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; font-size: 13px; user-select: text; }
+  .btn { height: 40px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
+  .btn.sm { height: 36px; padding: 0; }
+  .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .btn.red { border-color: #5a2a2a; color: #f0a49a; }
+  .acts { display: flex; gap: 4px; padding: 8px 12px; flex-wrap: wrap; }
+  .foot { padding: 6px 12px; font-size: 11px; }
+  .empty { padding: 6px 0; }
+</style>

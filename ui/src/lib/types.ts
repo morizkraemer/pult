@@ -78,13 +78,20 @@ export interface Programmer {
   selection: FixtureId[];
   selection_group: number | null;
   sources?: SelectionSource[];
-  /** Next/Prev stepping: only this index of `selection` is active. */
+  /** Next/Prev stepping: only this MAtricks step of `selection` is active. */
   step?: number | null;
+  matricks?: Matricks;
   lines: CueLine[];
   values: Record<string, AttributeValues>;
   inactive_lines?: CueLine[];
   inactive_values?: Record<string, AttributeValues>;
 }
+/** `<` rise, `>` fall, `><` edges, `<>` centre. */
+export type Align = 'off' | 'rise' | 'fall' | 'edges' | 'centre';
+/** MA3 MAtricks on the selection; 0 or 1 = off. `shuffle` is a seed, 0 = off. */
+export interface Matricks { blocks: number; groups: number; wings: number; interleave: number; shuffle: number; align: Align }
+export const NO_MATRICKS: Matricks = { blocks: 0, groups: 0, wings: 0, interleave: 0, shuffle: 0, align: 'off' };
+
 export interface EngineState {
   programmer: Programmer;
   playbacks: Record<string, unknown>;
@@ -103,6 +110,8 @@ export interface Snapshot {
   show: { name: string; version: number | null; dirty: boolean; rev: number };
   state: EngineState;
   playbacks: PlaybackView[];
+  /** MAtricks result: active fixtures in order, fan position 0..1, Next/Prev steps. */
+  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number };
   fixtures: Record<string, AttributeValues> | null;
   dmx: Record<string, number[]>;
   output: {
@@ -139,3 +148,7 @@ export interface LibraryHit {
 }
 export interface LibrarySearchResult { hits: LibraryHit[]; errors: Partial<Record<LibrarySource, string>>; gdtf_share_configured: boolean }
 export interface LibrarySettings { gdtf_share: { user: string; password_set: boolean }; dir: string }
+
+// Connected screens and their rights (pultd identify / list_clients).
+export type Rights = 'full' | 'program' | 'playback';
+export interface ClientInfo { id: number; addr: string; local: boolean; screen: number | null; device: string; rights: Rights }

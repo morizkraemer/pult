@@ -5,7 +5,7 @@
 import type { ViewAction } from './layout';
 import { PRESET_POOLS, presetAddress, type Command, type Executor, type PresetKind, type Sequence, type Show } from './types';
 
-export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton';
+export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit';
@@ -15,7 +15,8 @@ export interface Span { from: string; to?: string; sign: 1 | -1 }
 export interface ObjRef { kind: ObjectKind; spans: Span[] }
 /** A preset as the engine takes it: id (3) or pool address ("4.3"). */
 export type PresetRef = number | string;
-export type AtValue = { level: number } | { preset: PresetRef };
+/** `At 0 Thru 100` fans: `to` is the level of the last fixture. */
+export type AtValue = { level: number; to?: number } | { preset: PresetRef };
 
 export interface Parsed {
   verb?: Verb;
@@ -41,6 +42,7 @@ add(['executor', 'exec', 'exe', 'ex', 'e'], { obj: 'executor' });
 add(['page', 'pag', 'pa'], { obj: 'page' });
 add(['view', 'vie', 'vi'], { obj: 'view' });
 add(['viewbutton', 'viewbut', 'viewb', 'vb'], { obj: 'viewbutton' });
+add(['macro', 'mac', 'ma'], { obj: 'macro' });
 add(['store', 'sto', 'st'], { verb: 'store' });
 add(['update', 'upd', 'up'], { verb: 'update' });
 add(['delete', 'del', 'de'], { verb: 'delete' });
@@ -110,6 +112,15 @@ export function parse(text: string): Parsed {
       if (n === 'full') { p.at = { level: 100 }; i++; }
       else if (n === 'zero') { p.at = { level: 0 }; i++; }
       else if (num(n)) { p.at = { level: parseFloat(n!) }; i++; }
+      // At 0 Thru 100: a fan across the selection.
+      if (p.at && 'level' in p.at && WORDS[toks[i]?.toLowerCase()]?.word === 'thru') {
+        const m = toks[i + 1]?.toLowerCase();
+        if (m === 'full') p.at.to = 100;
+        else if (m === 'zero') p.at.to = 0;
+        else if (num(m)) p.at.to = parseFloat(m!);
+        else throw new Error('At … Thru needs a level on both sides');
+        i += 2;
+      }
       continue;
     }
     if (w?.word === 'full' || w?.word === 'zero') {
@@ -191,7 +202,15 @@ export interface Plan {
   view?: ViewAction;
   /** Open this phaser in the phaser editor. */
   editPhaser?: number;
+  /** A macro command, carried out by the screen. */
+  macro?: MacroAction;
 }
+
+export type MacroAction =
+  | { op: 'run'; id: number }
+  | { op: 'edit'; id: number }
+  | { op: 'delete'; ids: number[] }
+  | { op: 'label'; id: number; name: string };
 
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
   const [a, b] = ref.split('.');
@@ -262,6 +281,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
   const at = () => {
     if (!p.at) return;
     if ('preset' in p.at) cmds.push({ cmd: 'apply_preset', preset: poolRef(p.at.preset, ctx.presetKind) });
+    else if (p.at.to !== undefined) cmds.push({ cmd: 'fan_attribute', attribute: 'Dimmer', from: clamp01(p.at.level / 100), to: clamp01(p.at.to / 100) });
     else cmds.push({ cmd: 'set_attribute', attribute: 'Dimmer', value: clamp01(p.at.level / 100) });
   };
 
@@ -269,7 +289,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
     case 'oops': return { commands: [{ cmd: 'oops' }] };
     case 'edit': {
-      if (first?.kind !== 'phaser') throw new Error('Edit what? Edit Phaser <n>');
+      if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
+      if (first?.kind !== 'phaser') throw new Error('Edit what? Edit Phaser <n> or Edit Macro <n>');
       const id = single(first);
       if (!ctx.show.phasers.some((x) => x.id === id)) throw new Error(`phaser ${id} is empty; tap an empty tile in the phaser editor to make one`);
       return { commands: [], editPhaser: id };
@@ -278,6 +299,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'store': {
       if (!first) throw new Error('Store what? Cue, Sequence, Group, Preset, Executor or View');
       if (first.kind === 'view') return { commands: [], view: { op: 'store', ...(first.spans.length ? { id: single(first) } : {}), ...(p.label !== undefined ? { name: p.label } : {}) } };
+      if (first.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
       const mode = p.options.find((o) => ['merge', 'overwrite', 'create'].includes(o));
       switch (first.kind) {
         case 'cue': case 'sequence': {
@@ -333,6 +355,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (!first) throw new Error('Delete what?');
       const force = p.options.includes('force');
       if (first.kind === 'view') return { commands: [], view: { op: 'delete', ids: expand(first) } };
+      if (first.kind === 'macro') return { commands: [], macro: { op: 'delete', ids: expand(first) } };
       switch (first.kind) {
         case 'group': case 'phaser': case 'sequence':
           return { commands: expand(first).map((id) => ({ cmd: 'edit', op: `delete_${first.kind}`, id, ...(force ? { force } : {}) })) };
@@ -359,6 +382,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'label': {
       if (!first || p.label === undefined) throw new Error('Label <object> <n> "name"');
       if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
+      if (first.kind === 'macro') return { commands: [], macro: { op: 'label', id: single(first), name: p.label } };
       if (!['group', 'preset', 'sequence', 'phaser'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
       let id = single(first);
       if (first.kind === 'preset') {
@@ -453,6 +477,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       return { commands: [{ cmd: 'page', page: single(first) }] };
     case 'view':
       return { commands: [], view: { op: 'recall', id: single(first) } };
+    case 'macro':
+      return { commands: [], macro: { op: 'run', id: single(first) } };
     case 'sequence': {
       const id = single(first);
       const e = ctx.show.executors.find((x) => execSequence(ctx, x) === id);

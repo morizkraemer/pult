@@ -10,8 +10,8 @@
   const pr = $derived(snap?.state.programmer);
   const prog = $derived(show && pr ? programmerAttributes(show, pr.lines, pr.values) : new Map());
   const inactive = $derived(show && pr ? programmerAttributes(show, pr.inactive_lines ?? [], pr.inactive_values ?? {}) : new Map());
-  // Next / Prev stepping: one fixture of the selection is active.
-  const stepped = $derived(pr?.step != null ? pr.selection[pr.step] : null);
+  // Next / Prev stepping (MAtricks): only part of the selection is active.
+  const active = $derived(new Set(snap?.selection?.active ?? pr?.selection ?? []));
   const columns = $derived(show ? orderAttributes(show.fixtures.flatMap((f) => fixtureAttributes(show, f.id))) : []);
   const has = $derived(new Map((show?.fixtures ?? []).map((f) => [f.id, new Set(fixtureAttributes(show!, f.id))])));
 
@@ -48,7 +48,7 @@
   <tbody>
     {#each sorted as f (f.id)}
       {@const sel = selection.has(f.id)}
-      {@const off = sel && stepped != null && stepped !== f.id}
+      {@const off = sel && !active.has(f.id)}
       <tr class={sel && !off ? 'hl' : ''} onclick={() => tap(f.id)}>
         <td class={sel ? (off ? 'yl-dim' : 'yl') : 'dim'}>{f.id}</td>
         <td class="sans {sel ? (off ? 'yl-dim' : 'yl') : ''}">{f.name}</td>

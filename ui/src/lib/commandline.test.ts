@@ -149,3 +149,20 @@ describe('views', () => {
     expect(v('Assign View 2 At ViewButton 6')).toEqual({ op: 'assign', id: 2, button: 6 });
   });
 });
+
+describe('fans and macros', () => {
+  it('At 0 Thru 100 fans', () => {
+    expect(run('Fixture 1 Thru 3 At 0 Thru 100').commands).toEqual([
+      { cmd: 'select', fixtures: [1, 2, 3], mode: 'add' },
+      { cmd: 'fan_attribute', attribute: 'Dimmer', from: 0, to: 1 },
+    ]);
+    expect(run('At Full Thru 0').commands).toEqual([{ cmd: 'fan_attribute', attribute: 'Dimmer', from: 1, to: 0 }]);
+  });
+  it('macro commands', () => {
+    expect(run('Macro 3').macro).toEqual({ op: 'run', id: 3 });
+    expect(run('Store Macro 4').macro).toEqual({ op: 'edit', id: 4 });
+    expect(run('Edit Macro 4').macro).toEqual({ op: 'edit', id: 4 });
+    expect(run('Delete Macro 1 Thru 2').macro).toEqual({ op: 'delete', ids: [1, 2] });
+    expect(run('Label Macro 2 "Blue"').macro).toEqual({ op: 'label', id: 2, name: 'Blue' });
+  });
+});

@@ -7,7 +7,8 @@
   const sourceText = $derived((prog?.sources ?? []).map((s) => 'group' in s
     ? `Group ${s.group} ${show?.groups.find((g) => g.id === s.group)?.name ?? ''}`.trim()
     : `Fixture ${s.fixture}`).join(' + '));
-  const stepText = $derived(prog?.step != null ? `Next/Prev: fixture ${prog.selection[prog.step]} (${prog.step + 1} of ${prog.selection.length})` : '');
+  const sel = $derived(engine.snap?.selection);
+  const stepText = $derived(prog?.step != null && sel ? `Next/Prev: step ${prog.step + 1} of ${sel.steps} · fixture ${sel.active.join(' + ')}` : '');
   const inactiveCount = $derived((prog?.inactive_lines?.length ?? 0) + Object.keys(prog?.inactive_values ?? {}).length);
 </script>
 

@@ -3,6 +3,30 @@
   import { device } from '../lib/device.svelte';
   import Window from '../components/Window.svelte';
   import OutputEditor from '../components/OutputEditor.svelte';
+  import { screens } from '../lib/screen.svelte';
+  import { rights, rightsOf, RIGHTS } from '../lib/rights.svelte';
+  import type { ClientInfo, Rights } from '../lib/types';
+
+  // Connected screens, refreshed while Setup is open.
+  let clients = $state<ClientInfo[]>([]);
+  let rightsMsg = $state('');
+  $effect(() => {
+    if (!engine.connected) return;
+    const load = () => engine.send({ cmd: 'list_clients' }).then((c) => (clients = c)).catch(() => (clients = []));
+    load();
+    const t = setInterval(load, 2000);
+    return () => clearInterval(t);
+  });
+  // Every screen number in use: connected, or with a layout or rights in the show.
+  const screenNumbers = $derived([...new Set([
+    ...clients.flatMap((c) => (c.screen != null ? [c.screen] : [])),
+    ...Object.keys(engine.show?.ui ?? {}).flatMap((k) => /^screen\.(\d+)$/.exec(k)?.[1] ?? []).map(Number),
+    ...Object.keys((engine.show?.ui?.rights as object | undefined) ?? {}).map(Number),
+  ])].sort((a, b) => a - b));
+  const viewName = (n: number) => { const id = screens.screenOf(n).view; return id == null ? '–' : screens.views.find((v) => v.id === id)?.name ?? `View ${id}`; };
+  function setRights(n: number, r: Rights) {
+    rights.set(n, r).then(() => (rightsMsg = '')).catch((e) => (rightsMsg = e.message));
+  }
 
   type Version = { version: number; path: string };
   type ShowInfo = { slug: string; name: string; latest: number; versions: number };
@@ -114,6 +138,30 @@
     </Window>
   </div>
   <div class="col side">
+    <Window title="Connected screens" info="rights belong to the screen number; this machine itself always has Full" style="flex:none">
+      <table>
+        <thead><tr><th>Screen</th><th>Devices</th><th>View</th><th>Rights</th></tr></thead>
+        <tbody>
+          {#each screenNumbers as n (n)}
+            {@const here = clients.filter((c) => c.screen === n)}
+            {@const r = rightsOf(show?.ui, n)}
+            <tr class={n === screens.number ? 'cur' : ''}>
+              <td class="m">{n}</td>
+              <td>{#each here as c}<div><span class="m">{c.addr}</span> <span class="dim">{c.device}{c.local ? ' · this machine' : ''}</span></div>{:else}<span class="dim">not connected</span>{/each}</td>
+              <td>{viewName(n)}</td>
+              <td class="rt">
+                {#each RIGHTS as x}
+                  <button type="button" class="tile c rb" class:sel={r === x.id} disabled={!rights.full} title={x.info} onclick={() => setRights(n, x.id)}>{x.name}</button>
+                {/each}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      {#if clients.some((c) => c.screen == null)}<div class="kv"><span class="dim">Other connections</span><span class="m">{clients.filter((c) => c.screen == null).map((c) => c.addr).join(', ')}</span></div>{/if}
+      <div class="kv"><span class="dim">Rights</span><span class="dim">{RIGHTS.map((x) => `${x.name}: ${x.info}`).join('. ')}.{rights.full ? '' : ' Only a Full screen can change rights.'}</span></div>
+      {#if rightsMsg}<div class="kv"><span></span><span class="err">{rightsMsg}</span></div>{/if}
+    </Window>
     <Window title="This screen" info="touch, wake lock and latency of the device showing Pult" style="flex:none">
       <div class="kv">
         <span class="dim">Touch</span><span class="m">{device.touchPoints ? `${device.touchPoints} point${device.touchPoints === 1 ? '' : 's'}${device.touchPoints === 1 ? ' (no multi-touch)' : ''}` : 'none'}</span>
@@ -151,4 +199,6 @@
   .btns .tile { width: 120px; height: 46px; }
   .btns span { padding-left: 10px; }
   .load { height: 40px; width: 140px; }
+  .rt { display: flex; gap: 2px; }
+  .rb { height: 40px; padding: 0 10px; width: auto; }
 </style>

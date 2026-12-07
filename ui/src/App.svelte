@@ -8,8 +8,11 @@
   import ScreenPopups from './components/ScreenPopups.svelte';
   import ViewBar from './components/ViewBar.svelte';
   import Menu from './components/Menu.svelte';
+  import { rights, RIGHTS } from './lib/rights.svelte';
 
   engine.connect();
+  // Tell the engine which screen this is, again whenever the number changes.
+  $effect(() => { void screens.number; rights.identify(); });
 
   // One browser window is one screen (MA3 screens 1, 2, 3 …): its windows,
   // view buttons and bars come from the show (see lib/screen.svelte.ts).
@@ -28,7 +31,7 @@
   <header>
     <span class="brand">Pult</span>
     <span>Show <span class="m bright">{snap?.show.name ?? '…'}{snap?.show.version ? `.v${String(snap.show.version).padStart(4, '0')}` : ''}{snap?.show.dirty ? ' *' : ''}</span></span>
-    <span>Screen <span class="m bright">{screens.number}</span></span>
+    <span>Screen <span class="m bright">{screens.number}</span>{#if !rights.full} <span class="yl">· {RIGHTS.find((r) => r.id === rights.rights)?.name}</span>{/if}</span>
     <span>View <span class={view ? 'yl' : 'bright'}>{view ? `${view.id} ${view.name}${scr.changed ? ' *' : ''}` : '–'}</span></span>
     <span>Selection <span class={sel ? 'yl' : 'bright'}>{sel} fixture{sel === 1 ? '' : 's'}</span></span>
     <span>Programmer <span class={progActive ? 'pg' : progInactive ? 'pgi' : 'bright'}>{progActive ? 'active' : progInactive ? 'inactive only' : 'empty'}</span></span>
@@ -50,8 +53,8 @@
     </main>
     {#if scr.bars.viewBar}<ViewBar />{/if}
   </div>
-  {#if scr.bars.encoderBar}<EncoderBar />{/if}
-  {#if scr.bars.commandLine}<CommandLine />{/if}
+  {#if scr.bars.encoderBar && rights.canProgram}<EncoderBar />{/if}
+  {#if scr.bars.commandLine && rights.canProgram}<CommandLine />{/if}
   {#if scr.bars.playbackBar}<PlaybackBar />{/if}
 </div>
 <ScreenPopups />

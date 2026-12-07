@@ -7,9 +7,12 @@
   import { screens } from '../lib/screen.svelte';
   import { growFrom, maximize, placeMoved, placeResized, fits, type Rect, type WindowSpec } from '../lib/layout';
   import { windowDef } from '../windows/registry';
+  import { rights } from '../lib/rights.svelte';
 
   const s = $derived(screens.screen);
   const g = $derived(s.grid);
+  // A Playback-only screen cannot change its windows.
+  const locked = $derived(s.locked || !rights.canProgram);
   let area: HTMLDivElement;
 
   type Drag =
@@ -32,18 +35,18 @@
   const others = (id?: string) => s.windows.filter((w) => w.id !== id);
 
   function startMove(e: PointerEvent, w: WindowSpec) {
-    if (s.locked || e.button !== 0) return;
+    if (locked || e.button !== 0) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag = { kind: 'move', id: w.id, start: { x: w.x, y: w.y, w: w.w, h: w.h }, px: e.clientX, py: e.clientY, moved: false };
   }
   function startResize(e: PointerEvent, w: WindowSpec) {
-    if (s.locked || e.button !== 0) return;
+    if (locked || e.button !== 0) return;
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag = { kind: 'resize', id: w.id, start: { x: w.x, y: w.y, w: w.w, h: w.h }, px: e.clientX, py: e.clientY };
   }
   function startDraw(e: PointerEvent) {
-    if (s.locked || e.button !== 0 || e.target !== area) return;
+    if (locked || e.button !== 0 || e.target !== area) return;
     area.setPointerCapture(e.pointerId);
     const c = cellAt(e);
     drag = { kind: 'draw', cx: c.x, cy: c.y, px: e.clientX, py: e.clientY, moved: false };
@@ -105,7 +108,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="area" class:locked={s.locked} class:editing={drag !== null} bind:this={area}
+<div class="area" class:locked={locked} class:editing={drag !== null} bind:this={area}
   style="--cols:{g.cols};--rows:{g.rows}" onpointerdown={startDraw} onpointermove={onMove} onpointerup={onUp} onpointercancel={onUp}>
   {#each s.windows as w (w.id)}
     {@const def = windowDef(w.type)}
@@ -129,14 +132,15 @@
           <p class="dim" style="margin:8px">Unknown window "{w.type}". Delete it in its settings.</p>
         {/if}
       </div>
-      {#if !s.locked}<span class="rz" aria-hidden="true" onpointerdown={(e) => startResize(e, w)}></span>{/if}
+      {#if !locked}<span class="rz" aria-hidden="true" onpointerdown={(e) => startResize(e, w)}></span>{/if}
     </section>
   {/each}
   {#if ghost}<div class="ghost" class:bad={ghost.bad} style={pos(ghost.rect)}></div>{/if}
   {#if !s.windows.length}
     <div class="empty dim">
       <b>Empty screen</b>
-      {#if s.locked}<span>Windows are locked. Unlock them in Menu, Configure display.</span>
+      {#if !rights.canProgram}<span>This screen is Playback only. Recall a view with the view buttons.</span>
+      {:else if locked}<span>Windows are locked. Unlock them in Menu, Configure display.</span>
       {:else}<span>Tap a grid cell to add a window, or drag to draw one. Tap a view button to recall a view.</span>{/if}
     </div>
   {/if}

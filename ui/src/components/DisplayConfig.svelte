@@ -3,6 +3,7 @@
   // its bars, and the layout lock. Kept per screen number in the show.
   import { screens } from '../lib/screen.svelte';
   import { DEFAULT_GRID, MAX_GRID, type Bars } from '../lib/layout';
+  import { rights } from '../lib/rights.svelte';
 
   const s = $derived(screens.screen);
   let other = $state('');
@@ -20,6 +21,7 @@
     <input class="m" type="number" min="1" max="99" placeholder="other" bind:value={other} onchange={() => other && screens.setNumber(Number(other))} />
     <span class="dim">Devices on the same screen number show the same windows. Open a window as a fixed screen with ?screen=2 in the address.</span>
   </div>
+  {#if rights.canProgram}
   <div class="row"><span class="k">Grid</span>
     <span class="m val">{s.grid.cols} × {s.grid.rows}</span>
     <button type="button" class="btn" onclick={() => grid(-1, 0)} aria-label="Fewer columns">− col</button>
@@ -38,6 +40,9 @@
     <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
     <span class="dim">Locked: no moving, resizing or adding windows, for the show.</span>
   </div>
+  {:else}
+  <div class="row"><span class="k">Rights</span><span>Playback only. A screen with Full rights changes this in Setup, Connected screens.</span></div>
+  {/if}
 </div>
 
 <style>
