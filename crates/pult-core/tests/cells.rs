@@ -233,3 +233,18 @@ fn invert_pan_and_tilt_on_output_only() {
     assert_eq!(&u[50..54], &[0xbf, 0xff, 0x40, 0x00]);
     assert_eq!(st.programmer.values[&fid(31)][&Attribute::Pan], 0.25);
 }
+
+#[test]
+fn changing_the_type_drops_cells_it_no_longer_has() {
+    let mut show = show();
+    show.groups.push(Group {
+        id: 50,
+        name: "Lamps".into(),
+        fixtures: vec![c(3), fid(31)],
+    });
+    let mut f = show.fixture(301).unwrap().clone();
+    f.fixture_type = "generic/dimmer".into();
+    f.mode = "1ch".into();
+    apply_all(&mut show, vec![Edit::PutFixture { fixture: f }]).unwrap();
+    assert_eq!(show.group(50).unwrap().fixtures, fids([31]));
+}

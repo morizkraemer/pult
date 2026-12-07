@@ -284,6 +284,34 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
     Ok(())
 }
 
+/// After a fixture changed type or mode: references to cells it no longer
+/// has (groups, presets, cue lines) go, so the change is not refused.
+fn drop_missing_cells(show: &mut Show, fixture: FixtureId) {
+    let cells = show
+        .fixture(fixture)
+        .and_then(|f| show.fixture_mode(f))
+        .map(|(_, m)| m.cells())
+        .unwrap_or(0);
+    let gone = |f: &FixtureId| f.main() == fixture && f.cell > cells;
+    for g in &mut show.groups {
+        g.fixtures.retain(|f| !gone(f));
+    }
+    for p in &mut show.presets {
+        p.per_fixture.retain(|f, _| !gone(f));
+    }
+    for s in &mut show.sequences {
+        for c in &mut s.cues {
+            for l in &mut c.lines {
+                if let Target::Fixtures(fs) = &mut l.target {
+                    fs.retain(|f| !gone(f));
+                }
+            }
+            c.lines
+                .retain(|l| !matches!(&l.target, Target::Fixtures(fs) if fs.is_empty()));
+        }
+    }
+}
+
 /// Moves one id by a fixture renumbering map; a cell moves with its
 /// fixture (301.3 → 401.3 when 301 → 401).
 pub fn renumbered(map: &std::collections::BTreeMap<FixtureId, FixtureId>, id: &mut FixtureId) {
@@ -384,8 +412,10 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             return Ok(json!({ "fixtures": ids }));
         }
         Edit::PutFixture { fixture } => {
+            let id = fixture.id;
             upsert(&mut show.fixtures, fixture, |f| f.id);
             show.fixtures.sort_by_key(|f| f.id);
+            drop_missing_cells(show, id);
         }
         Edit::Patch { fixture, patch } => {
             let f = show
