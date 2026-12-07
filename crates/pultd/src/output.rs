@@ -851,6 +851,13 @@ mod sacn_tests {
         let engine = engine_with(show);
         spawn_output(engine.clone(), cfg(None));
         assert!(wait_for(&rx, |b| pult_artnet::parse_art_dmx(b).is_some()));
+        // Stats are written after the send, when the lock is free.
+        for _ in 0..50 {
+            if crate::engine::lock(&engine).stats.interface_error.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let e = crate::engine::lock(&engine);
         assert!(e.stats.interface_error.is_some());
         assert_eq!(e.stats.interface, "0.0.0.0");

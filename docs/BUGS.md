@@ -88,3 +88,10 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 |---|-----|--------|
 | 44 | Colour conversion onto a fixture that mixes and also has a colour wheel (the Viper: CMY + wheel) set only C/M/Y. A wheel slot tracked from an earlier cue stayed in and tinted the converted colour. | fixed: the wheel goes to its Open (white) slot as well, in the engine and in the UI mirror |
 | 45 | Reviewed the bundled Viper ranges (sorted, inside 0-1, cover the channel), `range_at`, Pan/Tilt degrees, preset swatches, and the programmer attributes for converted presets. | ok |
+
+## Reviewer check 2 (18:19): commits after 64acd1b
+
+| # | Bug | Status |
+|---|-----|--------|
+| 46 | `unknown_interface_falls_back_and_reports` failed now and then: since show safety, the send thread writes stats after sending, so the test read them before they were there. Test-only race; the console's stats are fine. | fixed: the test waits for the stats |
+| 47 | Phaser On stop, per-fixture fade/delay, MAtricks spread (c2e1df1, 398f1a0): Fade layer fans 0 → n s across Group 1, Store Cue writes it per fixture, every window opens without console errors, the command-line repros pass. | ok |
