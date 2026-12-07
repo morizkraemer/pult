@@ -273,13 +273,16 @@ fn move_in_black_leaves_fixtures_lit_by_another_sequence_alone() {
             cue(
                 1.0,
                 0.0,
-                vec![line(Target::Fixtures(vec![1]), &[(Attribute::Dimmer, 1.0)])],
+                vec![line(
+                    Target::Fixtures(pult_core::fids([1])),
+                    &[(Attribute::Dimmer, 1.0)],
+                )],
             ),
             cue(
                 2.0,
                 0.0,
                 vec![line(
-                    Target::Fixtures(vec![31]),
+                    Target::Fixtures(pult_core::fids([31])),
                     &[(Attribute::Dimmer, 1.0), (Attribute::Pan, 0.8)],
                 )],
             ),
@@ -295,7 +298,7 @@ fn move_in_black_leaves_fixtures_lit_by_another_sequence_alone() {
             1.0,
             0.0,
             vec![line(
-                Target::Fixtures(vec![31]),
+                Target::Fixtures(pult_core::fids([31])),
                 &[(Attribute::Dimmer, 1.0), (Attribute::Pan, 0.2)],
             )],
         )],
