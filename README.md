@@ -64,13 +64,15 @@ Art-Net routes), `--artnet-bind <ip>` (send from this interface, overrides the s
   the round trip to the engine, and has a Fullscreen button.
 
 With no saved show, `pultd` starts the **standard show** (`--show` defaults
-to "Pult"): ten Martin MAC Viper AirFX in Extended mode (33 ch), fixtures 1-10
-patched back to back on universe 1 at 1, 34, 67, … 298. The fixture type comes
-from the Open Fixture Library (MIT), bundled in
-`crates/pult-core/fixtures/`. It has groups (All, Odd, Even, Left, Right),
-presets in MA3 pools (1.1 Full, 2.x Center/Fan/Cross, 4.x CMY colours, 5.x
-Open/Strobe, 6.x Wide/Narrow), three phasers, and sequences Main, Wave,
-Moves and Strobe on executors 1-4 (9 group master, 10 grand master, 11 FX
+to "Pult"): ten Showtec Sunstrip Active in 10 Channel mode (one dimmer per
+lamp, each lamp a cell), fixtures 1-10 patched back to back on universe 1 at
+1, 11, 21, … 91, so lamps are 1.1 … 10.10. The type is hand-written and
+bundled in `crates/pult-core/fixtures/` (the MAC Viper AirFX type is still
+there and in the local library). Groups: 1 All Sunstrips, 2 Odd, 3 Even,
+4 Left, 5 Right, 6 All lamps, 7 Odd lamps, 8 Even lamps, 9 Outer lamps.
+Dimmer presets 1.1 Full, 1.2 Half, 1.3 Glow, 1.4 Off; phasers Dimmer wave,
+Lamp chase and Wings wave across all 100 lamps; sequences Main, Wave, Chase
+and Blinder on executors 1-4 (9 group master, 10 grand master, 11 FX
 speed). Tests use a separate small generic patch (`sample::sample_show`).
 
 ## Tests

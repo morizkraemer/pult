@@ -1,5 +1,5 @@
 //! Built-in shows. `default_show()` is the standard show pultd starts with
-//! (ten MAC Viper AirFX). `sample_show()` is a small generic patch the tests
+//! (ten Showtec Sunstrip Active). `sample_show()` is a small generic patch the tests
 //! are written against.
 
 use crate::attribute::{Attribute::*, PresetKind};
@@ -446,12 +446,11 @@ pub fn builtin_types() -> Vec<FixtureType> {
     vec![viper_type(), sunstrip_type()]
 }
 
+pub const SUNSTRIP: &str = "showtec/sunstrip-active";
+pub const SUNSTRIP_MODE: &str = "10 Channel";
+
 pub const VIPER: &str = "martin/mac-viper-airfx";
 pub const VIPER_MODE: &str = "Extended";
-
-fn other(name: &str) -> crate::Attribute {
-    crate::Attribute::Other(name.into())
-}
 
 fn numbered(
     id: PresetId,
@@ -490,20 +489,21 @@ fn phaser(
     }
 }
 
-/// Ten MAC Viper AirFX (Extended, 33 ch) back to back on universe 1:
-/// fixtures 1-10 at 1.001, 1.034, … 1.298. Groups, presets in MA3 pools,
-/// phasers, four sequences and a page of executors to play with.
+/// Ten Showtec Sunstrip Active (10 Channel: one dimmer per lamp, each lamp
+/// a cell) back to back on universe 1: fixtures 1-10 at 1.001, 1.011 …
+/// 1.091, cells 1.1 … 10.10. Groups, dimmer presets, phasers across the
+/// lamps, four sequences and a page of executors to play with.
 pub fn default_show() -> Show {
     let mut show = Show::empty("Pult");
-    show.fixture_types = vec![viper_type()];
+    show.fixture_types = vec![sunstrip_type()];
     show.fixtures = (1..=10u32)
         .map(|i| {
             fixture(
                 i,
-                &format!("Viper {i}"),
-                VIPER,
-                VIPER_MODE,
-                1 + (i as u16 - 1) * 33,
+                &format!("Sunstrip {i}"),
+                SUNSTRIP,
+                SUNSTRIP_MODE,
+                1 + (i as u16 - 1) * 10,
             )
         })
         .collect();
@@ -512,106 +512,63 @@ pub fn default_show() -> Show {
         name: name.into(),
         fixtures,
     };
+    let lamps = |strips: &[u32], cells: &[u16]| -> Vec<FixtureId> {
+        strips
+            .iter()
+            .flat_map(|&f| cells.iter().map(move |&c| FixtureId::cell(f, c)))
+            .collect()
+    };
+    let all: Vec<u32> = (1..=10).collect();
     show.groups = vec![
-        group(1, "All Vipers", crate::fids(1..=10)),
+        group(1, "All Sunstrips", crate::fids(1..=10)),
         group(2, "Odd", crate::fids([1, 3, 5, 7, 9])),
         group(3, "Even", crate::fids([2, 4, 6, 8, 10])),
         group(4, "Left", crate::fids(1..=5)),
         group(5, "Right", crate::fids(6..=10)),
+        // Every lamp, strip by strip: phasers on it run across the whole
+        // rig lamp by lamp.
+        group(6, "All lamps", lamps(&all, &(1..=10).collect::<Vec<_>>())),
+        group(7, "Odd lamps", lamps(&all, &[1, 3, 5, 7, 9])),
+        group(8, "Even lamps", lamps(&all, &[2, 4, 6, 8, 10])),
+        group(9, "Outer lamps", lamps(&all, &[1, 10])),
     ];
 
-    let (c, m, y, ctc) = (
-        other("ColorSub_C"),
-        other("ColorSub_M"),
-        other("ColorSub_Y"),
-        other("CTC"),
-    );
-    let cmy = |cv: f32, mv: f32, yv: f32, warm: f32| {
-        vals(&[
-            (c.clone(), cv),
-            (m.clone(), mv),
-            (y.clone(), yv),
-            (ctc.clone(), warm),
-        ])
-    };
-    // Fan: pan spread across the rig, per fixture.
-    let mut fan = numbered(12, 2, "Fan", PresetKind::Position, vals(&[(Tilt, 0.5)]));
-    let mut cross = numbered(13, 3, "Cross", PresetKind::Position, vals(&[(Tilt, 0.5)]));
-    for i in 1..=10u32 {
-        let spread = (i as f32 - 5.5) / 4.5; // -1 … 1
-        fan.per_fixture
-            .insert(FixtureId::new(i), vals(&[(Pan, 0.5 + spread * 0.08)]));
-        cross
-            .per_fixture
-            .insert(FixtureId::new(i), vals(&[(Pan, 0.5 - spread * 0.08)]));
-    }
     show.presets = vec![
         numbered(1, 1, "Full", PresetKind::Dimmer, vals(&[(Dimmer, 1.0)])),
         numbered(2, 2, "Half", PresetKind::Dimmer, vals(&[(Dimmer, 0.5)])),
-        numbered(
-            11,
-            1,
-            "Center",
-            PresetKind::Position,
-            vals(&[(Pan, 0.5), (Tilt, 0.5)]),
-        ),
-        fan,
-        cross,
-        numbered(21, 1, "White", PresetKind::Color, cmy(0.0, 0.0, 0.0, 0.0)),
-        numbered(22, 2, "Red", PresetKind::Color, cmy(0.0, 1.0, 1.0, 0.0)),
-        numbered(23, 3, "Blue", PresetKind::Color, cmy(1.0, 0.7, 0.0, 0.0)),
-        numbered(24, 4, "Green", PresetKind::Color, cmy(1.0, 0.0, 1.0, 0.0)),
-        numbered(25, 5, "Magenta", PresetKind::Color, cmy(0.0, 1.0, 0.0, 0.0)),
-        numbered(26, 6, "Amber", PresetKind::Color, cmy(0.0, 0.35, 1.0, 0.0)),
-        numbered(27, 7, "Warm", PresetKind::Color, cmy(0.0, 0.0, 0.0, 1.0)),
-        // Shutter: 20-49 open, 50-200 strobe slow → fast.
-        numbered(
-            31,
-            1,
-            "Open",
-            PresetKind::Beam,
-            vals(&[(Shutter, 35.0 / 255.0), (Iris, 0.0)]),
-        ),
-        numbered(
-            32,
-            2,
-            "Strobe",
-            PresetKind::Beam,
-            vals(&[(Shutter, 150.0 / 255.0)]),
-        ),
-        numbered(41, 1, "Wide", PresetKind::Focus, vals(&[(Zoom, 0.0)])),
-        numbered(42, 2, "Narrow", PresetKind::Focus, vals(&[(Zoom, 1.0)])),
+        numbered(3, 3, "Glow", PresetKind::Dimmer, vals(&[(Dimmer, 0.15)])),
+        numbered(4, 4, "Off", PresetKind::Dimmer, vals(&[(Dimmer, 0.0)])),
     ];
     show.phasers = vec![
         phaser(
             1,
             "Dimmer wave",
             PhaserMode::Absolute,
-            60.0,
+            30.0,
             vec![vals(&[(Dimmer, 1.0)]), vals(&[(Dimmer, 0.0)])],
         ),
+        // A hard chase, lamp by lamp.
         Phaser {
-            phase_to: 0.0,
+            transition: 0.0,
             ..phaser(
                 2,
-                "Pan sway",
-                PhaserMode::Relative,
+                "Lamp chase",
+                PhaserMode::Absolute,
                 30.0,
-                vec![vals(&[(Pan, 0.05)]), vals(&[(Pan, -0.05)])],
+                vec![vals(&[(Dimmer, 1.0)]), vals(&[(Dimmer, 0.0)])],
             )
         },
-        phaser(
-            3,
-            "Circle",
-            PhaserMode::Relative,
-            40.0,
-            vec![
-                vals(&[(Pan, 0.04), (Tilt, 0.0)]),
-                vals(&[(Pan, 0.0), (Tilt, 0.04)]),
-                vals(&[(Pan, -0.04), (Tilt, 0.0)]),
-                vals(&[(Pan, 0.0), (Tilt, -0.04)]),
-            ],
-        ),
+        // Mirror wave: from the middle of the rig out.
+        Phaser {
+            wings: 2,
+            ..phaser(
+                3,
+                "Wings wave",
+                PhaserMode::Absolute,
+                40.0,
+                vec![vals(&[(Dimmer, 1.0)]), vals(&[(Dimmer, 0.0)])],
+            )
+        },
     ];
 
     let cue = |number: f32, name: &str, fade: f32, lines: Vec<CueLine>| Cue {
@@ -641,86 +598,31 @@ pub fn default_show() -> Show {
             1,
             "Main",
             vec![
-                cue(
-                    1.0,
-                    "Open white",
-                    2.0,
-                    vec![
-                        line(1, P(1)),
-                        line(1, P(21)),
-                        line(1, P(11)),
-                        line(1, P(31)),
-                        line(1, P(41)),
-                    ],
-                ),
-                cue(
-                    2.0,
-                    "Red fan",
-                    3.0,
-                    vec![
-                        line(1, P(1)),
-                        line(1, P(22)),
-                        line(1, P(12)),
-                        line(1, P(31)),
-                        line(1, P(42)),
-                    ],
-                ),
-                cue(
-                    3.0,
-                    "Blue / magenta cross",
-                    3.0,
-                    vec![
-                        line(1, P(1)),
-                        line(2, P(23)),
-                        line(3, P(25)),
-                        line(1, P(13)),
-                        line(1, P(31)),
-                        line(1, P(42)),
-                    ],
-                ),
-                cue(
-                    4.0,
-                    "Warm wash",
-                    4.0,
-                    vec![
-                        line(1, P(2)),
-                        line(1, P(27)),
-                        line(1, P(11)),
-                        line(1, P(31)),
-                        line(1, P(41)),
-                    ],
-                ),
+                cue(1.0, "Full", 2.0, vec![line(1, P(1))]),
+                cue(2.0, "Odd lamps", 2.0, vec![line(7, P(1))]),
+                cue(3.0, "Even lamps", 2.0, vec![line(8, P(1))]),
+                cue(4.0, "Glow", 4.0, vec![line(1, P(3))]),
             ],
         ),
         seq(
             2,
             "Wave",
-            vec![cue(
-                1.0,
-                "Amber wave",
-                1.0,
-                vec![line(1, P(26)), line(1, P(31)), line(1, Ph(1))],
-            )],
+            vec![
+                cue(1.0, "Wave", 1.0, vec![line(6, Ph(1))]),
+                cue(2.0, "Wings", 1.0, vec![line(6, Ph(3))]),
+            ],
         ),
         seq(
             3,
-            "Moves",
-            vec![
-                cue(1.0, "Circle", 1.0, vec![line(1, Ph(3))]),
-                cue(2.0, "Sway", 1.0, vec![line(1, Ph(2))]),
-            ],
+            "Chase",
+            vec![cue(1.0, "Lamp chase", 0.0, vec![line(6, Ph(2))])],
         ),
         Sequence {
             off_fade: 0.0,
             ..seq(
                 4,
-                "Strobe",
-                vec![cue(
-                    1.0,
-                    "White strobe",
-                    0.0,
-                    vec![line(1, P(1)), line(1, P(21)), line(1, P(32))],
-                )],
+                "Blinder",
+                vec![cue(1.0, "All full", 0.0, vec![line(1, P(1))])],
             )
         },
     ];
@@ -733,31 +635,11 @@ pub fn default_show() -> Show {
         keys,
     };
     use KeyFunction as K;
+    let master = |id, slot, a| exec(id, 1, slot, a, FaderFunction::Master, default_keys());
     show.executors = vec![
-        exec(
-            1,
-            1,
-            1,
-            Assignment::Sequence(1),
-            FaderFunction::Master,
-            default_keys(),
-        ),
-        exec(
-            2,
-            1,
-            2,
-            Assignment::Sequence(2),
-            FaderFunction::Master,
-            default_keys(),
-        ),
-        exec(
-            3,
-            1,
-            3,
-            Assignment::Sequence(3),
-            FaderFunction::Master,
-            default_keys(),
-        ),
+        master(1, 1, Assignment::Sequence(1)),
+        master(2, 2, Assignment::Sequence(2)),
+        master(3, 3, Assignment::Sequence(3)),
         exec(
             4,
             1,
@@ -766,30 +648,9 @@ pub fn default_show() -> Show {
             FaderFunction::Master,
             vec![K::Flash, K::Temp, K::Off],
         ),
-        exec(
-            9,
-            1,
-            9,
-            Assignment::GroupMaster(1),
-            FaderFunction::Master,
-            default_keys(),
-        ),
-        exec(
-            10,
-            1,
-            10,
-            Assignment::GrandMaster,
-            FaderFunction::Master,
-            default_keys(),
-        ),
-        exec(
-            11,
-            1,
-            11,
-            Assignment::FxSpeed,
-            FaderFunction::Master,
-            default_keys(),
-        ),
+        master(9, 9, Assignment::GroupMaster(1)),
+        master(10, 10, Assignment::GrandMaster),
+        master(11, 11, Assignment::FxSpeed),
     ];
     show
 }
@@ -800,25 +661,14 @@ mod tests {
     use crate::state::EngineState;
 
     #[test]
-    fn default_show_is_ten_vipers() {
+    fn default_show_is_ten_sunstrips() {
         let show = default_show();
         assert!(show.validate().is_empty(), "{:?}", show.validate());
         assert_eq!(show.fixtures.len(), 10);
-        let last = show.fixtures.last().unwrap().patch.unwrap();
-        assert_eq!((last.universe, last.address), (1, 298));
-        let (_, mode) = show.fixture_mode(&show.fixtures[0]).unwrap();
-        assert_eq!(mode.footprint, 33);
-        assert_eq!(show.preset_at(4, 2).unwrap().name, "Red");
-        assert_eq!(
-            show.preset_at(4, 2)
-                .unwrap()
-                .global
-                .keys()
-                .next()
-                .unwrap()
-                .family(),
-            PresetKind::Color
-        );
+        let last = show.fixture(10).unwrap().patch.unwrap();
+        assert_eq!((last.universe, last.address), (1, 91));
+        assert_eq!(show.group(6).unwrap().fixtures.len(), 100);
+        assert_eq!(show.preset_at(1, 2).unwrap().name, "Half");
         // Round trip through JSON, as a saved show would.
         let back: Show = serde_json::from_str(&serde_json::to_string(&show).unwrap()).unwrap();
         assert_eq!(back, show);
@@ -830,17 +680,18 @@ mod tests {
         let mut st = EngineState::default();
         st.go(&show, 1, 0.0).unwrap();
         let u = &crate::render(&show, &st, 10.0).universes[&1];
-        // Viper 1 Extended: 1 shutter, 2-3 dimmer 16 bit, 4-6 CMY.
-        assert_eq!(u[0], 35, "shutter open");
-        assert_eq!(&u[1..3], &[255, 255], "dimmer full");
-        // Viper 10 starts at 298.
-        assert_eq!(u[297 + 1], 255);
-        st.go(&show, 1, 10.0).unwrap(); // Red fan
+        assert_eq!(&u[0..100], &[255; 100][..], "every lamp full");
+        st.go(&show, 1, 10.0).unwrap(); // Odd lamps
         let u = &crate::render(&show, &st, 20.0).universes[&1];
-        assert_eq!(&u[3..6], &[0, 255, 255], "red = magenta + yellow");
-        for seq in 2..=4 {
-            st.go(&show, seq, 20.0).unwrap();
+        assert_eq!(&u[0..4], &[255, 0, 255, 0]);
+        st.off(&show, 1, 20.0);
+        st.go(&show, 3, 30.0).unwrap(); // lamp chase across 100 lamps
+        let u = &crate::render(&show, &st, 40.0).universes[&1];
+        let lit = u[0..100].iter().filter(|v| **v > 0).count();
+        assert!(lit > 0 && lit < 100, "a chase lights some lamps: {lit}");
+        for seq in [2, 4] {
+            st.go(&show, seq, 40.0).unwrap();
         }
-        crate::render(&show, &st, 21.0);
+        crate::render(&show, &st, 41.0);
     }
 }
