@@ -1,3 +1,133 @@
 # Pult
 
-A self-built lighting console: headless Rust engine, web UI, MIDI controllers.
+A self-built lighting console: a headless Rust engine on a server, a web UI on
+the FOH touchscreen, MIDI controllers as the physical surface. Only the engine
+ever sends DMX; every UI is just a client of its WebSocket API, so the UI can
+change freely without touching the engine.
+
+This is the engine foundation. There is no real UI yet, only a bare debug page.
+
+## Layout
+
+| Crate | What it is |
+|---|---|
+| `crates/pult-core` | Show data model, runtime state, versioned show files, and the pure per-frame render. No network, no clock. |
+| `crates/pult-artnet` | Art-Net 4 packet encoding: ArtDmx (with sequence byte) and ArtPollReply. |
+| `crates/pultd` | The daemon: fixed-rate output loop, Art-Net sockets, WebSocket API, debug page. |
+
+## Run
+
+```sh
+cargo run -p pultd -- --artnet-dest 192.168.178.127
+# API:        ws://<host>:7400/ws
+# debug page: http://<host>:7400/
+```
+
+Options (`pultd --help`): `--listen`, `--shows <dir>`, `--show <name>`,
+`--show-version <n>`, `--artnet-dest <ip[:port]>` (overrides the show's
+routes), `--artnet-bind <ip>`, `--fps` (default 44).
+
+With no saved show, `pultd` starts the built-in **sample show**: ten generic
+fixtures on universe 1 (dimmers, RGB pars with a virtual dimmer, RGBW washes,
+two 16-bit spots). It is not the venue patch.
+
+## Tests
+
+```sh
+cargo test
+```
+
+`crates/pult-core/tests/render.rs` is where "this show plus these moves gives
+exactly these DMX values" lives.
+
+## How a frame is made
+
+The output thread runs at 44 Hz on its own OS thread (WebSocket load can't
+delay it). Each frame:
+
+1. `state.tick()` advances Follow / Wait triggers.
+2. `render(show, state, now)`, a pure function:
+   1. running sequences and their cue lines, with fades and delays
+   2. merge: HTP for Dimmer, LTP (latest triggered) for everything else
+   3. programmer on top
+   4. phasers (not built yet)
+   5. group masters, grand master, blackout (intensity only)
+   6. encode to 512-byte buffers (8/16-bit, virtual dimmer for fixtures without one)
+3. Each routed universe goes out as ArtDmx every frame. That is also the
+   keep-alive backdrop needs.
+
+The daemon binds UDP 6454 when it can (and then answers ArtPoll); if 6454 is
+taken it sends from an ephemeral port.
+
+## Show model
+
+Everything saved lives in one JSON document (`pult_core::Show`):
+
+- **Fixture types** → modes → channels (attribute, coarse offset, optional fine
+  offset, default) and a `virtual_dimmer` flag.
+- **Fixtures**: id, name, type + mode, optional patch (universe 1-based,
+  address 1-512), optional stage position.
+- **Groups**: ordered fixture lists.
+- **Presets**: values at three levels, global → per fixture type → per
+  fixture (most specific wins). Global values make one "Red" work on any
+  fixture with red.
+- **Phasers**: model only for now.
+- **Sequences → cues → lines**. A line is `target` (group or fixtures) +
+  `content` (values, preset, or phaser) + optional fade/delay. Stored values
+  and recipes are the same structure and are resolved live every frame, so a
+  fixture added to a group shows up in every cue using that group, and editing
+  a preset updates every cue using it. Tracking is per sequence.
+- **Executors**: page, slot, assignment (sequence, group master, grand master,
+  FX speed) and fader function. Pages are placeholders until decided.
+- **Output**: Art-Net routes, Pult universe → port address → destination IP.
+
+Show files are versioned: `shows/<name>/<name>.v0001.json`, `.v0002.json`, …
+Saving always creates a new file (create-new, never overwrite), and invalid
+shows are refused.
+
+## WebSocket API
+
+Send JSON with a `cmd` and an optional `id`; the reply echoes the `id`:
+
+```json
+→ {"id": 7, "cmd": "executor_go", "executor": 1}
+← {"type": "reply", "id": 7, "ok": true, "data": null}
+← {"type": "reply", "id": 8, "ok": false, "error": "unknown sequence 42"}
+```
+
+The engine also pushes:
+
+- `hello` on connect (with the show),
+- `show` whenever the show changes,
+- `state` about 10 times a second: programmer, running playbacks with current
+  and next cue, fader levels, grand master, blackout, resolved fixture values,
+  DMX for every universe, and output stats (fps, worst frame lateness, send
+  errors).
+
+| Command | Fields |
+|---|---|
+| `get_show` | |
+| `put_show` | `show`: replaces the whole show (validated first) |
+| `save_show` | → `{version, path}` |
+| `list_versions` | `name?` |
+| `load_show` | `name?`, `version?` (latest if omitted) |
+| `select` | `fixtures: [id]` |
+| `select_group` | `group` |
+| `set_attribute` | `attribute` (e.g. `"Dimmer"`, `"ColorR"`, `"Pan"`), `value` 0-1 |
+| `apply_preset` | `preset`: becomes a recipe line (group + preset) when the selection came from a group |
+| `clear` | first clears values, second clears the selection |
+| `store_cue` | `sequence`, `name?`, `fade?` |
+| `store_preset` | `preset`, `name?`, `kind?` (`dimmer`, `color`, `position`, `beam`, `gobo`, `all`) |
+| `go` / `back` / `off` | `sequence` |
+| `goto` | `sequence`, `cue` (index) |
+| `executor_go` / `executor_back` / `executor_off` | `executor` |
+| `fader` | `executor`, `value` 0-1 |
+| `grand_master` | `value` 0-1 |
+| `blackout` | `on` |
+| `get_state` | |
+
+## Not built yet
+
+Phaser engine, release fades on Off, temp/crossfade fader functions, executor
+pages, GDTF import, sACN, controller drivers (X-Touch, APC, Xbox), the real
+venue patch, and the real UI.

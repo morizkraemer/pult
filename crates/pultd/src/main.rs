@@ -1,0 +1,120 @@
+//! pultd: the Pult engine daemon.
+
+mod api;
+mod engine;
+mod output;
+
+use clap::Parser;
+use engine::{Engine, Shared};
+use pult_core::sample::sample_show;
+use pult_core::showfile::{ShowFileError, ShowStore};
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+#[derive(Parser, Debug)]
+#[command(version, about = "Pult lighting engine")]
+struct Args {
+    /// Address for the WebSocket API and debug page.
+    #[arg(long, default_value = "0.0.0.0:7400")]
+    listen: SocketAddr,
+    /// Folder holding versioned show files.
+    #[arg(long, default_value = "shows")]
+    shows: PathBuf,
+    /// Show to load (latest version). Starts with the built-in sample show if
+    /// it has never been saved.
+    #[arg(long, default_value = "Sample")]
+    show: String,
+    /// Load a specific saved version instead of the latest.
+    #[arg(long)]
+    show_version: Option<u32>,
+    /// Send all Art-Net here instead of the show's configured destinations,
+    /// e.g. the node at 192.168.178.127.
+    #[arg(long)]
+    artnet_dest: Option<String>,
+    /// Local IPv4 to bind the Art-Net socket to.
+    #[arg(long, default_value = "0.0.0.0")]
+    artnet_bind: Ipv4Addr,
+    /// Output frames per second.
+    #[arg(long, default_value_t = 44.0)]
+    fps: f64,
+}
+
+#[tokio::main]
+async fn main() -> anyhow_free::Result {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .init();
+    let args = Args::parse();
+    if !(1.0..=60.0).contains(&args.fps) {
+        return Err("--fps must be between 1 and 60".into());
+    }
+
+    let store = ShowStore::new(&args.shows);
+    let (show, version) = match store.load(&args.show, args.show_version) {
+        Ok((show, info)) => {
+            tracing::info!(
+                "loaded {} v{} from {}",
+                show.name,
+                info.version,
+                info.path.display()
+            );
+            (show, Some(info.version))
+        }
+        Err(ShowFileError::NoVersions(_)) if args.show_version.is_none() => {
+            tracing::info!(
+                "no saved show {:?}; starting with the sample show (unsaved)",
+                args.show
+            );
+            let mut s = sample_show();
+            s.name = args.show.clone();
+            (s, None)
+        }
+        Err(e) => return Err(format!("cannot load show {:?}: {e}", args.show).into()),
+    };
+
+    let engine: Shared = Arc::new(Mutex::new(Engine::new(show, store, version)));
+
+    let (socket, on_6454) = output::bind_socket(args.artnet_bind)?;
+    if on_6454 {
+        output::spawn_poll_responder(engine.clone(), socket.try_clone()?);
+    }
+    if let Some(d) = &args.artnet_dest {
+        tracing::info!("sending all Art-Net to {d}");
+    }
+    output::spawn_output(
+        engine.clone(),
+        socket,
+        output::OutputConfig {
+            fps: args.fps,
+            destination_override: args.artnet_dest.clone(),
+        },
+    );
+
+    let (events, _) = tokio::sync::broadcast::channel(64);
+    let app_state = api::AppState { engine, events };
+    tokio::spawn(api::broadcaster(app_state.clone()));
+
+    let listener = tokio::net::TcpListener::bind(args.listen).await?;
+    tracing::info!(
+        "API on ws://{}/ws, debug page on http://{}/",
+        args.listen,
+        args.listen
+    );
+    axum::serve(listener, api::router(app_state)).await?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn cli_is_well_formed() {
+    use clap::CommandFactory;
+    Args::command().debug_assert();
+}
+
+/// Tiny error alias so main can use `?` on anything without pulling in anyhow.
+mod anyhow_free {
+    pub type Result = std::result::Result<(), Box<dyn std::error::Error>>;
+}
