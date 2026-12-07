@@ -212,7 +212,8 @@ impl ShowStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
         };
-        let a: Autosave = serde_json::from_slice(&bytes)?;
+        let mut a: Autosave = serde_json::from_slice(&bytes)?;
+        a.show.sanitize();
         let errs = a.show.validate();
         if !errs.is_empty() {
             return Err(ShowFileError::Invalid(errs));
@@ -250,7 +251,8 @@ impl ShowStore {
             Some(v) => versions.into_iter().find(|i| i.version == v),
         }
         .ok_or_else(|| ShowFileError::NoVersions(name.to_string()))?;
-        let show: Show = serde_json::from_slice(&fs::read(&info.path)?)?;
+        let mut show: Show = serde_json::from_slice(&fs::read(&info.path)?)?;
+        show.sanitize();
         let errs = show.validate();
         if !errs.is_empty() {
             return Err(ShowFileError::Invalid(errs));

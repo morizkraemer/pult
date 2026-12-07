@@ -1,14 +1,18 @@
 //! The fixed-rate output loop, Art-Net and sACN sockets.
 //!
-//! The loop runs on its own OS thread so WebSocket traffic can never delay a
-//! frame. Each frame it locks the engine only to render, then sends outside
-//! the lock. Every routed universe is sent every frame, which doubles as the
-//! Art-Net keep-alive (backdrop drops to neutral 3 s after Art-Net stops).
+//! Two OS threads. The render thread locks the engine, renders a frame and
+//! publishes a copy of it (universes plus output settings). The send thread
+//! never waits for the engine: every period it sends the latest published
+//! frame, so a slow command, a stuck lock or a crashed engine can only make
+//! the stage hold its last look, never go dark or stutter. Every routed
+//! universe is sent every frame, which doubles as the Art-Net keep-alive
+//! (backdrop drops to neutral 3 s after Art-Net stops).
 
 use crate::engine::Shared;
 use pult_artnet::{art_dmx, art_poll_reply, opcode, PollReplyInfo, Sequencer, OP_POLL, PORT};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub struct OutputConfig {
@@ -129,14 +133,82 @@ pub fn interfaces() -> Vec<serde_json::Value> {
     out
 }
 
+/// What the render thread hands the send thread.
+struct Published {
+    universes: std::collections::BTreeMap<u16, pult_core::Universe>,
+    output: pult_core::OutputConfig,
+    at: Instant,
+}
+
+type Slot = Arc<Mutex<Option<Arc<Published>>>>;
+
+/// Counters the send thread adds to the engine's stats when it can get the
+/// lock without waiting.
+#[derive(Default)]
+struct PendingStats {
+    frames: u64,
+    sent: u64,
+    errors: u64,
+    rate: Option<(f64, f64)>,
+    socket: Option<SocketStats>,
+}
+
+struct SocketStats {
+    interface: String,
+    interface_error: Option<String>,
+    artnet_source_port: u16,
+    artpoll_listening: bool,
+    artpoll_error: Option<String>,
+}
+
 pub fn spawn_output(engine: Shared, cfg: OutputConfig) -> std::thread::JoinHandle<()> {
+    let slot: Slot = Default::default();
+    let period = Duration::from_secs_f64(1.0 / cfg.fps);
+    {
+        let (engine, slot) = (engine.clone(), slot.clone());
+        std::thread::Builder::new()
+            .name("pult-render".into())
+            .spawn(move || render_loop(engine, slot, period))
+            .expect("spawn render thread");
+    }
     std::thread::Builder::new()
         .name("pult-output".into())
-        .spawn(move || output_loop(engine, cfg))
+        .spawn(move || output_loop(engine, slot, cfg))
         .expect("spawn output thread")
 }
 
-fn output_loop(engine: Shared, cfg: OutputConfig) {
+/// Renders at the output rate and publishes each frame. `Engine::frame`
+/// already survives a panicking render; the outer catch is for anything
+/// else, so this thread never dies.
+fn render_loop(engine: Shared, slot: Slot, period: Duration) {
+    let mut next = Instant::now();
+    loop {
+        let published = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut e = crate::engine::lock(&engine);
+            let frame = e.frame();
+            let p = Published {
+                universes: frame.universes.clone(),
+                output: e.show.output.clone(),
+                at: Instant::now(),
+            };
+            e.last_frame = Some(frame);
+            p
+        }));
+        match published {
+            Ok(p) => *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(p)),
+            Err(_) => tracing::error!("render thread caught a panic; output holds the last frame"),
+        }
+        next += period;
+        let now = Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
+        } else if now - next > period * 4 {
+            next = now;
+        }
+    }
+}
+
+fn output_loop(engine: Shared, slot: Slot, cfg: OutputConfig) {
     let period = Duration::from_secs_f64(1.0 / cfg.fps);
     let mut next = Instant::now();
     let mut sequencers: HashMap<(SocketAddr, u16), Sequencer> = HashMap::new();
@@ -155,16 +227,32 @@ fn output_loop(engine: Shared, cfg: OutputConfig) {
     let mut bound_for: Option<(Option<String>, bool)> = None;
     let mut retry_at = Instant::now();
     let mut iface_error: Option<String> = None;
+    let mut pending = PendingStats::default();
+    let mut stalled_logged = false;
 
     loop {
         let late = Instant::now().saturating_duration_since(next).as_secs_f64() * 1000.0;
         window_late = window_late.max(late);
 
-        // Render under the lock, collect packets, release.
+        // The latest frame the render thread published; nothing is sent
+        // before the first one.
+        let latest = slot.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let Some(frame) = latest else {
+            std::thread::sleep(period / 4);
+            next = Instant::now();
+            continue;
+        };
+        let stalled = frame.at.elapsed().as_secs_f64();
+        if stalled > 1.0 && !stalled_logged {
+            tracing::error!("engine has not rendered for {stalled:.1} s; holding the last frame");
+            stalled_logged = true;
+        } else if stalled < 0.5 {
+            stalled_logged = false;
+        }
+
+        // Collect packets from the published copy.
         let (packets, source_name, iface, artpoll, ports) = {
-            let mut e = engine.lock().unwrap();
-            let frame = e.frame();
-            let o = &e.show.output;
+            let o = &frame.output;
             let mut out = Vec::new();
             if o.artnet_enabled {
                 for route in o.artnet.iter().filter(|r| r.enabled) {
@@ -243,7 +331,6 @@ fn output_loop(engine: Shared, cfg: OutputConfig) {
             } else {
                 vec![]
             };
-            e.last_frame = Some(frame);
             (out, source_name, iface, artpoll, ports)
         };
 
@@ -287,16 +374,17 @@ fn output_loop(engine: Shared, cfg: OutputConfig) {
                 }
             };
             bound_for = Some(wanted);
-            let mut e = engine.lock().unwrap();
-            e.stats.interface = sockets.ip.to_string();
-            e.stats.interface_error = iface_error.clone();
-            e.stats.artnet_source_port = sockets
-                .artnet_sender()
-                .local_addr()
-                .map(|a| a.port())
-                .unwrap_or(0);
-            e.stats.artpoll_listening = sockets.poll.is_some();
-            e.stats.artpoll_error = sockets.poll_error.clone();
+            pending.socket = Some(SocketStats {
+                interface: sockets.ip.to_string(),
+                interface_error: iface_error.clone(),
+                artnet_source_port: sockets
+                    .artnet_sender()
+                    .local_addr()
+                    .map(|a| a.port())
+                    .unwrap_or(0),
+                artpoll_listening: sockets.poll.is_some(),
+                artpoll_error: sockets.poll_error.clone(),
+            });
         }
         if let Some(poll) = &sockets.poll {
             answer_polls(poll, &ports, cfg.poll_port);
@@ -353,18 +441,38 @@ fn output_loop(engine: Shared, cfg: OutputConfig) {
         }
 
         window_frames += 1;
-        {
-            let mut e = engine.lock().unwrap();
-            e.stats.frames += 1;
-            e.stats.packets_sent += sent;
-            e.stats.send_errors += errors;
-            let span = window_start.elapsed().as_secs_f64();
-            if span >= 1.0 {
-                e.stats.fps = window_frames as f64 / span;
-                e.stats.max_late_ms = window_late;
-                window_start = Instant::now();
-                window_frames = 0;
-                window_late = 0.0;
+        pending.frames += 1;
+        pending.sent += sent;
+        pending.errors += errors;
+        let span = window_start.elapsed().as_secs_f64();
+        if span >= 1.0 {
+            pending.rate = Some((window_frames as f64 / span, window_late));
+            window_start = Instant::now();
+            window_frames = 0;
+            window_late = 0.0;
+        }
+        // Stats are best effort: never wait for the engine to write them.
+        let lock = match engine.try_lock() {
+            Ok(e) => Some(e),
+            Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        };
+        if let Some(mut e) = lock {
+            let p = std::mem::take(&mut pending);
+            e.stats.frames += p.frames;
+            e.stats.packets_sent += p.sent;
+            e.stats.send_errors += p.errors;
+            e.stats.stalled_s = if stalled > 0.5 { stalled } else { 0.0 };
+            if let Some((fps, late)) = p.rate {
+                e.stats.fps = fps;
+                e.stats.max_late_ms = late;
+            }
+            if let Some(s) = p.socket {
+                e.stats.interface = s.interface;
+                e.stats.interface_error = s.interface_error;
+                e.stats.artnet_source_port = s.artnet_source_port;
+                e.stats.artpoll_listening = s.artpoll_listening;
+                e.stats.artpoll_error = s.artpoll_error;
             }
         }
 
@@ -476,6 +584,55 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[test]
+    fn output_keeps_sending_while_the_engine_is_busy() {
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut show = sample_show();
+        show.output.artnet[0].destination = rx.local_addr().unwrap().to_string();
+        let engine: Shared = Arc::new(Mutex::new(Engine::new(
+            show,
+            ShowStore::new("/nonexistent"),
+            None,
+        )));
+        {
+            let mut e = crate::engine::lock(&engine);
+            e.state.select(pult_core::fids([1]));
+            let show = e.show.clone();
+            e.state
+                .set_attribute(&show, pult_core::Attribute::Dimmer, 1.0)
+                .unwrap();
+        }
+        spawn_output(
+            engine.clone(),
+            OutputConfig {
+                fps: 44.0,
+                destination_override: None,
+                interface_override: Some(Ipv4Addr::LOCALHOST),
+                poll_port: 0,
+                sacn_off: true,
+                sacn_cid: [0; 16],
+            },
+        );
+        let mut buf = [0u8; 600];
+        rx.recv(&mut buf).unwrap();
+        // Hold the engine for half a second, like a stuck command would.
+        let guard = crate::engine::lock(&engine);
+        let t = Instant::now();
+        let mut n = 0;
+        while t.elapsed() < Duration::from_millis(500) {
+            let len = rx.recv(&mut buf).unwrap();
+            let p = pult_artnet::parse_art_dmx(&buf[..len]).unwrap();
+            assert_eq!(p.data[0], 255, "last frame held");
+            n += 1;
+        }
+        drop(guard);
+        assert!(
+            n >= 15,
+            "only {n} packets in 0.5 s while the engine was locked"
+        );
+    }
+
+    #[test]
     fn loop_sends_artdmx_continuously() {
         let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
         rx.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
@@ -488,7 +645,7 @@ mod tests {
             None,
         )));
         {
-            let mut e = engine.lock().unwrap();
+            let mut e = crate::engine::lock(&engine);
             e.state.select(pult_core::fids([1]));
             let show = e.show.clone();
             e.state
@@ -549,7 +706,7 @@ mod sacn_tests {
             None,
         )));
         {
-            let mut e = engine.lock().unwrap();
+            let mut e = crate::engine::lock(&engine);
             e.state.select(pult_core::fids([2]));
             let show = e.show.clone();
             e.state
@@ -587,7 +744,7 @@ mod sacn_tests {
             None,
         )));
         {
-            let mut e = engine.lock().unwrap();
+            let mut e = crate::engine::lock(&engine);
             e.state.select(pult_core::fids([1]));
             let show = e.show.clone();
             e.state
@@ -646,7 +803,7 @@ mod sacn_tests {
         assert!(wait_for(&rx, is_artnet));
 
         // Turning sACN off: three terminated packets, then only Art-Net.
-        engine.lock().unwrap().show.output.sacn_enabled = false;
+        crate::engine::lock(&engine).show.output.sacn_enabled = false;
         let mut terminated = 0;
         assert!(wait_for(&rx, |b| {
             if is_sacn(b) && b[112] & STREAM_TERMINATED != 0 {
@@ -671,7 +828,7 @@ mod sacn_tests {
         assert!(artnet_after > 10);
 
         // A disabled route sends nothing.
-        engine.lock().unwrap().show.output.artnet[0].enabled = false;
+        crate::engine::lock(&engine).show.output.artnet[0].enabled = false;
         std::thread::sleep(Duration::from_millis(100));
         while rx.recv(&mut [0u8; 700]).is_ok() {}
         assert!(!wait_for(&rx, |_| true));
@@ -687,7 +844,7 @@ mod sacn_tests {
         let engine = engine_with(show);
         spawn_output(engine.clone(), cfg(None));
         assert!(wait_for(&rx, |b| pult_artnet::parse_art_dmx(b).is_some()));
-        let e = engine.lock().unwrap();
+        let e = crate::engine::lock(&engine);
         assert!(e.stats.interface_error.is_some());
         assert_eq!(e.stats.interface, "0.0.0.0");
     }
@@ -713,7 +870,7 @@ mod sacn_tests {
         spawn_output(engine.clone(), c);
         assert!(wait_for(&capture, |b| pult_artnet::parse_art_dmx(b)
             .is_some_and(|p| p.data[0] == 255)));
-        let e = engine.lock().unwrap();
+        let e = crate::engine::lock(&engine);
         assert!(!e.stats.artpoll_listening);
         assert_ne!(e.stats.artnet_source_port, pult_artnet::PORT);
     }
@@ -737,8 +894,8 @@ mod sacn_tests {
         c.poll_port = port;
         spawn_output(engine.clone(), c);
         std::thread::sleep(Duration::from_millis(200));
-        assert!(engine.lock().unwrap().stats.artpoll_listening);
-        assert_eq!(engine.lock().unwrap().stats.artnet_source_port, port);
+        assert!(crate::engine::lock(&engine).stats.artpoll_listening);
+        assert_eq!(crate::engine::lock(&engine).stats.artnet_source_port, port);
 
         // Poll from our own socket; the reply comes back to it. With two
         // sockets on the port Linux picks one by source address, so try a
@@ -760,9 +917,9 @@ mod sacn_tests {
         assert!(got, "no ArtPollReply");
 
         // Switching it off frees the port for others.
-        engine.lock().unwrap().show.output.artpoll_reply = false;
+        crate::engine::lock(&engine).show.output.artpoll_reply = false;
         std::thread::sleep(Duration::from_millis(200));
-        assert!(!engine.lock().unwrap().stats.artpoll_listening);
+        assert!(!crate::engine::lock(&engine).stats.artpoll_listening);
     }
 
     #[test]

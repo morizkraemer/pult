@@ -12,6 +12,23 @@ use std::time::Instant;
 
 pub type Shared = Arc<Mutex<Engine>>;
 
+/// Locks the engine even if a thread panicked while holding it. Engine
+/// methods undo a command that panics, so the data is consistent.
+pub fn lock(engine: &Shared) -> std::sync::MutexGuard<'_, Engine> {
+    engine.lock().unwrap_or_else(|poisoned| {
+        engine.clear_poison();
+        poisoned.into_inner()
+    })
+}
+
+fn panic_message(panic: &Box<dyn std::any::Any + Send>) -> String {
+    panic
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".into())
+}
+
 /// How often the autosave is checked; it is written only when the show or
 /// runtime state changed.
 const AUTOSAVE_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
@@ -63,6 +80,12 @@ pub struct Engine {
     /// place, while Blind or Preview is on; the stage gets `last_frame`.
     pub blind_fixtures: Option<pult_core::FixtureValues>,
     pub stats: OutputStats,
+    /// Renders in a row that panicked (watchdog, see `frame`).
+    render_failures: u32,
+    /// Tests: make the next command ("apply") or every render ("frame")
+    /// panic.
+    #[cfg(test)]
+    pub crash: Option<&'static str>,
     /// Per-cue resolved values, shared with EngineState so cue starts
     /// reuse what frames already computed. Cleared when show_rev moves.
     pub render_cache: pult_core::render::SharedCache,
@@ -116,6 +139,11 @@ pub struct OutputStats {
     pub sacn_cid: String,
     /// Command-line flags that override the show's output settings.
     pub overrides: OutputOverrides,
+    /// Last time the engine crashed and recovered (render watchdog).
+    pub engine_error: Option<String>,
+    /// The output has been sending the same frame because the engine has
+    /// not produced a new one for this long (seconds); 0 when healthy.
+    pub stalled_s: f64,
 }
 
 #[derive(Debug, Default, Clone, serde::Serialize)]
@@ -137,6 +165,9 @@ impl Engine {
             last_frame: None,
             blind_fixtures: None,
             stats: OutputStats::default(),
+            render_failures: 0,
+            #[cfg(test)]
+            crash: None,
             render_cache: Default::default(),
             history: Vec::new(),
             ui_changed: false,
@@ -198,7 +229,54 @@ impl Engine {
 
     /// One output frame: advance triggers, then render.
     /// While Freeze is on the last frame is sent again.
+    ///
+    /// Watchdog: if rendering panics, the last good frame goes out again
+    /// and the engine recovers: first from the autosave on disk (at most a
+    /// second old), then, if it still fails, by dropping the runtime state
+    /// (running cues, programmer) and keeping the show.
     pub fn frame(&mut self) -> Frame {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.frame_inner()));
+        match result {
+            Ok(f) => {
+                self.render_failures = 0;
+                f
+            }
+            Err(panic) => {
+                let msg = panic_message(&panic);
+                self.render_failures += 1;
+                self.render_cache.invalidate();
+                match self.render_failures {
+                    1 => {
+                        tracing::error!("render crashed ({msg}); restoring the autosave, output holds the last frame");
+                        if let Ok(Some(a)) = self.store.read_autosave() {
+                            if a.show.name == self.show.name {
+                                self.restore(a);
+                            }
+                        }
+                    }
+                    2 => {
+                        tracing::error!("render crashed again ({msg}); dropping running cues and programmer, output holds the last frame");
+                        self.state = EngineState::default();
+                    }
+                    3 => tracing::error!(
+                        "render keeps crashing ({msg}); output holds the last frame"
+                    ),
+                    _ => {}
+                }
+                self.stats.engine_error = Some(format!("render crashed: {msg}"));
+                self.last_frame.clone().unwrap_or_else(|| Frame {
+                    universes: Default::default(),
+                    fixtures: Default::default(),
+                })
+            }
+        }
+    }
+
+    fn frame_inner(&mut self) -> Frame {
+        #[cfg(test)]
+        if self.crash == Some("frame") {
+            panic!("test crash in render");
+        }
         let now = self.now();
         let blind = self.state.blind || self.state.preview.is_some();
         if self.state.freeze {
@@ -232,14 +310,26 @@ impl Engine {
     /// One value from a controller.
     pub fn input_event(&mut self, ev: &pult_core::input::InputEvent) {
         let now = self.now();
-        let evs = self.input.event(
-            &self.show,
-            &self.show.input.bindings,
-            &mut self.state,
-            ev,
-            now,
-        );
-        self.screen_events.extend(evs);
+        let state_backup = self.state.clone();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.input.event(
+                &self.show,
+                &self.show.input.bindings,
+                &mut self.state,
+                ev,
+                now,
+            )
+        }));
+        match result {
+            Ok(evs) => self.screen_events.extend(evs),
+            Err(panic) => {
+                tracing::error!(
+                    "controller input crashed and was undone: {}",
+                    panic_message(&panic)
+                );
+                self.state = state_backup;
+            }
+        }
     }
 
     /// Stick encoders and controller feedback; `outputs` says which
@@ -324,14 +414,37 @@ impl Engine {
 
     /// Runs one command. Commands that change the show push the previous
     /// show onto the Oops (undo) stack.
+    /// A command that panics is undone (show and runtime state as before
+    /// it) and reported as an error; output never sees a half-done change.
     pub fn apply(&mut self, cmd: Command) -> Result<Value, String> {
         self.attach_cache();
-        let result = self.apply_cached(cmd);
+        let backup = self.show.clone();
+        let state_backup = self.state.clone();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.apply_cached(cmd, &backup)
+        }));
+        let result = match result {
+            Ok(r) => r,
+            Err(panic) => {
+                let msg = panic_message(&panic);
+                tracing::error!("command crashed and was undone: {msg}");
+                self.show = backup;
+                self.state = state_backup;
+                self.show_changed();
+                Err(format!("internal error, nothing was changed: {msg}"))
+            }
+        };
         self.attach_cache();
         result
     }
 
-    fn apply_cached(&mut self, cmd: Command) -> Result<Value, String> {
+    fn apply_cached(&mut self, cmd: Command, backup: &Show) -> Result<Value, String> {
+        #[cfg(test)]
+        if self.crash.take() == Some("apply") {
+            self.show.name.push_str(" half-changed");
+            self.state.grand_master = 0.1;
+            panic!("test crash in a command");
+        }
         if matches!(cmd, Command::Oops) {
             let prev = self.history.pop().ok_or("nothing to undo")?;
             let old = std::mem::replace(&mut self.show, prev);
@@ -341,7 +454,6 @@ impl Engine {
             return Ok(Value::Null);
         }
         let rev = self.show_rev;
-        let backup = self.show.clone();
         self.ui_changed = false;
         let phaser_put = match &cmd {
             Command::Edit {
@@ -369,13 +481,13 @@ impl Engine {
             return result;
         }
         if self.show_rev != rev && !self.ui_changed {
-            self.state.follow_cues(&backup, &self.show);
+            self.state.follow_cues(backup, &self.show);
             self.last_phaser_put = phaser_put.map(|id| (id, now));
             if coalesce && !self.history.is_empty() {
                 self.prune_state();
                 return result;
             }
-            self.history.push(backup);
+            self.history.push(backup.clone());
             if self.history.len() > HISTORY {
                 self.history.remove(0);
             }
@@ -421,7 +533,8 @@ impl Engine {
         match cmd {
             // ---- show ----------------------------------------------------
             Command::GetShow => return Ok(json!(self.show)),
-            Command::PutShow { show } => {
+            Command::PutShow { mut show } => {
+                show.sanitize();
                 let errs = show.validate();
                 if !errs.is_empty() {
                     return Err(errs.join("; "));
@@ -1221,6 +1334,91 @@ mod tests {
         // Programmer and grand master changes count as changes too.
         cmd(&mut back, r#"{"cmd":"grand_master","value":0.7}"#).unwrap();
         assert!(back.autosave_json().is_some());
+    }
+
+    #[test]
+    fn a_crashing_command_is_undone() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"grand_master","value":0.5}"#).unwrap();
+        let name = e.show.name.clone();
+        e.crash = Some("apply");
+        let err = cmd(&mut e, r#"{"cmd":"clear"}"#).unwrap_err();
+        assert!(err.contains("internal error"), "{err}");
+        assert_eq!(e.show.name, name);
+        assert_eq!(e.state.grand_master, 0.5);
+        // The engine keeps working.
+        cmd(&mut e, r#"{"cmd":"grand_master","value":0.7}"#).unwrap();
+        assert_eq!(e.state.grand_master, 0.7);
+    }
+
+    #[test]
+    fn a_crashing_command_does_not_poison_the_lock() {
+        let shared: Shared = Arc::new(Mutex::new(engine()));
+        lock(&shared).crash = Some("apply");
+        let s2 = shared.clone();
+        std::thread::spawn(move || {
+            let c: Command = serde_json::from_str(r#"{"cmd":"clear"}"#).unwrap();
+            let _ = lock(&s2).apply(c);
+        })
+        .join()
+        .unwrap();
+        assert!(!shared.is_poisoned());
+        // Even a poisoned lock is usable through `lock`.
+        let s3 = shared.clone();
+        let _ = std::thread::spawn(move || {
+            let _g = s3.lock().unwrap();
+            panic!("poison it");
+        })
+        .join();
+        assert!(shared.is_poisoned());
+        cmd(&mut lock(&shared), r#"{"cmd":"grand_master","value":0.3}"#).unwrap();
+        assert!(!shared.is_poisoned());
+    }
+
+    #[test]
+    fn a_crashing_render_holds_the_last_frame_and_recovers() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":1.0}"#,
+        )
+        .unwrap();
+        let good = e.frame();
+        e.last_frame = Some(good.clone());
+        assert_eq!(good.universes[&1][0], 255);
+        e.crash = Some("frame");
+        // First crash: last frame out, autosave restored (none here).
+        assert_eq!(e.frame().universes, good.universes);
+        assert!(e.stats.engine_error.is_some());
+        assert!(!e.state.programmer.values.is_empty());
+        // Second: runtime state dropped, still the last frame out.
+        assert_eq!(e.frame().universes, good.universes);
+        assert!(e.state.programmer.values.is_empty());
+        assert_eq!(e.frame().universes, good.universes);
+        // Fixed: renders again.
+        e.crash = None;
+        assert_eq!(e.frame().universes[&1][0], 0);
+    }
+
+    #[test]
+    fn bad_numbers_are_refused_at_the_door() {
+        use crate::api::check_numbers;
+        let v = |s: &str| serde_json::from_str::<Value>(s).unwrap();
+        assert!(
+            check_numbers(&v(r#"{"cmd":"store_cue","sequence":1,"fade":-3}"#))
+                .unwrap_err()
+                .contains("fade cannot be negative")
+        );
+        assert!(check_numbers(&v(
+            r#"{"cmd":"edit","op":"put_cue","sequence":1,"cue":{"trigger":{"wait":{"seconds":-1}}}}"#
+        ))
+        .is_err());
+        assert!(check_numbers(&v(r#"{"cmd":"fader","value":1e300}"#)).is_err());
+        assert!(check_numbers(&v(r#"{"cmd":"programmer_fade","seconds":1e9}"#)).is_err());
+        assert!(check_numbers(&v(r#"{"cmd":"store_cue","sequence":1,"fade":2.5}"#)).is_ok());
+        // Phaser phases and relative values may be negative.
+        assert!(check_numbers(&v(r#"{"phase_from":-90,"values":{"Pan":-0.2}}"#)).is_ok());
     }
 
     #[test]
