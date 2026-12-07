@@ -54,6 +54,7 @@ fn line(group: GroupId, content: LineContent) -> CueLine {
         content,
         fade: None,
         delay: None,
+        ..Default::default()
     }
 }
 
@@ -318,6 +319,8 @@ pub fn sample_show() -> Show {
             size: 1.0,
             wings: 0,
             blocks: 0,
+            on_stop: Default::default(),
+            stop_fade: 1.0,
         },
         Phaser {
             id: 2,
@@ -336,6 +339,8 @@ pub fn sample_show() -> Show {
             size: 1.0,
             wings: 0,
             blocks: 0,
+            on_stop: Default::default(),
+            stop_fade: 1.0,
         },
     ];
     show.sequences.push(Sequence {
@@ -486,6 +491,8 @@ fn phaser(
         size: 1.0,
         wings: 0,
         blocks: 0,
+        on_stop: Default::default(),
+        stop_fade: 1.0,
     }
 }
 

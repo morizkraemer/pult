@@ -740,6 +740,31 @@ pub struct Phaser {
     /// 0 or 1 = off.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub blocks: u32,
+    /// What the phaser does when its line stops (cue change, sequence off,
+    /// programmer cleared).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub on_stop: OnStop,
+    /// Fade-out time for `OnStop::Fade` where nothing else gives one (a
+    /// cue change uses the cue's fade), seconds.
+    #[serde(default = "one_f32")]
+    pub stop_fade: f32,
+}
+
+/// What a phaser does when it stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnStop {
+    /// Fades out: over the cue's fade on a cue change, else `stop_fade`.
+    #[default]
+    Fade,
+    /// Stops at once.
+    Snap,
+    /// Every fixture runs to the end of its cycle, then stops.
+    Finish,
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
 }
 
 impl Phaser {
@@ -769,6 +794,8 @@ impl Phaser {
             size: 1.0,
             wings: 0,
             blocks: 0,
+            on_stop: OnStop::Fade,
+            stop_fade: 1.0,
         }
     }
 }
@@ -968,7 +995,7 @@ pub enum Trigger {
 /// target plus content, both resolved live every frame. A line that targets a
 /// group picks up fixtures added to that group later; a line that uses a
 /// preset picks up later edits to that preset.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CueLine {
     pub target: Target,
     pub content: LineContent,
@@ -977,6 +1004,51 @@ pub struct CueLine {
     pub fade: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay: Option<f32>,
+    /// Individual fade / delay per fixture (MA3's Fade and Delay layers):
+    /// a delay fanned across the fixtures makes the line ripple in. A cell
+    /// without an entry uses its fixture's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub timing: BTreeMap<FixtureId, FixtureTiming>,
+    /// Phaser lines: where each fixture sits in the phase spread, as
+    /// (slot, slots), taken from the programmer's MAtricks and selection
+    /// grid when the phaser was applied. Empty = the phaser's own Blocks
+    /// and Wings over the target in order.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spread: BTreeMap<FixtureId, (u32, u32)>,
+}
+
+/// A fixture's own fade and delay; `None` = the line's (or cue's).
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct FixtureTiming {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay: Option<f32>,
+}
+
+impl CueLine {
+    /// Fade and delay of one unit on this line (its own, its fixture's,
+    /// the line's, then the cue's `(fade, delay)`).
+    pub fn timing_of(&self, id: FixtureId, cue: (f32, f32)) -> (f32, f32) {
+        let own = self
+            .timing
+            .get(&id)
+            .or_else(|| self.timing.get(&id.main()))
+            .copied()
+            .unwrap_or_default();
+        (
+            own.fade.or(self.fade).unwrap_or(cue.0),
+            own.delay.or(self.delay).unwrap_or(cue.1),
+        )
+    }
+    /// Longest fade + delay of the line's fixtures, given the cue's.
+    pub fn duration(&self, cue: (f32, f32)) -> f32 {
+        let line = (self.fade.unwrap_or(cue.0), self.delay.unwrap_or(cue.1));
+        self.timing
+            .values()
+            .map(|t| t.fade.unwrap_or(line.0) + t.delay.unwrap_or(line.1))
+            .fold(line.0 + line.1, f32::max)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -986,6 +1058,12 @@ pub enum Target {
     Fixtures(Vec<FixtureId>),
 }
 
+impl Default for Target {
+    fn default() -> Self {
+        Target::Fixtures(Vec::new())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LineContent {
@@ -993,6 +1071,12 @@ pub enum LineContent {
     Values(AttributeValues),
     Preset(PresetId),
     Phaser(PhaserId),
+}
+
+impl Default for LineContent {
+    fn default() -> Self {
+        LineContent::Values(AttributeValues::new())
+    }
 }
 
 // ------------------------------------------------------------ executors ----

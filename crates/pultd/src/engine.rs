@@ -211,7 +211,11 @@ impl Engine {
             }
         }
         self.attach_cache();
+        let phasers = self.state.running_phasers(&self.show, now);
         self.state.tick(&self.show, now);
+        if !self.state.playbacks.is_empty() || !phasers.is_empty() {
+            self.state.end_phasers(&self.show, phasers, now);
+        }
         self.blind_fixtures = blind.then(|| {
             let st = self.state.blind_state(&self.show);
             pult_core::render::resolve(&self.show, &st, now)
@@ -356,7 +360,13 @@ impl Engine {
         // Programmer time: what the programmer showed before this command.
         let fading = self.state.programmer_fade > 0.0;
         let before = fading.then(|| self.state.programmer_on_stage(&self.show));
+        // Phasers that stop with this command may fade out or finish their cycle.
+        let t0 = self.now();
+        let phasers = self.state.running_phasers(&self.show, t0);
         let result = self.apply_inner(cmd);
+        if !loads {
+            self.state.end_phasers(&self.show, phasers, t0);
+        }
         if let (Some(before), Some(frame)) = (&before, &self.last_frame) {
             if self.state.programmer_fade > 0.0 {
                 let t = self.now();
@@ -488,7 +498,11 @@ impl Engine {
                     .ok_or_else(|| format!("unknown preset {}", state::preset_label(&preset)))?;
                 st.apply_preset(show, id).map_err(e)?
             }
-            Command::ApplyPhaser { phaser } => st.apply_phaser(show, phaser).map_err(e)?,
+            Command::ApplyPhaser { phaser } => st.apply_phaser(show, phaser, now).map_err(e)?,
+            Command::NudgeTiming { delay, delta, fan } => {
+                st.nudge_timing(delay, delta, fan).map_err(e)?
+            }
+            Command::ClearTiming { delay } => st.clear_timing(delay),
             Command::Clear => st.clear_programmer(),
             Command::ClearSelection => st.clear_selection(),
             Command::ClearActive => st.clear_active(),

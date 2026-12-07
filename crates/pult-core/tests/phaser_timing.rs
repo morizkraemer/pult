@@ -1,0 +1,211 @@
+//! Phasers and the programmer: MAtricks / selection grid spread, per-fixture
+//! fade and delay (Fade / Delay layers), and On stop.
+
+use pult_core::render::resolve;
+use pult_core::sample::sample_show;
+use pult_core::state::{store_cue, GridCell};
+use pult_core::*;
+
+fn dim(show: &Show, st: &EngineState, t: f64, f: u32) -> f32 {
+    resolve(show, st, t)
+        .get(&fid(f))
+        .and_then(|v| v.get(&Attribute::Dimmer))
+        .copied()
+        .unwrap_or(0.0)
+}
+
+const FOUR: [u32; 4] = [1, 2, 21, 22];
+
+fn four(show: &Show) -> EngineState {
+    let mut st = EngineState::default();
+    st.select_fixtures(show, fids(FOUR), SelectMode::Replace);
+    st
+}
+
+#[test]
+fn matricks_wings_spread_the_phaser() {
+    let show = sample_show();
+    let mut st = four(&show);
+    st.set_matricks(Matricks {
+        wings: 2,
+        ..Default::default()
+    });
+    st.apply_phaser(&show, 1, 0.0).unwrap();
+    let l = &st.programmer.lines[0];
+    assert_eq!(l.spread[&fid(1)], (0, 2));
+    assert_eq!(l.spread[&fid(22)], (0, 2));
+    assert_eq!(l.spread[&fid(2)], (1, 2));
+    let t = 0.3;
+    assert_eq!(dim(&show, &st, t, 1), dim(&show, &st, t, 22));
+    assert_eq!(dim(&show, &st, t, 2), dim(&show, &st, t, 21));
+    assert_ne!(dim(&show, &st, t, 1), dim(&show, &st, t, 2));
+}
+
+#[test]
+fn selection_grid_columns_share_a_phase() {
+    let show = sample_show();
+    let mut st = four(&show);
+    let cell = |f: u32, x, y| GridCell {
+        fixture: fid(f),
+        x,
+        y,
+    };
+    st.set_grid(vec![
+        cell(1, 0, 0),
+        cell(2, 1, 0),
+        cell(21, 0, 1),
+        cell(22, 1, 1),
+    ]);
+    st.apply_phaser(&show, 1, 0.0).unwrap();
+    let t = 0.3;
+    assert_eq!(dim(&show, &st, t, 1), dim(&show, &st, t, 21));
+    assert_eq!(dim(&show, &st, t, 2), dim(&show, &st, t, 22));
+    assert_ne!(dim(&show, &st, t, 1), dim(&show, &st, t, 2));
+}
+
+#[test]
+fn without_matricks_the_phaser_keeps_its_own_spread() {
+    let show = sample_show();
+    let mut st = four(&show);
+    st.apply_phaser(&show, 1, 0.0).unwrap();
+    assert!(st.programmer.lines[0].spread.is_empty());
+}
+
+#[test]
+fn a_fanned_delay_ripples_the_phaser_in() {
+    let show = sample_show();
+    let mut st = four(&show);
+    st.nudge_timing(true, 3.0, true).unwrap();
+    let delays: Vec<_> = FOUR
+        .iter()
+        .map(|f| st.programmer.timing[&fid(*f)].delay.unwrap())
+        .collect();
+    assert_eq!(delays, vec![0.0, 1.0, 2.0, 3.0]);
+    st.apply_phaser(&show, 1, 10.0).unwrap();
+    // 0.25 s in: the first fixture runs, the last still waits.
+    assert!(dim(&show, &st, 10.25, 1) > 0.2);
+    assert_eq!(dim(&show, &st, 10.25, 22), 0.0);
+    // After its delay it runs too.
+    assert!(dim(&show, &st, 13.25, 22) > 0.2);
+}
+
+#[test]
+fn store_writes_individual_timing_into_the_cue() {
+    let mut show = sample_show();
+    let mut st = four(&show);
+    st.nudge_timing(true, 3.0, true).unwrap();
+    st.nudge_timing(false, 1.0, false).unwrap();
+    st.apply_phaser(&show, 1, 0.0).unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        50,
+        Some(1.0),
+        None,
+        None,
+        Default::default(),
+        false,
+    )
+    .unwrap();
+    let cue = &show.sequence(50).unwrap().cues[0];
+    let l = &cue.lines[0];
+    assert_eq!(l.timing[&fid(22)].delay, Some(3.0));
+    assert_eq!(l.timing[&fid(1)].fade, Some(1.0));
+    assert_eq!(l.timing_of(fid(22), (cue.fade, cue.delay)), (1.0, 3.0));
+    assert!(pult_core::state::cue_duration(cue) >= 4.0);
+    // Playing it back ripples in the same way.
+    let mut play = EngineState::default();
+    play.go(&show, 50, 10.0).unwrap();
+    assert_eq!(dim(&show, &play, 10.5, 22), 0.0);
+    assert!(dim(&show, &play, 15.25, 22) > 0.2);
+}
+
+fn stop_with(on_stop: OnStop) -> (Show, EngineState) {
+    let mut show = sample_show();
+    show.phasers[0].on_stop = on_stop;
+    show.phasers[0].stop_fade = 1.0;
+    let mut st = four(&show);
+    st.apply_phaser(&show, 1, 0.0).unwrap();
+    let before = st.running_phasers(&show, 1.0);
+    st.clear_all();
+    st.end_phasers(&show, before, 1.0);
+    (show, st)
+}
+
+#[test]
+fn on_stop_snap_stops_at_once() {
+    let (show, st) = stop_with(OnStop::Snap);
+    assert!(st.ending_phasers.is_empty());
+    assert_eq!(dim(&show, &st, 1.25, 1), 0.0);
+}
+
+#[test]
+fn on_stop_fade_fades_out() {
+    let (show, mut st) = stop_with(OnStop::Fade);
+    let mut full = four(&show);
+    full.apply_phaser(&show, 1, 0.0).unwrap();
+    let t = 1.75; // a quarter of a second of fade left
+    let v = dim(&show, &st, t, 21);
+    let f = dim(&show, &full, t, 21);
+    assert!(f > 0.1);
+    assert!((v - f * 0.25).abs() < 1e-3, "{v} vs {f}");
+    st.tick(&show, 2.1);
+    assert!(st.ending_phasers.is_empty());
+}
+
+#[test]
+fn on_stop_finish_runs_each_fixture_to_the_end_of_its_cycle() {
+    let (show, mut st) = stop_with(OnStop::Finish);
+    let mut full = four(&show);
+    full.apply_phaser(&show, 1, 0.0).unwrap();
+    // Fixture 1 was at the start of its cycle: it runs one more full cycle.
+    assert_eq!(dim(&show, &st, 1.6, 1), dim(&show, &full, 1.6, 1));
+    // Fixture 22 (phase 270°) had a quarter cycle left.
+    assert_eq!(dim(&show, &st, 1.1, 22), dim(&show, &full, 1.1, 22));
+    assert_eq!(dim(&show, &st, 1.4, 22), 0.0);
+    st.tick(&show, 2.1);
+    assert!(st.ending_phasers.is_empty());
+}
+
+#[test]
+fn snap_phasers_leave_at_the_cue_change() {
+    let mut show = sample_show();
+    show.phasers[0].on_stop = OnStop::Snap;
+    let mut st = four(&show);
+    st.apply_phaser(&show, 1, 0.0).unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        50,
+        Some(1.0),
+        None,
+        None,
+        Default::default(),
+        false,
+    )
+    .unwrap();
+    st.clear_all();
+    st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+    st.set_attribute(&show, Attribute::Pan, 0.5).unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        50,
+        Some(2.0),
+        None,
+        Some(2.0),
+        Default::default(),
+        false,
+    )
+    .unwrap();
+    let play_show = show.clone();
+    let mut play = EngineState::default();
+    play.go(&play_show, 50, 0.0).unwrap();
+    play.go(&play_show, 50, 10.0).unwrap();
+    // Mid-fade of cue 2: the snap phaser is already gone.
+    assert_eq!(dim(&play_show, &play, 10.5, 21), 0.0);
+    // The default (Fade) is still part-way there.
+    let mut fade_show = play_show.clone();
+    fade_show.phasers[0].on_stop = OnStop::Fade;
+    assert!(dim(&fade_show, &play, 10.25, 21) > 0.0);
+}

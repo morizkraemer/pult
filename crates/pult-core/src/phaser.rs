@@ -39,6 +39,11 @@ pub fn spread_slot(p: &Phaser, index: usize, count: usize) -> (usize, usize) {
 /// seconds with speed multiplier `speed`.
 pub fn cycle_position(p: &Phaser, t: f64, speed: f32, index: usize, count: usize) -> f32 {
     let (i, n) = spread_slot(p, index, count);
+    slot_position(p, t, speed, i, n)
+}
+
+/// Cycle position 0..1 of a fixture in spread slot `i` of `n` at time `t`.
+pub fn slot_position(p: &Phaser, t: f64, speed: f32, i: usize, n: usize) -> f32 {
     let spread = if n == 0 {
         0.0
     } else {
@@ -47,6 +52,11 @@ pub fn cycle_position(p: &Phaser, t: f64, speed: f32, index: usize, count: usize
     let phase = (p.phase_from as f64 + spread) / 360.0;
     let x = t * p.bpm as f64 / 60.0 * speed as f64 + phase;
     x.rem_euclid(1.0) as f32
+}
+
+/// Cycles per second at speed multiplier `speed`.
+pub fn rate(p: &Phaser, speed: f32) -> f64 {
+    p.bpm.max(0.0) as f64 / 60.0 * speed as f64
 }
 
 /// Start of every step in the cycle (0..1), from the step lengths.
