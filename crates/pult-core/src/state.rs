@@ -3,6 +3,7 @@
 //! state without changing it.
 
 use crate::attribute::Attribute;
+use crate::matricks::Matricks;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -153,9 +154,13 @@ pub struct Programmer {
     /// to them become recipes (group + preset) that follow later group edits.
     #[serde(default)]
     pub sources: Vec<SelectionSource>,
-    /// Next/Prev stepping: only this index of `selection` is active.
+    /// Next/Prev stepping: only this MAtricks step of `selection` is
+    /// active (one fixture when MAtricks are off).
     #[serde(default)]
     pub step: Option<usize>,
+    /// MAtricks and Align on the selection.
+    #[serde(default)]
+    pub matricks: Matricks,
     /// Preset and phaser applications (recipe lines), in order.
     pub lines: Vec<CueLine>,
     /// Values set by hand; these sit on top of `lines`.
@@ -197,11 +202,21 @@ impl Programmer {
 
     /// The fixtures commands act on: one fixture while stepping with
     /// Next/Prev, else the whole selection.
+    /// In MAtricks order (shuffled when Shuffle is on).
     pub fn active_selection(&self) -> Vec<FixtureId> {
-        match self.step {
-            Some(i) => self.selection.get(i).copied().into_iter().collect(),
-            None => self.selection.clone(),
-        }
+        self.matricks
+            .active(self.selection.len(), self.step)
+            .into_iter()
+            .map(|i| self.selection[i])
+            .collect()
+    }
+
+    /// Fan position 0..1 of each active fixture (MAtricks Blocks, Groups,
+    /// Wings), in active-selection order.
+    pub fn fan_positions(&self) -> Vec<(FixtureId, f32)> {
+        let active = self.active_selection();
+        let pos = self.matricks.positions(active.len());
+        active.into_iter().zip(pos).collect()
     }
 
     /// Targets for recipe lines: each selected group as a group, loose
@@ -823,13 +838,15 @@ impl EngineState {
         });
         let step = p.step;
         self.rebuild_selection(Some(show));
-        let n = self.programmer.selection.len();
-        self.programmer.step = step.filter(|i| *i < n);
+        let p = &mut self.programmer;
+        let n = p.matricks.step_count(p.selection.len());
+        p.step = step.filter(|i| *i < n);
     }
 
     /// Next: step to the next fixture of the selection (MA3 Next).
     pub fn select_next(&mut self) -> Result<(), StateError> {
-        let n = self.programmer.selection.len();
+        let p = &self.programmer;
+        let n = p.matricks.step_count(p.selection.len());
         if n == 0 {
             return Err(StateError::NoSelection);
         }
@@ -839,7 +856,8 @@ impl EngineState {
 
     /// Prev: step to the previous fixture of the selection.
     pub fn select_prev(&mut self) -> Result<(), StateError> {
-        let n = self.programmer.selection.len();
+        let p = &self.programmer;
+        let n = p.matricks.step_count(p.selection.len());
         if n == 0 {
             return Err(StateError::NoSelection);
         }
@@ -855,6 +873,16 @@ impl EngineState {
     /// Back from Next/Prev stepping to the whole selection.
     pub fn select_all_steps(&mut self) {
         self.programmer.step = None;
+    }
+
+    /// New MAtricks; a Next/Prev step that no longer exists ends stepping.
+    pub fn set_matricks(&mut self, m: Matricks) {
+        let p = &mut self.programmer;
+        p.matricks = m;
+        let n = m.step_count(p.selection.len());
+        if p.step.is_some_and(|s| s >= n) {
+            p.step = None;
+        }
     }
 
     fn selected_with(&self, show: &Show, attr: &Attribute) -> Result<Vec<FixtureId>, StateError> {
@@ -897,6 +925,25 @@ impl EngineState {
         Ok(())
     }
 
+    /// Fans an attribute from `from` to `to` across the selection by
+    /// MAtricks position (`At 0 Thru 100`).
+    pub fn fan_attribute(
+        &mut self,
+        show: &Show,
+        attr: Attribute,
+        from: f32,
+        to: f32,
+    ) -> Result<(), StateError> {
+        let (from, to) = (clamp01(from), clamp01(to));
+        let has = self.selected_with(show, &attr)?;
+        for (id, t) in self.programmer.fan_positions() {
+            if has.contains(&id) {
+                self.put_value(id, &attr, from + (to - from) * t);
+            }
+        }
+        Ok(())
+    }
+
     /// Moves an attribute by `delta` on every selected fixture (encoders).
     /// Each fixture starts from its programmer value, else from what it
     /// outputs now (`current`, the last rendered values), else its default.
@@ -908,7 +955,15 @@ impl EngineState {
         current: &crate::render::FixtureValues,
     ) -> Result<(), StateError> {
         let delta = if delta.is_finite() { delta } else { 0.0 };
+        let align = self.programmer.matricks.align;
+        let fan = self.programmer.fan_positions();
         for id in self.selected_with(show, &attr)? {
+            let t = fan
+                .iter()
+                .find(|(f, _)| *f == id)
+                .map(|(_, t)| *t)
+                .unwrap_or(0.0);
+            let delta = delta * align.weight(t);
             let p = &self.programmer;
             let base = p
                 .values
@@ -1006,8 +1061,10 @@ impl EngineState {
         }
     }
 
+    /// Clears the selection and its MAtricks, as MA3's Clear does.
     pub fn clear_selection(&mut self) {
         self.programmer.sources.clear();
+        self.programmer.matricks = Matricks::default();
         self.rebuild_selection(None);
     }
 

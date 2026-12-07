@@ -227,6 +227,12 @@ impl Engine {
             Command::SelectNext => st.select_next().map_err(e)?,
             Command::SelectPrev => st.select_prev().map_err(e)?,
             Command::SelectAll => st.select_all_steps(),
+            Command::FanAttribute {
+                attribute,
+                from,
+                to,
+            } => st.fan_attribute(show, attribute, from, to).map_err(e)?,
+            Command::SetMatricks { matricks } => st.set_matricks(matricks),
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }
@@ -453,6 +459,13 @@ impl Engine {
             "show": { "name": self.show.name, "version": self.version, "dirty": self.dirty, "rev": self.show_rev },
             "state": self.state,
             "playbacks": playbacks,
+            // MAtricks result: active fixtures in order, their fan position
+            // and how many Next/Prev steps the selection has.
+            "selection": {
+                "active": self.state.programmer.active_selection(),
+                "fan": self.state.programmer.fan_positions(),
+                "steps": self.state.programmer.matricks.step_count(self.state.programmer.selection.len()),
+            },
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
             "dmx": dmx,
             "output": self.stats,

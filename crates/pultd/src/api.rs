@@ -5,8 +5,9 @@
 //! `{"type": "show", "show": …}` whenever the show changes.
 
 use crate::engine::Shared;
+use crate::rights::{screen_rights, ClientInfo, Rights};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
+use axum::extract::{ConnectInfo, State};
 use axum::response::{Html, IntoResponse};
 use axum::routing::get;
 use axum::Router;
@@ -83,6 +84,17 @@ pub enum Command {
     SetAttribute {
         attribute: Attribute,
         value: f32,
+    },
+    /// `At 0 Thru 100`: fans from `from` to `to` across the selection, by
+    /// MAtricks position.
+    FanAttribute {
+        attribute: Attribute,
+        from: f32,
+        to: f32,
+    },
+    /// MAtricks and Align for the selection (replaces all of them).
+    SetMatricks {
+        matricks: Matricks,
     },
     /// Relative change from an encoder, e.g. `delta: 0.01`.
     NudgeAttribute {
@@ -219,6 +231,8 @@ pub struct ExecRef {
 #[derive(Clone)]
 pub struct AppState {
     pub engine: Shared,
+    /// Connected screens (see `rights`).
+    pub clients: crate::rights::Clients,
     pub events: broadcast::Sender<String>,
     pub library: std::sync::Arc<pult_library::Library>,
 }
@@ -264,11 +278,39 @@ pub async fn broadcaster(state: AppState) {
     }
 }
 
-async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| client(socket, state))
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    ConnectInfo(addr): ConnectInfo<std::net::SocketAddr>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    ws.on_upgrade(move |socket| client(socket, state, addr))
 }
 
-async fn client(socket: WebSocket, state: AppState) {
+static NEXT_CLIENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Removes the client from the list when its connection ends.
+struct ClientGuard(crate::rights::Clients, u64);
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().remove(&self.1);
+    }
+}
+
+async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) {
+    let id = NEXT_CLIENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let ip = addr.ip().to_canonical();
+    state.clients.lock().unwrap().insert(
+        id,
+        ClientInfo {
+            id,
+            addr: ip.to_string(),
+            local: ip.is_loopback(),
+            screen: None,
+            device: String::new(),
+            rights: Rights::Full,
+        },
+    );
+    let _guard = ClientGuard(state.clients.clone(), id);
     let (mut tx, mut rx) = socket.split();
     let mut events = state.events.subscribe();
 
@@ -296,6 +338,12 @@ async fn client(socket: WebSocket, state: AppState) {
                     Message::Close(_) => break,
                     _ => continue,
                 };
+                if let Some(reply) = screen_command(&state, id, &text) {
+                    if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
+                        break;
+                    }
+                    continue;
+                }
                 if is_slow(&text) {
                     let (state, late_tx) = (state.clone(), late_tx.clone());
                     tokio::spawn(async move {
@@ -323,6 +371,54 @@ async fn client(socket: WebSocket, state: AppState) {
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(_) => break,
             },
+        }
+    }
+}
+
+/// `identify` and `list_clients`, and the rights check for everything else:
+/// Some(reply) when the request is answered here.
+fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
+    let raw: Value = serde_json::from_str(text).ok()?;
+    let id = raw.get("id").cloned().unwrap_or(Value::Null);
+    let ok = |data: Value| Some(json!({ "type": "reply", "id": id, "ok": true, "data": data }));
+    let cmd = raw.get("cmd").and_then(Value::as_str).unwrap_or("");
+    // Lock order: engine, then clients.
+    let engine = state.engine.lock().unwrap();
+    let mut clients = state.clients.lock().unwrap();
+    match cmd {
+        "identify" => {
+            let c = clients.get_mut(&client)?;
+            c.screen = raw
+                .get("screen")
+                .and_then(Value::as_u64)
+                .map(|n| n.min(999) as u16);
+            c.device = raw
+                .get("device")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .chars()
+                .take(40)
+                .collect();
+            c.rights = screen_rights(&engine.show, c.screen, c.local);
+            ok(json!({ "local": c.local, "rights": c.rights, "client": c.id }))
+        }
+        "list_clients" => {
+            let list: Vec<ClientInfo> = clients
+                .values()
+                .map(|c| ClientInfo {
+                    rights: screen_rights(&engine.show, c.screen, c.local),
+                    ..c.clone()
+                })
+                .collect();
+            ok(json!(list))
+        }
+        _ => {
+            let c = clients.get(&client)?;
+            let rights = screen_rights(&engine.show, c.screen, c.local);
+            match crate::rights::check(rights, &raw, c.screen) {
+                Ok(()) => None,
+                Err(err) => Some(json!({ "type": "reply", "id": id, "ok": false, "error": err })),
+            }
         }
     }
 }

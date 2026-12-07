@@ -126,6 +126,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let engine = Engine::new(sample_show(), ShowStore::new(dir.join("shows")), None);
         AppState {
+            clients: Default::default(),
             engine: Arc::new(Mutex::new(engine)),
             events: tokio::sync::broadcast::channel(4).0,
             library: Arc::new(Library::new(dir.join("library"))),
