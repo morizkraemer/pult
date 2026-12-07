@@ -5,7 +5,7 @@
 use crate::api::{Command, ExecRef};
 use pult_core::showfile::{ShowStore, VersionInfo};
 use pult_core::state::{self, EngineState};
-use pult_core::{render, ExecutorId, FixtureId, Frame, SequenceId, Show};
+use pult_core::{ExecutorId, FixtureId, Frame, SequenceId, Show};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -27,6 +27,9 @@ pub struct Engine {
     /// place, while Blind or Preview is on; the stage gets `last_frame`.
     pub blind_fixtures: Option<pult_core::FixtureValues>,
     pub stats: OutputStats,
+    /// Per-cue resolved values, shared with EngineState so cue starts
+    /// reuse what frames already computed. Cleared when show_rev moves.
+    pub render_cache: pult_core::render::SharedCache,
     /// Previous shows for Oops (undo), newest last.
     pub history: Vec<Show>,
     /// Set by `set_ui`: the show changed, but not in a way Oops undoes.
@@ -93,6 +96,7 @@ impl Engine {
             last_frame: None,
             blind_fixtures: None,
             stats: OutputStats::default(),
+            render_cache: Default::default(),
             history: Vec::new(),
             ui_changed: false,
             last_phaser_put: None,
@@ -123,12 +127,23 @@ impl Engine {
                 return f.clone();
             }
         }
+        self.attach_cache();
         self.state.tick(&self.show, now);
         self.blind_fixtures = blind.then(|| {
             let st = self.state.blind_state(&self.show);
             pult_core::render::resolve(&self.show, &st, now)
         });
-        render(&self.show, &self.state, now)
+        let mut cache = self.render_cache.lock();
+        pult_core::render_cached(&self.show, &self.state, now, &mut cache, self.show_rev)
+    }
+
+    /// Resolved cues are kept between frames and shared with Go commands;
+    /// they belong to one show revision, so every show change drops them.
+    fn attach_cache(&mut self) {
+        self.render_cache.lock().check(self.show_rev);
+        if self.state.render_cache.is_none() {
+            self.state.render_cache = Some(self.render_cache.clone());
+        }
     }
 
     /// One value from a controller.
@@ -219,11 +234,21 @@ impl Engine {
     fn show_changed(&mut self) {
         self.dirty = true;
         self.show_rev += 1;
+        // Cue values resolved from the old show are stale from here on,
+        // even for a cue started later in this same command.
+        self.render_cache.invalidate();
     }
 
     /// Runs one command. Commands that change the show push the previous
     /// show onto the Oops (undo) stack.
     pub fn apply(&mut self, cmd: Command) -> Result<Value, String> {
+        self.attach_cache();
+        let result = self.apply_cached(cmd);
+        self.attach_cache();
+        result
+    }
+
+    fn apply_cached(&mut self, cmd: Command) -> Result<Value, String> {
         if matches!(cmd, Command::Oops) {
             let prev = self.history.pop().ok_or("nothing to undo")?;
             let old = std::mem::replace(&mut self.show, prev);
@@ -1046,6 +1071,41 @@ mod tests {
         assert_eq!(e.frame().universes[&1][0], 128);
         cmd(&mut e, r#"{"cmd":"blackout","on":true}"#).unwrap();
         assert_eq!(e.frame().universes[&1][0], 0);
+    }
+
+    #[test]
+    fn cached_cue_values_follow_show_edits() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"goto","sequence":1,"cue":0}"#).unwrap();
+        e.state.playbacks.get_mut(&1).unwrap().started_at -= 100.0;
+        let before = e.frame().fixtures.clone();
+        // Overwrite cue 1 with fixture 1 at full: the running cue must show it.
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":0.37}"#,
+        )
+        .unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"store_cue","sequence":1,"number":1,"mode":"overwrite"}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"clear"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"clear"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"clear"}"#).unwrap();
+        let after = e.frame().fixtures.clone();
+        let dim = |f: &pult_core::FixtureValues| {
+            f.get(&FixtureId::from(1))
+                .and_then(|a| a.get(&Attribute::Dimmer))
+                .copied()
+        };
+        assert_ne!(dim(&before), dim(&after));
+        assert!(
+            (dim(&after).unwrap() - 0.37).abs() < 0.01,
+            "{:?}",
+            dim(&after)
+        );
     }
 
     #[test]

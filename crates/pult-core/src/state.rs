@@ -56,6 +56,10 @@ pub struct EngineState {
     /// Recent Learn taps per speed master (engine seconds).
     #[serde(skip)]
     pub taps: BTreeMap<ExecutorId, Vec<f64>>,
+    /// Resolved cues shared with the host's frames (pultd sets this and
+    /// invalidates it on every show change); `None` = resolve afresh.
+    #[serde(skip)]
+    pub render_cache: Option<crate::render::SharedCache>,
 }
 
 /// Sequence and cue number shown by Preview.
@@ -96,6 +100,7 @@ impl Default for EngineState {
             transitions: BTreeMap::new(),
             speed_bpm: BTreeMap::new(),
             taps: BTreeMap::new(),
+            render_cache: None,
         }
     }
 }

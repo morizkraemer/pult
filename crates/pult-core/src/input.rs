@@ -957,8 +957,10 @@ mod tests {
     #[test]
     fn fader_picks_up_at_console_level() {
         let show = sample_show();
-        let mut st = EngineState::default();
-        st.page = 1;
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
         let (slot, id) = first_exec(&show);
         let b = vec![bind(
             Control::Cc {
@@ -987,8 +989,10 @@ mod tests {
     #[test]
     fn key_acts_on_edges_only() {
         let show = sample_show();
-        let mut st = EngineState::default();
-        st.page = 1;
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
         let (slot, _) = first_exec(&show);
         let b = vec![bind(
             Control::Cc {
@@ -1116,8 +1120,10 @@ mod tests {
     #[test]
     fn feedback_for_profiles() {
         let show = sample_show();
-        let mut st = EngineState::default();
-        st.page = 1;
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
         let (slot, id) = first_exec(&show);
         let b = vec![Binding {
             device: "X-Touch INT".into(),

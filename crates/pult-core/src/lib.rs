@@ -18,5 +18,5 @@ pub use attribute::{Attribute, PresetKind};
 pub use fixture_id::{fid, fids, FixtureId};
 pub use matricks::{Align, Matricks};
 pub use model::*;
-pub use render::{render, FixtureValues, Frame, Universe};
+pub use render::{render, render_cached, FixtureValues, Frame, Universe};
 pub use state::{EngineState, Playback, Programmer, SelectMode, SelectionSource, StateError};

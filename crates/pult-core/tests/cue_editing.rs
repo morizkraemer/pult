@@ -383,11 +383,13 @@ fn blind_keeps_the_programmer_off_stage() {
 #[test]
 fn preview_shows_a_cue_only_in_the_blind_frame() {
     let show = sample_show();
-    let mut st = EngineState::default();
-    st.preview = Some(PreviewCue {
-        sequence: 1,
-        cue: 3.0,
-    });
+    let st = EngineState {
+        preview: Some(PreviewCue {
+            sequence: 1,
+            cue: 3.0,
+        }),
+        ..Default::default()
+    };
     // Cue 3: group 4 dimmers at full. Stage stays dark.
     assert_eq!(dmx(&show, &st, 0.0, DIM1), 0);
     let b = pult_core::render::resolve(&show, &st.blind_state(&show), 0.0);
@@ -417,8 +419,10 @@ fn highlight_lights_the_active_selection() {
 #[test]
 fn programmer_fade_eases_changes_in_and_out() {
     let show = sample_show();
-    let mut st = EngineState::default();
-    st.programmer_fade = 2.0;
+    let mut st = EngineState {
+        programmer_fade: 2.0,
+        ..Default::default()
+    };
     let frame0 = render(&show, &st, 0.0).fixtures;
     let before = st.programmer_on_stage(&show);
     st.select(fids([1]));

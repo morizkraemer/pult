@@ -31,7 +31,21 @@ pub struct Frame {
 }
 
 pub fn render(show: &Show, state: &EngineState, now: f64) -> Frame {
-    let fixtures = resolve(show, state, now);
+    render_cached(show, state, now, &mut RenderCache::default(), 0)
+}
+
+/// [`render`] with resolved cues kept between frames. `show_rev` must change
+/// whenever the show does (pultd bumps it on every edit); the cache is
+/// dropped then. The output is identical to [`render`].
+pub fn render_cached(
+    show: &Show,
+    state: &EngineState,
+    now: f64,
+    cache: &mut RenderCache,
+    show_rev: u64,
+) -> Frame {
+    cache.check(show_rev);
+    let fixtures = resolve_cached(show, state, now, cache);
     let universes = encode(show, &fixtures);
     Frame {
         fixtures,
@@ -39,8 +53,98 @@ pub fn render(show: &Show, state: &EngineState, now: f64) -> Frame {
     }
 }
 
+/// Resolved cue values, so a tracking sequence is not walked from its
+/// first cue every frame. Only valid for one show revision.
+#[derive(Debug, Default)]
+pub struct RenderCache {
+    rev: Option<u64>,
+    cues: std::collections::HashMap<(SequenceId, usize), std::sync::Arc<CueValues>>,
+}
+
+/// A [`RenderCache`] a host shares between the output frames and the
+/// engine's commands (a Go resolves the cue it fades from and to). Only for
+/// hosts that keep a show revision and call [`SharedCache::invalidate`]
+/// whenever the show changes; without one, every call resolves afresh.
+#[derive(Clone, Default)]
+pub struct SharedCache(std::sync::Arc<std::sync::Mutex<RenderCache>>);
+
+impl SharedCache {
+    pub fn lock(&self) -> std::sync::MutexGuard<'_, RenderCache> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn invalidate(&self) {
+        let mut c = self.lock();
+        c.cues.clear();
+        c.rev = None;
+    }
+}
+
+impl std::fmt::Debug for SharedCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SharedCache")
+    }
+}
+
+/// Runtime-only: two states are equal whatever their caches hold.
+impl PartialEq for SharedCache {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl RenderCache {
+    /// Valid for show revision `rev` from now on (cleared if it changed).
+    pub fn check(&mut self, rev: u64) {
+        if self.rev != Some(rev) {
+            self.cues.clear();
+            self.rev = Some(rev);
+        }
+    }
+
+    fn cue(&mut self, show: &Show, seq: &Sequence, idx: usize) -> std::sync::Arc<CueValues> {
+        // Bounded: running sequences only ever need a few cues each.
+        if self.cues.len() > 256 {
+            self.cues.clear();
+        }
+        if let Some(v) = self.cues.get(&(seq.id, idx)) {
+            return v.clone();
+        }
+        // Tracking: the cue before is usually cached (it was on stage just
+        // now), so only this cue's own lines need resolving.
+        let values = match idx
+            .checked_sub(1)
+            .filter(|_| seq.tracking)
+            .and_then(|p| self.cues.get(&(seq.id, p)))
+        {
+            Some(prev) => {
+                let mut v: CueValues = prev
+                    .iter()
+                    .map(|(k, (x, _))| (k.clone(), (*x, None)))
+                    .collect();
+                if let Some(cue) = seq.cues.get(idx) {
+                    add_cue_lines(show, cue, true, &mut v);
+                }
+                v
+            }
+            None => cue_values(show, seq, idx),
+        };
+        let v = std::sync::Arc::new(values);
+        self.cues.insert((seq.id, idx), v.clone());
+        v
+    }
+}
+
 /// Steps 1-5: attribute values per fixture.
 pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
+    resolve_cached(show, state, now, &mut RenderCache::default())
+}
+
+fn resolve_cached(
+    show: &Show,
+    state: &EngineState,
+    now: f64,
+    cache: &mut RenderCache,
+) -> FixtureValues {
     let mut out = FixtureValues::new();
 
     // 1 + 2: playbacks in trigger order, so later ones win LTP.
@@ -72,7 +176,7 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
             level
         };
         let t = pb.time(now);
-        let (values, prep) = sequence_output(show, seq, pb, t);
+        let (values, prep) = sequence_output(show, seq, pb, t, cache);
         mib_prep.extend(prep);
         for ((fid, attr), v) in values {
             let above = owner
@@ -301,19 +405,25 @@ fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> CueValues {
     let mut out = BTreeMap::new();
     let start = if seq.tracking { 0 } else { idx };
     for (ci, cue) in seq.cues.iter().enumerate().take(idx + 1).skip(start) {
-        for line in &cue.lines {
-            let timing = (ci == idx).then(|| {
-                (
-                    line.fade.unwrap_or(cue.fade),
-                    line.delay.unwrap_or(cue.delay),
-                )
-            });
-            for (fid, attr, v) in line_values(show, line) {
-                out.insert((fid, attr), (v, timing));
-            }
-        }
+        add_cue_lines(show, cue, ci == idx, &mut out);
     }
     out
+}
+
+/// Lays one cue's lines over `out`; `own` = the lines carry their timing
+/// (the cue being shown), else they are tracked values (no timing).
+fn add_cue_lines(show: &Show, cue: &Cue, own: bool, out: &mut CueValues) {
+    for line in &cue.lines {
+        let timing = own.then(|| {
+            (
+                line.fade.unwrap_or(cue.fade),
+                line.delay.unwrap_or(cue.delay),
+            )
+        });
+        for (fid, attr, v) in line_values(show, line) {
+            out.insert((fid, attr), (v, timing));
+        }
+    }
 }
 
 /// Where a cue starting on `seq` fades from (see `Playback::from_values`):
@@ -337,25 +447,29 @@ pub(crate) fn fade_source(
         .filter(|(id, p)| **id != seq_id && p.release_level(now) > 0.0)
         .collect();
     others.sort_by_key(|(id, p)| (prio(id), p.trigger_order));
-    let wanted = cue_values(show, seq, cue);
+    let mut local = RenderCache::default();
+    let mut shared = state.render_cache.as_ref().map(|c| c.lock());
+    let cache = shared.as_deref_mut().unwrap_or(&mut local);
+    let wanted = cache.cue(show, seq, cue);
     for (id, pb) in others {
         let Some(s) = show.sequence(*id) else {
             continue;
         };
-        for (k, v) in sequence_output(show, s, pb, pb.time(now)).0 {
+        for (k, v) in sequence_output(show, s, pb, pb.time(now), cache).0 {
             if !k.1.is_intensity() && wanted.contains_key(&k) {
                 src.insert(k, v);
             }
         }
     }
     if let (Some(_), Some(pb)) = (from, state.playbacks.get(&seq_id)) {
-        src.extend(sequence_output(show, seq, pb, pb.time(now)).0);
+        src.extend(sequence_output(show, seq, pb, pb.time(now), cache).0);
     } else if let Some(i) = from {
         if i < seq.cues.len() {
             src.extend(
-                cue_values(show, seq, i)
-                    .into_iter()
-                    .map(|(k, (v, _))| (k, v)),
+                cache
+                    .cue(show, seq, i)
+                    .iter()
+                    .map(|(k, (v, _))| (k.clone(), *v)),
             );
         }
     }
@@ -369,16 +483,18 @@ fn sequence_output(
     seq: &Sequence,
     pb: &Playback,
     now: f64,
+    cache: &mut RenderCache,
 ) -> (BTreeMap<Key, f32>, BTreeMap<Key, f32>) {
     let mut prep = BTreeMap::new();
     let Some(cue) = seq.cues.get(pb.cue) else {
         return (BTreeMap::new(), prep);
     };
-    let to = cue_values(show, seq, pb.cue);
+    let to = cache.cue(show, seq, pb.cue);
     let from = match pb.from_cue {
-        Some(i) if i < seq.cues.len() => cue_values(show, seq, i),
-        _ => BTreeMap::new(),
+        Some(i) if i < seq.cues.len() => cache.cue(show, seq, i),
+        _ => Default::default(),
     };
+    let (to, from) = (&*to, &*from);
     let elapsed = pb.cue_elapsed(Some(cue), now);
     let progress = |(fade, delay): (f32, f32)| -> Option<f32> {
         if elapsed < delay {
@@ -426,7 +542,7 @@ fn sequence_output(
         }
     }
     if seq.mib {
-        move_in_black(show, seq, pb, &from, &to, elapsed, &mut out, &mut prep);
+        move_in_black(show, seq, pb, from, to, elapsed, &mut out, &mut prep, cache);
     }
     (out, prep)
 }
@@ -435,6 +551,7 @@ fn sequence_output(
 /// previous cue jump straight to their new position/colour/beam (the MIB
 /// already put them there). Once a cue has finished, fixtures dark in it
 /// and lit in the next cue take the next cue's non-intensity values.
+#[allow(clippy::too_many_arguments)]
 fn move_in_black(
     show: &Show,
     seq: &Sequence,
@@ -444,6 +561,7 @@ fn move_in_black(
     elapsed: f32,
     out: &mut BTreeMap<Key, f32>,
     prep: &mut BTreeMap<Key, f32>,
+    cache: &mut RenderCache,
 ) {
     let dim = |m: &CueValues, f: FixtureId| {
         m.get(&(f, Attribute::Dimmer))
@@ -478,13 +596,13 @@ fn move_in_black(
     } else {
         return;
     };
-    let next = cue_values(show, seq, next_idx);
+    let next = cache.cue(show, seq, next_idx);
     let lit_next: BTreeSet<FixtureId> = next
         .iter()
         .filter(|((_, a), (v, _))| a.is_intensity() && *v > 0.0)
         .map(|((f, _), _)| *f)
         .collect();
-    for ((f, a), (v, _)) in &next {
+    for ((f, a), (v, _)) in next.iter() {
         let dark_now = out.get(&(*f, Attribute::Dimmer)).copied().unwrap_or(0.0) <= 0.0;
         if !a.is_intensity() && dark_now && lit_next.contains(f) {
             prep.insert((*f, a.clone()), *v);

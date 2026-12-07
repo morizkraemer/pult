@@ -71,7 +71,11 @@ impl Show {
     /// A fixture by id (`301`; a cell id finds nothing, see [`Show::unit`]).
     pub fn fixture(&self, id: impl Into<FixtureId>) -> Option<&Fixture> {
         let id = id.into();
-        self.fixtures.iter().find(|f| f.id == id)
+        // Edits keep fixtures sorted by id; a hand-made show may not be.
+        match self.fixtures.binary_search_by_key(&id, |f| f.id) {
+            Ok(i) => Some(&self.fixtures[i]),
+            Err(_) => self.fixtures.iter().find(|f| f.id == id),
+        }
     }
     pub fn fixture_type(&self, id: &str) -> Option<&FixtureType> {
         self.fixture_types.iter().find(|t| t.id == id)
