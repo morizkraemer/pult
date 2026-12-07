@@ -86,17 +86,6 @@
         </tbody>
       </table>
     </Window>
-  </div>
-  <div class="col side">
-    <Window title="Output" info="routes are part of the show; Apply sends them to the engine">
-      <OutputEditor />
-      <div class="kv">
-        <span class="dim">Frame rate</span><span class="m">{o?.fps.toFixed(1)} Hz</span>
-        <span class="dim">Worst lateness (1 s)</span><span class="m">{o?.max_late_ms.toFixed(1)} ms</span>
-        <span class="dim">Packets sent</span><span class="m">{o?.packets_sent}</span>
-        <span class="dim">Send errors</span><span class="m {o?.send_errors ? 'err' : ''}">{o?.send_errors}</span>
-      </div>
-    </Window>
     <Window title="Engine" style="flex:none">
       <div class="kv">
         <span class="dim">Connection</span><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? 'connected' : 'reconnecting…'}</span>
@@ -106,12 +95,25 @@
       </div>
     </Window>
   </div>
+  <div class="col side">
+    <Window title="Output" info="routes are part of the show; Apply sends them to the engine" style="flex:1">
+      <OutputEditor />
+      <div class="kv">
+        <span class="dim">Frame rate</span><span class="m">{o?.fps.toFixed(1)} Hz</span>
+        <span class="dim">Worst lateness (1 s)</span><span class="m">{o?.max_late_ms.toFixed(1)} ms</span>
+        <span class="dim">Packets sent</span><span class="m">{o?.packets_sent}</span>
+        <span class="dim">Send errors</span><span class="m {o?.send_errors ? 'err' : ''}">{o?.send_errors}</span>
+        <span class="dim">Sending from</span><span class="m">{o?.interface === '0.0.0.0' ? 'OS default' : o?.interface}{o?.artnet_source_port ? ` · Art-Net port ${o.artnet_source_port}` : ''}</span>
+        <span class="dim">sACN CID</span><span class="m">{o?.sacn_cid}</span>
+      </div>
+    </Window>
+  </div>
 </div>
 
 <style>
   .setup { flex: 1; min-height: 0; display: flex; gap: 2px; }
   .col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .side { width: 600px; flex: none; }
+  .side { width: 640px; flex: none; }
   .kv { display: grid; grid-template-columns: 160px 1fr; gap: 6px 12px; padding: 10px; font-size: 12px; }
   .btns { display: flex; gap: 2px; align-items: center; padding: 0 3px 3px; }
   .btns .tile { width: 120px; height: 46px; }
