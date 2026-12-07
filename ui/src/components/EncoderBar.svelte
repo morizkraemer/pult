@@ -5,6 +5,8 @@
   import Encoder from './Encoder.svelte';
   import { expandUnits, unitDefault } from '../lib/fixtureId';
   import { phaserEdit } from '../lib/phaserEdit.svelte';
+  import { controller } from '../lib/controller.svelte';
+  import { screens } from '../lib/screen.svelte';
 
   const show = $derived(engine.show);
   const prog = $derived(engine.snap?.state.programmer);
@@ -92,6 +94,17 @@
           phaserEdit.update((q) => { const n = Math.max(1, q.wings ?? 0) + step; q.wings = n <= 1 ? 0 : Math.min(16, n); });
         } },
     ];
+  });
+
+  // Controller encoders turn what is on the bar, left to right (lib/controller).
+  // The screen's bar wins over an Encoder bar window.
+  $effect(() => {
+    const fns = ui.encoderLayer === 'phaser'
+      ? phEncoders.map((e) => e.nudge)
+      : encoders.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((a) => nudge(a));
+    if (inWindow && screens.screen.bars.encoderBar) return;
+    controller.encoders = fns;
+    return () => { if (controller.encoders === fns) controller.encoders = []; };
   });
 </script>
 

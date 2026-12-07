@@ -219,6 +219,28 @@ pub enum Command {
         on: bool,
     },
     GetState,
+    // controller input
+    /// A value from a controller the browser reads (gamepad).
+    Input {
+        #[serde(flatten)]
+        event: pult_core::input::InputEvent,
+    },
+    /// Learn: report the next control that moves (state `input.learned`).
+    InputLearn {
+        on: bool,
+    },
+    /// Replace the whole controller setup.
+    SetInput {
+        input: pult_core::input::InputConfig,
+    },
+    /// Add a binding, replacing one on the same hardware control.
+    InputBind {
+        binding: pult_core::input::Binding,
+    },
+    InputUnbind {
+        device: String,
+        control: pult_core::input::Control,
+    },
 }
 
 #[derive(Debug, Deserialize, Default)]

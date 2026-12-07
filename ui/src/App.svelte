@@ -8,8 +8,11 @@
   import ScreenPopups from './components/ScreenPopups.svelte';
   import ViewBar from './components/ViewBar.svelte';
   import Menu from './components/Menu.svelte';
+  import { controller } from './lib/controller.svelte';
 
   engine.connect();
+  engine.onInput = (m) => controller.handle(m);
+  controller.start();
 
   // One browser window is one screen (MA3 screens 1, 2, 3 …): its windows,
   // view buttons and bars come from the show (see lib/screen.svelte.ts).
@@ -20,6 +23,7 @@
   const pr = $derived(snap?.state.programmer);
   const progActive = $derived(!!pr && (pr.lines.length > 0 || Object.keys(pr.values).length > 0));
   const progInactive = $derived(!!pr && ((pr.inactive_lines?.length ?? 0) > 0 || Object.keys(pr.inactive_values ?? {}).length > 0));
+  const inputs = $derived(snap?.input?.devices ?? []);
   let clock = $state(new Date());
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
 </script>
@@ -35,6 +39,7 @@
     {#if snap?.state.blackout}<span class="err">BLACKOUT</span>{/if}
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
     <span style="flex:1"></span>
+    {#if inputs.length}<button type="button" class="hl" onclick={() => (screens.menu = 'mapping')}>Inputs <span class="bright">{inputs.length} device{inputs.length === 1 ? '' : 's'}</span> <span class={inputs.some((d) => d.online) ? 'pb' : 'dim'}>●</span></button>{/if}
     <span class="m">{#if snap}{snap.output.fps.toFixed(0)} Hz{/if}</span>
     <span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -66,4 +71,5 @@
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
+  .hl { background: none; border: 0; padding: 0; color: var(--dim); font-size: 11px; }
 </style>

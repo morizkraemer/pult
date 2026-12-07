@@ -89,7 +89,7 @@ impl Sockets {
 
 /// Binds a UDP port other programs may bind too (SO_REUSEADDR and, where
 /// there is one, SO_REUSEPORT). Non-blocking, broadcast allowed.
-fn bind_shared(ip: Ipv4Addr, port: u16) -> std::io::Result<UdpSocket> {
+pub fn bind_shared(ip: Ipv4Addr, port: u16) -> std::io::Result<UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
     s.set_reuse_address(true)?;

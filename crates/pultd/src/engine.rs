@@ -32,6 +32,14 @@ pub struct Engine {
     /// in the phaser editor) is one Oops step.
     last_phaser_put: Option<(pult_core::PhaserId, Instant)>,
     start: Instant,
+    /// Controller input: pickup, learn and feedback state.
+    pub input: pult_core::input::InputRuntime,
+    /// MIDI ports found on this machine.
+    pub midi_ports: Vec<crate::input::MidiPort>,
+    /// Command keys and encoder turns from controllers, for the UI.
+    pub screen_events: Vec<pult_core::input::ScreenEvent>,
+    /// Why DMX input is not listening, if it is not.
+    pub input_error: Option<String>,
 }
 
 /// Puts on the same phaser closer together than this are one Oops step.
@@ -85,6 +93,10 @@ impl Engine {
             ui_changed: false,
             last_phaser_put: None,
             start: Instant::now(),
+            input: Default::default(),
+            midi_ports: Vec::new(),
+            screen_events: Vec::new(),
+            input_error: None,
         }
     }
 
@@ -98,6 +110,91 @@ impl Engine {
         let now = self.now();
         self.state.tick(&self.show, now);
         render(&self.show, &self.state, now)
+    }
+
+    /// One value from a controller.
+    pub fn input_event(&mut self, ev: &pult_core::input::InputEvent) {
+        let now = self.now();
+        let evs = self.input.event(
+            &self.show,
+            &self.show.input.bindings,
+            &mut self.state,
+            ev,
+            now,
+        );
+        self.screen_events.extend(evs);
+    }
+
+    /// Stick encoders and controller feedback; `outputs` says which
+    /// devices can take feedback.
+    pub fn input_tick(
+        &mut self,
+        dt: f32,
+        outputs: &dyn Fn(&str) -> bool,
+    ) -> Vec<pult_core::input::Feedback> {
+        let (screen, fb) = self.input.tick(
+            &self.show,
+            &self.show.input.bindings,
+            &self.state,
+            dt,
+            outputs,
+        );
+        self.screen_events.extend(screen);
+        fb
+    }
+
+    /// Devices for the Input mapping view: MIDI ports, anything that sent
+    /// input, and devices bindings name that are not here.
+    fn input_snapshot(&self) -> Value {
+        use pult_core::input::profile_for;
+        let now = self.now();
+        let mut names: Vec<String> = self.midi_ports.iter().map(|p| p.name.clone()).collect();
+        for n in self
+            .input
+            .seen
+            .keys()
+            .chain(self.show.input.bindings.iter().map(|b| &b.device))
+        {
+            if !names.contains(n) {
+                names.push(n.clone());
+            }
+        }
+        let devices: Vec<Value> = names
+            .iter()
+            .map(|n| {
+                let port = self.midi_ports.iter().find(|p| &p.name == n);
+                let seen = self.input.seen.get(n);
+                let kind = seen.map(|s| s.kind).unwrap_or(if port.is_some() {
+                    "midi"
+                } else if n == "Art-Net" || n == "sACN" {
+                    "dmx"
+                } else if n.to_lowercase().contains("gamepad") || n.contains("STANDARD GAMEPAD") {
+                    "gamepad"
+                } else {
+                    "midi"
+                });
+                // Gamepads and DMX are online while they send.
+                let online =
+                    port.is_some_and(|p| p.input) || seen.is_some_and(|s| now - s.last_seen < 5.0);
+                json!({
+                    "name": n,
+                    "kind": kind,
+                    "online": online,
+                    "output": port.is_some_and(|p| p.output),
+                    "profile": profile_for(n),
+                    "bindings": self.show.input.bindings.iter().filter(|b| &b.device == n).count(),
+                    "last_seen": seen.map(|s| now - s.last_seen),
+                })
+            })
+            .collect();
+        json!({
+            "learning": self.input.learning,
+            "learned": self.input.learned,
+            "devices": devices,
+            // Per binding (same order as show.input.bindings): feedback on.
+            "feedback": self.show.input.bindings.iter().map(|b| b.feedback_on()).collect::<Vec<_>>(),
+            "error": self.input_error,
+        })
     }
 
     fn show_changed(&mut self) {
@@ -360,6 +457,46 @@ impl Engine {
                 self.ui_changed = true;
             }
 
+            // ---- controller input ----------------------------------------
+            Command::Input { event } => {
+                let evs = self.input.event(
+                    &self.show,
+                    &self.show.input.bindings,
+                    &mut self.state,
+                    &event,
+                    now,
+                );
+                self.screen_events.extend(evs);
+            }
+            Command::InputLearn { on } => self.input.learn(on),
+            Command::SetInput { input } => {
+                self.input_error = None;
+                self.show.input = input;
+                self.show_changed();
+            }
+            Command::InputBind { binding } => {
+                let b = &mut self.show.input.bindings;
+                // One target per hardware control: binding it again moves it.
+                match b
+                    .iter_mut()
+                    .find(|x| x.device == binding.device && x.control == binding.control)
+                {
+                    Some(x) => *x = binding,
+                    None => b.push(binding),
+                }
+                self.input.learn(false);
+                self.show_changed();
+            }
+            Command::InputUnbind { device, control } => {
+                let b = &mut self.show.input.bindings;
+                let n = b.len();
+                b.retain(|x| !(x.device == device && x.control == control));
+                if b.len() == n {
+                    return Err("no such binding".into());
+                }
+                self.show_changed();
+            }
+
             // ---- playback ------------------------------------------------
             Command::Go { sequence } => st.go(show, sequence, now).map_err(e)?,
             Command::Back { sequence } => st.back(show, sequence, now).map_err(e)?,
@@ -468,6 +605,7 @@ impl Engine {
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
             "dmx": dmx,
             "output": self.stats,
+            "input": self.input_snapshot(),
         })
     }
 }
@@ -923,5 +1061,51 @@ mod tests {
         assert_eq!(s["playbacks"][0]["cue_name"], "Warm");
         assert_eq!(s["playbacks"][0]["next_cue_name"], "Blue");
         assert_eq!(s["dmx"]["1"].as_array().unwrap().len(), 512);
+    }
+
+    #[test]
+    fn controller_bind_learn_and_drive() {
+        let mut e = engine();
+        // Learn sees the gamepad button the browser forwards.
+        cmd(&mut e, r#"{"cmd":"input_learn","on":true}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"input","device":"Pad","control":{"type":"button","index":3},"value":1}"#,
+        )
+        .unwrap();
+        assert_eq!(e.snapshot()["input"]["learned"]["detected"], "button");
+        // Binding it ends learn; the button then reaches the screen as a key.
+        cmd(&mut e, r#"{"cmd":"input_bind","binding":{"device":"Pad","control":{"type":"button","index":3},"target":{"kind":"key","key":"Please"}}}"#).unwrap();
+        assert!(!e.input.learning);
+        cmd(
+            &mut e,
+            r#"{"cmd":"input","device":"Pad","control":{"type":"button","index":3},"value":0}"#,
+        )
+        .unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"input","device":"Pad","control":{"type":"button","index":3},"value":1}"#,
+        )
+        .unwrap();
+        let evs = std::mem::take(&mut e.screen_events);
+        assert_eq!(
+            serde_json::to_value(&evs).unwrap(),
+            json!([{"target":"key","key":"Please","pressed":true}])
+        );
+        // Binding the same control again replaces it; Oops brings it back.
+        cmd(&mut e, r#"{"cmd":"input_bind","binding":{"device":"Pad","control":{"type":"button","index":3},"target":{"kind":"blackout"}}}"#).unwrap();
+        assert_eq!(e.show.input.bindings.len(), 1);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert!(matches!(
+            e.show.input.bindings[0].target,
+            pult_core::input::InputTarget::Key { .. }
+        ));
+        cmd(
+            &mut e,
+            r#"{"cmd":"input_unbind","device":"Pad","control":{"type":"button","index":3}}"#,
+        )
+        .unwrap();
+        assert!(e.show.input.bindings.is_empty());
+        assert_eq!(e.snapshot()["input"]["devices"][0]["name"], "Pad");
     }
 }
