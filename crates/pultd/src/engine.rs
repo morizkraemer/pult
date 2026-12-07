@@ -738,7 +738,7 @@ mod tests {
         let f = e.frame();
         assert_eq!(f.universes[&1][0], 0, "blind: stage untouched");
         assert_eq!(
-            e.blind_fixtures.as_ref().unwrap()[&1][&Attribute::Dimmer],
+            e.blind_fixtures.as_ref().unwrap()[&pult_core::fid(1)][&Attribute::Dimmer],
             1.0
         );
         e.last_frame = Some(f);

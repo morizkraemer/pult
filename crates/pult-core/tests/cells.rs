@@ -99,6 +99,7 @@ fn htp_per_cell_across_sequences() {
         }))
         .unwrap();
         seq.cues.push(Cue {
+            note: String::new(),
             number: 1.0,
             name: String::new(),
             fade: 0.0,
@@ -153,6 +154,8 @@ fn presets_and_store_keep_cells() {
         &st,
         &PresetRef::Address("1.9".into()),
         None,
+        None,
+        Default::default(),
         None,
     )
     .unwrap();

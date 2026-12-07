@@ -47,7 +47,7 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
 
     // Hand values: only those attributes go, for only those fixtures.
     st.clear_all();
-    st.select(vec![1]);
+    st.select(fids([1]));
     st.set_attribute(&show, Attribute::Dimmer, 0.2).unwrap();
     store_cue(
         &mut show,
@@ -77,7 +77,7 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
     for l in &cue.lines {
         if let LineContent::Values(v) = &l.content {
             let fs = show.resolve_target(&l.target);
-            assert!(!(fs.contains(&1) && v.contains_key(&Attribute::Dimmer)));
+            assert!(!(fs.contains(&fid(1)) && v.contains_key(&Attribute::Dimmer)));
         }
     }
     // Removing from a cue that does not exist is an error.
@@ -99,13 +99,13 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
 fn store_remove_splits_a_shared_values_line() {
     let mut show = sample_show();
     show.sequences[0].cues[2].lines = vec![CueLine {
-        target: Target::Fixtures(vec![1, 2]),
+        target: Target::Fixtures(fids([1, 2])),
         content: LineContent::Values([(Attribute::Dimmer, 1.0)].into_iter().collect()),
         fade: Some(4.0),
         delay: None,
     }];
     let mut st = EngineState::default();
-    st.select(vec![1]);
+    st.select(fids([1]));
     st.set_attribute(&show, Attribute::Dimmer, 0.0).unwrap();
     store_cue(
         &mut show,
@@ -120,7 +120,7 @@ fn store_remove_splits_a_shared_values_line() {
     .unwrap();
     let lines = &show.sequences[0].cues[2].lines;
     assert_eq!(lines.len(), 1);
-    assert_eq!(lines[0].target, Target::Fixtures(vec![2]));
+    assert_eq!(lines[0].target, Target::Fixtures(fids([2])));
     assert_eq!(lines[0].fade, Some(4.0), "line timing kept");
 }
 
@@ -131,7 +131,7 @@ fn cue_only_keeps_the_next_cue_as_it_was() {
     let seq = show.sequence(2).unwrap().clone();
     let before = pult_core::render::cue_state(&show, &seq, 1);
     let mut st = EngineState::default();
-    st.select(vec![31]);
+    st.select(fids([31]));
     st.set_attribute(&show, Attribute::Tilt, 0.9).unwrap();
     st.set_attribute(&show, Attribute::Pan, 0.8).unwrap();
     store_cue(
@@ -148,10 +148,10 @@ fn cue_only_keeps_the_next_cue_as_it_was() {
     let seq = show.sequence(2).unwrap();
     let after = pult_core::render::cue_state(&show, seq, 1);
     // Tilt would have tracked into cue 2; Cue only puts its default back.
-    assert!(!before.contains_key(&(31, Attribute::Tilt)));
-    assert_eq!(after[&(31, Attribute::Tilt)], 0.5);
+    assert!(!before.contains_key(&(fid(31), Attribute::Tilt)));
+    assert_eq!(after[&(fid(31), Attribute::Tilt)], 0.5);
     // Cue 2 sets Pan itself, so it keeps its own value.
-    assert_eq!(after[&(31, Attribute::Pan)], 0.25);
+    assert_eq!(after[&(fid(31), Attribute::Pan)], 0.25);
 
     // Without cue only, the change tracks on.
     let mut show2 = sample_show();
@@ -168,7 +168,7 @@ fn cue_only_keeps_the_next_cue_as_it_was() {
     .unwrap();
     let s2 = show2.sequence(2).unwrap();
     assert_eq!(
-        pult_core::render::cue_state(&show2, s2, 1)[&(31, Attribute::Tilt)],
+        pult_core::render::cue_state(&show2, s2, 1)[&(fid(31), Attribute::Tilt)],
         0.9
     );
 }
@@ -177,7 +177,7 @@ fn cue_only_keeps_the_next_cue_as_it_was() {
 fn preset_scopes() {
     let mut show = sample_show();
     let mut st = EngineState::default();
-    st.select(vec![21, 22]);
+    st.select(fids([21, 22]));
     st.set_attribute(&show, Attribute::ColorR, 0.7).unwrap();
     let id = store_preset(
         &mut show,
@@ -370,14 +370,14 @@ fn update_a_named_cue_that_is_not_running() {
 fn blind_keeps_the_programmer_off_stage() {
     let show = sample_show();
     let mut st = EngineState::default();
-    st.select(vec![1]);
+    st.select(fids([1]));
     st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
     assert_eq!(dmx(&show, &st, 0.0, DIM1), 255);
     st.blind = true;
     assert_eq!(dmx(&show, &st, 0.0, DIM1), 0);
     // The blind frame shows it.
     let b = pult_core::render::resolve(&show, &st.blind_state(&show), 0.0);
-    assert_eq!(b[&1][&Attribute::Dimmer], 1.0);
+    assert_eq!(b[&fid(1)][&Attribute::Dimmer], 1.0);
 }
 
 #[test]
@@ -401,7 +401,7 @@ fn preview_shows_a_cue_only_in_the_blind_frame() {
 fn highlight_lights_the_active_selection() {
     let show = sample_show();
     let mut st = EngineState::default();
-    st.select(vec![21, 22]);
+    st.select(fids([21, 22]));
     st.highlight = true;
     assert_eq!(dmx(&show, &st, 0.0, WASH1), 255);
     assert_eq!(dmx(&show, &st, 0.0, WASH1 + 4), 255, "open white");
@@ -421,7 +421,7 @@ fn programmer_fade_eases_changes_in_and_out() {
     st.programmer_fade = 2.0;
     let frame0 = render(&show, &st, 0.0).fixtures;
     let before = st.programmer_on_stage(&show);
-    st.select(vec![1]);
+    st.select(fids([1]));
     st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
     st.start_programmer_fade(&show, &before, &frame0, 10.0);
     assert_eq!(dmx(&show, &st, 10.0, DIM1), 0);
@@ -442,7 +442,7 @@ fn programmer_fade_eases_changes_in_and_out() {
     // Non-intensity attributes fade from what was on stage (spot pan 0.5).
     let frame = render(&show, &st, 30.0).fixtures;
     let before = st.programmer_on_stage(&show);
-    st.select(vec![31]);
+    st.select(fids([31]));
     st.set_attribute(&show, Attribute::Pan, 1.0).unwrap();
     st.start_programmer_fade(&show, &before, &frame, 30.0);
     let mid = dmx(&show, &st, 31.0, SPOT1_PAN);
@@ -453,9 +453,9 @@ fn programmer_fade_eases_changes_in_and_out() {
 fn edit_cue_loads_its_lines() {
     let show = sample_show();
     let mut st = EngineState::default();
-    st.select(vec![1]);
+    st.select(fids([1]));
     st.load_cue(&show, 1, 3.0).unwrap();
-    assert_eq!(st.programmer.selection, vec![1], "selection kept");
+    assert_eq!(st.programmer.selection, fids([1]), "selection kept");
     assert!(st.programmer.lines.is_empty());
     assert!(!st.programmer.values.is_empty());
     st.load_cue(&show, 1, 2.0).unwrap();

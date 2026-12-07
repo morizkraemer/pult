@@ -143,20 +143,21 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
 
     // Highlight: the active selection at full, open white.
     if state.highlight {
-        for fid in state.programmer.active_selection() {
-            let Some((_, mode)) = show.fixture(fid).and_then(|f| show.fixture_mode(f)) else {
-                continue;
-            };
-            let slot = out.entry(fid).or_default();
-            for a in [
-                Attribute::Dimmer,
-                Attribute::ColorR,
-                Attribute::ColorG,
-                Attribute::ColorB,
-                Attribute::ColorW,
-            ] {
-                if mode.has_attribute(&a) {
-                    slot.insert(a, 1.0);
+        for sel in state.programmer.active_selection() {
+            // A fixture lights its cells too.
+            for id in show.with_cells(sel) {
+                let Some(u) = show.unit(id) else { continue };
+                let slot = out.entry(id).or_default();
+                for a in [
+                    Attribute::Dimmer,
+                    Attribute::ColorR,
+                    Attribute::ColorG,
+                    Attribute::ColorB,
+                    Attribute::ColorW,
+                ] {
+                    if u.has(&a) {
+                        slot.insert(a, 1.0);
+                    }
                 }
             }
         }
@@ -208,15 +209,8 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
         if k >= 1.0 {
             continue;
         }
-        let Some((_, mode)) = show.fixture(*fid).and_then(|f| show.fixture_mode(f)) else {
-            continue;
-        };
-        let default = mode
-            .channels
-            .iter()
-            .find(|c| c.attribute == *attr)
-            .map(|c| c.default)
-            .unwrap_or(0.0);
+        let Some(u) = show.unit(*fid) else { continue };
+        let default = u.default(attr);
         let slot = out.entry(*fid).or_default();
         let to = slot.get(attr).copied().unwrap_or(default);
         slot.insert(attr.clone(), t.from + (to - t.from) * k);

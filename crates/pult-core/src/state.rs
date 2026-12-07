@@ -1446,17 +1446,9 @@ pub fn cue_duration(cue: &Cue) -> f64 {
 
 /// What a fixture outputs on an attribute when nothing drives it.
 pub fn channel_default(show: &Show, fid: FixtureId, attr: &Attribute) -> Option<f32> {
-    let (_, mode) = show.fixture(fid).and_then(|f| show.fixture_mode(f))?;
-    if !mode.has_attribute(attr) {
-        return None;
-    }
-    Some(
-        mode.channels
-            .iter()
-            .find(|c| c.attribute == *attr)
-            .map(|c| c.default)
-            .unwrap_or(0.0),
-    )
+    show.unit(fid)
+        .filter(|u| u.has(attr))
+        .map(|u| u.default(attr))
 }
 /// Slowest rate a rate master can set; 0 would stop time and divide by 0.
 pub const MIN_RATE: f32 = 0.02;
