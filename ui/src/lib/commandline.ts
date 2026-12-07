@@ -106,7 +106,11 @@ export function parse(text: string): Parsed {
     // Label Group 3 MA wash: once the object has its number, the rest is the
     // name, even where it starts with a word such as MA (Macro).
     const lastObj = p.objects[p.objects.length - 1];
-    if (p.verb === 'label' && p.label === undefined && lastObj?.spans.length && !num(t) && WORDS[t]?.word === undefined) {
+    // Only Thru / + / - followed by a number still extend the object, so
+    // names such as "Full stage", "T bar" or "At front" work too.
+    const op = WORDS[t]?.word;
+    const extends_ = (op === 'thru' || op === '+' || op === '-') && num(toks[i + 1]);
+    if (p.verb === 'label' && p.label === undefined && lastObj?.spans.length && !num(t) && !extends_) {
       p.label = toks.slice(i).join(' '); break;
     }
     const w = WORDS[t];
