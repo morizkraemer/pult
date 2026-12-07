@@ -54,7 +54,7 @@
     <CommandKeys />
     <div class="status">
       <div><span class="yl">{fixtureCount} selected</span>{#if prog?.selection_group != null} · from group {prog.selection_group}{/if}</div>
-      <div class="dim">Clear empties the programmer first, then the selection.</div>
+      <div class="dim">Clear: first the selection, then active values go inactive, then everything.</div>
       <div class="dim">Store, Delete, Label and Assign wait for a target: tap a pool tile or an executor.</div>
     </div>
   </section>
