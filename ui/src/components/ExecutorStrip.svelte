@@ -24,8 +24,9 @@
   let held = $state<number | null>(null);
   function press(i: number) { held = i; engine.fire({ cmd: 'executor_key', ...ref, key: i, pressed: true }); }
   function release(i: number) { if (held !== i) return; held = null; engine.fire({ cmd: 'executor_key', ...ref, key: i, pressed: false }); }
-  // The engine runs keys on sequence executors only (masters ignore them).
-  const usable = (k: string) => !!e && x.isSequence && k !== 'empty';
+  // The engine runs keys on sequence executors; on masters only Learn on an
+  // FX speed master (tap tempo) does something.
+  const usable = (k: string) => !!e && k !== 'empty' && (x.isSequence || (e.assignment === 'fx_speed' && k === 'learn'));
 </script>
 
 <div class="col">

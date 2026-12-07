@@ -4,6 +4,7 @@
 
 pub mod attribute;
 pub mod edit;
+pub mod fixture_id;
 pub mod matricks;
 pub mod model;
 pub mod phaser;
@@ -13,6 +14,7 @@ pub mod showfile;
 pub mod state;
 
 pub use attribute::{Attribute, PresetKind};
+pub use fixture_id::{fid, fids, FixtureId};
 pub use matricks::{Align, Matricks};
 pub use model::*;
 pub use render::{render, FixtureValues, Frame, Universe};

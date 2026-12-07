@@ -19,6 +19,7 @@ import LayoutView from './LayoutView.svelte';
 import MatricksWindow from './MatricksWindow.svelte';
 import MacrosWindow from './MacrosWindow.svelte';
 import { readLayouts } from '../lib/layouts';
+import Masters from './Masters.svelte';
 
 export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
 export const TABS: (Tab | 'All')[] = ['Common', 'Pools', 'Presets', 'Playback', 'Tools', 'All'];
@@ -79,6 +80,7 @@ export const WINDOWS: WindowDef[] = [
   { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: { w: 2, h: 2 }, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
   { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks · current page' },
+  { type: 'masters', name: 'Masters', tabs: ['Common', 'Playback'], min: { w: 3, h: 3 }, body: Masters },
   { type: 'executor-config', name: 'Executor config', tabs: ['Playback'], min: { w: 3, h: 3 }, body: ExecutorConfig },
   { type: 'encoder-bar', name: 'Encoder bar', tabs: ['Common', 'Tools'], min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },
   { type: 'command-keys', name: 'Command keys', tabs: ['Common', 'Tools'], min: { w: 3, h: 4 }, body: CommandKeysWindow },

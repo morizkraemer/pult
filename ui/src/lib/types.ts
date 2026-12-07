@@ -47,11 +47,16 @@ export interface Cue { number: number; name: string; fade: number; delay: number
 export interface Sequence {
   id: number; name: string; cues: Cue[]; tracking: boolean; wrap: boolean;
   off_fade: number; auto_start: boolean; auto_stop: boolean;
+  /** Missing = normal. */
+  priority?: Priority;
+  /** Move in black; missing = off. */
+  mib?: boolean;
 }
+export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =
-  | { sequence: number } | { group_master: number } | 'grand_master' | 'fx_speed' | 'empty';
-export type FaderFunction = 'master' | 'crossfade' | 'temp';
-export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'empty';
+  | { sequence: number } | { group_master: number } | 'grand_master' | 'fx_speed' | 'rate_master' | 'empty';
+export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate';
+export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'solo' | 'learn' | 'empty';
 export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[] }
 export interface ArtNetRoute { universe: number; port_address: number; destination: string; enabled?: boolean }
 export interface SacnRoute { universe: number; sacn_universe: number; destination?: string; priority: number; enabled?: boolean }
@@ -99,11 +104,18 @@ export interface EngineState {
   grand_master: number;
   blackout: boolean;
   page: number;
+  /** BPM per speed master executor (Learn or speed_bpm). */
+  speed_bpm?: Record<string, number>;
 }
 export interface PlaybackView {
   sequence: number; cue_index: number; cue_number: number; cue_name: string;
   next_cue_number: number | null; next_cue_name: string | null;
   paused: boolean; releasing: boolean; flash: boolean;
+  /** Fade speed from rate masters, 1 = normal. */
+  rate?: number;
+  /** Progress 0-1 while a crossfade fader drives the fade. */
+  crossfade?: number | null;
+  priority?: Priority; mib?: boolean;
 }
 export interface Snapshot {
   time: number;

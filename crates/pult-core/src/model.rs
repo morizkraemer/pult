@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub type FixtureTypeId = String;
-pub type FixtureId = u32;
+pub use crate::fixture_id::FixtureId;
 pub type GroupId = u32;
 pub type PresetId = u32;
 pub type PhaserId = u32;
@@ -64,7 +64,9 @@ impl Show {
         }
     }
 
-    pub fn fixture(&self, id: FixtureId) -> Option<&Fixture> {
+    /// A fixture by id (`301`; a cell id finds nothing, see [`Show::unit`]).
+    pub fn fixture(&self, id: impl Into<FixtureId>) -> Option<&Fixture> {
+        let id = id.into();
         self.fixtures.iter().find(|f| f.id == id)
     }
     pub fn fixture_type(&self, id: &str) -> Option<&FixtureType> {
@@ -116,6 +118,72 @@ impl Show {
         Some((ft, mode))
     }
 
+    /// One unit of a fixture: the fixture itself (`301`) or one of its
+    /// cells (`301.3`). `None` if the fixture, its type/mode or the cell
+    /// does not exist.
+    pub fn unit(&self, id: FixtureId) -> Option<Unit<'_>> {
+        let fixture = self.fixture(id.main())?;
+        let (_, mode) = self.fixture_mode(fixture)?;
+        if id.cell > mode.cells() {
+            return None;
+        }
+        Some(Unit { id, fixture, mode })
+    }
+
+    /// Every unit of the show: each fixture, then its cells, in id order
+    /// (fixtures whose type/mode is missing are skipped).
+    pub fn units(&self) -> impl Iterator<Item = Unit<'_>> + '_ {
+        self.fixtures.iter().flat_map(move |f| {
+            let mode = self.fixture_mode(f).map(|(_, m)| m);
+            let cells = mode.map(|m| m.cells()).unwrap_or(0);
+            mode.into_iter().flat_map(move |mode| {
+                (0..=cells).map(move |c| Unit {
+                    id: f.id.with_cell(c),
+                    fixture: f,
+                    mode,
+                })
+            })
+        })
+    }
+
+    /// A fixture with all its cells (`301` → 301, 301.1 … 301.n); a cell
+    /// is just itself. Masters use this: a group master on fixture 301
+    /// also scales its cells.
+    pub fn with_cells(&self, id: FixtureId) -> Vec<FixtureId> {
+        match self.unit(id) {
+            None => vec![],
+            Some(_) if id.is_cell() => vec![id],
+            Some(u) => (0..=u.mode.cells()).map(|c| id.with_cell(c)).collect(),
+        }
+    }
+
+    /// The units an attribute lands on when it is given to `ids` (MA3
+    /// sub-fixture rules): a cell takes it if it has it; a fixture takes
+    /// it itself if its main unit has it, else every cell that has it
+    /// takes it. Order follows `ids`, repeats are dropped.
+    pub fn expand(&self, ids: &[FixtureId], attr: &Attribute) -> Vec<FixtureId> {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut push = |id: FixtureId, out: &mut Vec<FixtureId>| {
+            if seen.insert(id) {
+                out.push(id);
+            }
+        };
+        for &id in ids {
+            let Some(u) = self.unit(id) else { continue };
+            if u.has(attr) {
+                push(id, &mut out);
+            } else if !id.is_cell() {
+                for c in 1..=u.mode.cells() {
+                    if u.mode.unit_has(c, attr) {
+                        push(id.with_cell(c), &mut out);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Fixtures a cue line or programmer action targets, in order.
     pub fn resolve_target(&self, target: &Target) -> Vec<FixtureId> {
         match target {
@@ -149,8 +217,24 @@ impl Show {
         dupes(self.sequences.iter().map(|s| s.id), "sequence", &mut errs);
         dupes(self.executors.iter().map(|e| e.id), "executor", &mut errs);
 
+        for f in &self.fixtures {
+            if f.id.is_cell() {
+                errs.push(format!(
+                    "fixture {}: a fixture id cannot be a cell id",
+                    f.id
+                ));
+            }
+        }
         for ft in &self.fixture_types {
             for m in &ft.modes {
+                for c in 1..=m.cells() {
+                    if !m.channels.iter().any(|ch| ch.cell == c) {
+                        errs.push(format!(
+                            "fixture type {} mode {}: cell {c} has no channels (cells are numbered 1..n)",
+                            ft.id, m.name
+                        ));
+                    }
+                }
                 for c in &m.channels {
                     let max = c.offset.max(c.fine.unwrap_or(0));
                     if max >= m.footprint {
@@ -236,10 +320,9 @@ impl Show {
             }
         }
 
-        let fixture_ids: BTreeSet<_> = self.fixtures.iter().map(|f| f.id).collect();
         for g in &self.groups {
             for id in &g.fixtures {
-                if !fixture_ids.contains(id) {
+                if self.unit(*id).is_none() {
                     errs.push(format!("group {}: unknown fixture {}", g.id, id));
                 }
             }
@@ -380,9 +463,57 @@ pub struct Mode {
 }
 
 impl Mode {
-    pub fn has_attribute(&self, a: &Attribute) -> bool {
-        (self.virtual_dimmer && *a == Attribute::Dimmer)
-            || self.channels.iter().any(|c| c.attribute == *a)
+    /// Number of cells (sub-fixtures, instances); 0 for a single-unit
+    /// fixture.
+    pub fn cells(&self) -> u16 {
+        self.channels.iter().map(|c| c.cell).max().unwrap_or(0)
+    }
+
+    /// Whether one unit of the fixture (0 = main unit, else a cell) has
+    /// an attribute, real or virtual.
+    pub fn unit_has(&self, cell: u16, a: &Attribute) -> bool {
+        self.channels
+            .iter()
+            .any(|c| c.cell == cell && c.attribute == *a)
+            || (*a == Attribute::Dimmer && self.unit_virtual_dimmer(cell))
+    }
+
+    /// The unit has a virtual dimmer that scales its colour channels:
+    /// the mode asks for one, the unit has no dimmer channel of its own
+    /// and (on a fixture with cells) the unit has colour channels.
+    pub fn unit_virtual_dimmer(&self, cell: u16) -> bool {
+        if !self.virtual_dimmer {
+            return false;
+        }
+        let own =
+            |p: &dyn Fn(&ChannelDef) -> bool| self.channels.iter().any(|c| c.cell == cell && p(c));
+        if own(&|c| c.attribute == Attribute::Dimmer) {
+            return false;
+        }
+        self.cells() == 0 || own(&|c| c.attribute.is_color_mix())
+    }
+
+    /// Default value of an attribute on one unit (0 if it has none).
+    pub fn unit_default(&self, cell: u16, a: &Attribute) -> f32 {
+        self.channels
+            .iter()
+            .find(|c| c.cell == cell && c.attribute == *a)
+            .map(|c| c.default)
+            .unwrap_or(0.0)
+    }
+
+    /// Attributes of one unit, in channel order, without repeats.
+    pub fn unit_attributes(&self, cell: u16) -> Vec<Attribute> {
+        let mut out: Vec<Attribute> = Vec::new();
+        if self.unit_virtual_dimmer(cell) {
+            out.push(Attribute::Dimmer);
+        }
+        for c in self.channels.iter().filter(|c| c.cell == cell) {
+            if !out.contains(&c.attribute) {
+                out.push(c.attribute.clone());
+            }
+        }
+        out
     }
 }
 
@@ -397,6 +528,15 @@ pub struct ChannelDef {
     /// Value when nothing drives the attribute (0.0..=1.0).
     #[serde(default)]
     pub default: f32,
+    /// Which unit the channel belongs to: 0 = the fixture itself (main
+    /// unit), 1.. = cell (`301.1`, `301.2` …). Cells of one mode are
+    /// numbered 1..=n without gaps.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub cell: u16,
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -419,6 +559,33 @@ pub struct Fixture {
     /// Stage position in metres, for layout views and fans later.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<[f32; 3]>,
+    /// Pan runs the other way (MA3 patch "Invert Pan"). Applied on
+    /// output only; values in the programmer and presets stay as they are.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub invert_pan: bool,
+    /// Tilt runs the other way (MA3 patch "Invert Tilt").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub invert_tilt: bool,
+}
+
+/// One controllable unit: a fixture's main unit or one of its cells.
+#[derive(Debug, Clone, Copy)]
+pub struct Unit<'a> {
+    pub id: FixtureId,
+    pub fixture: &'a Fixture,
+    pub mode: &'a Mode,
+}
+
+impl Unit<'_> {
+    pub fn has(&self, a: &Attribute) -> bool {
+        self.mode.unit_has(self.id.cell, a)
+    }
+    pub fn default(&self, a: &Attribute) -> f32 {
+        self.mode.unit_default(self.id.cell, a)
+    }
+    pub fn attributes(&self) -> Vec<Attribute> {
+        self.mode.unit_attributes(self.id.cell)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -463,19 +630,50 @@ impl Preset {
         format!("{}.{}", self.kind.pool(), self.pool_number())
     }
 
-    /// Values this preset gives one fixture, restricted to attributes the
-    /// fixture's mode actually has.
-    pub fn values_for(&self, fixture: &Fixture, mode: &Mode) -> AttributeValues {
-        let mut out = AttributeValues::new();
-        let layers = [
-            Some(&self.global),
-            self.per_type.get(&fixture.fixture_type),
-            self.per_fixture.get(&fixture.id),
-        ];
-        for layer in layers.into_iter().flatten() {
-            for (a, v) in layer {
-                if mode.has_attribute(a) {
-                    out.insert(a.clone(), *v);
+    /// Every attribute the preset holds a value for, at any level.
+    pub fn attributes(&self) -> BTreeSet<Attribute> {
+        let mut out: BTreeSet<Attribute> = self.global.keys().cloned().collect();
+        for layer in self.per_type.values().chain(self.per_fixture.values()) {
+            out.extend(layer.keys().cloned());
+        }
+        out
+    }
+
+    /// The value this preset gives one unit (fixture or cell) for one
+    /// attribute: unit → fixture type → global, most specific wins.
+    /// Does not check that the unit has the attribute.
+    pub fn value_for(&self, unit: FixtureId, fixture_type: &str, a: &Attribute) -> Option<f32> {
+        self.per_fixture
+            .get(&unit)
+            .and_then(|v| v.get(a))
+            .or_else(|| self.per_fixture.get(&unit.main()).and_then(|v| v.get(a)))
+            .or_else(|| self.per_type.get(fixture_type).and_then(|v| v.get(a)))
+            .or_else(|| self.global.get(a))
+            .copied()
+    }
+
+    /// Values this preset gives one unit, restricted to attributes the
+    /// unit actually has.
+    pub fn values_for(&self, unit: &Unit) -> AttributeValues {
+        self.attributes()
+            .into_iter()
+            .filter(|a| unit.has(a))
+            .filter_map(|a| {
+                let v = self.value_for(unit.id, &unit.fixture.fixture_type, &a)?;
+                Some((a, v))
+            })
+            .collect()
+    }
+
+    /// What applying this preset to `targets` puts on stage, per unit,
+    /// with the sub-fixture rules of [`Show::expand`].
+    pub fn resolve(&self, show: &Show, targets: &[FixtureId]) -> Vec<(FixtureId, Attribute, f32)> {
+        let mut out = Vec::new();
+        for a in self.attributes() {
+            for id in show.expand(targets, &a) {
+                let Some(u) = show.unit(id) else { continue };
+                if let Some(v) = self.value_for(id, &u.fixture.fixture_type, &a) {
+                    out.push((id, a.clone(), v));
                 }
             }
         }

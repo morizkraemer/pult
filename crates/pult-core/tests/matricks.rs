@@ -3,8 +3,8 @@
 use pult_core::sample::sample_show;
 use pult_core::*;
 
-fn dim(st: &EngineState, id: FixtureId) -> f32 {
-    st.programmer.values[&id][&Attribute::Dimmer]
+fn dim(st: &EngineState, id: u32) -> f32 {
+    st.programmer.values[&fid(id)][&Attribute::Dimmer]
 }
 
 #[test]
