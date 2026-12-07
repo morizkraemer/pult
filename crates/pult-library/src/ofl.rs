@@ -8,7 +8,7 @@
 //! the mode first uses them. 24-bit channels keep their top two bytes. OFL says its format may change, so everything unknown degrades to
 //! a plain named attribute instead of failing.
 
-use pult_core::{Attribute, ChannelDef, FixtureType, Mode};
+use pult_core::{Attribute, ChannelDef, ChannelRange, FixtureType, Mode};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
@@ -252,6 +252,8 @@ impl<'a> Converter<'a> {
                     fine: None,
                     default: 0.0,
                     cell: 0,
+                    ranges: vec![],
+                    physical: None,
                 });
                 continue;
             };
@@ -289,6 +291,8 @@ impl<'a> Converter<'a> {
             by_key.insert(key.clone(), channels.len());
             channels.push(ChannelDef {
                 default: default_of(found.def, &attribute),
+                ranges: ranges_of(self.fixture, &found.origin, found.def),
+                physical: physical_of(found.def, &attribute),
                 attribute,
                 offset: i as u16,
                 fine: None,
@@ -502,9 +506,9 @@ fn wheel_kind(fixture: &Map<String, Value>, wheel: &str) -> WheelKind {
     }
 }
 
-/// Default value 0..=1. OFL defaults are in the channel's resolution:
-/// `dmxValueResolution`, else the finest the channel defines.
-fn default_of(def: &Map<String, Value>, attribute: &Attribute) -> f32 {
+/// Largest DMX value in the channel's own resolution: OFL values are given
+/// in `dmxValueResolution`, else the finest the channel defines.
+fn resolution_max(def: &Map<String, Value>) -> f64 {
     let v = Value::Object(def.clone());
     let bytes = match def.get("dmxValueResolution").and_then(Value::as_str) {
         Some("8bit") => 1,
@@ -512,7 +516,189 @@ fn default_of(def: &Map<String, Value>, attribute: &Attribute) -> f32 {
         Some("24bit") => 3,
         _ => 1 + aliases(&v).len().min(3),
     };
-    let max = 256f64.powi(bytes as i32) - 1.0;
+    256f64.powi(bytes as i32) - 1.0
+}
+
+/// Named ranges of a channel with more than one capability: wheel slot
+/// names (with their colour), shutter effects, else the capability's
+/// comment or type.
+fn ranges_of(
+    fixture: &Map<String, Value>,
+    key: &str,
+    def: &Map<String, Value>,
+) -> Vec<ChannelRange> {
+    let v = Value::Object(def.clone());
+    let caps = capabilities(&v);
+    if caps.len() < 2 {
+        return vec![];
+    }
+    let max = resolution_max(def);
+    let mut out = Vec::new();
+    for c in caps {
+        let Some([lo, hi]) = c
+            .get("dmxRange")
+            .and_then(Value::as_array)
+            .and_then(|r| Some([r.first()?.as_f64()?, r.get(1)?.as_f64()?]))
+        else {
+            continue;
+        };
+        let (name, color) = capability_name(fixture, key, c);
+        out.push(ChannelRange {
+            from: (lo / max).clamp(0.0, 1.0) as f32,
+            to: (hi / max).clamp(0.0, 1.0) as f32,
+            name,
+            color,
+        });
+    }
+    out.sort_by(|a, b| a.from.total_cmp(&b.from));
+    out
+}
+
+fn capability_name(
+    fixture: &Map<String, Value>,
+    key: &str,
+    c: &Map<String, Value>,
+) -> (String, Option<String>) {
+    let s = |k: &str| c.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+    let ty = s("type").unwrap_or("");
+    let first_color = |v: Option<&Value>| {
+        v.and_then(Value::as_array)
+            .and_then(|a| a.first())
+            .and_then(Value::as_str)
+            .map(String::from)
+    };
+    if ty == "WheelSlot" {
+        let wheel = match c.get("wheel") {
+            Some(Value::String(w)) => Some(w.as_str()),
+            Some(Value::Array(a)) => a.first().and_then(Value::as_str),
+            _ => None,
+        }
+        .unwrap_or(key);
+        let slots = fixture
+            .get("wheels")
+            .and_then(|w| w.get(wheel)?.get("slots")?.as_array())
+            .or_else(|| {
+                // Without `wheel`, the wheel is named like the channel; the
+                // only wheel is a good guess too.
+                let wheels = fixture.get("wheels")?.as_object()?;
+                (wheels.len() == 1)
+                    .then(|| wheels.values().next()?.get("slots")?.as_array())
+                    .flatten()
+            });
+        let slot_name = |n: f64| -> Option<(String, Option<String>)> {
+            let slot = slots?.get((n as usize).checked_sub(1)?)?.as_object()?;
+            let ty = slot.get("type").and_then(Value::as_str).unwrap_or("");
+            let name = slot
+                .get("name")
+                .and_then(Value::as_str)
+                .map(String::from)
+                .unwrap_or_else(|| match ty {
+                    "Open" => "Open".into(),
+                    "Closed" => "Closed".into(),
+                    _ => format!("{ty} {}", n as usize),
+                });
+            let color = match ty {
+                "Open" => Some("#ffffff".to_string()),
+                _ => first_color(slot.get("colors")),
+            };
+            Some((name, color))
+        };
+        let num = |k: &str| c.get(k).and_then(Value::as_f64);
+        if let (Some(a), Some(b)) = (num("slotNumberStart"), num("slotNumberEnd")) {
+            if a != b {
+                if let (Some((a, _)), Some((b, _))) = (slot_name(a.floor()), slot_name(b.floor())) {
+                    return (format!("{a} → {b}"), None);
+                }
+            }
+        }
+        if let Some(n) = num("slotNumber").or(num("slotNumberStart")) {
+            if n.fract() == 0.0 {
+                if let Some(found) = slot_name(n) {
+                    return found;
+                }
+            } else if let (Some((a, _)), Some((b, _))) = (slot_name(n.floor()), slot_name(n.ceil()))
+            {
+                return (format!("{a} / {b}"), None);
+            }
+        }
+    }
+    if ty == "ShutterStrobe" {
+        let effect = s("shutterEffect").unwrap_or("Strobe");
+        let name = match s("comment") {
+            Some(cm) if !cm.eq_ignore_ascii_case(effect) => format!("{effect} ({cm})"),
+            _ => effect.to_string(),
+        };
+        return (name, None);
+    }
+    let color = first_color(c.get("colors")).or_else(|| s("color").and_then(color_hex));
+    let name = s("comment")
+        .or(s("effectName"))
+        .map(String::from)
+        .unwrap_or_else(|| split_camel(ty));
+    (name, color)
+}
+
+/// OFL colour names on ColorIntensity capabilities → hex (only the few
+/// that matter for naming ranges).
+fn color_hex(name: &str) -> Option<String> {
+    Some(
+        match name {
+            "Red" => "#ff0000",
+            "Green" => "#00ff00",
+            "Blue" => "#0000ff",
+            "White" => "#ffffff",
+            _ => return None,
+        }
+        .into(),
+    )
+}
+
+/// "WheelSlotRotation" → "Wheel slot rotation".
+fn split_camel(s: &str) -> String {
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && ch.is_uppercase() {
+            out.push(' ');
+            out.extend(ch.to_lowercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Pan/Tilt span in degrees, centred on 0, from `angleStart`/`angleEnd`
+/// (or `angle`) of the channel's capability.
+fn physical_of(def: &Map<String, Value>, attribute: &Attribute) -> Option<[f32; 2]> {
+    if !matches!(attribute, Attribute::Pan | Attribute::Tilt) {
+        return None;
+    }
+    let v = Value::Object(def.clone());
+    let caps = capabilities(&v);
+    let cap = caps.iter().find(|c| {
+        matches!(
+            c.get("type").and_then(Value::as_str),
+            Some("Pan") | Some("Tilt")
+        )
+    })?;
+    let deg = |k: &str| -> Option<f64> {
+        cap.get(k)?
+            .as_str()?
+            .trim()
+            .strip_suffix("deg")?
+            .trim()
+            .parse()
+            .ok()
+    };
+    let (a, b) = (deg("angleStart")?, deg("angleEnd")?);
+    let half = ((b - a) / 2.0) as f32;
+    (half != 0.0).then_some([-half, half])
+}
+
+/// Default value 0..=1.
+fn default_of(def: &Map<String, Value>, attribute: &Attribute) -> f32 {
+    let v = Value::Object(def.clone());
+    let max = resolution_max(def);
     let raw = match def.get("defaultValue") {
         Some(Value::Number(n)) => n.as_f64().map(|n| n / max),
         Some(Value::String(s)) => s
@@ -582,6 +768,31 @@ mod tests {
             .unwrap();
         assert_eq!((tilt.offset, tilt.fine), (11, Some(12)));
         assert!(!m.virtual_dimmer);
+    }
+
+    #[test]
+    fn wheel_slots_strobe_ranges_and_degrees() {
+        let ft = load("clay-paky_sharpy", "Clay Paky");
+        let m = &ft.modes[0];
+        let ch = |a: Attribute| m.channels.iter().find(|c| c.attribute == a).unwrap();
+        let wheel = ch(Attribute::ColorWheel);
+        assert_eq!(wheel.ranges.len(), 31);
+        assert_eq!(wheel.ranges[0].name, "Open");
+        assert_eq!(wheel.ranges[1].name, "Open → Red");
+        assert_eq!(wheel.ranges[1].color, None);
+        let red = &wheel.ranges[2];
+        assert_eq!(red.name, "Red");
+        assert_eq!(red.color.as_deref(), Some("#c41c1a"));
+        assert_eq!(wheel.range_at(red.center()).unwrap().name, "Red");
+        let shutter = ch(Attribute::Shutter);
+        assert_eq!(shutter.range_at(0.0).unwrap().name, "Closed");
+        assert!(shutter.ranges.iter().any(|r| r.name.starts_with("Strobe")));
+        assert!(!ch(Attribute::Gobo).ranges.is_empty());
+        let pan = ch(Attribute::Pan);
+        assert_eq!(pan.physical, Some([-270.0, 270.0]));
+        assert_eq!(pan.degrees(0.5), Some(0.0));
+        assert_eq!(ch(Attribute::Tilt).physical, Some([-125.0, 125.0]));
+        assert!(ch(Attribute::Dimmer).ranges.is_empty());
     }
 
     #[test]
