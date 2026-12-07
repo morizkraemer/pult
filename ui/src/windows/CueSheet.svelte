@@ -63,9 +63,15 @@
     const c = l.content;
     if ('preset' in c) { const p = s.presets.find((x) => x.id === c.preset); return p ? `Preset ${presetAddress(p)} ${p.name}` : `Preset ${c.preset}`; }
     if ('phaser' in c) { const id = c.phaser; return `Phaser ${id} ${s.phasers.find((p) => p.id === id)?.name ?? ''}`; }
+    if ('release' in c) return c.release.length ? `Release ${c.release.join(' · ')}` : 'Release (all)';
     return Object.entries(c.values).map(([a, v]) => `${a} ${Math.round(v * 100)}`).join(' · ');
   }
-  const kind = (l: CueLine) => ('values' in l.content ? 'Stored values' : 'Recipe');
+  /** Line time; a fan shows as "0→3". */
+  const tm = (l: CueLine, k: 'fade' | 'delay') => {
+    const a = l[k], b = l[`${k}_to`];
+    return a === undefined ? '' : b === undefined ? String(a) : `${a}→${b}`;
+  };
+  const kind = (l: CueLine) => ('values' in l.content ? 'Stored values' : 'release' in l.content ? 'Release' : 'Recipe');
   const trig = (t: Trigger) => (t.kind === 'wait' ? `Wait ${t.seconds}` : t.kind === 'follow' ? 'Follow' : 'Go');
   const num = (v: number) => String(Math.round(v * 100) / 100);
 
@@ -180,6 +186,12 @@
     { k: 'LABEL', v: cue.name || '–', key: 'name', raw: cue.name },
     { k: 'TRIG TIME', v: cue.trigger.kind === 'wait' ? `${cue.trigger.seconds} s` : 'none', key: 'wait', raw: cue.trigger.kind === 'wait' ? String(cue.trigger.seconds) : '2', numeric: true },
     { k: 'NOTE', v: cue.note || '–', key: 'note', raw: cue.note ?? '' },
+    // MA3 Block / Unblock (tracking only): restate tracked values, or drop
+    // values that only repeat what tracks in.
+    ...(seq?.tracking ? [
+      { k: 'BLOCK', v: 'Restate', tap: () => run({ op: 'block_cue', sequence: seq.id, number: cue.number }) },
+      { k: 'UNBLOCK', v: 'Drop repeats', tap: () => run({ op: 'unblock_cue', sequence: seq.id, number: cue.number }) },
+    ] : []),
   ] : []);
   const seqTiles = $derived<Tile[]>(seq ? [
     { k: 'NAME', v: seq.name, key: 'seqname', raw: seq.name },
@@ -253,7 +265,7 @@
                     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
                     <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" placeholder={num(cue.delay)} value={l.delay ?? ''} onchange={(e) => lineTime('delay', e.currentTarget.value)} /></td>
                   {:else}
-                    <td class="m">{l.fade ?? ''}</td><td class="m">{l.delay ?? ''}</td>
+                    <td class="m">{tm(l, 'fade')}</td><td class="m">{tm(l, 'delay')}</td>
                   {/if}
                 </tr>
               {:else}

@@ -46,6 +46,7 @@ class Ui {
       presetKind: this.featureGroup.kind,
       modes: { blind: st?.blind, highlight: st?.highlight, freeze: st?.freeze, preview: !!st?.preview },
       editing: this.editing,
+      matricks: st?.programmer.matricks,
     };
   }
 
@@ -175,14 +176,14 @@ class Ui {
   }
 
   /** Carries out the Store options pop-up's choice. */
-  async store(ask: StoreAsk, mode: 'merge' | 'overwrite' | 'remove', opts: { cueOnly?: boolean; scope?: PresetScope } = {}) {
+  async store(ask: StoreAsk, mode: 'merge' | 'overwrite' | 'remove', opts: { cueOnly?: boolean; scope?: PresetScope; filter?: PresetKind[] } = {}) {
     try {
       if (ask.kind === 'cue') {
         await engine.send({ cmd: 'store_cue', sequence: ask.sequence, number: ask.number, mode,
-          ...(opts.cueOnly ? { cue_only: true } : {}), ...(ask.name ? { name: ask.name } : {}) });
+          ...(opts.cueOnly ? { cue_only: true } : {}), ...(opts.filter?.length ? { filter: opts.filter } : {}), ...(ask.name ? { name: ask.name } : {}) });
         const e = this.editing;
         if (e && e.sequence === ask.sequence && e.number === ask.number) await this.endEdit();
-        this.echo = { text: `Store Cue ${ask.number} /${mode}${opts.cueOnly ? ' /cueonly' : ''}`, error: false };
+        this.echo = { text: `Store Cue ${ask.number} /${mode}${opts.cueOnly ? ' /cueonly' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };
       } else {
         await engine.send({ cmd: 'store_preset', preset: ask.preset, mode, ...(opts.scope ? { scope: opts.scope } : {}), ...(ask.name ? { name: ask.name } : {}) });
         this.echo = { text: `Store Preset ${ask.preset} /${mode}${opts.scope ? ` /${opts.scope}` : ''}`, error: false };

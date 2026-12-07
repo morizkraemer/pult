@@ -14,7 +14,7 @@ export interface Grid { cols: number; rows: number }
 export type WindowType =
   | 'fixture-sheet' | 'sequence-sheet' | 'groups' | 'presets' | 'phasers' | 'sequences' | 'views'
   | 'phaser-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters' | 'cue-sheet'
-  | 'layout' | 'matricks' | 'macros' | 'selection-grid';
+  | 'layout' | 'matricks' | 'macros' | 'selection-grid' | 'track-sheet';
 
 export type WindowSettings = Record<string, string | number | boolean>;
 

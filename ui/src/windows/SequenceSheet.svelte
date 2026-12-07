@@ -30,8 +30,14 @@
     // Pool address (4.3), as typed and shown on the tiles, not the internal id.
     if ('preset' in c) { const id = c.preset; const p = show.presets.find((x) => x.id === id); return p ? `Preset ${presetAddress(p)} ${p.name}` : `Preset ${id}`; }
     if ('phaser' in c) { const id = c.phaser; return `Phaser ${id} ${show.phasers.find((p) => p.id === id)?.name ?? ''}`; }
+    if ('release' in c) return c.release.length ? `Release ${c.release.join(' · ')}` : 'Release (all)';
     return Object.entries(c.values).map(([a, v]) => `${a} ${Math.round(v * 100)}`).join(' · ');
   }
+  /** Line time; a fan shows as "0→3". */
+  const tm = (l: CueLine, k: 'fade' | 'delay') => {
+    const a = l[k], b = l[`${k}_to`];
+    return a === undefined ? '' : b === undefined ? String(a) : `${a}→${b}`;
+  };
   const trig = (t: { kind: string; seconds?: number }) => (t.kind === 'wait' ? `Wait ${t.seconds}` : t.kind === 'follow' ? 'Follow' : 'Go');
   const goto = (i: number) => seqId != null && engine.fire({ cmd: 'goto', sequence: seqId, cue: i });
 </script>
@@ -48,7 +54,7 @@
         </tr>
         {#if pb?.cue_index === i || (!pb && i === 0)}
           {#each c.lines as l}
-            <tr class="ln"><td></td><td colspan="2">{target(show, l)}</td><td class="m">{l.fade ?? ''}</td><td class="m">{l.delay ?? ''}</td><td>{content(show, l)}</td></tr>
+            <tr class="ln"><td></td><td colspan="2">{target(show, l)}</td><td class="m">{tm(l, 'fade')}</td><td class="m">{tm(l, 'delay')}</td><td>{content(show, l)}</td></tr>
           {/each}
         {/if}
       {/each}

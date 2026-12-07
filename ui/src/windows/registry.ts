@@ -11,6 +11,7 @@ import PoolWindow from './PoolWindow.svelte';
 import PresetsWindow from './PresetsWindow.svelte';
 import SequenceSheet from './SequenceSheet.svelte';
 import CueSheet from './CueSheet.svelte';
+import TrackSheet from './TrackSheet.svelte';
 import Playbacks from './Playbacks.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
 import History from './History.svelte';
@@ -68,6 +69,13 @@ export const WINDOWS: WindowDef[] = [
     settings: [{ key: 'sequence', label: 'Edits', default: 'selected',
       choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] }],
     title: (w, show) => typeof w.settings?.sequence === 'number' ? `Cue sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Cue sheet' },
+  { type: 'track-sheet', name: 'Tracking sheet', tabs: ['Playback'], min: { w: 6, h: 3 }, body: TrackSheet,
+    props: (w) => ({ settings: w.settings ?? {} }),
+    settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
+      choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
+      { key: 'attributes', label: 'Attributes', default: 'feature',
+        choices: () => [{ value: 'feature', label: 'Current feature group' }, { value: 'all', label: 'All' }] }],
+    title: (w, show) => typeof w.settings?.sequence === 'number' ? `Tracking sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Tracking sheet' },
   pool('groups', 'Groups', 'groups', ['Common', 'Pools']),
   { type: 'presets', name: 'Presets', tabs: ['Common', 'Presets'], min: { w: 3, h: 2 }, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),

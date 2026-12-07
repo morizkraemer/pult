@@ -89,6 +89,9 @@ export function programmerAttributes(show: Show, lines: CueLine[], values: Recor
       }
     } else if ('values' in line.content) {
       attrs = Object.keys(line.content.values);
+    } else if ('release' in line.content) {
+      const r = line.content.release;
+      attrs = r.length ? r : [...new Set(ids.flatMap((id) => fixtureAttributes(show, id)))];
     } else if ('phaser' in line.content) {
       const ph = show.phasers.find((x) => x.id === (line.content as { phaser: number }).phaser);
       attrs = [...new Set(ph?.steps.flatMap((s) => Object.keys(s.values)) ?? [])];

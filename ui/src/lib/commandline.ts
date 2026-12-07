@@ -3,13 +3,14 @@
 // and state. Both are pure so they can be tested without an engine.
 
 import type { ViewAction } from './layout';
-import { PRESET_POOLS, presetAddress, type Command, type Executor, type FixtureId, type PresetKind, type Sequence, type Show } from './types';
+import { NO_MATRICKS, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Sequence, type Show } from './types';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
-  | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime';
+  | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
+  | 'release' | 'invert' | 'align' | 'block' | 'unblock';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -17,7 +18,9 @@ export interface ObjRef { kind: ObjectKind; spans: Span[] }
 /** A preset as the engine takes it: id (3) or pool address ("4.3"). */
 export type PresetRef = number | string;
 /** `At 0 Thru 100` fans: `to` is the level of the last fixture. */
-export type AtValue = { level: number; to?: number } | { preset: PresetRef };
+export type AtValue = { level: number; to?: number } | { preset: PresetRef } | { release: true };
+/** `Fade 3` / `Delay 0 Thru 2`; no `from` = take the timing away. */
+export interface Timing { from?: number; to?: number }
 
 export interface Parsed {
   verb?: Verb;
@@ -29,6 +32,14 @@ export interface Parsed {
   options: string[];
   /** `Fixture 301 Patch 1.15`: the address after Patch ("1.15", "15", or "-" to unpatch). */
   patch?: string;
+  /** `Attribute "Pan" At 50`: At sets this attribute instead of Dimmer. */
+  attribute?: string;
+  /** `If Group 2`: keep only fixtures that are also in this object. */
+  ifObject?: ObjRef;
+  fade?: Timing;
+  delay?: Timing;
+  /** `Align >`: the Align symbol typed after Align. */
+  align?: string;
 }
 
 // Words the operator may type, with MA3's usual short forms.
@@ -67,6 +78,15 @@ add(['highlight', 'highlt', 'high', 'hi'], { verb: 'highlight' });
 add(['freeze', 'frz'], { verb: 'freeze' });
 add(['preview', 'prvw'], { verb: 'preview' });
 add(['progtime', 'programmertime', 'ptime'], { verb: 'progtime' });
+add(['release', 'rel'], { verb: 'release' });
+add(['invert', 'inv'], { verb: 'invert' });
+add(['align', 'ali'], { verb: 'align' });
+add(['block', 'blo'], { verb: 'block' });
+add(['unblock', 'unb'], { verb: 'unblock' });
+add(['attribute', 'attr', 'att'], { word: 'attribute' });
+add(['if'], { word: 'if' });
+add(['fade', 'fad'], { word: 'fade' });
+add(['delay', 'dela', 'dly'], { word: 'delay' });
 add(['at', '@'], { word: 'at' });
 add(['thru', 'through', 't'], { word: 'thru' });
 add(['full'], { word: 'full' });
@@ -93,6 +113,7 @@ export function parse(text: string): Parsed {
   const p: Parsed = { objects: [], options: [] };
   let i = 0;
   let afterAt = false;
+  let afterIf = false;
   let current: ObjRef | null = null;
   let pendingSign: 1 | -1 = 1;
   let signPending = false;
@@ -114,15 +135,53 @@ export function parse(text: string): Parsed {
       p.label = toks.slice(i).join(' '); break;
     }
     const w = WORDS[t];
+    // At Release: the selection's attributes go back to default.
+    if (afterAt && !p.at && w?.verb === 'release') { p.at = { release: true }; i++; continue; }
+    // A bare Release / Invert / Align after a selection acts on it.
+    if (w?.verb && (w.verb === 'release' || w.verb === 'invert' || w.verb === 'align') && !p.verb && !afterAt && p.objects.length) {
+      p.verb = w.verb; current = null; i++;
+      if (w.verb === 'align' && /^(<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
+      continue;
+    }
     if (w?.verb) {
       if (p.verb || p.objects.length) throw new Error(`"${raw}" must come first`);
-      p.verb = w.verb; i++; continue;
+      p.verb = w.verb; i++;
+      if (w.verb === 'align' && /^(<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
+      continue;
+    }
+    if (w?.word === 'attribute') {
+      const n = toks[i + 1];
+      if (n === undefined) throw new Error('Attribute needs a name, such as Attribute "Pan"');
+      p.attribute = n.startsWith('"') ? n.slice(1) : n;
+      current = null; i += 2; continue;
+    }
+    if (w?.word === 'if') {
+      if (afterAt) throw new Error('If comes before At');
+      afterIf = true; current = null; i++;
+      const o = WORDS[toks[i]?.toLowerCase()]?.obj;
+      if (!o && !num(toks[i])) throw new Error('If needs a group or fixtures, such as If Group 2');
+      if (num(toks[i])) { current = { kind: 'fixture', spans: [] }; p.ifObject = current; }
+      continue;
+    }
+    if (w?.word === 'fade' || w?.word === 'delay') {
+      const tm: Timing = {};
+      i++;
+      if (num(toks[i])) {
+        tm.from = parseFloat(toks[i]); i++;
+        if (WORDS[toks[i]?.toLowerCase()]?.word === 'thru') {
+          if (!num(toks[i + 1])) throw new Error(`${w.word === 'fade' ? 'Fade' : 'Delay'} … Thru needs a time on both sides`);
+          tm.to = parseFloat(toks[i + 1]); i += 2;
+        }
+      }
+      p[w.word] = tm; current = null; continue;
     }
     if (w?.obj) {
       // "Group 1 + Group 3" continues the same list, as "Group 1 + 3" does.
       if ((current as ObjRef | null)?.kind === w.obj && signPending) { signPending = false; i++; continue; }
       current = { kind: w.obj, spans: [] };
-      if (afterAt) p.atObject = current; else p.objects.push(current);
+      if (afterAt) p.atObject = current;
+      else if (afterIf && !p.ifObject) p.ifObject = current;
+      else p.objects.push(current);
       pendingSign = 1;
       i++; continue;
     }
@@ -161,6 +220,7 @@ export function parse(text: string): Parsed {
     if (num(t)) {
       // A bare number at the start means Fixture, as on MA3.
       if (!current) {
+        if (p.ifObject) throw new Error('If takes one object, such as If Group 2');
         current = { kind: 'fixture', spans: [] };
         if (afterAt) p.atObject = current; else p.objects.push(current);
       }
@@ -259,11 +319,13 @@ export interface Context {
   modes?: { blind?: boolean; highlight?: boolean; freeze?: boolean; preview?: boolean };
   /** Cue being edited in Blind (Edit Cue), if any. */
   editing?: { sequence: number; number: number } | null;
+  /** The programmer's MAtricks, for Align. */
+  matricks?: Matricks;
 }
 
 /** Store into something that exists without an option: the Store options pop-up asks. */
 export type StoreAsk =
-  | { kind: 'cue'; sequence: number; number: number; name?: string; cueOnly?: boolean }
+  | { kind: 'cue'; sequence: number; number: number; name?: string; cueOnly?: boolean; filter?: PresetKind[] }
   | { kind: 'preset'; preset: PresetRef; name?: string; scope?: PresetScope };
 export type PresetScope = 'selective' | 'global' | 'universal';
 const SCOPES: PresetScope[] = ['selective', 'global', 'universal'];
@@ -357,16 +419,58 @@ function cueNumbers(o: ObjRef, seq: Sequence | undefined): number[] {
   return out;
 }
 
+/** Every attribute the show's fixture types have. */
+export function showAttributes(show: Show): string[] {
+  const out = new Set<string>();
+  for (const t of show.fixture_types) for (const m of t.modes) for (const c of m.channels) out.add(c.attribute);
+  return [...out];
+}
+
+/** `Attribute "pan"` → "Pan": matched to the show's attributes, any case. */
+export function findAttribute(show: Show, name: string): string {
+  const all = showAttributes(show);
+  const hit = all.find((a) => a === name) ?? all.find((a) => a.toLowerCase() === name.toLowerCase());
+  if (!hit) throw new Error(`no attribute "${name}" in this show`);
+  return hit;
+}
+
+const ALIGN_ORDER: Align[] = ['off', 'rise', 'fall', 'edges', 'centre'];
+const ALIGN_SYM: Record<string, Align> = { off: 'off', '<': 'rise', '>': 'fall', '><': 'edges', '<>': 'centre' };
+
+/** Fixture ids an object names (groups flattened), for If. */
+function objectFixtures(ctx: Context, o: ObjRef): FixtureId[] {
+  if (o.kind === 'fixture') return expandFixtures(o, ctx.show);
+  if (o.kind === 'group') {
+    const out: FixtureId[] = [];
+    for (const g of expand(o)) {
+      const grp = ctx.show.groups.find((x) => x.id === g);
+      if (!grp) throw new Error(`no group ${g}`);
+      for (const f of grp.fixtures) if (!out.some((x) => String(x) === String(f))) out.push(f);
+    }
+    return out;
+  }
+  throw new Error('If takes a group or fixtures');
+}
+
 export function plan(p: Parsed, ctx: Context): Plan {
   const cmds: Command[] = [];
   const first = p.objects[0];
   const obj = (k: ObjectKind) => p.objects.find((o) => o.kind === k);
+  const attribute = p.attribute !== undefined ? findAttribute(ctx.show, p.attribute) : undefined;
   const at = () => {
-    if (!p.at) return;
-    if ('preset' in p.at) cmds.push({ cmd: 'apply_preset', preset: poolRef(p.at.preset, ctx.presetKind) });
-    else if (p.at.to !== undefined) cmds.push({ cmd: 'fan_attribute', attribute: 'Dimmer', from: clamp01(p.at.level / 100), to: clamp01(p.at.to / 100) });
-    else cmds.push({ cmd: 'set_attribute', attribute: 'Dimmer', value: clamp01(p.at.level / 100) });
+    if (p.at) {
+      if ('release' in p.at) cmds.push({ cmd: 'release', attributes: attribute ? [attribute] : [] });
+      else if ('preset' in p.at) cmds.push({ cmd: 'apply_preset', preset: poolRef(p.at.preset, ctx.presetKind) });
+      else if (p.at.to !== undefined) cmds.push({ cmd: 'fan_attribute', attribute: attribute ?? 'Dimmer', from: clamp01(p.at.level / 100), to: clamp01(p.at.to / 100) });
+      else cmds.push({ cmd: 'set_attribute', attribute: attribute ?? 'Dimmer', value: clamp01(p.at.level / 100) });
+    } else if (attribute !== undefined && !p.verb) throw new Error(`Attribute "${attribute}" At <level>`);
+    for (const [key, tm] of [['fade', p.fade], ['delay', p.delay]] as const) {
+      if (!tm) continue;
+      cmds.push({ cmd: 'programmer_timing', ...(key === 'delay' ? { delay: true } : {}), ...(tm.from !== undefined ? { from: tm.from } : {}), ...(tm.to !== undefined ? { to: tm.to } : {}) });
+    }
   };
+  // If: fixtures outside this object drop out.
+  const ifSet = p.ifObject ? new Set(objectFixtures(ctx, p.ifObject).map(String)) : null;
 
   switch (p.verb) {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
@@ -391,6 +495,9 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
       const mode = p.options.find((o) => STORE_MODES.includes(o));
       const cueOnly = p.options.includes('cueonly');
+      // Store Cue 5 /color /position: only those feature groups.
+      const filter = p.options.filter((o) => o !== 'all' && (PRESET_KINDS as string[]).includes(o)) as PresetKind[];
+      const f = filter.length ? { filter } : {};
       switch (first.kind) {
         case 'cue': case 'sequence': {
           // Store Cue 5, Store Cue 5 Sequence 2, Store Sequence 2 Cue 5;
@@ -401,15 +508,15 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const sequence = editing ? editing.sequence : cueSequence(ctx, p);
           const number = editing ? editing.number : cue?.spans.length ? single(cue) : undefined;
           const exists = number !== undefined && !!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number);
-          if (exists && !mode) return { commands: [], storeAsk: { kind: 'cue', sequence, number: number!, ...(p.label ? { name: p.label } : {}), ...(cueOnly ? { cueOnly } : {}) } };
-          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(cueOnly ? { cue_only: true } : {}), ...(p.label ? { name: p.label } : {}) }] };
+          if (exists && !mode) return { commands: [], storeAsk: { kind: 'cue', sequence, number: number!, ...(p.label ? { name: p.label } : {}), ...(cueOnly ? { cueOnly } : {}), ...f } };
+          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(cueOnly ? { cue_only: true } : {}), ...(p.label ? { name: p.label } : {}), ...f }] };
         }
         case 'executor': {
           const ref = first.spans[0].from;
           const e = findExecutor(ctx, ref);
           const seq = execSequence(ctx, e);
           if (e && seq == null) throw new Error(`executor ${ref} holds no sequence`);
-          if (seq != null) return { commands: [{ cmd: 'store_cue', sequence: seq, ...(mode ? { mode } : {}) }] };
+          if (seq != null) return { commands: [{ cmd: 'store_cue', sequence: seq, ...(mode ? { mode } : {}), ...f }] };
           // Empty slot: a new sequence, then put it on the executor.
           const id = Math.max(0, ...ctx.show.sequences.map((s) => s.id)) + 1;
           const { page, slot } = execRef(ctx, ref);
@@ -536,6 +643,27 @@ export function plan(p: Parsed, ctx: Context): Plan {
         : { cmd: 'edit', op: 'renumber_cue', sequence, number, to }] };
     }
 
+    case 'release': case 'invert': case 'align': {
+      // Fixture 3 Release, Group 2 Invert …: select first, then act.
+      const sel = first || p.ifObject ? plan({ ...p, verb: undefined, at: undefined, fade: undefined, delay: undefined, attribute: undefined }, ctx).commands : [];
+      if (p.verb === 'release') return { commands: [...sel, { cmd: 'release', attributes: attribute ? [attribute] : [] }] };
+      if (p.verb === 'invert') return { commands: [...sel, { cmd: 'invert' }] };
+      const m = ctx.matricks ?? NO_MATRICKS;
+      const align = p.align !== undefined ? ALIGN_SYM[p.align]
+        : ALIGN_ORDER[(ALIGN_ORDER.indexOf(m.align) + 1) % ALIGN_ORDER.length];
+      return { commands: [...sel, { cmd: 'set_matricks', matricks: { ...m, align } }] };
+    }
+
+    case 'block': case 'unblock': {
+      if (first?.kind !== 'cue') throw new Error(`${p.verb === 'block' ? 'Block' : 'Unblock'} Cue <n>`);
+      const sequence = cueSequence(ctx, p);
+      const seq = ctx.show.sequences.find((s) => s.id === sequence);
+      if (seq && !seq.tracking) throw new Error(`sequence ${sequence} does not track; its cues already hold all their values`);
+      const numbers = cueNumbers(first, seq);
+      if (!numbers.length || numbers.some((n) => !seq?.cues.some((c) => c.number === n))) throw new Error(`no such cue in sequence ${sequence}`);
+      return { commands: numbers.map((number) => ({ cmd: 'edit', op: `${p.verb}_cue`, sequence, number })) };
+    }
+
     case 'blind': case 'highlight': case 'freeze':
       return { commands: [{ cmd: p.verb, on: !ctx.modes?.[p.verb] }] };
 
@@ -584,8 +712,22 @@ export function plan(p: Parsed, ctx: Context): Plan {
 
   // No verb: select things, then apply At.
   if (!first) {
-    if (p.at) { at(); return { commands: cmds }; }
-    return { commands: [] };
+    // If Group 2 alone: narrow the current selection.
+    if (ifSet) {
+      const keep = ctx.selection.filter((f) => ifSet.has(String(f)));
+      if (!keep.length) throw new Error('If leaves no fixtures selected');
+      cmds.push({ cmd: 'select', fixtures: keep, mode: 'replace' });
+    }
+    at();
+    return { commands: cmds };
+  }
+  if (ifSet && first.kind !== 'fixture' && first.kind !== 'group') throw new Error('If narrows a selection of fixtures or groups');
+  if (ifSet && first.kind === 'group') {
+    const keep = objectFixtures(ctx, { ...first, spans: first.spans.filter((s) => s.sign === 1) }).filter((f) => ifSet.has(String(f)));
+    if (!keep.length) throw new Error('If leaves no fixtures selected');
+    cmds.push({ cmd: 'select', fixtures: keep, mode: 'add' });
+    at();
+    return { commands: cmds };
   }
   switch (first.kind) {
     case 'fixture': {
@@ -595,7 +737,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const removed = first.spans.filter((s) => s.sign === -1).flatMap((s) => expandFixtures({ kind: 'fixture', spans: [{ ...s, sign: 1 }] }, ctx.show));
       const unknown = [...add, ...removed].filter((id) => !known(id));
       if (unknown.length === add.length + removed.length) throw new Error(`no fixture ${unknown.join(', ')}`);
-      const addOk = add.filter(known);
+      const addOk = add.filter(known).filter((id) => !ifSet || ifSet.has(String(id)));
+      if (ifSet && !addOk.length) throw new Error('If leaves no fixtures selected');
       const remOk = removed.filter((id) => known(id) && !addOk.includes(id));
       if (addOk.length) cmds.push({ cmd: 'select', fixtures: addOk, mode: 'add' });
       if (remOk.length) cmds.push({ cmd: 'select', fixtures: remOk, mode: 'remove' });

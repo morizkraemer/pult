@@ -7,22 +7,28 @@
   import { ui } from '../lib/ui.svelte';
   import { presetAddress } from '../lib/types';
   import type { PresetScope } from '../lib/commandline';
+  import type { PresetKind } from '../lib/types';
+  import { FEATURE_GROUPS } from '../lib/attributes';
 
   const ask = $derived(ui.storeAsk);
   const show = $derived(engine.show);
   let cueOnly = $state(false);
   let scope = $state<PresetScope>('selective');
+  // Store filter (MA3 Filter): only these feature groups; none = all.
+  let filter = $state<PresetKind[]>([]);
+  const toggle = (k: PresetKind) => (filter = filter.includes(k) ? filter.filter((x) => x !== k) : [...filter, k]);
   // Each new ask starts from what was typed (/cueonly, /global …).
   $effect(() => {
     if (!ask) return;
     cueOnly = ask.kind === 'cue' ? !!ask.cueOnly : false;
+    filter = ask.kind === 'cue' ? [...(ask.filter ?? [])] : [];
     scope = ask.kind === 'preset' ? ask.scope ?? 'selective' : 'selective';
   });
   const seq = $derived(ask?.kind === 'cue' ? show?.sequences.find((s) => s.id === ask.sequence) : undefined);
   const cue = $derived(ask?.kind === 'cue' ? seq?.cues.find((c) => c.number === ask.number) : undefined);
   const preset = $derived(ask?.kind === 'preset' ? show?.presets.find((p) => presetAddress(p) === ask.preset) : undefined);
   const close = () => (ui.storeAsk = null);
-  const go = (mode: 'merge' | 'overwrite' | 'remove') => ask && ui.store(ask, mode, ask.kind === 'cue' ? { cueOnly } : { scope });
+  const go = (mode: 'merge' | 'overwrite' | 'remove') => ask && ui.store(ask, mode, ask.kind === 'cue' ? { cueOnly, filter } : { scope });
   const SCOPES: { v: PresetScope; l: string; d: string }[] = [
     { v: 'selective', l: 'Selective', d: 'these fixtures' },
     { v: 'global', l: 'Global', d: 'per fixture type' },
@@ -55,6 +61,13 @@
           <span class="n">CUE ONLY</span><span class="l">{cueOnly ? 'On' : 'Off'}</span></button>
         <span class="dim">{seq?.tracking ? 'The next cue keeps what it had, so the change does not track on.' : 'Sequence does not track, so the change stays in this cue anyway.'}</span>
       </div>
+      <div class="row filt" aria-label="Store filter">
+        <span class="dim fl">Filter</span>
+        {#each FEATURE_GROUPS as g}
+          <button type="button" class="chip" class:sel={filter.includes(g.kind)} onclick={() => toggle(g.kind)}>{g.name}</button>
+        {/each}
+        <span class="dim">{filter.length ? 'only these are stored' : 'everything is stored'}</span>
+      </div>
     {:else}
       <div class="row">
         {#each SCOPES as s}
@@ -78,4 +91,8 @@
   .row { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px; }
   .opt { height: 50px; width: 140px; flex: none; }
   .opt:disabled { opacity: .4; }
+  .filt { flex-wrap: wrap; gap: 4px; }
+  .fl { width: 40px; }
+  .chip { height: 32px; padding: 0 10px; background: #1f1f1f; border: 1px solid #363636; color: #cfcfcf; border-radius: 2px; font-size: 12px; }
+  .chip.sel { background: #3a3417; border-color: #d4b106; color: #ffe066; }
 </style>

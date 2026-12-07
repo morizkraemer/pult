@@ -234,3 +234,58 @@ describe('cue editing and programmer modes', () => {
     expect(run('ProgTime').commands).toEqual([{ cmd: 'programmer_fade', seconds: 0 }]);
   });
 });
+
+describe('programming depth', () => {
+  const typed: Show = {
+    ...show,
+    fixture_types: [{ id: 't', manufacturer: '', name: 'T', modes: [{ name: 'm', footprint: 3, channels: [
+      { attribute: 'Dimmer', offset: 0, default: 0 }, { attribute: 'Pan', offset: 1, default: 0.5 }, { attribute: 'Tilt', offset: 2, default: 0.5 }] }] }],
+    sequences: [{ ...show.sequences[0], tracking: true }],
+  };
+  const r = (text: string, o: Partial<Context> = {}) => plan(parse(text), ctx({ show: typed, ...o }));
+
+  it('Attribute "Pan" At 50 sets that attribute, any case', () => {
+    expect(r('Fixture 1 Attribute "pan" At 50').commands).toEqual([
+      { cmd: 'select', fixtures: [1], mode: 'add' }, { cmd: 'set_attribute', attribute: 'Pan', value: 0.5 }]);
+    expect(r('Attribute Tilt At 0 Thru 100').commands).toEqual([{ cmd: 'fan_attribute', attribute: 'Tilt', from: 0, to: 1 }]);
+    expect(() => r('Attribute "Zoom" At 50')).toThrow(/no attribute/);
+  });
+  it('Release, At Release and Attribute … At Release', () => {
+    expect(r('Release').commands).toEqual([{ cmd: 'release', attributes: [] }]);
+    expect(r('Fixture 2 Release').commands).toEqual([{ cmd: 'select', fixtures: [2], mode: 'add' }, { cmd: 'release', attributes: [] }]);
+    expect(r('Attribute "Pan" At Release').commands).toEqual([{ cmd: 'release', attributes: ['Pan'] }]);
+  });
+  it('Invert and Align', () => {
+    expect(r('Invert').commands).toEqual([{ cmd: 'invert' }]);
+    expect(r('Group 1 Invert').commands).toEqual([{ cmd: 'select_group', group: 1, mode: 'add' }, { cmd: 'invert' }]);
+    const m = { blocks: 0, groups: 0, wings: 0, interleave: 0, shuffle: 0, align: 'rise' as const, axis: 'x' as const };
+    expect(r('Align', { matricks: m }).commands).toEqual([{ cmd: 'set_matricks', matricks: { ...m, align: 'fall' } }]);
+    expect(r('Align ><', { matricks: m }).commands).toEqual([{ cmd: 'set_matricks', matricks: { ...m, align: 'edges' } }]);
+    expect(r('Align off', { matricks: m }).commands[0]).toMatchObject({ matricks: { align: 'off' } });
+  });
+  it('If narrows a selection', () => {
+    expect(r('Fixture 1 Thru 12 If Group 1').commands).toEqual([{ cmd: 'select', fixtures: [1, 2, 3], mode: 'add' }]);
+    expect(r('If Group 2', { selection: [1, 11, 12] }).commands).toEqual([{ cmd: 'select', fixtures: [11, 12], mode: 'replace' }]);
+    expect(r('Group 1 If 2 Thru 5 At 50').commands).toEqual([
+      { cmd: 'select', fixtures: [2, 3], mode: 'add' }, { cmd: 'set_attribute', attribute: 'Dimmer', value: 0.5 }]);
+    expect(() => r('If Group 2', { selection: [1] })).toThrow(/no fixtures/);
+  });
+  it('Fade and Delay, with fans', () => {
+    expect(r('Fade 3').commands).toEqual([{ cmd: 'programmer_timing', from: 3 }]);
+    expect(r('Delay 0 Thru 2').commands).toEqual([{ cmd: 'programmer_timing', delay: true, from: 0, to: 2 }]);
+    expect(r('Fixture 1 Thru 3 At 100 Fade 2').commands).toEqual([
+      { cmd: 'select', fixtures: [1, 2, 3], mode: 'add' }, { cmd: 'set_attribute', attribute: 'Dimmer', value: 1 },
+      { cmd: 'programmer_timing', from: 2 }]);
+    expect(r('Fade').commands).toEqual([{ cmd: 'programmer_timing' }]);
+  });
+  it('Block and Unblock cues (tracking only)', () => {
+    expect(r('Block Cue 2').commands).toEqual([{ cmd: 'edit', op: 'block_cue', sequence: 1, number: 2 }]);
+    expect(r('Unblock Cue 1 Thru 2').commands).toEqual([
+      { cmd: 'edit', op: 'unblock_cue', sequence: 1, number: 1 }, { cmd: 'edit', op: 'unblock_cue', sequence: 1, number: 2 }]);
+    expect(() => run('Block Cue 2')).toThrow(/does not track/);
+  });
+  it('store filters', () => {
+    expect(r('Store Cue 9 /color /position').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 9, filter: ['color', 'position'] }]);
+    expect(r('Store Cue 2 /dimmer').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, filter: ['dimmer'] });
+  });
+});

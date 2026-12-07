@@ -44,8 +44,8 @@ export interface Phaser {
   size?: number; wings?: number; blocks?: number;
 }
 export type Target = { group: number } | { fixtures: FixtureId[] };
-export type LineContent = { values: AttributeValues } | { preset: number } | { phaser: number };
-export interface CueLine { target: Target; content: LineContent; fade?: number; delay?: number }
+export type LineContent = { values: AttributeValues } | { preset: number } | { phaser: number } | { release: string[] };
+export interface CueLine { target: Target; content: LineContent; fade?: number; delay?: number; fade_to?: number; delay_to?: number }
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
 export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[]; note?: string }
 export interface Sequence {

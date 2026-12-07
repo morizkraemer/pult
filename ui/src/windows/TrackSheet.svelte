@@ -1,0 +1,127 @@
+<script lang="ts">
+  // MA3 Tracking sheet: where each value of a sequence comes from. Rows are
+  // fixture attributes (the current feature group, or all), columns are
+  // cues. Bright = the cue sets it, dim = tracked from an earlier cue,
+  // "Rel" = released here. The running cue's column is green.
+  import { engine } from '../lib/engine.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import type { WindowSettings } from '../lib/layout';
+  import type { AttributeValues } from '../lib/types';
+  import { groupOf, orderAttributes, SHORT } from '../lib/attributes';
+  import { cmpFid, parseFid } from '../lib/fixtureId';
+
+  interface TrackCue {
+    number: number;
+    own: Record<string, AttributeValues>;
+    tracked: Record<string, AttributeValues>;
+    released: Record<string, string[]>;
+  }
+
+  let { settings = {} }: { settings?: WindowSettings } = $props();
+
+  const show = $derived(engine.show);
+  const snap = $derived(engine.snap);
+  const seqId = $derived.by(() => {
+    if (typeof settings.sequence === 'number') return settings.sequence;
+    const e = show?.executors.find((x) => x.id === ui.selectedExecutor);
+    if (e && typeof e.assignment === 'object' && 'sequence' in e.assignment) return e.assignment.sequence;
+    return snap?.playbacks[0]?.sequence ?? show?.sequences[0]?.id ?? null;
+  });
+  const seq = $derived(show?.sequences.find((s) => s.id === seqId) ?? null);
+  const pb = $derived(snap?.playbacks.find((p) => p.sequence === seqId) ?? null);
+
+  let sheet = $state<TrackCue[]>([]);
+  let error = $state('');
+  // Fetch again whenever the show (or the sequence shown) changes.
+  $effect(() => {
+    const id = seqId;
+    void show;
+    if (id == null) { sheet = []; return; }
+    engine.send({ cmd: 'track_sheet', sequence: id })
+      .then((d) => { sheet = d as TrackCue[]; error = ''; })
+      .catch((e) => { sheet = []; error = (e as Error).message; });
+  });
+
+  const all = $derived(settings.attributes === 'all');
+  type Row = { fixture: string; attr: string };
+  const rows = $derived.by(() => {
+    const keys = new Map<string, Set<string>>();
+    for (const c of sheet) {
+      for (const part of [c.own, c.tracked]) for (const [f, v] of Object.entries(part)) for (const a of Object.keys(v)) {
+        if (!keys.has(f)) keys.set(f, new Set());
+        keys.get(f)!.add(a);
+      }
+      for (const [f, attrs] of Object.entries(c.released)) for (const a of attrs) {
+        if (!keys.has(f)) keys.set(f, new Set());
+        keys.get(f)!.add(a);
+      }
+    }
+    const out: Row[] = [];
+    const fixtures = [...keys.keys()].sort((a, b) => cmpFid(parseFid(a) ?? a, parseFid(b) ?? b));
+    for (const f of fixtures) {
+      for (const a of orderAttributes(keys.get(f)!)) {
+        if (all || groupOf(a).kind === ui.featureGroup.kind) out.push({ fixture: f, attr: a });
+      }
+    }
+    return out;
+  });
+  const name = (f: string) => {
+    const id = parseFid(f);
+    const main = typeof id === 'number' ? id : Number(String(f).split('.')[0]);
+    return show?.fixtures.find((x) => x.id === main)?.name ?? '';
+  };
+  type Cell = { t: 'own' | 'trk' | 'rel' | ''; v: string };
+  function cell(c: TrackCue, r: Row): Cell {
+    const o = c.own[r.fixture]?.[r.attr];
+    if (o !== undefined) return { t: 'own', v: String(Math.round(o * 100)) };
+    if (c.released[r.fixture]?.includes(r.attr)) return { t: 'rel', v: 'Rel' };
+    const t = c.tracked[r.fixture]?.[r.attr];
+    if (t !== undefined) return { t: 'trk', v: String(Math.round(t * 100)) };
+    return { t: '', v: '' };
+  }
+</script>
+
+<div class="head dim">
+  {#if seq}{seq.id} {seq.name} · {seq.tracking ? 'tracking' : 'no tracking: every cue stands alone'} · {all ? 'all attributes' : ui.featureGroup.name}{:else}no sequence{/if}
+  <span style="flex:1"></span><span class="own">■</span> set here <span class="trk">■</span> tracked <span class="rel">Rel</span> released
+</div>
+{#if error}<div class="dim pad err">{error}</div>{/if}
+{#if seq && show}
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr><th class="fx">Fixture</th><th class="at">Attr</th>
+          {#each sheet as c, i (c.number)}<th class="m" class:curh={pb?.cue_index === i}>{c.number}</th>{/each}</tr>
+      </thead>
+      <tbody>
+        {#each rows as r (r.fixture + r.attr)}
+          <tr>
+            <td class="fx"><span class="m">{r.fixture}</span> <span class="dim">{name(r.fixture)}</span></td>
+            <td class="at dim">{SHORT[r.attr] ?? r.attr}</td>
+            {#each sheet as c, i (c.number)}
+              {@const x = cell(c, r)}
+              <td class="m v {x.t}" class:curc={pb?.cue_index === i}>{x.v}</td>
+            {/each}
+          </tr>
+        {:else}
+          <tr><td colspan={2 + sheet.length} class="dim">{sheet.length ? `No ${ui.featureGroup.name} values in this sequence.` : 'No cues.'}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+{/if}
+
+<style>
+  .head { display: flex; gap: 6px; align-items: center; padding: 3px 6px; font-size: 11px; border-bottom: 1px solid var(--line); }
+  .pad { padding: 6px; }
+  .scroll { overflow: auto; height: calc(100% - 22px); }
+  table { border-collapse: collapse; }
+  th, td { padding: 2px 6px; white-space: nowrap; }
+  th.m, td.v { text-align: right; min-width: 36px; }
+  .fx { position: sticky; left: 0; background: var(--bg, #111); }
+  .own { color: #f0f0f0; font-weight: 600; }
+  .trk { color: #6f6f6f; }
+  .rel { color: #e0a050; }
+  .curh { color: var(--run); }
+  .curc { background: #16201a; }
+</style>
