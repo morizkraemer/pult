@@ -140,6 +140,9 @@
   }
   // Capture lost (or cancelled) without a pointerup: drop the gesture.
   function cancel(e: PointerEvent) {
+    // lostpointercapture bubbles up from the tapped fixture when capture
+    // moves to the svg: only the svg's own loss ends the gesture.
+    if (e.type === 'lostpointercapture' && e.target !== svg) return;
     if (drag && e.pointerId === drag.pointer) { drag = null; moving = null; }
   }
   const lassoRect = $derived(drag?.kind === 'lasso' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);

@@ -76,13 +76,18 @@ class Ui {
         phaserEdit.choose(p.editPhaser);
         this.encoderLayer = 'phaser';
       }
-      this.history = [text, ...this.history.slice(0, 49)];
       this.echo = { text, error: false };
       if (p.patch) {
         const n = patchDraft.stagePatch(p.patch.fixtures, p.patch.address);
         this.echo = { text: `${n} change${n === 1 ? '' : 's'} staged: Apply in Patch`, error: false };
       }
-      this.line = '';
+      // A macro line (quiet) leaves the typed line and history alone. Else
+      // clear the line only if it still holds what ran, so text typed while a
+      // macro waited, or a half-typed line when a key runs Blind, stays.
+      if (!quiet) {
+        this.history = [text, ...this.history.slice(0, 49)];
+        if (this.line.trim() === text) this.line = '';
+      }
       return true;
     } catch (e) {
       this.fail((e as Error).message);

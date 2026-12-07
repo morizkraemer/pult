@@ -756,6 +756,7 @@ impl EngineState {
     /// Replaces the selection with these fixtures.
     pub fn select(&mut self, fixtures: Vec<FixtureId>) {
         self.programmer.sources = fixtures.into_iter().map(SelectionSource::Fixture).collect();
+        self.programmer.grid.clear();
         self.rebuild_selection(None);
     }
 
@@ -769,6 +770,7 @@ impl EngineState {
         match mode {
             SelectMode::Replace => {
                 p.sources = fixtures.into_iter().map(SelectionSource::Fixture).collect();
+                p.grid.clear();
             }
             SelectMode::Add => {
                 for f in fixtures {
@@ -807,7 +809,10 @@ impl EngineState {
         let p = &mut self.programmer;
         let src = SelectionSource::Group(group);
         match mode {
-            SelectMode::Replace => p.sources = vec![src],
+            SelectMode::Replace => {
+                p.sources = vec![src];
+                p.grid.clear();
+            }
             SelectMode::Add => {
                 if !p.sources.contains(&src) {
                     p.sources.push(src);
@@ -843,6 +848,9 @@ impl EngineState {
                 })
                 .collect(),
         };
+        // Grid cells of fixtures no longer selected go.
+        let sel = &p.selection;
+        p.grid.retain(|c| sel.contains(&c.fixture));
         p.step = None;
         p.selection_group = match p.sources.as_slice() {
             [SelectionSource::Group(g)] => Some(*g),
@@ -900,6 +908,9 @@ impl EngineState {
         let re = |id: &mut FixtureId| crate::edit::renumbered(&m, id);
         let p = &mut self.programmer;
         p.selection.iter_mut().for_each(re);
+        for c in &mut p.grid {
+            re(&mut c.fixture);
+        }
         for s in &mut p.sources {
             if let SelectionSource::Fixture(f) = s {
                 re(f);

@@ -104,3 +104,25 @@ fn align_never_freezes_the_encoder() {
         .unwrap();
     assert!((dim(&st, 11) - 0.3).abs() < 1e-6);
 }
+
+#[test]
+fn a_new_selection_starts_a_new_grid() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.select_group_mode(&show, 1, SelectMode::Replace).unwrap();
+    let cell = |f: u32, x, y| pult_core::state::GridCell {
+        fixture: fid(f),
+        x,
+        y,
+    };
+    st.set_grid(vec![
+        cell(11, 0, 0),
+        cell(12, 1, 0),
+        cell(13, 0, 1),
+        cell(14, 1, 1),
+    ]);
+    st.select_fixtures(&show, fids([12]), SelectMode::Remove);
+    assert!(st.programmer.grid.iter().all(|c| c.fixture != fid(12)));
+    st.select_fixtures(&show, fids([13, 14]), SelectMode::Replace);
+    assert!(st.programmer.grid.is_empty());
+}

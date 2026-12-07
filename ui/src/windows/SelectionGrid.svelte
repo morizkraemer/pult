@@ -33,9 +33,18 @@
     msg = `From layout ${best.id} ${best.name}`;
     // Plan positions become grid lines: each distinct x (y) is a column (row).
     const pos = new Map(best.items.map((i) => [String(i.fixture), i]));
-    const xs = [...new Set(best.items.map((i) => i.x))].sort((a, b) => a - b);
-    const ys = [...new Set(best.items.map((i) => i.y))].sort((a, b) => a - b);
-    set(sel.flatMap((f): [FixtureId, number, number][] => { const p = pos.get(String(f)); return p ? [[f, xs.indexOf(p.x), ys.indexOf(p.y)]] : []; }));
+    // Positions closer than 0.75 plan units share a line, so slightly
+    // uneven hand placement still gives clean rows and columns.
+    const here = best.items.filter((i) => sel.some((f) => String(f) === String(i.fixture)));
+    const lineOf = (vals: number[]) => {
+      const sorted = [...new Set(vals)].sort((a, b) => a - b);
+      const line = new Map<number, number>();
+      let n = -1, prev = -Infinity;
+      for (const v of sorted) { if (v - prev > 0.75) n++; line.set(v, n); prev = v; }
+      return line;
+    };
+    const lx = lineOf(here.map((i) => i.x)), ly = lineOf(here.map((i) => i.y));
+    set(sel.flatMap((f): [FixtureId, number, number][] => { const p = pos.get(String(f)); return p ? [[f, lx.get(p.x)!, ly.get(p.y)!]] : []; }));
   }
   const count = (l: { items: { fixture: FixtureId }[] }) => l.items.filter((i) => sel.some((f) => String(f) === String(i.fixture))).length;
 
