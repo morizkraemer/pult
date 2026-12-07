@@ -10,7 +10,34 @@
         {
           "attribute": "Shutter",
           "offset": 0,
-          "default": 0.11764706
+          "default": 0.11764706,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.07450981,
+              "name": "Closed (Lamp switches to 800 watt mode after shutter is closed for 10 seconds)"
+            },
+            {
+              "from": 0.078431375,
+              "to": 0.19215687,
+              "name": "Open"
+            },
+            {
+              "from": 0.19607843,
+              "to": 0.78431374,
+              "name": "Strobe"
+            },
+            {
+              "from": 0.7882353,
+              "to": 0.8235294,
+              "name": "Open"
+            },
+            {
+              "from": 0.827451,
+              "to": 1.0,
+              "name": "Strobe"
+            }
+          ]
         },
         {
           "attribute": "Dimmer",
@@ -40,12 +67,265 @@
         {
           "attribute": "ColorWheel",
           "offset": 6,
-          "default": 0.0
+          "default": 0.0,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.003921569,
+              "to": 0.05490196,
+              "name": "Open \u2192 Color 2"
+            },
+            {
+              "from": 0.05882353,
+              "to": 0.05882353,
+              "name": "Color 2"
+            },
+            {
+              "from": 0.0627451,
+              "to": 0.11372549,
+              "name": "Color 2 \u2192 Color 3"
+            },
+            {
+              "from": 0.11764706,
+              "to": 0.11764706,
+              "name": "Color 3"
+            },
+            {
+              "from": 0.12156863,
+              "to": 0.17254902,
+              "name": "Color 3 \u2192 Color 4"
+            },
+            {
+              "from": 0.1764706,
+              "to": 0.1764706,
+              "name": "Color 4"
+            },
+            {
+              "from": 0.18039216,
+              "to": 0.23137255,
+              "name": "Color 4 \u2192 Color 5"
+            },
+            {
+              "from": 0.23529412,
+              "to": 0.23529412,
+              "name": "Color 5"
+            },
+            {
+              "from": 0.23921569,
+              "to": 0.2901961,
+              "name": "Color 5 \u2192 Color 6"
+            },
+            {
+              "from": 0.29411766,
+              "to": 0.29411766,
+              "name": "Color 6"
+            },
+            {
+              "from": 0.29803923,
+              "to": 0.34901962,
+              "name": "Color 6 \u2192 Color 7"
+            },
+            {
+              "from": 0.3529412,
+              "to": 0.3529412,
+              "name": "Color 7"
+            },
+            {
+              "from": 0.35686275,
+              "to": 0.40784314,
+              "name": "Color 7 \u2192 Color 8"
+            },
+            {
+              "from": 0.4117647,
+              "to": 0.4117647,
+              "name": "Color 8"
+            },
+            {
+              "from": 0.41568628,
+              "to": 0.46666667,
+              "name": "Color 8"
+            },
+            {
+              "from": 0.47058824,
+              "to": 0.47058824,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.4745098,
+              "to": 0.49019608,
+              "name": "Color 2"
+            },
+            {
+              "from": 0.49411765,
+              "to": 0.50980395,
+              "name": "Color 3"
+            },
+            {
+              "from": 0.5137255,
+              "to": 0.5294118,
+              "name": "Color 4"
+            },
+            {
+              "from": 0.53333336,
+              "to": 0.54901963,
+              "name": "Color 5"
+            },
+            {
+              "from": 0.5529412,
+              "to": 0.5686275,
+              "name": "Color 6"
+            },
+            {
+              "from": 0.57254905,
+              "to": 0.5882353,
+              "name": "Color 7"
+            },
+            {
+              "from": 0.5921569,
+              "to": 0.60784316,
+              "name": "Color 8"
+            },
+            {
+              "from": 0.6117647,
+              "to": 0.627451,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.6313726,
+              "to": 0.78431374,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.7882353,
+              "to": 0.79607844,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.8,
+              "to": 0.9529412,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.95686275,
+              "to": 0.96862745,
+              "name": "Random color"
+            },
+            {
+              "from": 0.972549,
+              "to": 0.9843137,
+              "name": "Random color"
+            },
+            {
+              "from": 0.9882353,
+              "to": 1.0,
+              "name": "Random color"
+            }
+          ]
         },
         {
           "attribute": "Gobo",
           "offset": 7,
-          "default": 0.0
+          "default": 0.0,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.03529412,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.039215688,
+              "to": 0.05490196,
+              "name": "Gobo 2"
+            },
+            {
+              "from": 0.05882353,
+              "to": 0.07450981,
+              "name": "Gobo 3"
+            },
+            {
+              "from": 0.078431375,
+              "to": 0.09411765,
+              "name": "Gobo 4"
+            },
+            {
+              "from": 0.09803922,
+              "to": 0.11372549,
+              "name": "Gobo 5"
+            },
+            {
+              "from": 0.11764706,
+              "to": 0.13333334,
+              "name": "Gobo 6"
+            },
+            {
+              "from": 0.13725491,
+              "to": 0.15294118,
+              "name": "Gobo 2"
+            },
+            {
+              "from": 0.15686275,
+              "to": 0.17254902,
+              "name": "Gobo 3"
+            },
+            {
+              "from": 0.1764706,
+              "to": 0.19215687,
+              "name": "Gobo 4"
+            },
+            {
+              "from": 0.19607843,
+              "to": 0.21176471,
+              "name": "Gobo 5"
+            },
+            {
+              "from": 0.21568628,
+              "to": 0.23137255,
+              "name": "Gobo 6"
+            },
+            {
+              "from": 0.23529412,
+              "to": 0.34901962,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.3529412,
+              "to": 0.46666667,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.47058824,
+              "to": 0.58431375,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.5882353,
+              "to": 0.7019608,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.7058824,
+              "to": 0.81960785,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.8235294,
+              "to": 0.9098039,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.9137255,
+              "to": 1.0,
+              "name": "Wheel rotation"
+            }
+          ]
         },
         {
           "attribute": "GoboRotation",
@@ -56,7 +336,167 @@
         {
           "attribute": "Gobo2",
           "offset": 10,
-          "default": 0.0
+          "default": 0.0,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.003921569,
+              "to": 0.05490196,
+              "name": "Open \u2192 Gobo 2"
+            },
+            {
+              "from": 0.05882353,
+              "to": 0.05882353,
+              "name": "Gobo 2"
+            },
+            {
+              "from": 0.0627451,
+              "to": 0.11372549,
+              "name": "Gobo 2 \u2192 Gobo 3"
+            },
+            {
+              "from": 0.11764706,
+              "to": 0.11764706,
+              "name": "Gobo 3"
+            },
+            {
+              "from": 0.12156863,
+              "to": 0.17254902,
+              "name": "Gobo 3 \u2192 Gobo 4"
+            },
+            {
+              "from": 0.1764706,
+              "to": 0.1764706,
+              "name": "Gobo 4"
+            },
+            {
+              "from": 0.18039216,
+              "to": 0.23137255,
+              "name": "Gobo 4 \u2192 Gobo 5"
+            },
+            {
+              "from": 0.23529412,
+              "to": 0.23529412,
+              "name": "Gobo 5"
+            },
+            {
+              "from": 0.23921569,
+              "to": 0.2901961,
+              "name": "Gobo 5 \u2192 Gobo 6"
+            },
+            {
+              "from": 0.29411766,
+              "to": 0.29411766,
+              "name": "Gobo 6"
+            },
+            {
+              "from": 0.29803923,
+              "to": 0.34901962,
+              "name": "Gobo 6 \u2192 Gobo 7"
+            },
+            {
+              "from": 0.3529412,
+              "to": 0.3529412,
+              "name": "Gobo 7"
+            },
+            {
+              "from": 0.35686275,
+              "to": 0.40784314,
+              "name": "Gobo 7 \u2192 Gobo 8"
+            },
+            {
+              "from": 0.4117647,
+              "to": 0.4117647,
+              "name": "Gobo 8"
+            },
+            {
+              "from": 0.41568628,
+              "to": 0.46666667,
+              "name": "Gobo 8"
+            },
+            {
+              "from": 0.47058824,
+              "to": 0.47058824,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.4745098,
+              "to": 0.49019608,
+              "name": "Gobo 2"
+            },
+            {
+              "from": 0.49411765,
+              "to": 0.50980395,
+              "name": "Gobo 3"
+            },
+            {
+              "from": 0.5137255,
+              "to": 0.5294118,
+              "name": "Gobo 4"
+            },
+            {
+              "from": 0.53333336,
+              "to": 0.54901963,
+              "name": "Gobo 5"
+            },
+            {
+              "from": 0.5529412,
+              "to": 0.5686275,
+              "name": "Gobo 6"
+            },
+            {
+              "from": 0.57254905,
+              "to": 0.5882353,
+              "name": "Gobo 7"
+            },
+            {
+              "from": 0.5921569,
+              "to": 0.60784316,
+              "name": "Gobo 8"
+            },
+            {
+              "from": 0.6117647,
+              "to": 0.627451,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.6313726,
+              "to": 0.78431374,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.7882353,
+              "to": 0.79607844,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.8,
+              "to": 0.9529412,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.95686275,
+              "to": 0.96862745,
+              "name": "Random gobo"
+            },
+            {
+              "from": 0.972549,
+              "to": 0.9843137,
+              "name": "Random gobo"
+            },
+            {
+              "from": 0.9882353,
+              "to": 1.0,
+              "name": "Random gobo"
+            }
+          ]
         },
         {
           "attribute": "Wash effect",
@@ -82,18 +522,288 @@
           "attribute": "Pan",
           "offset": 15,
           "fine": 16,
-          "default": 0.5000076
+          "default": 0.5000076,
+          "physical": [
+            -270.0,
+            270.0
+          ]
         },
         {
           "attribute": "Tilt",
           "offset": 17,
           "fine": 18,
-          "default": 0.5000076
+          "default": 0.5000076,
+          "physical": [
+            -134.0,
+            134.0
+          ]
         },
         {
           "attribute": "Control",
           "offset": 19,
-          "default": 0.0
+          "default": 0.0,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.03529412,
+              "name": "No function (disables calibration)"
+            },
+            {
+              "from": 0.039215688,
+              "to": 0.05490196,
+              "name": "Reset entire fixture"
+            },
+            {
+              "from": 0.05882353,
+              "to": 0.07450981,
+              "name": "Reset dimmer and shutter only"
+            },
+            {
+              "from": 0.078431375,
+              "to": 0.09411765,
+              "name": "Reset color (CMY, CTO and color wheel) only"
+            },
+            {
+              "from": 0.09803922,
+              "to": 0.11372549,
+              "name": "Reset beam (aerial effect gobos, static gobos, iris, wash effect, zoom, focus) only"
+            },
+            {
+              "from": 0.11764706,
+              "to": 0.13333334,
+              "name": "Reset pan and tilt only"
+            },
+            {
+              "from": 0.13725491,
+              "to": 0.15294118,
+              "name": "No function"
+            },
+            {
+              "from": 0.15686275,
+              "to": 0.17254902,
+              "name": "Lamp on"
+            },
+            {
+              "from": 0.1764706,
+              "to": 0.19215687,
+              "name": "Lamp off"
+            },
+            {
+              "from": 0.19607843,
+              "to": 0.21176471,
+              "name": "No function"
+            },
+            {
+              "from": 0.21568628,
+              "to": 0.23137255,
+              "name": "Enable calibration"
+            },
+            {
+              "from": 0.23529412,
+              "to": 0.2509804,
+              "name": "Linear dimming curve (menu override, setting unaffected by power off/on)"
+            },
+            {
+              "from": 0.25490198,
+              "to": 0.27058825,
+              "name": "Square law dimming curve (menu override, factory default setting, setting unaffected by power off/on)"
+            },
+            {
+              "from": 0.27450982,
+              "to": 0.2901961,
+              "name": "Inverse square law dimming curve (menu override, setting unaffected by power off/on)"
+            },
+            {
+              "from": 0.29411766,
+              "to": 0.30980393,
+              "name": "S-curve dimming curv (menu override, setting unaffected by power off/on)"
+            },
+            {
+              "from": 0.3137255,
+              "to": 0.32941177,
+              "name": "Normal pan and tilt speed (menu override - setting returns to MENU setting after power on/off)"
+            },
+            {
+              "from": 0.33333334,
+              "to": 0.34901962,
+              "name": "Fast pan and tilt speed (default setting, menu override - setting returns to MENU setting after power on/off)"
+            },
+            {
+              "from": 0.3529412,
+              "to": 0.36862746,
+              "name": "Slow pan and tilt speed (menu override - setting returns to MENU setting after power on/off)"
+            },
+            {
+              "from": 0.37254903,
+              "to": 0.3882353,
+              "name": "Effect shortcuts = ON (default setting, menu override, setting stays at factory default ON at power off/on)"
+            },
+            {
+              "from": 0.39215687,
+              "to": 0.40784314,
+              "name": "Effect shortcuts = OFF (menu override, setting returns to factory default ON at power off/on)"
+            },
+            {
+              "from": 0.4117647,
+              "to": 0.42745098,
+              "name": "Disable zoom/focus linkin"
+            },
+            {
+              "from": 0.43137255,
+              "to": 0.44705883,
+              "name": "Enable zoom/focus linking, near distance"
+            },
+            {
+              "from": 0.4509804,
+              "to": 0.46666667,
+              "name": "Enable zoom/focus linking, medium distance (default setting)"
+            },
+            {
+              "from": 0.47058824,
+              "to": 0.4862745,
+              "name": "Enable zoom/focus linking, far distance"
+            },
+            {
+              "from": 0.49019608,
+              "to": 0.49411765,
+              "name": "Ballast output full, set to 100% (default setting)"
+            },
+            {
+              "from": 0.49803922,
+              "to": 0.5019608,
+              "name": "Ballast output reduced to 90%"
+            },
+            {
+              "from": 0.5058824,
+              "to": 0.50980395,
+              "name": "Ballast output reduced to 80%"
+            },
+            {
+              "from": 0.5137255,
+              "to": 0.5176471,
+              "name": "Ballast output reduced to 70%"
+            },
+            {
+              "from": 0.52156866,
+              "to": 0.5254902,
+              "name": "Ballast output reduced to 60%"
+            },
+            {
+              "from": 0.5294118,
+              "to": 0.54509807,
+              "name": "Auto blackout = ON"
+            },
+            {
+              "from": 0.54901963,
+              "to": 0.5647059,
+              "name": "Auto blackout = OFF (default setting)"
+            },
+            {
+              "from": 0.5686275,
+              "to": 0.58431375,
+              "name": "No function"
+            },
+            {
+              "from": 0.5882353,
+              "to": 0.6039216,
+              "name": "Turn on control panel display"
+            },
+            {
+              "from": 0.60784316,
+              "to": 0.62352943,
+              "name": "Turn off control panel display"
+            },
+            {
+              "from": 0.627451,
+              "to": 0.6431373,
+              "name": "No function"
+            },
+            {
+              "from": 0.64705884,
+              "to": 0.6627451,
+              "name": "Store pan and tilt calibration"
+            },
+            {
+              "from": 0.6666667,
+              "to": 0.68235296,
+              "name": "Store dimmer calibration"
+            },
+            {
+              "from": 0.6862745,
+              "to": 0.7019608,
+              "name": "Store cyan calibration"
+            },
+            {
+              "from": 0.7058824,
+              "to": 0.72156864,
+              "name": "Store magenta calibration"
+            },
+            {
+              "from": 0.7254902,
+              "to": 0.7411765,
+              "name": "Store yellow calibration"
+            },
+            {
+              "from": 0.74509805,
+              "to": 0.7607843,
+              "name": "Store CTC calibration"
+            },
+            {
+              "from": 0.7647059,
+              "to": 0.78039217,
+              "name": "Store all CMY and CTC calibration"
+            },
+            {
+              "from": 0.78431374,
+              "to": 0.8,
+              "name": "Store aerial effect gobo wheel (wheel 1) slot index calibration"
+            },
+            {
+              "from": 0.8039216,
+              "to": 0.81960785,
+              "name": "Store beamshaper accessory calibration (if fitted)"
+            },
+            {
+              "from": 0.8235294,
+              "to": 0.85882354,
+              "name": "No function"
+            },
+            {
+              "from": 0.8627451,
+              "to": 0.8784314,
+              "name": "Store iris calibration"
+            },
+            {
+              "from": 0.88235295,
+              "to": 0.8980392,
+              "name": "Store focus calibration"
+            },
+            {
+              "from": 0.9019608,
+              "to": 0.91764706,
+              "name": "Store zoom calibration"
+            },
+            {
+              "from": 0.92156863,
+              "to": 0.9372549,
+              "name": "Store pan calibration"
+            },
+            {
+              "from": 0.9411765,
+              "to": 0.95686275,
+              "name": "Store tilt calibration"
+            },
+            {
+              "from": 0.9607843,
+              "to": 0.9764706,
+              "name": "Reset all calibration values to factory defaults"
+            },
+            {
+              "from": 0.98039216,
+              "to": 1.0,
+              "name": "No function"
+            }
+          ]
         }
       ],
       "virtual_dimmer": false
@@ -105,7 +815,34 @@
         {
           "attribute": "Shutter",
           "offset": 0,
-          "default": 0.11764706
+          "default": 0.11764706,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.07450981,
+              "name": "Closed (Lamp switches to 800 watt mode after shutter is closed for 10 seconds)"
+            },
+            {
+              "from": 0.078431375,
+              "to": 0.19215687,
+              "name": "Open"
+            },
+            {
+              "from": 0.19607843,
+              "to": 0.78431374,
+              "name": "Strobe"
+            },
+            {
+              "from": 0.7882353,
+              "to": 0.8235294,
+              "name": "Open"
+            },
+            {
+              "from": 0.827451,
+              "to": 1.0,
+              "name": "Strobe"
+            }
+          ]
         },
         {
           "attribute": "Dimmer",
@@ -136,12 +873,265 @@
         {
           "attribute": "ColorWheel",
           "offset": 7,
-          "default": 0.0
+          "default": 0.0,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.003921569,
+              "to": 0.05490196,
+              "name": "Open \u2192 Color 2"
+            },
+            {
+              "from": 0.05882353,
+              "to": 0.05882353,
+              "name": "Color 2"
+            },
+            {
+              "from": 0.0627451,
+              "to": 0.11372549,
+              "name": "Color 2 \u2192 Color 3"
+            },
+            {
+              "from": 0.11764706,
+              "to": 0.11764706,
+              "name": "Color 3"
+            },
+            {
+              "from": 0.12156863,
+              "to": 0.17254902,
+              "name": "Color 3 \u2192 Color 4"
+            },
+            {
+              "from": 0.1764706,
+              "to": 0.1764706,
+              "name": "Color 4"
+            },
+            {
+              "from": 0.18039216,
+              "to": 0.23137255,
+              "name": "Color 4 \u2192 Color 5"
+            },
+            {
+              "from": 0.23529412,
+              "to": 0.23529412,
+              "name": "Color 5"
+            },
+            {
+              "from": 0.23921569,
+              "to": 0.2901961,
+              "name": "Color 5 \u2192 Color 6"
+            },
+            {
+              "from": 0.29411766,
+              "to": 0.29411766,
+              "name": "Color 6"
+            },
+            {
+              "from": 0.29803923,
+              "to": 0.34901962,
+              "name": "Color 6 \u2192 Color 7"
+            },
+            {
+              "from": 0.3529412,
+              "to": 0.3529412,
+              "name": "Color 7"
+            },
+            {
+              "from": 0.35686275,
+              "to": 0.40784314,
+              "name": "Color 7 \u2192 Color 8"
+            },
+            {
+              "from": 0.4117647,
+              "to": 0.4117647,
+              "name": "Color 8"
+            },
+            {
+              "from": 0.41568628,
+              "to": 0.46666667,
+              "name": "Color 8"
+            },
+            {
+              "from": 0.47058824,
+              "to": 0.47058824,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.4745098,
+              "to": 0.49019608,
+              "name": "Color 2"
+            },
+            {
+              "from": 0.49411765,
+              "to": 0.50980395,
+              "name": "Color 3"
+            },
+            {
+              "from": 0.5137255,
+              "to": 0.5294118,
+              "name": "Color 4"
+            },
+            {
+              "from": 0.53333336,
+              "to": 0.54901963,
+              "name": "Color 5"
+            },
+            {
+              "from": 0.5529412,
+              "to": 0.5686275,
+              "name": "Color 6"
+            },
+            {
+              "from": 0.57254905,
+              "to": 0.5882353,
+              "name": "Color 7"
+            },
+            {
+              "from": 0.5921569,
+              "to": 0.60784316,
+              "name": "Color 8"
+            },
+            {
+              "from": 0.6117647,
+              "to": 0.627451,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.6313726,
+              "to": 0.78431374,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.7882353,
+              "to": 0.79607844,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.8,
+              "to": 0.9529412,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.95686275,
+              "to": 0.96862745,
+              "name": "Random color"
+            },
+            {
+              "from": 0.972549,
+              "to": 0.9843137,
+              "name": "Random color"
+            },
+            {
+              "from": 0.9882353,
+              "to": 1.0,
+              "name": "Random color"
+            }
+          ]
         },
         {
           "attribute": "Gobo",
           "offset": 8,
-          "default": 0.0
+          "default": 0.0,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.03529412,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.039215688,
+              "to": 0.05490196,
+              "name": "Gobo 2"
+            },
+            {
+              "from": 0.05882353,
+              "to": 0.07450981,
+              "name": "Gobo 3"
+            },
+            {
+              "from": 0.078431375,
+              "to": 0.09411765,
+              "name": "Gobo 4"
+            },
+            {
+              "from": 0.09803922,
+              "to": 0.11372549,
+              "name": "Gobo 5"
+            },
+            {
+              "from": 0.11764706,
+              "to": 0.13333334,
+              "name": "Gobo 6"
+            },
+            {
+              "from": 0.13725491,
+              "to": 0.15294118,
+              "name": "Gobo 2"
+            },
+            {
+              "from": 0.15686275,
+              "to": 0.17254902,
+              "name": "Gobo 3"
+            },
+            {
+              "from": 0.1764706,
+              "to": 0.19215687,
+              "name": "Gobo 4"
+            },
+            {
+              "from": 0.19607843,
+              "to": 0.21176471,
+              "name": "Gobo 5"
+            },
+            {
+              "from": 0.21568628,
+              "to": 0.23137255,
+              "name": "Gobo 6"
+            },
+            {
+              "from": 0.23529412,
+              "to": 0.34901962,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.3529412,
+              "to": 0.46666667,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.47058824,
+              "to": 0.58431375,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.5882353,
+              "to": 0.7019608,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.7058824,
+              "to": 0.81960785,
+              "name": "Wheel shake"
+            },
+            {
+              "from": 0.8235294,
+              "to": 0.9098039,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.9137255,
+              "to": 1.0,
+              "name": "Wheel rotation"
+            }
+          ]
         },
         {
           "attribute": "GoboRotation",
@@ -152,7 +1142,167 @@
         {
           "attribute": "Gobo2",
           "offset": 11,
-          "default": 0.0
+          "default": 0.0,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.0,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.003921569,
+              "to": 0.05490196,
+              "name": "Open \u2192 Gobo 2"
+            },
+            {
+              "from": 0.05882353,
+              "to": 0.05882353,
+              "name": "Gobo 2"
+            },
+            {
+              "from": 0.0627451,
+              "to": 0.11372549,
+              "name": "Gobo 2 \u2192 Gobo 3"
+            },
+            {
+              "from": 0.11764706,
+              "to": 0.11764706,
+              "name": "Gobo 3"
+            },
+            {
+              "from": 0.12156863,
+              "to": 0.17254902,
+              "name": "Gobo 3 \u2192 Gobo 4"
+            },
+            {
+              "from": 0.1764706,
+              "to": 0.1764706,
+              "name": "Gobo 4"
+            },
+            {
+              "from": 0.18039216,
+              "to": 0.23137255,
+              "name": "Gobo 4 \u2192 Gobo 5"
+            },
+            {
+              "from": 0.23529412,
+              "to": 0.23529412,
+              "name": "Gobo 5"
+            },
+            {
+              "from": 0.23921569,
+              "to": 0.2901961,
+              "name": "Gobo 5 \u2192 Gobo 6"
+            },
+            {
+              "from": 0.29411766,
+              "to": 0.29411766,
+              "name": "Gobo 6"
+            },
+            {
+              "from": 0.29803923,
+              "to": 0.34901962,
+              "name": "Gobo 6 \u2192 Gobo 7"
+            },
+            {
+              "from": 0.3529412,
+              "to": 0.3529412,
+              "name": "Gobo 7"
+            },
+            {
+              "from": 0.35686275,
+              "to": 0.40784314,
+              "name": "Gobo 7 \u2192 Gobo 8"
+            },
+            {
+              "from": 0.4117647,
+              "to": 0.4117647,
+              "name": "Gobo 8"
+            },
+            {
+              "from": 0.41568628,
+              "to": 0.46666667,
+              "name": "Gobo 8"
+            },
+            {
+              "from": 0.47058824,
+              "to": 0.47058824,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.4745098,
+              "to": 0.49019608,
+              "name": "Gobo 2"
+            },
+            {
+              "from": 0.49411765,
+              "to": 0.50980395,
+              "name": "Gobo 3"
+            },
+            {
+              "from": 0.5137255,
+              "to": 0.5294118,
+              "name": "Gobo 4"
+            },
+            {
+              "from": 0.53333336,
+              "to": 0.54901963,
+              "name": "Gobo 5"
+            },
+            {
+              "from": 0.5529412,
+              "to": 0.5686275,
+              "name": "Gobo 6"
+            },
+            {
+              "from": 0.57254905,
+              "to": 0.5882353,
+              "name": "Gobo 7"
+            },
+            {
+              "from": 0.5921569,
+              "to": 0.60784316,
+              "name": "Gobo 8"
+            },
+            {
+              "from": 0.6117647,
+              "to": 0.627451,
+              "name": "Open",
+              "color": "#ffffff"
+            },
+            {
+              "from": 0.6313726,
+              "to": 0.78431374,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.7882353,
+              "to": 0.79607844,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.8,
+              "to": 0.9529412,
+              "name": "Wheel rotation"
+            },
+            {
+              "from": 0.95686275,
+              "to": 0.96862745,
+              "name": "Random gobo"
+            },
+            {
+              "from": 0.972549,
+              "to": 0.9843137,
+              "name": "Random gobo"
+            },
+            {
+              "from": 0.9882353,
+              "to": 1.0,
+              "name": "Random gobo"
+            }
+          ]
         },
         {
           "attribute": "Wash effect",
@@ -180,23 +1330,330 @@
           "attribute": "Pan",
           "offset": 18,
           "fine": 19,
-          "default": 0.5000076
+          "default": 0.5000076,
+          "physical": [
+            -270.0,
+            270.0
+          ]
         },
         {
           "attribute": "Tilt",
           "offset": 20,
           "fine": 21,
-          "default": 0.5000076
+          "default": 0.5000076,
+          "physical": [
+            -134.0,
+            134.0
+          ]
         },
         {
           "attribute": "Control",
           "offset": 22,
-          "default": 0.0
+          "default": 0.0,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.03529412,
+              "name": "No function (disables calibration)"
+            },
+            {
+              "from": 0.039215688,
+              "to": 0.05490196,
+              "name": "Reset entire fixture"
+            },
+            {
+              "from": 0.05882353,
+              "to": 0.07450981,
+              "name": "Reset dimmer and shutter only"
+            },
+            {
+              "from": 0.078431375,
+              "to": 0.09411765,
+              "name": "Reset color (CMY, CTO and color wheel) only"
+            },
+            {
+              "from": 0.09803922,
+              "to": 0.11372549,
+              "name": "Reset beam (aerial effect gobos, static gobos, iris, wash effect, zoom, focus) only"
+            },
+            {
+              "from": 0.11764706,
+              "to": 0.13333334,
+              "name": "Reset pan and tilt only"
+            },
+            {
+              "from": 0.13725491,
+              "to": 0.15294118,
+              "name": "No function"
+            },
+            {
+              "from": 0.15686275,
+              "to": 0.17254902,
+              "name": "Lamp on"
+            },
+            {
+              "from": 0.1764706,
+              "to": 0.19215687,
+              "name": "Lamp off"
+            },
+            {
+              "from": 0.19607843,
+              "to": 0.21176471,
+              "name": "No function"
+            },
+            {
+              "from": 0.21568628,
+              "to": 0.23137255,
+              "name": "Enable calibration"
+            },
+            {
+              "from": 0.23529412,
+              "to": 0.2509804,
+              "name": "Linear dimming curve (menu override, setting unaffected by power off/on)"
+            },
+            {
+              "from": 0.25490198,
+              "to": 0.27058825,
+              "name": "Square law dimming curve (menu override, factory default setting, setting unaffected by power off/on)"
+            },
+            {
+              "from": 0.27450982,
+              "to": 0.2901961,
+              "name": "Inverse square law dimming curve (menu override, setting unaffected by power off/on)"
+            },
+            {
+              "from": 0.29411766,
+              "to": 0.30980393,
+              "name": "S-curve dimming curv (menu override, setting unaffected by power off/on)"
+            },
+            {
+              "from": 0.3137255,
+              "to": 0.32941177,
+              "name": "Normal pan and tilt speed (menu override - setting returns to MENU setting after power on/off)"
+            },
+            {
+              "from": 0.33333334,
+              "to": 0.34901962,
+              "name": "Fast pan and tilt speed (default setting, menu override - setting returns to MENU setting after power on/off)"
+            },
+            {
+              "from": 0.3529412,
+              "to": 0.36862746,
+              "name": "Slow pan and tilt speed (menu override - setting returns to MENU setting after power on/off)"
+            },
+            {
+              "from": 0.37254903,
+              "to": 0.3882353,
+              "name": "Effect shortcuts = ON (default setting, menu override, setting stays at factory default ON at power off/on)"
+            },
+            {
+              "from": 0.39215687,
+              "to": 0.40784314,
+              "name": "Effect shortcuts = OFF (menu override, setting returns to factory default ON at power off/on)"
+            },
+            {
+              "from": 0.4117647,
+              "to": 0.42745098,
+              "name": "Disable zoom/focus linkin"
+            },
+            {
+              "from": 0.43137255,
+              "to": 0.44705883,
+              "name": "Enable zoom/focus linking, near distance"
+            },
+            {
+              "from": 0.4509804,
+              "to": 0.46666667,
+              "name": "Enable zoom/focus linking, medium distance (default setting)"
+            },
+            {
+              "from": 0.47058824,
+              "to": 0.4862745,
+              "name": "Enable zoom/focus linking, far distance"
+            },
+            {
+              "from": 0.49019608,
+              "to": 0.49411765,
+              "name": "Ballast output full, set to 100% (default setting)"
+            },
+            {
+              "from": 0.49803922,
+              "to": 0.5019608,
+              "name": "Ballast output reduced to 90%"
+            },
+            {
+              "from": 0.5058824,
+              "to": 0.50980395,
+              "name": "Ballast output reduced to 80%"
+            },
+            {
+              "from": 0.5137255,
+              "to": 0.5176471,
+              "name": "Ballast output reduced to 70%"
+            },
+            {
+              "from": 0.52156866,
+              "to": 0.5254902,
+              "name": "Ballast output reduced to 60%"
+            },
+            {
+              "from": 0.5294118,
+              "to": 0.54509807,
+              "name": "Auto blackout = ON"
+            },
+            {
+              "from": 0.54901963,
+              "to": 0.5647059,
+              "name": "Auto blackout = OFF (default setting)"
+            },
+            {
+              "from": 0.5686275,
+              "to": 0.58431375,
+              "name": "No function"
+            },
+            {
+              "from": 0.5882353,
+              "to": 0.6039216,
+              "name": "Turn on control panel display"
+            },
+            {
+              "from": 0.60784316,
+              "to": 0.62352943,
+              "name": "Turn off control panel display"
+            },
+            {
+              "from": 0.627451,
+              "to": 0.6431373,
+              "name": "No function"
+            },
+            {
+              "from": 0.64705884,
+              "to": 0.6627451,
+              "name": "Store pan and tilt calibration"
+            },
+            {
+              "from": 0.6666667,
+              "to": 0.68235296,
+              "name": "Store dimmer calibration"
+            },
+            {
+              "from": 0.6862745,
+              "to": 0.7019608,
+              "name": "Store cyan calibration"
+            },
+            {
+              "from": 0.7058824,
+              "to": 0.72156864,
+              "name": "Store magenta calibration"
+            },
+            {
+              "from": 0.7254902,
+              "to": 0.7411765,
+              "name": "Store yellow calibration"
+            },
+            {
+              "from": 0.74509805,
+              "to": 0.7607843,
+              "name": "Store CTC calibration"
+            },
+            {
+              "from": 0.7647059,
+              "to": 0.78039217,
+              "name": "Store all CMY and CTC calibration"
+            },
+            {
+              "from": 0.78431374,
+              "to": 0.8,
+              "name": "Store aerial effect gobo wheel (wheel 1) slot index calibration"
+            },
+            {
+              "from": 0.8039216,
+              "to": 0.81960785,
+              "name": "Store beamshaper accessory calibration (if fitted)"
+            },
+            {
+              "from": 0.8235294,
+              "to": 0.85882354,
+              "name": "No function"
+            },
+            {
+              "from": 0.8627451,
+              "to": 0.8784314,
+              "name": "Store iris calibration"
+            },
+            {
+              "from": 0.88235295,
+              "to": 0.8980392,
+              "name": "Store focus calibration"
+            },
+            {
+              "from": 0.9019608,
+              "to": 0.91764706,
+              "name": "Store zoom calibration"
+            },
+            {
+              "from": 0.92156863,
+              "to": 0.9372549,
+              "name": "Store pan calibration"
+            },
+            {
+              "from": 0.9411765,
+              "to": 0.95686275,
+              "name": "Store tilt calibration"
+            },
+            {
+              "from": 0.9607843,
+              "to": 0.9764706,
+              "name": "Reset all calibration values to factory defaults"
+            },
+            {
+              "from": 0.98039216,
+              "to": 1.0,
+              "name": "No function"
+            }
+          ]
         },
         {
           "attribute": "Quadray control",
           "offset": 28,
-          "default": 0.39607844
+          "default": 0.39607844,
+          "ranges": [
+            {
+              "from": 0.0,
+              "to": 0.15686275,
+              "name": "Indexing"
+            },
+            {
+              "from": 0.16078432,
+              "to": 0.3137255,
+              "name": "Rotation"
+            },
+            {
+              "from": 0.31764707,
+              "to": 0.39215687,
+              "name": "No function"
+            },
+            {
+              "from": 0.39607844,
+              "to": 0.50980395,
+              "name": "Positions"
+            },
+            {
+              "from": 0.5137255,
+              "to": 0.7058824,
+              "name": "Continuous FX"
+            },
+            {
+              "from": 0.70980394,
+              "to": 0.7176471,
+              "name": "Static FX"
+            },
+            {
+              "from": 0.72156864,
+              "to": 1.0,
+              "name": "No function"
+            }
+          ]
         },
         {
           "attribute": "Quadray 1",

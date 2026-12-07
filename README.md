@@ -30,6 +30,10 @@ After a pull, one command installs what changed, builds and starts it:
 ./dev.sh -- --artnet-dest 192.168.178.127   # arguments after -- go to pultd
 ```
 
+On Linux, building needs the ALSA headers for MIDI input
+(`sudo apt-get install libasound2-dev`, or `alsa-lib-devel` on Fedora). macOS
+and Windows need nothing extra.
+
 By hand:
 
 ```sh
@@ -86,8 +90,22 @@ exactly these DMX values" lives.
 
 ## How a frame is made
 
-The output thread runs at 44 Hz on its own OS thread (WebSocket load can't
-delay it). Each frame:
+Two OS threads run at 44 Hz. The render thread locks the engine, renders and
+publishes a copy of the frame; the send thread only ever reads the latest
+copy, so it never waits on the engine. A slow command or a stuck lock makes
+the stage hold its last look; output never stops. Show safety:
+
+- A command that panics is undone (show and runtime state as before it) and
+  answered with an error; the engine lock is never left poisoned.
+- If rendering panics, the last frame keeps going out; the engine restores
+  the autosave, and if it fails again drops running cues and the programmer
+  (keeping the show). `output.engine_error` and `output.stalled_s` in the
+  state report it.
+- Numbers are checked where commands enter: negative fades, delays, waits
+  and step lengths, and out-of-range numbers, are refused with an error.
+  Shows loaded from files get the same times clamped to 0 (`Show::sanitize`).
+
+Each frame:
 
 1. `state.tick()` advances Follow / Wait triggers.
 2. `render(show, state, now)`, a pure function:

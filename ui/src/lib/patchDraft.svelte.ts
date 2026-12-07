@@ -21,17 +21,25 @@ class PatchDraft {
     this.edited = true;
   }
 
-  /** Patches fixtures back to back from an address (null = unpatch). Returns how many changed. */
+  /** Patches fixtures back to back from an address (null = unpatch); a
+   *  fixture that does not fit in the rest of a universe starts at 1 of the
+   *  next one (same as the engine's add_fixtures). Returns how many changed. */
   stagePatch(ids: number[], at: { universe: number; address: number } | null): number {
     this.begin();
     const types = engine.show?.fixture_types ?? [];
+    let u = at?.universe ?? 1;
     let a = at?.address ?? 0;
     let n = 0;
     for (const id of ids) {
       const f = this.draft.find((x) => x.id === id);
       if (!f) continue;
-      f.patch = at ? { universe: at.universe, address: a } : null;
-      a += Math.max(1, footprint(types, f));
+      const size = Math.max(1, footprint(types, f));
+      if (at && a + size - 1 > 512 && size <= 512) {
+        u += 1;
+        a = 1;
+      }
+      f.patch = at ? { universe: u, address: a } : null;
+      a += size;
       n++;
     }
     return n;

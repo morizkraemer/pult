@@ -64,7 +64,7 @@ fn worker(engine: Shared, rx: Receiver<Msg>, outputs: Outputs, events: broadcast
         let wait = next.saturating_duration_since(Instant::now());
         match rx.recv_timeout(wait) {
             Ok(msg) => {
-                let mut e = engine.lock().unwrap();
+                let mut e = crate::engine::lock(&engine);
                 match msg {
                     Msg::Midi(device, bytes) => {
                         if let Some(ev) = InputEvent::from_midi(&device, &bytes) {
@@ -94,7 +94,7 @@ fn worker(engine: Shared, rx: Receiver<Msg>, outputs: Outputs, events: broadcast
             vec![]
         };
         send_feedback(&outputs, feedback);
-        let screen = std::mem::take(&mut engine.lock().unwrap().screen_events);
+        let screen = std::mem::take(&mut crate::engine::lock(&engine).screen_events);
         for ev in screen {
             let mut v = serde_json::to_value(&ev).unwrap_or_default();
             v["type"] = "input".into();
@@ -222,7 +222,7 @@ fn scan(
             });
         }
     }
-    let mut e = engine.lock().unwrap();
+    let mut e = crate::engine::lock(engine);
     for n in &new_outputs {
         e.input.resend(n);
     }
@@ -249,7 +249,7 @@ fn dmx_input(engine: Shared, tx: Sender<Msg>) {
         if check <= Instant::now() {
             check = Instant::now() + Duration::from_secs(1);
             let (want_art, want_sacn, universes) = {
-                let e = engine.lock().unwrap();
+                let e = crate::engine::lock(&engine);
                 let (i, o) = (&e.show.input, &e.show.output);
                 own = o
                     .artnet
@@ -268,7 +268,7 @@ fn dmx_input(engine: Shared, tx: Sender<Msg>) {
                         }
                         Err(e) => {
                             tracing::warn!("Art-Net input: {e}");
-                            engine.lock().unwrap().input_error =
+                            crate::engine::lock(&engine).input_error =
                                 Some(format!("Art-Net input: {e}"));
                         }
                     }
@@ -287,7 +287,8 @@ fn dmx_input(engine: Shared, tx: Sender<Msg>) {
                         Ok(s) => sacn = Some((s, universes)),
                         Err(e) => {
                             tracing::warn!("sACN input: {e}");
-                            engine.lock().unwrap().input_error = Some(format!("sACN input: {e}"));
+                            crate::engine::lock(&engine).input_error =
+                                Some(format!("sACN input: {e}"));
                         }
                     }
                 }

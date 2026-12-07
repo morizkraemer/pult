@@ -6,7 +6,14 @@ export type FixtureId = number | string;
 export type AttributeValues = Record<string, number>;
 
 /** `cell`: 0 or missing = the fixture itself, 1.. = cell (sub-fixture). */
-export interface ChannelDef { attribute: string; offset: number; fine?: number; default: number; cell?: number }
+/** A named part of a channel's range (wheel slot, strobe); from/to 0..1. */
+export interface ChannelRange { from: number; to: number; name: string; color?: string }
+export interface ChannelDef {
+  attribute: string; offset: number; fine?: number; default: number; cell?: number;
+  ranges?: ChannelRange[];
+  /** Pan/Tilt span in degrees: value 0 → [0], 1 → [1]. */
+  physical?: [number, number];
+}
 export interface Mode { name: string; footprint: number; channels: ChannelDef[]; virtual_dimmer?: boolean }
 export interface FixtureType { id: string; manufacturer: string; name: string; modes: Mode[] }
 export interface DmxAddress { universe: number; address: number }

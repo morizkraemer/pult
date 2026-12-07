@@ -4,6 +4,7 @@
 //! part of the show; see [`crate::state`].
 
 use crate::attribute::{Attribute, PresetKind};
+use crate::color;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -205,6 +206,64 @@ impl Show {
 
     /// Checks references and the patch. Returns every problem found, so a UI
     /// can show them all at once.
+    /// Makes times usable: negative or non-finite fades, delays, waits and
+    /// phaser numbers (from an old or hand-edited show file) become 0, or
+    /// the default where 0 makes no sense. Returns what it changed.
+    pub fn sanitize(&mut self) -> Vec<String> {
+        fn time(v: &mut f32, what: impl FnOnce() -> String, out: &mut Vec<String>) {
+            if !v.is_finite() || *v < 0.0 {
+                out.push(format!("{} was {v}, now 0", what()));
+                *v = 0.0;
+            }
+        }
+        fn finite(v: &mut f32, default: f32, what: impl FnOnce() -> String, out: &mut Vec<String>) {
+            if !v.is_finite() {
+                out.push(format!("{} was {v}, now {default}", what()));
+                *v = default;
+            }
+        }
+        let mut out = Vec::new();
+        for s in &mut self.sequences {
+            let id = s.id;
+            time(
+                &mut s.off_fade,
+                || format!("sequence {id} off fade"),
+                &mut out,
+            );
+            for c in &mut s.cues {
+                let n = c.number;
+                let w = |f: &str| format!("sequence {id} cue {n} {f}");
+                time(&mut c.fade, || w("fade"), &mut out);
+                time(&mut c.delay, || w("delay"), &mut out);
+                if let Trigger::Wait { seconds } = &mut c.trigger {
+                    time(seconds, || w("wait"), &mut out);
+                }
+                for l in &mut c.lines {
+                    if let Some(f) = &mut l.fade {
+                        time(f, || w("line fade"), &mut out);
+                    }
+                    if let Some(d) = &mut l.delay {
+                        time(d, || w("line delay"), &mut out);
+                    }
+                }
+            }
+        }
+        for p in &mut self.phasers {
+            let id = p.id;
+            let w = |f: &str| format!("phaser {id} {f}");
+            finite(&mut p.bpm, 60.0, || w("bpm"), &mut out);
+            finite(&mut p.phase_from, 0.0, || w("phase from"), &mut out);
+            finite(&mut p.phase_to, 0.0, || w("phase to"), &mut out);
+            finite(&mut p.width, 1.0, || w("width"), &mut out);
+            finite(&mut p.transition, 1.0, || w("transition"), &mut out);
+            finite(&mut p.size, 1.0, || w("size"), &mut out);
+            for st in &mut p.steps {
+                time(&mut st.length, || w("step length"), &mut out);
+            }
+        }
+        out
+    }
+
     pub fn validate(&self) -> Vec<String> {
         let mut errs = Vec::new();
         if self.format_version != SHOW_FORMAT_VERSION {
@@ -541,6 +600,62 @@ pub struct ChannelDef {
     /// numbered 1..=n without gaps.
     #[serde(default, skip_serializing_if = "is_zero_u16")]
     pub cell: u16,
+    /// Named DMX ranges (wheel slots, strobe, macros), sorted by `from`.
+    /// Empty for plain linear channels.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ranges: Vec<ChannelRange>,
+    /// Physical span for Pan/Tilt in degrees: value 0 → `[0]`, 1 → `[1]`
+    /// (e.g. `[-270, 270]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub physical: Option<[f32; 2]>,
+}
+
+/// A named part of a channel's value range, e.g. a colour wheel slot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChannelRange {
+    /// Start and end, normalised `0.0..=1.0`, inclusive.
+    pub from: f32,
+    pub to: f32,
+    pub name: String,
+    /// Colour the range shows ("#rrggbb"): colour wheel slots, macros.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+impl ChannelRange {
+    /// The value that selects this range: its middle.
+    pub fn center(&self) -> f32 {
+        (self.from + self.to) / 2.0
+    }
+}
+
+impl ChannelDef {
+    /// A plain channel: no cell, no ranges, no physical span.
+    pub fn new(attribute: Attribute, offset: u16) -> Self {
+        ChannelDef {
+            attribute,
+            offset,
+            fine: None,
+            default: 0.0,
+            cell: 0,
+            ranges: vec![],
+            physical: None,
+        }
+    }
+
+    /// The named range a value falls in.
+    pub fn range_at(&self, v: f32) -> Option<&ChannelRange> {
+        const EPS: f32 = 0.5 / 255.0;
+        self.ranges
+            .iter()
+            .rev()
+            .find(|r| r.from <= v + EPS && v <= r.to + EPS)
+    }
+
+    /// Value in degrees for channels with a physical span.
+    pub fn degrees(&self, v: f32) -> Option<f32> {
+        self.physical.map(|[a, b]| a + (b - a) * v)
+    }
 }
 
 fn is_zero_u16(v: &u16) -> bool {
@@ -685,7 +800,75 @@ impl Preset {
                 }
             }
         }
+        self.convert_colors(show, targets, &mut out);
         out
+    }
+
+    /// Colour for units the preset holds no colour for: converted from
+    /// the preset's RGB, CMY or wheel values (see [`crate::color`]).
+    fn convert_colors(
+        &self,
+        show: &Show,
+        targets: &[FixtureId],
+        out: &mut Vec<(FixtureId, Attribute, f32)>,
+    ) {
+        if !self.attributes().iter().any(color::is_color_source) {
+            return;
+        }
+        let colored: BTreeSet<FixtureId> = out
+            .iter()
+            .filter(|(_, a, _)| color::is_color_source(a))
+            .map(|(id, _, _)| *id)
+            .collect();
+        let mut units: Vec<FixtureId> = Vec::new();
+        let candidates = [
+            Attribute::ColorR,
+            Attribute::ColorG,
+            Attribute::ColorB,
+            Attribute::Other("ColorSub_C".into()),
+            Attribute::Other("ColorSub_M".into()),
+            Attribute::Other("ColorSub_Y".into()),
+            Attribute::ColorWheel,
+        ];
+        for a in &candidates {
+            for id in show.expand(targets, a) {
+                if !colored.contains(&id) && !units.contains(&id) {
+                    units.push(id);
+                }
+            }
+        }
+        for id in units {
+            let Some(u) = show.unit(id) else { continue };
+            let Some(rgb) = self.rgb_for(show, &u) else {
+                continue;
+            };
+            for (a, v) in color::values_for(rgb, u.mode, id.cell) {
+                out.push((id, a, v));
+            }
+        }
+    }
+
+    /// The colour this preset shows on a unit: from the unit's own layers
+    /// (fixture → type → global), else from any layer that holds a colour.
+    fn rgb_for(&self, show: &Show, u: &Unit) -> Option<color::Rgb> {
+        let own = |a: &Attribute| self.value_for(u.id, &u.fixture.fixture_type, a);
+        let layer = |vals: &AttributeValues, unit: Option<Unit>| {
+            let get = |a: &Attribute| vals.get(a).copied();
+            color::rgb_of(&get, unit.as_ref().map(|u| (u.mode, u.id.cell)))
+        };
+        color::rgb_of(&own, Some((u.mode, u.id.cell)))
+            .or_else(|| layer(&self.global, None))
+            .or_else(|| {
+                self.per_type.iter().find_map(|(t, vals)| {
+                    let f = show.fixtures.iter().find(|f| f.fixture_type == *t)?;
+                    layer(vals, show.unit(f.id))
+                })
+            })
+            .or_else(|| {
+                self.per_fixture
+                    .iter()
+                    .find_map(|(id, vals)| layer(vals, show.unit(*id)))
+            })
     }
 }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { engine } from '../lib/engine.svelte';
-  import { orderAttributes, pct, programmerAttributes, SHORT } from '../lib/attributes';
+  import { orderAttributes, programmerAttributes, SHORT } from '../lib/attributes';
+  import { channelOf, valueText } from '../lib/channels';
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { isCell, mainOf, unitAttributes, unitDefault, withCells } from '../lib/fixtureId';
@@ -79,7 +80,7 @@
         {/if}
         {#each columns as a}
           {@const v = engine.seen?.[String(r.id)]?.[a]}
-          <td class={v === undefined && r.attrs.has(a) ? 'df' : cls(r, a)}>{r.attrs.has(a) ? pct(v ?? (show ? unitDefault(show, r.id, a) : undefined)) : ''}</td>
+          <td class={v === undefined && r.attrs.has(a) ? 'df' : cls(r, a)}>{r.attrs.has(a) && show ? valueText(channelOf(show, r.id, a), v ?? unitDefault(show, r.id, a)) : ''}</td>
         {/each}
       </tr>
     {/each}
@@ -91,6 +92,6 @@
   .df { color: #4a4a4a; }
   .yl-dim { color: #8a7530; }
   tr { cursor: pointer; }
-  td { padding: 7px 6px; }
+  td { padding: 7px 6px; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   tr.cell td:nth-child(-n+2) { padding-left: 16px; }
 </style>

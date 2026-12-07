@@ -6,9 +6,10 @@
 //! - only DMX break 1 (multi-break fixtures lose their other breaks),
 //! - geometry references (pixel bars) and repeated geometries (ten lamps,
 //!   each with its own Dimmer) become cells (`301.1` …),
-//! - wheels, physical descriptions and channel sets are not used yet.
+//! - channel functions/sets become named ranges (wheel slots with their
+//!   colour), Pan/Tilt PhysicalFrom/To become degrees.
 
-use pult_core::{Attribute, ChannelDef, FixtureType, Mode};
+use pult_core::{Attribute, ChannelDef, ChannelRange, FixtureType, Mode};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 
@@ -63,6 +64,7 @@ pub fn parse_description(xml: &str) -> Result<FixtureType, GdtfError> {
         }
     }
 
+    let wheels = ft.children().find(|n| n.has_tag_name("Wheels"));
     let mut modes = Vec::new();
     for mode in ft.descendants().filter(|n| n.has_tag_name("DMXMode")) {
         let mode_name = mode.attribute("Name").unwrap_or("Default").to_string();
@@ -101,6 +103,9 @@ pub fn parse_description(xml: &str) -> Result<FixtureType, GdtfError> {
             let brk = ch.attribute("DMXBreak").unwrap_or("1");
             let geometry = ch.attribute("Geometry").unwrap_or("").to_string();
             let attribute = map_attribute(attr);
+            let (ranges, physical) = logical
+                .map(|l| ranges_of(wheels, l, bytes, &attribute))
+                .unwrap_or_default();
             match refs.get(&geometry) {
                 // A template channel: one copy per geometry reference,
                 // shifted by the reference's DMX offset.
@@ -121,6 +126,8 @@ pub fn parse_description(xml: &str) -> Result<FixtureType, GdtfError> {
                             default,
                             unit: Some(format!("ref:{k}")),
                             geometry: geometry.clone(),
+                            ranges: ranges.clone(),
+                            physical,
                         });
                     }
                 }
@@ -130,6 +137,8 @@ pub fn parse_description(xml: &str) -> Result<FixtureType, GdtfError> {
                     default,
                     unit: None,
                     geometry,
+                    ranges,
+                    physical,
                 }),
                 None => {}
             }
@@ -174,6 +183,8 @@ struct RawChannel {
     /// Set for channels of a geometry reference (one per instance).
     unit: Option<String>,
     geometry: String,
+    ranges: Vec<ChannelRange>,
+    physical: Option<[f32; 2]>,
 }
 
 /// Geometry references under a mode's root geometry: per referenced
@@ -279,8 +290,140 @@ fn assign_cells(raw: Vec<RawChannel>, parent_of: &HashMap<String, String>) -> Ve
             fine: c.offsets.get(1).copied(),
             default: c.default,
             cell: unit_key(c).map(|k| cell_of[&k]).unwrap_or(0),
+            ranges: c.ranges.clone(),
+            physical: c.physical,
         })
         .collect()
+}
+
+/// Named ranges of a logical channel and, for Pan/Tilt, its span in
+/// degrees. Channel sets with a name (or a wheel slot) are ranges; a
+/// function without named sets is one range. Fewer than two ranges = none.
+fn ranges_of(
+    wheels: Option<roxmltree::Node>,
+    logical: roxmltree::Node,
+    bytes: usize,
+    attribute: &Attribute,
+) -> (Vec<ChannelRange>, Option<[f32; 2]>) {
+    let step = 1.0 / (256f32.powi(bytes.clamp(1, 2) as i32) - 1.0);
+    let from_of = |n: roxmltree::Node| {
+        n.attribute("DMXFrom")
+            .and_then(|d| parse_dmx_value(d, bytes))
+            .unwrap_or(0.0)
+    };
+    let mut funcs: Vec<_> = logical
+        .children()
+        .filter(|n| n.has_tag_name("ChannelFunction"))
+        .collect();
+    funcs.sort_by(|a, b| from_of(*a).total_cmp(&from_of(*b)));
+    let physical = if matches!(attribute, Attribute::Pan | Attribute::Tilt) {
+        funcs.iter().find_map(|f| {
+            let p = |k| f.attribute(k)?.trim().parse::<f32>().ok();
+            let (a, b) = (p("PhysicalFrom")?, p("PhysicalTo")?);
+            ((b - a).abs() > 1.0).then_some([a, b])
+        })
+    } else {
+        None
+    };
+    let mut out = Vec::new();
+    for (i, f) in funcs.iter().enumerate() {
+        let f_from = from_of(*f);
+        let f_to = funcs
+            .get(i + 1)
+            .map(|n| (from_of(*n) - step).max(f_from))
+            .unwrap_or(1.0);
+        let slots: Vec<roxmltree::Node> = f
+            .attribute("Wheel")
+            .and_then(|w| {
+                wheels?
+                    .children()
+                    .find(|n| n.has_tag_name("Wheel") && n.attribute("Name") == Some(w))
+            })
+            .map(|w| w.children().filter(|n| n.has_tag_name("Slot")).collect())
+            .unwrap_or_default();
+        let mut sets: Vec<_> = f
+            .children()
+            .filter(|n| n.has_tag_name("ChannelSet"))
+            .collect();
+        sets.sort_by(|a, b| from_of(*a).total_cmp(&from_of(*b)));
+        let before = out.len();
+        for (k, set) in sets.iter().enumerate() {
+            let slot = set
+                .attribute("WheelSlotIndex")
+                .and_then(|n| n.parse::<usize>().ok())
+                .and_then(|n| slots.get(n.checked_sub(1)?));
+            let name = set
+                .attribute("Name")
+                .filter(|s| !s.is_empty())
+                .or_else(|| slot?.attribute("Name"));
+            let Some(name) = name else { continue };
+            let from = from_of(*set);
+            let to = sets
+                .get(k + 1)
+                .map(|n| (from_of(*n) - step).max(from))
+                .unwrap_or(f_to);
+            out.push(ChannelRange {
+                from,
+                to,
+                name: name.to_string(),
+                color: slot.and_then(|s| s.attribute("Color")).and_then(cie_to_hex),
+            });
+        }
+        if out.len() == before {
+            let name = f
+                .attribute("Name")
+                .or(f.attribute("Attribute"))
+                .unwrap_or("")
+                .to_string();
+            out.push(ChannelRange {
+                from: f_from,
+                to: f_to,
+                name,
+                color: None,
+            });
+        }
+    }
+    if out.len() < 2 {
+        out.clear();
+    }
+    (out, physical)
+}
+
+/// GDTF colour "x,y,Y" (CIE 1931) → "#rrggbb", brightest component 255.
+fn cie_to_hex(s: &str) -> Option<String> {
+    let v: Vec<f32> = s
+        .split(',')
+        .map(|p| p.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    let (x, y) = (*v.first()?, *v.get(1)?);
+    if y <= 0.0 {
+        return None;
+    }
+    let (cx, cz) = (x / y, (1.0 - x - y) / y);
+    let lin = [
+        3.2406 * cx - 1.5372 - 0.4986 * cz,
+        -0.9689 * cx + 1.8758 + 0.0415 * cz,
+        0.0557 * cx - 0.2040 + 1.0570 * cz,
+    ];
+    let max = lin.iter().cloned().fold(0.0f32, f32::max);
+    if max <= 0.0 {
+        return None;
+    }
+    let srgb = |c: f32| {
+        let c = (c / max).clamp(0.0, 1.0);
+        let g = if c <= 0.0031308 {
+            12.92 * c
+        } else {
+            1.055 * c.powf(1.0 / 2.4) - 0.055
+        };
+        (g * 255.0).round() as u8
+    };
+    Some(format!(
+        "#{:02x}{:02x}{:02x}",
+        srgb(lin[0]),
+        srgb(lin[1]),
+        srgb(lin[2])
+    ))
 }
 
 /// "1,2" → [0, 1] (0-based coarse, fine). `None` for virtual channels.
@@ -386,6 +529,40 @@ mod tests {
     </DMXModes>
   </FixtureType>
 </GDTF>"#;
+
+    #[test]
+    fn wheel_slots_and_physical_degrees() {
+        let xml = r#"<GDTF DataVersion="1.2"><FixtureType Name="W" Manufacturer="M">
+  <Wheels><Wheel Name="Color1">
+    <Slot Name="Open" Color="0.3127,0.3290,100"/>
+    <Slot Name="Deep Red" Color="0.7,0.29,20"/>
+  </Wheel></Wheels>
+  <DMXModes><DMXMode Name="M"><DMXChannels>
+    <DMXChannel Offset="1" Geometry="Head"><LogicalChannel Attribute="Color1">
+      <ChannelFunction Name="Color" Attribute="Color1" DMXFrom="0/1" Wheel="Color1">
+        <ChannelSet Name="" DMXFrom="0/1" WheelSlotIndex="1"/>
+        <ChannelSet Name="" DMXFrom="10/1" WheelSlotIndex="2"/>
+      </ChannelFunction>
+      <ChannelFunction Name="Spin" Attribute="Color1WheelSpin" DMXFrom="128/1"/>
+    </LogicalChannel></DMXChannel>
+    <DMXChannel Offset="2,3" Geometry="Head"><LogicalChannel Attribute="Pan">
+      <ChannelFunction Name="Pan" Attribute="Pan" DMXFrom="0/2" PhysicalFrom="-270" PhysicalTo="270"/>
+    </LogicalChannel></DMXChannel>
+  </DMXChannels></DMXMode></DMXModes></FixtureType></GDTF>"#;
+        let ft = parse_description(xml).unwrap();
+        let m = &ft.modes[0];
+        let wheel = &m.channels[0];
+        let names: Vec<_> = wheel.ranges.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["Open", "Deep Red", "Spin"]);
+        assert_eq!(wheel.ranges[0].color.as_deref(), Some("#ffffff"));
+        let red = wheel.ranges[1].color.clone().unwrap();
+        assert!(red.starts_with("#ff"), "{red}");
+        assert!((wheel.ranges[0].to - 9.0 / 255.0).abs() < 1e-4);
+        assert!((wheel.ranges[1].to - 127.0 / 255.0).abs() < 1e-4);
+        assert_eq!(wheel.range_at(0.3).unwrap().name, "Deep Red");
+        assert_eq!(m.channels[1].physical, Some([-270.0, 270.0]));
+        assert!(m.channels[1].ranges.is_empty());
+    }
 
     fn gdtf_zip(xml: &str) -> Vec<u8> {
         let mut buf = Cursor::new(Vec::new());
