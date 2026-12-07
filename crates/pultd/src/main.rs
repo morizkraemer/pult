@@ -157,7 +157,7 @@ async fn main() -> anyhow_free::Result {
     }
     let cid = output::machine_cid();
     {
-        let mut e = engine.lock().unwrap();
+        let mut e = crate::engine::lock(&engine);
         e.stats.sacn_cid = output::uuid_string(&cid);
         e.stats.overrides = engine::OutputOverrides {
             artnet_dest: args.artnet_dest.clone(),
@@ -194,7 +194,7 @@ async fn main() -> anyhow_free::Result {
     {
         // Every type the loaded show uses, and the types Pult ships with,
         // become available offline.
-        let e = engine.lock().unwrap();
+        let e = crate::engine::lock(&engine);
         let builtin = pult_core::sample::builtin_types();
         for ft in e.show.fixture_types.iter().chain(&builtin) {
             if let Err(err) = library.remember(ft) {

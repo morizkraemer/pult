@@ -205,6 +205,64 @@ impl Show {
 
     /// Checks references and the patch. Returns every problem found, so a UI
     /// can show them all at once.
+    /// Makes times usable: negative or non-finite fades, delays, waits and
+    /// phaser numbers (from an old or hand-edited show file) become 0, or
+    /// the default where 0 makes no sense. Returns what it changed.
+    pub fn sanitize(&mut self) -> Vec<String> {
+        fn time(v: &mut f32, what: impl FnOnce() -> String, out: &mut Vec<String>) {
+            if !v.is_finite() || *v < 0.0 {
+                out.push(format!("{} was {v}, now 0", what()));
+                *v = 0.0;
+            }
+        }
+        fn finite(v: &mut f32, default: f32, what: impl FnOnce() -> String, out: &mut Vec<String>) {
+            if !v.is_finite() {
+                out.push(format!("{} was {v}, now {default}", what()));
+                *v = default;
+            }
+        }
+        let mut out = Vec::new();
+        for s in &mut self.sequences {
+            let id = s.id;
+            time(
+                &mut s.off_fade,
+                || format!("sequence {id} off fade"),
+                &mut out,
+            );
+            for c in &mut s.cues {
+                let n = c.number;
+                let w = |f: &str| format!("sequence {id} cue {n} {f}");
+                time(&mut c.fade, || w("fade"), &mut out);
+                time(&mut c.delay, || w("delay"), &mut out);
+                if let Trigger::Wait { seconds } = &mut c.trigger {
+                    time(seconds, || w("wait"), &mut out);
+                }
+                for l in &mut c.lines {
+                    if let Some(f) = &mut l.fade {
+                        time(f, || w("line fade"), &mut out);
+                    }
+                    if let Some(d) = &mut l.delay {
+                        time(d, || w("line delay"), &mut out);
+                    }
+                }
+            }
+        }
+        for p in &mut self.phasers {
+            let id = p.id;
+            let w = |f: &str| format!("phaser {id} {f}");
+            finite(&mut p.bpm, 60.0, || w("bpm"), &mut out);
+            finite(&mut p.phase_from, 0.0, || w("phase from"), &mut out);
+            finite(&mut p.phase_to, 0.0, || w("phase to"), &mut out);
+            finite(&mut p.width, 1.0, || w("width"), &mut out);
+            finite(&mut p.transition, 1.0, || w("transition"), &mut out);
+            finite(&mut p.size, 1.0, || w("size"), &mut out);
+            for st in &mut p.steps {
+                time(&mut st.length, || w("step length"), &mut out);
+            }
+        }
+        out
+    }
+
     pub fn validate(&self) -> Vec<String> {
         let mut errs = Vec::new();
         if self.format_version != SHOW_FORMAT_VERSION {
