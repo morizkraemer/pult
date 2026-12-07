@@ -977,6 +977,43 @@ pub struct CueLine {
     pub fade: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay: Option<f32>,
+    /// Fade fan: the last fixture of the target fades this long, the ones
+    /// in between in proportion (MA3 `Fade 0 Thru 3`). `fade` is the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_to: Option<f32>,
+    /// Delay fan, like `fade_to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay_to: Option<f32>,
+}
+
+impl CueLine {
+    /// A line with no timing of its own.
+    pub fn new(target: Target, content: LineContent) -> CueLine {
+        CueLine {
+            target,
+            content,
+            fade: None,
+            delay: None,
+            fade_to: None,
+            delay_to: None,
+        }
+    }
+
+    /// (fade, delay) for the fixture at fan position `t` (0..1 along the
+    /// target), from the cue's defaults where the line sets none.
+    pub fn timing_at(&self, cue_fade: f32, cue_delay: f32, t: f32) -> (f32, f32) {
+        let lerp = |a: Option<f32>, b: Option<f32>, d: f32| {
+            let a = a.unwrap_or(d);
+            match b {
+                Some(b) => a + (b - a) * t,
+                None => a,
+            }
+        };
+        (
+            lerp(self.fade, self.fade_to, cue_fade),
+            lerp(self.delay, self.delay_to, cue_delay),
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -993,6 +1030,9 @@ pub enum LineContent {
     Values(AttributeValues),
     Preset(PresetId),
     Phaser(PhaserId),
+    /// MA3 Release: these attributes (none listed = all) go back to their
+    /// default and stop tracking from this cue on.
+    Release(Vec<Attribute>),
 }
 
 // ------------------------------------------------------------ executors ----

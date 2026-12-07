@@ -230,6 +230,15 @@ fn resolve_cached(
         (&p.lines, &p.values),
     ] {
         for line in lines {
+            // Release in the programmer: those values go back to default.
+            if let Some((ids, attrs)) = release_keys(show, line) {
+                for id in ids {
+                    if let Some(slot) = out.get_mut(&id) {
+                        slot.retain(|a, _| !(attrs.is_empty() || attrs.contains(a)));
+                    }
+                }
+                continue;
+            }
             for (fid, attr, v) in line_values(show, line) {
                 out.entry(fid).or_default().insert(attr, v);
             }
@@ -414,13 +423,31 @@ fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> CueValues {
 /// (the cue being shown), else they are tracked values (no timing).
 fn add_cue_lines(show: &Show, cue: &Cue, own: bool, out: &mut CueValues) {
     for line in &cue.lines {
-        let timing = own.then(|| {
-            (
-                line.fade.unwrap_or(cue.fade),
-                line.delay.unwrap_or(cue.delay),
-            )
-        });
+        if let Some(r) = release_keys(show, line) {
+            apply_release(out, r);
+            continue;
+        }
+        let fan = line.fade_to.is_some() || line.delay_to.is_some();
+        let targets = if own && fan {
+            show.resolve_target(&line.target)
+        } else {
+            vec![]
+        };
+        // Fan position of a unit: its fixture's place in the target.
+        let pos = |fid: FixtureId| -> f32 {
+            let n = targets.len();
+            let i = targets
+                .iter()
+                .position(|t| *t == fid || *t == fid.main())
+                .unwrap_or(0);
+            if n > 1 {
+                i as f32 / (n - 1) as f32
+            } else {
+                0.0
+            }
+        };
         for (fid, attr, v) in line_values(show, line) {
+            let timing = own.then(|| line.timing_at(cue.fade, cue.delay, if fan { pos(fid) } else { 0.0 }));
             out.insert((fid, attr), (v, timing));
         }
     }
@@ -750,6 +777,27 @@ pub fn line_values(show: &Show, line: &CueLine) -> Vec<(FixtureId, Attribute, f3
             .preset(*pid)
             .map(|p| p.resolve(show, &targets))
             .unwrap_or_default(),
-        LineContent::Phaser(_) => vec![],
+        LineContent::Phaser(_) | LineContent::Release(_) => vec![],
     }
+}
+
+/// Units a Release line hands back: the target's fixtures with their cells.
+pub fn release_keys<'a>(show: &Show, line: &'a CueLine) -> Option<(BTreeSet<FixtureId>, &'a [Attribute])> {
+    let LineContent::Release(attrs) = &line.content else {
+        return None;
+    };
+    let ids = show
+        .resolve_target(&line.target)
+        .into_iter()
+        .flat_map(|f| show.with_cells(f))
+        .collect();
+    Some((ids, attrs.as_slice()))
+}
+
+/// Drops released keys from a value map.
+fn apply_release<V>(
+    out: &mut BTreeMap<Key, V>,
+    (ids, attrs): (BTreeSet<FixtureId>, &[Attribute]),
+) {
+    out.retain(|(f, a), _| !(ids.contains(f) && (attrs.is_empty() || attrs.contains(a))));
 }

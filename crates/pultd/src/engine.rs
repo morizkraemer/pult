@@ -399,7 +399,7 @@ impl Engine {
             let content = match &l.content {
                 pult_core::LineContent::Preset(id) => show.preset(*id).is_some(),
                 pult_core::LineContent::Phaser(id) => show.phaser(*id).is_some(),
-                pult_core::LineContent::Values(_) => true,
+                pult_core::LineContent::Values(_) | pult_core::LineContent::Release(_) => true,
             };
             target && content
         };

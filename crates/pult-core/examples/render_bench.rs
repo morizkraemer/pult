@@ -146,7 +146,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                     target: Target::Fixtures(vec![f]),
                     content: LineContent::Values(v),
                     fade: None,
-                    delay: None,
+                    delay: None, fade_to: None, delay_to: None,
                 });
             }
             // Presets on groups.
@@ -156,7 +156,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                     target: Target::Group(g),
                     content: LineContent::Preset(p),
                     fade: None,
-                    delay: None,
+                    delay: None, fade_to: None, delay_to: None,
                 });
             }
             Cue {
@@ -185,7 +185,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
             target: Target::Group(1),
             content: LineContent::Phaser(1),
             fade: None,
-            delay: None,
+            delay: None, fade_to: None, delay_to: None,
         }],
     }];
     show.sequences.push(fx);

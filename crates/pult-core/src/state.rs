@@ -229,6 +229,17 @@ pub struct Programmer {
     pub inactive_lines: Vec<CueLine>,
     #[serde(default)]
     pub inactive_values: BTreeMap<FixtureId, BTreeMap<Attribute, f32>>,
+    /// Fade (seconds) per fixture from `Fade 3` / `Fade 0 Thru 3`; stored
+    /// as line timing (a fan where it runs evenly along a line's target).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fade: BTreeMap<FixtureId, f32>,
+    /// Delay per fixture, like `fade`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub delay: BTreeMap<FixtureId, f32>,
+    /// A value was given since the last selection: the next selection
+    /// starts a new one instead of adding (MA3).
+    #[serde(default)]
+    pub fresh: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -781,12 +792,23 @@ impl EngineState {
         self.rebuild_selection(None);
     }
 
+    /// MA3: once a value has been given, the next selection starts anew
+    /// (Add becomes Replace); taking fixtures out still works on the old one.
+    fn fresh_mode(&mut self, mode: SelectMode) -> SelectMode {
+        let fresh = std::mem::take(&mut self.programmer.fresh);
+        match mode {
+            SelectMode::Add if fresh => SelectMode::Replace,
+            m => m,
+        }
+    }
+
     pub fn select_group(&mut self, show: &Show, group: GroupId) -> Result<(), StateError> {
         self.select_group_mode(show, group, SelectMode::Replace)
     }
 
     /// Fixture selection with a mode (Replace, Add `+`, Remove `-`, Toggle).
     pub fn select_fixtures(&mut self, show: &Show, fixtures: Vec<FixtureId>, mode: SelectMode) {
+        let mode = self.fresh_mode(mode);
         let p = &mut self.programmer;
         match mode {
             SelectMode::Replace => {
@@ -827,6 +849,7 @@ impl EngineState {
         let g = show
             .group(group)
             .ok_or(StateError::Unknown("group", group))?;
+        let mode = self.fresh_mode(mode);
         let p = &mut self.programmer;
         let src = SelectionSource::Group(group);
         match mode {
@@ -1050,6 +1073,7 @@ impl EngineState {
 
     fn put_value(&mut self, id: FixtureId, attr: &Attribute, v: f32) {
         let p = &mut self.programmer;
+        p.fresh = true;
         p.values.entry(id).or_default().insert(attr.clone(), v);
         if let Some(inactive) = p.inactive_values.get_mut(&id) {
             inactive.remove(attr);
@@ -1152,7 +1176,7 @@ impl EngineState {
                 target,
                 content: LineContent::Preset(preset),
                 fade: None,
-                delay: None,
+                delay: None, fade_to: None, delay_to: None,
             });
         }
         Ok(())
@@ -1189,7 +1213,7 @@ impl EngineState {
                 target,
                 content,
                 fade: None,
-                delay: None,
+                delay: None, fade_to: None, delay_to: None,
             });
         }
         Ok(())
@@ -1225,6 +1249,8 @@ impl EngineState {
         for (id, vals) in std::mem::take(&mut p.values) {
             p.inactive_values.entry(id).or_default().extend(vals);
         }
+        p.fade.clear();
+        p.delay.clear();
     }
 
     pub fn clear_all(&mut self) {
@@ -1232,27 +1258,130 @@ impl EngineState {
     }
 
     /// Turns the active programmer into cue lines: recipe lines first, then
-    /// values lines (one per set of fixtures with the same values).
-    pub fn programmer_as_lines(&self) -> Vec<CueLine> {
-        let mut lines = self.programmer.lines.clone();
+    /// values lines (one per set of fixtures with the same values and
+    /// timing). `Fade` / `Delay` given in the programmer become line timing.
+    pub fn programmer_as_lines(&self, show: &Show) -> Vec<CueLine> {
+        let p = &self.programmer;
+        let mut lines: Vec<CueLine> = p
+            .lines
+            .iter()
+            .map(|l| {
+                let mut l = l.clone();
+                let ids = show.resolve_target(&l.target);
+                if let Some((a, b)) = fan_along(&ids, &p.fade) {
+                    (l.fade, l.fade_to) = (Some(a), b);
+                }
+                if let Some((a, b)) = fan_along(&ids, &p.delay) {
+                    (l.delay, l.delay_to) = (Some(a), b);
+                }
+                l
+            })
+            .collect();
         // Fixtures with the same hand values share one line, so "Group 1 At
         // 100" stores as one line (Fixture 1 Thru 10, Dimmer 100), not ten.
-        let mut shared: Vec<(Vec<FixtureId>, &AttributeValues)> = Vec::new();
-        for (id, vals) in &self.programmer.values {
-            match shared.iter_mut().find(|(_, v)| *v == vals) {
-                Some((ids, _)) => ids.push(*id),
-                None => shared.push((vec![*id], vals)),
+        type Timing = (Option<f32>, Option<f32>);
+        let mut shared: Vec<(Vec<FixtureId>, &AttributeValues, Timing)> = Vec::new();
+        for (id, vals) in &p.values {
+            let t = (p.fade.get(id).copied(), p.delay.get(id).copied());
+            match shared.iter_mut().find(|(_, v, tt)| *v == vals && *tt == t) {
+                Some((ids, _, _)) => ids.push(*id),
+                None => shared.push((vec![*id], vals, t)),
             }
         }
-        for (ids, vals) in shared {
-            lines.push(CueLine {
-                target: Target::Fixtures(ids),
-                content: LineContent::Values(vals.clone()),
-                fade: None,
-                delay: None,
-            });
+        for (ids, vals, (fade, delay)) in shared {
+            let mut l = CueLine::new(Target::Fixtures(ids), LineContent::Values(vals.clone()));
+            (l.fade, l.delay) = (fade, delay);
+            lines.push(l);
         }
         lines
+    }
+
+    // ---- programming commands --------------------------------------------
+
+    /// MA3 Release: the selection's values (all, or just `attrs`) leave the
+    /// programmer and a Release takes their place, so the playbacks (or the
+    /// defaults) show through and Store writes a Release into the cue.
+    pub fn release(&mut self, show: &Show, attrs: Vec<Attribute>) -> Result<(), StateError> {
+        if self.programmer.selection.is_empty() {
+            return Err(StateError::NoSelection);
+        }
+        let units: BTreeSet<FixtureId> = self
+            .programmer
+            .active_selection()
+            .into_iter()
+            .flat_map(|f| show.with_cells(f))
+            .collect();
+        let hit = |a: &Attribute| attrs.is_empty() || attrs.contains(a);
+        let p = &mut self.programmer;
+        for (f, vals) in p.values.iter_mut().chain(p.inactive_values.iter_mut()) {
+            if units.contains(f) {
+                vals.retain(|a, _| !hit(a));
+            }
+        }
+        p.values.retain(|_, v| !v.is_empty());
+        p.inactive_values.retain(|_, v| !v.is_empty());
+        let targets = p.targets();
+        for target in targets {
+            if attrs.is_empty() {
+                // Everything on this target goes, recipes included.
+                p.lines.retain(|l| l.target != target);
+                p.inactive_lines.retain(|l| l.target != target);
+            }
+            let line = CueLine::new(target, LineContent::Release(attrs.clone()));
+            p.lines.retain(|l| l != &line);
+            p.lines.push(line);
+        }
+        p.fresh = true;
+        Ok(())
+    }
+
+    /// MA3 Invert: the fixtures of the selected groups (all fixtures when
+    /// no group is selected) that are not selected now.
+    pub fn invert_selection(&mut self, show: &Show) {
+        let p = &self.programmer;
+        let groups: Vec<SelectionSource> = p
+            .sources
+            .iter()
+            .filter(|s| matches!(s, SelectionSource::Group(_)))
+            .copied()
+            .collect();
+        let pool: Vec<FixtureId> = if groups.is_empty() {
+            show.fixtures.iter().map(|f| f.id).collect()
+        } else {
+            flatten(show, &groups)
+        };
+        let now: BTreeSet<FixtureId> = p.selection.iter().copied().collect();
+        let inverted = pool.into_iter().filter(|f| !now.contains(f)).collect();
+        self.programmer.fresh = false;
+        self.select_fixtures(show, inverted, SelectMode::Replace);
+    }
+
+    /// `Fade 3` / `Fade 0 Thru 3` (or Delay): timing for the active
+    /// selection, fanned by MAtricks position; `None` removes it.
+    pub fn set_timing(&mut self, delay: bool, from: Option<f32>, to: Option<f32>) -> Result<(), StateError> {
+        if self.programmer.selection.is_empty() {
+            return Err(StateError::NoSelection);
+        }
+        let ok = |v: f32| if v.is_finite() { v.clamp(0.0, 3600.0) } else { 0.0 };
+        let fan = self.programmer.fan_positions();
+        let map = if delay {
+            &mut self.programmer.delay
+        } else {
+            &mut self.programmer.fade
+        };
+        for (id, t) in fan {
+            match from {
+                None => {
+                    map.remove(&id);
+                }
+                Some(a) => {
+                    let a = ok(a);
+                    let b = to.map(ok).unwrap_or(a);
+                    map.insert(id, a + (b - a) * t);
+                }
+            }
+        }
+        Ok(())
     }
 
     // ---- programmer modes ----------------------------------------------
@@ -1558,6 +1687,26 @@ pub fn cue_duration(cue: &Cue) -> f64 {
         .fold(base, f64::max)
 }
 
+/// Timing of `ids` (in target order) as a line timing: one value when they
+/// share it, a fan (first, Some(last)) when it runs evenly from first to
+/// last, else nothing. Only when every fixture of the target has one.
+fn fan_along(ids: &[FixtureId], map: &BTreeMap<FixtureId, f32>) -> Option<(f32, Option<f32>)> {
+    let vals: Vec<f32> = ids
+        .iter()
+        .map(|f| map.get(f).or_else(|| map.get(&f.main())).copied())
+        .collect::<Option<_>>()?;
+    let (a, b) = (*vals.first()?, *vals.last()?);
+    if vals.iter().all(|v| (v - a).abs() < 1e-3) {
+        return Some((a, None));
+    }
+    let n = (vals.len() - 1) as f32;
+    let even = vals
+        .iter()
+        .enumerate()
+        .all(|(i, v)| (v - (a + (b - a) * i as f32 / n)).abs() < 1e-2);
+    even.then_some((a, Some(b)))
+}
+
 /// What a fixture outputs on an attribute when nothing drives it.
 pub fn channel_default(show: &Show, fid: FixtureId, attr: &Attribute) -> Option<f32> {
     show.unit(fid)
@@ -1603,7 +1752,7 @@ pub fn store_cue(
             return Err(StateError::NoCue(n, "store"));
         }
     }
-    let lines = state.programmer_as_lines();
+    let lines = state.programmer_as_lines(show);
     if show.sequence(seq).is_none() {
         if mode == StoreMode::Remove {
             return Err(StateError::Unknown("sequence", seq));
@@ -1710,7 +1859,7 @@ fn restore_next_cue(before: &Show, show: &mut Show, seq: SequenceId, number: f32
             target: Target::Fixtures(vec![f]),
             content: LineContent::Values(v),
             fade: None,
-            delay: None,
+            delay: None, fade_to: None, delay_to: None,
         })
         .collect();
     let snapshot = show.clone();
@@ -1945,7 +2094,7 @@ pub fn update_cues(
                     target: Target::Fixtures(vec![*fid]),
                     content: LineContent::Values(keep),
                     fade: None,
-                    delay: None,
+                    delay: None, fade_to: None, delay_to: None,
                 });
             }
         }

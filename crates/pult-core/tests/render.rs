@@ -173,7 +173,7 @@ fn ltp_latest_trigger_wins() {
                 target: Target::Group(1),
                 content: LineContent::Preset(3),
                 fade: None,
-                delay: None,
+                delay: None, fade_to: None, delay_to: None,
             }],
         }],
     });
@@ -621,7 +621,7 @@ fn programmer_phaser_runs_without_a_sequence() {
         target: Target::Group(4),
         content: LineContent::Phaser(1),
         fade: None,
-        delay: None,
+        delay: None, fade_to: None, delay_to: None,
     });
     let u = render(&show, &st, 0.0).universes[&1];
     assert_eq!([u[0], u[1]], [255, 0]);

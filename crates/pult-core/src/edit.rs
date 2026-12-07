@@ -874,7 +874,7 @@ pub fn remove_from_lines(
                     target: Target::Fixtures(vec![*f]),
                     content: LineContent::Values(v),
                     fade: l.fade,
-                    delay: l.delay,
+                    delay: l.delay, fade_to: None, delay_to: None,
                 });
             }
         }
@@ -896,7 +896,12 @@ pub fn merge_lines(show: &Show, lines: &mut Vec<CueLine>, new: Vec<CueLine>) {
             LineContent::Values(vals) => {
                 if let Some(LineContent::Values(old)) = lines
                     .iter_mut()
-                    .find(|l| l.target == n.target && matches!(l.content, LineContent::Values(_)))
+                    .find(|l| {
+                        l.target == n.target
+                            && matches!(l.content, LineContent::Values(_))
+                            && (l.fade, l.delay, l.fade_to, l.delay_to)
+                                == (n.fade, n.delay, n.fade_to, n.delay_to)
+                    })
                     .map(|l| &mut l.content)
                 {
                     old.extend(vals.clone());
@@ -909,7 +914,7 @@ pub fn merge_lines(show: &Show, lines: &mut Vec<CueLine>, new: Vec<CueLine>) {
                     !(l.target == n.target && kind(&l.content).is_some() && kind(&l.content) == k)
                 });
             }
-            LineContent::Phaser(_) => {
+            LineContent::Phaser(_) | LineContent::Release(_) => {
                 if lines
                     .iter()
                     .any(|l| l.target == n.target && l.content == n.content)
@@ -983,7 +988,7 @@ mod tests {
             target: Target::Fixtures(crate::fids([11])),
             content: LineContent::Preset(3),
             fade: None,
-            delay: None,
+            delay: None, fade_to: None, delay_to: None,
         });
         edit(&mut show, r#"{"op":"delete_fixtures","ids":[11]}"#).unwrap();
         assert!(!show.groups[0].fixtures.contains(&crate::fid(11)));
@@ -1062,7 +1067,7 @@ mod tests {
             target: Target::Fixtures(crate::fids([31, 1])),
             content: LineContent::Values(Default::default()),
             fade: None,
-            delay: None,
+            delay: None, fade_to: None, delay_to: None,
         });
         edit(
             &mut show,
@@ -1166,7 +1171,7 @@ mod tests {
             target: t,
             content: c,
             fade: None,
-            delay: None,
+            delay: None, fade_to: None, delay_to: None,
         };
         let mut lines = vec![
             line(

@@ -88,7 +88,7 @@ fn htp_per_cell_across_sequences() {
         target: Target::Fixtures(ids),
         content: LineContent::Values([(Attribute::Dimmer, v)].into_iter().collect()),
         fade: None,
-        delay: None,
+        delay: None, fade_to: None, delay_to: None,
     };
     for (id, lines) in [
         (70, vec![line(fids([301]), 0.4)]),
