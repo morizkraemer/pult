@@ -234,7 +234,8 @@ MA3 concepts, any hardware: the touchscreen alone is a full console, and
 controllers will bind to console controls (executors, encoders, keys) rather
 than to a fixed device.
 
-- **Views** on the right: Program, Playback, Patch (read only for now), Setup.
+- **Views** on the right: Program, Playback, Patch, Setup.
+- **Patch** is staged like MA3: add fixtures (type, mode, count, first ID, start address), tap rows (shift-tap for a range) to change ID, name, type, mode or address, Unpatch or Delete. The table and universe map show the draft with overlaps in red; Apply sends it as one all-or-nothing edit (Oops undoes it), Discard drops it. Tapping a free channel in the map moves the selection there.
 - **Command line** at the bottom, MA3 syntax: `Fixture 1 Thru 4 + 7 At 50`,
   `Group 2 + Group 5 At Preset 4.3`, `Phaser 2`, `Store Cue 5 /merge "Chorus"`,
   `Store Preset 4.12 "Lime"`, `Update`, `Update Preset 4.3`, `Store Executor 4`,

@@ -50,6 +50,8 @@ export interface Show {
     /** Local IPv4 to send from; missing = OS default. */
     interface?: string;
     sacn_source_name?: string;
+    /** Listen on UDP 6454 and answer ArtPoll; missing = off. */
+    artpoll_reply?: boolean;
   };
   /** Console settings saved with the show (set_ui). */
   ui?: Record<string, unknown>;
@@ -90,6 +92,7 @@ export interface Snapshot {
   output: {
     frames: number; packets_sent: number; send_errors: number; max_late_ms: number; fps: number;
     interface?: string; interface_error?: string | null; artnet_source_port?: number; sacn_cid?: string;
+    artpoll_listening?: boolean; artpoll_error?: string | null;
     overrides?: { artnet_dest: string | null; interface: string | null; no_sacn: boolean };
   };
 }

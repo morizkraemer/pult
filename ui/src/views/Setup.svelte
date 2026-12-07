@@ -104,6 +104,7 @@
         <span class="dim">Packets sent</span><span class="m">{o?.packets_sent}</span>
         <span class="dim">Send errors</span><span class="m {o?.send_errors ? 'err' : ''}">{o?.send_errors}</span>
         <span class="dim">Sending from</span><span class="m">{o?.interface === '0.0.0.0' ? 'OS default' : o?.interface}{o?.artnet_source_port ? ` · Art-Net port ${o.artnet_source_port}` : ''}</span>
+        <span class="dim">ArtPoll</span><span class="m {o?.artpoll_error ? 'err' : ''}">{o?.artpoll_error ?? (o?.artpoll_listening ? 'answering on 6454' : 'off')}</span>
         <span class="dim">sACN CID</span><span class="m">{o?.sacn_cid}</span>
       </div>
     </Window>

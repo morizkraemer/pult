@@ -84,6 +84,12 @@
   <div class="head"><b>Art-Net</b>
     <button type="button" class="sw" class:on={draft.artnet_enabled !== false} onclick={() => flipProto('artnet_enabled')}>{draft.artnet_enabled !== false ? 'On' : 'Off'}</button>
     <span class="dim">one row per Pult universe; destination is a node IP or a broadcast address</span></div>
+  <div class="src">
+    <button type="button" class="sw" class:on={!!draft.artpoll_reply} onclick={() => { edited = true; if (draft.artpoll_reply) delete draft.artpoll_reply; else draft.artpoll_reply = true; }}>{draft.artpoll_reply ? 'On' : 'Off'}</button>
+    <span>Answer ArtPoll</span>
+    <span class="dim">lets nodes and tools discover Pult; holds UDP 6454, so leave it off when Capture runs on this machine</span>
+  </div>
+  {#if stats?.artpoll_error}<div class="err pad">ArtPoll: {stats.artpoll_error}</div>{/if}
   {#if ov?.artnet_dest}<div class="ovr pad">Overridden by command line: all Art-Net goes to {ov.artnet_dest}</div>{/if}
   <table>
     <thead><tr><th>On</th><th>Universe</th><th>Net</th><th>Sub</th><th>Uni</th><th class="dim">Port addr.</th><th>Destination</th><th></th></tr></thead>
