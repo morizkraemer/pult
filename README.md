@@ -253,6 +253,43 @@ The engine also pushes:
 | `grand_master` | `value` 0-1 |
 | `blackout` | `on` |
 | `get_state` | |
+| `input` | `device`, `control`, `value`, `raw?`: a value from a controller the browser reads (gamepad); see Controllers |
+| `input_learn` | `on`: report the next control that moves in state `input.learned` |
+| `input_bind` | `binding` (`device`, `control`, `target`, `mode?`, `feedback?`, `name?`): adds it, replacing a binding on the same control; ends learn |
+| `input_unbind` | `device`, `control` |
+| `set_input` | `input`: the whole controller setup (`bindings`, `artnet_in`, `sacn_in`, `sacn_in_universes`) |
+
+The engine also pushes `{"type": "input", "target": "key", "key": "Please", "pressed": true}`
+and `{"type": "input", "target": "encoder", "index": 1, "delta": 0.01}` for
+controls bound to command keys and encoders; the screen with controller
+input on (Input mapping, "This screen") acts on them.
+
+## Controllers
+
+Menu → Input mapping (v4 board "Input mapping"). Any MIDI device, DMX
+input or gamepad: pick a console target (executor fader or key on the
+current page or a fixed page, encoder 1-6, a command key, grand master,
+blackout, page ±), then move the hardware (learn). Bindings are stored in
+the show (`show.input`) and point at console controls, never at show
+objects, so a controller can be swapped and the show still works.
+
+- **MIDI** (`pultd`, midir): ports are looked for every 2 s, so devices can be
+  plugged in while Pult runs. Notes, CCs and pitch bend. Feedback goes out on
+  the MIDI output port with the same name.
+- **Profiles** (optional, `pult-core/src/input.rs`): Behringer X-Touch in MC
+  mode (motor faders on pitch bend, button LEDs) and Akai APC mini mk2 (pad
+  colours, track/scene LEDs) add control names and feedback. Without a
+  profile there is no feedback and faders pick up: they act once they pass
+  the console level, so a page change or a touch on screen never makes a
+  level jump.
+- **Encoders**: an absolute knob turns by its change; endless encoders in
+  three relative encodings (learn guesses which); gamepad sticks set a speed.
+- **DMX input**: Art-Net (UDP 6454, shared with other software; Art-Net
+  universes Pult itself sends are ignored) and sACN (listed universes). For
+  another desk such as a dot2 driving Pult's executors through dummy
+  channels; no feedback. Off by default.
+- **Gamepad**: the browser reads it (Gamepad API) and forwards it, only on
+  the screen with controller input on (default: screen 1).
 
 ### Show edits
 
@@ -390,6 +427,7 @@ Live download tests: `cargo test -p pult-library -- --ignored`.
 
 ## Not built yet
 
-Crossfade fader function, generic controller mapping, the real venue patch,
+Crossfade fader function, the real venue patch, scribble strips on
+controller displays,
 and the real UI. GDTF import reads modes, channels (8/16-bit) and defaults;
 multi-break fixtures, per-pixel geometries and wheels are not used yet.

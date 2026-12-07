@@ -5,6 +5,7 @@
 pub mod attribute;
 pub mod edit;
 pub mod fixture_id;
+pub mod input;
 pub mod matricks;
 pub mod model;
 pub mod phaser;

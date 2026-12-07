@@ -10,8 +10,11 @@
   import Menu from './components/Menu.svelte';
   import StoreOptions from './components/StoreOptions.svelte';
   import { ui } from './lib/ui.svelte';
+  import { controller } from './lib/controller.svelte';
 
   engine.connect();
+  engine.onInput = (m) => controller.handle(m);
+  controller.start();
 
   // One browser window is one screen (MA3 screens 1, 2, 3 …): its windows,
   // view buttons and bars come from the show (see lib/screen.svelte.ts).
@@ -30,6 +33,7 @@
     if (snap.state.blind) sawBlind = true;
     else if (sawBlind) { ui.editing = null; sawBlind = false; }
   });
+  const inputs = $derived(snap?.input?.devices ?? []);
   let clock = $state(new Date());
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
 </script>
@@ -50,6 +54,7 @@
     {#if snap?.state.blackout}<span class="err">BLACKOUT</span>{/if}
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
     <span style="flex:1"></span>
+    {#if inputs.length}<button type="button" class="hl" onclick={() => (screens.menu = 'mapping')}>Inputs <span class="bright">{inputs.length} device{inputs.length === 1 ? '' : 's'}</span> <span class={inputs.some((d) => d.online) ? 'pb' : 'dim'}>●</span></button>{/if}
     <span class="m">{#if snap}{snap.output.fps.toFixed(0)} Hz{/if}</span>
     <span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -84,4 +89,5 @@
   .wait { margin: auto; }
   .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
   .mode.err { border-color: var(--warn); color: var(--warn); background: #241414; }
+  .hl { background: none; border: 0; padding: 0; color: var(--dim); font-size: 11px; }
 </style>

@@ -25,6 +25,11 @@ class Ui {
   presetPool = $state<PresetKind | 'phaser'>(FEATURE_GROUPS[0].kind);
 
   get featureGroup() { return this.#featureGroup; }
+  /** Feature group step from a controller key (wraps). */
+  stepFeatureGroup(dir: number) {
+    const i = FEATURE_GROUPS.indexOf(this.#featureGroup);
+    this.featureGroup = FEATURE_GROUPS[(i + dir + FEATURE_GROUPS.length) % FEATURE_GROUPS.length];
+  }
   set featureGroup(g: FeatureGroup) { this.#featureGroup = g; this.presetPool = g.kind; phaserEdit.featureGroup = g; }
 
   context(): Context | null {

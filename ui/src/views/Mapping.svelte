@@ -1,0 +1,345 @@
+<script lang="ts">
+  // Input mapping (v4 board "Input mapping"): devices, bindings, learn.
+  // Hardware binds to console controls (executor fader or key on the
+  // current page, encoder, command key, master), never to show objects.
+  import { onDestroy } from 'svelte';
+  import Window from '../components/Window.svelte';
+  import { engine } from '../lib/engine.svelte';
+  import { controller } from '../lib/controller.svelte';
+  import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
+  import { execKeys, execName, keyLabel } from '../lib/executors';
+  import { behaviourLabel, controlLabel, feedbackLabel, MODES, sameControl, targetClass, targetLabel } from '../lib/input';
+  import type { Binding, InputConfig, InputControl, InputMode, InputTarget } from '../lib/types';
+
+  const show = $derived(engine.show);
+  const inp = $derived(engine.snap?.input);
+  const page = $derived(engine.snap?.state.page ?? 1);
+  const config = $derived<InputConfig>(show?.input ?? { bindings: [] });
+  const bindings = $derived(config.bindings ?? []);
+  const fbOn = (i: number) => inp?.feedback[i] ?? false;
+
+  // ---- devices -----------------------------------------------------------
+  const devices = $derived.by(() => {
+    const list = [...(inp?.devices ?? [])];
+    // Gamepads this browser sees but that have not sent anything yet.
+    for (const g of controller.gamepads) {
+      if (!list.some((d) => d.name === g)) list.push({ name: g, kind: 'gamepad', online: true, output: false, profile: null, bindings: 0, last_seen: null });
+    }
+    return list;
+  });
+  let device = $state<string | null>(null);
+  const shown = $derived(bindings.map((b, i) => ({ b, i })).filter(({ b }) => device === null || b.device === device));
+  function kindText(d: (typeof devices)[number]): string {
+    const k = d.kind === 'midi' ? 'MIDI' : d.kind === 'dmx' ? 'DMX in' : 'Gamepad';
+    return `${k} · ${d.profile ? 'profile' : d.bindings ? 'learned, no profile' : 'no bindings yet'}`;
+  }
+  function fbText(d: (typeof devices)[number]): string {
+    if (d.profile) return d.output ? d.profile.adds : `${d.profile.adds} (no MIDI out found)`;
+    if (d.kind === 'gamepad') return 'Sticks as encoders, no feedback';
+    if (d.kind === 'dmx') return 'No feedback, faders pick up';
+    return 'No feedback, faders pick up';
+  }
+
+  async function setConfig(patch: Partial<InputConfig>) {
+    try { await engine.send({ cmd: 'set_input', input: { ...config, bindings, ...patch } }); }
+    catch (e) { err = (e as Error).message; }
+  }
+  let sacnText = $state('');
+  $effect(() => { sacnText = (config.sacn_in_universes ?? []).join(' '); });
+  function applySacn() {
+    const u = sacnText.split(/[\s,]+/).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 63999);
+    // Typing universes turns sACN input on; clearing them turns it off.
+    setConfig({ sacn_in_universes: u, sacn_in: u.length > 0 });
+  }
+
+  // ---- learn -------------------------------------------------------------
+  type Kind = 'executor' | 'encoder' | 'key' | 'master';
+  let kind = $state<Kind>('executor');
+  let target = $state<InputTarget | null>(null);
+  /** Binding being changed (index), or null for a new one. */
+  let editing = $state<number | null>(null);
+  let mode = $state<InputMode>('auto');
+  let modeTouched = false;
+  let feedback = $state<boolean | undefined>(undefined);
+  let fixedPage = $state(false);
+  let err = $state('');
+  const learned = $derived(inp?.learned ?? null);
+  // Hardware for the binding: what learn saw, else the edited binding's.
+  const hw = $derived.by<{ device: string; control: InputControl; name?: string | null } | null>(() => {
+    if (learned) return { device: learned.device, control: learned.control, name: learned.name };
+    if (editing !== null && bindings[editing]) return bindings[editing];
+    return null;
+  });
+  // A control learn detected as an encoder or stick gets that mode.
+  $effect(() => {
+    if (!learned || modeTouched) return;
+    mode = learned.mode;
+    if (target && !MODES.find((m) => m.id === learned.mode)?.for.includes(targetClass(target))) mode = 'auto';
+  });
+
+  const learn = (on: boolean) => engine.fire({ cmd: 'input_learn', on });
+  // Leaving the view ends learn, so a control moved later still works.
+  onDestroy(() => { if (engine.snap?.input?.learning) learn(false); });
+
+  function pick(t: InputTarget) {
+    if (fixedPage && (t.kind === 'executor_fader' || t.kind === 'executor_key')) t = { ...t, page };
+    target = t;
+    if (!MODES.find((m) => m.id === mode)?.for.includes(targetClass(t))) mode = 'auto';
+    err = '';
+    if (editing === null && !inp?.learning) learn(true);
+  }
+  let slot = $state(1);
+  let part = $state<'fader' | number>('fader');
+  function pickExec(s: number, p: 'fader' | number) {
+    slot = s; part = p;
+    pick(p === 'fader' ? { kind: 'executor_fader', slot: s } : { kind: 'executor_key', slot: s, key: p });
+  }
+  function toggleFixed() {
+    fixedPage = !fixedPage;
+    if (target && (target.kind === 'executor_fader' || target.kind === 'executor_key')) {
+      const { page: _p, ...rest } = target;
+      target = fixedPage ? { ...rest, page } : rest;
+    }
+  }
+  function edit(i: number) {
+    const b = bindings[i];
+    editing = i;
+    target = b.target;
+    mode = b.mode ?? 'auto';
+    modeTouched = true;
+    feedback = b.feedback;
+    fixedPage = 'page' in b.target && b.target.page != null;
+    kind = b.target.kind.startsWith('executor') ? 'executor' : b.target.kind === 'encoder' ? 'encoder' : b.target.kind === 'key' ? 'key' : 'master';
+    if (b.target.kind === 'executor_fader') { slot = b.target.slot; part = 'fader'; }
+    if (b.target.kind === 'executor_key') { slot = b.target.slot; part = b.target.key; }
+    err = '';
+    if (inp?.learning) learn(false);
+  }
+  function reset() {
+    editing = null; target = null; mode = 'auto'; modeTouched = false; feedback = undefined; err = '';
+    if (inp?.learning) learn(false);
+  }
+  async function bind() {
+    if (!target || !hw) return;
+    const old = editing !== null ? bindings[editing] : null;
+    const binding: Binding = {
+      device: hw.device, control: hw.control, target, ...(mode !== 'auto' ? { mode } : {}),
+      ...(feedback !== undefined ? { feedback } : {}), ...(hw.name ? { name: hw.name } : {}),
+    };
+    try {
+      // Learned a new control for an existing binding: it moves there.
+      if (old && (old.device !== hw.device || !sameControl(old.control, hw.control))) {
+        await engine.send({ cmd: 'input_unbind', device: old.device, control: old.control });
+      }
+      await engine.send({ cmd: 'input_bind', binding });
+      reset();
+    } catch (e) { err = (e as Error).message; }
+  }
+  async function unbind() {
+    if (editing === null) return;
+    const b = bindings[editing];
+    try { await engine.send({ cmd: 'input_unbind', device: b.device, control: b.control }); reset(); }
+    catch (e) { err = (e as Error).message; }
+  }
+  function relearn() { if (!inp?.learning) learn(true); }
+
+  const exec = (s: number) => show?.executors.find((e) => e.page === page && e.slot === s) ?? null;
+  const SLOTS = Array.from({ length: 15 }, (_, i) => i + 1);
+  const KEYS = [...COMMAND_KEYS, ...CONTROLLER_KEYS].map((k) => k.l);
+  const MASTERS: { t: InputTarget; l: string }[] = [
+    { t: { kind: 'grand_master' }, l: 'Grand master' }, { t: { kind: 'blackout' }, l: 'Blackout' },
+    { t: { kind: 'page_prev' }, l: 'Page −' }, { t: { kind: 'page_next' }, l: 'Page +' },
+  ];
+  const isT = (t: InputTarget) => !!target && JSON.stringify({ ...target, page: undefined }) === JSON.stringify({ ...t, page: undefined });
+  const cls = $derived(target ? targetClass(target) : null);
+  const hwDevice = $derived(hw ? devices.find((d) => d.name === hw.device) : undefined);
+  const fbAuto = $derived(!!hwDevice?.profile);
+  const fbEffective = $derived(feedback ?? (editing !== null && hw && bindings[editing]?.device === hw.device ? fbOn(editing) : fbAuto));
+</script>
+
+<div class="map">
+  <Window title="Input devices" info="any MIDI, DMX or gamepad" style="width:300px;flex:none">
+    <div class="col">
+      <button type="button" class="tile dev all" class:sel={device === null} onclick={() => (device = null)}>
+        <span class="row"><span class="nm">All devices</span><span class="m dim">{bindings.length} bound</span></span>
+      </button>
+      {#each devices as d (d.name)}
+        <button type="button" class="tile dev" class:sel={device === d.name} onclick={() => (device = device === d.name ? null : d.name)}>
+          <span class="row"><span class="nm">{d.name}</span><span class="m {d.online ? 'pb' : 'dim'}">{d.online ? 'online' : 'offline'}</span></span>
+          <span class="l dim2">{kindText(d)}</span>
+          <span class="l dim2">{fbText(d)}</span>
+        </button>
+      {:else}
+        <div class="hint dim">No controllers found. Plug in a MIDI device (found within 2 s), press a button on a gamepad, or turn on DMX input below.</div>
+      {/each}
+      <div class="opts">
+        <span class="dim">Art-Net in</span>
+        <button type="button" class="tile c sm" class:sel={config.artnet_in} onclick={() => setConfig({ artnet_in: !config.artnet_in })}>{config.artnet_in ? 'On · UDP 6454' : 'Off'}</button>
+        <span class="dim">sACN in</span>
+        <button type="button" class="tile c sm" class:sel={config.sacn_in} onclick={() => setConfig({ sacn_in: !config.sacn_in })}>{config.sacn_in ? (config.sacn_in_universes?.length ? 'On' : 'On · add universes') : 'Off'}</button>
+        <span class="dim">sACN universes</span>
+        <input class="m" bind:value={sacnText} onchange={applySacn} placeholder="e.g. 10 11" inputmode="numeric" />
+        <span class="dim">This screen</span>
+        <button type="button" class="tile c sm" class:sel={controller.takesInput} onclick={() => (controller.takesInput = !controller.takesInput)}>{controller.takesInput ? 'Takes keys and encoders' : 'Ignores keys and encoders'}</button>
+      </div>
+      {#if inp?.error}<div class="hint err">{inp.error}</div>{/if}
+      <div class="hint dim">A device needs no profile. Plug it in, learn its controls. A profile only adds names and feedback such as motor faders and LEDs. DMX in reads the channels another desk sends (dummy channels on a dot2), with no feedback.</div>
+    </div>
+  </Window>
+
+  <Window title="Bindings" info="{device ?? 'all devices'} · {shown.length} control{shown.length === 1 ? '' : 's'} bound" style="flex:1">
+    {#snippet right()}<span class="dim">targets are console controls, never show objects</span>{/snippet}
+    <table>
+      <thead><tr>{#if device === null}<th>Device</th>{/if}<th>Hardware control</th><th>Message</th><th>Console target</th><th>Behaviour</th><th>Feedback</th></tr></thead>
+      <tbody>
+        {#each shown as { b, i } (i)}
+          <tr class:hl={editing === i} onclick={() => edit(i)}>
+            {#if device === null}<td class="dim">{b.device}</td>{/if}
+            <td>{b.name ?? controlLabel(b.control)}</td>
+            <td class="m">{controlLabel(b.control)}</td>
+            <td>{targetLabel(b.target, show, page)}</td>
+            <td>{behaviourLabel(b, fbOn(i))}</td>
+            <td>{feedbackLabel(b, fbOn(i))}</td>
+          </tr>
+        {:else}
+          <tr class="ln"><td colspan="6" class="dim">Nothing bound yet. Pick a console target on the right, then move a control on the hardware.</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  </Window>
+
+  <Window title="Learn" info="touch a target, then move the hardware" style="width:380px;flex:none">
+    <div class="learn">
+      <div class="step">
+        <div class="sl">1 · Console target</div>
+        <div class="g4">
+          {#each [['executor', 'Executor'], ['encoder', 'Encoder'], ['key', 'Key'], ['master', 'Master']] as [k, l]}
+            <button type="button" class="tile c t" class:sel={kind === k} onclick={() => (kind = k as Kind)}>{l}</button>
+          {/each}
+        </div>
+        {#if kind === 'executor'}
+          <div class="g5">
+            {#each SLOTS as s}
+              {@const e = exec(s)}
+              <button type="button" class="tile t" class:sel={target?.kind.startsWith('executor') && slot === s} class:emp={!e} onclick={() => pickExec(s, part)}>
+                <span class="n">{s}</span><span class="l">{e && show ? execName(show, e) : ''}</span>
+              </button>
+            {/each}
+          </div>
+          <div class="g4">
+            <button type="button" class="tile c t" class:sel={target?.kind === 'executor_fader'} onclick={() => pickExec(slot, 'fader')}>Fader</button>
+            {#each [0, 1, 2] as k}
+              {@const f = execKeys(exec(slot))[k]}
+              <button type="button" class="tile c t" class:sel={target?.kind === 'executor_key' && part === k} onclick={() => pickExec(slot, k)}>Key {k + 1}{#if f}<span class="n">{keyLabel(f)}</span>{/if}</button>
+            {/each}
+          </div>
+        {:else if kind === 'encoder'}
+          <div class="g6">
+            {#each [1, 2, 3, 4, 5, 6] as n}
+              <button type="button" class="tile c t" class:sel={isT({ kind: 'encoder', index: n })} onclick={() => pick({ kind: 'encoder', index: n })}>{n}</button>
+            {/each}
+          </div>
+        {:else if kind === 'key'}
+          <div class="g5 keys">
+            {#each KEYS as k}
+              <button type="button" class="tile c t" class:sel={isT({ kind: 'key', key: k })} onclick={() => pick({ kind: 'key', key: k })}>{k}</button>
+            {/each}
+          </div>
+        {:else}
+          <div class="g4">
+            {#each MASTERS as m}
+              <button type="button" class="tile c t" class:sel={isT(m.t)} onclick={() => pick(m.t)}>{m.l}</button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <div class="step">
+        <div class="sl">2 · Hardware control</div>
+        {#if hw}
+          <button type="button" class="hwbox" onclick={relearn}>
+            <div class="m yl big">{hw.name ?? controlLabel(hw.control)}</div>
+            <div class="small">
+              {hw.device}{#if hw.name} · {controlLabel(hw.control)}{/if}
+              {#if learned}<br />Detected: {learned.detected}{learned.detected === 'fader' || learned.detected === 'encoder' ? `, seen ${learned.min} to ${learned.max}` : ''}{:else if inp?.learning}<br />Move another control to change it{:else}<br /><span class="dim">Tap to learn another control</span>{/if}
+            </div>
+          </button>
+        {:else if inp?.learning}
+          <div class="hwbox wait"><div class="yl">Move a control on any device…</div><div class="small dim">Faders: move them through their range. Buttons: press once.</div></div>
+        {:else}
+          <div class="hwbox off dim">Pick a console target first.</div>
+        {/if}
+      </div>
+
+      <div class="step">
+        <div class="sl">3 · Options</div>
+        <div class="kv">
+          {#if target && (target.kind === 'executor_fader' || target.kind === 'executor_key')}
+            <span class="dim">Executor page</span>
+            <button type="button" class="tile c sm" onclick={toggleFixed}>{fixedPage ? `Page ${target.page ?? page} only` : 'Follows current page'}</button>
+          {/if}
+          {#if cls}
+            <span class="dim">Behaviour</span>
+            <select bind:value={mode} onchange={() => (modeTouched = true)}>
+              {#each MODES.filter((m) => m.for.includes(cls)) as m}<option value={m.id}>{m.id === 'auto' ? (cls === 'fader' ? 'Absolute' : cls === 'encoder' ? 'Absolute to relative' : 'Press') : m.label}</option>{/each}
+            </select>
+          {/if}
+          {#if cls === 'fader'}
+            <span class="dim">Without motor</span><span>{fbEffective ? 'Motor follows the console' : 'Pick up at the console level'}</span>
+          {/if}
+          <span class="dim">Feedback</span>
+          <button type="button" class="tile c sm" onclick={() => (feedback = feedback === undefined ? !fbAuto : feedback === !fbAuto ? fbAuto : undefined)}>
+            {feedback === undefined ? (fbAuto ? 'From profile' : 'None on this device') : feedback ? 'On' : 'Off'}
+          </button>
+        </div>
+      </div>
+
+      {#if err}<div class="err small">{err}</div>{/if}
+      <div class="g2 foot">
+        {#if editing !== null}
+          <button type="button" class="tile c t" onclick={unbind}>Unbind</button>
+        {:else}
+          <button type="button" class="tile c t" onclick={reset}>Cancel</button>
+        {/if}
+        <button type="button" class="tile c t" class:sel={!!(target && hw)} disabled={!target || !hw} onclick={bind}>{editing !== null ? 'Apply' : 'Bind'}</button>
+      </div>
+      {#if editing !== null}<button type="button" class="tile c t" onclick={reset}>New binding</button>{/if}
+      <div class="small dim">What an executor does is part of the show (Assign Sequence 7 At Executor 5). Swap the controller and the show still works.</div>
+    </div>
+  </Window>
+</div>
+
+<style>
+  .map { flex: 1; min-height: 0; display: flex; gap: 2px; }
+  .col { display: flex; flex-direction: column; gap: 2px; padding: 3px; }
+  .dev { height: 78px; padding: 8px 10px; }
+  .dev.all { height: 40px; justify-content: center; }
+  .dev .row { display: flex; justify-content: space-between; gap: 8px; }
+  .dev .nm { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dim2 { color: #a8a8a8; }
+  .hint { padding: 8px; font-size: 11px; line-height: 1.5; }
+  .opts { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 8px; font-size: 12px; }
+  .sm { height: 30px; font-size: 11px; }
+  input, select { height: 30px; background: #101010; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font: inherit; min-width: 0; }
+  tbody tr { cursor: pointer; }
+  .learn { display: flex; flex-direction: column; gap: 12px; padding: 10px; min-height: 100%; }
+  .step { display: flex; flex-direction: column; gap: 4px; }
+  .sl { font-size: 11px; color: #a8a8a8; margin-bottom: 2px; }
+  .g2, .g4, .g5, .g6 { display: grid; gap: 2px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .g6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .t { height: 44px; font-size: 11px; }
+  .keys .t { height: 36px; }
+  .hwbox { border: 1px solid var(--sel); background: var(--sel-bg); padding: 10px 12px; border-radius: 2px; text-align: left; color: inherit; }
+  .hwbox.off { border-color: var(--tile-line); background: var(--tile); }
+  .hwbox.wait { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { border-color: #6b5a24; } }
+  .big { font-size: 18px; }
+  .small { font-size: 11px; line-height: 1.5; margin-top: 2px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 12px; }
+  .foot { margin-top: auto; }
+  .foot .t { height: 48px; font-size: 12px; }
+  button:disabled { opacity: .4; cursor: default; }
+</style>
