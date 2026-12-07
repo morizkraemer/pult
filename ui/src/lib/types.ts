@@ -22,7 +22,23 @@ export interface Preset {
   per_type?: Record<string, AttributeValues>;
   per_fixture?: Record<string, AttributeValues>;
 }
-export interface Phaser { id: number; name: string; steps: AttributeValues[]; bpm: number }
+export type Curve = 'sine' | 'linear';
+export interface PhaserStep {
+  values: AttributeValues;
+  /** Share of the cycle, relative to the other steps; missing = 1. */
+  length?: number;
+  /** Override the phaser's width / transition for this step. */
+  width?: number | null; transition?: number | null;
+  curve_in?: Curve; curve_out?: Curve;
+}
+export interface Phaser {
+  id: number; name: string; steps: PhaserStep[];
+  mode?: 'absolute' | 'relative';
+  bpm: number; phase_from?: number; phase_to?: number;
+  width?: number; transition?: number;
+  speed_master?: number | null;
+  size?: number; wings?: number; blocks?: number;
+}
 export type Target = { group: number } | { fixtures: FixtureId[] };
 export type LineContent = { values: AttributeValues } | { preset: number } | { phaser: number };
 export interface CueLine { target: Target; content: LineContent; fade?: number; delay?: number }

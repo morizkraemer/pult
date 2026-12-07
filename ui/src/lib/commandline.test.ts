@@ -53,6 +53,11 @@ describe('selection', () => {
   it('applies phasers', () => {
     expect(run('Phaser 2').commands).toEqual([{ cmd: 'apply_phaser', phaser: 2 }]);
   });
+  it('opens a phaser in the editor', () => {
+    const withPh = { ...show, phasers: [{ id: 2, name: 'Wave', bpm: 60, steps: [{ values: { Dimmer: 1 } }] }] };
+    expect(plan(parse('Edit Phaser 2'), ctx({ show: withPh }))).toEqual({ commands: [], editPhaser: 2 });
+    expect(() => run('Edit Phaser 3')).toThrow('empty');
+  });
   it('rejects unknown groups', () => {
     expect(() => run('Group 9')).toThrow('no group 9');
   });

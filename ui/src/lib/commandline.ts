@@ -8,7 +8,7 @@ import { presetAddress, type Command, type Executor, type PresetKind, type Show 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
-  | 'clear' | 'oops';
+  | 'clear' | 'oops' | 'edit';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -53,6 +53,7 @@ add(['pause'], { verb: 'pause' });
 add(['goto'], { verb: 'goto' });
 add(['clear', 'clr'], { verb: 'clear' });
 add(['oops'], { verb: 'oops' });
+add(['edit', 'edi', 'ed'], { verb: 'edit' });
 add(['at', '@'], { word: 'at' });
 add(['thru', 'through', 't'], { word: 'thru' });
 add(['full'], { word: 'full' });
@@ -185,6 +186,8 @@ export interface Plan {
   selectExecutor?: number;
   /** A view command, carried out by the screen, not the engine. */
   view?: ViewAction;
+  /** Open this phaser in the phaser editor. */
+  editPhaser?: number;
 }
 
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
@@ -234,6 +237,12 @@ export function plan(p: Parsed, ctx: Context): Plan {
   switch (p.verb) {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
     case 'oops': return { commands: [{ cmd: 'oops' }] };
+    case 'edit': {
+      if (first?.kind !== 'phaser') throw new Error('Edit what? Edit Phaser <n>');
+      const id = single(first);
+      if (!ctx.show.phasers.some((x) => x.id === id)) throw new Error(`phaser ${id} is empty; tap an empty tile in the phaser editor to make one`);
+      return { commands: [], editPhaser: id };
+    }
 
     case 'store': {
       if (!first) throw new Error('Store what? Cue, Sequence, Group, Preset, Executor or View');

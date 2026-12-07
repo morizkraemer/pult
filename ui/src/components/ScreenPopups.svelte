@@ -21,6 +21,7 @@
         { label: 'Dynamic (follows feature group)', group: 'Presets', add: add('presets', { pool: 'dynamic' }) },
         ...PRESET_POOLS.map((x) => ({ label: `${x.pool} ${x.name}`, group: 'Presets', add: add('presets', { pool: x.kind }) })),
         { label: 'Phasers', group: 'Pools', add: add('phasers') },
+        { label: 'Phaser editor', group: 'Tools', add: add('phaser-editor') },
       ];
     }
     const list = tab === 'All' ? [...WINDOWS].sort((a, b) => a.name.localeCompare(b.name)) : WINDOWS.filter((w) => w.tabs.includes(tab as Tab));

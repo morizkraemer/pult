@@ -3,8 +3,9 @@
   // relative turns (nudges), so every fixture keeps its own offset, as on MA3.
   // It follows one finger and sends at most once per frame.
   import { summed } from '../lib/frame';
-  let { name, value, active, inactive = false, onNudge }:
-    { name: string; value: number | undefined; active: boolean; inactive?: boolean; onNudge: (delta: number) => void } = $props();
+  // `text` replaces the percentage, for encoders that are not 0..100 (BPM, degrees).
+  let { name, value, active, inactive = false, text, onNudge }:
+    { name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string; onNudge: (delta: number) => void } = $props();
   let el: HTMLDivElement;
   let last: { x: number; y: number; id: number } | null = null;
   // Shows the finger's value between the engine's updates.
@@ -16,7 +17,7 @@
     if (last) return;
     el.setPointerCapture(e.pointerId);
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    held = value ?? 0;
+    held = text === undefined ? value ?? 0 : null;
   }
   function move(e: PointerEvent) {
     if (!last || e.pointerId !== last.id) return;
@@ -24,7 +25,7 @@
     const d = (last.y - e.clientY + (e.clientX - last.x)) / 250;
     if (Math.abs(d) < 0.002) return;
     last = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    held = Math.max(0, Math.min(1, (held ?? 0) + d));
+    if (text === undefined) held = Math.max(0, Math.min(1, (held ?? 0) + d));
     out.push(d);
   }
   function up(e: PointerEvent) {
@@ -42,7 +43,7 @@
 <div class="enc" bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}>
   <span class="ring" style="background:conic-gradient({active ? 'var(--prog)' : inactive ? '#9b6a63' : '#555'} 0 {p}%, #2a2a2a {p}% 100%)"><span></span></span>
-  <div class="txt"><div class="dim">{name}</div><div class="m v {active ? 'pg' : ''}">{shown === undefined ? '–' : p}</div></div>
+  <div class="txt"><div class="dim">{name}</div><div class="m v {active ? 'pg' : ''}">{text ?? (shown === undefined ? '–' : p)}</div></div>
 </div>
 
 <style>

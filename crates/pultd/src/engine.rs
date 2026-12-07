@@ -28,8 +28,14 @@ pub struct Engine {
     pub history: Vec<Show>,
     /// Set by `set_ui`: the show changed, but not in a way Oops undoes.
     ui_changed: bool,
+    /// Last phaser put and when: a run of puts on the same phaser (a drag
+    /// in the phaser editor) is one Oops step.
+    last_phaser_put: Option<(pult_core::PhaserId, Instant)>,
     start: Instant,
 }
+
+/// Puts on the same phaser closer together than this are one Oops step.
+const COALESCE: std::time::Duration = std::time::Duration::from_millis(1500);
 
 const HISTORY: usize = 100;
 
@@ -77,6 +83,7 @@ impl Engine {
             stats: OutputStats::default(),
             history: Vec::new(),
             ui_changed: false,
+            last_phaser_put: None,
             start: Instant::now(),
         }
     }
@@ -111,8 +118,22 @@ impl Engine {
         let rev = self.show_rev;
         let backup = self.show.clone();
         self.ui_changed = false;
+        let phaser_put = match &cmd {
+            Command::Edit {
+                edit: pult_core::edit::Edit::PutPhaser { phaser },
+            } => Some(phaser.id),
+            _ => None,
+        };
+        let now = Instant::now();
+        let coalesce = matches!((phaser_put, self.last_phaser_put),
+            (Some(id), Some((last, at))) if id == last && now.duration_since(at) < COALESCE);
         let result = self.apply_inner(cmd);
         if self.show_rev != rev && !self.ui_changed {
+            self.last_phaser_put = phaser_put.map(|id| (id, now));
+            if coalesce && !self.history.is_empty() {
+                self.prune_state();
+                return result;
+            }
             self.history.push(backup);
             if self.history.len() > HISTORY {
                 self.history.remove(0);
@@ -642,6 +663,21 @@ mod tests {
         assert!(cmd(&mut e, r#"{"cmd":"executor_go","slot":7}"#)
             .unwrap_err()
             .contains("page 2 slot 7"));
+    }
+
+    #[test]
+    fn phaser_drags_are_one_oops_step() {
+        let mut e = engine();
+        let depth = e.history.len();
+        let mut p = e.show.phaser(1).unwrap().clone();
+        for bpm in [70.0, 80.0, 90.0] {
+            p.bpm = bpm;
+            let c = serde_json::json!({"cmd": "edit", "op": "put_phaser", "phaser": p});
+            cmd(&mut e, &c.to_string()).unwrap();
+        }
+        assert_eq!(e.history.len(), depth + 1);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.show.phaser(1).unwrap().bpm, 60.0);
     }
 
     #[test]

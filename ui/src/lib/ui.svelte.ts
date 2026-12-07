@@ -6,6 +6,7 @@ import { screens } from './screen.svelte';
 import { parse, plan, tokenize, type Context } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { PresetKind } from './types';
+import { phaserEdit } from './phaserEdit.svelte';
 
 class Ui {
   line = $state('');
@@ -13,6 +14,8 @@ class Ui {
   echo = $state<{ text: string; error: boolean }>({ text: '', error: false });
   history = $state<string[]>([]);
   selectedExecutor = $state<number | null>(null);
+  /** Encoder bar layer: attribute values, or the edited phaser's settings. */
+  encoderLayer = $state<'absolute' | 'phaser'>('absolute');
   #featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
   /** Preset pool shown in Program; follows the feature group, as on MA3. */
   presetPool = $state<PresetKind | 'phaser'>(FEATURE_GROUPS[0].kind);
@@ -49,6 +52,12 @@ class Ui {
       for (const c of p.commands) await engine.send(c);
       if (p.view) screens.act(p.view);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
+      if (p.editPhaser !== undefined) {
+        phaserEdit.chosen = p.editPhaser;
+        this.encoderLayer = 'phaser';
+        // No editor on this screen: open it from the Menu, as MA3 pops up its editor.
+        if (!screens.screen.windows.some((w) => w.type === 'phaser-editor')) screens.menu = 'phaser';
+      }
       this.history = [text, ...this.history.slice(0, 49)];
       this.echo = { text, error: false };
       this.line = '';

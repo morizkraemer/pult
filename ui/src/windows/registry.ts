@@ -14,6 +14,7 @@ import Playbacks from './Playbacks.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
 import History from './History.svelte';
 import Clock from './Clock.svelte';
+import PhaserEditor from './PhaserEditor.svelte';
 
 export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
 export const TABS: (Tab | 'All')[] = ['Common', 'Pools', 'Presets', 'Playback', 'Tools', 'All'];
@@ -60,6 +61,9 @@ export const WINDOWS: WindowDef[] = [
       return p ? `Presets ${p.pool} ${p.name}` : k === 'phaser' ? 'Phasers' : 'Presets · dynamic';
     } },
   pool('phasers', 'Phasers', 'phasers', ['Pools', 'Presets']),
+  { type: 'phaser-editor', name: 'Phaser editor', tabs: ['Common', 'Presets', 'Tools'], min: { w: 6, h: 4 }, body: PhaserEditor,
+    props: (w) => ({ settings: w.settings ?? {} }),
+    settings: [{ key: 'pool', label: 'Phaser pool', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
   pool('sequences', 'Sequences', 'sequences', ['Common', 'Pools', 'Playback']),
   pool('views', 'Views', 'views', ['Pools']),
   { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks · current page' },

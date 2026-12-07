@@ -76,7 +76,7 @@ export function programmerAttributes(show: Show, lines: CueLine[], values: Recor
       attrs = () => keys;
     } else if ('phaser' in line.content) {
       const ph = show.phasers.find((x) => x.id === (line.content as { phaser: number }).phaser);
-      const keys = [...new Set(ph?.steps.flatMap((s) => Object.keys(s)) ?? [])];
+      const keys = [...new Set(ph?.steps.flatMap((s) => Object.keys(s.values)) ?? [])];
       attrs = () => keys;
     }
     for (const id of ids) {

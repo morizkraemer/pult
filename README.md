@@ -273,14 +273,23 @@ than to a fixed device.
   screen; hold one (or Store, then tap) to store; an empty one clears the
   screen. Command line: `View 3`, `Store View 5 "Busk"`, `Delete View 5`,
   `Label View 2 "Cues"`, `Assign View 2 At ViewButton 1.4`. A new show starts
-  with View 1 Program and View 2 Playback.
-- **Menu** (under the view bar): Patch, Setup and Configure display (screen
+  with View 1 Program, View 2 Playback and View 3 Phaser.
+- **Phaser editor** (window type, View 3, and Menu > Phaser editor) follows the
+  v4 board: phaser pool (tap an empty tile to make one), the curve of the
+  chosen attribute with draggable steps (up/down = value, sideways = time),
+  a live preview of the spread across the selection or a group, the step
+  list (value, at, curve in/out; Add/Delete step, Reset) and the settings
+  (speed, speed master, phase, direction, width, transition, size, wings,
+  blocks, absolute/relative). `Edit Phaser 2` opens it. The encoder bar's
+  Phaser layer turns Speed, Phase, Width, Size and Wings of the same phaser.
+  Edits are live; a run of changes to one phaser is one Oops step.
+- **Menu** (under the view bar): Patch, Setup, Phaser editor and Configure display (screen
   number, grid size, bars: view bar, command line, encoder bar, playback
   bar; Lock windows). Views and screens are saved in the show (`set_ui`
   keys `views` and `screen.N`).
 - **Patch** follows the v4 mockup board: fixture types on the left (pick one, then Add fixtures or Change type; Import from library or a .gdtf file), the patch table with its function row (Add fixtures, Repatch, Unpatch, Change type, Delete, Discard, Apply), the universe map and the selected fixture on the right. Tap a fixture value (FID, Name, Patch, Type, Mode) to edit it; with several fixtures FID and Patch count up back to back. Changes are staged: overlaps show red and block Apply, Apply sends one all-or-nothing edit that Oops undoes. Tapping a free channel in the map patches the selection there.
 - **Command line** at the bottom, MA3 syntax: `Fixture 1 Thru 4 + 7 At 50`,
-  `Group 2 + Group 5 At Preset 4.3`, `Phaser 2`, `Store Cue 5 /merge "Chorus"`,
+  `Group 2 + Group 5 At Preset 4.3`, `Phaser 2`, `Edit Phaser 2`, `Store Cue 5 /merge "Chorus"`,
   `Store Preset 4.12 "Lime"`, `Update`, `Update Preset 4.3`, `Store Executor 4`,
   `Assign Sequence 2 At Executor 1.3`, `Label Group 1 "Front"`,
   `Delete Preset 4.7`, `Go Executor 1`, `Goto Cue 3`, `Page 2`, `Oops`.
