@@ -217,18 +217,26 @@ than to a fixed device.
 
 - **Views** on the right: Program, Playback, Patch (read only for now), Setup.
 - **Command line** at the bottom, MA3 syntax: `Fixture 1 Thru 4 + 7 At 50`,
-  `Group 2 At Preset 3`, `Store Cue 5 /merge "Chorus"`, `Store Executor 4`,
+  `Group 2 + Group 5 At Preset 4.3`, `Phaser 2`, `Store Cue 5 /merge "Chorus"`,
+  `Store Preset 4.12 "Lime"`, `Update`, `Update Preset 4.3`, `Store Executor 4`,
   `Assign Sequence 2 At Executor 1.3`, `Label Group 1 "Front"`,
-  `Delete Preset 7`, `Go Executor 1`, `Goto Cue 3`, `Page 2`, `Oops`.
-  A bare number is a fixture. Executors are `slot` on the current page or
-  `page.slot`. Keys, pool tiles and executor labels type into it; with a
-  verb such as Store typed, tapping a tile completes and runs the command.
-- **Colours**: yellow = selected, red = programmer values, green = running.
+  `Delete Preset 4.7`, `Go Executor 1`, `Goto Cue 3`, `Page 2`, `Oops`.
+  Fixtures and groups add to the selection (groups stay groups, so presets
+  on them become recipes); `-` takes them out. A bare number is a fixture.
+  Executors are `slot` on the current page or `page.slot`. Keys, pool tiles
+  and executor labels type into it; with a verb such as Store typed, tapping
+  a tile completes and runs the command.
+- **Programmer**: Prev / Next / All step through the selection; Clear is
+  MA3's three steps (selection, active values become inactive, everything).
+- **Colours**: yellow = selected, red = active programmer values, muted red =
+  inactive values, green = running.
 - **Encoder bar**: feature groups (Dimmer, Position, Gobo, Color, Beam,
-  Focus, Control); encoders for the selection's attributes. Drag or scroll.
+  Focus, Control); encoders for the selection's attributes send relative
+  turns. Drag or scroll. The preset pool shown follows the feature group.
 - **Playback bar** along the bottom of every view, so the show can always be
-  grabbed; the Playback view has full executors with Go+, Flash, Off and
-  faders, the grand master and the sequence sheet of the selected executor.
+  grabbed; the Playback view has full executors whose keys follow each
+  executor's key config, faders, the grand master, the sequence sheet and
+  settings (keys, fader function) of the selected executor.
 
 The parser and planner (`ui/src/lib/commandline.ts`) are pure and tested
 (`npm test`).
