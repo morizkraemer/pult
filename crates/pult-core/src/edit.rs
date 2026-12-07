@@ -209,6 +209,38 @@ pub enum Edit {
         page: u16,
         slot: u16,
     },
+    /// MA3 Fix: the executor shows at its slot on every page. `on: None`
+    /// toggles.
+    FixExecutor {
+        page: u16,
+        slot: u16,
+        #[serde(default)]
+        on: Option<bool>,
+    },
+
+    // ---- pages -----------------------------------------------------------
+    /// MA3 Store Page / Label Page: creates the page entry and names it
+    /// (an empty name keeps the page without a name).
+    LabelPage {
+        page: u16,
+        #[serde(default)]
+        name: String,
+    },
+    /// Deletes a page: its executors and its name. Running sequences keep
+    /// running (they only lose this handle).
+    DeletePage {
+        page: u16,
+    },
+    /// Copies a page's executors and name onto an empty page.
+    CopyPage {
+        from: u16,
+        to: u16,
+    },
+    /// Moves a page's executors and name onto an empty page.
+    MovePage {
+        from: u16,
+        to: u16,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -759,6 +791,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             keys,
         } => {
             let existing = show.executor_at(page, slot);
+            let fixed = existing.is_some_and(|e| e.fixed);
             let id = match existing {
                 Some(e) => e.id,
                 None => show.executors.iter().map(|e| e.id).max().unwrap_or(0) + 1,
@@ -775,6 +808,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     assignment,
                     fader,
                     keys,
+                    fixed,
                 },
                 |e| e.id,
             );
@@ -793,8 +827,112 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             remove(&mut show.executors, |e| e.page == page && e.slot == slot)
                 .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
         }
+        Edit::FixExecutor { page, slot, on } => {
+            let e = show
+                .executors
+                .iter_mut()
+                .find(|e| e.page == page && e.slot == slot)
+                .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
+            e.fixed = on.unwrap_or(!e.fixed);
+            return Ok(json!({ "fixed": e.fixed }));
+        }
+        Edit::LabelPage { page, name } => {
+            check_page(page)?;
+            let name = name.trim().to_string();
+            if !name.is_empty() {
+                if let Some(other) = show.pages.iter().find(|p| {
+                    p.number != page && p.name.eq_ignore_ascii_case(&name)
+                }) {
+                    return Err(EditError::Invalid(format!(
+                        "page {} is already called {name:?}",
+                        other.number
+                    )));
+                }
+            }
+            match show.pages.iter_mut().find(|p| p.number == page) {
+                Some(p) => p.name = name,
+                None => show.pages.push(Page { number: page, name }),
+            }
+            show.pages.sort_by_key(|p| p.number);
+        }
+        Edit::DeletePage { page } => {
+            let had = show.executors.iter().any(|e| e.page == page)
+                || show.pages.iter().any(|p| p.number == page);
+            if !had {
+                return Err(unknown("page", page));
+            }
+            let speed_masters: Vec<ExecutorId> = show
+                .executors
+                .iter()
+                .filter(|e| e.page == page)
+                .map(|e| e.id)
+                .collect();
+            show.executors.retain(|e| e.page != page);
+            show.pages.retain(|p| p.number != page);
+            // Phasers lose a speed master that was on this page.
+            for ph in &mut show.phasers {
+                if ph.speed_master.is_some_and(|m| speed_masters.contains(&m)) {
+                    ph.speed_master = None;
+                }
+            }
+        }
+        Edit::CopyPage { from, to } => copy_page(show, from, to, false)?,
+        Edit::MovePage { from, to } => copy_page(show, from, to, true)?,
     }
     Ok(Value::Null)
+}
+
+/// Copy Page / Move Page onto an empty page.
+fn copy_page(show: &mut Show, from: u16, to: u16, moving: bool) -> Result<(), EditError> {
+    check_page(to)?;
+    if from == to {
+        return Err(EditError::Invalid("from and to are the same page".into()));
+    }
+    if !show.executors.iter().any(|e| e.page == from)
+        && !show.pages.iter().any(|p| p.number == from)
+    {
+        return Err(unknown("page", from));
+    }
+    if show.executors.iter().any(|e| e.page == to) {
+        return Err(EditError::Invalid(format!(
+            "page {to} is not empty: delete it first"
+        )));
+    }
+    let name = show.page_name(from).unwrap_or("").to_string();
+    if moving {
+        for e in show.executors.iter_mut().filter(|e| e.page == from) {
+            e.page = to;
+        }
+        show.pages.retain(|p| p.number != from);
+    } else {
+        let mut next = show.executors.iter().map(|e| e.id).max().unwrap_or(0);
+        let copies: Vec<Executor> = show
+            .executors
+            .iter()
+            .filter(|e| e.page == from)
+            .map(|e| {
+                next += 1;
+                // A copy of a fixed executor would cover the
+                // original's slot on every page: copies are not fixed.
+                Executor { id: next, page: to, fixed: false, ..e.clone() }
+            })
+            .collect();
+        show.executors.extend(copies);
+    }
+    show.pages.retain(|p| p.number != to);
+    if !name.is_empty() {
+        show.pages.push(Page { number: to, name });
+    }
+    show.pages.sort_by_key(|p| p.number);
+    show.executors.sort_by_key(|e| (e.page, e.slot));
+    Ok(())
+}
+
+fn check_page(page: u16) -> Result<(), EditError> {
+    if page == 0 || page > MAX_PAGE {
+        return Err(EditError::Invalid(format!("page must be 1-{MAX_PAGE}")));
+    }
+    Ok(())
 }
 
 fn set<T>(slot: &mut T, v: Option<T>) {

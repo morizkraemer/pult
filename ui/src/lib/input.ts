@@ -29,6 +29,7 @@ export function targetLabel(t: InputTarget, show?: Show | null, page = 1): strin
     case 'grand_master': return 'Grand master';
     case 'page_next': return 'Page +';
     case 'page_prev': return 'Page −';
+    case 'page': return `Page ${t.page}`;
     case 'blackout': return 'Blackout';
   }
 }

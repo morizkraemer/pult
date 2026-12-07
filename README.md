@@ -388,6 +388,10 @@ Deleting something still in use is refused with the list of users unless
 | `assign` | `page`, `slot`, `assignment`, `fader?`, `keys?` |
 | `executor_keys` | `page`, `slot`, `keys`: e.g. `["go", "flash", "off"]` (default). Functions: `go`, `go_back`, `flash`, `temp`, `toggle`, `swap`, `top`, `pause`, `off`, `select`, `empty` |
 | `clear_slot` | `page`, `slot` |
+| `fix_executor` | `page`, `slot`, `on?` (MA3 Fix: shown at its slot on every page; no `on` toggles) |
+| `label_page` | `page`, `name` (MA3 Store/Label Page; names are unique) |
+| `delete_page` | `page` (its executors and name; running sequences keep running) |
+| `copy_page` / `move_page` | `from`, `to` (onto a page without executors) |
 
 ## UI
 

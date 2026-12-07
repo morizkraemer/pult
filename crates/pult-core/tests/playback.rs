@@ -63,6 +63,7 @@ fn exec(id: ExecutorId, slot: u16, a: Assignment, fader: FaderFunction) -> Execu
         assignment: a,
         fader,
         keys: default_keys(),
+        fixed: false,
     }
 }
 

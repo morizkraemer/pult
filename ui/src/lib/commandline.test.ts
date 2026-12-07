@@ -289,3 +289,38 @@ describe('programming depth', () => {
     expect(r('Store Cue 2 /dimmer').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, filter: ['dimmer'] });
   });
 });
+
+describe('executor pages', () => {
+  const paged: Show = {
+    ...show,
+    pages: [{ number: 2, name: 'Band' }],
+    executors: [...show.executors, { id: 9, page: 1, slot: 5, assignment: 'grand_master', fader: 'master', fixed: true }],
+  };
+  const r = (text: string, o: Partial<Context> = {}) => plan(parse(text), ctx({ show: paged, ...o }));
+  it('changes page by number, name and step', () => {
+    expect(r('Page 2').commands).toEqual([{ cmd: 'page', page: 2 }]);
+    expect(r('Page "band"').commands).toEqual([{ cmd: 'page', page: 2 }]);
+    expect(r('Page +', { page: 4 }).commands).toEqual([{ cmd: 'page', page: 5 }]);
+    expect(r('Page -', { page: 1 }).commands).toEqual([{ cmd: 'page', page: 1 }]);
+    expect(() => r('Page "Nope"')).toThrow(/no page called/);
+    expect(() => r('Page 0')).toThrow(/page must be/);
+  });
+  it('labels, stores, copies, moves and deletes pages', () => {
+    expect(r('Label Page 3 "Encore"').commands).toEqual([{ cmd: 'edit', op: 'label_page', page: 3, name: 'Encore' }]);
+    expect(r('Store Page 4').commands).toEqual([{ cmd: 'edit', op: 'label_page', page: 4, name: '' }]);
+    expect(r('Copy Page 1 At 3').commands).toEqual([{ cmd: 'edit', op: 'copy_page', from: 1, to: 3 }]);
+    expect(r('Move Page 2 At Page 6').commands).toEqual([{ cmd: 'edit', op: 'move_page', from: 2, to: 6 }]);
+    expect(r('Delete Page 2').commands).toEqual([{ cmd: 'edit', op: 'delete_page', page: 2 }]);
+  });
+  it('Fix toggles executors, and Fixture keeps Fi / F', () => {
+    expect(r('Fix Executor 1').commands).toEqual([{ cmd: 'edit', op: 'fix_executor', page: 1, slot: 1 }]);
+    expect(r('Fix Executor 1.1 Thru 1.5 /on').commands).toEqual([
+      { cmd: 'edit', op: 'fix_executor', page: 1, slot: 1, on: true }, { cmd: 'edit', op: 'fix_executor', page: 1, slot: 5, on: true }]);
+    expect(r('Fi 1').commands).toEqual([{ cmd: 'select', fixtures: [1], mode: 'add' }]);
+  });
+  it('a fixed executor answers to its slot on every page', () => {
+    // On page 2, Executor 5 is page 1's fixed grand master.
+    expect(r('Fix Executor 5', { page: 2 }).commands).toEqual([{ cmd: 'edit', op: 'fix_executor', page: 1, slot: 5 }]);
+    expect(r('Executor 5', { page: 7 }).selectExecutor).toBe(9);
+  });
+});

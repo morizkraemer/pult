@@ -710,11 +710,14 @@ impl EngineState {
         Ok(())
     }
 
+    /// MA3 Page: changes which executors the slots reach. Running
+    /// sequences keep running; fader levels stay with their executors.
     pub fn set_page(&mut self, page: u16) {
-        self.page = page.max(1);
+        self.page = page.clamp(1, crate::MAX_PAGE);
     }
 
-    /// Executor at a slot on a page (the current page if `None`).
+    /// Executor at a slot on a page (the current page if `None`); a fixed
+    /// executor covers its slot on every page (see [`Show::visible_executor`]).
     pub fn executor_at(
         &self,
         show: &Show,
@@ -722,7 +725,7 @@ impl EngineState {
         slot: u16,
     ) -> Result<ExecutorId, StateError> {
         let page = page.unwrap_or(self.page);
-        show.executor_at(page, slot)
+        show.visible_executor(page, slot)
             .map(|e| e.id)
             .ok_or(StateError::EmptySlot(page, slot))
     }

@@ -386,6 +386,7 @@ pub fn sample_show() -> Show {
             assignment: Assignment::Sequence(1),
             fader: FaderFunction::Master,
             keys: default_keys(),
+            fixed: false,
         },
         Executor {
             id: 2,
@@ -394,6 +395,7 @@ pub fn sample_show() -> Show {
             assignment: Assignment::Sequence(2),
             fader: FaderFunction::Master,
             keys: default_keys(),
+            fixed: false,
         },
         Executor {
             id: 9,
@@ -402,6 +404,7 @@ pub fn sample_show() -> Show {
             assignment: Assignment::GroupMaster(1),
             fader: FaderFunction::Master,
             keys: default_keys(),
+            fixed: false,
         },
         Executor {
             id: 10,
@@ -410,6 +413,7 @@ pub fn sample_show() -> Show {
             assignment: Assignment::GrandMaster,
             fader: FaderFunction::Master,
             keys: default_keys(),
+            fixed: false,
         },
         Executor {
             id: 3,
@@ -418,6 +422,7 @@ pub fn sample_show() -> Show {
             assignment: Assignment::Sequence(3),
             fader: FaderFunction::Master,
             keys: default_keys(),
+            fixed: false,
         },
         Executor {
             id: 11,
@@ -426,6 +431,7 @@ pub fn sample_show() -> Show {
             assignment: Assignment::FxSpeed,
             fader: FaderFunction::Master,
             keys: default_keys(),
+            fixed: false,
         },
         Executor {
             id: 21,
@@ -434,6 +440,7 @@ pub fn sample_show() -> Show {
             assignment: Assignment::Sequence(2),
             fader: FaderFunction::Temp,
             keys: default_keys(),
+            fixed: false,
         },
     ];
     show
@@ -650,6 +657,7 @@ pub fn default_show() -> Show {
         assignment,
         fader,
         keys,
+        fixed: false,
     };
     use KeyFunction as K;
     let master = |id, slot, a| exec(id, 1, slot, a, FaderFunction::Master, default_keys());

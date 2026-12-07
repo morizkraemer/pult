@@ -4,13 +4,14 @@
 
 import type { ViewAction } from './layout';
 import { NO_MATRICKS, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Sequence, type Show } from './types';
+import { MAX_PAGE, visibleExecutor } from './executors';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
-  | 'release' | 'invert' | 'align' | 'block' | 'unblock';
+  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -40,13 +41,17 @@ export interface Parsed {
   delay?: Timing;
   /** `Align >`: the Align symbol typed after Align. */
   align?: string;
+  /** `Page +` / `Page -`: step from the current page. */
+  step?: 1 | -1;
 }
 
 // Words the operator may type, with MA3's usual short forms.
 const WORDS: Record<string, { obj?: ObjectKind; verb?: Verb; word?: string }> = {};
 const add = (names: string[], v: { obj?: ObjectKind; verb?: Verb; word?: string }) =>
   names.forEach((n) => (WORDS[n] = v));
-add(['fixture', 'fix', 'fi', 'f'], { obj: 'fixture' });
+// MA3: Fix is its own keyword (latch executors on every page); Fixture is Fi / F.
+add(['fixture', 'fi', 'f'], { obj: 'fixture' });
+add(['fix'], { verb: 'fix' });
 add(['group', 'gro', 'gr', 'g'], { obj: 'group' });
 add(['preset', 'pre', 'pr', 'p'], { obj: 'preset' });
 add(['phaser', 'pha', 'ph'], { obj: 'phaser' });
@@ -211,6 +216,10 @@ export function parse(text: string): Parsed {
       if (a === undefined || !(a === '-' || /^\d+(\.\d+)?$/.test(a))) throw new Error('Patch needs an address, such as Patch 1.15');
       p.patch = a; current = null; i += 2; continue;
     }
+    // Page + / Page -: the next or previous page.
+    if ((w?.word === '+' || w?.word === '-') && current?.kind === 'page' && !current.spans.length && !num(toks[i + 1])) {
+      p.step = w.word === '+' ? 1 : -1; i++; continue;
+    }
     if (w?.word === '+' || w?.word === '-') { pendingSign = w.word === '+' ? 1 : -1; signPending = true; i++; continue; }
     if (w?.word === 'thru') {
       const last = current?.spans[current.spans.length - 1];
@@ -355,11 +364,24 @@ export type MacroAction =
   | { op: 'delete'; ids: number[] }
   | { op: 'label'; id: number; name: string };
 
+/** Executor 3 (on the current page, where a fixed executor covers its slot) or Executor 2.3. */
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
   const [a, b] = ref.split('.');
   const page = b ? parseInt(a) : ctx.page;
   const slot = parseInt(b ?? a);
-  return ctx.show.executors.find((e) => e.page === page && e.slot === slot);
+  return visibleExecutor(ctx.show, page, slot) ?? undefined;
+}
+
+/** A page by number or by name (`Page "Band"`). */
+function pageOf(ctx: Context, o: ObjRef | undefined, label?: string): number {
+  if (o && !o.spans.length && label !== undefined) {
+    const hit = ctx.show.pages?.find((x) => x.name.toLowerCase() === label.toLowerCase());
+    if (!hit) throw new Error(`no page called "${label}"`);
+    return hit.number;
+  }
+  const n = single(o);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_PAGE) throw new Error(`page must be 1-${MAX_PAGE}`);
+  return n;
 }
 
 function execRef(ctx: Context, ref: string): { page: number; slot: number } {
@@ -493,6 +515,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (!first) throw new Error('Store what? Cue, Sequence, Group, Preset, Executor or View');
       if (first.kind === 'view') return { commands: [], view: { op: 'store', ...(first.spans.length ? { id: single(first) } : {}), ...(p.label !== undefined ? { name: p.label } : {}) } };
       if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
+      // Store Page 3 "Encore": a page in the pool (with a name).
+      if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label ?? '' }] };
       const mode = p.options.find((o) => STORE_MODES.includes(o));
       const cueOnly = p.options.includes('cueonly');
       // Store Cue 5 /color /position: only those feature groups.
@@ -586,6 +610,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
         }
         case 'executor':
           return { commands: [{ cmd: 'edit', op: 'clear_slot', ...execRef(ctx, first.spans[0].from) }] };
+        case 'page':
+          return { commands: [{ cmd: 'edit', op: 'delete_page', page: pageOf(ctx, first, p.label) }] };
         default: throw new Error(`can't delete a ${first.kind}`);
       }
     }
@@ -594,6 +620,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (!first || p.label === undefined) throw new Error('Label <object> <n> "name"');
       if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'macro') return { commands: [], macro: { op: 'label', id: single(first), name: p.label } };
+      if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label }] };
       if (!['group', 'preset', 'sequence', 'phaser'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
       let id = single(first);
       if (first.kind === 'preset') {
@@ -631,7 +658,36 @@ export function plan(p: Parsed, ctx: Context): Plan {
       throw new Error(`${p.verb} needs an Executor or a Sequence`);
     }
 
+    case 'fix': {
+      // Fix Executor 3, Fix Executor 2.1 Thru 2.5 (toggles; /on and /off force it).
+      if (first?.kind !== 'executor' && !(ctx.selectedExecutor != null && !first)) throw new Error('Fix Executor <n>');
+      const on = p.options.includes('on') ? { on: true } : p.options.includes('off') ? { on: false } : {};
+      const execs: Executor[] = [];
+      if (!first) {
+        const e = ctx.show.executors.find((x) => x.id === ctx.selectedExecutor);
+        if (e) execs.push(e);
+      } else {
+        for (const s of first.spans) {
+          const a = execRef(ctx, s.from);
+          const b = s.to ? execRef(ctx, s.to) : a;
+          for (let slot = a.slot; slot <= b.slot; slot++) {
+            const e = findExecutor(ctx, `${a.page}.${slot}`);
+            if (e) execs.push(e);
+            else if (!s.to) throw new Error(`executor ${a.page}.${slot} is empty`);
+          }
+        }
+      }
+      if (!execs.length) throw new Error('no executors there');
+      return { commands: execs.map((e) => ({ cmd: 'edit', op: 'fix_executor', page: e.page, slot: e.slot, ...on })) };
+    }
+
     case 'copy': case 'move': {
+      // Copy Page 1 At 3, Move Page 1 At 3: onto an empty page.
+      if (first?.kind === 'page') {
+        const to = p.at && 'level' in p.at ? p.at.level : p.atObject?.kind === 'page' ? single(p.atObject) : undefined;
+        if (to === undefined) throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Page <n> At <n>`);
+        return { commands: [{ cmd: 'edit', op: p.verb === 'copy' ? 'copy_page' : 'move_page', from: pageOf(ctx, first), to }] };
+      }
       // Copy Cue 2 At 5, Move Cue 2 At 5 (Move renumbers).
       if (first?.kind !== 'cue') throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Cue <n> At <n>`);
       const sequence = cueSequence(ctx, p);
@@ -765,8 +821,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (!e) throw new Error(`executor ${first.spans[0].from} is empty`);
       return { commands: [], selectExecutor: e.id };
     }
-    case 'page':
-      return { commands: [{ cmd: 'page', page: single(first) }] };
+    case 'page': {
+      // Page 2, Page "Band", Page + / Page -.
+      if (p.step) return { commands: [{ cmd: 'page', page: Math.min(MAX_PAGE, Math.max(1, ctx.page + p.step)) }] };
+      return { commands: [{ cmd: 'page', page: pageOf(ctx, first, p.label) }] };
+    }
     case 'view':
       return { commands: [], view: { op: 'recall', id: single(first) } };
     case 'macro':
