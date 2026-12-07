@@ -51,6 +51,7 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
     playbacks.sort_by_key(|(id, p)| (prio(id), p.trigger_order));
     let mut owner: BTreeMap<(FixtureId, Attribute), Priority> = BTreeMap::new();
     let mut seq_phasers = Vec::new();
+    let mut mib_prep: Vec<(Key, f32)> = Vec::new();
     for (seq_id, pb) in playbacks {
         let Some(seq) = show.sequence(*seq_id) else {
             continue;
@@ -71,7 +72,9 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
             level
         };
         let t = pb.time(now);
-        for ((fid, attr), v) in sequence_output(show, seq, pb, t) {
+        let (values, prep) = sequence_output(show, seq, pb, t);
+        mib_prep.extend(prep);
+        for ((fid, attr), v) in values {
             let above = owner
                 .insert((fid, attr.clone()), seq.priority)
                 .is_some_and(|o| o < seq.priority);
@@ -88,6 +91,19 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
         }
         for (line, weight) in sequence_phaser_lines(seq, pb, t) {
             seq_phasers.push((line, weight, level, t));
+        }
+    }
+
+    // Move in black prepares the next cue only on fixtures that are dark on
+    // stage. A fixture dark in this sequence may be lit by another one, and
+    // moving it there would be seen.
+    for ((fid, attr), v) in mib_prep {
+        let dark = out
+            .get(&fid)
+            .and_then(|s| s.get(&Attribute::Dimmer))
+            .is_none_or(|d| *d <= 0.0);
+        if dark {
+            out.entry(fid).or_default().insert(attr, v);
         }
     }
 
@@ -246,10 +262,17 @@ fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> CueValues {
     out
 }
 
-/// Output of one running sequence at time `now`.
-fn sequence_output(show: &Show, seq: &Sequence, pb: &Playback, now: f64) -> BTreeMap<Key, f32> {
+/// Output of one running sequence at time `now`, and the move-in-black
+/// values it would like to prepare (applied only where the stage is dark).
+fn sequence_output(
+    show: &Show,
+    seq: &Sequence,
+    pb: &Playback,
+    now: f64,
+) -> (BTreeMap<Key, f32>, BTreeMap<Key, f32>) {
+    let mut prep = BTreeMap::new();
     let Some(cue) = seq.cues.get(pb.cue) else {
-        return BTreeMap::new();
+        return (BTreeMap::new(), prep);
     };
     let to = cue_values(show, seq, pb.cue);
     let from = match pb.from_cue {
@@ -296,9 +319,9 @@ fn sequence_output(show: &Show, seq: &Sequence, pb: &Playback, now: f64) -> BTre
         }
     }
     if seq.mib {
-        move_in_black(show, seq, pb, &from, &to, elapsed, &mut out);
+        move_in_black(show, seq, pb, &from, &to, elapsed, &mut out, &mut prep);
     }
-    out
+    (out, prep)
 }
 
 /// Move in black. While fading into a cue, fixtures that were dark in the
@@ -313,6 +336,7 @@ fn move_in_black(
     to: &CueValues,
     elapsed: f32,
     out: &mut BTreeMap<Key, f32>,
+    prep: &mut BTreeMap<Key, f32>,
 ) {
     let dim = |m: &CueValues, f: FixtureId| {
         m.get(&(f, Attribute::Dimmer))
@@ -356,7 +380,7 @@ fn move_in_black(
     for ((f, a), (v, _)) in &next {
         let dark_now = out.get(&(*f, Attribute::Dimmer)).copied().unwrap_or(0.0) <= 0.0;
         if !a.is_intensity() && dark_now && lit_next.contains(f) {
-            out.insert((*f, a.clone()), *v);
+            prep.insert((*f, a.clone()), *v);
         }
     }
 }
