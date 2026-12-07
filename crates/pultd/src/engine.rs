@@ -41,6 +41,23 @@ pub struct OutputStats {
     /// Worst lateness of a frame against its deadline in the last second.
     pub max_late_ms: f64,
     pub fps: f64,
+    /// Local IPv4 output is sent from ("0.0.0.0" = OS default).
+    pub interface: String,
+    /// Why the configured interface is not in use, if it is not.
+    pub interface_error: Option<String>,
+    /// UDP source port of Art-Net (6454 when it was free).
+    pub artnet_source_port: u16,
+    /// This machine's sACN CID, as a UUID string.
+    pub sacn_cid: String,
+    /// Command-line flags that override the show's output settings.
+    pub overrides: OutputOverrides,
+}
+
+#[derive(Debug, Default, Clone, serde::Serialize)]
+pub struct OutputOverrides {
+    pub artnet_dest: Option<String>,
+    pub interface: Option<String>,
+    pub no_sacn: bool,
 }
 
 impl Engine {
@@ -280,6 +297,7 @@ impl Engine {
                 let p = self.show.preset(id).expect("just stored");
                 return Ok(json!({ "preset": id, "address": p.address() }));
             }
+            Command::ListInterfaces => return Ok(json!(crate::output::interfaces())),
             Command::ListShows => {
                 let shows = self.store.list_shows().map_err(|e| e.to_string())?;
                 return Ok(json!(shows));

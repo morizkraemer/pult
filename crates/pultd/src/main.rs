@@ -32,9 +32,10 @@ struct Args {
     /// e.g. the node at 192.168.178.127.
     #[arg(long)]
     artnet_dest: Option<String>,
-    /// Local IPv4 to bind the Art-Net socket to.
-    #[arg(long, default_value = "0.0.0.0")]
-    artnet_bind: Ipv4Addr,
+    /// Local IPv4 to send Art-Net and sACN from. Overrides the show's
+    /// output interface setting.
+    #[arg(long)]
+    artnet_bind: Option<Ipv4Addr>,
     /// Turn off sACN output even if the show has sACN routes.
     #[arg(long)]
     no_sacn: bool,
@@ -84,12 +85,42 @@ async fn main() -> anyhow_free::Result {
 
     let engine: Shared = Arc::new(Mutex::new(Engine::new(show, store, version)));
 
-    let (socket, on_6454) = output::bind_socket(args.artnet_bind)?;
+    // Start on the interface the command line or the show asks for; the
+    // output loop follows later changes and reports what it uses.
+    let wanted = args.artnet_bind.or_else(|| {
+        let e = engine.lock().unwrap();
+        e.show
+            .output
+            .interface
+            .as_deref()
+            .and_then(|s| s.parse().ok())
+    });
+    let (socket, on_6454) = match wanted.map(output::bind_socket) {
+        Some(Ok(s)) => s,
+        Some(Err(err)) => {
+            tracing::warn!(
+                "cannot send from {:?} ({err}); using the OS default",
+                wanted
+            );
+            output::bind_socket(Ipv4Addr::UNSPECIFIED)?
+        }
+        None => output::bind_socket(Ipv4Addr::UNSPECIFIED)?,
+    };
     if on_6454 {
         output::spawn_poll_responder(engine.clone(), socket.try_clone()?);
     }
     if let Some(d) = &args.artnet_dest {
         tracing::info!("sending all Art-Net to {d}");
+    }
+    let cid = output::machine_cid();
+    {
+        let mut e = engine.lock().unwrap();
+        e.stats.sacn_cid = output::uuid_string(&cid);
+        e.stats.overrides = engine::OutputOverrides {
+            artnet_dest: args.artnet_dest.clone(),
+            interface: args.artnet_bind.map(|ip| ip.to_string()),
+            no_sacn: args.no_sacn,
+        };
     }
     output::spawn_output(
         engine.clone(),
@@ -97,14 +128,9 @@ async fn main() -> anyhow_free::Result {
         output::OutputConfig {
             fps: args.fps,
             destination_override: args.artnet_dest.clone(),
-            sacn_socket: if args.no_sacn {
-                None
-            } else {
-                let s = std::net::UdpSocket::bind((args.artnet_bind, 0))?;
-                s.set_multicast_ttl_v4(4)?;
-                Some(s)
-            },
-            sacn_cid: output::machine_cid(),
+            interface_override: args.artnet_bind,
+            sacn_off: args.no_sacn,
+            sacn_cid: cid,
         },
     );
 

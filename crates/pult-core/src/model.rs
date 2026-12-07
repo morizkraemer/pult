@@ -195,7 +195,36 @@ impl Show {
             }
         }
 
+        let o = &self.output;
+        if let Some(ip) = &o.interface {
+            if ip.parse::<std::net::Ipv4Addr>().is_err() {
+                errs.push(format!("output interface {ip:?} is not an IPv4 address"));
+            }
+        }
+        if o.sacn_source_name.len() > 63 {
+            errs.push("sACN source name is longer than 63 bytes".into());
+        }
+        for r in &o.artnet {
+            if r.universe == 0 {
+                errs.push("Art-Net route: Pult universes start at 1".into());
+            }
+            if r.port_address > 0x7fff {
+                errs.push(format!(
+                    "Art-Net port address {} is above 32767",
+                    r.port_address
+                ));
+            }
+            if r.destination.trim().is_empty() {
+                errs.push(format!(
+                    "Art-Net route for universe {} has no destination",
+                    r.universe
+                ));
+            }
+        }
         for r in &self.output.sacn {
+            if r.universe == 0 {
+                errs.push("sACN route: Pult universes start at 1".into());
+            }
             if !(1..=63999).contains(&r.sacn_universe) {
                 errs.push(format!(
                     "sACN universe {} is outside 1-63999",
@@ -668,19 +697,46 @@ pub enum FaderFunction {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OutputConfig {
+    /// Master switch for all Art-Net routes.
+    #[serde(default = "yes")]
+    pub artnet_enabled: bool,
+    /// Master switch for all sACN routes.
+    #[serde(default = "yes")]
+    pub sacn_enabled: bool,
+    /// Local IPv4 to send from (picks the network interface, also for sACN
+    /// multicast). `None` = let the OS choose. If this machine does not have
+    /// the address, output falls back to the OS choice and says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<String>,
+    /// Name receivers show for this sACN source (max 63 bytes).
+    #[serde(default = "default_source_name")]
+    pub sacn_source_name: String,
     #[serde(default)]
     pub artnet: Vec<ArtNetRoute>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub sacn: Vec<SacnRoute>,
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+fn default_source_name() -> String {
+    "Pult".into()
 }
 
 impl Default for OutputConfig {
     fn default() -> Self {
         OutputConfig {
+            artnet_enabled: true,
+            sacn_enabled: true,
+            interface: None,
+            sacn_source_name: default_source_name(),
             artnet: vec![ArtNetRoute {
                 universe: 1,
                 port_address: 0,
                 destination: "127.0.0.1".into(),
+                enabled: true,
             }],
             sacn: vec![],
         }
@@ -700,6 +756,8 @@ pub struct SacnRoute {
     /// 0-200; receivers merge by highest priority.
     #[serde(default = "default_priority")]
     pub priority: u8,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub enabled: bool,
 }
 
 fn default_priority() -> u8 {
@@ -715,4 +773,6 @@ pub struct ArtNetRoute {
     pub port_address: u16,
     /// IP of the node (unicast) or a broadcast address.
     pub destination: String,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub enabled: bool,
 }

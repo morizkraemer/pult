@@ -37,6 +37,7 @@ fn every_routed_universe_is_output_even_if_empty() {
         universe: 2,
         port_address: 1,
         destination: "x".into(),
+        enabled: true,
     });
     let f = render(&show, &EngineState::default(), 0.0);
     assert_eq!(f.universes.keys().copied().collect::<Vec<_>>(), vec![1, 2]);
@@ -656,4 +657,26 @@ fn store_group_from_selection() {
     st.select(vec![12, 11]);
     store_group(&mut show, &st, 20, Some("Two".into())).unwrap();
     assert_eq!(show.group(20).unwrap().fixtures, vec![12, 11]);
+}
+
+#[test]
+fn output_settings_default_and_validate() {
+    // A show saved before the switches existed loads with everything on.
+    let o: OutputConfig = serde_json::from_str(
+        r#"{"artnet":[{"universe":1,"port_address":0,"destination":"2.0.0.1"}]}"#,
+    )
+    .unwrap();
+    assert!(o.artnet_enabled && o.sacn_enabled && o.artnet[0].enabled);
+    assert_eq!(o.sacn_source_name, "Pult");
+    assert_eq!(o.interface, None);
+
+    let mut show = sample_show();
+    show.output.interface = Some("eth0".into());
+    show.output.sacn_source_name = "x".repeat(64);
+    show.output.artnet[0].port_address = 40000;
+    let errs = show.validate();
+    assert_eq!(errs.len(), 3, "{errs:?}");
+    show.output = OutputConfig::default();
+    show.output.interface = Some("192.168.1.10".into());
+    assert!(show.validate().is_empty());
 }

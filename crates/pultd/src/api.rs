@@ -39,6 +39,8 @@ pub enum Command {
     },
     /// All saved shows: slug, name, latest version.
     ListShows,
+    /// This machine's IPv4 interfaces, for picking the output interface.
+    ListInterfaces,
     /// Console/UI setting stored in the show (`null` deletes it).
     SetUi {
         key: String,

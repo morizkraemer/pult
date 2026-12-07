@@ -44,7 +44,7 @@ proxies `/ws` to `127.0.0.1:7400` and reloads on save.
 
 Options (`pultd --help`): `--listen`, `--shows <dir>`, `--show <name>`,
 `--show-version <n>`, `--ui <dir>` (default `ui/dist`), `--artnet-dest <ip[:port]>` (overrides the show's
-Art-Net routes), `--artnet-bind <ip>`, `--no-sacn`, `--fps` (default 44).
+Art-Net routes), `--artnet-bind <ip>` (send from this interface, overrides the show), `--no-sacn`, `--fps` (default 44).
 
 With no saved show, `pultd` starts the built-in **sample show**: ten generic
 fixtures on universe 1 (dimmers, RGB pars with a virtual dimmer, RGBW washes,
@@ -113,7 +113,15 @@ Everything saved lives in one JSON document (`pult_core::Show`):
   and sACN routes (Pult universe → sACN universe, multicast or unicast,
   priority). One universe can go out both ways at once, e.g. Art-Net to the
   current node and sACN to the Show VLAN. The sACN CID is derived from the
-  machine id, so it stays the same across restarts.
+  machine id, so it stays the same across restarts. Settings:
+  - `artnet_enabled`, `sacn_enabled` (default on), and `enabled` per route;
+    switching sACN off sends the E1.31 stream-terminated packets so
+    receivers let go at once.
+  - `interface`: local IPv4 to send from (also the sACN multicast
+    interface). If this machine does not have it, output uses the OS default
+    and the state's `output.interface_error` says why; it retries every 5 s.
+  - `sacn_source_name` (default "Pult", max 63 bytes).
+  - Command-line flags override these and show up in `output.overrides`.
 
 Show files are versioned: `shows/<name>/<name>.v0001.json`, `.v0002.json`, …
 Saving always creates a new file (create-new, never overwrite), and invalid
@@ -135,7 +143,9 @@ The engine also pushes:
 - `show` whenever the show changes,
 - `state` about 10 times a second: programmer, running playbacks with current
   and next cue, fader levels, grand master, blackout, resolved fixture values,
-  DMX for every universe, and output stats (fps, worst frame lateness, send
+  DMX for every universe, and output status (interface in use and why the
+  configured one is not, Art-Net source port, sACN CID, command-line
+  overrides, fps, worst frame lateness, send
   errors).
 
 | Command | Fields |
@@ -151,6 +161,7 @@ The engine also pushes:
 | `list_versions` | `name?` |
 | `load_show` | `name?`, `version?` (latest if omitted) |
 | `list_shows` | → `[{slug, name, latest, versions}]` |
+| `list_interfaces` | → `[{name, ip, loopback}]`: this machine's IPv4 interfaces, for the output interface setting |
 | `set_ui` | `key`, `value` (any JSON; `null` deletes): console/UI settings saved in the show under `ui`, not an Oops step |
 | `select` | `fixtures: [id]`, `mode?` (`replace` default, `add`, `remove`, `toggle`) |
 | `select_group` | `group`, `mode?`: a group stays a group in the selection, so presets on it become recipes |
@@ -189,7 +200,7 @@ Deleting something still in use is refused with the list of users unless
 | Op | Fields |
 |---|---|
 | `rename_show` | `name` |
-| `set_output` | `output` |
+| `set_output` | `output`: the whole output config (see Show model); validated, Oops-able |
 | `put_fixture_type` / `delete_fixture_type` | `fixture_type` / `id` |
 | `add_fixtures` | `fixture_type`, `mode`, `first_id`, `count?`, `name`, `universe?`, `address?` (patched back to back) |
 | `put_fixture` | `fixture` |
