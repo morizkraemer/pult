@@ -65,3 +65,11 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 |---|------|-----|-------|--------|
 | 36 | Playback | Go (or Back, Goto, a Follow) during a fade jumped: the next cue faded from the previous cue's *end* values, not from where the fade was. | tracking seq: cue 1 Pan 0, cue 2 Pan 1 (4 s), cue 3 Pan 0 (4 s); Go, Go, Go 1 s later → Pan jumped 0.25 → ~1 | fixed: a starting cue fades from the sequence's live output (`Playback.from_values`, runtime only) |
 | 37 | Playback | An LTP value new to a sequence snapped in, even with a fade, when another sequence already had the fixture somewhere else. | seq 81 Pan 0, seq 82 Pan 1 (4 s): Go 81, Go 82 → Pan at 1 at once | fixed: it fades from the value other sequences show on stage. Intensity still merges HTP. With nothing else on it, it still snaps (no programmer source) |
+
+## Review: render cache + autosave (engine thread, b1cc82a, 1035e73, c429004)
+
+| # | Bug | Status |
+|---|-----|--------|
+| 38 | Autosave was skipped on restart when it was based on an older version than the latest saved one, even when that older version had been loaded on purpose and edited: `load_show` v1 (v2 exists), edit, crash → Pult came back on v2 and the edits were gone. | fixed: an autosave written after the latest version file is restored; only a version saved *after* the autosave wins |
+| 39 | A Save changes only version and dirty, which the autosave did not compare, so the file kept the old base until something else changed. | fixed |
+| 40 | Reviewed the render cache: invalidated on every show change (incl. Oops, Load Show, restore) before any cue can start; Go/Back/Follow fade tests (#36, #37) pass through the cached path. Tried crash + restart with a running cue, programmer and grand master: all back. Show JSON for 1500 fixtures serialises in ~1.5 ms, so the autosave does not stall output. | ok |

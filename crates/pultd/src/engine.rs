@@ -76,9 +76,9 @@ pub struct Engine {
     start: Instant,
     /// Added to the clock: the engine time a restored autosave was at.
     clock_offset: f64,
-    /// What the last autosave held (show_rev, state JSON): unchanged
-    /// state is not written again.
-    autosaved: Option<(u64, Vec<u8>)>,
+    /// What the last autosave held (show_rev, version, dirty, state
+    /// JSON): unchanged state is not written again.
+    autosaved: Option<(u64, Option<u32>, bool, Vec<u8>)>,
     /// Controller input: pickup, learn and feedback state.
     pub input: pult_core::input::InputRuntime,
     /// MIDI ports found on this machine.
@@ -161,8 +161,10 @@ impl Engine {
     /// the (small) runtime state is serialized to compare.
     pub fn autosave_json(&mut self) -> Option<Vec<u8>> {
         let state = serde_json::to_vec(&self.state).ok()?;
-        if let Some((rev, last)) = &self.autosaved {
-            if *rev == self.show_rev && *last == state {
+        // A Save changes only version and dirty; it must be written too.
+        let key = (self.show_rev, self.version, self.dirty);
+        if let Some((rev, version, dirty, last)) = &self.autosaved {
+            if (*rev, *version, *dirty) == key && *last == state {
                 return None;
             }
         }
@@ -174,7 +176,7 @@ impl Engine {
             show: &self.show,
         })
         .ok()?;
-        self.autosaved = Some((self.show_rev, state));
+        self.autosaved = Some((key.0, key.1, key.2, state));
         Some(json)
     }
 

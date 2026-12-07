@@ -222,15 +222,20 @@ impl ShowStore {
 
     /// Whether an autosave of `show` should be restored: not if a newer
     /// version of that show was saved since (by another Pult, or by hand).
+    /// An autosave based on an older version (an old version loaded on
+    /// purpose, or never saved) still counts if it was written after the
+    /// latest version: those are unsaved changes that must not be lost.
     pub fn autosave_is_current(&self, a: &Autosave) -> bool {
-        let latest = self
-            .versions(&a.show.name)
-            .ok()
-            .and_then(|v| v.last().map(|i| i.version));
-        match (latest, a.based_on) {
-            (None, _) => true,
-            (Some(_), None) => false,
-            (Some(l), Some(b)) => b >= l,
+        let Some(latest) = self.versions(&a.show.name).ok().and_then(|mut v| v.pop()) else {
+            return true;
+        };
+        if a.based_on.is_some_and(|b| b >= latest.version) {
+            return true;
+        }
+        let mtime = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+        match (mtime(&latest.path), mtime(&self.root.join(AUTOSAVE))) {
+            (Some(saved), Some(auto)) => saved < auto,
+            _ => false,
         }
     }
 
@@ -324,6 +329,12 @@ mod tests {
             based_on: Some(v.version),
             ..a
         };
+        assert!(store.autosave_is_current(&a));
+        // Based on an older version, but written after the latest one (an
+        // old version loaded and edited): still the newest work.
+        store.save(&show).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        store.write_autosave(&json).unwrap();
         assert!(store.autosave_is_current(&a));
     }
 
