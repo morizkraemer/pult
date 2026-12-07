@@ -217,6 +217,8 @@ pub fn sample_show() -> Show {
             off_fade: 0.0,
             auto_start: true,
             auto_stop: true,
+            priority: Priority::Normal,
+            mib: false,
             cues: vec![
                 Cue {
                     number: 1.0,
@@ -261,6 +263,8 @@ pub fn sample_show() -> Show {
             off_fade: 0.0,
             auto_start: true,
             auto_stop: true,
+            priority: Priority::Normal,
+            mib: false,
             cues: vec![
                 Cue {
                     number: 1.0,
@@ -330,6 +334,8 @@ pub fn sample_show() -> Show {
         off_fade: 1.0,
         auto_start: true,
         auto_stop: true,
+        priority: Priority::Normal,
+        mib: false,
         cues: vec![Cue {
             number: 1.0,
             name: "Wave + sway".into(),
@@ -600,6 +606,8 @@ pub fn default_show() -> Show {
         off_fade: 1.0,
         auto_start: true,
         auto_stop: true,
+        priority: Priority::Normal,
+        mib: false,
     };
     use LineContent::{Phaser as Ph, Preset as P};
     show.sequences = vec![

@@ -198,6 +198,17 @@ pub enum Command {
         at: ExecRef,
         value: f32,
     },
+    /// Tap tempo on a speed master (same as its Learn key).
+    Learn {
+        #[serde(flatten)]
+        at: ExecRef,
+    },
+    /// Sets a speed master's BPM (`null` clears it: phasers use their own).
+    SpeedBpm {
+        #[serde(flatten)]
+        at: ExecRef,
+        bpm: Option<f32>,
+    },
     Page {
         page: u16,
     },

@@ -27,6 +27,12 @@ pub struct EngineState {
     /// is 0 while this is not empty.
     #[serde(default)]
     pub swap: BTreeSet<SequenceId>,
+    /// BPM learned (tapped) or set on speed master executors.
+    #[serde(default)]
+    pub speed_bpm: BTreeMap<ExecutorId, f32>,
+    /// Recent Learn taps per speed master (engine seconds).
+    #[serde(skip)]
+    pub taps: BTreeMap<ExecutorId, Vec<f64>>,
 }
 
 fn first_page() -> u16 {
@@ -44,6 +50,8 @@ impl Default for EngineState {
             trigger_counter: 0,
             page: 1,
             swap: BTreeSet::new(),
+            speed_bpm: BTreeMap::new(),
+            taps: BTreeMap::new(),
         }
     }
 }
@@ -71,6 +79,25 @@ pub struct Playback {
     /// Started by Flash or a Temp fader; goes off again when that ends.
     #[serde(default)]
     pub temporary: bool,
+    /// Rate the cue runs at (1 = normal), from rate masters. Changing it
+    /// rebases `started_at`, so the fade continues from where it is.
+    #[serde(default = "one")]
+    pub rate: f32,
+    /// Set while a crossfade fader drives the fade by hand.
+    #[serde(default)]
+    pub manual: Option<ManualFade>,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+/// A fade driven by a crossfade fader: it started at fader end `from_end`
+/// (0 or 1) and is `progress` (0-1) of the way to the cue.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ManualFade {
+    pub from_end: f32,
+    pub progress: f32,
 }
 
 impl Playback {
@@ -80,6 +107,22 @@ impl Playback {
     }
 
     /// Remaining output level while releasing (1.0 when not releasing).
+    /// Seconds into the current cue's timing, after rate masters; a manual
+    /// crossfade maps its progress onto the cue's whole duration.
+    pub fn cue_elapsed(&self, cue: Option<&Cue>, now: f64) -> f32 {
+        match (self.manual, cue) {
+            (Some(m), Some(c)) => {
+                let d = cue_duration(c) as f32;
+                if m.progress >= 1.0 {
+                    f32::MAX
+                } else {
+                    m.progress * d
+                }
+            }
+            _ => ((self.time(now) - self.started_at).max(0.0) * self.rate as f64) as f32,
+        }
+    }
+
     pub fn release_level(&self, now: f64) -> f32 {
         match self.release {
             None => 1.0,
@@ -244,6 +287,13 @@ impl EngineState {
         self.faders.insert(exec, v);
         match e.assignment {
             Assignment::GrandMaster => self.grand_master = v,
+            Assignment::RateMaster => self.apply_rates(show, now),
+            Assignment::Sequence(_) if e.fader == FaderFunction::Rate => {
+                self.apply_rates(show, now)
+            }
+            Assignment::Sequence(seq) if e.fader == FaderFunction::Crossfade => {
+                self.crossfade(show, seq, old, v, now)?
+            }
             Assignment::Sequence(seq) => {
                 let Some(s) = show.sequence(seq) else {
                     return Ok(());
@@ -269,6 +319,99 @@ impl EngineState {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Manual crossfade (MA3 X-Fade). Leaving either end of the fader runs
+    /// a Go whose fade follows the fader; reaching the other end completes it.
+    fn crossfade(
+        &mut self,
+        show: &Show,
+        seq: SequenceId,
+        old: f32,
+        v: f32,
+        now: f64,
+    ) -> Result<(), StateError> {
+        let manual = self
+            .playbacks
+            .get(&seq)
+            .filter(|p| p.release.is_none())
+            .and_then(|p| p.manual);
+        let from_end = match manual {
+            Some(m) => m.from_end,
+            None if old <= 0.0 && v > 0.0 => 0.0,
+            None if old >= 1.0 && v < 1.0 => 1.0,
+            None => return Ok(()),
+        };
+        if manual.is_none() {
+            self.go(show, seq, now)?;
+        }
+        let progress = (v - from_end).abs();
+        let Some(s) = show.sequence(seq) else {
+            return Ok(());
+        };
+        let p = self.playbacks.get_mut(&seq).expect("running after go");
+        if progress >= 1.0 {
+            // Done: hand back to the clock with the fade complete.
+            p.manual = None;
+            let d = s.cues.get(p.cue).map(cue_duration).unwrap_or(0.0);
+            p.started_at = p.time(now) - d / p.rate.max(MIN_RATE) as f64;
+        } else {
+            p.manual = Some(ManualFade { from_end, progress });
+        }
+        Ok(())
+    }
+
+    /// Rate (1 = normal) for a sequence: the global rate master times the
+    /// sequence's own Rate fader. Faders: 50% = 1, 100% = 2.
+    pub fn sequence_rate(&self, show: &Show, seq: SequenceId) -> f32 {
+        let level = |id: ExecutorId| self.faders.get(&id).map(|v| v * 2.0).unwrap_or(1.0);
+        let global = show
+            .executors
+            .iter()
+            .find(|e| e.assignment == Assignment::RateMaster)
+            .map(|e| level(e.id))
+            .unwrap_or(1.0);
+        let own = show
+            .executors
+            .iter()
+            .find(|e| e.assignment == Assignment::Sequence(seq) && e.fader == FaderFunction::Rate)
+            .map(|e| level(e.id))
+            .unwrap_or(1.0);
+        (global * own).max(MIN_RATE)
+    }
+
+    /// Brings every playback's rate up to date, keeping fades continuous.
+    pub fn apply_rates(&mut self, show: &Show, now: f64) {
+        let rates: Vec<(SequenceId, f32)> = self
+            .playbacks
+            .keys()
+            .map(|id| (*id, self.sequence_rate(show, *id)))
+            .collect();
+        for (id, r) in rates {
+            let p = self.playbacks.get_mut(&id).expect("listed");
+            if (p.rate - r).abs() > 1e-6 {
+                let t = p.time(now);
+                p.started_at = t - (t - p.started_at) * p.rate as f64 / r as f64;
+                p.rate = r;
+            }
+        }
+    }
+
+    /// Learn on a speed master: the BPM follows the last few taps.
+    pub fn tap(&mut self, exec: ExecutorId, now: f64) {
+        let taps = self.taps.entry(exec).or_default();
+        if taps.last().is_some_and(|t| now - t > 2.0 || now <= *t) {
+            taps.clear();
+        }
+        taps.push(now);
+        if taps.len() > 5 {
+            taps.remove(0);
+        }
+        if taps.len() >= 2 {
+            let span = taps[taps.len() - 1] - taps[0];
+            let bpm = 60.0 * (taps.len() - 1) as f64 / span;
+            self.speed_bpm.insert(exec, bpm.clamp(1.0, 600.0) as f32);
+        }
     }
 
     /// Fader level for an executor; unset faders are at full.
@@ -434,6 +577,7 @@ impl EngineState {
             .playbacks
             .get(&seq)
             .is_some_and(|p| p.flash && p.release.is_none());
+        let rate = self.playbacks.get(&seq).map(|p| p.rate).unwrap_or(1.0);
         self.playbacks.insert(
             seq,
             Playback {
@@ -445,6 +589,8 @@ impl EngineState {
                 release: None,
                 flash,
                 temporary: false,
+                rate,
+                manual: None,
             },
         );
     }
@@ -461,6 +607,7 @@ impl EngineState {
     /// Advances `Follow` and `Wait` triggers. Call once per frame before
     /// rendering. Returns true if anything changed.
     pub fn tick(&mut self, show: &Show, now: f64) -> bool {
+        self.apply_rates(show, now);
         let mut changed = false;
         let ids: Vec<_> = self.playbacks.keys().copied().collect();
         for id in ids {
@@ -476,7 +623,7 @@ impl EngineState {
                 changed = true;
                 continue;
             }
-            if p.paused_at.is_some() || p.release.is_some() {
+            if p.paused_at.is_some() || p.release.is_some() || p.manual.is_some() {
                 continue;
             }
             let next = p.cue + 1;
@@ -486,10 +633,11 @@ impl EngineState {
             let Some(cur) = s.cues.get(p.cue) else {
                 continue;
             };
+            let rate = p.rate.max(MIN_RATE) as f64;
             let due = match next_cue.trigger {
                 Trigger::Go => None,
-                Trigger::Follow => Some(p.started_at + cue_duration(cur)),
-                Trigger::Wait { seconds } => Some(p.started_at + seconds as f64),
+                Trigger::Follow => Some(p.started_at + cue_duration(cur) / rate),
+                Trigger::Wait { seconds } => Some(p.started_at + seconds as f64 / rate),
             };
             if let Some(t) = due {
                 if now >= t {
@@ -969,7 +1117,11 @@ impl EngineState {
         let func = e.keys.get(key).copied().unwrap_or(KeyFunction::Empty);
         let seq = match e.assignment {
             Assignment::Sequence(s) => s,
-            _ => return Ok(()), // keys on masters do nothing yet
+            Assignment::FxSpeed if func == KeyFunction::Learn && pressed => {
+                self.tap(exec, now);
+                return Ok(());
+            }
+            _ => return Ok(()), // other keys on masters do nothing yet
         };
         let s = show
             .sequence(seq)
@@ -1003,7 +1155,19 @@ impl EngineState {
                 }
             }
             (_, false) => {} // the rest act on press only
-            (KeyFunction::Go, true) => self.go(show, seq, now)?,
+            (KeyFunction::Go | KeyFunction::Learn, true) => self.go(show, seq, now)?,
+            (KeyFunction::Solo, true) => {
+                let others: Vec<SequenceId> = self
+                    .playbacks
+                    .iter()
+                    .filter(|(id, p)| **id != seq && p.release.is_none())
+                    .map(|(id, _)| *id)
+                    .collect();
+                for o in others {
+                    self.off(show, o, now);
+                }
+                self.go(show, seq, now)?;
+            }
             (KeyFunction::GoBack, true) => self.back(show, seq, now)?,
             (KeyFunction::Toggle, true) => {
                 if running {
@@ -1103,6 +1267,9 @@ pub fn cue_duration(cue: &Cue) -> f64 {
         .fold(base, f64::max)
 }
 
+/// Slowest rate a rate master can set; 0 would stop time and divide by 0.
+pub const MIN_RATE: f32 = 0.02;
+
 fn clamp01(v: f32) -> f32 {
     if v.is_nan() {
         0.0
@@ -1140,6 +1307,8 @@ pub fn store_cue(
             off_fade: 0.0,
             auto_start: true,
             auto_stop: true,
+            priority: Priority::Normal,
+            mib: false,
         });
     }
     let snapshot = show.clone();

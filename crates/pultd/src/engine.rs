@@ -397,6 +397,18 @@ impl Engine {
                 st.set_fader(show, id, value, now).map_err(e)?
             }
             Command::Page { page } => st.set_page(page),
+            Command::Learn { at } => {
+                let id = exec_id(show, st, &at)?;
+                st.tap(id, now);
+                return Ok(json!({ "bpm": st.speed_bpm.get(&id) }));
+            }
+            Command::SpeedBpm { at, bpm } => {
+                let id = exec_id(show, st, &at)?;
+                match bpm.filter(|b| b.is_finite() && *b > 0.0) {
+                    Some(b) => st.speed_bpm.insert(id, b.clamp(1.0, 600.0)),
+                    None => st.speed_bpm.remove(&id),
+                };
+            }
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
 
@@ -429,6 +441,10 @@ impl Engine {
                     "paused": pb.paused_at.is_some(),
                     "releasing": pb.release.is_some(),
                     "flash": pb.flash,
+                    "rate": pb.rate,
+                    "crossfade": pb.manual.map(|m| m.progress),
+                    "priority": seq.priority,
+                    "mib": seq.mib,
                 }))
             })
             .collect();
@@ -657,6 +673,29 @@ mod tests {
         .contains("already used"));
         cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
         assert!(e.show.fixture(101).is_some());
+    }
+
+    #[test]
+    fn speed_master_learn_and_bpm() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"learn","executor":11}"#).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let r = cmd(&mut e, r#"{"cmd":"learn","executor":11}"#).unwrap();
+        assert!(r["bpm"].as_f64().unwrap() > 100.0);
+        cmd(&mut e, r#"{"cmd":"speed_bpm","slot":11,"bpm":128}"#).unwrap();
+        assert_eq!(e.state.speed_bpm[&11], 128.0);
+        cmd(&mut e, r#"{"cmd":"speed_bpm","slot":11,"bpm":null}"#).unwrap();
+        assert!(e.state.speed_bpm.is_empty());
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        let snap = e.snapshot();
+        assert_eq!(snap["playbacks"][0]["rate"], 1.0);
+        assert_eq!(snap["playbacks"][0]["priority"], "normal");
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"update_sequence","id":1,"priority":"high","mib":true}"#,
+        )
+        .unwrap();
+        assert!(e.show.sequence(1).unwrap().mib);
     }
 
     #[test]

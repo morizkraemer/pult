@@ -21,7 +21,7 @@ class Ui {
   presetPool = $state<PresetKind | 'phaser'>(FEATURE_GROUPS[0].kind);
 
   get featureGroup() { return this.#featureGroup; }
-  set featureGroup(g: FeatureGroup) { this.#featureGroup = g; this.presetPool = g.kind; }
+  set featureGroup(g: FeatureGroup) { this.#featureGroup = g; this.presetPool = g.kind; phaserEdit.featureGroup = g; }
 
   context(): Context | null {
     const show = engine.show, st = engine.snap?.state;
@@ -53,10 +53,10 @@ class Ui {
       if (p.view) screens.act(p.view);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.editPhaser !== undefined) {
-        phaserEdit.chosen = p.editPhaser;
+        // MA3: Edit Phaser opens it in the Phaser layer; the editor window,
+        // where placed, follows it.
+        phaserEdit.choose(p.editPhaser);
         this.encoderLayer = 'phaser';
-        // No editor on this screen: open it from the Menu, as MA3 pops up its editor.
-        if (!screens.screen.windows.some((w) => w.type === 'phaser-editor')) screens.menu = 'phaser';
       }
       this.history = [text, ...this.history.slice(0, 49)];
       this.echo = { text, error: false };
