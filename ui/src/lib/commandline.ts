@@ -2,9 +2,10 @@
 // command; `plan` turns that into engine API calls using the current show
 // and state. Both are pure so they can be tested without an engine.
 
+import type { ViewAction } from './layout';
 import { presetAddress, type Command, type Executor, type PresetKind, type Show } from './types';
 
-export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page';
+export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops';
@@ -38,6 +39,8 @@ add(['sequence', 'sequ', 'seq', 'sq'], { obj: 'sequence' });
 add(['cue', 'cu', 'c'], { obj: 'cue' });
 add(['executor', 'exec', 'exe', 'ex', 'e'], { obj: 'executor' });
 add(['page', 'pag', 'pa'], { obj: 'page' });
+add(['view', 'vie', 'vi'], { obj: 'view' });
+add(['viewbutton', 'viewbut', 'viewb', 'vb'], { obj: 'viewbutton' });
 add(['store', 'sto', 'st'], { verb: 'store' });
 add(['update', 'upd', 'up'], { verb: 'update' });
 add(['delete', 'del', 'de'], { verb: 'delete' });
@@ -180,6 +183,8 @@ export interface Plan {
   commands: Command[];
   /** UI-only effects, such as selecting an executor. */
   selectExecutor?: number;
+  /** A view command, carried out by the screen, not the engine. */
+  view?: ViewAction;
 }
 
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
@@ -231,7 +236,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'oops': return { commands: [{ cmd: 'oops' }] };
 
     case 'store': {
-      if (!first) throw new Error('Store what? Cue, Sequence, Group, Preset or Executor');
+      if (!first) throw new Error('Store what? Cue, Sequence, Group, Preset, Executor or View');
+      if (first.kind === 'view') return { commands: [], view: { op: 'store', ...(first.spans.length ? { id: single(first) } : {}), ...(p.label !== undefined ? { name: p.label } : {}) } };
       const mode = p.options.find((o) => ['merge', 'overwrite', 'create'].includes(o));
       switch (first.kind) {
         case 'cue': {
@@ -283,6 +289,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'delete': {
       if (!first) throw new Error('Delete what?');
       const force = p.options.includes('force');
+      if (first.kind === 'view') return { commands: [], view: { op: 'delete', ids: expand(first) } };
       switch (first.kind) {
         case 'group': case 'phaser': case 'sequence':
           return { commands: expand(first).map((id) => ({ cmd: 'edit', op: `delete_${first.kind}`, id, ...(force ? { force } : {}) })) };
@@ -304,6 +311,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
 
     case 'label': {
       if (!first || p.label === undefined) throw new Error('Label <object> <n> "name"');
+      if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
       if (!['group', 'preset', 'sequence', 'phaser'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
       let id = single(first);
       if (first.kind === 'preset' && first.spans[0].from.includes('.')) {
@@ -316,6 +324,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
 
     case 'assign': {
       const target = p.atObject ?? p.objects[1];
+      if (first?.kind === 'view') {
+        if (target?.kind !== 'viewbutton' || target.spans.length !== 1) throw new Error('Assign View <n> At ViewButton <screen>.<button>');
+        const [a, b] = target.spans[0].from.split('.');
+        return { commands: [], view: { op: 'assign', id: single(first), ...(b ? { screen: parseInt(a) } : {}), button: parseInt(b ?? a) } };
+      }
       if (!first || target?.kind !== 'executor') throw new Error('Assign Sequence <n> At Executor <n>');
       const where = execRef(ctx, target.spans[0].from);
       const assignment = first.kind === 'sequence' ? { sequence: single(first) }
@@ -388,6 +401,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
     }
     case 'page':
       return { commands: [{ cmd: 'page', page: single(first) }] };
+    case 'view':
+      return { commands: [], view: { op: 'recall', id: single(first) } };
     case 'sequence': {
       const id = single(first);
       const e = ctx.show.executors.find((x) => execSequence(ctx, x) === id);

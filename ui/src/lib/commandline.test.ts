@@ -113,3 +113,17 @@ describe('playback and edits', () => {
     expect(() => parse('Fixture 1 Blah')).toThrow('unknown word "Blah"');
   });
 });
+
+describe('views', () => {
+  const ctx = { show: { executors: [], sequences: [], presets: [], groups: [], fixtures: [] } as never, selection: [], page: 1, selectedExecutor: null, presetKind: 'color' as const };
+  const v = (t: string) => plan(parse(t), ctx).view;
+  it('plans view commands for the screen', () => {
+    expect(v('View 3')).toEqual({ op: 'recall', id: 3 });
+    expect(v('Store View 5 "Busk"')).toEqual({ op: 'store', id: 5, name: 'Busk' });
+    expect(v('Store View')).toEqual({ op: 'store' });
+    expect(v('Delete View 2 Thru 4')).toEqual({ op: 'delete', ids: [2, 3, 4] });
+    expect(v('Label View 2 "Cues"')).toEqual({ op: 'label', id: 2, name: 'Cues' });
+    expect(v('Assign View 2 At ViewButton 1.4')).toEqual({ op: 'assign', id: 2, screen: 1, button: 4 });
+    expect(v('Assign View 2 At ViewButton 6')).toEqual({ op: 'assign', id: 2, button: 6 });
+  });
+});

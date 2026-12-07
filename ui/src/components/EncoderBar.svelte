@@ -20,10 +20,12 @@
   }
   const isActive = (a: string) => selection.some((id) => touched.get(id)?.has(a));
   const isParked = (a: string) => selection.some((id) => parked.get(id)?.has(a));
+  // As a window it fills its grid cells; as the screen's bar it has a fixed height.
+  let { inWindow = false }: { inWindow?: boolean } = $props();
   const nudge = (a: string) => (delta: number) => engine.fire({ cmd: 'nudge_attribute', attribute: a, delta });
 </script>
 
-<section class="win bar" aria-label="Encoder bar">
+<section class="win bar" class:inwin={inWindow} aria-label="Encoder bar">
   <div class="fgs">
     {#each FEATURE_GROUPS as g}
       {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
@@ -45,6 +47,7 @@
 
 <style>
   .bar { height: 92px; flex: none; flex-direction: row; gap: 2px; padding: 3px; }
+  .bar.inwin { height: 100%; border: 0; flex-wrap: wrap; align-content: flex-start; }
   .fgs { width: 370px; flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
   .fgs .tile { height: 41px; }
   .encs { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }

@@ -1,0 +1,123 @@
+<script lang="ts">
+  // Pop-ups on top of the screen: Add window, window settings, Store view.
+  import { engine } from '../lib/engine.svelte';
+  import { screens } from '../lib/screen.svelte';
+  import type { WindowSettings } from '../lib/layout';
+  import { COMMON_SETTINGS, TABS, WINDOWS, settingValue, windowDef, type Tab } from '../windows/registry';
+  import { PRESET_POOLS } from '../lib/types';
+
+  const p = $derived(screens.popup);
+  const close = () => (screens.popup = null);
+
+  // ---- Add window
+  let tab = $state<Tab | 'All'>('Common');
+  type Item = { label: string; group: string; add: () => void };
+  const items = $derived.by<Item[]>(() => {
+    if (p?.kind !== 'add') return [];
+    const rect = p.rect;
+    const add = (type: (typeof WINDOWS)[number]['type'], settings?: WindowSettings) => () => screens.addWindow(type, rect, settings);
+    if (tab === 'Presets') {
+      return [
+        { label: 'Dynamic (follows feature group)', group: 'Presets', add: add('presets', { pool: 'dynamic' }) },
+        ...PRESET_POOLS.map((x) => ({ label: `${x.pool} ${x.name}`, group: 'Presets', add: add('presets', { pool: x.kind }) })),
+        { label: 'Phasers', group: 'Pools', add: add('phasers') },
+      ];
+    }
+    const list = tab === 'All' ? [...WINDOWS].sort((a, b) => a.name.localeCompare(b.name)) : WINDOWS.filter((w) => w.tabs.includes(tab as Tab));
+    return list.map((w) => ({ label: w.name, group: tab === 'All' ? 'A–Z' : w.tabs[0], add: add(w.type, w.type === 'presets' ? { pool: 'dynamic' } : undefined) }));
+  });
+
+  // ---- Window settings
+  const win = $derived(p?.kind === 'settings' ? screens.window(p.window) : undefined);
+  const def = $derived(win ? windowDef(win.type) : undefined);
+  const defs = $derived([...COMMON_SETTINGS, ...(def?.settings ?? [])]);
+
+  // ---- Store view
+  let name = $state('');
+  let storeId = $state(1);
+  $effect(() => {
+    if (p?.kind === 'store') {
+      storeId = p.id;
+      name = screens.views.find((v) => v.id === p.id)?.name ?? '';
+    }
+  });
+  const overwriting = $derived(p?.kind === 'store' && screens.views.some((v) => v.id === storeId));
+  function doStore() {
+    if (p?.kind !== 'store') return;
+    screens.store(Math.max(1, Math.round(storeId)), name || `View ${storeId}`, p.button);
+  }
+</script>
+
+{#if p}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="veil" onclick={close}></div>
+{/if}
+
+{#if p?.kind === 'add'}
+  <div class="pop add" role="dialog" aria-label="Add window">
+    <div class="ph">Add window <span class="dim">at {p.rect.x + 1},{p.rect.y + 1} · {p.rect.w} × {p.rect.h} cells</span><span style="flex:1"></span>
+      <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
+      <button type="button" class="btn" onclick={() => { screens.popup = null; screens.menu = 'display'; }}>Configure display</button>
+      <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="tabs">{#each TABS as t}<button type="button" class="tab" class:on={tab === t} onclick={() => (tab = t)}>{t}</button>{/each}</div>
+    <div class="items">
+      {#each items as it}<button type="button" class="tile" onclick={it.add}><span class="n">{it.group}</span><span class="l">{it.label}</span></button>{/each}
+    </div>
+    <div class="foot dim">Patch, Setup and Configure display are in the Menu, not windows.</div>
+  </div>
+{:else if p?.kind === 'settings' && win}
+  <div class="pop" role="dialog" aria-label="Window settings">
+    <div class="ph">Settings · {def?.title?.(win, engine.show) ?? def?.name ?? win.type}<span style="flex:1"></span>
+      <button type="button" class="btn red" onclick={() => screens.deleteWindow(win.id)}>Delete window</button>
+      <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    {#each defs as d}
+      {@const cur = settingValue(win, d)}
+      <div class="row"><span class="k">{d.label}</span>
+        <div class="opts">
+          {#each d.choices(engine.show) as c}
+            <button type="button" class="btn" class:on={cur === c.value} onclick={() => screens.setWindowSettings(win.id, { [d.key]: c.value })}>{c.label}</button>
+          {/each}
+        </div>
+      </div>
+    {/each}
+    <div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>
+    <div class="foot dim">Settings belong to this window and are stored with the view.</div>
+  </div>
+{:else if p?.kind === 'store'}
+  <form class="pop store" aria-label="Store view" onsubmit={(e) => { e.preventDefault(); doStore(); }}>
+    <div class="ph">Store view<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <label class="row"><span class="k">View number</span><input class="m num" type="number" min="1" bind:value={storeId} /></label>
+    <label class="row"><span class="k">Name</span><!-- svelte-ignore a11y_autofocus --><input type="text" bind:value={name} placeholder="View {storeId}" autofocus /></label>
+    <div class="row"><span class="k">From</span><span>Screen {screens.number}, {screens.screen.windows.length} window{screens.screen.windows.length === 1 ? '' : 's'}</span></div>
+    {#if p.button !== undefined}<div class="row"><span class="k">View button</span><span class="m">{screens.number}.{p.button + 1}</span></div>{/if}
+    {#if overwriting}<div class="row warn"><span class="k"></span><span>View {storeId} exists and will be overwritten.</span></div>{/if}
+    <div class="acts"><button type="button" class="btn" onclick={close}>Cancel</button><button type="submit" class="btn on">{overwriting ? 'Overwrite' : 'Store'}</button></div>
+  </form>
+{/if}
+
+<style>
+  .veil { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .35); }
+  .pop { position: fixed; z-index: 21; left: 50%; top: 12%; transform: translateX(-50%); width: min(720px, 94vw); max-height: 80vh; overflow: auto;
+    background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
+  .pop.store { width: min(520px, 94vw); }
+  .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
+  .ph .dim { font-weight: 400; font-size: 11px; }
+  .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
+  .row .btn { height: 40px; }
+  .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .btn.red { border-color: #5a2a2a; color: #f0a49a; }
+  .tabs { display: flex; border-bottom: 1px solid #333; padding: 0 6px; }
+  .tab { height: 38px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 12px; }
+  .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
+  .items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px; }
+  .items .tile { height: 56px; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
+  .row .k { width: 120px; flex: none; color: #a8a8a8; }
+  .row.warn { color: var(--sel); }
+  .opts { display: flex; flex-wrap: wrap; gap: 4px; }
+  input { height: 36px; flex: 1; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; font-size: 13px; user-select: text; }
+  input.num { flex: none; width: 100px; }
+  .acts { display: flex; gap: 6px; justify-content: flex-end; padding: 10px 12px; }
+  .acts .btn { height: 44px; }
+  .foot { padding: 8px 12px; font-size: 11px; }
+</style>

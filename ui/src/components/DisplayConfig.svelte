@@ -1,0 +1,53 @@
+<script lang="ts">
+  // MA3's Configure Display: which screen this browser window is, its grid,
+  // its bars, and the layout lock. Kept per screen number in the show.
+  import { screens } from '../lib/screen.svelte';
+  import { DEFAULT_GRID, MAX_GRID, type Bars } from '../lib/layout';
+
+  const s = $derived(screens.screen);
+  let other = $state('');
+  const BARS: { key: keyof Bars; label: string }[] = [
+    { key: 'viewBar', label: 'View bar' }, { key: 'commandLine', label: 'Command line' },
+    { key: 'encoderBar', label: 'Encoder bar' }, { key: 'playbackBar', label: 'Playback bar' },
+  ];
+  const clamp = (n: number) => Math.max(2, Math.min(MAX_GRID, n));
+  const grid = (dc: number, dr: number) => screens.setGrid({ cols: clamp(s.grid.cols + dc), rows: clamp(s.grid.rows + dr) });
+</script>
+
+<div class="cfg">
+  <div class="row"><span class="k">This window is</span>
+    {#each [1, 2, 3, 4] as n}<button type="button" class="btn" class:on={screens.number === n} onclick={() => screens.setNumber(n)}>Screen {n}</button>{/each}
+    <input class="m" type="number" min="1" max="99" placeholder="other" bind:value={other} onchange={() => other && screens.setNumber(Number(other))} />
+    <span class="dim">Devices on the same screen number show the same windows. Open a window as a fixed screen with ?screen=2 in the address.</span>
+  </div>
+  <div class="row"><span class="k">Grid</span>
+    <span class="m val">{s.grid.cols} × {s.grid.rows}</span>
+    <button type="button" class="btn" onclick={() => grid(-1, 0)} aria-label="Fewer columns">− col</button>
+    <button type="button" class="btn" onclick={() => grid(1, 0)} aria-label="More columns">+ col</button>
+    <button type="button" class="btn" onclick={() => grid(0, -1)} aria-label="Fewer rows">− row</button>
+    <button type="button" class="btn" onclick={() => grid(0, 1)} aria-label="More rows">+ row</button>
+    <button type="button" class="btn" onclick={() => screens.setGrid({ ...DEFAULT_GRID })}>Reset</button>
+    <span class="dim">Cells stretch with the window. Windows are scaled to the new grid.</span>
+  </div>
+  <div class="row"><span class="k">Bars</span>
+    {#each BARS as b}<button type="button" class="btn" class:on={s.bars[b.key]} onclick={() => screens.setBars({ [b.key]: !s.bars[b.key] })}>{b.label}</button>{/each}
+    <span class="dim">Bars belong to the screen; recalling a view keeps them.</span>
+  </div>
+  <div class="row"><span class="k">Windows</span>
+    <button type="button" class="btn" class:on={s.locked} onclick={() => screens.setLocked(!s.locked)}>{s.locked ? 'Locked' : 'Lock windows'}</button>
+    <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
+    <span class="dim">Locked: no moving, resizing or adding windows, for the show.</span>
+  </div>
+</div>
+
+<style>
+  .cfg { padding: 4px 0; }
+  .row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 56px; border-bottom: 1px solid #242424; padding: 6px 12px; }
+  .k { width: 130px; flex: none; color: #a8a8a8; }
+  .val { min-width: 70px; color: var(--bright); font-size: 14px; }
+  .btn { height: 44px; min-width: 44px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
+  .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .btn.red { border-color: #5a2a2a; color: #f0a49a; }
+  input { width: 80px; height: 44px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }
+  .dim { font-size: 11px; flex-basis: 100%; padding-left: 136px; }
+</style>

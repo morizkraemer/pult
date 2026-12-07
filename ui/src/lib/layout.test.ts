@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_GRID, DEFAULT_VIEWS, fits, growFrom, maximize, placeMoved, placeResized, readScreen, readViews,
+  sanitize, scaleWindows, screenFromQuery, storeView, firstFreeView, type WindowSpec,
+} from './layout';
+
+const g = { cols: 10, rows: 6 };
+const A = { x: 0, y: 0, w: 4, h: 3 };
+const B = { x: 6, y: 0, w: 4, h: 6 };
+
+describe('grid geometry', () => {
+  it('grows a new window from a tapped cell into free space', () => {
+    expect(growFrom(4, 0, g, [A, B])).toEqual({ x: 4, y: 0, w: 2, h: 6 });
+    expect(growFrom(0, 3, g, [A, B])).toEqual({ x: 0, y: 3, w: 6, h: 3 });
+    expect(growFrom(1, 1, g, [A, B])).toBeNull();
+  });
+
+  it('keeps size on a free drop, shrinks against a neighbour, refuses a full spot', () => {
+    expect(placeMoved({ x: 0, y: 3, w: 4, h: 3 }, g, [A, B])).toEqual({ x: 0, y: 3, w: 4, h: 3 });
+    expect(placeMoved({ x: 3, y: 3, w: 4, h: 3 }, g, [A, B])).toEqual({ x: 3, y: 3, w: 3, h: 3 });
+    expect(placeMoved({ x: 7, y: 1, w: 2, h: 2 }, g, [A, B])).toBeNull();
+    // Dragged past the edge: clamped back in.
+    expect(placeMoved({ x: -2, y: 5, w: 3, h: 3 }, g, [])).toEqual({ x: 0, y: 3, w: 3, h: 3 });
+  });
+
+  it('stops a resize at the next window', () => {
+    expect(placeResized(A, 9, 3, g, [B])).toEqual({ x: 0, y: 0, w: 6, h: 3 });
+    expect(placeResized(A, 2, 2, g, [B])).toEqual({ x: 0, y: 0, w: 2, h: 2 });
+    expect(placeResized(A, 1, 1, g, [B], { w: 3, h: 2 })).toEqual({ x: 0, y: 0, w: 3, h: 2 });
+  });
+
+  it('maximizes into the free space around a window', () => {
+    expect(maximize(A, g, [B])).toEqual({ x: 0, y: 0, w: 6, h: 6 });
+  });
+
+  it('scales a view to another grid without overlaps', () => {
+    const ws: WindowSpec[] = [{ id: 'a', type: 'groups', ...A }, { id: 'b', type: 'views', ...B }];
+    const out = scaleWindows(ws, g, { cols: 20, rows: 12 });
+    expect(out.map(({ x, y, w, h }) => ({ x, y, w, h }))).toEqual([{ x: 0, y: 0, w: 8, h: 6 }, { x: 12, y: 0, w: 8, h: 12 }]);
+    const small = scaleWindows(ws, g, { cols: 3, rows: 2 });
+    for (const w of small) expect(fits(w, { cols: 3, rows: 2 }, small.filter((o) => o !== w))).toBe(true);
+  });
+
+  it('sanitize drops overlapping leftovers', () => {
+    const ws: WindowSpec[] = [{ id: 'a', type: 'groups', ...A }, { id: 'b', type: 'views', x: 1, y: 1, w: 2, h: 2 }];
+    expect(sanitize(ws, g).map((w) => w.id)).toEqual(['a']);
+  });
+
+  it('default views fit the default grid', () => {
+    for (const v of DEFAULT_VIEWS) expect(sanitize(v.windows, DEFAULT_GRID)).toHaveLength(v.windows.length);
+  });
+});
+
+describe('show storage', () => {
+  it('uses default views and screen 1 layout for a new show', () => {
+    const views = readViews(undefined);
+    expect(views.map((v) => v.name)).toEqual(['Program', 'Playback']);
+    const s1 = readScreen(undefined, 1, views);
+    expect(s1.view).toBe(1);
+    expect(s1.windows).toHaveLength(5);
+    expect(s1.buttons.slice(0, 3)).toEqual([1, 2, null]);
+    expect(readScreen(undefined, 2, views).windows).toEqual([]);
+  });
+
+  it('reads stored screens defensively', () => {
+    const ui = { views: [{ id: 3, name: 'Busk', grid: { cols: 4, rows: 4 }, windows: [{ id: 'x', type: 'clock', x: 0, y: 0, w: 9, h: 9 }] }],
+      'screen.2': { grid: { cols: 8, rows: 6 }, windows: 'nonsense', bars: { commandLine: false }, buttons: [3] } };
+    const views = readViews(ui);
+    expect(views[0].windows[0]).toMatchObject({ w: 4, h: 4 });
+    const s = readScreen(ui, 2, views);
+    expect(s.grid).toEqual({ cols: 8, rows: 6 });
+    expect(s.windows).toEqual([]);
+    expect(s.bars).toEqual({ viewBar: true, commandLine: false, encoderBar: false, playbackBar: true });
+    expect(s.buttons).toHaveLength(10);
+  });
+
+  it('stores and numbers views', () => {
+    const s = readScreen(undefined, 1, DEFAULT_VIEWS);
+    const v = storeView(DEFAULT_VIEWS, 5, 'Busk', s);
+    expect(v.map((x) => x.id)).toEqual([1, 2, 5]);
+    expect(storeView(v, 1, undefined, s).find((x) => x.id === 1)?.name).toBe('Program');
+    expect(firstFreeView(v)).toBe(3);
+  });
+
+  it('reads ?screen=', () => {
+    expect(screenFromQuery('?screen=3')).toBe(3);
+    expect(screenFromQuery('?a=1&screen=0')).toBeNull();
+    expect(screenFromQuery('')).toBeNull();
+  });
+});

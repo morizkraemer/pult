@@ -1,0 +1,292 @@
+// Screens, windows and views, MA3-style. Pure data and geometry, no Svelte,
+// so it can be tested without a browser.
+//
+// A screen is one browser window with a number. It has a grid (cells stretch
+// with the window), the windows placed on it, its view buttons and its bars.
+// A view is a stored copy of one screen's windows, kept in the View pool.
+// Both live in the show's `ui` map through the engine's set_ui:
+//   ui.views       -> View[]
+//   ui["screen.N"] -> ScreenState
+
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Grid { cols: number; rows: number }
+
+export type WindowType =
+  | 'fixture-sheet' | 'sequence-sheet' | 'groups' | 'presets' | 'phasers' | 'sequences' | 'views'
+  | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock';
+
+export type WindowSettings = Record<string, string | number | boolean>;
+
+export interface WindowSpec extends Rect {
+  id: string;
+  type: WindowType;
+  settings?: WindowSettings;
+}
+
+export interface View {
+  id: number;
+  name: string;
+  grid: Grid;
+  windows: WindowSpec[];
+}
+
+export interface Bars { viewBar: boolean; commandLine: boolean; encoderBar: boolean; playbackBar: boolean }
+
+export interface ScreenState {
+  grid: Grid;
+  windows: WindowSpec[];
+  /** View last recalled or stored here; null after Clear screen. */
+  view: number | null;
+  /** True once the windows were changed since that view was recalled. */
+  changed?: boolean;
+  /** View id per view button (index 0 = button N.1). */
+  buttons: (number | null)[];
+  bars: Bars;
+  locked: boolean;
+}
+
+/** A view command from the command line. */
+export type ViewAction =
+  | { op: 'recall'; id: number }
+  | { op: 'store'; id?: number; name?: string }
+  | { op: 'delete'; ids: number[] }
+  | { op: 'label'; id: number; name: string }
+  | { op: 'assign'; id: number; screen?: number; button: number };
+
+export const DEFAULT_GRID: Grid = { cols: 20, rows: 11 };
+export const VIEW_BUTTONS = 10;
+export const MAX_GRID = 40;
+
+// ------------------------------------------------------------- geometry ----
+
+export const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+export const inside = (r: Rect, g: Grid) => r.x >= 0 && r.y >= 0 && r.w >= 1 && r.h >= 1 && r.x + r.w <= g.cols && r.y + r.h <= g.rows;
+
+export const fits = (r: Rect, g: Grid, others: Rect[]) => inside(r, g) && !others.some((o) => overlaps(r, o));
+
+export const cellFree = (x: number, y: number, others: Rect[]) => !others.some((o) => overlaps({ x, y, w: 1, h: 1 }, o));
+
+/** Clamps a rectangle into the grid (keeps at least one cell). */
+export function clampRect(r: Rect, g: Grid): Rect {
+  const w = Math.max(1, Math.min(r.w, g.cols));
+  const h = Math.max(1, Math.min(r.h, g.rows));
+  return { x: Math.max(0, Math.min(r.x, g.cols - w)), y: Math.max(0, Math.min(r.y, g.rows - h)), w, h };
+}
+
+/**
+ * The largest free rectangle that has its top-left corner at (x, y), as MA3
+ * does when a window is added from a tapped cell. Prefers area, then width.
+ * Null when the cell is taken.
+ */
+export function growFrom(x: number, y: number, g: Grid, others: Rect[]): Rect | null {
+  if (x < 0 || y < 0 || x >= g.cols || y >= g.rows || !cellFree(x, y, others)) return null;
+  let best: Rect | null = null;
+  let maxW = g.cols - x;
+  for (let h = 1; y + h <= g.rows; h++) {
+    // Widest free run in row y+h-1, limited by the rows above.
+    let w = 0;
+    while (w < maxW && cellFree(x + w, y + h - 1, others)) w++;
+    if (w === 0) break;
+    maxW = w;
+    const r = { x, y, w, h };
+    if (!best || w * h > best.w * best.h || (w * h === best.w * best.h && w > best.w)) best = r;
+  }
+  return best;
+}
+
+/** Grows a window as large as possible from where it is (double tap on the title). */
+export function maximize(win: Rect, g: Grid, others: Rect[]): Rect {
+  // Try the biggest free rectangle that still contains the window.
+  let best: Rect = win;
+  for (let x0 = 0; x0 <= win.x; x0++) {
+    for (let y0 = 0; y0 <= win.y; y0++) {
+      for (let x1 = win.x + win.w; x1 <= g.cols; x1++) {
+        for (let y1 = win.y + win.h; y1 <= g.rows; y1++) {
+          const r = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+          if (r.w * r.h <= best.w * best.h) continue;
+          if (fits(r, g, others)) best = r;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Where a moved window lands. It keeps its size if that fits; else it shrinks
+ * to the free space at the drop point (MA3: a window pushed against another
+ * resizes to fit). Null when there is no room at all.
+ */
+export function placeMoved(r: Rect, g: Grid, others: Rect[]): Rect | null {
+  const c = clampRect(r, g);
+  if (fits(c, g, others)) return c;
+  const room = growFrom(c.x, c.y, g, others);
+  if (!room) return null;
+  return { x: c.x, y: c.y, w: Math.min(c.w, room.w), h: Math.min(c.h, room.h) };
+}
+
+/** A resize from the bottom-right corner, stopped by the grid and other windows. */
+export function placeResized(win: Rect, w: number, h: number, g: Grid, others: Rect[], min: { w: number; h: number } = { w: 1, h: 1 }): Rect {
+  let r = { x: win.x, y: win.y, w: Math.max(min.w, Math.min(w, g.cols - win.x)), h: Math.max(min.h, Math.min(h, g.rows - win.y)) };
+  if (fits(r, g, others)) return r;
+  // The fitting size closest to the one asked for; the old size if none.
+  let best: Rect = { ...win }, cost = Infinity;
+  for (let ww = Math.min(min.w, r.w); ww <= r.w; ww++) {
+    for (let hh = Math.min(min.h, r.h); hh <= r.h; hh++) {
+      const t = { ...r, w: ww, h: hh };
+      const c = (r.w - ww) + (r.h - hh);
+      if (c < cost && fits(t, g, others)) { best = t; cost = c; }
+    }
+  }
+  return best;
+}
+
+/**
+ * Fits windows stored on one grid onto another: scales positions and sizes,
+ * snaps to cells, and drops any window that would overlap after rounding
+ * (it shrinks first; only a window with no room is dropped).
+ */
+export function scaleWindows(ws: WindowSpec[], from: Grid, to: Grid): WindowSpec[] {
+  if (from.cols === to.cols && from.rows === to.rows) return ws.map((w) => ({ ...w }));
+  const sx = to.cols / from.cols, sy = to.rows / from.rows;
+  const out: WindowSpec[] = [];
+  for (const w of ws) {
+    const x0 = Math.round(w.x * sx), y0 = Math.round(w.y * sy);
+    const x1 = Math.round((w.x + w.w) * sx), y1 = Math.round((w.y + w.h) * sy);
+    const r = placeMoved({ x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) }, to, out);
+    if (r) out.push({ ...w, ...r });
+  }
+  return out;
+}
+
+/** Removes overlaps and out-of-grid windows, keeping the first one placed. */
+export function sanitize(ws: WindowSpec[], g: Grid): WindowSpec[] {
+  const out: WindowSpec[] = [];
+  for (const w of ws) {
+    const r = placeMoved(w, g, out);
+    if (r) out.push({ ...w, ...r });
+  }
+  return out;
+}
+
+export function newWindowId(ws: { id: string }[]): string {
+  let n = ws.length + 1;
+  while (ws.some((w) => w.id === `w${n}`)) n++;
+  return `w${n}`;
+}
+
+// ------------------------------------------------------------- defaults ----
+
+/** Today's two fixed layouts, as the views a new show starts with. */
+export const DEFAULT_VIEWS: View[] = [
+  {
+    id: 1, name: 'Program', grid: DEFAULT_GRID, windows: [
+      { id: 'w1', type: 'fixture-sheet', x: 0, y: 0, w: 10, h: 6 },
+      { id: 'w2', type: 'groups', x: 10, y: 0, w: 6, h: 6 },
+      { id: 'w3', type: 'presets', x: 0, y: 6, w: 10, h: 5, settings: { pool: 'dynamic' } },
+      { id: 'w4', type: 'sequences', x: 10, y: 6, w: 6, h: 5 },
+      { id: 'w5', type: 'command-keys', x: 16, y: 0, w: 4, h: 11 },
+    ],
+  },
+  {
+    id: 2, name: 'Playback', grid: DEFAULT_GRID, windows: [
+      { id: 'w1', type: 'sequence-sheet', x: 0, y: 0, w: 11, h: 5 },
+      { id: 'w2', type: 'executor-config', x: 11, y: 0, w: 5, h: 5 },
+      { id: 'w3', type: 'sequences', x: 16, y: 0, w: 4, h: 5 },
+      { id: 'w4', type: 'playbacks', x: 0, y: 5, w: 20, h: 6 },
+    ],
+  },
+];
+
+export function defaultScreen(n: number, views: View[]): ScreenState {
+  const first = views[0];
+  const buttons: (number | null)[] = Array(VIEW_BUTTONS).fill(null);
+  views.slice(0, VIEW_BUTTONS).forEach((v, i) => (buttons[i] = v.id));
+  return {
+    grid: { ...DEFAULT_GRID },
+    windows: n === 1 && first ? scaleWindows(first.windows, first.grid, DEFAULT_GRID) : [],
+    view: n === 1 && first ? first.id : null,
+    buttons,
+    bars: { viewBar: true, commandLine: true, encoderBar: n === 1, playbackBar: true },
+    locked: false,
+  };
+}
+
+// --------------------------------------------------------- show storage ----
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+
+function readGrid(v: unknown): Grid {
+  if (!isObj(v)) return { ...DEFAULT_GRID };
+  const c = Math.round(num(v.cols, DEFAULT_GRID.cols)), r = Math.round(num(v.rows, DEFAULT_GRID.rows));
+  return { cols: Math.max(1, Math.min(MAX_GRID, c)), rows: Math.max(1, Math.min(MAX_GRID, r)) };
+}
+
+function readWindows(v: unknown, g: Grid): WindowSpec[] {
+  if (!Array.isArray(v)) return [];
+  const ws = v.filter(isObj).map((w, i) => ({
+    id: typeof w.id === 'string' ? w.id : `w${i + 1}`,
+    type: String(w.type) as WindowType,
+    x: Math.round(num(w.x, 0)), y: Math.round(num(w.y, 0)), w: Math.round(num(w.w, 1)), h: Math.round(num(w.h, 1)),
+    ...(isObj(w.settings) ? { settings: w.settings as WindowSettings } : {}),
+  }));
+  return sanitize(ws, g);
+}
+
+/** The View pool of a show; the defaults while the show has none. */
+export function readViews(ui: Record<string, unknown> | undefined): View[] {
+  const v = ui?.views;
+  if (!Array.isArray(v)) return DEFAULT_VIEWS;
+  return v.filter(isObj).map((x) => {
+    const grid = readGrid(x.grid);
+    return { id: Math.round(num(x.id, 0)), name: typeof x.name === 'string' ? x.name : '', grid, windows: readWindows(x.windows, grid) };
+  }).filter((x) => x.id > 0).sort((a, b) => a.id - b.id);
+}
+
+export const screenKey = (n: number) => `screen.${n}`;
+
+export function readScreen(ui: Record<string, unknown> | undefined, n: number, views: View[]): ScreenState {
+  const d = defaultScreen(n, views);
+  const s = ui?.[screenKey(n)];
+  if (!isObj(s)) return d;
+  const grid = readGrid(s.grid);
+  const bars = isObj(s.bars) ? s.bars : {};
+  const buttons = Array.isArray(s.buttons) ? s.buttons.map((b) => (typeof b === 'number' ? b : null)) : d.buttons;
+  while (buttons.length < VIEW_BUTTONS) buttons.push(null);
+  return {
+    grid,
+    windows: readWindows(s.windows, grid),
+    view: typeof s.view === 'number' ? s.view : null,
+    changed: s.changed === true,
+    buttons,
+    bars: {
+      viewBar: bars.viewBar !== false, commandLine: bars.commandLine !== false,
+      encoderBar: typeof bars.encoderBar === 'boolean' ? bars.encoderBar : d.bars.encoderBar,
+      playbackBar: bars.playbackBar !== false,
+    },
+    locked: s.locked === true,
+  };
+}
+
+/** Stores the screen's windows as a view (new or overwriting), keeping the pool sorted. */
+export function storeView(views: View[], id: number, name: string | undefined, s: ScreenState): View[] {
+  const old = views.find((v) => v.id === id);
+  const v: View = { id, name: name ?? old?.name ?? `View ${id}`, grid: { ...s.grid }, windows: s.windows.map((w) => ({ ...w })) };
+  return [...views.filter((x) => x.id !== id), v].sort((a, b) => a.id - b.id);
+}
+
+export const firstFreeView = (views: View[]) => {
+  let n = 1;
+  while (views.some((v) => v.id === n)) n++;
+  return n;
+};
+
+/** Parses a screen number from `?screen=2`. */
+export function screenFromQuery(search: string): number | null {
+  const m = /[?&]screen=(\d+)/.exec(search);
+  const n = m ? parseInt(m[1]) : NaN;
+  return n >= 1 && n <= 99 ? n : null;
+}

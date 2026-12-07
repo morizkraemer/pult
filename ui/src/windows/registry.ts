@@ -1,0 +1,85 @@
+// Every window that can be placed on a screen: its name, where it sits in
+// the Add window dialog (tabs as on MA3), its minimum size and its settings.
+
+import type { Component } from 'svelte';
+import type { WindowSettings, WindowSpec, WindowType } from '../lib/layout';
+import { PRESET_POOLS, type Show } from '../lib/types';
+import FixtureSheet from '../components/FixtureSheet.svelte';
+import ExecutorConfig from '../components/ExecutorConfig.svelte';
+import EncoderBar from '../components/EncoderBar.svelte';
+import PoolWindow from './PoolWindow.svelte';
+import PresetsWindow from './PresetsWindow.svelte';
+import SequenceSheet from './SequenceSheet.svelte';
+import Playbacks from './Playbacks.svelte';
+import CommandKeysWindow from './CommandKeysWindow.svelte';
+import History from './History.svelte';
+import Clock from './Clock.svelte';
+
+export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
+export const TABS: (Tab | 'All')[] = ['Common', 'Pools', 'Presets', 'Playback', 'Tools', 'All'];
+
+export interface Choice { value: string | number | boolean; label: string }
+export interface SettingDef { key: string; label: string; choices: (show: Show | null) => Choice[]; default: string | number | boolean }
+
+export interface WindowDef {
+  type: WindowType;
+  name: string;
+  tabs: Tab[];
+  min: { w: number; h: number };
+  /** Props for the body component. */
+  props?: (w: WindowSpec) => Record<string, unknown>;
+  body: Component<any>;
+  settings?: SettingDef[];
+  title?: (w: WindowSpec, show: Show | null) => string;
+}
+
+const COLUMNS: SettingDef = { key: 'columns', label: 'Columns', default: 'auto',
+  choices: () => [{ value: 'auto', label: 'Auto' }, ...[3, 4, 5, 6, 8, 10].map((n) => ({ value: n, label: String(n) }))] };
+const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
+  choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] };
+
+const pool = (type: WindowType, name: string, kind: string, tabs: Tab[] = ['Pools']): WindowDef =>
+  ({ type, name, tabs, min: { w: 2, h: 2 }, body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
+
+export const WINDOWS: WindowDef[] = [
+  { type: 'fixture-sheet', name: 'Fixture sheet', tabs: ['Common'], min: { w: 3, h: 2 }, body: FixtureSheet },
+  { type: 'sequence-sheet', name: 'Sequence sheet', tabs: ['Common', 'Playback'], min: { w: 3, h: 2 }, body: SequenceSheet,
+    props: (w) => ({ settings: w.settings ?? {} }),
+    settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
+      choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] }],
+    title: (w, show) => typeof w.settings?.sequence === 'number' ? `Sequence sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Sequence sheet' },
+  pool('groups', 'Groups', 'groups', ['Common', 'Pools']),
+  { type: 'presets', name: 'Presets', tabs: ['Common', 'Presets'], min: { w: 3, h: 2 }, body: PresetsWindow,
+    props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
+    settings: [{ key: 'pool', label: 'Pool', default: 'dynamic',
+      choices: () => [{ value: 'dynamic', label: 'Dynamic' }, ...PRESET_POOLS.map((p) => ({ value: p.kind, label: `${p.pool} ${p.name}` })), { value: 'phaser', label: 'Phasers' }] },
+      COLUMNS, EMPTY],
+    title: (w) => {
+      const k = w.settings?.pool;
+      const p = PRESET_POOLS.find((x) => x.kind === k);
+      return p ? `Presets ${p.pool} ${p.name}` : k === 'phaser' ? 'Phasers' : 'Presets · dynamic';
+    } },
+  pool('phasers', 'Phasers', 'phasers', ['Pools', 'Presets']),
+  pool('sequences', 'Sequences', 'sequences', ['Common', 'Pools', 'Playback']),
+  pool('views', 'Views', 'views', ['Pools']),
+  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks · current page' },
+  { type: 'executor-config', name: 'Executor config', tabs: ['Playback'], min: { w: 3, h: 3 }, body: ExecutorConfig },
+  { type: 'encoder-bar', name: 'Encoder bar', tabs: ['Common', 'Tools'], min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },
+  { type: 'command-keys', name: 'Command keys', tabs: ['Common', 'Tools'], min: { w: 3, h: 4 }, body: CommandKeysWindow },
+  { type: 'history', name: 'Command line history', tabs: ['Tools'], min: { w: 2, h: 2 }, body: History },
+  { type: 'clock', name: 'Clock', tabs: ['Tools'], min: { w: 2, h: 1 }, body: Clock },
+];
+
+export const windowDef = (t: WindowType): WindowDef | undefined => WINDOWS.find((w) => w.type === t);
+
+/** Settings every window has, before its own. */
+export const COMMON_SETTINGS: SettingDef[] = [
+  { key: 'titleBar', label: 'Title bar', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] },
+  { key: 'font', label: 'Font size', default: 'default',
+    choices: () => [{ value: 'small', label: 'Small' }, { value: 'default', label: 'Default' }, { value: 'large', label: 'Large' }] },
+];
+
+export function settingValue(w: WindowSpec, d: SettingDef): string | number | boolean {
+  const v = (w.settings as WindowSettings | undefined)?.[d.key];
+  return v === undefined ? d.default : v;
+}

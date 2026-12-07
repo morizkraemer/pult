@@ -37,9 +37,8 @@
   const FADERS: { id: FaderFunction; label: string }[] = [{ id: 'master', label: 'Master' }, { id: 'temp', label: 'Temp' }];
 </script>
 
-<section class="win cfg" aria-label="Executor settings">
-  <div class="wt"><b>Executor</b><span>{e ? `${e.page}.${e.slot} ${show ? execName(show, e) : ''}` : 'none selected'}</span></div>
-  <div class="wb body">
+<div class="body">
+    <div class="head">{e ? `${e.page}.${e.slot} ${show ? execName(show, e) : ''}` : 'No executor selected'}</div>
     {#if !e}
       <p class="dim">Tap an executor's label to select it. Then set its keys and fader here, or type Assign Sequence 3 At Executor 1.4.</p>
     {:else}
@@ -72,12 +71,11 @@
       </div>
       {#if err}<p class="err">{err}</p>{/if}
     {/if}
-  </div>
-</section>
+</div>
 
 <style>
-  .cfg { width: 330px; flex: none; }
-  .body { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .head { color: #d6d6d6; font-weight: 600; font-size: 11px; }
+  .body { min-height: 100%; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
   .lbl { font-size: 11px; display: flex; align-items: center; gap: 8px; }
   .row { display: flex; gap: 2px; }
   .row .tile { flex: 1; height: 44px; }

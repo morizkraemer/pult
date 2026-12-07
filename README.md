@@ -239,7 +239,24 @@ MA3 concepts, any hardware: the touchscreen alone is a full console, and
 controllers will bind to console controls (executors, encoders, keys) rather
 than to a fixed device.
 
-- **Views** on the right: Program, Playback, Patch, Setup.
+- **Screens, windows and views** as on MA3. Each browser window is a screen
+  with a number (Menu → Configure display, or `?screen=2` in the address);
+  devices on the same number mirror each other. A screen is a dotted grid
+  (20 × 11 by default, cells stretch with the window). Tap an empty cell to
+  add a window (or drag to draw one), drag a title bar to move, drag the
+  corner to resize, double tap a title to fill the free space, ≡ opens the
+  window's settings (title bar, font size, pool columns, preset pool,
+  Delete window). Windows never overlap.
+- **View pool and view bar**: a view is one screen's windows with their
+  settings. View buttons N.1 … N.10 on the right recall a view on this
+  screen; hold one (or Store, then tap) to store; an empty one clears the
+  screen. Command line: `View 3`, `Store View 5 "Busk"`, `Delete View 5`,
+  `Label View 2 "Cues"`, `Assign View 2 At ViewButton 1.4`. A new show starts
+  with View 1 Program and View 2 Playback.
+- **Menu** (under the view bar): Patch, Setup and Configure display (screen
+  number, grid size, bars: view bar, command line, encoder bar, playback
+  bar; Lock windows). Views and screens are saved in the show (`set_ui`
+  keys `views` and `screen.N`).
 - **Patch** follows the v4 mockup board: fixture types on the left (pick one, then Add fixtures or Change type; Import from library or a .gdtf file), the patch table with its function row (Add fixtures, Repatch, Unpatch, Change type, Delete, Discard, Apply), the universe map and the selected fixture on the right. Tap a fixture value (FID, Name, Patch, Type, Mode) to edit it; with several fixtures FID and Patch count up back to back. Changes are staged: overlaps show red and block Apply, Apply sends one all-or-nothing edit that Oops undoes. Tapping a free channel in the map patches the selection there.
 - **Command line** at the bottom, MA3 syntax: `Fixture 1 Thru 4 + 7 At 50`,
   `Group 2 + Group 5 At Preset 4.3`, `Phaser 2`, `Store Cue 5 /merge "Chorus"`,
@@ -258,8 +275,8 @@ than to a fixed device.
 - **Encoder bar**: feature groups (Dimmer, Position, Gobo, Color, Beam,
   Focus, Control); encoders for the selection's attributes send relative
   turns. Drag or scroll. The preset pool shown follows the feature group.
-- **Playback bar** along the bottom of every view, so the show can always be
-  grabbed; the Playback view has full executors whose keys follow each
+- **Playback bar** along the bottom of every screen, so the show can always be
+  grabbed; the Playbacks window has full executors whose keys follow each
   executor's key config, faders, the grand master, the sequence sheet and
   settings (keys, fader function) of the selected executor.
 

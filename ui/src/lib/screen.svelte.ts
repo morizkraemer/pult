@@ -1,0 +1,168 @@
+// This browser window's screen: its number, its windows and view buttons,
+// and the View pool. Everything is kept in the show (set_ui), so it is saved
+// with the show and shared: two devices on the same screen number mirror.
+
+import { engine } from './engine.svelte';
+import {
+  firstFreeView, readScreen, readViews, scaleWindows, screenFromQuery, screenKey, storeView, newWindowId,
+  type Bars, type Grid, type ViewAction, type Rect, type ScreenState, type View, type WindowSettings, type WindowSpec, type WindowType,
+} from './layout';
+
+const STORAGE_KEY = 'pult.screen';
+
+function initialNumber(): number {
+  const q = typeof location === 'undefined' ? null : screenFromQuery(location.search);
+  if (q) return q;
+  const s = typeof localStorage === 'undefined' ? null : parseInt(localStorage.getItem(STORAGE_KEY) ?? '');
+  return s && s >= 1 && s <= 99 ? s : 1;
+}
+
+/** What the operator is doing on top of the grid. */
+export type Popup =
+  | { kind: 'add'; rect: Rect }
+  | { kind: 'settings'; window: string }
+  | { kind: 'store'; id: number; button?: number }
+  | null;
+export type Menu = 'patch' | 'setup' | 'display' | null;
+
+/** A write sent to the engine but not yet seen back in the show. */
+type Pending = { json: string; value: unknown; until: number };
+
+class Screens {
+  number = $state(initialNumber());
+  popup = $state<Popup>(null);
+  menu = $state<Menu>(null);
+  private pending = $state<Record<string, Pending>>({});
+
+  /** The show's ui map with our own unconfirmed writes on top. */
+  private get uiMap(): Record<string, unknown> {
+    const base = (engine.show?.ui ?? {}) as Record<string, unknown>;
+    const now = Date.now();
+    const out = { ...base };
+    for (const [k, p] of Object.entries(this.pending)) {
+      if (p.until > now && JSON.stringify(base[k] ?? null) !== p.json) out[k] = p.value;
+    }
+    return out;
+  }
+
+  readonly views: View[] = $derived(readViews(this.uiMap));
+  readonly screen: ScreenState = $derived(readScreen(this.uiMap, this.number, this.views));
+  screenOf(n: number): ScreenState { return readScreen(this.uiMap, n, this.views); }
+  get currentView(): View | undefined { const id = this.screen.view; return id == null ? undefined : this.views.find((v) => v.id === id); }
+
+  setNumber(n: number) {
+    this.number = Math.max(1, Math.min(99, Math.round(n)));
+    try { localStorage.setItem(STORAGE_KEY, String(this.number)); } catch { /* private mode */ }
+    this.popup = null;
+  }
+
+  private write(key: string, value: unknown) {
+    const json = JSON.stringify(value);
+    this.pending = { ...this.pending, [key]: { json, value: JSON.parse(json), until: Date.now() + 3000 } };
+    engine.send({ cmd: 'set_ui', key, value }).catch((e) => console.warn('set_ui', key, e.message));
+    // Re-check once the pending entry expires, so a refused write does not stick.
+    setTimeout(() => { const { [key]: _, ...rest } = this.pending; if (this.pending[key]?.json === json) this.pending = rest; }, 3100);
+  }
+
+  saveScreen(s: ScreenState, n = this.number) { this.write(screenKey(n), s); }
+  private saveViews(v: View[]) { this.write('views', v); }
+
+  private edit(f: (s: ScreenState) => Partial<ScreenState>, layoutChange = true) {
+    const s = this.screen;
+    this.saveScreen({ ...s, ...f(s), ...(layoutChange && s.view != null ? { changed: true } : {}) });
+  }
+
+  // ---------------------------------------------------------- windows ----
+
+  addWindow(type: WindowType, rect: Rect, settings?: WindowSettings) {
+    this.edit((s) => ({ windows: [...s.windows, { id: newWindowId(s.windows), type, ...rect, ...(settings ? { settings } : {}) }] }));
+    this.popup = null;
+  }
+  moveWindow(id: string, rect: Rect) {
+    this.edit((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, ...rect } : w)) }));
+  }
+  setWindowSettings(id: string, patch: WindowSettings) {
+    this.edit((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, settings: { ...w.settings, ...patch } } : w)) }));
+  }
+  deleteWindow(id: string) {
+    this.edit((s) => ({ windows: s.windows.filter((w) => w.id !== id) }));
+    this.popup = null;
+  }
+  window(id: string): WindowSpec | undefined { return this.screen.windows.find((w) => w.id === id); }
+
+  // ---------------------------------------------------------- display ----
+
+  setGrid(g: Grid) {
+    this.edit((s) => ({ grid: g, windows: scaleWindows(s.windows, s.grid, g) }), false);
+  }
+  setBars(b: Partial<Bars>) { this.edit((s) => ({ bars: { ...s.bars, ...b } }), false); }
+  setLocked(locked: boolean) { this.edit(() => ({ locked }), false); }
+
+  clearScreen() {
+    this.saveScreen({ ...this.screen, windows: [], view: null, changed: false });
+    this.popup = null;
+  }
+
+  // ------------------------------------------------------------ views ----
+
+  recall(id: number) {
+    const v = this.views.find((x) => x.id === id);
+    if (!v) throw new Error(`no view ${id}`);
+    const s = this.screen;
+    this.saveScreen({ ...s, windows: scaleWindows(v.windows, v.grid, s.grid), view: id, changed: false });
+    this.popup = null;
+    this.menu = null;
+  }
+
+  /** Stores this screen as view `id`; puts it on a view button when given (0-based). */
+  store(id: number, name?: string, button?: number) {
+    this.saveViews(storeView(this.views, id, name?.trim() || undefined, this.screen));
+    const s = this.screen;
+    const buttons = [...s.buttons];
+    if (button !== undefined) buttons[button] = id;
+    this.saveScreen({ ...s, view: id, changed: false, buttons });
+    this.popup = null;
+  }
+
+  firstFree() { return firstFreeView(this.views); }
+
+  deleteViews(ids: number[]) {
+    const missing = ids.filter((id) => !this.views.some((v) => v.id === id));
+    if (missing.length === ids.length) throw new Error(`no view ${missing.join(', ')}`);
+    this.saveViews(this.views.filter((v) => !ids.includes(v.id)));
+    const s = this.screen;
+    this.saveScreen({ ...s, buttons: s.buttons.map((b) => (b != null && ids.includes(b) ? null : b)), view: s.view != null && ids.includes(s.view) ? null : s.view });
+  }
+
+  label(id: number, name: string) {
+    if (!this.views.some((v) => v.id === id)) throw new Error(`no view ${id}`);
+    this.saveViews(this.views.map((v) => (v.id === id ? { ...v, name } : v)));
+  }
+
+  assignButton(id: number | null, button: number, screen = this.number) {
+    if (id != null && !this.views.some((v) => v.id === id)) throw new Error(`no view ${id}`);
+    const s = this.screenOf(screen);
+    if (button < 0 || button >= s.buttons.length) throw new Error(`no view button ${screen}.${button + 1}`);
+    const buttons = [...s.buttons];
+    buttons[button] = id;
+    this.saveScreen({ ...s, buttons }, screen);
+  }
+
+  /** Runs a view command from the command line. */
+  act(a: ViewAction) {
+    switch (a.op) {
+      case 'recall': return this.recall(a.id);
+      case 'store': {
+        const id = a.id ?? this.firstFree();
+        if (a.name !== undefined) return this.store(id, a.name);
+        this.popup = { kind: 'store', id };
+        return;
+      }
+      case 'delete': return this.deleteViews(a.ids);
+      case 'label': return this.label(a.id, a.name);
+      case 'assign': return this.assignButton(a.id, a.button - 1, a.screen ?? this.number);
+    }
+  }
+}
+
+export const screens = new Screens();

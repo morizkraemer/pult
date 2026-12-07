@@ -1,18 +1,20 @@
 <script lang="ts">
   import { engine } from './lib/engine.svelte';
-  import { ui, type View } from './lib/ui.svelte';
+  import { screens } from './lib/screen.svelte';
   import CommandLine from './components/CommandLine.svelte';
   import PlaybackBar from './components/PlaybackBar.svelte';
-  import Program from './views/Program.svelte';
-  import Playback from './views/Playback.svelte';
-  import Patch from './views/Patch.svelte';
-  import Setup from './views/Setup.svelte';
+  import EncoderBar from './components/EncoderBar.svelte';
+  import ScreenGrid from './components/ScreenGrid.svelte';
+  import ScreenPopups from './components/ScreenPopups.svelte';
+  import ViewBar from './components/ViewBar.svelte';
+  import Menu from './components/Menu.svelte';
 
   engine.connect();
 
-  const VIEWS: { id: View; name: string }[] = [
-    { id: 'program', name: 'Program' }, { id: 'playback', name: 'Playback' }, { id: 'patch', name: 'Patch' }, { id: 'setup', name: 'Setup' },
-  ];
+  // One browser window is one screen (MA3 screens 1, 2, 3 …): its windows,
+  // view buttons and bars come from the show (see lib/screen.svelte.ts).
+  const scr = $derived(screens.screen);
+  const view = $derived(screens.currentView);
   const snap = $derived(engine.snap);
   const sel = $derived(snap?.state.programmer.selection.length ?? 0);
   const pr = $derived(snap?.state.programmer);
@@ -26,6 +28,8 @@
   <header>
     <span class="brand">Pult</span>
     <span>Show <span class="m bright">{snap?.show.name ?? '…'}{snap?.show.version ? `.v${String(snap.show.version).padStart(4, '0')}` : ''}{snap?.show.dirty ? ' *' : ''}</span></span>
+    <span>Screen <span class="m bright">{screens.number}</span></span>
+    <span>View <span class={view ? 'yl' : 'bright'}>{view ? `${view.id} ${view.name}${scr.changed ? ' *' : ''}` : '–'}</span></span>
     <span>Selection <span class={sel ? 'yl' : 'bright'}>{sel} fixture{sel === 1 ? '' : 's'}</span></span>
     <span>Programmer <span class={progActive ? 'pg' : progInactive ? 'pgi' : 'bright'}>{progActive ? 'active' : progInactive ? 'inactive only' : 'empty'}</span></span>
     {#if snap?.state.blackout}<span class="err">BLACKOUT</span>{/if}
@@ -34,26 +38,23 @@
     <span class="m">{#if snap}{snap.output.fps.toFixed(0)} Hz{/if}</span>
     <span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+    {#if !scr.bars.viewBar}<button type="button" class="hm" onclick={() => (screens.menu = screens.menu ? null : 'display')}>Menu</button>{/if}
   </header>
 
   <div class="body">
     <main>
       {#if !engine.show}
         <div class="wait dim">Waiting for the engine…</div>
-      {:else if ui.view === 'program'}<Program />
-      {:else if ui.view === 'playback'}<Playback />
-      {:else if ui.view === 'patch'}<Patch />
-      {:else}<Setup />{/if}
+      {:else if screens.menu}<Menu />
+      {:else}<ScreenGrid />{/if}
     </main>
-    <nav aria-label="Views">
-      {#each VIEWS as v}
-        <button type="button" class="vb" class:on={ui.view === v.id} onclick={() => (ui.view = v.id)}>{v.name}</button>
-      {/each}
-    </nav>
+    {#if scr.bars.viewBar}<ViewBar />{/if}
   </div>
-  <CommandLine />
-  <PlaybackBar />
+  {#if scr.bars.encoderBar}<EncoderBar />{/if}
+  {#if scr.bars.commandLine}<CommandLine />{/if}
+  {#if scr.bars.playbackBar}<PlaybackBar />{/if}
 </div>
+<ScreenPopups />
 
 <style>
   .app { height: 100%; display: flex; flex-direction: column; gap: 2px; }
@@ -63,8 +64,6 @@
   .bright { color: #d6d6d6; }
   .body { flex: 1; min-height: 0; display: flex; gap: 2px; }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  nav { width: 84px; flex: none; display: flex; flex-direction: column; gap: 2px; background: #0d0d0d; border: 1px solid var(--line); padding: 2px; }
-  .vb { height: 56px; flex: none; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
-  .vb.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
 </style>

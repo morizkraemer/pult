@@ -1,0 +1,164 @@
+<script lang="ts">
+  // The user-defined area of this screen: a dotted grid with windows on it.
+  // As on MA3: tap an empty cell to add a window (or drag to draw one), drag
+  // a title bar to move, drag the corner to resize, double tap a title bar to
+  // fill the free space, ≡ opens the window's settings. Windows never overlap.
+  import { engine } from '../lib/engine.svelte';
+  import { screens } from '../lib/screen.svelte';
+  import { growFrom, maximize, placeMoved, placeResized, fits, type Rect, type WindowSpec } from '../lib/layout';
+  import { windowDef } from '../windows/registry';
+
+  const s = $derived(screens.screen);
+  const g = $derived(s.grid);
+  let area: HTMLDivElement;
+
+  type Drag =
+    | { kind: 'move'; id: string; start: Rect; px: number; py: number; moved: boolean }
+    | { kind: 'resize'; id: string; start: Rect; px: number; py: number }
+    | { kind: 'draw'; cx: number; cy: number; px: number; py: number; moved: boolean };
+  let drag = $state<Drag | null>(null);
+  /** Where the dragged window (or new one) would land; bad = no room. */
+  let ghost = $state<{ rect: Rect; bad: boolean } | null>(null);
+  let lastTap = { id: '', t: 0 };
+
+  function cellSize() {
+    const r = area.getBoundingClientRect();
+    return { w: r.width / g.cols, h: r.height / g.rows, left: r.left, top: r.top };
+  }
+  function cellAt(e: PointerEvent) {
+    const c = cellSize();
+    return { x: Math.max(0, Math.min(g.cols - 1, Math.floor((e.clientX - c.left) / c.w))), y: Math.max(0, Math.min(g.rows - 1, Math.floor((e.clientY - c.top) / c.h))) };
+  }
+  const others = (id?: string) => s.windows.filter((w) => w.id !== id);
+
+  function startMove(e: PointerEvent, w: WindowSpec) {
+    if (s.locked || e.button !== 0) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    drag = { kind: 'move', id: w.id, start: { x: w.x, y: w.y, w: w.w, h: w.h }, px: e.clientX, py: e.clientY, moved: false };
+  }
+  function startResize(e: PointerEvent, w: WindowSpec) {
+    if (s.locked || e.button !== 0) return;
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    drag = { kind: 'resize', id: w.id, start: { x: w.x, y: w.y, w: w.w, h: w.h }, px: e.clientX, py: e.clientY };
+  }
+  function startDraw(e: PointerEvent) {
+    if (s.locked || e.button !== 0 || e.target !== area) return;
+    area.setPointerCapture(e.pointerId);
+    const c = cellAt(e);
+    drag = { kind: 'draw', cx: c.x, cy: c.y, px: e.clientX, py: e.clientY, moved: false };
+  }
+
+  function onMove(e: PointerEvent) {
+    if (!drag) return;
+    const c = cellSize();
+    const dx = Math.round((e.clientX - drag.px) / c.w), dy = Math.round((e.clientY - drag.py) / c.h);
+    if (drag.kind === 'move') {
+      if (Math.abs(e.clientX - drag.px) + Math.abs(e.clientY - drag.py) > 6) drag.moved = true;
+      if (!drag.moved) return;
+      const want = { ...drag.start, x: drag.start.x + dx, y: drag.start.y + dy };
+      const r = placeMoved(want, g, others(drag.id));
+      ghost = r ? { rect: r, bad: false } : { rect: want, bad: true };
+    } else if (drag.kind === 'resize') {
+      const id = drag.id;
+      const w = s.windows.find((x) => x.id === id);
+      const min = (w && windowDef(w.type)?.min) || { w: 1, h: 1 };
+      ghost = { rect: placeResized(drag.start, drag.start.w + dx, drag.start.h + dy, g, others(drag.id), min), bad: false };
+    } else {
+      const p = cellAt(e);
+      if (p.x !== drag.cx || p.y !== drag.cy) drag.moved = true;
+      if (!drag.moved) return;
+      const r = { x: Math.min(p.x, drag.cx), y: Math.min(p.y, drag.cy), w: Math.abs(p.x - drag.cx) + 1, h: Math.abs(p.y - drag.cy) + 1 };
+      ghost = { rect: r, bad: !fits(r, g, s.windows) };
+    }
+  }
+
+  function onUp() {
+    const d = drag;
+    drag = null;
+    const gh = ghost;
+    ghost = null;
+    if (!d) return;
+    if (d.kind === 'move') {
+      if (!d.moved) {
+        // Double tap on the title bar: as large as the free space allows.
+        const now = Date.now();
+        if (lastTap.id === d.id && now - lastTap.t < 350) {
+          screens.moveWindow(d.id, maximize(d.start, g, others(d.id)));
+          lastTap = { id: '', t: 0 };
+        } else lastTap = { id: d.id, t: now };
+        return;
+      }
+      if (gh && !gh.bad) screens.moveWindow(d.id, gh.rect);
+    } else if (d.kind === 'resize') {
+      if (gh) screens.moveWindow(d.id, gh.rect);
+    } else {
+      if (!d.moved) {
+        const r = growFrom(d.cx, d.cy, g, s.windows);
+        if (r) screens.popup = { kind: 'add', rect: r };
+      } else if (gh && !gh.bad) screens.popup = { kind: 'add', rect: gh.rect };
+    }
+  }
+
+  const pos = (r: Rect) => `left:calc(${(r.x / g.cols) * 100}% + 1px);top:calc(${(r.y / g.rows) * 100}% + 1px);width:calc(${(r.w / g.cols) * 100}% - 2px);height:calc(${(r.h / g.rows) * 100}% - 2px)`;
+  const zoom = (w: WindowSpec) => (w.settings?.font === 'small' ? 0.85 : w.settings?.font === 'large' ? 1.25 : 1);
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="area" class:locked={s.locked} class:editing={drag !== null} bind:this={area}
+  style="--cols:{g.cols};--rows:{g.rows}" onpointerdown={startDraw} onpointermove={onMove} onpointerup={onUp} onpointercancel={onUp}>
+  {#each s.windows as w (w.id)}
+    {@const def = windowDef(w.type)}
+    {@const title = def?.title?.(w, engine.show) ?? def?.name ?? w.type}
+    {@const bar = w.settings?.titleBar !== false}
+    <section class="win gw" class:moving={drag && 'id' in drag && drag.id === w.id} style={pos(w)} aria-label={title}>
+      {#if bar}
+        <div class="wt" onpointerdown={(e) => startMove(e, w)}>
+          <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => e.stopPropagation()}
+            onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
+          <b>{title}</b>
+        </div>
+      {:else}
+        <button type="button" class="logo float" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w)}
+          onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
+      {/if}
+      <div class="wb" style="zoom:{zoom(w)}">
+        {#if def}
+          <def.body {...def.props?.(w) ?? {}} />
+        {:else}
+          <p class="dim" style="margin:8px">Unknown window "{w.type}". Delete it in its settings.</p>
+        {/if}
+      </div>
+      {#if !s.locked}<span class="rz" aria-hidden="true" onpointerdown={(e) => startResize(e, w)}></span>{/if}
+    </section>
+  {/each}
+  {#if ghost}<div class="ghost" class:bad={ghost.bad} style={pos(ghost.rect)}></div>{/if}
+  {#if !s.windows.length}
+    <div class="empty dim">
+      <b>Empty screen</b>
+      {#if s.locked}<span>Windows are locked. Unlock them in Menu, Configure display.</span>
+      {:else}<span>Tap a grid cell to add a window, or drag to draw one. Tap a view button to recall a view.</span>{/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .area { flex: 1; min-height: 0; position: relative; background-color: #050505; touch-action: none;
+    background-image: radial-gradient(circle, #3a3a3a 1.3px, transparent 1.8px);
+    background-size: calc(100% / var(--cols)) calc(100% / var(--rows));
+    background-position: calc(-50% / var(--cols)) calc(-50% / var(--rows)); cursor: copy; }
+  .area.locked { cursor: default; background-image: none; }
+  .gw { position: absolute; cursor: default; }
+  .gw.moving { opacity: .5; }
+  .wt { padding-left: 0; cursor: grab; touch-action: none; }
+  .locked .wt { cursor: default; }
+  .logo { width: 24px; height: 23px; flex: none; border: 0; border-right: 1px solid var(--line); background: #232323; color: #a8a8a8; font-size: 13px; padding: 0; }
+  .logo:hover { color: var(--sel); }
+  .logo.float { position: absolute; left: 0; top: 0; z-index: 2; width: 20px; height: 20px; border: 1px solid var(--line); opacity: .6; }
+  .rz { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; z-index: 2;
+    background: linear-gradient(135deg, transparent 55%, #5a5a5a 55%); }
+  .ghost { position: absolute; border: 2px dashed var(--sel); background: rgba(227, 192, 77, .08); pointer-events: none; z-index: 3; }
+  .ghost.bad { border-color: var(--warn); background: rgba(217, 128, 128, .08); }
+  .empty { position: absolute; left: 25%; right: 25%; top: 40%; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; pointer-events: none; }
+  .empty b { color: #d6d6d6; font-weight: 600; }
+</style>

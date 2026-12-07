@@ -1,15 +1,13 @@
-// Screen-side state: the view, the command line, the selected executor.
+// Screen-side state: the command line, the selected executor.
 // None of this is in the engine; a reload starts fresh and the show keeps going.
 
 import { engine } from './engine.svelte';
+import { screens } from './screen.svelte';
 import { parse, plan, tokenize, type Context } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { PresetKind } from './types';
 
-export type View = 'program' | 'playback' | 'patch' | 'setup';
-
 class Ui {
-  view = $state<View>('program');
   line = $state('');
   /** Last result: what ran, or what went wrong. */
   echo = $state<{ text: string; error: boolean }>({ text: '', error: false });
@@ -49,6 +47,7 @@ class Ui {
     }
     try {
       for (const c of p.commands) await engine.send(c);
+      if (p.view) screens.act(p.view);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       this.history = [text, ...this.history.slice(0, 49)];
       this.echo = { text, error: false };
