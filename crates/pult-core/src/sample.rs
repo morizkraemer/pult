@@ -12,6 +12,7 @@ fn ch(attribute: crate::Attribute, offset: u16) -> ChannelDef {
         offset,
         fine: None,
         default: 0.0,
+        cell: 0,
     }
 }
 
@@ -19,9 +20,9 @@ fn vals(pairs: &[(crate::Attribute, f32)]) -> AttributeValues {
     pairs.iter().cloned().collect()
 }
 
-fn fixture(id: FixtureId, name: &str, ty: &str, mode: &str, address: u16) -> Fixture {
+fn fixture(id: u32, name: &str, ty: &str, mode: &str, address: u16) -> Fixture {
     Fixture {
-        id,
+        id: FixtureId::new(id),
         name: name.into(),
         fixture_type: ty.into(),
         mode: mode.into(),
@@ -30,6 +31,8 @@ fn fixture(id: FixtureId, name: &str, ty: &str, mode: &str, address: u16) -> Fix
             address,
         }),
         position: None,
+        invert_pan: false,
+        invert_tilt: false,
     }
 }
 
@@ -108,12 +111,14 @@ pub fn sample_types() -> Vec<FixtureType> {
                         offset: 0,
                         fine: Some(1),
                         default: 0.5,
+                        cell: 0,
                     },
                     ChannelDef {
                         attribute: Tilt,
                         offset: 2,
                         fine: Some(3),
                         default: 0.5,
+                        cell: 0,
                     },
                     ch(Dimmer, 4),
                     ChannelDef {
@@ -121,6 +126,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                         offset: 5,
                         fine: None,
                         default: 1.0,
+                        cell: 0,
                     },
                     ch(ColorR, 6),
                     ch(ColorG, 7),
@@ -130,6 +136,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                         offset: 9,
                         fine: None,
                         default: 0.5,
+                        cell: 0,
                     },
                 ],
                 virtual_dimmer: false,
@@ -157,27 +164,27 @@ pub fn sample_show() -> Show {
         Group {
             id: 1,
             name: "RGB".into(),
-            fixtures: vec![11, 12, 13, 14],
+            fixtures: crate::fids([11, 12, 13, 14]),
         },
         Group {
             id: 2,
             name: "Spots".into(),
-            fixtures: vec![31, 32],
+            fixtures: crate::fids([31, 32]),
         },
         Group {
             id: 3,
             name: "Washes".into(),
-            fixtures: vec![21, 22],
+            fixtures: crate::fids([21, 22]),
         },
         Group {
             id: 4,
             name: "Dimmers".into(),
-            fixtures: vec![1, 2],
+            fixtures: crate::fids([1, 2]),
         },
         Group {
             id: 5,
             name: "All".into(),
-            fixtures: vec![1, 2, 11, 12, 13, 14, 21, 22, 31, 32],
+            fixtures: crate::fids([1, 2, 11, 12, 13, 14, 21, 22, 31, 32]),
         },
     ];
     show.presets = vec![
@@ -415,6 +422,18 @@ pub fn viper_type() -> FixtureType {
         .expect("bundled MAC Viper AirFX type is valid")
 }
 
+/// Showtec Sunstrip Active, written by hand: mode "10 Channel" is one
+/// dimmer per lamp, each lamp a cell (`301.1` … `301.10`).
+pub fn sunstrip_type() -> FixtureType {
+    serde_json::from_str(include_str!("../fixtures/showtec-sunstrip-active.json"))
+        .expect("bundled Sunstrip Active type is valid")
+}
+
+/// Fixture types that ship with Pult (offered in the local library).
+pub fn builtin_types() -> Vec<FixtureType> {
+    vec![viper_type(), sunstrip_type()]
+}
+
 pub const VIPER: &str = "martin/mac-viper-airfx";
 pub const VIPER_MODE: &str = "Extended";
 
@@ -482,11 +501,11 @@ pub fn default_show() -> Show {
         fixtures,
     };
     show.groups = vec![
-        group(1, "All Vipers", (1..=10).collect()),
-        group(2, "Odd", vec![1, 3, 5, 7, 9]),
-        group(3, "Even", vec![2, 4, 6, 8, 10]),
-        group(4, "Left", (1..=5).collect()),
-        group(5, "Right", (6..=10).collect()),
+        group(1, "All Vipers", crate::fids(1..=10)),
+        group(2, "Odd", crate::fids([1, 3, 5, 7, 9])),
+        group(3, "Even", crate::fids([2, 4, 6, 8, 10])),
+        group(4, "Left", crate::fids(1..=5)),
+        group(5, "Right", crate::fids(6..=10)),
     ];
 
     let (c, m, y, ctc) = (
@@ -509,10 +528,10 @@ pub fn default_show() -> Show {
     for i in 1..=10u32 {
         let spread = (i as f32 - 5.5) / 4.5; // -1 … 1
         fan.per_fixture
-            .insert(i, vals(&[(Pan, 0.5 + spread * 0.08)]));
+            .insert(FixtureId::new(i), vals(&[(Pan, 0.5 + spread * 0.08)]));
         cross
             .per_fixture
-            .insert(i, vals(&[(Pan, 0.5 - spread * 0.08)]));
+            .insert(FixtureId::new(i), vals(&[(Pan, 0.5 - spread * 0.08)]));
     }
     show.presets = vec![
         numbered(1, 1, "Full", PresetKind::Dimmer, vals(&[(Dimmer, 1.0)])),

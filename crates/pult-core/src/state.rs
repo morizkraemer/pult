@@ -637,11 +637,7 @@ impl EngineState {
     /// programmer keeps its selection and values.
     pub fn renumber_fixtures(&mut self, map: &[(FixtureId, FixtureId)]) {
         let m: BTreeMap<FixtureId, FixtureId> = map.iter().copied().collect();
-        let re = |id: &mut FixtureId| {
-            if let Some(n) = m.get(id) {
-                *id = *n;
-            }
-        };
+        let re = |id: &mut FixtureId| crate::edit::renumbered(&m, id);
         let p = &mut self.programmer;
         p.selection.iter_mut().for_each(re);
         for s in &mut p.sources {
@@ -671,7 +667,7 @@ impl EngineState {
         let p = &mut self.programmer;
         p.sources.retain(|s| match s {
             SelectionSource::Group(g) => show.group(*g).is_some(),
-            SelectionSource::Fixture(f) => show.fixture(*f).is_some(),
+            SelectionSource::Fixture(f) => show.unit(*f).is_some(),
         });
         let step = p.step;
         self.rebuild_selection(Some(show));
@@ -714,14 +710,7 @@ impl EngineState {
         if sel.is_empty() {
             return Err(StateError::NoSelection);
         }
-        Ok(sel
-            .into_iter()
-            .filter(|id| {
-                show.fixture(*id)
-                    .and_then(|f| show.fixture_mode(f))
-                    .is_some_and(|(_, m)| m.has_attribute(attr))
-            })
-            .collect())
+        Ok(show.expand(&sel, attr))
     }
 
     fn put_value(&mut self, id: FixtureId, attr: &Attribute, v: f32) {
@@ -769,13 +758,7 @@ impl EngineState {
                 .or_else(|| p.inactive_values.get(&id).and_then(|v| v.get(&attr)))
                 .or_else(|| current.get(&id).and_then(|v| v.get(&attr)))
                 .copied()
-                .unwrap_or_else(|| {
-                    show.fixture(id)
-                        .and_then(|f| show.fixture_mode(f))
-                        .and_then(|(_, m)| m.channels.iter().find(|c| c.attribute == attr))
-                        .map(|c| c.default)
-                        .unwrap_or(0.0)
-                });
+                .unwrap_or_else(|| show.unit(id).map(|u| u.default(&attr)).unwrap_or(0.0));
             self.put_value(id, &attr, clamp01(base + delta));
         }
         Ok(())
@@ -1325,13 +1308,10 @@ pub fn update_preset(
         .expect("resolved");
     let mut changed = 0;
     for (fid, vals) in &state.programmer.values {
-        let Some(f) = snapshot.fixture(*fid) else {
+        let Some(u) = snapshot.unit(*fid) else {
             continue;
         };
-        let Some((_, mode)) = snapshot.fixture_mode(f) else {
-            continue;
-        };
-        let held = p.values_for(f, mode);
+        let held = p.values_for(&u);
         for (a, v) in vals {
             if held.get(a).is_some_and(|old| old != v) {
                 p.per_fixture.entry(*fid).or_default().insert(a.clone(), *v);

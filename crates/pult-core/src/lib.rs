@@ -4,6 +4,7 @@
 
 pub mod attribute;
 pub mod edit;
+pub mod fixture_id;
 pub mod model;
 pub mod phaser;
 pub mod render;
@@ -12,6 +13,7 @@ pub mod showfile;
 pub mod state;
 
 pub use attribute::{Attribute, PresetKind};
+pub use fixture_id::{fid, fids, FixtureId};
 pub use model::*;
 pub use render::{render, FixtureValues, Frame, Universe};
 pub use state::{EngineState, Playback, Programmer, SelectMode, SelectionSource, StateError};

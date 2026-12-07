@@ -199,21 +199,21 @@ fn programmer_sits_on_top() {
     let show = sample_show();
     let mut st = EngineState::default();
     st.go(&show, 1, 0.0).unwrap();
-    st.select(vec![1]);
+    st.select(pult_core::fids([1]));
     st.set_attribute(&show, Attribute::Dimmer, 0.2).unwrap();
     assert_eq!(dmx(&show, &st, 5.0, DIM1), 51); // overrides HTP 1.0
     assert_eq!(dmx(&show, &st, 5.0, DIM1 + 1), 255); // untouched fixture
 
     // 16-bit pan from the programmer.
-    st.select(vec![31]);
+    st.select(pult_core::fids([31]));
     st.set_attribute(&show, Attribute::Pan, 0.25).unwrap();
     let u = &render(&show, &st, 5.0).universes[&1];
     assert_eq!(&u[SPOT1 - 1..SPOT1 + 1], &[0x40, 0x00]);
 
     // Attributes a fixture doesn't have are ignored.
-    st.select(vec![1]);
+    st.select(pult_core::fids([1]));
     st.set_attribute(&show, Attribute::Pan, 1.0).unwrap();
-    assert!(!st.programmer.values[&1].contains_key(&Attribute::Pan));
+    assert!(!st.programmer.values[&pult_core::fid(1)].contains_key(&Attribute::Pan));
 
     // MA3 three-step Clear: selection, then active values, then all.
     st.clear_programmer();
@@ -249,7 +249,7 @@ fn grand_master_and_blackout_scale_intensity_only() {
     assert_eq!(dmx(&show, &st, 1.0, SPOT1 + 4), 0);
     assert_eq!(dmx(&show, &st, 1.0, SPOT1 + 6), 255, "colour untouched");
     // Programmer intensity is mastered too.
-    st.select(vec![1]);
+    st.select(pult_core::fids([1]));
     st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
     assert_eq!(dmx(&show, &st, 1.0, DIM1), 0);
 }
@@ -271,7 +271,7 @@ fn recipes_resolve_live() {
     st.go(&show, 1, 0.0).unwrap(); // group 1 = Red
                                    // Add a fixture to the group after the cue was stored and started.
     show.fixtures.push(Fixture {
-        id: 15,
+        id: 15.into(),
         name: "RGB 5".into(),
         fixture_type: "generic/rgb".into(),
         mode: "3ch".into(),
@@ -280,9 +280,11 @@ fn recipes_resolve_live() {
             address: 23,
         }),
         position: None,
+        invert_pan: false,
+        invert_tilt: false,
     });
-    show.groups[0].fixtures.push(15);
-    show.groups[4].fixtures.push(15);
+    show.groups[0].fixtures.push(pult_core::fid(15));
+    show.groups[4].fixtures.push(pult_core::fid(15));
     assert!(show.validate().is_empty(), "{:?}", show.validate());
     assert_eq!(dmx(&show, &st, 5.0, 23), 255);
 
@@ -291,9 +293,10 @@ fn recipes_resolve_live() {
     assert_eq!(dmx(&show, &st, 5.0, RGB1 + 1), 255);
 
     // Per-fixture preset values win over global ones.
-    show.presets[1]
-        .per_fixture
-        .insert(11, [(Attribute::ColorR, 0.5)].into_iter().collect());
+    show.presets[1].per_fixture.insert(
+        pult_core::fid(11),
+        [(Attribute::ColorR, 0.5)].into_iter().collect(),
+    );
     assert_eq!(dmx(&show, &st, 5.0, RGB1), 128);
     assert_eq!(
         dmx(&show, &st, 5.0, RGB1 + 3),
@@ -312,7 +315,7 @@ fn store_cue_keeps_recipes() {
     st.apply_preset(&show, 1).unwrap();
     st.apply_preset(&show, 2).unwrap();
     st.apply_preset(&show, 3).unwrap(); // replaces Red (same kind, same target)
-    st.select(vec![21]);
+    st.select(pult_core::fids([21]));
     st.set_attribute(&show, Attribute::Dimmer, 0.5).unwrap();
     assert_eq!(st.programmer.lines.len(), 2);
 
@@ -335,7 +338,7 @@ fn store_cue_keeps_recipes() {
     assert_eq!(cue.number, 4.0);
     assert_eq!(cue.lines[0].target, Target::Group(1));
     assert_eq!(cue.lines[1].content, LineContent::Preset(3));
-    assert_eq!(cue.lines[2].target, Target::Fixtures(vec![21]));
+    assert_eq!(cue.lines[2].target, Target::Fixtures(pult_core::fids([21])));
 
     st.clear_programmer();
     st.goto(&show, 1, idx, 0.0).unwrap();
@@ -347,7 +350,7 @@ fn store_cue_keeps_recipes() {
 fn store_preset_from_programmer() {
     let mut show = sample_show();
     let mut st = EngineState::default();
-    st.select(vec![31, 32]);
+    st.select(pult_core::fids([31, 32]));
     st.set_attribute(&show, Attribute::Pan, 0.1).unwrap();
     st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
     store_preset(
@@ -360,11 +363,11 @@ fn store_preset_from_programmer() {
     .unwrap();
     let p = show.preset(50).unwrap();
     assert_eq!(
-        p.per_fixture[&31].len(),
+        p.per_fixture[&pult_core::fid(31)].len(),
         1,
         "only position attributes stored"
     );
-    assert_eq!(p.per_fixture[&31][&Attribute::Pan], 0.1);
+    assert_eq!(p.per_fixture[&pult_core::fid(31)][&Attribute::Pan], 0.1);
 }
 
 #[test]
@@ -560,7 +563,7 @@ fn relative_phaser_moves_around_the_base_value() {
     assert_eq!(pan(&st, 1.0), (0.4f32 * 65535.0).round() as u16);
     assert_eq!(pan(&st, 2.0), (0.6f32 * 65535.0).round() as u16);
     // When the programmer sets pan itself, the operator wins.
-    st.select(vec![31]);
+    st.select(pult_core::fids([31]));
     st.set_attribute(&show, Attribute::Pan, 0.25).unwrap();
     assert_eq!(pan(&st, 0.0), 16384);
 }
@@ -622,7 +625,7 @@ fn programmer_phaser_runs_without_a_sequence() {
 fn store_modes() {
     let mut show = sample_show();
     let mut st = EngineState::default();
-    st.select(vec![1]);
+    st.select(pult_core::fids([1]));
     st.set_attribute(&show, Attribute::Dimmer, 0.3).unwrap();
     // Existing cue needs overwrite or merge.
     let err = store_cue(&mut show, &st, 1, Some(2.0), None, None, StoreMode::Create).unwrap_err();
@@ -654,7 +657,7 @@ fn store_modes() {
 fn store_group_from_selection() {
     let mut show = sample_show();
     let mut st = EngineState::default();
-    st.select(vec![12, 11]);
+    st.select(pult_core::fids([12, 11]));
     store_group(&mut show, &st, 20, Some("Two".into())).unwrap();
     assert_eq!(show.group(20).unwrap().fixtures, vec![12, 11]);
 }

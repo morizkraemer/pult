@@ -33,7 +33,7 @@ pub enum Edit {
     AddFixtures {
         fixture_type: FixtureTypeId,
         mode: String,
-        first_id: FixtureId,
+        first_id: u32,
         #[serde(default = "one")]
         count: u32,
         name: String,
@@ -200,6 +200,11 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
     let mut m = BTreeMap::new();
     let mut targets = BTreeSet::new();
     for &(from, to) in map {
+        if from.is_cell() || to.is_cell() {
+            return Err(EditError::Invalid(format!(
+                "renumber whole fixtures, not cells ({from} → {to})"
+            )));
+        }
         show.fixture(from).ok_or_else(|| unknown("fixture", from))?;
         if m.insert(from, to).is_some() {
             return Err(EditError::Invalid(format!(
@@ -219,11 +224,7 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
             )));
         }
     }
-    let re = |id: &mut FixtureId| {
-        if let Some(n) = m.get(id) {
-            *id = *n;
-        }
-    };
+    let re = |id: &mut FixtureId| renumbered(&m, id);
     for f in &mut show.fixtures {
         re(&mut f.id);
     }
@@ -250,6 +251,14 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
         }
     }
     Ok(())
+}
+
+/// Moves one id by a fixture renumbering map; a cell moves with its
+/// fixture (301.3 → 401.3 when 301 → 401).
+pub fn renumbered(map: &std::collections::BTreeMap<FixtureId, FixtureId>, id: &mut FixtureId) {
+    if let Some(n) = map.get(&id.main()) {
+        *id = n.with_cell(id.cell);
+    }
 }
 
 /// Applies edits in order as one transaction: all or nothing.
@@ -315,7 +324,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             }
             let mut ids = Vec::new();
             for i in 0..count {
-                let id = first_id + i;
+                let id = FixtureId::new(first_id + i);
                 if show.fixture(id).is_some() {
                     return Err(EditError::Invalid(format!("fixture {id} already exists")));
                 }
@@ -335,6 +344,8 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     mode: mode.clone(),
                     patch,
                     position: None,
+                    invert_pan: false,
+                    invert_tilt: false,
                 });
                 ids.push(id);
             }
@@ -357,18 +368,20 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             for id in &ids {
                 show.fixture(*id).ok_or_else(|| unknown("fixture", id))?;
             }
-            show.fixtures.retain(|f| !ids.contains(&f.id));
+            // A deleted fixture takes its cells with it.
+            let gone = |f: &FixtureId| ids.contains(&f.main());
+            show.fixtures.retain(|f| !gone(&f.id));
             for g in &mut show.groups {
-                g.fixtures.retain(|f| !ids.contains(f));
+                g.fixtures.retain(|f| !gone(f));
             }
             for p in &mut show.presets {
-                p.per_fixture.retain(|f, _| !ids.contains(f));
+                p.per_fixture.retain(|f, _| !gone(f));
             }
             for s in &mut show.sequences {
                 for c in &mut s.cues {
                     for l in &mut c.lines {
                         if let Target::Fixtures(fs) = &mut l.target {
-                            fs.retain(|f| !ids.contains(f));
+                            fs.retain(|f| !gone(f));
                         }
                     }
                     c.lines
@@ -736,13 +749,13 @@ mod tests {
     fn deleting_fixtures_cleans_references() {
         let mut show = sample_show();
         show.sequences[0].cues[0].lines.push(CueLine {
-            target: Target::Fixtures(vec![11]),
+            target: Target::Fixtures(crate::fids([11])),
             content: LineContent::Preset(3),
             fade: None,
             delay: None,
         });
         edit(&mut show, r#"{"op":"delete_fixtures","ids":[11]}"#).unwrap();
-        assert!(!show.groups[0].fixtures.contains(&11));
+        assert!(!show.groups[0].fixtures.contains(&crate::fid(11)));
         assert!(!show.sequences[0].cues[0]
             .lines
             .iter()
@@ -811,9 +824,11 @@ mod tests {
     #[test]
     fn renumber_fixtures_everywhere() {
         let mut show = sample_show();
-        show.presets[0].per_fixture.insert(31, Default::default());
+        show.presets[0]
+            .per_fixture
+            .insert(crate::fid(31), Default::default());
         show.sequences[0].cues[0].lines.push(CueLine {
-            target: Target::Fixtures(vec![31, 1]),
+            target: Target::Fixtures(crate::fids([31, 1])),
             content: LineContent::Values(Default::default()),
             fade: None,
             delay: None,
@@ -825,10 +840,10 @@ mod tests {
         .unwrap();
         assert!(show.fixture(40).is_some() && show.fixture(31).is_none());
         assert_eq!(show.group(2).unwrap().fixtures, vec![40, 41]);
-        assert!(show.presets[0].per_fixture.contains_key(&40));
+        assert!(show.presets[0].per_fixture.contains_key(&crate::fid(40)));
         assert_eq!(
             show.sequences[0].cues[0].lines.last().unwrap().target,
-            Target::Fixtures(vec![40, 1])
+            Target::Fixtures(crate::fids([40, 1]))
         );
         // Shifting a block onto itself works; collisions do not.
         edit(
@@ -924,7 +939,7 @@ mod tests {
         };
         let mut lines = vec![
             line(
-                Target::Fixtures(vec![1]),
+                Target::Fixtures(crate::fids([1])),
                 vals(crate::Attribute::Dimmer, 1.0),
             ),
             line(Target::Group(1), LineContent::Preset(2)),
@@ -933,7 +948,10 @@ mod tests {
             &show,
             &mut lines,
             vec![
-                line(Target::Fixtures(vec![1]), vals(crate::Attribute::Pan, 0.5)),
+                line(
+                    Target::Fixtures(crate::fids([1])),
+                    vals(crate::Attribute::Pan, 0.5),
+                ),
                 line(Target::Group(1), LineContent::Preset(3)),
                 line(Target::Group(1), LineContent::Preset(1)),
             ],

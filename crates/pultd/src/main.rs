@@ -141,9 +141,11 @@ async fn main() -> anyhow_free::Result {
     }
     let library = Arc::new(pult_library::Library::new(&args.library));
     {
-        // Every type the loaded show uses becomes available offline.
+        // Every type the loaded show uses, and the types Pult ships with,
+        // become available offline.
         let e = engine.lock().unwrap();
-        for ft in &e.show.fixture_types {
+        let builtin = pult_core::sample::builtin_types();
+        for ft in e.show.fixture_types.iter().chain(&builtin) {
             if let Err(err) = library.remember(ft) {
                 tracing::warn!("fixture library {}: {err}", args.library.display());
                 break;

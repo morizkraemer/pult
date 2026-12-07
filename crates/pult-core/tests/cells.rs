@@ -1,0 +1,223 @@
+//! Multi-instance fixtures: a Showtec Sunstrip Active in 10-channel mode
+//! is fixture 301 with cells 301.1 … 301.10, one lamp dimmer each.
+
+use pult_core::edit::{apply_all, Edit};
+use pult_core::sample::{sample_show, sunstrip_type};
+use pult_core::*;
+
+const STRIP: usize = 200; // DMX address of lamp 1
+
+fn c(cell: u16) -> FixtureId {
+    FixtureId::cell(301, cell)
+}
+
+fn show() -> Show {
+    let mut show = sample_show();
+    let ft = sunstrip_type();
+    show.fixtures.push(Fixture {
+        id: 301.into(),
+        name: "Sunstrip".into(),
+        fixture_type: ft.id.clone(),
+        mode: "10 Channel".into(),
+        patch: Some(DmxAddress {
+            universe: 1,
+            address: STRIP as u16,
+        }),
+        position: None,
+        invert_pan: false,
+        invert_tilt: false,
+    });
+    show.fixture_types.push(ft);
+    assert!(show.validate().is_empty(), "{:?}", show.validate());
+    show
+}
+
+fn lamps(show: &Show, st: &EngineState, t: f64) -> Vec<u8> {
+    render(show, st, t).universes[&1][STRIP - 1..STRIP + 9].to_vec()
+}
+
+#[test]
+fn parent_selection_drives_every_cell() {
+    let show = show();
+    let mut st = EngineState::default();
+    st.select(fids([301]));
+    st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
+    assert_eq!(lamps(&show, &st, 0.0), vec![255; 10]);
+    // The values live on the cells, not on the parent.
+    assert!(!st.programmer.values.contains_key(&fid(301)));
+    assert_eq!(st.programmer.values[&c(10)][&Attribute::Dimmer], 1.0);
+}
+
+#[test]
+fn one_cell_alone() {
+    let show = show();
+    let mut st = EngineState::default();
+    st.select(vec![c(3), c(4)]);
+    st.set_attribute(&show, Attribute::Dimmer, 0.5).unwrap();
+    assert_eq!(
+        lamps(&show, &st, 0.0),
+        vec![0, 0, 128, 128, 0, 0, 0, 0, 0, 0]
+    );
+}
+
+#[test]
+fn masters_scale_cells() {
+    let mut show = show();
+    // Group 1 (the sample's RGB group, on group master executor 9) gets the
+    // whole strip; a second group holds only cell 1.
+    show.groups[0].fixtures.push(fid(301));
+    show.groups.push(Group {
+        id: 50,
+        name: "Lamp 1".into(),
+        fixtures: vec![c(1)],
+    });
+    assert!(show.validate().is_empty(), "{:?}", show.validate());
+    let mut st = EngineState::default();
+    st.select(fids([301]));
+    st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
+    st.set_fader(&show, 9, 0.5, 0.0).unwrap();
+    assert_eq!(lamps(&show, &st, 0.0), vec![128; 10]);
+    st.set_grand_master(0.5);
+    assert_eq!(lamps(&show, &st, 0.0)[9], 64);
+}
+
+#[test]
+fn htp_per_cell_across_sequences() {
+    let mut show = show();
+    let line = |ids: Vec<FixtureId>, v: f32| CueLine {
+        target: Target::Fixtures(ids),
+        content: LineContent::Values([(Attribute::Dimmer, v)].into_iter().collect()),
+        fade: None,
+        delay: None,
+    };
+    for (id, lines) in [
+        (70, vec![line(fids([301]), 0.4)]),
+        (71, vec![line(vec![c(2)], 1.0)]),
+    ] {
+        show.sequences.push(Sequence {
+            id,
+            name: format!("S{id}"),
+            cues: vec![Cue {
+                number: 1.0,
+                name: String::new(),
+                fade: 0.0,
+                delay: 0.0,
+                trigger: Trigger::Go,
+                lines,
+            }],
+            tracking: false,
+            wrap: true,
+            off_fade: 0.0,
+            auto_start: true,
+            auto_stop: true,
+        });
+    }
+    let mut st = EngineState::default();
+    st.go(&show, 70, 0.0).unwrap();
+    st.go(&show, 71, 0.0).unwrap();
+    let l = lamps(&show, &st, 1.0);
+    assert_eq!(l[0], 102);
+    assert_eq!(l[1], 255, "HTP: the higher sequence wins on cell 2");
+}
+
+#[test]
+fn phaser_on_the_parent_spreads_across_cells() {
+    let mut show = show();
+    show.phasers
+        .push(Phaser::wave(90, "Wave", Attribute::Dimmer, 0.0, 1.0));
+    let mut st = EngineState::default();
+    st.select(fids([301]));
+    st.apply_phaser(&show, 90).unwrap();
+    let l = lamps(&show, &st, 0.0);
+    let distinct: std::collections::BTreeSet<u8> = l.iter().copied().collect();
+    assert!(distinct.len() >= 5, "phase spread over the lamps: {l:?}");
+}
+
+#[test]
+fn presets_and_store_keep_cells() {
+    let mut show = show();
+    let mut st = EngineState::default();
+    st.select(vec![c(1), c(2)]);
+    st.set_attribute(&show, Attribute::Dimmer, 0.8).unwrap();
+    let id = state::store_preset(
+        &mut show,
+        &st,
+        &PresetRef::Address("1.9".into()),
+        None,
+        None,
+    )
+    .unwrap();
+    // JSON keys are "301.1", "301.2".
+    let j = serde_json::to_value(show.preset(id).unwrap()).unwrap();
+    assert!(j.to_string().contains("\"301.1\""), "{j}");
+    let mut st = EngineState::default();
+    st.select(fids([301]));
+    st.apply_preset(&show, id).unwrap();
+    let l = lamps(&show, &st, 0.0);
+    assert_eq!(&l[..3], &[204, 204, 0]);
+    // A show file with cells round-trips.
+    let back: Show = serde_json::from_str(&serde_json::to_string(&show).unwrap()).unwrap();
+    assert_eq!(back, show);
+}
+
+#[test]
+fn renumber_and_delete_take_cells_along() {
+    let mut show = show();
+    show.groups.push(Group {
+        id: 50,
+        name: "Lamp 3".into(),
+        fixtures: vec![c(3)],
+    });
+    apply_all(
+        &mut show,
+        vec![Edit::RenumberFixture {
+            from: fid(301),
+            to: fid(401),
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        show.group(50).unwrap().fixtures,
+        vec![FixtureId::cell(401, 3)]
+    );
+    let mut st = EngineState::default();
+    st.select(vec![c(1)]);
+    st.renumber_fixtures(&[(fid(301), fid(401))]);
+    assert_eq!(st.programmer.selection, vec![FixtureId::cell(401, 1)]);
+    apply_all(&mut show, vec![Edit::DeleteFixtures { ids: fids([401]) }]).unwrap();
+    assert!(show.group(50).unwrap().fixtures.is_empty());
+    // A cell is not a fixture of its own.
+    assert!(apply_all(
+        &mut show,
+        vec![Edit::DeleteFixtures {
+            ids: vec![FixtureId::cell(32, 1)]
+        }]
+    )
+    .is_err());
+}
+
+#[test]
+fn unknown_cells_are_rejected() {
+    let mut show = show();
+    show.groups.push(Group {
+        id: 50,
+        name: "bad".into(),
+        fixtures: vec![c(11)],
+    });
+    assert!(show.validate().iter().any(|e| e.contains("301.11")));
+}
+
+#[test]
+fn invert_pan_and_tilt_on_output_only() {
+    let mut show = sample_show();
+    let spot = show.fixtures.iter_mut().find(|f| f.id == 31).unwrap();
+    spot.invert_pan = true;
+    let mut st = EngineState::default();
+    st.select(fids([31]));
+    st.set_attribute(&show, Attribute::Pan, 0.25).unwrap();
+    st.set_attribute(&show, Attribute::Tilt, 0.25).unwrap();
+    let u = render(&show, &st, 0.0).universes[&1];
+    // Pan 0.25 inverted is 0.75 (16 bit), tilt stays 0.25.
+    assert_eq!(&u[50..54], &[0xbf, 0xff, 0x40, 0x00]);
+    assert_eq!(st.programmer.values[&fid(31)][&Attribute::Pan], 0.25);
+}

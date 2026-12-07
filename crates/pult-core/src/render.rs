@@ -116,8 +116,15 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
     for e in &show.executors {
         if let Assignment::GroupMaster(g) = e.assignment {
             let level = state.fader(e.id);
-            for fid in show.resolve_target(&Target::Group(g)) {
-                *group_scale.entry(fid).or_insert(1.0) *= level;
+            // A fixture in the group brings its cells; each unit is
+            // scaled once per group even if listed twice.
+            let units: BTreeSet<FixtureId> = show
+                .resolve_target(&Target::Group(g))
+                .into_iter()
+                .flat_map(|id| show.with_cells(id))
+                .collect();
+            for id in units {
+                *group_scale.entry(id).or_insert(1.0) *= level;
             }
         }
     }
@@ -126,22 +133,16 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
     } else {
         state.grand_master
     };
-    for f in &show.fixtures {
-        let Some((_, mode)) = show.fixture_mode(f) else {
-            continue;
-        };
-        if !mode.has_attribute(&Attribute::Dimmer) {
+    for u in show.units() {
+        if !u.has(&Attribute::Dimmer) {
             continue;
         }
-        let default = mode
-            .channels
-            .iter()
-            .find(|c| c.attribute == Attribute::Dimmer)
-            .map(|c| c.default)
-            .unwrap_or(0.0);
-        let slot = out.entry(f.id).or_default();
-        let d = slot.get(&Attribute::Dimmer).copied().unwrap_or(default);
-        let scale = global * group_scale.get(&f.id).copied().unwrap_or(1.0);
+        let slot = out.entry(u.id).or_default();
+        let d = slot
+            .get(&Attribute::Dimmer)
+            .copied()
+            .unwrap_or_else(|| u.default(&Attribute::Dimmer));
+        let scale = global * group_scale.get(&u.id).copied().unwrap_or(1.0);
         slot.insert(Attribute::Dimmer, d * scale);
     }
 
@@ -162,20 +163,21 @@ pub fn encode(show: &Show, values: &FixtureValues) -> BTreeMap<u16, Universe> {
         let Some((_, mode)) = show.fixture_mode(f) else {
             continue;
         };
-        let vals = values.get(&f.id).unwrap_or(&empty);
-        let vdim = if mode.virtual_dimmer {
-            vals.get(&Attribute::Dimmer).copied().unwrap_or(0.0)
-        } else {
-            1.0
-        };
         let buf = universes.entry(patch.universe).or_insert([0; 512]);
         let base = patch.address as usize - 1;
         for ch in &mode.channels {
+            let vals = values.get(&f.id.with_cell(ch.cell)).unwrap_or(&empty);
             let mut v = vals.get(&ch.attribute).copied().unwrap_or(ch.default);
-            if mode.virtual_dimmer && ch.attribute.is_color_mix() {
-                v *= vdim;
+            if ch.attribute.is_color_mix() && mode.unit_virtual_dimmer(ch.cell) {
+                v *= vals.get(&Attribute::Dimmer).copied().unwrap_or(0.0);
             }
+            let invert = match ch.attribute {
+                Attribute::Pan => f.invert_pan,
+                Attribute::Tilt => f.invert_tilt,
+                _ => false,
+            };
             let v = v.clamp(0.0, 1.0);
+            let v = if invert { 1.0 - v } else { v };
             let coarse = base + ch.offset as usize;
             if coarse >= 512 {
                 continue; // rejected by validate(); never panic in the output path
@@ -376,27 +378,20 @@ fn apply_phaser(
         return;
     }
     let speed = phaser_speed(show, state, p);
-    let attrs = phaser::attributes(p);
-    let fixtures = show.resolve_target(&line.target);
-    let count = fixtures.len();
-    for (k, fid) in fixtures.into_iter().enumerate() {
-        let Some(f) = show.fixture(fid) else { continue };
-        let Some((_, mode)) = show.fixture_mode(f) else {
-            continue;
-        };
-        let x = phaser::cycle_position(p, t, speed, k, count);
-        for attr in &attrs {
-            if !mode.has_attribute(attr) {
-                continue;
-            }
-            let Some(ph) = phaser::value(p, attr, x) else {
+    let targets = show.resolve_target(&line.target);
+    // Per attribute, the units it lands on (a fixture with cells spreads
+    // the phaser across its cells) and the phase spread across them.
+    for attr in &phaser::attributes(p) {
+        let units = show.expand(&targets, attr);
+        let count = units.len();
+        for (k, id) in units.into_iter().enumerate() {
+            let Some(u) = show.unit(id) else { continue };
+            let Some(ph) = phaser::value(p, attr, phaser::cycle_position(p, t, speed, k, count))
+            else {
                 continue;
             };
-            let slot = out.entry(fid).or_default();
-            let base = slot
-                .get(attr)
-                .copied()
-                .unwrap_or_else(|| attr_default(mode, attr));
+            let slot = out.entry(id).or_default();
+            let base = slot.get(attr).copied().unwrap_or_else(|| u.default(attr));
             let scale = if attr.is_intensity() { level } else { 1.0 };
             let v = match p.mode {
                 PhaserMode::Absolute => base + (ph * scale - base) * weight,
@@ -407,39 +402,25 @@ fn apply_phaser(
     }
 }
 
-fn attr_default(mode: &Mode, attr: &Attribute) -> f32 {
-    mode.channels
-        .iter()
-        .find(|c| c.attribute == *attr)
-        .map(|c| c.default)
-        .unwrap_or(0.0)
-}
-
-/// Expands one line (recipe or stored values) to concrete values, live.
+/// Expands one line (recipe or stored values) to concrete values per unit,
+/// live. Values given to a fixture with cells land on the cells that have
+/// the attribute when the fixture itself does not (see [`Show::expand`]).
 pub fn line_values(show: &Show, line: &CueLine) -> Vec<(FixtureId, Attribute, f32)> {
-    let mut out = Vec::new();
-    for fid in show.resolve_target(&line.target) {
-        let Some(f) = show.fixture(fid) else { continue };
-        let Some((_, mode)) = show.fixture_mode(f) else {
-            continue;
-        };
-        match &line.content {
-            LineContent::Values(vals) => {
-                for (a, v) in vals {
-                    if mode.has_attribute(a) {
-                        out.push((fid, a.clone(), *v));
-                    }
+    let targets = show.resolve_target(&line.target);
+    match &line.content {
+        LineContent::Values(vals) => {
+            let mut out = Vec::new();
+            for (a, v) in vals {
+                for id in show.expand(&targets, a) {
+                    out.push((id, a.clone(), *v));
                 }
             }
-            LineContent::Preset(pid) => {
-                if let Some(p) = show.preset(*pid) {
-                    for (a, v) in p.values_for(f, mode) {
-                        out.push((fid, a, v));
-                    }
-                }
-            }
-            LineContent::Phaser(_) => {}
+            out
         }
+        LineContent::Preset(pid) => show
+            .preset(*pid)
+            .map(|p| p.resolve(show, &targets))
+            .unwrap_or_default(),
+        LineContent::Phaser(_) => vec![],
     }
-    out
 }

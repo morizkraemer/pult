@@ -229,7 +229,7 @@ mod tests {
     fn invalid_shows_are_not_saved() {
         let store = ShowStore::new(tmp());
         let mut show = sample_show();
-        show.groups[0].fixtures.push(9999);
+        show.groups[0].fixtures.push(crate::fid(9999));
         assert!(matches!(store.save(&show), Err(ShowFileError::Invalid(_))));
         assert!(store.versions(&show.name).unwrap().is_empty());
     }
