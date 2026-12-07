@@ -2,10 +2,10 @@
 //! from any client goes through [`Engine::apply`], so controllers, the web UI
 //! and tests all drive the console the same way.
 
-use crate::api::Command;
+use crate::api::{Command, ExecRef};
 use pult_core::showfile::{ShowStore, VersionInfo};
 use pult_core::state::{self, EngineState};
-use pult_core::{render, Frame, Show};
+use pult_core::{render, ExecutorId, Frame, SequenceId, Show};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -134,20 +134,34 @@ impl Engine {
             Command::Go { sequence } => st.go(show, sequence, now).map_err(e)?,
             Command::Back { sequence } => st.back(show, sequence, now).map_err(e)?,
             Command::Goto { sequence, cue } => st.goto(show, sequence, cue, now).map_err(e)?,
-            Command::Off { sequence } => st.off(sequence),
-            Command::ExecutorGo { executor } => {
-                let s = EngineState::executor_sequence(show, executor).map_err(e)?;
+            Command::Off { sequence } => st.off(show, sequence, now),
+            Command::Pause { sequence } => st.pause(sequence, now),
+            Command::Flash { sequence, on } => st.flash(show, sequence, on, now).map_err(e)?,
+            Command::ExecutorGo { at } => {
+                let s = exec_sequence(show, st, &at)?;
                 st.go(show, s, now).map_err(e)?
             }
-            Command::ExecutorBack { executor } => {
-                let s = EngineState::executor_sequence(show, executor).map_err(e)?;
+            Command::ExecutorBack { at } => {
+                let s = exec_sequence(show, st, &at)?;
                 st.back(show, s, now).map_err(e)?
             }
-            Command::ExecutorOff { executor } => {
-                let s = EngineState::executor_sequence(show, executor).map_err(e)?;
-                st.off(s)
+            Command::ExecutorOff { at } => {
+                let s = exec_sequence(show, st, &at)?;
+                st.off(show, s, now)
             }
-            Command::Fader { executor, value } => st.set_fader(show, executor, value).map_err(e)?,
+            Command::ExecutorPause { at } => {
+                let s = exec_sequence(show, st, &at)?;
+                st.pause(s, now)
+            }
+            Command::ExecutorFlash { at, on } => {
+                let s = exec_sequence(show, st, &at)?;
+                st.flash(show, s, on, now).map_err(e)?
+            }
+            Command::Fader { at, value } => {
+                let id = exec_id(show, st, &at)?;
+                st.set_fader(show, id, value, now).map_err(e)?
+            }
+            Command::Page { page } => st.set_page(page),
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
 
@@ -176,6 +190,9 @@ impl Engine {
                     "cue_name": cue.name,
                     "next_cue_number": next.map(|c| c.number),
                     "next_cue_name": next.map(|c| c.name.clone()),
+                    "paused": pb.paused_at.is_some(),
+                    "releasing": pb.release.is_some(),
+                    "flash": pb.flash,
                 }))
             })
             .collect();
@@ -195,6 +212,24 @@ impl Engine {
             "output": self.stats,
         })
     }
+}
+
+fn exec_id(show: &Show, st: &EngineState, at: &ExecRef) -> Result<ExecutorId, String> {
+    match (at.executor, at.slot) {
+        (Some(id), _) => show
+            .executor(id)
+            .map(|e| e.id)
+            .ok_or_else(|| format!("unknown executor {id}")),
+        (None, Some(slot)) => st
+            .executor_at(show, at.page, slot)
+            .map_err(|e| e.to_string()),
+        (None, None) => Err("give `executor` or `slot`".into()),
+    }
+}
+
+fn exec_sequence(show: &Show, st: &EngineState, at: &ExecRef) -> Result<SequenceId, String> {
+    let id = exec_id(show, st, at)?;
+    EngineState::executor_sequence(show, id).map_err(|e| e.to_string())
 }
 
 fn version_json(v: &VersionInfo) -> Value {
@@ -243,6 +278,9 @@ mod tests {
             .unwrap_err()
             .contains("unknown sequence"));
         assert!(cmd(&mut e, r#"{"cmd":"executor_go","executor":9}"#).is_err());
+        assert!(cmd(&mut e, r#"{"cmd":"executor_go"}"#)
+            .unwrap_err()
+            .contains("slot"));
         assert!(cmd(
             &mut e,
             r#"{"cmd":"set_attribute","attribute":"Dimmer","value":1}"#
@@ -267,6 +305,23 @@ mod tests {
         cmd(&mut e, r#"{"cmd":"load_show","version":1}"#).unwrap();
         assert_eq!(e.show.sequences[0].cues.len(), 3);
         assert_eq!(e.version, Some(1));
+    }
+
+    #[test]
+    fn executors_by_slot_follow_the_page() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"executor_go","slot":1}"#).unwrap();
+        assert!(e.state.playbacks.contains_key(&1));
+        cmd(&mut e, r#"{"cmd":"page","page":2}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"executor_flash","slot":1,"on":true}"#).unwrap();
+        assert!(e.state.playbacks[&2].flash);
+        cmd(&mut e, r#"{"cmd":"executor_flash","slot":1,"on":false}"#).unwrap();
+        assert!(!e.state.playbacks.contains_key(&2));
+        cmd(&mut e, r#"{"cmd":"fader","slot":3,"page":1,"value":0.5}"#).unwrap();
+        assert_eq!(e.state.fader(3), 0.5);
+        assert!(cmd(&mut e, r#"{"cmd":"executor_go","slot":7}"#)
+            .unwrap_err()
+            .contains("page 2 slot 7"));
     }
 
     #[test]

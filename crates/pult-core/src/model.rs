@@ -77,6 +77,14 @@ impl Show {
     pub fn executor(&self, id: ExecutorId) -> Option<&Executor> {
         self.executors.iter().find(|e| e.id == id)
     }
+    pub fn executor_at(&self, page: u16, slot: u16) -> Option<&Executor> {
+        self.executors
+            .iter()
+            .find(|e| e.page == page && e.slot == slot)
+    }
+    pub fn phaser(&self, id: PhaserId) -> Option<&Phaser> {
+        self.phasers.iter().find(|p| p.id == id)
+    }
 
     /// The mode a fixture is patched in, if type and mode exist.
     pub fn fixture_mode(&self, fixture: &Fixture) -> Option<(&FixtureType, &Mode)> {
@@ -178,6 +186,28 @@ impl Show {
                     if let Some(e) = self.check_line(l) {
                         errs.push(format!("sequence {} cue {}: {}", s.id, c.number, e));
                     }
+                }
+            }
+        }
+        let mut slots = BTreeSet::new();
+        for e in &self.executors {
+            if !slots.insert((e.page, e.slot)) {
+                errs.push(format!(
+                    "executor {}: page {} slot {} is taken twice",
+                    e.id, e.page, e.slot
+                ));
+            }
+        }
+        for p in &self.phasers {
+            if p.steps.is_empty() {
+                errs.push(format!("phaser {}: needs at least one step", p.id));
+            }
+            if let Some(m) = p.speed_master {
+                if self.executor(m).map(|e| &e.assignment) != Some(&Assignment::FxSpeed) {
+                    errs.push(format!(
+                        "phaser {}: executor {m} is not a speed master",
+                        p.id
+                    ));
                 }
             }
         }
@@ -348,28 +378,56 @@ impl Preset {
 
 // -------------------------------------------------------------- phasers ----
 
-/// Model only for now; the phaser engine is a later build step.
+/// An MA3-style phaser: a list of steps that the fixtures run through over
+/// and over, with the phase spread across the fixtures of the line's target.
+///
+/// Two steps `Dimmer 1 → 0` with full transition is a sine-like dimmer wave;
+/// the same with no transition is a chase. Phase 0 → 360 spreads one full
+/// cycle across the group in group order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Phaser {
     pub id: PhaserId,
     pub name: String,
-    pub waveform: Waveform,
-    pub attributes: Vec<Attribute>,
-    /// Cycles per minute at FX speed master 100%.
+    /// Values per step. An attribute missing from a step keeps the value of
+    /// the step before it (or the first step that sets it).
+    pub steps: Vec<AttributeValues>,
+    #[serde(default)]
+    pub mode: PhaserMode,
+    /// Cycles per minute at speed master 100%.
     pub bpm: f32,
-    /// Phase spread across the group, degrees (0 = all in sync, 360 = one wave).
-    pub phase_spread: f32,
-    /// Amplitude, 0.0..=1.0.
-    pub size: f32,
+    /// Phase of the first fixture of the target, degrees.
+    #[serde(default)]
+    pub phase_from: f32,
+    /// Phase of the "one after the last" fixture, degrees. 0 → 360 spreads
+    /// one cycle evenly, 0 → 0 runs all fixtures in sync.
+    #[serde(default)]
+    pub phase_to: f32,
+    /// Part of each step that a step's intensity is on (0..=1); the rest of
+    /// the step is dark. Only affects Dimmer. 1 = always on.
+    #[serde(default = "one_f32")]
+    pub width: f32,
+    /// Part of each step spent fading into the next step (0 = hard cut,
+    /// 1 = continuous fade).
+    #[serde(default = "one_f32")]
+    pub transition: f32,
+    /// Speed master that scales this phaser. `None` = the first FX speed
+    /// executor in the show, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_master: Option<ExecutorId>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+fn one_f32() -> f32 {
+    1.0
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
-pub enum Waveform {
-    Sine,
-    Square,
-    Saw,
-    Triangle,
+pub enum PhaserMode {
+    /// Step values are the output values.
+    #[default]
+    Absolute,
+    /// Step values are offsets (-1..=1) added to whatever is underneath.
+    Relative,
 }
 
 // ------------------------------------------------------------ sequences ----
@@ -386,6 +444,16 @@ pub struct Sequence {
     /// Go after the last cue wraps to the first.
     #[serde(default = "yes")]
     pub wrap: bool,
+    /// Fade when the sequence is turned off, seconds. A second Off during
+    /// the fade cuts it.
+    #[serde(default)]
+    pub off_fade: f32,
+    /// Moving the master fader up from 0 starts the sequence (MA3 default).
+    #[serde(default = "yes")]
+    pub auto_start: bool,
+    /// Pulling the master fader to 0 turns the sequence off (MA3 default).
+    #[serde(default = "yes")]
+    pub auto_stop: bool,
 }
 
 fn yes() -> bool {
@@ -448,7 +516,6 @@ pub enum LineContent {
     /// Literal values, applied to every targeted fixture that has the attribute.
     Values(AttributeValues),
     Preset(PresetId),
-    /// Not rendered yet (phaser engine is a later step).
     Phaser(PhaserId),
 }
 
@@ -483,12 +550,13 @@ pub enum Assignment {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum FaderFunction {
-    /// Fader scales the sequence's intensity.
+    /// Fader scales the sequence's intensity; auto start/stop per sequence.
     #[default]
     Master,
-    /// Reserved: manual crossfade.
+    /// Reserved: manual crossfade (not implemented yet; acts like Master).
     Crossfade,
-    /// Reserved: temp (on while fader is up).
+    /// On while the fader is up, off at 0, whatever the sequence's auto
+    /// start/stop settings; the fader is also the master.
     Temp,
 }
 

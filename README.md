@@ -49,8 +49,8 @@ delay it). Each frame:
 2. `render(show, state, now)`, a pure function:
    1. running sequences and their cue lines, with fades and delays
    2. merge: HTP for Dimmer, LTP (latest triggered) for everything else
-   3. programmer on top
-   4. phasers (not built yet)
+   3. phasers from running sequences, on top of their static values
+   4. programmer on top (its own phasers last), so the operator always wins
    5. group masters, grand master, blackout (intensity only)
    6. encode to 512-byte buffers (8/16-bit, virtual dimmer for fixtures without one)
 3. Each routed universe goes out as ArtDmx every frame. That is also the
@@ -71,14 +71,21 @@ Everything saved lives in one JSON document (`pult_core::Show`):
 - **Presets**: values at three levels, global → per fixture type → per
   fixture (most specific wins). Global values make one "Red" work on any
   fixture with red.
-- **Phasers**: model only for now.
+- **Phasers** (MA3-style): a list of steps (attribute values), absolute or
+  relative, with BPM, phase from/to spread across the line's target in group
+  order, width (intensity on-time per step) and transition (0 = chase, 1 =
+  smooth wave). A cue line or the programmer runs a phaser on a group; it
+  fades in and out with its cue. A speed master (FX speed executor, 50% =
+  normal, 100% = double, 0 = stopped) scales the BPM.
 - **Sequences → cues → lines**. A line is `target` (group or fixtures) +
   `content` (values, preset, or phaser) + optional fade/delay. Stored values
   and recipes are the same structure and are resolved live every frame, so a
   fixture added to a group shows up in every cue using that group, and editing
-  a preset updates every cue using it. Tracking is per sequence.
+  a preset updates every cue using it. Per sequence: tracking, wrap, off fade,
+  auto start / auto stop (fader up from 0 starts, down to 0 stops, as in MA3).
 - **Executors**: page, slot, assignment (sequence, group master, grand master,
-  FX speed) and fader function. Pages are placeholders until decided.
+  FX speed) and fader function (Master; Temp = on while up). Controllers can
+  address executors by slot on the current page.
 - **Output**: Art-Net routes, Pult universe → port address → destination IP.
 
 Show files are versioned: `shows/<name>/<name>.v0001.json`, `.v0002.json`, …
@@ -118,16 +125,18 @@ The engine also pushes:
 | `clear` | first clears values, second clears the selection |
 | `store_cue` | `sequence`, `name?`, `fade?` |
 | `store_preset` | `preset`, `name?`, `kind?` (`dimmer`, `color`, `position`, `beam`, `gobo`, `all`) |
-| `go` / `back` / `off` | `sequence` |
+| `go` / `back` / `off` / `pause` | `sequence` (pause toggles; off fades over the sequence's off fade, a second off cuts) |
 | `goto` | `sequence`, `cue` (index) |
-| `executor_go` / `executor_back` / `executor_off` | `executor` |
-| `fader` | `executor`, `value` 0-1 |
+| `flash` | `sequence`, `on` (press / release) |
+| `executor_go` / `executor_back` / `executor_off` / `executor_pause` | `executor` **or** `slot` (+ `page?`, default current page) |
+| `executor_flash` | same, plus `on` |
+| `fader` | same, plus `value` 0-1 |
+| `page` | `page` |
 | `grand_master` | `value` 0-1 |
 | `blackout` | `on` |
 | `get_state` | |
 
 ## Not built yet
 
-Phaser engine, release fades on Off, temp/crossfade fader functions, executor
-pages, GDTF import, sACN, controller drivers (X-Touch, APC, Xbox), the real
-venue patch, and the real UI.
+Crossfade fader function, show editing commands (coming next), GDTF import,
+sACN, generic controller mapping, the real venue patch, and the real UI.

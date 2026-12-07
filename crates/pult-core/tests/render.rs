@@ -140,10 +140,10 @@ fn htp_takes_highest_intensity_scaled_by_masters() {
     let mut st = EngineState::default();
     st.go(&show, 1, 0.0).unwrap(); // spots at full via group All
     st.go(&show, 2, 0.0).unwrap(); // spots at full
-    st.set_fader(&show, 1, 0.4).unwrap();
-    st.set_fader(&show, 2, 0.8).unwrap();
+    st.set_fader(&show, 1, 0.4, 0.0).unwrap();
+    st.set_fader(&show, 2, 0.8, 0.0).unwrap();
     assert_eq!(dmx(&show, &st, 5.0, SPOT1 + 4), 204);
-    st.set_fader(&show, 2, 0.2).unwrap();
+    st.set_fader(&show, 2, 0.2, 0.0).unwrap();
     assert_eq!(dmx(&show, &st, 5.0, SPOT1 + 4), 102);
 }
 
@@ -151,10 +151,13 @@ fn htp_takes_highest_intensity_scaled_by_masters() {
 fn ltp_latest_trigger_wins() {
     let mut show = sample_show();
     show.sequences.push(Sequence {
-        id: 3,
+        id: 30,
         name: "Blue RGB".into(),
         tracking: false,
         wrap: true,
+        off_fade: 0.0,
+        auto_start: true,
+        auto_stop: true,
         cues: vec![Cue {
             number: 1.0,
             name: String::new(),
@@ -171,7 +174,7 @@ fn ltp_latest_trigger_wins() {
     });
     let mut st = EngineState::default();
     st.goto(&show, 1, 0, 0.0).unwrap(); // red + full
-    st.go(&show, 3, 1.0).unwrap(); // blue, triggered later
+    st.go(&show, 30, 1.0).unwrap(); // blue, triggered later
     assert_eq!(dmx(&show, &st, 5.0, RGB1), 0);
     assert_eq!(dmx(&show, &st, 5.0, RGB1 + 2), 255);
     st.goto(&show, 1, 0, 6.0).unwrap(); // retrigger red
@@ -184,7 +187,7 @@ fn sequence_at_zero_contributes_nothing() {
     let show = sample_show();
     let mut st = EngineState::default();
     st.go(&show, 1, 0.0).unwrap();
-    st.set_fader(&show, 1, 0.0).unwrap();
+    st.set_fader(&show, 1, 0.0, 0.0).unwrap();
     assert_eq!(dmx(&show, &st, 5.0, WASH1), 0);
     assert_eq!(dmx(&show, &st, 5.0, WASH1 + 4), 0);
 }
@@ -229,7 +232,7 @@ fn grand_master_and_blackout_scale_intensity_only() {
     st.go(&show, 2, 0.0).unwrap(); // spots: full + red
     st.set_grand_master(0.5);
     assert_eq!(dmx(&show, &st, 1.0, SPOT1 + 4), 128);
-    st.set_fader(&show, 10, 0.2).unwrap(); // grand master executor
+    st.set_fader(&show, 10, 0.2, 0.0).unwrap(); // grand master executor
     assert_eq!(st.grand_master, 0.2);
     assert_eq!(dmx(&show, &st, 1.0, SPOT1 + 4), 51);
     st.blackout = true;
@@ -246,7 +249,7 @@ fn group_master_scales_its_group() {
     let show = sample_show();
     let mut st = EngineState::default();
     st.go(&show, 1, 0.0).unwrap();
-    st.set_fader(&show, 9, 0.5).unwrap(); // group master for group 1 (RGB)
+    st.set_fader(&show, 9, 0.5, 0.0).unwrap(); // group master for group 1 (RGB)
     assert_eq!(dmx(&show, &st, 5.0, RGB1), 128); // virtual dimmer halved
     assert_eq!(dmx(&show, &st, 5.0, WASH1), 255);
 }
@@ -287,7 +290,7 @@ fn recipes_resolve_live() {
         255,
         "other fixtures keep global"
     );
-    st.off(1);
+    st.off(&show, 1, 5.0);
     assert_eq!(dmx(&show, &st, 5.0, 23), 0);
 }
 
@@ -374,4 +377,219 @@ fn validate_catches_patch_overlaps() {
     let errs = show.validate();
     assert!(errs.iter().any(|e| e.contains("overlaps")), "{errs:?}");
     assert!(errs.iter().any(|e| e.contains("does not fit")), "{errs:?}");
+}
+
+// ---- playback depth -------------------------------------------------------
+
+#[test]
+fn off_fades_out_over_off_fade_then_releases() {
+    let mut show = sample_show();
+    show.sequences[1].off_fade = 2.0;
+    let mut st = EngineState::default();
+    st.go(&show, 2, 0.0).unwrap(); // spots full + red
+    st.off(&show, 2, 10.0);
+    assert_eq!(dmx(&show, &st, 11.0, SPOT1 + 4), 128);
+    assert_eq!(
+        dmx(&show, &st, 11.0, SPOT1 + 6),
+        255,
+        "colour held while fading"
+    );
+    assert!(!st.tick(&show, 11.9));
+    assert!(st.tick(&show, 12.0));
+    assert!(!st.playbacks.contains_key(&2));
+    assert_eq!(dmx(&show, &st, 12.0, SPOT1 + 6), 0);
+}
+
+#[test]
+fn second_off_cuts_the_release() {
+    let mut show = sample_show();
+    show.sequences[1].off_fade = 5.0;
+    let mut st = EngineState::default();
+    st.go(&show, 2, 0.0).unwrap();
+    st.off(&show, 2, 1.0);
+    assert!(st.playbacks.contains_key(&2));
+    st.off(&show, 2, 1.5);
+    assert!(!st.playbacks.contains_key(&2));
+}
+
+#[test]
+fn go_during_release_brings_it_back() {
+    let mut show = sample_show();
+    show.sequences[1].off_fade = 5.0;
+    let mut st = EngineState::default();
+    st.go(&show, 2, 0.0).unwrap();
+    st.off(&show, 2, 1.0);
+    st.goto(&show, 2, 0, 2.0).unwrap();
+    assert_eq!(dmx(&show, &st, 10.0, SPOT1 + 4), 255);
+}
+
+#[test]
+fn pause_freezes_fades_and_triggers() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.go(&show, 1, 0.0).unwrap(); // 2 s fade
+    st.pause(1, 1.0);
+    assert_eq!(dmx(&show, &st, 5.0, DIM1), 128);
+    st.pause(1, 5.0); // resume: one more second to go
+    assert_eq!(dmx(&show, &st, 5.5, DIM1), 191);
+    assert_eq!(dmx(&show, &st, 6.0, DIM1), 255);
+
+    st.go(&show, 2, 0.0).unwrap(); // next cue waits 2 s
+    st.pause(2, 1.0);
+    assert!(!st.tick(&show, 10.0));
+    st.pause(2, 10.0);
+    assert!(st.tick(&show, 11.0));
+}
+
+#[test]
+fn master_fader_auto_starts_and_stops() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.set_fader(&show, 1, 0.0, 0.0).unwrap();
+    assert!(st.playbacks.is_empty());
+    st.set_fader(&show, 1, 0.5, 1.0).unwrap();
+    assert_eq!(st.playbacks[&1].cue, 0, "fader up starts cue 1");
+    assert_eq!(dmx(&show, &st, 10.0, DIM1), 128);
+    st.set_fader(&show, 1, 0.0, 11.0).unwrap();
+    assert!(st.playbacks.is_empty(), "fader down turns it off");
+
+    let mut show = show;
+    show.sequences[0].auto_start = false;
+    st.set_fader(&show, 1, 1.0, 12.0).unwrap();
+    assert!(st.playbacks.is_empty());
+}
+
+#[test]
+fn flash_runs_at_full_and_goes_away_on_release() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.set_fader(&show, 2, 0.0, 0.0).unwrap();
+    st.flash(&show, 2, true, 1.0).unwrap();
+    assert_eq!(
+        dmx(&show, &st, 1.0, SPOT1 + 4),
+        255,
+        "full despite fader at 0"
+    );
+    st.flash(&show, 2, false, 2.0).unwrap();
+    assert!(
+        st.playbacks.is_empty(),
+        "flash started it, release stops it"
+    );
+
+    // Flash on a running sequence lifts it to full and leaves it running.
+    st.set_fader(&show, 2, 0.5, 3.0).unwrap();
+    st.flash(&show, 2, true, 4.0).unwrap();
+    assert_eq!(dmx(&show, &st, 4.0, SPOT1 + 4), 255);
+    st.flash(&show, 2, false, 5.0).unwrap();
+    assert_eq!(dmx(&show, &st, 5.0, SPOT1 + 4), 128);
+}
+
+#[test]
+fn temp_fader_and_pages() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    // Executor 21 sits on page 2 slot 1 as a Temp fader for sequence 2.
+    assert!(st.executor_at(&show, None, 1).is_ok_and(|e| e == 1));
+    st.set_page(2);
+    let e = st.executor_at(&show, None, 1).unwrap();
+    assert_eq!(e, 21);
+    st.set_fader(&show, e, 0.0, 0.0).unwrap();
+    st.set_fader(&show, e, 0.4, 1.0).unwrap();
+    assert!(st.playbacks[&2].temporary);
+    assert_eq!(
+        dmx(&show, &st, 1.0, SPOT1 + 4),
+        102,
+        "temp fader is the master"
+    );
+    st.set_fader(&show, e, 0.0, 2.0).unwrap();
+    assert!(st.playbacks.is_empty());
+    assert!(st.executor_at(&show, Some(2), 9).is_err());
+}
+
+// ---- phasers --------------------------------------------------------------
+
+#[test]
+fn dimmer_wave_spreads_over_the_group() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.go(&show, 3, 0.0).unwrap(); // RGB group red + dimmer wave, 60 bpm, 0→360
+                                   // t = 0: fixture 1 at the top, fixture 3 at the bottom, 2 and 4 half way.
+    let u = render(&show, &st, 0.0).universes[&1];
+    assert_eq!([u[10], u[13], u[16], u[19]], [255, 128, 0, 128]);
+    // Half a second later everything has moved half a cycle.
+    let u = render(&show, &st, 0.5).universes[&1];
+    assert_eq!([u[10], u[13], u[16], u[19]], [0, 128, 255, 128]);
+}
+
+#[test]
+fn relative_phaser_moves_around_the_base_value() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.go(&show, 3, 0.0).unwrap(); // spots: pan sway ±0.1 around default 0.5, 30 bpm
+    let pan = |st: &EngineState, t: f64| {
+        let u = render(&show, st, t).universes[&1];
+        u16::from_be_bytes([u[SPOT1 - 1], u[SPOT1]])
+    };
+    assert_eq!(pan(&st, 0.0), (0.6f32 * 65535.0).round() as u16);
+    // 30 bpm = 2 s per cycle over two steps: +0.1, crossfade, -0.1, crossfade.
+    assert_eq!(pan(&st, 0.5), 32768);
+    assert_eq!(pan(&st, 1.0), (0.4f32 * 65535.0).round() as u16);
+    assert_eq!(pan(&st, 2.0), (0.6f32 * 65535.0).round() as u16);
+    // When the programmer sets pan itself, the operator wins.
+    st.select(vec![31]);
+    st.set_attribute(&show, Attribute::Pan, 0.25).unwrap();
+    assert_eq!(pan(&st, 0.0), 16384);
+}
+
+#[test]
+fn fx_speed_master_scales_phasers() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.go(&show, 3, 0.0).unwrap();
+    st.set_fader(&show, 11, 1.0, 0.0).unwrap(); // 100% = double speed
+                                                // At double speed, 0.5 s is a whole cycle: back to the start.
+    assert_eq!(dmx(&show, &st, 0.5, RGB1), 255);
+    st.set_fader(&show, 11, 0.0, 0.0).unwrap(); // 0 = stopped
+    assert_eq!(dmx(&show, &st, 0.3, RGB1), 255);
+}
+
+#[test]
+fn phaser_intensity_follows_masters_and_off_fade() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.go(&show, 3, 0.0).unwrap();
+    st.set_fader(&show, 3, 0.5, 0.0).unwrap();
+    assert_eq!(dmx(&show, &st, 0.0, RGB1), 128);
+    st.set_fader(&show, 3, 1.0, 0.0).unwrap();
+    st.off(&show, 3, 10.0); // off fade 1 s; t = 10 is the top of the wave
+    assert_eq!(dmx(&show, &st, 10.0, RGB1), 255);
+    st.set_grand_master(0.5);
+    assert_eq!(dmx(&show, &st, 10.0, RGB1), 128);
+}
+
+#[test]
+fn phaser_fades_in_with_its_cue() {
+    let mut show = sample_show();
+    show.sequences[2].cues[0].fade = 2.0;
+    let mut st = EngineState::default();
+    st.go(&show, 3, 0.0).unwrap();
+    // Fixture 1 is at the top of the wave at whole seconds. Half way
+    // through the fade the wave counts half.
+    assert_eq!(dmx(&show, &st, 1.0, RGB1), 128);
+    assert_eq!(dmx(&show, &st, 2.0, RGB1), 255);
+}
+
+#[test]
+fn programmer_phaser_runs_without_a_sequence() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.select_group(&show, 4).unwrap(); // two dimmers
+    st.programmer.lines.push(CueLine {
+        target: Target::Group(4),
+        content: LineContent::Phaser(1),
+        fade: None,
+        delay: None,
+    });
+    let u = render(&show, &st, 0.0).universes[&1];
+    assert_eq!([u[0], u[1]], [255, 0]);
 }

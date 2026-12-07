@@ -31,7 +31,8 @@
   <button onclick="send({cmd:'save_show'})">Save show (new version)</button>
 </div>
 
-<h2>Executors</h2>
+<h2>Executors <span id="page"></span></h2>
+<div class="row">Page <button onclick="send({cmd:'page', page:Math.max(1, state.state.page-1)})">−</button><button onclick="send({cmd:'page', page:state.state.page+1})">+</button></div>
 <div id="execs" class="row"></div>
 
 <h2>Programmer</h2>
@@ -74,11 +75,17 @@ function buildShow() {
                 : kind === 'group_master' ? 'Group ' + (show.groups.find(g => g.id === a.group_master)?.name ?? '?')
                 : kind;
     const d = document.createElement('div'); d.className = 'exec';
-    d.innerHTML = `<div><b>${e.id}</b> ${label}</div><div class="cue" id="cue${e.id}"></div>
+    d.innerHTML = `<div><b>${e.id}</b> ${label} <small>p${e.page}.${e.slot} ${e.fader}</small></div><div class="cue" id="cue${e.id}"></div>
       <input type="range" min="0" max="1" step="0.01" value="1" id="fader${e.id}">`;
-    if (kind === 'sequence') for (const [t, c] of [['Go','executor_go'],['Back','executor_back'],['Off','executor_off']]) {
-      const b = document.createElement('button'); b.textContent = t;
-      b.onclick = () => send({cmd:c, executor:e.id}); d.appendChild(b);
+    if (kind === 'sequence') {
+      for (const [t, c] of [['Go','executor_go'],['Back','executor_back'],['Pause','executor_pause'],['Off','executor_off']]) {
+        const b = document.createElement('button'); b.textContent = t;
+        b.onclick = () => send({cmd:c, executor:e.id}); d.appendChild(b);
+      }
+      const f = document.createElement('button'); f.textContent = 'Flash';
+      f.onpointerdown = () => send({cmd:'executor_flash', executor:e.id, on:true});
+      f.onpointerup = f.onpointerleave = () => send({cmd:'executor_flash', executor:e.id, on:false});
+      d.appendChild(f);
     }
     d.querySelector('input').oninput = ev => send({cmd:'fader', executor:e.id, value:+ev.target.value});
     ex.appendChild(d);
@@ -108,11 +115,13 @@ function drawState() {
   $('status').textContent = `connected · ${state.show.name} ${state.show.version ? 'v' + state.show.version : '(unsaved)'}${state.show.dirty ? ' *' : ''} · ${o.fps.toFixed(1)} fps · late ≤ ${o.max_late_ms.toFixed(1)} ms · ${o.send_errors} send errors`;
   if (document.activeElement !== $('gm')) $('gm').value = s.grand_master;
   $('bo').classList.toggle('on', s.blackout);
+  $('page').textContent = '· page ' + s.page;
   for (const e of show?.executors ?? []) {
     const f = $('fader' + e.id);
     if (f && document.activeElement !== f) f.value = s.faders[e.id] ?? 1;
     const seq = e.assignment.sequence, pb = state.playbacks.find(p => p.sequence === seq), c = $('cue' + e.id);
-    if (c) c.textContent = pb ? `${pb.cue_number} ${pb.cue_name}\nnext: ${pb.next_cue_number ?? '–'} ${pb.next_cue_name ?? ''}` : '';
+    const flags = pb ? [pb.paused && 'paused', pb.releasing && 'off…', pb.flash && 'flash'].filter(Boolean).join(' ') : '';
+    if (c) c.textContent = pb ? `${pb.cue_number} ${pb.cue_name} ${flags}\nnext: ${pb.next_cue_number ?? '–'} ${pb.next_cue_name ?? ''}` : '';
   }
   for (const g of show?.groups ?? []) $('g' + g.id)?.classList.toggle('on', s.programmer.selection_group === g.id);
   $('prog').textContent = `selected: ${s.programmer.selection.join(', ') || '–'}`;

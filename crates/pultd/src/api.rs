@@ -75,18 +75,44 @@ pub enum Command {
     Off {
         sequence: SequenceId,
     },
+    Pause {
+        sequence: SequenceId,
+    },
+    Flash {
+        sequence: SequenceId,
+        on: bool,
+    },
+    /// Executor commands take `executor` (id) or `slot` (+ optional `page`,
+    /// default: the current page), so a controller can address "fader 3 on
+    /// whatever page is up".
     ExecutorGo {
-        executor: ExecutorId,
+        #[serde(flatten)]
+        at: ExecRef,
     },
     ExecutorBack {
-        executor: ExecutorId,
+        #[serde(flatten)]
+        at: ExecRef,
     },
     ExecutorOff {
-        executor: ExecutorId,
+        #[serde(flatten)]
+        at: ExecRef,
+    },
+    ExecutorPause {
+        #[serde(flatten)]
+        at: ExecRef,
+    },
+    ExecutorFlash {
+        #[serde(flatten)]
+        at: ExecRef,
+        on: bool,
     },
     Fader {
-        executor: ExecutorId,
+        #[serde(flatten)]
+        at: ExecRef,
         value: f32,
+    },
+    Page {
+        page: u16,
     },
     GrandMaster {
         value: f32,
@@ -95,6 +121,13 @@ pub enum Command {
         on: bool,
     },
     GetState,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct ExecRef {
+    pub executor: Option<ExecutorId>,
+    pub slot: Option<u16>,
+    pub page: Option<u16>,
 }
 
 #[derive(Clone)]

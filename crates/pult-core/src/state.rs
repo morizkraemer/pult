@@ -19,6 +19,13 @@ pub struct EngineState {
     /// Monotonic counter; each Go takes the next value so LTP knows which
     /// playback was triggered last.
     pub trigger_counter: u64,
+    /// Executor page that slot-addressed commands act on.
+    #[serde(default = "first_page")]
+    pub page: u16,
+}
+
+fn first_page() -> u16 {
+    1
 }
 
 impl Default for EngineState {
@@ -30,6 +37,7 @@ impl Default for EngineState {
             grand_master: 1.0,
             blackout: false,
             trigger_counter: 0,
+            page: 1,
         }
     }
 }
@@ -45,6 +53,40 @@ pub struct Playback {
     pub started_at: f64,
     /// LTP order: higher = triggered later.
     pub trigger_order: u64,
+    /// Engine time the playback was paused at; fades and triggers freeze.
+    #[serde(default)]
+    pub paused_at: Option<f64>,
+    /// Set while the sequence fades out after Off.
+    #[serde(default)]
+    pub release: Option<Release>,
+    /// Flash held: intensity at full regardless of the fader.
+    #[serde(default)]
+    pub flash: bool,
+    /// Started by Flash or a Temp fader; goes off again when that ends.
+    #[serde(default)]
+    pub temporary: bool,
+}
+
+impl Playback {
+    /// The time this playback's fades see: frozen while paused.
+    pub fn time(&self, now: f64) -> f64 {
+        self.paused_at.unwrap_or(now)
+    }
+
+    /// Remaining output level while releasing (1.0 when not releasing).
+    pub fn release_level(&self, now: f64) -> f32 {
+        match self.release {
+            None => 1.0,
+            Some(r) if r.fade <= 0.0 => 0.0,
+            Some(r) => (1.0 - ((self.time(now) - r.started_at) as f32 / r.fade)).clamp(0.0, 1.0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Release {
+    pub started_at: f64,
+    pub fade: f32,
 }
 
 /// The operator's working area. It is shaped like a cue so that Store can
@@ -79,6 +121,8 @@ pub enum StateError {
     NoSelection,
     #[error("programmer is empty")]
     EmptyProgrammer,
+    #[error("nothing on page {0} slot {1}")]
+    EmptySlot(u16, u16),
 }
 
 impl EngineState {
@@ -88,14 +132,47 @@ impl EngineState {
         self.grand_master = clamp01(v);
     }
 
-    pub fn set_fader(&mut self, show: &Show, exec: ExecutorId, v: f32) -> Result<(), StateError> {
+    /// Moves an executor fader. Sequence masters start their sequence when
+    /// leaving 0 (auto start) and turn it off at 0 (auto stop), like MA3;
+    /// Temp faders always do both.
+    pub fn set_fader(
+        &mut self,
+        show: &Show,
+        exec: ExecutorId,
+        v: f32,
+        now: f64,
+    ) -> Result<(), StateError> {
         let e = show
             .executor(exec)
             .ok_or(StateError::Unknown("executor", exec))?;
         let v = clamp01(v);
+        let old = self.fader(exec);
         self.faders.insert(exec, v);
-        if e.assignment == Assignment::GrandMaster {
-            self.grand_master = v;
+        match e.assignment {
+            Assignment::GrandMaster => self.grand_master = v,
+            Assignment::Sequence(seq) => {
+                let Some(s) = show.sequence(seq) else {
+                    return Ok(());
+                };
+                let temp = e.fader == FaderFunction::Temp;
+                let running = self
+                    .playbacks
+                    .get(&seq)
+                    .is_some_and(|p| p.release.is_none());
+                if old <= 0.0 && v > 0.0 && !running && (temp || s.auto_start) && !s.cues.is_empty()
+                {
+                    self.start_cue(seq, None, 0, now);
+                    if temp {
+                        self.playbacks.get_mut(&seq).unwrap().temporary = true;
+                    }
+                } else if v <= 0.0 && old > 0.0 && running && (temp || s.auto_stop) {
+                    let flashing = self.playbacks.get(&seq).is_some_and(|p| p.flash);
+                    if !flashing {
+                        self.off(show, seq, now);
+                    }
+                }
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -159,13 +236,100 @@ impl EngineState {
         Ok(())
     }
 
-    /// Releases a sequence immediately. (Release fades come later.)
-    pub fn off(&mut self, seq: SequenceId) {
-        self.playbacks.remove(&seq);
+    /// Turns a sequence off, fading out over its `off_fade`. Off during a
+    /// release fade cuts it.
+    pub fn off(&mut self, show: &Show, seq: SequenceId, now: f64) {
+        let fade = show.sequence(seq).map(|s| s.off_fade).unwrap_or(0.0);
+        match self.playbacks.get_mut(&seq) {
+            Some(p) if p.release.is_none() && fade > 0.0 => {
+                p.release = Some(Release {
+                    started_at: p.time(now),
+                    fade,
+                });
+                p.flash = false;
+            }
+            _ => {
+                self.playbacks.remove(&seq);
+            }
+        }
+    }
+
+    /// Pause toggles: fades, release fades and triggers freeze, and resume
+    /// carries on from where they stopped.
+    pub fn pause(&mut self, seq: SequenceId, now: f64) {
+        let Some(p) = self.playbacks.get_mut(&seq) else {
+            return;
+        };
+        match p.paused_at.take() {
+            Some(t) => {
+                let d = now - t;
+                p.started_at += d;
+                if let Some(r) = &mut p.release {
+                    r.started_at += d;
+                }
+            }
+            None => p.paused_at = Some(now),
+        }
+    }
+
+    /// Flash press (`on = true`) and release. Pressing on a sequence that
+    /// isn't running starts its first cue just for the flash.
+    pub fn flash(
+        &mut self,
+        show: &Show,
+        seq: SequenceId,
+        on: bool,
+        now: f64,
+    ) -> Result<(), StateError> {
+        let s = show
+            .sequence(seq)
+            .ok_or(StateError::Unknown("sequence", seq))?;
+        if on {
+            let running = self
+                .playbacks
+                .get(&seq)
+                .is_some_and(|p| p.release.is_none());
+            if !running {
+                if s.cues.is_empty() {
+                    return Err(StateError::EmptySequence(seq));
+                }
+                self.start_cue(seq, None, 0, now);
+                self.playbacks.get_mut(&seq).unwrap().temporary = true;
+            }
+            self.playbacks.get_mut(&seq).unwrap().flash = true;
+        } else if let Some(p) = self.playbacks.get_mut(&seq) {
+            p.flash = false;
+            if p.temporary {
+                self.playbacks.remove(&seq);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_page(&mut self, page: u16) {
+        self.page = page.max(1);
+    }
+
+    /// Executor at a slot on a page (the current page if `None`).
+    pub fn executor_at(
+        &self,
+        show: &Show,
+        page: Option<u16>,
+        slot: u16,
+    ) -> Result<ExecutorId, StateError> {
+        let page = page.unwrap_or(self.page);
+        show.executor_at(page, slot)
+            .map(|e| e.id)
+            .ok_or(StateError::EmptySlot(page, slot))
     }
 
     fn start_cue(&mut self, seq: SequenceId, from: Option<usize>, cue: usize, now: f64) {
         self.trigger_counter += 1;
+        // A held flash survives a Go; anything else starts fresh.
+        let flash = self
+            .playbacks
+            .get(&seq)
+            .is_some_and(|p| p.flash && p.release.is_none());
         self.playbacks.insert(
             seq,
             Playback {
@@ -173,6 +337,10 @@ impl EngineState {
                 from_cue: from,
                 started_at: now,
                 trigger_order: self.trigger_counter,
+                paused_at: None,
+                release: None,
+                flash,
+                temporary: false,
             },
         );
     }
@@ -199,6 +367,14 @@ impl EngineState {
                 continue;
             };
             let p = &self.playbacks[&id];
+            if p.release.is_some() && p.release_level(now) <= 0.0 {
+                self.playbacks.remove(&id);
+                changed = true;
+                continue;
+            }
+            if p.paused_at.is_some() || p.release.is_some() {
+                continue;
+            }
             let next = p.cue + 1;
             let Some(next_cue) = s.cues.get(next) else {
                 continue;
@@ -213,9 +389,12 @@ impl EngineState {
             };
             if let Some(t) = due {
                 if now >= t {
-                    let from = Some(p.cue);
+                    let (from, flash, temporary) = (Some(p.cue), p.flash, p.temporary);
                     // Start at the due time, not `now`, so timing does not drift.
                     self.start_cue(id, from, next, t);
+                    let p = self.playbacks.get_mut(&id).unwrap();
+                    p.flash = flash;
+                    p.temporary = temporary;
                     changed = true;
                 }
             }

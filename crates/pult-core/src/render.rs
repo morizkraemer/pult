@@ -7,13 +7,14 @@
 //! Order each frame (see the plan, "Output order each frame"):
 //! 1. running sequences and their recipe lines, with fades
 //! 2. merge: HTP for intensity, LTP (latest triggered wins) for the rest
-//! 3. programmer on top
-//! 4. phasers (not yet implemented)
+//! 3. phasers from running sequences, on top of their static values
+//! 4. programmer on top (its own phasers last), so the operator always wins
 //! 5. group masters, grand master, blackout
 //! 6. encode to 512-byte buffers per universe
 
 use crate::attribute::Attribute;
 use crate::model::*;
+use crate::phaser;
 use crate::state::{EngineState, Playback};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,27 +46,42 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
     // 1 + 2: playbacks in trigger order, so later ones win LTP.
     let mut playbacks: Vec<(&SequenceId, &Playback)> = state.playbacks.iter().collect();
     playbacks.sort_by_key(|(_, p)| p.trigger_order);
+    let mut seq_phasers = Vec::new();
     for (seq_id, pb) in playbacks {
         let Some(seq) = show.sequence(*seq_id) else {
             continue;
         };
-        let master = sequence_master(show, state, *seq_id);
-        if master <= 0.0 {
+        let master = if pb.flash {
+            1.0
+        } else {
+            sequence_master(show, state, *seq_id)
+        };
+        let level = master * pb.release_level(now);
+        if level <= 0.0 {
             continue;
         }
-        for ((fid, attr), v) in sequence_output(show, seq, pb, now) {
+        let t = pb.time(now);
+        for ((fid, attr), v) in sequence_output(show, seq, pb, t) {
             let slot = out.entry(fid).or_default();
             if attr.is_intensity() {
-                let v = v * master;
+                let v = v * level;
                 let cur = slot.get(&attr).copied().unwrap_or(0.0);
                 slot.insert(attr, cur.max(v));
             } else {
                 slot.insert(attr, v);
             }
         }
+        for (line, weight) in sequence_phaser_lines(seq, pb, t) {
+            seq_phasers.push((line, weight, level, t));
+        }
     }
 
-    // 3: programmer overrides everything it touches (intensity included).
+    // 3: phasers from running sequences.
+    for (line, weight, level, t) in seq_phasers {
+        apply_phaser(show, state, &mut out, line, weight, level, t);
+    }
+
+    // 4: programmer overrides everything it touches (intensity included).
     for line in &state.programmer.lines {
         for (fid, attr, v) in line_values(show, line) {
             out.entry(fid).or_default().insert(attr, v);
@@ -77,8 +93,9 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
             slot.insert(a.clone(), *v);
         }
     }
-
-    // 4: phasers — later build step.
+    for line in &state.programmer.lines {
+        apply_phaser(show, state, &mut out, line, 1.0, 1.0, now);
+    }
 
     // 5: masters. Make sure every fixture with intensity has a Dimmer value so
     // masters also apply to channel defaults.
@@ -164,11 +181,17 @@ pub fn encode(show: &Show, values: &FixtureValues) -> BTreeMap<u16, Universe> {
     universes
 }
 
-/// Level of the master fader that controls a sequence (1.0 if none).
+/// Level of the master fader that controls a sequence (1.0 if none). With
+/// several executors on one sequence, the one on the current page wins.
 fn sequence_master(show: &Show, state: &EngineState, seq: SequenceId) -> f32 {
-    show.executors
-        .iter()
-        .find(|e| e.assignment == Assignment::Sequence(seq) && e.fader == FaderFunction::Master)
+    let mut candidates = show.executors.iter().filter(|e| {
+        e.assignment == Assignment::Sequence(seq)
+            && matches!(e.fader, FaderFunction::Master | FaderFunction::Temp)
+    });
+    let first = candidates.clone().next();
+    candidates
+        .find(|e| e.page == state.page)
+        .or(first)
         .map(|e| state.fader(e.id))
         .unwrap_or(1.0)
 }
@@ -246,6 +269,136 @@ fn sequence_output(show: &Show, seq: &Sequence, pb: &Playback, now: f64) -> BTre
         }
     }
     out
+}
+
+/// Phaser lines of a running sequence with their fade weight: lines new in
+/// this cue fade in with the cue, lines only in the previous cue fade out.
+fn sequence_phaser_lines<'a>(seq: &'a Sequence, pb: &Playback, t: f64) -> Vec<(&'a CueLine, f32)> {
+    let Some(cue) = seq.cues.get(pb.cue) else {
+        return vec![];
+    };
+    let phaser_lines = |idx: usize| -> Vec<(&'a CueLine, Option<(f32, f32)>)> {
+        let start = if seq.tracking { 0 } else { idx };
+        let mut lines: Vec<(&'a CueLine, Option<(f32, f32)>)> = Vec::new();
+        for (ci, c) in seq.cues.iter().enumerate().take(idx + 1).skip(start) {
+            for l in c
+                .lines
+                .iter()
+                .filter(|l| matches!(l.content, LineContent::Phaser(_)))
+            {
+                lines.retain(|(o, _)| o.target != l.target || o.content != l.content);
+                let timing =
+                    (ci == idx).then(|| (l.fade.unwrap_or(c.fade), l.delay.unwrap_or(c.delay)));
+                lines.push((l, timing));
+            }
+        }
+        lines
+    };
+    let elapsed = (t - pb.started_at).max(0.0) as f32;
+    let progress = |(fade, delay): (f32, f32)| -> f32 {
+        if elapsed < delay {
+            0.0
+        } else if fade <= 0.0 {
+            1.0
+        } else {
+            ((elapsed - delay) / fade).min(1.0)
+        }
+    };
+    let to = phaser_lines(pb.cue);
+    let from = match pb.from_cue {
+        Some(i) if i < seq.cues.len() => phaser_lines(i),
+        _ => vec![],
+    };
+    let same = |a: &CueLine, b: &CueLine| a.target == b.target && a.content == b.content;
+    let mut out = Vec::new();
+    for (l, timing) in &to {
+        let w = if from.iter().any(|(f, _)| same(f, l)) {
+            1.0
+        } else {
+            progress(timing.unwrap_or((cue.fade, cue.delay)))
+        };
+        out.push((*l, w));
+    }
+    for (l, _) in &from {
+        if !to.iter().any(|(x, _)| same(x, l)) {
+            out.push((*l, 1.0 - progress((cue.fade, cue.delay))));
+        }
+    }
+    out.retain(|(_, w)| *w > 0.0);
+    out
+}
+
+/// Speed multiplier from a phaser's speed master. Fader 50% = normal speed,
+/// 100% = double; an untouched fader is normal speed.
+fn phaser_speed(show: &Show, state: &EngineState, p: &Phaser) -> f32 {
+    let master = p.speed_master.or_else(|| {
+        show.executors
+            .iter()
+            .find(|e| e.assignment == Assignment::FxSpeed)
+            .map(|e| e.id)
+    });
+    master
+        .and_then(|id| state.faders.get(&id))
+        .map(|v| v * 2.0)
+        .unwrap_or(1.0)
+}
+
+/// Lays one phaser line over `out`. `weight` blends from the value
+/// underneath (0) to the full phaser (1); `level` scales intensity.
+fn apply_phaser(
+    show: &Show,
+    state: &EngineState,
+    out: &mut FixtureValues,
+    line: &CueLine,
+    weight: f32,
+    level: f32,
+    t: f64,
+) {
+    let LineContent::Phaser(pid) = line.content else {
+        return;
+    };
+    let Some(p) = show.phaser(pid) else { return };
+    if p.steps.is_empty() {
+        return;
+    }
+    let speed = phaser_speed(show, state, p);
+    let attrs = phaser::attributes(p);
+    let fixtures = show.resolve_target(&line.target);
+    let count = fixtures.len();
+    for (k, fid) in fixtures.into_iter().enumerate() {
+        let Some(f) = show.fixture(fid) else { continue };
+        let Some((_, mode)) = show.fixture_mode(f) else {
+            continue;
+        };
+        let x = phaser::cycle_position(p, t, speed, k, count);
+        for attr in &attrs {
+            if !mode.has_attribute(attr) {
+                continue;
+            }
+            let Some(ph) = phaser::value(p, attr, x) else {
+                continue;
+            };
+            let slot = out.entry(fid).or_default();
+            let base = slot
+                .get(attr)
+                .copied()
+                .unwrap_or_else(|| attr_default(mode, attr));
+            let scale = if attr.is_intensity() { level } else { 1.0 };
+            let v = match p.mode {
+                PhaserMode::Absolute => base + (ph * scale - base) * weight,
+                PhaserMode::Relative => base + ph * scale * weight,
+            };
+            slot.insert(attr.clone(), v.clamp(0.0, 1.0));
+        }
+    }
+}
+
+fn attr_default(mode: &Mode, attr: &Attribute) -> f32 {
+    mode.channels
+        .iter()
+        .find(|c| c.attribute == *attr)
+        .map(|c| c.default)
+        .unwrap_or(0.0)
 }
 
 /// Expands one line (recipe or stored values) to concrete values, live.
