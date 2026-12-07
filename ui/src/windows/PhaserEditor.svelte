@@ -267,14 +267,23 @@
 
   // ---------------------------------------------------------- pool
   const poolTiles = $derived<Tile[]>((show?.phasers ?? []).map((x) => ({ id: x.id, label: x.name, state: x.id === p?.id ? 'sel' : '' })));
+  // Tap = run the phaser on the selection (as a pool tile does everywhere)
+  // and open it here. An empty tile makes a new phaser.
   function tapPool(n: number, empty: boolean) {
-    ui.object(`Phaser ${n}`, () => {
-      if (!empty) { phaserEdit.chosen = n; sel = 0; return; }
-      const a = ui.featureGroup.attributes[0] ?? 'Dimmer';
-      const lo = isIntensity(a) ? 0 : 0.25, hi = isIntensity(a) ? 1 : 0.75;
-      phaserEdit.create(wave(n, `${SHORT[a] ?? a} wave`, a, lo, hi)).catch((e) => (ui.echo = { text: e.message, error: true }));
-      chosenAttr = a;
+    ui.object(`Phaser ${n}`, async () => {
+      const hasSel = (prog?.selection.length ?? 0) > 0;
+      if (empty) {
+        const a = ui.featureGroup.attributes[0] ?? 'Dimmer';
+        const lo = isIntensity(a) ? 0 : 0.25, hi = isIntensity(a) ? 1 : 0.75;
+        try { await phaserEdit.create(wave(n, `${SHORT[a] ?? a} wave`, a, lo, hi)); }
+        catch (e) { ui.echo = { text: (e as Error).message, error: true }; return; }
+        chosenAttr = a;
+      } else {
+        phaserEdit.chosen = n;
+      }
       sel = 0;
+      if (hasSel) await ui.run(`Phaser ${n}`);
+      else ui.echo = { text: `Phaser ${n} open in the editor. Select fixtures, then tap it again to run it.`, error: false };
     });
   }
 </script>
