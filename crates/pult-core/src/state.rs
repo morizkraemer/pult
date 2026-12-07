@@ -185,6 +185,62 @@ pub struct ManualFade {
     pub progress: f32,
 }
 
+/// Runtime playback data the JSON state leaves out (its maps have tuple
+/// keys): per-attribute LTP orders and fade sources. The autosave carries
+/// it, so a restored show looks the same as before the crash.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackRuntime(pub BTreeMap<SequenceId, PlaybackKeys>);
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackKeys {
+    #[serde(default)]
+    pub key_order: Vec<(FixtureId, Attribute, u64)>,
+    #[serde(default)]
+    pub from_values: Option<Vec<(FixtureId, Attribute, f32)>>,
+}
+
+impl EngineState {
+    pub fn playback_runtime(&self) -> PlaybackRuntime {
+        PlaybackRuntime(
+            self.playbacks
+                .iter()
+                .map(|(id, p)| {
+                    let keys = PlaybackKeys {
+                        key_order: p
+                            .key_order
+                            .iter()
+                            .map(|((f, a), o)| (*f, a.clone(), *o))
+                            .collect(),
+                        from_values: p
+                            .from_values
+                            .as_ref()
+                            .map(|m| m.iter().map(|((f, a), v)| (*f, a.clone(), *v)).collect()),
+                    };
+                    (*id, keys)
+                })
+                .filter(|(_, k)| !k.key_order.is_empty() || k.from_values.is_some())
+                .collect(),
+        )
+    }
+
+    /// Puts back what [`EngineState::playback_runtime`] saved.
+    pub fn restore_playback_runtime(&mut self, r: PlaybackRuntime) {
+        for (id, k) in r.0 {
+            let Some(p) = self.playbacks.get_mut(&id) else {
+                continue;
+            };
+            p.key_order = k
+                .key_order
+                .into_iter()
+                .map(|(f, a, o)| ((f, a), o))
+                .collect();
+            p.from_values = k
+                .from_values
+                .map(|v| v.into_iter().map(|(f, a, x)| ((f, a), x)).collect());
+        }
+    }
+}
+
 impl Playback {
     /// LTP order of one of this sequence's values: when it was last sent.
     pub fn order(&self, key: &(FixtureId, Attribute)) -> u64 {

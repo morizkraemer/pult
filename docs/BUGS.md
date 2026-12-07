@@ -101,3 +101,10 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | # | Note | Status |
 |---|------|--------|
 | 48 | Release, Invert, `Fade 0 Thru 2`, store filter, track sheet, Block: engine and UI tests pass, and the command line stores what it should (`Fixture 2 Release` → a Release line, Invert takes the rest of the fixtures, the fan lands per fixture). `Block` on a non-tracking sequence is refused with a clear message. A released LTP value holds through the cue's fade, then goes to default (no fade to default); fine for now. | ok |
+
+## Review: MA3 tracking (d4a5caa) and executor pages (e76b899)
+
+| # | Bug | Status |
+|---|-----|--------|
+| 49 | Per-attribute LTP orders (`Playback.key_order`) are runtime only, so a crash restore re-sent every tracked value: after A cue 1 Pan 0 → B Pan 1 → A Go cue 2 (Pan tracks, stays 1 from B), the restored show put Pan back to 0. The look changed on stage after recovery. | fixed: the autosave carries `runtime` (per-key LTP orders and fade sources); test `autosave_keeps_per_attribute_ltp`. A mid-fade restore now also continues from the live fade source |
+| 50 | Reviewed `fade_source` against per-attribute LTP (now fades from the LTP winner on stage), held executor keys across a page change (controller and touchscreen strips; strips are keyed by slot, so the release reaches the pressed executor), Fix and visible executors. | ok |

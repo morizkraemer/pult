@@ -205,6 +205,7 @@ impl Engine {
             clock: self.now(),
             state: &self.state,
             show: &self.show,
+            runtime: self.state.playback_runtime(),
         })
         .ok()?;
         self.autosaved = Some((key.0, key.1, key.2, state));
@@ -217,6 +218,7 @@ impl Engine {
     pub fn restore(&mut self, a: pult_core::showfile::Autosave) {
         self.show = a.show;
         self.state = a.state;
+        self.state.restore_playback_runtime(a.runtime);
         self.version = a.based_on;
         self.dirty = a.dirty;
         self.history.clear();
@@ -1369,6 +1371,63 @@ mod tests {
         // Programmer and grand master changes count as changes too.
         cmd(&mut back, r#"{"cmd":"grand_master","value":0.7}"#).unwrap();
         assert!(back.autosave_json().is_some());
+    }
+
+    #[test]
+    fn autosave_keeps_per_attribute_ltp() {
+        use pult_core::{fids, Cue, CueLine, LineContent, Sequence, Target};
+        let line = |vals: &[(Attribute, f32)]| {
+            CueLine::new(
+                Target::Fixtures(fids([31])),
+                LineContent::Values(vals.iter().cloned().collect()),
+            )
+        };
+        let cue = |n: f32, l: CueLine| Cue {
+            number: n,
+            lines: vec![l],
+            ..Default::default()
+        };
+        let seq = |id: u32, tracking: bool, cues: Vec<Cue>| Sequence {
+            id,
+            name: format!("S{id}"),
+            cues,
+            tracking,
+            ..e_seq()
+        };
+        fn e_seq() -> Sequence {
+            sample_show().sequences[0].clone()
+        }
+        let mut show = sample_show();
+        // A: cue 1 Pan 0, cue 2 changes only Dimmer (Pan tracks).
+        show.sequences.push(seq(
+            60,
+            true,
+            vec![
+                cue(
+                    1.0,
+                    line(&[(Attribute::Pan, 0.0), (Attribute::Dimmer, 1.0)]),
+                ),
+                cue(2.0, line(&[(Attribute::Dimmer, 0.5)])),
+            ],
+        ));
+        show.sequences.push(seq(
+            61,
+            false,
+            vec![cue(1.0, line(&[(Attribute::Pan, 1.0)]))],
+        ));
+        let dir = std::env::temp_dir().join(format!("pultd-ltp-{}", std::process::id()));
+        let mut e = Engine::new(show.clone(), ShowStore::new(&dir), None);
+        cmd(&mut e, r#"{"cmd":"go","sequence":60}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"go","sequence":61}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"go","sequence":60}"#).unwrap();
+        let pan = |e: &mut Engine| e.frame().fixtures[&FixtureId::from(31)][&Attribute::Pan];
+        assert_eq!(pan(&mut e), 1.0, "tracked Pan is not sent again");
+        let json = e.autosave_json().unwrap();
+        e.store.write_autosave(&json).unwrap();
+        let mut back = Engine::new(show, ShowStore::new(&dir), None);
+        let a = back.store.read_autosave().unwrap().unwrap();
+        back.restore(a);
+        assert_eq!(pan(&mut back), 1.0, "a restore must not change the look");
     }
 
     #[test]

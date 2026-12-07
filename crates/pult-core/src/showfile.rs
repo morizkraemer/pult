@@ -54,6 +54,9 @@ pub struct Autosave {
     pub clock: f64,
     pub state: EngineState,
     pub show: Show,
+    /// Per-attribute LTP and fade sources of running cues.
+    #[serde(default)]
+    pub runtime: crate::state::PlaybackRuntime,
 }
 
 /// Borrowing twin of [`Autosave`], so writing needs no clone of the show.
@@ -64,6 +67,7 @@ pub struct AutosaveRef<'a> {
     pub clock: f64,
     pub state: &'a EngineState,
     pub show: &'a Show,
+    pub runtime: crate::state::PlaybackRuntime,
 }
 
 pub const AUTOSAVE: &str = "autosave.json";
@@ -310,6 +314,7 @@ mod tests {
             clock: 7.5,
             state: &state,
             show: &show,
+            runtime: Default::default(),
         })
         .unwrap();
         store.write_autosave(&json).unwrap();
