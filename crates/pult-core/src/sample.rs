@@ -212,6 +212,9 @@ pub fn sample_show() -> Show {
             name: "Main".into(),
             tracking: false,
             wrap: true,
+            off_fade: 0.0,
+            auto_start: true,
+            auto_stop: true,
             cues: vec![
                 Cue {
                     number: 1.0,
@@ -253,6 +256,9 @@ pub fn sample_show() -> Show {
             name: "Spots".into(),
             tracking: true,
             wrap: true,
+            off_fade: 0.0,
+            auto_start: true,
+            auto_stop: true,
             cues: vec![
                 Cue {
                     number: 1.0,
@@ -276,6 +282,54 @@ pub fn sample_show() -> Show {
             ],
         },
     ];
+    show.phasers = vec![
+        Phaser {
+            id: 1,
+            name: "Dimmer wave".into(),
+            steps: vec![vals(&[(Dimmer, 1.0)]), vals(&[(Dimmer, 0.0)])],
+            mode: PhaserMode::Absolute,
+            bpm: 60.0,
+            phase_from: 0.0,
+            phase_to: 360.0,
+            width: 1.0,
+            transition: 1.0,
+            speed_master: None,
+        },
+        Phaser {
+            id: 2,
+            name: "Pan sway".into(),
+            steps: vec![vals(&[(Pan, 0.1)]), vals(&[(Pan, -0.1)])],
+            mode: PhaserMode::Relative,
+            bpm: 30.0,
+            phase_from: 0.0,
+            phase_to: 0.0,
+            width: 1.0,
+            transition: 1.0,
+            speed_master: None,
+        },
+    ];
+    show.sequences.push(Sequence {
+        id: 3,
+        name: "FX".into(),
+        tracking: false,
+        wrap: true,
+        off_fade: 1.0,
+        auto_start: true,
+        auto_stop: true,
+        cues: vec![Cue {
+            number: 1.0,
+            name: "Wave + sway".into(),
+            fade: 0.0,
+            delay: 0.0,
+            trigger: Trigger::Go,
+            lines: vec![
+                line(1, LineContent::Preset(2)),
+                line(1, LineContent::Phaser(1)),
+                line(2, LineContent::Preset(1)),
+                line(2, LineContent::Phaser(2)),
+            ],
+        }],
+    });
     show.executors = vec![
         Executor {
             id: 1,
@@ -304,6 +358,27 @@ pub fn sample_show() -> Show {
             slot: 10,
             assignment: Assignment::GrandMaster,
             fader: FaderFunction::Master,
+        },
+        Executor {
+            id: 3,
+            page: 1,
+            slot: 3,
+            assignment: Assignment::Sequence(3),
+            fader: FaderFunction::Master,
+        },
+        Executor {
+            id: 11,
+            page: 1,
+            slot: 11,
+            assignment: Assignment::FxSpeed,
+            fader: FaderFunction::Master,
+        },
+        Executor {
+            id: 21,
+            page: 2,
+            slot: 1,
+            assignment: Assignment::Sequence(2),
+            fader: FaderFunction::Temp,
         },
     ];
     show

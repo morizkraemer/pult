@@ -4,6 +4,7 @@
 
 pub mod attribute;
 pub mod model;
+pub mod phaser;
 pub mod render;
 pub mod sample;
 pub mod showfile;
