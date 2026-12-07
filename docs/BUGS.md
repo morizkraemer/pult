@@ -95,3 +95,9 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 |---|-----|--------|
 | 46 | `unknown_interface_falls_back_and_reports` failed now and then: since show safety, the send thread writes stats after sending, so the test read them before they were there. Test-only race; the console's stats are fine. | fixed: the test waits for the stats |
 | 47 | Phaser On stop, per-fixture fade/delay, MAtricks spread (c2e1df1, 398f1a0): Fade layer fans 0 → n s across Group 1, Store Cue writes it per fixture, every window opens without console errors, the command-line repros pass. | ok |
+
+## Reviewer check 3 (19:23): programming depth (c04d03a … bd8d9ac)
+
+| # | Note | Status |
+|---|------|--------|
+| 48 | Release, Invert, `Fade 0 Thru 2`, store filter, track sheet, Block: engine and UI tests pass, and the command line stores what it should (`Fixture 2 Release` → a Release line, Invert takes the rest of the fixtures, the fan lands per fixture). `Block` on a non-tracking sequence is refused with a clear message. A released LTP value holds through the cue's fade, then goes to default (no fade to default); fine for now. | ok |
