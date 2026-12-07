@@ -1,0 +1,794 @@
+//! Fine-grained show edits, so a UI never has to resend the whole show.
+//!
+//! Every edit is applied to a copy of the show and validated before it is
+//! committed ([`apply_all`]); a failing edit leaves the show untouched.
+//! Deleting something that is still used elsewhere is refused with a list
+//! of the users, unless `force` is set, which removes those references too
+//! (MA3 asks the same question).
+
+use crate::attribute::PresetKind;
+use crate::model::*;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Edit {
+    RenameShow {
+        name: String,
+    },
+    SetOutput {
+        output: OutputConfig,
+    },
+
+    // ---- fixture types & patch -----------------------------------------
+    PutFixtureType {
+        fixture_type: FixtureType,
+    },
+    DeleteFixtureType {
+        id: FixtureTypeId,
+    },
+    /// Adds `count` fixtures with consecutive ids from `first_id`. With an
+    /// address, they are patched back to back from it.
+    AddFixtures {
+        fixture_type: FixtureTypeId,
+        mode: String,
+        first_id: FixtureId,
+        #[serde(default = "one")]
+        count: u32,
+        name: String,
+        #[serde(default)]
+        universe: Option<u16>,
+        #[serde(default)]
+        address: Option<u16>,
+    },
+    PutFixture {
+        fixture: Fixture,
+    },
+    /// Sets or clears (`patch: null`) a fixture's address.
+    Patch {
+        fixture: FixtureId,
+        patch: Option<DmxAddress>,
+    },
+    /// Removes fixtures and every reference to them.
+    DeleteFixtures {
+        ids: Vec<FixtureId>,
+    },
+
+    // ---- pools -----------------------------------------------------------
+    PutGroup {
+        group: Group,
+    },
+    DeleteGroup {
+        id: GroupId,
+        #[serde(default)]
+        force: bool,
+    },
+    PutPreset {
+        preset: Preset,
+    },
+    DeletePreset {
+        id: PresetId,
+        #[serde(default)]
+        force: bool,
+    },
+    PutPhaser {
+        phaser: Phaser,
+    },
+    DeletePhaser {
+        id: PhaserId,
+        #[serde(default)]
+        force: bool,
+    },
+    /// Renames a group, preset, phaser or sequence.
+    Rename {
+        pool: Pool,
+        id: u32,
+        name: String,
+    },
+
+    // ---- sequences & cues ------------------------------------------------
+    PutSequence {
+        sequence: Sequence,
+    },
+    /// Changes sequence settings without touching its cues.
+    UpdateSequence {
+        id: SequenceId,
+        name: Option<String>,
+        tracking: Option<bool>,
+        wrap: Option<bool>,
+        off_fade: Option<f32>,
+        auto_start: Option<bool>,
+        auto_stop: Option<bool>,
+    },
+    DeleteSequence {
+        id: SequenceId,
+        #[serde(default)]
+        force: bool,
+    },
+    /// Inserts a cue in number order, or replaces the cue with that number.
+    PutCue {
+        sequence: SequenceId,
+        cue: Cue,
+    },
+    /// Changes a cue's name or timing, keeping its lines.
+    UpdateCue {
+        sequence: SequenceId,
+        number: f32,
+        name: Option<String>,
+        fade: Option<f32>,
+        delay: Option<f32>,
+        trigger: Option<Trigger>,
+    },
+    /// Gives a cue a new number; it moves to its new place in the list.
+    RenumberCue {
+        sequence: SequenceId,
+        number: f32,
+        to: f32,
+    },
+    DeleteCue {
+        sequence: SequenceId,
+        number: f32,
+    },
+
+    // ---- executors -------------------------------------------------------
+    /// Puts something on a page/slot, replacing whatever was there.
+    Assign {
+        page: u16,
+        slot: u16,
+        assignment: Assignment,
+        #[serde(default)]
+        fader: FaderFunction,
+    },
+    ClearSlot {
+        page: u16,
+        slot: u16,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pool {
+    Group,
+    Preset,
+    Phaser,
+    Sequence,
+}
+
+fn one() -> u32 {
+    1
+}
+
+#[derive(Debug, thiserror::Error, PartialEq)]
+pub enum EditError {
+    #[error("unknown {0} {1}")]
+    Unknown(&'static str, String),
+    #[error("{what} is still used by: {}. Use force to delete it anyway.", .users.join(", "))]
+    InUse { what: String, users: Vec<String> },
+    #[error("{0}")]
+    Invalid(String),
+}
+
+fn unknown(what: &'static str, id: impl ToString) -> EditError {
+    EditError::Unknown(what, id.to_string())
+}
+
+/// Applies edits in order as one transaction: all or nothing.
+pub fn apply_all(show: &mut Show, edits: Vec<Edit>) -> Result<Vec<Value>, EditError> {
+    let mut draft = show.clone();
+    let mut results = Vec::with_capacity(edits.len());
+    for e in edits {
+        results.push(apply(&mut draft, e)?);
+    }
+    let errs = draft.validate();
+    if !errs.is_empty() {
+        return Err(EditError::Invalid(errs.join("; ")));
+    }
+    *show = draft;
+    Ok(results)
+}
+
+/// Applies one edit without validating the whole show; use [`apply_all`].
+pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
+    match edit {
+        Edit::RenameShow { name } => show.name = name,
+        Edit::SetOutput { output } => show.output = output,
+
+        Edit::PutFixtureType { fixture_type } => {
+            upsert(&mut show.fixture_types, fixture_type, |t| t.id.clone())
+        }
+        Edit::DeleteFixtureType { id } => {
+            let users: Vec<String> = show
+                .fixtures
+                .iter()
+                .filter(|f| f.fixture_type == id)
+                .map(|f| format!("fixture {}", f.id))
+                .collect();
+            if !users.is_empty() {
+                return Err(EditError::InUse {
+                    what: format!("fixture type {id}"),
+                    users,
+                });
+            }
+            remove(&mut show.fixture_types, |t| t.id == id)
+                .ok_or_else(|| unknown("fixture type", &id))?;
+        }
+        Edit::AddFixtures {
+            fixture_type,
+            mode,
+            first_id,
+            count,
+            name,
+            universe,
+            address,
+        } => {
+            let ft = show
+                .fixture_type(&fixture_type)
+                .ok_or_else(|| unknown("fixture type", &fixture_type))?;
+            let m = ft
+                .modes
+                .iter()
+                .find(|m| m.name == mode)
+                .ok_or_else(|| unknown("mode", &mode))?;
+            let footprint = m.footprint;
+            if count == 0 {
+                return Err(EditError::Invalid("count must be at least 1".into()));
+            }
+            let mut ids = Vec::new();
+            for i in 0..count {
+                let id = first_id + i;
+                if show.fixture(id).is_some() {
+                    return Err(EditError::Invalid(format!("fixture {id} already exists")));
+                }
+                let patch = address.map(|a| DmxAddress {
+                    universe: universe.unwrap_or(1),
+                    address: a + (i as u16) * footprint,
+                });
+                let name = if count == 1 {
+                    name.clone()
+                } else {
+                    format!("{name} {}", i + 1)
+                };
+                show.fixtures.push(Fixture {
+                    id,
+                    name,
+                    fixture_type: fixture_type.clone(),
+                    mode: mode.clone(),
+                    patch,
+                    position: None,
+                });
+                ids.push(id);
+            }
+            show.fixtures.sort_by_key(|f| f.id);
+            return Ok(json!({ "fixtures": ids }));
+        }
+        Edit::PutFixture { fixture } => {
+            upsert(&mut show.fixtures, fixture, |f| f.id);
+            show.fixtures.sort_by_key(|f| f.id);
+        }
+        Edit::Patch { fixture, patch } => {
+            let f = show
+                .fixtures
+                .iter_mut()
+                .find(|f| f.id == fixture)
+                .ok_or_else(|| unknown("fixture", fixture))?;
+            f.patch = patch;
+        }
+        Edit::DeleteFixtures { ids } => {
+            for id in &ids {
+                show.fixture(*id).ok_or_else(|| unknown("fixture", id))?;
+            }
+            show.fixtures.retain(|f| !ids.contains(&f.id));
+            for g in &mut show.groups {
+                g.fixtures.retain(|f| !ids.contains(f));
+            }
+            for p in &mut show.presets {
+                p.per_fixture.retain(|f, _| !ids.contains(f));
+            }
+            for s in &mut show.sequences {
+                for c in &mut s.cues {
+                    for l in &mut c.lines {
+                        if let Target::Fixtures(fs) = &mut l.target {
+                            fs.retain(|f| !ids.contains(f));
+                        }
+                    }
+                    c.lines
+                        .retain(|l| !matches!(&l.target, Target::Fixtures(fs) if fs.is_empty()));
+                }
+            }
+        }
+
+        Edit::PutGroup { group } => upsert(&mut show.groups, group, |g| g.id),
+        Edit::DeleteGroup { id, force } => {
+            show.group(id).ok_or_else(|| unknown("group", id))?;
+            let mut users = line_users(show, |l| l.target == Target::Group(id));
+            users.extend(
+                show.executors
+                    .iter()
+                    .filter(|e| e.assignment == Assignment::GroupMaster(id))
+                    .map(|e| format!("executor {}", e.id)),
+            );
+            check_users(format!("group {id}"), users, force)?;
+            remove_lines(show, |l| l.target == Target::Group(id));
+            show.executors
+                .retain(|e| e.assignment != Assignment::GroupMaster(id));
+            remove(&mut show.groups, |g| g.id == id);
+        }
+        Edit::PutPreset { preset } => upsert(&mut show.presets, preset, |p| p.id),
+        Edit::DeletePreset { id, force } => {
+            show.preset(id).ok_or_else(|| unknown("preset", id))?;
+            let is = |l: &CueLine| l.content == LineContent::Preset(id);
+            check_users(format!("preset {id}"), line_users(show, is), force)?;
+            remove_lines(show, is);
+            remove(&mut show.presets, |p| p.id == id);
+        }
+        Edit::PutPhaser { phaser } => upsert(&mut show.phasers, phaser, |p| p.id),
+        Edit::DeletePhaser { id, force } => {
+            show.phaser(id).ok_or_else(|| unknown("phaser", id))?;
+            let is = |l: &CueLine| l.content == LineContent::Phaser(id);
+            check_users(format!("phaser {id}"), line_users(show, is), force)?;
+            remove_lines(show, is);
+            remove(&mut show.phasers, |p| p.id == id);
+        }
+        Edit::Rename { pool, id, name } => {
+            let slot = match pool {
+                Pool::Group => show
+                    .groups
+                    .iter_mut()
+                    .find(|x| x.id == id)
+                    .map(|x| &mut x.name),
+                Pool::Preset => show
+                    .presets
+                    .iter_mut()
+                    .find(|x| x.id == id)
+                    .map(|x| &mut x.name),
+                Pool::Phaser => show
+                    .phasers
+                    .iter_mut()
+                    .find(|x| x.id == id)
+                    .map(|x| &mut x.name),
+                Pool::Sequence => show
+                    .sequences
+                    .iter_mut()
+                    .find(|x| x.id == id)
+                    .map(|x| &mut x.name),
+            };
+            *slot.ok_or_else(|| unknown("pool item", id))? = name;
+        }
+
+        Edit::PutSequence { mut sequence } => {
+            sort_cues(&mut sequence);
+            upsert(&mut show.sequences, sequence, |s| s.id)
+        }
+        Edit::UpdateSequence {
+            id,
+            name,
+            tracking,
+            wrap,
+            off_fade,
+            auto_start,
+            auto_stop,
+        } => {
+            let s = sequence_mut(show, id)?;
+            set(&mut s.name, name);
+            set(&mut s.tracking, tracking);
+            set(&mut s.wrap, wrap);
+            set(&mut s.off_fade, off_fade.map(|v| v.max(0.0)));
+            set(&mut s.auto_start, auto_start);
+            set(&mut s.auto_stop, auto_stop);
+        }
+        Edit::DeleteSequence { id, force } => {
+            show.sequence(id).ok_or_else(|| unknown("sequence", id))?;
+            let users: Vec<String> = show
+                .executors
+                .iter()
+                .filter(|e| e.assignment == Assignment::Sequence(id))
+                .map(|e| format!("executor {} (page {} slot {})", e.id, e.page, e.slot))
+                .collect();
+            check_users(format!("sequence {id}"), users, force)?;
+            show.executors
+                .retain(|e| e.assignment != Assignment::Sequence(id));
+            remove(&mut show.sequences, |s| s.id == id);
+        }
+        Edit::PutCue { sequence, cue } => {
+            let s = sequence_mut(show, sequence)?;
+            s.cues.retain(|c| c.number != cue.number);
+            s.cues.push(cue);
+            sort_cues(s);
+        }
+        Edit::UpdateCue {
+            sequence,
+            number,
+            name,
+            fade,
+            delay,
+            trigger,
+        } => {
+            let c = cue_mut(show, sequence, number)?;
+            set(&mut c.name, name);
+            set(&mut c.fade, fade.map(|v| v.max(0.0)));
+            set(&mut c.delay, delay.map(|v| v.max(0.0)));
+            set(&mut c.trigger, trigger);
+        }
+        Edit::RenumberCue {
+            sequence,
+            number,
+            to,
+        } => {
+            let s = sequence_mut(show, sequence)?;
+            if s.cues.iter().any(|c| c.number == to) {
+                return Err(EditError::Invalid(format!("cue {to} already exists")));
+            }
+            let c = s
+                .cues
+                .iter_mut()
+                .find(|c| c.number == number)
+                .ok_or_else(|| unknown("cue", number))?;
+            c.number = to;
+            sort_cues(s);
+        }
+        Edit::DeleteCue { sequence, number } => {
+            let s = sequence_mut(show, sequence)?;
+            remove(&mut s.cues, |c| c.number == number).ok_or_else(|| unknown("cue", number))?;
+        }
+
+        Edit::Assign {
+            page,
+            slot,
+            assignment,
+            fader,
+        } => {
+            let id = match show.executor_at(page, slot) {
+                Some(e) => e.id,
+                None => show.executors.iter().map(|e| e.id).max().unwrap_or(0) + 1,
+            };
+            upsert(
+                &mut show.executors,
+                Executor {
+                    id,
+                    page,
+                    slot,
+                    assignment,
+                    fader,
+                },
+                |e| e.id,
+            );
+            show.executors.sort_by_key(|e| (e.page, e.slot));
+            return Ok(json!({ "executor": id }));
+        }
+        Edit::ClearSlot { page, slot } => {
+            remove(&mut show.executors, |e| e.page == page && e.slot == slot)
+                .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
+        }
+    }
+    Ok(Value::Null)
+}
+
+fn set<T>(slot: &mut T, v: Option<T>) {
+    if let Some(v) = v {
+        *slot = v;
+    }
+}
+
+fn upsert<T, K: PartialEq>(list: &mut Vec<T>, item: T, key: impl Fn(&T) -> K) {
+    let k = key(&item);
+    match list.iter_mut().find(|x| key(x) == k) {
+        Some(slot) => *slot = item,
+        None => list.push(item),
+    }
+}
+
+fn remove<T>(list: &mut Vec<T>, pred: impl Fn(&T) -> bool) -> Option<T> {
+    let i = list.iter().position(pred)?;
+    Some(list.remove(i))
+}
+
+fn sort_cues(s: &mut Sequence) {
+    s.cues.sort_by(|a, b| a.number.total_cmp(&b.number));
+}
+
+fn sequence_mut(show: &mut Show, id: SequenceId) -> Result<&mut Sequence, EditError> {
+    show.sequences
+        .iter_mut()
+        .find(|s| s.id == id)
+        .ok_or_else(|| unknown("sequence", id))
+}
+
+fn cue_mut(show: &mut Show, seq: SequenceId, number: f32) -> Result<&mut Cue, EditError> {
+    sequence_mut(show, seq)?
+        .cues
+        .iter_mut()
+        .find(|c| c.number == number)
+        .ok_or_else(|| unknown("cue", number))
+}
+
+fn line_users(show: &Show, pred: impl Fn(&CueLine) -> bool) -> Vec<String> {
+    let mut users = Vec::new();
+    for s in &show.sequences {
+        for c in &s.cues {
+            if c.lines.iter().any(&pred) {
+                users.push(format!("sequence {} cue {}", s.id, c.number));
+            }
+        }
+    }
+    users
+}
+
+fn remove_lines(show: &mut Show, pred: impl Fn(&CueLine) -> bool) {
+    for s in &mut show.sequences {
+        for c in &mut s.cues {
+            c.lines.retain(|l| !pred(l));
+        }
+    }
+}
+
+fn check_users(what: String, users: Vec<String>, force: bool) -> Result<(), EditError> {
+    if users.is_empty() || force {
+        Ok(())
+    } else {
+        Err(EditError::InUse { what, users })
+    }
+}
+
+/// How Store treats an existing cue (MA3's Store options).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum StoreMode {
+    /// Refuse if the cue exists.
+    #[default]
+    Create,
+    /// Replace the cue's lines (timing and name kept unless given).
+    Overwrite,
+    /// Add the programmer to the cue's lines.
+    Merge,
+}
+
+/// Merges `new` lines into `lines`: hand-set values on the same fixtures are
+/// combined, a preset replaces one of the same kind on the same target, and
+/// anything else is added.
+pub fn merge_lines(show: &Show, lines: &mut Vec<CueLine>, new: Vec<CueLine>) {
+    let kind = |c: &LineContent| match c {
+        LineContent::Preset(p) => show.preset(*p).map(|p| p.kind),
+        _ => None,
+    };
+    for n in new {
+        match &n.content {
+            LineContent::Values(vals) => {
+                if let Some(LineContent::Values(old)) = lines
+                    .iter_mut()
+                    .find(|l| l.target == n.target && matches!(l.content, LineContent::Values(_)))
+                    .map(|l| &mut l.content)
+                {
+                    old.extend(vals.clone());
+                    continue;
+                }
+            }
+            LineContent::Preset(_) => {
+                let k: Option<PresetKind> = kind(&n.content);
+                lines.retain(|l| {
+                    !(l.target == n.target && kind(&l.content).is_some() && kind(&l.content) == k)
+                });
+            }
+            LineContent::Phaser(_) => {
+                if lines
+                    .iter()
+                    .any(|l| l.target == n.target && l.content == n.content)
+                {
+                    continue;
+                }
+            }
+        }
+        lines.push(n);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sample::sample_show;
+
+    fn edit(show: &mut Show, json: &str) -> Result<Value, EditError> {
+        let e: Edit = serde_json::from_str(json).unwrap();
+        apply_all(show, vec![e]).map(|mut v| v.remove(0))
+    }
+
+    #[test]
+    fn add_fixtures_patches_back_to_back() {
+        let mut show = sample_show();
+        let r = edit(
+            &mut show,
+            r#"{"op":"add_fixtures","fixture_type":"generic/rgb","mode":"3ch","first_id":101,"count":3,"name":"Par","address":100}"#,
+        )
+        .unwrap();
+        assert_eq!(r["fixtures"], json!([101, 102, 103]));
+        assert_eq!(
+            show.fixture(103).unwrap().patch,
+            Some(DmxAddress {
+                universe: 1,
+                address: 106
+            })
+        );
+        assert_eq!(show.fixture(102).unwrap().name, "Par 2");
+    }
+
+    #[test]
+    fn overlapping_patch_is_refused_and_show_unchanged() {
+        let mut show = sample_show();
+        let before = show.clone();
+        let err = edit(
+            &mut show,
+            r#"{"op":"patch","fixture":2,"patch":{"universe":1,"address":11}}"#,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("overlaps"), "{err}");
+        assert_eq!(show, before);
+    }
+
+    #[test]
+    fn batch_is_all_or_nothing() {
+        let mut show = sample_show();
+        let before = show.clone();
+        let edits: Vec<Edit> = serde_json::from_str(
+            r#"[{"op":"rename_show","name":"X"},{"op":"delete_cue","sequence":1,"number":99}]"#,
+        )
+        .unwrap();
+        assert!(apply_all(&mut show, edits).is_err());
+        assert_eq!(show, before);
+    }
+
+    #[test]
+    fn deleting_fixtures_cleans_references() {
+        let mut show = sample_show();
+        show.sequences[0].cues[0].lines.push(CueLine {
+            target: Target::Fixtures(vec![11]),
+            content: LineContent::Preset(3),
+            fade: None,
+            delay: None,
+        });
+        edit(&mut show, r#"{"op":"delete_fixtures","ids":[11]}"#).unwrap();
+        assert!(!show.groups[0].fixtures.contains(&11));
+        assert!(!show.sequences[0].cues[0]
+            .lines
+            .iter()
+            .any(|l| l.target == Target::Fixtures(vec![])));
+    }
+
+    #[test]
+    fn deleting_used_things_needs_force() {
+        let mut show = sample_show();
+        let err = edit(&mut show, r#"{"op":"delete_preset","id":2}"#).unwrap_err();
+        assert!(
+            matches!(&err, EditError::InUse { users, .. } if users.len() == 3),
+            "{err}"
+        );
+        edit(&mut show, r#"{"op":"delete_preset","id":2,"force":true}"#).unwrap();
+        assert!(show.preset(2).is_none());
+        assert!(show.validate().is_empty());
+
+        let err = edit(&mut show, r#"{"op":"delete_group","id":1}"#).unwrap_err();
+        assert!(err.to_string().contains("executor 9"), "{err}");
+        edit(&mut show, r#"{"op":"delete_group","id":1,"force":true}"#).unwrap();
+        assert!(show.executor(9).is_none());
+
+        assert!(edit(&mut show, r#"{"op":"delete_sequence","id":1}"#).is_err());
+        edit(&mut show, r#"{"op":"delete_sequence","id":1,"force":true}"#).unwrap();
+        assert!(show.executor(1).is_none());
+        assert!(edit(
+            &mut show,
+            r#"{"op":"delete_fixture_type","id":"generic/dimmer"}"#
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn cues_by_number() {
+        let mut show = sample_show();
+        edit(
+            &mut show,
+            r#"{"op":"put_cue","sequence":1,"cue":{"number":1.5,"name":"Between","lines":[]}}"#,
+        )
+        .unwrap();
+        let numbers: Vec<f32> = show.sequences[0].cues.iter().map(|c| c.number).collect();
+        assert_eq!(numbers, vec![1.0, 1.5, 2.0, 3.0]);
+        edit(
+            &mut show,
+            r#"{"op":"update_cue","sequence":1,"number":1.5,"fade":4,"trigger":{"kind":"follow"}}"#,
+        )
+        .unwrap();
+        assert_eq!(show.sequences[0].cues[1].fade, 4.0);
+        assert_eq!(show.sequences[0].cues[1].trigger, Trigger::Follow);
+        edit(
+            &mut show,
+            r#"{"op":"renumber_cue","sequence":1,"number":1.5,"to":10}"#,
+        )
+        .unwrap();
+        assert_eq!(show.sequences[0].cues.last().unwrap().name, "Between");
+        assert!(edit(
+            &mut show,
+            r#"{"op":"renumber_cue","sequence":1,"number":10,"to":2}"#
+        )
+        .is_err());
+        edit(&mut show, r#"{"op":"delete_cue","sequence":1,"number":10}"#).unwrap();
+        assert_eq!(show.sequences[0].cues.len(), 3);
+    }
+
+    #[test]
+    fn assign_and_clear_slots() {
+        let mut show = sample_show();
+        let r = edit(
+            &mut show,
+            r#"{"op":"assign","page":3,"slot":1,"assignment":{"sequence":3}}"#,
+        )
+        .unwrap();
+        let id = r["executor"].as_u64().unwrap() as u32;
+        assert_eq!(show.executor_at(3, 1).unwrap().id, id);
+        // Re-assigning the slot keeps the executor id.
+        let r = edit(
+            &mut show,
+            r#"{"op":"assign","page":3,"slot":1,"assignment":"grand_master"}"#,
+        )
+        .unwrap();
+        assert_eq!(r["executor"], json!(id));
+        edit(&mut show, r#"{"op":"clear_slot","page":3,"slot":1}"#).unwrap();
+        assert!(show.executor_at(3, 1).is_none());
+    }
+
+    #[test]
+    fn update_sequence_and_rename() {
+        let mut show = sample_show();
+        edit(
+            &mut show,
+            r#"{"op":"update_sequence","id":1,"tracking":true,"off_fade":2.5}"#,
+        )
+        .unwrap();
+        assert!(show.sequences[0].tracking);
+        assert_eq!(show.sequences[0].off_fade, 2.5);
+        edit(
+            &mut show,
+            r#"{"op":"rename","pool":"group","id":1,"name":"Pars"}"#,
+        )
+        .unwrap();
+        assert_eq!(show.group(1).unwrap().name, "Pars");
+        assert!(edit(
+            &mut show,
+            r#"{"op":"rename","pool":"preset","id":99,"name":"x"}"#
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn merge_lines_combines_values_and_replaces_presets_of_a_kind() {
+        let show = sample_show();
+        let vals =
+            |a: crate::Attribute, v: f32| LineContent::Values([(a, v)].into_iter().collect());
+        let line = |t: Target, c: LineContent| CueLine {
+            target: t,
+            content: c,
+            fade: None,
+            delay: None,
+        };
+        let mut lines = vec![
+            line(
+                Target::Fixtures(vec![1]),
+                vals(crate::Attribute::Dimmer, 1.0),
+            ),
+            line(Target::Group(1), LineContent::Preset(2)),
+        ];
+        merge_lines(
+            &show,
+            &mut lines,
+            vec![
+                line(Target::Fixtures(vec![1]), vals(crate::Attribute::Pan, 0.5)),
+                line(Target::Group(1), LineContent::Preset(3)),
+                line(Target::Group(1), LineContent::Preset(1)),
+            ],
+        );
+        assert_eq!(lines.len(), 3);
+        let LineContent::Values(v) = &lines[0].content else {
+            panic!()
+        };
+        assert_eq!(v.len(), 2);
+        assert!(lines.iter().any(|l| l.content == LineContent::Preset(3)));
+        assert!(!lines.iter().any(|l| l.content == LineContent::Preset(2)));
+    }
+}
