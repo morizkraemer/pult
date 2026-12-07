@@ -25,7 +25,7 @@ struct Args {
     #[arg(long, default_value = "shows")]
     shows: PathBuf,
     /// Show to load (latest version). Starts with the standard show (ten
-    /// MAC Viper AirFX) if it has never been saved.
+    /// Showtec Sunstrip Active, 10 Channel) if it has never been saved.
     #[arg(long, default_value = "Pult")]
     show: String,
     /// Load a specific saved version instead of the latest.
@@ -91,7 +91,7 @@ async fn main() -> anyhow_free::Result {
         }
         Err(ShowFileError::NoVersions(_)) if args.show_version.is_none() => {
             tracing::info!(
-                "no saved show {:?}; starting with the standard show, 10 MAC Viper AirFX (unsaved)",
+                "no saved show {:?}; starting with the standard show, 10 Showtec Sunstrip Active (unsaved)",
                 args.show
             );
             let mut s = default_show();
