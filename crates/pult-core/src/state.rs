@@ -130,6 +130,13 @@ pub struct Playback {
     /// Set while a crossfade fader drives the fade by hand.
     #[serde(default)]
     pub manual: Option<ManualFade>,
+    /// What was on stage for this sequence's keys when the cue started: its
+    /// own output (mid-fade included) plus, for LTP values new to it, what
+    /// other sequences showed. The cue fades from here, so a Go during a
+    /// fade or a second sequence never jumps. `None` = fade from the
+    /// previous cue's values. Runtime only (tuple keys don't serialise).
+    #[serde(skip)]
+    pub from_values: Option<BTreeMap<(FixtureId, Attribute), f32>>,
 }
 
 fn one() -> f32 {
@@ -400,7 +407,7 @@ impl EngineState {
                     .is_some_and(|p| p.release.is_none());
                 if old <= 0.0 && v > 0.0 && !running && (temp || s.auto_start) && !s.cues.is_empty()
                 {
-                    self.start_cue(seq, None, 0, now);
+                    self.start_cue(show, seq, None, 0, now);
                     if temp {
                         self.playbacks.get_mut(&seq).unwrap().temporary = true;
                     }
@@ -530,7 +537,7 @@ impl EngineState {
             Some(p) if s.wrap => (Some(p.cue), 0),
             Some(p) => (Some(p.cue), p.cue),
         };
-        self.start_cue(seq, from, next, now);
+        self.start_cue(show, seq, from, next, now);
         Ok(())
     }
 
@@ -547,7 +554,7 @@ impl EngineState {
             Some(p) if s.wrap => (Some(p.cue), s.cues.len() - 1),
             Some(p) => (Some(p.cue), 0),
         };
-        self.start_cue(seq, from, prev, now);
+        self.start_cue(show, seq, from, prev, now);
         Ok(())
     }
 
@@ -565,7 +572,7 @@ impl EngineState {
             return Err(StateError::Unknown("cue index", cue as u32));
         }
         let from = self.playbacks.get(&seq).map(|p| p.cue);
-        self.start_cue(seq, from, cue, now);
+        self.start_cue(show, seq, from, cue, now);
         Ok(())
     }
 
@@ -635,7 +642,7 @@ impl EngineState {
                 if s.cues.is_empty() {
                     return Err(StateError::EmptySequence(seq));
                 }
-                self.start_cue(seq, None, 0, now);
+                self.start_cue(show, seq, None, 0, now);
                 self.playbacks.get_mut(&seq).unwrap().temporary = true;
             }
             self.playbacks.get_mut(&seq).unwrap().flash = true;
@@ -665,7 +672,15 @@ impl EngineState {
             .ok_or(StateError::EmptySlot(page, slot))
     }
 
-    fn start_cue(&mut self, seq: SequenceId, from: Option<usize>, cue: usize, now: f64) {
+    fn start_cue(
+        &mut self,
+        show: &Show,
+        seq: SequenceId,
+        from: Option<usize>,
+        cue: usize,
+        now: f64,
+    ) {
+        let from_values = crate::render::fade_source(show, self, seq, from, cue, now);
         self.trigger_counter += 1;
         // A held flash survives a Go; anything else starts fresh.
         let flash = self
@@ -686,6 +701,7 @@ impl EngineState {
                 temporary: false,
                 rate,
                 manual: None,
+                from_values,
             },
         );
     }
@@ -740,7 +756,7 @@ impl EngineState {
                 if now >= t {
                     let (from, flash, temporary) = (Some(p.cue), p.flash, p.temporary);
                     // Start at the due time, not `now`, so timing does not drift.
-                    self.start_cue(id, from, next, t);
+                    self.start_cue(show, id, from, next, t);
                     let p = self.playbacks.get_mut(&id).unwrap();
                     p.flash = flash;
                     p.temporary = temporary;
@@ -895,6 +911,10 @@ impl EngineState {
                 None => gone.push(*seq),
             }
             pb.from_cue = pb.from_cue.and_then(map);
+            // Fixtures deleted or renumbered away no longer fade.
+            if let Some(m) = &mut pb.from_values {
+                m.retain(|(f, _), _| new.unit(*f).is_some());
+            }
         }
         for seq in gone {
             self.playbacks.remove(&seq);
@@ -1323,6 +1343,7 @@ impl EngineState {
                         temporary: false,
                         rate: 1.0,
                         manual: None,
+                        from_values: None,
                     },
                 );
             }
@@ -1410,7 +1431,7 @@ impl EngineState {
                     if s.cues.is_empty() {
                         return Err(StateError::EmptySequence(seq));
                     }
-                    self.start_cue(seq, None, 0, now);
+                    self.start_cue(show, seq, None, 0, now);
                     self.playbacks.get_mut(&seq).unwrap().temporary = true;
                 }
             }

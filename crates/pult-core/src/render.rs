@@ -316,6 +316,52 @@ fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> CueValues {
     out
 }
 
+/// Where a cue starting on `seq` fades from (see `Playback::from_values`):
+/// the sequence's own output at `now` when it moves on from a running cue,
+/// plus the LTP values other sequences show for keys new to it. Intensity
+/// only ever comes from the sequence itself, as it merges HTP.
+pub(crate) fn fade_source(
+    show: &Show,
+    state: &EngineState,
+    seq_id: SequenceId,
+    from: Option<usize>,
+    cue: usize,
+    now: f64,
+) -> Option<BTreeMap<Key, f32>> {
+    let seq = show.sequence(seq_id)?;
+    let mut src = BTreeMap::new();
+    let prio = |id: &SequenceId| show.sequence(*id).map(|s| s.priority).unwrap_or_default();
+    let mut others: Vec<(&SequenceId, &Playback)> = state
+        .playbacks
+        .iter()
+        .filter(|(id, p)| **id != seq_id && p.release_level(now) > 0.0)
+        .collect();
+    others.sort_by_key(|(id, p)| (prio(id), p.trigger_order));
+    let wanted = cue_values(show, seq, cue);
+    for (id, pb) in others {
+        let Some(s) = show.sequence(*id) else {
+            continue;
+        };
+        for (k, v) in sequence_output(show, s, pb, pb.time(now)).0 {
+            if !k.1.is_intensity() && wanted.contains_key(&k) {
+                src.insert(k, v);
+            }
+        }
+    }
+    if let (Some(_), Some(pb)) = (from, state.playbacks.get(&seq_id)) {
+        src.extend(sequence_output(show, seq, pb, pb.time(now)).0);
+    } else if let Some(i) = from {
+        if i < seq.cues.len() {
+            src.extend(
+                cue_values(show, seq, i)
+                    .into_iter()
+                    .map(|(k, (v, _))| (k, v)),
+            );
+        }
+    }
+    Some(src)
+}
+
 /// Output of one running sequence at time `now`, and the move-in-black
 /// values it would like to prepare (applied only where the stage is dark).
 fn sequence_output(
@@ -345,11 +391,18 @@ fn sequence_output(
     };
     let default_timing = (cue.fade, cue.delay);
 
-    let keys: BTreeSet<&Key> = to.keys().chain(from.keys()).collect();
+    // Fade from what was on stage when the cue started, if known.
+    let keys: BTreeSet<&Key> = match &pb.from_values {
+        Some(live) => to.keys().chain(live.keys()).collect(),
+        None => to.keys().chain(from.keys()).collect(),
+    };
     let mut out = BTreeMap::new();
     for key in keys {
         let target = to.get(key);
-        let source = from.get(key).map(|(v, _)| *v);
+        let source = match &pb.from_values {
+            Some(live) => live.get(key).copied(),
+            None => from.get(key).map(|(v, _)| *v),
+        };
         let timing = target.and_then(|(_, t)| *t).unwrap_or(default_timing);
         let p = progress(timing);
         let v = if key.1.is_intensity() {

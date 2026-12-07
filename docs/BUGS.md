@@ -58,3 +58,10 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | 33 | Layout / MAtricks / macros / rights (4a03f98) | Reviewed rights (loopback always Full, checked before library and slow commands), every new window opens without console errors. Unquoted labels starting with Full, Zero, At or T mis-parsed (their known gap). | fixed: only Thru / + / - followed by a number still extend the object |
 | 34 | Controller mapping (67798cf) | Builds need ALSA headers on Linux (`libasound2-dev`) because of MIDI; a cloud or Linux build fails without them. Mac is unaffected. pultd starts fine without a MIDI device (logs "MIDI unavailable"). | noted |
 | 35 | Multi-instance (f7a9f36 …) | Engine and UI tests pass; standard show is now 10 Showtec Sunstrip Active. | ok |
+
+## From the MA3 audit (show-stoppers)
+
+| # | Area | Bug | Repro | Status |
+|---|------|-----|-------|--------|
+| 36 | Playback | Go (or Back, Goto, a Follow) during a fade jumped: the next cue faded from the previous cue's *end* values, not from where the fade was. | tracking seq: cue 1 Pan 0, cue 2 Pan 1 (4 s), cue 3 Pan 0 (4 s); Go, Go, Go 1 s later → Pan jumped 0.25 → ~1 | fixed: a starting cue fades from the sequence's live output (`Playback.from_values`, runtime only) |
+| 37 | Playback | An LTP value new to a sequence snapped in, even with a fade, when another sequence already had the fixture somewhere else. | seq 81 Pan 0, seq 82 Pan 1 (4 s): Go 81, Go 82 → Pan at 1 at once | fixed: it fades from the value other sequences show on stage. Intensity still merges HTP. With nothing else on it, it still snaps (no programmer source) |

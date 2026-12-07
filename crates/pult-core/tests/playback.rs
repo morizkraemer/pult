@@ -319,3 +319,77 @@ fn move_in_black_leaves_fixtures_lit_by_another_sequence_alone() {
         "dark now: MIB prepares cue 2, got {pan}"
     );
 }
+
+fn pan_cue(number: f32, fade: f32, f: u32, pan: f32) -> Cue {
+    cue(
+        number,
+        fade,
+        vec![line(
+            Target::Fixtures(pult_core::fids([f])),
+            &[(Attribute::Dimmer, 1.0), (Attribute::Pan, pan)],
+        )],
+    )
+}
+
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() < 1e-3
+}
+
+#[test]
+fn go_during_a_fade_continues_from_where_it_is() {
+    let mut show = sample_show();
+    let mut s = seq(
+        50,
+        Priority::Normal,
+        vec![
+            pan_cue(1.0, 0.0, 31, 0.0),
+            pan_cue(2.0, 4.0, 31, 1.0),
+            pan_cue(3.0, 4.0, 31, 0.0),
+        ],
+    );
+    s.tracking = true;
+    show.sequences.push(s);
+    let mut st = EngineState::default();
+    st.go(&show, 50, 0.0).unwrap();
+    st.go(&show, 50, 1.0).unwrap();
+    let pan = value(&show, &st, 2.0, 31, Attribute::Pan);
+    assert!(near(pan, 0.25), "1 s into a 4 s fade, got {pan}");
+    st.go(&show, 50, 2.0).unwrap();
+    let pan = value(&show, &st, 2.0, 31, Attribute::Pan);
+    assert!(near(pan, 0.25), "Go must not jump, got {pan}");
+    let pan = value(&show, &st, 4.0, 31, Attribute::Pan);
+    assert!(near(pan, 0.125), "halfway from 0.25 to 0, got {pan}");
+    let pan = value(&show, &st, 6.0, 31, Attribute::Pan);
+    assert!(near(pan, 0.0), "arrives at cue 3, got {pan}");
+
+    // Back during a fade starts from where it is, too.
+    st.go(&show, 50, 10.0).unwrap(); // wraps to cue 1 (0 s)
+    st.go(&show, 50, 11.0).unwrap(); // cue 2, at 1 by 15 s
+    st.go(&show, 50, 15.0).unwrap(); // cue 3, 4 s fade to 0
+    st.back(&show, 50, 16.0).unwrap(); // at 0.75, back to cue 2 (4 s)
+    let pan = value(&show, &st, 16.0, 31, Attribute::Pan);
+    assert!(near(pan, 0.75), "Back must not jump, got {pan}");
+    let pan = value(&show, &st, 18.0, 31, Attribute::Pan);
+    assert!(near(pan, 0.875), "fades from 0.75 to 1, got {pan}");
+}
+
+#[test]
+fn a_second_sequence_fades_ltp_values_from_the_stage() {
+    let mut show = sample_show();
+    show.sequences
+        .push(seq(81, Priority::Normal, vec![pan_cue(1.0, 0.0, 31, 0.0)]));
+    show.sequences
+        .push(seq(82, Priority::Normal, vec![pan_cue(1.0, 4.0, 31, 1.0)]));
+    let mut st = EngineState::default();
+    st.go(&show, 81, 0.0).unwrap();
+    st.go(&show, 82, 1.0).unwrap();
+    let pan = value(&show, &st, 1.5, 31, Attribute::Pan);
+    assert!(near(pan, 0.125), "fades from 0, got {pan}");
+    let pan = value(&show, &st, 3.0, 31, Attribute::Pan);
+    assert!(near(pan, 0.5), "halfway, got {pan}");
+    let pan = value(&show, &st, 5.0, 31, Attribute::Pan);
+    assert!(near(pan, 1.0), "arrives, got {pan}");
+    // Intensity still merges HTP: the new sequence fades its own Dimmer up.
+    let dim = value(&show, &st, 1.0, 31, Attribute::Dimmer);
+    assert!(near(dim, 1.0), "seq 81 keeps it lit, got {dim}");
+}
