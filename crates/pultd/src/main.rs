@@ -2,6 +2,7 @@
 
 mod api;
 mod engine;
+mod input;
 mod library;
 mod output;
 
@@ -155,6 +156,7 @@ async fn main() -> anyhow_free::Result {
         events,
         library,
     };
+    input::spawn(app_state.engine.clone(), app_state.events.clone());
     tokio::spawn(api::broadcaster(app_state.clone()));
 
     let router = api::router(app_state, ui_dir);

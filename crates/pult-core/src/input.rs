@@ -90,10 +90,14 @@ pub enum InputTarget {
     },
     /// Encoder `index` (1-6) of the encoder bar; the screen decides which
     /// attribute it is on.
-    Encoder { index: u8 },
+    Encoder {
+        index: u8,
+    },
     /// A command key by its label ("Please", "Store", "Clear", "7" …); the
     /// screen with controller input on acts as if it was pressed.
-    Key { key: String },
+    Key {
+        key: String,
+    },
     GrandMaster,
     PageNext,
     PagePrev,
@@ -181,9 +185,17 @@ impl InputEvent {
         let channel = (status & 0x0f) + 1;
         let (control, raw, value) = match status & 0xf0 {
             0x90 | 0x80 => {
-                let vel = if status & 0xf0 == 0x80 { 0 } else { *msg.get(2)? };
+                let vel = if status & 0xf0 == 0x80 {
+                    0
+                } else {
+                    *msg.get(2)?
+                };
                 let number = *msg.get(1)?;
-                (Control::Note { channel, number }, vel as i32, vel as f32 / 127.0)
+                (
+                    Control::Note { channel, number },
+                    vel as i32,
+                    vel as f32 / 127.0,
+                )
             }
             0xb0 => {
                 let (number, v) = (*msg.get(1)?, *msg.get(2)?);
@@ -209,9 +221,15 @@ impl InputEvent {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "target", rename_all = "snake_case")]
 pub enum ScreenEvent {
-    Key { key: String, pressed: bool },
+    Key {
+        key: String,
+        pressed: bool,
+    },
     /// `delta` in attribute range units (1.0 = full range).
-    Encoder { index: u8, delta: f32 },
+    Encoder {
+        index: u8,
+        delta: f32,
+    },
 }
 
 /// A message to send back to a device.
@@ -303,14 +321,23 @@ impl InputRuntime {
         let mut out = Vec::new();
         for (i, &v) in data.iter().enumerate() {
             let old = prev.and_then(|p| p.get(i).copied());
-            // First packet: nothing changed yet, only remember it.
-            if prev.is_some() && old != Some(v) {
+            let control = Control::Dmx {
+                universe,
+                channel: i as u16 + 1,
+            };
+            // First packet: nothing moved yet, but faders now know where
+            // the hardware is (for pickup).
+            if prev.is_none() {
+                self.states
+                    .entry((device.to_string(), control))
+                    .or_default()
+                    .last_hw = Some(v as f32 / 255.0);
+                continue;
+            }
+            if old != Some(v) {
                 out.push(InputEvent {
                     device: device.to_string(),
-                    control: Control::Dmx {
-                        universe,
-                        channel: i as u16 + 1,
-                    },
+                    control,
                     value: v as f32 / 255.0,
                     raw: v as i32,
                 });
@@ -416,7 +443,8 @@ impl InputRuntime {
         for b in bindings {
             let key = (b.device.clone(), b.control.clone());
             if b.mode == InputMode::Rate {
-                if let (Some(s), InputTarget::Encoder { index }) = (self.states.get(&key), &b.target)
+                if let (Some(s), InputTarget::Encoder { index }) =
+                    (self.states.get(&key), &b.target)
                 {
                     if s.rate != 0.0 {
                         screen.push(ScreenEvent::Encoder {
@@ -549,7 +577,7 @@ fn drive(
                     ..ev.clone()
                 })
             });
-            if down == was && s.last_hw.is_some() {
+            if down == was {
                 return None; // no edge (a CC button resending, DMX noise)
             }
             if b.mode == InputMode::Toggle {
@@ -614,11 +642,9 @@ fn target_level(show: &Show, st: &EngineState, t: &InputTarget, s: &BindState) -
     Some(match t {
         InputTarget::ExecutorFader { slot, page } => {
             let id = exec_for(show, st, *slot, *page);
-            id.map(|id| {
-                match show.executor(id).map(|e| &e.assignment) {
-                    Some(crate::Assignment::GrandMaster) => st.grand_master,
-                    _ => st.fader(id),
-                }
+            id.map(|id| match show.executor(id).map(|e| &e.assignment) {
+                Some(crate::Assignment::GrandMaster) => st.grand_master,
+                _ => st.fader(id),
             })
             .unwrap_or(0.0)
         }
@@ -641,13 +667,7 @@ fn target_level(show: &Show, st: &EngineState, t: &InputTarget, s: &BindState) -
                 0.0
             }
         }
-        InputTarget::Key { .. } => {
-            if s.toggled {
-                1.0
-            } else {
-                return None;
-            }
-        }
+        InputTarget::Key { .. } if s.toggled => 1.0,
         _ => return None,
     })
 }
@@ -666,12 +686,27 @@ fn feedback_message(b: &Binding, level: f32) -> Option<Vec<u8>> {
             let v = (level * 16383.0).round() as u16;
             vec![0xe0 | (channel - 1), (v & 0x7f) as u8, (v >> 7) as u8]
         }
-        (Control::Note { channel, number }, FeedbackStyle::Led { on, off, channel: c }) => {
+        (
+            Control::Note { channel, number },
+            FeedbackStyle::Led {
+                on,
+                off,
+                channel: c,
+            },
+        ) => {
             let ch = c.unwrap_or(*channel);
-            vec![0x90 | (ch - 1), *number, if level >= 0.5 { on } else { off }]
+            vec![
+                0x90 | (ch - 1),
+                *number,
+                if level >= 0.5 { on } else { off },
+            ]
         }
         (Control::Note { channel, number }, FeedbackStyle::Echo) => {
-            vec![0x90 | (channel - 1), *number, if level >= 0.5 { 127 } else { 0 }]
+            vec![
+                0x90 | (channel - 1),
+                *number,
+                if level >= 0.5 { 127 } else { 0 },
+            ]
         }
         _ => return None,
     })
@@ -686,7 +721,11 @@ pub enum FeedbackStyle {
     Echo,
     /// Note LED: velocity `on`/`off`, optionally on another channel (APC
     /// mini mk2 sets brightness by channel).
-    Led { on: u8, off: u8, channel: Option<u8> },
+    Led {
+        on: u8,
+        off: u8,
+        channel: Option<u8>,
+    },
 }
 
 /// Names and feedback for a known controller. Optional: any device works
@@ -738,20 +777,28 @@ impl Profile {
             // APC mini mk2: 8x8 pads (notes 0-63) take a colour as velocity
             // on channel 7 (full brightness); 21 = green. Track and scene
             // buttons (100-107, 112-119) are single-colour: 1 on, 0 off.
-            ("apc-mini-mk2", Control::Note { channel: 1, number: 0..=63 }) => {
-                Some(FeedbackStyle::Led {
-                    on: 21,
-                    off: 0,
-                    channel: Some(7),
-                })
-            }
-            ("apc-mini-mk2", Control::Note { channel: 1, number: 100..=107 | 112..=119 }) => {
-                Some(FeedbackStyle::Led {
-                    on: 1,
-                    off: 0,
-                    channel: None,
-                })
-            }
+            (
+                "apc-mini-mk2",
+                Control::Note {
+                    channel: 1,
+                    number: 0..=63,
+                },
+            ) => Some(FeedbackStyle::Led {
+                on: 21,
+                off: 0,
+                channel: Some(7),
+            }),
+            (
+                "apc-mini-mk2",
+                Control::Note {
+                    channel: 1,
+                    number: 100..=107 | 112..=119,
+                },
+            ) => Some(FeedbackStyle::Led {
+                on: 1,
+                off: 0,
+                channel: None,
+            }),
             _ => None,
         }
     }
@@ -761,30 +808,96 @@ impl Profile {
         Some(match (self.id, c) {
             ("xtouch", Control::PitchBend { channel: 9 }) => "Main fader".into(),
             ("xtouch", Control::PitchBend { channel }) => format!("Fader {channel}"),
-            ("xtouch", Control::Cc { channel: 1, number: n @ 16..=23 }) => {
+            (
+                "xtouch",
+                Control::Cc {
+                    channel: 1,
+                    number: n @ 16..=23,
+                },
+            ) => {
                 format!("Encoder {}", n - 15)
             }
-            ("xtouch", Control::Note { channel: 1, number: n @ 0..=7 }) => format!("Rec {}", n + 1),
-            ("xtouch", Control::Note { channel: 1, number: n @ 8..=15 }) => format!("Solo {}", n - 7),
-            ("xtouch", Control::Note { channel: 1, number: n @ 16..=23 }) => format!("Mute {}", n - 15),
-            ("xtouch", Control::Note { channel: 1, number: n @ 24..=31 }) => {
+            (
+                "xtouch",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 0..=7,
+                },
+            ) => format!("Rec {}", n + 1),
+            (
+                "xtouch",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 8..=15,
+                },
+            ) => format!("Solo {}", n - 7),
+            (
+                "xtouch",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 16..=23,
+                },
+            ) => format!("Mute {}", n - 15),
+            (
+                "xtouch",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 24..=31,
+                },
+            ) => {
                 format!("Select {}", n - 23)
             }
-            ("apc-mini-mk2", Control::Note { channel: 1, number: n @ 0..=63 }) => {
+            (
+                "apc-mini-mk2",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 0..=63,
+                },
+            ) => {
                 // Pads count from the bottom left, as printed.
                 format!("Pad {}.{}", n / 8 + 1, n % 8 + 1)
             }
-            ("apc-mini-mk2", Control::Cc { channel: 1, number: 56 }) => "Master fader".into(),
-            ("apc-mini-mk2", Control::Cc { channel: 1, number: n @ 48..=55 }) => {
+            (
+                "apc-mini-mk2",
+                Control::Cc {
+                    channel: 1,
+                    number: 56,
+                },
+            ) => "Master fader".into(),
+            (
+                "apc-mini-mk2",
+                Control::Cc {
+                    channel: 1,
+                    number: n @ 48..=55,
+                },
+            ) => {
                 format!("Fader {}", n - 47)
             }
-            ("apc-mini-mk2", Control::Note { channel: 1, number: n @ 100..=107 }) => {
+            (
+                "apc-mini-mk2",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 100..=107,
+                },
+            ) => {
                 format!("Track {}", n - 99)
             }
-            ("apc-mini-mk2", Control::Note { channel: 1, number: n @ 112..=119 }) => {
+            (
+                "apc-mini-mk2",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 112..=119,
+                },
+            ) => {
                 format!("Scene {}", n - 111)
             }
-            ("apc-mini-mk2", Control::Note { channel: 1, number: 122 }) => "Shift".into(),
+            (
+                "apc-mini-mk2",
+                Control::Note {
+                    channel: 1,
+                    number: 122,
+                },
+            ) => "Shift".into(),
             _ => return None,
         })
     }
@@ -822,7 +935,13 @@ mod tests {
     #[test]
     fn parses_midi() {
         let e = InputEvent::from_midi("d", &[0x91, 60, 100]).unwrap();
-        assert_eq!(e.control, Control::Note { channel: 2, number: 60 });
+        assert_eq!(
+            e.control,
+            Control::Note {
+                channel: 2,
+                number: 60
+            }
+        );
         assert!(e.value > 0.7);
         let off = InputEvent::from_midi("d", &[0x81, 60, 64]).unwrap();
         assert_eq!(off.value, 0.0);
@@ -838,7 +957,10 @@ mod tests {
         st.page = 1;
         let (slot, id) = first_exec(&show);
         let b = vec![bind(
-            Control::Cc { channel: 1, number: 0 },
+            Control::Cc {
+                channel: 1,
+                number: 0,
+            },
             InputTarget::ExecutorFader { slot, page: None },
         )];
         let mut rt = InputRuntime::default();
@@ -865,8 +987,15 @@ mod tests {
         st.page = 1;
         let (slot, _) = first_exec(&show);
         let b = vec![bind(
-            Control::Cc { channel: 1, number: 32 },
-            InputTarget::ExecutorKey { slot, key: 0, page: None },
+            Control::Cc {
+                channel: 1,
+                number: 32,
+            },
+            InputTarget::ExecutorKey {
+                slot,
+                key: 0,
+                page: None,
+            },
         )];
         let mut rt = InputRuntime::default();
         rt.event(&show, &b, &mut st, &cc(32, 127), 0.0);
@@ -886,27 +1015,55 @@ mod tests {
         let mut st = EngineState::default();
         let mut b = vec![
             bind(
-                Control::Note { channel: 1, number: 1 },
-                InputTarget::Key { key: "Please".into() },
+                Control::Note {
+                    channel: 1,
+                    number: 1,
+                },
+                InputTarget::Key {
+                    key: "Please".into(),
+                },
             ),
-            bind(Control::Cc { channel: 1, number: 16 }, InputTarget::Encoder { index: 1 }),
+            bind(
+                Control::Cc {
+                    channel: 1,
+                    number: 16,
+                },
+                InputTarget::Encoder { index: 1 },
+            ),
         ];
         let mut rt = InputRuntime::default();
         let ev = InputEvent::from_midi("nano", &[0x90, 1, 127]).unwrap();
         assert_eq!(
             rt.event(&show, &b, &mut st, &ev, 0.0),
-            vec![ScreenEvent::Key { key: "Please".into(), pressed: true }]
+            vec![ScreenEvent::Key {
+                key: "Please".into(),
+                pressed: true
+            }]
         );
         // Absolute knob: first value only sets the reference.
         assert!(rt.event(&show, &b, &mut st, &cc(16, 64), 0.0).is_empty());
         let r = rt.event(&show, &b, &mut st, &cc(16, 70), 0.0);
-        assert!(matches!(r[0], ScreenEvent::Encoder { index: 1, delta } if (delta - 6.0 / 127.0).abs() < 1e-5));
+        assert!(
+            matches!(r[0], ScreenEvent::Encoder { index: 1, delta } if (delta - 6.0 / 127.0).abs() < 1e-5)
+        );
         b[1].mode = InputMode::RelativeTwos;
         let r = rt.event(&show, &b, &mut st, &cc(16, 127), 0.0);
-        assert_eq!(r, vec![ScreenEvent::Encoder { index: 1, delta: -ENCODER_TICK }]);
+        assert_eq!(
+            r,
+            vec![ScreenEvent::Encoder {
+                index: 1,
+                delta: -ENCODER_TICK
+            }]
+        );
         b[1].mode = InputMode::RelativeSigned;
         let r = rt.event(&show, &b, &mut st, &cc(16, 66), 0.0);
-        assert_eq!(r, vec![ScreenEvent::Encoder { index: 1, delta: -2.0 * ENCODER_TICK }]);
+        assert_eq!(
+            r,
+            vec![ScreenEvent::Encoder {
+                index: 1,
+                delta: -2.0 * ENCODER_TICK
+            }]
+        );
     }
 
     #[test]
@@ -927,7 +1084,13 @@ mod tests {
         assert_eq!((l.detected, l.min, l.max), ("fader", 10, 90));
         // A note-off alone does not start learning.
         rt.learn(true);
-        rt.event(&show, &[], &mut st, &InputEvent::from_midi("x", &[0x80, 5, 0]).unwrap(), 0.0);
+        rt.event(
+            &show,
+            &[],
+            &mut st,
+            &InputEvent::from_midi("x", &[0x80, 5, 0]).unwrap(),
+            0.0,
+        );
         assert!(rt.learned.is_none());
     }
 
@@ -937,7 +1100,13 @@ mod tests {
         assert!(rt.dmx("Art-Net", 0, &[0, 10, 20]).is_empty());
         let ev = rt.dmx("Art-Net", 0, &[0, 11, 20]);
         assert_eq!(ev.len(), 1);
-        assert_eq!(ev[0].control, Control::Dmx { universe: 0, channel: 2 });
+        assert_eq!(
+            ev[0].control,
+            Control::Dmx {
+                universe: 0,
+                channel: 2
+            }
+        );
     }
 
     #[test]
@@ -961,7 +1130,13 @@ mod tests {
         // Unchanged: nothing more is sent.
         assert!(rt.tick(&show, &b, &st, 0.02, &|_| true).1.is_empty());
         // No profile: no feedback, faders pick up.
-        let nano = bind(Control::Cc { channel: 1, number: 0 }, InputTarget::GrandMaster);
+        let nano = bind(
+            Control::Cc {
+                channel: 1,
+                number: 0,
+            },
+            InputTarget::GrandMaster,
+        );
         assert!(!nano.feedback_on() && nano.pickup());
     }
 }
