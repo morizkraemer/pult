@@ -68,8 +68,23 @@ describe('store', () => {
   it('stores a cue into the selected executor', () => {
     expect(run('Store Cue 4', { selectedExecutor: 7 }).commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 4 }]);
   });
-  it('needs a target sequence', () => {
-    expect(() => run('Store Cue 4')).toThrow('select an executor');
+  it('falls back to executor 1.1 as MA3 always has one selected', () => {
+    expect(run('Store Cue 4').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 4 }]);
+    const bare = { ...show, executors: show.executors.filter((e) => e.id !== 7) };
+    expect(() => run('Store Cue 4', { show: bare })).toThrow('select an executor');
+  });
+  it('asks with the Store options pop-up when the cue exists', () => {
+    expect(run('Store Cue 2')).toEqual({ commands: [], storeAsk: { kind: 'cue', sequence: 1, number: 2 } });
+    expect(run('Store Cue 2 /cueonly').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, cueOnly: true });
+    expect(run('Store Cue 2 /remove /cueonly').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 2, mode: 'remove', cue_only: true }]);
+  });
+  it('stores into the cue being edited', () => {
+    expect(run('Store Cue', { editing: { sequence: 1, number: 3.5 } }).storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 3.5 });
+  });
+  it('stores presets with a scope, asking when they exist', () => {
+    expect(run('Store Preset 4.7 /universal').commands).toEqual([{ cmd: 'store_preset', preset: '4.7', scope: 'universal' }]);
+    expect(run('Store Preset 4.4 /global').storeAsk).toEqual({ kind: 'preset', preset: '4.4', scope: 'global' });
+    expect(run('Store Preset 4.4 /overwrite').commands).toEqual([{ cmd: 'store_preset', preset: '4.4', mode: 'overwrite' }]);
   });
   it('takes /merge and a name', () => {
     expect(run('Store Cue 2 Sequence 1 /merge "Chorus"').commands).toEqual([
@@ -147,5 +162,27 @@ describe('views', () => {
     expect(v('Label View 2 "Cues"')).toEqual({ op: 'label', id: 2, name: 'Cues' });
     expect(v('Assign View 2 At ViewButton 1.4')).toEqual({ op: 'assign', id: 2, screen: 1, button: 4 });
     expect(v('Assign View 2 At ViewButton 6')).toEqual({ op: 'assign', id: 2, button: 6 });
+  });
+});
+
+describe('cue editing and programmer modes', () => {
+  it('edits, copies, moves and updates cues', () => {
+    expect(run('Edit Cue 2').editCue).toEqual({ sequence: 1, number: 2 });
+    expect(() => run('Edit Cue 9')).toThrow('no cue 9');
+    expect(run('Copy Cue 2 At 5').commands).toEqual([{ cmd: 'edit', op: 'copy_cue', sequence: 1, number: 2, to: 5 }]);
+    expect(run('Move Cue 3.5 At 4').commands).toEqual([{ cmd: 'edit', op: 'renumber_cue', sequence: 1, number: 3.5, to: 4 }]);
+    expect(run('Update Cue 2').commands).toEqual([{ cmd: 'update', sequence: 1, cue: 2 }]);
+  });
+  it('toggles Blind, Highlight and Freeze', () => {
+    expect(run('Blind').commands).toEqual([{ cmd: 'blind', on: true }]);
+    expect(run('Blind', { modes: { blind: true } }).commands).toEqual([{ cmd: 'blind', on: false }]);
+    expect(run('Highlight').commands).toEqual([{ cmd: 'highlight', on: true }]);
+    expect(run('Freeze').commands).toEqual([{ cmd: 'freeze', on: true }]);
+  });
+  it('previews a cue and sets programmer time', () => {
+    expect(run('Preview Cue 2').commands).toEqual([{ cmd: 'preview', sequence: 1, cue: 2 }]);
+    expect(run('Preview', { modes: { preview: true } }).commands).toEqual([{ cmd: 'preview', sequence: null }]);
+    expect(run('ProgTime 2.5').commands).toEqual([{ cmd: 'programmer_fade', seconds: 2.5 }]);
+    expect(run('ProgTime').commands).toEqual([{ cmd: 'programmer_fade', seconds: 0 }]);
   });
 });

@@ -28,7 +28,7 @@
     const id = selection.find((f) => show && fixtureAttributes(show, f).includes(a));
     if (id === undefined) return undefined;
     // Nothing playing on it: the fixture outputs its channel default.
-    return engine.snap?.fixtures?.[id]?.[a] ?? prog?.values[id]?.[a] ?? channelDefault(id, a);
+    return engine.seen?.[id]?.[a] ?? prog?.values[id]?.[a] ?? channelDefault(id, a);
   }
   function channelDefault(id: number, a: string): number | undefined {
     const f = show?.fixtures.find((x) => x.id === id);

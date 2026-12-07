@@ -1,0 +1,293 @@
+<script lang="ts">
+  // Cue sheet, from the v4 "Cue sheet" board: the cue list of one sequence,
+  // the lines of the selected cue (recipes and stored values, resolved live),
+  // cue settings and sequence settings. "Blind edit" is MA3's Edit Cue: the
+  // cue goes into the programmer, Blind is on and Preview shows the cue, so
+  // the stage keeps what it had until Store.
+  import { engine } from '../lib/engine.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import type { WindowSettings } from '../lib/layout';
+  import { presetAddress, type Cue, type CueLine, type Priority, type Sequence, type Show, type Trigger } from '../lib/types';
+
+  let { settings = {} }: { settings?: WindowSettings } = $props();
+
+  const show = $derived(engine.show);
+  const snap = $derived(engine.snap);
+  // Fixed sequence from the settings, else the selected executor's, else 1.1 (MA3 always has one selected).
+  const seqId = $derived.by(() => {
+    if (typeof settings.sequence === 'number') return settings.sequence;
+    const ex = show?.executors.find((x) => x.id === ui.selectedExecutor) ?? show?.executors.find((x) => x.page === 1 && x.slot === 1);
+    if (ex && typeof ex.assignment === 'object' && 'sequence' in ex.assignment) return ex.assignment.sequence;
+    return show?.sequences[0]?.id ?? null;
+  });
+  const seq = $derived(show?.sequences.find((s) => s.id === seqId) ?? null);
+  const pb = $derived(snap?.playbacks.find((p) => p.sequence === seqId) ?? null);
+
+  let selNo = $state<number | null>(null);
+  let selLine = $state<number | null>(null);
+  // The edited cue wins; else keep the tapped cue while it exists; else the running one, else the first.
+  const cue = $derived.by<Cue | null>(() => {
+    if (!seq) return null;
+    const ed = ui.editing?.sequence === seq.id ? ui.editing.number : null;
+    const want = ed ?? selNo;
+    return seq.cues.find((c) => c.number === want) ?? (pb ? seq.cues[pb.cue_index] : seq.cues[0]) ?? null;
+  });
+  const editing = $derived(!!ui.editing && ui.editing.sequence === seq?.id && ui.editing.number === cue?.number);
+  const line = $derived(cue && selLine !== null ? cue.lines[selLine] ?? null : null);
+
+  function pick(c: Cue) { selNo = c.number; selLine = null; }
+
+  // ---- text for the tables
+  function target(s: Show, l: CueLine) {
+    if ('group' in l.target) { const id = l.target.group; return `Group ${id} ${s.groups.find((g) => g.id === id)?.name ?? ''}`; }
+    const f = [...l.target.fixtures].sort((a, b) => a - b);
+    // Runs read as MA3 ranges: 101 Thru 104.
+    const runs: string[] = [];
+    for (let i = 0; i < f.length; ) {
+      let j = i;
+      while (j + 1 < f.length && f[j + 1] === f[j] + 1) j++;
+      runs.push(j > i ? `${f[i]} Thru ${f[j]}` : `${f[i]}`);
+      i = j + 1;
+    }
+    return `Fixture ${runs.join(' + ')}`;
+  }
+  function content(s: Show, l: CueLine) {
+    const c = l.content;
+    if ('preset' in c) { const p = s.presets.find((x) => x.id === c.preset); return p ? `Preset ${presetAddress(p)} ${p.name}` : `Preset ${c.preset}`; }
+    if ('phaser' in c) { const id = c.phaser; return `Phaser ${id} ${s.phasers.find((p) => p.id === id)?.name ?? ''}`; }
+    return Object.entries(c.values).map(([a, v]) => `${a} ${Math.round(v * 100)}`).join(' · ');
+  }
+  const kind = (l: CueLine) => ('values' in l.content ? 'Stored values' : 'Recipe');
+  const trig = (t: Trigger) => (t.kind === 'wait' ? `Wait ${t.seconds}` : t.kind === 'follow' ? 'Follow' : 'Go');
+  const num = (v: number) => String(Math.round(v * 100) / 100);
+
+  // ---- sending
+  const run = async (c: Record<string, unknown>) => {
+    try { return await engine.send({ cmd: 'edit', ...c } as never); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+  };
+  const updCue = (f: Record<string, unknown>) => cue && seq && run({ op: 'update_cue', sequence: seq.id, number: cue.number, ...f });
+  const updSeq = (f: Record<string, unknown>) => seq && run({ op: 'update_sequence', id: seq.id, ...f });
+
+  // ---- sequence buttons
+  function insertCue() {
+    if (!seq) return;
+    const at = cue ? seq.cues.indexOf(cue) : seq.cues.length - 1;
+    const a = seq.cues[at]?.number ?? 0, b = seq.cues[at + 1]?.number;
+    // Next whole number when there is room, else halfway (MA3 point cues).
+    let n = b === undefined || Math.floor(a) + 1 < b ? Math.floor(a) + 1 : Math.round(((a + b) / 2) * 1000) / 1000;
+    if (n === a || n === b) return void (ui.echo = { text: `no room between cue ${a} and ${b}`, error: true });
+    run({ op: 'put_cue', sequence: seq.id, cue: { number: n, name: '', fade: 0, delay: 0, trigger: { kind: 'go' }, lines: [] } })
+      .then(() => (selNo = n));
+  }
+  // Copy and Move finish on the command line: the operator types the new number.
+  const typeOn = (verb: string) => { if (cue && seq) { ui.line = `${verb} Cue ${cue.number} Sequence ${seq.id} At `; } };
+  function del() {
+    if (!cue || !seq) return;
+    const i = seq.cues.indexOf(cue);
+    run({ op: 'delete_cue', sequence: seq.id, number: cue.number }).then(() => (selNo = seq.cues[i + 1]?.number ?? seq.cues[i - 1]?.number ?? null));
+  }
+  function blindEdit() {
+    if (ui.editing) ui.endEdit();
+    else if (cue && seq) ui.editCue(seq.id, cue.number).catch((e) => (ui.echo = { text: e.message, error: true }));
+  }
+
+  // ---- line buttons
+  async function store(mode?: 'merge') {
+    if (!cue || !seq) return;
+    // Add line: the programmer goes in as more lines. Store: MA3's Store options pop-up.
+    if (mode) {
+      try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: cue.number, mode }); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+    } else ui.storeAsk = { kind: 'cue', sequence: seq.id, number: cue.number };
+  }
+  async function update() {
+    if (!cue || !seq) return;
+    try {
+      await engine.send({ cmd: 'update', sequence: seq.id, cue: cue.number });
+      ui.echo = { text: `Update Cue ${cue.number}`, error: false };
+    } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+  }
+  function moveLine(d: -1 | 1) {
+    if (!cue || !seq || selLine === null) return;
+    const to = selLine + d;
+    if (to < 0 || to >= cue.lines.length) return;
+    run({ op: 'move_cue_line', sequence: seq.id, number: cue.number, from: selLine, to }).then(() => (selLine = to));
+  }
+  function delLine() {
+    if (!cue || !seq || selLine === null) return;
+    run({ op: 'delete_cue_line', sequence: seq.id, number: cue.number, index: selLine }).then(() => (selLine = null));
+  }
+  function lineTime(key: 'fade' | 'delay', v: string) {
+    if (!cue || !seq || !line || selLine === null) return;
+    const n = v.trim() === '' ? undefined : parseFloat(v);
+    if (n !== undefined && !(n >= 0)) return;
+    const l: CueLine = { ...line };
+    if (n === undefined) delete l[key]; else l[key] = n;
+    run({ op: 'put_cue_line', sequence: seq.id, number: cue.number, index: selLine, line: l });
+  }
+
+  // ---- settings tiles: tap to type a value, Enter or leaving the field stores it.
+  let field = $state<string | null>(null);
+  function commit(key: string, raw: string) {
+    field = null;
+    if (!cue || !seq) return;
+    const n = parseFloat(raw);
+    switch (key) {
+      case 'fade': case 'delay': if (n >= 0) updCue({ [key]: n }); break;
+      case 'name': updCue({ name: raw }); break;
+      case 'note': updCue({ note: raw }); break;
+      case 'wait': if (n >= 0) updCue({ trigger: { kind: 'wait', seconds: n } }); break;
+      case 'off_fade': if (n >= 0) updSeq({ off_fade: n }); break;
+      case 'seqname': updSeq({ name: raw }); break;
+    }
+  }
+  function cycleTrigger() {
+    if (!cue) return;
+    const t = cue.trigger;
+    updCue({ trigger: t.kind === 'go' ? { kind: 'follow' } : t.kind === 'follow' ? { kind: 'wait', seconds: 2 } : { kind: 'go' } });
+  }
+  const PRIOS: Priority[] = ['lowest', 'low', 'normal', 'high', 'highest'];
+  const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  const nextPrio = (s: Sequence) => PRIOS[(PRIOS.indexOf(s.priority ?? 'normal') + 1) % PRIOS.length];
+  const keys = (e: KeyboardEvent, key: string) => {
+    if (e.key === 'Enter') commit(key, (e.currentTarget as HTMLInputElement).value);
+    if (e.key === 'Escape') field = null;
+  };
+  // A freshly shown field takes focus so the keyboard comes up.
+  const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
+
+  type Tile = { k: string; v: string; key?: string; raw?: string; numeric?: boolean; tap?: () => void; on?: boolean };
+  const cueTiles = $derived<Tile[]>(cue ? [
+    { k: 'TRIGGER', v: trig(cue.trigger), tap: cycleTrigger },
+    { k: 'FADE', v: `${num(cue.fade)} s`, key: 'fade', raw: String(cue.fade), numeric: true },
+    { k: 'DELAY', v: `${num(cue.delay)} s`, key: 'delay', raw: String(cue.delay), numeric: true },
+    { k: 'LABEL', v: cue.name || '–', key: 'name', raw: cue.name },
+    { k: 'TRIG TIME', v: cue.trigger.kind === 'wait' ? `${cue.trigger.seconds} s` : 'none', key: 'wait', raw: cue.trigger.kind === 'wait' ? String(cue.trigger.seconds) : '2', numeric: true },
+    { k: 'NOTE', v: cue.note || '–', key: 'note', raw: cue.note ?? '' },
+  ] : []);
+  const seqTiles = $derived<Tile[]>(seq ? [
+    { k: 'NAME', v: seq.name, key: 'seqname', raw: seq.name },
+    { k: 'TRACKING', v: seq.tracking ? 'On' : 'Off', on: seq.tracking, tap: () => updSeq({ tracking: !seq.tracking }) },
+    { k: 'WRAP AROUND', v: seq.wrap ? 'Yes' : 'No', on: seq.wrap, tap: () => updSeq({ wrap: !seq.wrap }) },
+    { k: 'PRIORITY', v: cap(seq.priority ?? 'normal'), tap: () => updSeq({ priority: nextPrio(seq) }) },
+    { k: 'AUTO START', v: seq.auto_start ? 'Yes' : 'No', on: seq.auto_start, tap: () => updSeq({ auto_start: !seq.auto_start }) },
+    { k: 'OFF AT ZERO', v: seq.auto_stop ? 'Yes' : 'No', on: seq.auto_stop, tap: () => updSeq({ auto_stop: !seq.auto_stop }) },
+    { k: 'OFF FADE', v: `${num(seq.off_fade)} s`, key: 'off_fade', raw: String(seq.off_fade), numeric: true },
+    { k: 'MIB', v: seq.mib ? 'On' : 'Off', on: !!seq.mib, tap: () => updSeq({ mib: !seq.mib }) },
+  ] : []);
+  const btn = 'tile c';
+</script>
+
+{#snippet tiles(list: Tile[])}
+  <div class="grid4">
+    {#each list as t (t.k)}
+      {#if t.key && field === t.key}
+        <label class="tile sel"><span class="n">{t.k}</span>
+          <input use:focus class:m={t.numeric} inputmode={t.numeric ? 'decimal' : 'text'} value={t.raw}
+            onkeydown={(e) => keys(e, t.key!)} onblur={(e) => field === t.key && commit(t.key!, e.currentTarget.value)} /></label>
+      {:else}
+        <button type="button" class="tile" class:on={t.on} onclick={() => (t.tap ? t.tap() : (field = t.key ?? null))}><span class="n">{t.k}</span><span class="l">{t.v}</span></button>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
+
+{#if !seq || !show}
+  <div class="empty dim">No sequence. Store a cue (Store Cue 1) or pick a sequence in the window settings.</div>
+{:else}
+  <div class="cs">
+    <section class="col list">
+      <div class="sub"><b>{seq.id} {seq.name}</b><span class="dim">{seq.cues.length} cue{seq.cues.length === 1 ? '' : 's'}</span><span style="flex:1"></span>
+        <span class="pb">■</span><span class="dim">current</span><span class="yl">■</span><span class="dim">{editing ? 'being edited' : 'selected'}</span></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Cue</th><th>Name</th><th>Trig</th><th>Fade</th><th>Delay</th><th>Lines</th><th>Note</th></tr></thead>
+        <tbody>
+          {#each seq.cues as c, i (c.number)}
+            <tr class:cur={pb?.cue_index === i} class:lrn={cue === c} onclick={() => pick(c)}>
+              <td class="m">{c.number}</td><td>{c.name}</td><td>{trig(c.trigger)}</td><td class="m">{num(c.fade)}</td><td class="m">{num(c.delay)}</td>
+              <td class="m">{c.lines.length}</td><td class="note">{c.note ?? ''}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table></div>
+      <div class="btns g6">
+        <button type="button" class={btn} onclick={insertCue}>Insert cue</button>
+        <button type="button" class={btn} disabled={!cue} onclick={() => typeOn('Copy')}>Copy</button>
+        <button type="button" class={btn} disabled={!cue} onclick={() => typeOn('Move')}>Move</button>
+        <button type="button" class={btn} disabled={!cue} onclick={del}>Delete</button>
+        <button type="button" class={btn} disabled={!cue} onclick={() => (field = 'name')}>Label</button>
+        <button type="button" class={btn} class:sel={!!ui.editing} disabled={!cue && !ui.editing} onclick={blindEdit}>{ui.editing ? 'End edit' : 'Blind edit'}</button>
+      </div>
+    </section>
+
+    <div class="col side">
+      <section class="lines">
+        <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">lines · resolved live each frame</span><span style="flex:1"></span>
+          {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
+        <div class="scroll"><table>
+          <thead><tr><th>#</th><th>Target</th><th>Content</th><th>Kind</th><th>Fade</th><th>Delay</th></tr></thead>
+          <tbody>
+            {#if cue}
+              {#each cue.lines as l, i}
+                <tr class="ln" class:lrn={selLine === i} onclick={() => (selLine = selLine === i ? null : i)}>
+                  <td class="m">{i + 1}</td><td>{target(show, l)}</td><td>{content(show, l)}</td><td class="dim">{kind(l)}</td>
+                  {#if selLine === i}
+                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+                    <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" placeholder={num(cue.fade)} value={l.fade ?? ''} onchange={(e) => lineTime('fade', e.currentTarget.value)} /></td>
+                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+                    <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" placeholder={num(cue.delay)} value={l.delay ?? ''} onchange={(e) => lineTime('delay', e.currentTarget.value)} /></td>
+                  {:else}
+                    <td class="m">{l.fade ?? ''}</td><td class="m">{l.delay ?? ''}</td>
+                  {/if}
+                </tr>
+              {:else}
+                <tr><td colspan="6" class="dim">Empty cue. Set values in the programmer, then Add line or Store.</td></tr>
+              {/each}
+            {/if}
+          </tbody>
+        </table></div>
+        <div class="btns g6">
+          <button type="button" class={btn} disabled={!cue} onclick={() => store('merge')}>Add line</button>
+          <button type="button" class={btn} disabled={!cue} onclick={() => store()}>Store programmer</button>
+          <button type="button" class={btn} disabled={!cue} onclick={update}>Update</button>
+          <button type="button" class={btn} disabled={selLine === null || selLine === 0} onclick={() => moveLine(-1)}>Line up</button>
+          <button type="button" class={btn} disabled={selLine === null || !cue || selLine >= cue.lines.length - 1} onclick={() => moveLine(1)}>Line down</button>
+          <button type="button" class={btn} disabled={selLine === null} onclick={delLine}>Delete line</button>
+        </div>
+      </section>
+      <section>
+        <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `cue ${cue.number}` : ''}</span></div>
+        {@render tiles(cueTiles)}
+      </section>
+      <section>
+        <div class="sub"><b>Sequence settings</b><span class="dim">{seq.id} {seq.name}</span></div>
+        {@render tiles(seqTiles)}
+      </section>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .cs { height: 100%; display: flex; gap: 2px; min-height: 0; }
+  .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .list { flex: 1 1 50%; }
+  .side { flex: 1 1 50%; gap: 2px; overflow: auto; }
+  .side section { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+  .side section:first-child { border-top: 0; }
+  .lines { flex: 1; min-height: 140px; }
+  .sub { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px; background: #171717; font-size: 11px; white-space: nowrap; overflow: hidden; }
+  .sub b { color: #d6d6d6; font-weight: 600; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; }
+  tr { cursor: pointer; }
+  tr.lrn td { background: var(--sel-bg); color: var(--sel); }
+  .note { color: var(--dim); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  .btns { display: grid; gap: 2px; padding: 3px; flex: none; }
+  .g6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .btns .tile { height: 46px; font-size: 11px; }
+  .btns .tile:disabled { opacity: .35; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; }
+  .grid4 .tile { height: 50px; }
+  .tile.on .l { color: var(--run); }
+  .tile input { width: 100%; height: 24px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
+  input.t { width: 60px; height: 22px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font: inherit; }
+  .empty { margin: 20px; }
+</style>

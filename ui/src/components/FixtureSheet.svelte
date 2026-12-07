@@ -38,7 +38,7 @@
     if (phases.has(id) && phAttrs.has(a)) return 'phc';
     if (prog.get(id)?.has(a)) return 'pg';
     if (inactive.get(id)?.has(a)) return 'pgi';
-    const v = snap?.fixtures?.[id]?.[a];
+    const v = engine.seen?.[id]?.[a];
     return v !== undefined && v > 0 ? 'pb' : 'dim';
   }
 </script>
@@ -58,7 +58,7 @@
           {:else}<td></td><td></td><td></td>{/if}
         {/if}
         {#each columns as a}
-          {@const v = snap?.fixtures?.[f.id]?.[a]}
+          {@const v = engine.seen?.[f.id]?.[a]}
           <td class={v === undefined && has.get(f.id)?.has(a) ? 'df' : cls(f.id, a)}>{has.get(f.id)?.has(a) ? pct(v ?? defaults.get(f.id)?.get(a)) : ''}</td>
         {/each}
       </tr>

@@ -1,11 +1,13 @@
 <script lang="ts">
-  // On-screen command keys. Only keys the engine can act on are here; more
-  // arrive as the engine grows (Highlight, Blind, Preview …). Prev / Next /
-  // All step through the selection; Clear is MA3's three steps.
+  // On-screen command keys. Only keys the engine can act on are here.
+  // Prev / Next / All step through the selection; Clear is MA3's three steps;
+  // Blind, Prvw, Highlt and Freeze are the programmer modes.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
 
-  type Key = { l: string; kind?: 'obj' | 'num' | 'go'; act: () => void };
+  type Mode = 'blind' | 'preview' | 'highlight' | 'freeze';
+  type Key = { l: string; kind?: 'obj' | 'num' | 'go'; mode?: Mode; act: () => void };
+  const on = (m?: Mode) => !!m && !!engine.snap?.state[m];
   const w = (word: string) => () => ui.type(word);
   const fire = (cmd: string) => () => engine.fire({ cmd });
   const keys: Key[] = [
@@ -15,6 +17,13 @@
     { l: 'Store', act: w('Store') }, { l: 'Update', act: w('Update') },
     { l: 'Delete', act: w('Delete') }, { l: 'Label', act: w('Label') }, { l: 'Assign', act: w('Assign') }, { l: 'Goto', act: w('Goto') },
     { l: 'Esc', act: () => (ui.line = '') },
+    // Programmer modes light up while on; Time with a number typed sets programmer time.
+    { l: 'Edit', act: w('Edit') }, { l: 'Copy', act: w('Copy') }, { l: 'Move', act: w('Move') },
+    { l: 'Time', act: () => (/^[\d.]+$/.test(ui.line.trim()) ? ui.run(`ProgTime ${ui.line.trim()}`) : ui.type('ProgTime')) },
+    { l: 'Blind', mode: 'blind', act: () => ui.run('Blind') },
+    { l: 'Prvw', mode: 'preview', act: () => (engine.snap?.state.preview ? ui.run('Preview') : ui.type('Preview')) },
+    { l: 'Highlt', mode: 'highlight', act: () => ui.run('Highlight') }, { l: 'Freeze', mode: 'freeze', act: () => ui.run('Freeze') },
+    { l: '/Remove', act: w('/remove') }, { l: '/CueOnly', act: w('/cueonly') },
     { l: '7', kind: 'num', act: w('7') }, { l: '8', kind: 'num', act: w('8') }, { l: '9', kind: 'num', act: w('9') }, { l: '+', act: w('+') }, { l: 'Thru', act: w('Thru') },
     { l: '4', kind: 'num', act: w('4') }, { l: '5', kind: 'num', act: w('5') }, { l: '6', kind: 'num', act: w('6') }, { l: '-', act: w('-') }, { l: 'At', act: w('At') },
     { l: '1', kind: 'num', act: w('1') }, { l: '2', kind: 'num', act: w('2') }, { l: '3', kind: 'num', act: w('3') }, { l: '.', kind: 'num', act: w('.') }, { l: 'Full', act: () => { ui.type('Full'); ui.run(); } },
@@ -36,7 +45,7 @@
 
 <div class="keys">
   {#each keys as k}
-    <button type="button" class="k {k.kind ?? ''}" class:wide={k.l === 'Please'}
+    <button type="button" class="k {k.kind ?? ''}" class:lit={on(k.mode)} class:wide={k.l === 'Please'}
       onpointerdown={(e) => press(e, k)} onclick={(e) => { if (e.detail === 0) k.act(); }}>{k.l}</button>
   {/each}
 </div>
@@ -47,6 +56,7 @@
   .k:active { background: #2a2a2a; }
   .obj { background: #22221c; color: #e8e2c8; }
   .num { background: #161616; font-family: var(--mono); font-size: 16px; }
+  .lit { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .go { border-color: var(--sel); color: var(--sel); }
   .wide { grid-column: span 5; }
 </style>

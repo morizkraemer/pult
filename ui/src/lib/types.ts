@@ -43,7 +43,7 @@ export type Target = { group: number } | { fixtures: FixtureId[] };
 export type LineContent = { values: AttributeValues } | { preset: number } | { phaser: number };
 export interface CueLine { target: Target; content: LineContent; fade?: number; delay?: number }
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
-export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[] }
+export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[]; note?: string }
 export interface Sequence {
   id: number; name: string; cues: Cue[]; tracking: boolean; wrap: boolean;
   off_fade: number; auto_start: boolean; auto_stop: boolean;
@@ -99,6 +99,12 @@ export interface EngineState {
   page: number;
   /** BPM per speed master executor (Learn or speed_bpm). */
   speed_bpm?: Record<string, number>;
+  /** Programmer modes (MA3 Blind, Highlight, Freeze, Preview, programmer time). */
+  blind?: boolean;
+  highlight?: boolean;
+  freeze?: boolean;
+  preview?: { sequence: number; cue: number } | null;
+  programmer_fade?: number;
 }
 export interface PlaybackView {
   sequence: number; cue_index: number; cue_number: number; cue_name: string;
@@ -116,6 +122,8 @@ export interface Snapshot {
   state: EngineState;
   playbacks: PlaybackView[];
   fixtures: Record<string, AttributeValues> | null;
+  /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */
+  blind_fixtures?: Record<string, AttributeValues> | null;
   dmx: Record<string, number[]>;
   output: {
     frames: number; packets_sent: number; send_errors: number; max_late_ms: number; fps: number;

@@ -9,6 +9,8 @@ class Engine {
   connected = $state(false);
   show = $state<Show | null>(null);
   snap = $state<Snapshot | null>(null);
+  /** Values the operator works with: the blind frame in Blind or Preview, else the stage. */
+  get seen() { return this.snap?.blind_fixtures ?? this.snap?.fixtures ?? null; }
   version = $state('');
 
   private ws: WebSocket | null = null;

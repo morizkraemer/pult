@@ -3,7 +3,7 @@
 
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
-import { parse, plan, tokenize, type Context } from './commandline';
+import { parse, plan, tokenize, type Context, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
@@ -14,6 +14,10 @@ class Ui {
   echo = $state<{ text: string; error: boolean }>({ text: '', error: false });
   history = $state<string[]>([]);
   selectedExecutor = $state<number | null>(null);
+  /** Store options pop-up: storing into something that exists. */
+  storeAsk = $state<StoreAsk | null>(null);
+  /** Cue being edited in Blind (Edit Cue). */
+  editing = $state<{ sequence: number; number: number } | null>(null);
   /** Encoder bar layer: attribute values, or the edited phaser's settings. */
   encoderLayer = $state<'absolute' | 'phaser'>('absolute');
   #featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
@@ -32,6 +36,8 @@ class Ui {
       page: st?.page ?? 1,
       selectedExecutor: this.selectedExecutor,
       presetKind: this.featureGroup.kind,
+      modes: { blind: st?.blind, highlight: st?.highlight, freeze: st?.freeze, preview: !!st?.preview },
+      editing: this.editing,
     };
   }
 
@@ -52,6 +58,8 @@ class Ui {
       for (const c of p.commands) await engine.send(c);
       if (p.view) screens.act(p.view);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
+      if (p.storeAsk) this.storeAsk = p.storeAsk;
+      if (p.editCue) await this.editCue(p.editCue.sequence, p.editCue.number);
       if (p.editPhaser !== undefined) {
         // MA3: Edit Phaser opens it in the Phaser layer; the editor window,
         // where placed, follows it.
@@ -65,6 +73,44 @@ class Ui {
     } catch (e) {
       this.fail((e as Error).message);
       return false;
+    }
+  }
+
+  /**
+   * MA3 Edit Cue: the cue's lines go into the programmer, Blind goes on and
+   * Preview shows the cue, so the stage keeps what it had while editing.
+   */
+  async editCue(sequence: number, number: number) {
+    await engine.send({ cmd: 'load_cue', sequence, number });
+    await engine.send({ cmd: 'blind', on: true });
+    await engine.send({ cmd: 'preview', sequence, cue: number });
+    this.editing = { sequence, number };
+  }
+
+  /** Leaves Edit Cue: programmer cleared, Blind and Preview off. */
+  async endEdit() {
+    this.editing = null;
+    await engine.send({ cmd: 'clear_all' });
+    await engine.send({ cmd: 'preview', sequence: null });
+    await engine.send({ cmd: 'blind', on: false });
+  }
+
+  /** Carries out the Store options pop-up's choice. */
+  async store(ask: StoreAsk, mode: 'merge' | 'overwrite' | 'remove', opts: { cueOnly?: boolean; scope?: PresetScope } = {}) {
+    try {
+      if (ask.kind === 'cue') {
+        await engine.send({ cmd: 'store_cue', sequence: ask.sequence, number: ask.number, mode,
+          ...(opts.cueOnly ? { cue_only: true } : {}), ...(ask.name ? { name: ask.name } : {}) });
+        const e = this.editing;
+        if (e && e.sequence === ask.sequence && e.number === ask.number) await this.endEdit();
+        this.echo = { text: `Store Cue ${ask.number} /${mode}${opts.cueOnly ? ' /cueonly' : ''}`, error: false };
+      } else {
+        await engine.send({ cmd: 'store_preset', preset: ask.preset, mode, ...(opts.scope ? { scope: opts.scope } : {}), ...(ask.name ? { name: ask.name } : {}) });
+        this.echo = { text: `Store Preset ${ask.preset} /${mode}${opts.scope ? ` /${opts.scope}` : ''}`, error: false };
+      }
+      this.storeAsk = null;
+    } catch (e) {
+      this.fail((e as Error).message);
     }
   }
 

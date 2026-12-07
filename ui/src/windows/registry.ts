@@ -10,6 +10,7 @@ import EncoderBar from '../components/EncoderBar.svelte';
 import PoolWindow from './PoolWindow.svelte';
 import PresetsWindow from './PresetsWindow.svelte';
 import SequenceSheet from './SequenceSheet.svelte';
+import CueSheet from './CueSheet.svelte';
 import Playbacks from './Playbacks.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
 import History from './History.svelte';
@@ -50,6 +51,11 @@ export const WINDOWS: WindowDef[] = [
     settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
       choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] }],
     title: (w, show) => typeof w.settings?.sequence === 'number' ? `Sequence sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Sequence sheet' },
+  { type: 'cue-sheet', name: 'Cue sheet (edit cues)', tabs: ['Common', 'Playback'], min: { w: 8, h: 6 }, body: CueSheet,
+    props: (w) => ({ settings: w.settings ?? {} }),
+    settings: [{ key: 'sequence', label: 'Edits', default: 'selected',
+      choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] }],
+    title: (w, show) => typeof w.settings?.sequence === 'number' ? `Cue sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Cue sheet' },
   pool('groups', 'Groups', 'groups', ['Common', 'Pools']),
   { type: 'presets', name: 'Presets', tabs: ['Common', 'Presets'], min: { w: 3, h: 2 }, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),

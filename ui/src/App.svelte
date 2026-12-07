@@ -8,6 +8,8 @@
   import ScreenPopups from './components/ScreenPopups.svelte';
   import ViewBar from './components/ViewBar.svelte';
   import Menu from './components/Menu.svelte';
+  import StoreOptions from './components/StoreOptions.svelte';
+  import { ui } from './lib/ui.svelte';
 
   engine.connect();
 
@@ -32,6 +34,11 @@
     <span>View <span class={view ? 'yl' : 'bright'}>{view ? `${view.id} ${view.name}${scr.changed ? ' *' : ''}` : '–'}</span></span>
     <span>Selection <span class={sel ? 'yl' : 'bright'}>{sel} fixture{sel === 1 ? '' : 's'}</span></span>
     <span>Programmer <span class={progActive ? 'pg' : progInactive ? 'pgi' : 'bright'}>{progActive ? 'active' : progInactive ? 'inactive only' : 'empty'}</span></span>
+    {#if snap?.state.blind}<button type="button" class="mode" onclick={() => (ui.editing ? ui.endEdit() : engine.fire({ cmd: 'blind', on: false }))}>{ui.editing ? `BLIND EDIT cue ${ui.editing.number}` : 'BLIND'}</button>{/if}
+    {#if snap?.state.preview}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'preview', sequence: null })}>PREVIEW {snap.state.preview.sequence}/{snap.state.preview.cue}</button>{/if}
+    {#if snap?.state.highlight}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'highlight', on: false })}>HIGHLIGHT</button>{/if}
+    {#if snap?.state.freeze}<button type="button" class="mode err" onclick={() => engine.fire({ cmd: 'freeze', on: false })}>FREEZE</button>{/if}
+    {#if snap?.state.programmer_fade}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'programmer_fade', seconds: 0 })}>Prog time {snap.state.programmer_fade}s</button>{/if}
     {#if snap?.state.blackout}<span class="err">BLACKOUT</span>{/if}
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
     <span style="flex:1"></span>
@@ -55,6 +62,7 @@
   {#if scr.bars.playbackBar}<PlaybackBar />{/if}
 </div>
 <ScreenPopups />
+<StoreOptions />
 
 <style>
   .app { height: 100%; display: flex; flex-direction: column; gap: 2px; }
@@ -66,4 +74,6 @@
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
+  .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
+  .mode.err { border-color: var(--warn); color: var(--warn); background: #241414; }
 </style>
