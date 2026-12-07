@@ -109,6 +109,26 @@ fn phaser_in_the_programmer() {
 }
 
 #[test]
+fn a_phaser_replaces_one_on_the_same_attributes() {
+    let mut show = sample_show();
+    let mut wave2 = show.phaser(1).unwrap().clone();
+    wave2.id = 9;
+    show.phasers.push(wave2);
+    let mut st = EngineState::default();
+    st.select_group(&show, 4).unwrap();
+    st.apply_phaser(&show, 1).unwrap();
+    st.apply_phaser(&show, 2).unwrap(); // pan sway: different attribute, stays
+    st.apply_phaser(&show, 9).unwrap(); // dimmer again: replaces phaser 1
+    let ids: Vec<_> = st
+        .programmer
+        .lines
+        .iter()
+        .map(|l| l.content.clone())
+        .collect();
+    assert_eq!(ids, vec![LineContent::Phaser(2), LineContent::Phaser(9)]);
+}
+
+#[test]
 fn presets_by_pool_address() {
     let mut show = sample_show();
     assert_eq!(

@@ -509,24 +509,55 @@ mod tests {
         cmd(&mut e, r#"{"cmd":"goto","sequence":1,"cue":2}"#).unwrap();
         assert_eq!(current(&e), 3.0);
         cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
-        cmd(&mut e, r#"{"cmd":"set_attribute","attribute":"Dimmer","value":0.3}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":0.3}"#,
+        )
+        .unwrap();
         cmd(&mut e, r#"{"cmd":"store_cue","sequence":1,"number":1.5}"#).unwrap();
-        assert_eq!(current(&e), 3.0, "storing an earlier cue must not move the playback");
-        cmd(&mut e, r#"{"cmd":"edit","op":"delete_cue","sequence":1,"number":1}"#).unwrap();
-        assert_eq!(current(&e), 3.0, "deleting an earlier cue must not move the playback");
+        assert_eq!(
+            current(&e),
+            3.0,
+            "storing an earlier cue must not move the playback"
+        );
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"delete_cue","sequence":1,"number":1}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            current(&e),
+            3.0,
+            "deleting an earlier cue must not move the playback"
+        );
         cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
         assert_eq!(current(&e), 3.0);
         cmd(&mut e, r#"{"cmd":"edit_batch","edits":[{"op":"renumber_cue","sequence":1,"number":3,"to":0.5}]}"#).unwrap();
-        assert_eq!(current(&e), 0.5, "a renumbered running cue is still the running cue");
-        cmd(&mut e, r#"{"cmd":"edit","op":"delete_cue","sequence":1,"number":0.5}"#).unwrap();
-        assert!(!e.state.playbacks.contains_key(&1), "deleting the running cue turns it off");
+        assert_eq!(
+            current(&e),
+            0.5,
+            "a renumbered running cue is still the running cue"
+        );
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"delete_cue","sequence":1,"number":0.5}"#,
+        )
+        .unwrap();
+        assert!(
+            !e.state.playbacks.contains_key(&1),
+            "deleting the running cue turns it off"
+        );
     }
 
     #[test]
     fn load_show_clears_oops() {
         let mut e = engine();
         cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
-        cmd(&mut e, r#"{"cmd":"edit","op":"rename_show","name":"Other"}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"rename_show","name":"Other"}"#,
+        )
+        .unwrap();
         cmd(&mut e, r#"{"cmd":"load_show","name":"Sample"}"#).unwrap();
         assert!(cmd(&mut e, r#"{"cmd":"oops"}"#).is_err());
     }

@@ -44,6 +44,30 @@
   // Phaser layer: the encoders edit the phaser in the phaser editor (MA3's Phaser layer).
   const ph = $derived(ui.encoderLayer === 'phaser' ? phaserEdit.phaser : null);
   let wingAcc = 0;
+
+  // The Phaser layer is where phasers are made, as on MA3: turning it on with
+  // fixtures selected and no phaser in the programmer runs the current
+  // phaser on the selection, so the encoders change something you can see.
+  const progPhasers = $derived((prog?.lines ?? []).filter((l) => 'phaser' in l.content).length);
+  async function runOnSelection(id: number) {
+    if (!selection.length) { ui.echo = { text: 'Select fixtures to run a phaser on them', error: false }; return; }
+    await ui.run(`Phaser ${id}`);
+  }
+  async function phaserLayer() {
+    ui.encoderLayer = 'phaser';
+    const id = phaserEdit.id;
+    if (id === null) { ui.echo = { text: 'No phasers yet: make one in the phaser editor (tap an empty tile)', error: false }; return; }
+    if (!progPhasers) await runOnSelection(id);
+  }
+  // ◀ ▶ pick another phaser; it replaces the running one on the selection.
+  async function stepPhaser(dir: number) {
+    const list = (show?.phasers ?? []).map((p) => p.id).sort((a, b) => a - b);
+    if (!list.length) return;
+    const cur = list.indexOf(phaserEdit.id ?? list[0]);
+    const next = list[(cur + dir + list.length) % list.length];
+    phaserEdit.chosen = next;
+    await runOnSelection(next);
+  }
   const phEncoders = $derived.by(() => {
     if (!ph) return [];
     const from = ph.phase_from ?? 0, to = ph.phase_to ?? 0, w = ph.wings ?? 0;
@@ -84,7 +108,11 @@
         {#each phEncoders as e (e.name)}
           <Encoder name={e.name} value={e.value} text={e.text} active onNudge={e.nudge} />
         {/each}
-        <div class="phn dim"><span class="m">{ph.id}</span> {ph.name}</div>
+        <div class="phn">
+          <button type="button" class="chip" aria-label="Previous phaser" onclick={() => stepPhaser(-1)}>◀</button>
+          <span class="m">{ph.id}</span> <span class="dim">{ph.name}</span>
+          <button type="button" class="chip" aria-label="Next phaser" onclick={() => stepPhaser(1)}>▶</button>
+        </div>
       {/if}
     {:else if !selection.length}
       <div class="hint dim">Select fixtures or a group to get encoders.</div>
@@ -98,7 +126,7 @@
   </div>
   <div class="layers">
     <button type="button" class="tile c {ui.encoderLayer === 'absolute' ? 'sel' : ''}" onclick={() => (ui.encoderLayer = 'absolute')}>Absolute</button>
-    <button type="button" class="tile c {ui.encoderLayer === 'phaser' ? 'sel' : ''}" onclick={() => (ui.encoderLayer = 'phaser')}>Phaser</button>
+    <button type="button" class="tile c {ui.encoderLayer === 'phaser' ? 'sel' : ''}" onclick={phaserLayer}>Phaser</button>
   </div>
 </section>
 
@@ -109,7 +137,8 @@
   .fgs .tile { height: 41px; }
   .encs { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
   .layers { width: 90px; flex: none; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; }
-  .phn { align-self: center; padding: 0 8px; font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .phn { align-self: center; padding: 0 6px; font-size: 11px; overflow: hidden; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  .chip { height: var(--chip-h); min-width: 30px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; }
   .pgn { font-family: var(--mono); font-size: 10px; opacity: .8; }
   .hint { grid-column: 1 / -1; align-self: center; padding: 0 12px; }
 </style>

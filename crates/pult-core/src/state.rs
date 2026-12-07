@@ -322,7 +322,11 @@ impl EngineState {
         let fade = show.sequence(seq).map(|s| s.off_fade).unwrap_or(0.0);
         // Off on a paused sequence must still go off: resume it first, or the
         // release fade would stay frozen and the look would never leave stage.
-        if self.playbacks.get(&seq).is_some_and(|p| p.paused_at.is_some()) {
+        if self
+            .playbacks
+            .get(&seq)
+            .is_some_and(|p| p.paused_at.is_some())
+        {
             self.pause(seq, now);
         }
         match self.playbacks.get_mut(&seq) {
@@ -808,14 +812,28 @@ impl EngineState {
     /// Runs a phaser on the selection (one line per selected group, one for
     /// loose fixtures), like applying a preset.
     pub fn apply_phaser(&mut self, show: &Show, phaser: PhaserId) -> Result<(), StateError> {
-        show.phaser(phaser)
-            .ok_or(StateError::Unknown("phaser", phaser))?;
+        let attrs = crate::phaser::attributes(
+            show.phaser(phaser)
+                .ok_or(StateError::Unknown("phaser", phaser))?,
+        );
         if self.programmer.selection.is_empty() {
             return Err(StateError::NoSelection);
         }
+        // A phaser replaces any phaser on the same target that drives one of
+        // the same attributes (a Pan sway does not knock out a dimmer wave).
+        let clashes = |id: PhaserId| {
+            show.phaser(id).is_some_and(|p| {
+                crate::phaser::attributes(p)
+                    .iter()
+                    .any(|a| attrs.contains(a))
+            })
+        };
         for target in self.programmer.targets() {
             let content = LineContent::Phaser(phaser);
-            let same = |l: &CueLine| l.target == target && l.content == content;
+            let same = |l: &CueLine| {
+                l.target == target
+                    && matches!(l.content, LineContent::Phaser(id) if id == phaser || clashes(id))
+            };
             self.programmer.lines.retain(|l| !same(l));
             self.programmer.inactive_lines.retain(|l| !same(l));
             self.programmer.lines.push(CueLine {

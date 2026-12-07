@@ -690,7 +690,10 @@ fn off_on_a_paused_sequence_still_goes_off() {
     st.pause(2, 1.0);
     st.off(&show, 2, 3.0);
     st.tick(&show, 6.0);
-    assert!(!st.playbacks.contains_key(&2), "the release must not stay frozen");
+    assert!(
+        !st.playbacks.contains_key(&2),
+        "the release must not stay frozen"
+    );
 }
 
 #[test]
