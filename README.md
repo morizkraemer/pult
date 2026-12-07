@@ -21,6 +21,16 @@ the built UI at `/`; the bare debug page stays at `/debug`.
 
 ## Run
 
+After a pull, one command installs what changed, builds and starts it:
+
+```sh
+./dev.sh                 # then open http://localhost:7400
+./dev.sh --hot           # plus Vite with hot reload on http://localhost:5173
+./dev.sh -- --artnet-dest 192.168.178.127   # arguments after -- go to pultd
+```
+
+By hand:
+
 ```sh
 (cd ui && npm ci && npm run build)   # once, and after UI changes
 cargo run -p pultd -- --artnet-dest 192.168.178.127
