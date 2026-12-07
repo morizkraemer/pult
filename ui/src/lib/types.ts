@@ -37,13 +37,20 @@ export type Assignment =
 export type FaderFunction = 'master' | 'crossfade' | 'temp';
 export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'empty';
 export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[] }
-export interface ArtNetRoute { universe: number; port_address: number; destination: string }
-export interface SacnRoute { universe: number; sacn_universe: number; destination?: string; priority: number }
+export interface ArtNetRoute { universe: number; port_address: number; destination: string; enabled?: boolean }
+export interface SacnRoute { universe: number; sacn_universe: number; destination?: string; priority: number; enabled?: boolean }
 export interface Show {
   format_version: number; name: string;
   fixture_types: FixtureType[]; fixtures: Fixture[]; groups: Group[]; presets: Preset[];
   phasers: Phaser[]; sequences: Sequence[]; executors: Executor[];
-  output: { artnet: ArtNetRoute[]; sacn?: SacnRoute[] };
+  output: {
+    artnet: ArtNetRoute[]; sacn?: SacnRoute[];
+    /** Missing = true. */
+    artnet_enabled?: boolean; sacn_enabled?: boolean;
+    /** Local IPv4 to send from; missing = OS default. */
+    interface?: string;
+    sacn_source_name?: string;
+  };
   /** Console settings saved with the show (set_ui). */
   ui?: Record<string, unknown>;
 }
@@ -80,7 +87,11 @@ export interface Snapshot {
   playbacks: PlaybackView[];
   fixtures: Record<string, AttributeValues> | null;
   dmx: Record<string, number[]>;
-  output: { frames: number; packets_sent: number; send_errors: number; max_late_ms: number; fps: number };
+  output: {
+    frames: number; packets_sent: number; send_errors: number; max_late_ms: number; fps: number;
+    interface?: string; interface_error?: string | null; artnet_source_port?: number; sacn_cid?: string;
+    overrides?: { artnet_dest: string | null; interface: string | null; no_sacn: boolean };
+  };
 }
 
 /** A command as the WebSocket API takes it: `{cmd, ...fields}`. */
