@@ -13,7 +13,7 @@ export interface Grid { cols: number; rows: number }
 
 export type WindowType =
   | 'fixture-sheet' | 'sequence-sheet' | 'groups' | 'presets' | 'phasers' | 'sequences' | 'views'
-  | 'phaser-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters'
+  | 'phaser-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters' | 'cue-sheet'
   | 'layout' | 'matricks' | 'macros';
 
 export type WindowSettings = Record<string, string | number | boolean>;
@@ -206,6 +206,13 @@ export const DEFAULT_VIEWS: View[] = [
       { id: 'w3', type: 'phaser-editor', x: 8, y: 0, w: 12, h: 8, settings: { pool: false } },
       { id: 'w4', type: 'phasers', x: 8, y: 8, w: 6, h: 3 },
       { id: 'w5', type: 'groups', x: 14, y: 8, w: 6, h: 3 },
+    ],
+  },
+  {
+    // v4 "Cue sheet" board: cue list, lines, cue and sequence settings, edit in Blind.
+    id: 4, name: 'Cues', grid: DEFAULT_GRID, windows: [
+      { id: 'w1', type: 'cue-sheet', x: 0, y: 0, w: 16, h: 11 },
+      { id: 'w2', type: 'command-keys', x: 16, y: 0, w: 4, h: 11 },
     ],
   },
 ];

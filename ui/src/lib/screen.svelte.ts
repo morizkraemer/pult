@@ -24,7 +24,7 @@ export type Popup =
   | { kind: 'store'; id: number; button?: number }
   | { kind: 'macro'; id: number }
   | null;
-export type Menu = 'patch' | 'setup' | 'display' | null;
+export type Menu = 'patch' | 'setup' | 'mapping' | 'display' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */
 type Pending = { json: string; value: unknown; until: number };

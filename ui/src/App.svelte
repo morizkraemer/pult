@@ -9,8 +9,13 @@
   import ViewBar from './components/ViewBar.svelte';
   import Menu from './components/Menu.svelte';
   import { rights, RIGHTS } from './lib/rights.svelte';
+  import StoreOptions from './components/StoreOptions.svelte';
+  import { ui } from './lib/ui.svelte';
+  import { controller } from './lib/controller.svelte';
 
   engine.connect();
+  engine.onInput = (m) => controller.handle(m);
+  controller.start();
   // Tell the engine which screen this is, again whenever the number changes.
   $effect(() => { void screens.number; rights.identify(); });
 
@@ -23,6 +28,15 @@
   const pr = $derived(snap?.state.programmer);
   const progActive = $derived(!!pr && (pr.lines.length > 0 || Object.keys(pr.values).length > 0));
   const progInactive = $derived(!!pr && ((pr.inactive_lines?.length ?? 0) > 0 || Object.keys(pr.inactive_values ?? {}).length > 0));
+  // Edit Cue ends when Blind goes off some other way (another screen, a show load).
+  // (Only once Blind has been seen on: the state arrives a moment after Edit Cue.)
+  let sawBlind = false;
+  $effect(() => {
+    if (!ui.editing || !snap) { sawBlind = false; return; }
+    if (snap.state.blind) sawBlind = true;
+    else if (sawBlind) { ui.editing = null; sawBlind = false; }
+  });
+  const inputs = $derived(snap?.input?.devices ?? []);
   let clock = $state(new Date());
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
 </script>
@@ -35,9 +49,15 @@
     <span>View <span class={view ? 'yl' : 'bright'}>{view ? `${view.id} ${view.name}${scr.changed ? ' *' : ''}` : '–'}</span></span>
     <span>Selection <span class={sel ? 'yl' : 'bright'}>{sel} fixture{sel === 1 ? '' : 's'}</span></span>
     <span>Programmer <span class={progActive ? 'pg' : progInactive ? 'pgi' : 'bright'}>{progActive ? 'active' : progInactive ? 'inactive only' : 'empty'}</span></span>
+    {#if snap?.state.blind}<button type="button" class="mode" onclick={() => (ui.editing ? ui.endEdit() : engine.fire({ cmd: 'blind', on: false }))}>{ui.editing ? `BLIND EDIT cue ${ui.editing.number}` : 'BLIND'}</button>{/if}
+    {#if snap?.state.preview}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'preview', sequence: null })}>PREVIEW {snap.state.preview.sequence}/{snap.state.preview.cue}</button>{/if}
+    {#if snap?.state.highlight}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'highlight', on: false })}>HIGHLIGHT</button>{/if}
+    {#if snap?.state.freeze}<button type="button" class="mode err" onclick={() => engine.fire({ cmd: 'freeze', on: false })}>FREEZE</button>{/if}
+    {#if snap?.state.programmer_fade}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'programmer_fade', seconds: 0 })}>Prog time {snap.state.programmer_fade}s</button>{/if}
     {#if snap?.state.blackout}<span class="err">BLACKOUT</span>{/if}
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
     <span style="flex:1"></span>
+    {#if inputs.length}<button type="button" class="hl" onclick={() => (screens.menu = 'mapping')}>Inputs <span class="bright">{inputs.length} device{inputs.length === 1 ? '' : 's'}</span> <span class={inputs.some((d) => d.online) ? 'pb' : 'dim'}>●</span></button>{/if}
     <span class="m">{#if snap}{snap.output.fps.toFixed(0)} Hz{/if}</span>
     <span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -58,6 +78,7 @@
   {#if scr.bars.playbackBar}<PlaybackBar />{/if}
 </div>
 <ScreenPopups />
+<StoreOptions />
 
 <style>
   .app { height: 100%; display: flex; flex-direction: column; gap: 2px; }
@@ -69,4 +90,7 @@
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
+  .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
+  .mode.err { border-color: var(--warn); color: var(--warn); background: #241414; }
+  .hl { background: none; border: 0; padding: 0; color: var(--dim); font-size: 11px; }
 </style>

@@ -4,6 +4,8 @@
   import { FEATURE_GROUPS, fixtureAttributes, groupOf, orderAttributes, programmerAttributes, SHORT } from '../lib/attributes';
   import Encoder from './Encoder.svelte';
   import { phaserEdit } from '../lib/phaserEdit.svelte';
+  import { controller } from '../lib/controller.svelte';
+  import { screens } from '../lib/screen.svelte';
 
   const show = $derived(engine.show);
   const prog = $derived(engine.snap?.state.programmer);
@@ -28,7 +30,7 @@
     const id = selection.find((f) => show && fixtureAttributes(show, f).includes(a));
     if (id === undefined) return undefined;
     // Nothing playing on it: the fixture outputs its channel default.
-    return engine.snap?.fixtures?.[id]?.[a] ?? prog?.values[id]?.[a] ?? channelDefault(id, a);
+    return engine.seen?.[id]?.[a] ?? prog?.values[id]?.[a] ?? channelDefault(id, a);
   }
   function channelDefault(id: number, a: string): number | undefined {
     const f = show?.fixtures.find((x) => x.id === id);
@@ -93,6 +95,17 @@
           phaserEdit.update((q) => { const n = Math.max(1, q.wings ?? 0) + step; q.wings = n <= 1 ? 0 : Math.min(16, n); });
         } },
     ];
+  });
+
+  // Controller encoders turn what is on the bar, left to right (lib/controller).
+  // The screen's bar wins over an Encoder bar window.
+  $effect(() => {
+    const fns = ui.encoderLayer === 'phaser'
+      ? phEncoders.map((e) => e.nudge)
+      : encoders.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((a) => nudge(a));
+    if (inWindow && screens.screen.bars.encoderBar) return;
+    controller.encoders = fns;
+    return () => { if (controller.encoders === fns) controller.encoders = []; };
   });
 </script>
 

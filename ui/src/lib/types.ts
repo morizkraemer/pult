@@ -43,7 +43,7 @@ export type Target = { group: number } | { fixtures: FixtureId[] };
 export type LineContent = { values: AttributeValues } | { preset: number } | { phaser: number };
 export interface CueLine { target: Target; content: LineContent; fade?: number; delay?: number }
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
-export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[] }
+export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[]; note?: string }
 export interface Sequence {
   id: number; name: string; cues: Cue[]; tracking: boolean; wrap: boolean;
   off_fade: number; auto_start: boolean; auto_stop: boolean;
@@ -74,9 +74,30 @@ export interface Show {
     /** Listen on UDP 6454 and answer ArtPoll; missing = off. */
     artpoll_reply?: boolean;
   };
+  /** Controller bindings and DMX input. */
+  input?: InputConfig;
   /** Console settings saved with the show (set_ui). */
   ui?: Record<string, unknown>;
 }
+
+// Controller input (pult-core input.rs).
+export type InputControl =
+  | { type: 'cc'; channel: number; number: number } | { type: 'note'; channel: number; number: number }
+  | { type: 'pitch_bend'; channel: number } | { type: 'dmx'; universe: number; channel: number }
+  | { type: 'button'; index: number } | { type: 'axis'; index: number };
+export type InputTarget =
+  | { kind: 'executor_fader'; slot: number; page?: number } | { kind: 'executor_key'; slot: number; key: number; page?: number }
+  | { kind: 'encoder'; index: number } | { kind: 'key'; key: string }
+  | { kind: 'grand_master' } | { kind: 'page_next' } | { kind: 'page_prev' } | { kind: 'blackout' };
+export type InputMode = 'auto' | 'relative_twos' | 'relative_signed' | 'relative_offset' | 'rate' | 'toggle';
+export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string }
+export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[] }
+export interface Learned { device: string; control: InputControl; label: string; name: string | null; detected: 'button' | 'fader' | 'encoder' | 'stick'; mode: InputMode; min: number; max: number }
+export interface InputDevice {
+  name: string; kind: 'midi' | 'dmx' | 'gamepad'; online: boolean; output: boolean;
+  profile: { id: string; name: string; adds: string } | null; bindings: number; last_seen: number | null;
+}
+export interface InputState { learning: boolean; learned: Learned | null; devices: InputDevice[]; feedback: boolean[]; error: string | null }
 
 export type SelectionSource = { group: number } | { fixture: FixtureId };
 export interface Programmer {
@@ -106,6 +127,12 @@ export interface EngineState {
   page: number;
   /** BPM per speed master executor (Learn or speed_bpm). */
   speed_bpm?: Record<string, number>;
+  /** Programmer modes (MA3 Blind, Highlight, Freeze, Preview, programmer time). */
+  blind?: boolean;
+  highlight?: boolean;
+  freeze?: boolean;
+  preview?: { sequence: number; cue: number } | null;
+  programmer_fade?: number;
 }
 export interface PlaybackView {
   sequence: number; cue_index: number; cue_number: number; cue_name: string;
@@ -125,6 +152,8 @@ export interface Snapshot {
   /** MAtricks result: active fixtures in order, fan position 0..1, Next/Prev steps. */
   selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number };
   fixtures: Record<string, AttributeValues> | null;
+  /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */
+  blind_fixtures?: Record<string, AttributeValues> | null;
   dmx: Record<string, number[]>;
   output: {
     frames: number; packets_sent: number; send_errors: number; max_late_ms: number; fps: number;
@@ -132,6 +161,7 @@ export interface Snapshot {
     artpoll_listening?: boolean; artpoll_error?: string | null;
     overrides?: { artnet_dest: string | null; interface: string | null; no_sacn: boolean };
   };
+  input?: InputState;
 }
 
 /** A command as the WebSocket API takes it: `{cmd, ...fields}`. */

@@ -41,6 +41,9 @@ pub struct Show {
     pub executors: Vec<Executor>,
     #[serde(default)]
     pub output: OutputConfig,
+    /// Controller bindings and DMX input (see [`crate::input`]).
+    #[serde(default, skip_serializing_if = "crate::input::InputConfig::is_empty")]
+    pub input: crate::input::InputConfig,
     /// Free-form data a UI keeps with the show (views, layouts, settings).
     /// The engine stores it and never reads it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -60,6 +63,7 @@ impl Show {
             sequences: vec![],
             executors: vec![],
             output: OutputConfig::default(),
+            input: Default::default(),
             ui: BTreeMap::new(),
         }
     }
@@ -939,6 +943,9 @@ pub struct Cue {
     #[serde(default)]
     pub trigger: Trigger,
     pub lines: Vec<CueLine>,
+    /// Free text for the operator (MA3 cue Note).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]

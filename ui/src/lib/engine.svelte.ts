@@ -9,7 +9,11 @@ class Engine {
   connected = $state(false);
   show = $state<Show | null>(null);
   snap = $state<Snapshot | null>(null);
+  /** Values the operator works with: the blind frame in Blind or Preview, else the stage. */
+  get seen() { return this.snap?.blind_fixtures ?? this.snap?.fixtures ?? null; }
   version = $state('');
+  /** Controller keys and encoders from the engine (lib/controller). */
+  onInput: ((msg: any) => void) | null = null;
 
   private ws: WebSocket | null = null;
   private nextId = 1;
@@ -44,6 +48,9 @@ class Engine {
         break;
       case 'state':
         this.snap = msg;
+        break;
+      case 'input':
+        this.onInput?.(msg);
         break;
       case 'reply': {
         const p = this.pending.get(msg.id);

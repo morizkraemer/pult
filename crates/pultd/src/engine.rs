@@ -23,6 +23,9 @@ pub struct Engine {
     /// Bumped on every show change so clients know to refetch it.
     pub show_rev: u64,
     pub last_frame: Option<Frame>,
+    /// What the console would show with the programmer (and Preview) in
+    /// place, while Blind or Preview is on; the stage gets `last_frame`.
+    pub blind_fixtures: Option<pult_core::FixtureValues>,
     pub stats: OutputStats,
     /// Previous shows for Oops (undo), newest last.
     pub history: Vec<Show>,
@@ -32,6 +35,14 @@ pub struct Engine {
     /// in the phaser editor) is one Oops step.
     last_phaser_put: Option<(pult_core::PhaserId, Instant)>,
     start: Instant,
+    /// Controller input: pickup, learn and feedback state.
+    pub input: pult_core::input::InputRuntime,
+    /// MIDI ports found on this machine.
+    pub midi_ports: Vec<crate::input::MidiPort>,
+    /// Command keys and encoder turns from controllers, for the UI.
+    pub screen_events: Vec<pult_core::input::ScreenEvent>,
+    /// Why DMX input is not listening, if it is not.
+    pub input_error: Option<String>,
 }
 
 /// Puts on the same phaser closer together than this are one Oops step.
@@ -80,11 +91,16 @@ impl Engine {
             dirty: version.is_none(),
             show_rev: 1,
             last_frame: None,
+            blind_fixtures: None,
             stats: OutputStats::default(),
             history: Vec::new(),
             ui_changed: false,
             last_phaser_put: None,
             start: Instant::now(),
+            input: Default::default(),
+            midi_ports: Vec::new(),
+            screen_events: Vec::new(),
+            input_error: None,
         }
     }
 
@@ -94,10 +110,110 @@ impl Engine {
     }
 
     /// One output frame: advance triggers, then render.
+    /// While Freeze is on the last frame is sent again.
     pub fn frame(&mut self) -> Frame {
         let now = self.now();
+        let blind = self.state.blind || self.state.preview.is_some();
+        if self.state.freeze {
+            if let Some(f) = &self.last_frame {
+                if blind {
+                    let st = self.state.blind_state(&self.show);
+                    self.blind_fixtures = Some(pult_core::render::resolve(&self.show, &st, now));
+                }
+                return f.clone();
+            }
+        }
         self.state.tick(&self.show, now);
+        self.blind_fixtures = blind.then(|| {
+            let st = self.state.blind_state(&self.show);
+            pult_core::render::resolve(&self.show, &st, now)
+        });
         render(&self.show, &self.state, now)
+    }
+
+    /// One value from a controller.
+    pub fn input_event(&mut self, ev: &pult_core::input::InputEvent) {
+        let now = self.now();
+        let evs = self.input.event(
+            &self.show,
+            &self.show.input.bindings,
+            &mut self.state,
+            ev,
+            now,
+        );
+        self.screen_events.extend(evs);
+    }
+
+    /// Stick encoders and controller feedback; `outputs` says which
+    /// devices can take feedback.
+    pub fn input_tick(
+        &mut self,
+        dt: f32,
+        outputs: &dyn Fn(&str) -> bool,
+    ) -> Vec<pult_core::input::Feedback> {
+        let (screen, fb) = self.input.tick(
+            &self.show,
+            &self.show.input.bindings,
+            &self.state,
+            dt,
+            outputs,
+        );
+        self.screen_events.extend(screen);
+        fb
+    }
+
+    /// Devices for the Input mapping view: MIDI ports, anything that sent
+    /// input, and devices bindings name that are not here.
+    fn input_snapshot(&self) -> Value {
+        use pult_core::input::profile_for;
+        let now = self.now();
+        let mut names: Vec<String> = self.midi_ports.iter().map(|p| p.name.clone()).collect();
+        for n in self
+            .input
+            .seen
+            .keys()
+            .chain(self.show.input.bindings.iter().map(|b| &b.device))
+        {
+            if !names.contains(n) {
+                names.push(n.clone());
+            }
+        }
+        let devices: Vec<Value> = names
+            .iter()
+            .map(|n| {
+                let port = self.midi_ports.iter().find(|p| &p.name == n);
+                let seen = self.input.seen.get(n);
+                let kind = seen.map(|s| s.kind).unwrap_or(if port.is_some() {
+                    "midi"
+                } else if n == "Art-Net" || n == "sACN" {
+                    "dmx"
+                } else if n.to_lowercase().contains("gamepad") || n.contains("STANDARD GAMEPAD") {
+                    "gamepad"
+                } else {
+                    "midi"
+                });
+                // Gamepads and DMX are online while they send.
+                let online =
+                    port.is_some_and(|p| p.input) || seen.is_some_and(|s| now - s.last_seen < 5.0);
+                json!({
+                    "name": n,
+                    "kind": kind,
+                    "online": online,
+                    "output": port.is_some_and(|p| p.output),
+                    "profile": profile_for(n),
+                    "bindings": self.show.input.bindings.iter().filter(|b| &b.device == n).count(),
+                    "last_seen": seen.map(|s| now - s.last_seen),
+                })
+            })
+            .collect();
+        json!({
+            "learning": self.input.learning,
+            "learned": self.input.learned,
+            "devices": devices,
+            // Per binding (same order as show.input.bindings): feedback on.
+            "feedback": self.show.input.bindings.iter().map(|b| b.feedback_on()).collect::<Vec<_>>(),
+            "error": self.input_error,
+        })
     }
 
     fn show_changed(&mut self) {
@@ -129,7 +245,18 @@ impl Engine {
         let coalesce = matches!((phaser_put, self.last_phaser_put),
             (Some(id), Some((last, at))) if id == last && now.duration_since(at) < COALESCE);
         let loads = matches!(cmd, Command::LoadShow { .. });
+        // Programmer time: what the programmer showed before this command.
+        let fading = self.state.programmer_fade > 0.0;
+        let before = fading.then(|| self.state.programmer_on_stage(&self.show));
         let result = self.apply_inner(cmd);
+        if let (Some(before), Some(frame)) = (&before, &self.last_frame) {
+            if self.state.programmer_fade > 0.0 {
+                let t = self.now();
+                let current = frame.fixtures.clone();
+                self.state
+                    .start_programmer_fade(&self.show, before, &current, t);
+            }
+        }
         if loads {
             return result;
         }
@@ -238,9 +365,9 @@ impl Engine {
             Command::NudgeAttribute { attribute, delta } => {
                 let empty = pult_core::FixtureValues::new();
                 let current = self
-                    .last_frame
+                    .blind_fixtures
                     .as_ref()
-                    .map(|f| &f.fixtures)
+                    .or(self.last_frame.as_ref().map(|f| &f.fixtures))
                     .unwrap_or(&empty);
                 st.nudge_attribute(show, attribute, delta, current)
                     .map_err(e)?
@@ -257,8 +384,45 @@ impl Engine {
             Command::ClearSelection => st.clear_selection(),
             Command::ClearActive => st.clear_active(),
             Command::ClearAll => st.clear_all(),
-            Command::Update { sequence } => {
-                let n = state::update_cues(&mut self.show, &self.state, sequence).map_err(e)?;
+            Command::LoadCue { sequence, number } => {
+                st.load_cue(show, sequence, number).map_err(e)?
+            }
+            Command::Blind { on } => st.blind = on,
+            Command::Highlight { on } => st.highlight = on,
+            Command::Freeze { on } => st.freeze = on,
+            Command::Preview { sequence, cue } => {
+                st.preview = match sequence {
+                    None => None,
+                    Some(seq) => {
+                        let s = show
+                            .sequence(seq)
+                            .ok_or_else(|| format!("unknown sequence {seq}"))?;
+                        let number = match cue {
+                            Some(n) if s.cues.iter().any(|c| c.number == n) => n,
+                            Some(n) => return Err(format!("no cue {n} in sequence {seq}")),
+                            None => s
+                                .cues
+                                .first()
+                                .map(|c| c.number)
+                                .ok_or_else(|| format!("sequence {seq} has no cues"))?,
+                        };
+                        Some(state::PreviewCue {
+                            sequence: seq,
+                            cue: number,
+                        })
+                    }
+                }
+            }
+            Command::ProgrammerFade { seconds } => {
+                st.programmer_fade = if seconds.is_finite() {
+                    seconds.clamp(0.0, 60.0)
+                } else {
+                    0.0
+                }
+            }
+            Command::Update { sequence, cue } => {
+                let n =
+                    state::update_cues(&mut self.show, &self.state, sequence, cue).map_err(e)?;
                 self.show_changed();
                 return Ok(json!({ "cues": n }));
             }
@@ -273,6 +437,7 @@ impl Engine {
                 name,
                 fade,
                 mode,
+                cue_only,
             } => {
                 let number = state::store_cue(
                     &mut self.show,
@@ -282,6 +447,7 @@ impl Engine {
                     name,
                     fade,
                     mode,
+                    cue_only,
                 )
                 .map_err(e)?;
                 self.show_changed();
@@ -336,9 +502,23 @@ impl Engine {
                 self.show_changed();
                 return Ok(summary);
             }
-            Command::StorePreset { preset, name, kind } => {
-                let id = state::store_preset(&mut self.show, &self.state, &preset, name, kind)
-                    .map_err(e)?;
+            Command::StorePreset {
+                preset,
+                name,
+                kind,
+                scope,
+                mode,
+            } => {
+                let id = state::store_preset(
+                    &mut self.show,
+                    &self.state,
+                    &preset,
+                    name,
+                    kind,
+                    scope,
+                    mode,
+                )
+                .map_err(e)?;
                 self.show_changed();
                 let p = self.show.preset(id).expect("just stored");
                 return Ok(json!({ "preset": id, "address": p.address() }));
@@ -358,6 +538,46 @@ impl Engine {
                 self.dirty = true;
                 self.show_rev += 1;
                 self.ui_changed = true;
+            }
+
+            // ---- controller input ----------------------------------------
+            Command::Input { event } => {
+                let evs = self.input.event(
+                    &self.show,
+                    &self.show.input.bindings,
+                    &mut self.state,
+                    &event,
+                    now,
+                );
+                self.screen_events.extend(evs);
+            }
+            Command::InputLearn { on } => self.input.learn(on),
+            Command::SetInput { input } => {
+                self.input_error = None;
+                self.show.input = input;
+                self.show_changed();
+            }
+            Command::InputBind { binding } => {
+                let b = &mut self.show.input.bindings;
+                // One target per hardware control: binding it again moves it.
+                match b
+                    .iter_mut()
+                    .find(|x| x.device == binding.device && x.control == binding.control)
+                {
+                    Some(x) => *x = binding,
+                    None => b.push(binding),
+                }
+                self.input.learn(false);
+                self.show_changed();
+            }
+            Command::InputUnbind { device, control } => {
+                let b = &mut self.show.input.bindings;
+                let n = b.len();
+                b.retain(|x| !(x.device == device && x.control == control));
+                if b.len() == n {
+                    return Err("no such binding".into());
+                }
+                self.show_changed();
             }
 
             // ---- playback ------------------------------------------------
@@ -466,8 +686,10 @@ impl Engine {
                 "steps": self.state.programmer.matricks.step_count(self.state.programmer.selection.len()),
             },
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
+            "blind_fixtures": self.blind_fixtures,
             "dmx": dmx,
             "output": self.stats,
+            "input": self.input_snapshot(),
         })
     }
 }
@@ -512,6 +734,7 @@ fn version_json(v: &VersionInfo) -> Value {
 mod tests {
     use super::*;
     use pult_core::sample::sample_show;
+    use pult_core::Attribute;
 
     fn engine() -> Engine {
         let dir = std::env::temp_dir().join(format!(
@@ -638,6 +861,90 @@ mod tests {
         )
         .unwrap();
         assert_eq!(e.show.executors[0].keys.len(), 2);
+    }
+
+    #[test]
+    fn programmer_modes_over_the_api() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"blind","on":true}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":1}"#,
+        )
+        .unwrap();
+        let f = e.frame();
+        assert_eq!(f.universes[&1][0], 0, "blind: stage untouched");
+        assert_eq!(
+            e.blind_fixtures.as_ref().unwrap()[&pult_core::fid(1)][&Attribute::Dimmer],
+            1.0
+        );
+        e.last_frame = Some(f);
+        assert!(e.snapshot()["blind_fixtures"].is_object());
+        cmd(&mut e, r#"{"cmd":"preview","sequence":1,"cue":3}"#).unwrap();
+        assert!(cmd(&mut e, r#"{"cmd":"preview","sequence":1,"cue":9}"#).is_err());
+        cmd(&mut e, r#"{"cmd":"preview","sequence":null}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"blind","on":false}"#).unwrap();
+        e.last_frame = Some(e.frame());
+        assert!(e.blind_fixtures.is_none());
+        assert_eq!(e.last_frame.as_ref().unwrap().universes[&1][0], 255);
+
+        // Freeze holds the frame even when the programmer changes.
+        cmd(&mut e, r#"{"cmd":"freeze","on":true}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":0}"#,
+        )
+        .unwrap();
+        assert_eq!(e.frame().universes[&1][0], 255);
+        cmd(&mut e, r#"{"cmd":"freeze","on":false}"#).unwrap();
+        assert_eq!(e.frame().universes[&1][0], 0);
+
+        // Programmer time: a change starts a fade from the last frame.
+        e.last_frame = Some(e.frame());
+        cmd(&mut e, r#"{"cmd":"programmer_fade","seconds":5}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":1}"#,
+        )
+        .unwrap();
+        assert!(!e.state.transitions.is_empty());
+        assert!(e.frame().universes[&1][0] < 255);
+
+        // Edit Cue, then Store Remove / Cue only / Update Cue arrive.
+        cmd(&mut e, r#"{"cmd":"load_cue","sequence":1,"number":2}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"store_cue","sequence":1,"number":2,"mode":"remove"}"#,
+        )
+        .unwrap();
+        assert!(e.show.sequences[0].cues[1].lines.is_empty());
+        cmd(
+            &mut e,
+            r#"{"cmd":"store_cue","sequence":1,"number":2,"mode":"merge","cue_only":true}"#,
+        )
+        .unwrap();
+        // Same lines again: nothing left to update.
+        assert!(cmd(&mut e, r#"{"cmd":"update","sequence":1,"cue":2}"#).is_err());
+        cmd(&mut e, r#"{"cmd":"clear_all"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[21]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"ColorR","value":0.3}"#,
+        )
+        .unwrap();
+        let r = cmd(
+            &mut e,
+            r#"{"cmd":"store_preset","preset":"4.40","scope":"universal"}"#,
+        )
+        .unwrap();
+        let p = e.show.preset(r["preset"].as_u64().unwrap() as u32).unwrap();
+        assert_eq!(p.global[&Attribute::ColorR], 0.3);
+        assert!(cmd(
+            &mut e,
+            r#"{"cmd":"store_preset","preset":"4.40","mode":"create"}"#
+        )
+        .is_err());
     }
 
     #[test]
@@ -923,5 +1230,51 @@ mod tests {
         assert_eq!(s["playbacks"][0]["cue_name"], "Warm");
         assert_eq!(s["playbacks"][0]["next_cue_name"], "Blue");
         assert_eq!(s["dmx"]["1"].as_array().unwrap().len(), 512);
+    }
+
+    #[test]
+    fn controller_bind_learn_and_drive() {
+        let mut e = engine();
+        // Learn sees the gamepad button the browser forwards.
+        cmd(&mut e, r#"{"cmd":"input_learn","on":true}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"input","device":"Pad","control":{"type":"button","index":3},"value":1}"#,
+        )
+        .unwrap();
+        assert_eq!(e.snapshot()["input"]["learned"]["detected"], "button");
+        // Binding it ends learn; the button then reaches the screen as a key.
+        cmd(&mut e, r#"{"cmd":"input_bind","binding":{"device":"Pad","control":{"type":"button","index":3},"target":{"kind":"key","key":"Please"}}}"#).unwrap();
+        assert!(!e.input.learning);
+        cmd(
+            &mut e,
+            r#"{"cmd":"input","device":"Pad","control":{"type":"button","index":3},"value":0}"#,
+        )
+        .unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"input","device":"Pad","control":{"type":"button","index":3},"value":1}"#,
+        )
+        .unwrap();
+        let evs = std::mem::take(&mut e.screen_events);
+        assert_eq!(
+            serde_json::to_value(&evs).unwrap(),
+            json!([{"target":"key","key":"Please","pressed":true}])
+        );
+        // Binding the same control again replaces it; Oops brings it back.
+        cmd(&mut e, r#"{"cmd":"input_bind","binding":{"device":"Pad","control":{"type":"button","index":3},"target":{"kind":"blackout"}}}"#).unwrap();
+        assert_eq!(e.show.input.bindings.len(), 1);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert!(matches!(
+            e.show.input.bindings[0].target,
+            pult_core::input::InputTarget::Key { .. }
+        ));
+        cmd(
+            &mut e,
+            r#"{"cmd":"input_unbind","device":"Pad","control":{"type":"button","index":3}}"#,
+        )
+        .unwrap();
+        assert!(e.show.input.bindings.is_empty());
+        assert_eq!(e.snapshot()["input"]["devices"][0]["name"], "Pad");
     }
 }

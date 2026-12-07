@@ -228,6 +228,7 @@ pub fn sample_show() -> Show {
             mib: false,
             cues: vec![
                 Cue {
+                    note: String::new(),
                     number: 1.0,
                     name: "Warm".into(),
                     fade: 2.0,
@@ -240,6 +241,7 @@ pub fn sample_show() -> Show {
                     ],
                 },
                 Cue {
+                    note: String::new(),
                     number: 2.0,
                     name: "Blue".into(),
                     fade: 3.0,
@@ -253,6 +255,7 @@ pub fn sample_show() -> Show {
                     ],
                 },
                 Cue {
+                    note: String::new(),
                     number: 3.0,
                     name: "Dimmers only".into(),
                     fade: 1.0,
@@ -274,6 +277,7 @@ pub fn sample_show() -> Show {
             mib: false,
             cues: vec![
                 Cue {
+                    note: String::new(),
                     number: 1.0,
                     name: "Red spots".into(),
                     fade: 0.0,
@@ -285,6 +289,7 @@ pub fn sample_show() -> Show {
                     ],
                 },
                 Cue {
+                    note: String::new(),
                     number: 2.0,
                     name: "Pan left".into(),
                     fade: 1.0,
@@ -344,6 +349,7 @@ pub fn sample_show() -> Show {
         priority: Priority::Normal,
         mib: false,
         cues: vec![Cue {
+            note: String::new(),
             number: 1.0,
             name: "Wave + sway".into(),
             fade: 0.0,
@@ -609,6 +615,7 @@ pub fn default_show() -> Show {
     ];
 
     let cue = |number: f32, name: &str, fade: f32, lines: Vec<CueLine>| Cue {
+        note: String::new(),
         number,
         name: name.into(),
         fade,

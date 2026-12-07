@@ -54,11 +54,11 @@ describe('grid geometry', () => {
 describe('show storage', () => {
   it('uses default views and screen 1 layout for a new show', () => {
     const views = readViews(undefined);
-    expect(views.map((v) => v.name)).toEqual(['Program', 'Playback', 'Phaser']);
+    expect(views.map((v) => v.name)).toEqual(['Program', 'Playback', 'Phaser', 'Cues']);
     const s1 = readScreen(undefined, 1, views);
     expect(s1.view).toBe(1);
     expect(s1.windows).toHaveLength(5);
-    expect(s1.buttons.slice(0, 4)).toEqual([1, 2, 3, null]);
+    expect(s1.buttons.slice(0, 5)).toEqual([1, 2, 3, 4, null]);
     expect(readScreen(undefined, 2, views).windows).toEqual([]);
   });
 
@@ -76,10 +76,10 @@ describe('show storage', () => {
 
   it('stores and numbers views', () => {
     const s = readScreen(undefined, 1, DEFAULT_VIEWS);
-    const v = storeView(DEFAULT_VIEWS, 5, 'Busk', s);
-    expect(v.map((x) => x.id)).toEqual([1, 2, 3, 5]);
+    const v = storeView(DEFAULT_VIEWS, 6, 'Busk', s);
+    expect(v.map((x) => x.id)).toEqual([1, 2, 3, 4, 6]);
     expect(storeView(v, 1, undefined, s).find((x) => x.id === 1)?.name).toBe('Program');
-    expect(firstFreeView(v)).toBe(4);
+    expect(firstFreeView(v)).toBe(5);
   });
 
   it('reads ?screen=', () => {
