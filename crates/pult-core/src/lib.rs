@@ -4,6 +4,7 @@
 
 pub mod attribute;
 pub mod edit;
+pub mod input;
 pub mod model;
 pub mod phaser;
 pub mod render;
