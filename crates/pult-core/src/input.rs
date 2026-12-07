@@ -101,6 +101,10 @@ pub enum InputTarget {
     GrandMaster,
     PageNext,
     PagePrev,
+    /// Goes to page `page`; its LED is lit while that page is current.
+    Page {
+        page: u16,
+    },
     Blackout,
 }
 
@@ -266,6 +270,9 @@ struct BindState {
     rate: f32,
     /// Toggle keys: current state.
     toggled: bool,
+    /// Executor key held down: the executor it went to, so the release
+    /// reaches the same executor after a page change (MA3 behaviour).
+    held: Option<ExecutorId>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -598,7 +605,13 @@ fn drive(
             }
             match key_target {
                 InputTarget::ExecutorKey { slot, key, page } => {
-                    let id = exec_for(show, st, *slot, *page)?;
+                    let id = if down {
+                        let id = exec_for(show, st, *slot, *page)?;
+                        s.held = Some(id);
+                        id
+                    } else {
+                        s.held.take().or_else(|| exec_for(show, st, *slot, *page))?
+                    };
                     let _ = st.executor_key(show, id, *key, down, now);
                     None
                 }
@@ -608,6 +621,10 @@ fn drive(
                 }
                 InputTarget::PagePrev if down => {
                     st.set_page(st.page.saturating_sub(1));
+                    None
+                }
+                InputTarget::Page { page } if down => {
+                    st.set_page(*page);
                     None
                 }
                 InputTarget::Blackout => {
@@ -666,6 +683,13 @@ fn target_level(show: &Show, st: &EngineState, t: &InputTarget, s: &BindState) -
         }
         InputTarget::Blackout => {
             if st.blackout {
+                1.0
+            } else {
+                0.0
+            }
+        }
+        InputTarget::Page { page } => {
+            if st.page == *page {
                 1.0
             } else {
                 0.0

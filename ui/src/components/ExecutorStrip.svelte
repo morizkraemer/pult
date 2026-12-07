@@ -22,8 +22,19 @@
   // Keys do what the executor's key config says; the engine handles press and release.
   const keys = $derived(execKeys(e));
   let held = $state<number | null>(null);
-  function press(i: number) { held = i; engine.fire({ cmd: 'executor_key', ...ref, key: i, pressed: true }); }
-  function release(i: number) { if (held !== i) return; held = null; engine.fire({ cmd: 'executor_key', ...ref, key: i, pressed: false }); }
+  // The release goes to the executor that was pressed, even if the page
+  // changed in between (a held Flash must let go).
+  let heldExec: number | null = null;
+  function press(i: number) {
+    if (!e) return;
+    held = i; heldExec = e.id;
+    engine.fire({ cmd: 'executor_key', executor: e.id, key: i, pressed: true });
+  }
+  function release(i: number) {
+    if (held !== i || heldExec == null) return;
+    engine.fire({ cmd: 'executor_key', executor: heldExec, key: i, pressed: false });
+    held = null; heldExec = null;
+  }
   // The engine runs keys on sequence executors; on masters only Learn on an
   // FX speed master (tap tempo) does something.
   const usable = (k: string) => !!e && k !== 'empty' && (x.isSequence || (e.assignment === 'fx_speed' && k === 'learn'));

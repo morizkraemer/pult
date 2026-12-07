@@ -81,13 +81,17 @@ export type Assignment =
   | { sequence: number } | { group_master: number } | 'grand_master' | 'fx_speed' | 'rate_master' | 'empty';
 export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate';
 export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'solo' | 'learn' | 'empty';
-export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[] }
+export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[]; /** MA3 Fix: shown at its slot on every page. */ fixed?: boolean }
+/** A named executor page (MA3 Page pool). */
+export interface Page { number: number; name: string }
 export interface ArtNetRoute { universe: number; port_address: number; destination: string; enabled?: boolean }
 export interface SacnRoute { universe: number; sacn_universe: number; destination?: string; priority: number; enabled?: boolean }
 export interface Show {
   format_version: number; name: string;
   fixture_types: FixtureType[]; fixtures: Fixture[]; groups: Group[]; presets: Preset[];
   phasers: Phaser[]; sequences: Sequence[]; executors: Executor[];
+  /** Page names; a page also exists when executors sit on it. */
+  pages?: Page[];
   output: {
     artnet: ArtNetRoute[]; sacn?: SacnRoute[];
     /** Missing = true. */
@@ -112,7 +116,7 @@ export type InputControl =
 export type InputTarget =
   | { kind: 'executor_fader'; slot: number; page?: number } | { kind: 'executor_key'; slot: number; key: number; page?: number }
   | { kind: 'encoder'; index: number } | { kind: 'key'; key: string }
-  | { kind: 'grand_master' } | { kind: 'page_next' } | { kind: 'page_prev' } | { kind: 'blackout' };
+  | { kind: 'grand_master' } | { kind: 'page_next' } | { kind: 'page_prev' } | { kind: 'page'; page: number } | { kind: 'blackout' };
 export type InputMode = 'auto' | 'relative_twos' | 'relative_signed' | 'relative_offset' | 'rate' | 'toggle';
 export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string }
 export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[] }

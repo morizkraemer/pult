@@ -40,6 +40,10 @@ pub struct Show {
     pub sequences: Vec<Sequence>,
     #[serde(default)]
     pub executors: Vec<Executor>,
+    /// Named executor pages (MA3 Page pool). A page also exists without an
+    /// entry here when executors sit on it; this only holds names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<Page>,
     #[serde(default)]
     pub output: OutputConfig,
     /// Controller bindings and DMX input (see [`crate::input`]).
@@ -63,6 +67,7 @@ impl Show {
             phasers: vec![],
             sequences: vec![],
             executors: vec![],
+            pages: vec![],
             output: OutputConfig::default(),
             input: Default::default(),
             ui: BTreeMap::new(),
@@ -93,10 +98,44 @@ impl Show {
     pub fn executor(&self, id: ExecutorId) -> Option<&Executor> {
         self.executors.iter().find(|e| e.id == id)
     }
+    /// The executor stored on `page` at `slot` (what edits act on).
     pub fn executor_at(&self, page: u16, slot: u16) -> Option<&Executor> {
         self.executors
             .iter()
             .find(|e| e.page == page && e.slot == slot)
+    }
+
+    /// The executor an operator reaches at `slot` while `page` is the
+    /// current page (MA3 Fix): a fixed executor shows on every page and
+    /// covers that slot. A fixed executor on `page` itself comes first,
+    /// then the one on the lowest page, then the page's own executor.
+    pub fn visible_executor(&self, page: u16, slot: u16) -> Option<&Executor> {
+        let own = self.executor_at(page, slot);
+        if own.is_some_and(|e| e.fixed) {
+            return own;
+        }
+        self.executors
+            .iter()
+            .filter(|e| e.fixed && e.slot == slot)
+            .min_by_key(|e| e.page)
+            .or(own)
+    }
+
+    /// A page's name, if it has one.
+    pub fn page_name(&self, page: u16) -> Option<&str> {
+        self.pages
+            .iter()
+            .find(|p| p.number == page)
+            .map(|p| p.name.as_str())
+            .filter(|n| !n.is_empty())
+    }
+
+    /// A page by name (case-insensitive), for `Page "Band"`.
+    pub fn page_by_name(&self, name: &str) -> Option<u16> {
+        self.pages
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case(name))
+            .map(|p| p.number)
     }
     /// Preset by MA3 address: pool (feature group) and number in the pool.
     pub fn preset_at(&self, pool: u16, number: u32) -> Option<&Preset> {
@@ -415,6 +454,12 @@ impl Show {
         }
         let mut slots = BTreeSet::new();
         for e in &self.executors {
+            if e.page == 0 || e.page > MAX_PAGE {
+                errs.push(format!(
+                    "executor {}: page {} is not 1-{MAX_PAGE}",
+                    e.id, e.page
+                ));
+            }
             if !slots.insert((e.page, e.slot)) {
                 errs.push(format!(
                     "executor {}: page {} slot {} is taken twice",
@@ -1332,7 +1377,21 @@ pub struct Executor {
     /// What each of the executor's keys does, top to bottom.
     #[serde(default = "default_keys")]
     pub keys: Vec<KeyFunction>,
+    /// MA3 Fix: shown at its slot on every page, covering that slot there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed: bool,
 }
+
+/// An executor page with a name (MA3 Page pool entry).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Page {
+    pub number: u16,
+    #[serde(default)]
+    pub name: String,
+}
+
+/// Highest executor page (MA3 allows 9999 per data pool).
+pub const MAX_PAGE: u16 = 9999;
 
 pub fn default_keys() -> Vec<KeyFunction> {
     vec![KeyFunction::Go, KeyFunction::Flash, KeyFunction::Off]

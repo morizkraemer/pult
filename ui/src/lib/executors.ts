@@ -23,12 +23,32 @@ export function execName(show: Show, e: Executor): string {
   return `${show.groups.find((g) => g.id === a.group_master)?.name ?? 'Group ' + a.group_master} master`;
 }
 
+/** Highest executor page (pult-core MAX_PAGE). */
+export const MAX_PAGE = 9999;
+
+/**
+ * The executor reached at `slot` while `page` is current (pult-core
+ * Show::visible_executor): a fixed executor shows on every page and covers
+ * that slot; one fixed on `page` itself comes first, then the lowest page.
+ */
+export function visibleExecutor(show: Show, page: number, slot: number): Executor | null {
+  const own = show.executors.find((x) => x.page === page && x.slot === slot) ?? null;
+  if (own?.fixed) return own;
+  const fixed = show.executors.filter((x) => x.fixed && x.slot === slot).sort((a, b) => a.page - b.page)[0];
+  return fixed ?? own;
+}
+
+/** A page's name, or '' when it has none. */
+export function pageName(show: Show | null | undefined, page: number): string {
+  return show?.pages?.find((p) => p.number === page)?.name ?? '';
+}
+
 /** The executors of one page, one entry per slot from 1 to `width`. */
 export function pageExecutors(show: Show, snap: Snapshot | null, page: number, width: number): ExecView[] {
   const out: ExecView[] = [];
-  const max = Math.max(width, ...show.executors.filter((e) => e.page === page).map((e) => e.slot));
+  const max = Math.max(width, ...show.executors.filter((e) => e.page === page || e.fixed).map((e) => e.slot));
   for (let slot = 1; slot <= max; slot++) {
-    const e = show.executors.find((x) => x.page === page && x.slot === slot) ?? null;
+    const e = visibleExecutor(show, page, slot);
     const seq = e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
     const pb = seq != null ? snap?.playbacks.find((p) => p.sequence === seq) ?? null : null;
     // An untouched fader is at full in the engine (FX speed: at 50 %, normal speed).

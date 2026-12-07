@@ -1,0 +1,222 @@
+//! MA3 executor pages: Page change, Fix, page pool edits, and controllers
+//! following the page.
+
+use pult_core::edit::{apply, Edit};
+use pult_core::input::{Binding, Control, InputEvent, InputMode, InputRuntime, InputTarget};
+use pult_core::sample::sample_show;
+use pult_core::*;
+
+fn edit(show: &mut Show, json: &str) -> Result<serde_json::Value, edit::EditError> {
+    let e: Edit = serde_json::from_str(json).unwrap();
+    apply(show, e)
+}
+
+fn bind(number: u8, target: InputTarget) -> Binding {
+    Binding {
+        device: "pad".into(),
+        control: Control::Note { channel: 1, number },
+        target,
+        mode: InputMode::Auto,
+        feedback: Some(true),
+        name: None,
+    }
+}
+
+fn note(n: u8, on: bool) -> InputEvent {
+    InputEvent::from_midi("pad", &[0x90, n, if on { 127 } else { 0 }]).unwrap()
+}
+
+#[test]
+fn running_sequences_survive_a_page_change() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    let e1 = st.executor_at(&show, None, 1).unwrap();
+    st.set_fader(&show, e1, 0.7, 0.0).unwrap();
+    let seq = EngineState::executor_sequence(&show, e1).unwrap();
+    st.go(&show, seq, 0.0).unwrap();
+    st.set_page(2);
+    // Slot 1 now reaches page 2's executor; page 1's keeps running at its level.
+    assert_ne!(st.executor_at(&show, None, 1).unwrap(), e1);
+    assert!(st.playbacks.contains_key(&seq));
+    assert_eq!(st.fader(e1), 0.7);
+    st.set_page(1);
+    assert_eq!(st.executor_at(&show, None, 1).unwrap(), e1);
+}
+
+#[test]
+fn page_is_clamped() {
+    let mut st = EngineState::default();
+    st.set_page(0);
+    assert_eq!(st.page, 1);
+    st.set_page(u16::MAX);
+    assert_eq!(st.page, MAX_PAGE);
+}
+
+#[test]
+fn fixed_executor_shows_on_every_page() {
+    let mut show = sample_show();
+    let st = EngineState {
+        page: 5,
+        ..Default::default()
+    };
+    assert!(st.executor_at(&show, None, 2).is_err());
+    edit(&mut show, r#"{"op":"fix_executor","page":1,"slot":2}"#).unwrap();
+    let id = show.executor_at(1, 2).unwrap().id;
+    assert_eq!(st.executor_at(&show, None, 2).unwrap(), id);
+    // It covers page 2's own executor at that slot too.
+    edit(
+        &mut show,
+        r#"{"op":"fix_executor","page":1,"slot":1,"on":true}"#,
+    )
+    .unwrap();
+    let fixed = show.executor_at(1, 1).unwrap().id;
+    assert_eq!(show.visible_executor(2, 1).unwrap().id, fixed);
+    // Toggle off: page 2 shows its own again.
+    let r = edit(&mut show, r#"{"op":"fix_executor","page":1,"slot":1}"#).unwrap();
+    assert_eq!(r["fixed"], false);
+    assert_eq!(show.visible_executor(2, 1).unwrap().page, 2);
+    // Re-assigning a fixed slot keeps it fixed.
+    edit(
+        &mut show,
+        r#"{"op":"assign","page":1,"slot":2,"assignment":{"sequence":3}}"#,
+    )
+    .unwrap();
+    assert!(show.executor_at(1, 2).unwrap().fixed);
+    assert!(show.validate().is_empty(), "{:?}", show.validate());
+}
+
+#[test]
+fn page_pool_label_copy_move_delete() {
+    let mut show = sample_show();
+    edit(&mut show, r#"{"op":"label_page","page":1,"name":"Band"}"#).unwrap();
+    assert_eq!(show.page_name(1), Some("Band"));
+    assert_eq!(show.page_by_name("band"), Some(1));
+    // Names are unique.
+    assert!(edit(&mut show, r#"{"op":"label_page","page":3,"name":"BAND"}"#).is_err());
+    assert!(edit(&mut show, r#"{"op":"label_page","page":0,"name":"x"}"#).is_err());
+
+    let on_1 = show.executors.iter().filter(|e| e.page == 1).count();
+    edit(&mut show, r#"{"op":"copy_page","from":1,"to":3}"#).unwrap();
+    assert_eq!(show.executors.iter().filter(|e| e.page == 3).count(), on_1);
+    assert_eq!(show.page_name(3), Some("Band"));
+    assert!(show.validate().is_empty(), "{:?}", show.validate());
+    // Copy onto a page with executors is refused.
+    assert!(edit(&mut show, r#"{"op":"copy_page","from":1,"to":2}"#).is_err());
+
+    edit(&mut show, r#"{"op":"label_page","page":3,"name":"Encore"}"#).unwrap();
+    edit(&mut show, r#"{"op":"move_page","from":3,"to":7}"#).unwrap();
+    assert!(show.executors.iter().all(|e| e.page != 3));
+    assert_eq!(show.page_name(7), Some("Encore"));
+    assert_eq!(show.page_name(3), None);
+
+    edit(&mut show, r#"{"op":"delete_page","page":7}"#).unwrap();
+    assert!(show.executors.iter().all(|e| e.page != 7));
+    assert_eq!(show.page_name(7), None);
+    assert!(edit(&mut show, r#"{"op":"delete_page","page":7}"#).is_err());
+    assert!(show.validate().is_empty(), "{:?}", show.validate());
+}
+
+#[test]
+fn deleting_a_page_unhooks_its_speed_master() {
+    let mut show = sample_show();
+    let master = show
+        .executors
+        .iter()
+        .find(|e| e.assignment == Assignment::FxSpeed)
+        .unwrap()
+        .clone();
+    if let Some(p) = show.phasers.first_mut() {
+        p.speed_master = Some(master.id);
+    }
+    edit(
+        &mut show,
+        &format!(r#"{{"op":"delete_page","page":{}}}"#, master.page),
+    )
+    .unwrap();
+    assert!(show.phasers.iter().all(|p| p.speed_master.is_none()));
+    assert!(show.validate().is_empty(), "{:?}", show.validate());
+}
+
+#[test]
+fn held_key_releases_on_the_executor_it_pressed() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    let e1 = st.executor_at(&show, None, 1).unwrap();
+    let seq = EngineState::executor_sequence(&show, e1).unwrap();
+    // Key 2 of the default keys is Flash.
+    let b = vec![bind(
+        10,
+        InputTarget::ExecutorKey {
+            slot: 1,
+            key: 1,
+            page: None,
+        },
+    )];
+    let mut rt = InputRuntime::default();
+    rt.event(&show, &b, &mut st, &note(10, true), 0.0);
+    assert!(st.playbacks.get(&seq).is_some_and(|p| p.flash));
+    st.set_page(2);
+    rt.event(&show, &b, &mut st, &note(10, false), 0.1);
+    // Page 1's flash let go, even though slot 1 now shows page 2.
+    assert!(!st.playbacks.get(&seq).is_some_and(|p| p.flash));
+}
+
+#[test]
+fn page_keys_and_their_leds() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    let b = vec![
+        bind(1, InputTarget::Page { page: 2 }),
+        bind(2, InputTarget::PageNext),
+        bind(3, InputTarget::PagePrev),
+    ];
+    let mut rt = InputRuntime::default();
+    rt.event(&show, &b, &mut st, &note(1, true), 0.0);
+    assert_eq!(st.page, 2);
+    let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+    // Page 2's key is lit.
+    assert!(fb.iter().any(|f| f.midi == vec![0x90, 1, 127]));
+    rt.event(&show, &b, &mut st, &note(1, false), 0.0);
+    rt.event(&show, &b, &mut st, &note(2, true), 0.0);
+    assert_eq!(st.page, 3);
+    let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+    assert!(fb.iter().any(|f| f.midi == vec![0x90, 1, 0]));
+    rt.event(&show, &b, &mut st, &note(3, true), 0.0);
+    rt.event(&show, &b, &mut st, &note(3, false), 0.0);
+    rt.event(&show, &b, &mut st, &note(3, true), 0.0);
+    rt.event(&show, &b, &mut st, &note(3, false), 0.0);
+    rt.event(&show, &b, &mut st, &note(3, true), 0.0);
+    assert_eq!(st.page, 1);
+}
+
+#[test]
+fn motor_faders_follow_the_page() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    let e1 = st.executor_at(&show, None, 1).unwrap();
+    st.set_fader(&show, e1, 1.0, 0.0).unwrap();
+    // A CC fader with feedback forced on: echo = motor fader / LED ring.
+    let b = vec![Binding {
+        device: "pad".into(),
+        control: Control::Cc {
+            channel: 1,
+            number: 7,
+        },
+        target: InputTarget::ExecutorFader {
+            slot: 1,
+            page: None,
+        },
+        mode: InputMode::Auto,
+        feedback: Some(true),
+        name: None,
+    }];
+    let mut rt = InputRuntime::default();
+    let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+    assert_eq!(fb[0].midi, vec![0xb0, 7, 127]);
+    st.set_page(2);
+    let e21 = st.executor_at(&show, None, 1).unwrap();
+    st.set_fader(&show, e21, 0.3, 0.0).unwrap();
+    let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+    let want = (st.fader(e21) * 127.0).round() as u8;
+    assert_eq!(fb[0].midi, vec![0xb0, 7, want]);
+}
