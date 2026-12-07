@@ -1128,12 +1128,21 @@ impl EngineState {
     }
 
     /// Turns the active programmer into cue lines: recipe lines first, then
-    /// one values line per fixture.
+    /// values lines (one per set of fixtures with the same values).
     pub fn programmer_as_lines(&self) -> Vec<CueLine> {
         let mut lines = self.programmer.lines.clone();
+        // Fixtures with the same hand values share one line, so "Group 1 At
+        // 100" stores as one line (Fixture 1 Thru 10, Dimmer 100), not ten.
+        let mut shared: Vec<(Vec<FixtureId>, &AttributeValues)> = Vec::new();
         for (id, vals) in &self.programmer.values {
+            match shared.iter_mut().find(|(_, v)| *v == vals) {
+                Some((ids, _)) => ids.push(*id),
+                None => shared.push((vec![*id], vals)),
+            }
+        }
+        for (ids, vals) in shared {
             lines.push(CueLine {
-                target: Target::Fixtures(vec![*id]),
+                target: Target::Fixtures(ids),
                 content: LineContent::Values(vals.clone()),
                 fade: None,
                 delay: None,

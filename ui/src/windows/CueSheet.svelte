@@ -36,6 +36,9 @@
   const line = $derived(cue && selLine !== null ? cue.lines[selLine] ?? null : null);
 
   function pick(c: Cue) { selNo = c.number; selLine = null; }
+  // Another cue (edited from the command line, renumbered …): no line selected.
+  let lastCue: number | undefined;
+  $effect(() => { const n = cue?.number; if (n !== lastCue) { lastCue = n; selLine = null; } });
 
   // ---- text for the tables
   function target(s: Show, l: CueLine) {
@@ -80,7 +83,16 @@
       .then(() => (selNo = n));
   }
   // Copy and Move finish on the command line: the operator types the new number.
-  const typeOn = (verb: string) => { if (cue && seq) { ui.line = `${verb} Cue ${cue.number} Sequence ${seq.id} At `; } };
+  const typeOn = (verb: string) => {
+    if (!cue || !seq) return;
+    ui.line = `${verb} Cue ${cue.number} Sequence ${seq.id} At `;
+    // Caret to the end, so a typed number lands after "At".
+    setTimeout(() => {
+      const el = document.getElementById('cmdline') as HTMLInputElement | null;
+      el?.focus();
+      el?.setSelectionRange(el.value.length, el.value.length);
+    });
+  };
   function del() {
     if (!cue || !seq) return;
     const i = seq.cues.indexOf(cue);

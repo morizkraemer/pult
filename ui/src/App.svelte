@@ -22,6 +22,14 @@
   const pr = $derived(snap?.state.programmer);
   const progActive = $derived(!!pr && (pr.lines.length > 0 || Object.keys(pr.values).length > 0));
   const progInactive = $derived(!!pr && ((pr.inactive_lines?.length ?? 0) > 0 || Object.keys(pr.inactive_values ?? {}).length > 0));
+  // Edit Cue ends when Blind goes off some other way (another screen, a show load).
+  // (Only once Blind has been seen on: the state arrives a moment after Edit Cue.)
+  let sawBlind = false;
+  $effect(() => {
+    if (!ui.editing || !snap) { sawBlind = false; return; }
+    if (snap.state.blind) sawBlind = true;
+    else if (sawBlind) { ui.editing = null; sawBlind = false; }
+  });
   let clock = $state(new Date());
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
 </script>
