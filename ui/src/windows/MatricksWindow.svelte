@@ -30,7 +30,7 @@
     const activeK = ord.map((_, k) => k).filter((k) => step === null || stepOf(m, k) === step);
     const pos = positions(m, activeK.length);
     const t = new Map(activeK.map((k, j) => [k, pos[j]]));
-    return ord.map((i, k) => ({ id: sel[i], step: stepOf(m, k), on: t.has(k), w: t.has(k) ? weight(m.align, t.get(k)!) : 0 }));
+    return ord.map((i, k) => ({ id: sel[i], step: stepOf(m, k), on: t.has(k), w: t.has(k) ? (m.align === 'off' ? t.get(k)! : weight(m.align, t.get(k)!)) : 0 }));
   });
 </script>
 
@@ -79,7 +79,7 @@
 
 <style>
   .mx { height: 100%; display: flex; gap: 2px; min-height: 0; overflow: auto; flex-wrap: wrap; align-content: flex-start; }
-  .ctl { width: 380px; max-width: 100%; display: flex; flex-direction: column; gap: 2px; padding: 3px; }
+  .ctl { flex: 1 1 330px; max-width: 460px; display: flex; flex-direction: column; gap: 2px; padding: 3px; }
   .row { display: flex; gap: 2px; }
   .lab { flex: 1; height: 50px; min-width: 0; }
   .val { width: 56px; height: 50px; font-size: 16px; }
@@ -92,7 +92,7 @@
   .sym { font-size: 15px; }
   .an { font-size: 10px; }
   .lbl { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; padding: 8px 4px 2px; }
-  .pv { flex: 1; min-width: 240px; padding: 3px 8px; }
+  .pv { flex: 1 1 220px; min-width: 0; padding: 3px 8px; }
   .bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; }
   .fx { display: flex; flex-direction: column; gap: 2px; }
   .bar { height: 64px; background: #161616; border: 1px solid #2a2a2a; position: relative; }

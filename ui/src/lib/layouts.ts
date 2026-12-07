@@ -2,7 +2,9 @@
 // Layouts are kept in the show's ui map as `layouts` (set_ui), so they are
 // saved with the show and shared by every screen. Pure functions, tested.
 
-export interface LayoutItem { fixture: number; x: number; y: number }
+import type { FixtureId } from './types';
+
+export interface LayoutItem { fixture: FixtureId; x: number; y: number }
 export interface Layout { id: number; name: string; items: LayoutItem[] }
 
 /** Snap step in plan units (one fixture is about one unit wide). */
@@ -14,26 +16,26 @@ export function readLayouts(ui: Record<string, unknown> | undefined): Layout[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((l): Layout[] => {
     if (!l || typeof l !== 'object' || typeof (l as Layout).id !== 'number') return [];
-    const items = Array.isArray((l as Layout).items) ? (l as Layout).items.filter((i) => i && typeof i.fixture === 'number' && Number.isFinite(i.x) && Number.isFinite(i.y)) : [];
+    const items = Array.isArray((l as Layout).items) ? (l as Layout).items.filter((i) => i && (typeof i.fixture === 'number' || typeof i.fixture === 'string') && Number.isFinite(i.x) && Number.isFinite(i.y)) : [];
     return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items }];
   }).sort((a, b) => a.id - b.id);
 }
 
 export const firstFreeLayout = (ls: Layout[]) => { let n = 1; while (ls.some((l) => l.id === n)) n++; return n; };
 
-/** Plan area shown: the items' bounds with a margin, at least 16 × 9. */
+/** Plan area shown: the items' bounds with a margin, at least 8 × 5. */
 export function bounds(items: LayoutItem[]): { x: number; y: number; w: number; h: number } {
-  if (!items.length) return { x: 0, y: 0, w: 16, h: 9 };
+  if (!items.length) return { x: 0, y: 0, w: 8, h: 5 };
   const xs = items.map((i) => i.x), ys = items.map((i) => i.y);
   const x0 = Math.min(0, Math.min(...xs) - 1), y0 = Math.min(0, Math.min(...ys) - 1);
   const x1 = Math.max(...xs) + 1, y1 = Math.max(...ys) + 1;
-  return { x: x0, y: y0, w: Math.max(16, x1 - x0), h: Math.max(9, y1 - y0) };
+  return { x: x0, y: y0, w: Math.max(8, x1 - x0), h: Math.max(5, y1 - y0) };
 }
 
 export type Arrangement = 'row' | 'grid' | 'circle';
 
 /** Places fixtures (in the order given) starting at (x, y). */
-export function arrange(kind: Arrangement, ids: number[], x = 1, y = 1): LayoutItem[] {
+export function arrange(kind: Arrangement, ids: FixtureId[], x = 1, y = 1): LayoutItem[] {
   const n = ids.length;
   if (kind === 'row') return ids.map((fixture, i) => ({ fixture, x: x + i * 1.5, y }));
   if (kind === 'grid') {
@@ -63,7 +65,7 @@ export function freeRow(l: Layout): { x: number; y: number } {
  * Fixtures inside a lasso from (x0, y0) to (x1, y1), in the order the lasso
  * was dragged: along the drag direction, as MA3 selects in lasso order.
  */
-export function lasso(items: LayoutItem[], x0: number, y0: number, x1: number, y1: number): number[] {
+export function lasso(items: LayoutItem[], x0: number, y0: number, x1: number, y1: number): FixtureId[] {
   const [lx, hx] = [Math.min(x0, x1), Math.max(x0, x1)], [ly, hy] = [Math.min(y0, y1), Math.max(y0, y1)];
   const dx = x1 - x0, dy = y1 - y0;
   // Mostly horizontal drags order by x first, vertical drags by y first.

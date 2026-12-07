@@ -9,6 +9,7 @@
   import { rights } from '../lib/rights.svelte';
   import { fixtureAttributes, programmerAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
+  import type { FixtureId } from '../lib/types';
   import { arrange, bounds, firstFreeLayout, freeRow, lasso, look, place, readLayouts, snap, type Arrangement, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -86,7 +87,7 @@
   let svg = $state<SVGSVGElement | null>(null);
   type Drag =
     | { kind: 'lasso'; x0: number; y0: number; x1: number; y1: number }
-    | { kind: 'fixture'; fixture: number; x0: number; y0: number; moved: boolean; start: LayoutItem[] };
+    | { kind: 'fixture'; fixture: FixtureId; x0: number; y0: number; moved: boolean; start: LayoutItem[] };
   let drag = $state<Drag | null>(null);
 
   function pt(e: PointerEvent) {
@@ -95,7 +96,7 @@
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     return { x: p.x, y: p.y };
   }
-  function down(e: PointerEvent, fixture?: number) {
+  function down(e: PointerEvent, fixture?: FixtureId) {
     if (e.button !== 0 || drag || !svg) return;
     e.stopPropagation();
     svg.setPointerCapture(e.pointerId);
