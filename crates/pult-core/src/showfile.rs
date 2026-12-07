@@ -2,8 +2,14 @@
 //! overwritten (same rule as the dot2 show).
 //!
 //! Layout: `<dir>/<slug>/<slug>.v0001.json`, `<slug>.v0002.json`, …
+//!
+//! Crash safety: `<dir>/autosave.json` holds the current show and runtime
+//! state (whatever show is loaded). It is replaced atomically (temp file,
+//! fsync, rename), never touches the versioned files, and pultd restores
+//! it on start.
 
 use crate::model::Show;
+use crate::state::EngineState;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -34,6 +40,33 @@ pub struct ShowInfo {
     pub latest: u32,
     pub versions: usize,
 }
+
+/// What pultd writes to `autosave.json`: enough to come back exactly where
+/// it was after a crash or power loss.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Autosave {
+    /// Saved version the show was loaded from or last saved as.
+    pub based_on: Option<u32>,
+    /// Changes since `based_on` that were not saved as a version.
+    pub dirty: bool,
+    /// Engine clock (seconds) when written; restored so running fades,
+    /// waits and phasers carry on.
+    pub clock: f64,
+    pub state: EngineState,
+    pub show: Show,
+}
+
+/// Borrowing twin of [`Autosave`], so writing needs no clone of the show.
+#[derive(serde::Serialize)]
+pub struct AutosaveRef<'a> {
+    pub based_on: Option<u32>,
+    pub dirty: bool,
+    pub clock: f64,
+    pub state: &'a EngineState,
+    pub show: &'a Show,
+}
+
+pub const AUTOSAVE: &str = "autosave.json";
 
 pub struct ShowStore {
     root: PathBuf,
@@ -151,6 +184,56 @@ impl ShowStore {
         }
     }
 
+    /// Replaces `autosave.json` atomically: a crash mid-write leaves the
+    /// previous autosave in place, never a half-written file.
+    pub fn write_autosave(&self, json: &[u8]) -> Result<(), ShowFileError> {
+        fs::create_dir_all(&self.root)?;
+        let path = self.root.join(AUTOSAVE);
+        let tmp = self.root.join(format!("{AUTOSAVE}.tmp"));
+        {
+            let mut f = fs::File::create(&tmp)?;
+            f.write_all(json)?;
+            f.sync_all()?;
+        }
+        fs::rename(&tmp, &path)?;
+        // Make the rename itself durable (not possible on Windows).
+        #[cfg(unix)]
+        if let Ok(dir) = fs::File::open(&self.root) {
+            let _ = dir.sync_all();
+        }
+        Ok(())
+    }
+
+    /// The autosave, if there is one. A show in it that fails validation
+    /// is an error, like a bad versioned file.
+    pub fn read_autosave(&self) -> Result<Option<Autosave>, ShowFileError> {
+        let bytes = match fs::read(self.root.join(AUTOSAVE)) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let a: Autosave = serde_json::from_slice(&bytes)?;
+        let errs = a.show.validate();
+        if !errs.is_empty() {
+            return Err(ShowFileError::Invalid(errs));
+        }
+        Ok(Some(a))
+    }
+
+    /// Whether an autosave of `show` should be restored: not if a newer
+    /// version of that show was saved since (by another Pult, or by hand).
+    pub fn autosave_is_current(&self, a: &Autosave) -> bool {
+        let latest = self
+            .versions(&a.show.name)
+            .ok()
+            .and_then(|v| v.last().map(|i| i.version));
+        match (latest, a.based_on) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(l), Some(b)) => b >= l,
+        }
+    }
+
     pub fn load(
         &self,
         name: &str,
@@ -205,6 +288,43 @@ mod tests {
         ));
         fs::create_dir_all(&p).unwrap();
         p
+    }
+
+    #[test]
+    fn autosave_round_trip_and_staleness() {
+        let store = ShowStore::new(tmp().join("nested"));
+        assert!(store.read_autosave().unwrap().is_none());
+        let show = sample_show();
+        let mut state = EngineState::default();
+        state.go(&show, 1, 3.0).unwrap();
+        let json = serde_json::to_vec(&AutosaveRef {
+            based_on: None,
+            dirty: true,
+            clock: 7.5,
+            state: &state,
+            show: &show,
+        })
+        .unwrap();
+        store.write_autosave(&json).unwrap();
+        let a = store.read_autosave().unwrap().unwrap();
+        assert_eq!(a.show, show);
+        // A starting cue's fade source is not saved: mid-fade, a restored
+        // cue fades from its previous cue instead.
+        for pb in state.playbacks.values_mut() {
+            pb.from_values = None;
+        }
+        assert_eq!(a.state, state);
+        assert_eq!((a.clock, a.dirty, a.based_on), (7.5, true, None));
+        assert!(!store.root().join("autosave.json.tmp").exists());
+        assert!(store.autosave_is_current(&a));
+        // A version saved after the autosave's base wins.
+        let v = store.save(&show).unwrap();
+        assert!(!store.autosave_is_current(&a));
+        let a = Autosave {
+            based_on: Some(v.version),
+            ..a
+        };
+        assert!(store.autosave_is_current(&a));
     }
 
     #[test]

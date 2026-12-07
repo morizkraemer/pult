@@ -44,7 +44,7 @@ For UI work, run `npm run dev` in `ui/` next to a running `pultd`; Vite
 proxies `/ws` to `127.0.0.1:7400` and reloads on save.
 
 Options (`pultd --help`): `--listen`, `--shows <dir>`, `--show <name>`,
-`--show-version <n>`, `--ui <dir>` (default `ui/dist`), `--artnet-dest <ip[:port]>` (overrides the show's
+`--show-version <n>`, `--fresh` (ignore the autosave), `--ui <dir>` (default `ui/dist`), `--artnet-dest <ip[:port]>` (overrides the show's
 Art-Net routes), `--artnet-bind <ip>` (send from this interface, overrides the show), `--no-sacn`, `--fps` (default 44),
 `--tls-cert <pem> --tls-key <pem>` (also serve HTTPS on `--https-listen`, default `0.0.0.0:7443`).
 
@@ -99,6 +99,14 @@ delay it). Each frame:
    6. encode to 512-byte buffers (8/16-bit, virtual dimmer for fixtures without one)
 3. Each routed universe goes out every frame, as ArtDmx and/or sACN. That is
    also the keep-alive backdrop needs.
+
+Resolved cue values (what each cue holds, tracking included) are cached per
+show revision, so a frame does not re-walk the cue list; tracking cues build
+on the previous cue's cached values, and a Go reuses the frames' cache. Any
+show edit clears it, so the first frame after an edit is a cold one. Measure
+with `cargo run --release -p pult-core --example render_bench -- 1500 200`
+(fixtures, tracking cues): about 1.4 ms/frame at 300 fixtures and 6 ms at
+1,500 on a cloud VM (was 15 ms and 160 ms); a cold frame is ~50 ms at 1,500.
 
 By default the daemon sends Art-Net from an ephemeral port and never holds
 UDP 6454, so Capture, a visualiser or another console on the same machine
@@ -193,6 +201,17 @@ Everything saved lives in one JSON document (`pult_core::Show`):
 Show files are versioned: `shows/<name>/<name>.v0001.json`, `.v0002.json`, …
 Saving always creates a new file (create-new, never overwrite), and invalid
 shows are refused.
+
+Autosave: every second, if anything changed, `pultd` writes `shows/autosave.json`
+with the current show (saved or not), the programmer, running cues, faders and
+masters and the engine clock. It is replaced atomically (temp file, fsync,
+rename), so a crash or power cut leaves the previous autosave, never a broken
+one; versioned files are never touched. On start without `--show` it comes back
+to the autosaved show, with unsaved changes still marked unsaved and cues
+carrying on where they were (a fade that was running restarts from its previous
+cue; Oops history is not kept). With `--show X` it does so only if the autosave
+is of show X. It is skipped with `--fresh` or `--show-version`, and when a newer
+version of that show was saved since.
 
 ## WebSocket API
 

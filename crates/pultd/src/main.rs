@@ -10,7 +10,7 @@ mod rights;
 use clap::Parser;
 use engine::{Engine, Shared};
 use pult_core::sample::default_show;
-use pult_core::showfile::{ShowFileError, ShowStore};
+use pult_core::showfile::{slug, ShowFileError, ShowStore};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -24,13 +24,20 @@ struct Args {
     /// Folder holding versioned show files.
     #[arg(long, default_value = "shows")]
     shows: PathBuf,
-    /// Show to load (latest version). Starts with the standard show (ten
-    /// Showtec Sunstrip Active, 10 Channel) if it has never been saved.
-    #[arg(long, default_value = "Pult")]
-    show: String,
-    /// Load a specific saved version instead of the latest.
+    /// Show to load (latest version), default "Pult". Starts with the
+    /// standard show (ten Showtec Sunstrip Active, 10 Channel) if it has
+    /// never been saved. Without --show, Pult comes back to the autosave
+    /// of whatever show was loaded last.
+    #[arg(long)]
+    show: Option<String>,
+    /// Load a specific saved version instead of the latest (skips the
+    /// autosave).
     #[arg(long)]
     show_version: Option<u32>,
+    /// Ignore the autosave and start from the saved show. The autosave is
+    /// replaced within a second of starting.
+    #[arg(long)]
+    fresh: bool,
     /// Send all Art-Net here instead of the show's configured destinations,
     /// e.g. the node at 192.168.178.127.
     #[arg(long)]
@@ -79,7 +86,36 @@ async fn main() -> anyhow_free::Result {
     }
 
     let store = ShowStore::new(&args.shows);
-    let (show, version) = match store.load(&args.show, args.show_version) {
+    let autosave = if args.fresh || args.show_version.is_some() {
+        None
+    } else {
+        match store.read_autosave() {
+            Ok(a) => a.filter(|a| {
+                let wanted = args
+                    .show
+                    .as_deref()
+                    .is_none_or(|s| slug(s) == slug(&a.show.name));
+                let current = store.autosave_is_current(a);
+                if wanted && !current {
+                    tracing::warn!(
+                        "autosave of {} is older than its latest saved version; loading that",
+                        a.show.name
+                    );
+                }
+                wanted && current
+            }),
+            Err(e) => {
+                tracing::warn!("cannot read the autosave, ignoring it: {e}");
+                None
+            }
+        }
+    };
+    let show_name = match (&args.show, &autosave) {
+        (Some(s), _) => s.clone(),
+        (None, Some(a)) => a.show.name.clone(),
+        (None, None) => "Pult".to_string(),
+    };
+    let (show, version) = match store.load(&show_name, args.show_version) {
         Ok((show, info)) => {
             tracing::info!(
                 "loaded {} v{} from {}",
@@ -92,16 +128,29 @@ async fn main() -> anyhow_free::Result {
         Err(ShowFileError::NoVersions(_)) if args.show_version.is_none() => {
             tracing::info!(
                 "no saved show {:?}; starting with the standard show, 10 Showtec Sunstrip Active (unsaved)",
-                args.show
+                show_name
             );
             let mut s = default_show();
-            s.name = args.show.clone();
+            s.name = show_name.clone();
             (s, None)
         }
-        Err(e) => return Err(format!("cannot load show {:?}: {e}", args.show).into()),
+        Err(e) => return Err(format!("cannot load show {show_name:?}: {e}").into()),
     };
 
-    let engine: Shared = Arc::new(Mutex::new(Engine::new(show, store, version)));
+    let mut engine = Engine::new(show, store, version);
+    if let Some(a) = autosave {
+        tracing::info!(
+            "restored the autosave of {} ({}): programmer, running cues and unsaved changes are back (start with --fresh to skip)",
+            a.show.name,
+            match a.based_on {
+                Some(v) => format!("based on v{v}"),
+                None => "never saved".into(),
+            }
+        );
+        engine.restore(a);
+    }
+    let engine: Shared = Arc::new(Mutex::new(engine));
+    engine::spawn_autosave(engine.clone(), ShowStore::new(&args.shows));
 
     if let Some(d) = &args.artnet_dest {
         tracing::info!("sending all Art-Net to {d}");

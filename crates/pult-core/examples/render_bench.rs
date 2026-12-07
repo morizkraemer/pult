@@ -59,6 +59,15 @@ fn main() {
         "{n} fixtures, {cues} tracking cues: {per:.2} ms/frame ({:.0} fps max)",
         1000.0 / per
     );
+    let t3 = Instant::now();
+    let json = serde_json::to_vec(&show).unwrap();
+    let state = serde_json::to_vec(&st).unwrap();
+    println!(
+        "Autosave serialize: show {} KB + state {} B in {:.2} ms",
+        json.len() / 1024,
+        state.len(),
+        t3.elapsed().as_secs_f64() * 1000.0
+    );
 }
 
 pub fn big_show(n: u32, cues: usize) -> Show {

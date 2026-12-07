@@ -12,6 +12,42 @@ use std::time::Instant;
 
 pub type Shared = Arc<Mutex<Engine>>;
 
+/// How often the autosave is checked; it is written only when the show or
+/// runtime state changed.
+const AUTOSAVE_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Writes `autosave.json` in the background. The engine lock is held only
+/// to serialize; the file is written outside it.
+pub fn spawn_autosave(engine: Shared, store: ShowStore) {
+    std::thread::Builder::new()
+        .name("autosave".into())
+        .spawn(move || {
+            let mut failing = false;
+            loop {
+                std::thread::sleep(AUTOSAVE_EVERY);
+                let json = match engine.lock() {
+                    Ok(mut e) => e.autosave_json(),
+                    Err(_) => return,
+                };
+                let Some(json) = json else { continue };
+                match store.write_autosave(&json) {
+                    Ok(()) => failing = false,
+                    Err(err) => {
+                        // Try again next time even if nothing changes.
+                        if let Ok(mut e) = engine.lock() {
+                            e.autosaved = None;
+                        }
+                        if !failing {
+                            tracing::error!("autosave failed: {err}");
+                        }
+                        failing = true;
+                    }
+                }
+            }
+        })
+        .expect("autosave thread");
+}
+
 pub struct Engine {
     pub show: Show,
     pub state: EngineState,
@@ -38,6 +74,11 @@ pub struct Engine {
     /// in the phaser editor) is one Oops step.
     last_phaser_put: Option<(pult_core::PhaserId, Instant)>,
     start: Instant,
+    /// Added to the clock: the engine time a restored autosave was at.
+    clock_offset: f64,
+    /// What the last autosave held (show_rev, state JSON): unchanged
+    /// state is not written again.
+    autosaved: Option<(u64, Vec<u8>)>,
     /// Controller input: pickup, learn and feedback state.
     pub input: pult_core::input::InputRuntime,
     /// MIDI ports found on this machine.
@@ -101,6 +142,8 @@ impl Engine {
             ui_changed: false,
             last_phaser_put: None,
             start: Instant::now(),
+            clock_offset: 0.0,
+            autosaved: None,
             input: Default::default(),
             midi_ports: Vec::new(),
             screen_events: Vec::new(),
@@ -110,7 +153,45 @@ impl Engine {
 
     /// Engine time in seconds; the only clock the render ever sees.
     pub fn now(&self) -> f64 {
-        self.start.elapsed().as_secs_f64()
+        self.start.elapsed().as_secs_f64() + self.clock_offset
+    }
+
+    /// The autosave file contents if the show or runtime state changed
+    /// since the last call, else None. Cheap when nothing changed: only
+    /// the (small) runtime state is serialized to compare.
+    pub fn autosave_json(&mut self) -> Option<Vec<u8>> {
+        let state = serde_json::to_vec(&self.state).ok()?;
+        if let Some((rev, last)) = &self.autosaved {
+            if *rev == self.show_rev && *last == state {
+                return None;
+            }
+        }
+        let json = serde_json::to_vec(&pult_core::showfile::AutosaveRef {
+            based_on: self.version,
+            dirty: self.dirty,
+            clock: self.now(),
+            state: &self.state,
+            show: &self.show,
+        })
+        .ok()?;
+        self.autosaved = Some((self.show_rev, state));
+        Some(json)
+    }
+
+    /// Comes back to where an autosave left off: show, programmer, running
+    /// cues (their fades carry on), masters, Blind and so on. Oops history
+    /// is not kept.
+    pub fn restore(&mut self, a: pult_core::showfile::Autosave) {
+        self.show = a.show;
+        self.state = a.state;
+        self.version = a.based_on;
+        self.dirty = a.dirty;
+        self.history.clear();
+        self.clock_offset = 0.0;
+        self.clock_offset = (a.clock - self.now()).max(0.0);
+        self.show_rev += 1;
+        self.render_cache.invalidate();
+        self.state.render_cache = Some(self.render_cache.clone());
     }
 
     /// One output frame: advance triggers, then render.
@@ -1106,6 +1187,38 @@ mod tests {
             "{:?}",
             dim(&after)
         );
+    }
+
+    #[test]
+    fn autosave_restores_show_and_running_cues() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"goto","sequence":1,"cue":0}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"rename","pool":"group","id":1,"name":"Pars"}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"grand_master","value":0.5}"#).unwrap();
+        // Fade finished (a fade in progress restarts from the previous cue).
+        e.state.playbacks.get_mut(&1).unwrap().started_at -= 100.0;
+        let json = e.autosave_json().unwrap();
+        assert!(e.autosave_json().is_none(), "nothing changed");
+        e.store.write_autosave(&json).unwrap();
+        let frame = e.frame();
+
+        // "Restart": a fresh engine on the same store.
+        let mut back = Engine::new(sample_show(), ShowStore::new(e.store.root()), None);
+        let a = back.store.read_autosave().unwrap().unwrap();
+        assert!(back.store.autosave_is_current(&a));
+        back.restore(a);
+        assert_eq!(back.show.group(1).unwrap().name, "Pars");
+        assert!(back.dirty);
+        assert_eq!(back.state.playbacks[&1].cue, 0);
+        assert!(back.now() >= e.now() - 1.0);
+        assert_eq!(back.frame().universes, frame.universes);
+        // Programmer and grand master changes count as changes too.
+        cmd(&mut back, r#"{"cmd":"grand_master","value":0.7}"#).unwrap();
+        assert!(back.autosave_json().is_some());
     }
 
     #[test]
