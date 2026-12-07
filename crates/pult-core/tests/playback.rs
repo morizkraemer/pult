@@ -10,8 +10,8 @@ fn dmx(show: &Show, st: &EngineState, t: f64, addr: usize) -> u8 {
     render(show, st, t).universes[&1][addr - 1]
 }
 
-fn value(show: &Show, st: &EngineState, t: f64, f: FixtureId, a: Attribute) -> f32 {
-    render(show, st, t).fixtures[&f][&a]
+fn value(show: &Show, st: &EngineState, t: f64, f: u32, a: Attribute) -> f32 {
+    render(show, st, t).fixtures[&fid(f)][&a]
 }
 
 fn values(pairs: &[(Attribute, f32)]) -> AttributeValues {
@@ -70,7 +70,7 @@ fn higher_priority_overrides_intensity_and_ltp() {
     let mut show = sample_show();
     let dim = |v| {
         line(
-            Target::Fixtures(vec![1, 31]),
+            Target::Fixtures(pult_core::fids([1, 31])),
             &[(Attribute::Dimmer, v), (Attribute::Pan, v)],
         )
     };
@@ -261,4 +261,61 @@ fn move_in_black_presets_dark_fixtures() {
         "MIB: no move while fading up"
     );
     assert!((value(&show, &st, 3.0, 31, Attribute::Dimmer) - 0.5).abs() < 1e-6);
+}
+
+#[test]
+fn move_in_black_leaves_fixtures_lit_by_another_sequence_alone() {
+    let mut show = sample_show();
+    // MIB sequence: cue 1 lights fixture 1 only, cue 2 lights fixture 31 at Pan 0.8.
+    let mut s = seq(
+        40,
+        Priority::Normal,
+        vec![
+            cue(
+                1.0,
+                0.0,
+                vec![line(
+                    Target::Fixtures(pult_core::fids([1])),
+                    &[(Attribute::Dimmer, 1.0)],
+                )],
+            ),
+            cue(
+                2.0,
+                0.0,
+                vec![line(
+                    Target::Fixtures(pult_core::fids([31])),
+                    &[(Attribute::Dimmer, 1.0), (Attribute::Pan, 0.8)],
+                )],
+            ),
+        ],
+    );
+    s.mib = true;
+    show.sequences.push(s);
+    // Another sequence has fixture 31 lit at Pan 0.2.
+    show.sequences.push(seq(
+        41,
+        Priority::Normal,
+        vec![cue(
+            1.0,
+            0.0,
+            vec![line(
+                Target::Fixtures(pult_core::fids([31])),
+                &[(Attribute::Dimmer, 1.0), (Attribute::Pan, 0.2)],
+            )],
+        )],
+    ));
+    let mut st = EngineState::default();
+    st.go(&show, 41, 0.0).unwrap();
+    st.go(&show, 40, 0.0).unwrap(); // triggered later: would win LTP
+    let pan = value(&show, &st, 5.0, 31, Attribute::Pan);
+    assert!(
+        (pan - 0.2).abs() < 1e-6,
+        "lit fixture must not be moved by MIB, got {pan}"
+    );
+    st.off(&show, 41, 6.0);
+    let pan = value(&show, &st, 7.0, 31, Attribute::Pan);
+    assert!(
+        (pan - 0.8).abs() < 1e-6,
+        "dark now: MIB prepares cue 2, got {pan}"
+    );
 }

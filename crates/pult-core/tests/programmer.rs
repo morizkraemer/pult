@@ -18,8 +18,11 @@ fn selection_modes_keep_groups_as_groups() {
     st.select_group_mode(&show, 1, SelectMode::Replace).unwrap();
     assert_eq!(st.programmer.selection_group, Some(1));
     st.select_group_mode(&show, 2, SelectMode::Add).unwrap();
-    st.select_fixtures(&show, vec![1], SelectMode::Add);
-    assert_eq!(st.programmer.selection, vec![11, 12, 13, 14, 31, 32, 1]);
+    st.select_fixtures(&show, pult_core::fids([1]), SelectMode::Add);
+    assert_eq!(
+        st.programmer.selection,
+        pult_core::fids([11, 12, 13, 14, 31, 32, 1])
+    );
     assert_eq!(st.programmer.selection_group, None);
 
     // A preset becomes one line per group plus one for loose fixtures.
@@ -35,23 +38,29 @@ fn selection_modes_keep_groups_as_groups() {
         vec![
             Target::Group(1),
             Target::Group(2),
-            Target::Fixtures(vec![1])
+            Target::Fixtures(pult_core::fids([1]))
         ]
     );
 
     // Removing a fixture breaks its group into the remaining fixtures.
-    st.select_fixtures(&show, vec![12], SelectMode::Remove);
-    assert_eq!(st.programmer.selection, vec![11, 13, 14, 31, 32, 1]);
+    st.select_fixtures(&show, pult_core::fids([12]), SelectMode::Remove);
+    assert_eq!(
+        st.programmer.selection,
+        pult_core::fids([11, 13, 14, 31, 32, 1])
+    );
     assert!(!st.programmer.sources.contains(&SelectionSource::Group(1)));
-    st.select_fixtures(&show, vec![1], SelectMode::Toggle);
-    assert_eq!(st.programmer.selection, vec![11, 13, 14, 31, 32]);
+    st.select_fixtures(&show, pult_core::fids([1]), SelectMode::Toggle);
+    assert_eq!(
+        st.programmer.selection,
+        pult_core::fids([11, 13, 14, 31, 32])
+    );
 }
 
 #[test]
 fn next_and_prev_step_through_the_selection() {
     let show = sample_show();
     let mut st = EngineState::default();
-    st.select(vec![1, 2]);
+    st.select(pult_core::fids([1, 2]));
     st.select_next().unwrap();
     assert_eq!(st.programmer.active_selection(), vec![1]);
     st.set_attribute(&show, Attribute::Dimmer, 0.5).unwrap();
@@ -77,18 +86,25 @@ fn nudge_starts_from_what_is_on_stage() {
     let mut st = EngineState::default();
     st.go(&show, 1, 0.0).unwrap();
     let frame = render(&show, &st, 10.0);
-    st.select(vec![1]);
+    st.select(pult_core::fids([1]));
     st.nudge_attribute(&show, Attribute::Dimmer, -0.25, &frame.fixtures)
         .unwrap();
-    assert_eq!(st.programmer.values[&1][&Attribute::Dimmer], 0.75);
+    assert_eq!(
+        st.programmer.values[&pult_core::fid(1)][&Attribute::Dimmer],
+        0.75
+    );
     st.nudge_attribute(&show, Attribute::Dimmer, -1.0, &frame.fixtures)
         .unwrap();
-    assert_eq!(st.programmer.values[&1][&Attribute::Dimmer], 0.0, "clamped");
+    assert_eq!(
+        st.programmer.values[&pult_core::fid(1)][&Attribute::Dimmer],
+        0.0,
+        "clamped"
+    );
     // With nothing on stage the fixture default is the start.
-    st.select(vec![31]);
+    st.select(pult_core::fids([31]));
     st.nudge_attribute(&show, Attribute::Pan, 0.1, &FixtureValues::new())
         .unwrap();
-    assert!((st.programmer.values[&31][&Attribute::Pan] - 0.6).abs() < 1e-6);
+    assert!((st.programmer.values[&pult_core::fid(31)][&Attribute::Pan] - 0.6).abs() < 1e-6);
 }
 
 #[test]
@@ -146,7 +162,7 @@ fn presets_by_pool_address() {
 
     // Storing to a new address takes the kind from the pool.
     let mut st = EngineState::default();
-    st.select(vec![11]);
+    st.select(pult_core::fids([11]));
     st.set_attribute(&show, Attribute::ColorG, 1.0).unwrap();
     st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
     let id = store_preset(
@@ -162,7 +178,7 @@ fn presets_by_pool_address() {
     let p = show.preset(id).unwrap();
     assert_eq!(p.kind, PresetKind::Color);
     assert_eq!(p.address(), "4.20");
-    assert!(!p.per_fixture[&11].contains_key(&Attribute::Dimmer));
+    assert!(!p.per_fixture[&pult_core::fid(11)].contains_key(&Attribute::Dimmer));
     assert!(show.validate().is_empty());
     assert!(store_preset(
         &mut show,
@@ -181,19 +197,21 @@ fn update_writes_only_what_the_cue_holds() {
     let mut show = sample_show();
     let mut st = EngineState::default();
     st.go(&show, 1, 0.0).unwrap(); // cue 1: All full, RGB red, washes white
-    st.select(vec![11, 31]);
+    st.select(pult_core::fids([11, 31]));
     st.set_attribute(&show, Attribute::ColorG, 0.5).unwrap();
     st.set_attribute(&show, Attribute::Pan, 0.3).unwrap(); // cue 1 has no pan
     assert_eq!(update_cues(&mut show, &st, None, None).unwrap(), 1);
     let lines = &show.sequence(1).unwrap().cues[0].lines;
     let last = lines.last().unwrap();
-    assert_eq!(last.target, Target::Fixtures(vec![11]));
+    assert_eq!(last.target, Target::Fixtures(pult_core::fids([11])));
     assert!(matches!(&last.content, LineContent::Values(v) if v.len() == 1));
     // Cue 1 gives spots no color, so spot 31's green is not written.
-    assert!(!lines.iter().any(|l| l.target == Target::Fixtures(vec![31])));
+    assert!(!lines
+        .iter()
+        .any(|l| l.target == Target::Fixtures(pult_core::fids([31]))));
 
     st.clear_all();
-    st.select(vec![31]);
+    st.select(pult_core::fids([31]));
     st.set_attribute(&show, Attribute::Pan, 0.3).unwrap();
     assert_eq!(
         update_cues(&mut show, &st, None, None),
@@ -202,7 +220,7 @@ fn update_writes_only_what_the_cue_holds() {
 
     // Preset update: only attributes the preset already has.
     st.clear_all();
-    st.select(vec![11]);
+    st.select(pult_core::fids([11]));
     st.set_attribute(&show, Attribute::ColorR, 0.4).unwrap();
     st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
     assert_eq!(
@@ -210,8 +228,8 @@ fn update_writes_only_what_the_cue_holds() {
         1
     );
     let p = show.preset(2).unwrap();
-    assert_eq!(p.per_fixture[&11][&Attribute::ColorR], 0.4);
-    assert!(!p.per_fixture[&11].contains_key(&Attribute::Dimmer));
+    assert_eq!(p.per_fixture[&pult_core::fid(11)][&Attribute::ColorR], 0.4);
+    assert!(!p.per_fixture[&pult_core::fid(11)].contains_key(&Attribute::Dimmer));
 }
 
 #[test]
