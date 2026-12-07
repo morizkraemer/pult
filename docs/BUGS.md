@@ -39,9 +39,9 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 
 | # | Area | Note |
 |---|------|------|
-| 22 | Fixture library | OFL import brings in "Reserved for future use 1–5" and similar no-function channels as attributes, so they get encoders and sheet columns (Viper Extended mode). Belongs to the library thread. |
+| 22 | Fixture library | OFL import brought in "Reserved for future use 1–5" and other no-function channels as attributes (encoders, sheet columns). **Fixed**: channels whose capabilities are all NoFunction get no attribute; the bundled Viper type is cleaned too (shows saved before keep their copy). |
 | 23 | Fixture library | Search and download could not be tested from the cloud sandbox: GitHub's API answered 403 there. Needs a try on the Mac. |
-| 24 | Fixture sheet | Attributes no cue or programmer touches show blank, while the encoders now show the channel default. MA3 shows defaults greyed; a small follow-up if wanted. |
-| 25 | Executors | `Store Cue 5` with no executor selected is refused. On MA3 there is always a selected executor (default: the first). Question for Moriz. |
-| 26 | Executors | Keys on group master and FX speed executors are shown (Go+, Flash, Off) but do nothing. |
+| 24 | Fixture sheet | Attributes nothing plays on showed blank. **Fixed**: the channel default shows greyed, as on MA3. |
+| 25 | Executors | `Store Cue 5` with no executor selected is refused. Decided (Moriz): default to executor 1.1; the cue-editing thread builds it, verify after it merges. |
+| 26 | Executors | Keys on master executors: Select stayed enabled though the engine ignores keys on masters. **Fixed**: all keys on masters are greyed. |
 | 27 | Phaser editor | Not reviewed: the phaser editor thread is redesigning it. |
