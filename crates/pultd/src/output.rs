@@ -1,4 +1,4 @@
-//! The fixed-rate output loop and Art-Net sockets.
+//! The fixed-rate output loop, Art-Net and sACN sockets.
 //!
 //! The loop runs on its own OS thread so WebSocket traffic can never delay a
 //! frame. Each frame it locks the engine only to render, then sends outside
@@ -13,8 +13,26 @@ use std::time::{Duration, Instant};
 
 pub struct OutputConfig {
     pub fps: f64,
-    /// Overrides every route's destination (e.g. `--artnet-dest 192.168.178.127`).
+    /// Overrides every Art-Net route's destination (e.g. `--artnet-dest 192.168.178.127`).
     pub destination_override: Option<String>,
+    /// Socket for sACN; `None` disables sACN output.
+    pub sacn_socket: Option<UdpSocket>,
+    /// sACN component id; should stay the same across restarts.
+    pub sacn_cid: [u8; 16],
+}
+
+enum Packet {
+    ArtNet {
+        addr: SocketAddr,
+        port_address: u16,
+        buf: [u8; 512],
+    },
+    Sacn {
+        addr: SocketAddr,
+        universe: u16,
+        priority: u8,
+        buf: [u8; 512],
+    },
 }
 
 pub fn spawn_output(
@@ -32,6 +50,7 @@ fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
     let period = Duration::from_secs_f64(1.0 / cfg.fps);
     let mut next = Instant::now();
     let mut sequencers: HashMap<(SocketAddr, u16), Sequencer> = HashMap::new();
+    let mut sacn_seq: HashMap<(SocketAddr, u16), u8> = HashMap::new();
     let mut resolved: HashMap<String, Option<SocketAddr>> = HashMap::new();
     let mut window_start = Instant::now();
     let mut window_frames = 0u64;
@@ -42,7 +61,7 @@ fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
         window_late = window_late.max(late);
 
         // Render under the lock, collect packets, release.
-        let packets: Vec<(SocketAddr, u16, [u8; 512])> = {
+        let packets: Vec<Packet> = {
             let mut e = engine.lock().unwrap();
             let frame = e.frame();
             let mut out = Vec::new();
@@ -59,7 +78,36 @@ fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
                     a
                 });
                 if let (Some(addr), Some(buf)) = (addr, frame.universes.get(&route.universe)) {
-                    out.push((addr, route.port_address, *buf));
+                    out.push(Packet::ArtNet {
+                        addr,
+                        port_address: route.port_address,
+                        buf: *buf,
+                    });
+                }
+            }
+            if cfg.sacn_socket.is_some() {
+                for route in &e.show.output.sacn {
+                    let addr = match &route.destination {
+                        None => Some(SocketAddr::new(
+                            pult_sacn::multicast_addr(route.sacn_universe).into(),
+                            pult_sacn::PORT,
+                        )),
+                        Some(d) => *resolved.entry(format!("sacn:{d}")).or_insert_with(|| {
+                            let a = resolve_port(d, pult_sacn::PORT);
+                            if a.is_none() {
+                                tracing::warn!("cannot resolve sACN destination {d:?}");
+                            }
+                            a
+                        }),
+                    };
+                    if let (Some(addr), Some(buf)) = (addr, frame.universes.get(&route.universe)) {
+                        out.push(Packet::Sacn {
+                            addr,
+                            universe: route.sacn_universe,
+                            priority: route.priority,
+                            buf: *buf,
+                        });
+                    }
                 }
             }
             e.last_frame = Some(frame);
@@ -68,12 +116,45 @@ fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
 
         let mut sent = 0;
         let mut errors = 0;
-        for (addr, port_address, buf) in packets {
-            let seq = sequencers
-                .entry((addr, port_address))
-                .or_default()
-                .advance();
-            match socket.send_to(&art_dmx(port_address, seq, 0, &buf), addr) {
+        for p in packets {
+            let (sock, addr, bytes) = match p {
+                Packet::ArtNet {
+                    addr,
+                    port_address,
+                    buf,
+                } => {
+                    let seq = sequencers
+                        .entry((addr, port_address))
+                        .or_default()
+                        .advance();
+                    (&socket, addr, art_dmx(port_address, seq, 0, &buf))
+                }
+                Packet::Sacn {
+                    addr,
+                    universe,
+                    priority,
+                    buf,
+                } => {
+                    // sACN sequence numbers run 0-255 and wrap.
+                    let seq = sacn_seq.entry((addr, universe)).or_insert(0);
+                    *seq = seq.wrapping_add(1);
+                    let bytes = pult_sacn::data_packet(&pult_sacn::DataPacket {
+                        cid: cfg.sacn_cid,
+                        source_name: "Pult",
+                        priority,
+                        sequence: *seq,
+                        options: 0,
+                        universe,
+                        data: &buf,
+                    });
+                    (
+                        cfg.sacn_socket.as_ref().expect("checked above"),
+                        addr,
+                        bytes,
+                    )
+                }
+            };
+            match sock.send_to(&bytes, addr) {
                 Ok(_) => sent += 1,
                 Err(err) => {
                     errors += 1;
@@ -111,13 +192,38 @@ fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
 
 /// "1.2.3.4" or "host:port"; port defaults to 6454.
 fn resolve(dest: &str) -> Option<SocketAddr> {
+    resolve_port(dest, PORT)
+}
+
+fn resolve_port(dest: &str, port: u16) -> Option<SocketAddr> {
     if let Ok(ip) = dest.parse::<IpAddr>() {
-        return Some(SocketAddr::new(ip, PORT));
+        return Some(SocketAddr::new(ip, port));
     }
-    dest.to_socket_addrs()
-        .ok()?
-        .next()
-        .or_else(|| (dest, PORT).to_socket_addrs().ok()?.next())
+    match dest.to_socket_addrs() {
+        Ok(mut a) => a.next(),
+        Err(_) => (dest, port).to_socket_addrs().ok()?.next(),
+    }
+}
+
+/// A stable sACN CID for this machine: hashed from /etc/machine-id (or the
+/// hostname), so receivers see the same source after a restart.
+pub fn machine_cid() -> [u8; 16] {
+    let seed = std::fs::read_to_string("/etc/machine-id")
+        .or_else(|_| std::fs::read_to_string("/etc/hostname"))
+        .unwrap_or_else(|_| "pult".into());
+    let mut cid = [0u8; 16];
+    for (i, chunk) in cid.chunks_mut(8).enumerate() {
+        // FNV-1a: fixed algorithm, so the CID survives compiler upgrades.
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in format!("pult-sacn/{i}/{}", seed.trim()).bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        chunk.copy_from_slice(&h.to_be_bytes());
+    }
+    cid[6] = (cid[6] & 0x0f) | 0x50; // shaped like a v5 UUID
+    cid[8] = (cid[8] & 0x3f) | 0x80;
+    cid
 }
 
 /// Binds the Art-Net socket. Prefers UDP 6454 (some nodes expect it as the
@@ -220,6 +326,8 @@ mod tests {
             OutputConfig {
                 fps: 44.0,
                 destination_override: None,
+                sacn_socket: None,
+                sacn_cid: [0; 16],
             },
         );
 
@@ -234,5 +342,68 @@ mod tests {
             seqs.push(p.sequence);
         }
         assert_eq!(seqs, vec![1, 2, 3, 4, 5]);
+    }
+}
+
+#[cfg(test)]
+mod sacn_tests {
+    use super::*;
+    use crate::engine::Engine;
+    use pult_core::sample::sample_show;
+    use pult_core::showfile::ShowStore;
+    use pult_core::SacnRoute;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn loop_sends_sacn_unicast() {
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut show = sample_show();
+        show.output.artnet.clear();
+        show.output.sacn.push(SacnRoute {
+            universe: 1,
+            sacn_universe: 7,
+            destination: Some(rx.local_addr().unwrap().to_string()),
+            priority: 120,
+        });
+        let engine: Shared = Arc::new(Mutex::new(Engine::new(
+            show,
+            ShowStore::new("/nonexistent"),
+            None,
+        )));
+        {
+            let mut e = engine.lock().unwrap();
+            e.state.select(vec![2]);
+            let show = e.show.clone();
+            e.state
+                .set_attribute(&show, pult_core::Attribute::Dimmer, 1.0)
+                .unwrap();
+        }
+        spawn_output(
+            engine,
+            UdpSocket::bind("127.0.0.1:0").unwrap(),
+            OutputConfig {
+                fps: 44.0,
+                destination_override: None,
+                sacn_socket: Some(UdpSocket::bind("127.0.0.1:0").unwrap()),
+                sacn_cid: machine_cid(),
+            },
+        );
+        let mut buf = [0u8; 700];
+        let mut seqs = vec![];
+        for _ in 0..3 {
+            let n = rx.recv(&mut buf).unwrap();
+            let (universe, seq, data) = pult_sacn::parse_data_packet(&buf[..n]).unwrap();
+            assert_eq!(universe, 7);
+            assert_eq!(buf[108], 120);
+            assert_eq!(data[1], 255);
+            seqs.push(seq);
+        }
+        assert_eq!(seqs, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn cid_is_stable() {
+        assert_eq!(machine_cid(), machine_cid());
     }
 }

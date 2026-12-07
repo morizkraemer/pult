@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pult-core", "crates/pult-artnet", "crates/pultd"]
+members = ["crates/pult-core", "crates/pult-artnet", "crates/pult-sacn", "crates/pult-gdtf", "crates/pultd"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +10,8 @@ license = "UNLICENSED"
 [workspace.dependencies]
 pult-core = { path = "crates/pult-core" }
 pult-artnet = { path = "crates/pult-artnet" }
+pult-sacn = { path = "crates/pult-sacn" }
+pult-gdtf = { path = "crates/pult-gdtf" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"

@@ -203,6 +203,24 @@ impl Engine {
                 self.show_changed();
             }
             Command::Oops => unreachable!("handled in apply"),
+            Command::ImportGdtf { file_base64 } => {
+                use base64::Engine as _;
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(file_base64.trim())
+                    .map_err(|e| format!("bad base64: {e}"))?;
+                let ft = pult_gdtf::import(&bytes).map_err(|e| e.to_string())?;
+                let summary = json!({
+                    "fixture_type": ft.id,
+                    "modes": ft.modes.iter().map(|m| json!({"name": m.name, "footprint": m.footprint})).collect::<Vec<_>>(),
+                });
+                pult_core::edit::apply_all(
+                    &mut self.show,
+                    vec![pult_core::edit::Edit::PutFixtureType { fixture_type: ft }],
+                )
+                .map_err(|e| e.to_string())?;
+                self.show_changed();
+                return Ok(summary);
+            }
             Command::StorePreset { preset, name, kind } => {
                 state::store_preset(&mut self.show, &self.state, preset, name, kind).map_err(e)?;
                 self.show_changed();
@@ -468,6 +486,34 @@ mod tests {
         assert!(e.state.programmer.selection.is_empty());
         cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
         assert_eq!(e.show.fixtures.len(), 10);
+    }
+
+    #[test]
+    fn import_gdtf_over_the_api() {
+        use base64::Engine as _;
+        use std::io::Write;
+        let xml = r#"<GDTF DataVersion="1.2"><FixtureType Name="Par" Manufacturer="Acme"><DMXModes>
+            <DMXMode Name="4ch"><DMXChannels>
+            <DMXChannel DMXBreak="1" Offset="1"><LogicalChannel Attribute="Dimmer"/></DMXChannel>
+            <DMXChannel DMXBreak="1" Offset="2"><LogicalChannel Attribute="ColorAdd_R"/></DMXChannel>
+            </DMXChannels></DMXMode></DMXModes></FixtureType></GDTF>"#;
+        let mut buf = std::io::Cursor::new(Vec::new());
+        let mut w = zip::ZipWriter::new(&mut buf);
+        w.start_file("description.xml", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        w.write_all(xml.as_bytes()).unwrap();
+        w.finish().unwrap();
+        let b64 = base64::engine::general_purpose::STANDARD.encode(buf.into_inner());
+        let mut e = engine();
+        let r = cmd(
+            &mut e,
+            &format!(r#"{{"cmd":"import_gdtf","file_base64":"{b64}"}}"#),
+        )
+        .unwrap();
+        assert_eq!(r["fixture_type"], "acme/par");
+        assert_eq!(r["modes"][0]["footprint"], 2);
+        assert!(e.show.fixture_type("acme/par").is_some());
+        assert!(cmd(&mut e, r#"{"cmd":"import_gdtf","file_base64":"bm9wZQ=="}"#).is_err());
     }
 
     #[test]
