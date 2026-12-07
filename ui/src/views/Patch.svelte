@@ -1,8 +1,11 @@
 <script lang="ts">
-  // Patch editing, staged like MA3's patch: changes collect in a draft, the
-  // table and universe map show the draft, and Apply sends one edit_batch
-  // (all or nothing, Oops undoes it). Discard drops the draft.
+  // Patch, built from the v4 "Patch" board on the mockups canvas: fixture
+  // types on the left, the patch table with its function row in the middle,
+  // the universe map and the selected fixture on the right.
+  // Changes are staged in a draft; Apply sends one edit_batch (all or
+  // nothing, Oops undoes it), Discard drops the draft.
   import { engine } from '../lib/engine.svelte';
+  import { ui } from '../lib/ui.svelte';
   import Window from '../components/Window.svelte';
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
@@ -14,296 +17,394 @@
 
   let draft = $state<DraftFixture[]>([]);
   let edited = $state(false);
-  let msg = $state<{ text: string; error: boolean } | null>(null);
   $effect(() => { if (!edited) draft = toDraft($state.snapshot(live) as Fixture[]); });
+  const touch = () => { edited = true; note = null; };
 
   let sel = $state<number[]>([]);
   let universe = $state(1);
-  const touch = () => { edited = true; msg = null; };
+  let typeSel = $state('');
+  let panel = $state<'fixture' | 'add' | 'library'>('fixture');
+  let editing = $state<string | null>(null);
+  let note = $state<{ text: string; error: boolean } | null>(null);
+  const fail = (text: string) => (note = { text, error: true });
 
   const sorted = $derived([...draft].sort((a, b) => a.id - b.id));
   const problems = $derived(conflicts(types, draft));
   const counts = $derived(changeCount(live, draft));
-  const dirty = $derived(edited && counts.added + counts.changed + counts.deleted > 0);
-  const typeName = (id: string) => { const t = types.find((x) => x.id === id); return t ? `${t.manufacturer} ${t.name}`.trim() : id; };
-  const modesOf = (id: string) => types.find((t) => t.id === id)?.modes ?? [];
-  const groupsOf = (id: number) => (show?.groups ?? []).filter((g) => g.fixtures.includes(id)).map((g) => g.name).join(', ');
-  const rowState = (f: DraftFixture) => {
-    const o = live.find((x) => x.id === f.from);
-    if (!o) return 'new';
-    const { from: _, ...now } = $state.snapshot(f);
-    if (o.id !== f.id) return `was ${o.id}`;
-    return JSON.stringify(o) !== JSON.stringify(now) ? 'changed' : '';
-  };
+  const nChanges = $derived(counts.added + counts.changed + counts.deleted);
+  const dirty = $derived(edited && nChanges > 0);
   const deleted = $derived(live.filter((f) => !draft.some((d) => d.from === f.id)));
-
-  function click(id: number, e: MouseEvent) {
-    if (e.shiftKey && sel.length) {
-      const ids = sorted.map((f) => f.id);
-      const a = ids.indexOf(sel[sel.length - 1]), b = ids.indexOf(id);
-      const range = ids.slice(Math.min(a, b), Math.max(a, b) + 1);
-      sel = [...new Set([...sel, ...range])];
-    } else sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
-  }
   const selected = $derived(sorted.filter((f) => sel.includes(f.id)));
   const one = $derived(selected.length === 1 ? selected[0] : null);
 
-  // ── edits on the selection ──
-  function setType(fs: DraftFixture[], type: string) {
-    touch();
-    const mode = modesOf(type)[0]?.name ?? '';
-    for (const f of fs) { f.fixture_type = type; f.mode = mode; }
-  }
-  function setMode(fs: DraftFixture[], mode: string) { touch(); for (const f of fs) f.mode = mode; }
-  function unpatch() { touch(); for (const f of selected) f.patch = null; }
-  function remove() { touch(); draft = draft.filter((f) => !sel.includes(f.id)); sel = []; }
+  const typeOf = (id: string) => types.find((t) => t.id === id);
+  const typeName = (id: string) => { const t = typeOf(id); return t ? `${t.manufacturer} ${t.name}`.trim() : id; };
+  const modesOf = (id: string) => typeOf(id)?.modes ?? [];
+  const groupsOf = (id: number) => (show?.groups ?? []).filter((g) => g.fixtures.includes(id)).map((g) => g.name).join(', ');
+  const universesUsed = $derived(new Set(draft.flatMap((f) => (f.patch ? [f.patch.universe] : []))));
+  const rowState = (f: DraftFixture) => {
+    const o = live.find((x) => x.id === f.from);
+    if (!o) return 'new';
+    if (o.id !== f.id) return `was ${o.id}`;
+    const { from: _, ...now } = $state.snapshot(f);
+    return JSON.stringify(o) !== JSON.stringify(now) ? 'changed' : '';
+  };
 
-  let addrText = $state('');
-  let addrErr = $state('');
-  $effect(() => { addrText = one ? (one.patch ? fmtAddress(one.patch) : '') : ''; addrErr = ''; });
-  /** One fixture: that address. Several: back to back from there, in ID order. */
-  function repatch() {
-    const p = parseAddress(addrText, universe);
-    if (p === undefined) { addrErr = 'Type universe.address, like 2.101, or just an address'; return; }
-    addrErr = ''; touch();
-    if (!p) { for (const f of selected) f.patch = null; return; }
-    let a = p.address;
-    for (const f of selected) { f.patch = { universe: p.universe, address: a }; a += Math.max(1, footprint(types, f)); }
-    universe = p.universe;
+  // Fixture types column: the selected type feeds Add fixtures and Change type.
+  $effect(() => { if (!types.some((t) => t.id === typeSel)) typeSel = types[0]?.id ?? ''; });
+  $effect(() => { if (one) typeSel = one.fixture_type; });
+  const typeInfo = (id: string) => {
+    const t = typeOf(id)!;
+    const chs = [...new Set(t.modes.map((m) => m.footprint))].join('/');
+    const n = draft.filter((f) => f.fixture_type === id).length;
+    return `${t.modes.length > 1 ? `${t.modes.length} modes · ` : ''}${chs} ch · ${n} patched`;
+  };
+
+  function click(id: number, e: MouseEvent) {
+    editing = null; panel = 'fixture';
+    if (e.shiftKey && sel.length) {
+      const ids = sorted.map((f) => f.id);
+      const a = ids.indexOf(sel[sel.length - 1]), b = ids.indexOf(id);
+      sel = [...new Set([...sel, ...ids.slice(Math.min(a, b), Math.max(a, b) + 1)])];
+    } else sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+  }
+
+  // ── function row ──
+  function unpatch() { if (!selected.length) return fail('Select fixtures first'); touch(); for (const f of selected) f.patch = null; }
+  function remove() { if (!selected.length) return fail('Select fixtures first'); touch(); draft = draft.filter((f) => !sel.includes(f.id)); sel = []; }
+  function changeType() {
+    if (!selected.length) return fail('Select fixtures, then the new type on the left');
+    setType(typeSel);
+  }
+  function repatch() { if (!selected.length) return fail('Select fixtures first'); panel = 'fixture'; startEdit('patch'); }
+  async function apply() {
+    if (problems.size) return fail(`Fix ${problems.size} problem${problems.size > 1 ? 's' : ''} first (red rows)`);
+    try {
+      await engine.send({ cmd: 'edit_batch', edits: patchEdits(live, $state.snapshot(draft) as DraftFixture[]) });
+      const c = counts;
+      note = { text: `Applied: ${c.added} added, ${c.changed} changed, ${c.deleted} deleted. Oops undoes it.`, error: false };
+      ui.echo = { text: 'Patch applied', error: false };
+      edited = false;
+    } catch (e) { fail((e as Error).message); }
+  }
+  function discard() { edited = false; note = null; editing = null; sel = sel.filter((id) => live.some((f) => f.id === id)); }
+
+  // ── selected fixture tiles ──
+  let text = $state('');
+  function startEdit(key: string) {
+    if (!selected.length) return;
+    editing = key;
+    text = key === 'fid' ? String(selected[0].id) : key === 'name' ? (one ? one.name : selected[0].name.replace(/\s*\d+$/, ''))
+      : key === 'patch' ? (selected[0].patch ? `${selected[0].patch.universe}.${selected[0].patch.address}` : '') : '';
+  }
+  function commit() {
+    const key = editing; editing = null;
+    if (key === 'name') {
+      touch();
+      selected.forEach((f, i) => (f.name = one ? text : `${text.trim()} ${i + 1}`));
+    } else if (key === 'fid') {
+      const start = parseInt(text);
+      if (!(start >= 1)) return fail('IDs start at 1');
+      const others = new Set(draft.filter((f) => !sel.includes(f.id)).map((f) => f.id));
+      for (let i = 0; i < selected.length; i++) if (others.has(start + i)) return fail(`Fixture ${start + i} already exists`);
+      touch();
+      const ids = selected.map((_, i) => start + i);
+      selected.forEach((f, i) => (f.id = ids[i]));
+      sel = ids;
+    } else if (key === 'patch') {
+      const p = parseAddress(text, universe);
+      if (p === undefined) return fail('Type universe.address, like 2.101, or just an address');
+      touch();
+      if (!p) { for (const f of selected) f.patch = null; return; }
+      let a = p.address;
+      for (const f of selected) { f.patch = { universe: p.universe, address: a }; a += Math.max(1, footprint(types, f)); }
+      universe = p.universe;
+    }
   }
   function nextFree() {
     const size = selected.reduce((n, f) => n + Math.max(1, footprint(types, f)), 0);
     const a = firstFree(types, draft, universe, size, 1, 1, sel);
-    if (a === null) { addrErr = `No room for ${size} channels in universe ${universe}`; return; }
-    addrText = `${universe}.${a}`; repatch();
+    if (a === null) return fail(`No room for ${size} channels in universe ${universe}`);
+    text = `${universe}.${a}`; editing = 'patch'; commit();
   }
+  function setType(type: string) {
+    editing = null; touch();
+    const mode = modesOf(type)[0]?.name ?? '';
+    for (const f of selected) { f.fixture_type = type; f.mode = mode; }
+  }
+  function setMode(mode: string) { editing = null; touch(); for (const f of selected) f.mode = mode; }
+  const keyDown = (e: KeyboardEvent) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') editing = null; };
+  const autofocus = (el: HTMLInputElement) => { el.focus(); el.select(); };
 
-  let idText = $state('');
-  $effect(() => { idText = one ? String(one.id) : ''; });
-  function setId() {
-    if (!one) return;
-    const id = parseInt(idText);
-    if (!(id >= 1) || id === one.id) { idText = String(one.id); return; }
-    if (draft.some((f) => f.id === id)) { addrErr = `Fixture ${id} already exists`; idText = String(one.id); return; }
-    touch(); one.id = id; sel = [id];
-  }
+  const range = (ids: number[]) => (ids.length === 1 ? String(ids[0]) : ids.every((x, i) => i === 0 || x === ids[i - 1] + 1) ? `${ids[0]} thru ${ids[ids.length - 1]}` : `${ids.length} fixtures`);
+  const patchText = $derived.by(() => {
+    const ps = selected.filter((f) => f.patch);
+    if (!ps.length) return 'unpatched';
+    const first = ps[0].patch!, last = ps[ps.length - 1];
+    const end = last.patch!.address + Math.max(1, footprint(types, last)) - 1;
+    const sameU = ps.every((f) => f.patch!.universe === first.universe);
+    return `${fmtAddress(first)} thru ${sameU ? `${first.universe}.${String(end).padStart(3, '0')}` : '…'}${ps.length < selected.length ? ' (some unpatched)' : ''}`;
+  });
+  const mixed = <T,>(xs: T[]) => xs.every((x) => x === xs[0]) ? xs[0] : null;
+  const selType = $derived(mixed(selected.map((f) => f.fixture_type)));
+  const selMode = $derived(mixed(selected.map((f) => f.mode)));
 
   // ── add fixtures ──
-  let addType = $state('');
-  let showLib = $state(false);
   let addMode = $state('');
   let addCount = $state(1);
   let addId = $state(1);
   let addName = $state('');
   let addAddr = $state('');
-  let addErr = $state('');
-  $effect(() => { if (!addType && types.length) addType = types[0].id; });
-  $effect(() => { const ms = modesOf(addType); if (!ms.some((m) => m.name === addMode)) addMode = ms[0]?.name ?? ''; });
-  const addSize = $derived(footprint(types, { fixture_type: addType, mode: addMode }));
-  // Suggestions follow the draft until the user types their own.
-  let idTouched = false, nameTouched = false, addrTouched = false;
+  let idTouched = $state(false), nameTouched = $state(false), addrTouched = $state(false);
+  $effect(() => { const ms = modesOf(typeSel); if (!ms.some((m) => m.name === addMode)) addMode = ms[0]?.name ?? ''; });
+  const addSize = $derived(footprint(types, { fixture_type: typeSel, mode: addMode }));
   $effect(() => { if (!idTouched) addId = freeIds(draft, Math.max(0, ...draft.map((f) => f.id)) + 1, Math.max(1, addCount)); });
-  $effect(() => { if (!nameTouched) addName = types.find((t) => t.id === addType)?.name ?? ''; });
+  $effect(() => { if (!nameTouched) addName = typeOf(typeSel)?.name ?? ''; });
   $effect(() => {
     if (addrTouched) return;
     const a = firstFree(types, draft, universe, addSize, Math.max(1, addCount));
     addAddr = a === null ? '' : `${universe}.${a}`;
   });
+  function openAdd() { panel = 'add'; editing = null; idTouched = nameTouched = addrTouched = false; }
   function add() {
     const n = Math.max(1, Math.min(512, Math.floor(addCount)));
     const p = parseAddress(addAddr, universe);
-    if (p === undefined) { addErr = 'Address: universe.address, like 1.1, or empty for unpatched'; return; }
-    for (let i = 0; i < n; i++) if (draft.some((f) => f.id === addId + i)) { addErr = `Fixture ${addId + i} already exists`; return; }
-    addErr = ''; touch();
-    const made: DraftFixture[] = [];
-    for (let i = 0; i < n; i++) {
-      made.push({
-        id: addId + i, name: n > 1 ? `${addName} ${i + 1}` : addName, fixture_type: addType, mode: addMode,
-        patch: p ? { universe: p.universe, address: p.address + i * Math.max(1, addSize) } : null,
-      });
-    }
+    if (p === undefined) return fail('Patch at: universe.address, like 1.1, or empty for unpatched');
+    for (let i = 0; i < n; i++) if (draft.some((f) => f.id === addId + i)) return fail(`Fixture ${addId + i} already exists`);
+    touch();
+    const made: DraftFixture[] = Array.from({ length: n }, (_, i) => ({
+      id: addId + i, name: n > 1 ? `${addName} ${i + 1}` : addName, fixture_type: typeSel, mode: addMode,
+      patch: p ? { universe: p.universe, address: p.address + i * Math.max(1, addSize) } : null,
+    }));
     draft = [...draft, ...made];
     sel = made.map((f) => f.id);
     if (p) universe = p.universe;
-    idTouched = nameTouched = addrTouched = false;
+    panel = 'fixture';
   }
 
-  // ── apply / discard ──
-  async function apply() {
-    const edits = patchEdits(live, $state.snapshot(draft) as DraftFixture[]);
+  // ── fixture types: GDTF import ──
+  let fileInput: HTMLInputElement;
+  async function importGdtf(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     try {
-      await engine.send({ cmd: 'edit_batch', edits });
-      const c = counts;
-      msg = { text: `Patch applied: ${c.added} added, ${c.changed} changed, ${c.deleted} deleted. Oops undoes it.`, error: false };
-      edited = false;
-    } catch (e) {
-      msg = { text: (e as Error).message, error: true };
-    }
+      const r = (await engine.send({ cmd: 'import_gdtf', file_base64: btoa(bin) })) as { fixture_type: string };
+      typeSel = r.fixture_type;
+      note = { text: `Imported ${file.name}`, error: false };
+    } catch (err) { fail(`GDTF import: ${(err as Error).message}`); }
+    input.value = '';
   }
-  function discard() { edited = false; msg = null; sel = sel.filter((id) => live.some((f) => f.id === id)); }
 
   // ── universe map (draft) ──
-  const universes = $derived([...new Set([1, universe, ...draft.flatMap((f) => (f.patch ? [f.patch.universe] : []))])].sort((a, b) => a - b));
-  const PALETTE = ['#cdbf9a', '#9a86c2', '#6f8fd6', '#c49364', '#6aa9b0', '#7fb383', '#b56a6a', '#a8a8a8'];
+  const PALETTE = ['#cdbf9a', '#9a86c2', '#6f8fd6', '#c49364', '#6aa9b0', '#7a7a7a', '#7fb383', '#b56a6a'];
+  const colorOf = (type: string) => PALETTE[Math.max(0, types.findIndex((t) => t.id === type)) % PALETTE.length];
   const cells = $derived.by(() => {
     const out: { color: string; title: string; id: number | null }[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null }));
-    const typeIds = [...new Set(draft.map((f) => f.fixture_type))];
     for (const f of draft) {
       const p = f.patch;
       if (!p || p.universe !== universe) continue;
-      const bad = problems.has(f.id);
-      const color = sel.includes(f.id) ? 'var(--sel)' : PALETTE[typeIds.indexOf(f.fixture_type) % PALETTE.length];
+      const color = sel.includes(f.id) ? 'var(--sel)' : colorOf(f.fixture_type);
       for (let i = 0; i < footprint(types, f) && p.address - 1 + i < 512; i++) {
         const c = out[p.address - 1 + i];
-        const clash = c.id !== null;
-        out[p.address - 1 + i] = { color: clash || bad && c.id !== null ? 'var(--warn)' : color, title: `${p.address + i}: ${clash ? `${c.id} and ` : ''}${f.id} ${f.name}`, id: f.id };
+        out[p.address - 1 + i] = c.id !== null
+          ? { color: 'var(--warn)', title: `${p.address + i}: ${c.id} and ${f.id} overlap`, id: f.id }
+          : { color, title: `${p.address + i}: ${f.id} ${f.name}`, id: f.id };
       }
     }
     return out;
   });
   const used = $derived(cells.filter((c) => c.id !== null).length);
+  const legend = $derived(types.filter((t) => draft.some((f) => f.fixture_type === t.id && f.patch?.universe === universe)));
+  const route = $derived(show?.output.artnet.find((r) => r.universe === universe));
+  const artnetLabel = $derived(route ? `Art-Net ${route.port_address >> 8}:${(route.port_address >> 4) & 15}:${route.port_address & 15}` : 'no Art-Net route');
+  const lastU = $derived(Math.max(1, ...universesUsed));
   function mapClick(i: number) {
     const id = cells[i].id;
-    if (id !== null) sel = [id];
-    else if (selected.length) { addrText = `${universe}.${i + 1}`; repatch(); }
+    if (id !== null) { sel = [id]; panel = 'fixture'; editing = null; }
+    else if (selected.length) { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
   }
 </script>
 
 <div class="patch">
-  <div class="main">
-    <Window title="Patch" info="{draft.length} fixtures{sel.length ? ` · ${sel.length} selected` : ''}" style="flex:1">
-      {#snippet right()}
-        <button type="button" class="kind" onclick={() => (sel = sel.length === draft.length ? [] : sorted.map((f) => f.id))}>{sel.length === draft.length && draft.length ? 'None' : 'All'}</button>
-      {/snippet}
-      <table>
-        <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Groups</th><th></th></tr></thead>
-        <tbody>
-          {#each sorted as f (f)}
-            {@const st = rowState(f)}
-            {@const bad = problems.get(f.id)}
-            <tr class:hl={sel.includes(f.id)} class:bad={!!bad} onclick={(e) => click(f.id, e)}>
-              <td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
-              <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class="dim">{groupsOf(f.id)}</td>
-              <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
-            </tr>
-          {/each}
-          {#each deleted as f (f.id)}
-            <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td class="st err">deleted</td></tr>
-          {/each}
-          {#if !draft.length && !deleted.length}<tr><td colspan="8" class="dim">No fixtures. Add some on the right.</td></tr>{/if}
-        </tbody>
-      </table>
-    </Window>
-    <div class="bar">
-      <button type="button" class="tile c" class:sel={dirty && !problems.size} disabled={!dirty || problems.size > 0} onclick={apply}>Apply</button>
-      <button type="button" class="tile c" disabled={!edited} onclick={discard}>Discard</button>
-      {#if dirty}
-        <span class="yl">Not applied: {counts.added} new, {counts.changed} changed, {counts.deleted} deleted</span>
-        {#if problems.size}<span class="err">· fix {problems.size} problem{problems.size > 1 ? 's' : ''} first</span>{/if}
-      {:else if msg}<span class={msg.error ? 'err' : 'pb'}>{msg.text}</span>{/if}
-      {#if dirty && msg?.error}<span class="err">{msg.text}</span>{/if}
+  <Window title="Fixture types" info="in this show" style="width:280px;flex:none">
+    <div class="types">
+      {#each types as t (t.id)}
+        <button type="button" class="tile" class:sel={t.id === typeSel} onclick={() => (typeSel = t.id)}>
+          <span class="l">{t.manufacturer} {t.name}</span><span class="n">{typeInfo(t.id)}</span>
+        </button>
+      {/each}
+      <span style="flex:1"></span>
+      <input bind:this={fileInput} type="file" accept=".gdtf" hidden onchange={importGdtf} />
+      <button type="button" class="tile c tb" class:sel={panel === 'library'} onclick={() => (panel = panel === 'library' ? 'fixture' : 'library')}>Import from library</button>
+      <button type="button" class="tile c tb" onclick={() => fileInput.click()}>Import GDTF</button>
+      <button type="button" class="tile c tb emp" disabled title="Not built yet">New type by hand</button>
     </div>
-  </div>
+  </Window>
+
+  <Window title="Patch" info="{show?.name ?? ''} · {draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:1">
+    {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
+    <div class="pt">
+      <div class="scroll">
+        <table>
+          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Groups</th><th></th></tr></thead>
+          <tbody>
+            {#each sorted as f (f)}
+              {@const st = rowState(f)}
+              {@const bad = problems.get(f.id)}
+              <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} onclick={(e) => click(f.id, e)}>
+                <td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
+                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td>{groupsOf(f.id)}</td>
+                <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
+              </tr>
+            {/each}
+            {#each deleted as f (f.id)}
+              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td class="st err">deleted</td></tr>
+            {/each}
+            {#if !draft.length && !deleted.length}<tr><td colspan="8" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
+          </tbody>
+        </table>
+      </div>
+      {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
+      <div class="fn">
+        <button type="button" class="tile c" class:sel={panel === 'add'} onclick={openAdd}>Add fixtures</button>
+        <button type="button" class="tile c" onclick={repatch}>Repatch</button>
+        <button type="button" class="tile c" onclick={unpatch}>Unpatch</button>
+        <button type="button" class="tile c" onclick={changeType}>Change type</button>
+        <button type="button" class="tile c" onclick={remove}>Delete</button>
+        <button type="button" class="tile c" disabled={!edited} onclick={discard}>Discard</button>
+        <button type="button" class="tile c" class:sel={dirty} class:bad={dirty && problems.size > 0} disabled={!dirty} onclick={apply}>Apply{dirty ? ` (${nChanges})` : ''}</button>
+      </div>
+    </div>
+  </Window>
 
   <div class="side">
-    <Window title="Universe {universe}" info="{used} of 512 used · tap a free channel to move the selection there">
+    <Window title="Universe {universe}" info="{used} of 512 used">
       {#snippet right()}
-        {#each universes as u}<button type="button" class="kind" class:on={u === universe} onclick={() => (universe = u)}>{u}</button>{/each}
-        <button type="button" class="kind" onclick={() => (universe = Math.max(...universes) + 1)} aria-label="Next empty universe">+</button>
+        <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>
+        <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
+        <span>{artnetLabel}</span>
       {/snippet}
       <div class="map">{#each cells as c, i}<button type="button" style="background:{c.color}" title={c.title || String(i + 1)} aria-label={c.title || `Channel ${i + 1}`} onclick={() => mapClick(i)}></button>{/each}</div>
-    </Window>
-
-    <Window title={one ? `Fixture ${one.id}` : selected.length ? `${selected.length} fixtures` : 'Selection'} info={one ? rowState(one) : ''}>
-      {#if !selected.length}
-        <div class="pad dim">Tap fixtures in the table to edit them. Shift-tap selects a range.</div>
-      {:else}
-        <div class="form">
-          {#if one}
-            <label for="p-id">ID</label>
-            <input id="p-id" class="m n" bind:value={idText} onchange={setId} onkeydown={(e) => e.key === 'Enter' && setId()} />
-            <label for="p-name">Name</label>
-            <input id="p-name" value={one.name} oninput={(e) => { touch(); one!.name = e.currentTarget.value; }} spellcheck="false" />
-          {/if}
-          <label for="p-type">Type</label>
-          <select id="p-type" value={selected.every((f) => f.fixture_type === selected[0].fixture_type) ? selected[0].fixture_type : ''} onchange={(e) => setType(selected, e.currentTarget.value)}>
-            {#if !selected.every((f) => f.fixture_type === selected[0].fixture_type)}<option value="" disabled>mixed</option>{/if}
-            {#each types as t}<option value={t.id}>{t.manufacturer} {t.name}</option>{/each}
-          </select>
-          {#if selected.every((f) => f.fixture_type === selected[0].fixture_type)}
-            <label for="p-mode">Mode</label>
-            <select id="p-mode" value={selected.every((f) => f.mode === selected[0].mode) ? selected[0].mode : ''} onchange={(e) => setMode(selected, e.currentTarget.value)}>
-              {#if !selected.every((f) => f.mode === selected[0].mode)}<option value="" disabled>mixed</option>{/if}
-              {#each modesOf(selected[0].fixture_type) as m}<option value={m.name}>{m.name} ({m.footprint} ch)</option>{/each}
-            </select>
-          {/if}
-          <label for="p-addr">{one ? 'Address' : 'Patch from'}</label>
-          <div class="row">
-            <input id="p-addr" class="m ad" bind:value={addrText} placeholder="unpatched" spellcheck="false" onkeydown={(e) => e.key === 'Enter' && repatch()} />
-            <button type="button" class="tile c sm" onclick={repatch}>Set</button>
-            <button type="button" class="tile c sm" onclick={nextFree}>Next free</button>
-          </div>
-        </div>
-        {#if addrErr}<div class="pad err">{addrErr}</div>{/if}
-        <div class="btns">
-          <button type="button" class="tile c" onclick={unpatch}>Unpatch</button>
-          <button type="button" class="tile c del" onclick={remove}>Delete</button>
-        </div>
-      {/if}
-    </Window>
-
-    <Window title="Add fixtures" info="{types.length} types in this show" style="flex:1">
-      {#snippet right()}<button type="button" class="kind" class:on={showLib} onclick={() => (showLib = !showLib)}>Import fixture type…</button>{/snippet}
-      {#if showLib}<FixtureLibrary onAdded={(id) => { addType = id; showLib = false; }} />{/if}
-      <div class="form">
-        <label for="a-type">Type</label>
-        <select id="a-type" bind:value={addType}>{#each types as t}<option value={t.id}>{t.manufacturer} {t.name}</option>{/each}</select>
-        <label for="a-mode">Mode</label>
-        <select id="a-mode" bind:value={addMode}>{#each modesOf(addType) as m}<option value={m.name}>{m.name} ({m.footprint} ch)</option>{/each}</select>
-        <label for="a-count">Count</label>
-        <input id="a-count" class="m n" type="number" min="1" max="512" bind:value={addCount} />
-        <label for="a-id">First ID</label>
-        <input id="a-id" class="m n" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} />
-        <label for="a-name">Name</label>
-        <input id="a-name" bind:value={addName} oninput={() => (nameTouched = true)} spellcheck="false" />
-        <label for="a-addr">Patch at</label>
-        <input id="a-addr" class="m ad" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" />
+      <div class="legend">
+        {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
+        <span><i style="background:var(--sel)"></i>selected</span>
+        {#if problems.size}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
       </div>
-      <div class="pad dim">{Math.max(1, addCount)} × {addSize} ch{addCount > 1 ? ', back to back' : ''}; names get numbered when adding several.</div>
-      {#if addErr}<div class="pad err">{addErr}</div>{/if}
-      <div class="btns"><button type="button" class="tile c wide" disabled={!addType || !addMode} onclick={add}>Add {Math.max(1, addCount)} to patch</button></div>
     </Window>
+
+    {#if panel === 'library'}
+      <Window title="Import fixture type" info="local library, Open Fixture Library, GDTF Share" style="flex:1">
+        {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
+        <FixtureLibrary onAdded={(id) => { typeSel = id; openAdd(); }} />
+      </Window>
+    {:else if panel === 'add'}
+      <Window title="Add fixtures" info={typeName(typeSel)} style="flex:1">
+        <div class="tiles">
+          <div class="tile ed"><span class="n">TYPE</span><span class="l">{typeOf(typeSel)?.name ?? 'pick one on the left'}</span></div>
+          <label class="tile ed"><span class="n">MODE</span>
+            <select bind:value={addMode}>{#each modesOf(typeSel) as m}<option value={m.name}>{m.name} · {m.footprint} ch</option>{/each}</select></label>
+          <label class="tile ed"><span class="n">COUNT</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
+          <label class="tile ed"><span class="n">FIRST FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
+          <label class="tile ed"><span class="n">NAME</span><input bind:value={addName} oninput={() => (nameTouched = true)} spellcheck="false" /></label>
+          <label class="tile ed"><span class="n">PATCH AT</span><input class="m" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
+        </div>
+        <div class="acts">
+          <button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount)} fixture{addCount > 1 ? 's' : ''}</button>
+          <button type="button" class="tile c" onclick={() => (panel = 'fixture')}>Cancel</button>
+        </div>
+        <div class="help">{Math.max(1, addCount)} × {addSize} ch{addCount > 1 ? ', patched back to back and numbered by name' : ''}. Pick another type on the left to change it.</div>
+      </Window>
+    {:else}
+      <Window title={one ? `Fixture ${one.id}` : selected.length ? `${selected.length} fixtures` : 'Fixture'} info={one ? `${one.name} · ${typeName(one.fixture_type)}${rowState(one) ? ` · ${rowState(one)}` : ''}` : ''} style="flex:1">
+        {#if selected.length}
+          <div class="tiles">
+            {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
+            {@render field('name', 'NAME', one ? one.name : `${selected[0].name.replace(/\s*\d+$/, '')} 1…${selected.length}`)}
+            {@render field('patch', 'PATCH', patchText)}
+            {#if editing === 'type'}
+              <label class="tile ed on"><span class="n">TYPE</span>
+                <select value={selType ?? ''} onchange={(e) => setType(e.currentTarget.value)} onblur={() => (editing = null)}>
+                  {#if !selType}<option value="" disabled>mixed</option>{/if}
+                  {#each types as t}<option value={t.id}>{t.manufacturer} {t.name}</option>{/each}
+                </select></label>
+            {:else}
+              <button type="button" class="tile" onclick={() => (editing = 'type')}><span class="n">TYPE</span><span class="l">{selType ? typeOf(selType)?.name ?? selType : 'mixed'}</span></button>
+            {/if}
+            {#if editing === 'mode' && selType}
+              <label class="tile ed on"><span class="n">MODE</span>
+                <select value={selMode ?? ''} onchange={(e) => setMode(e.currentTarget.value)} onblur={() => (editing = null)}>
+                  {#if !selMode}<option value="" disabled>mixed</option>{/if}
+                  {#each modesOf(selType) as m}<option value={m.name}>{m.name} · {m.footprint} ch</option>{/each}
+                </select></label>
+            {:else}
+              <button type="button" class="tile" disabled={!selType} onclick={() => (editing = 'mode')}><span class="n">MODE</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
+            {/if}
+            <div class="tile ro"><span class="n">GROUPS</span><span class="l">{one ? groupsOf(one.id) || '–' : '…'}</span></div>
+            {#if one?.position}
+              <div class="tile ro"><span class="n">STAGE POSITION</span><span class="l">x {one.position[0].toFixed(1)} · y {one.position[1].toFixed(1)}</span></div>
+            {/if}
+          </div>
+          {#if editing === 'patch'}
+            <div class="acts"><button type="button" class="tile c" onmousedown={(e) => e.preventDefault()} onclick={nextFree}>Next free in universe {universe}</button></div>
+          {/if}
+        {:else}
+          <div class="help">Tap fixtures in the table to see and change them (shift-tap for a range). Tap a value to edit it; with several fixtures, FID and Patch count up and patch back to back.</div>
+        {/if}
+        <div class="help">Patch changes are staged until you press Apply, so a typo never blacks out the rig. Tap a free channel in the map to patch the selection there.</div>
+      </Window>
+    {/if}
   </div>
 </div>
 
+{#snippet field(key: string, label: string, value: string)}
+  {#if editing === key}
+    <label class="tile ed on"><span class="n">{label}</span>
+      <input class={key === 'name' ? '' : 'm'} bind:value={text} use:autofocus onkeydown={keyDown} onblur={() => editing === key && commit()} spellcheck="false"
+        placeholder={key === 'patch' ? 'universe.address, empty = unpatch' : ''} /></label>
+  {:else}
+    <button type="button" class="tile" onclick={() => startEdit(key)}><span class="n">{label}</span><span class="l">{value}</span></button>
+  {/if}
+{/snippet}
+
 <style>
   .patch { flex: 1; min-height: 0; display: flex; gap: 2px; }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .side { width: 460px; flex: none; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
+  .side { width: 452px; flex: none; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+  .types { height: 100%; display: flex; flex-direction: column; gap: 2px; padding: 3px; box-sizing: border-box; }
+  .types .tile { height: 52px; flex: none; }
+  .types .tile .l { font-size: 12px; }
+  .types .tb { height: 46px; }
+  .pt { height: 100%; display: flex; flex-direction: column; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; }
   tr { cursor: pointer; }
+  tr.lrn td { background: var(--sel-bg); color: var(--sel); }
   tr.bad td { background: #2a1616; }
   tr.gone td { color: #6d4b4b; text-decoration: line-through; cursor: default; }
   tr.gone td.st { text-decoration: none; }
   .st { font-size: 11px; }
+  .fn { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding: 3px; flex: none; }
+  .fn .tile { height: 46px; }
+  .tile:disabled { opacity: .4; }
+  .tile.bad { border-color: var(--warn); color: var(--warn); background: #2a1616; }
+  .note { padding: 4px 8px; font-size: 11px; flex: none; }
   .map { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 1px; padding: 6px; }
-  .map button { height: 12px; border: 0; padding: 0; border-radius: 0; }
-  .kind { height: 20px; padding: 0 7px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; }
-  .kind.on { border-color: var(--sel); color: var(--sel); }
-  .bar { display: flex; gap: 2px; align-items: center; background: var(--win); border: 1px solid var(--line); padding: 4px; font-size: 11px; }
-  .bar .tile { width: 110px; height: 44px; }
-  .bar span { padding-left: 8px; }
-  .tile:disabled { opacity: .35; }
-  .form { display: grid; grid-template-columns: 80px 1fr; gap: 4px 8px; align-items: center; padding: 8px; font-size: 11px; }
-  .form label { color: var(--dim); }
-  .row { display: flex; gap: 2px; }
-  input, select { height: 34px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font-size: 13px; min-width: 0; }
-  input:focus, select:focus { border-color: var(--sel); outline: none; }
-  input:disabled { color: var(--dim); }
-  .n { width: 90px; } .ad { width: 110px; }
-  .sm { height: 34px; padding: 0 10px; font-size: 11px; }
-  .btns { display: flex; gap: 2px; padding: 4px 8px 8px; }
-  .btns .tile { width: 110px; height: 40px; }
-  .btns .wide { width: 200px; }
-  .del { color: var(--warn); }
-  .pad { padding: 2px 8px 6px; font-size: 11px; }
+  .map button { height: 11px; border: 0; padding: 0; border-radius: 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 8px 8px; font-size: 11px; color: #a8a8a8; }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .legend i { width: 10px; height: 10px; display: inline-block; }
+  .kind { height: 20px; padding: 0 7px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
+  .kind:disabled { opacity: .35; }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; }
+  .tiles .tile { height: 50px; }
+  .tile.ro { opacity: .8; }
+  .tile.ed { cursor: text; }
+  .tile.on { border-color: var(--sel); }
+  .tile.ed input, .tile.ed select { width: 100%; min-width: 0; height: 24px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 4px; font-size: 12px; box-sizing: border-box; }
+  .tile.ed input:focus, .tile.ed select:focus { border-color: var(--sel); outline: none; }
+  .acts { display: flex; gap: 2px; padding: 0 3px 3px; }
+  .acts .tile { height: 46px; flex: 1; }
+  .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }
 </style>
