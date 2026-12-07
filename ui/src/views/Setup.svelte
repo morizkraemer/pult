@@ -3,6 +3,9 @@
   import Window from '../components/Window.svelte';
 
   type Version = { version: number; path: string };
+  type ShowInfo = { slug: string; name: string; latest: number; versions: number };
+  let shows = $state<ShowInfo[]>([]);
+  let confirmShow = $state<string | null>(null);
   const snap = $derived(engine.snap);
   const show = $derived(engine.show);
   let versions = $state<Version[]>([]);
@@ -12,6 +15,8 @@
   async function refresh() {
     try { versions = (await engine.send({ cmd: 'list_versions' })).reverse(); }
     catch { versions = []; }
+    try { shows = await engine.send({ cmd: 'list_shows' }); }
+    catch { shows = []; }
   }
   $effect(() => { if (engine.connected) refresh(); });
 
@@ -26,6 +31,11 @@
     if (confirmLoad !== v) { confirmLoad = v; return; }
     confirmLoad = null;
     act(async () => { await engine.send({ cmd: 'load_show', version: v }); return `Loaded version ${v}`; });
+  }
+  function loadShow(s: ShowInfo) {
+    if (confirmShow !== s.slug) { confirmShow = s.slug; return; }
+    confirmShow = null;
+    act(async () => { await engine.send({ cmd: 'load_show', name: s.name }); return `Loaded ${s.name} v${s.latest}`; });
   }
   const o = $derived(snap?.output);
 </script>
@@ -45,7 +55,22 @@
         {#if msg}<span class={msg.error ? 'err' : 'pb'}>{msg.text}</span>{/if}
       </div>
     </Window>
-    <Window title="Versions" info="every save is a new file; nothing is overwritten" style="flex:1">
+    <Window title="Shows" info="saved in the engine's show folder">
+      <table>
+        <thead><tr><th>Show</th><th>Latest</th><th>Versions</th><th></th></tr></thead>
+        <tbody>
+          {#each shows as s (s.slug)}
+            <tr class={s.name === show?.name ? 'cur' : ''}>
+              <td>{s.name}</td><td class="m">v{String(s.latest).padStart(4, '0')}</td><td class="m">{s.versions}</td>
+              <td><button type="button" class="tile c load" class:sel={confirmShow === s.slug} onclick={() => loadShow(s)}>{confirmShow === s.slug ? 'Tap again to load' : 'Load latest'}</button></td>
+            </tr>
+          {:else}
+            <tr><td colspan="4" class="dim">No saved shows yet.</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </Window>
+    <Window title="Versions of {show?.name ?? ''}" info="every save is a new file; nothing is overwritten" style="flex:1">
       <table>
         <thead><tr><th>Version</th><th>File</th><th></th></tr></thead>
         <tbody>

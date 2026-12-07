@@ -5,17 +5,19 @@
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
   const selection = $derived(new Set(snap?.state.programmer.selection ?? []));
-  const prog = $derived(show && snap ? programmerAttributes(show, snap.state.programmer.lines, snap.state.programmer.values) : new Map());
+  const pr = $derived(snap?.state.programmer);
+  const prog = $derived(show && pr ? programmerAttributes(show, pr.lines, pr.values) : new Map());
+  const inactive = $derived(show && pr ? programmerAttributes(show, pr.inactive_lines ?? [], pr.inactive_values ?? {}) : new Map());
+  // Next / Prev stepping: one fixture of the selection is active.
+  const stepped = $derived(pr?.step != null ? pr.selection[pr.step] : null);
   const columns = $derived(show ? orderAttributes(show.fixtures.flatMap((f) => fixtureAttributes(show, f.id))) : []);
   const has = $derived(new Map((show?.fixtures ?? []).map((f) => [f.id, new Set(fixtureAttributes(show!, f.id))])));
 
-  function tap(id: number) {
-    const sel = snap?.state.programmer.selection ?? [];
-    engine.fire({ cmd: 'select', fixtures: sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id] });
-  }
+  const tap = (id: number) => engine.fire({ cmd: 'select', fixtures: [id], mode: 'toggle' });
   function cls(id: number, a: string) {
     if (!has.get(id)?.has(a)) return '';
     if (prog.get(id)?.has(a)) return 'pg';
+    if (inactive.get(id)?.has(a)) return 'pgi';
     const v = snap?.fixtures?.[id]?.[a];
     return v !== undefined && v > 0 ? 'pb' : 'dim';
   }
@@ -25,9 +27,11 @@
   <thead><tr><th>FID</th><th class="sans">Name</th>{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
   <tbody>
     {#each show?.fixtures ?? [] as f (f.id)}
-      <tr class={selection.has(f.id) ? 'hl' : ''} onclick={() => tap(f.id)}>
-        <td class={selection.has(f.id) ? 'yl' : 'dim'}>{f.id}</td>
-        <td class="sans {selection.has(f.id) ? 'yl' : ''}">{f.name}</td>
+      {@const sel = selection.has(f.id)}
+      {@const off = sel && stepped != null && stepped !== f.id}
+      <tr class={sel && !off ? 'hl' : ''} onclick={() => tap(f.id)}>
+        <td class={sel ? (off ? 'yl-dim' : 'yl') : 'dim'}>{f.id}</td>
+        <td class="sans {sel ? (off ? 'yl-dim' : 'yl') : ''}">{f.name}</td>
         {#each columns as a}<td class={cls(f.id, a)}>{has.get(f.id)?.has(a) ? pct(snap?.fixtures?.[f.id]?.[a]) : ''}</td>{/each}
       </tr>
     {/each}
@@ -36,6 +40,7 @@
 
 <style>
   .sans { font-family: system-ui, sans-serif; }
+  .yl-dim { color: #8a7530; }
   tr { cursor: pointer; }
   td { padding: 7px 6px; }
 </style>

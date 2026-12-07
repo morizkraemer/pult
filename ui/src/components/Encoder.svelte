@@ -1,34 +1,39 @@
 <script lang="ts">
-  // One encoder: drag up/down (or sideways) or use the mouse wheel.
-  let { name, value, active, onChange }: { name: string; value: number | undefined; active: boolean; onChange: (v: number) => void } = $props();
+  // One encoder: drag up/down (or sideways) or use the mouse wheel. It sends
+  // relative turns (nudges), so every fixture keeps its own offset, as on MA3.
+  let { name, value, active, inactive = false, onNudge }:
+    { name: string; value: number | undefined; active: boolean; inactive?: boolean; onNudge: (delta: number) => void } = $props();
   let el: HTMLDivElement;
-  let start: { x: number; y: number; v: number } | null = null;
+  let last: { x: number; y: number } | null = null;
+  // Shows the finger's value between the engine's 10 Hz updates.
   let held = $state<number | null>(null);
   const shown = $derived(held ?? value);
 
   function down(e: PointerEvent) {
     el.setPointerCapture(e.pointerId);
-    start = { x: e.clientX, y: e.clientY, v: value ?? 0 };
+    last = { x: e.clientX, y: e.clientY };
     held = value ?? 0;
   }
   function move(e: PointerEvent) {
-    if (!start) return;
+    if (!last) return;
     // 250 px of travel = full range; fine enough for touch, quick for a mouse.
-    const d = (start.y - e.clientY + (e.clientX - start.x)) / 250;
-    held = Math.max(0, Math.min(1, start.v + d));
-    onChange(held);
+    const d = (last.y - e.clientY + (e.clientX - last.x)) / 250;
+    if (Math.abs(d) < 0.002) return;
+    last = { x: e.clientX, y: e.clientY };
+    held = Math.max(0, Math.min(1, (held ?? 0) + d));
+    onNudge(d);
   }
-  function up() { start = null; held = null; }
+  function up() { last = null; held = null; }
   function wheel(e: WheelEvent) {
     e.preventDefault();
-    onChange(Math.max(0, Math.min(1, (value ?? 0) - Math.sign(e.deltaY) * (e.shiftKey ? 0.1 : 0.01))));
+    onNudge(-Math.sign(e.deltaY) * (e.shiftKey ? 0.1 : 0.01));
   }
   const p = $derived(Math.round((shown ?? 0) * 100));
 </script>
 
 <div class="enc" bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}>
-  <span class="ring" style="background:conic-gradient({active ? 'var(--prog)' : '#555'} 0 {p}%, #2a2a2a {p}% 100%)"><span></span></span>
+  <span class="ring" style="background:conic-gradient({active ? 'var(--prog)' : inactive ? '#9b6a63' : '#555'} 0 {p}%, #2a2a2a {p}% 100%)"><span></span></span>
   <div class="txt"><div class="dim">{name}</div><div class="m v {active ? 'pg' : ''}">{shown === undefined ? '–' : p}</div></div>
 </div>
 

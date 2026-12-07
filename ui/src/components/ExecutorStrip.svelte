@@ -3,7 +3,7 @@
   // selects it, or completes the command line (Store, Assign, Delete …).
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import type { ExecView } from '../lib/executors';
+  import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
 
   let { x, page, compact = false }: { x: ExecView; page: number; compact?: boolean } = $props();
@@ -19,9 +19,12 @@
     if (e.assignment === 'grand_master') engine.fire({ cmd: 'grand_master', value: v });
     else engine.fire({ cmd: 'fader', ...ref, value: v });
   }
-  const go = () => engine.fire({ cmd: 'executor_go', ...ref });
-  const off = () => engine.fire({ cmd: 'executor_off', ...ref });
-  const flash = (on: boolean) => engine.fire({ cmd: 'executor_flash', ...ref, on });
+  // Keys do what the executor's key config says; the engine handles press and release.
+  const keys = $derived(execKeys(e));
+  let held = $state<number | null>(null);
+  function press(i: number) { held = i; engine.fire({ cmd: 'executor_key', ...ref, key: i, pressed: true }); }
+  function release(i: number) { if (held !== i) return; held = null; engine.fire({ cmd: 'executor_key', ...ref, key: i, pressed: false }); }
+  const usable = (k: string) => !!e && e.assignment !== 'empty' && k !== 'empty' && (x.isSequence || k === 'select');
 </script>
 
 <div class="col">
@@ -31,10 +34,11 @@
     <span class="info">{x.info}</span>
   </button>
   {#if !compact}
-    <div class="keys">
-      <button type="button" class="tile c {x.running ? 'run' : ''}" disabled={!x.isSequence} onclick={go}>Go+</button>
-      <button type="button" class="tile c" disabled={!x.isSequence} onpointerdown={() => flash(true)} onpointerup={() => flash(false)} onpointerleave={() => x.playback?.flash && flash(false)}>Flash</button>
-      <button type="button" class="tile c" disabled={!x.isSequence} onclick={off}>Off</button>
+    <div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
+      {#each keys as k, i}
+        <button type="button" class="tile c {k === 'go' && x.running ? 'run' : ''} {held === i ? 'sel' : ''}" disabled={!usable(k)}
+          onpointerdown={() => press(i)} onpointerup={() => release(i)} onpointerleave={() => release(i)} onpointercancel={() => release(i)}>{keyLabel(k)}</button>
+      {/each}
     </div>
     {#if e && e.assignment !== 'empty'}
       <Fader value={x.level} onChange={fader} label="Executor {page}.{x.slot} fader" />
@@ -56,7 +60,7 @@
   .name { font-size: 12px; }
   .info { font-size: 10px; color: #a8a8a8; }
   .run .info { color: var(--run); }
-  .keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+  .keys { display: grid; gap: 2px; }
   .keys .tile { height: 46px; font-size: 11px; }
   .keys .tile:disabled { opacity: .3; }
   .nofader { flex: 1; background: #111; border: 1px solid #1d1d1d; }

@@ -4,6 +4,7 @@
 import { engine } from './engine.svelte';
 import { parse, plan, tokenize, type Context } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
+import type { PresetKind } from './types';
 
 export type View = 'program' | 'playback' | 'patch' | 'setup';
 
@@ -14,7 +15,12 @@ class Ui {
   echo = $state<{ text: string; error: boolean }>({ text: '', error: false });
   history = $state<string[]>([]);
   selectedExecutor = $state<number | null>(null);
-  featureGroup = $state<FeatureGroup>(FEATURE_GROUPS[0]);
+  #featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
+  /** Preset pool shown in Program; follows the feature group, as on MA3. */
+  presetPool = $state<PresetKind | 'phaser'>(FEATURE_GROUPS[0].kind);
+
+  get featureGroup() { return this.#featureGroup; }
+  set featureGroup(g: FeatureGroup) { this.#featureGroup = g; this.presetPool = g.kind; }
 
   context(): Context | null {
     const show = engine.show, st = engine.snap?.state;

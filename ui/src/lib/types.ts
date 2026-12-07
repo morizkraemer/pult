@@ -13,9 +13,11 @@ export interface Fixture {
   patch: DmxAddress | null; position?: [number, number, number];
 }
 export interface Group { id: number; name: string; fixtures: FixtureId[] }
-export type PresetKind = 'dimmer' | 'color' | 'position' | 'beam' | 'gobo' | 'all';
+export type PresetKind = 'dimmer' | 'position' | 'gobo' | 'color' | 'beam' | 'focus' | 'control' | 'all';
 export interface Preset {
   id: number; name: string; kind: PresetKind;
+  /** Number inside its pool (Preset 4.11 → 11); the id when missing. */
+  number?: number;
   global?: AttributeValues;
   per_type?: Record<string, AttributeValues>;
   per_fixture?: Record<string, AttributeValues>;
@@ -33,7 +35,8 @@ export interface Sequence {
 export type Assignment =
   | { sequence: number } | { group_master: number } | 'grand_master' | 'fx_speed' | 'empty';
 export type FaderFunction = 'master' | 'crossfade' | 'temp';
-export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction }
+export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'empty';
+export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[] }
 export interface ArtNetRoute { universe: number; port_address: number; destination: string }
 export interface SacnRoute { universe: number; sacn_universe: number; destination?: string; priority: number }
 export interface Show {
@@ -41,13 +44,21 @@ export interface Show {
   fixture_types: FixtureType[]; fixtures: Fixture[]; groups: Group[]; presets: Preset[];
   phasers: Phaser[]; sequences: Sequence[]; executors: Executor[];
   output: { artnet: ArtNetRoute[]; sacn?: SacnRoute[] };
+  /** Console settings saved with the show (set_ui). */
+  ui?: Record<string, unknown>;
 }
 
+export type SelectionSource = { group: number } | { fixture: FixtureId };
 export interface Programmer {
   selection: FixtureId[];
   selection_group: number | null;
+  sources?: SelectionSource[];
+  /** Next/Prev stepping: only this index of `selection` is active. */
+  step?: number | null;
   lines: CueLine[];
   values: Record<string, AttributeValues>;
+  inactive_lines?: CueLine[];
+  inactive_values?: Record<string, AttributeValues>;
 }
 export interface EngineState {
   programmer: Programmer;
@@ -77,3 +88,13 @@ export type Command = { cmd: string; [field: string]: unknown };
 
 /** A pool tile on screen. */
 export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string }
+
+/** MA3 preset pool numbers (Preset 4.11 = pool 4 Color, number 11). */
+export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short: string }[] = [
+  { kind: 'dimmer', pool: 1, name: 'Dimmer', short: 'Dim' }, { kind: 'position', pool: 2, name: 'Position', short: 'Pos' },
+  { kind: 'gobo', pool: 3, name: 'Gobo', short: 'Gobo' }, { kind: 'color', pool: 4, name: 'Color', short: 'Col' },
+  { kind: 'beam', pool: 5, name: 'Beam', short: 'Beam' }, { kind: 'focus', pool: 6, name: 'Focus', short: 'Foc' },
+  { kind: 'control', pool: 7, name: 'Control', short: 'Ctrl' }, { kind: 'all', pool: 21, name: 'All', short: 'All' },
+];
+export const presetNumber = (p: Preset) => p.number ?? p.id;
+export const presetAddress = (p: Preset) => `${PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 21}.${presetNumber(p)}`;

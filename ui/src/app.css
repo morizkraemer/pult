@@ -14,7 +14,7 @@ html, body, #app { margin: 0; height: 100%; background: var(--bg); color: var(--
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--sel); outline-offset: -2px; }
 .m { font-family: var(--mono); }
-.dim { color: var(--dim); } .yl { color: var(--sel); } .pg { color: var(--prog); } .pb { color: var(--run); } .err { color: var(--warn); }
+.dim { color: var(--dim); } .pgi { color: #9b6a63; } .yl { color: var(--sel); } .pg { color: var(--prog); } .pb { color: var(--run); } .err { color: var(--warn); }
 
 .win { background: var(--win); border: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .wt { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--bar);

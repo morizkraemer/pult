@@ -15,7 +15,9 @@
   ];
   const snap = $derived(engine.snap);
   const sel = $derived(snap?.state.programmer.selection.length ?? 0);
-  const progActive = $derived(!!snap && (snap.state.programmer.lines.length > 0 || Object.keys(snap.state.programmer.values).length > 0));
+  const pr = $derived(snap?.state.programmer);
+  const progActive = $derived(!!pr && (pr.lines.length > 0 || Object.keys(pr.values).length > 0));
+  const progInactive = $derived(!!pr && ((pr.inactive_lines?.length ?? 0) > 0 || Object.keys(pr.inactive_values ?? {}).length > 0));
   let clock = $state(new Date());
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
 </script>
@@ -25,7 +27,7 @@
     <span class="brand">Pult</span>
     <span>Show <span class="m bright">{snap?.show.name ?? '…'}{snap?.show.version ? `.v${String(snap.show.version).padStart(4, '0')}` : ''}{snap?.show.dirty ? ' *' : ''}</span></span>
     <span>Selection <span class={sel ? 'yl' : 'bright'}>{sel} fixture{sel === 1 ? '' : 's'}</span></span>
-    <span>Programmer <span class={progActive ? 'pg' : 'bright'}>{progActive ? 'active' : 'empty'}</span></span>
+    <span>Programmer <span class={progActive ? 'pg' : progInactive ? 'pgi' : 'bright'}>{progActive ? 'active' : progInactive ? 'inactive only' : 'empty'}</span></span>
     {#if snap?.state.blackout}<span class="err">BLACKOUT</span>{/if}
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
     <span style="flex:1"></span>

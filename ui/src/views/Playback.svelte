@@ -7,6 +7,7 @@
   import Pool from '../components/Pool.svelte';
   import ExecutorStrip from '../components/ExecutorStrip.svelte';
   import Fader from '../components/Fader.svelte';
+  import ExecutorConfig from '../components/ExecutorConfig.svelte';
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
@@ -63,7 +64,8 @@
         </table>
       {/if}
     </Window>
-    <Pool title="Sequences" info="pool" tiles={seqTiles} columns={4} minSlots={12} style="width:372px;flex:none"
+    <ExecutorConfig />
+    <Pool title="Sequences" info="pool" tiles={seqTiles} columns={3} minSlots={12} style="width:300px;flex:none"
       onTap={(id, empty) => ui.object(`Sequence ${id}`, empty ? () => {} : undefined)} />
   </div>
   <section class="win execs" aria-label="Executors">
@@ -81,7 +83,7 @@
 
 <style>
   .playback { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
-  .row { height: 300px; flex: none; display: flex; gap: 2px; }
+  .row { height: 330px; flex: none; display: flex; gap: 2px; }
   tr { cursor: pointer; }
   .execs { flex: 1; }
   .strips { flex: 1; min-height: 0; display: flex; gap: 2px; padding: 3px; }

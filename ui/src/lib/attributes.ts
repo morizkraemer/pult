@@ -5,15 +5,17 @@ import type { CueLine, PresetKind, Show } from './types';
 
 export interface FeatureGroup { name: string; kind: PresetKind; attributes: string[] }
 
+// Same families as the engine's Attribute::family(): anything unknown is Beam.
 export const FEATURE_GROUPS: FeatureGroup[] = [
   { name: 'Dimmer', kind: 'dimmer', attributes: ['Dimmer'] },
   { name: 'Position', kind: 'position', attributes: ['Pan', 'Tilt'] },
-  { name: 'Gobo', kind: 'gobo', attributes: ['Gobo', 'GoboRotation', 'Prism'] },
+  { name: 'Gobo', kind: 'gobo', attributes: ['Gobo', 'GoboRotation'] },
   { name: 'Color', kind: 'color', attributes: ['ColorR', 'ColorG', 'ColorB', 'ColorW', 'ColorA', 'ColorUV', 'ColorWheel'] },
-  { name: 'Beam', kind: 'beam', attributes: ['Shutter', 'Iris', 'Frost'] },
-  { name: 'Focus', kind: 'beam', attributes: ['Zoom', 'Focus'] },
-  { name: 'Control', kind: 'all', attributes: ['Speed', 'Control'] },
+  { name: 'Beam', kind: 'beam', attributes: ['Shutter', 'Prism', 'Iris', 'Frost', 'Speed'] },
+  { name: 'Focus', kind: 'focus', attributes: ['Zoom', 'Focus'] },
+  { name: 'Control', kind: 'control', attributes: ['Control'] },
 ];
+const BEAM = FEATURE_GROUPS[4];
 
 const KNOWN = new Set(FEATURE_GROUPS.flatMap((g) => g.attributes));
 
@@ -43,9 +45,9 @@ export function orderAttributes(attrs: Iterable<string>): string[] {
   return [...known, ...other];
 }
 
-/** Feature group of an attribute; unknown attributes count as Control. */
+/** Feature group of an attribute; unknown attributes count as Beam, as in the engine. */
 export function groupOf(attr: string): FeatureGroup {
-  return FEATURE_GROUPS.find((g) => g.attributes.includes(attr)) ?? FEATURE_GROUPS[FEATURE_GROUPS.length - 1];
+  return FEATURE_GROUPS.find((g) => g.attributes.includes(attr)) ?? BEAM;
 }
 
 /** Fixture ids a programmer line touches. */

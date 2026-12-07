@@ -1,4 +1,4 @@
-import type { Executor, PlaybackView, Show, Snapshot } from './types';
+import type { Executor, KeyFunction, PlaybackView, Show, Snapshot } from './types';
 
 export interface ExecView {
   slot: number;
@@ -40,3 +40,20 @@ export function pageExecutors(show: Show, snap: Snapshot | null, page: number, w
   }
   return out;
 }
+
+export const DEFAULT_KEYS: KeyFunction[] = ['go', 'flash', 'off'];
+export const KEY_FUNCTIONS: { id: KeyFunction; label: string; help: string }[] = [
+  { id: 'go', label: 'Go+', help: 'next cue; starts the sequence if off' },
+  { id: 'go_back', label: 'Go-', help: 'previous cue' },
+  { id: 'flash', label: 'Flash', help: 'full while held, whatever the fader' },
+  { id: 'temp', label: 'Temp', help: 'on while held, at the fader level' },
+  { id: 'toggle', label: 'Toggle', help: 'off if running, else Go' },
+  { id: 'swap', label: 'Swap', help: 'flash, and everything else to 0 while held' },
+  { id: 'top', label: 'Top', help: 'back to the first cue' },
+  { id: 'pause', label: 'Pause', help: 'freeze fades and triggers' },
+  { id: 'off', label: 'Off', help: 'fade out over the off fade' },
+  { id: 'select', label: 'Select', help: 'select the fixtures the sequence uses' },
+  { id: 'empty', label: '', help: 'does nothing' },
+];
+export const keyLabel = (k: KeyFunction) => KEY_FUNCTIONS.find((x) => x.id === k)?.label ?? k;
+export const execKeys = (e: Executor | null) => (e?.keys?.length ? e.keys : DEFAULT_KEYS);

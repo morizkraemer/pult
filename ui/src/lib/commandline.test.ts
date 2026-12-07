@@ -6,7 +6,7 @@ const show: Show = {
   format_version: 1, name: 'T', fixture_types: [], phasers: [],
   fixtures: [1, 2, 3, 4, 5, 11, 12].map((id) => ({ id, name: `F${id}`, fixture_type: 't', mode: 'm', patch: null })),
   groups: [{ id: 1, name: 'All', fixtures: [1, 2, 3] }, { id: 2, name: 'Pars', fixtures: [11, 12] }],
-  presets: [{ id: 4, name: 'Red', kind: 'color' }],
+  presets: [{ id: 4, name: 'Red', kind: 'color' }, { id: 9, name: 'Wide', kind: 'beam', number: 2 }],
   sequences: [{ id: 1, name: 'Main', tracking: false, wrap: true, off_fade: 0, auto_start: true, auto_stop: true,
     cues: [1, 2, 3.5].map((number) => ({ number, name: '', fade: 0, delay: 0, trigger: { kind: 'go' as const }, lines: [] })) }],
   executors: [{ id: 7, page: 1, slot: 1, assignment: { sequence: 1 }, fader: 'master' },
@@ -25,25 +25,33 @@ describe('tokenize', () => {
 });
 
 describe('selection', () => {
-  it('selects a fixture range and adds to the selection', () => {
-    expect(run('Fixture 1 Thru 3', { selection: [5] }).commands).toEqual([{ cmd: 'select', fixtures: [5, 1, 2, 3] }]);
+  it('adds a fixture range to the selection', () => {
+    expect(run('Fixture 1 Thru 3').commands).toEqual([{ cmd: 'select', fixtures: [1, 2, 3], mode: 'add' }]);
   });
-  it('removes with minus', () => {
-    expect(run('Fixture 1 Thru 4 - 2').commands).toEqual([{ cmd: 'select', fixtures: [1, 3, 4] }]);
+  it('removes minus fixtures from the selection', () => {
+    expect(run('Fixture 1 Thru 4 - 2').commands).toEqual([
+      { cmd: 'select', fixtures: [1, 3, 4], mode: 'add' }, { cmd: 'select', fixtures: [2], mode: 'remove' }]);
+    expect(run('Fixture - 2').commands).toEqual([{ cmd: 'select', fixtures: [2], mode: 'remove' }]);
   });
   it('treats a bare number as a fixture', () => {
     expect(run('3 At 50').commands).toEqual([
-      { cmd: 'select', fixtures: [3] }, { cmd: 'set_attribute', attribute: 'Dimmer', value: 0.5 }]);
+      { cmd: 'select', fixtures: [3], mode: 'add' }, { cmd: 'set_attribute', attribute: 'Dimmer', value: 0.5 }]);
   });
-  it('selects a group as a recipe source when nothing is selected', () => {
+  it('adds groups as groups, so they stay recipes', () => {
     expect(run('Group 2 At Full').commands).toEqual([
-      { cmd: 'select_group', group: 2 }, { cmd: 'set_attribute', attribute: 'Dimmer', value: 1 }]);
+      { cmd: 'select_group', group: 2, mode: 'add' }, { cmd: 'set_attribute', attribute: 'Dimmer', value: 1 }]);
+    expect(run('Group 1 + 2 - 1').commands.map((c) => c.mode)).toEqual(['add', 'add', 'remove']);
+    expect(run('Group 1 + Group 2').commands.map((c) => c.group)).toEqual([1, 2]);
+    expect(run('Fixture 1 - Fixture 2').commands).toEqual([
+      { cmd: 'select', fixtures: [1], mode: 'add' }, { cmd: 'select', fixtures: [2], mode: 'remove' }]);
   });
-  it('adds a group to an existing selection', () => {
-    expect(run('Group 2', { selection: [1] }).commands).toEqual([{ cmd: 'select', fixtures: [1, 11, 12] }]);
+  it('applies presets by id or pool address', () => {
+    expect(run('g 1 at p 4').commands).toEqual([{ cmd: 'select_group', group: 1, mode: 'add' }, { cmd: 'apply_preset', preset: 4 }]);
+    expect(run('Preset 4.11').commands).toEqual([{ cmd: 'apply_preset', preset: '4.11' }]);
+    expect(run('Group 1 At Preset 2.3').commands[1]).toEqual({ cmd: 'apply_preset', preset: '2.3' });
   });
-  it('applies a preset with At Preset', () => {
-    expect(run('g 1 at p 4').commands).toEqual([{ cmd: 'select_group', group: 1 }, { cmd: 'apply_preset', preset: 4 }]);
+  it('applies phasers', () => {
+    expect(run('Phaser 2').commands).toEqual([{ cmd: 'apply_phaser', phaser: 2 }]);
   });
   it('rejects unknown groups', () => {
     expect(() => run('Group 9')).toThrow('no group 9');
@@ -65,6 +73,14 @@ describe('store', () => {
     expect(run('Store Executor 5').commands).toEqual([
       { cmd: 'store_cue', sequence: 2 },
       { cmd: 'edit', op: 'assign', page: 1, slot: 5, assignment: { sequence: 2 }, fader: 'master' }]);
+  });
+  it('stores presets at an address without a kind', () => {
+    expect(run('Store Preset 4.12 "Lime"').commands).toEqual([{ cmd: 'store_preset', preset: '4.12', name: 'Lime' }]);
+  });
+  it('updates running cues, a sequence or a preset', () => {
+    expect(run('Update').commands).toEqual([{ cmd: 'update' }]);
+    expect(run('Update Executor 1').commands).toEqual([{ cmd: 'update', sequence: 1 }]);
+    expect(run('Update Preset 4.4').commands).toEqual([{ cmd: 'update_preset', preset: '4.4' }]);
   });
   it('stores presets with the current kind', () => {
     expect(run('Store Preset 9', { presetKind: 'color' }).commands).toEqual([{ cmd: 'store_preset', preset: 9, kind: 'color' }]);
@@ -90,6 +106,8 @@ describe('playback and edits', () => {
   it('deletes and labels', () => {
     expect(run('Delete Group 1 Thru 2').commands.map((c) => c.id)).toEqual([1, 2]);
     expect(run('Label Preset 4 "Deep red"').commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'preset', id: 4, name: 'Deep red' }]);
+    expect(run('Label Preset 5.2 "Wider"').commands[0].id).toBe(9);
+    expect(run('Delete Preset 5.2').commands).toEqual([{ cmd: 'edit', op: 'delete_preset', id: 9 }]);
   });
   it('explains unknown words', () => {
     expect(() => parse('Fixture 1 Blah')).toThrow('unknown word "Blah"');

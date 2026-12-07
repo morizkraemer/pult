@@ -1,30 +1,32 @@
 <script lang="ts">
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { FEATURE_GROUPS, fixtureAttributes, orderAttributes, programmerAttributes, SHORT } from '../lib/attributes';
+  import { FEATURE_GROUPS, fixtureAttributes, groupOf, orderAttributes, programmerAttributes, SHORT } from '../lib/attributes';
   import Encoder from './Encoder.svelte';
 
   const show = $derived(engine.show);
   const prog = $derived(engine.snap?.state.programmer);
   const selection = $derived(prog?.selection ?? []);
   const selAttrs = $derived(show ? new Set(selection.flatMap((id) => fixtureAttributes(show, id))) : new Set<string>());
-  const encoders = $derived(orderAttributes(selAttrs).filter((a) => ui.featureGroup.attributes.includes(a) || (ui.featureGroup.name === 'Control' && !FEATURE_GROUPS.slice(0, -1).some((g) => g.attributes.includes(a)))));
+  const encoders = $derived(orderAttributes(selAttrs).filter((a) => groupOf(a) === ui.featureGroup));
   const touched = $derived(show && prog ? programmerAttributes(show, prog.lines, prog.values) : new Map());
+  const parked = $derived(show && prog ? programmerAttributes(show, prog.inactive_lines ?? [], prog.inactive_values ?? {}) : new Map());
 
   // First selected fixture that has the attribute stands for the selection, as on MA3.
   function valueOf(a: string): number | undefined {
     const id = selection.find((f) => show && fixtureAttributes(show, f).includes(a));
     if (id === undefined) return undefined;
-    return prog?.values[id]?.[a] ?? engine.snap?.fixtures?.[id]?.[a];
+    return engine.snap?.fixtures?.[id]?.[a] ?? prog?.values[id]?.[a];
   }
   const isActive = (a: string) => selection.some((id) => touched.get(id)?.has(a));
-  const set = (a: string) => (v: number) => engine.fire({ cmd: 'set_attribute', attribute: a, value: v });
+  const isParked = (a: string) => selection.some((id) => parked.get(id)?.has(a));
+  const nudge = (a: string) => (delta: number) => engine.fire({ cmd: 'nudge_attribute', attribute: a, delta });
 </script>
 
 <section class="win bar" aria-label="Encoder bar">
   <div class="fgs">
     {#each FEATURE_GROUPS as g}
-      {@const any = [...selAttrs].some((a) => g.attributes.includes(a))}
+      {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
       <button type="button" class="tile c {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}" onclick={() => (ui.featureGroup = g)}>{g.name}</button>
     {/each}
   </div>
@@ -35,7 +37,7 @@
       <div class="hint dim">The selection has no {ui.featureGroup.name} attributes.</div>
     {:else}
       {#each encoders.slice(0, 6) as a (a)}
-        <Encoder name={SHORT[a] ?? a} value={valueOf(a)} active={isActive(a)} onChange={set(a)} />
+        <Encoder name={SHORT[a] ?? a} value={valueOf(a)} active={isActive(a)} inactive={isParked(a)} onNudge={nudge(a)} />
       {/each}
     {/if}
   </div>

@@ -2,17 +2,19 @@
 // command; `plan` turns that into engine API calls using the current show
 // and state. Both are pure so they can be tested without an engine.
 
-import type { Command, Executor, PresetKind, Show } from './types';
+import { presetAddress, type Command, type Executor, type PresetKind, type Show } from './types';
 
-export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page';
+export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page';
 export type Verb =
-  | 'store' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
+  | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
 export interface ObjRef { kind: ObjectKind; spans: Span[] }
-export type AtValue = { level: number } | { preset: number };
+/** A preset as the engine takes it: id (3) or pool address ("4.3"). */
+export type PresetRef = number | string;
+export type AtValue = { level: number } | { preset: PresetRef };
 
 export interface Parsed {
   verb?: Verb;
@@ -31,11 +33,13 @@ const add = (names: string[], v: { obj?: ObjectKind; verb?: Verb; word?: string 
 add(['fixture', 'fix', 'fi', 'f'], { obj: 'fixture' });
 add(['group', 'gro', 'gr', 'g'], { obj: 'group' });
 add(['preset', 'pre', 'pr', 'p'], { obj: 'preset' });
+add(['phaser', 'pha', 'ph'], { obj: 'phaser' });
 add(['sequence', 'sequ', 'seq', 'sq'], { obj: 'sequence' });
 add(['cue', 'cu', 'c'], { obj: 'cue' });
 add(['executor', 'exec', 'exe', 'ex', 'e'], { obj: 'executor' });
 add(['page', 'pag', 'pa'], { obj: 'page' });
 add(['store', 'sto', 'st'], { verb: 'store' });
+add(['update', 'upd', 'up'], { verb: 'update' });
 add(['delete', 'del', 'de'], { verb: 'delete' });
 add(['label', 'lab', 'la'], { verb: 'label' });
 add(['assign', 'ass', 'as'], { verb: 'assign' });
@@ -74,6 +78,7 @@ export function parse(text: string): Parsed {
   let afterAt = false;
   let current: ObjRef | null = null;
   let pendingSign: 1 | -1 = 1;
+  let signPending = false;
   const num = (t: string | undefined) => t !== undefined && /^\d+(\.\d+)?$/.test(t);
 
   while (i < toks.length) {
@@ -87,6 +92,8 @@ export function parse(text: string): Parsed {
       p.verb = w.verb; i++; continue;
     }
     if (w?.obj) {
+      // "Group 1 + Group 3" continues the same list, as "Group 1 + 3" does.
+      if ((current as ObjRef | null)?.kind === w.obj && signPending) { signPending = false; i++; continue; }
       current = { kind: w.obj, spans: [] };
       if (afterAt) p.atObject = current; else p.objects.push(current);
       pendingSign = 1;
@@ -104,7 +111,7 @@ export function parse(text: string): Parsed {
     if (w?.word === 'full' || w?.word === 'zero') {
       p.at = { level: w.word === 'full' ? 100 : 0 }; afterAt = true; i++; continue;
     }
-    if (w?.word === '+' || w?.word === '-') { pendingSign = w.word === '+' ? 1 : -1; i++; continue; }
+    if (w?.word === '+' || w?.word === '-') { pendingSign = w.word === '+' ? 1 : -1; signPending = true; i++; continue; }
     if (w?.word === 'thru') {
       const last = current?.spans[current.spans.length - 1];
       if (!last || !num(toks[i + 1])) throw new Error('Thru needs a number on both sides');
@@ -117,15 +124,14 @@ export function parse(text: string): Parsed {
         if (afterAt) p.atObject = current; else p.objects.push(current);
       }
       current.spans.push({ from: t, sign: pendingSign });
-      pendingSign = 1; i++; continue;
+      pendingSign = 1; signPending = false; i++; continue;
     }
     throw new Error(`unknown word "${raw}"`);
   }
 
   // `At Preset 5` is a value, not an object.
   if (p.atObject?.kind === 'preset' && p.verb !== 'assign') {
-    const id = single(p.atObject);
-    p.at = { preset: id };
+    p.at = { preset: presetRef(p.atObject) };
     p.atObject = undefined;
   }
   return p;
@@ -144,6 +150,13 @@ export function expand(o: ObjRef): number[] {
     else for (const n of run) { const k = out.indexOf(n); if (k >= 0) out.splice(k, 1); }
   }
   return out;
+}
+
+/** "4.3" stays an address string, "3" is an id. */
+export function presetRef(o: ObjRef): PresetRef {
+  if (o.spans.length !== 1 || o.spans[0].to) throw new Error('give one preset, such as 4.3');
+  const t = o.spans[0].from;
+  return t.includes('.') ? t : parseInt(t);
 }
 
 function single(o: ObjRef | undefined): number {
@@ -201,7 +214,7 @@ function cueSequence(ctx: Context, p: Parsed): number {
   return id;
 }
 
-const PRESET_KINDS: PresetKind[] = ['dimmer', 'color', 'position', 'beam', 'gobo', 'all'];
+const PRESET_KINDS: PresetKind[] = ['dimmer', 'position', 'gobo', 'color', 'beam', 'focus', 'control', 'all'];
 
 export function plan(p: Parsed, ctx: Context): Plan {
   const cmds: Command[] = [];
@@ -244,10 +257,26 @@ export function plan(p: Parsed, ctx: Context): Plan {
         case 'group':
           return { commands: [{ cmd: 'store_group', group: single(first), ...(p.label ? { name: p.label } : {}) }] };
         case 'preset': {
-          const kind = p.options.find((o) => (PRESET_KINDS as string[]).includes(o)) ?? ctx.presetKind;
-          return { commands: [{ cmd: 'store_preset', preset: single(first), kind, ...(p.label ? { name: p.label } : {}) }] };
+          const preset = presetRef(first);
+          // An address names its pool; a bare id gets the current feature group's pool.
+          const kind = typeof preset === 'string' ? undefined : p.options.find((o) => (PRESET_KINDS as string[]).includes(o)) ?? ctx.presetKind;
+          return { commands: [{ cmd: 'store_preset', preset, ...(kind ? { kind } : {}), ...(p.label ? { name: p.label } : {}) }] };
         }
         default: throw new Error(`can't store a ${first.kind}`);
+      }
+    }
+
+    case 'update': {
+      if (!first) return { commands: [{ cmd: 'update' }] };
+      switch (first.kind) {
+        case 'preset': return { commands: [{ cmd: 'update_preset', preset: presetRef(first) }] };
+        case 'sequence': return { commands: [{ cmd: 'update', sequence: single(first) }] };
+        case 'executor': {
+          const id = execSequence(ctx, findExecutor(ctx, first.spans[0].from));
+          if (id == null) throw new Error(`executor ${first.spans[0].from} has no sequence`);
+          return { commands: [{ cmd: 'update', sequence: id }] };
+        }
+        default: throw new Error(`can't update a ${first.kind}`);
       }
     }
 
@@ -255,8 +284,14 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (!first) throw new Error('Delete what?');
       const force = p.options.includes('force');
       switch (first.kind) {
-        case 'group': case 'preset': case 'sequence':
+        case 'group': case 'phaser': case 'sequence':
           return { commands: expand(first).map((id) => ({ cmd: 'edit', op: `delete_${first.kind}`, id, ...(force ? { force } : {}) })) };
+        case 'preset': {
+          const ref = presetRef(first);
+          const id = typeof ref === 'number' ? ref : ctx.show.presets.find((x) => presetAddress(x) === ref)?.id;
+          if (id === undefined) throw new Error(`no preset ${ref}`);
+          return { commands: [{ cmd: 'edit', op: 'delete_preset', id, ...(force ? { force } : {}) }] };
+        }
         case 'cue':
           return { commands: expand(first).map((n) => ({ cmd: 'edit', op: 'delete_cue', sequence: cueSequence(ctx, p), number: n })) };
         case 'fixture':
@@ -270,7 +305,13 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'label': {
       if (!first || p.label === undefined) throw new Error('Label <object> <n> "name"');
       if (!['group', 'preset', 'sequence', 'phaser'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
-      return { commands: [{ cmd: 'edit', op: 'rename', pool: first.kind, id: single(first), name: p.label }] };
+      let id = single(first);
+      if (first.kind === 'preset' && first.spans[0].from.includes('.')) {
+        const hit = ctx.show.presets.find((x) => presetAddress(x) === first.spans[0].from);
+        if (!hit) throw new Error(`no preset ${first.spans[0].from}`);
+        id = hit.id;
+      }
+      return { commands: [{ cmd: 'edit', op: 'rename', pool: first.kind, id, name: p.label }] };
     }
 
     case 'assign': {
@@ -312,33 +353,33 @@ export function plan(p: Parsed, ctx: Context): Plan {
   }
   switch (first.kind) {
     case 'fixture': {
-      const ids = expand(first);
-      const known = new Set(ctx.show.fixtures.map((f) => f.id));
-      const missing = ids.filter((id) => !known.has(id));
-      if (missing.length === ids.length) throw new Error(`no fixture ${missing.join(', ')}`);
       // Fixtures add to the selection, as on MA3; "-" takes them out again.
-      const add = ids.filter((id) => known.has(id));
+      const known = new Set(ctx.show.fixtures.map((f) => f.id));
+      const add = expand(first);
       const removed = first.spans.filter((s) => s.sign === -1).flatMap((s) => expand({ kind: 'fixture', spans: [{ ...s, sign: 1 }] }));
-      const sel = ctx.selection.filter((id) => !removed.includes(id));
-      for (const id of add) if (!sel.includes(id)) sel.push(id);
-      cmds.push({ cmd: 'select', fixtures: sel });
+      const unknown = [...add, ...removed].filter((id) => !known.has(id));
+      if (unknown.length === add.length + removed.length) throw new Error(`no fixture ${unknown.join(', ')}`);
+      const addOk = add.filter((id) => known.has(id));
+      const remOk = removed.filter((id) => known.has(id) && !addOk.includes(id));
+      if (addOk.length) cmds.push({ cmd: 'select', fixtures: addOk, mode: 'add' });
+      if (remOk.length) cmds.push({ cmd: 'select', fixtures: remOk, mode: 'remove' });
       break;
     }
     case 'group': {
-      const ids = expand(first);
-      ids.forEach((g) => { if (!ctx.show.groups.some((x) => x.id === g)) throw new Error(`no group ${g}`); });
-      if (ctx.selection.length === 0 && ids.length === 1) {
-        // Keeps the group as the selection source, so presets store as recipes.
-        cmds.push({ cmd: 'select_group', group: ids[0] });
-      } else {
-        const sel = [...ctx.selection];
-        for (const g of ids) for (const f of ctx.show.groups.find((x) => x.id === g)!.fixtures) if (!sel.includes(f)) sel.push(f);
-        cmds.push({ cmd: 'select', fixtures: sel });
+      // Groups stay groups in the selection, so presets on them become recipes.
+      for (const s of first.spans) {
+        for (const g of expand({ kind: 'group', spans: [{ ...s, sign: 1 }] })) {
+          if (!ctx.show.groups.some((x) => x.id === g)) throw new Error(`no group ${g}`);
+          cmds.push({ cmd: 'select_group', group: g, mode: s.sign === 1 ? 'add' : 'remove' });
+        }
       }
       break;
     }
     case 'preset':
-      cmds.push({ cmd: 'apply_preset', preset: single(first) });
+      cmds.push({ cmd: 'apply_preset', preset: presetRef(first) });
+      break;
+    case 'phaser':
+      cmds.push({ cmd: 'apply_phaser', phaser: single(first) });
       break;
     case 'executor': {
       const e = findExecutor(ctx, first.spans[0].from);
