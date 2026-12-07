@@ -38,6 +38,10 @@ struct Args {
     /// Turn off sACN output even if the show has sACN routes.
     #[arg(long)]
     no_sacn: bool,
+    /// Folder with the built web UI (`ui/dist`, made by `npm run build` in
+    /// `ui/`). Served at `/`; without it `/` shows the debug page.
+    #[arg(long, default_value = "ui/dist")]
+    ui: PathBuf,
     /// Output frames per second.
     #[arg(long, default_value_t = 44.0)]
     fps: f64,
@@ -105,16 +109,29 @@ async fn main() -> anyhow_free::Result {
     );
 
     let (events, _) = tokio::sync::broadcast::channel(64);
+    let ui_dir = args
+        .ui
+        .join("index.html")
+        .is_file()
+        .then(|| args.ui.clone());
+    match &ui_dir {
+        Some(d) => tracing::info!("serving the UI from {}", d.display()),
+        None => tracing::warn!(
+            "no UI build at {} (run `npm run build` in ui/); / shows the debug page",
+            args.ui.display()
+        ),
+    }
     let app_state = api::AppState { engine, events };
     tokio::spawn(api::broadcaster(app_state.clone()));
 
     let listener = tokio::net::TcpListener::bind(args.listen).await?;
     tracing::info!(
-        "API on ws://{}/ws, debug page on http://{}/",
+        "API on ws://{}/ws, UI on http://{}/, debug page on http://{}/debug",
+        args.listen,
         args.listen,
         args.listen
     );
-    axum::serve(listener, api::router(app_state)).await?;
+    axum::serve(listener, api::router(app_state, ui_dir)).await?;
     Ok(())
 }
 

@@ -1,0 +1,42 @@
+import type { Executor, PlaybackView, Show, Snapshot } from './types';
+
+export interface ExecView {
+  slot: number;
+  exec: Executor | null;
+  name: string;
+  /** What the strip's lower line says: current → next cue, or the master type. */
+  info: string;
+  level: number;
+  running: boolean;
+  sequence: number | null;
+  isSequence: boolean;
+  playback: PlaybackView | null;
+}
+
+export function execName(show: Show, e: Executor): string {
+  const a = e.assignment;
+  if (a === 'grand_master') return 'Grand master';
+  if (a === 'fx_speed') return 'FX speed';
+  if (a === 'empty') return '';
+  if ('sequence' in a) return show.sequences.find((s) => s.id === a.sequence)?.name || `Sequence ${a.sequence}`;
+  return `${show.groups.find((g) => g.id === a.group_master)?.name ?? 'Group ' + a.group_master} master`;
+}
+
+/** The executors of one page, one entry per slot from 1 to `width`. */
+export function pageExecutors(show: Show, snap: Snapshot | null, page: number, width: number): ExecView[] {
+  const out: ExecView[] = [];
+  const max = Math.max(width, ...show.executors.filter((e) => e.page === page).map((e) => e.slot));
+  for (let slot = 1; slot <= max; slot++) {
+    const e = show.executors.find((x) => x.page === page && x.slot === slot) ?? null;
+    const seq = e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
+    const pb = seq != null ? snap?.playbacks.find((p) => p.sequence === seq) ?? null : null;
+    let level = e ? snap?.state.faders[String(e.id)] ?? 0 : 0;
+    if (e?.assignment === 'grand_master') level = snap?.state.grand_master ?? 1;
+    let info = '';
+    if (pb) info = `${pb.cue_number} ${pb.cue_name}` + (pb.next_cue_number != null ? `  → ${pb.next_cue_number}` : '');
+    else if (seq != null) info = 'off';
+    else if (e && e.assignment !== 'empty') info = e.assignment === 'fx_speed' ? 'speed master' : 'master';
+    out.push({ slot, exec: e, name: e ? execName(show, e) : '', info, level, running: !!pb && !pb.releasing, sequence: seq, isSequence: seq != null, playback: pb });
+  }
+  return out;
+}

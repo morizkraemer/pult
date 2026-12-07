@@ -1,0 +1,40 @@
+<script lang="ts">
+  import { ui } from '../lib/ui.svelte';
+  let input: HTMLInputElement;
+  let hist = -1;
+
+  function key(e: KeyboardEvent) {
+    if (e.key === 'Enter') { hist = -1; ui.run(); }
+    else if (e.key === 'Escape') { ui.line = ''; hist = -1; }
+    else if (e.key === 'ArrowUp' && ui.history.length) { hist = Math.min(hist + 1, ui.history.length - 1); ui.line = ui.history[hist]; }
+    else if (e.key === 'ArrowDown') { hist = Math.max(hist - 1, -1); ui.line = hist < 0 ? '' : ui.history[hist]; }
+    else return;
+    e.preventDefault();
+  }
+
+  // Typing anywhere goes to the command line, like a console keyboard.
+  $effect(() => {
+    const grab = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key.length === 1 || e.key === 'Enter') input.focus();
+    };
+    window.addEventListener('keydown', grab);
+    return () => window.removeEventListener('keydown', grab);
+  });
+</script>
+
+<div class="cl">
+  <label for="cmdline" class="m dim">Pult&gt;</label>
+  <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} autocomplete="off" spellcheck="false"
+    placeholder="Fixture 1 Thru 4 At 50, Group 2 At Preset 3, Store Cue 5 …" />
+  <span class="m echo {ui.echo.error ? 'err' : 'dim'}">{ui.echo.text}</span>
+</div>
+
+<style>
+  .cl { height: 40px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px; background: #101010; border: 1px solid var(--line); }
+  input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--bright); font-size: 15px; caret-color: var(--sel); outline: none !important; }
+  input::placeholder { color: #444; }
+  label { font-size: 11px; }
+  .echo { font-size: 11px; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>

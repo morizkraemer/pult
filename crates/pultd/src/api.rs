@@ -160,14 +160,18 @@ pub struct AppState {
     pub events: broadcast::Sender<String>,
 }
 
-pub fn router(state: AppState) -> Router {
-    Router::new()
-        .route(
-            "/",
-            get(|| async { Html(include_str!("../static/debug.html")) }),
-        )
+/// `/ws` is the API, `/debug` the bare debug page. Everything else is the
+/// built web UI when there is one, else the debug page at `/`.
+pub fn router(state: AppState, ui_dir: Option<std::path::PathBuf>) -> Router {
+    let debug = || async { Html(include_str!("../static/debug.html")) };
+    let r = Router::new()
         .route("/ws", get(ws_handler))
-        .with_state(state)
+        .route("/debug", get(debug));
+    let r = match ui_dir {
+        Some(dir) => r.fallback_service(tower_http::services::ServeDir::new(dir)),
+        None => r.route("/", get(debug)),
+    };
+    r.with_state(state)
 }
 
 /// Pushes state snapshots (10 Hz) and show changes to all clients.

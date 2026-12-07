@@ -1,0 +1,78 @@
+// The one connection to pultd. Holds the latest show and state snapshot as
+// reactive values; everything on screen reads from here.
+
+import type { Command, Show, Snapshot } from './types';
+
+type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
+
+class Engine {
+  connected = $state(false);
+  show = $state<Show | null>(null);
+  snap = $state<Snapshot | null>(null);
+  version = $state('');
+
+  private ws: WebSocket | null = null;
+  private nextId = 1;
+  private pending = new Map<number, Pending>();
+  private retry = 500;
+
+  connect(url = defaultUrl()) {
+    const ws = new WebSocket(url);
+    this.ws = ws;
+    ws.onopen = () => { this.connected = true; this.retry = 500; };
+    ws.onclose = () => {
+      this.connected = false;
+      for (const p of this.pending.values()) p.reject(new Error('connection lost'));
+      this.pending.clear();
+      // The engine keeps running without us; just keep trying.
+      setTimeout(() => this.connect(url), this.retry);
+      this.retry = Math.min(this.retry * 2, 5000);
+    };
+    ws.onmessage = (ev) => this.receive(JSON.parse(ev.data));
+  }
+
+  private receive(msg: any) {
+    switch (msg.type) {
+      case 'hello':
+        this.version = msg.version;
+        this.show = msg.show;
+        break;
+      case 'show':
+        this.show = msg.show;
+        break;
+      case 'state':
+        this.snap = msg;
+        break;
+      case 'reply': {
+        const p = this.pending.get(msg.id);
+        if (!p) return;
+        this.pending.delete(msg.id);
+        if (msg.ok) p.resolve(msg.data);
+        else p.reject(new Error(msg.error));
+        break;
+      }
+    }
+  }
+
+  /** Sends one command; resolves with its data or rejects with the engine's error. */
+  send(cmd: Command): Promise<any> {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error('not connected to the engine'));
+    }
+    const id = this.nextId++;
+    this.ws.send(JSON.stringify({ ...cmd, id }));
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+  }
+
+  /** Fire and forget, for high-rate input such as faders and encoders. */
+  fire(cmd: Command) {
+    this.send(cmd).catch((e) => console.warn(cmd.cmd, e.message));
+  }
+}
+
+function defaultUrl() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${proto}://${location.host}/ws`;
+}
+
+export const engine = new Engine();

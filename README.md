@@ -5,7 +5,8 @@ the FOH touchscreen, MIDI controllers as the physical surface. Only the engine
 ever sends DMX; every UI is just a client of its WebSocket API, so the UI can
 change freely without touching the engine.
 
-This is the engine foundation. There is no real UI yet, only a bare debug page.
+The web UI lives in `ui/` (Svelte + TypeScript, built with Vite). `pultd` serves
+the built UI at `/`; the bare debug page stays at `/debug`.
 
 ## Layout
 
@@ -16,17 +17,23 @@ This is the engine foundation. There is no real UI yet, only a bare debug page.
 | `crates/pult-sacn` | sACN (E1.31) data packet encoding. |
 | `crates/pult-gdtf` | GDTF import into Pult fixture types. |
 | `crates/pultd` | The daemon: fixed-rate output loop, Art-Net sockets, WebSocket API, debug page. |
+| `ui` | The console UI for the FOH touchscreen (or any browser). Only talks to the WebSocket API. |
 
 ## Run
 
 ```sh
+(cd ui && npm ci && npm run build)   # once, and after UI changes
 cargo run -p pultd -- --artnet-dest 192.168.178.127
+# UI:         http://<host>:7400/
 # API:        ws://<host>:7400/ws
-# debug page: http://<host>:7400/
+# debug page: http://<host>:7400/debug
 ```
 
+For UI work, run `npm run dev` in `ui/` next to a running `pultd`; Vite
+proxies `/ws` to `127.0.0.1:7400` and reloads on save.
+
 Options (`pultd --help`): `--listen`, `--shows <dir>`, `--show <name>`,
-`--show-version <n>`, `--artnet-dest <ip[:port]>` (overrides the show's
+`--show-version <n>`, `--ui <dir>` (default `ui/dist`), `--artnet-dest <ip[:port]>` (overrides the show's
 Art-Net routes), `--artnet-bind <ip>`, `--no-sacn`, `--fps` (default 44).
 
 With no saved show, `pultd` starts the built-in **sample show**: ten generic
@@ -177,6 +184,30 @@ Deleting something still in use is refused with the list of users unless
 | `delete_cue` | `sequence`, `number` |
 | `assign` | `page`, `slot`, `assignment`, `fader?` |
 | `clear_slot` | `page`, `slot` |
+
+## UI
+
+MA3 concepts, any hardware: the touchscreen alone is a full console, and
+controllers will bind to console controls (executors, encoders, keys) rather
+than to a fixed device.
+
+- **Views** on the right: Program, Playback, Patch (read only for now), Setup.
+- **Command line** at the bottom, MA3 syntax: `Fixture 1 Thru 4 + 7 At 50`,
+  `Group 2 At Preset 3`, `Store Cue 5 /merge "Chorus"`, `Store Executor 4`,
+  `Assign Sequence 2 At Executor 1.3`, `Label Group 1 "Front"`,
+  `Delete Preset 7`, `Go Executor 1`, `Goto Cue 3`, `Page 2`, `Oops`.
+  A bare number is a fixture. Executors are `slot` on the current page or
+  `page.slot`. Keys, pool tiles and executor labels type into it; with a
+  verb such as Store typed, tapping a tile completes and runs the command.
+- **Colours**: yellow = selected, red = programmer values, green = running.
+- **Encoder bar**: feature groups (Dimmer, Position, Gobo, Color, Beam,
+  Focus, Control); encoders for the selection's attributes. Drag or scroll.
+- **Playback bar** along the bottom of every view, so the show can always be
+  grabbed; the Playback view has full executors with Go+, Flash, Off and
+  faders, the grand master and the sequence sheet of the selected executor.
+
+The parser and planner (`ui/src/lib/commandline.ts`) are pure and tested
+(`npm test`).
 
 ## Not built yet
 

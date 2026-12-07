@@ -1,0 +1,100 @@
+<script lang="ts">
+  import { engine } from '../lib/engine.svelte';
+  import Window from '../components/Window.svelte';
+
+  type Version = { version: number; path: string };
+  const snap = $derived(engine.snap);
+  const show = $derived(engine.show);
+  let versions = $state<Version[]>([]);
+  let msg = $state<{ text: string; error: boolean } | null>(null);
+  let confirmLoad = $state<number | null>(null);
+
+  async function refresh() {
+    try { versions = (await engine.send({ cmd: 'list_versions' })).reverse(); }
+    catch { versions = []; }
+  }
+  $effect(() => { if (engine.connected) refresh(); });
+
+  async function act(f: () => Promise<string>) {
+    try { msg = { text: await f(), error: false }; }
+    catch (e) { msg = { text: (e as Error).message, error: true }; }
+    refresh();
+  }
+  const save = () => act(async () => { const v = await engine.send({ cmd: 'save_show' }); return `Saved version ${v.version}`; });
+  function load(v: number) {
+    // Loading resets playback and the programmer, so it takes a second tap.
+    if (confirmLoad !== v) { confirmLoad = v; return; }
+    confirmLoad = null;
+    act(async () => { await engine.send({ cmd: 'load_show', version: v }); return `Loaded version ${v}`; });
+  }
+  const o = $derived(snap?.output);
+</script>
+
+<div class="setup">
+  <div class="col">
+    <Window title="Show" info={show?.name ?? ''}>
+      <div class="kv">
+        <span class="dim">Name</span><span>{show?.name}</span>
+        <span class="dim">Saved version</span><span class="m">{snap?.show.version ?? 'never saved'}</span>
+        <span class="dim">Unsaved changes</span><span class={snap?.show.dirty ? 'yl' : ''}>{snap?.show.dirty ? 'yes' : 'no'}</span>
+        <span class="dim">Contents</span><span>{show?.fixtures.length} fixtures, {show?.groups.length} groups, {show?.presets.length} presets, {show?.sequences.length} sequences, {show?.executors.length} executors</span>
+      </div>
+      <div class="btns">
+        <button type="button" class="tile c sel" onclick={save}>Save</button>
+        <button type="button" class="tile c" onclick={() => act(async () => { await engine.send({ cmd: 'oops' }); return 'Undid the last show change'; })}>Oops</button>
+        {#if msg}<span class={msg.error ? 'err' : 'pb'}>{msg.text}</span>{/if}
+      </div>
+    </Window>
+    <Window title="Versions" info="every save is a new file; nothing is overwritten" style="flex:1">
+      <table>
+        <thead><tr><th>Version</th><th>File</th><th></th></tr></thead>
+        <tbody>
+          {#each versions as v (v.version)}
+            <tr class={v.version === snap?.show.version ? 'cur' : ''}>
+              <td class="m">v{String(v.version).padStart(4, '0')}</td><td class="m dim">{v.path}</td>
+              <td><button type="button" class="tile c load" class:sel={confirmLoad === v.version} onclick={() => load(v.version)}>{confirmLoad === v.version ? 'Tap again to load' : 'Load'}</button></td>
+            </tr>
+          {:else}
+            <tr><td colspan="3" class="dim">No saved versions yet.</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </Window>
+  </div>
+  <div class="col side">
+    <Window title="Output" info="the engine sends; this screen only watches">
+      <table>
+        <thead><tr><th>Universe</th><th>Protocol</th><th>To</th></tr></thead>
+        <tbody>
+          {#each show?.output.artnet ?? [] as r}<tr><td class="m">{r.universe}</td><td>Art-Net</td><td class="m">{r.destination} · port {r.port_address}</td></tr>{/each}
+          {#each show?.output.sacn ?? [] as r}<tr><td class="m">{r.universe}</td><td>sACN</td><td class="m">{r.destination ?? 'multicast'} · univ {r.sacn_universe} · prio {r.priority}</td></tr>{/each}
+        </tbody>
+      </table>
+      <div class="kv">
+        <span class="dim">Frame rate</span><span class="m">{o?.fps.toFixed(1)} Hz</span>
+        <span class="dim">Worst lateness (1 s)</span><span class="m">{o?.max_late_ms.toFixed(1)} ms</span>
+        <span class="dim">Packets sent</span><span class="m">{o?.packets_sent}</span>
+        <span class="dim">Send errors</span><span class="m {o?.send_errors ? 'err' : ''}">{o?.send_errors}</span>
+      </div>
+    </Window>
+    <Window title="Engine" style="flex:1">
+      <div class="kv">
+        <span class="dim">Connection</span><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? 'connected' : 'reconnecting…'}</span>
+        <span class="dim">Engine version</span><span class="m">{engine.version}</span>
+        <span class="dim">Address</span><span class="m">{location.host}</span>
+        <span class="dim">Engine time</span><span class="m">{snap?.time.toFixed(1)} s</span>
+      </div>
+    </Window>
+  </div>
+</div>
+
+<style>
+  .setup { flex: 1; min-height: 0; display: flex; gap: 2px; }
+  .col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .side { width: 520px; flex: none; }
+  .kv { display: grid; grid-template-columns: 160px 1fr; gap: 6px 12px; padding: 10px; font-size: 12px; }
+  .btns { display: flex; gap: 2px; align-items: center; padding: 0 3px 3px; }
+  .btns .tile { width: 120px; height: 46px; }
+  .btns span { padding-left: 10px; }
+  .load { height: 32px; width: 140px; }
+</style>
