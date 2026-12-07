@@ -109,6 +109,8 @@ impl Attribute {
             | Attribute::ColorUV
             | Attribute::ColorWheel => PresetKind::Color,
             Attribute::Gobo | Attribute::GoboRotation => PresetKind::Gobo,
+            Attribute::Focus | Attribute::Zoom => PresetKind::Focus,
+            Attribute::Control => PresetKind::Control,
             _ => PresetKind::Beam,
         }
     }
@@ -142,8 +144,41 @@ pub enum PresetKind {
     Position,
     Beam,
     Gobo,
+    Focus,
+    Control,
     #[default]
     All,
+}
+
+impl PresetKind {
+    /// MA3 preset pool number: `Preset 4.11` is pool 4 (Color), preset 11.
+    pub fn pool(self) -> u16 {
+        match self {
+            PresetKind::Dimmer => 1,
+            PresetKind::Position => 2,
+            PresetKind::Gobo => 3,
+            PresetKind::Color => 4,
+            PresetKind::Beam => 5,
+            PresetKind::Focus => 6,
+            PresetKind::Control => 7,
+            PresetKind::All => 21,
+        }
+    }
+
+    pub fn from_pool(pool: u16) -> Option<PresetKind> {
+        [
+            PresetKind::Dimmer,
+            PresetKind::Position,
+            PresetKind::Gobo,
+            PresetKind::Color,
+            PresetKind::Beam,
+            PresetKind::Focus,
+            PresetKind::Control,
+            PresetKind::All,
+        ]
+        .into_iter()
+        .find(|k| k.pool() == pool)
+    }
 }
 
 #[cfg(test)]

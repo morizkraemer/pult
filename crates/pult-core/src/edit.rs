@@ -139,6 +139,16 @@ pub enum Edit {
         assignment: Assignment,
         #[serde(default)]
         fader: FaderFunction,
+        /// Key functions; omitted = keep the slot's current keys (or the
+        /// defaults for a new executor).
+        #[serde(default)]
+        keys: Option<Vec<KeyFunction>>,
+    },
+    /// Sets what an executor's keys do.
+    ExecutorKeys {
+        page: u16,
+        slot: u16,
+        keys: Vec<KeyFunction>,
     },
     ClearSlot {
         page: u16,
@@ -437,11 +447,16 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             slot,
             assignment,
             fader,
+            keys,
         } => {
-            let id = match show.executor_at(page, slot) {
+            let existing = show.executor_at(page, slot);
+            let id = match existing {
                 Some(e) => e.id,
                 None => show.executors.iter().map(|e| e.id).max().unwrap_or(0) + 1,
             };
+            let keys = keys
+                .or_else(|| existing.map(|e| e.keys.clone()))
+                .unwrap_or_else(default_keys);
             upsert(
                 &mut show.executors,
                 Executor {
@@ -450,11 +465,20 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     slot,
                     assignment,
                     fader,
+                    keys,
                 },
                 |e| e.id,
             );
             show.executors.sort_by_key(|e| (e.page, e.slot));
             return Ok(json!({ "executor": id }));
+        }
+        Edit::ExecutorKeys { page, slot, keys } => {
+            let e = show
+                .executors
+                .iter_mut()
+                .find(|e| e.page == page && e.slot == slot)
+                .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
+            e.keys = keys;
         }
         Edit::ClearSlot { page, slot } => {
             remove(&mut show.executors, |e| e.page == page && e.slot == slot)
@@ -710,6 +734,25 @@ mod tests {
         .is_err());
         edit(&mut show, r#"{"op":"delete_cue","sequence":1,"number":10}"#).unwrap();
         assert_eq!(show.sequences[0].cues.len(), 3);
+    }
+
+    #[test]
+    fn executor_keys() {
+        let mut show = sample_show();
+        assert_eq!(show.executor(1).unwrap().keys, default_keys());
+        edit(
+            &mut show,
+            r#"{"op":"executor_keys","page":1,"slot":1,"keys":["go","go_back","swap"]}"#,
+        )
+        .unwrap();
+        assert_eq!(show.executor(1).unwrap().keys[2], KeyFunction::Swap);
+        // Re-assigning keeps the keys unless new ones are given.
+        edit(
+            &mut show,
+            r#"{"op":"assign","page":1,"slot":1,"assignment":{"sequence":2}}"#,
+        )
+        .unwrap();
+        assert_eq!(show.executor(1).unwrap().keys[2], KeyFunction::Swap);
     }
 
     #[test]

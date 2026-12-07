@@ -60,6 +60,12 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
         if level <= 0.0 {
             continue;
         }
+        // Swap held elsewhere: this sequence keeps its looks but goes dark.
+        let level = if !state.swap.is_empty() && !state.swap.contains(seq_id) {
+            0.0
+        } else {
+            level
+        };
         let t = pb.time(now);
         for ((fid, attr), v) in sequence_output(show, seq, pb, t) {
             let slot = out.entry(fid).or_default();
@@ -82,18 +88,25 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
     }
 
     // 4: programmer overrides everything it touches (intensity included).
-    for line in &state.programmer.lines {
-        for (fid, attr, v) in line_values(show, line) {
-            out.entry(fid).or_default().insert(attr, v);
+    // Inactive values (after the second Clear) sit under the active ones.
+    let p = &state.programmer;
+    for (lines, values) in [
+        (&p.inactive_lines, &p.inactive_values),
+        (&p.lines, &p.values),
+    ] {
+        for line in lines {
+            for (fid, attr, v) in line_values(show, line) {
+                out.entry(fid).or_default().insert(attr, v);
+            }
+        }
+        for (fid, vals) in values {
+            let slot = out.entry(*fid).or_default();
+            for (a, v) in vals {
+                slot.insert(a.clone(), *v);
+            }
         }
     }
-    for (fid, vals) in &state.programmer.values {
-        let slot = out.entry(*fid).or_default();
-        for (a, v) in vals {
-            slot.insert(a.clone(), *v);
-        }
-    }
-    for line in &state.programmer.lines {
+    for line in p.inactive_lines.iter().chain(&p.lines) {
         apply_phaser(show, state, &mut out, line, 1.0, 1.0, now);
     }
 

@@ -5,7 +5,7 @@
 use crate::attribute::Attribute;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EngineState {
@@ -22,6 +22,10 @@ pub struct EngineState {
     /// Executor page that slot-addressed commands act on.
     #[serde(default = "first_page")]
     pub page: u16,
+    /// Sequences whose Swap key is held: every other sequence's intensity
+    /// is 0 while this is not empty.
+    #[serde(default)]
+    pub swap: BTreeSet<SequenceId>,
 }
 
 fn first_page() -> u16 {
@@ -38,6 +42,7 @@ impl Default for EngineState {
             blackout: false,
             trigger_counter: 0,
             page: 1,
+            swap: BTreeSet::new(),
         }
     }
 }
@@ -91,21 +96,89 @@ pub struct Release {
 
 /// The operator's working area. It is shaped like a cue so that Store can
 /// turn it into one without losing recipe information.
+///
+/// Values come in two layers, as in MA3: *active* values (what Store and
+/// Update take) and *inactive* ones (still output, but no longer stored).
+/// The second Clear moves active values to inactive; the third removes all.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Programmer {
+    /// Selected fixtures in selection order (the flattened `sources`).
     pub selection: Vec<FixtureId>,
-    /// Set when the current selection came from a group, so applying a preset
-    /// records a recipe (group + preset) rather than a fixed fixture list.
+    /// Set when the selection is exactly one group, for UIs that show it.
     pub selection_group: Option<GroupId>,
-    /// Preset applications (recipe lines), in the order they were made.
+    /// How the selection was built: groups stay groups, so presets applied
+    /// to them become recipes (group + preset) that follow later group edits.
+    #[serde(default)]
+    pub sources: Vec<SelectionSource>,
+    /// Next/Prev stepping: only this index of `selection` is active.
+    #[serde(default)]
+    pub step: Option<usize>,
+    /// Preset and phaser applications (recipe lines), in order.
     pub lines: Vec<CueLine>,
     /// Values set by hand; these sit on top of `lines`.
     pub values: BTreeMap<FixtureId, BTreeMap<Attribute, f32>>,
+    #[serde(default)]
+    pub inactive_lines: Vec<CueLine>,
+    #[serde(default)]
+    pub inactive_values: BTreeMap<FixtureId, BTreeMap<Attribute, f32>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SelectionSource {
+    Group(GroupId),
+    Fixture(FixtureId),
+}
+
+/// How a selection command combines with the current selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SelectMode {
+    #[default]
+    Replace,
+    Add,
+    Remove,
+    Toggle,
 }
 
 impl Programmer {
+    /// No active values (what Store would take).
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty() && self.values.is_empty()
+    }
+
+    /// Nothing at all, active or inactive.
+    pub fn is_clear(&self) -> bool {
+        self.is_empty() && self.inactive_lines.is_empty() && self.inactive_values.is_empty()
+    }
+
+    /// The fixtures commands act on: one fixture while stepping with
+    /// Next/Prev, else the whole selection.
+    pub fn active_selection(&self) -> Vec<FixtureId> {
+        match self.step {
+            Some(i) => self.selection.get(i).copied().into_iter().collect(),
+            None => self.selection.clone(),
+        }
+    }
+
+    /// Targets for recipe lines: each selected group as a group, loose
+    /// fixtures together. While stepping, just the one fixture.
+    fn targets(&self) -> Vec<Target> {
+        if self.step.is_some() {
+            return vec![Target::Fixtures(self.active_selection())];
+        }
+        let mut out = Vec::new();
+        let mut loose = Vec::new();
+        for s in &self.sources {
+            match s {
+                SelectionSource::Group(g) => out.push(Target::Group(*g)),
+                SelectionSource::Fixture(f) => loose.push(*f),
+            }
+        }
+        if !loose.is_empty() {
+            out.push(Target::Fixtures(loose));
+        }
+        out
     }
 }
 
@@ -119,6 +192,10 @@ pub enum StateError {
     NotASequence(ExecutorId),
     #[error("nothing selected")]
     NoSelection,
+    #[error("nothing to update: no running cue or preset holds these values")]
+    NothingToUpdate,
+    #[error("unknown preset {0}")]
+    UnknownPreset(String),
     #[error("programmer is empty")]
     EmptyProgrammer,
     #[error("cue {0} already exists; store with overwrite or merge")]
@@ -406,18 +483,171 @@ impl EngineState {
 
     // ---- programmer ----------------------------------------------------
 
+    /// Replaces the selection with these fixtures.
     pub fn select(&mut self, fixtures: Vec<FixtureId>) {
-        self.programmer.selection = fixtures;
-        self.programmer.selection_group = None;
+        self.programmer.sources = fixtures.into_iter().map(SelectionSource::Fixture).collect();
+        self.rebuild_selection(None);
     }
 
     pub fn select_group(&mut self, show: &Show, group: GroupId) -> Result<(), StateError> {
+        self.select_group_mode(show, group, SelectMode::Replace)
+    }
+
+    /// Fixture selection with a mode (Replace, Add `+`, Remove `-`, Toggle).
+    pub fn select_fixtures(&mut self, show: &Show, fixtures: Vec<FixtureId>, mode: SelectMode) {
+        let p = &mut self.programmer;
+        match mode {
+            SelectMode::Replace => {
+                p.sources = fixtures.into_iter().map(SelectionSource::Fixture).collect();
+            }
+            SelectMode::Add => {
+                for f in fixtures {
+                    if !p.selection.contains(&f)
+                        && !p.sources.contains(&SelectionSource::Fixture(f))
+                    {
+                        p.sources.push(SelectionSource::Fixture(f));
+                    }
+                }
+            }
+            SelectMode::Remove => remove_fixtures(show, &mut p.sources, &fixtures),
+            SelectMode::Toggle => {
+                for f in fixtures {
+                    if p.selection.contains(&f) {
+                        remove_fixtures(show, &mut p.sources, &[f]);
+                    } else {
+                        p.sources.push(SelectionSource::Fixture(f));
+                    }
+                    p.selection = flatten(show, &p.sources);
+                }
+            }
+        }
+        self.rebuild_selection(Some(show));
+    }
+
+    /// Group selection with a mode. Groups stay groups in the selection.
+    pub fn select_group_mode(
+        &mut self,
+        show: &Show,
+        group: GroupId,
+        mode: SelectMode,
+    ) -> Result<(), StateError> {
         let g = show
             .group(group)
             .ok_or(StateError::Unknown("group", group))?;
-        self.programmer.selection = g.fixtures.clone();
-        self.programmer.selection_group = Some(group);
+        let p = &mut self.programmer;
+        let src = SelectionSource::Group(group);
+        match mode {
+            SelectMode::Replace => p.sources = vec![src],
+            SelectMode::Add => {
+                if !p.sources.contains(&src) {
+                    p.sources.push(src);
+                }
+            }
+            SelectMode::Remove => {
+                p.sources.retain(|s| *s != src);
+                remove_fixtures(show, &mut p.sources, &g.fixtures);
+            }
+            SelectMode::Toggle => {
+                if p.sources.contains(&src) {
+                    p.sources.retain(|s| *s != src);
+                    remove_fixtures(show, &mut p.sources, &g.fixtures);
+                } else {
+                    p.sources.push(src);
+                }
+            }
+        }
+        self.rebuild_selection(Some(show));
         Ok(())
+    }
+
+    fn rebuild_selection(&mut self, show: Option<&Show>) {
+        let p = &mut self.programmer;
+        p.selection = match show {
+            Some(show) => flatten(show, &p.sources),
+            None => p
+                .sources
+                .iter()
+                .filter_map(|s| match s {
+                    SelectionSource::Fixture(f) => Some(*f),
+                    SelectionSource::Group(_) => None,
+                })
+                .collect(),
+        };
+        p.step = None;
+        p.selection_group = match p.sources.as_slice() {
+            [SelectionSource::Group(g)] => Some(*g),
+            _ => None,
+        };
+    }
+
+    /// Refreshes the selection after the show changed (group edits, deleted
+    /// fixtures or groups).
+    pub fn refresh_selection(&mut self, show: &Show) {
+        let p = &mut self.programmer;
+        p.sources.retain(|s| match s {
+            SelectionSource::Group(g) => show.group(*g).is_some(),
+            SelectionSource::Fixture(f) => show.fixture(*f).is_some(),
+        });
+        let step = p.step;
+        self.rebuild_selection(Some(show));
+        let n = self.programmer.selection.len();
+        self.programmer.step = step.filter(|i| *i < n);
+    }
+
+    /// Next: step to the next fixture of the selection (MA3 Next).
+    pub fn select_next(&mut self) -> Result<(), StateError> {
+        let n = self.programmer.selection.len();
+        if n == 0 {
+            return Err(StateError::NoSelection);
+        }
+        self.programmer.step = Some(self.programmer.step.map(|i| (i + 1) % n).unwrap_or(0));
+        Ok(())
+    }
+
+    /// Prev: step to the previous fixture of the selection.
+    pub fn select_prev(&mut self) -> Result<(), StateError> {
+        let n = self.programmer.selection.len();
+        if n == 0 {
+            return Err(StateError::NoSelection);
+        }
+        self.programmer.step = Some(
+            self.programmer
+                .step
+                .map(|i| (i + n - 1) % n)
+                .unwrap_or(n - 1),
+        );
+        Ok(())
+    }
+
+    /// Back from Next/Prev stepping to the whole selection.
+    pub fn select_all_steps(&mut self) {
+        self.programmer.step = None;
+    }
+
+    fn selected_with(&self, show: &Show, attr: &Attribute) -> Result<Vec<FixtureId>, StateError> {
+        let sel = self.programmer.active_selection();
+        if sel.is_empty() {
+            return Err(StateError::NoSelection);
+        }
+        Ok(sel
+            .into_iter()
+            .filter(|id| {
+                show.fixture(*id)
+                    .and_then(|f| show.fixture_mode(f))
+                    .is_some_and(|(_, m)| m.has_attribute(attr))
+            })
+            .collect())
+    }
+
+    fn put_value(&mut self, id: FixtureId, attr: &Attribute, v: f32) {
+        let p = &mut self.programmer;
+        p.values.entry(id).or_default().insert(attr.clone(), v);
+        if let Some(inactive) = p.inactive_values.get_mut(&id) {
+            inactive.remove(attr);
+            if inactive.is_empty() {
+                p.inactive_values.remove(&id);
+            }
+        }
     }
 
     /// Sets an attribute on every selected fixture that has it.
@@ -427,66 +657,131 @@ impl EngineState {
         attr: Attribute,
         v: f32,
     ) -> Result<(), StateError> {
-        if self.programmer.selection.is_empty() {
-            return Err(StateError::NoSelection);
-        }
         let v = clamp01(v);
-        for id in self.programmer.selection.clone() {
-            let has = show
-                .fixture(id)
-                .and_then(|f| show.fixture_mode(f))
-                .is_some_and(|(_, m)| m.has_attribute(&attr));
-            if has {
-                self.programmer
-                    .values
-                    .entry(id)
-                    .or_default()
-                    .insert(attr.clone(), v);
-            }
+        for id in self.selected_with(show, &attr)? {
+            self.put_value(id, &attr, v);
         }
         Ok(())
     }
 
-    /// Applies a preset to the selection as a recipe line.
+    /// Moves an attribute by `delta` on every selected fixture (encoders).
+    /// Each fixture starts from its programmer value, else from what it
+    /// outputs now (`current`, the last rendered values), else its default.
+    pub fn nudge_attribute(
+        &mut self,
+        show: &Show,
+        attr: Attribute,
+        delta: f32,
+        current: &crate::render::FixtureValues,
+    ) -> Result<(), StateError> {
+        let delta = if delta.is_finite() { delta } else { 0.0 };
+        for id in self.selected_with(show, &attr)? {
+            let p = &self.programmer;
+            let base = p
+                .values
+                .get(&id)
+                .and_then(|v| v.get(&attr))
+                .or_else(|| p.inactive_values.get(&id).and_then(|v| v.get(&attr)))
+                .or_else(|| current.get(&id).and_then(|v| v.get(&attr)))
+                .copied()
+                .unwrap_or_else(|| {
+                    show.fixture(id)
+                        .and_then(|f| show.fixture_mode(f))
+                        .and_then(|(_, m)| m.channels.iter().find(|c| c.attribute == attr))
+                        .map(|c| c.default)
+                        .unwrap_or(0.0)
+                });
+            self.put_value(id, &attr, clamp01(base + delta));
+        }
+        Ok(())
+    }
+
+    /// Applies a preset to the selection as recipe lines: one per selected
+    /// group, one for loose fixtures.
     pub fn apply_preset(&mut self, show: &Show, preset: PresetId) -> Result<(), StateError> {
-        show.preset(preset)
-            .ok_or(StateError::Unknown("preset", preset))?;
+        let kind = show
+            .preset(preset)
+            .ok_or(StateError::Unknown("preset", preset))?
+            .kind;
         if self.programmer.selection.is_empty() {
             return Err(StateError::NoSelection);
         }
-        let target = match self.programmer.selection_group {
-            Some(g) => Target::Group(g),
-            None => Target::Fixtures(self.programmer.selection.clone()),
-        };
-        // A preset of the same kind on the same target replaces the old one.
-        let kind = show.preset(preset).map(|p| p.kind);
-        self.programmer.lines.retain(|l| {
-            !(l.target == target
-                && matches!(&l.content, LineContent::Preset(p) if show.preset(*p).map(|p| p.kind) == kind))
-        });
-        self.programmer.lines.push(CueLine {
-            target,
-            content: LineContent::Preset(preset),
-            fade: None,
-            delay: None,
-        });
+        for target in self.programmer.targets() {
+            // A preset of the same kind on the same target replaces the old one.
+            let same_kind = |l: &CueLine| {
+                l.target == target
+                    && matches!(&l.content, LineContent::Preset(p) if show.preset(*p).map(|p| p.kind) == Some(kind))
+            };
+            self.programmer.lines.retain(|l| !same_kind(l));
+            self.programmer.inactive_lines.retain(|l| !same_kind(l));
+            self.programmer.lines.push(CueLine {
+                target,
+                content: LineContent::Preset(preset),
+                fade: None,
+                delay: None,
+            });
+        }
         Ok(())
     }
 
-    /// First Clear empties the programmer and keeps the selection; a second
-    /// Clear on an empty programmer drops the selection (MA behaviour).
+    /// Runs a phaser on the selection (one line per selected group, one for
+    /// loose fixtures), like applying a preset.
+    pub fn apply_phaser(&mut self, show: &Show, phaser: PhaserId) -> Result<(), StateError> {
+        show.phaser(phaser)
+            .ok_or(StateError::Unknown("phaser", phaser))?;
+        if self.programmer.selection.is_empty() {
+            return Err(StateError::NoSelection);
+        }
+        for target in self.programmer.targets() {
+            let content = LineContent::Phaser(phaser);
+            let same = |l: &CueLine| l.target == target && l.content == content;
+            self.programmer.lines.retain(|l| !same(l));
+            self.programmer.inactive_lines.retain(|l| !same(l));
+            self.programmer.lines.push(CueLine {
+                target,
+                content,
+                fade: None,
+                delay: None,
+            });
+        }
+        Ok(())
+    }
+
+    /// MA3's three-step Clear: first the selection, then the active values
+    /// (they stay in the programmer as inactive), then everything.
     pub fn clear_programmer(&mut self) {
-        if self.programmer.is_empty() {
-            self.programmer.selection.clear();
-            self.programmer.selection_group = None;
+        if !self.programmer.selection.is_empty() {
+            self.clear_selection();
+        } else if !self.programmer.is_empty() {
+            self.clear_active();
         } else {
-            self.programmer.lines.clear();
-            self.programmer.values.clear();
+            self.clear_all();
         }
     }
 
-    /// Turns the programmer into cue lines: recipe lines first, then one
-    /// values line per fixture.
+    pub fn clear_selection(&mut self) {
+        self.programmer.sources.clear();
+        self.rebuild_selection(None);
+    }
+
+    /// Active values become inactive: still output, no longer stored.
+    pub fn clear_active(&mut self) {
+        let p = &mut self.programmer;
+        for l in p.lines.drain(..) {
+            p.inactive_lines.retain(|x| x != &l);
+            p.inactive_lines.push(l);
+        }
+        for (id, vals) in std::mem::take(&mut p.values) {
+            p.inactive_values.entry(id).or_default().extend(vals);
+        }
+    }
+
+    pub fn clear_all(&mut self) {
+        self.programmer = Programmer::default();
+    }
+
+    /// Turns the active programmer into cue lines: recipe lines first, then
+    /// one values line per fixture.
     pub fn programmer_as_lines(&self) -> Vec<CueLine> {
         let mut lines = self.programmer.lines.clone();
         for (id, vals) in &self.programmer.values {
@@ -499,6 +794,141 @@ impl EngineState {
         }
         lines
     }
+
+    // ---- executor keys -------------------------------------------------
+
+    /// A press (`pressed = true`) or release of an executor key. What it
+    /// does depends on the executor's key configuration.
+    pub fn executor_key(
+        &mut self,
+        show: &Show,
+        exec: ExecutorId,
+        key: usize,
+        pressed: bool,
+        now: f64,
+    ) -> Result<(), StateError> {
+        let e = show
+            .executor(exec)
+            .ok_or(StateError::Unknown("executor", exec))?;
+        let func = e.keys.get(key).copied().unwrap_or(KeyFunction::Empty);
+        let seq = match e.assignment {
+            Assignment::Sequence(s) => s,
+            _ => return Ok(()), // keys on masters do nothing yet
+        };
+        let s = show
+            .sequence(seq)
+            .ok_or(StateError::Unknown("sequence", seq))?;
+        let running = self
+            .playbacks
+            .get(&seq)
+            .is_some_and(|p| p.release.is_none());
+        match (func, pressed) {
+            (KeyFunction::Flash, _) => self.flash(show, seq, pressed, now)?,
+            (KeyFunction::Swap, _) => {
+                self.flash(show, seq, pressed, now)?;
+                if pressed {
+                    self.swap.insert(seq);
+                } else {
+                    self.swap.remove(&seq);
+                }
+            }
+            (KeyFunction::Temp, true) => {
+                if !running {
+                    if s.cues.is_empty() {
+                        return Err(StateError::EmptySequence(seq));
+                    }
+                    self.start_cue(seq, None, 0, now);
+                    self.playbacks.get_mut(&seq).unwrap().temporary = true;
+                }
+            }
+            (KeyFunction::Temp, false) => {
+                if self.playbacks.get(&seq).is_some_and(|p| p.temporary) {
+                    self.off(show, seq, now);
+                }
+            }
+            (_, false) => {} // the rest act on press only
+            (KeyFunction::Go, true) => self.go(show, seq, now)?,
+            (KeyFunction::GoBack, true) => self.back(show, seq, now)?,
+            (KeyFunction::Toggle, true) => {
+                if running {
+                    self.off(show, seq, now)
+                } else {
+                    self.go(show, seq, now)?
+                }
+            }
+            (KeyFunction::Top, true) => {
+                if !s.cues.is_empty() {
+                    self.goto(show, seq, 0, now)?
+                }
+            }
+            (KeyFunction::Pause, true) => self.pause(seq, now),
+            (KeyFunction::Off, true) => self.off(show, seq, now),
+            (KeyFunction::Select, true) => {
+                let mut ids: Vec<FixtureId> = Vec::new();
+                for c in &s.cues {
+                    for l in &c.lines {
+                        for id in show.resolve_target(&l.target) {
+                            if !ids.contains(&id) {
+                                ids.push(id);
+                            }
+                        }
+                    }
+                }
+                self.select(ids);
+            }
+            (KeyFunction::Empty, true) => {}
+        }
+        Ok(())
+    }
+}
+
+/// Selected fixtures from selection sources, in order, without repeats.
+fn flatten(show: &Show, sources: &[SelectionSource]) -> Vec<FixtureId> {
+    let mut out: Vec<FixtureId> = Vec::new();
+    for s in sources {
+        let ids = match s {
+            SelectionSource::Group(g) => show
+                .group(*g)
+                .map(|g| g.fixtures.clone())
+                .unwrap_or_default(),
+            SelectionSource::Fixture(f) => vec![*f],
+        };
+        for id in ids {
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+    }
+    out
+}
+
+/// Takes fixtures out of a selection. A group that loses some of its
+/// fixtures turns into its remaining fixtures (it is no longer the group).
+fn remove_fixtures(show: &Show, sources: &mut Vec<SelectionSource>, remove: &[FixtureId]) {
+    let mut out = Vec::new();
+    for s in sources.drain(..) {
+        match s {
+            SelectionSource::Fixture(f) if remove.contains(&f) => {}
+            SelectionSource::Group(g) => {
+                let members = show
+                    .group(g)
+                    .map(|g| g.fixtures.clone())
+                    .unwrap_or_default();
+                if members.iter().any(|f| remove.contains(f)) {
+                    out.extend(
+                        members
+                            .into_iter()
+                            .filter(|f| !remove.contains(f))
+                            .map(SelectionSource::Fixture),
+                    );
+                } else {
+                    out.push(s);
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    *sources = out;
 }
 
 /// Longest fade+delay of any line in a cue.
@@ -613,28 +1043,51 @@ pub fn store_group(
 }
 
 /// Stores the programmer's hand-set values into a preset (per fixture).
-/// Creates the preset if it does not exist, merges otherwise.
+/// The preset is named by id or by MA3 address ("4.11"). Creates it if it
+/// does not exist (an address gives the kind and pool number), merges
+/// otherwise. Returns the preset id.
 pub fn store_preset(
     show: &mut Show,
     state: &EngineState,
-    id: PresetId,
+    preset: &PresetRef,
     name: Option<String>,
-    kind: crate::attribute::PresetKind,
-) -> Result<(), StateError> {
+    kind: Option<crate::attribute::PresetKind>,
+) -> Result<PresetId, StateError> {
+    use crate::attribute::PresetKind;
     if state.programmer.values.is_empty() {
         return Err(StateError::EmptyProgrammer);
     }
-    let idx = match show.presets.iter().position(|p| p.id == id) {
-        Some(i) => i,
+    let idx = match show.resolve_preset(preset).map(|p| p.id) {
+        Some(id) => show
+            .presets
+            .iter()
+            .position(|p| p.id == id)
+            .expect("resolved"),
         None => {
-            show.presets.push(Preset {
+            let (id, kind, number) = match preset {
+                PresetRef::Id(id) => (*id, kind.unwrap_or_default(), None),
+                PresetRef::Address(a) => {
+                    let bad = || StateError::UnknownPreset(a.clone());
+                    let (pool, n) = parse_preset_address(a).ok_or_else(bad)?;
+                    let pool_kind = PresetKind::from_pool(pool).ok_or_else(bad)?;
+                    let n = u16::try_from(n).map_err(|_| bad())?;
+                    let id = show.presets.iter().map(|p| p.id).max().unwrap_or(0) + 1;
+                    (id, pool_kind, Some(n))
+                }
+            };
+            let mut p = Preset {
                 id,
                 name: name.clone().unwrap_or_else(|| format!("Preset {id}")),
                 kind,
+                number,
                 global: Default::default(),
                 per_type: Default::default(),
                 per_fixture: Default::default(),
-            });
+            };
+            p.name = name
+                .clone()
+                .unwrap_or_else(|| format!("Preset {}", p.address()));
+            show.presets.push(p);
             show.presets.len() - 1
         }
     };
@@ -642,14 +1095,153 @@ pub fn store_preset(
     if let Some(n) = name {
         p.name = n;
     }
+    let kind = p.kind;
     for (fid, vals) in &state.programmer.values {
         let entry = p.per_fixture.entry(*fid).or_default();
         for (a, v) in vals {
-            if kind == crate::attribute::PresetKind::All || a.family() == kind {
+            if kind == PresetKind::All || a.family() == kind {
                 entry.insert(a.clone(), *v);
             }
         }
     }
     p.per_fixture.retain(|_, v| !v.is_empty());
-    Ok(())
+    Ok(p.id)
+}
+
+/// MA3 Update: writes the active programmer into the current cue of running
+/// sequences (or just `only`), but only where that cue already holds the
+/// value: hand-set values for fixture/attributes the cue delivers, presets
+/// replacing one of the same kind on the same target, phasers replacing a
+/// phaser on the same target. Returns how many cues changed.
+pub fn update_cues(
+    show: &mut Show,
+    state: &EngineState,
+    only: Option<SequenceId>,
+) -> Result<usize, StateError> {
+    if state.programmer.is_empty() {
+        return Err(StateError::EmptyProgrammer);
+    }
+    let targets: Vec<(SequenceId, usize)> = state
+        .playbacks
+        .iter()
+        .filter(|(id, pb)| pb.release.is_none() && only.is_none_or(|o| o == **id))
+        .map(|(id, pb)| (*id, pb.cue))
+        .collect();
+    let kind = |show: &Show, c: &LineContent| match c {
+        LineContent::Preset(p) => show.preset(*p).map(|p| p.kind),
+        _ => None,
+    };
+    let mut changed = 0;
+    for (seq, idx) in targets {
+        let snapshot = show.clone();
+        let Some(cue) = snapshot.sequence(seq).and_then(|s| s.cues.get(idx)) else {
+            continue;
+        };
+        let delivered: BTreeSet<(FixtureId, Attribute)> = cue
+            .lines
+            .iter()
+            .flat_map(|l| crate::render::line_values(&snapshot, l))
+            .map(|(f, a, _)| (f, a))
+            .collect();
+        let mut new = Vec::new();
+        for l in &state.programmer.lines {
+            let matches = cue.lines.iter().any(|c| {
+                c.target == l.target
+                    && match (&c.content, &l.content) {
+                        (LineContent::Phaser(_), LineContent::Phaser(_)) => true,
+                        (a @ LineContent::Preset(_), b @ LineContent::Preset(_)) => {
+                            kind(&snapshot, a).is_some() && kind(&snapshot, a) == kind(&snapshot, b)
+                        }
+                        _ => false,
+                    }
+            });
+            if matches && !cue.lines.contains(l) {
+                new.push(l.clone());
+            }
+        }
+        for (fid, vals) in &state.programmer.values {
+            let keep: BTreeMap<Attribute, f32> = vals
+                .iter()
+                .filter(|(a, _)| delivered.contains(&(*fid, (*a).clone())))
+                .map(|(a, v)| (a.clone(), *v))
+                .collect();
+            if !keep.is_empty() {
+                new.push(CueLine {
+                    target: Target::Fixtures(vec![*fid]),
+                    content: LineContent::Values(keep),
+                    fade: None,
+                    delay: None,
+                });
+            }
+        }
+        if new.is_empty() {
+            continue;
+        }
+        let s = show
+            .sequences
+            .iter_mut()
+            .find(|s| s.id == seq)
+            .expect("from snapshot");
+        let lines = &mut s.cues[idx].lines;
+        for n in &new {
+            if matches!(n.content, LineContent::Phaser(_)) {
+                lines.retain(|l| {
+                    !(l.target == n.target && matches!(l.content, LineContent::Phaser(_)))
+                });
+            }
+        }
+        crate::edit::merge_lines(&snapshot, lines, new);
+        changed += 1;
+    }
+    if changed == 0 {
+        return Err(StateError::NothingToUpdate);
+    }
+    Ok(changed)
+}
+
+/// MA3 Update on a preset: hand-set values replace what the preset already
+/// gives those fixtures; attributes it does not hold are left out.
+/// Returns how many values changed.
+pub fn update_preset(
+    show: &mut Show,
+    state: &EngineState,
+    preset: &PresetRef,
+) -> Result<usize, StateError> {
+    let id = show
+        .resolve_preset(preset)
+        .map(|p| p.id)
+        .ok_or_else(|| StateError::UnknownPreset(preset_label(preset)))?;
+    let snapshot = show.clone();
+    let p = show
+        .presets
+        .iter_mut()
+        .find(|p| p.id == id)
+        .expect("resolved");
+    let mut changed = 0;
+    for (fid, vals) in &state.programmer.values {
+        let Some(f) = snapshot.fixture(*fid) else {
+            continue;
+        };
+        let Some((_, mode)) = snapshot.fixture_mode(f) else {
+            continue;
+        };
+        let held = p.values_for(f, mode);
+        for (a, v) in vals {
+            if held.get(a).is_some_and(|old| old != v) {
+                p.per_fixture.entry(*fid).or_default().insert(a.clone(), *v);
+                changed += 1;
+            }
+        }
+    }
+    if changed == 0 {
+        return Err(StateError::NothingToUpdate);
+    }
+    Ok(changed)
+}
+
+pub fn preset_label(r: &PresetRef) -> String {
+    match r {
+        PresetRef::Id(id) => id.to_string(),
+        PresetRef::Address(a) => a.clone(),
+    }
 }

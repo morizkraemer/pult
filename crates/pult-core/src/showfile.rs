@@ -26,6 +26,15 @@ pub struct VersionInfo {
     pub path: PathBuf,
 }
 
+/// One show in the store: its folder, latest version and display name.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct ShowInfo {
+    pub slug: String,
+    pub name: String,
+    pub latest: u32,
+    pub versions: usize,
+}
+
 pub struct ShowStore {
     root: PathBuf,
 }
@@ -69,6 +78,47 @@ impl ShowStore {
             }
         }
         out.sort_by_key(|v| v.version);
+        Ok(out)
+    }
+
+    /// Every show with at least one saved version, by slug. The name comes
+    /// from the latest version's file (the slug if it cannot be read).
+    pub fn list_shows(&self) -> Result<Vec<ShowInfo>, ShowFileError> {
+        #[derive(serde::Deserialize)]
+        struct NameOnly {
+            name: String,
+        }
+        let entries = match fs::read_dir(&self.root) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(e) => return Err(e.into()),
+        };
+        let mut out = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            if !entry.file_type()?.is_dir() {
+                continue;
+            }
+            let Some(slug) = entry.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            let versions = self.versions(&slug)?;
+            let Some(last) = versions.last() else {
+                continue;
+            };
+            let name = fs::read(&last.path)
+                .ok()
+                .and_then(|b| serde_json::from_slice::<NameOnly>(&b).ok())
+                .map(|n| n.name)
+                .unwrap_or_else(|| slug.clone());
+            out.push(ShowInfo {
+                slug,
+                name,
+                latest: last.version,
+                versions: versions.len(),
+            });
+        }
+        out.sort_by(|a, b| a.slug.cmp(&b.slug));
         Ok(out)
     }
 
@@ -182,6 +232,25 @@ mod tests {
         show.groups[0].fixtures.push(9999);
         assert!(matches!(store.save(&show), Err(ShowFileError::Invalid(_))));
         assert!(store.versions(&show.name).unwrap().is_empty());
+    }
+
+    #[test]
+    fn lists_saved_shows() {
+        let store = ShowStore::new(tmp());
+        assert!(store.list_shows().unwrap().is_empty());
+        let mut a = sample_show();
+        a.name = "Club Night".into();
+        store.save(&a).unwrap();
+        store.save(&a).unwrap();
+        let mut b = sample_show();
+        b.name = "Ballet".into();
+        store.save(&b).unwrap();
+        let shows = store.list_shows().unwrap();
+        assert_eq!(shows.len(), 2);
+        assert_eq!(shows[0].slug, "ballet");
+        assert_eq!(shows[1].name, "Club Night");
+        assert_eq!(shows[1].latest, 2);
+        assert_eq!(shows[1].versions, 2);
     }
 
     #[test]

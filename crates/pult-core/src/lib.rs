@@ -14,4 +14,4 @@ pub mod state;
 pub use attribute::{Attribute, PresetKind};
 pub use model::*;
 pub use render::{render, FixtureValues, Frame, Universe};
-pub use state::{EngineState, Playback, Programmer, StateError};
+pub use state::{EngineState, Playback, Programmer, SelectMode, SelectionSource, StateError};
