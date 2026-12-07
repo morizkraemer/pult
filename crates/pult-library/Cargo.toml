@@ -1,0 +1,19 @@
+[package]
+name = "pult-library"
+description = "Fixture type library: local store, Open Fixture Library and GDTF Share downloads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pult-core.workspace = true
+pult-gdtf.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json", "cookies", "system-proxy"] }
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate"] }

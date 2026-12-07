@@ -10,6 +10,7 @@ pult-core.workspace = true
 pult-artnet.workspace = true
 pult-sacn.workspace = true
 pult-gdtf.workspace = true
+pult-library.workspace = true
 base64 = "0.23"
 serde.workspace = true
 serde_json.workspace = true

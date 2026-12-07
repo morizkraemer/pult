@@ -16,6 +16,7 @@ the built UI at `/`; the bare debug page stays at `/debug`.
 | `crates/pult-artnet` | Art-Net 4 packet encoding: ArtDmx (with sequence byte) and ArtPollReply. |
 | `crates/pult-sacn` | sACN (E1.31) data packet encoding. |
 | `crates/pult-gdtf` | GDTF import into Pult fixture types. |
+| `crates/pult-library` | Fixture library: local store of used types, Open Fixture Library and GDTF Share downloads. |
 | `crates/pultd` | The daemon: fixed-rate output loop, Art-Net sockets, WebSocket API, debug page. |
 | `ui` | The console UI for the FOH touchscreen (or any browser). Only talks to the WebSocket API. |
 
@@ -162,7 +163,11 @@ The engine also pushes:
 | `edit` | one show edit, `op` + its fields (see below) |
 | `edit_batch` | `edits: [...]`, applied as one transaction (all or nothing) |
 | `oops` | undo the last show change (up to 100 steps) |
-| `import_gdtf` | `file_base64`: adds or replaces a fixture type from a .gdtf file |
+| `import_gdtf` | `file_base64`, `name?`: adds or replaces a fixture type from a .gdtf file (also kept in the local library) |
+| `library_search` | `query`, `sources?` (`local`, `ofl`, `gdtf_share`; default all) → `{hits, errors, gdtf_share_configured}` |
+| `library_import` | `source`, `key` (from a hit): downloads if needed, keeps it in the local library, puts the type into the show |
+| `library_settings` | → `{gdtf_share: {user, password_set}, dir}` |
+| `library_set_settings` | `gdtf_share_user?`, `gdtf_share_password?` |
 | `save_show` | → `{version, path}` |
 | `list_versions` | `name?` |
 | `load_show` | `name?`, `version?` (latest if omitted) |
@@ -260,6 +265,26 @@ than to a fixed device.
 
 The parser and planner (`ui/src/lib/commandline.ts`) are pure and tested
 (`npm test`).
+
+## Fixture library
+
+Fixture types are fetched on demand (Patch → Add fixtures → *Import fixture
+type…*) and copied into the show, so a saved show never needs the internet.
+Every type you use is also kept in the local library folder (`--library`,
+default `library/`, git-ignored, with the original .gdtf / OFL file), so
+patching works offline later. Sources:
+
+- **Open Fixture Library** (open-fixture-library.org, MIT): no account. The
+  index comes from its GitHub repository (refreshed weekly) and fixtures are
+  converted from OFL's JSON (OFL does not export GDTF).
+- **GDTF Share** (gdtf-share.com): needs your own free account, entered in
+  the library's *GDTF Share login* (stored in `library/settings.json` on that
+  machine only). Following its API terms the list is refreshed every two
+  hours and not used when older than 24 hours, uploads are labelled
+  Manufacturer or User, and Pult credits "Powered by GDTF".
+- A **.gdtf file** imported by hand.
+
+Live download tests: `cargo test -p pult-library -- --ignored`.
 
 ## Not built yet
 

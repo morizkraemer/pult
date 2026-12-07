@@ -207,6 +207,7 @@ pub struct ExecRef {
 pub struct AppState {
     pub engine: Shared,
     pub events: broadcast::Sender<String>,
+    pub library: std::sync::Arc<pult_library::Library>,
 }
 
 /// `/ws` is the API, `/debug` the bare debug page. Everything else is the
@@ -269,6 +270,9 @@ async fn client(socket: WebSocket, state: AppState) {
         return;
     }
 
+    // Replies from commands that run on their own task (library downloads),
+    // so a slow download never holds up this client's other traffic.
+    let (late_tx, mut late_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     loop {
         tokio::select! {
             msg = rx.next() => {
@@ -278,7 +282,19 @@ async fn client(socket: WebSocket, state: AppState) {
                     Message::Close(_) => break,
                     _ => continue,
                 };
+                if is_slow(&text) {
+                    let (state, late_tx) = (state.clone(), late_tx.clone());
+                    tokio::spawn(async move {
+                        let _ = late_tx.send(handle_async(&state, &text).await);
+                    });
+                    continue;
+                }
                 let reply = handle(&state, &text);
+                if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
+                    break;
+                }
+            }
+            Some(reply) = late_rx.recv() => {
                 if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
                     break;
                 }
@@ -294,6 +310,33 @@ async fn client(socket: WebSocket, state: AppState) {
                 Err(_) => break,
             },
         }
+    }
+}
+
+/// Library commands: they can take seconds (downloads).
+fn is_slow(text: &str) -> bool {
+    text.contains("library_") || text.contains("import_gdtf")
+}
+
+/// Like [`handle`], but also runs library commands.
+pub async fn handle_async(state: &AppState, text: &str) -> Value {
+    let raw: Value = match serde_json::from_str(text) {
+        Ok(v) => v,
+        Err(_) => return handle(state, text),
+    };
+    if !crate::library::is_library_command(&raw) {
+        return handle(state, text);
+    }
+    let id = raw.get("id").cloned().unwrap_or(Value::Null);
+    let cmd: crate::library::LibraryCommand = match serde_json::from_value(raw) {
+        Ok(c) => c,
+        Err(e) => {
+            return json!({ "type": "reply", "id": id, "ok": false, "error": format!("bad command: {e}") })
+        }
+    };
+    match crate::library::run(state, cmd).await {
+        Ok(data) => json!({ "type": "reply", "id": id, "ok": true, "data": data }),
+        Err(err) => json!({ "type": "reply", "id": id, "ok": false, "error": err }),
     }
 }
 

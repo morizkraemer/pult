@@ -2,6 +2,7 @@
 
 mod api;
 mod engine;
+mod library;
 mod output;
 
 use clap::Parser;
@@ -43,6 +44,10 @@ struct Args {
     /// `ui/`). Served at `/`; without it `/` shows the debug page.
     #[arg(long, default_value = "ui/dist")]
     ui: PathBuf,
+    /// Folder for the local fixture library (downloaded and imported
+    /// fixture types, GDTF Share login). Not part of any show.
+    #[arg(long, default_value = "library")]
+    library: PathBuf,
     /// Output frames per second.
     #[arg(long, default_value_t = 44.0)]
     fps: f64,
@@ -123,7 +128,22 @@ async fn main() -> anyhow_free::Result {
             args.ui.display()
         ),
     }
-    let app_state = api::AppState { engine, events };
+    let library = Arc::new(pult_library::Library::new(&args.library));
+    {
+        // Every type the loaded show uses becomes available offline.
+        let e = engine.lock().unwrap();
+        for ft in &e.show.fixture_types {
+            if let Err(err) = library.remember(ft) {
+                tracing::warn!("fixture library {}: {err}", args.library.display());
+                break;
+            }
+        }
+    }
+    let app_state = api::AppState {
+        engine,
+        events,
+        library,
+    };
     tokio::spawn(api::broadcaster(app_state.clone()));
 
     let listener = tokio::net::TcpListener::bind(args.listen).await?;

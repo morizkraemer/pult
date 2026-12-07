@@ -4,6 +4,7 @@
   // (all or nothing, Oops undoes it). Discard drops the draft.
   import { engine } from '../lib/engine.svelte';
   import Window from '../components/Window.svelte';
+  import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
   import { changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, toDraft, type DraftFixture } from '../lib/patch';
 
@@ -89,6 +90,7 @@
 
   // ── add fixtures ──
   let addType = $state('');
+  let showLib = $state(false);
   let addMode = $state('');
   let addCount = $state(1);
   let addId = $state(1);
@@ -251,6 +253,8 @@
     </Window>
 
     <Window title="Add fixtures" info="{types.length} types in this show" style="flex:1">
+      {#snippet right()}<button type="button" class="kind" class:on={showLib} onclick={() => (showLib = !showLib)}>Import fixture type…</button>{/snippet}
+      {#if showLib}<FixtureLibrary onAdded={(id) => { addType = id; showLib = false; }} />{/if}
       <div class="form">
         <label for="a-type">Type</label>
         <select id="a-type" bind:value={addType}>{#each types as t}<option value={t.id}>{t.manufacturer} {t.name}</option>{/each}</select>
