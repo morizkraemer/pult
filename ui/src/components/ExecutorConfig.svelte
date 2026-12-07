@@ -4,7 +4,7 @@
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { execKeys, execName, KEY_FUNCTIONS, keyLabel } from '../lib/executors';
-  import type { FaderFunction, KeyFunction } from '../lib/types';
+  import type { FaderFunction, KeyFunction, Priority } from '../lib/types';
 
   const show = $derived(engine.show);
   const e = $derived(show?.executors.find((x) => x.id === ui.selectedExecutor) ?? null);
@@ -34,7 +34,20 @@
     if (!e) return;
     send({ cmd: 'edit', op: 'assign', page: e.page, slot: e.slot, assignment: e.assignment, fader: f, keys });
   }
-  const FADERS: { id: FaderFunction; label: string }[] = [{ id: 'master', label: 'Master' }, { id: 'temp', label: 'Temp' }];
+  const FADERS: { id: FaderFunction; label: string; help: string }[] = [
+    { id: 'master', label: 'Master', help: 'intensity of the sequence' },
+    { id: 'temp', label: 'Temp', help: 'on while up' },
+    { id: 'crossfade', label: 'X-Fade', help: 'moving it end to end is a Go; the fader is the fade' },
+    { id: 'rate', label: 'Rate', help: 'fade speed of this sequence, 50% = normal' },
+  ];
+  const seqId = $derived(e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null);
+  const seq = $derived(seqId != null ? show?.sequences.find((s) => s.id === seqId) ?? null : null);
+  const PRIORITIES: Priority[] = ['lowest', 'low', 'normal', 'high', 'highest'];
+  function seqOption(field: string, value: unknown) {
+    if (seq) send({ cmd: 'edit', op: 'update_sequence', id: seq.id, [field]: value });
+  }
+  const bpm = $derived(e ? engine.snap?.state.speed_bpm?.[String(e.id)] ?? null : null);
+  let bpmText = $state('');
 </script>
 
 <div class="body">
@@ -42,10 +55,27 @@
     {#if !e}
       <p class="dim">Tap an executor's label to select it. Then set its keys and fader here, or type Assign Sequence 3 At Executor 1.4.</p>
     {:else}
-      <div class="lbl dim">Fader</div>
-      <div class="row">
-        {#each FADERS as f}<button type="button" class="tile c" class:sel={e.fader === f.id} onclick={() => setFader(f.id)}>{f.label}</button>{/each}
-      </div>
+      {#if seq}
+        <div class="lbl dim">Fader</div>
+        <div class="row">
+          {#each FADERS as f}<button type="button" class="tile c" class:sel={e.fader === f.id} title={f.help} onclick={() => setFader(f.id)}>{f.label}</button>{/each}
+        </div>
+        <div class="lbl dim">Priority</div>
+        <div class="row">
+          {#each PRIORITIES as p}<button type="button" class="tile c" class:sel={(seq.priority ?? 'normal') === p} onclick={() => seqOption('priority', p)}>{p[0].toUpperCase() + p.slice(1)}</button>{/each}
+        </div>
+        <div class="row">
+          <button type="button" class="tile c" class:sel={!!seq.mib} title="dark fixtures move to the next cue's look before they fade up" onclick={() => seqOption('mib', !seq.mib)}>Move in black {seq.mib ? 'on' : 'off'}</button>
+        </div>
+      {:else if e.assignment === 'fx_speed'}
+        <div class="lbl dim">Speed master: {bpm ? `${Math.round(bpm)} BPM drives its phasers` : 'scales phaser speed (no BPM set)'}</div>
+        <div class="row">
+          <button type="button" class="tile c" onclick={() => send({ cmd: 'learn', executor: e.id })}>Learn (tap)</button>
+          <input class="bpm m" inputmode="decimal" placeholder="BPM" bind:value={bpmText}
+            onkeydown={(ev) => { if (ev.key === 'Enter' && Number(bpmText) > 0) { send({ cmd: 'speed_bpm', executor: e.id, bpm: Number(bpmText) }); bpmText = ''; } }} />
+          <button type="button" class="tile c" disabled={!bpm} onclick={() => send({ cmd: 'speed_bpm', executor: e.id, bpm: null })}>Clear BPM</button>
+        </div>
+      {/if}
       <div class="lbl dim">Keys <span class="cnt">
         {#each [1, 2, 3, 4] as n}<button type="button" class="mini" class:on={keys.length === n} onclick={() => keyCount(n)}>{n}</button>{/each}
       </span></div>
@@ -85,5 +115,6 @@
   .mini { height: var(--chip-h); width: calc(var(--chip-h) + 6px); border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; padding: 0; }
   .mini.on { border-color: var(--sel); color: var(--sel); }
   .foot { margin-top: auto; }
+  .bpm { flex: 1; min-width: 0; height: 44px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--bright); text-align: center; border-radius: 2px; }
   p { margin: 4px; line-height: 1.5; }
 </style>

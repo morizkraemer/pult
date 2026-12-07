@@ -17,6 +17,7 @@ export function execName(show: Show, e: Executor): string {
   const a = e.assignment;
   if (a === 'grand_master') return 'Grand master';
   if (a === 'fx_speed') return 'FX speed';
+  if (a === 'rate_master') return 'Rate master';
   if (a === 'empty') return '';
   if ('sequence' in a) return show.sequences.find((s) => s.id === a.sequence)?.name || `Sequence ${a.sequence}`;
   return `${show.groups.find((g) => g.id === a.group_master)?.name ?? 'Group ' + a.group_master} master`;
@@ -31,15 +32,28 @@ export function pageExecutors(show: Show, snap: Snapshot | null, page: number, w
     const seq = e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
     const pb = seq != null ? snap?.playbacks.find((p) => p.sequence === seq) ?? null : null;
     // An untouched fader is at full in the engine (FX speed: at 50 %, normal speed).
-    let level = e ? snap?.state.faders[String(e.id)] ?? (e.assignment === 'fx_speed' ? 0.5 : 1) : 0;
+    // Rate faders likewise: 50 % = normal rate.
+    const half = e && (e.assignment === 'fx_speed' || e.assignment === 'rate_master' || e.fader === 'rate');
+    let level = e ? snap?.state.faders[String(e.id)] ?? (half ? 0.5 : 1) : 0;
     if (e?.assignment === 'grand_master') level = snap?.state.grand_master ?? 1;
     let info = '';
-    if (pb) info = `${pb.cue_number} ${pb.cue_name}` + (pb.next_cue_number != null ? `  → ${pb.next_cue_number}` : '');
+    if (pb) info = `${pb.cue_number} ${pb.cue_name}` + (pb.next_cue_number != null ? `  → ${pb.next_cue_number}` : '')
+      + (pb.crossfade != null ? `  x ${Math.round(pb.crossfade * 100)}%` : '');
     else if (seq != null) info = 'off';
-    else if (e && e.assignment !== 'empty') info = e.assignment === 'fx_speed' ? 'speed master' : 'master';
+    else if (e && e.assignment !== 'empty') info = masterInfo(e, snap, level);
     out.push({ slot, exec: e, name: e ? execName(show, e) : '', info, level, running: !!pb && !pb.releasing, sequence: seq, isSequence: seq != null, playback: pb });
   }
   return out;
+}
+
+/** Lower line of a master's strip: what it is and its current value. */
+export function masterInfo(e: Executor, snap: Snapshot | null, level: number): string {
+  if (e.assignment === 'fx_speed') {
+    const bpm = snap?.state.speed_bpm?.[String(e.id)];
+    return bpm ? `speed ${Math.round(bpm * level * 2)} bpm` : `speed x${(level * 2).toFixed(2)}`;
+  }
+  if (e.assignment === 'rate_master') return `rate x${(level * 2).toFixed(2)}`;
+  return 'master';
 }
 
 export const DEFAULT_KEYS: KeyFunction[] = ['go', 'flash', 'off'];
@@ -54,6 +68,8 @@ export const KEY_FUNCTIONS: { id: KeyFunction; label: string; help: string }[] =
   { id: 'pause', label: 'Pause', help: 'freeze fades and triggers' },
   { id: 'off', label: 'Off', help: 'fade out over the off fade' },
   { id: 'select', label: 'Select', help: 'select the fixtures the sequence uses' },
+  { id: 'solo', label: 'Solo', help: 'Go here, Off on every other sequence' },
+  { id: 'learn', label: 'Learn', help: 'tap tempo on a speed master; Go on a sequence' },
   { id: 'empty', label: '', help: 'does nothing' },
 ];
 export const keyLabel = (k: KeyFunction) => KEY_FUNCTIONS.find((x) => x.id === k)?.label ?? k;

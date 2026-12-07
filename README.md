@@ -137,9 +137,28 @@ Everything saved lives in one JSON document (`pult_core::Show`):
   a preset updates every cue using it. Per sequence: tracking, wrap, off fade,
   auto start / auto stop (fader up from 0 starts, down to 0 stops, as in MA3).
 - **Executors**: page, slot, assignment (sequence, group master, grand master,
-  FX speed), fader function (Master; Temp = on while up) and key functions
-  (default Go, Flash, Off; also GoBack, Temp, Toggle, Swap, Top, Pause,
-  Select). Controllers can address executors by slot on the current page.
+  FX speed master, rate master), fader function and key functions (default
+  Go, Flash, Off; also GoBack, Temp, Toggle, Swap, Top, Pause, Select, Solo =
+  Go here and Off everywhere else, Learn = tap tempo on a speed master).
+  Controllers can address executors by slot on the current page. Fader
+  functions on a sequence:
+  - Master: intensity of the sequence; auto start/stop.
+  - Temp: on while up, and the master.
+  - Crossfade (MA3 X-Fade): leaving either end runs a Go and the fader is the
+    fade's progress (delays and line timings scale with it); reaching the
+    other end completes it.
+  - Rate: this sequence's fade speed (50% = normal, 100% = double).
+- **Masters**: the rate master scales every cue fade, delay and wait (50% =
+  normal; it multiplies with a sequence's own Rate fader). Changing a rate
+  mid-fade continues from where the fade is. A speed master scales phaser
+  speed (50% = normal); with a BPM (Learn taps or `speed_bpm`) phasers it
+  drives run at that BPM instead of their own.
+- **Sequence playback options**: `priority` (lowest, low, normal, high,
+  highest): a higher priority wins outright, intensity included; equal
+  priorities merge HTP / latest Go. `mib` (move in black): once a cue has
+  finished, fixtures dark in it and lit in the next cue already take the next
+  cue's non-intensity values, so they don't move while fading up. Cue parts
+  are lines with their own fade and delay; the release fade is `off_fade`.
 - **UI settings**: free-form `ui` map for console settings (`set_ui`).
 - **Output**: Art-Net routes (Pult universe → port address → destination IP)
   and sACN routes (Pult universe → sACN universe, multicast or unicast,
@@ -223,6 +242,8 @@ The engine also pushes:
 | `executor_key` | same, plus `key` (0-based) and `pressed`; does what the executor's key config says |
 | `fader` | same, plus `value` 0-1 |
 | `page` | `page` |
+| `learn` | `executor` or `slot` (+ `page?`): tap tempo on a speed master → `{bpm}` |
+| `speed_bpm` | same, plus `bpm` (`null` clears: phasers use their own BPM) |
 | `grand_master` | `value` 0-1 |
 | `blackout` | `on` |
 | `get_state` | |
@@ -254,7 +275,7 @@ Deleting something still in use is refused with the list of users unless
 | `put_phaser` / `delete_phaser` | `phaser` / `id`, `force?` |
 | `rename` | `pool` (`group`, `preset`, `phaser`, `sequence`), `id`, `name` |
 | `put_sequence` / `delete_sequence` | `sequence` / `id`, `force?` |
-| `update_sequence` | `id`, any of `name`, `tracking`, `wrap`, `off_fade`, `auto_start`, `auto_stop` |
+| `update_sequence` | `id`, any of `name`, `tracking`, `wrap`, `off_fade`, `auto_start`, `auto_stop`, `priority`, `mib` |
 | `put_cue` | `sequence`, `cue` (inserted in number order, replaces the same number) |
 | `update_cue` | `sequence`, `number`, any of `name`, `fade`, `delay`, `trigger` |
 | `renumber_cue` | `sequence`, `number`, `to` |
@@ -283,16 +304,22 @@ than to a fixed device.
   screen. Command line: `View 3`, `Store View 5 "Busk"`, `Delete View 5`,
   `Label View 2 "Cues"`, `Assign View 2 At ViewButton 1.4`. A new show starts
   with View 1 Program, View 2 Playback and View 3 Phaser.
-- **Phaser editor** (window type, View 3, and Menu > Phaser editor) follows the
-  v4 board: phaser pool (tap an empty tile to make one), the curve of the
-  chosen attribute with draggable steps (up/down = value, sideways = time),
-  a live preview of the spread across the selection or a group, the step
-  list (value, at, curve in/out; Add/Delete step, Reset) and the settings
-  (speed, speed master, phase, direction, width, transition, size, wings,
-  blocks, absolute/relative). `Edit Phaser 2` opens it. The encoder bar's
-  Phaser layer turns Speed, Phase, Width, Size and Wings of the same phaser.
-  Edits are live; a run of changes to one phaser is one Oops step.
-- **Menu** (under the view bar): Patch, Setup, Phaser editor and Configure display (screen
+- **Phasers** are made in the programmer, as on MA3: select fixtures, tap the
+  encoder bar's **Phaser** layer (runs the current phaser on the selection if
+  none is running). The layer shows a step bar (◀ ▶ phaser, All, 1/N…, + and −
+  step) and seven encoders: the selected step's value of the shown attribute
+  (or all steps), Speed, Phase, Width, Transition, Size, Wings. In this layer
+  the fixture sheet adds purple Phaser, Phase and step-value columns, and
+  attributes run by the phaser turn purple.
+- **Phaser editor** is a normal window (View 3 puts it next to the fixture
+  sheet, sequence sheet, phaser pool and groups) and adapts to its size: from
+  about 12×8 the full editor (curve, preview, step list with curve in/out,
+  every setting, optional pool column); around 9×6 curve, preview and step
+  list, with the settings on the encoder bar; at 6×4 curve and preview.
+  It edits the same phaser and step as the encoder bar. `Edit Phaser 2`
+  picks phaser 2 and turns on the Phaser layer. Edits are live; a run of
+  changes to one phaser is one Oops step.
+- **Menu** (under the view bar): Patch, Setup and Configure display (screen
   number, grid size, bars: view bar, command line, encoder bar, playback
   bar; Lock windows). Views and screens are saved in the show (`set_ui`
   keys `views` and `screen.N`).

@@ -160,6 +160,8 @@ fn ltp_latest_trigger_wins() {
         off_fade: 0.0,
         auto_start: true,
         auto_stop: true,
+        priority: Priority::Normal,
+        mib: false,
         cues: vec![Cue {
             number: 1.0,
             name: String::new(),

@@ -110,6 +110,8 @@ pub enum Edit {
         off_fade: Option<f32>,
         auto_start: Option<bool>,
         auto_stop: Option<bool>,
+        priority: Option<Priority>,
+        mib: Option<bool>,
     },
     DeleteSequence {
         id: SequenceId,
@@ -450,6 +452,8 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             off_fade,
             auto_start,
             auto_stop,
+            priority,
+            mib,
         } => {
             let s = sequence_mut(show, id)?;
             set(&mut s.name, name);
@@ -458,6 +462,8 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             set(&mut s.off_fade, off_fade.map(|v| v.max(0.0)));
             set(&mut s.auto_start, auto_start);
             set(&mut s.auto_stop, auto_stop);
+            set(&mut s.priority, priority);
+            set(&mut s.mib, mib);
         }
         Edit::DeleteSequence { id, force } => {
             show.sequence(id).ok_or_else(|| unknown("sequence", id))?;
