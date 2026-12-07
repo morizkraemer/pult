@@ -96,7 +96,7 @@ fn settings_view(lib: &Library) -> Value {
 /// Copies the type into the show, so the show stays self-contained.
 fn put_in_show(state: &AppState, entry: Entry) -> Result<Value, String> {
     let ft = entry.fixture_type;
-    let mut e = state.engine.lock().unwrap();
+    let mut e = crate::engine::lock(&state.engine);
     let replaced = e.show.fixture_type(&ft.id).is_some();
     let summary = json!({
         "fixture_type": ft.id,
@@ -175,7 +175,9 @@ mod tests {
             .is_some());
 
         // Gone from the show (Oops), but the library still has it offline.
-        st.engine.lock().unwrap().apply(Command::Oops).unwrap();
+        crate::engine::lock(&st.engine)
+            .apply(Command::Oops)
+            .unwrap();
         assert!(st
             .engine
             .lock()

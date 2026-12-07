@@ -107,8 +107,7 @@ fn store_remove_splits_a_shared_values_line() {
         content: LineContent::Values([(Attribute::Dimmer, 1.0)].into_iter().collect()),
         fade: Some(4.0),
         delay: None,
-        fade_to: None,
-        delay_to: None,
+        ..Default::default()
     }];
     let mut st = EngineState::default();
     st.select(fids([1]));

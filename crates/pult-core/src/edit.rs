@@ -29,7 +29,8 @@ pub enum Edit {
         id: FixtureTypeId,
     },
     /// Adds `count` fixtures with consecutive ids from `first_id`. With an
-    /// address, they are patched back to back from it.
+    /// address, they are patched back to back from it; a fixture that does
+    /// not fit in the rest of a universe starts at 1 of the next one.
     AddFixtures {
         fixture_type: FixtureTypeId,
         mode: String,
@@ -340,6 +341,7 @@ pub fn apply_all(show: &mut Show, edits: Vec<Edit>) -> Result<Vec<Value>, EditEr
     for e in edits {
         results.push(apply(&mut draft, e)?);
     }
+    draft.sanitize();
     let errs = draft.validate();
     if !errs.is_empty() {
         return Err(EditError::Invalid(errs.join("; ")));
@@ -394,16 +396,43 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             if count == 0 {
                 return Err(EditError::Invalid("count must be at least 1".into()));
             }
+            if address.is_some() && !(1..=512).contains(&footprint) {
+                return Err(EditError::Invalid(format!(
+                    "footprint {footprint} does not fit in a universe"
+                )));
+            }
+            if address.is_some_and(|a| !(1..=512).contains(&a)) {
+                return Err(EditError::Invalid("address must be 1-512".into()));
+            }
+            if count > 10_000 {
+                return Err(EditError::Invalid("count must be at most 10000".into()));
+            }
+            let mut next = address.map(|a| (universe.unwrap_or(1), a));
             let mut ids = Vec::new();
             for i in 0..count {
-                let id = FixtureId::new(first_id + i);
+                let id = first_id
+                    .checked_add(i)
+                    .map(FixtureId::new)
+                    .ok_or_else(|| EditError::Invalid("fixture id too large".into()))?;
                 if show.fixture(id).is_some() {
                     return Err(EditError::Invalid(format!("fixture {id} already exists")));
                 }
-                let patch = address.map(|a| DmxAddress {
-                    universe: universe.unwrap_or(1),
-                    address: a + (i as u16) * footprint,
-                });
+                let patch = match next {
+                    None => None,
+                    Some((mut u, mut a)) => {
+                        if a as u32 + footprint as u32 - 1 > 512 {
+                            u = u
+                                .checked_add(1)
+                                .ok_or_else(|| EditError::Invalid("out of universes".into()))?;
+                            a = 1;
+                        }
+                        next = Some((u, a + footprint));
+                        Some(DmxAddress {
+                            universe: u,
+                            address: a,
+                        })
+                    }
+                };
                 let name = if count == 1 {
                     name.clone()
                 } else {
@@ -988,8 +1017,7 @@ pub fn remove_from_lines(
                     content: LineContent::Values(v),
                     fade: l.fade,
                     delay: l.delay,
-                    fade_to: None,
-                    delay_to: None,
+                    ..Default::default()
                 });
             }
         }
@@ -1014,8 +1042,7 @@ pub fn merge_lines(show: &Show, lines: &mut Vec<CueLine>, new: Vec<CueLine>) {
                     .find(|l| {
                         l.target == n.target
                             && matches!(l.content, LineContent::Values(_))
-                            && (l.fade, l.delay, l.fade_to, l.delay_to)
-                                == (n.fade, n.delay, n.fade_to, n.delay_to)
+                            && (l.fade, l.delay, &l.timing) == (n.fade, n.delay, &n.timing)
                     })
                     .map(|l| &mut l.content)
                 {
@@ -1072,6 +1099,21 @@ mod tests {
     }
 
     #[test]
+    fn add_fixtures_continues_on_the_next_universe() {
+        let mut show = sample_show();
+        // 3-channel fixtures from 508: 508-510 fits, the next starts at 2.1.
+        edit(
+            &mut show,
+            r#"{"op":"add_fixtures","fixture_type":"generic/rgb","mode":"3ch","first_id":201,"count":3,"name":"Par","universe":4,"address":508}"#,
+        )
+        .unwrap();
+        let at = |id: u32| show.fixture(id).unwrap().patch.unwrap();
+        assert_eq!((at(201).universe, at(201).address), (4, 508));
+        assert_eq!((at(202).universe, at(202).address), (5, 1));
+        assert_eq!((at(203).universe, at(203).address), (5, 4));
+    }
+
+    #[test]
     fn overlapping_patch_is_refused_and_show_unchanged() {
         let mut show = sample_show();
         let before = show.clone();
@@ -1104,8 +1146,7 @@ mod tests {
             content: LineContent::Preset(3),
             fade: None,
             delay: None,
-            fade_to: None,
-            delay_to: None,
+            ..Default::default()
         });
         edit(&mut show, r#"{"op":"delete_fixtures","ids":[11]}"#).unwrap();
         assert!(!show.groups[0].fixtures.contains(&crate::fid(11)));
@@ -1185,8 +1226,7 @@ mod tests {
             content: LineContent::Values(Default::default()),
             fade: None,
             delay: None,
-            fade_to: None,
-            delay_to: None,
+            ..Default::default()
         });
         edit(
             &mut show,
@@ -1291,8 +1331,7 @@ mod tests {
             content: c,
             fade: None,
             delay: None,
-            fade_to: None,
-            delay_to: None,
+            ..Default::default()
         };
         let mut lines = vec![
             line(

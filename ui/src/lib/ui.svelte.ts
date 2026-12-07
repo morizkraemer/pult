@@ -22,7 +22,7 @@ class Ui {
   /** Cue being edited in Blind (Edit Cue). */
   editing = $state<{ sequence: number; number: number } | null>(null);
   /** Encoder bar layer: attribute values, or the edited phaser's settings. */
-  encoderLayer = $state<'absolute' | 'phaser'>('absolute');
+  encoderLayer = $state<'absolute' | 'phaser' | 'fade' | 'delay'>('absolute');
   #featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
   /** Preset pool shown in Program; follows the feature group, as on MA3. */
   presetPool = $state<PresetKind | 'phaser'>(FEATURE_GROUPS[0].kind);

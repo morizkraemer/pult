@@ -147,8 +147,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                     content: LineContent::Values(v),
                     fade: None,
                     delay: None,
-                    fade_to: None,
-                    delay_to: None,
+                    ..Default::default()
                 });
             }
             // Presets on groups.
@@ -159,8 +158,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                     content: LineContent::Preset(p),
                     fade: None,
                     delay: None,
-                    fade_to: None,
-                    delay_to: None,
+                    ..Default::default()
                 });
             }
             Cue {
@@ -190,8 +188,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
             content: LineContent::Phaser(1),
             fade: None,
             delay: None,
-            fade_to: None,
-            delay_to: None,
+            ..Default::default()
         }],
     }];
     show.sequences.push(fx);

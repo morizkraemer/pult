@@ -160,12 +160,7 @@ fn resolve_cached(
         let Some(seq) = show.sequence(*seq_id) else {
             continue;
         };
-        let master = if pb.flash {
-            1.0
-        } else {
-            sequence_master(show, state, *seq_id)
-        };
-        let level = master * pb.release_level(now);
+        let level = sequence_level(show, state, *seq_id, pb, now);
         if level <= 0.0 {
             continue;
         }
@@ -193,8 +188,9 @@ fn resolve_cached(
                 slot.insert(attr, v);
             }
         }
-        for (line, weight) in sequence_phaser_lines(seq, pb, t) {
-            seq_phasers.push((line, weight, level, t));
+        let elapsed = pb.cue_elapsed(seq.cues.get(pb.cue), t);
+        for (line, weight) in sequence_phaser_lines(seq, pb) {
+            seq_phasers.push((line, weight, level, t, elapsed));
         }
     }
 
@@ -211,9 +207,23 @@ fn resolve_cached(
         }
     }
 
-    // 3: phasers from running sequences.
-    for (line, weight, level, t) in seq_phasers {
-        apply_phaser(show, state, &mut out, line, weight, level, t);
+    // 3: phasers from running sequences, then phasers that stopped and
+    // are fading out or finishing their cycle.
+    for (line, weight, level, t, elapsed) in seq_phasers {
+        let w = |id: FixtureId, x: f32, rate: f64| weight.at(line, show, id, x, rate, elapsed);
+        apply_phaser(show, state, &mut out, line, &w, level, t);
+    }
+    for e in &state.ending_phasers {
+        let gone = (now - e.stopped_at) as f32;
+        let Some(p) = phaser_of(show, &e.line) else {
+            continue;
+        };
+        let w = |_: FixtureId, x: f32, rate: f64| match p.on_stop {
+            OnStop::Snap => 0.0,
+            OnStop::Fade => fade_out(gone, p.stop_fade),
+            OnStop::Finish => finish(x, rate, gone),
+        };
+        apply_phaser(show, state, &mut out, &e.line, &w, e.level, now);
     }
 
     // 4: programmer overrides everything it touches (intensity included).
@@ -250,8 +260,33 @@ fn resolve_cached(
             }
         }
     }
-    for line in p.inactive_lines.iter().chain(&p.lines) {
-        apply_phaser(show, state, &mut out, line, 1.0, 1.0, now);
+    for line in &p.inactive_lines {
+        apply_phaser(show, state, &mut out, line, &|_, _, _| 1.0, 1.0, now);
+    }
+    for line in &p.lines {
+        // A phaser just applied ripples in by the programmer's per-fixture
+        // fade and delay (Fade / Delay layers).
+        let since = match line.content {
+            LineContent::Phaser(id) => p.phaser_started.get(&id).copied(),
+            _ => None,
+        };
+        let w = |id: FixtureId, _: f32, _: f64| match since {
+            None => 1.0,
+            Some(t0) => {
+                let own = p
+                    .timing
+                    .get(&id)
+                    .or_else(|| p.timing.get(&id.main()))
+                    .copied()
+                    .unwrap_or_default();
+                progress(
+                    (now - t0) as f32,
+                    (own.fade.unwrap_or(0.0), own.delay.unwrap_or(0.0)),
+                )
+                .unwrap_or(0.0)
+            }
+        };
+        apply_phaser(show, state, &mut out, line, &w, 1.0, now);
     }
 
     // Highlight: the active selection at full, open white.
@@ -427,20 +462,8 @@ fn add_cue_lines(show: &Show, cue: &Cue, own: bool, out: &mut CueValues) {
             apply_release(out, r);
             continue;
         }
-        let fan = line.fade_to.is_some() || line.delay_to.is_some();
-        let targets = if own && fan {
-            show.resolve_target(&line.target)
-        } else {
-            vec![]
-        };
         for (fid, attr, v) in line_values(show, line) {
-            let timing = own.then(|| {
-                line.timing_at(
-                    cue.fade,
-                    cue.delay,
-                    if fan { fan_pos(&targets, fid) } else { 0.0 },
-                )
-            });
+            let timing = own.then(|| line.timing_of(fid, (cue.fade, cue.delay)));
             out.insert((fid, attr), (v, timing));
         }
     }
@@ -630,66 +653,193 @@ fn move_in_black(
     }
 }
 
-/// Phaser lines of a running sequence with their fade weight: lines new in
-/// this cue fade in with the cue, lines only in the previous cue fade out.
-fn sequence_phaser_lines<'a>(seq: &'a Sequence, pb: &Playback, t: f64) -> Vec<(&'a CueLine, f32)> {
+/// How a sequence's phaser line shows during a cue change.
+#[derive(Debug, Clone, Copy)]
+enum LineWeight {
+    /// Ran in the previous cue too: full.
+    Full,
+    /// New in this cue: fades in by each fixture's timing (`cue` is the
+    /// cue's (fade, delay)).
+    In { cue: (f32, f32) },
+    /// Gone from this cue: stops as the phaser's On stop says, from the
+    /// end of the cue's delay; a fade out takes the cue's fade.
+    Out { fade: f32, delay: f32 },
+}
+
+impl LineWeight {
+    fn at(
+        self,
+        line: &CueLine,
+        show: &Show,
+        id: FixtureId,
+        x: f32,
+        rate: f64,
+        elapsed: f32,
+    ) -> f32 {
+        match self {
+            LineWeight::Full => 1.0,
+            LineWeight::In { cue } => progress(elapsed, line.timing_of(id, cue)).unwrap_or(0.0),
+            LineWeight::Out { fade, delay } => {
+                let Some(p) = phaser_of(show, line) else {
+                    return 0.0;
+                };
+                let gone = elapsed - delay;
+                if gone < 0.0 {
+                    return 1.0;
+                }
+                match p.on_stop {
+                    OnStop::Snap => 0.0,
+                    OnStop::Fade => fade_out(gone, if fade > 0.0 { fade } else { p.stop_fade }),
+                    OnStop::Finish => finish(x, rate, gone),
+                }
+            }
+        }
+    }
+}
+
+fn phaser_of<'a>(show: &'a Show, line: &CueLine) -> Option<&'a Phaser> {
+    match line.content {
+        LineContent::Phaser(id) => show.phaser(id),
+        _ => None,
+    }
+}
+
+/// Share of a (fade, delay) done `elapsed` seconds in; `None` before the
+/// delay is over.
+fn progress(elapsed: f32, (fade, delay): (f32, f32)) -> Option<f32> {
+    if elapsed < delay {
+        None
+    } else if fade <= 0.0 {
+        Some(1.0)
+    } else {
+        Some(((elapsed - delay) / fade).min(1.0))
+    }
+}
+
+fn fade_out(gone: f32, fade: f32) -> f32 {
+    if fade <= 0.0 {
+        0.0
+    } else {
+        (1.0 - gone / fade).clamp(0.0, 1.0)
+    }
+}
+
+/// On stop = Finish: a fixture at cycle position `x` now, moving `rate`
+/// cycles a second, that stopped `gone` seconds ago is still running
+/// until its cycle has come round to the start.
+fn finish(x: f32, rate: f64, gone: f32) -> f32 {
+    let moved = gone as f64 * rate;
+    let x0 = (x as f64 - moved).rem_euclid(1.0);
+    if moved >= 1.0 || x0 + moved >= 1.0 {
+        0.0
+    } else {
+        1.0
+    }
+}
+
+/// How long a stopped phaser keeps showing, seconds; `None` = not at all.
+pub(crate) fn ending_duration(
+    show: &Show,
+    state: &EngineState,
+    e: &crate::state::EndingPhaser,
+) -> Option<f64> {
+    let p = phaser_of(show, &e.line)?;
+    match p.on_stop {
+        OnStop::Snap => None,
+        OnStop::Fade => Some(p.stop_fade.max(0.0) as f64),
+        OnStop::Finish => {
+            let r = phaser::rate(p, phaser_speed(show, state, p));
+            (r > 0.0).then(|| 1.0 / r)
+        }
+    }
+}
+
+/// Output level of a running sequence: its master (full while flashed)
+/// times its release fade.
+pub(crate) fn sequence_level(
+    show: &Show,
+    state: &EngineState,
+    id: SequenceId,
+    pb: &Playback,
+    now: f64,
+) -> f32 {
+    let master = if pb.flash {
+        1.0
+    } else {
+        sequence_master(show, state, id)
+    };
+    master * pb.release_level(now)
+}
+
+/// Phaser lines of a sequence's cue `idx` (tracked ones included).
+fn cue_phaser_lines(seq: &Sequence, idx: usize) -> Vec<(&CueLine, usize)> {
+    let start = if seq.tracking { 0 } else { idx };
+    let mut lines: Vec<(&CueLine, usize)> = Vec::new();
+    for (ci, c) in seq.cues.iter().enumerate().take(idx + 1).skip(start) {
+        for l in c
+            .lines
+            .iter()
+            .filter(|l| matches!(l.content, LineContent::Phaser(_)))
+        {
+            lines.retain(|(o, _)| o.target != l.target || o.content != l.content);
+            lines.push((l, ci));
+        }
+    }
+    lines
+}
+
+/// Phaser lines the sequence's current cue runs.
+pub(crate) fn sequence_phaser_lines_now<'a>(seq: &'a Sequence, pb: &Playback) -> Vec<&'a CueLine> {
+    if pb.cue >= seq.cues.len() {
+        return vec![];
+    }
+    cue_phaser_lines(seq, pb.cue)
+        .into_iter()
+        .map(|(l, _)| l)
+        .collect()
+}
+
+/// Phaser lines of a running sequence with how they show: lines new in
+/// this cue fade in with the cue (per fixture), lines only in the previous
+/// cue stop as their phaser's On stop says.
+fn sequence_phaser_lines<'a>(seq: &'a Sequence, pb: &Playback) -> Vec<(&'a CueLine, LineWeight)> {
     let Some(cue) = seq.cues.get(pb.cue) else {
         return vec![];
     };
-    let phaser_lines = |idx: usize| -> Vec<(&'a CueLine, Option<(f32, f32)>)> {
-        let start = if seq.tracking { 0 } else { idx };
-        let mut lines: Vec<(&'a CueLine, Option<(f32, f32)>)> = Vec::new();
-        for (ci, c) in seq.cues.iter().enumerate().take(idx + 1).skip(start) {
-            for l in c
-                .lines
-                .iter()
-                .filter(|l| matches!(l.content, LineContent::Phaser(_)))
-            {
-                lines.retain(|(o, _)| o.target != l.target || o.content != l.content);
-                let timing =
-                    (ci == idx).then(|| (l.fade.unwrap_or(c.fade), l.delay.unwrap_or(c.delay)));
-                lines.push((l, timing));
-            }
-        }
-        lines
-    };
-    let elapsed = pb.cue_elapsed(Some(cue), t);
-    let progress = |(fade, delay): (f32, f32)| -> f32 {
-        if elapsed < delay {
-            0.0
-        } else if fade <= 0.0 {
-            1.0
-        } else {
-            ((elapsed - delay) / fade).min(1.0)
-        }
-    };
-    let to = phaser_lines(pb.cue);
+    let to = cue_phaser_lines(seq, pb.cue);
     let from = match pb.from_cue {
-        Some(i) if i < seq.cues.len() => phaser_lines(i),
+        Some(i) if i < seq.cues.len() => cue_phaser_lines(seq, i),
         _ => vec![],
     };
     let same = |a: &CueLine, b: &CueLine| a.target == b.target && a.content == b.content;
     let mut out = Vec::new();
-    for (l, timing) in &to {
+    for (l, _) in &to {
         let w = if from.iter().any(|(f, _)| same(f, l)) {
-            1.0
+            LineWeight::Full
         } else {
-            progress(timing.unwrap_or((cue.fade, cue.delay)))
+            LineWeight::In {
+                cue: (cue.fade, cue.delay),
+            }
         };
         out.push((*l, w));
     }
     for (l, _) in &from {
         if !to.iter().any(|(x, _)| same(x, l)) {
-            out.push((*l, 1.0 - progress((cue.fade, cue.delay))));
+            out.push((
+                *l,
+                LineWeight::Out {
+                    fade: cue.fade,
+                    delay: cue.delay,
+                },
+            ));
         }
     }
-    out.retain(|(_, w)| *w > 0.0);
     out
 }
 
 /// Speed multiplier from a phaser's speed master. Fader 50% = normal speed,
 /// 100% = double; an untouched fader is normal speed.
-fn phaser_speed(show: &Show, state: &EngineState, p: &Phaser) -> f32 {
+pub(crate) fn phaser_speed(show: &Show, state: &EngineState, p: &Phaser) -> f32 {
     let master = p.speed_master.or_else(|| {
         show.executors
             .iter()
@@ -708,14 +858,19 @@ fn phaser_speed(show: &Show, state: &EngineState, p: &Phaser) -> f32 {
     fader * bpm
 }
 
-/// Lays one phaser line over `out`. `weight` blends from the value
-/// underneath (0) to the full phaser (1); `level` scales intensity.
+/// How strongly a phaser line shows on one unit (0..1), given the unit,
+/// its cycle position now and the phaser's cycles per second.
+type Weigh<'a> = &'a dyn Fn(FixtureId, f32, f64) -> f32;
+
+/// Lays one phaser line over `out`. `weigh` blends each unit from the
+/// value underneath (0) to the full phaser (1); `level` scales intensity.
+#[allow(clippy::too_many_arguments)]
 fn apply_phaser(
     show: &Show,
     state: &EngineState,
     out: &mut FixtureValues,
     line: &CueLine,
-    weight: f32,
+    weigh: Weigh,
     level: f32,
     t: f64,
 ) {
@@ -727,18 +882,30 @@ fn apply_phaser(
         return;
     }
     let speed = phaser_speed(show, state, p);
+    let rate = phaser::rate(p, speed);
     let targets = show.resolve_target(&line.target);
     // Per attribute, the units it lands on (a fixture with cells spreads
-    // the phaser across its cells) and the phase spread across them.
+    // the phaser across its cells) and the phase spread across them:
+    // the line's own (MAtricks when it was applied), else the phaser's.
     for attr in &phaser::attributes(p) {
         let units = show.expand(&targets, attr);
         let count = units.len();
         for (k, id) in units.into_iter().enumerate() {
             let Some(u) = show.unit(id) else { continue };
-            let Some(ph) = phaser::value(p, attr, phaser::cycle_position(p, t, speed, k, count))
-            else {
+            let (i, n) = line
+                .spread
+                .get(&id)
+                .or_else(|| line.spread.get(&id.main()))
+                .map(|&(i, n)| (i as usize, n as usize))
+                .unwrap_or_else(|| phaser::spread_slot(p, k, count));
+            let x = phaser::slot_position(p, t, speed, i, n);
+            let Some(ph) = phaser::value(p, attr, x) else {
                 continue;
             };
+            let weight = weigh(id, x, rate).clamp(0.0, 1.0);
+            if weight <= 0.0 {
+                continue;
+            }
             let slot = out.entry(id).or_default();
             let base = slot.get(attr).copied().unwrap_or_else(|| u.default(attr));
             let scale = if attr.is_intensity() { level } else { 1.0 };
@@ -771,33 +938,6 @@ pub fn line_values(show: &Show, line: &CueLine) -> Vec<(FixtureId, Attribute, f3
             .map(|p| p.resolve(show, &targets))
             .unwrap_or_default(),
         LineContent::Phaser(_) | LineContent::Release(_) => vec![],
-    }
-}
-
-/// Where a unit sits in a fanned line (0..=1): by fixture when the target
-/// spans several fixtures (all cells of a fixture share its place), by unit
-/// when it lists the cells of one fixture.
-pub fn fan_pos(targets: &[FixtureId], fid: FixtureId) -> f32 {
-    let mut mains: Vec<FixtureId> = Vec::new();
-    for t in targets {
-        if !mains.contains(&t.main()) {
-            mains.push(t.main());
-        }
-    }
-    let (list, key): (&[FixtureId], FixtureId) = if mains.len() > 1 {
-        (&mains, fid.main())
-    } else {
-        (targets, fid)
-    };
-    let n = list.len();
-    let i = list
-        .iter()
-        .position(|t| *t == key || *t == key.main())
-        .unwrap_or(0);
-    if n > 1 {
-        i as f32 / (n - 1) as f32
-    } else {
-        0.0
     }
 }
 

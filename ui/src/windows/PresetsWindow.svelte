@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { presetColor } from '../lib/color';
   // A preset pool. "dynamic" follows the encoder bar's feature group, as
   // MA3's Dynamic preset pool does; a fixed pool shows one kind.
   import { engine } from '../lib/engine.svelte';
@@ -18,15 +19,9 @@
   const used = $derived(new Set((prog?.lines ?? []).flatMap((l) => ('preset' in l.content ? [l.content.preset] : []))));
   const usedPh = $derived(new Set((prog?.lines ?? []).flatMap((l) => ('phaser' in l.content ? [l.content.phaser] : []))));
 
-  function swatch(p: Preset): string | undefined {
-    const g = p.global ?? {};
-    if (g.ColorR === undefined && g.ColorG === undefined && g.ColorB === undefined) return undefined;
-    const c = (v = 0) => Math.round(Math.min(1, v + (g.ColorW ?? 0) * 0.6) * 255);
-    return `rgb(${c(g.ColorR)},${c(g.ColorG)},${c(g.ColorB)})`;
-  }
   const tiles = $derived<Tile[]>(kind === 'phaser'
     ? (show?.phasers ?? []).map((p) => ({ id: p.id, label: p.name, state: usedPh.has(p.id) ? 'sel' : '' }))
-    : (show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, state: used.has(p.id) ? 'sel' : '', swatch: swatch(p) })));
+    : (show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, state: used.has(p.id) ? 'sel' : '', swatch: show ? presetColor(show, p) : undefined })));
   const count = (k: string) => (k === 'phaser' ? show?.phasers.length ?? 0 : show?.presets.filter((p) => p.kind === k).length ?? 0);
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 

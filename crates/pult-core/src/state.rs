@@ -60,6 +60,28 @@ pub struct EngineState {
     /// invalidates it on every show change); `None` = resolve afresh.
     #[serde(skip)]
     pub render_cache: Option<crate::render::SharedCache>,
+    /// Phaser lines that stopped and are still fading out or finishing
+    /// their cycle (see [`OnStop`]).
+    #[serde(skip)]
+    pub ending_phasers: Vec<EndingPhaser>,
+}
+
+/// A phaser line that has stopped but still shows: fading out or running
+/// to the end of its cycle.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EndingPhaser {
+    pub line: CueLine,
+    /// Engine seconds when it stopped.
+    pub stopped_at: f64,
+    /// Intensity level it ran at (sequence master).
+    pub level: f32,
+}
+
+/// Where a running phaser line comes from, for [`EngineState::running_phasers`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhaserSource {
+    Programmer,
+    Sequence(SequenceId),
 }
 
 /// Sequence and cue number shown by Preview.
@@ -101,6 +123,7 @@ impl Default for EngineState {
             speed_bpm: BTreeMap::new(),
             taps: BTreeMap::new(),
             render_cache: None,
+            ending_phasers: Vec::new(),
         }
     }
 }
@@ -229,13 +252,14 @@ pub struct Programmer {
     pub inactive_lines: Vec<CueLine>,
     #[serde(default)]
     pub inactive_values: BTreeMap<FixtureId, BTreeMap<Attribute, f32>>,
-    /// Fade (seconds) per fixture from `Fade 3` / `Fade 0 Thru 3`; stored
-    /// as line timing (a fan where it runs evenly along a line's target).
+    /// Individual fade / delay per fixture (MA3's Fade and Delay encoder
+    /// layers). Phasers applied in the programmer ripple in by them, and
+    /// Store writes them into the cue's lines.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub fade: BTreeMap<FixtureId, f32>,
-    /// Delay per fixture, like `fade`.
+    pub timing: BTreeMap<FixtureId, crate::model::FixtureTiming>,
+    /// When each phaser was last applied (engine seconds), for the ripple-in.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub delay: BTreeMap<FixtureId, f32>,
+    pub phaser_started: BTreeMap<PhaserId, f64>,
     /// A value was given since the last selection: the next selection
     /// starts a new one instead of adding (MA3).
     #[serde(default)]
@@ -316,6 +340,21 @@ impl Programmer {
             .active_of(&self.units(), self.step)
             .into_iter()
             .map(|i| self.selection[i])
+            .collect()
+    }
+
+    /// Phase spread slot of every selected fixture from MAtricks and the
+    /// selection grid, for phaser lines. Empty while both are untouched, so
+    /// the phaser's own Blocks and Wings apply.
+    pub fn phaser_slots(&self) -> BTreeMap<FixtureId, (u32, u32)> {
+        if self.matricks.is_off() && self.grid.is_empty() {
+            return BTreeMap::new();
+        }
+        let slots = self.matricks.slots_of(&self.units());
+        self.selection
+            .iter()
+            .zip(slots)
+            .map(|(f, (i, n))| (*f, (i as u32, n as u32)))
             .collect()
     }
 
@@ -738,6 +777,14 @@ impl EngineState {
         let mut changed = false;
         self.transitions
             .retain(|_, t| now - t.started_at < t.fade as f64);
+        let ending = std::mem::take(&mut self.ending_phasers);
+        self.ending_phasers = ending
+            .into_iter()
+            .filter(|e| {
+                crate::render::ending_duration(show, self, e)
+                    .is_some_and(|d| now - e.stopped_at < d)
+            })
+            .collect();
         let ids: Vec<_> = self.playbacks.keys().copied().collect();
         for id in ids {
             let Some(s) = show.sequence(id) else {
@@ -1177,8 +1224,7 @@ impl EngineState {
                 content: LineContent::Preset(preset),
                 fade: None,
                 delay: None,
-                fade_to: None,
-                delay_to: None,
+                ..Default::default()
             });
         }
         Ok(())
@@ -1186,7 +1232,15 @@ impl EngineState {
 
     /// Runs a phaser on the selection (one line per selected group, one for
     /// loose fixtures), like applying a preset.
-    pub fn apply_phaser(&mut self, show: &Show, phaser: PhaserId) -> Result<(), StateError> {
+    /// Runs a phaser on the selection: one line per target, spread by the
+    /// selection's MAtricks and grid when they are set. It ripples in by
+    /// the programmer's fade / delay per fixture, from `now`.
+    pub fn apply_phaser(
+        &mut self,
+        show: &Show,
+        phaser: PhaserId,
+        now: f64,
+    ) -> Result<(), StateError> {
         let attrs = crate::phaser::attributes(
             show.phaser(phaser)
                 .ok_or(StateError::Unknown("phaser", phaser))?,
@@ -1203,6 +1257,8 @@ impl EngineState {
                     .any(|a| attrs.contains(a))
             })
         };
+        let slots = self.programmer.phaser_slots();
+        self.programmer.phaser_started.insert(phaser, now);
         for target in self.programmer.targets() {
             let content = LineContent::Phaser(phaser);
             let same = |l: &CueLine| {
@@ -1211,16 +1267,111 @@ impl EngineState {
             };
             self.programmer.lines.retain(|l| !same(l));
             self.programmer.inactive_lines.retain(|l| !same(l));
+            let fixtures: BTreeSet<FixtureId> = show.resolve_target(&target).into_iter().collect();
+            let spread = slots
+                .iter()
+                .filter(|(f, _)| fixtures.contains(f))
+                .map(|(f, s)| (*f, *s))
+                .collect();
             self.programmer.lines.push(CueLine {
                 target,
                 content,
+                spread,
                 fade: None,
                 delay: None,
-                fade_to: None,
-                delay_to: None,
+                ..Default::default()
             });
         }
         Ok(())
+    }
+
+    /// Phaser lines on stage now, with their source and intensity level.
+    /// Take this before a change and hand it to [`Self::end_phasers`] after.
+    pub fn running_phasers(&self, show: &Show, now: f64) -> Vec<(PhaserSource, CueLine, f32)> {
+        let mut out = Vec::new();
+        if !self.blind {
+            let p = &self.programmer;
+            for l in p.inactive_lines.iter().chain(&p.lines) {
+                if matches!(l.content, LineContent::Phaser(_)) {
+                    out.push((PhaserSource::Programmer, l.clone(), 1.0));
+                }
+            }
+        }
+        for (id, pb) in &self.playbacks {
+            let Some(seq) = show.sequence(*id) else {
+                continue;
+            };
+            let level = crate::render::sequence_level(show, self, *id, pb, now);
+            for l in crate::render::sequence_phaser_lines_now(seq, pb) {
+                out.push((PhaserSource::Sequence(*id), l.clone(), level));
+            }
+        }
+        out
+    }
+
+    /// Phaser lines that ran `before` and stopped: those whose phaser
+    /// fades or finishes on stop keep showing for a while. A cue change
+    /// inside a running sequence is handled by the render (from the cue's
+    /// timing), so only lines whose sequence went off count here.
+    pub fn end_phasers(
+        &mut self,
+        show: &Show,
+        before: Vec<(PhaserSource, CueLine, f32)>,
+        now: f64,
+    ) {
+        let after = self.running_phasers(show, now);
+        let prog_attrs = |target: &Target| -> BTreeSet<Attribute> {
+            after
+                .iter()
+                .filter(|(s, l, _)| *s == PhaserSource::Programmer && &l.target == target)
+                .filter_map(|(_, l, _)| match l.content {
+                    LineContent::Phaser(id) => show.phaser(id),
+                    _ => None,
+                })
+                .flat_map(crate::phaser::attributes)
+                .collect()
+        };
+        // A line that runs again is no longer ending.
+        self.ending_phasers.retain(|e| {
+            !after
+                .iter()
+                .any(|(_, l, _)| l.target == e.line.target && l.content == e.line.content)
+        });
+        for (src, line, level) in before {
+            let still = match src {
+                PhaserSource::Programmer => after.iter().any(|(s, l, _)| {
+                    *s == src && l.target == line.target && l.content == line.content
+                }),
+                PhaserSource::Sequence(id) => self.playbacks.contains_key(&id),
+            };
+            if still {
+                continue;
+            }
+            let LineContent::Phaser(pid) = line.content else {
+                continue;
+            };
+            let Some(p) = show.phaser(pid) else { continue };
+            if p.on_stop == OnStop::Snap {
+                continue;
+            }
+            // Replaced in the programmer by a phaser on the same attributes.
+            if src == PhaserSource::Programmer {
+                let taken = prog_attrs(&line.target);
+                if crate::phaser::attributes(p)
+                    .iter()
+                    .any(|a| taken.contains(a))
+                {
+                    continue;
+                }
+            }
+            self.ending_phasers
+                .retain(|e| !(e.line.target == line.target && e.line.content == line.content));
+            self.ending_phasers.push(EndingPhaser {
+                line,
+                stopped_at: now,
+                level,
+            });
+        }
     }
 
     /// MA3's three-step Clear: first the selection, then the active values
@@ -1253,8 +1404,6 @@ impl EngineState {
         for (id, vals) in std::mem::take(&mut p.values) {
             p.inactive_values.entry(id).or_default().extend(vals);
         }
-        p.fade.clear();
-        p.delay.clear();
     }
 
     pub fn clear_all(&mut self) {
@@ -1262,60 +1411,42 @@ impl EngineState {
     }
 
     /// Turns the active programmer into cue lines: recipe lines first, then
-    /// values lines (one per set of fixtures with the same values and
-    /// timing). `Fade` / `Delay` given in the programmer become line timing.
+    /// values lines (one per set of fixtures with the same values).
     pub fn programmer_as_lines(&self, show: &Show) -> Vec<CueLine> {
-        let p = &self.programmer;
-        let mut lines: Vec<CueLine> = p
-            .lines
-            .iter()
-            .map(|l| {
-                let mut l = l.clone();
-                let ids = show.resolve_target(&l.target);
-                if let Some((a, b)) = fan_along(&ids, &p.fade) {
-                    (l.fade, l.fade_to) = (Some(a), b);
-                }
-                if let Some((a, b)) = fan_along(&ids, &p.delay) {
-                    (l.delay, l.delay_to) = (Some(a), b);
-                }
-                l
-            })
-            .collect();
+        let mut lines = self.programmer.lines.clone();
         // Fixtures with the same hand values share one line, so "Group 1 At
         // 100" stores as one line (Fixture 1 Thru 10, Dimmer 100), not ten.
         let mut shared: Vec<(Vec<FixtureId>, &AttributeValues)> = Vec::new();
-        for (id, vals) in &p.values {
+        for (id, vals) in &self.programmer.values {
             match shared.iter_mut().find(|(_, v)| *v == vals) {
                 Some((ids, _)) => ids.push(*id),
                 None => shared.push((vec![*id], vals)),
             }
         }
-        // Timing that fans evenly along the fixtures stays one line; uneven
-        // timing splits the line per fixture.
-        let has =
-            |ids: &[FixtureId], m: &BTreeMap<FixtureId, f32>| ids.iter().any(|i| m.contains_key(i));
         for (ids, vals) in shared {
-            let fade = fan_along(&ids, &p.fade);
-            let delay = fan_along(&ids, &p.delay);
-            let even = (fade.is_some() || !has(&ids, &p.fade))
-                && (delay.is_some() || !has(&ids, &p.delay));
-            let groups: Vec<Vec<FixtureId>> = if even {
-                vec![ids]
-            } else {
-                ids.into_iter().map(|i| vec![i]).collect()
-            };
-            for ids in groups {
-                let mut l = CueLine::new(
-                    Target::Fixtures(ids.clone()),
-                    LineContent::Values(vals.clone()),
-                );
-                if let Some((a, b)) = fan_along(&ids, &p.fade) {
-                    (l.fade, l.fade_to) = (Some(a), b);
-                }
-                if let Some((a, b)) = fan_along(&ids, &p.delay) {
-                    (l.delay, l.delay_to) = (Some(a), b);
-                }
-                lines.push(l);
+            lines.push(CueLine {
+                target: Target::Fixtures(ids),
+                content: LineContent::Values(vals.clone()),
+                fade: None,
+                delay: None,
+                ..Default::default()
+            });
+        }
+        // Individual fade / delay go into the lines of the fixtures they
+        // belong to (a fixture's timing also covers its cells).
+        let timing = &self.programmer.timing;
+        if !timing.is_empty() {
+            for l in &mut lines {
+                let ids: BTreeSet<FixtureId> = show
+                    .resolve_target(&l.target)
+                    .into_iter()
+                    .map(|f| f.main())
+                    .collect();
+                l.timing = timing
+                    .iter()
+                    .filter(|(f, _)| ids.contains(&f.main()))
+                    .map(|(f, t)| (*f, *t))
+                    .collect();
             }
         }
         lines
@@ -1381,43 +1512,84 @@ impl EngineState {
         self.select_fixtures(show, inverted, SelectMode::Replace);
     }
 
-    /// `Fade 3` / `Fade 0 Thru 3` (or Delay): timing for the active
-    /// selection, fanned by MAtricks position; `None` removes it.
+    /// `Fade 3` / `Fade 0 Thru 3` (or Delay) on the command line: the
+    /// active selection's individual fade (or delay), fanned from `from` to
+    /// `to` by MAtricks position. No `from` removes it.
     pub fn set_timing(
         &mut self,
         delay: bool,
         from: Option<f32>,
         to: Option<f32>,
     ) -> Result<(), StateError> {
-        if self.programmer.selection.is_empty() {
+        let positions = self.programmer.fan_positions();
+        if positions.is_empty() {
             return Err(StateError::NoSelection);
         }
+        let Some(a) = from else {
+            self.clear_timing(delay);
+            return Ok(());
+        };
         let ok = |v: f32| {
             if v.is_finite() {
-                v.clamp(0.0, 3600.0)
+                v.clamp(0.0, 600.0)
             } else {
                 0.0
             }
         };
-        let fan = self.programmer.fan_positions();
-        let map = if delay {
-            &mut self.programmer.delay
-        } else {
-            &mut self.programmer.fade
-        };
-        for (id, t) in fan {
-            match from {
-                None => {
-                    map.remove(&id);
+        let (a, b) = (ok(a), to.map(ok).unwrap_or(ok(a)));
+        for (id, t) in positions {
+            let e = self.programmer.timing.entry(id).or_default();
+            let slot = if delay { &mut e.delay } else { &mut e.fade };
+            *slot = Some(((a + (b - a) * t) * 1000.0).round() / 1000.0);
+        }
+        Ok(())
+    }
+
+    /// MA3's Fade / Delay encoder layers: moves the fade (`delay = false`)
+    /// or delay of the active selection by `delta` seconds. `fan` adds
+    /// `delta` times each fixture's MAtricks fan position instead (first
+    /// fixture 0, last the full delta), so the line ripples; else Align
+    /// weights the turn as for attributes.
+    pub fn nudge_timing(&mut self, delay: bool, delta: f32, fan: bool) -> Result<(), StateError> {
+        let delta = if delta.is_finite() { delta } else { 0.0 };
+        let positions = self.programmer.fan_positions();
+        if positions.is_empty() {
+            return Err(StateError::NoSelection);
+        }
+        let mut align = self.programmer.matricks.align;
+        if !fan && positions.iter().all(|(_, t)| align.weight(*t) == 0.0) {
+            align = crate::matricks::Align::Off;
+        }
+        for (id, t) in positions {
+            let d = if fan {
+                delta * t
+            } else {
+                delta * align.weight(t)
+            };
+            let e = self.programmer.timing.entry(id).or_default();
+            let slot = if delay { &mut e.delay } else { &mut e.fade };
+            let v = (slot.unwrap_or(0.0) + d).clamp(0.0, 600.0);
+            *slot = Some((v * 1000.0).round() / 1000.0);
+        }
+        Ok(())
+    }
+
+    /// Clears the individual fade (`delay = false`) or delay of the active
+    /// selection.
+    pub fn clear_timing(&mut self, delay: bool) {
+        let p = &mut self.programmer;
+        for id in p.active_selection() {
+            if let Some(e) = p.timing.get_mut(&id) {
+                if delay {
+                    e.delay = None
+                } else {
+                    e.fade = None
                 }
-                Some(a) => {
-                    let a = ok(a);
-                    let b = to.map(ok).unwrap_or(a);
-                    map.insert(id, a + (b - a) * t);
+                if e.fade.is_none() && e.delay.is_none() {
+                    p.timing.remove(&id);
                 }
             }
         }
-        Ok(())
     }
 
     // ---- programmer modes ----------------------------------------------
@@ -1542,7 +1714,11 @@ impl EngineState {
         p.values.clear();
         p.inactive_lines.clear();
         p.inactive_values.clear();
+        p.timing.clear();
         for l in &cue.lines {
+            for (f, t) in &l.timing {
+                p.timing.insert(*f, *t);
+            }
             match &l.content {
                 LineContent::Values(_) => {
                     for (f, a, v) in crate::render::line_values(show, l) {
@@ -1719,35 +1895,8 @@ pub fn cue_duration(cue: &Cue) -> f64 {
     let base = (cue.delay + cue.fade) as f64;
     cue.lines
         .iter()
-        .map(|l| (l.delay.unwrap_or(cue.delay) + l.fade.unwrap_or(cue.fade)) as f64)
+        .map(|l| l.duration((cue.fade, cue.delay)) as f64)
         .fold(base, f64::max)
-}
-
-/// Timing of `ids` (in target order) as a line timing: one value when they
-/// share it, a fan (first, Some(last)) when it runs evenly from first to
-/// last, else nothing. Only when every fixture of the target has one.
-fn fan_along(ids: &[FixtureId], map: &BTreeMap<FixtureId, f32>) -> Option<(f32, Option<f32>)> {
-    // (fan position as render sees it, time) per unit.
-    let pts: Vec<(f32, f32)> = ids
-        .iter()
-        .map(|f| {
-            let v = map.get(f).or_else(|| map.get(&f.main())).copied()?;
-            Some((crate::render::fan_pos(ids, *f), v))
-        })
-        .collect::<Option<_>>()?;
-    let a = pts.iter().find(|(p, _)| *p == 0.0)?.1;
-    let b = pts
-        .iter()
-        .find(|(p, _)| *p == 1.0)
-        .map(|x| x.1)
-        .unwrap_or(a);
-    if pts.iter().all(|(_, v)| (v - a).abs() < 1e-3) {
-        return Some((a, None));
-    }
-    let even = pts
-        .iter()
-        .all(|(p, v)| (v - (a + (b - a) * p)).abs() < 1e-2);
-    even.then_some((a, Some(b)))
 }
 
 /// What a fixture outputs on an attribute when nothing drives it.
@@ -2011,8 +2160,7 @@ fn restore_next_cue(before: &Show, show: &mut Show, seq: SequenceId, number: f32
             content: LineContent::Values(v),
             fade: None,
             delay: None,
-            fade_to: None,
-            delay_to: None,
+            ..Default::default()
         })
         .collect();
     let snapshot = show.clone();
@@ -2248,8 +2396,7 @@ pub fn update_cues(
                     content: LineContent::Values(keep),
                     fade: None,
                     delay: None,
-                    fade_to: None,
-                    delay_to: None,
+                    ..Default::default()
                 });
             }
         }

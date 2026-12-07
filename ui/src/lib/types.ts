@@ -6,7 +6,14 @@ export type FixtureId = number | string;
 export type AttributeValues = Record<string, number>;
 
 /** `cell`: 0 or missing = the fixture itself, 1.. = cell (sub-fixture). */
-export interface ChannelDef { attribute: string; offset: number; fine?: number; default: number; cell?: number }
+/** A named part of a channel's range (wheel slot, strobe); from/to 0..1. */
+export interface ChannelRange { from: number; to: number; name: string; color?: string }
+export interface ChannelDef {
+  attribute: string; offset: number; fine?: number; default: number; cell?: number;
+  ranges?: ChannelRange[];
+  /** Pan/Tilt span in degrees: value 0 → [0], 1 → [1]. */
+  physical?: [number, number];
+}
 export interface Mode { name: string; footprint: number; channels: ChannelDef[]; virtual_dimmer?: boolean }
 export interface FixtureType { id: string; manufacturer: string; name: string; modes: Mode[] }
 export interface DmxAddress { universe: number; address: number }
@@ -42,10 +49,23 @@ export interface Phaser {
   width?: number; transition?: number;
   speed_master?: number | null;
   size?: number; wings?: number; blocks?: number;
+  /** What it does when it stops; missing = fade. */
+  on_stop?: OnStop;
+  /** Fade-out seconds for on_stop fade where no cue fade applies; missing = 1. */
+  stop_fade?: number;
 }
+export type OnStop = 'fade' | 'snap' | 'finish';
 export type Target = { group: number } | { fixtures: FixtureId[] };
 export type LineContent = { values: AttributeValues } | { preset: number } | { phaser: number } | { release: string[] };
-export interface CueLine { target: Target; content: LineContent; fade?: number; delay?: number; fade_to?: number; delay_to?: number }
+/** Individual fade / delay of one fixture on a line (Fade / Delay layers). */
+export interface FixtureTiming { fade?: number; delay?: number }
+export interface CueLine {
+  target: Target; content: LineContent; fade?: number; delay?: number;
+  /** Per fixture (key = fixture id as text). */
+  timing?: Record<string, FixtureTiming>;
+  /** Phaser lines: [slot, slots] per fixture from MAtricks / selection grid. */
+  spread?: Record<string, [number, number]>;
+}
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
 export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[]; note?: string }
 export interface Sequence {
@@ -115,6 +135,8 @@ export interface Programmer {
   values: Record<string, AttributeValues>;
   inactive_lines?: CueLine[];
   inactive_values?: Record<string, AttributeValues>;
+  /** Individual fade / delay per fixture (Fade / Delay layers). */
+  timing?: Record<string, FixtureTiming>;
 }
 /** `<` rise, `>` fall, `><` edges, `<>` centre. */
 export type Align = 'off' | 'rise' | 'fall' | 'edges' | 'centre';

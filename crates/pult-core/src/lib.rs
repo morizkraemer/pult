@@ -3,6 +3,7 @@
 //! network; the daemon (`pultd`) drives all of it.
 
 pub mod attribute;
+pub mod color;
 pub mod edit;
 pub mod fixture_id;
 pub mod input;

@@ -6,7 +6,7 @@
 // Oops step.
 
 import { engine } from './engine.svelte';
-import { attributes, isIntensity, lengthsFromStarts, spreadSlot, stepStarts, wave } from './phaser';
+import { attributes, isIntensity, lengthsFromStarts, lineSlot, stepStarts, wave } from './phaser';
 import { FEATURE_GROUPS, lineFixtures, SHORT, type FeatureGroup } from './attributes';
 import type { FixtureId, Phaser } from './types';
 import { expandUnits } from './fixtureId';
@@ -113,8 +113,18 @@ class PhaserEdit {
 
   /**
    * Per fixture running the edited phaser in the programmer: its phase in
-   * degrees (Blocks and Wings applied), as the engine spreads it.
+   * degrees (the line's MAtricks spread, else the phaser's Blocks and
+   * Wings), as the engine spreads it.
    */
+  /** MAtricks spread of the edited phaser's programmer lines (fixture → slot). */
+  get spread(): Record<string, [number, number]> {
+    const id = this.id, out: Record<string, [number, number]> = {};
+    for (const l of engine.snap?.state.programmer.lines ?? []) {
+      if ('phaser' in l.content && l.content.phaser === id) Object.assign(out, l.spread ?? {});
+    }
+    return out;
+  }
+
   get phases(): Map<FixtureId, number> {
     const out = new Map<FixtureId, number>();
     const p = this.phaser, show = engine.show;
@@ -125,7 +135,7 @@ class PhaserEdit {
       // fixture with cells), as the engine does.
       const fx = expandUnits(show, lineFixtures(show, l), this.attr);
       fx.forEach((id, k) => {
-        const [i, n] = spreadSlot(p, k, fx.length);
+        const [i, n] = lineSlot(p, l.spread, id, k, fx.length);
         const from = p.phase_from ?? 0, to = p.phase_to ?? 0;
         out.set(id, from + (n ? ((to - from) * i) / n : 0));
       });

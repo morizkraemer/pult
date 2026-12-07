@@ -94,8 +94,8 @@ fn fade_fan_is_stored_as_line_timing() {
     st.set_timing(false, Some(0.0), Some(3.0)).unwrap();
     store(&mut show, &st, 5.0, &[]);
     let l = &cue(&show, 2, 5.0).lines[0];
-    assert_eq!((l.fade, l.fade_to), (Some(0.0), Some(3.0)));
-    assert_eq!(l.timing_at(1.0, 0.0, 0.5).0, 1.5);
+    let f = |id: u32| l.timing[&fid(id)].fade;
+    assert_eq!((f(11), f(12), f(14)), (Some(0.0), Some(1.0), Some(3.0)));
 }
 
 #[test]
@@ -185,7 +185,8 @@ fn a_fade_fan_on_fixtures_with_cells_stays_one_line() {
     st.set_timing(false, Some(0.0), Some(3.0)).unwrap();
     let lines = st.programmer_as_lines(&show);
     assert_eq!(lines.len(), 1);
-    assert_eq!((lines[0].fade, lines[0].fade_to), (Some(0.0), Some(3.0)));
+    let f = |id: u32| lines[0].timing[&fid(id)].fade;
+    assert_eq!((f(1), f(10)), (Some(0.0), Some(3.0)));
     store_cue(
         &mut show,
         &st,

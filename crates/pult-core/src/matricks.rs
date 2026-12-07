@@ -163,9 +163,10 @@ impl Matricks {
         out
     }
 
-    /// Fan position 0..1 for each of these units (of the active fixtures):
-    /// units are counted among themselves, then Groups and Wings apply.
-    pub fn positions_of(&self, units: &[usize]) -> Vec<f32> {
+    /// Fan slot of each of these units (of the active fixtures) as
+    /// (slot, slots): units are counted among themselves, then Groups and
+    /// Wings apply. Fixtures with the same slot act alike.
+    pub fn slots_of(&self, units: &[usize]) -> Vec<(usize, usize)> {
         let mut distinct = units.to_vec();
         distinct.sort_unstable();
         distinct.dedup();
@@ -190,6 +191,16 @@ impl Matricks {
                     i = if wing % 2 == 1 { end - i } else { i - start };
                     cnt = part;
                 }
+                (i, cnt)
+            })
+            .collect()
+    }
+
+    /// Fan position 0..1 for each of these units (see [`Self::slots_of`]).
+    pub fn positions_of(&self, units: &[usize]) -> Vec<f32> {
+        self.slots_of(units)
+            .into_iter()
+            .map(|(i, cnt)| {
                 if cnt <= 1 {
                     0.0
                 } else {

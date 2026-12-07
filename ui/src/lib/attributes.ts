@@ -3,6 +3,7 @@
 
 import type { CueLine, FixtureId, PresetKind, Show } from './types';
 import { expandUnits, mainOf, parseFid, reachableAttributes } from './fixtureId';
+import { CANDIDATES, convertTargets, isColorSource } from './color';
 
 export interface FeatureGroup { name: string; kind: PresetKind; attributes: string[] }
 
@@ -96,7 +97,20 @@ export function programmerAttributes(show: Show, lines: CueLine[], values: Recor
       const ph = show.phasers.find((x) => x.id === (line.content as { phaser: number }).phaser);
       attrs = [...new Set(ph?.steps.flatMap((s) => Object.keys(s.values)) ?? [])];
     }
-    for (const a of attrs) for (const id of expandUnits(show, ids, a)) if (gives(id, a)) touch(id, a);
+    const lineTouched = new Map<FixtureId, Set<string>>();
+    for (const a of attrs) for (const id of expandUnits(show, ids, a)) if (gives(id, a)) {
+      touch(id, a);
+      if (!lineTouched.has(id)) lineTouched.set(id, new Set());
+      lineTouched.get(id)!.add(a);
+    }
+    // Colour converted for units the preset holds no colour for (lib/color).
+    if ('preset' in line.content && attrs.some(isColorSource)) {
+      const units = new Set(CANDIDATES.flatMap((a) => expandUnits(show, ids, a)));
+      for (const id of units) {
+        if ([...(lineTouched.get(id) ?? [])].some(isColorSource)) continue;
+        for (const a of convertTargets(show, id)) touch(id, a);
+      }
+    }
   }
   for (const [id, vals] of Object.entries(values)) {
     const u = parseFid(id);

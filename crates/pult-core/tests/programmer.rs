@@ -112,8 +112,8 @@ fn phaser_in_the_programmer() {
     let show = sample_show();
     let mut st = EngineState::default();
     st.select_group(&show, 4).unwrap();
-    st.apply_phaser(&show, 1).unwrap();
-    st.apply_phaser(&show, 1).unwrap();
+    st.apply_phaser(&show, 1, 0.0).unwrap();
+    st.apply_phaser(&show, 1, 0.0).unwrap();
     assert_eq!(
         st.programmer.lines.len(),
         1,
@@ -132,9 +132,9 @@ fn a_phaser_replaces_one_on_the_same_attributes() {
     show.phasers.push(wave2);
     let mut st = EngineState::default();
     st.select_group(&show, 4).unwrap();
-    st.apply_phaser(&show, 1).unwrap();
-    st.apply_phaser(&show, 2).unwrap(); // pan sway: different attribute, stays
-    st.apply_phaser(&show, 9).unwrap(); // dimmer again: replaces phaser 1
+    st.apply_phaser(&show, 1, 0.0).unwrap();
+    st.apply_phaser(&show, 2, 0.0).unwrap(); // pan sway: different attribute, stays
+    st.apply_phaser(&show, 9, 0.0).unwrap(); // dimmer again: replaces phaser 1
     let ids: Vec<_> = st
         .programmer
         .lines
@@ -246,8 +246,7 @@ fn update_replaces_same_kind_preset() {
         content: LineContent::Preset(3),
         fade: None,
         delay: None,
-        fade_to: None,
-        delay_to: None,
+        ..Default::default()
     }));
     assert!(!lines.iter().any(|l| l.content == LineContent::Preset(2)));
 }

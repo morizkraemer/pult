@@ -33,10 +33,13 @@
     if ('release' in c) return c.release.length ? `Release ${c.release.join(' · ')}` : 'Release (all)';
     return Object.entries(c.values).map(([a, v]) => `${a} ${Math.round(v * 100)}`).join(' · ');
   }
-  /** Line time; a fan shows as "0→3". */
+  /** Line time; individual per-fixture times show as their range ("0…3"). */
   const tm = (l: CueLine, k: 'fade' | 'delay') => {
-    const a = l[k], b = l[`${k}_to`];
-    return a === undefined ? '' : b === undefined ? String(a) : `${a}→${b}`;
+    if (l[k] !== undefined) return String(l[k]);
+    const v = Object.values(l.timing ?? {}).map((t) => t[k]).filter((x): x is number => x !== undefined);
+    if (!v.length) return '';
+    const lo = Math.min(...v), hi = Math.max(...v);
+    return lo === hi ? String(lo) : `${lo}…${hi}`;
   };
   const trig = (t: { kind: string; seconds?: number }) => (t.kind === 'wait' ? `Wait ${t.seconds}` : t.kind === 'follow' ? 'Follow' : 'Go');
   const goto = (i: number) => seqId != null && engine.fire({ cmd: 'goto', sequence: seqId, cue: i });

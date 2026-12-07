@@ -131,6 +131,22 @@ pub enum Command {
     TrackSheet {
         sequence: SequenceId,
     },
+    /// Fade / Delay encoder layers: moves the individual fade (`delay:
+    /// false`) or delay of the active selection by `delta` seconds. `fan`:
+    /// each fixture moves by `delta` times its MAtricks fan position, so
+    /// the first stays and the last moves most (a ripple).
+    NudgeTiming {
+        #[serde(default)]
+        delay: bool,
+        delta: f32,
+        #[serde(default)]
+        fan: bool,
+    },
+    /// Removes the individual fade (or delay) of the active selection.
+    ClearTiming {
+        #[serde(default)]
+        delay: bool,
+    },
     /// MA3 three-step Clear: selection, then active values, then all.
     Clear,
     ClearSelection,
@@ -346,7 +362,7 @@ pub async fn broadcaster(state: AppState) {
             continue;
         }
         let (snapshot, show) = {
-            let e = state.engine.lock().unwrap();
+            let e = crate::engine::lock(&state.engine);
             let show = (e.show_rev != last_rev).then(|| {
                 last_rev = e.show_rev;
                 json!({ "type": "show", "rev": e.show_rev, "show": e.show }).to_string()
@@ -399,7 +415,7 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
     let mut events = state.events.subscribe();
 
     let hello = {
-        let e = state.engine.lock().unwrap();
+        let e = crate::engine::lock(&state.engine);
         json!({ "type": "hello", "engine": "pult", "version": env!("CARGO_PKG_VERSION"), "rev": e.show_rev, "show": e.show })
     };
     if tx
@@ -467,7 +483,7 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
     let ok = |data: Value| Some(json!({ "type": "reply", "id": id, "ok": true, "data": data }));
     let cmd = raw.get("cmd").and_then(Value::as_str).unwrap_or("");
     // Lock order: engine, then clients.
-    let engine = state.engine.lock().unwrap();
+    let engine = crate::engine::lock(&state.engine);
     let mut clients = state.clients.lock().unwrap();
     match cmd {
         "identify" => {
@@ -534,6 +550,40 @@ pub async fn handle_async(state: &AppState, text: &str) -> Value {
     }
 }
 
+/// Keys that hold a time in seconds (or a phaser step length) anywhere in a
+/// command, its edits or a whole show: they must not be negative.
+const TIME_KEYS: &[&str] = &["fade", "delay", "off_fade", "seconds", "length"];
+
+/// Checks the numbers in a command before it reaches the engine: a typo
+/// such as `Fade -3` or a huge value is refused with a clear error instead
+/// of making a cue snap or a fade never end.
+pub fn check_numbers(v: &Value) -> Result<(), String> {
+    fn walk(v: &Value, key: Option<&str>) -> Result<(), String> {
+        match v {
+            Value::Number(n) => {
+                let x = n.as_f64().unwrap_or(0.0);
+                let name = key.unwrap_or("value");
+                if !x.is_finite() || x.abs() > f32::MAX as f64 {
+                    return Err(format!("{name} {x} is out of range"));
+                }
+                if key.is_some_and(|k| TIME_KEYS.contains(&k)) {
+                    if x < 0.0 {
+                        return Err(format!("{name} cannot be negative ({x})"));
+                    }
+                    if x > 86_400.0 {
+                        return Err(format!("{name} {x} is too large"));
+                    }
+                }
+                Ok(())
+            }
+            Value::Array(a) => a.iter().try_for_each(|x| walk(x, key)),
+            Value::Object(o) => o.iter().try_for_each(|(k, x)| walk(x, Some(k))),
+            _ => Ok(()),
+        }
+    }
+    walk(v, None)
+}
+
 pub fn handle(state: &AppState, text: &str) -> Value {
     let raw: Value = match serde_json::from_str(text) {
         Ok(v) => v,
@@ -542,6 +592,9 @@ pub fn handle(state: &AppState, text: &str) -> Value {
         }
     };
     let id = raw.get("id").cloned().unwrap_or(Value::Null);
+    if let Err(e) = check_numbers(&raw) {
+        return json!({ "type": "reply", "id": id, "ok": false, "error": format!("bad command: {e}") });
+    }
     let cmd: Command = match serde_json::from_value(raw) {
         Ok(c) => c,
         Err(e) => {
@@ -551,7 +604,7 @@ pub fn handle(state: &AppState, text: &str) -> Value {
     if matches!(cmd, Command::Ping) {
         return json!({ "type": "reply", "id": id, "ok": true, "data": null });
     }
-    let result = state.engine.lock().unwrap().apply(cmd);
+    let result = crate::engine::lock(&state.engine).apply(cmd);
     match result {
         Ok(data) => json!({ "type": "reply", "id": id, "ok": true, "data": data }),
         Err(err) => json!({ "type": "reply", "id": id, "ok": false, "error": err }),
