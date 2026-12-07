@@ -172,6 +172,18 @@ impl Show {
             }
         }
 
+        for r in &self.output.sacn {
+            if !(1..=63999).contains(&r.sacn_universe) {
+                errs.push(format!(
+                    "sACN universe {} is outside 1-63999",
+                    r.sacn_universe
+                ));
+            }
+            if r.priority > 200 {
+                errs.push(format!("sACN priority {} is above 200", r.priority));
+            }
+        }
+
         let fixture_ids: BTreeSet<_> = self.fixtures.iter().map(|f| f.id).collect();
         for g in &self.groups {
             for id in &g.fixtures {
@@ -566,6 +578,8 @@ pub enum FaderFunction {
 pub struct OutputConfig {
     #[serde(default)]
     pub artnet: Vec<ArtNetRoute>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sacn: Vec<SacnRoute>,
 }
 
 impl Default for OutputConfig {
@@ -576,8 +590,28 @@ impl Default for OutputConfig {
                 port_address: 0,
                 destination: "127.0.0.1".into(),
             }],
+            sacn: vec![],
         }
     }
+}
+
+/// Sends one Pult universe as one sACN (E1.31) universe.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SacnRoute {
+    /// Pult universe, 1-based.
+    pub universe: u16,
+    /// sACN universe, 1-63999.
+    pub sacn_universe: u16,
+    /// Unicast IP; `None` = multicast to 239.255.x.y.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<String>,
+    /// 0-200; receivers merge by highest priority.
+    #[serde(default = "default_priority")]
+    pub priority: u8,
+}
+
+fn default_priority() -> u8 {
+    100
 }
 
 /// Sends one Pult universe to one Art-Net port address.

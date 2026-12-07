@@ -35,6 +35,9 @@ struct Args {
     /// Local IPv4 to bind the Art-Net socket to.
     #[arg(long, default_value = "0.0.0.0")]
     artnet_bind: Ipv4Addr,
+    /// Turn off sACN output even if the show has sACN routes.
+    #[arg(long)]
+    no_sacn: bool,
     /// Output frames per second.
     #[arg(long, default_value_t = 44.0)]
     fps: f64,
@@ -90,6 +93,14 @@ async fn main() -> anyhow_free::Result {
         output::OutputConfig {
             fps: args.fps,
             destination_override: args.artnet_dest.clone(),
+            sacn_socket: if args.no_sacn {
+                None
+            } else {
+                let s = std::net::UdpSocket::bind((args.artnet_bind, 0))?;
+                s.set_multicast_ttl_v4(4)?;
+                Some(s)
+            },
+            sacn_cid: output::machine_cid(),
         },
     );
 

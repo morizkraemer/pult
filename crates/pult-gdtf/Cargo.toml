@@ -1,0 +1,12 @@
+[package]
+name = "pult-gdtf"
+description = "Import GDTF fixture types into Pult's model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+pult-core.workspace = true
+thiserror.workspace = true
+roxmltree = "0.21"
+zip = { version = "9", default-features = false, features = ["deflate"] }

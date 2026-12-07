@@ -48,6 +48,10 @@ pub enum Command {
     },
     /// Undo the last show change.
     Oops,
+    /// Adds (or replaces) a fixture type from a .gdtf file.
+    ImportGdtf {
+        file_base64: String,
+    },
     // programmer
     Select {
         fixtures: Vec<FixtureId>,

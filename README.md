@@ -13,6 +13,8 @@ This is the engine foundation. There is no real UI yet, only a bare debug page.
 |---|---|
 | `crates/pult-core` | Show data model, runtime state, versioned show files, and the pure per-frame render. No network, no clock. |
 | `crates/pult-artnet` | Art-Net 4 packet encoding: ArtDmx (with sequence byte) and ArtPollReply. |
+| `crates/pult-sacn` | sACN (E1.31) data packet encoding. |
+| `crates/pult-gdtf` | GDTF import into Pult fixture types. |
 | `crates/pultd` | The daemon: fixed-rate output loop, Art-Net sockets, WebSocket API, debug page. |
 
 ## Run
@@ -25,7 +27,7 @@ cargo run -p pultd -- --artnet-dest 192.168.178.127
 
 Options (`pultd --help`): `--listen`, `--shows <dir>`, `--show <name>`,
 `--show-version <n>`, `--artnet-dest <ip[:port]>` (overrides the show's
-routes), `--artnet-bind <ip>`, `--fps` (default 44).
+Art-Net routes), `--artnet-bind <ip>`, `--no-sacn`, `--fps` (default 44).
 
 With no saved show, `pultd` starts the built-in **sample show**: ten generic
 fixtures on universe 1 (dimmers, RGB pars with a virtual dimmer, RGBW washes,
@@ -53,8 +55,8 @@ delay it). Each frame:
    4. programmer on top (its own phasers last), so the operator always wins
    5. group masters, grand master, blackout (intensity only)
    6. encode to 512-byte buffers (8/16-bit, virtual dimmer for fixtures without one)
-3. Each routed universe goes out as ArtDmx every frame. That is also the
-   keep-alive backdrop needs.
+3. Each routed universe goes out every frame, as ArtDmx and/or sACN. That is
+   also the keep-alive backdrop needs.
 
 The daemon binds UDP 6454 when it can (and then answers ArtPoll); if 6454 is
 taken it sends from an ephemeral port.
@@ -86,7 +88,11 @@ Everything saved lives in one JSON document (`pult_core::Show`):
 - **Executors**: page, slot, assignment (sequence, group master, grand master,
   FX speed) and fader function (Master; Temp = on while up). Controllers can
   address executors by slot on the current page.
-- **Output**: Art-Net routes, Pult universe → port address → destination IP.
+- **Output**: Art-Net routes (Pult universe → port address → destination IP)
+  and sACN routes (Pult universe → sACN universe, multicast or unicast,
+  priority). One universe can go out both ways at once, e.g. Art-Net to the
+  current node and sACN to the Show VLAN. The sACN CID is derived from the
+  machine id, so it stays the same across restarts.
 
 Show files are versioned: `shows/<name>/<name>.v0001.json`, `.v0002.json`, …
 Saving always creates a new file (create-new, never overwrite), and invalid
@@ -119,6 +125,7 @@ The engine also pushes:
 | `edit` | one show edit, `op` + its fields (see below) |
 | `edit_batch` | `edits: [...]`, applied as one transaction (all or nothing) |
 | `oops` | undo the last show change (up to 100 steps) |
+| `import_gdtf` | `file_base64`: adds or replaces a fixture type from a .gdtf file |
 | `save_show` | → `{version, path}` |
 | `list_versions` | `name?` |
 | `load_show` | `name?`, `version?` (latest if omitted) |
@@ -173,5 +180,6 @@ Deleting something still in use is refused with the list of users unless
 
 ## Not built yet
 
-Crossfade fader function, GDTF import,
-sACN, generic controller mapping, the real venue patch, and the real UI.
+Crossfade fader function, generic controller mapping, the real venue patch,
+and the real UI. GDTF import reads modes, channels (8/16-bit) and defaults;
+multi-break fixtures, per-pixel geometries and wheels are not used yet.

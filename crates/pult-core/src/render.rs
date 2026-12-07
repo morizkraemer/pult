@@ -139,8 +139,9 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
 /// Step 6: write resolved values into DMX buffers.
 pub fn encode(show: &Show, values: &FixtureValues) -> BTreeMap<u16, Universe> {
     let mut universes: BTreeMap<u16, Universe> = BTreeMap::new();
-    for r in &show.output.artnet {
-        universes.entry(r.universe).or_insert([0; 512]);
+    let routed = show.output.artnet.iter().map(|r| r.universe);
+    for u in routed.chain(show.output.sacn.iter().map(|r| r.universe)) {
+        universes.entry(u).or_insert([0; 512]);
     }
     let empty = AttributeValues::new();
     for f in &show.fixtures {

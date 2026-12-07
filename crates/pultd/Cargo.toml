@@ -8,6 +8,9 @@ license.workspace = true
 [dependencies]
 pult-core.workspace = true
 pult-artnet.workspace = true
+pult-sacn.workspace = true
+pult-gdtf.workspace = true
+base64 = "0.23"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -17,3 +20,6 @@ clap.workspace = true
 futures-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate"] }
