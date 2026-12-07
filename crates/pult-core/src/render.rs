@@ -89,7 +89,13 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
 
     // 4: programmer overrides everything it touches (intensity included).
     // Inactive values (after the second Clear) sit under the active ones.
-    let p = &state.programmer;
+    // In Blind the programmer stays off stage.
+    let empty = crate::state::Programmer::default();
+    let p = if state.blind {
+        &empty
+    } else {
+        &state.programmer
+    };
     for (lines, values) in [
         (&p.inactive_lines, &p.inactive_values),
         (&p.lines, &p.values),
@@ -108,6 +114,27 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
     }
     for line in p.inactive_lines.iter().chain(&p.lines) {
         apply_phaser(show, state, &mut out, line, 1.0, 1.0, now);
+    }
+
+    // Highlight: the active selection at full, open white.
+    if state.highlight {
+        for fid in state.programmer.active_selection() {
+            let Some((_, mode)) = show.fixture(fid).and_then(|f| show.fixture_mode(f)) else {
+                continue;
+            };
+            let slot = out.entry(fid).or_default();
+            for a in [
+                Attribute::Dimmer,
+                Attribute::ColorR,
+                Attribute::ColorG,
+                Attribute::ColorB,
+                Attribute::ColorW,
+            ] {
+                if mode.has_attribute(&a) {
+                    slot.insert(a, 1.0);
+                }
+            }
+        }
     }
 
     // 5: masters. Make sure every fixture with intensity has a Dimmer value so
@@ -145,8 +172,41 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
         slot.insert(Attribute::Dimmer, d * scale);
     }
 
+    // Programmer fades: from the stage value at the change to the target.
+    for ((fid, attr), t) in &state.transitions {
+        let k = if t.fade > 0.0 {
+            ((now - t.started_at) as f32 / t.fade).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        if k >= 1.0 {
+            continue;
+        }
+        let Some((_, mode)) = show.fixture(*fid).and_then(|f| show.fixture_mode(f)) else {
+            continue;
+        };
+        let default = mode
+            .channels
+            .iter()
+            .find(|c| c.attribute == *attr)
+            .map(|c| c.default)
+            .unwrap_or(0.0);
+        let slot = out.entry(*fid).or_default();
+        let to = slot.get(attr).copied().unwrap_or(default);
+        slot.insert(attr.clone(), t.from + (to - t.from) * k);
+    }
+
     out.retain(|_, v| !v.is_empty());
     out
+}
+
+/// Static values a sequence puts on stage when it sits on cue `idx`
+/// (tracked values included when the sequence tracks); phasers left out.
+pub fn cue_state(show: &Show, seq: &Sequence, idx: usize) -> BTreeMap<(FixtureId, Attribute), f32> {
+    cue_values(show, seq, idx)
+        .into_iter()
+        .map(|(k, (v, _))| (k, v))
+        .collect()
 }
 
 /// Step 6: write resolved values into DMX buffers.

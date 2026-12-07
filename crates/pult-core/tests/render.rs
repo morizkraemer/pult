@@ -161,6 +161,7 @@ fn ltp_latest_trigger_wins() {
         auto_start: true,
         auto_stop: true,
         cues: vec![Cue {
+            note: String::new(),
             number: 1.0,
             name: String::new(),
             fade: 0.0,
@@ -324,6 +325,7 @@ fn store_cue_keeps_recipes() {
         Some("Stored".into()),
         None,
         StoreMode::Create,
+        false,
     )
     .unwrap();
     let idx = show.sequences[0]
@@ -356,6 +358,8 @@ fn store_preset_from_programmer() {
         &PresetRef::Id(50),
         Some("Left".into()),
         Some(PresetKind::Position),
+        Default::default(),
+        None,
     )
     .unwrap();
     let p = show.preset(50).unwrap();
@@ -625,9 +629,29 @@ fn store_modes() {
     st.select(vec![1]);
     st.set_attribute(&show, Attribute::Dimmer, 0.3).unwrap();
     // Existing cue needs overwrite or merge.
-    let err = store_cue(&mut show, &st, 1, Some(2.0), None, None, StoreMode::Create).unwrap_err();
+    let err = store_cue(
+        &mut show,
+        &st,
+        1,
+        Some(2.0),
+        None,
+        None,
+        StoreMode::Create,
+        false,
+    )
+    .unwrap_err();
     assert_eq!(err, StateError::CueExists(2.0));
-    store_cue(&mut show, &st, 1, Some(2.0), None, None, StoreMode::Merge).unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        1,
+        Some(2.0),
+        None,
+        None,
+        StoreMode::Merge,
+        false,
+    )
+    .unwrap();
     assert_eq!(show.sequences[0].cues[1].lines.len(), 5);
     store_cue(
         &mut show,
@@ -637,15 +661,36 @@ fn store_modes() {
         None,
         Some(1.0),
         StoreMode::Overwrite,
+        false,
     )
     .unwrap();
     assert_eq!(show.sequences[0].cues[1].lines.len(), 1);
     assert_eq!(show.sequences[0].cues[1].name, "Blue", "name kept");
     assert_eq!(show.sequences[0].cues[1].fade, 1.0);
     // Point cue goes in order; unknown sequence is created.
-    store_cue(&mut show, &st, 1, Some(1.5), None, None, StoreMode::Create).unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        1,
+        Some(1.5),
+        None,
+        None,
+        StoreMode::Create,
+        false,
+    )
+    .unwrap();
     assert_eq!(show.sequences[0].cues[1].number, 1.5);
-    store_cue(&mut show, &st, 50, None, None, None, StoreMode::Create).unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        50,
+        None,
+        None,
+        None,
+        StoreMode::Create,
+        false,
+    )
+    .unwrap();
     assert_eq!(show.sequence(50).unwrap().cues[0].number, 1.0);
     assert!(show.validate().is_empty());
 }

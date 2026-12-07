@@ -155,6 +155,8 @@ fn presets_by_pool_address() {
         &PresetRef::Address("4.20".into()),
         None,
         None,
+        Default::default(),
+        None,
     )
     .unwrap();
     let p = show.preset(id).unwrap();
@@ -167,7 +169,9 @@ fn presets_by_pool_address() {
         &st,
         &PresetRef::Address("99.1".into()),
         None,
-        None
+        None,
+        Default::default(),
+        None,
     )
     .is_err());
 }
@@ -180,7 +184,7 @@ fn update_writes_only_what_the_cue_holds() {
     st.select(vec![11, 31]);
     st.set_attribute(&show, Attribute::ColorG, 0.5).unwrap();
     st.set_attribute(&show, Attribute::Pan, 0.3).unwrap(); // cue 1 has no pan
-    assert_eq!(update_cues(&mut show, &st, None).unwrap(), 1);
+    assert_eq!(update_cues(&mut show, &st, None, None).unwrap(), 1);
     let lines = &show.sequence(1).unwrap().cues[0].lines;
     let last = lines.last().unwrap();
     assert_eq!(last.target, Target::Fixtures(vec![11]));
@@ -192,7 +196,7 @@ fn update_writes_only_what_the_cue_holds() {
     st.select(vec![31]);
     st.set_attribute(&show, Attribute::Pan, 0.3).unwrap();
     assert_eq!(
-        update_cues(&mut show, &st, None),
+        update_cues(&mut show, &st, None, None),
         Err(StateError::NothingToUpdate)
     );
 
@@ -217,7 +221,7 @@ fn update_replaces_same_kind_preset() {
     st.go(&show, 1, 0.0).unwrap();
     st.select_group(&show, 1).unwrap();
     st.apply_preset(&show, 3).unwrap(); // blue on the RGB group
-    update_cues(&mut show, &st, Some(1)).unwrap();
+    update_cues(&mut show, &st, Some(1), None).unwrap();
     let lines = &show.sequence(1).unwrap().cues[0].lines;
     assert!(lines.contains(&CueLine {
         target: Target::Group(1),

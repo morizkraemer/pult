@@ -11,7 +11,7 @@ use axum::response::{Html, IntoResponse};
 use axum::routing::get;
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
-use pult_core::edit::{Edit, StoreMode};
+use pult_core::edit::{Edit, PresetScope, StoreMode};
 use pult_core::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -103,8 +103,11 @@ pub enum Command {
     ClearAll,
     /// Writes the programmer into running cues that already hold those
     /// values (all running sequences, or just `sequence`).
+    /// With `sequence` and `cue`: that cue, running or not.
     Update {
         sequence: Option<SequenceId>,
+        #[serde(default)]
+        cue: Option<f32>,
     },
     UpdatePreset {
         preset: PresetRef,
@@ -116,6 +119,9 @@ pub enum Command {
         fade: Option<f32>,
         #[serde(default)]
         mode: StoreMode,
+        /// Tracking sequences: keep the next cue as it was (MA3 Cue Only).
+        #[serde(default)]
+        cue_only: bool,
     },
     StoreGroup {
         group: GroupId,
@@ -127,6 +133,36 @@ pub enum Command {
         preset: PresetRef,
         name: Option<String>,
         kind: Option<PresetKind>,
+        /// selective (default), global (per fixture type), universal.
+        #[serde(default)]
+        scope: PresetScope,
+        /// On an existing preset: merge (default), overwrite, remove, create.
+        #[serde(default)]
+        mode: Option<StoreMode>,
+    },
+    /// MA3 Edit Cue: the cue's lines replace the programmer.
+    LoadCue {
+        sequence: SequenceId,
+        number: f32,
+    },
+    /// Programmer modes.
+    Blind {
+        on: bool,
+    },
+    Highlight {
+        on: bool,
+    },
+    Freeze {
+        on: bool,
+    },
+    /// Shows a cue in the blind frame; no `sequence` turns Preview off.
+    Preview {
+        sequence: Option<SequenceId>,
+        cue: Option<f32>,
+    },
+    /// Programmer fade time in seconds (0 = snap).
+    ProgrammerFade {
+        seconds: f32,
     },
     // playback
     Go {

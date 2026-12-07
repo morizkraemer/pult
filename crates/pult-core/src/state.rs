@@ -26,6 +26,43 @@ pub struct EngineState {
     /// is 0 while this is not empty.
     #[serde(default)]
     pub swap: BTreeSet<SequenceId>,
+    /// MA3 Blind: the programmer is not sent to stage. UIs show what it
+    /// would look like from the blind frame (see [`EngineState::blind_state`]).
+    #[serde(default)]
+    pub blind: bool,
+    /// MA3 Highlight: the active selection (the stepped fixture while
+    /// stepping) goes to full intensity and open white on stage. Not stored.
+    #[serde(default)]
+    pub highlight: bool,
+    /// MA3 Freeze: output holds the last frame (pultd stops rendering).
+    #[serde(default)]
+    pub freeze: bool,
+    /// A cue shown in the blind frame as if its sequence sat on it, with
+    /// the stage left alone (MA3 Preview).
+    #[serde(default)]
+    pub preview: Option<PreviewCue>,
+    /// Programmer fade time, seconds: changes the programmer makes on
+    /// stage fade over this long (MA3 programmer time). 0 = snap.
+    #[serde(default)]
+    pub programmer_fade: f32,
+    /// Running programmer fades, from the stage value at the change.
+    #[serde(skip)]
+    pub transitions: BTreeMap<(FixtureId, Attribute), Transition>,
+}
+
+/// Sequence and cue number shown by Preview.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PreviewCue {
+    pub sequence: SequenceId,
+    pub cue: f32,
+}
+
+/// One attribute fading after a programmer change.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Transition {
+    pub from: f32,
+    pub started_at: f64,
+    pub fade: f32,
 }
 
 fn first_page() -> u16 {
@@ -43,6 +80,12 @@ impl Default for EngineState {
             trigger_counter: 0,
             page: 1,
             swap: BTreeSet::new(),
+            blind: false,
+            highlight: false,
+            freeze: false,
+            preview: None,
+            programmer_fade: 0.0,
+            transitions: BTreeMap::new(),
         }
     }
 }
@@ -202,6 +245,10 @@ pub enum StateError {
     CueExists(f32),
     #[error("nothing on page {0} slot {1}")]
     EmptySlot(u16, u16),
+    #[error("preset {0} already exists; store with merge or overwrite")]
+    PresetExists(String),
+    #[error("no cue {0} to {1}")]
+    NoCue(f32, &'static str),
 }
 
 impl EngineState {
@@ -447,6 +494,8 @@ impl EngineState {
     /// rendering. Returns true if anything changed.
     pub fn tick(&mut self, show: &Show, now: f64) -> bool {
         let mut changed = false;
+        self.transitions
+            .retain(|_, t| now - t.started_at < t.fade as f64);
         let ids: Vec<_> = self.playbacks.keys().copied().collect();
         for id in ids {
             let Some(s) = show.sequence(id) else {
@@ -894,6 +943,138 @@ impl EngineState {
         lines
     }
 
+    // ---- programmer modes ----------------------------------------------
+
+    /// Static values the programmer puts on stage right now (empty in
+    /// Blind): what a programmer fade fades between.
+    pub fn programmer_on_stage(&self, show: &Show) -> BTreeMap<(FixtureId, Attribute), f32> {
+        let mut out = BTreeMap::new();
+        if self.blind {
+            return out;
+        }
+        let p = &self.programmer;
+        for (lines, values) in [
+            (&p.inactive_lines, &p.inactive_values),
+            (&p.lines, &p.values),
+        ] {
+            for l in lines {
+                for (f, a, v) in crate::render::line_values(show, l) {
+                    out.insert((f, a), v);
+                }
+            }
+            for (f, vals) in values {
+                for (a, v) in vals {
+                    out.insert((*f, a.clone()), *v);
+                }
+            }
+        }
+        out
+    }
+
+    /// Starts programmer fades for everything that changed on stage since
+    /// `before` (from [`Self::programmer_on_stage`]), from what the stage
+    /// showed (`current`, the last frame).
+    pub fn start_programmer_fade(
+        &mut self,
+        show: &Show,
+        before: &BTreeMap<(FixtureId, Attribute), f32>,
+        current: &crate::render::FixtureValues,
+        now: f64,
+    ) {
+        let fade = self.programmer_fade;
+        if fade.is_nan() || fade <= 0.0 {
+            self.transitions.clear();
+            return;
+        }
+        let after = self.programmer_on_stage(show);
+        let keys: BTreeSet<&(FixtureId, Attribute)> = before.keys().chain(after.keys()).collect();
+        for k in keys {
+            if before.get(k) == after.get(k) {
+                continue;
+            }
+            let from = current
+                .get(&k.0)
+                .and_then(|v| v.get(&k.1))
+                .copied()
+                .or_else(|| channel_default(show, k.0, &k.1));
+            if let Some(from) = from {
+                self.transitions.insert(
+                    k.clone(),
+                    Transition {
+                        from,
+                        started_at: now,
+                        fade,
+                    },
+                );
+            }
+        }
+    }
+
+    /// The state the blind frame renders: programmer shown, the preview
+    /// cue (if any) sitting fully faded in on its sequence, no highlight.
+    pub fn blind_state(&self, show: &Show) -> EngineState {
+        let mut st = self.clone();
+        st.blind = false;
+        st.highlight = false;
+        st.transitions.clear();
+        if let Some(pv) = self.preview {
+            if let Some(idx) = show
+                .sequence(pv.sequence)
+                .and_then(|s| s.cues.iter().position(|c| c.number == pv.cue))
+            {
+                st.trigger_counter += 1;
+                st.playbacks.insert(
+                    pv.sequence,
+                    Playback {
+                        cue: idx,
+                        from_cue: None,
+                        started_at: f64::NEG_INFINITY,
+                        trigger_order: st.trigger_counter,
+                        paused_at: None,
+                        release: None,
+                        flash: false,
+                        temporary: false,
+                    },
+                );
+            }
+        }
+        st
+    }
+
+    /// MA3 Edit Cue: the cue's own lines replace the programmer (selection
+    /// kept). Recipe lines stay lines; stored values become hand values.
+    pub fn load_cue(
+        &mut self,
+        show: &Show,
+        seq: SequenceId,
+        number: f32,
+    ) -> Result<(), StateError> {
+        let s = show
+            .sequence(seq)
+            .ok_or(StateError::Unknown("sequence", seq))?;
+        let cue = s
+            .cues
+            .iter()
+            .find(|c| c.number == number)
+            .ok_or(StateError::NoCue(number, "edit"))?;
+        let p = &mut self.programmer;
+        p.lines.clear();
+        p.values.clear();
+        p.inactive_lines.clear();
+        p.inactive_values.clear();
+        for l in &cue.lines {
+            match &l.content {
+                LineContent::Values(_) => {
+                    for (f, a, v) in crate::render::line_values(show, l) {
+                        p.values.entry(f).or_default().insert(a, v);
+                    }
+                }
+                _ => p.lines.push(l.clone()),
+            }
+        }
+        Ok(())
+    }
+
     // ---- executor keys -------------------------------------------------
 
     /// A press (`pressed = true`) or release of an executor key. What it
@@ -1046,6 +1227,21 @@ pub fn cue_duration(cue: &Cue) -> f64 {
         .fold(base, f64::max)
 }
 
+/// What a fixture outputs on an attribute when nothing drives it.
+pub fn channel_default(show: &Show, fid: FixtureId, attr: &Attribute) -> Option<f32> {
+    let (_, mode) = show.fixture(fid).and_then(|f| show.fixture_mode(f))?;
+    if !mode.has_attribute(attr) {
+        return None;
+    }
+    Some(
+        mode.channels
+            .iter()
+            .find(|c| c.attribute == *attr)
+            .map(|c| c.default)
+            .unwrap_or(0.0),
+    )
+}
+
 fn clamp01(v: f32) -> f32 {
     if v.is_nan() {
         0.0
@@ -1057,8 +1253,12 @@ fn clamp01(v: f32) -> f32 {
 // ---- show edits driven by the programmer ------------------------------
 
 /// Stores the programmer as a cue, MA3-style. Without a number the cue goes
-/// after the last one. An existing number needs `Overwrite` or `Merge`. A
-/// sequence that does not exist yet is created. Returns the cue number.
+/// after the last one. An existing number needs `Overwrite`, `Merge` or
+/// `Remove` (which takes the programmer's content out of the cue). A
+/// sequence that does not exist yet is created. With `cue_only` in a
+/// tracking sequence, the next cue gets back what it had before, so the
+/// change does not track on. Returns the cue number.
+#[allow(clippy::too_many_arguments)]
 pub fn store_cue(
     show: &mut Show,
     state: &EngineState,
@@ -1067,13 +1267,22 @@ pub fn store_cue(
     name: Option<String>,
     fade: Option<f32>,
     mode: crate::edit::StoreMode,
+    cue_only: bool,
 ) -> Result<f32, StateError> {
     use crate::edit::StoreMode;
     if state.programmer.is_empty() {
         return Err(StateError::EmptyProgrammer);
     }
+    if let Some(n) = number {
+        if !(n.is_finite() && n > 0.0) {
+            return Err(StateError::NoCue(n, "store"));
+        }
+    }
     let lines = state.programmer_as_lines();
     if show.sequence(seq).is_none() {
+        if mode == StoreMode::Remove {
+            return Err(StateError::Unknown("sequence", seq));
+        }
         show.sequences.push(Sequence {
             id: seq,
             name: format!("Sequence {seq}"),
@@ -1096,10 +1305,17 @@ pub fn store_cue(
     match s.cues.iter_mut().find(|c| c.number == number) {
         Some(_) if mode == StoreMode::Create => return Err(StateError::CueExists(number)),
         Some(c) => {
-            if mode == StoreMode::Overwrite {
-                c.lines = lines;
-            } else {
-                crate::edit::merge_lines(&snapshot, &mut c.lines, lines);
+            match mode {
+                StoreMode::Overwrite => c.lines = lines,
+                StoreMode::Remove => {
+                    crate::edit::remove_from_lines(
+                        &snapshot,
+                        &mut c.lines,
+                        &state.programmer.lines,
+                        &state.programmer.values,
+                    );
+                }
+                _ => crate::edit::merge_lines(&snapshot, &mut c.lines, lines),
             }
             if let Some(n) = name {
                 c.name = n;
@@ -1108,6 +1324,7 @@ pub fn store_cue(
                 c.fade = f.max(0.0);
             }
         }
+        None if mode == StoreMode::Remove => return Err(StateError::NoCue(number, "remove from")),
         None => {
             s.cues.push(Cue {
                 number,
@@ -1116,11 +1333,68 @@ pub fn store_cue(
                 delay: 0.0,
                 trigger: Trigger::Go,
                 lines,
+                note: String::new(),
             });
             s.cues.sort_by(|a, b| a.number.total_cmp(&b.number));
         }
     }
+    if cue_only {
+        restore_next_cue(&snapshot, show, seq, number);
+    }
     Ok(number)
+}
+
+/// Cue only: whatever the cue after `number` showed before the store and
+/// shows differently now goes into that next cue as stored values.
+fn restore_next_cue(before: &Show, show: &mut Show, seq: SequenceId, number: f32) {
+    let Some(s) = show.sequence(seq) else { return };
+    if !s.tracking {
+        return; // without tracking nothing carries into the next cue
+    }
+    let Some(next_idx) = s.cues.iter().position(|c| c.number > number) else {
+        return;
+    };
+    let next_number = s.cues[next_idx].number;
+    let after_vals = crate::render::cue_state(show, s, next_idx);
+    let Some(old_seq) = before.sequence(seq) else {
+        return;
+    };
+    let Some(old_idx) = old_seq.cues.iter().position(|c| c.number == next_number) else {
+        return;
+    };
+    let before_vals = crate::render::cue_state(before, old_seq, old_idx);
+    let mut restore: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+    for (k, v) in &after_vals {
+        // Nothing held it before: back to the fixture's default.
+        let old = before_vals
+            .get(k)
+            .copied()
+            .or_else(|| channel_default(before, k.0, &k.1));
+        if let Some(old) = old.filter(|o| o != v) {
+            restore.entry(k.0).or_default().insert(k.1.clone(), old);
+        }
+    }
+    if restore.is_empty() {
+        return;
+    }
+    let lines: Vec<CueLine> = restore
+        .into_iter()
+        .map(|(f, v)| CueLine {
+            target: Target::Fixtures(vec![f]),
+            content: LineContent::Values(v),
+            fade: None,
+            delay: None,
+        })
+        .collect();
+    let snapshot = show.clone();
+    if let Some(c) = show
+        .sequences
+        .iter_mut()
+        .find(|s| s.id == seq)
+        .and_then(|s| s.cues.iter_mut().find(|c| c.number == next_number))
+    {
+        crate::edit::merge_lines(&snapshot, &mut c.lines, lines);
+    }
 }
 
 /// Stores the current selection as a group (replacing one with that id).
@@ -1148,27 +1422,41 @@ pub fn store_group(
     Ok(())
 }
 
-/// Stores the programmer's hand-set values into a preset (per fixture).
-/// The preset is named by id or by MA3 address ("4.11"). Creates it if it
-/// does not exist (an address gives the kind and pool number), merges
-/// otherwise. Returns the preset id.
+/// Stores the programmer's hand-set values into a preset. The preset is
+/// named by id or by MA3 address ("4.11") and created if it does not exist
+/// (an address gives the kind and pool number). `scope` picks the layer
+/// (MA3 preset modes): selective = per fixture, global = per fixture type,
+/// universal = one value for every fixture; for the shared layers the
+/// first fixture (by id) gives the value. `mode` on an existing preset:
+/// merge (default), overwrite (drop its old values first), remove (take
+/// these attributes out of that layer), create (refuse). Returns the id.
 pub fn store_preset(
     show: &mut Show,
     state: &EngineState,
     preset: &PresetRef,
     name: Option<String>,
     kind: Option<crate::attribute::PresetKind>,
+    scope: crate::edit::PresetScope,
+    mode: Option<crate::edit::StoreMode>,
 ) -> Result<PresetId, StateError> {
     use crate::attribute::PresetKind;
+    use crate::edit::{PresetScope, StoreMode};
     if state.programmer.values.is_empty() {
         return Err(StateError::EmptyProgrammer);
     }
-    let idx = match show.resolve_preset(preset).map(|p| p.id) {
+    let existing = show.resolve_preset(preset).map(|p| p.id);
+    let idx = match existing {
+        Some(_) if mode == Some(StoreMode::Create) => {
+            return Err(StateError::PresetExists(preset_label(preset)))
+        }
         Some(id) => show
             .presets
             .iter()
             .position(|p| p.id == id)
             .expect("resolved"),
+        None if mode == Some(StoreMode::Remove) => {
+            return Err(StateError::UnknownPreset(preset_label(preset)))
+        }
         None => {
             let (id, kind, number) = match preset {
                 PresetRef::Id(id) => (*id, kind.unwrap_or_default(), None),
@@ -1183,7 +1471,7 @@ pub fn store_preset(
             };
             let mut p = Preset {
                 id,
-                name: name.clone().unwrap_or_else(|| format!("Preset {id}")),
+                name: String::new(),
                 kind,
                 number,
                 global: Default::default(),
@@ -1197,25 +1485,64 @@ pub fn store_preset(
             show.presets.len() - 1
         }
     };
+    let types: BTreeMap<FixtureId, FixtureTypeId> = show
+        .fixtures
+        .iter()
+        .map(|f| (f.id, f.fixture_type.clone()))
+        .collect();
     let p = &mut show.presets[idx];
     if let Some(n) = name {
         p.name = n;
     }
     let kind = p.kind;
+    let fits = |a: &crate::Attribute| kind == PresetKind::All || a.family() == kind;
+    if mode == Some(StoreMode::Overwrite) {
+        p.global.clear();
+        p.per_type.clear();
+        p.per_fixture.clear();
+    }
+    let remove = mode == Some(StoreMode::Remove);
+    // Values per layer key; for the shared layers the first fixture (by id)
+    // gives the value.
+    let mut writes: BTreeMap<Option<String>, AttributeValues> = BTreeMap::new();
     for (fid, vals) in &state.programmer.values {
-        let entry = p.per_fixture.entry(*fid).or_default();
+        let key = match scope {
+            PresetScope::Selective => Some(fid.to_string()),
+            PresetScope::Global => match types.get(fid) {
+                Some(t) => Some(t.clone()),
+                None => continue,
+            },
+            PresetScope::Universal => None,
+        };
+        let w = writes.entry(key).or_default();
+        for (a, v) in vals.iter().filter(|(a, _)| fits(a)) {
+            w.entry(a.clone()).or_insert(*v);
+        }
+    }
+    for (key, vals) in writes {
+        let layer = match (scope, key) {
+            (PresetScope::Selective, Some(k)) => p
+                .per_fixture
+                .entry(k.parse().expect("fixture id"))
+                .or_default(),
+            (PresetScope::Global, Some(t)) => p.per_type.entry(t).or_default(),
+            _ => &mut p.global,
+        };
         for (a, v) in vals {
-            if kind == PresetKind::All || a.family() == kind {
-                entry.insert(a.clone(), *v);
+            if remove {
+                layer.remove(&a);
+            } else {
+                layer.insert(a, v);
             }
         }
     }
     p.per_fixture.retain(|_, v| !v.is_empty());
+    p.per_type.retain(|_, v| !v.is_empty());
     Ok(p.id)
 }
 
 /// MA3 Update: writes the active programmer into the current cue of running
-/// sequences (or just `only`), but only where that cue already holds the
+/// sequences (or just `only`; with `cue` too, into that cue), but only where that cue already holds the
 /// value: hand-set values for fixture/attributes the cue delivers, presets
 /// replacing one of the same kind on the same target, phasers replacing a
 /// phaser on the same target. Returns how many cues changed.
@@ -1223,16 +1550,31 @@ pub fn update_cues(
     show: &mut Show,
     state: &EngineState,
     only: Option<SequenceId>,
+    cue: Option<f32>,
 ) -> Result<usize, StateError> {
     if state.programmer.is_empty() {
         return Err(StateError::EmptyProgrammer);
     }
-    let targets: Vec<(SequenceId, usize)> = state
-        .playbacks
-        .iter()
-        .filter(|(id, pb)| pb.release.is_none() && only.is_none_or(|o| o == **id))
-        .map(|(id, pb)| (*id, pb.cue))
-        .collect();
+    let targets: Vec<(SequenceId, usize)> = match (only, cue) {
+        // Update Cue 3 Sequence 1: that cue, running or not.
+        (Some(seq), Some(n)) => {
+            let s = show
+                .sequence(seq)
+                .ok_or(StateError::Unknown("sequence", seq))?;
+            let idx = s
+                .cues
+                .iter()
+                .position(|c| c.number == n)
+                .ok_or(StateError::NoCue(n, "update"))?;
+            vec![(seq, idx)]
+        }
+        _ => state
+            .playbacks
+            .iter()
+            .filter(|(id, pb)| pb.release.is_none() && only.is_none_or(|o| o == **id))
+            .map(|(id, pb)| (*id, pb.cue))
+            .collect(),
+    };
     let kind = |show: &Show, c: &LineContent| match c {
         LineContent::Preset(p) => show.preset(*p).map(|p| p.kind),
         _ => None,

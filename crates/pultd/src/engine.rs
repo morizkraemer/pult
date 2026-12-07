@@ -23,6 +23,9 @@ pub struct Engine {
     /// Bumped on every show change so clients know to refetch it.
     pub show_rev: u64,
     pub last_frame: Option<Frame>,
+    /// What the console would show with the programmer (and Preview) in
+    /// place, while Blind or Preview is on; the stage gets `last_frame`.
+    pub blind_fixtures: Option<pult_core::FixtureValues>,
     pub stats: OutputStats,
     /// Previous shows for Oops (undo), newest last.
     pub history: Vec<Show>,
@@ -80,6 +83,7 @@ impl Engine {
             dirty: version.is_none(),
             show_rev: 1,
             last_frame: None,
+            blind_fixtures: None,
             stats: OutputStats::default(),
             history: Vec::new(),
             ui_changed: false,
@@ -94,9 +98,24 @@ impl Engine {
     }
 
     /// One output frame: advance triggers, then render.
+    /// While Freeze is on the last frame is sent again.
     pub fn frame(&mut self) -> Frame {
         let now = self.now();
+        let blind = self.state.blind || self.state.preview.is_some();
+        if self.state.freeze {
+            if let Some(f) = &self.last_frame {
+                if blind {
+                    let st = self.state.blind_state(&self.show);
+                    self.blind_fixtures = Some(pult_core::render::resolve(&self.show, &st, now));
+                }
+                return f.clone();
+            }
+        }
         self.state.tick(&self.show, now);
+        self.blind_fixtures = blind.then(|| {
+            let st = self.state.blind_state(&self.show);
+            pult_core::render::resolve(&self.show, &st, now)
+        });
         render(&self.show, &self.state, now)
     }
 
@@ -129,7 +148,18 @@ impl Engine {
         let coalesce = matches!((phaser_put, self.last_phaser_put),
             (Some(id), Some((last, at))) if id == last && now.duration_since(at) < COALESCE);
         let loads = matches!(cmd, Command::LoadShow { .. });
+        // Programmer time: what the programmer showed before this command.
+        let fading = self.state.programmer_fade > 0.0;
+        let before = fading.then(|| self.state.programmer_on_stage(&self.show));
         let result = self.apply_inner(cmd);
+        if let (Some(before), Some(frame)) = (&before, &self.last_frame) {
+            if self.state.programmer_fade > 0.0 {
+                let t = self.now();
+                let current = frame.fixtures.clone();
+                self.state
+                    .start_programmer_fade(&self.show, before, &current, t);
+            }
+        }
         if loads {
             return result;
         }
@@ -233,9 +263,9 @@ impl Engine {
             Command::NudgeAttribute { attribute, delta } => {
                 let empty = pult_core::FixtureValues::new();
                 let current = self
-                    .last_frame
+                    .blind_fixtures
                     .as_ref()
-                    .map(|f| &f.fixtures)
+                    .or(self.last_frame.as_ref().map(|f| &f.fixtures))
                     .unwrap_or(&empty);
                 st.nudge_attribute(show, attribute, delta, current)
                     .map_err(e)?
@@ -252,8 +282,45 @@ impl Engine {
             Command::ClearSelection => st.clear_selection(),
             Command::ClearActive => st.clear_active(),
             Command::ClearAll => st.clear_all(),
-            Command::Update { sequence } => {
-                let n = state::update_cues(&mut self.show, &self.state, sequence).map_err(e)?;
+            Command::LoadCue { sequence, number } => {
+                st.load_cue(show, sequence, number).map_err(e)?
+            }
+            Command::Blind { on } => st.blind = on,
+            Command::Highlight { on } => st.highlight = on,
+            Command::Freeze { on } => st.freeze = on,
+            Command::Preview { sequence, cue } => {
+                st.preview = match sequence {
+                    None => None,
+                    Some(seq) => {
+                        let s = show
+                            .sequence(seq)
+                            .ok_or_else(|| format!("unknown sequence {seq}"))?;
+                        let number = match cue {
+                            Some(n) if s.cues.iter().any(|c| c.number == n) => n,
+                            Some(n) => return Err(format!("no cue {n} in sequence {seq}")),
+                            None => s
+                                .cues
+                                .first()
+                                .map(|c| c.number)
+                                .ok_or_else(|| format!("sequence {seq} has no cues"))?,
+                        };
+                        Some(state::PreviewCue {
+                            sequence: seq,
+                            cue: number,
+                        })
+                    }
+                }
+            }
+            Command::ProgrammerFade { seconds } => {
+                st.programmer_fade = if seconds.is_finite() {
+                    seconds.clamp(0.0, 60.0)
+                } else {
+                    0.0
+                }
+            }
+            Command::Update { sequence, cue } => {
+                let n =
+                    state::update_cues(&mut self.show, &self.state, sequence, cue).map_err(e)?;
                 self.show_changed();
                 return Ok(json!({ "cues": n }));
             }
@@ -268,6 +335,7 @@ impl Engine {
                 name,
                 fade,
                 mode,
+                cue_only,
             } => {
                 let number = state::store_cue(
                     &mut self.show,
@@ -277,6 +345,7 @@ impl Engine {
                     name,
                     fade,
                     mode,
+                    cue_only,
                 )
                 .map_err(e)?;
                 self.show_changed();
@@ -331,9 +400,23 @@ impl Engine {
                 self.show_changed();
                 return Ok(summary);
             }
-            Command::StorePreset { preset, name, kind } => {
-                let id = state::store_preset(&mut self.show, &self.state, &preset, name, kind)
-                    .map_err(e)?;
+            Command::StorePreset {
+                preset,
+                name,
+                kind,
+                scope,
+                mode,
+            } => {
+                let id = state::store_preset(
+                    &mut self.show,
+                    &self.state,
+                    &preset,
+                    name,
+                    kind,
+                    scope,
+                    mode,
+                )
+                .map_err(e)?;
                 self.show_changed();
                 let p = self.show.preset(id).expect("just stored");
                 return Ok(json!({ "preset": id, "address": p.address() }));
@@ -438,6 +521,7 @@ impl Engine {
             "state": self.state,
             "playbacks": playbacks,
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
+            "blind_fixtures": self.blind_fixtures,
             "dmx": dmx,
             "output": self.stats,
         })
@@ -484,6 +568,7 @@ fn version_json(v: &VersionInfo) -> Value {
 mod tests {
     use super::*;
     use pult_core::sample::sample_show;
+    use pult_core::Attribute;
 
     fn engine() -> Engine {
         let dir = std::env::temp_dir().join(format!(
@@ -610,6 +695,90 @@ mod tests {
         )
         .unwrap();
         assert_eq!(e.show.executors[0].keys.len(), 2);
+    }
+
+    #[test]
+    fn programmer_modes_over_the_api() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"blind","on":true}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":1}"#,
+        )
+        .unwrap();
+        let f = e.frame();
+        assert_eq!(f.universes[&1][0], 0, "blind: stage untouched");
+        assert_eq!(
+            e.blind_fixtures.as_ref().unwrap()[&1][&Attribute::Dimmer],
+            1.0
+        );
+        e.last_frame = Some(f);
+        assert!(e.snapshot()["blind_fixtures"].is_object());
+        cmd(&mut e, r#"{"cmd":"preview","sequence":1,"cue":3}"#).unwrap();
+        assert!(cmd(&mut e, r#"{"cmd":"preview","sequence":1,"cue":9}"#).is_err());
+        cmd(&mut e, r#"{"cmd":"preview","sequence":null}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"blind","on":false}"#).unwrap();
+        e.last_frame = Some(e.frame());
+        assert!(e.blind_fixtures.is_none());
+        assert_eq!(e.last_frame.as_ref().unwrap().universes[&1][0], 255);
+
+        // Freeze holds the frame even when the programmer changes.
+        cmd(&mut e, r#"{"cmd":"freeze","on":true}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":0}"#,
+        )
+        .unwrap();
+        assert_eq!(e.frame().universes[&1][0], 255);
+        cmd(&mut e, r#"{"cmd":"freeze","on":false}"#).unwrap();
+        assert_eq!(e.frame().universes[&1][0], 0);
+
+        // Programmer time: a change starts a fade from the last frame.
+        e.last_frame = Some(e.frame());
+        cmd(&mut e, r#"{"cmd":"programmer_fade","seconds":5}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Dimmer","value":1}"#,
+        )
+        .unwrap();
+        assert!(!e.state.transitions.is_empty());
+        assert!(e.frame().universes[&1][0] < 255);
+
+        // Edit Cue, then Store Remove / Cue only / Update Cue arrive.
+        cmd(&mut e, r#"{"cmd":"load_cue","sequence":1,"number":2}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"store_cue","sequence":1,"number":2,"mode":"remove"}"#,
+        )
+        .unwrap();
+        assert!(e.show.sequences[0].cues[1].lines.is_empty());
+        cmd(
+            &mut e,
+            r#"{"cmd":"store_cue","sequence":1,"number":2,"mode":"merge","cue_only":true}"#,
+        )
+        .unwrap();
+        // Same lines again: nothing left to update.
+        assert!(cmd(&mut e, r#"{"cmd":"update","sequence":1,"cue":2}"#).is_err());
+        cmd(&mut e, r#"{"cmd":"clear_all"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[21]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"ColorR","value":0.3}"#,
+        )
+        .unwrap();
+        let r = cmd(
+            &mut e,
+            r#"{"cmd":"store_preset","preset":"4.40","scope":"universal"}"#,
+        )
+        .unwrap();
+        let p = e.show.preset(r["preset"].as_u64().unwrap() as u32).unwrap();
+        assert_eq!(p.global[&Attribute::ColorR], 0.3);
+        assert!(cmd(
+            &mut e,
+            r#"{"cmd":"store_preset","preset":"4.40","mode":"create"}"#
+        )
+        .is_err());
     }
 
     #[test]

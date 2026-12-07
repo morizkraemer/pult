@@ -713,6 +713,9 @@ pub struct Cue {
     #[serde(default)]
     pub trigger: Trigger,
     pub lines: Vec<CueLine>,
+    /// Free text for the operator (MA3 cue Note).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
