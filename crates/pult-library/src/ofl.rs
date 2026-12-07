@@ -259,6 +259,17 @@ impl<'a> Converter<'a> {
                 fines.push((coarse, i as u16));
                 continue;
             }
+            // "Reserved for future use" and the like: a channel that does
+            // nothing gets no attribute (no encoder, no sheet column); the
+            // slot stays in the footprint and outputs 0.
+            let caps = capabilities_of(found.def);
+            if !caps.is_empty()
+                && caps
+                    .iter()
+                    .all(|c| c.get("type").and_then(Value::as_str) == Some("NoFunction"))
+            {
+                continue;
+            }
             let cell = match &found.pixel {
                 None => 0,
                 Some(px) => {
@@ -309,6 +320,13 @@ fn aliases(v: &Value) -> Vec<String> {
         .flatten()
         .filter_map(Value::as_str)
         .map(String::from)
+        .collect()
+}
+
+fn capabilities_of(def: &Map<String, Value>) -> Vec<Map<String, Value>> {
+    capabilities(&Value::Object(def.clone()))
+        .into_iter()
+        .cloned()
         .collect()
 }
 

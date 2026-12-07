@@ -61,24 +61,27 @@
   }
   // ◀ ▶ pick another phaser; it replaces the running one on the selection.
   async function stepPhaser(dir: number) {
-    const list = (show?.phasers ?? []).map((p) => p.id).sort((a, b) => a - b);
-    if (!list.length) return;
-    const cur = list.indexOf(phaserEdit.id ?? list[0]);
-    const next = list[(cur + dir + list.length) % list.length];
-    phaserEdit.chosen = next;
-    await runOnSelection(next);
+    const next = phaserEdit.cycle(dir);
+    if (next !== null) await runOnSelection(next);
   }
+  const pe = phaserEdit;
   const phEncoders = $derived.by(() => {
     if (!ph) return [];
     const from = ph.phase_from ?? 0, to = ph.phase_to ?? 0, w = ph.wings ?? 0;
     const pct = (v: number) => `${Math.round(v * 100)} %`;
+    const sel = pe.selStep, vals = pe.stepValues;
+    const shownV = sel === null ? vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length) : vals[sel];
     return [
+      { name: `${SHORT[pe.attr] ?? pe.attr} ${sel === null ? 'All' : sel + 1}`, value: pe.norm(shownV ?? 0), text: sel === null ? 'All steps' : pe.pct(shownV),
+        nudge: (d: number) => pe.nudgeStepValue(pe.relative ? d * pe.range * 2 : d) },
       { name: 'Speed', value: Math.min(1, ph.bpm / 240), text: `${+ph.bpm.toFixed(1)} BPM`,
         nudge: (d: number) => phaserEdit.update((q) => { q.bpm = Math.max(0, Math.round((q.bpm + d * 120) * 2) / 2); }) },
       { name: 'Phase', value: Math.min(1, Math.abs(to - from) / 720), text: `${Math.round(from)} → ${Math.round(to)}`,
         nudge: (d: number) => phaserEdit.update((q) => { q.phase_to = Math.round((q.phase_to ?? 0) + d * 360); }) },
       { name: 'Width', value: ph.width ?? 1, text: pct(ph.width ?? 1),
         nudge: (d: number) => phaserEdit.update((q) => { q.width = Math.max(0, Math.min(1, (q.width ?? 1) + d)); }) },
+      { name: 'Transition', value: ph.transition ?? 1, text: pct(ph.transition ?? 1),
+        nudge: (d: number) => phaserEdit.update((q) => { q.transition = Math.max(0, Math.min(1, (q.transition ?? 1) + d)); }) },
       { name: 'Size', value: Math.min(1, ph.size ?? 1), text: pct(ph.size ?? 1),
         nudge: (d: number) => phaserEdit.update((q) => { q.size = Math.max(0, Math.min(2, (q.size ?? 1) + d)); }) },
       { name: 'Wings', value: w > 1 ? Math.min(1, w / 8) : 0, text: w > 1 ? String(w) : 'off',
@@ -93,14 +96,30 @@
   });
 </script>
 
-<section class="win bar" class:inwin={inWindow} aria-label="Encoder bar">
+<section class="win bar" class:inwin={inWindow} class:ph={!!ph} aria-label="Encoder bar">
+  {#if ph}
+    <!-- MA3 step bar: pick a step (or All) for the value encoder; + adds one. -->
+    <div class="stepbar">
+      <button type="button" class="chip" aria-label="Previous phaser" onclick={() => stepPhaser(-1)}>◀</button>
+      <span class="phn"><span class="m">Phaser {ph.id}</span> <span class="dim">{ph.name}</span></span>
+      <button type="button" class="chip" aria-label="Next phaser" onclick={() => stepPhaser(1)}>▶</button>
+      <span class="sep"></span>
+      <button type="button" class="chip st" class:on={pe.selStep === null} onclick={() => (pe.step = null)}>All</button>
+      {#each ph.steps as _, i}
+        <button type="button" class="chip st" class:on={pe.selStep === i} onclick={() => (pe.step = i)}>{i + 1} / {ph.steps.length}</button>
+      {/each}
+      <button type="button" class="chip" aria-label="Add step" onclick={() => pe.addStep()}>+</button>
+      <button type="button" class="chip" aria-label="Delete step" disabled={ph.steps.length <= 1 || pe.selStep === null} onclick={() => pe.deleteStep()}>−</button>
+    </div>
+  {/if}
+  <div class="row">
   <div class="fgs">
     {#each FEATURE_GROUPS as g}
       {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
       <button type="button" class="tile c {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}" onclick={() => pickGroup(g)}>{g.name}{#if ui.featureGroup === g && pages > 1} <span class="pgn">{page + 1}/{pages}</span>{/if}</button>
     {/each}
   </div>
-  <div class="encs">
+  <div class="encs" class:seven={ui.encoderLayer === 'phaser' && !!ph}>
     {#if ui.encoderLayer === 'phaser'}
       {#if !ph}
         <div class="hint dim">No phaser to edit. Make one in the phaser editor.</div>
@@ -108,11 +127,6 @@
         {#each phEncoders as e (e.name)}
           <Encoder name={e.name} value={e.value} text={e.text} active onNudge={e.nudge} />
         {/each}
-        <div class="phn">
-          <button type="button" class="chip" aria-label="Previous phaser" onclick={() => stepPhaser(-1)}>◀</button>
-          <span class="m">{ph.id}</span> <span class="dim">{ph.name}</span>
-          <button type="button" class="chip" aria-label="Next phaser" onclick={() => stepPhaser(1)}>▶</button>
-        </div>
       {/if}
     {:else if !selection.length}
       <div class="hint dim">Select fixtures or a group to get encoders.</div>
@@ -128,17 +142,25 @@
     <button type="button" class="tile c {ui.encoderLayer === 'absolute' ? 'sel' : ''}" onclick={() => (ui.encoderLayer = 'absolute')}>Absolute</button>
     <button type="button" class="tile c {ui.encoderLayer === 'phaser' ? 'sel' : ''}" onclick={phaserLayer}>Phaser</button>
   </div>
+  </div>
 </section>
 
 <style>
-  .bar { height: 92px; flex: none; flex-direction: row; gap: 2px; padding: 3px; }
-  .bar.inwin { height: 100%; border: 0; flex-wrap: wrap; align-content: flex-start; }
+  .bar { height: 92px; flex: none; flex-direction: column; gap: 2px; padding: 3px; }
+  .bar.ph { height: calc(92px + var(--chip-h) + 4px); }
+  .bar.inwin { height: 100%; border: 0; }
+  .row { flex: 1; min-height: 0; display: flex; gap: 2px; }
+  .bar.inwin .row { flex-wrap: wrap; align-content: flex-start; }
+  .stepbar { flex: none; display: flex; align-items: center; gap: 2px; overflow-x: auto; white-space: nowrap; }
+  .stepbar .sep { width: 10px; flex: none; }
+  .st.on { background: var(--phaser, #a070e0); color: #fff; border-color: transparent; }
   .fgs { width: 370px; flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
   .fgs .tile { height: 41px; }
   .encs { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
+  .encs.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .layers { width: 90px; flex: none; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; }
-  .phn { align-self: center; padding: 0 6px; font-size: 11px; overflow: hidden; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
-  .chip { height: var(--chip-h); min-width: 30px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; }
+  .phn { padding: 0 6px; font-size: 11px; overflow: hidden; white-space: nowrap; max-width: 220px; text-overflow: ellipsis; }
+  .chip { height: var(--chip-h); min-width: 30px; padding: 0 6px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; flex: none; }
   .pgn { font-family: var(--mono); font-size: 10px; opacity: .8; }
   .hint { grid-column: 1 / -1; align-self: center; padding: 0 12px; }
 </style>

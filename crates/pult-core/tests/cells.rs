@@ -94,23 +94,19 @@ fn htp_per_cell_across_sequences() {
         (70, vec![line(fids([301]), 0.4)]),
         (71, vec![line(vec![c(2)], 1.0)]),
     ] {
-        show.sequences.push(Sequence {
-            id,
-            name: format!("S{id}"),
-            cues: vec![Cue {
-                number: 1.0,
-                name: String::new(),
-                fade: 0.0,
-                delay: 0.0,
-                trigger: Trigger::Go,
-                lines,
-            }],
-            tracking: false,
-            wrap: true,
-            off_fade: 0.0,
-            auto_start: true,
-            auto_stop: true,
+        let mut seq: Sequence = serde_json::from_value(serde_json::json!({
+            "id": id, "name": format!("S{id}"), "cues": []
+        }))
+        .unwrap();
+        seq.cues.push(Cue {
+            number: 1.0,
+            name: String::new(),
+            fade: 0.0,
+            delay: 0.0,
+            trigger: Trigger::Go,
+            lines,
         });
+        show.sequences.push(seq);
     }
     let mut st = EngineState::default();
     st.go(&show, 70, 0.0).unwrap();
@@ -131,6 +127,19 @@ fn phaser_on_the_parent_spreads_across_cells() {
     let l = lamps(&show, &st, 0.0);
     let distinct: std::collections::BTreeSet<u8> = l.iter().copied().collect();
     assert!(distinct.len() >= 5, "phase spread over the lamps: {l:?}");
+}
+
+#[test]
+fn fan_on_the_parent_runs_across_cells() {
+    let show = show();
+    let mut st = EngineState::default();
+    st.select(fids([301]));
+    st.fan_attribute(&show, Attribute::Dimmer, 0.0, 0.9)
+        .unwrap();
+    let l = lamps(&show, &st, 0.0);
+    assert_eq!(l[0], 0);
+    assert_eq!(l[9], 230);
+    assert!(l.windows(2).all(|w| w[0] < w[1]), "{l:?}");
 }
 
 #[test]

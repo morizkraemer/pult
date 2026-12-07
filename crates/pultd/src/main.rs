@@ -4,6 +4,7 @@ mod api;
 mod engine;
 mod library;
 mod output;
+mod rights;
 
 use clap::Parser;
 use engine::{Engine, Shared};
@@ -154,6 +155,7 @@ async fn main() -> anyhow_free::Result {
     }
     let app_state = api::AppState {
         engine,
+        clients: Default::default(),
         events,
         library,
     };
@@ -169,7 +171,11 @@ async fn main() -> anyhow_free::Result {
             .acceptor(axum_server::accept::NoDelayAcceptor::new());
         let server = axum_server::bind(args.https_listen)
             .acceptor(acceptor)
-            .serve(router.clone().into_make_service());
+            .serve(
+                router
+                    .clone()
+                    .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            );
         tracing::info!("UI also on https://{}/", args.https_listen);
         tokio::spawn(async move {
             if let Err(e) = server.await {
@@ -191,7 +197,11 @@ async fn main() -> anyhow_free::Result {
         args.listen,
         args.listen
     );
-    axum::serve(listener, router).await?;
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 

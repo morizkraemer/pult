@@ -44,8 +44,12 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
     let mut out = FixtureValues::new();
 
     // 1 + 2: playbacks in trigger order, so later ones win LTP.
+    // Ascending priority, then trigger order: later entries win LTP, and a
+    // higher priority overrides intensity instead of merging HTP.
+    let prio = |id: &SequenceId| show.sequence(*id).map(|s| s.priority).unwrap_or_default();
     let mut playbacks: Vec<(&SequenceId, &Playback)> = state.playbacks.iter().collect();
-    playbacks.sort_by_key(|(_, p)| p.trigger_order);
+    playbacks.sort_by_key(|(id, p)| (prio(id), p.trigger_order));
+    let mut owner: BTreeMap<(FixtureId, Attribute), Priority> = BTreeMap::new();
     let mut seq_phasers = Vec::new();
     for (seq_id, pb) in playbacks {
         let Some(seq) = show.sequence(*seq_id) else {
@@ -68,11 +72,16 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
         };
         let t = pb.time(now);
         for ((fid, attr), v) in sequence_output(show, seq, pb, t) {
+            let above = owner
+                .insert((fid, attr.clone()), seq.priority)
+                .is_some_and(|o| o < seq.priority);
             let slot = out.entry(fid).or_default();
-            if attr.is_intensity() {
+            if attr.is_intensity() && !above {
                 let v = v * level;
                 let cur = slot.get(&attr).copied().unwrap_or(0.0);
                 slot.insert(attr, cur.max(v));
+            } else if attr.is_intensity() {
+                slot.insert(attr, v * level);
             } else {
                 slot.insert(attr, v);
             }
@@ -213,10 +222,12 @@ fn sequence_master(show: &Show, state: &EngineState, seq: SequenceId) -> f32 {
 }
 
 type Key = (FixtureId, Attribute);
+/// Values of a cue, with the (fade, delay) of lines in the cue itself.
+type CueValues = BTreeMap<Key, (f32, Option<(f32, f32)>)>;
 
 /// What a cue puts on stage, with the timing of the lines that belong to the
 /// cue itself (tracked values from earlier cues carry `None`).
-fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> BTreeMap<Key, (f32, Option<(f32, f32)>)> {
+fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> CueValues {
     let mut out = BTreeMap::new();
     let start = if seq.tracking { 0 } else { idx };
     for (ci, cue) in seq.cues.iter().enumerate().take(idx + 1).skip(start) {
@@ -245,7 +256,7 @@ fn sequence_output(show: &Show, seq: &Sequence, pb: &Playback, now: f64) -> BTre
         Some(i) if i < seq.cues.len() => cue_values(show, seq, i),
         _ => BTreeMap::new(),
     };
-    let elapsed = (now - pb.started_at).max(0.0) as f32;
+    let elapsed = pb.cue_elapsed(Some(cue), now);
     let progress = |(fade, delay): (f32, f32)| -> Option<f32> {
         if elapsed < delay {
             None // not started yet
@@ -284,7 +295,70 @@ fn sequence_output(show: &Show, seq: &Sequence, pb: &Playback, now: f64) -> BTre
             out.insert(key.clone(), v);
         }
     }
+    if seq.mib {
+        move_in_black(show, seq, pb, &from, &to, elapsed, &mut out);
+    }
     out
+}
+
+/// Move in black. While fading into a cue, fixtures that were dark in the
+/// previous cue jump straight to their new position/colour/beam (the MIB
+/// already put them there). Once a cue has finished, fixtures dark in it
+/// and lit in the next cue take the next cue's non-intensity values.
+fn move_in_black(
+    show: &Show,
+    seq: &Sequence,
+    pb: &Playback,
+    from: &CueValues,
+    to: &CueValues,
+    elapsed: f32,
+    out: &mut BTreeMap<Key, f32>,
+) {
+    let dim = |m: &CueValues, f: FixtureId| {
+        m.get(&(f, Attribute::Dimmer))
+            .map(|(v, _)| *v)
+            .unwrap_or(0.0)
+    };
+    let fixtures: BTreeSet<FixtureId> = to.keys().map(|(f, _)| *f).collect();
+    if pb.from_cue.is_some() {
+        for &f in &fixtures {
+            if dim(from, f) <= 0.0 && dim(to, f) > 0.0 {
+                for ((kf, a), (v, _)) in to.range((f, Attribute::Dimmer)..) {
+                    if *kf != f {
+                        break;
+                    }
+                    if !a.is_intensity() {
+                        out.insert((f, a.clone()), *v);
+                    }
+                }
+            }
+        }
+    }
+    let Some(cue) = seq.cues.get(pb.cue) else {
+        return;
+    };
+    if pb.manual.is_some() || (elapsed as f64) < crate::state::cue_duration(cue) {
+        return;
+    }
+    let next_idx = if pb.cue + 1 < seq.cues.len() {
+        pb.cue + 1
+    } else if seq.wrap && seq.cues.len() > 1 {
+        0
+    } else {
+        return;
+    };
+    let next = cue_values(show, seq, next_idx);
+    let lit_next: BTreeSet<FixtureId> = next
+        .iter()
+        .filter(|((_, a), (v, _))| a.is_intensity() && *v > 0.0)
+        .map(|((f, _), _)| *f)
+        .collect();
+    for ((f, a), (v, _)) in &next {
+        let dark_now = out.get(&(*f, Attribute::Dimmer)).copied().unwrap_or(0.0) <= 0.0;
+        if !a.is_intensity() && dark_now && lit_next.contains(f) {
+            out.insert((*f, a.clone()), *v);
+        }
+    }
 }
 
 /// Phaser lines of a running sequence with their fade weight: lines new in
@@ -310,7 +384,7 @@ fn sequence_phaser_lines<'a>(seq: &'a Sequence, pb: &Playback, t: f64) -> Vec<(&
         }
         lines
     };
-    let elapsed = (t - pb.started_at).max(0.0) as f32;
+    let elapsed = pb.cue_elapsed(Some(cue), t);
     let progress = |(fade, delay): (f32, f32)| -> f32 {
         if elapsed < delay {
             0.0
@@ -353,10 +427,16 @@ fn phaser_speed(show: &Show, state: &EngineState, p: &Phaser) -> f32 {
             .find(|e| e.assignment == Assignment::FxSpeed)
             .map(|e| e.id)
     });
-    master
-        .and_then(|id| state.faders.get(&id))
-        .map(|v| v * 2.0)
-        .unwrap_or(1.0)
+    let Some(id) = master else { return 1.0 };
+    let fader = state.faders.get(&id).map(|v| v * 2.0).unwrap_or(1.0);
+    // A BPM on the master (Learn) replaces the phaser's own BPM.
+    let bpm = state
+        .speed_bpm
+        .get(&id)
+        .filter(|_| p.bpm > 0.0)
+        .map(|b| b / p.bpm)
+        .unwrap_or(1.0);
+    fader * bpm
 }
 
 /// Lays one phaser line over `out`. `weight` blends from the value

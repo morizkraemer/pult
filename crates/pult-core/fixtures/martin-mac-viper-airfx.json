@@ -194,31 +194,6 @@
           "default": 0.0
         },
         {
-          "attribute": "Reserved for future use 1",
-          "offset": 23,
-          "default": 0.0
-        },
-        {
-          "attribute": "Reserved for future use 2",
-          "offset": 24,
-          "default": 0.0
-        },
-        {
-          "attribute": "Reserved for future use 3",
-          "offset": 25,
-          "default": 0.0
-        },
-        {
-          "attribute": "Reserved for future use 4",
-          "offset": 26,
-          "default": 0.0
-        },
-        {
-          "attribute": "Reserved for future use 5",
-          "offset": 27,
-          "default": 0.0
-        },
-        {
           "attribute": "Quadray control",
           "offset": 28,
           "default": 0.39607844

@@ -226,6 +226,12 @@ impl Engine {
             Command::SelectNext => st.select_next().map_err(e)?,
             Command::SelectPrev => st.select_prev().map_err(e)?,
             Command::SelectAll => st.select_all_steps(),
+            Command::FanAttribute {
+                attribute,
+                from,
+                to,
+            } => st.fan_attribute(show, attribute, from, to).map_err(e)?,
+            Command::SetMatricks { matricks } => st.set_matricks(matricks),
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }
@@ -390,6 +396,18 @@ impl Engine {
                 st.set_fader(show, id, value, now).map_err(e)?
             }
             Command::Page { page } => st.set_page(page),
+            Command::Learn { at } => {
+                let id = exec_id(show, st, &at)?;
+                st.tap(id, now);
+                return Ok(json!({ "bpm": st.speed_bpm.get(&id) }));
+            }
+            Command::SpeedBpm { at, bpm } => {
+                let id = exec_id(show, st, &at)?;
+                match bpm.filter(|b| b.is_finite() && *b > 0.0) {
+                    Some(b) => st.speed_bpm.insert(id, b.clamp(1.0, 600.0)),
+                    None => st.speed_bpm.remove(&id),
+                };
+            }
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
 
@@ -422,6 +440,10 @@ impl Engine {
                     "paused": pb.paused_at.is_some(),
                     "releasing": pb.release.is_some(),
                     "flash": pb.flash,
+                    "rate": pb.rate,
+                    "crossfade": pb.manual.map(|m| m.progress),
+                    "priority": seq.priority,
+                    "mib": seq.mib,
                 }))
             })
             .collect();
@@ -436,6 +458,13 @@ impl Engine {
             "show": { "name": self.show.name, "version": self.version, "dirty": self.dirty, "rev": self.show_rev },
             "state": self.state,
             "playbacks": playbacks,
+            // MAtricks result: active fixtures in order, their fan position
+            // and how many Next/Prev steps the selection has.
+            "selection": {
+                "active": self.state.programmer.active_selection(),
+                "fan": self.state.programmer.fan_positions(),
+                "steps": self.state.programmer.matricks.step_count(self.state.programmer.selection.len()),
+            },
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
             "dmx": dmx,
             "output": self.stats,
@@ -648,6 +677,29 @@ mod tests {
         .contains("already used"));
         cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
         assert!(e.show.fixture(101).is_some());
+    }
+
+    #[test]
+    fn speed_master_learn_and_bpm() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"learn","executor":11}"#).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let r = cmd(&mut e, r#"{"cmd":"learn","executor":11}"#).unwrap();
+        assert!(r["bpm"].as_f64().unwrap() > 100.0);
+        cmd(&mut e, r#"{"cmd":"speed_bpm","slot":11,"bpm":128}"#).unwrap();
+        assert_eq!(e.state.speed_bpm[&11], 128.0);
+        cmd(&mut e, r#"{"cmd":"speed_bpm","slot":11,"bpm":null}"#).unwrap();
+        assert!(e.state.speed_bpm.is_empty());
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        let snap = e.snapshot();
+        assert_eq!(snap["playbacks"][0]["rate"], 1.0);
+        assert_eq!(snap["playbacks"][0]["priority"], "normal");
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"update_sequence","id":1,"priority":"high","mib":true}"#,
+        )
+        .unwrap();
+        assert!(e.show.sequence(1).unwrap().mib);
     }
 
     #[test]

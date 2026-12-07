@@ -1,0 +1,263 @@
+//! Playback depth: priorities, Solo, rate masters, crossfade, Learn, MIB.
+
+use pult_core::sample::sample_show;
+use pult_core::*;
+
+const DIM1: usize = 1;
+const SPOT1: usize = 51; // Pan, PanFine, Tilt, TiltFine, Dimmer, …
+
+fn dmx(show: &Show, st: &EngineState, t: f64, addr: usize) -> u8 {
+    render(show, st, t).universes[&1][addr - 1]
+}
+
+fn value(show: &Show, st: &EngineState, t: f64, f: u32, a: Attribute) -> f32 {
+    render(show, st, t).fixtures[&fid(f)][&a]
+}
+
+fn values(pairs: &[(Attribute, f32)]) -> AttributeValues {
+    pairs.iter().cloned().collect()
+}
+
+fn line(target: Target, vals: &[(Attribute, f32)]) -> CueLine {
+    CueLine {
+        target,
+        content: LineContent::Values(values(vals)),
+        fade: None,
+        delay: None,
+    }
+}
+
+fn cue(number: f32, fade: f32, lines: Vec<CueLine>) -> Cue {
+    Cue {
+        number,
+        name: String::new(),
+        fade,
+        delay: 0.0,
+        trigger: Trigger::Go,
+        lines,
+    }
+}
+
+fn seq(id: SequenceId, priority: Priority, cues: Vec<Cue>) -> Sequence {
+    Sequence {
+        id,
+        name: format!("S{id}"),
+        cues,
+        tracking: false,
+        wrap: true,
+        off_fade: 0.0,
+        auto_start: true,
+        auto_stop: true,
+        priority,
+        mib: false,
+    }
+}
+
+fn exec(id: ExecutorId, slot: u16, a: Assignment, fader: FaderFunction) -> Executor {
+    Executor {
+        id,
+        page: 1,
+        slot,
+        assignment: a,
+        fader,
+        keys: default_keys(),
+    }
+}
+
+#[test]
+fn higher_priority_overrides_intensity_and_ltp() {
+    let mut show = sample_show();
+    let dim = |v| {
+        line(
+            Target::Fixtures(pult_core::fids([1, 31])),
+            &[(Attribute::Dimmer, v), (Attribute::Pan, v)],
+        )
+    };
+    show.sequences
+        .push(seq(30, Priority::High, vec![cue(1.0, 0.0, vec![dim(0.2)])]));
+    show.sequences.push(seq(
+        31,
+        Priority::Normal,
+        vec![cue(1.0, 0.0, vec![dim(0.6)])],
+    ));
+    let mut st = EngineState::default();
+    st.go(&show, 1, 0.0).unwrap(); // everything full
+    st.go(&show, 30, 0.0).unwrap();
+    assert_eq!(dmx(&show, &st, 5.0, DIM1), 51, "High beats HTP full");
+    st.go(&show, 31, 1.0).unwrap(); // triggered later, but Normal
+    assert_eq!(dmx(&show, &st, 5.0, DIM1), 51);
+    assert!((value(&show, &st, 5.0, 31, Attribute::Pan) - 0.2).abs() < 1e-6);
+    // Same priority: HTP and LTP as before.
+    show.sequences
+        .iter_mut()
+        .find(|s| s.id == 30)
+        .unwrap()
+        .priority = Priority::Normal;
+    assert_eq!(dmx(&show, &st, 5.0, DIM1), 255);
+    assert!((value(&show, &st, 5.0, 31, Attribute::Pan) - 0.6).abs() < 1e-6);
+}
+
+#[test]
+fn solo_turns_the_others_off() {
+    let mut show = sample_show();
+    show.executors[0].keys = vec![KeyFunction::Solo];
+    let mut st = EngineState::default();
+    st.go(&show, 2, 0.0).unwrap();
+    st.go(&show, 3, 0.0).unwrap();
+    st.executor_key(&show, 1, 0, true, 1.0).unwrap();
+    let live: Vec<_> = st
+        .playbacks
+        .iter()
+        .filter(|(_, p)| p.release.is_none())
+        .map(|(id, _)| *id)
+        .collect();
+    assert_eq!(
+        live,
+        vec![1],
+        "others off (seq 3 fades out over its off fade)"
+    );
+}
+
+#[test]
+fn rate_master_scales_fades_without_jumps() {
+    let mut show = sample_show();
+    show.executors
+        .push(exec(50, 50, Assignment::RateMaster, FaderFunction::Master));
+    let mut st = EngineState::default();
+    st.set_fader(&show, 50, 1.0, 0.0).unwrap(); // rate 2
+    st.go(&show, 1, 0.0).unwrap(); // cue 1: 2 s fade to full
+    st.tick(&show, 0.0);
+    assert_eq!(
+        dmx(&show, &st, 0.5, DIM1),
+        128,
+        "half way after 0.5 s at 2x"
+    );
+    st.set_fader(&show, 50, 0.25, 0.5).unwrap(); // rate 0.5
+    assert_eq!(
+        dmx(&show, &st, 0.5, DIM1),
+        128,
+        "no jump when the rate changes"
+    );
+    assert_eq!(
+        dmx(&show, &st, 1.5, DIM1),
+        191,
+        "then a quarter more per second"
+    );
+}
+
+#[test]
+fn sequence_rate_fader_and_waits() {
+    let mut show = sample_show();
+    show.executors
+        .push(exec(51, 51, Assignment::Sequence(2), FaderFunction::Rate));
+    let mut st = EngineState::default();
+    st.set_fader(&show, 51, 1.0, 0.0).unwrap();
+    st.go(&show, 2, 0.0).unwrap(); // cue 2 follows after a 2 s wait
+    st.tick(&show, 0.0);
+    st.tick(&show, 0.9);
+    assert_eq!(st.playbacks[&2].cue, 0);
+    st.tick(&show, 1.0);
+    assert_eq!(st.playbacks[&2].cue, 1, "wait halved at rate 2");
+    // A Rate fader is not the sequence's master.
+    assert_eq!(dmx(&show, &st, 1.0, SPOT1 + 4), 255);
+}
+
+#[test]
+fn crossfade_fader_drives_the_fade() {
+    let mut show = sample_show();
+    show.executors[0].fader = FaderFunction::Crossfade;
+    let mut st = EngineState::default();
+    st.set_fader(&show, 1, 0.5, 0.0).unwrap(); // leaves the top: Go
+    assert_eq!(st.playbacks[&1].cue, 0);
+    assert_eq!(dmx(&show, &st, 0.0, DIM1), 128);
+    assert_eq!(dmx(&show, &st, 100.0, DIM1), 128, "time does not move it");
+    st.tick(&show, 100.0);
+    st.set_fader(&show, 1, 0.0, 100.0).unwrap(); // other end: done
+    assert!(st.playbacks[&1].manual.is_none());
+    assert_eq!(dmx(&show, &st, 100.0, DIM1), 255);
+    // Back up: the next cue, from the bottom this time.
+    st.set_fader(&show, 1, 0.25, 101.0).unwrap();
+    assert_eq!(st.playbacks[&1].cue, 1);
+    assert_eq!(st.playbacks[&1].manual.unwrap().progress, 0.25);
+    st.set_fader(&show, 1, 1.0, 102.0).unwrap();
+    assert!(st.playbacks[&1].manual.is_none());
+    // Crossfade faders are not masters: still at full.
+    assert_eq!(dmx(&show, &st, 103.0, DIM1), 255);
+}
+
+#[test]
+fn learn_sets_the_speed_master_bpm() {
+    let mut show = sample_show();
+    let fx = show.executors.iter_mut().find(|e| e.id == 11).unwrap();
+    fx.keys = vec![KeyFunction::Learn];
+    let mut st = EngineState::default();
+    let mut plain = EngineState::default();
+    st.go(&show, 3, 0.0).unwrap(); // dimmer wave at 60 bpm on RGB
+    plain.go(&show, 3, 0.0).unwrap();
+    for t in [10.0, 10.5, 11.0] {
+        st.executor_key(&show, 11, 0, true, t).unwrap();
+    }
+    assert!((st.speed_bpm[&11] - 120.0).abs() < 0.01);
+    for t in [0.3, 0.7, 1.1] {
+        let fast = value(&show, &st, t, 11, Attribute::Dimmer);
+        let slow = value(&show, &plain, t * 2.0, 11, Attribute::Dimmer);
+        assert!((fast - slow).abs() < 1e-4, "{t}: {fast} vs {slow}");
+    }
+    // A pause longer than 2 s starts a new measurement.
+    st.executor_key(&show, 11, 0, true, 20.0).unwrap();
+    assert!((st.speed_bpm[&11] - 120.0).abs() < 0.01);
+}
+
+#[test]
+fn move_in_black_presets_dark_fixtures() {
+    let mut show = sample_show();
+    let spots = Target::Group(2);
+    let mut s = seq(
+        40,
+        Priority::Normal,
+        vec![
+            cue(
+                1.0,
+                0.0,
+                vec![line(
+                    spots.clone(),
+                    &[(Attribute::Dimmer, 0.0), (Attribute::Pan, 0.2)],
+                )],
+            ),
+            cue(
+                2.0,
+                2.0,
+                vec![line(
+                    spots,
+                    &[(Attribute::Dimmer, 1.0), (Attribute::Pan, 0.8)],
+                )],
+            ),
+        ],
+    );
+    show.sequences.push(s.clone());
+    let pan = |show: &Show, st: &EngineState, t| value(show, st, t, 31, Attribute::Pan);
+    let mut st = EngineState::default();
+    st.go(&show, 40, 0.0).unwrap();
+    assert!((pan(&show, &st, 1.0) - 0.2).abs() < 1e-6, "no MIB: stays");
+    st.go(&show, 40, 2.0).unwrap();
+    assert!(
+        (pan(&show, &st, 3.0) - 0.5).abs() < 1e-6,
+        "no MIB: moves while fading"
+    );
+
+    s.mib = true;
+    show.sequences.retain(|x| x.id != 40);
+    show.sequences.push(s);
+    let mut st = EngineState::default();
+    st.go(&show, 40, 0.0).unwrap();
+    assert!(
+        (pan(&show, &st, 1.0) - 0.8).abs() < 1e-6,
+        "MIB: already there"
+    );
+    st.go(&show, 40, 2.0).unwrap();
+    assert!(
+        (pan(&show, &st, 3.0) - 0.8).abs() < 1e-6,
+        "MIB: no move while fading up"
+    );
+    assert!((value(&show, &st, 3.0, 31, Attribute::Dimmer) - 0.5).abs() < 1e-6);
+}
