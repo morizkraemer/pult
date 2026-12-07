@@ -60,7 +60,15 @@ class Engine {
       return Promise.reject(new Error('not connected to the engine'));
     }
     const id = this.nextId++;
-    this.ws.send(JSON.stringify({ ...cmd, id }));
+    // `id` is the request id, but edits such as delete_group or rename carry
+    // their own `id` field at the same level. Send them nested in a batch so
+    // the request id never replaces the object's id.
+    const nested = cmd.cmd === 'edit' && 'id' in cmd;
+    const { cmd: _, ...edit } = cmd;
+    this.ws.send(JSON.stringify(nested ? { cmd: 'edit_batch', edits: [edit], id } : { ...cmd, id }));
+    if (nested) {
+      return new Promise((resolve, reject) => this.pending.set(id, { resolve: (r) => resolve((r as unknown[])?.[0] ?? null), reject }));
+    }
     return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
   }
 

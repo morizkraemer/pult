@@ -229,7 +229,10 @@ The engine also pushes:
 
 ### Show edits
 
-Sent as `{"cmd": "edit", "op": "<op>", ...}` or inside `edit_batch`. Every
+Sent as `{"cmd": "edit", "op": "<op>", ...}` or inside `edit_batch`. Edits
+that carry their own `id` (`delete_group`, `rename` …) must go inside
+`edit_batch`: on a flat `edit` the request `id` and the object `id` are the
+same JSON field, so the request id would win. Every
 edit is validated against the whole show before it is kept, so an
 overlapping patch or a dangling reference is refused and nothing changes.
 Deleting something still in use is refused with the list of users unless

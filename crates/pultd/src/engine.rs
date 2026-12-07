@@ -110,7 +110,8 @@ impl Engine {
     pub fn apply(&mut self, cmd: Command) -> Result<Value, String> {
         if matches!(cmd, Command::Oops) {
             let prev = self.history.pop().ok_or("nothing to undo")?;
-            self.show = prev;
+            let old = std::mem::replace(&mut self.show, prev);
+            self.state.follow_cues(&old, &self.show);
             self.show_changed();
             self.prune_state();
             return Ok(Value::Null);
@@ -127,8 +128,13 @@ impl Engine {
         let now = Instant::now();
         let coalesce = matches!((phaser_put, self.last_phaser_put),
             (Some(id), Some((last, at))) if id == last && now.duration_since(at) < COALESCE);
+        let loads = matches!(cmd, Command::LoadShow { .. });
         let result = self.apply_inner(cmd);
+        if loads {
+            return result;
+        }
         if self.show_rev != rev && !self.ui_changed {
+            self.state.follow_cues(&backup, &self.show);
             self.last_phaser_put = phaser_put.map(|id| (id, now));
             if coalesce && !self.history.is_empty() {
                 self.prune_state();
@@ -205,6 +211,8 @@ impl Engine {
                 let (show, info) = self.store.load(&name, version).map_err(|e| e.to_string())?;
                 self.show = show;
                 self.state = EngineState::default();
+                // Oops must not bring back a show that is no longer loaded.
+                self.history.clear();
                 self.version = Some(info.version);
                 self.dirty = false;
                 self.show_rev += 1;
@@ -489,6 +497,36 @@ mod tests {
     fn cmd(e: &mut Engine, json: &str) -> Result<Value, String> {
         let c: Command = serde_json::from_str(json).map_err(|e| e.to_string())?;
         e.apply(c)
+    }
+
+    #[test]
+    fn running_cue_follows_show_edits() {
+        let mut e = engine();
+        let current = |e: &Engine| {
+            let pb = &e.state.playbacks[&1];
+            e.show.sequence(1).unwrap().cues[pb.cue].number
+        };
+        cmd(&mut e, r#"{"cmd":"goto","sequence":1,"cue":2}"#).unwrap();
+        assert_eq!(current(&e), 3.0);
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"set_attribute","attribute":"Dimmer","value":0.3}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"store_cue","sequence":1,"number":1.5}"#).unwrap();
+        assert_eq!(current(&e), 3.0, "storing an earlier cue must not move the playback");
+        cmd(&mut e, r#"{"cmd":"edit","op":"delete_cue","sequence":1,"number":1}"#).unwrap();
+        assert_eq!(current(&e), 3.0, "deleting an earlier cue must not move the playback");
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(current(&e), 3.0);
+        cmd(&mut e, r#"{"cmd":"edit","op":"delete_cue","sequence":1,"number":3}"#).unwrap();
+        assert!(!e.state.playbacks.contains_key(&1), "deleting the running cue turns it off");
+    }
+
+    #[test]
+    fn load_show_clears_oops() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"edit","op":"rename_show","name":"Other"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"load_show","name":"Sample"}"#).unwrap();
+        assert!(cmd(&mut e, r#"{"cmd":"oops"}"#).is_err());
     }
 
     #[test]

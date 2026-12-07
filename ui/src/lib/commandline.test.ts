@@ -45,8 +45,9 @@ describe('selection', () => {
     expect(run('Fixture 1 - Fixture 2').commands).toEqual([
       { cmd: 'select', fixtures: [1], mode: 'add' }, { cmd: 'select', fixtures: [2], mode: 'remove' }]);
   });
-  it('applies presets by id or pool address', () => {
-    expect(run('g 1 at p 4').commands).toEqual([{ cmd: 'select_group', group: 1, mode: 'add' }, { cmd: 'apply_preset', preset: 4 }]);
+  it('applies presets by pool address; a bare number is in the current pool', () => {
+    expect(run('g 1 at p 4').commands).toEqual([{ cmd: 'select_group', group: 1, mode: 'add' }, { cmd: 'apply_preset', preset: '21.4' }]);
+    expect(run('Preset 3', { presetKind: 'color' }).commands).toEqual([{ cmd: 'apply_preset', preset: '4.3' }]);
     expect(run('Preset 4.11').commands).toEqual([{ cmd: 'apply_preset', preset: '4.11' }]);
     expect(run('Group 1 At Preset 2.3').commands[1]).toEqual({ cmd: 'apply_preset', preset: '2.3' });
   });
@@ -88,8 +89,9 @@ describe('store', () => {
     expect(run('Update Preset 4.4').commands).toEqual([{ cmd: 'update_preset', preset: '4.4' }]);
   });
   it('stores presets with the current kind', () => {
-    expect(run('Store Preset 9', { presetKind: 'color' }).commands).toEqual([{ cmd: 'store_preset', preset: 9, kind: 'color' }]);
-    expect(run('Store Preset 9 /position').commands[0].kind).toBe('position');
+    expect(run('Store Preset 9', { presetKind: 'color' }).commands).toEqual([{ cmd: 'store_preset', preset: '4.9' }]);
+    expect(run('Store Preset 9 /position').commands[0].preset).toBe('2.9');
+    expect(run('Store Preset 5.3', { presetKind: 'color' }).commands[0].preset).toBe('5.3');
   });
 });
 
@@ -100,6 +102,18 @@ describe('playback and edits', () => {
   });
   it('goes to a cue by number', () => {
     expect(run('Goto Cue 3.5', { selectedExecutor: 7 }).commands).toEqual([{ cmd: 'goto', sequence: 1, cue: 2 }]);
+    expect(run('Goto Sequence 1 Cue 2').commands).toEqual([{ cmd: 'goto', sequence: 1, cue: 1 }]);
+    expect(run('Goto Cue 2 Sequence 1').commands).toEqual([{ cmd: 'goto', sequence: 1, cue: 1 }]);
+  });
+  it('stores cues in either word order, or the next cue', () => {
+    expect(run('Store Sequence 1 Cue 7').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7 }]);
+    expect(run('Store Cue 7 Sequence 1').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7 }]);
+    expect(run('Store Cue', { selectedExecutor: 7 }).commands).toEqual([{ cmd: 'store_cue', sequence: 1 }]);
+    expect(run('Store Sequence 2').commands).toEqual([{ cmd: 'store_cue', sequence: 2 }]);
+  });
+  it('deletes cues with point numbers and ranges', () => {
+    expect(run('Delete Cue 3.5 Sequence 1').commands).toEqual([{ cmd: 'edit', op: 'delete_cue', sequence: 1, number: 3.5 }]);
+    expect(run('Delete Cue 2 Thru 4 Sequence 1').commands.map((c) => c.number)).toEqual([2, 3.5]);
   });
   it('selects an executor', () => {
     expect(run('Executor 1')).toEqual({ commands: [], selectExecutor: 7 });
@@ -110,7 +124,7 @@ describe('playback and edits', () => {
   });
   it('deletes and labels', () => {
     expect(run('Delete Group 1 Thru 2').commands.map((c) => c.id)).toEqual([1, 2]);
-    expect(run('Label Preset 4 "Deep red"').commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'preset', id: 4, name: 'Deep red' }]);
+    expect(run('Label Preset 4 "Deep red"', { presetKind: 'color' }).commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'preset', id: 4, name: 'Deep red' }]);
     expect(run('Label Preset 5.2 "Wider"').commands[0].id).toBe(9);
     expect(run('Delete Preset 5.2').commands).toEqual([{ cmd: 'edit', op: 'delete_preset', id: 9 }]);
   });

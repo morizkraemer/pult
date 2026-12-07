@@ -580,6 +580,42 @@ impl EngineState {
         };
     }
 
+    /// Keeps running playbacks on the same cue, by cue number, after the
+    /// show changed (a cue stored before the current one, a cue deleted or
+    /// renumbered). Playbacks hold cue indexes, so without this a Store Cue
+    /// 1.5 while cue 3 runs would make cue 2.5 the current cue and change the
+    /// stage output. A playback whose current cue was deleted goes off.
+    pub fn follow_cues(&mut self, old: &Show, new: &Show) {
+        let mut gone = Vec::new();
+        for (seq, pb) in self.playbacks.iter_mut() {
+            let (Some(o), Some(n)) = (old.sequence(*seq), new.sequence(*seq)) else {
+                continue;
+            };
+            let map = |i: usize| -> Option<usize> {
+                let num = o.cues.get(i)?.number;
+                if let Some(j) = n.cues.iter().position(|c| c.number == num) {
+                    return Some(j);
+                }
+                // Renumbered in place: same list length, keep the slot.
+                if o.cues.len() == n.cues.len() {
+                    return Some(i);
+                }
+                None
+            };
+            if o.cues.get(pb.cue).is_none() {
+                continue;
+            }
+            match map(pb.cue) {
+                Some(i) => pb.cue = i,
+                None => gone.push(*seq),
+            }
+            pb.from_cue = pb.from_cue.and_then(map);
+        }
+        for seq in gone {
+            self.playbacks.remove(&seq);
+        }
+    }
+
     /// Follows a fixture renumbering (see `edit::renumber_fixtures`), so the
     /// programmer keeps its selection and values.
     pub fn renumber_fixtures(&mut self, map: &[(FixtureId, FixtureId)]) {
@@ -960,6 +996,13 @@ fn remove_fixtures(show: &Show, sources: &mut Vec<SelectionSource>, remove: &[Fi
             other => out.push(other),
         }
     }
+    // A group that turned into fixtures can repeat loose fixtures already there.
+    let mut seen = Vec::new();
+    out.retain(|s| {
+        let new = !seen.contains(s);
+        seen.push(*s);
+        new
+    });
     *sources = out;
 }
 

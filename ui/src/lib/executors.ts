@@ -30,7 +30,8 @@ export function pageExecutors(show: Show, snap: Snapshot | null, page: number, w
     const e = show.executors.find((x) => x.page === page && x.slot === slot) ?? null;
     const seq = e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
     const pb = seq != null ? snap?.playbacks.find((p) => p.sequence === seq) ?? null : null;
-    let level = e ? snap?.state.faders[String(e.id)] ?? 0 : 0;
+    // An untouched fader is at full in the engine (FX speed: at 50 %, normal speed).
+    let level = e ? snap?.state.faders[String(e.id)] ?? (e.assignment === 'fx_speed' ? 0.5 : 1) : 0;
     if (e?.assignment === 'grand_master') level = snap?.state.grand_master ?? 1;
     let info = '';
     if (pb) info = `${pb.cue_number} ${pb.cue_name}` + (pb.next_cue_number != null ? `  → ${pb.next_cue_number}` : '');

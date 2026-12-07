@@ -10,6 +10,16 @@
   const selection = $derived(prog?.selection ?? []);
   const selAttrs = $derived(show ? new Set(selection.flatMap((id) => fixtureAttributes(show, id))) : new Set<string>());
   const encoders = $derived(orderAttributes(selAttrs).filter((a) => groupOf(a) === ui.featureGroup));
+  // Six encoders at a time; tapping the lit feature group again shows the
+  // next six (MA3 steps through a feature's attributes the same way).
+  const PER_PAGE = 6;
+  let encPage = $state(0);
+  const pages = $derived(Math.max(1, Math.ceil(encoders.length / PER_PAGE)));
+  const page = $derived(Math.min(encPage, pages - 1));
+  function pickGroup(g: (typeof FEATURE_GROUPS)[number]) {
+    if (ui.featureGroup === g) encPage = (page + 1) % pages;
+    else { ui.featureGroup = g; encPage = 0; }
+  }
   const touched = $derived(show && prog ? programmerAttributes(show, prog.lines, prog.values) : new Map());
   const parked = $derived(show && prog ? programmerAttributes(show, prog.inactive_lines ?? [], prog.inactive_values ?? {}) : new Map());
 
@@ -17,7 +27,13 @@
   function valueOf(a: string): number | undefined {
     const id = selection.find((f) => show && fixtureAttributes(show, f).includes(a));
     if (id === undefined) return undefined;
-    return engine.snap?.fixtures?.[id]?.[a] ?? prog?.values[id]?.[a];
+    // Nothing playing on it: the fixture outputs its channel default.
+    return engine.snap?.fixtures?.[id]?.[a] ?? prog?.values[id]?.[a] ?? channelDefault(id, a);
+  }
+  function channelDefault(id: number, a: string): number | undefined {
+    const f = show?.fixtures.find((x) => x.id === id);
+    const m = show?.fixture_types.find((t) => t.id === f?.fixture_type)?.modes.find((x) => x.name === f?.mode);
+    return m?.channels.find((c) => c.attribute === a)?.default;
   }
   const isActive = (a: string) => selection.some((id) => touched.get(id)?.has(a));
   const isParked = (a: string) => selection.some((id) => parked.get(id)?.has(a));
@@ -57,7 +73,7 @@
   <div class="fgs">
     {#each FEATURE_GROUPS as g}
       {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
-      <button type="button" class="tile c {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}" onclick={() => (ui.featureGroup = g)}>{g.name}</button>
+      <button type="button" class="tile c {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}" onclick={() => pickGroup(g)}>{g.name}{#if ui.featureGroup === g && pages > 1} <span class="pgn">{page + 1}/{pages}</span>{/if}</button>
     {/each}
   </div>
   <div class="encs">
@@ -75,7 +91,7 @@
     {:else if !encoders.length}
       <div class="hint dim">The selection has no {ui.featureGroup.name} attributes.</div>
     {:else}
-      {#each encoders.slice(0, 6) as a (a)}
+      {#each encoders.slice(page * PER_PAGE, (page + 1) * PER_PAGE) as a (a)}
         <Encoder name={SHORT[a] ?? a} value={valueOf(a)} active={isActive(a)} inactive={isParked(a)} onNudge={nudge(a)} />
       {/each}
     {/if}
@@ -94,5 +110,6 @@
   .encs { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
   .layers { width: 90px; flex: none; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; }
   .phn { align-self: center; padding: 0 8px; font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .pgn { font-family: var(--mono); font-size: 10px; opacity: .8; }
   .hint { grid-column: 1 / -1; align-self: center; padding: 0 12px; }
 </style>

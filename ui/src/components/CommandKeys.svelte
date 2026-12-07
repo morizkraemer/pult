@@ -21,7 +21,8 @@
     { l: '0', kind: 'num', act: w('0') }, { l: 'Prev', act: fire('select_prev') }, { l: 'Next', act: fire('select_next') }, { l: 'All', act: fire('select_all') },
     { l: 'Oops', act: () => (ui.line.trim() ? ui.backspace() : ui.run('Oops')) },
     { l: 'Go-', act: w('Go-') }, { l: 'Off', act: w('Off') }, { l: 'Pause', act: w('Pause') }, { l: 'Go+', act: w('Go+') },
-    { l: 'Clear', act: fire('clear') },
+    // MA3: Clear empties a typed command line first, then the programmer.
+    { l: 'Clear', act: () => (ui.line.trim() ? (ui.line = '') : engine.fire({ cmd: 'clear' })) },
     { l: 'Please', kind: 'go', act: () => ui.run() },
   ];
   // Keys act when pressed, like console keys; click only for the keyboard

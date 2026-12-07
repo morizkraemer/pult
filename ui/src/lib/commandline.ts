@@ -3,7 +3,7 @@
 // and state. Both are pure so they can be tested without an engine.
 
 import type { ViewAction } from './layout';
-import { presetAddress, type Command, type Executor, type PresetKind, type Show } from './types';
+import { PRESET_POOLS, presetAddress, type Command, type Executor, type PresetKind, type Sequence, type Show } from './types';
 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton';
 export type Verb =
@@ -224,13 +224,41 @@ function cueSequence(ctx: Context, p: Parsed): number {
 
 const PRESET_KINDS: PresetKind[] = ['dimmer', 'position', 'gobo', 'color', 'beam', 'focus', 'control', 'all'];
 
+/**
+ * A bare preset number means that number in the current feature group's
+ * pool, as tapping a tile in the dynamic preset pool does: with Color up,
+ * Preset 3 is Preset 4.3. Without this a bare number was the engine's
+ * internal id, so Store Preset 5 could make a second 4.5.
+ */
+export function poolRef(ref: PresetRef, kind: PresetKind): PresetRef {
+  if (typeof ref === 'string') return ref;
+  const pool = PRESET_POOLS.find((p) => p.kind === kind)?.pool ?? 21;
+  return `${pool}.${ref}`;
+}
+
+/** Cue numbers an object names, read against the sequence's cues (Thru takes every cue in between). */
+function cueNumbers(o: ObjRef, seq: Sequence | undefined): number[] {
+  const out: number[] = [];
+  for (const s of o.spans) {
+    const a = parseFloat(s.from), b = s.to !== undefined ? parseFloat(s.to) : a;
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    const hit = s.to !== undefined ? (seq?.cues ?? []).map((c) => c.number).filter((n) => n >= lo && n <= hi) : [a];
+    for (const n of hit) {
+      const k = out.indexOf(n);
+      if (s.sign === 1 && k < 0) out.push(n);
+      if (s.sign === -1 && k >= 0) out.splice(k, 1);
+    }
+  }
+  return out;
+}
+
 export function plan(p: Parsed, ctx: Context): Plan {
   const cmds: Command[] = [];
   const first = p.objects[0];
   const obj = (k: ObjectKind) => p.objects.find((o) => o.kind === k);
   const at = () => {
     if (!p.at) return;
-    if ('preset' in p.at) cmds.push({ cmd: 'apply_preset', preset: p.at.preset });
+    if ('preset' in p.at) cmds.push({ cmd: 'apply_preset', preset: poolRef(p.at.preset, ctx.presetKind) });
     else cmds.push({ cmd: 'set_attribute', attribute: 'Dimmer', value: clamp01(p.at.level / 100) });
   };
 
@@ -249,12 +277,14 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'view') return { commands: [], view: { op: 'store', ...(first.spans.length ? { id: single(first) } : {}), ...(p.label !== undefined ? { name: p.label } : {}) } };
       const mode = p.options.find((o) => ['merge', 'overwrite', 'create'].includes(o));
       switch (first.kind) {
-        case 'cue': {
+        case 'cue': case 'sequence': {
+          // Store Cue 5, Store Cue 5 Sequence 2, Store Sequence 2 Cue 5;
+          // without a cue number the engine stores the next whole cue.
           const sequence = cueSequence(ctx, p);
-          return { commands: [{ cmd: 'store_cue', sequence, number: single(first), ...(mode ? { mode } : {}), ...(p.label ? { name: p.label } : {}) }] };
+          const cue = obj('cue');
+          const number = cue?.spans.length ? single(cue) : undefined;
+          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(p.label ? { name: p.label } : {}) }] };
         }
-        case 'sequence':
-          return { commands: [{ cmd: 'store_cue', sequence: single(first), ...(mode ? { mode } : {}) }] };
         case 'executor': {
           const ref = first.spans[0].from;
           const e = findExecutor(ctx, ref);
@@ -272,10 +302,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
         case 'group':
           return { commands: [{ cmd: 'store_group', group: single(first), ...(p.label ? { name: p.label } : {}) }] };
         case 'preset': {
-          const preset = presetRef(first);
-          // An address names its pool; a bare id gets the current feature group's pool.
-          const kind = typeof preset === 'string' ? undefined : p.options.find((o) => (PRESET_KINDS as string[]).includes(o)) ?? ctx.presetKind;
-          return { commands: [{ cmd: 'store_preset', preset, ...(kind ? { kind } : {}), ...(p.label ? { name: p.label } : {}) }] };
+          // An address names its pool; a bare number is in the pool of
+          // /color, /position … or else of the current feature group.
+          const kind = (p.options.find((o) => (PRESET_KINDS as string[]).includes(o)) as PresetKind | undefined) ?? ctx.presetKind;
+          const preset = poolRef(presetRef(first), kind);
+          return { commands: [{ cmd: 'store_preset', preset, ...(p.label ? { name: p.label } : {}) }] };
         }
         default: throw new Error(`can't store a ${first.kind}`);
       }
@@ -284,7 +315,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'update': {
       if (!first) return { commands: [{ cmd: 'update' }] };
       switch (first.kind) {
-        case 'preset': return { commands: [{ cmd: 'update_preset', preset: presetRef(first) }] };
+        case 'preset': return { commands: [{ cmd: 'update_preset', preset: poolRef(presetRef(first), ctx.presetKind) }] };
         case 'sequence': return { commands: [{ cmd: 'update', sequence: single(first) }] };
         case 'executor': {
           const id = execSequence(ctx, findExecutor(ctx, first.spans[0].from));
@@ -303,13 +334,17 @@ export function plan(p: Parsed, ctx: Context): Plan {
         case 'group': case 'phaser': case 'sequence':
           return { commands: expand(first).map((id) => ({ cmd: 'edit', op: `delete_${first.kind}`, id, ...(force ? { force } : {}) })) };
         case 'preset': {
-          const ref = presetRef(first);
-          const id = typeof ref === 'number' ? ref : ctx.show.presets.find((x) => presetAddress(x) === ref)?.id;
+          const ref = poolRef(presetRef(first), ctx.presetKind);
+          const id = ctx.show.presets.find((x) => presetAddress(x) === ref)?.id;
           if (id === undefined) throw new Error(`no preset ${ref}`);
           return { commands: [{ cmd: 'edit', op: 'delete_preset', id, ...(force ? { force } : {}) }] };
         }
-        case 'cue':
-          return { commands: expand(first).map((n) => ({ cmd: 'edit', op: 'delete_cue', sequence: cueSequence(ctx, p), number: n })) };
+        case 'cue': {
+          const sequence = cueSequence(ctx, p);
+          const numbers = cueNumbers(first, ctx.show.sequences.find((s) => s.id === sequence));
+          if (!numbers.length) throw new Error(`no such cue in sequence ${sequence}`);
+          return { commands: numbers.map((number) => ({ cmd: 'edit', op: 'delete_cue', sequence, number })) };
+        }
         case 'fixture':
           return { commands: [{ cmd: 'edit', op: 'delete_fixtures', ids: expand(first) }] };
         case 'executor':
@@ -323,9 +358,10 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
       if (!['group', 'preset', 'sequence', 'phaser'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
       let id = single(first);
-      if (first.kind === 'preset' && first.spans[0].from.includes('.')) {
-        const hit = ctx.show.presets.find((x) => presetAddress(x) === first.spans[0].from);
-        if (!hit) throw new Error(`no preset ${first.spans[0].from}`);
+      if (first.kind === 'preset') {
+        const ref = poolRef(presetRef(first), ctx.presetKind);
+        const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);
+        if (!hit) throw new Error(`no preset ${ref}`);
         id = hit.id;
       }
       return { commands: [{ cmd: 'edit', op: 'rename', pool: first.kind, id, name: p.label }] };
@@ -358,10 +394,12 @@ export function plan(p: Parsed, ctx: Context): Plan {
     }
 
     case 'goto': {
-      if (first?.kind !== 'cue') throw new Error('Goto Cue <n>');
+      // Goto Cue 3, Goto Cue 3 Sequence 2, Goto Sequence 2 Cue 3, Goto Cue 3 Executor 1.
+      const cue = obj('cue');
+      if (!cue) throw new Error('Goto Cue <n>');
       const sequence = cueSequence(ctx, p);
       const seq = ctx.show.sequences.find((s) => s.id === sequence);
-      const n = single(first);
+      const n = single(cue);
       const index = seq?.cues.findIndex((c) => c.number === n) ?? -1;
       if (index < 0) throw new Error(`no cue ${n} in sequence ${sequence}`);
       return { commands: [{ cmd: 'goto', sequence, cue: index }] };
@@ -398,7 +436,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       break;
     }
     case 'preset':
-      cmds.push({ cmd: 'apply_preset', preset: presetRef(first) });
+      cmds.push({ cmd: 'apply_preset', preset: poolRef(presetRef(first), ctx.presetKind) });
       break;
     case 'phaser':
       cmds.push({ cmd: 'apply_phaser', phaser: single(first) });
