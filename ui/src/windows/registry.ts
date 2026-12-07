@@ -18,6 +18,7 @@ import Clock from './Clock.svelte';
 import PhaserEditor from './PhaserEditor.svelte';
 import LayoutView from './LayoutView.svelte';
 import MatricksWindow from './MatricksWindow.svelte';
+import SelectionGrid from './SelectionGrid.svelte';
 import MacrosWindow from './MacrosWindow.svelte';
 import { readLayouts } from '../lib/layouts';
 import Masters from './Masters.svelte';
@@ -56,6 +57,7 @@ export const WINDOWS: WindowDef[] = [
       choices: (show) => [{ value: 'first', label: 'First' }, ...readLayouts(show?.ui).map((l) => ({ value: l.id, label: `${l.id} ${l.name}` }))] }],
     title: (w, show) => { const ls = readLayouts(show?.ui); const l = ls.find((x) => x.id === w.settings?.layout) ?? ls[0]; return l ? `Layout ${l.id} ${l.name}` : 'Layout view'; } },
   { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
+  { type: 'selection-grid', name: 'Selection grid', tabs: ['Common', 'Tools'], min: { w: 4, h: 2 }, body: SelectionGrid },
   { type: 'sequence-sheet', name: 'Sequence sheet', tabs: ['Common', 'Playback'], min: { w: 3, h: 2 }, body: SequenceSheet,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'sequence', label: 'Shows', default: 'selected',

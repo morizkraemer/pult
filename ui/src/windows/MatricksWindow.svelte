@@ -3,8 +3,8 @@
   // Groups, Wings, Interleave, Shuffle, Align, Prev/All/Next, and a preview
   // of the selection with each fixture's Next step and fan weight.
   import { engine } from '../lib/engine.svelte';
-  import { ALIGNS, order, positions, stepOf, weight } from '../lib/matricks';
-  import { NO_MATRICKS, type Align, type Matricks } from '../lib/types';
+  import { ALIGNS, AXES, activeOf, positionsOf, stepOfUnit, units, weight } from '../lib/matricks';
+  import { NO_MATRICKS, type Align, type Axis, type Matricks } from '../lib/types';
 
   const prog = $derived(engine.snap?.state.programmer);
   const m = $derived<Matricks>({ ...NO_MATRICKS, ...(prog?.matricks ?? {}) });
@@ -23,14 +23,16 @@
   const bump = (k: Key, d: number) => { const v = Math.max(0, Math.min(99, (m[k] <= 1 ? 1 : m[k]) + d)); set({ [k]: v <= 1 ? 0 : v }); };
   const seed = () => 1 + Math.floor(Math.random() * 0x7ffffffe);
 
-  // Preview: the selection in MAtricks order, the step each fixture is in,
-  // and its fan weight among the fixtures of the current step (or all).
+  // Preview: the selection in MAtricks order (grid lines, Shuffle), the
+  // step each fixture is in, and its fan weight among the active ones.
+  const cells = $derived<[number, number][]>(engine.snap?.selection?.grid?.map(([, x, y]) => [x, y] as [number, number]) ?? sel.map((_, k) => [k, 0] as [number, number]));
   const preview = $derived.by(() => {
-    const ord = order(m, sel.length);
-    const activeK = ord.map((_, k) => k).filter((k) => step === null || stepOf(m, k) === step);
-    const pos = positions(m, activeK.length);
-    const t = new Map(activeK.map((k, j) => [k, pos[j]]));
-    return ord.map((i, k) => ({ id: sel[i], step: stepOf(m, k), on: t.has(k), w: t.has(k) ? (m.align === 'off' ? t.get(k)! : weight(m.align, t.get(k)!)) : 0 }));
+    const us = units(m, cells);
+    const all = activeOf(m, us, null);
+    const act = activeOf(m, us, step);
+    const pos = positionsOf(m, act.map((i) => us[i]));
+    const t = new Map(act.map((i, j) => [i, pos[j]]));
+    return all.map((i) => ({ id: sel[i], step: stepOfUnit(m, us[i]), on: t.has(i), w: t.has(i) ? (m.align === 'off' ? t.get(i)! : weight(m.align, t.get(i)!)) : 0 }));
   });
 </script>
 
@@ -48,6 +50,12 @@
       <button type="button" class="tile c" class:sel={m.shuffle !== 0} onclick={() => set({ shuffle: m.shuffle ? 0 : seed() })}>{m.shuffle ? 'Shuffle on' : 'Shuffle'}</button>
       <button type="button" class="tile c" disabled={!m.shuffle} onclick={() => set({ shuffle: seed() })}>Reshuffle</button>
       <button type="button" class="tile c" onclick={() => set({ ...NO_MATRICKS })}>Reset</button>
+    </div>
+    <div class="lbl">Count along the selection grid</div>
+    <div class="row3">
+      {#each AXES as a}
+        <button type="button" class="tile c" class:sel={m.axis === a.id} onclick={() => set({ axis: a.id as Axis })}>{a.name}</button>
+      {/each}
     </div>
     <div class="lbl">Align: how far each fixture moves when you turn an encoder</div>
     <div class="row5">

@@ -61,3 +61,46 @@ fn interleave_steps_and_align_weights_encoders() {
     st.clear_programmer();
     assert_eq!(st.programmer.matricks, Matricks::default());
 }
+
+#[test]
+fn selection_grid_columns_fan_together() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.select_group_mode(&show, 1, SelectMode::Replace).unwrap(); // 11..14
+                                                                  // Two rows of two: 11 12 / 13 14.
+    let cell = |f: u32, x, y| pult_core::state::GridCell {
+        fixture: fid(f),
+        x,
+        y,
+    };
+    st.set_grid(vec![
+        cell(11, 0, 0),
+        cell(12, 1, 0),
+        cell(13, 0, 1),
+        cell(14, 1, 1),
+    ]);
+    st.fan_attribute(&show, Attribute::Dimmer, 0.0, 1.0)
+        .unwrap();
+    assert_eq!(dim(&st, 11), 0.0);
+    assert_eq!(dim(&st, 13), 0.0);
+    assert_eq!(dim(&st, 12), 1.0);
+    assert_eq!(dim(&st, 14), 1.0);
+    // Next steps through the columns.
+    st.select_next().unwrap();
+    assert_eq!(st.programmer.active_selection(), fids([11, 13]));
+}
+
+#[test]
+fn align_never_freezes_the_encoder() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.select(fids([11]));
+    st.set_matricks(Matricks {
+        align: Align::Rise,
+        ..Default::default()
+    });
+    st.set_attribute(&show, Attribute::Dimmer, 0.0).unwrap();
+    st.nudge_attribute(&show, Attribute::Dimmer, 0.3, &Default::default())
+        .unwrap();
+    assert!((dim(&st, 11) - 0.3).abs() < 1e-6);
+}

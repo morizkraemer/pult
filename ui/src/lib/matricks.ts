@@ -20,34 +20,49 @@ export function order(m: Matricks, n: number): number[] {
   return out;
 }
 
-export function stepCount(m: Matricks, n: number): number {
-  const units = Math.ceil(n / block(m));
-  return m.interleave > 1 ? Math.min(units, m.interleave) : units;
+/** Unit of each fixture from its selection-grid cell (same as Matricks::units). */
+export function units(m: Matricks, cells: [number, number][]): number[] {
+  const coord = ([x, y]: [number, number]) => (m.axis === 'y' ? y : m.axis === 'xy' ? x + y : x);
+  const lines = [...new Set(cells.map(coord))].sort((a, b) => a - b);
+  const ord = order(m, lines.length);
+  const posOf: number[] = [];
+  ord.forEach((r, pos) => (posOf[r] = pos));
+  return cells.map((c) => Math.floor(posOf[lines.indexOf(coord(c))] / block(m)));
 }
 
-/** Next/Prev step of the fixture at MAtricks position k. */
-export function stepOf(m: Matricks, k: number): number {
-  const unit = Math.floor(k / block(m));
-  return m.interleave > 1 ? unit % m.interleave : unit;
+export function stepsOf(m: Matricks, us: number[]): number {
+  const n = us.length ? Math.max(...us) + 1 : 0;
+  return m.interleave > 1 ? Math.min(n, m.interleave) : n;
 }
 
-/** Fan position 0..1 of n active fixtures (Blocks, Groups, Wings). */
-export function positions(m: Matricks, n: number): number[] {
-  const b = block(m);
-  const units = Math.ceil(n / b);
-  return Array.from({ length: n }, (_, k) => {
-    let i = Math.floor(k / b);
-    let cnt = units;
+export const stepOfUnit = (m: Matricks, u: number) => (m.interleave > 1 ? u % m.interleave : u);
+
+/** Active indexes sorted by unit (stable). */
+export function activeOf(m: Matricks, us: number[], step: number | null): number[] {
+  return us.map((_, i) => i).filter((i) => step === null || stepOfUnit(m, us[i]) === step).sort((a, b) => us[a] - us[b]);
+}
+
+/** Fan position 0..1 per unit of the active fixtures (Groups, Wings). */
+export function positionsOf(m: Matricks, us: number[]): number[] {
+  const distinct = [...new Set(us)].sort((a, b) => a - b);
+  return us.map((u) => {
+    let i = distinct.indexOf(u);
+    let cnt = distinct.length;
     if (m.groups > 1) { i %= m.groups; cnt = Math.min(cnt, m.groups); }
     if (m.wings > 1 && cnt > 0) {
       const part = Math.ceil(cnt / m.wings);
-      const wing = Math.floor(i / part), kk = i % part;
-      i = wing % 2 === 1 ? part - 1 - kk : kk;
+      const wing = Math.floor(i / part), start = wing * part, end = Math.min(start + part, cnt) - 1;
+      i = wing % 2 === 1 ? end - i : i - start;
       cnt = part;
     }
     return cnt <= 1 ? 0 : i / (cnt - 1);
   });
 }
+
+const row = (n: number): [number, number][] => Array.from({ length: n }, (_, k) => [k, 0]);
+export const stepCount = (m: Matricks, n: number) => stepsOf(m, units(m, row(n)));
+/** Fan positions of n fixtures in a row, in order. */
+export const positions = (m: Matricks, n: number) => positionsOf(m, Array.from({ length: n }, (_, k) => Math.floor(k / block(m))));
 
 export function weight(a: Align, t: number): number {
   switch (a) {
@@ -62,4 +77,8 @@ export function weight(a: Align, t: number): number {
 export const ALIGNS: { id: Align; sym: string; name: string }[] = [
   { id: 'off', sym: 'Off', name: 'no fan' }, { id: 'rise', sym: '<', name: 'ramp up' }, { id: 'fall', sym: '>', name: 'ramp down' },
   { id: 'edges', sym: '><', name: 'edges most' }, { id: 'centre', sym: '<>', name: 'centre most' },
+];
+
+export const AXES: { id: 'x' | 'y' | 'xy'; name: string }[] = [
+  { id: 'x', name: 'X: columns' }, { id: 'y', name: 'Y: rows' }, { id: 'xy', name: 'X+Y: diagonals' },
 ];

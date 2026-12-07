@@ -103,6 +103,12 @@ export function parse(text: string): Parsed {
     const t = raw.toLowerCase();
     if (raw.startsWith('"')) { p.label = raw.slice(1); i++; continue; }
     if (t.startsWith('/')) { p.options.push(t.slice(1)); i++; continue; }
+    // Label Group 3 MA wash: once the object has its number, the rest is the
+    // name, even where it starts with a word such as MA (Macro).
+    const lastObj = p.objects[p.objects.length - 1];
+    if (p.verb === 'label' && p.label === undefined && lastObj?.spans.length && !num(t) && WORDS[t]?.word === undefined) {
+      p.label = toks.slice(i).join(' '); break;
+    }
     const w = WORDS[t];
     if (w?.verb) {
       if (p.verb || p.objects.length) throw new Error(`"${raw}" must come first`);

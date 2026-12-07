@@ -50,7 +50,8 @@ class Ui {
   }
 
   /** Runs a command line now. Returns true when it ran without error. */
-  async run(text = this.line): Promise<boolean> {
+  /** `quiet`: a macro line, which leaves the typed line and history alone. */
+  async run(text = this.line, quiet = false, depth = 0): Promise<boolean> {
     text = text.trim();
     if (!text) return false;
     const ctx = this.context();
@@ -65,7 +66,7 @@ class Ui {
     try {
       for (const c of p.commands) await engine.send(c);
       if (p.view) screens.act(p.view);
-      if (p.macro) await this.macro(p.macro);
+      if (p.macro) await this.macro(p.macro, depth);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.editCue) await this.editCue(p.editCue.sequence, p.editCue.number);
@@ -91,19 +92,27 @@ class Ui {
 
   // ------------------------------------------------------------ macros ----
 
-  get macros(): Macro[] { return readMacros(engine.show?.ui); }
-  /** Macro running now (its id), for the pool's highlight. */
-  runningMacro = $state<number | null>(null);
-  #depth = 0;
+  /** Our last macro write until the show echoes it back (set_ui replies
+   * before the next show broadcast). */
+  #localMacros = $state<{ list: Macro[]; until: number } | null>(null);
+  get macros(): Macro[] {
+    const shown = readMacros(engine.show?.ui);
+    const l = this.#localMacros;
+    if (l && Date.now() < l.until && JSON.stringify(shown) !== JSON.stringify(l.list)) return l.list;
+    return shown;
+  }
+  /** Macros running now (ids), for the pool's highlight. */
+  runningMacros = $state<number[]>([]);
 
   saveMacros(list: Macro[]) {
+    this.#localMacros = { list, until: Date.now() + 3000 };
     return engine.send({ cmd: 'set_ui', key: 'macros', value: list.length ? list : null });
   }
   async putMacro(m: Macro) { await this.saveMacros(putMacro(this.macros, m)); }
 
-  private async macro(a: MacroAction) {
+  private async macro(a: MacroAction, depth: number) {
     switch (a.op) {
-      case 'run': return this.runMacro(a.id);
+      case 'run': return this.runMacro(a.id, depth);
       case 'edit':
         if (!this.macros.some((m) => m.id === a.id)) await this.putMacro({ id: a.id, name: `Macro ${a.id}`, lines: [] });
         screens.popup = { kind: 'macro', id: a.id };
@@ -121,23 +130,23 @@ class Ui {
     }
   }
 
-  /** Runs a macro's lines in order; "Wait n" pauses. Stops at the first error. */
-  async runMacro(id: number) {
-    const m = this.macros.find((x) => x.id === id);
+  /** Runs a macro's lines in order; "Wait n" pauses. Stops at the first
+   * error. `depth` counts macros calling macros along one chain. */
+  async runMacro(id: number, depth = 0, macro?: Macro) {
+    const m = macro ?? this.macros.find((x) => x.id === id);
     if (!m) throw new Error(`no macro ${id}`);
-    if (this.#depth >= 4) throw new Error('macros call each other too deep');
-    this.#depth++;
-    this.runningMacro = id;
+    if (depth >= 4) throw new Error('macros call each other too deep');
+    this.runningMacros = [...this.runningMacros, id];
     try {
       for (const [i, line] of m.lines.entries()) {
         if (!line.trim()) continue;
         const wait = waitSeconds(line);
         if (wait !== null) { await new Promise((r) => setTimeout(r, wait * 1000)); continue; }
-        if (!(await this.run(line))) throw new Error(`Macro ${id} line ${i + 1}: ${this.echo.text}`);
+        if (!(await this.run(line, true, depth + 1))) throw new Error(`Macro ${id} line ${i + 1}: ${this.echo.text}`);
       }
     } finally {
-      this.#depth--;
-      if (!this.#depth) this.runningMacro = null;
+      const k = this.runningMacros.indexOf(id);
+      if (k >= 0) this.runningMacros = this.runningMacros.filter((_, j) => j !== k);
     }
   }
 

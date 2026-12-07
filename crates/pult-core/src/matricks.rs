@@ -2,8 +2,12 @@
 //! Prev), fans (`At 0 Thru 100`) and Align on the encoders. Pure functions
 //! over selection indexes, so the UI can mirror them.
 //!
-//! Order of operations, for a selection of n fixtures:
-//! 1. Shuffle (seed, 0 = off) reorders the selection.
+//! Every selected fixture has a cell in the selection grid (x, y); by
+//! default the selection is one row, x = selection order. Order of
+//! operations:
+//! 0. Fixtures on the same grid line along `axis` (same x for X) form one
+//!    unit, ordered by that coordinate.
+//! 1. Shuffle (seed, 0 = off) reorders those lines.
 //! 2. Blocks b: b neighbours act as one unit.
 //! 3. Interleave k: Next/Prev step through k columns of units (unit % k);
 //!    without Interleave they step through the units one by one.
@@ -41,6 +45,19 @@ impl Align {
     }
 }
 
+/// Which selection-grid direction MAtricks count along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Axis {
+    /// Columns: fixtures in the same column act as one.
+    #[default]
+    X,
+    /// Rows.
+    Y,
+    /// Diagonals (x + y).
+    Xy,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Matricks {
     /// 0 or 1 = off.
@@ -57,6 +74,9 @@ pub struct Matricks {
     pub shuffle: u64,
     #[serde(default)]
     pub align: Align,
+    /// Selection-grid axis the units are counted along.
+    #[serde(default)]
+    pub axis: Axis,
 }
 
 impl Matricks {
@@ -90,49 +110,71 @@ impl Matricks {
         self.blocks.max(1) as usize
     }
 
-    /// Number of Next/Prev steps for n fixtures.
-    pub fn step_count(&self, n: usize) -> usize {
-        let units = n.div_ceil(self.block());
+    /// Unit of each fixture from its selection-grid cell: fixtures on the
+    /// same grid line (by `axis`) share a unit; then Shuffle reorders the
+    /// lines and Blocks joins neighbours.
+    pub fn units(&self, cells: &[(i32, i32)]) -> Vec<usize> {
+        let coord = |&(x, y): &(i32, i32)| match self.axis {
+            Axis::X => x,
+            Axis::Y => y,
+            Axis::Xy => x + y,
+        };
+        let mut lines: Vec<i32> = cells.iter().map(coord).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        // order[pos] = line rank at shuffled position pos.
+        let order = self.order(lines.len());
+        let mut pos_of = vec![0; lines.len()];
+        for (pos, r) in order.into_iter().enumerate() {
+            pos_of[r] = pos;
+        }
+        cells
+            .iter()
+            .map(|c| pos_of[lines.binary_search(&coord(c)).unwrap()] / self.block())
+            .collect()
+    }
+
+    /// Number of Next/Prev steps for these units.
+    pub fn steps_of(&self, units: &[usize]) -> usize {
+        let n = units.iter().max().map_or(0, |m| m + 1);
         if self.interleave > 1 {
-            units.min(self.interleave as usize)
+            n.min(self.interleave as usize)
         } else {
-            units
+            n
         }
     }
 
-    /// The Next/Prev step of the fixture at MAtricks position `k`.
-    pub fn step_of(&self, k: usize) -> usize {
-        let unit = k / self.block();
+    /// The Next/Prev step a unit belongs to.
+    pub fn step_of_unit(&self, u: usize) -> usize {
         if self.interleave > 1 {
-            unit % self.interleave as usize
+            u % self.interleave as usize
         } else {
-            unit
+            u
         }
     }
 
-    /// Indexes (into a list of `n`) that are active: all when `step` is
-    /// None, else those in that step. In MAtricks order.
-    pub fn active(&self, n: usize, step: Option<usize>) -> Vec<usize> {
-        let order = self.order(n);
-        match step {
-            None => order,
-            Some(s) => order
-                .into_iter()
-                .enumerate()
-                .filter(|(k, _)| self.step_of(*k) == s)
-                .map(|(_, i)| i)
-                .collect(),
-        }
+    /// Indexes of the active fixtures (all, or those in `step`), sorted by
+    /// unit (stable, so selection order within a unit).
+    pub fn active_of(&self, units: &[usize], step: Option<usize>) -> Vec<usize> {
+        let mut out: Vec<usize> = (0..units.len())
+            .filter(|&i| step.is_none_or(|s| self.step_of_unit(units[i]) == s))
+            .collect();
+        out.sort_by_key(|&i| units[i]);
+        out
     }
 
-    /// Fan position 0..1 of each of `n` active fixtures, in the order given.
-    pub fn positions(&self, n: usize) -> Vec<f32> {
-        let b = self.block();
-        let units = n.div_ceil(b);
-        (0..n)
-            .map(|k| {
-                let mut i = k / b;
-                let mut cnt = units;
+    /// Fan position 0..1 for each of these units (of the active fixtures):
+    /// units are counted among themselves, then Groups and Wings apply.
+    pub fn positions_of(&self, units: &[usize]) -> Vec<f32> {
+        let mut distinct = units.to_vec();
+        distinct.sort_unstable();
+        distinct.dedup();
+        let total = distinct.len();
+        units
+            .iter()
+            .map(|u| {
+                let mut i = distinct.binary_search(u).unwrap();
+                let mut cnt = total;
                 if self.groups > 1 {
                     let g = self.groups as usize;
                     i %= g;
@@ -141,8 +183,11 @@ impl Matricks {
                 if self.wings > 1 && cnt > 0 {
                     let part = cnt.div_ceil(self.wings as usize);
                     let wing = i / part;
-                    let kk = i % part;
-                    i = if wing % 2 == 1 { part - 1 - kk } else { kk };
+                    let start = wing * part;
+                    let end = (start + part).min(cnt) - 1;
+                    // Odd wings run back to where the fan started, also
+                    // when the last wing is short.
+                    i = if wing % 2 == 1 { end - i } else { i - start };
                     cnt = part;
                 }
                 if cnt <= 1 {
@@ -152,6 +197,27 @@ impl Matricks {
                 }
             })
             .collect()
+    }
+
+    /// Default grid: n fixtures in one row.
+    fn row(n: usize) -> Vec<(i32, i32)> {
+        (0..n).map(|k| (k as i32, 0)).collect()
+    }
+
+    /// Next/Prev steps for n fixtures in one row.
+    pub fn step_count(&self, n: usize) -> usize {
+        self.steps_of(&self.units(&Self::row(n)))
+    }
+
+    /// Active indexes for n fixtures in one row.
+    pub fn active(&self, n: usize, step: Option<usize>) -> Vec<usize> {
+        self.active_of(&self.units(&Self::row(n)), step)
+    }
+
+    /// Fan positions of n fixtures in a row, in that order (no Shuffle).
+    pub fn positions(&self, n: usize) -> Vec<f32> {
+        let b = self.block();
+        self.positions_of(&(0..n).map(|k| k / b).collect::<Vec<_>>())
     }
 }
 
@@ -175,9 +241,9 @@ mod tests {
             wings: 2,
             ..Default::default()
         };
-        // 10 fixtures, 5 units, wings of 3: 0 1 2 | 2 1 (second wing mirrored)
+        // 10 fixtures, 5 units, wings of 3: 0 1 2 | 1 0 (second wing mirrored)
         let p = m.positions(10);
-        assert_eq!(p, vec![0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0, 0.5, 0.5]);
+        assert_eq!(p, vec![0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 0.5, 0.5, 0.0, 0.0]);
         assert_eq!(m.step_count(10), 5);
         assert_eq!(m.active(10, Some(1)), vec![2, 3]);
     }
@@ -216,6 +282,23 @@ mod tests {
         assert_ne!(a, (0..12).collect::<Vec<_>>());
         // The UI's TS port (ui/src/lib/matricks.ts) gives the same order.
         assert_eq!(a, vec![3, 6, 5, 0, 8, 1, 7, 2, 9, 11, 4, 10]);
+    }
+
+    #[test]
+    fn grid_columns_act_as_one() {
+        // Two rows of three: X counts columns, Y counts rows.
+        let cells = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)];
+        let m = Matricks::default();
+        let u = m.units(&cells);
+        assert_eq!(u, vec![0, 1, 2, 0, 1, 2]);
+        assert_eq!(m.positions_of(&u), vec![0.0, 0.5, 1.0, 0.0, 0.5, 1.0]);
+        assert_eq!(m.steps_of(&u), 3);
+        assert_eq!(m.active_of(&u, Some(1)), vec![1, 4]);
+        let y = Matricks {
+            axis: Axis::Y,
+            ..Default::default()
+        };
+        assert_eq!(y.units(&cells), vec![0, 0, 0, 1, 1, 1]);
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! state without changing it.
 
 use crate::attribute::Attribute;
+pub use crate::matricks::Axis;
 use crate::matricks::Matricks;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -204,6 +205,10 @@ pub struct Programmer {
     /// MAtricks and Align on the selection.
     #[serde(default)]
     pub matricks: Matricks,
+    /// Selection grid cells set by hand (Selection grid window, From
+    /// layout); fixtures not in it go in a new row. Empty = one row.
+    #[serde(default)]
+    pub grid: Vec<GridCell>,
     /// Preset and phaser applications (recipe lines), in order.
     pub lines: Vec<CueLine>,
     /// Values set by hand; these sit on top of `lines`.
@@ -222,6 +227,14 @@ pub enum SelectionSource {
 }
 
 /// How a selection command combines with the current selection.
+/// A fixture's place in the selection grid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GridCell {
+    pub fixture: FixtureId,
+    pub x: i32,
+    pub y: i32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SelectMode {
@@ -243,23 +256,58 @@ impl Programmer {
         self.is_empty() && self.inactive_lines.is_empty() && self.inactive_values.is_empty()
     }
 
-    /// The fixtures commands act on: one fixture while stepping with
-    /// Next/Prev, else the whole selection.
-    /// In MAtricks order (shuffled when Shuffle is on).
+    /// Selection-grid cell of every selected fixture, in selection order.
+    /// Fixtures without a cell set go in a new row below the set ones.
+    pub fn grid_cells(&self) -> Vec<(i32, i32)> {
+        if self.grid.is_empty() {
+            return (0..self.selection.len()).map(|k| (k as i32, 0)).collect();
+        }
+        let row = self.grid.iter().map(|c| c.y).max().unwrap_or(0) + 1;
+        let mut x = 0;
+        self.selection
+            .iter()
+            .map(|f| match self.grid.iter().find(|c| c.fixture == *f) {
+                Some(c) => (c.x, c.y),
+                None => {
+                    x += 1;
+                    (x - 1, row)
+                }
+            })
+            .collect()
+    }
+
+    /// MAtricks unit of every selected fixture (selection order).
+    fn units(&self) -> Vec<usize> {
+        self.matricks.units(&self.grid_cells())
+    }
+
+    /// Next/Prev steps the selection has.
+    pub fn step_count(&self) -> usize {
+        self.matricks.steps_of(&self.units())
+    }
+
+    /// The fixtures commands act on: the current Next/Prev step, else the
+    /// whole selection. In MAtricks order (grid lines, Shuffle).
     pub fn active_selection(&self) -> Vec<FixtureId> {
         self.matricks
-            .active(self.selection.len(), self.step)
+            .active_of(&self.units(), self.step)
             .into_iter()
             .map(|i| self.selection[i])
             .collect()
     }
 
     /// Fan position 0..1 of each active fixture (MAtricks Blocks, Groups,
-    /// Wings), in active-selection order.
+    /// Wings over the selection grid), in active-selection order.
     pub fn fan_positions(&self) -> Vec<(FixtureId, f32)> {
-        let active = self.active_selection();
-        let pos = self.matricks.positions(active.len());
-        active.into_iter().zip(pos).collect()
+        let units = self.units();
+        let idx = self.matricks.active_of(&units, self.step);
+        let pos = self
+            .matricks
+            .positions_of(&idx.iter().map(|&i| units[i]).collect::<Vec<_>>());
+        idx.into_iter()
+            .map(|i| self.selection[i])
+            .zip(pos)
+            .collect()
     }
 
     /// Targets for recipe lines: each selected group as a group, loose
@@ -884,14 +932,14 @@ impl EngineState {
         let step = p.step;
         self.rebuild_selection(Some(show));
         let p = &mut self.programmer;
-        let n = p.matricks.step_count(p.selection.len());
+        let n = p.step_count();
         p.step = step.filter(|i| *i < n);
     }
 
     /// Next: step to the next fixture of the selection (MA3 Next).
     pub fn select_next(&mut self) -> Result<(), StateError> {
         let p = &self.programmer;
-        let n = p.matricks.step_count(p.selection.len());
+        let n = p.step_count();
         if n == 0 {
             return Err(StateError::NoSelection);
         }
@@ -902,7 +950,7 @@ impl EngineState {
     /// Prev: step to the previous fixture of the selection.
     pub fn select_prev(&mut self) -> Result<(), StateError> {
         let p = &self.programmer;
-        let n = p.matricks.step_count(p.selection.len());
+        let n = p.step_count();
         if n == 0 {
             return Err(StateError::NoSelection);
         }
@@ -920,11 +968,25 @@ impl EngineState {
         self.programmer.step = None;
     }
 
+    /// Sets the selection grid (empty = one row). Cells of fixtures that
+    /// are not selected are dropped.
+    pub fn set_grid(&mut self, cells: Vec<GridCell>) {
+        let p = &mut self.programmer;
+        p.grid = cells
+            .into_iter()
+            .filter(|c| p.selection.contains(&c.fixture))
+            .collect();
+        let n = p.step_count();
+        if p.step.is_some_and(|s| s >= n) {
+            p.step = None;
+        }
+    }
+
     /// New MAtricks; a Next/Prev step that no longer exists ends stepping.
     pub fn set_matricks(&mut self, m: Matricks) {
         let p = &mut self.programmer;
         p.matricks = m;
-        let n = m.step_count(p.selection.len());
+        let n = p.step_count();
         if p.step.is_some_and(|s| s >= n) {
             p.step = None;
         }
@@ -1003,9 +1065,14 @@ impl EngineState {
         current: &crate::render::FixtureValues,
     ) -> Result<(), StateError> {
         let delta = if delta.is_finite() { delta } else { 0.0 };
-        let align = self.programmer.matricks.align;
+        let mut align = self.programmer.matricks.align;
         let units = self.selected_with(show, &attr)?;
         let fan = self.unit_fan(&units);
+        // Align that would leave every fixture still (one fixture, a
+        // single Next step, Centre on two) is ignored.
+        if fan.iter().all(|(_, t)| align.weight(*t) == 0.0) {
+            align = crate::matricks::Align::Off;
+        }
         for id in units {
             let t = fan
                 .iter()
@@ -1104,10 +1171,11 @@ impl EngineState {
         }
     }
 
-    /// Clears the selection and its MAtricks, as MA3's Clear does.
+    /// Clears the selection, its grid and its MAtricks, as MA3's Clear does.
     pub fn clear_selection(&mut self) {
         self.programmer.sources.clear();
         self.programmer.matricks = Matricks::default();
+        self.programmer.grid.clear();
         self.rebuild_selection(None);
     }
 

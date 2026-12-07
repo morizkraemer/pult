@@ -4,7 +4,9 @@
 //! have Full, so the console itself can never be locked out.
 //!
 //! This is a guard against mistakes on a phone or tablet, not security: a
-//! device picks its own screen number.
+//! device picks its own screen number, and a connection that never sends
+//! `identify` (the debug page, scripts) has Full. Program screens may Oops,
+//! which also undoes a Full screen's last edit.
 
 use pult_core::Show;
 use serde::{Deserialize, Serialize};
@@ -89,10 +91,24 @@ const PLAYBACK_CMDS: &[&str] = &[
     "page",
     "grand_master",
     "blackout",
+    "learn",
+    "speed_bpm",
+    // A controller (gamepad, MIDI) on a playback device drives executors.
+    "input",
 ];
 
 /// Commands only Full may send (besides patch edits and `set_ui rights`).
-const FULL_CMDS: &[&str] = &["put_show", "load_show", "new_show", "import_gdtf"];
+/// Controller mapping is part of Setup.
+const FULL_CMDS: &[&str] = &[
+    "put_show",
+    "load_show",
+    "new_show",
+    "import_gdtf",
+    "set_input",
+    "input_bind",
+    "input_unbind",
+    "input_learn",
+];
 
 /// Ok when `rights` allow the raw request `raw` from `screen`, else why not.
 pub fn check(rights: Rights, raw: &Value, screen: Option<u16>) -> Result<(), String> {

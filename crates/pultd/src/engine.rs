@@ -359,6 +359,7 @@ impl Engine {
                 to,
             } => st.fan_attribute(show, attribute, from, to).map_err(e)?,
             Command::SetMatricks { matricks } => st.set_matricks(matricks),
+            Command::SetGrid { cells } => st.set_grid(cells),
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }
@@ -683,7 +684,9 @@ impl Engine {
             "selection": {
                 "active": self.state.programmer.active_selection(),
                 "fan": self.state.programmer.fan_positions(),
-                "steps": self.state.programmer.matricks.step_count(self.state.programmer.selection.len()),
+                "steps": self.state.programmer.step_count(),
+                // Selection-grid cell of each selected fixture, selection order.
+                "grid": self.state.programmer.selection.iter().zip(self.state.programmer.grid_cells()).map(|(f, (x, y))| json!([f, x, y])).collect::<Vec<_>>(),
             },
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
             "blind_fixtures": self.blind_fixtures,

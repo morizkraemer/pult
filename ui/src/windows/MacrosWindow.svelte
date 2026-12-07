@@ -8,7 +8,7 @@
   import Pool from '../components/Pool.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
-  const tiles = $derived<Tile[]>(ui.macros.map((m) => ({ id: m.id, label: m.name || `Macro ${m.id}`, state: ui.runningMacro === m.id ? 'run' : '' })));
+  const tiles = $derived<Tile[]>(ui.macros.map((m) => ({ id: m.id, label: m.name || `Macro ${m.id}`, state: ui.runningMacros.includes(m.id) ? 'run' : '' })));
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 
   function tap(id: number, empty: boolean) {

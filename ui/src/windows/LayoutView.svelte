@@ -18,7 +18,8 @@
   const show = $derived(engine.show);
   const snapState = $derived(engine.snap);
   const layouts = $derived(readLayouts(show?.ui));
-  const chosen = $derived(typeof settings.layout === 'number' ? settings.layout : layouts[0]?.id ?? null);
+  // The window's layout; the first one when it is unset or was deleted.
+  const chosen = $derived(typeof settings.layout === 'number' && layouts.some((l) => l.id === settings.layout) ? settings.layout : layouts[0]?.id ?? null);
   const stored = $derived(layouts.find((l) => l.id === chosen) ?? null);
   /** While dragging fixtures: their new spots, written on release. */
   let moving = $state<LayoutItem[] | null>(null);
@@ -88,8 +89,8 @@
   // ---- pointer: tap, lasso, move
   let svg = $state<SVGSVGElement | null>(null);
   type Drag =
-    | { kind: 'lasso'; x0: number; y0: number; x1: number; y1: number }
-    | { kind: 'fixture'; fixture: FixtureId; x0: number; y0: number; moved: boolean; start: LayoutItem[] };
+    | { kind: 'lasso'; pointer: number; x0: number; y0: number; x1: number; y1: number }
+    | { kind: 'fixture'; pointer: number; fixture: FixtureId; x0: number; y0: number; moved: boolean; start: LayoutItem[] };
   let drag = $state<Drag | null>(null);
 
   function pt(e: PointerEvent) {
@@ -104,13 +105,13 @@
     svg.setPointerCapture(e.pointerId);
     const p = pt(e);
     msg = '';
-    if (fixture === undefined) { drag = { kind: 'lasso', x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
+    if (fixture === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
     // In Edit, dragging a selected fixture moves every selected one with it.
     const group = selected.has(fixture) ? items.filter((i) => selected.has(i.fixture)) : items.filter((i) => i.fixture === fixture);
-    drag = { kind: 'fixture', fixture, x0: p.x, y0: p.y, moved: false, start: group };
+    drag = { kind: 'fixture', pointer: e.pointerId, fixture, x0: p.x, y0: p.y, moved: false, start: group };
   }
   function move(e: PointerEvent) {
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.pointer) return;
     const p = pt(e);
     if (drag.kind === 'lasso') { drag.x1 = p.x; drag.y1 = p.y; return; }
     const dx = p.x - drag.x0, dy = p.y - drag.y0;
@@ -118,7 +119,8 @@
     drag.moved = true;
     if (edit && rights.canProgram) moving = drag.start.map((i) => ({ ...i, x: snap(i.x + dx), y: snap(i.y + dy) }));
   }
-  function up() {
+  function up(e: PointerEvent) {
+    if (drag && e.pointerId !== drag.pointer) return;
     const d = drag;
     drag = null;
     if (!d) return;
@@ -135,6 +137,10 @@
     }
     if (moving && stored) { saveOne(place(stored, moving)); }
     moving = null;
+  }
+  // Capture lost (or cancelled) without a pointerup: drop the gesture.
+  function cancel(e: PointerEvent) {
+    if (drag && e.pointerId === drag.pointer) { drag = null; moving = null; }
   }
   const lassoRect = $derived(drag?.kind === 'lasso' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
 </script>
@@ -178,11 +184,11 @@
     </div>
   {:else}
     <svg bind:this={svg} class="plan" class:editing={edit} viewBox="{box.x} {box.y} {box.w} {box.h}" preserveAspectRatio="xMidYMid meet"
-      onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up} onpointercancel={() => { drag = null; moving = null; }}
+      onpointerdown={(e) => down(e)} onpointermove={move} onpointerup={up} onpointercancel={cancel} onlostpointercapture={cancel}
       role="application" aria-label="Layout {stored.id} {stored.name}">
       <defs><pattern id="dots-{id}" width="1" height="1" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.04" fill="#2e2e2e" /></pattern></defs>
       <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="url(#dots-{id})" />
-      {#each items as it (it.fixture)}
+      {#each items as it (String(it.fixture))}
         {@const v = snapState?.fixtures?.[it.fixture]}
         {@const lk = look(v, dimmer.get(it.fixture) ?? false)}
         {@const sel = selected.has(it.fixture)}

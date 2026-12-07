@@ -92,6 +92,10 @@ pub enum Command {
         from: f32,
         to: f32,
     },
+    /// Selection grid cells (`[]` = one row in selection order).
+    SetGrid {
+        cells: Vec<pult_core::state::GridCell>,
+    },
     /// MAtricks and Align for the selection (replaces all of them).
     SetMatricks {
         matricks: Matricks,
