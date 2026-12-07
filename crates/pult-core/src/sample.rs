@@ -1,5 +1,6 @@
-//! A small sample show for tests and first runs. Deliberately *not* the real
-//! venue patch: a few generic fixtures on universe 1.
+//! Built-in shows. `default_show()` is the standard show pultd starts with
+//! (ten MAC Viper AirFX). `sample_show()` is a small generic patch the tests
+//! are written against.
 
 use crate::attribute::{Attribute::*, PresetKind};
 use crate::model::*;
@@ -402,4 +403,410 @@ pub fn sample_show() -> Show {
         },
     ];
     show
+}
+
+// ------------------------------------------------------------------------
+// The standard show: what pultd starts with when no show is saved.
+
+/// Martin MAC Viper AirFX, converted from the Open Fixture Library (MIT).
+/// Modes "Basic" (20 ch) and "Extended" (33 ch).
+pub fn viper_type() -> FixtureType {
+    serde_json::from_str(include_str!("../fixtures/martin-mac-viper-airfx.json"))
+        .expect("bundled MAC Viper AirFX type is valid")
+}
+
+pub const VIPER: &str = "martin/mac-viper-airfx";
+pub const VIPER_MODE: &str = "Extended";
+
+fn other(name: &str) -> crate::Attribute {
+    crate::Attribute::Other(name.into())
+}
+
+fn numbered(
+    id: PresetId,
+    number: u16,
+    name: &str,
+    kind: PresetKind,
+    global: AttributeValues,
+) -> Preset {
+    Preset {
+        number: Some(number),
+        ..preset(id, name, kind, global)
+    }
+}
+
+fn phaser(
+    id: PhaserId,
+    name: &str,
+    mode: PhaserMode,
+    bpm: f32,
+    steps: Vec<AttributeValues>,
+) -> Phaser {
+    Phaser {
+        id,
+        name: name.into(),
+        steps: steps.into_iter().map(PhaserStep::new).collect(),
+        mode,
+        bpm,
+        phase_from: 0.0,
+        phase_to: 360.0,
+        width: 1.0,
+        transition: 1.0,
+        speed_master: None,
+        size: 1.0,
+        wings: 0,
+        blocks: 0,
+    }
+}
+
+/// Ten MAC Viper AirFX (Extended, 33 ch) back to back on universe 1:
+/// fixtures 1-10 at 1.001, 1.034, … 1.298. Groups, presets in MA3 pools,
+/// phasers, four sequences and a page of executors to play with.
+pub fn default_show() -> Show {
+    let mut show = Show::empty("Pult");
+    show.fixture_types = vec![viper_type()];
+    show.fixtures = (1..=10u32)
+        .map(|i| {
+            fixture(
+                i,
+                &format!("Viper {i}"),
+                VIPER,
+                VIPER_MODE,
+                1 + (i as u16 - 1) * 33,
+            )
+        })
+        .collect();
+    let group = |id, name: &str, fixtures: Vec<FixtureId>| Group {
+        id,
+        name: name.into(),
+        fixtures,
+    };
+    show.groups = vec![
+        group(1, "All Vipers", (1..=10).collect()),
+        group(2, "Odd", vec![1, 3, 5, 7, 9]),
+        group(3, "Even", vec![2, 4, 6, 8, 10]),
+        group(4, "Left", (1..=5).collect()),
+        group(5, "Right", (6..=10).collect()),
+    ];
+
+    let (c, m, y, ctc) = (
+        other("ColorSub_C"),
+        other("ColorSub_M"),
+        other("ColorSub_Y"),
+        other("CTC"),
+    );
+    let cmy = |cv: f32, mv: f32, yv: f32, warm: f32| {
+        vals(&[
+            (c.clone(), cv),
+            (m.clone(), mv),
+            (y.clone(), yv),
+            (ctc.clone(), warm),
+        ])
+    };
+    // Fan: pan spread across the rig, per fixture.
+    let mut fan = numbered(12, 2, "Fan", PresetKind::Position, vals(&[(Tilt, 0.5)]));
+    let mut cross = numbered(13, 3, "Cross", PresetKind::Position, vals(&[(Tilt, 0.5)]));
+    for i in 1..=10u32 {
+        let spread = (i as f32 - 5.5) / 4.5; // -1 … 1
+        fan.per_fixture
+            .insert(i, vals(&[(Pan, 0.5 + spread * 0.08)]));
+        cross
+            .per_fixture
+            .insert(i, vals(&[(Pan, 0.5 - spread * 0.08)]));
+    }
+    show.presets = vec![
+        numbered(1, 1, "Full", PresetKind::Dimmer, vals(&[(Dimmer, 1.0)])),
+        numbered(2, 2, "Half", PresetKind::Dimmer, vals(&[(Dimmer, 0.5)])),
+        numbered(
+            11,
+            1,
+            "Center",
+            PresetKind::Position,
+            vals(&[(Pan, 0.5), (Tilt, 0.5)]),
+        ),
+        fan,
+        cross,
+        numbered(21, 1, "White", PresetKind::Color, cmy(0.0, 0.0, 0.0, 0.0)),
+        numbered(22, 2, "Red", PresetKind::Color, cmy(0.0, 1.0, 1.0, 0.0)),
+        numbered(23, 3, "Blue", PresetKind::Color, cmy(1.0, 0.7, 0.0, 0.0)),
+        numbered(24, 4, "Green", PresetKind::Color, cmy(1.0, 0.0, 1.0, 0.0)),
+        numbered(25, 5, "Magenta", PresetKind::Color, cmy(0.0, 1.0, 0.0, 0.0)),
+        numbered(26, 6, "Amber", PresetKind::Color, cmy(0.0, 0.35, 1.0, 0.0)),
+        numbered(27, 7, "Warm", PresetKind::Color, cmy(0.0, 0.0, 0.0, 1.0)),
+        // Shutter: 20-49 open, 50-200 strobe slow → fast.
+        numbered(
+            31,
+            1,
+            "Open",
+            PresetKind::Beam,
+            vals(&[(Shutter, 35.0 / 255.0), (Iris, 0.0)]),
+        ),
+        numbered(
+            32,
+            2,
+            "Strobe",
+            PresetKind::Beam,
+            vals(&[(Shutter, 150.0 / 255.0)]),
+        ),
+        numbered(41, 1, "Wide", PresetKind::Focus, vals(&[(Zoom, 0.0)])),
+        numbered(42, 2, "Narrow", PresetKind::Focus, vals(&[(Zoom, 1.0)])),
+    ];
+    show.phasers = vec![
+        phaser(
+            1,
+            "Dimmer wave",
+            PhaserMode::Absolute,
+            60.0,
+            vec![vals(&[(Dimmer, 1.0)]), vals(&[(Dimmer, 0.0)])],
+        ),
+        Phaser {
+            phase_to: 0.0,
+            ..phaser(
+                2,
+                "Pan sway",
+                PhaserMode::Relative,
+                30.0,
+                vec![vals(&[(Pan, 0.05)]), vals(&[(Pan, -0.05)])],
+            )
+        },
+        phaser(
+            3,
+            "Circle",
+            PhaserMode::Relative,
+            40.0,
+            vec![
+                vals(&[(Pan, 0.04), (Tilt, 0.0)]),
+                vals(&[(Pan, 0.0), (Tilt, 0.04)]),
+                vals(&[(Pan, -0.04), (Tilt, 0.0)]),
+                vals(&[(Pan, 0.0), (Tilt, -0.04)]),
+            ],
+        ),
+    ];
+
+    let cue = |number: f32, name: &str, fade: f32, lines: Vec<CueLine>| Cue {
+        number,
+        name: name.into(),
+        fade,
+        delay: 0.0,
+        trigger: Trigger::Go,
+        lines,
+    };
+    let seq = |id, name: &str, cues: Vec<Cue>| Sequence {
+        id,
+        name: name.into(),
+        cues,
+        tracking: false,
+        wrap: true,
+        off_fade: 1.0,
+        auto_start: true,
+        auto_stop: true,
+    };
+    use LineContent::{Phaser as Ph, Preset as P};
+    show.sequences = vec![
+        seq(
+            1,
+            "Main",
+            vec![
+                cue(
+                    1.0,
+                    "Open white",
+                    2.0,
+                    vec![
+                        line(1, P(1)),
+                        line(1, P(21)),
+                        line(1, P(11)),
+                        line(1, P(31)),
+                        line(1, P(41)),
+                    ],
+                ),
+                cue(
+                    2.0,
+                    "Red fan",
+                    3.0,
+                    vec![
+                        line(1, P(1)),
+                        line(1, P(22)),
+                        line(1, P(12)),
+                        line(1, P(31)),
+                        line(1, P(42)),
+                    ],
+                ),
+                cue(
+                    3.0,
+                    "Blue / magenta cross",
+                    3.0,
+                    vec![
+                        line(1, P(1)),
+                        line(2, P(23)),
+                        line(3, P(25)),
+                        line(1, P(13)),
+                        line(1, P(31)),
+                        line(1, P(42)),
+                    ],
+                ),
+                cue(
+                    4.0,
+                    "Warm wash",
+                    4.0,
+                    vec![
+                        line(1, P(2)),
+                        line(1, P(27)),
+                        line(1, P(11)),
+                        line(1, P(31)),
+                        line(1, P(41)),
+                    ],
+                ),
+            ],
+        ),
+        seq(
+            2,
+            "Wave",
+            vec![cue(
+                1.0,
+                "Amber wave",
+                1.0,
+                vec![line(1, P(26)), line(1, P(31)), line(1, Ph(1))],
+            )],
+        ),
+        seq(
+            3,
+            "Moves",
+            vec![
+                cue(1.0, "Circle", 1.0, vec![line(1, Ph(3))]),
+                cue(2.0, "Sway", 1.0, vec![line(1, Ph(2))]),
+            ],
+        ),
+        Sequence {
+            off_fade: 0.0,
+            ..seq(
+                4,
+                "Strobe",
+                vec![cue(
+                    1.0,
+                    "White strobe",
+                    0.0,
+                    vec![line(1, P(1)), line(1, P(21)), line(1, P(32))],
+                )],
+            )
+        },
+    ];
+    let exec = |id, page, slot, assignment, fader, keys: Vec<KeyFunction>| Executor {
+        id,
+        page,
+        slot,
+        assignment,
+        fader,
+        keys,
+    };
+    use KeyFunction as K;
+    show.executors = vec![
+        exec(
+            1,
+            1,
+            1,
+            Assignment::Sequence(1),
+            FaderFunction::Master,
+            default_keys(),
+        ),
+        exec(
+            2,
+            1,
+            2,
+            Assignment::Sequence(2),
+            FaderFunction::Master,
+            default_keys(),
+        ),
+        exec(
+            3,
+            1,
+            3,
+            Assignment::Sequence(3),
+            FaderFunction::Master,
+            default_keys(),
+        ),
+        exec(
+            4,
+            1,
+            4,
+            Assignment::Sequence(4),
+            FaderFunction::Master,
+            vec![K::Flash, K::Temp, K::Off],
+        ),
+        exec(
+            9,
+            1,
+            9,
+            Assignment::GroupMaster(1),
+            FaderFunction::Master,
+            default_keys(),
+        ),
+        exec(
+            10,
+            1,
+            10,
+            Assignment::GrandMaster,
+            FaderFunction::Master,
+            default_keys(),
+        ),
+        exec(
+            11,
+            1,
+            11,
+            Assignment::FxSpeed,
+            FaderFunction::Master,
+            default_keys(),
+        ),
+    ];
+    show
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::EngineState;
+
+    #[test]
+    fn default_show_is_ten_vipers() {
+        let show = default_show();
+        assert!(show.validate().is_empty(), "{:?}", show.validate());
+        assert_eq!(show.fixtures.len(), 10);
+        let last = show.fixtures.last().unwrap().patch.unwrap();
+        assert_eq!((last.universe, last.address), (1, 298));
+        let (_, mode) = show.fixture_mode(&show.fixtures[0]).unwrap();
+        assert_eq!(mode.footprint, 33);
+        assert_eq!(show.preset_at(4, 2).unwrap().name, "Red");
+        assert_eq!(
+            show.preset_at(4, 2)
+                .unwrap()
+                .global
+                .keys()
+                .next()
+                .unwrap()
+                .family(),
+            PresetKind::Color
+        );
+        // Round trip through JSON, as a saved show would.
+        let back: Show = serde_json::from_str(&serde_json::to_string(&show).unwrap()).unwrap();
+        assert_eq!(back, show);
+    }
+
+    #[test]
+    fn default_show_plays() {
+        let show = default_show();
+        let mut st = EngineState::default();
+        st.go(&show, 1, 0.0).unwrap();
+        let u = &crate::render(&show, &st, 10.0).universes[&1];
+        // Viper 1 Extended: 1 shutter, 2-3 dimmer 16 bit, 4-6 CMY.
+        assert_eq!(u[0], 35, "shutter open");
+        assert_eq!(&u[1..3], &[255, 255], "dimmer full");
+        // Viper 10 starts at 298.
+        assert_eq!(u[297 + 1], 255);
+        st.go(&show, 1, 10.0).unwrap(); // Red fan
+        let u = &crate::render(&show, &st, 20.0).universes[&1];
+        assert_eq!(&u[3..6], &[0, 255, 255], "red = magenta + yellow");
+        for seq in 2..=4 {
+            st.go(&show, seq, 20.0).unwrap();
+        }
+        crate::render(&show, &st, 21.0);
+    }
 }

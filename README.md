@@ -63,9 +63,15 @@ Art-Net routes), `--artnet-bind <ip>` (send from this interface, overrides the s
 - Setup → **This screen** shows touch points, secure context, wake lock and
   the round trip to the engine, and has a Fullscreen button.
 
-With no saved show, `pultd` starts the built-in **sample show**: ten generic
-fixtures on universe 1 (dimmers, RGB pars with a virtual dimmer, RGBW washes,
-two 16-bit spots). It is not the venue patch.
+With no saved show, `pultd` starts the **standard show** (`--show` defaults
+to "Pult"): ten Martin MAC Viper AirFX in Extended mode (33 ch), fixtures 1-10
+patched back to back on universe 1 at 1, 34, 67, … 298. The fixture type comes
+from the Open Fixture Library (MIT), bundled in
+`crates/pult-core/fixtures/`. It has groups (All, Odd, Even, Left, Right),
+presets in MA3 pools (1.1 Full, 2.x Center/Fan/Cross, 4.x CMY colours, 5.x
+Open/Strobe, 6.x Wide/Narrow), three phasers, and sequences Main, Wave,
+Moves and Strobe on executors 1-4 (9 group master, 10 grand master, 11 FX
+speed). Tests use a separate small generic patch (`sample::sample_show`).
 
 ## Tests
 

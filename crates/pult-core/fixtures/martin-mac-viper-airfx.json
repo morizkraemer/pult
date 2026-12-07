@@ -1,0 +1,250 @@
+{
+  "id": "martin/mac-viper-airfx",
+  "manufacturer": "Martin",
+  "name": "MAC Viper AirFX",
+  "modes": [
+    {
+      "name": "Basic",
+      "footprint": 20,
+      "channels": [
+        {
+          "attribute": "Shutter",
+          "offset": 0,
+          "default": 0.11764706
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 1,
+          "default": 0.0
+        },
+        {
+          "attribute": "ColorSub_C",
+          "offset": 2,
+          "default": 0.0
+        },
+        {
+          "attribute": "ColorSub_M",
+          "offset": 3,
+          "default": 0.0
+        },
+        {
+          "attribute": "ColorSub_Y",
+          "offset": 4,
+          "default": 0.0
+        },
+        {
+          "attribute": "CTC",
+          "offset": 5,
+          "default": 0.0
+        },
+        {
+          "attribute": "ColorWheel",
+          "offset": 6,
+          "default": 0.0
+        },
+        {
+          "attribute": "Gobo",
+          "offset": 7,
+          "default": 0.0
+        },
+        {
+          "attribute": "GoboRotation",
+          "offset": 8,
+          "fine": 9,
+          "default": 0.5000076
+        },
+        {
+          "attribute": "Gobo2",
+          "offset": 10,
+          "default": 0.0
+        },
+        {
+          "attribute": "Wash effect",
+          "offset": 11,
+          "default": 0.0
+        },
+        {
+          "attribute": "Iris",
+          "offset": 12,
+          "default": 0.0
+        },
+        {
+          "attribute": "Zoom",
+          "offset": 13,
+          "default": 0.0
+        },
+        {
+          "attribute": "Focus",
+          "offset": 14,
+          "default": 0.0
+        },
+        {
+          "attribute": "Pan",
+          "offset": 15,
+          "fine": 16,
+          "default": 0.5000076
+        },
+        {
+          "attribute": "Tilt",
+          "offset": 17,
+          "fine": 18,
+          "default": 0.5000076
+        },
+        {
+          "attribute": "Control",
+          "offset": 19,
+          "default": 0.0
+        }
+      ],
+      "virtual_dimmer": false
+    },
+    {
+      "name": "Extended",
+      "footprint": 33,
+      "channels": [
+        {
+          "attribute": "Shutter",
+          "offset": 0,
+          "default": 0.11764706
+        },
+        {
+          "attribute": "Dimmer",
+          "offset": 1,
+          "fine": 2,
+          "default": 0.0
+        },
+        {
+          "attribute": "ColorSub_C",
+          "offset": 3,
+          "default": 0.0
+        },
+        {
+          "attribute": "ColorSub_M",
+          "offset": 4,
+          "default": 0.0
+        },
+        {
+          "attribute": "ColorSub_Y",
+          "offset": 5,
+          "default": 0.0
+        },
+        {
+          "attribute": "CTC",
+          "offset": 6,
+          "default": 0.0
+        },
+        {
+          "attribute": "ColorWheel",
+          "offset": 7,
+          "default": 0.0
+        },
+        {
+          "attribute": "Gobo",
+          "offset": 8,
+          "default": 0.0
+        },
+        {
+          "attribute": "GoboRotation",
+          "offset": 9,
+          "fine": 10,
+          "default": 0.5000076
+        },
+        {
+          "attribute": "Gobo2",
+          "offset": 11,
+          "default": 0.0
+        },
+        {
+          "attribute": "Wash effect",
+          "offset": 12,
+          "default": 0.0
+        },
+        {
+          "attribute": "Iris",
+          "offset": 13,
+          "default": 0.0
+        },
+        {
+          "attribute": "Zoom",
+          "offset": 14,
+          "fine": 15,
+          "default": 0.0
+        },
+        {
+          "attribute": "Focus",
+          "offset": 16,
+          "fine": 17,
+          "default": 0.0
+        },
+        {
+          "attribute": "Pan",
+          "offset": 18,
+          "fine": 19,
+          "default": 0.5000076
+        },
+        {
+          "attribute": "Tilt",
+          "offset": 20,
+          "fine": 21,
+          "default": 0.5000076
+        },
+        {
+          "attribute": "Control",
+          "offset": 22,
+          "default": 0.0
+        },
+        {
+          "attribute": "Reserved for future use 1",
+          "offset": 23,
+          "default": 0.0
+        },
+        {
+          "attribute": "Reserved for future use 2",
+          "offset": 24,
+          "default": 0.0
+        },
+        {
+          "attribute": "Reserved for future use 3",
+          "offset": 25,
+          "default": 0.0
+        },
+        {
+          "attribute": "Reserved for future use 4",
+          "offset": 26,
+          "default": 0.0
+        },
+        {
+          "attribute": "Reserved for future use 5",
+          "offset": 27,
+          "default": 0.0
+        },
+        {
+          "attribute": "Quadray control",
+          "offset": 28,
+          "default": 0.39607844
+        },
+        {
+          "attribute": "Quadray 1",
+          "offset": 29,
+          "default": 0.5019608
+        },
+        {
+          "attribute": "Quadray 2",
+          "offset": 30,
+          "default": 0.0
+        },
+        {
+          "attribute": "Quadray 3",
+          "offset": 31,
+          "default": 0.0
+        },
+        {
+          "attribute": "Quadray 4",
+          "offset": 32,
+          "default": 0.0
+        }
+      ],
+      "virtual_dimmer": false
+    }
+  ]
+}

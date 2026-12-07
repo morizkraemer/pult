@@ -7,7 +7,7 @@ mod output;
 
 use clap::Parser;
 use engine::{Engine, Shared};
-use pult_core::sample::sample_show;
+use pult_core::sample::default_show;
 use pult_core::showfile::{ShowFileError, ShowStore};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -22,9 +22,9 @@ struct Args {
     /// Folder holding versioned show files.
     #[arg(long, default_value = "shows")]
     shows: PathBuf,
-    /// Show to load (latest version). Starts with the built-in sample show if
-    /// it has never been saved.
-    #[arg(long, default_value = "Sample")]
+    /// Show to load (latest version). Starts with the standard show (ten
+    /// MAC Viper AirFX) if it has never been saved.
+    #[arg(long, default_value = "Pult")]
     show: String,
     /// Load a specific saved version instead of the latest.
     #[arg(long)]
@@ -89,10 +89,10 @@ async fn main() -> anyhow_free::Result {
         }
         Err(ShowFileError::NoVersions(_)) if args.show_version.is_none() => {
             tracing::info!(
-                "no saved show {:?}; starting with the sample show (unsaved)",
+                "no saved show {:?}; starting with the standard show, 10 MAC Viper AirFX (unsaved)",
                 args.show
             );
-            let mut s = sample_show();
+            let mut s = default_show();
             s.name = args.show.clone();
             (s, None)
         }

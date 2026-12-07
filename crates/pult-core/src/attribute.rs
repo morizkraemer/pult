@@ -111,6 +111,22 @@ impl Attribute {
             Attribute::Gobo | Attribute::GoboRotation => PresetKind::Gobo,
             Attribute::Focus | Attribute::Zoom => PresetKind::Focus,
             Attribute::Control => PresetKind::Control,
+            // Names imported fixture types use (MA3 / OFL conventions).
+            Attribute::Other(name) => {
+                if name.starts_with("ColorSub_")
+                    || name.starts_with("ColorMix")
+                    || name.starts_with("CTC")
+                    || name.starts_with("CTO")
+                    || name.starts_with("CTB")
+                    || name.starts_with("ColorMacro")
+                {
+                    PresetKind::Color
+                } else if name.starts_with("Gobo") {
+                    PresetKind::Gobo
+                } else {
+                    PresetKind::Beam
+                }
+            }
             _ => PresetKind::Beam,
         }
     }
