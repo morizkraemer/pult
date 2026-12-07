@@ -45,8 +45,12 @@ pub struct OutputStats {
     pub interface: String,
     /// Why the configured interface is not in use, if it is not.
     pub interface_error: Option<String>,
-    /// UDP source port of Art-Net (6454 when it was free).
+    /// UDP source port of Art-Net: 6454 while ArtPoll replies are on,
+    /// otherwise an ephemeral port so other software can have 6454.
     pub artnet_source_port: u16,
+    /// Listening for ArtPoll on UDP 6454 (show setting `artpoll_reply`).
+    pub artpoll_listening: bool,
+    pub artpoll_error: Option<String>,
     /// This machine's sACN CID, as a UUID string.
     pub sacn_cid: String,
     /// Command-line flags that override the show's output settings.

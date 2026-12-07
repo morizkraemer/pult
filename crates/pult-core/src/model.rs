@@ -708,6 +708,11 @@ pub struct OutputConfig {
     /// the address, output falls back to the OS choice and says so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interface: Option<String>,
+    /// Listen on UDP 6454 and answer ArtPoll, so Art-Net tools list Pult.
+    /// Off by default: holding 6454 can stop other Art-Net software on the
+    /// same machine (e.g. Capture) from receiving.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub artpoll_reply: bool,
     /// Name receivers show for this sACN source (max 63 bytes).
     #[serde(default = "default_source_name")]
     pub sacn_source_name: String,
@@ -731,6 +736,7 @@ impl Default for OutputConfig {
             artnet_enabled: true,
             sacn_enabled: true,
             interface: None,
+            artpoll_reply: false,
             sacn_source_name: default_source_name(),
             artnet: vec![ArtNetRoute {
                 universe: 1,

@@ -17,6 +17,8 @@ pub struct OutputConfig {
     pub destination_override: Option<String>,
     /// Command line: send from this IPv4, whatever the show says (`--artnet-bind`).
     pub interface_override: Option<Ipv4Addr>,
+    /// Port ArtPoll is listened for on (6454; tests use another).
+    pub poll_port: u16,
     /// Command line: no sACN at all (`--no-sacn`).
     pub sacn_off: bool,
     /// sACN component id; should stay the same across restarts.
@@ -42,22 +44,61 @@ enum Packet {
 const STREAM_TERMINATED: u8 = 0x40;
 
 /// The sockets output goes through, bound to one local address. Rebound
-/// when the show's interface setting changes.
+/// when the show's interface or ArtPoll setting changes.
 struct Sockets {
     ip: Ipv4Addr,
+    /// Ephemeral port: sending never blocks UDP 6454 for other software
+    /// on the same machine (Capture, a visualiser, a second console).
     artnet: UdpSocket,
     sacn: UdpSocket,
+    /// UDP 6454 (shared with SO_REUSEADDR/SO_REUSEPORT), only while ArtPoll
+    /// replies are on. Art-Net is then sent from it, as the spec prefers.
+    poll: Option<UdpSocket>,
+    poll_error: Option<String>,
 }
 
 impl Sockets {
-    fn bind(ip: Ipv4Addr) -> std::io::Result<Sockets> {
-        let (artnet, _) = bind_socket(ip)?;
+    fn bind(ip: Ipv4Addr, artpoll: bool, poll_port: u16) -> std::io::Result<Sockets> {
+        let artnet = UdpSocket::bind((ip, 0))?;
+        artnet.set_broadcast(true)?;
+        let (poll, poll_error) = if artpoll {
+            match bind_shared(ip, poll_port) {
+                Ok(s) => (Some(s), None),
+                Err(err) => {
+                    let msg = format!("cannot listen for ArtPoll on UDP {poll_port}: {err}");
+                    tracing::warn!("{msg}");
+                    (None, Some(msg))
+                }
+            }
+        } else {
+            (None, None)
+        };
         Ok(Sockets {
             ip,
             artnet,
             sacn: sacn_socket(ip)?,
+            poll,
+            poll_error,
         })
     }
+
+    fn artnet_sender(&self) -> &UdpSocket {
+        self.poll.as_ref().unwrap_or(&self.artnet)
+    }
+}
+
+/// Binds a UDP port other programs may bind too (SO_REUSEADDR and, where
+/// there is one, SO_REUSEPORT). Non-blocking, broadcast allowed.
+fn bind_shared(ip: Ipv4Addr, port: u16) -> std::io::Result<UdpSocket> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    s.set_reuse_address(true)?;
+    #[cfg(unix)]
+    s.set_reuse_port(true)?;
+    s.set_broadcast(true)?;
+    s.set_nonblocking(true)?;
+    s.bind(&SocketAddr::new(ip.into(), port).into())?;
+    Ok(s.into())
 }
 
 /// A socket for sACN: multicast TTL 4, multicast out of `ip`'s interface.
@@ -88,18 +129,14 @@ pub fn interfaces() -> Vec<serde_json::Value> {
     out
 }
 
-pub fn spawn_output(
-    engine: Shared,
-    socket: UdpSocket,
-    cfg: OutputConfig,
-) -> std::thread::JoinHandle<()> {
+pub fn spawn_output(engine: Shared, cfg: OutputConfig) -> std::thread::JoinHandle<()> {
     std::thread::Builder::new()
         .name("pult-output".into())
-        .spawn(move || output_loop(engine, socket, cfg))
+        .spawn(move || output_loop(engine, cfg))
         .expect("spawn output thread")
 }
 
-fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
+fn output_loop(engine: Shared, cfg: OutputConfig) {
     let period = Duration::from_secs_f64(1.0 / cfg.fps);
     let mut next = Instant::now();
     let mut sequencers: HashMap<(SocketAddr, u16), Sequencer> = HashMap::new();
@@ -111,19 +148,11 @@ fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
     let mut window_frames = 0u64;
     let mut window_late = 0f64;
 
-    let first_ip = match socket.local_addr().map(|a| a.ip()) {
-        Ok(IpAddr::V4(ip)) => ip,
-        _ => Ipv4Addr::UNSPECIFIED,
-    };
-    let mut sockets = Sockets {
-        ip: first_ip,
-        sacn: sacn_socket(first_ip)
-            .or_else(|_| sacn_socket(Ipv4Addr::UNSPECIFIED))
-            .expect("bind a UDP socket for sACN"),
-        artnet: socket,
-    };
-    // Interface setting we last acted on, and when a failed one was tried.
-    let mut wanted_iface: Option<Option<String>> = None;
+    let mut sockets = Sockets::bind(Ipv4Addr::UNSPECIFIED, false, cfg.poll_port)
+        .expect("bind UDP sockets for output");
+    // (interface, ArtPoll) setting we last acted on; a failed interface is
+    // retried every few seconds, in case it comes up later.
+    let mut bound_for: Option<(Option<String>, bool)> = None;
     let mut retry_at = Instant::now();
     let mut iface_error: Option<String> = None;
 
@@ -132,7 +161,7 @@ fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
         window_late = window_late.max(late);
 
         // Render under the lock, collect packets, release.
-        let (packets, source_name, iface) = {
+        let (packets, source_name, iface, artpoll, ports) = {
             let mut e = engine.lock().unwrap();
             let frame = e.frame();
             let o = &e.show.output;
@@ -204,55 +233,73 @@ fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
             sacn_live = live;
             let iface = o.interface.clone();
             let source_name = o.sacn_source_name.clone();
+            let artpoll = o.artpoll_reply;
+            let ports: Vec<u16> = if o.artnet_enabled {
+                o.artnet
+                    .iter()
+                    .filter(|r| r.enabled)
+                    .map(|r| r.port_address)
+                    .collect()
+            } else {
+                vec![]
+            };
             e.last_frame = Some(frame);
-            (out, source_name, iface)
+            (out, source_name, iface, artpoll, ports)
         };
 
-        // Follow the interface setting (command line wins). A failed one is
-        // retried every few seconds, in case the interface comes up later.
-        let wanted = match cfg.interface_override {
-            Some(ip) => Some(ip.to_string()),
-            None => iface,
-        };
-        if wanted_iface.as_ref() != Some(&wanted)
+        // Follow the interface and ArtPoll settings (command line wins).
+        let wanted = (
+            cfg.interface_override.map(|ip| ip.to_string()).or(iface),
+            artpoll,
+        );
+        if bound_for.as_ref() != Some(&wanted)
             || (iface_error.is_some() && Instant::now() >= retry_at)
         {
-            let target = match &wanted {
+            let target = match &wanted.0 {
                 None => Ok(Ipv4Addr::UNSPECIFIED),
                 Some(s) => s
                     .parse::<Ipv4Addr>()
                     .map_err(|_| format!("{s:?} is not an IPv4 address")),
             };
+            // Free UDP 6454 before binding it again.
+            sockets.poll = None;
             let result = target.and_then(|ip| {
-                if ip == sockets.ip {
-                    return Ok(());
-                }
-                let new =
-                    Sockets::bind(ip).map_err(|err| format!("cannot send from {ip}: {err}"))?;
-                tracing::info!("output now sends from {ip}");
-                sockets = new;
-                Ok(())
+                Sockets::bind(ip, artpoll, cfg.poll_port)
+                    .map_err(|err| format!("cannot send from {ip}: {err}"))
             });
             iface_error = match result {
-                Ok(()) => None,
+                Ok(new) => {
+                    if new.ip != sockets.ip {
+                        tracing::info!("output now sends from {}", new.ip);
+                    }
+                    sockets = new;
+                    None
+                }
                 Err(msg) => {
                     if iface_error.as_ref() != Some(&msg) {
                         tracing::warn!("{msg}; using the OS default interface");
                     }
-                    if !sockets.ip.is_unspecified() {
-                        if let Ok(s) = Sockets::bind(Ipv4Addr::UNSPECIFIED) {
-                            sockets = s;
-                        }
+                    if let Ok(s) = Sockets::bind(Ipv4Addr::UNSPECIFIED, artpoll, cfg.poll_port) {
+                        sockets = s;
                     }
                     retry_at = Instant::now() + Duration::from_secs(5);
                     Some(msg)
                 }
             };
-            wanted_iface = Some(wanted);
+            bound_for = Some(wanted);
             let mut e = engine.lock().unwrap();
             e.stats.interface = sockets.ip.to_string();
             e.stats.interface_error = iface_error.clone();
-            e.stats.artnet_source_port = sockets.artnet.local_addr().map(|a| a.port()).unwrap_or(0);
+            e.stats.artnet_source_port = sockets
+                .artnet_sender()
+                .local_addr()
+                .map(|a| a.port())
+                .unwrap_or(0);
+            e.stats.artpoll_listening = sockets.poll.is_some();
+            e.stats.artpoll_error = sockets.poll_error.clone();
+        }
+        if let Some(poll) = &sockets.poll {
+            answer_polls(poll, &ports, cfg.poll_port);
         }
 
         let mut sent = 0;
@@ -268,7 +315,11 @@ fn output_loop(engine: Shared, socket: UdpSocket, cfg: OutputConfig) {
                         .entry((addr, port_address))
                         .or_default()
                         .advance();
-                    (&sockets.artnet, addr, art_dmx(port_address, seq, 0, &buf))
+                    (
+                        sockets.artnet_sender(),
+                        addr,
+                        art_dmx(port_address, seq, 0, &buf),
+                    )
                 }
                 Packet::Sacn {
                     addr,
@@ -377,60 +428,34 @@ pub fn uuid_string(b: &[u8; 16]) -> String {
     )
 }
 
-/// Binds the Art-Net socket. Prefers UDP 6454 (some nodes expect it as the
-/// source port, and ArtPoll arrives there); falls back to an ephemeral port
-/// if 6454 is taken, e.g. by backdrop on the same machine.
-pub fn bind_socket(bind_ip: Ipv4Addr) -> std::io::Result<(UdpSocket, bool)> {
-    let (sock, on_6454) = match UdpSocket::bind((bind_ip, PORT)) {
-        Ok(s) => (s, true),
-        Err(err) => {
-            tracing::warn!("UDP {PORT} unavailable ({err}); sending from an ephemeral port, ArtPoll replies off");
-            (UdpSocket::bind((bind_ip, 0))?, false)
+/// Answers every ArtPoll waiting on the (non-blocking) poll socket, so
+/// Art-Net tools can see Pult on the network.
+fn answer_polls(socket: &UdpSocket, ports: &[u16], reply_port: u16) {
+    let mut buf = [0u8; 1024];
+    while let Ok((n, from)) = socket.recv_from(&mut buf) {
+        if opcode(&buf[..n]) != Some(OP_POLL) {
+            continue;
         }
-    };
-    sock.set_broadcast(true)?;
-    Ok((sock, on_6454))
-}
-
-/// Answers ArtPoll so Art-Net tools can see Pult on the network.
-pub fn spawn_poll_responder(engine: Shared, socket: UdpSocket) -> std::thread::JoinHandle<()> {
-    std::thread::Builder::new()
-        .name("pult-artpoll".into())
-        .spawn(move || {
-            let mut buf = [0u8; 1024];
-            loop {
-                let Ok((n, from)) = socket.recv_from(&mut buf) else {
-                    continue;
-                };
-                if opcode(&buf[..n]) != Some(OP_POLL) {
-                    continue;
-                }
-                let ports: Vec<u16> = engine
-                    .lock()
-                    .unwrap()
-                    .show
-                    .output
-                    .artnet
-                    .iter()
-                    .map(|r| r.port_address)
-                    .collect();
-                let ip = local_ip_towards(from.ip()).unwrap_or([0, 0, 0, 0]);
-                // One reply per port: ports in one reply must share net/sub-net.
-                for (i, pa) in ports.iter().enumerate().take(255) {
-                    let reply = art_poll_reply(&PollReplyInfo {
-                        ip,
-                        short_name: "Pult".into(),
-                        long_name: format!("Pult lighting engine {}", env!("CARGO_PKG_VERSION")),
-                        node_report: "#0001 [0000] Pult running".into(),
-                        port_addresses: vec![*pa],
-                        bind_index: (i + 1) as u8,
-                        mac: [0; 6],
-                    });
-                    let _ = socket.send_to(&reply, SocketAddr::new(from.ip(), PORT));
-                }
+        let ip = local_ip_towards(from.ip()).unwrap_or([0, 0, 0, 0]);
+        // One reply per port: ports in one reply must share net/sub-net.
+        for (i, pa) in ports.iter().enumerate().take(255) {
+            let reply = art_poll_reply(&PollReplyInfo {
+                ip,
+                short_name: "Pult".into(),
+                long_name: format!("Pult lighting engine {}", env!("CARGO_PKG_VERSION")),
+                node_report: "#0001 [0000] Pult running".into(),
+                port_addresses: vec![*pa],
+                bind_index: (i + 1) as u8,
+                mac: [0; 6],
+            });
+            // Controllers listen on 6454; one polling from another port
+            // gets the reply there too.
+            let _ = socket.send_to(&reply, SocketAddr::new(from.ip(), reply_port));
+            if from.port() != reply_port {
+                let _ = socket.send_to(&reply, from);
             }
-        })
-        .expect("spawn artpoll thread")
+        }
+    }
 }
 
 fn local_ip_towards(peer: IpAddr) -> Option<[u8; 4]> {
@@ -470,14 +495,13 @@ mod tests {
                 .set_attribute(&show, pult_core::Attribute::Dimmer, 1.0)
                 .unwrap();
         }
-        let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
         spawn_output(
             engine.clone(),
-            tx,
             OutputConfig {
                 fps: 44.0,
                 destination_override: None,
                 interface_override: Some(Ipv4Addr::LOCALHOST),
+                poll_port: 0,
                 sacn_off: true,
                 sacn_cid: [0; 16],
             },
@@ -534,11 +558,11 @@ mod sacn_tests {
         }
         spawn_output(
             engine,
-            UdpSocket::bind("127.0.0.1:0").unwrap(),
             OutputConfig {
                 fps: 44.0,
                 destination_override: None,
                 interface_override: Some(Ipv4Addr::LOCALHOST),
+                poll_port: 0,
                 sacn_off: false,
                 sacn_cid: machine_cid(),
             },
@@ -578,6 +602,7 @@ mod sacn_tests {
             fps: 44.0,
             destination_override: None,
             interface_override: interface,
+            poll_port: 0,
             sacn_off: false,
             sacn_cid: machine_cid(),
         }
@@ -613,8 +638,7 @@ mod sacn_tests {
             enabled: true,
         });
         let engine = engine_with(show);
-        let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
-        spawn_output(engine.clone(), tx, cfg(Some(Ipv4Addr::LOCALHOST)));
+        spawn_output(engine.clone(), cfg(Some(Ipv4Addr::LOCALHOST)));
 
         let is_sacn = |b: &[u8]| pult_sacn::parse_data_packet(b).is_some();
         let is_artnet = |b: &[u8]| pult_artnet::parse_art_dmx(b).is_some();
@@ -661,15 +685,84 @@ mod sacn_tests {
         show.output.artnet[0].destination = rx.local_addr().unwrap().to_string();
         show.output.interface = Some("10.255.255.254".into());
         let engine = engine_with(show);
-        spawn_output(
-            engine.clone(),
-            UdpSocket::bind("127.0.0.1:0").unwrap(),
-            cfg(None),
-        );
+        spawn_output(engine.clone(), cfg(None));
         assert!(wait_for(&rx, |b| pult_artnet::parse_art_dmx(b).is_some()));
         let e = engine.lock().unwrap();
         assert!(e.stats.interface_error.is_some());
         assert_eq!(e.stats.interface, "0.0.0.0");
+    }
+
+    /// The Capture case: another program owns UDP 6454 on this machine
+    /// (bound without any reuse options) and Pult sends to it over
+    /// localhost. With ArtPoll replies off (the default) Pult never binds
+    /// 6454, so both run and the data arrives.
+    #[test]
+    fn another_program_can_own_6454() {
+        let Ok(capture) = UdpSocket::bind(("0.0.0.0", pult_artnet::PORT)) else {
+            eprintln!("UDP 6454 busy on this machine; skipping");
+            return;
+        };
+        capture
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut show = sample_show();
+        show.output.artnet[0].destination = "127.0.0.1".into();
+        let engine = engine_with(show);
+        let mut c = cfg(None);
+        c.poll_port = pult_artnet::PORT;
+        spawn_output(engine.clone(), c);
+        assert!(wait_for(&capture, |b| pult_artnet::parse_art_dmx(b)
+            .is_some_and(|p| p.data[0] == 255)));
+        let e = engine.lock().unwrap();
+        assert!(!e.stats.artpoll_listening);
+        assert_ne!(e.stats.artnet_source_port, pult_artnet::PORT);
+    }
+
+    #[test]
+    fn artpoll_replies_when_switched_on_and_shares_the_port() {
+        // A free port standing in for 6454.
+        let port = UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        // Someone else already holds it with reuse options, like Pult would.
+        let _other = bind_shared(Ipv4Addr::LOCALHOST, port).unwrap();
+        let mut show = sample_show();
+        show.output.artpoll_reply = true;
+        show.output.artnet[0].destination = "127.0.0.1:9".into();
+        show.output.artnet[0].port_address = 5;
+        let engine = engine_with(show);
+        let mut c = cfg(Some(Ipv4Addr::LOCALHOST));
+        c.poll_port = port;
+        spawn_output(engine.clone(), c);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(engine.lock().unwrap().stats.artpoll_listening);
+        assert_eq!(engine.lock().unwrap().stats.artnet_source_port, port);
+
+        // Poll from our own socket; the reply comes back to it. With two
+        // sockets on the port Linux picks one by source address, so try a
+        // few source ports.
+        let mut poll = Vec::from(&pult_artnet::ID[..]);
+        poll.extend_from_slice(&OP_POLL.to_le_bytes());
+        poll.extend_from_slice(&[0, 14, 0, 0]);
+        let mut got = false;
+        for _ in 0..40 {
+            let ctl = UdpSocket::bind("127.0.0.1:0").unwrap();
+            ctl.set_read_timeout(Some(Duration::from_millis(100)))
+                .unwrap();
+            ctl.send_to(&poll, ("127.0.0.1", port)).unwrap();
+            if wait_for(&ctl, |b| opcode(b) == Some(pult_artnet::OP_POLL_REPLY)) {
+                got = true;
+                break;
+            }
+        }
+        assert!(got, "no ArtPollReply");
+
+        // Switching it off frees the port for others.
+        engine.lock().unwrap().show.output.artpoll_reply = false;
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!engine.lock().unwrap().stats.artpoll_listening);
     }
 
     #[test]

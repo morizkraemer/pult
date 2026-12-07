@@ -85,30 +85,6 @@ async fn main() -> anyhow_free::Result {
 
     let engine: Shared = Arc::new(Mutex::new(Engine::new(show, store, version)));
 
-    // Start on the interface the command line or the show asks for; the
-    // output loop follows later changes and reports what it uses.
-    let wanted = args.artnet_bind.or_else(|| {
-        let e = engine.lock().unwrap();
-        e.show
-            .output
-            .interface
-            .as_deref()
-            .and_then(|s| s.parse().ok())
-    });
-    let (socket, on_6454) = match wanted.map(output::bind_socket) {
-        Some(Ok(s)) => s,
-        Some(Err(err)) => {
-            tracing::warn!(
-                "cannot send from {:?} ({err}); using the OS default",
-                wanted
-            );
-            output::bind_socket(Ipv4Addr::UNSPECIFIED)?
-        }
-        None => output::bind_socket(Ipv4Addr::UNSPECIFIED)?,
-    };
-    if on_6454 {
-        output::spawn_poll_responder(engine.clone(), socket.try_clone()?);
-    }
     if let Some(d) = &args.artnet_dest {
         tracing::info!("sending all Art-Net to {d}");
     }
@@ -124,11 +100,11 @@ async fn main() -> anyhow_free::Result {
     }
     output::spawn_output(
         engine.clone(),
-        socket,
         output::OutputConfig {
             fps: args.fps,
             destination_override: args.artnet_dest.clone(),
             interface_override: args.artnet_bind,
+            poll_port: pult_artnet::PORT,
             sacn_off: args.no_sacn,
             sacn_cid: cid,
         },

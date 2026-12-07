@@ -75,8 +75,13 @@ delay it). Each frame:
 3. Each routed universe goes out every frame, as ArtDmx and/or sACN. That is
    also the keep-alive backdrop needs.
 
-The daemon binds UDP 6454 when it can (and then answers ArtPoll); if 6454 is
-taken it sends from an ephemeral port.
+By default the daemon sends Art-Net from an ephemeral port and never holds
+UDP 6454, so Capture, a visualiser or another console on the same machine
+can receive on 6454 (send to `127.0.0.1`). With the show setting
+`output.artpoll_reply` on, it also listens on 6454 (with SO_REUSEADDR /
+SO_REUSEPORT), answers ArtPoll and sends from 6454. On one machine with
+Capture, leave that off: macOS hands unicast packets on a shared port to
+only one of the programs.
 
 ## Show model
 
@@ -121,6 +126,7 @@ Everything saved lives in one JSON document (`pult_core::Show`):
     interface). If this machine does not have it, output uses the OS default
     and the state's `output.interface_error` says why; it retries every 5 s.
   - `sacn_source_name` (default "Pult", max 63 bytes).
+  - `artpoll_reply` (default off): answer ArtPoll on UDP 6454, see above.
   - Command-line flags override these and show up in `output.overrides`.
 
 Show files are versioned: `shows/<name>/<name>.v0001.json`, `.v0002.json`, …
