@@ -22,6 +22,7 @@ export type Popup =
   | { kind: 'add'; rect: Rect }
   | { kind: 'settings'; window: string }
   | { kind: 'store'; id: number; button?: number }
+  | { kind: 'macro'; id: number }
   | null;
 export type Menu = 'patch' | 'setup' | 'mapping' | 'display' | null;
 

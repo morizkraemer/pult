@@ -1,0 +1,94 @@
+// Layout view data (board "9 Layout view"): fixtures placed on a stage plan.
+// Layouts are kept in the show's ui map as `layouts` (set_ui), so they are
+// saved with the show and shared by every screen. Pure functions, tested.
+
+import type { FixtureId } from './types';
+
+export interface LayoutItem { fixture: FixtureId; x: number; y: number }
+export interface Layout { id: number; name: string; items: LayoutItem[] }
+
+/** Snap step in plan units (one fixture is about one unit wide). */
+export const SNAP = 0.5;
+export const snap = (v: number) => Math.round(v / SNAP) * SNAP;
+
+export function readLayouts(ui: Record<string, unknown> | undefined): Layout[] {
+  const raw = ui?.layouts;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((l): Layout[] => {
+    if (!l || typeof l !== 'object' || typeof (l as Layout).id !== 'number') return [];
+    const items = Array.isArray((l as Layout).items) ? (l as Layout).items.filter((i) => i && (typeof i.fixture === 'number' || typeof i.fixture === 'string') && Number.isFinite(i.x) && Number.isFinite(i.y)) : [];
+    return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items }];
+  }).sort((a, b) => a.id - b.id);
+}
+
+export const firstFreeLayout = (ls: Layout[]) => { let n = 1; while (ls.some((l) => l.id === n)) n++; return n; };
+
+/** Plan area shown: the items' bounds with a margin, at least 8 × 5. */
+export function bounds(items: LayoutItem[]): { x: number; y: number; w: number; h: number } {
+  if (!items.length) return { x: 0, y: 0, w: 8, h: 5 };
+  const xs = items.map((i) => i.x), ys = items.map((i) => i.y);
+  const x0 = Math.min(0, Math.min(...xs) - 1), y0 = Math.min(0, Math.min(...ys) - 1);
+  const x1 = Math.max(...xs) + 1, y1 = Math.max(...ys) + 1;
+  return { x: x0, y: y0, w: Math.max(8, x1 - x0), h: Math.max(5, y1 - y0) };
+}
+
+export type Arrangement = 'row' | 'grid' | 'circle';
+
+/** Places fixtures (in the order given) starting at (x, y). */
+export function arrange(kind: Arrangement, ids: FixtureId[], x = 1, y = 1): LayoutItem[] {
+  const n = ids.length;
+  if (kind === 'row') return ids.map((fixture, i) => ({ fixture, x: x + i * 1.5, y }));
+  if (kind === 'grid') {
+    const cols = Math.max(1, Math.ceil(Math.sqrt(n)));
+    return ids.map((fixture, i) => ({ fixture, x: x + (i % cols) * 1.5, y: y + Math.floor(i / cols) * 1.5 }));
+  }
+  // Circle: clockwise from the top, radius so neighbours are ~1.5 apart.
+  const r = Math.max(1.5, (n * 1.5) / (2 * Math.PI));
+  return ids.map((fixture, i) => {
+    const a = (i / Math.max(1, n)) * 2 * Math.PI - Math.PI / 2;
+    return { fixture, x: snap(x + r + r * Math.cos(a)), y: snap(y + r + r * Math.sin(a)) };
+  });
+}
+
+/** Puts `placed` into the layout, replacing those fixtures' old spots. */
+export function place(l: Layout, placed: LayoutItem[]): Layout {
+  const ids = new Set(placed.map((p) => p.fixture));
+  return { ...l, items: [...l.items.filter((i) => !ids.has(i.fixture)), ...placed] };
+}
+
+/** Where new fixtures go: one row below everything already placed. */
+export function freeRow(l: Layout): { x: number; y: number } {
+  return { x: 1, y: l.items.length ? Math.max(...l.items.map((i) => i.y)) + 2 : 1 };
+}
+
+/**
+ * Fixtures inside a lasso from (x0, y0) to (x1, y1), in the order the lasso
+ * was dragged: along the drag direction, as MA3 selects in lasso order.
+ */
+export function lasso(items: LayoutItem[], x0: number, y0: number, x1: number, y1: number): FixtureId[] {
+  const [lx, hx] = [Math.min(x0, x1), Math.max(x0, x1)], [ly, hy] = [Math.min(y0, y1), Math.max(y0, y1)];
+  const dx = x1 - x0, dy = y1 - y0;
+  // Mostly horizontal drags order by x first, vertical drags by y first.
+  const horiz = Math.abs(dx) >= Math.abs(dy);
+  const sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
+  return items
+    .filter((i) => i.x >= lx && i.x <= hx && i.y >= ly && i.y <= hy)
+    .sort((a, b) => horiz ? (a.x - b.x) * sx || (a.y - b.y) * sy : (a.y - b.y) * sy || (a.x - b.x) * sx)
+    .map((i) => i.fixture);
+}
+
+/** Colour and level a fixture outputs, for the plan: CSS rgb and 0..1. */
+export function look(v: Record<string, number> | undefined, hasDimmer: boolean): { rgb: string; level: number } {
+  if (!v) return { rgb: 'rgb(255,255,255)', level: 0 };
+  let r = 1, g = 1, b = 1;
+  if ('ColorR' in v || 'ColorG' in v || 'ColorB' in v) {
+    r = v.ColorR ?? 0; g = v.ColorG ?? 0; b = v.ColorB ?? 0;
+    const w = v.ColorW ?? 0;
+    r = Math.min(1, r + w); g = Math.min(1, g + w); b = Math.min(1, b + w);
+  } else if ('ColorSub_C' in v || 'ColorSub_M' in v || 'ColorSub_Y' in v) {
+    r = 1 - (v.ColorSub_C ?? 0); g = 1 - (v.ColorSub_M ?? 0); b = 1 - (v.ColorSub_Y ?? 0);
+  }
+  const level = hasDimmer ? (v.Dimmer ?? 0) : Math.max(r, g, b) > 0 ? 1 : 0;
+  const c = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
+  return { rgb: `rgb(${c(r)},${c(g)},${c(b)})`, level };
+}

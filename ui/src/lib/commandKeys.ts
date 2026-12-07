@@ -5,7 +5,9 @@
 import { engine } from './engine.svelte';
 import { ui } from './ui.svelte';
 
-export type CommandKey = { l: string; kind?: 'obj' | 'num' | 'go'; act: () => void };
+export type Mode = 'blind' | 'preview' | 'highlight' | 'freeze';
+/** `mode`: a programmer mode the key lights up for while it is on. */
+export type CommandKey = { l: string; kind?: 'obj' | 'num' | 'go'; mode?: Mode; act: () => void };
 
 const w = (word: string) => () => ui.type(word);
 const fire = (cmd: string) => () => engine.fire({ cmd });
@@ -17,6 +19,13 @@ export const COMMAND_KEYS: CommandKey[] = [
   { l: 'Store', act: w('Store') }, { l: 'Update', act: w('Update') },
   { l: 'Delete', act: w('Delete') }, { l: 'Label', act: w('Label') }, { l: 'Assign', act: w('Assign') }, { l: 'Goto', act: w('Goto') },
   { l: 'Esc', act: () => (ui.line = '') },
+  // Cue editing and the programmer modes; Time with a number typed sets programmer time.
+  { l: 'Edit', act: w('Edit') }, { l: 'Copy', act: w('Copy') }, { l: 'Move', act: w('Move') },
+  { l: 'Time', act: () => (/^[\d.]+$/.test(ui.line.trim()) ? ui.run(`ProgTime ${ui.line.trim()}`) : ui.type('ProgTime')) },
+  { l: 'Blind', mode: 'blind', act: () => ui.run('Blind') },
+  { l: 'Prvw', mode: 'preview', act: () => (engine.snap?.state.preview ? ui.run('Preview') : ui.type('Preview')) },
+  { l: 'Highlt', mode: 'highlight', act: () => ui.run('Highlight') }, { l: 'Freeze', mode: 'freeze', act: () => ui.run('Freeze') },
+  { l: '/Remove', act: w('/remove') }, { l: '/CueOnly', act: w('/cueonly') },
   { l: '7', kind: 'num', act: w('7') }, { l: '8', kind: 'num', act: w('8') }, { l: '9', kind: 'num', act: w('9') }, { l: '+', act: w('+') }, { l: 'Thru', act: w('Thru') },
   { l: '4', kind: 'num', act: w('4') }, { l: '5', kind: 'num', act: w('5') }, { l: '6', kind: 'num', act: w('6') }, { l: '-', act: w('-') }, { l: 'At', act: w('At') },
   { l: '1', kind: 'num', act: w('1') }, { l: '2', kind: 'num', act: w('2') }, { l: '3', kind: 'num', act: w('3') }, { l: '.', kind: 'num', act: w('.') }, { l: 'Full', act: () => { ui.type('Full'); ui.run(); } },

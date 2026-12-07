@@ -33,7 +33,7 @@
     const id = expandUnits(show, selection, a)[0];
     if (id === undefined) return undefined;
     // Nothing playing on it: the fixture outputs its channel default.
-    return engine.snap?.fixtures?.[String(id)]?.[a] ?? prog?.values[String(id)]?.[a] ?? unitDefault(show, id, a);
+    return engine.seen?.[String(id)]?.[a] ?? prog?.values[String(id)]?.[a] ?? unitDefault(show, id, a);
   }
   const unitsWith = (a: string) => (show ? expandUnits(show, selection, a) : []);
   const isActive = (a: string) => unitsWith(a).some((id) => touched.get(id)?.has(a));

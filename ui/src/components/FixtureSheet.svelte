@@ -12,8 +12,8 @@
   const pr = $derived(snap?.state.programmer);
   const prog = $derived(show && pr ? programmerAttributes(show, pr.lines, pr.values) : new Map());
   const inactive = $derived(show && pr ? programmerAttributes(show, pr.inactive_lines ?? [], pr.inactive_values ?? {}) : new Map());
-  // Next / Prev stepping: one fixture of the selection is active.
-  const stepped = $derived(pr?.step != null ? pr.selection[pr.step] : null);
+  // Next / Prev stepping (MAtricks): only part of the selection is active.
+  const active = $derived(new Set<FixtureId>(snap?.selection?.active ?? pr?.selection ?? []));
 
   // One row per unit, MA3 style: the fixture, then its cells (301.1 …)
   // indented under it. A fixture with cells but no channels of its own still
@@ -32,7 +32,7 @@
   const columns = $derived(orderAttributes(rows.flatMap((r) => [...r.attrs])));
   // A cell counts as selected when it or its fixture is.
   const isSel = (id: FixtureId) => selection.has(id) || (isCell(id) && selection.has(mainOf(id)));
-  const isOff = (id: FixtureId) => stepped != null && stepped !== id && !(isCell(id) && stepped === mainOf(id));
+  const isOff = (id: FixtureId) => !active.has(id) && !(isCell(id) && active.has(mainOf(id)));
   const tap = (id: FixtureId) => engine.fire({ cmd: 'select', fixtures: [id], mode: 'toggle' });
   // Phaser layer (MA3 shows phaser data in the sheet): which fixtures run the
   // edited phaser, their phase, and the selected step's value, in purple.
@@ -50,7 +50,7 @@
     if (phases.has(id) && phAttrs.has(a)) return 'phc';
     if (prog.get(id)?.has(a)) return 'pg';
     if (inactive.get(id)?.has(a)) return 'pgi';
-    const v = snap?.fixtures?.[String(id)]?.[a];
+    const v = engine.seen?.[String(id)]?.[a];
     return v !== undefined && v > 0 ? 'pb' : 'dim';
   }
 </script>
@@ -70,7 +70,7 @@
           {:else}<td></td><td></td><td></td>{/if}
         {/if}
         {#each columns as a}
-          {@const v = snap?.fixtures?.[String(r.id)]?.[a]}
+          {@const v = engine.seen?.[String(r.id)]?.[a]}
           <td class={v === undefined && r.attrs.has(a) ? 'df' : cls(r, a)}>{r.attrs.has(a) ? pct(v ?? (show ? unitDefault(show, r.id, a) : undefined)) : ''}</td>
         {/each}
       </tr>

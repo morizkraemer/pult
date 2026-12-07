@@ -214,6 +214,8 @@ mod tests {
         s.sort();
         assert_eq!(s, (0..12).collect::<Vec<_>>());
         assert_ne!(a, (0..12).collect::<Vec<_>>());
+        // The UI's TS port (ui/src/lib/matricks.ts) gives the same order.
+        assert_eq!(a, vec![3, 6, 5, 0, 8, 1, 7, 2, 9, 11, 4, 10]);
     }
 
     #[test]

@@ -47,7 +47,7 @@ export type Target = { group: number } | { fixtures: FixtureId[] };
 export type LineContent = { values: AttributeValues } | { preset: number } | { phaser: number };
 export interface CueLine { target: Target; content: LineContent; fade?: number; delay?: number }
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
-export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[] }
+export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[]; note?: string }
 export interface Sequence {
   id: number; name: string; cues: Cue[]; tracking: boolean; wrap: boolean;
   off_fade: number; auto_start: boolean; auto_stop: boolean;
@@ -108,13 +108,20 @@ export interface Programmer {
   selection: FixtureId[];
   selection_group: number | null;
   sources?: SelectionSource[];
-  /** Next/Prev stepping: only this index of `selection` is active. */
+  /** Next/Prev stepping: only this MAtricks step of `selection` is active. */
   step?: number | null;
+  matricks?: Matricks;
   lines: CueLine[];
   values: Record<string, AttributeValues>;
   inactive_lines?: CueLine[];
   inactive_values?: Record<string, AttributeValues>;
 }
+/** `<` rise, `>` fall, `><` edges, `<>` centre. */
+export type Align = 'off' | 'rise' | 'fall' | 'edges' | 'centre';
+/** MA3 MAtricks on the selection; 0 or 1 = off. `shuffle` is a seed, 0 = off. */
+export interface Matricks { blocks: number; groups: number; wings: number; interleave: number; shuffle: number; align: Align }
+export const NO_MATRICKS: Matricks = { blocks: 0, groups: 0, wings: 0, interleave: 0, shuffle: 0, align: 'off' };
+
 export interface EngineState {
   programmer: Programmer;
   playbacks: Record<string, unknown>;
@@ -124,6 +131,12 @@ export interface EngineState {
   page: number;
   /** BPM per speed master executor (Learn or speed_bpm). */
   speed_bpm?: Record<string, number>;
+  /** Programmer modes (MA3 Blind, Highlight, Freeze, Preview, programmer time). */
+  blind?: boolean;
+  highlight?: boolean;
+  freeze?: boolean;
+  preview?: { sequence: number; cue: number } | null;
+  programmer_fade?: number;
 }
 export interface PlaybackView {
   sequence: number; cue_index: number; cue_number: number; cue_name: string;
@@ -140,7 +153,11 @@ export interface Snapshot {
   show: { name: string; version: number | null; dirty: boolean; rev: number };
   state: EngineState;
   playbacks: PlaybackView[];
+  /** MAtricks result: active fixtures in order, fan position 0..1, Next/Prev steps. */
+  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number };
   fixtures: Record<string, AttributeValues> | null;
+  /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */
+  blind_fixtures?: Record<string, AttributeValues> | null;
   dmx: Record<string, number[]>;
   output: {
     frames: number; packets_sent: number; send_errors: number; max_late_ms: number; fps: number;
@@ -177,3 +194,7 @@ export interface LibraryHit {
 }
 export interface LibrarySearchResult { hits: LibraryHit[]; errors: Partial<Record<LibrarySource, string>>; gdtf_share_configured: boolean }
 export interface LibrarySettings { gdtf_share: { user: string; password_set: boolean }; dir: string }
+
+// Connected screens and their rights (pultd identify / list_clients).
+export type Rights = 'full' | 'program' | 'playback';
+export interface ClientInfo { id: number; addr: string; local: boolean; screen: number | null; device: string; rights: Rights }

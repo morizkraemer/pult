@@ -131,6 +131,7 @@ pub enum Edit {
         fade: Option<f32>,
         delay: Option<f32>,
         trigger: Option<Trigger>,
+        note: Option<String>,
     },
     /// Gives a cue a new number; it moves to its new place in the list.
     RenumberCue {
@@ -141,6 +142,34 @@ pub enum Edit {
     DeleteCue {
         sequence: SequenceId,
         number: f32,
+    },
+    /// Copies a cue to a new number (in the same or another sequence).
+    CopyCue {
+        sequence: SequenceId,
+        number: f32,
+        to: f32,
+        #[serde(default)]
+        to_sequence: Option<SequenceId>,
+    },
+    /// Replaces line `index` of a cue, or adds the line at the end.
+    PutCueLine {
+        sequence: SequenceId,
+        number: f32,
+        #[serde(default)]
+        index: Option<usize>,
+        line: CueLine,
+    },
+    DeleteCueLine {
+        sequence: SequenceId,
+        number: f32,
+        index: usize,
+    },
+    /// Moves a line inside its cue (order matters: later lines win).
+    MoveCueLine {
+        sequence: SequenceId,
+        number: f32,
+        from: usize,
+        to: usize,
     },
 
     // ---- executors -------------------------------------------------------
@@ -504,8 +533,10 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             fade,
             delay,
             trigger,
+            note,
         } => {
             let c = cue_mut(show, sequence, number)?;
+            set(&mut c.note, note);
             set(&mut c.name, name);
             set(&mut c.fade, fade.map(|v| v.max(0.0)));
             set(&mut c.delay, delay.map(|v| v.max(0.0)));
@@ -516,6 +547,9 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             number,
             to,
         } => {
+            if !(to.is_finite() && to > 0.0) {
+                return Err(EditError::Invalid("cue numbers start above 0".into()));
+            }
             let s = sequence_mut(show, sequence)?;
             if s.cues.iter().any(|c| c.number == to) {
                 return Err(EditError::Invalid(format!("cue {to} already exists")));
@@ -531,6 +565,65 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         Edit::DeleteCue { sequence, number } => {
             let s = sequence_mut(show, sequence)?;
             remove(&mut s.cues, |c| c.number == number).ok_or_else(|| unknown("cue", number))?;
+        }
+        Edit::CopyCue {
+            sequence,
+            number,
+            to,
+            to_sequence,
+        } => {
+            if !(to.is_finite() && to > 0.0) {
+                return Err(EditError::Invalid("cue numbers start above 0".into()));
+            }
+            let mut cue = cue_mut(show, sequence, number)?.clone();
+            let dest = sequence_mut(show, to_sequence.unwrap_or(sequence))?;
+            if dest.cues.iter().any(|c| c.number == to) {
+                return Err(EditError::Invalid(format!("cue {to} already exists")));
+            }
+            cue.number = to;
+            dest.cues.push(cue);
+            sort_cues(dest);
+        }
+        Edit::PutCueLine {
+            sequence,
+            number,
+            index,
+            line,
+        } => {
+            let c = cue_mut(show, sequence, number)?;
+            match index {
+                Some(i) => {
+                    let n = c.lines.len();
+                    *c.lines.get_mut(i).ok_or_else(|| {
+                        EditError::Invalid(format!("cue {number} has {n} lines"))
+                    })? = line;
+                }
+                None => c.lines.push(line),
+            }
+        }
+        Edit::DeleteCueLine {
+            sequence,
+            number,
+            index,
+        } => {
+            let c = cue_mut(show, sequence, number)?;
+            if index >= c.lines.len() {
+                return Err(unknown("line", index + 1));
+            }
+            c.lines.remove(index);
+        }
+        Edit::MoveCueLine {
+            sequence,
+            number,
+            from,
+            to,
+        } => {
+            let c = cue_mut(show, sequence, number)?;
+            if from >= c.lines.len() || to >= c.lines.len() {
+                return Err(unknown("line", from.max(to) + 1));
+            }
+            let l = c.lines.remove(from);
+            c.lines.insert(to, l);
         }
 
         Edit::Assign {
@@ -656,6 +749,108 @@ pub enum StoreMode {
     Overwrite,
     /// Add the programmer to the cue's lines.
     Merge,
+    /// Take what the programmer holds out of the cue (or preset).
+    Remove,
+}
+
+/// Where Store Preset writes values (MA3 preset modes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PresetScope {
+    /// Per fixture: only these fixtures use it.
+    #[default]
+    Selective,
+    /// Per fixture type: every fixture of the same type uses it.
+    Global,
+    /// One value set for every fixture that has the attribute.
+    Universal,
+}
+
+/// Store Remove: takes the programmer's content out of cue lines. Recipe
+/// lines go when the programmer has the same target with a preset of the
+/// same kind (or the same phaser); hand values take those attributes out
+/// of value lines, splitting a line per fixture where only some lose them.
+pub fn remove_from_lines(
+    show: &Show,
+    lines: &mut Vec<CueLine>,
+    prog_lines: &[CueLine],
+    prog_values: &std::collections::BTreeMap<FixtureId, AttributeValues>,
+) -> usize {
+    let kind = |c: &LineContent| match c {
+        LineContent::Preset(p) => show.preset(*p).map(|p| p.kind),
+        _ => None,
+    };
+    let before = lines.len();
+    let mut changed = 0;
+    lines.retain(|l| {
+        let hit = prog_lines.iter().any(|p| {
+            p.target == l.target
+                && match (&p.content, &l.content) {
+                    (LineContent::Phaser(a), LineContent::Phaser(b)) => a == b,
+                    (a @ LineContent::Preset(_), b @ LineContent::Preset(_)) => {
+                        kind(a).is_some() && kind(a) == kind(b)
+                    }
+                    _ => false,
+                }
+        });
+        !hit
+    });
+    changed += before - lines.len();
+    let mut out = Vec::with_capacity(lines.len());
+    for l in lines.drain(..) {
+        let LineContent::Values(vals) = &l.content else {
+            out.push(l);
+            continue;
+        };
+        let fixtures = show.resolve_target(&l.target);
+        let drop_for = |f: &FixtureId| -> Vec<crate::Attribute> {
+            prog_values
+                .get(f)
+                .map(|pv| {
+                    vals.keys()
+                        .filter(|a| pv.contains_key(*a))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let drops: Vec<Vec<crate::Attribute>> = fixtures.iter().map(drop_for).collect();
+        if drops.iter().all(|d| d.is_empty()) {
+            out.push(l);
+            continue;
+        }
+        changed += 1;
+        if drops.windows(2).all(|w| w[0] == w[1]) {
+            // Same attributes go for every fixture: keep the line's target.
+            let mut v = vals.clone();
+            drops[0].iter().for_each(|a| {
+                v.remove(a);
+            });
+            if !v.is_empty() {
+                out.push(CueLine {
+                    content: LineContent::Values(v),
+                    ..l
+                });
+            }
+            continue;
+        }
+        for (f, d) in fixtures.iter().zip(&drops) {
+            let mut v = vals.clone();
+            d.iter().for_each(|a| {
+                v.remove(a);
+            });
+            if !v.is_empty() {
+                out.push(CueLine {
+                    target: Target::Fixtures(vec![*f]),
+                    content: LineContent::Values(v),
+                    fade: l.fade,
+                    delay: l.delay,
+                });
+            }
+        }
+    }
+    *lines = out;
+    changed
 }
 
 /// Merges `new` lines into `lines`: hand-set values on the same fixtures are

@@ -6,17 +6,18 @@ import type { ViewAction } from './layout';
 import { PRESET_POOLS, presetAddress, type Command, type Executor, type FixtureId, type PresetKind, type Sequence, type Show } from './types';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
-export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton';
+export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
-  | 'clear' | 'oops' | 'edit';
+  | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
 export interface ObjRef { kind: ObjectKind; spans: Span[] }
 /** A preset as the engine takes it: id (3) or pool address ("4.3"). */
 export type PresetRef = number | string;
-export type AtValue = { level: number } | { preset: PresetRef };
+/** `At 0 Thru 100` fans: `to` is the level of the last fixture. */
+export type AtValue = { level: number; to?: number } | { preset: PresetRef };
 
 export interface Parsed {
   verb?: Verb;
@@ -44,6 +45,7 @@ add(['executor', 'exec', 'exe', 'ex', 'e'], { obj: 'executor' });
 add(['page', 'pag', 'pa'], { obj: 'page' });
 add(['view', 'vie', 'vi'], { obj: 'view' });
 add(['viewbutton', 'viewbut', 'viewb', 'vb'], { obj: 'viewbutton' });
+add(['macro', 'mac', 'ma'], { obj: 'macro' });
 add(['store', 'sto', 'st'], { verb: 'store' });
 add(['update', 'upd', 'up'], { verb: 'update' });
 add(['delete', 'del', 'de'], { verb: 'delete' });
@@ -58,6 +60,13 @@ add(['clear', 'clr'], { verb: 'clear' });
 add(['oops'], { verb: 'oops' });
 add(['edit', 'edi', 'ed'], { verb: 'edit' });
 add(['patch', 'pat'], { word: 'patch' });
+add(['copy', 'cop', 'co'], { verb: 'copy' });
+add(['move', 'mov', 'mo'], { verb: 'move' });
+add(['blind', 'bli'], { verb: 'blind' });
+add(['highlight', 'highlt', 'high', 'hi'], { verb: 'highlight' });
+add(['freeze', 'frz'], { verb: 'freeze' });
+add(['preview', 'prvw'], { verb: 'preview' });
+add(['progtime', 'programmertime', 'ptime'], { verb: 'progtime' });
 add(['at', '@'], { word: 'at' });
 add(['thru', 'through', 't'], { word: 'thru' });
 add(['full'], { word: 'full' });
@@ -114,6 +123,15 @@ export function parse(text: string): Parsed {
       if (n === 'full') { p.at = { level: 100 }; i++; }
       else if (n === 'zero') { p.at = { level: 0 }; i++; }
       else if (num(n)) { p.at = { level: parseFloat(n!) }; i++; }
+      // At 0 Thru 100: a fan across the selection.
+      if (p.at && 'level' in p.at && WORDS[toks[i]?.toLowerCase()]?.word === 'thru') {
+        const m = toks[i + 1]?.toLowerCase();
+        if (m === 'full') p.at.to = 100;
+        else if (m === 'zero') p.at.to = 0;
+        else if (num(m)) p.at.to = parseFloat(m!);
+        else throw new Error('At … Thru needs a level on both sides');
+        i += 2;
+      }
       continue;
     }
     if (w?.word === 'full' || w?.word === 'zero') {
@@ -227,7 +245,19 @@ export interface Context {
   selectedExecutor: number | null;
   /** Preset kind for Store Preset when no /option says otherwise. */
   presetKind: PresetKind;
+  /** Programmer modes now on, for the toggling keywords. */
+  modes?: { blind?: boolean; highlight?: boolean; freeze?: boolean; preview?: boolean };
+  /** Cue being edited in Blind (Edit Cue), if any. */
+  editing?: { sequence: number; number: number } | null;
 }
+
+/** Store into something that exists without an option: the Store options pop-up asks. */
+export type StoreAsk =
+  | { kind: 'cue'; sequence: number; number: number; name?: string; cueOnly?: boolean }
+  | { kind: 'preset'; preset: PresetRef; name?: string; scope?: PresetScope };
+export type PresetScope = 'selective' | 'global' | 'universal';
+const SCOPES: PresetScope[] = ['selective', 'global', 'universal'];
+const STORE_MODES = ['merge', 'overwrite', 'remove', 'create'];
 
 export interface Plan {
   commands: Command[];
@@ -239,7 +269,19 @@ export interface Plan {
   editPhaser?: number;
   /** Stage a patch change in the Patch draft (Fixture 301 Patch 1.15). */
   patch?: { fixtures: number[]; address: { universe: number; address: number } | null };
+  /** A macro command, carried out by the screen. */
+  macro?: MacroAction;
+  /** Ask with the Store options pop-up instead of storing. */
+  storeAsk?: StoreAsk;
+  /** Edit Cue: load the cue into the programmer and work in Blind. */
+  editCue?: { sequence: number; number: number };
 }
+
+export type MacroAction =
+  | { op: 'run'; id: number }
+  | { op: 'edit'; id: number }
+  | { op: 'delete'; ids: number[] }
+  | { op: 'label'; id: number; name: string };
 
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
   const [a, b] = ref.split('.');
@@ -267,7 +309,9 @@ function cueSequence(ctx: Context, p: Parsed): number {
     if (id == null) throw new Error(`executor ${ex.spans[0].from} has no sequence`);
     return id;
   }
-  const sel = ctx.show.executors.find((e) => e.id === ctx.selectedExecutor);
+  // MA3 always has a selected executor; without one, executor 1.1.
+  const sel = ctx.show.executors.find((e) => e.id === ctx.selectedExecutor)
+    ?? ctx.show.executors.find((e) => e.page === 1 && e.slot === 1);
   const id = execSequence(ctx, sel);
   if (id == null) throw new Error('select an executor first, or add Sequence <n>');
   return id;
@@ -310,6 +354,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
   const at = () => {
     if (!p.at) return;
     if ('preset' in p.at) cmds.push({ cmd: 'apply_preset', preset: poolRef(p.at.preset, ctx.presetKind) });
+    else if (p.at.to !== undefined) cmds.push({ cmd: 'fan_attribute', attribute: 'Dimmer', from: clamp01(p.at.level / 100), to: clamp01(p.at.to / 100) });
     else cmds.push({ cmd: 'set_attribute', attribute: 'Dimmer', value: clamp01(p.at.level / 100) });
   };
 
@@ -317,7 +362,14 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
     case 'oops': return { commands: [{ cmd: 'oops' }] };
     case 'edit': {
-      if (first?.kind !== 'phaser') throw new Error('Edit what? Edit Phaser <n>');
+      if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
+      if (first?.kind === 'cue') {
+        const sequence = cueSequence(ctx, p);
+        const number = single(first);
+        if (!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number)) throw new Error(`no cue ${number} in sequence ${sequence}`);
+        return { commands: [], editCue: { sequence, number } };
+      }
+      if (first?.kind !== 'phaser') throw new Error('Edit what? Edit Cue <n>, Edit Phaser <n> or Edit Macro <n>');
       const id = single(first);
       if (!ctx.show.phasers.some((x) => x.id === id)) throw new Error(`phaser ${id} is empty; tap an empty tile in the phaser editor to make one`);
       return { commands: [], editPhaser: id };
@@ -326,15 +378,21 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'store': {
       if (!first) throw new Error('Store what? Cue, Sequence, Group, Preset, Executor or View');
       if (first.kind === 'view') return { commands: [], view: { op: 'store', ...(first.spans.length ? { id: single(first) } : {}), ...(p.label !== undefined ? { name: p.label } : {}) } };
-      const mode = p.options.find((o) => ['merge', 'overwrite', 'create'].includes(o));
+      if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
+      const mode = p.options.find((o) => STORE_MODES.includes(o));
+      const cueOnly = p.options.includes('cueonly');
       switch (first.kind) {
         case 'cue': case 'sequence': {
           // Store Cue 5, Store Cue 5 Sequence 2, Store Sequence 2 Cue 5;
           // without a cue number the engine stores the next whole cue.
-          const sequence = cueSequence(ctx, p);
+          // While editing a cue in Blind, a bare Store Cue means that cue.
           const cue = obj('cue');
-          const number = cue?.spans.length ? single(cue) : undefined;
-          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(p.label ? { name: p.label } : {}) }] };
+          const editing = ctx.editing && !cue?.spans.length && !obj('sequence') ? ctx.editing : null;
+          const sequence = editing ? editing.sequence : cueSequence(ctx, p);
+          const number = editing ? editing.number : cue?.spans.length ? single(cue) : undefined;
+          const exists = number !== undefined && !!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number);
+          if (exists && !mode) return { commands: [], storeAsk: { kind: 'cue', sequence, number: number!, ...(p.label ? { name: p.label } : {}), ...(cueOnly ? { cueOnly } : {}) } };
+          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(cueOnly ? { cue_only: true } : {}), ...(p.label ? { name: p.label } : {}) }] };
         }
         case 'executor': {
           const ref = first.spans[0].from;
@@ -357,7 +415,10 @@ export function plan(p: Parsed, ctx: Context): Plan {
           // /color, /position … or else of the current feature group.
           const kind = (p.options.find((o) => (PRESET_KINDS as string[]).includes(o)) as PresetKind | undefined) ?? ctx.presetKind;
           const preset = poolRef(presetRef(first), kind);
-          return { commands: [{ cmd: 'store_preset', preset, ...(p.label ? { name: p.label } : {}) }] };
+          const scope = p.options.find((o) => (SCOPES as string[]).includes(o)) as PresetScope | undefined;
+          const exists = ctx.show.presets.some((x) => presetAddress(x) === preset);
+          if (exists && !mode) return { commands: [], storeAsk: { kind: 'preset', preset, ...(p.label ? { name: p.label } : {}), ...(scope ? { scope } : {}) } };
+          return { commands: [{ cmd: 'store_preset', preset, ...(scope ? { scope } : {}), ...(mode ? { mode } : {}), ...(p.label ? { name: p.label } : {}) }] };
         }
         default: throw new Error(`can't store a ${first.kind}`);
       }
@@ -366,6 +427,10 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'update': {
       if (!first) return { commands: [{ cmd: 'update' }] };
       switch (first.kind) {
+        case 'cue': {
+          const sequence = cueSequence(ctx, p);
+          return { commands: [{ cmd: 'update', sequence, cue: single(first) }] };
+        }
         case 'preset': return { commands: [{ cmd: 'update_preset', preset: poolRef(presetRef(first), ctx.presetKind) }] };
         case 'sequence': return { commands: [{ cmd: 'update', sequence: single(first) }] };
         case 'executor': {
@@ -381,6 +446,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (!first) throw new Error('Delete what?');
       const force = p.options.includes('force');
       if (first.kind === 'view') return { commands: [], view: { op: 'delete', ids: expand(first) } };
+      if (first.kind === 'macro') return { commands: [], macro: { op: 'delete', ids: expand(first) } };
       switch (first.kind) {
         case 'group': case 'phaser': case 'sequence':
           return { commands: expand(first).map((id) => ({ cmd: 'edit', op: `delete_${first.kind}`, id, ...(force ? { force } : {}) })) };
@@ -410,6 +476,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'label': {
       if (!first || p.label === undefined) throw new Error('Label <object> <n> "name"');
       if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
+      if (first.kind === 'macro') return { commands: [], macro: { op: 'label', id: single(first), name: p.label } };
       if (!['group', 'preset', 'sequence', 'phaser'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
       let id = single(first);
       if (first.kind === 'preset') {
@@ -445,6 +512,36 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'executor') return { commands: [{ cmd: `executor_${name}`, ...execRef(ctx, first.spans[0].from) }] };
       if (first.kind === 'sequence') return { commands: [{ cmd: name, sequence: single(first) }] };
       throw new Error(`${p.verb} needs an Executor or a Sequence`);
+    }
+
+    case 'copy': case 'move': {
+      // Copy Cue 2 At 5, Move Cue 2 At 5 (Move renumbers).
+      if (first?.kind !== 'cue') throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Cue <n> At <n>`);
+      const sequence = cueSequence(ctx, p);
+      const to = p.at && 'level' in p.at ? p.at.level : p.atObject?.kind === 'cue' ? single(p.atObject) : undefined;
+      if (to === undefined) throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Cue <n> At <n>`);
+      const number = single(first);
+      return { commands: [p.verb === 'copy'
+        ? { cmd: 'edit', op: 'copy_cue', sequence, number, to }
+        : { cmd: 'edit', op: 'renumber_cue', sequence, number, to }] };
+    }
+
+    case 'blind': case 'highlight': case 'freeze':
+      return { commands: [{ cmd: p.verb, on: !ctx.modes?.[p.verb] }] };
+
+    case 'preview': {
+      const cue = obj('cue');
+      if (!cue) {
+        if (ctx.modes?.preview) return { commands: [{ cmd: 'preview', sequence: null }] };
+        throw new Error('Preview Cue <n>');
+      }
+      return { commands: [{ cmd: 'preview', sequence: cueSequence(ctx, p), cue: single(cue) }] };
+    }
+
+    case 'progtime': {
+      // ProgTime 2: programmer fades take 2 s; ProgTime alone or 0: off.
+      const n = first?.spans.length ? single(first) : 0;
+      return { commands: [{ cmd: 'programmer_fade', seconds: n }] };
     }
 
     case 'goto': {
@@ -519,6 +616,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       return { commands: [{ cmd: 'page', page: single(first) }] };
     case 'view':
       return { commands: [], view: { op: 'recall', id: single(first) } };
+    case 'macro':
+      return { commands: [], macro: { op: 'run', id: single(first) } };
     case 'sequence': {
       const id = single(first);
       const e = ctx.show.executors.find((x) => execSequence(ctx, x) === id);

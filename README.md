@@ -242,11 +242,17 @@ The engine also pushes:
 | `apply_phaser` | `phaser`: runs it on the selection, like a preset |
 | `clear` | MA3 three-step: selection, then active values (they stay on stage as inactive and are no longer stored), then everything |
 | `clear_selection` / `clear_active` / `clear_all` | one step directly |
-| `update` | `sequence?`: writes active programmer values into the current cue of running sequences, only where that cue already holds them → `{cues}` |
+| `update` | `sequence?`, `cue?`: writes active programmer values into the current cue of running sequences (or, with both, into that cue, running or not), only where that cue already holds them → `{cues}` |
 | `update_preset` | `preset`: changes values the preset already holds for those fixtures → `{values}` |
-| `store_cue` | `sequence`, `number?`, `name?`, `fade?`, `mode?` (`create` default, `overwrite`, `merge`); creates the sequence if needed |
+| `store_cue` | `sequence`, `number?`, `name?`, `fade?`, `mode?` (`create` default, `overwrite`, `merge`, `remove` = take the programmer's content out of the cue), `cue_only?` (tracking sequences: the next cue keeps what it had); creates the sequence if needed |
 | `store_group` | `group`, `name?`: stores the selection |
-| `store_preset` | `preset` (id or `"pool.number"`), `name?`, `kind?` for new ids (`dimmer`, `position`, `gobo`, `color`, `beam`, `focus`, `control`, `all`) → `{preset, address}` |
+| `store_preset` | `preset` (id or `"pool.number"`), `name?`, `kind?` for new ids (`dimmer`, `position`, `gobo`, `color`, `beam`, `focus`, `control`, `all`), `scope?` (`selective` = per fixture, default; `global` = per fixture type; `universal` = every fixture), `mode?` on an existing preset (`merge` default, `overwrite`, `remove`, `create` = refuse) → `{preset, address}` |
+| `load_cue` | `sequence`, `number`: MA3 Edit Cue, the cue's lines replace the programmer (selection kept; stored values become hand values) |
+| `blind` | `on`: the programmer stays off stage; the state's `blind_fixtures` shows what it would look like |
+| `preview` | `sequence`, `cue?` (number, default first): shows that cue in `blind_fixtures`, stage untouched; `sequence: null` turns it off |
+| `highlight` | `on`: active selection (the stepped fixture while stepping) at full and open white on stage, never stored |
+| `freeze` | `on`: output holds the last frame |
+| `programmer_fade` | `seconds` (0-60, 0 = snap): programmer changes fade on stage over this long (MA3 programmer time) |
 | `go` / `back` / `off` / `pause` | `sequence` (pause toggles; off fades over the sequence's off fade, a second off cuts) |
 | `goto` | `sequence`, `cue` (index) |
 | `flash` | `sequence`, `on` (press / release) |
@@ -327,7 +333,11 @@ Deleting something still in use is refused with the list of users unless
 | `put_sequence` / `delete_sequence` | `sequence` / `id`, `force?` |
 | `update_sequence` | `id`, any of `name`, `tracking`, `wrap`, `off_fade`, `auto_start`, `auto_stop`, `priority`, `mib` |
 | `put_cue` | `sequence`, `cue` (inserted in number order, replaces the same number) |
-| `update_cue` | `sequence`, `number`, any of `name`, `fade`, `delay`, `trigger` |
+| `update_cue` | `sequence`, `number`, any of `name`, `fade`, `delay`, `trigger`, `note` |
+| `copy_cue` | `sequence`, `number`, `to`, `to_sequence?` |
+| `put_cue_line` | `sequence`, `number`, `index?` (replace that line; none = add at the end), `line` |
+| `delete_cue_line` | `sequence`, `number`, `index` |
+| `move_cue_line` | `sequence`, `number`, `from`, `to` (later lines win) |
 | `renumber_cue` | `sequence`, `number`, `to` |
 | `delete_cue` | `sequence`, `number` |
 | `assign` | `page`, `slot`, `assignment`, `fader?`, `keys?` |
