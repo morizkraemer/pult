@@ -280,10 +280,14 @@ The engine also pushes:
 | `apply_preset` | `preset`: id (`3`) or address (`"4.3"`); one recipe line per selected group, one for loose fixtures |
 | `apply_phaser` | `phaser`: runs it on the selection, like a preset |
 | `clear` | MA3 three-step: selection, then active values (they stay on stage as inactive and are no longer stored), then everything |
+| `release` | `attributes?` (none = all): the selection's values leave the programmer and a Release line takes their place; stored, those attributes go back to default and stop tracking from that cue |
+| `invert` | selects the fixtures of the selected groups (all fixtures when none) that are not selected now |
+| `programmer_timing` | `delay?`, `from?`, `to?`: individual fade (or delay) for the active selection, fanned from `from` to `to` by MAtricks position (`Fade 0 Thru 3`); no `from` removes it |
+| `track_sheet` | `sequence`: per cue `{number, own, tracked, released}` (fixture → attribute → value) |
 | `clear_selection` / `clear_active` / `clear_all` | one step directly |
 | `update` | `sequence?`, `cue?`: writes active programmer values into the current cue of running sequences (or, with both, into that cue, running or not), only where that cue already holds them → `{cues}` |
 | `update_preset` | `preset`: changes values the preset already holds for those fixtures → `{values}` |
-| `store_cue` | `sequence`, `number?`, `name?`, `fade?`, `mode?` (`create` default, `overwrite`, `merge`, `remove` = take the programmer's content out of the cue), `cue_only?` (tracking sequences: the next cue keeps what it had); creates the sequence if needed |
+| `store_cue` | `sequence`, `number?`, `name?`, `fade?`, `mode?` (`create` default, `overwrite`, `merge`, `remove` = take the programmer's content out of the cue), `cue_only?` (tracking sequences: the next cue keeps what it had), `filter?` (store only these feature groups, e.g. `["color"]`); creates the sequence if needed |
 | `store_group` | `group`, `name?`: stores the selection |
 | `store_preset` | `preset` (id or `"pool.number"`), `name?`, `kind?` for new ids (`dimmer`, `position`, `gobo`, `color`, `beam`, `focus`, `control`, `all`), `scope?` (`selective` = per fixture, default; `global` = per fixture type; `universal` = every fixture), `mode?` on an existing preset (`merge` default, `overwrite`, `remove`, `create` = refuse) → `{preset, address}` |
 | `load_cue` | `sequence`, `number`: MA3 Edit Cue, the cue's lines replace the programmer (selection kept; stored values become hand values) |
@@ -374,6 +378,8 @@ Deleting something still in use is refused with the list of users unless
 | `put_cue` | `sequence`, `cue` (inserted in number order, replaces the same number) |
 | `update_cue` | `sequence`, `number`, any of `name`, `fade`, `delay`, `trigger`, `note` |
 | `copy_cue` | `sequence`, `number`, `to`, `to_sequence?` |
+| `block_cue` | `sequence`, `number`: the cue restates every value it tracks in (tracking sequences), so edits to earlier cues no longer reach it |
+| `unblock_cue` | `sequence`, `number`: drops the cue's hand values that only repeat what tracks in |
 | `put_cue_line` | `sequence`, `number`, `index?` (replace that line; none = add at the end), `line` |
 | `delete_cue_line` | `sequence`, `number`, `index` |
 | `move_cue_line` | `sequence`, `number`, `from`, `to` (later lines win) |
