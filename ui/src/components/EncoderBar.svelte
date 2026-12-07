@@ -4,6 +4,7 @@
   import { FEATURE_GROUPS, fixtureAttributes, groupOf, orderAttributes, programmerAttributes, SHORT } from '../lib/attributes';
   import Encoder from './Encoder.svelte';
   import { expandUnits, unitDefault } from '../lib/fixtureId';
+  import { channelOf, valueText } from '../lib/channels';
   import { phaserEdit } from '../lib/phaserEdit.svelte';
   import { controller } from '../lib/controller.svelte';
   import { screens } from '../lib/screen.svelte';
@@ -34,6 +35,12 @@
     if (id === undefined) return undefined;
     // Nothing playing on it: the fixture outputs its channel default.
     return engine.seen?.[String(id)]?.[a] ?? prog?.values[String(id)]?.[a] ?? unitDefault(show, id, a);
+  }
+  // Slot names and degrees of the unit that stands for the selection.
+  function formatOf(a: string): ((v: number) => string) | undefined {
+    const id = show ? expandUnits(show, selection, a)[0] : undefined;
+    const ch = show && id !== undefined ? channelOf(show, id, a) : undefined;
+    return ch?.ranges?.length || ch?.physical ? (v: number) => valueText(ch, v) : undefined;
   }
   const unitsWith = (a: string) => (show ? expandUnits(show, selection, a) : []);
   const isActive = (a: string) => unitsWith(a).some((id) => touched.get(id)?.has(a));
@@ -146,7 +153,7 @@
       <div class="hint dim">The selection has no {ui.featureGroup.name} attributes.</div>
     {:else}
       {#each encoders.slice(page * PER_PAGE, (page + 1) * PER_PAGE) as a (a)}
-        <Encoder name={SHORT[a] ?? a} value={valueOf(a)} active={isActive(a)} inactive={isParked(a)} onNudge={nudge(a)} />
+        <Encoder name={SHORT[a] ?? a} value={valueOf(a)} format={formatOf(a)} active={isActive(a)} inactive={isParked(a)} onNudge={nudge(a)} />
       {/each}
     {/if}
   </div>

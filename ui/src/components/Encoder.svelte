@@ -3,9 +3,12 @@
   // relative turns (nudges), so every fixture keeps its own offset, as on MA3.
   // It follows one finger and sends at most once per frame.
   import { summed } from '../lib/frame';
-  // `text` replaces the percentage, for encoders that are not 0..100 (BPM, degrees).
-  let { name, value, active, inactive = false, text, onNudge }:
-    { name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string; onNudge: (delta: number) => void } = $props();
+  // `text` replaces the percentage, for encoders that are not 0..100 (BPM,
+  // phase). `format` shows the value another way (slot name, degrees) and
+  // still follows the finger.
+  let { name, value, active, inactive = false, text, format, onNudge }:
+    { name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
+      format?: (v: number) => string; onNudge: (delta: number) => void } = $props();
   let el: HTMLDivElement;
   let last: { x: number; y: number; id: number } | null = null;
   // Shows the finger's value between the engine's updates.
@@ -43,7 +46,7 @@
 <div class="enc" bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel}>
   <span class="ring" style="background:conic-gradient({active ? 'var(--prog)' : inactive ? '#9b6a63' : '#555'} 0 {p}%, #2a2a2a {p}% 100%)"><span></span></span>
-  <div class="txt"><div class="dim">{name}</div><div class="m v {active ? 'pg' : ''}">{text ?? (shown === undefined ? '–' : p)}</div></div>
+  <div class="txt"><div class="dim">{name}</div><div class="m v {active ? 'pg' : ''}">{text ?? (shown === undefined ? '–' : format ? format(shown) : p)}</div></div>
 </div>
 
 <style>
@@ -51,5 +54,5 @@
   .ring { width: 44px; height: 44px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
   .ring span { width: 36px; height: 36px; border-radius: 50%; background: #161616; }
   .txt { min-width: 0; font-size: 11px; }
-  .v { font-size: 16px; }
+  .v { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
