@@ -1,7 +1,8 @@
 //! "This show plus these moves gives exactly these DMX values."
 
+use pult_core::edit::StoreMode;
 use pult_core::sample::sample_show;
-use pult_core::state::{store_cue, store_preset};
+use pult_core::state::{store_cue, store_group, store_preset};
 use pult_core::*;
 
 /// DMX value at a 1-based address on universe 1.
@@ -306,7 +307,21 @@ fn store_cue_keeps_recipes() {
     st.set_attribute(&show, Attribute::Dimmer, 0.5).unwrap();
     assert_eq!(st.programmer.lines.len(), 2);
 
-    let idx = store_cue(&mut show, &st, 1, "Stored".into(), 0.0).unwrap();
+    let number = store_cue(
+        &mut show,
+        &st,
+        1,
+        None,
+        Some("Stored".into()),
+        None,
+        StoreMode::Create,
+    )
+    .unwrap();
+    let idx = show.sequences[0]
+        .cues
+        .iter()
+        .position(|c| c.number == number)
+        .unwrap();
     let cue = &show.sequences[0].cues[idx];
     assert_eq!(cue.number, 4.0);
     assert_eq!(cue.lines[0].target, Target::Group(1));
@@ -592,4 +607,45 @@ fn programmer_phaser_runs_without_a_sequence() {
     });
     let u = render(&show, &st, 0.0).universes[&1];
     assert_eq!([u[0], u[1]], [255, 0]);
+}
+
+#[test]
+fn store_modes() {
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    st.select(vec![1]);
+    st.set_attribute(&show, Attribute::Dimmer, 0.3).unwrap();
+    // Existing cue needs overwrite or merge.
+    let err = store_cue(&mut show, &st, 1, Some(2.0), None, None, StoreMode::Create).unwrap_err();
+    assert_eq!(err, StateError::CueExists(2.0));
+    store_cue(&mut show, &st, 1, Some(2.0), None, None, StoreMode::Merge).unwrap();
+    assert_eq!(show.sequences[0].cues[1].lines.len(), 5);
+    store_cue(
+        &mut show,
+        &st,
+        1,
+        Some(2.0),
+        None,
+        Some(1.0),
+        StoreMode::Overwrite,
+    )
+    .unwrap();
+    assert_eq!(show.sequences[0].cues[1].lines.len(), 1);
+    assert_eq!(show.sequences[0].cues[1].name, "Blue", "name kept");
+    assert_eq!(show.sequences[0].cues[1].fade, 1.0);
+    // Point cue goes in order; unknown sequence is created.
+    store_cue(&mut show, &st, 1, Some(1.5), None, None, StoreMode::Create).unwrap();
+    assert_eq!(show.sequences[0].cues[1].number, 1.5);
+    store_cue(&mut show, &st, 50, None, None, None, StoreMode::Create).unwrap();
+    assert_eq!(show.sequence(50).unwrap().cues[0].number, 1.0);
+    assert!(show.validate().is_empty());
+}
+
+#[test]
+fn store_group_from_selection() {
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    st.select(vec![12, 11]);
+    store_group(&mut show, &st, 20, Some("Two".into())).unwrap();
+    assert_eq!(show.group(20).unwrap().fixtures, vec![12, 11]);
 }

@@ -115,6 +115,10 @@ The engine also pushes:
 |---|---|
 | `get_show` | |
 | `put_show` | `show`: replaces the whole show (validated first) |
+| `new_show` | `name`: starts an empty show |
+| `edit` | one show edit, `op` + its fields (see below) |
+| `edit_batch` | `edits: [...]`, applied as one transaction (all or nothing) |
+| `oops` | undo the last show change (up to 100 steps) |
 | `save_show` | → `{version, path}` |
 | `list_versions` | `name?` |
 | `load_show` | `name?`, `version?` (latest if omitted) |
@@ -123,7 +127,8 @@ The engine also pushes:
 | `set_attribute` | `attribute` (e.g. `"Dimmer"`, `"ColorR"`, `"Pan"`), `value` 0-1 |
 | `apply_preset` | `preset`: becomes a recipe line (group + preset) when the selection came from a group |
 | `clear` | first clears values, second clears the selection |
-| `store_cue` | `sequence`, `name?`, `fade?` |
+| `store_cue` | `sequence`, `number?`, `name?`, `fade?`, `mode?` (`create` default, `overwrite`, `merge`); creates the sequence if needed |
+| `store_group` | `group`, `name?`: stores the selection |
 | `store_preset` | `preset`, `name?`, `kind?` (`dimmer`, `color`, `position`, `beam`, `gobo`, `all`) |
 | `go` / `back` / `off` / `pause` | `sequence` (pause toggles; off fades over the sequence's off fade, a second off cuts) |
 | `goto` | `sequence`, `cue` (index) |
@@ -136,7 +141,37 @@ The engine also pushes:
 | `blackout` | `on` |
 | `get_state` | |
 
+### Show edits
+
+Sent as `{"cmd": "edit", "op": "<op>", ...}` or inside `edit_batch`. Every
+edit is validated against the whole show before it is kept, so an
+overlapping patch or a dangling reference is refused and nothing changes.
+Deleting something still in use is refused with the list of users unless
+`"force": true`, which also removes the references.
+
+| Op | Fields |
+|---|---|
+| `rename_show` | `name` |
+| `set_output` | `output` |
+| `put_fixture_type` / `delete_fixture_type` | `fixture_type` / `id` |
+| `add_fixtures` | `fixture_type`, `mode`, `first_id`, `count?`, `name`, `universe?`, `address?` (patched back to back) |
+| `put_fixture` | `fixture` |
+| `patch` | `fixture`, `patch` (`{universe, address}` or `null`) |
+| `delete_fixtures` | `ids` (also removes them from groups, presets and cues) |
+| `put_group` / `delete_group` | `group` / `id`, `force?` |
+| `put_preset` / `delete_preset` | `preset` / `id`, `force?` |
+| `put_phaser` / `delete_phaser` | `phaser` / `id`, `force?` |
+| `rename` | `pool` (`group`, `preset`, `phaser`, `sequence`), `id`, `name` |
+| `put_sequence` / `delete_sequence` | `sequence` / `id`, `force?` |
+| `update_sequence` | `id`, any of `name`, `tracking`, `wrap`, `off_fade`, `auto_start`, `auto_stop` |
+| `put_cue` | `sequence`, `cue` (inserted in number order, replaces the same number) |
+| `update_cue` | `sequence`, `number`, any of `name`, `fade`, `delay`, `trigger` |
+| `renumber_cue` | `sequence`, `number`, `to` |
+| `delete_cue` | `sequence`, `number` |
+| `assign` | `page`, `slot`, `assignment`, `fader?` |
+| `clear_slot` | `page`, `slot` |
+
 ## Not built yet
 
-Crossfade fader function, show editing commands (coming next), GDTF import,
+Crossfade fader function, GDTF import,
 sACN, generic controller mapping, the real venue patch, and the real UI.

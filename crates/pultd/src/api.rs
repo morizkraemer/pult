@@ -11,6 +11,7 @@ use axum::response::{Html, IntoResponse};
 use axum::routing::get;
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
+use pult_core::edit::{Edit, StoreMode};
 use pult_core::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -33,6 +34,20 @@ pub enum Command {
         name: Option<String>,
         version: Option<u32>,
     },
+    NewShow {
+        name: String,
+    },
+    /// One show edit, e.g. `{"cmd":"edit","op":"put_group","group":{…}}`.
+    Edit {
+        #[serde(flatten)]
+        edit: Edit,
+    },
+    /// Several edits as one transaction: all or nothing.
+    EditBatch {
+        edits: Vec<Edit>,
+    },
+    /// Undo the last show change.
+    Oops,
     // programmer
     Select {
         fixtures: Vec<FixtureId>,
@@ -50,10 +65,15 @@ pub enum Command {
     Clear,
     StoreCue {
         sequence: SequenceId,
+        number: Option<f32>,
+        name: Option<String>,
+        fade: Option<f32>,
         #[serde(default)]
-        name: String,
-        #[serde(default)]
-        fade: f32,
+        mode: StoreMode,
+    },
+    StoreGroup {
+        group: GroupId,
+        name: Option<String>,
     },
     StorePreset {
         preset: PresetId,

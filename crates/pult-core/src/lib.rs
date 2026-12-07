@@ -3,6 +3,7 @@
 //! network; the daemon (`pultd`) drives all of it.
 
 pub mod attribute;
+pub mod edit;
 pub mod model;
 pub mod phaser;
 pub mod render;

@@ -24,8 +24,12 @@ pub struct Engine {
     pub show_rev: u64,
     pub last_frame: Option<Frame>,
     pub stats: OutputStats,
+    /// Previous shows for Oops (undo), newest last.
+    pub history: Vec<Show>,
     start: Instant,
 }
+
+const HISTORY: usize = 100;
 
 #[derive(Debug, Default, Clone, serde::Serialize)]
 pub struct OutputStats {
@@ -48,6 +52,7 @@ impl Engine {
             show_rev: 1,
             last_frame: None,
             stats: OutputStats::default(),
+            history: Vec::new(),
             start: Instant::now(),
         }
     }
@@ -69,7 +74,47 @@ impl Engine {
         self.show_rev += 1;
     }
 
+    /// Runs one command. Commands that change the show push the previous
+    /// show onto the Oops (undo) stack.
     pub fn apply(&mut self, cmd: Command) -> Result<Value, String> {
+        if matches!(cmd, Command::Oops) {
+            let prev = self.history.pop().ok_or("nothing to undo")?;
+            self.show = prev;
+            self.show_changed();
+            self.prune_state();
+            return Ok(Value::Null);
+        }
+        let rev = self.show_rev;
+        let backup = self.show.clone();
+        let result = self.apply_inner(cmd);
+        if self.show_rev != rev {
+            self.history.push(backup);
+            if self.history.len() > HISTORY {
+                self.history.remove(0);
+            }
+            self.prune_state();
+        }
+        result
+    }
+
+    /// Drops runtime references to things the show no longer has.
+    fn prune_state(&mut self) {
+        let show = &self.show;
+        let p = &mut self.state.programmer;
+        p.selection.retain(|id| show.fixture(*id).is_some());
+        p.values.retain(|id, _| show.fixture(*id).is_some());
+        if p.selection_group.is_some_and(|g| show.group(g).is_none()) {
+            p.selection_group = None;
+        }
+        self.state
+            .playbacks
+            .retain(|id, pb| show.sequence(*id).is_some_and(|s| pb.cue < s.cues.len()));
+        self.state
+            .faders
+            .retain(|id, _| show.executor(*id).is_some());
+    }
+
+    fn apply_inner(&mut self, cmd: Command) -> Result<Value, String> {
         let now = self.now();
         let show = &self.show;
         let st = &mut self.state;
@@ -117,14 +162,47 @@ impl Engine {
             Command::Clear => st.clear_programmer(),
             Command::StoreCue {
                 sequence,
+                number,
                 name,
                 fade,
+                mode,
             } => {
-                let idx = state::store_cue(&mut self.show, &self.state, sequence, name, fade)
-                    .map_err(e)?;
+                let number = state::store_cue(
+                    &mut self.show,
+                    &self.state,
+                    sequence,
+                    number,
+                    name,
+                    fade,
+                    mode,
+                )
+                .map_err(e)?;
                 self.show_changed();
-                return Ok(json!({ "cue_index": idx }));
+                return Ok(json!({ "cue": number }));
             }
+            Command::StoreGroup { group, name } => {
+                state::store_group(&mut self.show, &self.state, group, name).map_err(e)?;
+                self.show_changed();
+            }
+            Command::Edit { edit } => {
+                let mut r = pult_core::edit::apply_all(&mut self.show, vec![edit])
+                    .map_err(|e| e.to_string())?;
+                self.show_changed();
+                return Ok(r.remove(0));
+            }
+            Command::EditBatch { edits } => {
+                let r =
+                    pult_core::edit::apply_all(&mut self.show, edits).map_err(|e| e.to_string())?;
+                self.show_changed();
+                return Ok(json!(r));
+            }
+            Command::NewShow { name } => {
+                self.show = Show::empty(name);
+                self.state = EngineState::default();
+                self.version = None;
+                self.show_changed();
+            }
+            Command::Oops => unreachable!("handled in apply"),
             Command::StorePreset { preset, name, kind } => {
                 state::store_preset(&mut self.show, &self.state, preset, name, kind).map_err(e)?;
                 self.show_changed();
@@ -297,7 +375,8 @@ mod tests {
         assert!(!e.dirty);
         cmd(&mut e, r#"{"cmd":"select_group","group":1}"#).unwrap();
         cmd(&mut e, r#"{"cmd":"apply_preset","preset":3}"#).unwrap();
-        cmd(&mut e, r#"{"cmd":"store_cue","sequence":1,"name":"New"}"#).unwrap();
+        let r = cmd(&mut e, r#"{"cmd":"store_cue","sequence":1,"name":"New"}"#).unwrap();
+        assert_eq!(r["cue"], 4.0);
         assert!(e.dirty);
         cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
         let list = cmd(&mut e, r#"{"cmd":"list_versions"}"#).unwrap();
@@ -322,6 +401,73 @@ mod tests {
         assert!(cmd(&mut e, r#"{"cmd":"executor_go","slot":7}"#)
             .unwrap_err()
             .contains("page 2 slot 7"));
+    }
+
+    #[test]
+    fn edits_and_oops() {
+        let mut e = engine();
+        let rev = e.show_rev;
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"rename","pool":"group","id":1,"name":"Pars"}"#,
+        )
+        .unwrap();
+        assert_eq!(e.show.group(1).unwrap().name, "Pars");
+        assert!(e.show_rev > rev && e.dirty);
+        let err = cmd(&mut e, r#"{"cmd":"edit","op":"delete_preset","id":2}"#).unwrap_err();
+        assert!(err.contains("still used"), "{err}");
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit_batch","edits":[{"op":"delete_cue","sequence":2,"number":2},{"op":"update_cue","sequence":2,"number":1,"fade":3}]}"#,
+        )
+        .unwrap();
+        assert_eq!(e.show.sequences[1].cues.len(), 1);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.show.sequences[1].cues.len(), 2);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.show.group(1).unwrap().name, "RGB");
+        assert!(cmd(&mut e, r#"{"cmd":"oops"}"#).is_err());
+    }
+
+    #[test]
+    fn edits_prune_runtime_state() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[11,12]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"ColorR","value":1}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"goto","sequence":1,"cue":2}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"delete_fixtures","ids":[11]}"#,
+        )
+        .unwrap();
+        assert_eq!(e.state.programmer.selection, vec![12]);
+        assert!(!e.state.programmer.values.contains_key(&11));
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"delete_cue","sequence":1,"number":3}"#,
+        )
+        .unwrap();
+        assert!(
+            !e.state.playbacks.contains_key(&1),
+            "running cue was deleted"
+        );
+    }
+
+    #[test]
+    fn store_group_and_new_show() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[31,32]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"store_group","group":7,"name":"Movers"}"#).unwrap();
+        assert_eq!(e.show.group(7).unwrap().fixtures, vec![31, 32]);
+        cmd(&mut e, r#"{"cmd":"new_show","name":"Empty"}"#).unwrap();
+        assert!(e.show.fixtures.is_empty());
+        assert!(e.state.programmer.selection.is_empty());
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.show.fixtures.len(), 10);
     }
 
     #[test]

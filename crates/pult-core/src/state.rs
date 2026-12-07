@@ -121,6 +121,8 @@ pub enum StateError {
     NoSelection,
     #[error("programmer is empty")]
     EmptyProgrammer,
+    #[error("cue {0} already exists; store with overwrite or merge")]
+    CueExists(f32),
     #[error("nothing on page {0} slot {1}")]
     EmptySlot(u16, u16),
 }
@@ -518,34 +520,96 @@ fn clamp01(v: f32) -> f32 {
 
 // ---- show edits driven by the programmer ------------------------------
 
-/// Stores the programmer as a new cue at the end of a sequence. Returns the
-/// new cue's index.
+/// Stores the programmer as a cue, MA3-style. Without a number the cue goes
+/// after the last one. An existing number needs `Overwrite` or `Merge`. A
+/// sequence that does not exist yet is created. Returns the cue number.
 pub fn store_cue(
     show: &mut Show,
     state: &EngineState,
     seq: SequenceId,
-    name: String,
-    fade: f32,
-) -> Result<usize, StateError> {
+    number: Option<f32>,
+    name: Option<String>,
+    fade: Option<f32>,
+    mode: crate::edit::StoreMode,
+) -> Result<f32, StateError> {
+    use crate::edit::StoreMode;
     if state.programmer.is_empty() {
         return Err(StateError::EmptyProgrammer);
     }
     let lines = state.programmer_as_lines();
+    if show.sequence(seq).is_none() {
+        show.sequences.push(Sequence {
+            id: seq,
+            name: format!("Sequence {seq}"),
+            cues: vec![],
+            tracking: false,
+            wrap: true,
+            off_fade: 0.0,
+            auto_start: true,
+            auto_stop: true,
+        });
+    }
+    let snapshot = show.clone();
     let s = show
         .sequences
         .iter_mut()
         .find(|s| s.id == seq)
-        .ok_or(StateError::Unknown("sequence", seq))?;
-    let number = s.cues.last().map(|c| c.number.floor() + 1.0).unwrap_or(1.0);
-    s.cues.push(Cue {
-        number,
+        .expect("just ensured");
+    let number =
+        number.unwrap_or_else(|| s.cues.last().map(|c| c.number.floor() + 1.0).unwrap_or(1.0));
+    match s.cues.iter_mut().find(|c| c.number == number) {
+        Some(_) if mode == StoreMode::Create => return Err(StateError::CueExists(number)),
+        Some(c) => {
+            if mode == StoreMode::Overwrite {
+                c.lines = lines;
+            } else {
+                crate::edit::merge_lines(&snapshot, &mut c.lines, lines);
+            }
+            if let Some(n) = name {
+                c.name = n;
+            }
+            if let Some(f) = fade {
+                c.fade = f.max(0.0);
+            }
+        }
+        None => {
+            s.cues.push(Cue {
+                number,
+                name: name.unwrap_or_default(),
+                fade: fade.unwrap_or(0.0).max(0.0),
+                delay: 0.0,
+                trigger: Trigger::Go,
+                lines,
+            });
+            s.cues.sort_by(|a, b| a.number.total_cmp(&b.number));
+        }
+    }
+    Ok(number)
+}
+
+/// Stores the current selection as a group (replacing one with that id).
+pub fn store_group(
+    show: &mut Show,
+    state: &EngineState,
+    id: GroupId,
+    name: Option<String>,
+) -> Result<(), StateError> {
+    if state.programmer.selection.is_empty() {
+        return Err(StateError::NoSelection);
+    }
+    let name = name
+        .or_else(|| show.group(id).map(|g| g.name.clone()))
+        .unwrap_or_else(|| format!("Group {id}"));
+    let g = Group {
+        id,
         name,
-        fade,
-        delay: 0.0,
-        trigger: Trigger::Go,
-        lines,
-    });
-    Ok(s.cues.len() - 1)
+        fixtures: state.programmer.selection.clone(),
+    };
+    match show.groups.iter_mut().find(|g| g.id == id) {
+        Some(slot) => *slot = g,
+        None => show.groups.push(g),
+    }
+    Ok(())
 }
 
 /// Stores the programmer's hand-set values into a preset (per fixture).
