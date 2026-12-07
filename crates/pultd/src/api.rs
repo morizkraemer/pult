@@ -37,6 +37,13 @@ pub enum Command {
     NewShow {
         name: String,
     },
+    /// All saved shows: slug, name, latest version.
+    ListShows,
+    /// Console/UI setting stored in the show (`null` deletes it).
+    SetUi {
+        key: String,
+        value: Value,
+    },
     /// One show edit, e.g. `{"cmd":"edit","op":"put_group","group":{…}}`.
     Edit {
         #[serde(flatten)]
@@ -53,20 +60,51 @@ pub enum Command {
         file_base64: String,
     },
     // programmer
+    /// `mode`: replace (default), add, remove or toggle.
     Select {
         fixtures: Vec<FixtureId>,
+        #[serde(default)]
+        mode: SelectMode,
     },
     SelectGroup {
         group: GroupId,
+        #[serde(default)]
+        mode: SelectMode,
     },
+    /// MA3 Next / Prev: step through the selection one fixture at a time.
+    SelectNext,
+    SelectPrev,
+    /// Back from stepping to the whole selection.
+    SelectAll,
     SetAttribute {
         attribute: Attribute,
         value: f32,
     },
-    ApplyPreset {
-        preset: PresetId,
+    /// Relative change from an encoder, e.g. `delta: 0.01`.
+    NudgeAttribute {
+        attribute: Attribute,
+        delta: f32,
     },
+    /// `preset`: an id (3) or an MA3 address ("4.11").
+    ApplyPreset {
+        preset: PresetRef,
+    },
+    ApplyPhaser {
+        phaser: PhaserId,
+    },
+    /// MA3 three-step Clear: selection, then active values, then all.
     Clear,
+    ClearSelection,
+    ClearActive,
+    ClearAll,
+    /// Writes the programmer into running cues that already hold those
+    /// values (all running sequences, or just `sequence`).
+    Update {
+        sequence: Option<SequenceId>,
+    },
+    UpdatePreset {
+        preset: PresetRef,
+    },
     StoreCue {
         sequence: SequenceId,
         number: Option<f32>,
@@ -79,11 +117,12 @@ pub enum Command {
         group: GroupId,
         name: Option<String>,
     },
+    /// `preset`: an id or an address; a new address takes its kind from
+    /// the pool (4.x = Color). `kind` is for new presets named by id.
     StorePreset {
-        preset: PresetId,
+        preset: PresetRef,
         name: Option<String>,
-        #[serde(default)]
-        kind: PresetKind,
+        kind: Option<PresetKind>,
     },
     // playback
     Go {
@@ -129,6 +168,14 @@ pub enum Command {
         #[serde(flatten)]
         at: ExecRef,
         on: bool,
+    },
+    /// Press (`pressed: true`) or release of executor key `key` (0-based);
+    /// what it does comes from the executor's key configuration.
+    ExecutorKey {
+        #[serde(flatten)]
+        at: ExecRef,
+        key: usize,
+        pressed: bool,
     },
     Fader {
         #[serde(flatten)]

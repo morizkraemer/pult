@@ -26,6 +26,8 @@ pub struct Engine {
     pub stats: OutputStats,
     /// Previous shows for Oops (undo), newest last.
     pub history: Vec<Show>,
+    /// Set by `set_ui`: the show changed, but not in a way Oops undoes.
+    ui_changed: bool,
     start: Instant,
 }
 
@@ -53,6 +55,7 @@ impl Engine {
             last_frame: None,
             stats: OutputStats::default(),
             history: Vec::new(),
+            ui_changed: false,
             start: Instant::now(),
         }
     }
@@ -86,8 +89,9 @@ impl Engine {
         }
         let rev = self.show_rev;
         let backup = self.show.clone();
+        self.ui_changed = false;
         let result = self.apply_inner(cmd);
-        if self.show_rev != rev {
+        if self.show_rev != rev && !self.ui_changed {
             self.history.push(backup);
             if self.history.len() > HISTORY {
                 self.history.remove(0);
@@ -100,12 +104,25 @@ impl Engine {
     /// Drops runtime references to things the show no longer has.
     fn prune_state(&mut self) {
         let show = &self.show;
+        self.state.refresh_selection(show);
         let p = &mut self.state.programmer;
-        p.selection.retain(|id| show.fixture(*id).is_some());
         p.values.retain(|id, _| show.fixture(*id).is_some());
-        if p.selection_group.is_some_and(|g| show.group(g).is_none()) {
-            p.selection_group = None;
-        }
+        p.inactive_values
+            .retain(|id, _| show.fixture(*id).is_some());
+        let line_ok = |l: &pult_core::CueLine| {
+            let target = match &l.target {
+                pult_core::Target::Group(g) => show.group(*g).is_some(),
+                pult_core::Target::Fixtures(_) => true,
+            };
+            let content = match &l.content {
+                pult_core::LineContent::Preset(id) => show.preset(*id).is_some(),
+                pult_core::LineContent::Phaser(id) => show.phaser(*id).is_some(),
+                pult_core::LineContent::Values(_) => true,
+            };
+            target && content
+        };
+        p.lines.retain(line_ok);
+        p.inactive_lines.retain(line_ok);
         self.state
             .playbacks
             .retain(|id, pb| show.sequence(*id).is_some_and(|s| pb.cue < s.cues.len()));
@@ -153,13 +170,48 @@ impl Engine {
             }
 
             // ---- programmer ----------------------------------------------
-            Command::Select { fixtures } => st.select(fixtures),
-            Command::SelectGroup { group } => st.select_group(show, group).map_err(e)?,
+            Command::Select { fixtures, mode } => st.select_fixtures(show, fixtures, mode),
+            Command::SelectGroup { group, mode } => {
+                st.select_group_mode(show, group, mode).map_err(e)?
+            }
+            Command::SelectNext => st.select_next().map_err(e)?,
+            Command::SelectPrev => st.select_prev().map_err(e)?,
+            Command::SelectAll => st.select_all_steps(),
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }
-            Command::ApplyPreset { preset } => st.apply_preset(show, preset).map_err(e)?,
+            Command::NudgeAttribute { attribute, delta } => {
+                let empty = pult_core::FixtureValues::new();
+                let current = self
+                    .last_frame
+                    .as_ref()
+                    .map(|f| &f.fixtures)
+                    .unwrap_or(&empty);
+                st.nudge_attribute(show, attribute, delta, current)
+                    .map_err(e)?
+            }
+            Command::ApplyPreset { preset } => {
+                let id = show
+                    .resolve_preset(&preset)
+                    .map(|p| p.id)
+                    .ok_or_else(|| format!("unknown preset {}", state::preset_label(&preset)))?;
+                st.apply_preset(show, id).map_err(e)?
+            }
+            Command::ApplyPhaser { phaser } => st.apply_phaser(show, phaser).map_err(e)?,
             Command::Clear => st.clear_programmer(),
+            Command::ClearSelection => st.clear_selection(),
+            Command::ClearActive => st.clear_active(),
+            Command::ClearAll => st.clear_all(),
+            Command::Update { sequence } => {
+                let n = state::update_cues(&mut self.show, &self.state, sequence).map_err(e)?;
+                self.show_changed();
+                return Ok(json!({ "cues": n }));
+            }
+            Command::UpdatePreset { preset } => {
+                let n = state::update_preset(&mut self.show, &self.state, &preset).map_err(e)?;
+                self.show_changed();
+                return Ok(json!({ "values": n }));
+            }
             Command::StoreCue {
                 sequence,
                 number,
@@ -222,8 +274,26 @@ impl Engine {
                 return Ok(summary);
             }
             Command::StorePreset { preset, name, kind } => {
-                state::store_preset(&mut self.show, &self.state, preset, name, kind).map_err(e)?;
+                let id = state::store_preset(&mut self.show, &self.state, &preset, name, kind)
+                    .map_err(e)?;
                 self.show_changed();
+                let p = self.show.preset(id).expect("just stored");
+                return Ok(json!({ "preset": id, "address": p.address() }));
+            }
+            Command::ListShows => {
+                let shows = self.store.list_shows().map_err(|e| e.to_string())?;
+                return Ok(json!(shows));
+            }
+            Command::SetUi { key, value } => {
+                if value.is_null() {
+                    self.show.ui.remove(&key);
+                } else {
+                    self.show.ui.insert(key, value);
+                }
+                // A setting, not an edit: saved with the show, but no Oops.
+                self.dirty = true;
+                self.show_rev += 1;
+                self.ui_changed = true;
             }
 
             // ---- playback ------------------------------------------------
@@ -252,6 +322,10 @@ impl Engine {
             Command::ExecutorFlash { at, on } => {
                 let s = exec_sequence(show, st, &at)?;
                 st.flash(show, s, on, now).map_err(e)?
+            }
+            Command::ExecutorKey { at, key, pressed } => {
+                let id = exec_id(show, st, &at)?;
+                st.executor_key(show, id, key, pressed, now).map_err(e)?
             }
             Command::Fader { at, value } => {
                 let id = exec_id(show, st, &at)?;
@@ -349,6 +423,76 @@ mod tests {
     fn cmd(e: &mut Engine, json: &str) -> Result<Value, String> {
         let c: Command = serde_json::from_str(json).map_err(|e| e.to_string())?;
         e.apply(c)
+    }
+
+    #[test]
+    fn console_commands_round_trip() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select_group","group":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1],"mode":"add"}"#).unwrap();
+        assert_eq!(e.state.programmer.selection.len(), 5);
+        cmd(&mut e, r#"{"cmd":"select_next"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"select_all"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"apply_preset","preset":"4.3"}"#).unwrap();
+        assert!(cmd(&mut e, r#"{"cmd":"apply_preset","preset":"4.99"}"#)
+            .unwrap_err()
+            .contains("4.99"));
+        e.last_frame = Some(e.frame());
+        cmd(
+            &mut e,
+            r#"{"cmd":"nudge_attribute","attribute":"Dimmer","delta":0.1}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"apply_phaser","phaser":1}"#).unwrap();
+        let r = cmd(&mut e, r#"{"cmd":"store_preset","preset":"1.7"}"#).unwrap();
+        assert_eq!(r["address"], "1.7");
+        cmd(&mut e, r#"{"cmd":"clear_selection"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"clear_active"}"#).unwrap();
+        assert!(e.state.programmer.is_empty());
+        cmd(&mut e, r#"{"cmd":"clear_all"}"#).unwrap();
+        assert!(e.state.programmer.is_clear());
+
+        cmd(
+            &mut e,
+            r#"{"cmd":"executor_key","slot":1,"key":0,"pressed":true}"#,
+        )
+        .unwrap();
+        assert!(e.state.playbacks.contains_key(&1));
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[11]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"ColorG","value":0.5}"#,
+        )
+        .unwrap();
+        assert_eq!(cmd(&mut e, r#"{"cmd":"update"}"#).unwrap()["cues"], 1);
+        let r = cmd(&mut e, r#"{"cmd":"update_preset","preset":2}"#).unwrap();
+        assert_eq!(r["values"], 1); // Red now has green 0.5 on fixture 11
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"executor_keys","page":1,"slot":1,"keys":["toggle","temp"]}"#,
+        )
+        .unwrap();
+        assert_eq!(e.show.executors[0].keys.len(), 2);
+    }
+
+    #[test]
+    fn ui_settings_and_show_list() {
+        let mut e = engine();
+        let undo_depth = e.history.len();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_ui","key":"layout","value":{"grid":4}}"#,
+        )
+        .unwrap();
+        assert_eq!(e.show.ui["layout"]["grid"], 4);
+        assert!(e.dirty);
+        assert_eq!(e.history.len(), undo_depth, "settings are not undo steps");
+        cmd(&mut e, r#"{"cmd":"set_ui","key":"layout","value":null}"#).unwrap();
+        assert!(e.show.ui.is_empty());
+        assert_eq!(cmd(&mut e, r#"{"cmd":"list_shows"}"#).unwrap(), json!([]));
+        cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
+        let shows = cmd(&mut e, r#"{"cmd":"list_shows"}"#).unwrap();
+        assert_eq!(shows[0]["latest"], 1);
     }
 
     #[test]

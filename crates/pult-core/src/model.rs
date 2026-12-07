@@ -41,6 +41,10 @@ pub struct Show {
     pub executors: Vec<Executor>,
     #[serde(default)]
     pub output: OutputConfig,
+    /// Free-form data a UI keeps with the show (views, layouts, settings).
+    /// The engine stores it and never reads it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ui: BTreeMap<String, serde_json::Value>,
 }
 
 impl Show {
@@ -56,6 +60,7 @@ impl Show {
             sequences: vec![],
             executors: vec![],
             output: OutputConfig::default(),
+            ui: BTreeMap::new(),
         }
     }
 
@@ -82,6 +87,24 @@ impl Show {
             .iter()
             .find(|e| e.page == page && e.slot == slot)
     }
+    /// Preset by MA3 address: pool (feature group) and number in the pool.
+    pub fn preset_at(&self, pool: u16, number: u32) -> Option<&Preset> {
+        self.presets
+            .iter()
+            .find(|p| p.kind.pool() == pool && p.pool_number() == number)
+    }
+
+    /// Resolves a preset reference (id or "pool.number").
+    pub fn resolve_preset(&self, r: &PresetRef) -> Option<&Preset> {
+        match r {
+            PresetRef::Id(id) => self.preset(*id),
+            PresetRef::Address(s) => {
+                let (pool, n) = parse_preset_address(s)?;
+                self.preset_at(pool, n)
+            }
+        }
+    }
+
     pub fn phaser(&self, id: PhaserId) -> Option<&Phaser> {
         self.phasers.iter().find(|p| p.id == id)
     }
@@ -201,6 +224,16 @@ impl Show {
                 }
             }
         }
+        let mut addresses = BTreeSet::new();
+        for p in &self.presets {
+            if !addresses.insert((p.kind.pool(), p.pool_number())) {
+                errs.push(format!(
+                    "preset {}: address {} is taken twice",
+                    p.id,
+                    p.address()
+                ));
+            }
+        }
         let mut slots = BTreeSet::new();
         for e in &self.executors {
             if !slots.insert((e.page, e.slot)) {
@@ -272,6 +305,20 @@ fn dupes<T: Ord + std::fmt::Display>(
             seen.insert(id);
         }
     }
+}
+
+/// A preset as commands name it: its id, or an MA3 address like "4.11".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PresetRef {
+    Id(PresetId),
+    Address(String),
+}
+
+/// "4.11" → (4, 11).
+pub fn parse_preset_address(s: &str) -> Option<(u16, u32)> {
+    let (pool, n) = s.trim().split_once('.')?;
+    Some((pool.parse().ok()?, n.parse().ok()?))
 }
 
 // ---------------------------------------------------------------- patch ----
@@ -359,6 +406,9 @@ pub struct Preset {
     pub name: String,
     #[serde(default)]
     pub kind: PresetKind,
+    /// Number inside its pool (`Preset 4.11` → 11). Defaults to the id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u16>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub global: AttributeValues,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -368,6 +418,16 @@ pub struct Preset {
 }
 
 impl Preset {
+    /// Number inside its pool; the id when none is set.
+    pub fn pool_number(&self) -> u32 {
+        self.number.map(u32::from).unwrap_or(self.id)
+    }
+
+    /// MA3-style address, e.g. "4.11".
+    pub fn address(&self) -> String {
+        format!("{}.{}", self.kind.pool(), self.pool_number())
+    }
+
     /// Values this preset gives one fixture, restricted to attributes the
     /// fixture's mode actually has.
     pub fn values_for(&self, fixture: &Fixture, mode: &Mode) -> AttributeValues {
@@ -543,6 +603,38 @@ pub struct Executor {
     pub assignment: Assignment,
     #[serde(default)]
     pub fader: FaderFunction,
+    /// What each of the executor's keys does, top to bottom.
+    #[serde(default = "default_keys")]
+    pub keys: Vec<KeyFunction>,
+}
+
+pub fn default_keys() -> Vec<KeyFunction> {
+    vec![KeyFunction::Go, KeyFunction::Flash, KeyFunction::Off]
+}
+
+/// MA3-style executor key functions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyFunction {
+    /// Go+ : next cue (starts the sequence if off).
+    Go,
+    /// Go- : previous cue.
+    GoBack,
+    /// Full while held, regardless of the fader.
+    Flash,
+    /// On while held, at the fader level.
+    Temp,
+    /// Off if running, else Go.
+    Toggle,
+    /// Like Flash, and every other sequence's intensity goes to 0 while held.
+    Swap,
+    /// Back to the first cue.
+    Top,
+    Pause,
+    Off,
+    /// Selects the fixtures the sequence uses.
+    Select,
+    Empty,
 }
 
 fn one() -> u16 {

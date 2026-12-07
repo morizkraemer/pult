@@ -214,15 +214,23 @@ fn programmer_sits_on_top() {
     st.set_attribute(&show, Attribute::Pan, 1.0).unwrap();
     assert!(!st.programmer.values[&1].contains_key(&Attribute::Pan));
 
+    // MA3 three-step Clear: selection, then active values, then all.
     st.clear_programmer();
-    assert!(st.programmer.values.is_empty());
+    assert!(st.programmer.selection.is_empty(), "first clear: selection");
+    assert!(!st.programmer.values.is_empty());
+    st.clear_programmer();
+    assert!(
+        st.programmer.values.is_empty(),
+        "second clear: active values"
+    );
+    assert!(st.programmer.is_empty());
     assert_eq!(
-        st.programmer.selection,
-        vec![1],
-        "first clear keeps selection"
+        dmx(&show, &st, 5.0, DIM1),
+        51,
+        "inactive values still output"
     );
     st.clear_programmer();
-    assert!(st.programmer.selection.is_empty());
+    assert!(st.programmer.is_clear(), "third clear: everything");
     assert_eq!(dmx(&show, &st, 5.0, DIM1), 255);
 }
 
@@ -344,9 +352,9 @@ fn store_preset_from_programmer() {
     store_preset(
         &mut show,
         &st,
-        50,
+        &PresetRef::Id(50),
         Some("Left".into()),
-        PresetKind::Position,
+        Some(PresetKind::Position),
     )
     .unwrap();
     let p = show.preset(50).unwrap();

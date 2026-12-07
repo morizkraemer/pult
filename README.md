@@ -69,7 +69,7 @@ delay it). Each frame:
    1. running sequences and their cue lines, with fades and delays
    2. merge: HTP for Dimmer, LTP (latest triggered) for everything else
    3. phasers from running sequences, on top of their static values
-   4. programmer on top (its own phasers last), so the operator always wins
+   4. programmer on top (inactive values, then active, then its phasers), so the operator always wins
    5. group masters, grand master, blackout (intensity only)
    6. encode to 512-byte buffers (8/16-bit, virtual dimmer for fixtures without one)
 3. Each routed universe goes out every frame, as ArtDmx and/or sACN. That is
@@ -89,7 +89,9 @@ Everything saved lives in one JSON document (`pult_core::Show`):
 - **Groups**: ordered fixture lists.
 - **Presets**: values at three levels, global → per fixture type → per
   fixture (most specific wins). Global values make one "Red" work on any
-  fixture with red.
+  fixture with red. Each preset sits in an MA3 pool by kind (1 Dimmer,
+  2 Position, 3 Gobo, 4 Color, 5 Beam, 6 Focus, 7 Control, 21 All) and is
+  addressed as `pool.number` (`"4.11"`); `number` defaults to the id.
 - **Phasers** (MA3-style): a list of steps (attribute values), absolute or
   relative, with BPM, phase from/to spread across the line's target in group
   order, width (intensity on-time per step) and transition (0 = chase, 1 =
@@ -103,8 +105,10 @@ Everything saved lives in one JSON document (`pult_core::Show`):
   a preset updates every cue using it. Per sequence: tracking, wrap, off fade,
   auto start / auto stop (fader up from 0 starts, down to 0 stops, as in MA3).
 - **Executors**: page, slot, assignment (sequence, group master, grand master,
-  FX speed) and fader function (Master; Temp = on while up). Controllers can
-  address executors by slot on the current page.
+  FX speed), fader function (Master; Temp = on while up) and key functions
+  (default Go, Flash, Off; also GoBack, Temp, Toggle, Swap, Top, Pause,
+  Select). Controllers can address executors by slot on the current page.
+- **UI settings**: free-form `ui` map for console settings (`set_ui`).
 - **Output**: Art-Net routes (Pult universe → port address → destination IP)
   and sACN routes (Pult universe → sACN universe, multicast or unicast,
   priority). One universe can go out both ways at once, e.g. Art-Net to the
@@ -146,19 +150,28 @@ The engine also pushes:
 | `save_show` | → `{version, path}` |
 | `list_versions` | `name?` |
 | `load_show` | `name?`, `version?` (latest if omitted) |
-| `select` | `fixtures: [id]` |
-| `select_group` | `group` |
+| `list_shows` | → `[{slug, name, latest, versions}]` |
+| `set_ui` | `key`, `value` (any JSON; `null` deletes): console/UI settings saved in the show under `ui`, not an Oops step |
+| `select` | `fixtures: [id]`, `mode?` (`replace` default, `add`, `remove`, `toggle`) |
+| `select_group` | `group`, `mode?`: a group stays a group in the selection, so presets on it become recipes |
+| `select_next` / `select_prev` / `select_all` | MA3 Next / Prev: step through the selection one fixture at a time; `select_all` goes back to all |
 | `set_attribute` | `attribute` (e.g. `"Dimmer"`, `"ColorR"`, `"Pan"`), `value` 0-1 |
-| `apply_preset` | `preset`: becomes a recipe line (group + preset) when the selection came from a group |
-| `clear` | first clears values, second clears the selection |
+| `nudge_attribute` | `attribute`, `delta` (encoder turn, e.g. `0.01`); starts from what the fixture outputs now |
+| `apply_preset` | `preset`: id (`3`) or address (`"4.3"`); one recipe line per selected group, one for loose fixtures |
+| `apply_phaser` | `phaser`: runs it on the selection, like a preset |
+| `clear` | MA3 three-step: selection, then active values (they stay on stage as inactive and are no longer stored), then everything |
+| `clear_selection` / `clear_active` / `clear_all` | one step directly |
+| `update` | `sequence?`: writes active programmer values into the current cue of running sequences, only where that cue already holds them → `{cues}` |
+| `update_preset` | `preset`: changes values the preset already holds for those fixtures → `{values}` |
 | `store_cue` | `sequence`, `number?`, `name?`, `fade?`, `mode?` (`create` default, `overwrite`, `merge`); creates the sequence if needed |
 | `store_group` | `group`, `name?`: stores the selection |
-| `store_preset` | `preset`, `name?`, `kind?` (`dimmer`, `color`, `position`, `beam`, `gobo`, `all`) |
+| `store_preset` | `preset` (id or `"pool.number"`), `name?`, `kind?` for new ids (`dimmer`, `position`, `gobo`, `color`, `beam`, `focus`, `control`, `all`) → `{preset, address}` |
 | `go` / `back` / `off` / `pause` | `sequence` (pause toggles; off fades over the sequence's off fade, a second off cuts) |
 | `goto` | `sequence`, `cue` (index) |
 | `flash` | `sequence`, `on` (press / release) |
 | `executor_go` / `executor_back` / `executor_off` / `executor_pause` | `executor` **or** `slot` (+ `page?`, default current page) |
 | `executor_flash` | same, plus `on` |
+| `executor_key` | same, plus `key` (0-based) and `pressed`; does what the executor's key config says |
 | `fader` | same, plus `value` 0-1 |
 | `page` | `page` |
 | `grand_master` | `value` 0-1 |
@@ -192,7 +205,8 @@ Deleting something still in use is refused with the list of users unless
 | `update_cue` | `sequence`, `number`, any of `name`, `fade`, `delay`, `trigger` |
 | `renumber_cue` | `sequence`, `number`, `to` |
 | `delete_cue` | `sequence`, `number` |
-| `assign` | `page`, `slot`, `assignment`, `fader?` |
+| `assign` | `page`, `slot`, `assignment`, `fader?`, `keys?` |
+| `executor_keys` | `page`, `slot`, `keys`: e.g. `["go", "flash", "off"]` (default). Functions: `go`, `go_back`, `flash`, `temp`, `toggle`, `swap`, `top`, `pause`, `off`, `select`, `empty` |
 | `clear_slot` | `page`, `slot` |
 
 ## UI

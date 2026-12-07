@@ -35,6 +35,7 @@ fn fixture(id: FixtureId, name: &str, ty: &str, mode: &str, address: u16) -> Fix
 fn preset(id: PresetId, name: &str, kind: PresetKind, global: AttributeValues) -> Preset {
     Preset {
         id,
+        number: None,
         name: name.into(),
         kind,
         global,
@@ -337,6 +338,7 @@ pub fn sample_show() -> Show {
             slot: 1,
             assignment: Assignment::Sequence(1),
             fader: FaderFunction::Master,
+            keys: default_keys(),
         },
         Executor {
             id: 2,
@@ -344,6 +346,7 @@ pub fn sample_show() -> Show {
             slot: 2,
             assignment: Assignment::Sequence(2),
             fader: FaderFunction::Master,
+            keys: default_keys(),
         },
         Executor {
             id: 9,
@@ -351,6 +354,7 @@ pub fn sample_show() -> Show {
             slot: 9,
             assignment: Assignment::GroupMaster(1),
             fader: FaderFunction::Master,
+            keys: default_keys(),
         },
         Executor {
             id: 10,
@@ -358,6 +362,7 @@ pub fn sample_show() -> Show {
             slot: 10,
             assignment: Assignment::GrandMaster,
             fader: FaderFunction::Master,
+            keys: default_keys(),
         },
         Executor {
             id: 3,
@@ -365,6 +370,7 @@ pub fn sample_show() -> Show {
             slot: 3,
             assignment: Assignment::Sequence(3),
             fader: FaderFunction::Master,
+            keys: default_keys(),
         },
         Executor {
             id: 11,
@@ -372,6 +378,7 @@ pub fn sample_show() -> Show {
             slot: 11,
             assignment: Assignment::FxSpeed,
             fader: FaderFunction::Master,
+            keys: default_keys(),
         },
         Executor {
             id: 21,
@@ -379,6 +386,7 @@ pub fn sample_show() -> Show {
             slot: 1,
             assignment: Assignment::Sequence(2),
             fader: FaderFunction::Temp,
+            keys: default_keys(),
         },
     ];
     show
