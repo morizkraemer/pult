@@ -15,6 +15,11 @@
 
   // By fixture id: added or renumbered fixtures sit at the end of show.fixtures.
   const sorted = $derived([...(show?.fixtures ?? [])].sort((a, b) => a.id - b.id));
+  // Channel defaults, shown greyed where nothing plays on an attribute (as MA3 does).
+  const defaults = $derived(new Map((show?.fixtures ?? []).map((f) => {
+    const m = show!.fixture_types.find((t) => t.id === f.fixture_type)?.modes.find((x) => x.name === f.mode);
+    return [f.id, new Map((m?.channels ?? []).map((c) => [c.attribute, c.default]))];
+  })));
   const tap = (id: number) => engine.fire({ cmd: 'select', fixtures: [id], mode: 'toggle' });
   function cls(id: number, a: string) {
     if (!has.get(id)?.has(a)) return '';
@@ -34,7 +39,10 @@
       <tr class={sel && !off ? 'hl' : ''} onclick={() => tap(f.id)}>
         <td class={sel ? (off ? 'yl-dim' : 'yl') : 'dim'}>{f.id}</td>
         <td class="sans {sel ? (off ? 'yl-dim' : 'yl') : ''}">{f.name}</td>
-        {#each columns as a}<td class={cls(f.id, a)}>{has.get(f.id)?.has(a) ? pct(snap?.fixtures?.[f.id]?.[a]) : ''}</td>{/each}
+        {#each columns as a}
+          {@const v = snap?.fixtures?.[f.id]?.[a]}
+          <td class={v === undefined && has.get(f.id)?.has(a) ? 'df' : cls(f.id, a)}>{has.get(f.id)?.has(a) ? pct(v ?? defaults.get(f.id)?.get(a)) : ''}</td>
+        {/each}
       </tr>
     {/each}
   </tbody>
@@ -42,6 +50,7 @@
 
 <style>
   .sans { font-family: system-ui, sans-serif; }
+  .df { color: #4a4a4a; }
   .yl-dim { color: #8a7530; }
   tr { cursor: pointer; }
   td { padding: 7px 6px; }
