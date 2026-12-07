@@ -44,6 +44,10 @@
     const s = pe.selStep, v = pe.stepValues;
     return s === null ? v.map((x) => pe.pct(x)).join(' ') : pe.pct(v[s]);
   });
+  // Fade / Delay layers: each fixture's own fade and delay (programmer).
+  const tmOn = $derived(ui.encoderLayer === 'fade' || ui.encoderLayer === 'delay');
+  const timing = $derived(pr?.timing ?? {});
+  const sec = (v: number | undefined) => (v === undefined ? '' : `${+v.toFixed(2)}`);
   function cls(r: (typeof rows)[number], a: string) {
     const id = r.id;
     if (!r.attrs.has(a)) return '';
@@ -56,7 +60,7 @@
 </script>
 
 <table class="m">
-  <thead><tr><th>FID</th><th class="sans">Name</th>{#if phOn}<th class="phc">Phaser</th><th class="phc">Phase</th><th class="phc">{SHORT[pe.attr] ?? pe.attr} {pe.selStep === null ? 'All' : `${pe.selStep + 1}/${pe.phaser?.steps.length}`}</th>{/if}{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
+  <thead><tr><th>FID</th><th class="sans">Name</th>{#if tmOn}<th class="pg">Fade</th><th class="pg">Delay</th>{/if}{#if phOn}<th class="phc">Phaser</th><th class="phc">Phase</th><th class="phc">{SHORT[pe.attr] ?? pe.attr} {pe.selStep === null ? 'All' : `${pe.selStep + 1}/${pe.phaser?.steps.length}`}</th>{/if}{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
   <tbody>
     {#each rows as r (r.id)}
       {@const sel = isSel(r.id)}
@@ -64,6 +68,10 @@
       <tr class={sel && !off ? 'hl' : ''} class:cell={r.cell} onclick={() => tap(r.id)}>
         <td class={sel ? (off ? 'yl-dim' : 'yl') : 'dim'}>{r.id}</td>
         <td class="sans {sel ? (off ? 'yl-dim' : 'yl') : ''}">{r.name}</td>
+        {#if tmOn}
+          {@const tm = timing[String(r.id)] ?? (r.cell ? timing[String(mainOf(r.id))] : undefined)}
+          <td class="pg">{sec(tm?.fade)}</td><td class="pg">{sec(tm?.delay)}</td>
+        {/if}
         {#if phOn}
           {@const ph = phases.get(r.id)}
           {#if ph !== undefined}<td class="phc">{pe.id}</td><td class="phc">{Math.round(ph)}°</td><td class="phc">{stepText}</td>

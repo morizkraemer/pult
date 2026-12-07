@@ -66,6 +66,20 @@
     if (next !== null) await runOnSelection(next);
   }
   const pe = phaserEdit;
+  // Fade / Delay layers (MA3): individual times per fixture. The first
+  // encoder moves every selected fixture (Align shapes it), the second fans
+  // the time across the selection by MAtricks so it ripples.
+  const timeLayer = $derived(ui.encoderLayer === 'fade' || ui.encoderLayer === 'delay' ? ui.encoderLayer : null);
+  const timeRange = $derived.by(() => {
+    if (!timeLayer) return null;
+    const t = prog?.timing ?? {};
+    const vs = selection.map((f) => t[String(f)]?.[timeLayer] ?? 0);
+    return vs.length ? { lo: Math.min(...vs), hi: Math.max(...vs), first: vs[0], last: vs[vs.length - 1] } : null;
+  });
+  const secs = (v: number) => `${+v.toFixed(2)} s`;
+  const SECONDS = 5; // a full encoder turn (250 px) = 5 s
+  const timeNudge = (fan: boolean) => (d: number) =>
+    engine.fire({ cmd: 'nudge_timing', delay: timeLayer === 'delay', delta: d * SECONDS, fan });
   const phEncoders = $derived.by(() => {
     if (!ph) return [];
     const from = ph.phase_from ?? 0, to = ph.phase_to ?? 0, w = ph.wings ?? 0;
@@ -132,7 +146,20 @@
     {/each}
   </div>
   <div class="encs" class:seven={ui.encoderLayer === 'phaser' && !!ph}>
-    {#if ui.encoderLayer === 'phaser'}
+    {#if timeLayer}
+      {#if !selection.length}
+        <div class="hint dim">Select fixtures to give them their own {timeLayer}.</div>
+      {:else}
+        {@const r = timeRange}
+        {@const name = timeLayer === 'fade' ? 'Fade' : 'Delay'}
+        <Encoder name={name} value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active onNudge={timeNudge(false)} />
+        <Encoder name="{name} fan" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active onNudge={timeNudge(true)} />
+        <div class="hint dim tl">
+          <button type="button" class="chip" onclick={() => engine.fire({ cmd: 'clear_timing', delay: timeLayer === 'delay' })}>Reset</button>
+          Individual {timeLayer} per fixture: phasers ripple in by it, Store writes it into the cue. Align and MAtricks shape the fan.
+        </div>
+      {/if}
+    {:else if ui.encoderLayer === 'phaser'}
       {#if !ph}
         <div class="hint dim">No phaser to edit. Make one in the phaser editor.</div>
       {:else}
@@ -153,6 +180,8 @@
   <div class="layers">
     <button type="button" class="tile c {ui.encoderLayer === 'absolute' ? 'sel' : ''}" onclick={() => (ui.encoderLayer = 'absolute')}>Absolute</button>
     <button type="button" class="tile c {ui.encoderLayer === 'phaser' ? 'sel' : ''}" onclick={phaserLayer}>Phaser</button>
+    <button type="button" class="tile c {ui.encoderLayer === 'fade' ? 'sel' : ''}" onclick={() => (ui.encoderLayer = 'fade')}>Fade</button>
+    <button type="button" class="tile c {ui.encoderLayer === 'delay' ? 'sel' : ''}" onclick={() => (ui.encoderLayer = 'delay')}>Delay</button>
   </div>
   </div>
 </section>
@@ -170,7 +199,8 @@
   .fgs .tile { height: 41px; }
   .encs { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
   .encs.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .layers { width: 90px; flex: none; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; }
+  .layers { width: 170px; flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; }
+  .tl { grid-column: 3 / -1; font-size: 11px; display: flex; align-items: center; gap: 8px; }
   .phn { padding: 0 6px; font-size: 11px; overflow: hidden; white-space: nowrap; max-width: 220px; text-overflow: ellipsis; }
   .chip { height: var(--chip-h); min-width: 30px; padding: 0 6px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; flex: none; }
   .pgn { font-family: var(--mono); font-size: 10px; opacity: .8; }
