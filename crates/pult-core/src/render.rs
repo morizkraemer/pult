@@ -433,22 +433,14 @@ fn add_cue_lines(show: &Show, cue: &Cue, own: bool, out: &mut CueValues) {
         } else {
             vec![]
         };
-        // Fan position of a unit: its fixture's place in the target.
-        let pos = |fid: FixtureId| -> f32 {
-            let n = targets.len();
-            let i = targets
-                .iter()
-                .position(|t| *t == fid || *t == fid.main())
-                .unwrap_or(0);
-            if n > 1 {
-                i as f32 / (n - 1) as f32
-            } else {
-                0.0
-            }
-        };
         for (fid, attr, v) in line_values(show, line) {
-            let timing =
-                own.then(|| line.timing_at(cue.fade, cue.delay, if fan { pos(fid) } else { 0.0 }));
+            let timing = own.then(|| {
+                line.timing_at(
+                    cue.fade,
+                    cue.delay,
+                    if fan { fan_pos(&targets, fid) } else { 0.0 },
+                )
+            });
             out.insert((fid, attr), (v, timing));
         }
     }
@@ -779,6 +771,33 @@ pub fn line_values(show: &Show, line: &CueLine) -> Vec<(FixtureId, Attribute, f3
             .map(|p| p.resolve(show, &targets))
             .unwrap_or_default(),
         LineContent::Phaser(_) | LineContent::Release(_) => vec![],
+    }
+}
+
+/// Where a unit sits in a fanned line (0..=1): by fixture when the target
+/// spans several fixtures (all cells of a fixture share its place), by unit
+/// when it lists the cells of one fixture.
+pub fn fan_pos(targets: &[FixtureId], fid: FixtureId) -> f32 {
+    let mut mains: Vec<FixtureId> = Vec::new();
+    for t in targets {
+        if !mains.contains(&t.main()) {
+            mains.push(t.main());
+        }
+    }
+    let (list, key): (&[FixtureId], FixtureId) = if mains.len() > 1 {
+        (&mains, fid.main())
+    } else {
+        (targets, fid)
+    };
+    let n = list.len();
+    let i = list
+        .iter()
+        .position(|t| *t == key || *t == key.main())
+        .unwrap_or(0);
+    if n > 1 {
+        i as f32 / (n - 1) as f32
+    } else {
+        0.0
     }
 }
 

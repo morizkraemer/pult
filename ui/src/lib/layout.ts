@@ -215,6 +215,14 @@ export const DEFAULT_VIEWS: View[] = [
       { id: 'w2', type: 'command-keys', x: 16, y: 0, w: 4, h: 11 },
     ],
   },
+  {
+    // MA3 Tracking sheet (no mockup board): where each cue's values come from.
+    id: 5, name: 'Tracking', grid: DEFAULT_GRID, windows: [
+      { id: 'w1', type: 'track-sheet', x: 0, y: 0, w: 12, h: 11, settings: { attributes: 'all' } },
+      { id: 'w2', type: 'sequence-sheet', x: 12, y: 0, w: 4, h: 11 },
+      { id: 'w3', type: 'command-keys', x: 16, y: 0, w: 4, h: 11 },
+    ],
+  },
 ];
 
 export function defaultScreen(n: number, views: View[]): ScreenState {

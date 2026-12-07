@@ -174,3 +174,41 @@ fn a_fade_fan_plays_back_per_fixture() {
     assert_eq!(u[0], 255, "Dim 1 fades in 0 s");
     assert!((120..=135).contains(&u[1]), "Dim 2 is half way: {}", u[1]);
 }
+
+#[test]
+fn a_fade_fan_on_fixtures_with_cells_stays_one_line() {
+    // Standard show: ten Sunstrips whose dimmers are on their cells.
+    let mut show = pult_core::sample::default_show();
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids(1..=10), SelectMode::Replace);
+    st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
+    st.set_timing(false, Some(0.0), Some(3.0)).unwrap();
+    let lines = st.programmer_as_lines(&show);
+    assert_eq!(lines.len(), 1);
+    assert_eq!((lines[0].fade, lines[0].fade_to), (Some(0.0), Some(3.0)));
+    store_cue(
+        &mut show,
+        &st,
+        99,
+        Some(1.0),
+        None,
+        None,
+        StoreMode::Merge,
+        false,
+        &[],
+    )
+    .unwrap();
+    let mut play = EngineState::default();
+    play.go(&show, 99, 0.0).unwrap();
+    let f = render(&show, &play, 1.5).fixtures;
+    let d = |id: FixtureId| f[&id][&Attribute::Dimmer];
+    assert!(d(fid(1).with_cell(1)) > 0.99, "fixture 1 snaps");
+    assert!(
+        (d(fid(10).with_cell(5)) - 0.5).abs() < 0.05,
+        "fixture 10 is half way"
+    );
+    assert!(
+        (d(fid(10).with_cell(1)) - d(fid(10).with_cell(10))).abs() < 1e-6,
+        "cells share their fixture's time"
+    );
+}

@@ -1727,19 +1727,26 @@ pub fn cue_duration(cue: &Cue) -> f64 {
 /// share it, a fan (first, Some(last)) when it runs evenly from first to
 /// last, else nothing. Only when every fixture of the target has one.
 fn fan_along(ids: &[FixtureId], map: &BTreeMap<FixtureId, f32>) -> Option<(f32, Option<f32>)> {
-    let vals: Vec<f32> = ids
+    // (fan position as render sees it, time) per unit.
+    let pts: Vec<(f32, f32)> = ids
         .iter()
-        .map(|f| map.get(f).or_else(|| map.get(&f.main())).copied())
+        .map(|f| {
+            let v = map.get(f).or_else(|| map.get(&f.main())).copied()?;
+            Some((crate::render::fan_pos(ids, *f), v))
+        })
         .collect::<Option<_>>()?;
-    let (a, b) = (*vals.first()?, *vals.last()?);
-    if vals.iter().all(|v| (v - a).abs() < 1e-3) {
+    let a = pts.iter().find(|(p, _)| *p == 0.0)?.1;
+    let b = pts
+        .iter()
+        .find(|(p, _)| *p == 1.0)
+        .map(|x| x.1)
+        .unwrap_or(a);
+    if pts.iter().all(|(_, v)| (v - a).abs() < 1e-3) {
         return Some((a, None));
     }
-    let n = (vals.len() - 1) as f32;
-    let even = vals
+    let even = pts
         .iter()
-        .enumerate()
-        .all(|(i, v)| (v - (a + (b - a) * i as f32 / n)).abs() < 1e-2);
+        .all(|(p, v)| (v - (a + (b - a) * p)).abs() < 1e-2);
     even.then_some((a, Some(b)))
 }
 
