@@ -165,6 +165,12 @@ pub struct Playback {
     /// previous cue's values. Runtime only (tuple keys don't serialise).
     #[serde(skip)]
     pub from_values: Option<BTreeMap<(FixtureId, Attribute), f32>>,
+    /// Per-attribute LTP (MA3): the trigger order at which this sequence
+    /// last sent each value. Only values sent before the current cue are
+    /// listed (tracked values the last Go did not send again); every other
+    /// value was sent at `trigger_order`. Runtime only.
+    #[serde(skip)]
+    pub key_order: BTreeMap<(FixtureId, Attribute), u64>,
 }
 
 fn one() -> f32 {
@@ -180,6 +186,14 @@ pub struct ManualFade {
 }
 
 impl Playback {
+    /// LTP order of one of this sequence's values: when it was last sent.
+    pub fn order(&self, key: &(FixtureId, Attribute)) -> u64 {
+        self.key_order
+            .get(key)
+            .copied()
+            .unwrap_or(self.trigger_order)
+    }
+
     /// The time this playback's fades see: frozen while paused.
     pub fn time(&self, now: f64) -> f64 {
         self.paused_at.unwrap_or(now)
@@ -417,6 +431,8 @@ pub enum StateError {
     PresetExists(String),
     #[error("no cue {0} to {1}")]
     NoCue(f32, &'static str),
+    #[error("{0}")]
+    Invalid(String),
 }
 
 impl EngineState {
@@ -627,7 +643,8 @@ impl EngineState {
             return Err(StateError::Unknown("cue index", cue as u32));
         }
         let from = self.playbacks.get(&seq).map(|p| p.cue);
-        self.start_cue(show, seq, from, cue, now);
+        // MA3 Goto asserts: tracked values are sent again.
+        self.start_cue_with(show, seq, from, cue, now, true);
         Ok(())
     }
 
@@ -735,7 +752,25 @@ impl EngineState {
         cue: usize,
         now: f64,
     ) {
+        self.start_cue_with(show, seq, from, cue, now, false);
+    }
+
+    /// Starts cue `cue`. A Go (MA3) only sends what the cue stores or
+    /// changes; tracked values keep the LTP order they were sent with, so
+    /// they do not take fixtures back from a sequence triggered since.
+    /// `assert` (Goto, a cue with Assert, a sequence starting) sends
+    /// everything again.
+    fn start_cue_with(
+        &mut self,
+        show: &Show,
+        seq: SequenceId,
+        from: Option<usize>,
+        cue: usize,
+        now: f64,
+        assert: bool,
+    ) {
         let from_values = crate::render::fade_source(show, self, seq, from, cue, now);
+        let key_order = self.kept_orders(show, seq, from, cue, assert);
         self.trigger_counter += 1;
         // A held flash survives a Go; anything else starts fresh.
         let flash = self
@@ -757,8 +792,62 @@ impl EngineState {
                 rate,
                 manual: None,
                 from_values,
+                key_order,
             },
         );
+        self.off_overridden(show, seq, now);
+    }
+
+    /// LTP orders a cue change keeps (see `Playback::key_order`): tracked
+    /// values that are the same before and after the change.
+    fn kept_orders(
+        &self,
+        show: &Show,
+        seq: SequenceId,
+        from: Option<usize>,
+        cue: usize,
+        assert: bool,
+    ) -> BTreeMap<(FixtureId, Attribute), u64> {
+        let mut out = BTreeMap::new();
+        let (Some(s), Some(from), Some(pb)) = (
+            show.sequence(seq),
+            from,
+            self.playbacks.get(&seq).filter(|p| p.release.is_none()),
+        ) else {
+            return out;
+        };
+        let asserts = s.cues.get(cue).is_some_and(|c| !c.assert.is_none());
+        if assert || asserts || !s.tracking || from >= s.cues.len() {
+            return out;
+        }
+        let to = crate::render::cue_values_shared(show, self, s, cue);
+        let was = crate::render::cue_values_shared(show, self, s, from);
+        for (k, c) in to.iter() {
+            if c.own {
+                continue;
+            }
+            if was.get(k).is_some_and(|w| (w.v - c.v).abs() < 1e-6) {
+                out.insert(k.clone(), pb.order(k));
+            }
+        }
+        out
+    }
+
+    /// MA3 Off when Overridden: after `by` was triggered, sequences with
+    /// that setting that no longer control anything go off.
+    fn off_overridden(&mut self, show: &Show, by: SequenceId, now: f64) {
+        let victims: Vec<SequenceId> = self
+            .playbacks
+            .iter()
+            .filter(|(id, p)| **id != by && p.release.is_none())
+            .filter(|(id, _)| show.sequence(**id).is_some_and(|s| s.off_when_overridden))
+            .map(|(id, _)| *id)
+            .collect();
+        for v in victims {
+            if crate::render::overridden(show, self, v) {
+                self.off(show, v, now);
+            }
+        }
     }
 
     /// Executor wrappers, as controllers address executors not sequences.
@@ -1686,6 +1775,7 @@ impl EngineState {
                         rate: 1.0,
                         manual: None,
                         from_values: None,
+                        key_order: BTreeMap::new(),
                     },
                 );
             }
@@ -1935,6 +2025,7 @@ pub fn store_cue(
     mode: crate::edit::StoreMode,
     cue_only: bool,
     filter: &[PresetKind],
+    shield: crate::tracking::Shield,
 ) -> Result<f32, StateError> {
     use crate::edit::StoreMode;
     if state.programmer.is_empty() {
@@ -1945,7 +2036,41 @@ pub fn store_cue(
             return Err(StateError::NoCue(n, "store"));
         }
     }
-    let lines = filter_lines(show, state.programmer_as_lines(show), filter);
+    let mut lines = filter_lines(show, state.programmer_as_lines(show), filter);
+    if mode == StoreMode::Release {
+        // Store Release: the programmer's attributes become Release lines.
+        let mut per: BTreeMap<FixtureId, Vec<Attribute>> = BTreeMap::new();
+        for l in &lines {
+            let attrs: Vec<(FixtureId, Attribute)> = match l.content {
+                LineContent::Release(_) => continue,
+                LineContent::Phaser(id) => {
+                    let attrs: BTreeSet<Attribute> = show
+                        .phasers
+                        .iter()
+                        .find(|p| p.id == id)
+                        .map(|p| {
+                            p.steps
+                                .iter()
+                                .flat_map(|s| s.values.keys().cloned())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    show.resolve_target(&l.target)
+                        .into_iter()
+                        .flat_map(|f| attrs.iter().map(move |a| (f, a.clone())))
+                        .collect()
+                }
+                _ => crate::render::line_values(show, l)
+                    .into_iter()
+                    .map(|(f, a, _)| (f, a))
+                    .collect(),
+            };
+            for (f, a) in attrs {
+                per.entry(f).or_default().push(a);
+            }
+        }
+        lines = crate::tracking::group_releases(per);
+    }
     let (prog_lines, prog_values) = if filter.is_empty() {
         (
             state.programmer.lines.clone(),
@@ -1989,6 +2114,7 @@ pub fn store_cue(
             auto_stop: true,
             priority: Priority::Normal,
             mib: false,
+            off_when_overridden: false,
         });
     }
     let snapshot = show.clone();
@@ -2004,6 +2130,15 @@ pub fn store_cue(
         Some(c) => {
             match mode {
                 StoreMode::Overwrite => c.lines = lines,
+                StoreMode::Release => {
+                    crate::edit::remove_from_lines(
+                        &snapshot,
+                        &mut c.lines,
+                        &prog_lines,
+                        &prog_values,
+                    );
+                    crate::edit::merge_lines(&snapshot, &mut c.lines, lines);
+                }
                 StoreMode::Remove => {
                     crate::edit::remove_from_lines(
                         &snapshot,
@@ -2031,13 +2166,22 @@ pub fn store_cue(
                 trigger: Trigger::Go,
                 lines,
                 note: String::new(),
+                ..Default::default()
             });
             s.cues.sort_by(|a, b| a.number.total_cmp(&b.number));
         }
     }
-    if cue_only {
-        restore_next_cue(&snapshot, show, seq, number);
-    }
+    crate::tracking::after_change(
+        &snapshot,
+        show,
+        seq,
+        number,
+        crate::tracking::Protect {
+            cue_only,
+            shield,
+            until: None,
+        },
+    );
     Ok(number)
 }
 
@@ -2120,60 +2264,6 @@ pub fn filter_lines(show: &Show, lines: Vec<CueLine>, filter: &[PresetKind]) -> 
     out
 }
 
-/// Cue only: whatever the cue after `number` showed before the store and
-/// shows differently now goes into that next cue as stored values.
-fn restore_next_cue(before: &Show, show: &mut Show, seq: SequenceId, number: f32) {
-    let Some(s) = show.sequence(seq) else { return };
-    if !s.tracking {
-        return; // without tracking nothing carries into the next cue
-    }
-    let Some(next_idx) = s.cues.iter().position(|c| c.number > number) else {
-        return;
-    };
-    let next_number = s.cues[next_idx].number;
-    let after_vals = crate::render::cue_state(show, s, next_idx);
-    let Some(old_seq) = before.sequence(seq) else {
-        return;
-    };
-    let Some(old_idx) = old_seq.cues.iter().position(|c| c.number == next_number) else {
-        return;
-    };
-    let before_vals = crate::render::cue_state(before, old_seq, old_idx);
-    let mut restore: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
-    for (k, v) in &after_vals {
-        // Nothing held it before: back to the fixture's default.
-        let old = before_vals
-            .get(k)
-            .copied()
-            .or_else(|| channel_default(before, k.0, &k.1));
-        if let Some(old) = old.filter(|o| o != v) {
-            restore.entry(k.0).or_default().insert(k.1.clone(), old);
-        }
-    }
-    if restore.is_empty() {
-        return;
-    }
-    let lines: Vec<CueLine> = restore
-        .into_iter()
-        .map(|(f, v)| CueLine {
-            target: Target::Fixtures(vec![f]),
-            content: LineContent::Values(v),
-            fade: None,
-            delay: None,
-            ..Default::default()
-        })
-        .collect();
-    let snapshot = show.clone();
-    if let Some(c) = show
-        .sequences
-        .iter_mut()
-        .find(|s| s.id == seq)
-        .and_then(|s| s.cues.iter_mut().find(|c| c.number == next_number))
-    {
-        crate::edit::merge_lines(&snapshot, &mut c.lines, lines);
-    }
-}
-
 /// Stores the current selection as a group (replacing one with that id).
 pub fn store_group(
     show: &mut Show,
@@ -2218,6 +2308,11 @@ pub fn store_preset(
 ) -> Result<PresetId, StateError> {
     use crate::attribute::PresetKind;
     use crate::edit::{PresetScope, StoreMode};
+    if mode == Some(StoreMode::Release) {
+        return Err(StateError::Invalid(
+            "release is a cue store option, not a preset one".into(),
+        ));
+    }
     if state.programmer.values.is_empty() {
         return Err(StateError::EmptyProgrammer);
     }
@@ -2318,16 +2413,34 @@ pub fn store_preset(
     Ok(p.id)
 }
 
+/// MA3 Sequence Update Mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateMode {
+    /// Original Content Only: values are changed where they are stored,
+    /// which for a tracked value is the earlier cue it tracks from. Nothing
+    /// new is added.
+    #[default]
+    Original,
+    /// Add New Content: the whole programmer goes into the active cue.
+    AddNew,
+}
+
 /// MA3 Update: writes the active programmer into the current cue of running
-/// sequences (or just `only`; with `cue` too, into that cue), but only where that cue already holds the
-/// value: hand-set values for fixture/attributes the cue delivers, presets
+/// sequences (or just `only`; with `cue` too, into that cue, running or not).
+/// `Original` only changes what is already there: hand-set values where
+/// they are stored (a tracked value in the cue it comes from), presets
 /// replacing one of the same kind on the same target, phasers replacing a
-/// phaser on the same target. Returns how many cues changed.
+/// phaser on the same target. `AddNew` merges everything into the cue.
+/// With `cue_only` the change stops at the updated cue (the next cue keeps
+/// what it showed). Returns how many cues changed.
 pub fn update_cues(
     show: &mut Show,
     state: &EngineState,
     only: Option<SequenceId>,
     cue: Option<f32>,
+    mode: UpdateMode,
+    cue_only: bool,
 ) -> Result<usize, StateError> {
     if state.programmer.is_empty() {
         return Err(StateError::EmptyProgrammer);
@@ -2359,64 +2472,87 @@ pub fn update_cues(
     let mut changed = 0;
     for (seq, idx) in targets {
         let snapshot = show.clone();
-        let Some(cue) = snapshot.sequence(seq).and_then(|s| s.cues.get(idx)) else {
+        let Some(s) = snapshot.sequence(seq) else {
             continue;
         };
-        let delivered: BTreeSet<(FixtureId, Attribute)> = cue
-            .lines
-            .iter()
-            .flat_map(|l| crate::render::line_values(&snapshot, l))
-            .map(|(f, a, _)| (f, a))
-            .collect();
-        let mut new = Vec::new();
-        for l in &state.programmer.lines {
-            let matches = cue.lines.iter().any(|c| {
-                c.target == l.target
-                    && match (&c.content, &l.content) {
-                        (LineContent::Phaser(_), LineContent::Phaser(_)) => true,
-                        (a @ LineContent::Preset(_), b @ LineContent::Preset(_)) => {
-                            kind(&snapshot, a).is_some() && kind(&snapshot, a) == kind(&snapshot, b)
+        let Some(cue) = s.cues.get(idx) else {
+            continue;
+        };
+        // New lines per cue index they go into.
+        let mut writes: BTreeMap<usize, Vec<CueLine>> = BTreeMap::new();
+        if mode == UpdateMode::AddNew {
+            writes.insert(idx, state.programmer_as_lines(&snapshot));
+        } else {
+            let held = crate::render::cue_values(&snapshot, s, idx);
+            for l in &state.programmer.lines {
+                let matches = cue.lines.iter().any(|c| {
+                    c.target == l.target
+                        && match (&c.content, &l.content) {
+                            (LineContent::Phaser(_), LineContent::Phaser(_)) => true,
+                            (a @ LineContent::Preset(_), b @ LineContent::Preset(_)) => {
+                                kind(&snapshot, a).is_some()
+                                    && kind(&snapshot, a) == kind(&snapshot, b)
+                            }
+                            _ => false,
                         }
-                        _ => false,
-                    }
-            });
-            if matches && !cue.lines.contains(l) {
-                new.push(l.clone());
-            }
-        }
-        for (fid, vals) in &state.programmer.values {
-            let keep: BTreeMap<Attribute, f32> = vals
-                .iter()
-                .filter(|(a, _)| delivered.contains(&(*fid, (*a).clone())))
-                .map(|(a, v)| (a.clone(), *v))
-                .collect();
-            if !keep.is_empty() {
-                new.push(CueLine {
-                    target: Target::Fixtures(vec![*fid]),
-                    content: LineContent::Values(keep),
-                    fade: None,
-                    delay: None,
-                    ..Default::default()
                 });
+                if matches && !cue.lines.contains(l) {
+                    writes.entry(idx).or_default().push(l.clone());
+                }
+            }
+            let mut per: BTreeMap<usize, BTreeMap<FixtureId, AttributeValues>> = BTreeMap::new();
+            for (fid, vals) in &state.programmer.values {
+                for (a, v) in vals {
+                    if let Some(c) = held.get(&(*fid, a.clone())) {
+                        per.entry(c.src)
+                            .or_default()
+                            .entry(*fid)
+                            .or_default()
+                            .insert(a.clone(), *v);
+                    }
+                }
+            }
+            for (ci, vals) in per {
+                writes.entry(ci).or_default().extend(
+                    vals.into_iter().map(|(f, v)| {
+                        CueLine::new(Target::Fixtures(vec![f]), LineContent::Values(v))
+                    }),
+                );
             }
         }
-        if new.is_empty() {
+        writes.retain(|_, v| !v.is_empty());
+        if writes.is_empty() {
             continue;
         }
-        let s = show
+        let first = *writes.keys().next().expect("not empty");
+        let sm = show
             .sequences
             .iter_mut()
             .find(|s| s.id == seq)
             .expect("from snapshot");
-        let lines = &mut s.cues[idx].lines;
-        for n in &new {
-            if matches!(n.content, LineContent::Phaser(_)) {
-                lines.retain(|l| {
-                    !(l.target == n.target && matches!(l.content, LineContent::Phaser(_)))
-                });
+        for (ci, new) in writes {
+            let lines = &mut sm.cues[ci].lines;
+            for n in &new {
+                if matches!(n.content, LineContent::Phaser(_)) {
+                    lines.retain(|l| {
+                        !(l.target == n.target && matches!(l.content, LineContent::Phaser(_)))
+                    });
+                }
             }
+            crate::edit::merge_lines(&snapshot, lines, new);
         }
-        crate::edit::merge_lines(&snapshot, lines, new);
+        let first_number = s.cues[first].number;
+        crate::tracking::after_change(
+            &snapshot,
+            show,
+            seq,
+            first_number,
+            crate::tracking::Protect {
+                cue_only,
+                shield: crate::tracking::Shield::Off,
+                until: Some(cue.number),
+            },
+        );
         changed += 1;
     }
     if changed == 0 {

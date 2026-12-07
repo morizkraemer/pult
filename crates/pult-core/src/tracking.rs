@@ -1,0 +1,429 @@
+//! MA3 tracking tools that edit a sequence: Cue Only, Tracking Shield,
+//! Break protection and track sheet edits.
+//!
+//! They all come down to one move, [`protect_cue`]: after a change, make a
+//! later cue show again what it showed before (old values are written into
+//! it, keys it did not have are released there).
+
+use crate::attribute::{Attribute, PresetKind};
+use crate::model::*;
+use crate::render::{cue_state, line_values, release_keys};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Key = (FixtureId, Attribute);
+
+/// MA3 Tracking Shield (store option): new values stored into a cue stop
+/// tracking at the next cue where the fixture comes on, so a later scene
+/// keeps the look it had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shield {
+    /// Normal tracking.
+    #[default]
+    Off,
+    /// ↑0: the next cue where the dimmer goes up from 0.
+    UpFromZero,
+    /// >0: the next cue where the dimmer is above 0.
+    AboveZero,
+}
+
+/// How a change was made, for the protections that follow it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Protect {
+    /// MA3 Cue Only: the cue after `until` (or after the changed cue) keeps
+    /// what it showed.
+    pub cue_only: bool,
+    pub shield: Shield,
+    /// Last cue (number) the change is meant to reach with Cue Only; `None`
+    /// = the changed cue itself.
+    pub until: Option<f32>,
+}
+
+/// After cue `number` of `seq` was changed (`before` is the show as it was):
+/// applies Cue Only, Tracking Shield and every Break after the cue.
+/// Does nothing in a sequence without tracking.
+pub fn after_change(before: &Show, show: &mut Show, seq: SequenceId, number: f32, p: Protect) {
+    let Some(s) = show.sequence(seq) else { return };
+    if !s.tracking {
+        return;
+    }
+    let Some(idx) = s.cues.iter().position(|c| c.number == number) else {
+        return;
+    };
+    if p.cue_only {
+        let last = p.until.unwrap_or(number);
+        if let Some(next) = s.cues.iter().find(|c| c.number > last).map(|c| c.number) {
+            protect_cue(before, show, seq, next, &|_| true);
+        }
+    }
+    if p.shield != Shield::Off {
+        shield(before, show, seq, idx, p.shield);
+    }
+    let breaks: Vec<(f32, Option<Vec<PresetKind>>)> = show
+        .sequence(seq)
+        .map(|s| {
+            s.cues
+                .iter()
+                .skip(idx + 1)
+                .map(|c| (c.number, c.break_on.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    for (n, filter) in breaks {
+        if let Some(f) = filter {
+            protect_cue(before, show, seq, n, &|k: &Key| {
+                f.is_empty() || f.contains(&k.1.family())
+            });
+        }
+    }
+}
+
+/// Makes cue `number` show for every key passing `keep` what it showed in
+/// `before`: old values are written into the cue, keys it did not have are
+/// released there. Returns how many keys it wrote.
+pub fn protect_cue(
+    before: &Show,
+    show: &mut Show,
+    seq: SequenceId,
+    number: f32,
+    keep: &dyn Fn(&Key) -> bool,
+) -> usize {
+    let (Some(s), Some(old_s)) = (show.sequence(seq), before.sequence(seq)) else {
+        return 0;
+    };
+    let (Some(idx), Some(old_idx)) = (
+        s.cues.iter().position(|c| c.number == number),
+        old_s.cues.iter().position(|c| c.number == number),
+    ) else {
+        return 0;
+    };
+    let now = cue_state(show, s, idx);
+    let was = cue_state(before, old_s, old_idx);
+    let mut values: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+    let mut release: BTreeMap<FixtureId, Vec<Attribute>> = BTreeMap::new();
+    for k in now.keys().chain(was.keys()).collect::<BTreeSet<_>>() {
+        if !keep(k) {
+            continue;
+        }
+        match (was.get(k), now.get(k)) {
+            (Some(a), Some(b)) if (a - b).abs() < 1e-6 => {}
+            (Some(a), _) => {
+                values.entry(k.0).or_default().insert(k.1.clone(), *a);
+            }
+            (None, Some(_)) => release.entry(k.0).or_default().push(k.1.clone()),
+            (None, None) => {}
+        }
+    }
+    let n = values.values().map(|v| v.len()).sum::<usize>()
+        + release.values().map(|v| v.len()).sum::<usize>();
+    if n == 0 {
+        return 0;
+    }
+    let mut lines = group_values(values);
+    lines.extend(group_releases(release));
+    let snapshot = show.clone();
+    if let Some(c) = cue_mut(show, seq, number) {
+        crate::edit::merge_lines(&snapshot, &mut c.lines, lines);
+    }
+    n
+}
+
+/// Tracking Shield: for every non-intensity key the change altered at cue
+/// `idx`, the first later cue where its fixture comes on keeps the old value.
+fn shield(before: &Show, show: &mut Show, seq: SequenceId, idx: usize, mode: Shield) {
+    let Some(s) = show.sequence(seq) else { return };
+    let Some(old_s) = before.sequence(seq) else {
+        return;
+    };
+    let number = s.cues[idx].number;
+    let now = cue_state(show, s, idx);
+    let was = old_s
+        .cues
+        .iter()
+        .position(|c| c.number == number)
+        .map(|i| cue_state(before, old_s, i))
+        .unwrap_or_default();
+    let changed: BTreeSet<Key> = now
+        .iter()
+        .filter(|(k, v)| !k.1.is_intensity() && was.get(*k) != Some(*v))
+        .map(|(k, _)| k.clone())
+        .chain(
+            was.keys()
+                .filter(|k| !k.1.is_intensity() && !now.contains_key(*k))
+                .cloned(),
+        )
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    let states: Vec<BTreeMap<Key, f32>> =
+        (idx..s.cues.len()).map(|i| cue_state(show, s, i)).collect();
+    let dim = |st: &BTreeMap<Key, f32>, f: FixtureId| {
+        st.get(&(f, Attribute::Dimmer))
+            .or_else(|| st.get(&(f.main(), Attribute::Dimmer)))
+            .copied()
+            .unwrap_or(0.0)
+    };
+    let mut targets: BTreeMap<usize, BTreeSet<Key>> = BTreeMap::new();
+    for k in changed {
+        let hit = (1..states.len()).find(|&j| {
+            let on = dim(&states[j], k.0) > 0.0;
+            match mode {
+                Shield::UpFromZero => on && dim(&states[j - 1], k.0) <= 0.0,
+                Shield::AboveZero => on,
+                Shield::Off => false,
+            }
+        });
+        if let Some(j) = hit {
+            targets.entry(idx + j).or_default().insert(k);
+        }
+    }
+    let numbers: Vec<f32> = s.cues.iter().map(|c| c.number).collect();
+    for (i, keys) in targets {
+        let n = numbers[i];
+        protect_cue(before, show, seq, n, &|k: &Key| keys.contains(k));
+    }
+}
+
+/// A value for a track sheet edit.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum TrackValue {
+    Value(f32),
+    Word(TrackWord),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrackWord {
+    /// Store a Release: the value goes back to default and stops tracking.
+    Release,
+    /// Take the cue's own value out: what tracks in shows again.
+    Remove,
+    /// Store what tracks in as the cue's own value (MA3 Block).
+    Block,
+}
+
+/// Track sheet edit: sets `keys` in each of `cues` (numbers) of `seq`.
+/// Returns how many cue values changed.
+pub fn track_edit(
+    show: &mut Show,
+    seq: SequenceId,
+    cues: &[f32],
+    keys: &[Key],
+    value: &TrackValue,
+    cue_only: bool,
+) -> Result<usize, String> {
+    let s = show
+        .sequence(seq)
+        .ok_or_else(|| format!("unknown sequence {seq}"))?;
+    if cues.is_empty() || keys.is_empty() {
+        return Err("nothing to edit".into());
+    }
+    for n in cues {
+        if !s.cues.iter().any(|c| c.number == *n) {
+            return Err(format!("unknown cue {n}"));
+        }
+    }
+    let before = show.clone();
+    let set: BTreeSet<Key> = keys.iter().cloned().collect();
+    let mut changed = 0;
+    for &n in cues {
+        let s = show.sequence(seq).expect("checked");
+        let idx = s.cues.iter().position(|c| c.number == n).expect("checked");
+        let tracked_in = tracked_in(show, s, idx);
+        let snapshot = show.clone();
+        let c = cue_mut(show, seq, n).expect("checked");
+        changed += strip_keys(&snapshot, &mut c.lines, &set);
+        let new: Vec<CueLine> = match value {
+            TrackValue::Value(v) => {
+                let v = v.clamp(0.0, 1.0);
+                let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+                for k in keys {
+                    per.entry(k.0).or_default().insert(k.1.clone(), v);
+                }
+                group_values(per)
+            }
+            TrackValue::Word(TrackWord::Release) => {
+                let mut per: BTreeMap<FixtureId, Vec<Attribute>> = BTreeMap::new();
+                for k in keys {
+                    per.entry(k.0).or_default().push(k.1.clone());
+                }
+                group_releases(per)
+            }
+            TrackValue::Word(TrackWord::Block) => {
+                let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+                for k in keys {
+                    if let Some(v) = tracked_in.get(k) {
+                        per.entry(k.0).or_default().insert(k.1.clone(), *v);
+                    }
+                }
+                group_values(per)
+            }
+            TrackValue::Word(TrackWord::Remove) => vec![],
+        };
+        changed += new.len();
+        crate::edit::merge_lines(&snapshot, &mut c.lines, new);
+    }
+    let first = cues.iter().copied().fold(f32::INFINITY, f32::min);
+    let last = cues.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    after_change(
+        &before,
+        show,
+        seq,
+        first,
+        Protect {
+            cue_only,
+            shield: Shield::Off,
+            until: Some(last),
+        },
+    );
+    Ok(changed)
+}
+
+/// What tracks into cue `idx` from earlier cues (its own lines left out).
+pub fn tracked_in(show: &Show, seq: &Sequence, idx: usize) -> BTreeMap<Key, f32> {
+    let mut out: BTreeMap<Key, f32> = BTreeMap::new();
+    for ci in crate::render::contributing_cues(seq, idx) {
+        if ci == idx {
+            continue;
+        }
+        for line in &seq.cues[ci].lines {
+            if let Some((ids, attrs)) = release_keys(show, line) {
+                out.retain(|(f, a), _| {
+                    !(ids.contains(f) && (attrs.is_empty() || attrs.contains(a)))
+                });
+                continue;
+            }
+            for (f, a, v) in line_values(show, line) {
+                out.insert((f, a), v);
+            }
+        }
+    }
+    out
+}
+
+/// Takes `keys` out of cue lines: value lines lose them, preset lines that
+/// deliver them become plain values without them, Release lines stop
+/// releasing them. Returns how many lines changed.
+pub fn strip_keys(show: &Show, lines: &mut Vec<CueLine>, keys: &BTreeSet<Key>) -> usize {
+    let mut changed = 0;
+    let mut out = Vec::with_capacity(lines.len());
+    for l in lines.drain(..) {
+        match &l.content {
+            LineContent::Preset(_) => {
+                let vals = line_values(show, &l);
+                if !vals.iter().any(|(f, a, _)| keys.contains(&(*f, a.clone()))) {
+                    out.push(l);
+                    continue;
+                }
+                changed += 1;
+                let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+                for (f, a, v) in vals {
+                    if !keys.contains(&(f, a.clone())) {
+                        per.entry(f).or_default().insert(a, v);
+                    }
+                }
+                for (f, v) in per {
+                    let mut nl = CueLine::new(Target::Fixtures(vec![f]), LineContent::Values(v));
+                    nl.fade = l.fade;
+                    nl.delay = l.delay;
+                    nl.timing = l.timing.clone();
+                    out.push(nl);
+                }
+            }
+            LineContent::Release(_) => {
+                let Some((ids, attrs)) = release_keys(show, &l) else {
+                    out.push(l);
+                    continue;
+                };
+                let hit = keys
+                    .iter()
+                    .any(|(f, a)| ids.contains(f) && (attrs.is_empty() || attrs.contains(a)));
+                if !hit {
+                    out.push(l);
+                    continue;
+                }
+                changed += 1;
+                for f in show.resolve_target(&l.target) {
+                    let all: Vec<Attribute> = if attrs.is_empty() {
+                        show.with_cells(f)
+                            .into_iter()
+                            .filter_map(|u| show.unit(u))
+                            .flat_map(|u| u.attributes())
+                            .collect::<BTreeSet<_>>()
+                            .into_iter()
+                            .collect()
+                    } else {
+                        attrs.to_vec()
+                    };
+                    let left: Vec<Attribute> = all
+                        .into_iter()
+                        .filter(|a| {
+                            !show
+                                .with_cells(f)
+                                .into_iter()
+                                .any(|u| keys.contains(&(u, a.clone())))
+                        })
+                        .collect();
+                    if !left.is_empty() {
+                        out.push(CueLine {
+                            target: Target::Fixtures(vec![f]),
+                            content: LineContent::Release(left),
+                            ..l.clone()
+                        });
+                    }
+                }
+            }
+            _ => out.push(l),
+        }
+    }
+    *lines = out;
+    let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+    for (f, a) in keys {
+        per.entry(*f).or_default().insert(a.clone(), 0.0);
+    }
+    changed + crate::edit::remove_from_lines(show, lines, &[], &per)
+}
+
+/// One value line per set of identical values.
+pub fn group_values(per: BTreeMap<FixtureId, AttributeValues>) -> Vec<CueLine> {
+    let mut lines: Vec<(AttributeValues, Vec<FixtureId>)> = vec![];
+    for (f, v) in per {
+        match lines.iter_mut().find(|(x, _)| *x == v) {
+            Some((_, fs)) => fs.push(f),
+            None => lines.push((v, vec![f])),
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(v, fs)| CueLine::new(Target::Fixtures(fs), LineContent::Values(v)))
+        .collect()
+}
+
+/// One Release line per set of identical attributes.
+pub fn group_releases(per: BTreeMap<FixtureId, Vec<Attribute>>) -> Vec<CueLine> {
+    let mut lines: Vec<(Vec<Attribute>, Vec<FixtureId>)> = vec![];
+    for (f, mut a) in per {
+        a.sort();
+        a.dedup();
+        match lines.iter_mut().find(|(x, _)| *x == a) {
+            Some((_, fs)) => fs.push(f),
+            None => lines.push((a, vec![f])),
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(a, fs)| CueLine::new(Target::Fixtures(fs), LineContent::Release(a)))
+        .collect()
+}
+
+fn cue_mut(show: &mut Show, seq: SequenceId, number: f32) -> Option<&mut Cue> {
+    show.sequences
+        .iter_mut()
+        .find(|s| s.id == seq)?
+        .cues
+        .iter_mut()
+        .find(|c| c.number == number)
+}

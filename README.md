@@ -283,11 +283,11 @@ The engine also pushes:
 | `release` | `attributes?` (none = all): the selection's values leave the programmer and a Release line takes their place; stored, those attributes go back to default and stop tracking from that cue |
 | `invert` | selects the fixtures of the selected groups (all fixtures when none) that are not selected now |
 | `programmer_timing` | `delay?`, `from?`, `to?`: individual fade (or delay) for the active selection, fanned from `from` to `to` by MAtricks position (`Fade 0 Thru 3`); no `from` removes it |
-| `track_sheet` | `sequence`: per cue `{number, own, tracked, released}` (fixture → attribute → value) |
+| `track_sheet` | `sequence`: per cue `{number, name, own, blocked, tracked, source, released, own_release, assert, release, track_until, break}`: own/tracked values (fixture → attribute → value), `blocked` own values equal to what tracks in, `source` the cue number each tracked value comes from, `released` what the cue before had and this one no longer has, `own_release` what the cue's own Release lines release, plus the cue's tracking settings |
 | `clear_selection` / `clear_active` / `clear_all` | one step directly |
-| `update` | `sequence?`, `cue?`: writes active programmer values into the current cue of running sequences (or, with both, into that cue, running or not), only where that cue already holds them → `{cues}` |
+| `update` | `sequence?`, `cue?`, `mode?`, `cue_only?`: writes active programmer values into the current cue of running sequences (or, with both, into that cue, running or not). `mode` `original` (default, MA3 Original Content Only): only values already there change, and a tracked value changes in the cue it is stored in; `add_new`: the whole programmer goes into the cue. `cue_only`: the cue after stays as it was → `{cues}` |
 | `update_preset` | `preset`: changes values the preset already holds for those fixtures → `{values}` |
-| `store_cue` | `sequence`, `number?`, `name?`, `fade?`, `mode?` (`create` default, `overwrite`, `merge`, `remove` = take the programmer's content out of the cue), `cue_only?` (tracking sequences: the next cue keeps what it had), `filter?` (store only these feature groups, e.g. `["color"]`); creates the sequence if needed |
+| `store_cue` | `sequence`, `number?`, `name?`, `fade?`, `mode?` (`create` default, `overwrite`, `merge`, `remove` = take the programmer's content out of the cue, `release` = store the programmer's attributes as Release), `cue_only?` (tracking sequences: the next cue keeps what it had), `shield?` (MA3 Tracking Shield: `off`, `up_from_zero` = the new values stop at the next cue where the fixture's dimmer comes up from 0, `above_zero` = at the next cue where it is above 0), `filter?` (store only these feature groups, e.g. `["color"]`); creates the sequence if needed. Cues with a Break after the stored cue keep what they showed |
 | `store_group` | `group`, `name?`: stores the selection |
 | `store_preset` | `preset` (id or `"pool.number"`), `name?`, `kind?` for new ids (`dimmer`, `position`, `gobo`, `color`, `beam`, `focus`, `control`, `all`), `scope?` (`selective` = per fixture, default; `global` = per fixture type; `universal` = every fixture), `mode?` on an existing preset (`merge` default, `overwrite`, `remove`, `create` = refuse) → `{preset, address}` |
 | `load_cue` | `sequence`, `number`: MA3 Edit Cue, the cue's lines replace the programmer (selection kept; stored values become hand values) |
@@ -297,7 +297,7 @@ The engine also pushes:
 | `freeze` | `on`: output holds the last frame |
 | `programmer_fade` | `seconds` (0-60, 0 = snap): programmer changes fade on stage over this long (MA3 programmer time) |
 | `go` / `back` / `off` / `pause` | `sequence` (pause toggles; off fades over the sequence's off fade, a second off cuts) |
-| `goto` | `sequence`, `cue` (index) |
+| `goto` | `sequence`, `cue` (index); like MA3 Goto it asserts (sends tracked values again). A Go only sends what the cue stores or changes: tracked values keep their LTP order, so they do not take fixtures back from a sequence triggered since |
 | `flash` | `sequence`, `on` (press / release) |
 | `executor_go` / `executor_back` / `executor_off` / `executor_pause` | `executor` **or** `slot` (+ `page?`, default current page) |
 | `executor_flash` | same, plus `on` |
@@ -374,12 +374,13 @@ Deleting something still in use is refused with the list of users unless
 | `put_phaser` / `delete_phaser` | `phaser` / `id`, `force?` |
 | `rename` | `pool` (`group`, `preset`, `phaser`, `sequence`), `id`, `name` |
 | `put_sequence` / `delete_sequence` | `sequence` / `id`, `force?` |
-| `update_sequence` | `id`, any of `name`, `tracking`, `wrap`, `off_fade`, `auto_start`, `auto_stop`, `priority`, `mib` |
+| `update_sequence` | `id`, any of `name`, `tracking`, `wrap`, `off_fade`, `auto_start`, `auto_stop`, `priority`, `mib`, `off_when_overridden` (the sequence goes off once other sequences have taken everything it controls) |
 | `put_cue` | `sequence`, `cue` (inserted in number order, replaces the same number) |
-| `update_cue` | `sequence`, `number`, any of `name`, `fade`, `delay`, `trigger`, `note` |
+| `update_cue` | `sequence`, `number`, any of `name`, `fade`, `delay`, `trigger`, `note`, `assert` (`none`, `assert` = a Go sends tracked values again with the timing of the cue that stored them, `x_assert` = with this cue's timing), `release` (true: nothing tracks into the cue), `track_until` (MA3 Tracking Distance: last cue number this cue's values track to, `null` = until changed), `break` (feature groups that stores into earlier cues can no longer change here, `[]` = all, `null` = no break) |
 | `copy_cue` | `sequence`, `number`, `to`, `to_sequence?` |
 | `block_cue` | `sequence`, `number`: the cue restates every value it tracks in (tracking sequences), so edits to earlier cues no longer reach it |
 | `unblock_cue` | `sequence`, `number`: drops the cue's hand values that only repeat what tracks in |
+| `track_edit` | `sequence`, `cues` (numbers), `fixtures`, `attributes`, `value` (0-1, or `"release"`, `"remove"` = the cue's own value goes, `"block"` = restate what tracks in), `cue_only?` (the cue after the last edited one keeps what it showed): MA3 track sheet editing → `{changed}` |
 | `put_cue_line` | `sequence`, `number`, `index?` (replace that line; none = add at the end), `line` |
 | `delete_cue_line` | `sequence`, `number`, `index` |
 | `move_cue_line` | `sequence`, `number`, `from`, `to` (later lines win) |

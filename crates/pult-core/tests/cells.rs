@@ -107,6 +107,7 @@ fn htp_per_cell_across_sequences() {
             delay: 0.0,
             trigger: Trigger::Go,
             lines,
+            ..Default::default()
         });
         show.sequences.push(seq);
     }

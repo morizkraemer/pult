@@ -37,6 +37,7 @@ fn cue(number: f32, fade: f32, lines: Vec<CueLine>) -> Cue {
         delay: 0.0,
         trigger: Trigger::Go,
         lines,
+        ..Default::default()
     }
 }
 
@@ -52,6 +53,7 @@ fn seq(id: SequenceId, priority: Priority, cues: Vec<Cue>) -> Sequence {
         auto_stop: true,
         priority,
         mib: false,
+        off_when_overridden: false,
     }
 }
 

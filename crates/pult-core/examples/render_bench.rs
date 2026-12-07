@@ -169,6 +169,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                 trigger: Trigger::Go,
                 note: Default::default(),
                 lines,
+                ..Default::default()
             }
         })
         .collect();
@@ -190,6 +191,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
             delay: None,
             ..Default::default()
         }],
+        ..Default::default()
     }];
     show.sequences.push(fx);
     show.output.artnet.clear();

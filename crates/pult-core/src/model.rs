@@ -1119,6 +1119,10 @@ pub struct Sequence {
     /// and beam, so they do not move while fading up.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mib: bool,
+    /// MA3 Off when Overridden: the sequence turns itself off once other
+    /// sequences have taken every attribute it was controlling.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off_when_overridden: bool,
 }
 
 /// MA3-style sequence priority (Swap/HTP/Super are not modelled).
@@ -1143,7 +1147,7 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Cue {
     /// Display number (1, 1.5, 2 …). Order in the list is the playback order.
     pub number: f32,
@@ -1160,6 +1164,43 @@ pub struct Cue {
     /// Free text for the operator (MA3 cue Note).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// MA3 Assert: on a Go into this cue, tracked values are sent again, so
+    /// they take back fixtures another sequence has taken since.
+    #[serde(default, skip_serializing_if = "Assert::is_none")]
+    pub assert: Assert,
+    /// MA3 cue Release: nothing tracks into this cue; it starts clean.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub release: bool,
+    /// MA3 Tracking Distance: values stored in this cue track up to and
+    /// including this cue number; after it, what was there before comes
+    /// back. `None` = until changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_until: Option<f32>,
+    /// MA3 Break: storing into an earlier cue never changes what this cue
+    /// shows for these feature groups (empty = all); the old values are
+    /// written into this cue instead. `None` = no break.
+    #[serde(default, rename = "break", skip_serializing_if = "Option::is_none")]
+    pub break_on: Option<Vec<crate::attribute::PresetKind>>,
+}
+
+/// MA3 cue Assert mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Assert {
+    /// A Go only sends what changes (MA3 default).
+    #[default]
+    None,
+    /// Tracked values are sent again, with the timing of the cue that
+    /// stored them.
+    Assert,
+    /// Tracked values are sent again with this cue's timing.
+    XAssert,
+}
+
+impl Assert {
+    pub fn is_none(&self) -> bool {
+        *self == Assert::None
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]

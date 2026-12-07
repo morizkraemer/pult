@@ -111,18 +111,23 @@ impl RenderCache {
         }
         // Tracking: the cue before is usually cached (it was on stage just
         // now), so only this cue's own lines need resolving.
+        // Not across a cue Release or a Tracking Distance ending.
+        let simple = seq.cues.get(idx).is_some_and(|c| !c.release)
+            && seq.cues[..idx.min(seq.cues.len())]
+                .iter()
+                .all(|c| c.track_until.is_none());
         let values = match idx
             .checked_sub(1)
-            .filter(|_| seq.tracking)
+            .filter(|_| seq.tracking && simple)
             .and_then(|p| self.cues.get(&(seq.id, p)))
         {
             Some(prev) => {
                 let mut v: CueValues = prev
                     .iter()
-                    .map(|(k, (x, _))| (k.clone(), (*x, None)))
+                    .map(|(k, x)| (k.clone(), CueValue { own: false, ..*x }))
                     .collect();
                 if let Some(cue) = seq.cues.get(idx) {
-                    add_cue_lines(show, cue, true, &mut v);
+                    add_cue_lines(show, cue, idx, true, &mut v);
                 }
                 v
             }
@@ -154,6 +159,8 @@ fn resolve_cached(
     let mut playbacks: Vec<(&SequenceId, &Playback)> = state.playbacks.iter().collect();
     playbacks.sort_by_key(|(id, p)| (prio(id), p.trigger_order));
     let mut owner: BTreeMap<(FixtureId, Attribute), Priority> = BTreeMap::new();
+    // LTP per attribute (MA3): highest priority, then the latest sent.
+    let mut ltp: BTreeMap<Key, (Priority, u64)> = BTreeMap::new();
     let mut seq_phasers = Vec::new();
     let mut mib_prep: Vec<(Key, f32)> = Vec::new();
     for (seq_id, pb) in playbacks {
@@ -185,7 +192,12 @@ fn resolve_cached(
             } else if attr.is_intensity() {
                 slot.insert(attr, v * level);
             } else {
-                slot.insert(attr, v);
+                let rank = (seq.priority, pb.order(&(fid, attr.clone())));
+                let k = (fid, attr);
+                if ltp.get(&k).is_none_or(|r| rank >= *r) {
+                    ltp.insert(k.clone(), rank);
+                    slot.insert(k.1, v);
+                }
             }
         }
         let elapsed = pb.cue_elapsed(seq.cues.get(pb.cue), t);
@@ -373,7 +385,7 @@ fn resolve_cached(
 pub fn cue_state(show: &Show, seq: &Sequence, idx: usize) -> BTreeMap<(FixtureId, Attribute), f32> {
     cue_values(show, seq, idx)
         .into_iter()
-        .map(|(k, (v, _))| (k, v))
+        .map(|(k, c)| (k, c.v))
         .collect()
 }
 
@@ -439,32 +451,74 @@ fn sequence_master(show: &Show, state: &EngineState, seq: SequenceId) -> f32 {
         .unwrap_or(1.0)
 }
 
-type Key = (FixtureId, Attribute);
-/// Values of a cue, with the (fade, delay) of lines in the cue itself.
-type CueValues = BTreeMap<Key, (f32, Option<(f32, f32)>)>;
+pub(crate) type Key = (FixtureId, Attribute);
 
-/// What a cue puts on stage, with the timing of the lines that belong to the
-/// cue itself (tracked values from earlier cues carry `None`).
-fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> CueValues {
+/// One value a cue puts on stage.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CueValue {
+    pub v: f32,
+    /// Stored in the cue itself (else tracked in from an earlier cue).
+    pub own: bool,
+    /// (fade, delay) of the line that stored it, in the cue that stored it.
+    pub timing: (f32, f32),
+    /// Index of the cue that stored it.
+    pub src: usize,
+}
+
+/// Values of a cue, own and tracked.
+pub(crate) type CueValues = BTreeMap<Key, CueValue>;
+
+/// Cues whose lines make up what cue `idx` shows, in order: just the cue
+/// without tracking; with tracking every cue from the last cue Release on,
+/// leaving out cues whose Tracking Distance ends before `idx`.
+pub fn contributing_cues(seq: &Sequence, idx: usize) -> Vec<usize> {
+    let Some(cue) = seq.cues.get(idx) else {
+        return vec![];
+    };
+    if !seq.tracking {
+        return vec![idx];
+    }
+    let start = seq.cues[..=idx]
+        .iter()
+        .rposition(|c| c.release)
+        .unwrap_or(0);
+    (start..=idx)
+        .filter(|&ci| {
+            ci == idx
+                || seq.cues[ci]
+                    .track_until
+                    .is_none_or(|d| cue.number <= d + 1e-4)
+        })
+        .collect()
+}
+
+/// What a cue puts on stage, own and tracked values.
+pub(crate) fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> CueValues {
     let mut out = BTreeMap::new();
-    let start = if seq.tracking { 0 } else { idx };
-    for (ci, cue) in seq.cues.iter().enumerate().take(idx + 1).skip(start) {
-        add_cue_lines(show, cue, ci == idx, &mut out);
+    for ci in contributing_cues(seq, idx) {
+        add_cue_lines(show, &seq.cues[ci], ci, ci == idx, &mut out);
     }
     out
 }
 
-/// Lays one cue's lines over `out`; `own` = the lines carry their timing
-/// (the cue being shown), else they are tracked values (no timing).
-fn add_cue_lines(show: &Show, cue: &Cue, own: bool, out: &mut CueValues) {
+/// Lays the lines of cue `ci` over `out`; `own` = it is the cue being shown.
+fn add_cue_lines(show: &Show, cue: &Cue, ci: usize, own: bool, out: &mut CueValues) {
     for line in &cue.lines {
         if let Some(r) = release_keys(show, line) {
             apply_release(out, r);
             continue;
         }
         for (fid, attr, v) in line_values(show, line) {
-            let timing = own.then(|| line.timing_of(fid, (cue.fade, cue.delay)));
-            out.insert((fid, attr), (v, timing));
+            let timing = line.timing_of(fid, (cue.fade, cue.delay));
+            out.insert(
+                (fid, attr),
+                CueValue {
+                    v,
+                    own,
+                    timing,
+                    src: ci,
+                },
+            );
         }
     }
 }
@@ -494,29 +548,93 @@ pub(crate) fn fade_source(
     let mut shared = state.render_cache.as_ref().map(|c| c.lock());
     let cache = shared.as_deref_mut().unwrap_or(&mut local);
     let wanted = cache.cue(show, seq, cue);
+    // What the stage shows per key: the LTP winner among all sequences.
+    let mut stage: BTreeMap<Key, ((Priority, u64), f32)> = BTreeMap::new();
+    let mut offer = |k: Key, rank: (Priority, u64), v: f32| {
+        if stage.get(&k).is_none_or(|(r, _)| rank >= *r) {
+            stage.insert(k, (rank, v));
+        }
+    };
     for (id, pb) in others {
         let Some(s) = show.sequence(*id) else {
             continue;
         };
         for (k, v) in sequence_output(show, s, pb, pb.time(now), cache).0 {
             if !k.1.is_intensity() && wanted.contains_key(&k) {
-                src.insert(k, v);
+                let rank = (s.priority, pb.order(&k));
+                offer(k, rank, v);
             }
         }
     }
     if let (Some(_), Some(pb)) = (from, state.playbacks.get(&seq_id)) {
-        src.extend(sequence_output(show, seq, pb, pb.time(now), cache).0);
+        for (k, v) in sequence_output(show, seq, pb, pb.time(now), cache).0 {
+            if k.1.is_intensity() {
+                src.insert(k, v);
+            } else {
+                let rank = (seq.priority, pb.order(&k));
+                offer(k, rank, v);
+            }
+        }
+        src.extend(stage.into_iter().map(|(k, (_, v))| (k, v)));
     } else if let Some(i) = from {
+        src.extend(stage.into_iter().map(|(k, (_, v))| (k, v)));
         if i < seq.cues.len() {
             src.extend(
                 cache
                     .cue(show, seq, i)
                     .iter()
-                    .map(|(k, (v, _))| (k.clone(), *v)),
+                    .map(|(k, c)| (k.clone(), c.v)),
             );
         }
+    } else {
+        src.extend(stage.into_iter().map(|(k, (_, v))| (k, v)));
     }
     Some(src)
+}
+
+/// Cue values through the engine's shared cache when it has one.
+pub(crate) fn cue_values_shared(
+    show: &Show,
+    state: &EngineState,
+    seq: &Sequence,
+    idx: usize,
+) -> std::sync::Arc<CueValues> {
+    match &state.render_cache {
+        Some(c) => c.lock().cue(show, seq, idx),
+        None => std::sync::Arc::new(cue_values(show, seq, idx)),
+    }
+}
+
+/// MA3 Off when Overridden test: every value sequence `seq` holds is
+/// taken by another running sequence (LTP: sent later or higher priority;
+/// intensity merges HTP, so only a higher priority takes it).
+pub fn overridden(show: &Show, state: &EngineState, seq: SequenceId) -> bool {
+    let (Some(s), Some(pb)) = (show.sequence(seq), state.playbacks.get(&seq)) else {
+        return false;
+    };
+    let mine = cue_values_shared(show, state, s, pb.cue);
+    if mine.is_empty() {
+        return false;
+    }
+    let others: Vec<(&Sequence, &Playback, std::sync::Arc<CueValues>)> = state
+        .playbacks
+        .iter()
+        .filter(|(id, p)| **id != seq && p.release.is_none())
+        .filter_map(|(id, p)| {
+            let o = show.sequence(*id)?;
+            Some((o, p, cue_values_shared(show, state, o, p.cue)))
+        })
+        .collect();
+    mine.keys().all(|k| {
+        others.iter().any(|(o, p, vals)| {
+            vals.contains_key(k)
+                && if k.1.is_intensity() {
+                    o.priority > s.priority
+                } else {
+                    (o.priority, p.order(k)) > (s.priority, pb.order(k))
+                }
+        })
+    })
 }
 
 /// Output of one running sequence at time `now`, and the move-in-black
@@ -549,6 +667,15 @@ fn sequence_output(
         }
     };
     let default_timing = (cue.fade, cue.delay);
+    // Assert sends tracked values with the timing of the cue that stored
+    // them, X-Assert and a normal Go with this cue's.
+    let timing_of = |c: &CueValue| {
+        if c.own || cue.assert == Assert::Assert {
+            c.timing
+        } else {
+            default_timing
+        }
+    };
 
     // Fade from what was on stage when the cue started, if known.
     let keys: BTreeSet<&Key> = match &pb.from_values {
@@ -560,16 +687,16 @@ fn sequence_output(
         let target = to.get(key);
         let source = match &pb.from_values {
             Some(live) => live.get(key).copied(),
-            None => from.get(key).map(|(v, _)| *v),
+            None => from.get(key).map(|c| c.v),
         };
-        let timing = target.and_then(|(_, t)| *t).unwrap_or(default_timing);
+        let timing = target.map(timing_of).unwrap_or(default_timing);
         let p = progress(timing);
         let v = if key.1.is_intensity() {
             let a = source.unwrap_or(0.0);
-            let b = target.map(|(v, _)| *v).unwrap_or(0.0);
+            let b = target.map(|c| c.v).unwrap_or(0.0);
             Some(a + (b - a) * p.unwrap_or(0.0))
         } else {
-            match (source, target.map(|(v, _)| *v), p) {
+            match (source, target.map(|c| c.v), p) {
                 (Some(a), Some(b), p) => Some(a + (b - a) * p.unwrap_or(0.0)),
                 // New LTP value: snaps in once its delay is over.
                 (None, Some(b), Some(_)) => Some(b),
@@ -606,16 +733,13 @@ fn move_in_black(
     prep: &mut BTreeMap<Key, f32>,
     cache: &mut RenderCache,
 ) {
-    let dim = |m: &CueValues, f: FixtureId| {
-        m.get(&(f, Attribute::Dimmer))
-            .map(|(v, _)| *v)
-            .unwrap_or(0.0)
-    };
+    let dim =
+        |m: &CueValues, f: FixtureId| m.get(&(f, Attribute::Dimmer)).map(|c| c.v).unwrap_or(0.0);
     let fixtures: BTreeSet<FixtureId> = to.keys().map(|(f, _)| *f).collect();
     if pb.from_cue.is_some() {
         for &f in &fixtures {
             if dim(from, f) <= 0.0 && dim(to, f) > 0.0 {
-                for ((kf, a), (v, _)) in to.range((f, Attribute::Dimmer)..) {
+                for ((kf, a), CueValue { v, .. }) in to.range((f, Attribute::Dimmer)..) {
                     if *kf != f {
                         break;
                     }
@@ -642,10 +766,10 @@ fn move_in_black(
     let next = cache.cue(show, seq, next_idx);
     let lit_next: BTreeSet<FixtureId> = next
         .iter()
-        .filter(|((_, a), (v, _))| a.is_intensity() && *v > 0.0)
+        .filter(|((_, a), c)| a.is_intensity() && c.v > 0.0)
         .map(|((f, _), _)| *f)
         .collect();
-    for ((f, a), (v, _)) in next.iter() {
+    for ((f, a), CueValue { v, .. }) in next.iter() {
         let dark_now = out.get(&(*f, Attribute::Dimmer)).copied().unwrap_or(0.0) <= 0.0;
         if !a.is_intensity() && dark_now && lit_next.contains(f) {
             prep.insert((*f, a.clone()), *v);
@@ -773,9 +897,9 @@ pub(crate) fn sequence_level(
 
 /// Phaser lines of a sequence's cue `idx` (tracked ones included).
 fn cue_phaser_lines(seq: &Sequence, idx: usize) -> Vec<(&CueLine, usize)> {
-    let start = if seq.tracking { 0 } else { idx };
     let mut lines: Vec<(&CueLine, usize)> = Vec::new();
-    for (ci, c) in seq.cues.iter().enumerate().take(idx + 1).skip(start) {
+    for ci in contributing_cues(seq, idx) {
+        let c = &seq.cues[ci];
         for l in c
             .lines
             .iter()
@@ -966,52 +1090,94 @@ fn apply_release<V>(out: &mut BTreeMap<Key, V>, (ids, attrs): (BTreeSet<FixtureI
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct TrackCue {
     pub number: f32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// Values the cue's own lines set.
     pub own: BTreeMap<FixtureId, AttributeValues>,
+    /// Own values that repeat what would track in anyway (MA3 blocked
+    /// values, shown white).
+    pub blocked: BTreeMap<FixtureId, Vec<Attribute>>,
     /// Values carried in from earlier cues (tracking sequences only).
     pub tracked: BTreeMap<FixtureId, AttributeValues>,
-    /// Attributes this cue releases that an earlier cue still held.
+    /// For each tracked value, the number of the cue that stored it.
+    pub source: BTreeMap<FixtureId, BTreeMap<Attribute, f32>>,
+    /// Attributes the cue before held that this cue no longer has.
     pub released: BTreeMap<FixtureId, Vec<Attribute>>,
+    /// Attributes this cue's own lines release.
+    pub own_release: BTreeMap<FixtureId, Vec<Attribute>>,
+    /// The cue's tracking settings.
+    #[serde(skip_serializing_if = "Assert::is_none")]
+    pub assert: Assert,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub release: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_until: Option<f32>,
+    #[serde(rename = "break", skip_serializing_if = "Option::is_none")]
+    pub break_on: Option<Vec<crate::attribute::PresetKind>>,
 }
 
-/// Track sheet of a sequence: per cue, own, tracked and released values.
+/// Track sheet of a sequence: per cue, own, blocked, tracked (with their
+/// source cue) and released values, and the cue's tracking settings.
 pub fn track_sheet(show: &Show, seq: &Sequence) -> Vec<TrackCue> {
-    let mut state: BTreeMap<Key, f32> = BTreeMap::new();
     let mut out = Vec::with_capacity(seq.cues.len());
-    for cue in &seq.cues {
-        if !seq.tracking {
-            state.clear();
-        }
-        let before = state.clone();
-        let mut own: BTreeMap<Key, f32> = BTreeMap::new();
-        for line in &cue.lines {
-            if let Some(r) = release_keys(show, line) {
-                apply_release(&mut own, (r.0.clone(), r.1));
-                apply_release(&mut state, r);
-                continue;
-            }
-            for (f, a, v) in line_values(show, line) {
-                own.insert((f, a.clone()), v);
-                state.insert((f, a), v);
-            }
-        }
+    let mut before: BTreeMap<Key, f32> = BTreeMap::new();
+    for (idx, cue) in seq.cues.iter().enumerate() {
+        let values = cue_values(show, seq, idx);
+        let tracked_in = if seq.tracking {
+            crate::tracking::tracked_in(show, seq, idx)
+        } else {
+            BTreeMap::new()
+        };
         let mut t = TrackCue {
             number: cue.number,
+            name: cue.name.clone(),
+            assert: cue.assert,
+            release: cue.release,
+            track_until: cue.track_until,
+            break_on: cue.break_on.clone(),
             ..Default::default()
         };
-        for ((f, a), v) in &state {
-            let slot = if own.contains_key(&(*f, a.clone())) {
-                &mut t.own
+        for ((f, a), c) in values.iter() {
+            if c.own {
+                t.own.entry(*f).or_default().insert(a.clone(), c.v);
+                if tracked_in
+                    .get(&(*f, a.clone()))
+                    .is_some_and(|v| (v - c.v).abs() < 1e-6)
+                {
+                    t.blocked.entry(*f).or_default().push(a.clone());
+                }
             } else {
-                &mut t.tracked
-            };
-            slot.entry(*f).or_default().insert(a.clone(), *v);
+                t.tracked.entry(*f).or_default().insert(a.clone(), c.v);
+                t.source
+                    .entry(*f)
+                    .or_default()
+                    .insert(a.clone(), seq.cues[c.src].number);
+            }
         }
+        for line in &cue.lines {
+            if let Some((ids, attrs)) = release_keys(show, line) {
+                for id in ids {
+                    let list: Vec<Attribute> = if attrs.is_empty() {
+                        show.unit(id).map(|u| u.attributes()).unwrap_or_default()
+                    } else {
+                        attrs.to_vec()
+                    };
+                    let slot = t.own_release.entry(id).or_default();
+                    for a in list {
+                        if !values.contains_key(&(id, a.clone())) && !slot.contains(&a) {
+                            slot.push(a);
+                        }
+                    }
+                }
+            }
+        }
+        t.own_release.retain(|_, v| !v.is_empty());
         for (f, a) in before.keys() {
-            if !state.contains_key(&(*f, a.clone())) {
+            if !values.contains_key(&(*f, a.clone())) {
                 t.released.entry(*f).or_default().push(a.clone());
             }
         }
+        before = values.iter().map(|(k, c)| (k.clone(), c.v)).collect();
         out.push(t);
     }
     out

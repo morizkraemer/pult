@@ -176,7 +176,9 @@ fn ltp_latest_trigger_wins() {
                 delay: None,
                 ..Default::default()
             }],
+            ..Default::default()
         }],
+        off_when_overridden: false,
     });
     let mut st = EngineState::default();
     st.goto(&show, 1, 0, 0.0).unwrap(); // red + full
@@ -333,6 +335,7 @@ fn store_cue_keeps_recipes() {
         StoreMode::Create,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let idx = show.sequences[0]
@@ -647,6 +650,7 @@ fn store_modes() {
         StoreMode::Create,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap_err();
     assert_eq!(err, StateError::CueExists(2.0));
@@ -660,6 +664,7 @@ fn store_modes() {
         StoreMode::Merge,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     assert_eq!(show.sequences[0].cues[1].lines.len(), 5);
@@ -673,6 +678,7 @@ fn store_modes() {
         StoreMode::Overwrite,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     assert_eq!(show.sequences[0].cues[1].lines.len(), 1);
@@ -689,6 +695,7 @@ fn store_modes() {
         StoreMode::Create,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     assert_eq!(show.sequences[0].cues[1].number, 1.5);
@@ -702,6 +709,7 @@ fn store_modes() {
         StoreMode::Create,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     assert_eq!(show.sequence(50).unwrap().cues[0].number, 1.0);

@@ -106,6 +106,7 @@ fn store_writes_individual_timing_into_the_cue() {
         Default::default(),
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let cue = &show.sequence(50).unwrap().cues[0];
@@ -184,6 +185,7 @@ fn snap_phasers_leave_at_the_cue_change() {
         Default::default(),
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     st.clear_all();
@@ -199,6 +201,7 @@ fn snap_phasers_leave_at_the_cue_change() {
         Default::default(),
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let play_show = show.clone();

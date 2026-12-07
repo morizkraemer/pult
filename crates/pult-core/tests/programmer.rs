@@ -200,7 +200,10 @@ fn update_writes_only_what_the_cue_holds() {
     st.select(pult_core::fids([11, 31]));
     st.set_attribute(&show, Attribute::ColorG, 0.5).unwrap();
     st.set_attribute(&show, Attribute::Pan, 0.3).unwrap(); // cue 1 has no pan
-    assert_eq!(update_cues(&mut show, &st, None, None).unwrap(), 1);
+    assert_eq!(
+        update_cues(&mut show, &st, None, None, Default::default(), false).unwrap(),
+        1
+    );
     let lines = &show.sequence(1).unwrap().cues[0].lines;
     let last = lines.last().unwrap();
     assert_eq!(last.target, Target::Fixtures(pult_core::fids([11])));
@@ -214,7 +217,7 @@ fn update_writes_only_what_the_cue_holds() {
     st.select(pult_core::fids([31]));
     st.set_attribute(&show, Attribute::Pan, 0.3).unwrap();
     assert_eq!(
-        update_cues(&mut show, &st, None, None),
+        update_cues(&mut show, &st, None, None, Default::default(), false),
         Err(StateError::NothingToUpdate)
     );
 
@@ -239,7 +242,7 @@ fn update_replaces_same_kind_preset() {
     st.go(&show, 1, 0.0).unwrap();
     st.select_group(&show, 1).unwrap();
     st.apply_preset(&show, 3).unwrap(); // blue on the RGB group
-    update_cues(&mut show, &st, Some(1), None).unwrap();
+    update_cues(&mut show, &st, Some(1), None, Default::default(), false).unwrap();
     let lines = &show.sequence(1).unwrap().cues[0].lines;
     assert!(lines.contains(&CueLine {
         target: Target::Group(1),

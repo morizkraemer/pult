@@ -250,6 +250,7 @@ pub fn sample_show() -> Show {
                         line(1, LineContent::Preset(2)),
                         line(3, LineContent::Preset(4)),
                     ],
+                    ..Default::default()
                 },
                 Cue {
                     note: String::new(),
@@ -264,6 +265,7 @@ pub fn sample_show() -> Show {
                         line(3, LineContent::Preset(3)),
                         line(2, LineContent::Preset(5)),
                     ],
+                    ..Default::default()
                 },
                 Cue {
                     note: String::new(),
@@ -273,8 +275,10 @@ pub fn sample_show() -> Show {
                     delay: 0.0,
                     trigger: Trigger::Go,
                     lines: vec![line(4, LineContent::Values(vals(&[(Dimmer, 1.0)])))],
+                    ..Default::default()
                 },
             ],
+            off_when_overridden: false,
         },
         Sequence {
             id: 2,
@@ -298,6 +302,7 @@ pub fn sample_show() -> Show {
                         line(2, LineContent::Preset(1)),
                         line(2, LineContent::Preset(2)),
                     ],
+                    ..Default::default()
                 },
                 Cue {
                     note: String::new(),
@@ -307,8 +312,10 @@ pub fn sample_show() -> Show {
                     delay: 0.0,
                     trigger: Trigger::Wait { seconds: 2.0 },
                     lines: vec![line(2, LineContent::Values(vals(&[(Pan, 0.25)])))],
+                    ..Default::default()
                 },
             ],
+            off_when_overridden: false,
         },
     ];
     show.phasers = vec![
@@ -376,7 +383,9 @@ pub fn sample_show() -> Show {
                 line(2, LineContent::Preset(1)),
                 line(2, LineContent::Phaser(2)),
             ],
+            ..Default::default()
         }],
+        off_when_overridden: false,
     });
     show.executors = vec![
         Executor {
@@ -596,6 +605,7 @@ pub fn default_show() -> Show {
         delay: 0.0,
         trigger: Trigger::Go,
         lines,
+        ..Default::default()
     };
     let seq = |id, name: &str, cues: Vec<Cue>| Sequence {
         id,
@@ -608,6 +618,7 @@ pub fn default_show() -> Show {
         auto_stop: true,
         priority: Priority::Normal,
         mib: false,
+        off_when_overridden: false,
     };
     use LineContent::{Phaser as Ph, Preset as P};
     show.sequences = vec![

@@ -14,6 +14,7 @@ pub mod render;
 pub mod sample;
 pub mod showfile;
 pub mod state;
+pub mod tracking;
 
 pub use attribute::{Attribute, PresetKind};
 pub use fixture_id::{fid, fids, FixtureId};

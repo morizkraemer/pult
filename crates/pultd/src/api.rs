@@ -159,6 +159,13 @@ pub enum Command {
         sequence: Option<SequenceId>,
         #[serde(default)]
         cue: Option<f32>,
+        /// original (default: change values where they are stored, a
+        /// tracked value in its source cue) or add_new (all into the cue).
+        #[serde(default)]
+        mode: pult_core::state::UpdateMode,
+        /// The change stops at the updated cue (MA3 Cue Only).
+        #[serde(default)]
+        cue_only: bool,
     },
     UpdatePreset {
         preset: PresetRef,
@@ -176,6 +183,9 @@ pub enum Command {
         /// Store filter: only these attribute families (empty = all).
         #[serde(default)]
         filter: Vec<PresetKind>,
+        /// MA3 Tracking Shield: off, up_from_zero (↑0), above_zero (>0).
+        #[serde(default)]
+        shield: pult_core::tracking::Shield,
     },
     StoreGroup {
         group: GroupId,

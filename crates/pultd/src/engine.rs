@@ -667,9 +667,15 @@ impl Engine {
                     0.0
                 }
             }
-            Command::Update { sequence, cue } => {
+            Command::Update {
+                sequence,
+                cue,
+                mode,
+                cue_only,
+            } => {
                 let n =
-                    state::update_cues(&mut self.show, &self.state, sequence, cue).map_err(e)?;
+                    state::update_cues(&mut self.show, &self.state, sequence, cue, mode, cue_only)
+                        .map_err(e)?;
                 self.show_changed();
                 return Ok(json!({ "cues": n }));
             }
@@ -686,6 +692,7 @@ impl Engine {
                 mode,
                 cue_only,
                 filter,
+                shield,
             } => {
                 let number = state::store_cue(
                     &mut self.show,
@@ -697,6 +704,7 @@ impl Engine {
                     mode,
                     cue_only,
                     &filter,
+                    shield,
                 )
                 .map_err(e)?;
                 self.show_changed();

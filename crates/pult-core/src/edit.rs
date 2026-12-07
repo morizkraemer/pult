@@ -113,6 +113,8 @@ pub enum Edit {
         auto_stop: Option<bool>,
         priority: Option<Priority>,
         mib: Option<bool>,
+        #[serde(default)]
+        off_when_overridden: Option<bool>,
     },
     DeleteSequence {
         id: SequenceId,
@@ -133,6 +135,20 @@ pub enum Edit {
         delay: Option<f32>,
         trigger: Option<Trigger>,
         note: Option<String>,
+        /// MA3 Assert mode.
+        #[serde(default)]
+        assert: Option<Assert>,
+        /// MA3 cue Release: nothing tracks into the cue.
+        #[serde(default)]
+        release: Option<bool>,
+        /// MA3 Tracking Distance: last cue number this cue's values track
+        /// to; `null` = until changed.
+        #[serde(default, deserialize_with = "some")]
+        track_until: Option<Option<f32>>,
+        /// MA3 Break: feature groups protected from changes stored into
+        /// earlier cues (`[]` = all); `null` = no break.
+        #[serde(default, rename = "break", deserialize_with = "some")]
+        break_on: Option<Option<Vec<PresetKind>>>,
     },
     /// Gives a cue a new number; it moves to its new place in the list.
     RenumberCue {
@@ -184,6 +200,19 @@ pub enum Edit {
     UnblockCue {
         sequence: SequenceId,
         number: f32,
+    },
+    /// Track sheet edit (MA3 track sheet calculator): sets the attributes
+    /// of these fixtures in each of `cues` to a value, or `release`,
+    /// `remove` (the cue's own value goes; what tracks in shows) or `block`.
+    /// `cue_only`: the cue after the last edited one keeps what it showed.
+    TrackEdit {
+        sequence: SequenceId,
+        cues: Vec<f32>,
+        fixtures: Vec<FixtureId>,
+        attributes: Vec<crate::Attribute>,
+        value: crate::tracking::TrackValue,
+        #[serde(default)]
+        cue_only: bool,
     },
 
     // ---- executors -------------------------------------------------------
@@ -568,8 +597,10 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             auto_stop,
             priority,
             mib,
+            off_when_overridden,
         } => {
             let s = sequence_mut(show, id)?;
+            set(&mut s.off_when_overridden, off_when_overridden);
             set(&mut s.name, name);
             set(&mut s.tracking, tracking);
             set(&mut s.wrap, wrap);
@@ -606,9 +637,25 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             delay,
             trigger,
             note,
+            assert,
+            release,
+            track_until,
+            break_on,
         } => {
+            if track_until
+                .flatten()
+                .is_some_and(|d| !d.is_finite() || d < number)
+            {
+                return Err(EditError::Invalid(format!(
+                    "tracking distance must end at or after cue {number}"
+                )));
+            }
             let c = cue_mut(show, sequence, number)?;
             set(&mut c.note, note);
+            set(&mut c.assert, assert);
+            set(&mut c.release, release);
+            set(&mut c.track_until, track_until);
+            set(&mut c.break_on, break_on);
             set(&mut c.name, name);
             set(&mut c.fade, fade.map(|v| v.max(0.0)));
             set(&mut c.delay, delay.map(|v| v.max(0.0)));
@@ -698,6 +745,39 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             c.lines.insert(to, l);
         }
 
+        Edit::TrackEdit {
+            sequence,
+            cues,
+            fixtures,
+            attributes,
+            value,
+            cue_only,
+        } => {
+            if !show.sequence(sequence).is_some_and(|s| s.tracking) {
+                return Err(EditError::Invalid(format!(
+                    "sequence {sequence} does not track"
+                )));
+            }
+            let mut keys = Vec::new();
+            for f in &fixtures {
+                for u in show.with_cells(*f) {
+                    let Some(unit) = show.unit(u) else { continue };
+                    for a in &attributes {
+                        if unit.has(a) {
+                            keys.push((u, a.clone()));
+                        }
+                    }
+                }
+            }
+            if keys.is_empty() {
+                return Err(EditError::Invalid(
+                    "those fixtures have none of those attributes".into(),
+                ));
+            }
+            let n = crate::tracking::track_edit(show, sequence, &cues, &keys, &value, cue_only)
+                .map_err(EditError::Invalid)?;
+            return Ok(json!({ "changed": n }));
+        }
         Edit::BlockCue { sequence, number } => {
             let (prev, own) = tracked_and_own(show, sequence, number)?;
             let mut per: std::collections::BTreeMap<FixtureId, AttributeValues> =
@@ -797,6 +877,15 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
     Ok(Value::Null)
 }
 
+/// For `Option<Option<T>>` fields: present (even `null`) = `Some`.
+fn some<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+
 fn set<T>(slot: &mut T, v: Option<T>) {
     if let Some(v) = v {
         *slot = v;
@@ -843,10 +932,9 @@ fn tracked_and_own(
             "sequence {sequence} does not track; its cues already hold all their values"
         )));
     }
-    if idx == 0 {
-        return Ok((Default::default(), Default::default()));
-    }
-    let prev = crate::render::cue_state(show, s, idx - 1);
+    // What tracks in (a cue Release or a Tracking Distance can make that
+    // differ from the cue before).
+    let prev = crate::tracking::tracked_in(show, s, idx);
     let mut own = std::collections::BTreeSet::new();
     for l in &s.cues[idx].lines {
         if let Some((ids, attrs)) = crate::render::release_keys(show, l) {
@@ -923,6 +1011,9 @@ pub enum StoreMode {
     Merge,
     /// Take what the programmer holds out of the cue (or preset).
     Remove,
+    /// Cues: store the programmer's attributes as Release (MA3 Store
+    /// Release): they go back to default and stop tracking from this cue.
+    Release,
 }
 
 /// Where Store Preset writes values (MA3 preset modes).

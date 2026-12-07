@@ -37,6 +37,7 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
         StoreMode::Remove,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let cue = &show.sequences[0].cues[1];
@@ -60,6 +61,7 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
         StoreMode::Merge,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let lines_before = show.sequences[0].cues[2].lines.len();
@@ -73,6 +75,7 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
         StoreMode::Remove,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let cue = &show.sequences[0].cues[2];
@@ -93,7 +96,8 @@ fn store_remove_takes_programmer_content_out_of_a_cue() {
         None,
         StoreMode::Remove,
         false,
-        &[]
+        &[],
+        pult_core::tracking::Shield::Off
     )
     .is_err());
     assert!(show.validate().is_empty());
@@ -122,6 +126,7 @@ fn store_remove_splits_a_shared_values_line() {
         StoreMode::Remove,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let lines = &show.sequences[0].cues[2].lines;
@@ -150,13 +155,15 @@ fn cue_only_keeps_the_next_cue_as_it_was() {
         StoreMode::Merge,
         true,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let seq = show.sequence(2).unwrap();
     let after = pult_core::render::cue_state(&show, seq, 1);
-    // Tilt would have tracked into cue 2; Cue only puts its default back.
+    // Tilt would have tracked into cue 2; Cue only releases it there, so
+    // the sequence lets go of it again (default on stage).
     assert!(!before.contains_key(&(fid(31), Attribute::Tilt)));
-    assert_eq!(after[&(fid(31), Attribute::Tilt)], 0.5);
+    assert!(!after.contains_key(&(fid(31), Attribute::Tilt)));
     // Cue 2 sets Pan itself, so it keeps its own value.
     assert_eq!(after[&(fid(31), Attribute::Pan)], 0.25);
 
@@ -172,6 +179,7 @@ fn cue_only_keeps_the_next_cue_as_it_was() {
         StoreMode::Merge,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let s2 = show2.sequence(2).unwrap();
@@ -363,15 +371,34 @@ fn update_a_named_cue_that_is_not_running() {
     st.select_group(&show, 1).unwrap();
     st.apply_preset(&show, 4).unwrap();
     assert!(
-        update_cues(&mut show, &st, Some(1), None).is_err(),
+        update_cues(&mut show, &st, Some(1), None, Default::default(), false).is_err(),
         "nothing runs"
     );
-    assert_eq!(update_cues(&mut show, &st, Some(1), Some(2.0)).unwrap(), 1);
+    assert_eq!(
+        update_cues(
+            &mut show,
+            &st,
+            Some(1),
+            Some(2.0),
+            Default::default(),
+            false
+        )
+        .unwrap(),
+        1
+    );
     assert!(show.sequences[0].cues[1]
         .lines
         .iter()
         .any(|l| l.target == Target::Group(1) && l.content == LineContent::Preset(4)));
-    assert!(update_cues(&mut show, &st, Some(1), Some(7.0)).is_err());
+    assert!(update_cues(
+        &mut show,
+        &st,
+        Some(1),
+        Some(7.0),
+        Default::default(),
+        false
+    )
+    .is_err());
 }
 
 #[test]

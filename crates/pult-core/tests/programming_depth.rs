@@ -25,6 +25,7 @@ fn store(show: &mut Show, st: &EngineState, n: f32, filter: &[PresetKind]) {
         StoreMode::Merge,
         false,
         filter,
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
 }
@@ -123,7 +124,8 @@ fn store_filter_keeps_only_those_families() {
         None,
         StoreMode::Merge,
         false,
-        &[PresetKind::Color]
+        &[PresetKind::Color],
+        pult_core::tracking::Shield::Off
     )
     .is_err());
 }
@@ -197,6 +199,7 @@ fn a_fade_fan_on_fixtures_with_cells_stays_one_line() {
         StoreMode::Merge,
         false,
         &[],
+        pult_core::tracking::Shield::Off,
     )
     .unwrap();
     let mut play = EngineState::default();
