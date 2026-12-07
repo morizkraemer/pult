@@ -191,6 +191,8 @@ impl Engine {
             "learning": self.input.learning,
             "learned": self.input.learned,
             "devices": devices,
+            // Per binding (same order as show.input.bindings): feedback on.
+            "feedback": self.show.input.bindings.iter().map(|b| b.feedback_on()).collect::<Vec<_>>(),
             "error": self.input_error,
         })
     }

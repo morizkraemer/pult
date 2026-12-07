@@ -74,9 +74,30 @@ export interface Show {
     /** Listen on UDP 6454 and answer ArtPoll; missing = off. */
     artpoll_reply?: boolean;
   };
+  /** Controller bindings and DMX input. */
+  input?: InputConfig;
   /** Console settings saved with the show (set_ui). */
   ui?: Record<string, unknown>;
 }
+
+// Controller input (pult-core input.rs).
+export type InputControl =
+  | { type: 'cc'; channel: number; number: number } | { type: 'note'; channel: number; number: number }
+  | { type: 'pitch_bend'; channel: number } | { type: 'dmx'; universe: number; channel: number }
+  | { type: 'button'; index: number } | { type: 'axis'; index: number };
+export type InputTarget =
+  | { kind: 'executor_fader'; slot: number; page?: number } | { kind: 'executor_key'; slot: number; key: number; page?: number }
+  | { kind: 'encoder'; index: number } | { kind: 'key'; key: string }
+  | { kind: 'grand_master' } | { kind: 'page_next' } | { kind: 'page_prev' } | { kind: 'blackout' };
+export type InputMode = 'auto' | 'relative_twos' | 'relative_signed' | 'relative_offset' | 'rate' | 'toggle';
+export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string }
+export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[] }
+export interface Learned { device: string; control: InputControl; label: string; name: string | null; detected: 'button' | 'fader' | 'encoder' | 'stick'; mode: InputMode; min: number; max: number }
+export interface InputDevice {
+  name: string; kind: 'midi' | 'dmx' | 'gamepad'; online: boolean; output: boolean;
+  profile: { id: string; name: string; adds: string } | null; bindings: number; last_seen: number | null;
+}
+export interface InputState { learning: boolean; learned: Learned | null; devices: InputDevice[]; feedback: boolean[]; error: string | null }
 
 export type SelectionSource = { group: number } | { fixture: FixtureId };
 export interface Programmer {
@@ -123,6 +144,7 @@ export interface Snapshot {
     artpoll_listening?: boolean; artpoll_error?: string | null;
     overrides?: { artnet_dest: string | null; interface: string | null; no_sacn: boolean };
   };
+  input?: InputState;
 }
 
 /** A command as the WebSocket API takes it: `{cmd, ...fields}`. */

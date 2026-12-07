@@ -3,10 +3,11 @@
   import { screens, type Menu } from '../lib/screen.svelte';
   import Patch from '../views/Patch.svelte';
   import Setup from '../views/Setup.svelte';
+  import Mapping from '../views/Mapping.svelte';
   import DisplayConfig from './DisplayConfig.svelte';
 
   const TABS: { id: Exclude<Menu, null>; name: string }[] = [
-    { id: 'patch', name: 'Patch' }, { id: 'setup', name: 'Setup' }, { id: 'display', name: 'Configure display' },
+    { id: 'patch', name: 'Patch' }, { id: 'mapping', name: 'Input mapping' }, { id: 'setup', name: 'Setup' }, { id: 'display', name: 'Configure display' },
   ];
 </script>
 
@@ -20,6 +21,7 @@
   <div class="mb">
     {#if screens.menu === 'patch'}<Patch />
     {:else if screens.menu === 'setup'}<Setup />
+    {:else if screens.menu === 'mapping'}<Mapping />
     {:else}<section class="win"><div class="wt"><b>Configure display</b><span>Screen {screens.number}</span></div><div class="wb"><DisplayConfig /></div></section>{/if}
   </div>
 </div>
