@@ -70,6 +70,22 @@
     const main = typeof id === 'number' ? id : Number(String(f).split('.')[0]);
     return show?.fixtures.find((x) => x.id === main)?.name ?? '';
   };
+  // Small window (board 15C): one header line, no legend, FID only, no Attr
+  // column when one feature group shows (the header names it), and the
+  // current cue scrolled into view.
+  let W = $state(0);
+  const small = $derived(W > 0 && W < 470);
+  let scroller = $state<HTMLDivElement>();
+  $effect(() => {
+    void pb?.cue_index; void small;
+    const th = scroller?.querySelector('th.curh') as HTMLElement | null;
+    if (!th || !scroller) return;
+    const left = scroller.querySelector('th.fx') as HTMLElement | null;
+    const fixed = (left?.offsetWidth ?? 0) + ((scroller.querySelector('th.at') as HTMLElement | null)?.offsetWidth ?? 0);
+    if (th.offsetLeft < scroller.scrollLeft + fixed || th.offsetLeft + th.offsetWidth > scroller.scrollLeft + scroller.clientWidth)
+      scroller.scrollLeft = Math.max(0, th.offsetLeft - fixed - 4);
+  });
+  const showAttr = $derived(!small || all);
   type Cell = { t: 'own' | 'trk' | 'rel' | ''; v: string };
   function cell(c: TrackCue, r: Row): Cell {
     const o = c.own[r.fixture]?.[r.attr];
@@ -81,38 +97,43 @@
   }
 </script>
 
+<div class="root" class:small bind:clientWidth={W}>
 <div class="head dim">
-  {#if seq}{seq.id} {seq.name} · {seq.tracking ? 'tracking' : 'no tracking: every cue stands alone'} · {all ? 'all attributes' : ui.featureGroup.name}{:else}no sequence{/if}
-  <span style="flex:1"></span><span class="own">■</span> set here <span class="trk">■</span> tracked <span class="rel">Rel</span> released
+  <span class="ht">{#if seq}{seq.id} {seq.name} · {seq.tracking ? 'tracking' : 'no tracking: every cue stands alone'} · {all ? 'all attributes' : ui.featureGroup.name}{:else}no sequence{/if}</span>
+  {#if !small}<span style="flex:1"></span><span class="own">■</span> set here <span class="trk">■</span> tracked <span class="rel">Rel</span> released{/if}
 </div>
 {#if error}<div class="dim pad err">{error}</div>{/if}
 {#if seq && show}
-  <div class="scroll">
+  <div class="scroll" bind:this={scroller}>
     <table>
       <thead>
-        <tr><th class="fx">Fixture</th><th class="at">Attr</th>
+        <tr><th class="fx">{small ? 'FID' : 'Fixture'}</th>{#if showAttr}<th class="at">Attr</th>{/if}
           {#each sheet as c, i (c.number)}<th class="m" class:curh={pb?.cue_index === i}>{c.number}</th>{/each}</tr>
       </thead>
       <tbody>
         {#each rows as r (r.fixture + r.attr)}
           <tr>
-            <td class="fx"><span class="m">{r.fixture}</span> <span class="dim">{name(r.fixture)}</span></td>
-            <td class="at dim">{SHORT[r.attr] ?? r.attr}</td>
+            <td class="fx"><span class="m">{r.fixture}</span>{#if !small} <span class="dim">{name(r.fixture)}</span>{/if}</td>
+            {#if showAttr}<td class="at dim">{SHORT[r.attr] ?? r.attr}</td>{/if}
             {#each sheet as c, i (c.number)}
               {@const x = cell(c, r)}
               <td class="m v {x.t}" class:curc={pb?.cue_index === i}>{x.v}</td>
             {/each}
           </tr>
         {:else}
-          <tr><td colspan={2 + sheet.length} class="dim">{sheet.length ? `No ${ui.featureGroup.name} values in this sequence.` : 'No cues.'}</td></tr>
+          <tr><td colspan={(showAttr ? 2 : 1) + sheet.length} class="dim">{sheet.length ? `No ${ui.featureGroup.name} values in this sequence.` : 'No cues.'}</td></tr>
         {/each}
       </tbody>
     </table>
   </div>
 {/if}
+</div>
 
 <style>
-  .head { display: flex; gap: 6px; align-items: center; padding: 3px 6px; font-size: 11px; border-bottom: 1px solid var(--line); }
+  .root { height: 100%; }
+  .ht { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .small th.m, .small td.v { min-width: 44px; }
+  .head { white-space: nowrap; display: flex; gap: 6px; align-items: center; padding: 3px 6px; font-size: 11px; border-bottom: 1px solid var(--line); }
   .pad { padding: 6px; }
   .scroll { overflow: auto; height: calc(100% - 22px); }
   table { border-collapse: collapse; }

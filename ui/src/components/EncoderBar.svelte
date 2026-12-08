@@ -16,7 +16,14 @@
   const encoders = $derived(orderAttributes(selAttrs).filter((a) => groupOf(a) === ui.featureGroup));
   // Six encoders at a time; tapping the lit feature group again shows the
   // next six (MA3 steps through a feature's attributes the same way).
-  const PER_PAGE = 6;
+  // As a small window (board 15C) fewer encoders fit, and feature groups and
+  // layers fold into two menus.
+  let W = $state(0);
+  let { inWindow = false }: { inWindow?: boolean } = $props();
+  const compact = $derived(inWindow && W > 0 && W < 760);
+  const PER_PAGE = $derived(compact ? Math.max(2, Math.min(6, Math.floor((W - 6) / 150))) : 6);
+  let menu = $state<'fg' | 'layer' | null>(null);
+  $effect(() => { if (!compact) menu = null; });
   let encPage = $state(0);
   const pages = $derived(Math.max(1, Math.ceil(encoders.length / PER_PAGE)));
   const page = $derived(Math.min(encPage, pages - 1));
@@ -46,7 +53,6 @@
   const isActive = (a: string) => unitsWith(a).some((id) => touched.get(id)?.has(a));
   const isParked = (a: string) => unitsWith(a).some((id) => parked.get(id)?.has(a));
   // As a window it fills its grid cells; as the screen's bar it has a fixed height.
-  let { inWindow = false }: { inWindow?: boolean } = $props();
   const nudge = (a: string) => (delta: number) => engine.fire({ cmd: 'nudge_attribute', attribute: a, delta });
 
   // Phaser layer: the encoders edit the phaser in the phaser editor (MA3's Phaser layer).
@@ -129,7 +135,20 @@
   });
 </script>
 
-<section class="win bar" class:inwin={inWindow} class:ph={!!ph} aria-label="Encoder bar">
+{#snippet fgButtons()}
+  {#each FEATURE_GROUPS as g}
+    {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
+    <button type="button" class="tile c {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}" onclick={() => { pickGroup(g); menu = null; }}>{g.name}{#if ui.featureGroup === g && pages > 1} <span class="pgn">{page + 1}/{pages}</span>{/if}</button>
+  {/each}
+{/snippet}
+{#snippet layerButtons()}
+  <button type="button" class="tile c {ui.encoderLayer === 'absolute' ? 'sel' : ''}" onclick={() => { ui.encoderLayer = 'absolute'; menu = null; }}>Absolute</button>
+  <button type="button" class="tile c {ui.encoderLayer === 'phaser' ? 'sel' : ''}" onclick={() => { menu = null; phaserLayer(); }}>Phaser</button>
+  <button type="button" class="tile c {ui.encoderLayer === 'fade' ? 'sel' : ''}" onclick={() => { ui.encoderLayer = 'fade'; menu = null; }}>Fade</button>
+  <button type="button" class="tile c {ui.encoderLayer === 'delay' ? 'sel' : ''}" onclick={() => { ui.encoderLayer = 'delay'; menu = null; }}>Delay</button>
+{/snippet}
+
+<section class="win bar" class:inwin={inWindow} class:ph={!!ph} class:compact aria-label="Encoder bar" bind:clientWidth={W}>
   {#if ph}
     <!-- MA3 step bar: pick a step (or All) for the value encoder; + adds one. -->
     <div class="stepbar">
@@ -145,14 +164,17 @@
       <button type="button" class="chip" aria-label="Delete step" disabled={ph.steps.length <= 1 || pe.selStep === null} onclick={() => pe.deleteStep()}>−</button>
     </div>
   {/if}
-  <div class="row">
-  <div class="fgs">
-    {#each FEATURE_GROUPS as g}
-      {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
-      <button type="button" class="tile c {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}" onclick={() => pickGroup(g)}>{g.name}{#if ui.featureGroup === g && pages > 1} <span class="pgn">{page + 1}/{pages}</span>{/if}</button>
-    {/each}
-  </div>
-  <div class="encs" class:seven={ui.encoderLayer === 'phaser' && !!ph}>
+  {#if compact}
+    <div class="menus">
+      <button type="button" class="tile c sel" aria-expanded={menu === 'fg'} onclick={() => (menu = menu === 'fg' ? null : 'fg')}>{ui.featureGroup.name}{#if pages > 1} <span class="pgn">{page + 1}/{pages}</span>{/if} ▾</button>
+      <button type="button" class="tile c" class:sel={menu === 'layer'} aria-expanded={menu === 'layer'} onclick={() => (menu = menu === 'layer' ? null : 'layer')}>{ui.encoderLayer[0].toUpperCase() + ui.encoderLayer.slice(1)} ▾</button>
+    </div>
+    {#if menu === 'fg'}<div class="pick">{@render fgButtons()}</div>{/if}
+    {#if menu === 'layer'}<div class="pick">{@render layerButtons()}</div>{/if}
+  {/if}
+  <div class="row" class:hide={compact && menu}>
+  {#if !compact}<div class="fgs">{@render fgButtons()}</div>{/if}
+  <div class="encs" class:seven={ui.encoderLayer === 'phaser' && !!ph} style={compact ? `grid-template-columns:repeat(${PER_PAGE},minmax(0,1fr))` : ''}>
     {#if timeLayer}
       {#if !selection.length}
         <div class="hint dim">Select fixtures to give them their own {timeLayer}.</div>
@@ -184,12 +206,7 @@
       {/each}
     {/if}
   </div>
-  <div class="layers">
-    <button type="button" class="tile c {ui.encoderLayer === 'absolute' ? 'sel' : ''}" onclick={() => (ui.encoderLayer = 'absolute')}>Absolute</button>
-    <button type="button" class="tile c {ui.encoderLayer === 'phaser' ? 'sel' : ''}" onclick={phaserLayer}>Phaser</button>
-    <button type="button" class="tile c {ui.encoderLayer === 'fade' ? 'sel' : ''}" onclick={() => (ui.encoderLayer = 'fade')}>Fade</button>
-    <button type="button" class="tile c {ui.encoderLayer === 'delay' ? 'sel' : ''}" onclick={() => (ui.encoderLayer = 'delay')}>Delay</button>
-  </div>
+  {#if !compact}<div class="layers">{@render layerButtons()}</div>{/if}
   </div>
 </section>
 
@@ -212,4 +229,12 @@
   .chip { height: var(--chip-h); min-width: 30px; padding: 0 6px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; flex: none; }
   .pgn { font-family: var(--mono); font-size: 10px; opacity: .8; }
   .hint { grid-column: 1 / -1; align-self: center; padding: 0 12px; }
+  .menus { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  .menus .tile { height: 36px; }
+  .pick { flex: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 2px; }
+  .pick .tile { height: 40px; }
+  .bar.compact .row { flex-wrap: nowrap; }
+  .bar.compact .encs { min-height: 60px; }
+  .bar.compact .tl { grid-column: 1 / -1; }
+  .row.hide { display: none; }
 </style>

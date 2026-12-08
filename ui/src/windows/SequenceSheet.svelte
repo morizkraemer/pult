@@ -42,30 +42,37 @@
     return lo === hi ? String(lo) : `${lo}…${hi}`;
   };
   const trig = (t: { kind: string; seconds?: number }) => (t.kind === 'wait' ? `Wait ${t.seconds}` : t.kind === 'follow' ? 'Follow' : 'Go');
+  // Small window (board 15C): Cue, Name, Fade; one header line.
+  let W = $state(0);
+  const small = $derived(W > 0 && W < 470);
   const goto = (i: number) => seqId != null && engine.fire({ cmd: 'goto', sequence: seqId, cue: i });
 </script>
 
+<div class="root" class:small bind:clientWidth={W}>
 <div class="head dim">{seq ? `${seq.id} ${seq.name} · ${seq.tracking ? 'tracking' : 'no tracking'}${seq.wrap ? ' · wraps' : ''} · tap a cue to go there` : 'no sequence'}</div>
 {#if seq && show}
   <table>
-    <thead><tr><th>Cue</th><th>Name</th><th>Trig</th><th>Fade</th><th>Delay</th><th>Content</th></tr></thead>
+    <thead><tr><th>Cue</th><th>Name</th><th class="x">Trig</th><th>Fade</th><th class="x">Delay</th><th class="x">Content</th></tr></thead>
     <tbody>
       {#each seq.cues as c, i}
         <tr class={pb?.cue_index === i ? 'cur' : ''} onclick={() => goto(i)}>
-          <td class="m">{c.number}</td><td>{c.name}</td><td>{trig(c.trigger)}</td><td class="m">{c.fade}</td><td class="m">{c.delay}</td>
-          <td class="dim">{c.lines.length} line{c.lines.length === 1 ? '' : 's'}{i === nextIndex ? ' · next' : ''}</td>
+          <td class="m">{c.number}</td><td>{c.name}</td><td class="x">{trig(c.trigger)}</td><td class="m">{c.fade}</td><td class="m x">{c.delay}</td>
+          <td class="dim x">{c.lines.length} line{c.lines.length === 1 ? '' : 's'}{i === nextIndex ? ' · next' : ''}</td>
         </tr>
         {#if pb?.cue_index === i || (!pb && i === 0)}
           {#each c.lines as l}
-            <tr class="ln"><td></td><td colspan="2">{target(show, l)}</td><td class="m">{tm(l, 'fade')}</td><td class="m">{tm(l, 'delay')}</td><td>{content(show, l)}</td></tr>
+            <tr class="ln"><td></td><td colspan={small ? 1 : 2} class="tg">{small ? content(show, l) : target(show, l)}</td><td class="m">{tm(l, 'fade')}</td><td class="m x">{tm(l, 'delay')}</td><td class="x">{content(show, l)}</td></tr>
           {/each}
         {/if}
       {/each}
     </tbody>
   </table>
 {/if}
+</div>
 
 <style>
-  .head { padding: 3px 6px; font-size: 11px; border-bottom: 1px solid var(--line); }
+  .head { padding: 3px 6px; font-size: 11px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .small .x { display: none; }
+  .small .tg { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
   tr { cursor: pointer; }
 </style>

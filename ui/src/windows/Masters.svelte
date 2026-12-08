@@ -35,10 +35,14 @@
     err = '';
     engine.send({ cmd: 'edit', op: 'assign', page: 1, slot, assignment }).catch((x) => (err = (x as Error).message));
   }
+  // Small window (board 15C): strips share the width, the add buttons fold into "+".
+  let W = $state(0);
+  const narrow = $derived(W > 0 && W < 300);
+  let adding = $state(false);
   const hasRate = $derived((show?.executors ?? []).some((e) => e.assignment === 'rate_master'));
 </script>
 
-<div class="body">
+<div class="body" bind:clientWidth={W}>
   <div class="strips">
     {#each masters as e (e.id)}
       {@const v = level(e)}
@@ -61,8 +65,11 @@
     {#if masters.length === 0}<p class="dim">No masters yet.</p>{/if}
   </div>
   <div class="add">
+    {#if narrow}<button type="button" class="tile c" class:sel={adding} aria-expanded={adding} aria-label="Add a master" onclick={() => (adding = !adding)}>+</button>{/if}
+    {#if !narrow || adding}
     {#if !hasRate}<button type="button" class="tile c" onclick={() => add('rate_master')}>+ Rate master</button>{/if}
     <button type="button" class="tile c" onclick={() => add('fx_speed')}>+ Speed master</button>
+    {/if}
     {#if err}<span class="err">{err}</span>{/if}
   </div>
 </div>
@@ -70,12 +77,12 @@
 <style>
   .body { height: 100%; display: flex; flex-direction: column; padding: 3px; gap: 3px; }
   .strips { flex: 1; min-height: 0; display: flex; gap: 2px; overflow-x: auto; }
-  .strip { width: 92px; flex: none; display: flex; flex-direction: column; gap: 2px; }
+  .strip { flex: 1 1 0; min-width: 56px; max-width: 92px; display: flex; flex-direction: column; gap: 2px; }
   .lcd { height: 62px; padding: 4px 6px; background: #202020; border: 1px solid #333; display: flex; flex-direction: column; overflow: hidden; }
   .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .info { font-size: 10px; color: var(--sel); white-space: nowrap; }
   .learn { height: 40px; }
   .add { display: flex; gap: 2px; align-items: center; }
-  .add .tile { height: 32px; padding: 0 10px; }
+  .add .tile { height: 32px; padding: 0 10px; flex: 0 1 auto; min-width: 0; }
   p { margin: 8px; }
 </style>

@@ -59,18 +59,25 @@
   const minX = $derived(Math.min(0, ...info.map((c) => c.x)));
   const minY = $derived(Math.min(0, ...info.map((c) => c.y)));
   const w = $derived(Math.max(1, ...info.map((c) => c.x - minX + 1)));
+  // Small window (board 15C): columns − + stay, the other tools fold into ⋯.
+  let W = $state(0);
+  const small = $derived(W > 0 && W < 470);
+  let tools = $state(false);
 </script>
 
-<div class="sg">
+<div class="sg" bind:clientWidth={W}>
   <div class="bar">
     <span class="dim lb">Columns</span>
     <button type="button" class="tile c b" onclick={() => wrap(cols - 1)} aria-label="Fewer columns" disabled={cols <= 1}>−</button>
     <span class="m val">{cols || '–'}</span>
     <button type="button" class="tile c b" onclick={() => wrap(cols + 1)} aria-label="More columns" disabled={cols >= sel.length}>+</button>
+    {#if small}<button type="button" class="tile c b" class:sel={tools} aria-expanded={tools} aria-label="More tools" onclick={() => (tools = !tools)}>⋯</button>{/if}
+    {#if !small || tools}
     <button type="button" class="tile c t" onclick={transpose} disabled={!sel.length}>Transpose</button>
     <button type="button" class="tile c t" onclick={fromLayout} disabled={!sel.length || !layouts.length}>From layout</button>
     <button type="button" class="tile c t" onclick={() => set([])} disabled={!sel.length}>One row</button>
-    <span class="dim">MAtricks along {m.axis === 'y' ? 'rows (Y)' : m.axis === 'xy' ? 'diagonals (X+Y)' : 'columns (X)'}</span>
+    {/if}
+    {#if !small}<span class="dim">MAtricks along {m.axis === 'y' ? 'rows (Y)' : m.axis === 'xy' ? 'diagonals (X+Y)' : 'columns (X)'}</span>{/if}
   </div>
   {#if msg}<div class="dim msg">{msg}</div>{/if}
   {#if !sel.length}

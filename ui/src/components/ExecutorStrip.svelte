@@ -6,7 +6,8 @@
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
 
-  let { x, page, compact = false }: { x: ExecView; page: number; compact?: boolean } = $props();
+  // keysShown: how many of the executor's keys fit (the Playbacks window drops keys when executors get narrow).
+  let { x, page, compact = false, keysShown = 4 }: { x: ExecView; page: number; compact?: boolean; keysShown?: number } = $props();
   const e = $derived(x.exec);
   const selected = $derived(e != null && ui.selectedExecutor === e.id);
   const ref = $derived({ page, slot: x.slot });
@@ -20,7 +21,7 @@
     else engine.fire({ cmd: 'fader', ...ref, value: v });
   }
   // Keys do what the executor's key config says; the engine handles press and release.
-  const keys = $derived(execKeys(e));
+  const keys = $derived(execKeys(e).slice(0, Math.max(0, keysShown)));
   let held = $state<number | null>(null);
   // The release goes to the executor that was pressed, even if the page
   // changed in between (a held Flash must let go).
@@ -47,12 +48,12 @@
     <span class="info">{x.info}</span>
   </button>
   {#if !compact}
-    <div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
+    {#if keys.length}<div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
       {#each keys as k, i}
         <button type="button" class="tile c {k === 'go' && x.running ? 'run' : ''} {held === i ? 'sel' : ''}" disabled={!usable(k)}
           onpointerdown={() => press(i)} onpointerup={() => release(i)} onpointerleave={() => release(i)} onpointercancel={() => release(i)}>{keyLabel(k)}</button>
       {/each}
-    </div>
+    </div>{/if}
     {#if e && e.assignment !== 'empty'}
       <Fader value={x.level} onChange={fader} label="Executor {page}.{x.slot} fader" />
     {:else}

@@ -7,6 +7,13 @@
 
   // Keys act when pressed, like console keys; click only for the keyboard
   // (Enter or Space on a focused key, detail 0).
+  // Short names for a narrow keypad (board 15C), MA3-style abbreviations.
+  const SHORT: Record<string, string> = {
+    Fixture: 'Fixt', Group: 'Grp', Preset: 'Prst', Phaser: 'Phsr', Sequ: 'Seq', Update: 'Upd', Delete: 'Del', Label: 'Lbl',
+    Assign: 'Asgn', Highlt: 'Hlt', Freeze: 'Frz', '/Remove': '/Rem', '/CueOnly': '/CueO', Release: 'Rel', Invert: 'Inv',
+    Unblock: 'Unbl', '/Filter': '/Filt', Pause: 'Pse', Clear: 'Clr', 'Feature +': 'Ft +', 'Feature -': 'Ft -',
+  };
+
   function press(e: PointerEvent, k: Key) {
     if (e.button !== 0) return;
     e.preventDefault(); // keep focus where it is (the command line)
@@ -14,12 +21,12 @@
   }
 </script>
 
-<div class="keys">
+<div class="box"><div class="keys">
   {#each keys as k}
     <button type="button" class="k {k.kind ?? ''}" class:lit={on(k.mode)} class:wide={k.l === 'Please'}
-      onpointerdown={(e) => press(e, k)} onclick={(e) => { if (e.detail === 0) k.act(); }}>{k.l}</button>
+      onpointerdown={(e) => press(e, k)} onclick={(e) => { if (e.detail === 0) k.act(); }}><span class="lg">{k.l}</span><span class="sh">{SHORT[k.l] ?? k.l}</span></button>
   {/each}
-</div>
+</div></div>
 
 <style>
   .keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 3px; }
@@ -30,4 +37,13 @@
   .lit { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .go { border-color: var(--sel); color: var(--sel); }
   .wide { grid-column: span 5; }
+  .box { container-type: inline-size; }
+  .sh { display: none; }
+  /* Narrow window: short names, lower keys. */
+  @container (max-width: 340px) {
+    .lg { display: none; }
+    .sh { display: inline; }
+    .k { height: 40px; font-size: 11px; }
+    .num { font-size: 14px; }
+  }
 </style>
