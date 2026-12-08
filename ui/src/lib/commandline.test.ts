@@ -24,6 +24,16 @@ describe('tokenize', () => {
   });
 });
 
+describe('mixed selections', () => {
+  it('takes fixtures out of a group and adds across kinds', () => {
+    expect(run('Group 1 - Fixture 3').commands).toEqual([
+      { cmd: 'select_group', group: 1, mode: 'add' }, { cmd: 'select', fixtures: [3], mode: 'remove' }]);
+    expect(run('Group 1 + Fixture 4').commands[1]).toEqual({ cmd: 'select', fixtures: [4], mode: 'add' });
+    expect(run('- Fixture 3').commands).toEqual([{ cmd: 'select', fixtures: [3], mode: 'remove' }]);
+    expect(run('Fixture 4 - Group 2').commands[1]).toEqual({ cmd: 'select_group', group: 2, mode: 'remove' });
+  });
+});
+
 describe('preset after a selection', () => {
   it('applies the preset without At (MA3), as a tapped preset tile does', () => {
     expect(run('Group 1 Preset 2.2').commands).toEqual([{ cmd: 'select_group', group: 1, mode: 'add' }, { cmd: 'apply_preset', preset: '2.2' }]);

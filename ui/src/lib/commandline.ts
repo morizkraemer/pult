@@ -193,7 +193,8 @@ export function parse(text: string): Parsed {
       if (afterAt) p.atObject = current;
       else if (afterIf && !p.ifObject) p.ifObject = current;
       else p.objects.push(current);
-      pendingSign = 1;
+      // "- Fixture 3" / "Group 1 - Fixture 3": the sign belongs to the new object.
+      if (!signPending) pendingSign = 1;
       i++; continue;
     }
     if (w?.word === 'at') {
@@ -791,7 +792,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
     at();
     return { commands: cmds };
   }
-  switch (first.kind) {
+  // "Group 1 - Fixture 3", "Fixture 1 + Group 2": every selection object counts.
+  const selecting = first.kind === 'fixture' || first.kind === 'group';
+  const objs = selecting ? p.objects : [first];
+  if (selecting && objs.some((o) => o.kind !== 'fixture' && o.kind !== 'group')) throw new Error('mix only fixtures and groups in a selection');
+  for (const first of objs) switch (first.kind) {
     case 'fixture': {
       // Fixtures add to the selection, as on MA3; "-" takes them out again.
       const known = (id: FixtureId) => unitExists(ctx.show, id);
