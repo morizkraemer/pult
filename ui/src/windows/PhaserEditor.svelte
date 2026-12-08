@@ -8,6 +8,7 @@
   // Speed, phase, width and friends are always on the encoder bar's Phaser
   // layer; everything edits the same phaser through lib/phaserEdit.
   import { engine } from '../lib/engine.svelte';
+  import { startDrag } from '../lib/drag';
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { expandUnits } from '../lib/fixtureId';
@@ -43,16 +44,17 @@
     return d;
   });
   let svg = $state<SVGSVGElement>();
-  let drag: { i: number; id: number; end: boolean } | null = null;
+  let drag: { i: number; end: boolean } | null = null;
   function grab(e: PointerEvent, i: number, end = false) {
     e.stopPropagation();
+    if (drag || e.button !== 0 || !svg) return;
     pe.step = i;
     pe.frozenRange = pe.range;
-    drag = { i, id: e.pointerId, end };
-    svg?.setPointerCapture(e.pointerId);
+    drag = { i, end };
+    startDrag(svg, e, { move, end: release });
   }
   function move(e: PointerEvent) {
-    if (!drag || e.pointerId !== drag.id || !svg) return;
+    if (!drag || !svg) return;
     const r = svg.getBoundingClientRect();
     const x = (e.clientX - r.left - PAD) / Math.max(1, r.width - 2 * PAD);
     const u = 1 - (e.clientY - r.top - PAD) / Math.max(1, r.height - 2 * PAD);
@@ -67,8 +69,8 @@
       }
     });
   }
-  function release(e: PointerEvent) {
-    if (!drag || e.pointerId !== drag.id) return;
+  function release() {
+    if (!drag) return;
     drag = null;
     pe.frozenRange = null;
     pe.flush();
@@ -191,8 +193,7 @@
       <div class="empty dim">No phaser yet. {showPool ? 'Tap an empty tile in the pool to make one.' : 'Tap an empty tile in a Phasers pool window, or make this window wider to get its pool.'}</div>
     {:else}
       <div class="plot" bind:clientWidth={cw} bind:clientHeight={ch}>
-        <svg bind:this={svg} width={cw} height={ch} role="img" aria-label="Phaser curve with {p.steps.length} steps"
-          onpointermove={move} onpointerup={release} onpointercancel={release}>
+        <svg bind:this={svg} width={cw} height={ch} role="img" aria-label="Phaser curve with {p.steps.length} steps">
           {#each [0.25, 0.5, 0.75] as g}
             <line x1={X(0)} x2={X(1)} y1={Y(g)} y2={Y(g)} class="grid" />
             <line x1={X(g)} x2={X(g)} y1={Y(0)} y2={Y(1)} class="grid" />

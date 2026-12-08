@@ -3,32 +3,34 @@
   // finger relative to where it went down, so touching does not jump. Each
   // fader follows one finger, so several faders can move at once.
   import { latest } from '../lib/frame';
+  import { startDrag, type Drag } from '../lib/drag';
   let { value, onChange, label = '' }: { value: number; onChange: (v: number) => void; label?: string } = $props();
   let track: HTMLDivElement;
-  let start: { y: number; v: number; id: number } | null = null;
+  let start: { y: number; v: number } | null = null;
+  let drag: Drag | null = null;
   // While a finger is on it, show the finger, not the engine's echo.
   let held = $state<number | null>(null);
   const shown = $derived(held ?? value);
   const out = latest((v: number) => onChange(v));
 
   function down(e: PointerEvent) {
-    if (start) return; // a second finger on the same fader is ignored
-    track.setPointerCapture(e.pointerId);
-    start = { y: e.clientY, v: value, id: e.pointerId };
+    if (drag || e.button !== 0) return; // a second finger on the same fader is ignored
+    start = { y: e.clientY, v: value };
     held = value;
+    drag = startDrag(track, e, { move, end });
   }
   function move(e: PointerEvent) {
-    if (!start || e.pointerId !== start.id) return;
+    if (!start) return;
     const h = track.clientHeight;
     const v = Math.max(0, Math.min(1, start.v + (start.y - e.clientY) / h));
     held = v;
     out.push(v);
   }
-  function up(e: PointerEvent) {
-    if (!start || e.pointerId !== start.id) return;
+  function end() {
     out.flush();
-    start = null; held = null;
+    start = null; held = null; drag = null;
   }
+  $effect(() => () => drag?.stop());
   function key(e: KeyboardEvent) {
     const step = e.shiftKey ? 0.1 : 0.01;
     if (e.key === 'ArrowUp') onChange(Math.min(1, value + step));
@@ -39,7 +41,7 @@
 </script>
 
 <div class="fader" bind:this={track} role="slider" tabindex="0" aria-label={label} aria-valuemin={0} aria-valuemax={100}
-  aria-valuenow={Math.round(shown * 100)} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={key}>
+  aria-valuenow={Math.round(shown * 100)} onpointerdown={down} onkeydown={key}>
   <div class="rail"><div class="fill" style="height:{shown * 100}%"></div><div class="knob" style="bottom:calc({shown * 100}% - 9px)"></div></div>
   <div class="val m">{Math.round(shown * 100)}</div>
 </div>

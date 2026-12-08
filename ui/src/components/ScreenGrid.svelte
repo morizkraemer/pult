@@ -4,6 +4,7 @@
   // a title bar to move, drag the corner to resize, double tap a title bar to
   // fill the free space, ≡ opens the window's settings. Windows never overlap.
   import { engine } from '../lib/engine.svelte';
+  import { startDrag } from '../lib/drag';
   import { screens } from '../lib/screen.svelte';
   import { growFrom, maximize, placeMoved, placeResized, fits, type Rect, type WindowSpec } from '../lib/layout';
   import { windowDef } from '../windows/registry';
@@ -35,23 +36,26 @@
   const others = (id?: string) => s.windows.filter((w) => w.id !== id);
 
   function startMove(e: PointerEvent, w: WindowSpec) {
-    if (locked || e.button !== 0) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (locked || e.button !== 0 || drag) return;
+    capture(e.currentTarget as HTMLElement, e);
     drag = { kind: 'move', id: w.id, start: { x: w.x, y: w.y, w: w.w, h: w.h }, px: e.clientX, py: e.clientY, moved: false };
   }
   function startResize(e: PointerEvent, w: WindowSpec) {
-    if (locked || e.button !== 0) return;
+    if (locked || e.button !== 0 || drag) return;
     e.stopPropagation();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    capture(e.currentTarget as HTMLElement, e);
     drag = { kind: 'resize', id: w.id, start: { x: w.x, y: w.y, w: w.w, h: w.h }, px: e.clientX, py: e.clientY };
   }
   function startDraw(e: PointerEvent) {
-    if (locked || e.button !== 0 || e.target !== area) return;
-    area.setPointerCapture(e.pointerId);
+    if (locked || e.button !== 0 || e.target !== area || drag) return;
+    capture(area, e);
     const c = cellAt(e);
     drag = { kind: 'draw', cx: c.x, cy: c.y, px: e.clientX, py: e.clientY, moved: false };
   }
 
+  function capture(el: HTMLElement, e: PointerEvent) {
+    startDrag(el, e, { move: onMove, end: (_, cancelled) => (cancelled ? (drag = null, ghost = null) : onUp()) });
+  }
   function onMove(e: PointerEvent) {
     if (!drag) return;
     const c = cellSize();
@@ -109,7 +113,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="area" class:locked={locked} class:editing={drag !== null} bind:this={area}
-  style="--cols:{g.cols};--rows:{g.rows}" onpointerdown={startDraw} onpointermove={onMove} onpointerup={onUp} onpointercancel={onUp}>
+  style="--cols:{g.cols};--rows:{g.rows}" onpointerdown={startDraw}>
   {#each s.windows as w (w.id)}
     {@const def = windowDef(w.type)}
     {@const title = def?.title?.(w, engine.show) ?? def?.name ?? w.type}
