@@ -12,7 +12,8 @@
   import type { WindowSettings } from '../lib/layout';
   import type { FixtureId } from '../lib/types';
   import { unitExists } from '../lib/fixtureId';
-  import { arrange, bounds, firstFreeLayout, freeRow, lasso, look, place, readLayouts, snap, type Arrangement, type Layout, type LayoutItem } from '../lib/layouts';
+  import { sizeClass } from '../lib/winSize';
+  import { arrange, bounds, firstFreeLayout, freeRow, gridAfterLasso, lassoCells, look, place, readLayouts, snap, type Arrangement, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
 
@@ -29,6 +30,11 @@
   let renaming = $state<string | null>(null);
   let confirmDelete = $state(false);
   let msg = $state('');
+  // Small window (board 15C rule): the edit row keeps Add, Remove, Row and
+  // folds the rest into ⋯ instead of squeezing every label.
+  let W = $state(0), H = $state(0);
+  const small = $derived(W > 0 && sizeClass(W, H) === 'small');
+  let more = $state(false);
 
   const pr = $derived(snapState?.state.programmer);
   const selected = $derived(new Set(pr?.selection ?? []));
@@ -37,7 +43,13 @@
   // Items can be fixtures or cells (301.3).
   const dimmer = { get: (id: FixtureId) => (show ? fixtureAttributes(show, id).includes('Dimmer') : false) };
   const known = { has: (id: FixtureId) => (show ? unitExists(show, id) : false) };
-  const box = $derived(bounds(items));
+  // The plan keeps its zoom while a fixture is dragged: refitting under the
+  // finger made the fixture run away from the pointer and the plan jump.
+  let frozen = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+  const box = $derived(frozen ?? bounds(items));
+  // MA3 Selection Mode: '2d' keeps the lasso's rows and columns in the
+  // selection grid, 'linear' makes the lasso one row.
+  const selMode = $derived(settings.selection === 'linear' ? 'linear' : '2d');
 
   function save(ls: Layout[]) {
     engine.send({ cmd: 'set_ui', key: 'layouts', value: ls.length ? ls : null }).catch((e) => (msg = e.message));
@@ -54,7 +66,9 @@
     edit = true;
   }
 
-  const order = () => snapState?.selection?.active?.length ? snapState.selection.active : pr?.selection ?? [];
+  // Selection order, all of it: Add and Arrange ignore a Next/Prev step
+  // (it used to arrange only the fixtures of the current step).
+  const order = () => pr?.selection ?? [];
   function addSelection() {
     if (!stored) return;
     const ids = order().filter((f) => !stored.items.some((i) => i.fixture === f));
@@ -110,6 +124,7 @@
     // In Edit, dragging a selected fixture moves every selected one with it.
     const group = selected.has(fixture) ? items.filter((i) => selected.has(i.fixture)) : items.filter((i) => i.fixture === fixture);
     drag = { kind: 'fixture', pointer: e.pointerId, fixture, x0: p.x, y0: p.y, moved: false, start: group };
+    frozen = { ...box };
   }
   function move(e: PointerEvent) {
     if (!drag) return;
@@ -118,16 +133,34 @@
     const dx = p.x - drag.x0, dy = p.y - drag.y0;
     if (!drag.moved && Math.hypot(dx, dy) < 0.3) return;
     drag.moved = true;
-    if (edit && rights.canProgram) moving = drag.start.map((i) => ({ ...i, x: snap(i.x + dx), y: snap(i.y + dy) }));
+    // Outside Edit a drag that starts on a fixture lassoes, as on empty space
+    // (on a packed plan there may be no empty space to start from).
+    if (!(edit && rights.canProgram)) {
+      // From the fixture's own spot, so it is inside the lasso.
+      const f = drag.fixture, at = items.find((i) => i.fixture === f) ?? { x: drag.x0, y: drag.y0 };
+      drag = { kind: 'lasso', pointer: drag.pointer, x0: at.x, y0: at.y, x1: p.x, y1: p.y };
+      return;
+    }
+    moving = drag.start.map((i) => ({ ...i, x: snap(i.x + dx), y: snap(i.y + dy) }));
   }
   function up() {
     const d = drag;
     drag = null;
+    frozen = null;
     if (!d) return;
     if (d.kind === 'lasso') {
       if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 0.3) return;
-      const ids = lasso(items, d.x0, d.y0, d.x1, d.y1);
-      if (ids.length) { engine.fire({ cmd: 'select', fixtures: ids, mode: 'add' }); ui.echo = { text: `Lasso: + Fixture ${ids.join(' + ')}`, error: false }; }
+      const cells = lassoCells(items, d.x0, d.y0, d.x1, d.y1);
+      const ids = cells.map((c) => c.fixture);
+      if (!ids.length) return;
+      // Cells the selection has now (none when the next selection starts fresh).
+      const old = pr?.fresh || !pr?.selection.length ? [] : (snapState?.selection?.grid ?? pr.selection.map((f, k): [FixtureId, number, number] => [f, k, 0]));
+      engine.fire({ cmd: 'select', fixtures: ids, mode: 'add' });
+      if (selMode === '2d') {
+        const g = gridAfterLasso(old, cells);
+        if (g) engine.fire({ cmd: 'set_grid', cells: g.map(([fixture, x, y]) => ({ fixture, x, y })) });
+      }
+      ui.echo = { text: `Lasso: + Fixture ${ids.join(' + ')}`, error: false };
       return;
     }
     if (!d.moved) {
@@ -139,11 +172,11 @@
     moving = null;
   }
   // Cancelled, capture lost or window blurred without a pointerup: drop the gesture.
-  function cancel() { drag = null; moving = null; }
+  function cancel() { drag = null; moving = null; frozen = null; }
   const lassoRect = $derived(drag?.kind === 'lasso' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
 </script>
 
-<div class="lv">
+<div class="lv" class:small bind:clientWidth={W} bind:clientHeight={H}>
   <div class="bar">
     {#each layouts as l (l.id)}
       <button type="button" class="tile c tab" class:sel={l.id === chosen} onclick={() => choose(l.id)}><span class="m n">{l.id}</span> {l.name}</button>
@@ -155,10 +188,7 @@
     {/if}
   </div>
   {#if edit && stored}
-    <div class="bar">
-      <button type="button" class="tile c tool" onclick={addSelection}>Add selection</button>
-      <button type="button" class="tile c tool" onclick={removeSelection}>Remove</button>
-      <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}>Row</button>
+    {#snippet rest()}
       <button type="button" class="tile c tool" onclick={() => arrangeSel('grid')}>Grid</button>
       <button type="button" class="tile c tool" onclick={() => arrangeSel('circle')}>Circle</button>
       <span style="flex:1"></span>
@@ -172,7 +202,14 @@
         <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
       {/if}
       <button type="button" class="tile c tool red" class:sel={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again' : 'Delete'}</button>
+    {/snippet}
+    <div class="bar">
+      <button type="button" class="tile c tool" onclick={addSelection}>{small ? 'Add' : 'Add selection'}</button>
+      <button type="button" class="tile c tool" onclick={removeSelection}>Remove</button>
+      <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}>Row</button>
+      {#if small}<button type="button" class="tile c tool" class:sel={more} aria-expanded={more} aria-label="More tools" onclick={() => (more = !more)}>⋯</button>{:else}{@render rest()}{/if}
     </div>
+    {#if small && more}<div class="bar">{@render rest()}</div>{/if}
   {/if}
   {#if msg}<div class="msg err">{msg}</div>{/if}
   {#if !stored}
@@ -207,9 +244,10 @@
 <style>
   .lv { height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .bar { flex: none; display: flex; gap: 2px; padding: 3px; border-bottom: 1px solid var(--line); overflow-x: auto; align-items: center; }
-  .tab { height: 38px; min-width: 88px; width: auto; padding: 0 10px; white-space: nowrap; }
+  .tab { flex: none; height: 38px; min-width: 88px; width: auto; padding: 0 10px; white-space: nowrap; }
   .tab .n { color: var(--dim); font-size: 10px; margin-right: 4px; }
-  .tool { height: 38px; width: auto; padding: 0 12px; white-space: nowrap; }
+  .tool { flex: none; height: 38px; width: auto; min-width: 64px; padding: 0 12px; white-space: nowrap; }
+  .small .tool { padding: 0 8px; }
   .tool.red { color: #f0a49a; }
   .ren { display: flex; gap: 2px; }
   .ren input { height: 36px; width: 160px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }

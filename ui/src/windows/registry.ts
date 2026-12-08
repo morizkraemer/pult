@@ -24,7 +24,7 @@ import LayoutView from './LayoutView.svelte';
 import MatricksWindow from './MatricksWindow.svelte';
 import SelectionGrid from './SelectionGrid.svelte';
 import MacrosWindow from './MacrosWindow.svelte';
-import { readLayouts } from '../lib/layouts';
+import { layoutTitle, readLayouts } from '../lib/layouts';
 import Masters from './Masters.svelte';
 
 export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
@@ -58,8 +58,11 @@ export const WINDOWS: WindowDef[] = [
   { type: 'layout', name: 'Layout view', tabs: ['Common'], min: { w: 4, h: 3 }, body: LayoutView,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     settings: [{ key: 'layout', label: 'Layout', default: 'first',
-      choices: (show) => [{ value: 'first', label: 'First' }, ...readLayouts(show?.ui).map((l) => ({ value: l.id, label: `${l.id} ${l.name}` }))] }],
-    title: (w, show) => { const ls = readLayouts(show?.ui); const l = ls.find((x) => x.id === w.settings?.layout) ?? ls[0]; return l ? `Layout ${l.id} ${l.name}` : 'Layout view'; } },
+      choices: (show) => [{ value: 'first', label: 'First' }, ...readLayouts(show?.ui).map((l) => ({ value: l.id, label: `${l.id} ${l.name}` }))] },
+      // MA3 Layout view setting "Selection Mode".
+      { key: 'selection', label: 'Lasso into selection grid', default: '2d',
+        choices: () => [{ value: '2d', label: '2D grid (rows and columns)' }, { value: 'linear', label: 'Linearize (one row)' }] }],
+    title: (w, show) => { const ls = readLayouts(show?.ui); const l = ls.find((x) => x.id === w.settings?.layout) ?? ls[0]; return l ? layoutTitle(l) : 'Layout view'; } },
   { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
   { type: 'selection-grid', name: 'Selection grid', tabs: ['Common', 'Tools'], min: { w: 4, h: 2 }, body: SelectionGrid },
   { type: 'sequence-sheet', name: 'Sequence sheet', tabs: ['Common', 'Playback'], min: { w: 3, h: 2 }, body: SequenceSheet,

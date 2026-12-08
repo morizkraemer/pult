@@ -175,6 +175,8 @@ export interface InputState { learning: boolean; learned: Learned | null; device
 export type SelectionSource = { group: number } | { fixture: FixtureId };
 export interface Programmer {
   selection: FixtureId[];
+  /** A value was given since the last selection: the next one starts fresh. */
+  fresh?: boolean;
   selection_group: number | null;
   sources?: SelectionSource[];
   /** Next/Prev stepping: only this MAtricks step of `selection` is active. */

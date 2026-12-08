@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, lasso, look, place, readLayouts } from './layouts';
+import { arrange, gridAfterLasso, lasso, lassoCells, layoutTitle, look, place, readLayouts } from './layouts';
 
 describe('layouts', () => {
   it('reads only well-formed layouts', () => {
@@ -22,5 +22,33 @@ describe('layouts', () => {
   it('look from RGB and CMY', () => {
     expect(look({ Dimmer: 0.5, ColorR: 1, ColorG: 0, ColorB: 0 }, true)).toEqual({ rgb: 'rgb(255,0,0)', level: 0.5 });
     expect(look({ Dimmer: 1, ColorSub_C: 1, ColorSub_M: 0, ColorSub_Y: 0 }, true).rgb).toBe('rgb(0,255,255)');
+  });
+  it('lasso over two rows reads row by row in drag direction (BUGS 92)', () => {
+    // 1 2 3 4 on top, 5 6 7 8 below
+    const items = [1, 2, 3, 4, 5, 6, 7, 8].map((f) => ({ fixture: f, x: ((f - 1) % 4) * 1.5, y: f > 4 ? 1.5 : 0 }));
+    expect(lasso(items, -1, -1, 6, 2.5)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(lasso(items, 6, -1, -1, 2.5)).toEqual([4, 3, 2, 1, 8, 7, 6, 5]);
+    expect(lasso(items, -1, 2.5, 6, -1)).toEqual([5, 6, 7, 8, 1, 2, 3, 4]);
+    // mostly vertical: column by column
+    expect(lasso(items, -1, -1, 1, 3)).toEqual([1, 5]);
+    expect(lasso(items, -1, -1, 5, 9)).toEqual([1, 5, 2, 6, 3, 7, 4, 8]);
+    // slightly uneven heights still count as one row
+    const wobbly = [{ fixture: 11, x: 0, y: 0.2 }, { fixture: 12, x: 1.5, y: 0 }, { fixture: 13, x: 3, y: 0.4 }];
+    expect(lasso(wobbly, -1, -1, 4, 1)).toEqual([11, 12, 13]);
+  });
+  it('2D lasso cells and grid', () => {
+    const items = [1, 2, 3, 4].map((f) => ({ fixture: f, x: ((f - 1) % 2) * 1.5, y: f > 2 ? 1.5 : 0 }));
+    expect(lassoCells(items, -1, -1, 3, 2)).toEqual([{ fixture: 1, x: 0, y: 0 }, { fixture: 2, x: 1, y: 0 }, { fixture: 3, x: 0, y: 1 }, { fixture: 4, x: 1, y: 1 }]);
+    // dragged right to left: mirrored, first picked is column 0
+    expect(lassoCells(items, 3, -1, -1, 2)[0]).toEqual({ fixture: 2, x: 0, y: 0 });
+    expect(gridAfterLasso([], lassoCells(items, -1, -1, 3, 2))).toEqual([[1, 0, 0], [2, 1, 0], [3, 0, 1], [4, 1, 1]]);
+    // one row stays the engine's plain grid
+    expect(gridAfterLasso([], lassoCells(items, -1, -1, 3, 0.5))).toBeNull();
+    // added below what is selected
+    expect(gridAfterLasso([[9, 0, 0]], lassoCells(items, -1, -1, 3, 0.5))).toEqual([[9, 0, 0], [1, 0, 1], [2, 1, 1]]);
+  });
+  it('title skips the default name', () => {
+    expect(layoutTitle({ id: 1, name: 'Layout 1', items: [] })).toBe('Layout 1');
+    expect(layoutTitle({ id: 2, name: 'Stage', items: [] })).toBe('Layout 2 Stage');
   });
 });

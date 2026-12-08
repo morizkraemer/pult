@@ -23,6 +23,9 @@ export function readLayouts(ui: Record<string, unknown> | undefined): Layout[] {
   }).sort((a, b) => a.id - b.id);
 }
 
+/** "Layout 2 Stage"; just "Layout 2" while the name is the default one. */
+export const layoutTitle = (l: Layout) => (l.name && l.name !== `Layout ${l.id}` ? `Layout ${l.id} ${l.name}` : `Layout ${l.id}`);
+
 export const firstFreeLayout = (ls: Layout[]) => { let n = 1; while (ls.some((l) => l.id === n)) n++; return n; };
 
 /** Plan area shown: the items' bounds with a margin, at least 8 × 5. */
@@ -64,19 +67,63 @@ export function freeRow(l: Layout): { x: number; y: number } {
 }
 
 /**
- * Fixtures inside a lasso from (x0, y0) to (x1, y1), in the order the lasso
- * was dragged: along the drag direction, as MA3 selects in lasso order.
+ * Line index of each value: values closer than `tol` plan units share a line,
+ * so slightly uneven hand placement still gives clean rows and columns.
  */
-export function lasso(items: LayoutItem[], x0: number, y0: number, x1: number, y1: number): FixtureId[] {
+export function lineOf(vals: number[], tol = 0.75): Map<number, number> {
+  const sorted = [...new Set(vals)].sort((a, b) => a - b);
+  const line = new Map<number, number>();
+  let n = -1, prev = -Infinity;
+  for (const v of sorted) { if (v - prev > tol) n++; line.set(v, n); prev = v; }
+  return line;
+}
+
+export interface LassoCell { fixture: FixtureId; x: number; y: number }
+
+/**
+ * Fixtures inside a lasso from (x0, y0) to (x1, y1), in selection order,
+ * with the selection-grid cell each one gets (MA3 Selection Mode "2D Grid":
+ * the lasso keeps the layout's rows and columns).
+ *
+ * Order reads like text in the drag direction: a mostly sideways drag takes
+ * row after row (top row first when dragged downwards), each row along the
+ * drag; a mostly vertical drag takes column after column. Fixtures within
+ * 0.75 units of a row (column) count as on it. Cells are mirrored with the
+ * drag, so the first fixture picked is always column 0 / row 0.
+ */
+export function lassoCells(items: LayoutItem[], x0: number, y0: number, x1: number, y1: number): LassoCell[] {
   const [lx, hx] = [Math.min(x0, x1), Math.max(x0, x1)], [ly, hy] = [Math.min(y0, y1), Math.max(y0, y1)];
   const dx = x1 - x0, dy = y1 - y0;
-  // Mostly horizontal drags order by x first, vertical drags by y first.
   const horiz = Math.abs(dx) >= Math.abs(dy);
   const sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
-  return items
-    .filter((i) => i.x >= lx && i.x <= hx && i.y >= ly && i.y <= hy)
-    .sort((a, b) => horiz ? (a.x - b.x) * sx || (a.y - b.y) * sy : (a.y - b.y) * sy || (a.x - b.x) * sx)
-    .map((i) => i.fixture);
+  const inside = items.filter((i) => i.x >= lx && i.x <= hx && i.y >= ly && i.y <= hy);
+  const cx = lineOf(inside.map((i) => i.x)), cy = lineOf(inside.map((i) => i.y));
+  const nx = Math.max(-1, ...cx.values()), ny = Math.max(-1, ...cy.values());
+  const cells = inside.map((i) => {
+    const gx = cx.get(i.x)!, gy = cy.get(i.y)!;
+    return { fixture: i.fixture, x: sx < 0 ? nx - gx : gx, y: sy < 0 ? ny - gy : gy, px: i.x * sx, py: i.y * sy };
+  });
+  cells.sort((a, b) => horiz ? a.y - b.y || a.px - b.px : a.x - b.x || a.py - b.py);
+  return cells.map(({ fixture, x, y }) => ({ fixture, x, y }));
+}
+
+/** Fixtures inside a lasso, in selection order (see lassoCells). */
+export const lasso = (items: LayoutItem[], x0: number, y0: number, x1: number, y1: number): FixtureId[] =>
+  lassoCells(items, x0, y0, x1, y1).map((c) => c.fixture);
+
+/**
+ * Selection-grid cells after a 2D lasso adds `added` to a selection whose
+ * cells are `old` (selection order): the lasso's block goes below the rows
+ * already there. Null when the result is the plain one-row grid, so the
+ * engine's grid stays empty (phasers then keep their own Blocks / Wings).
+ */
+export function gridAfterLasso(old: [FixtureId, number, number][], added: LassoCell[]): [FixtureId, number, number][] | null {
+  const had = new Set(old.map(([f]) => String(f)));
+  const fresh = added.filter((c) => !had.has(String(c.fixture)));
+  const top = old.length ? Math.max(...old.map(([, , y]) => y)) + 1 : 0;
+  const cells: [FixtureId, number, number][] = [...old, ...fresh.map((c): [FixtureId, number, number] => [c.fixture, c.x, c.y + (old.length ? top : 0)])];
+  const plain = cells.every(([, x, y], k) => x === k && y === 0);
+  return plain ? null : cells;
 }
 
 /** Colour and level a fixture outputs, for the plan: CSS rgb and 0..1. */
