@@ -59,6 +59,26 @@ pub fn rate(p: &Phaser, speed: f32) -> f64 {
     p.bpm.max(0.0) as f64 / 60.0 * speed as f64
 }
 
+/// When each step runs in the cycle (start, duration; 0..1), Width
+/// applied, MA3 style: Width is how long a step lasts, so steps narrower
+/// than 100 % follow on sooner and the motion finishes early in the cycle
+/// (a dimmer wave at 50 % is a smooth pulse in the first half, then off).
+pub fn timeline(p: &Phaser) -> (Vec<f32>, Vec<f32>) {
+    let starts = step_starts(p);
+    let n = starts.len();
+    let mut s = Vec::with_capacity(n);
+    let mut d = Vec::with_capacity(n);
+    let mut at = 0.0;
+    for (i, st) in p.steps.iter().enumerate() {
+        let len = if i + 1 < n { starts[i + 1] } else { 1.0 } - starts[i];
+        let w = st.width.unwrap_or(p.width).clamp(0.0, 1.0);
+        s.push(at);
+        d.push(len * w);
+        at += len * w;
+    }
+    (s, d)
+}
+
 /// Start of every step in the cycle (0..1), from the step lengths.
 pub fn step_starts(p: &Phaser) -> Vec<f32> {
     let total: f32 = p.steps.iter().map(|s| s.length.max(0.0)).sum();
@@ -109,24 +129,21 @@ pub fn value(p: &Phaser, attr: &Attribute, x: f32) -> Option<f32> {
     }
 
     let x = x.rem_euclid(1.0);
-    let starts = step_starts(p);
+    let (starts, durs) = timeline(p);
+    let end = starts[n - 1] + durs[n - 1];
+    if x >= end {
+        // After the last step (widths below 100 %): intensity is off, other
+        // attributes rest where the cycle ends, at step 1's value.
+        let v = if attr.is_intensity() { 0.0 } else { vals[0] };
+        return Some(sized(p, attr, &vals, v));
+    }
     let i = starts.iter().rposition(|s| *s <= x).unwrap_or(0);
-    let end = if i + 1 < n { starts[i + 1] } else { 1.0 };
-    let len = end - starts[i];
-    let mut local = if len > 0.0 {
-        (x - starts[i]) / len
+    let local = if durs[i] > 0.0 {
+        ((x - starts[i]) / durs[i]).min(1.0)
     } else {
         0.0
     };
-
     let step = &p.steps[i];
-    let width = step.width.unwrap_or(p.width).clamp(0.0, 1.0);
-    if attr.is_intensity() && width < 1.0 {
-        if local >= width {
-            return Some(0.0);
-        }
-        local /= width.max(f32::EPSILON);
-    }
 
     let a = vals[i];
     let b = vals[(i + 1) % n];
@@ -192,6 +209,30 @@ mod tests {
         approx(value(&p, &d, 0.1).unwrap(), 1.0);
         approx(value(&p, &d, 0.3).unwrap(), 0.0);
         approx(value(&p, &d, 0.99).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn narrow_width_is_a_smooth_pulse_then_off() {
+        // Moriz, 8 Dec: a 0 → 100 wave at width 50 % snapped up and down.
+        let p = phaser(&[0.0, 1.0], 1.0, 0.5);
+        let d = Attribute::Dimmer;
+        approx(value(&p, &d, 0.0).unwrap(), 0.0);
+        approx(value(&p, &d, 0.125).unwrap(), 0.5);
+        approx(value(&p, &d, 0.25).unwrap(), 1.0);
+        approx(value(&p, &d, 0.375).unwrap(), 0.5);
+        approx(value(&p, &d, 0.6).unwrap(), 0.0);
+        approx(value(&p, &d, 0.99).unwrap(), 0.0);
+        // No jumps anywhere in the cycle.
+        let mut prev = value(&p, &d, 0.0).unwrap();
+        for k in 1..=1000 {
+            let v = value(&p, &d, k as f32 / 1000.0).unwrap();
+            assert!((v - prev).abs() < 0.02, "jump at {k}: {prev} -> {v}");
+            prev = v;
+        }
+        // Other attributes rest at step 1 after the motion.
+        let mut pan = Phaser::wave(1, "p", Attribute::Pan, 0.2, 0.8);
+        pan.width = 0.5;
+        approx(value(&pan, &Attribute::Pan, 0.8).unwrap(), 0.2);
     }
 
     #[test]
