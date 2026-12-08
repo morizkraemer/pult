@@ -1162,13 +1162,16 @@ pub struct PhaserStep {
     /// this step into the next).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transition: Option<f32>,
-    /// Shape of the second half of the fade into this step.
-    #[serde(default)]
-    pub curve_in: Curve,
-    /// Shape of the first half of the fade out of this step.
-    #[serde(default)]
-    pub curve_out: Curve,
+    /// MA3 Accel (proportional): how the fade out of this step starts.
+    /// -1 = gently (eased, the default), 0 = linear, 2 = abruptly.
+    pub accel: f32,
+    /// MA3 Decel (proportional): how the fade into this step arrives.
+    /// -1 = gently, 0 = linear, 2 = abruptly.
+    pub decel: f32,
 }
+
+/// Accel / Decel of a new step: MA3's -100 % (eased start and end).
+pub const SMOOTH: f32 = -1.0;
 
 impl PhaserStep {
     pub fn new(values: AttributeValues) -> Self {
@@ -1177,8 +1180,8 @@ impl PhaserStep {
             length: 1.0,
             width: None,
             transition: None,
-            curve_in: Curve::Sine,
-            curve_out: Curve::Sine,
+            accel: SMOOTH,
+            decel: SMOOTH,
         }
     }
 }
@@ -1194,6 +1197,11 @@ impl<'de> Deserialize<'de> for PhaserStep {
             width: Option<f32>,
             #[serde(default)]
             transition: Option<f32>,
+            #[serde(default)]
+            accel: Option<f32>,
+            #[serde(default)]
+            decel: Option<f32>,
+            // Before Accel/Decel: sine or linear halves.
             #[serde(default)]
             curve_in: Curve,
             #[serde(default)]
@@ -1211,15 +1219,15 @@ impl<'de> Deserialize<'de> for PhaserStep {
                 length: f.length,
                 width: f.width,
                 transition: f.transition,
-                curve_in: f.curve_in,
-                curve_out: f.curve_out,
+                accel: f.accel.unwrap_or(f.curve_out.accel()),
+                decel: f.decel.unwrap_or(f.curve_in.accel()),
             },
             Repr::Bare(values) => PhaserStep::new(values),
         })
     }
 }
 
-/// Shape of half a fade between two phaser steps.
+/// Old (pre Accel/Decel) shape of half a fade; read from old shows only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Curve {
@@ -1228,6 +1236,16 @@ pub enum Curve {
     Sine,
     /// Straight line.
     Linear,
+}
+
+impl Curve {
+    /// The MA3 Accel / Decel that gives this shape.
+    pub fn accel(self) -> f32 {
+        match self {
+            Curve::Sine => SMOOTH,
+            Curve::Linear => 0.0,
+        }
+    }
 }
 
 fn one_f32() -> f32 {

@@ -30,7 +30,6 @@
       return [
         { label: 'Dynamic (follows feature group)', group: 'Presets', add: add('presets', { pool: 'dynamic' }) },
         ...PRESET_POOLS.map((x) => ({ label: `${x.pool} ${x.name}`, group: 'Presets', add: add('presets', { pool: x.kind }) })),
-        { label: 'Phasers', group: 'Pools', add: add('phasers') },
         { label: 'Phaser editor', group: 'Tools', add: add('phaser-editor') },
       ];
     }

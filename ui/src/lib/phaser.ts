@@ -2,7 +2,8 @@
 // to draw the curve and to preview the spread across the group without
 // waiting for the engine. Keep the two in step.
 
-import type { Curve, FixtureId, Phaser, PhaserStep } from './types';
+import type { CueLine, FixtureId, Phaser, PhaserStep, Show } from './types';
+import { PRESET_POOLS, presetNumber } from './types';
 import { mainOf } from './fixtureId';
 
 const INTENSITY = new Set(['Dimmer']);
@@ -11,6 +12,21 @@ export const isIntensity = (a: string) => INTENSITY.has(a);
 /** Attributes the phaser drives, in first-seen order. */
 export function attributes(p: Phaser): string[] {
   return [...new Set(p.steps.flatMap((s) => Object.keys(s.values)))];
+}
+
+/** The phaser a line runs: held inline, or in the preset it calls (engine CueLine::phaser). */
+export function linePhaser(show: Show, line: CueLine): Phaser | null {
+  const c = line.content;
+  if ('phaser' in c) return c.phaser;
+  if ('preset' in c) return show.presets.find((p) => p.id === c.preset)?.phaser ?? null;
+  return null;
+}
+
+const pool = (p: { kind: string }) => PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 21;
+
+/** Presets that hold a phaser, in pool order. */
+export function phaserPresets(show: Show) {
+  return show.presets.filter((p) => p.phaser).sort((a, b) => pool(a) - pool(b) || presetNumber(a) - presetNumber(b));
 }
 
 const len = (s: PhaserStep) => Math.max(0, s.length ?? 1);
@@ -88,7 +104,12 @@ export function slotPosition(p: Phaser, t: number, speed: number, i: number, n: 
   return mod1((t * p.bpm) / 60 * speed + (from + spread) / 360);
 }
 
-const ease = (c: Curve | undefined, u: number) => (c === 'linear' ? u : (1 - Math.cos(Math.PI * u)) / 2);
+/** MA3 Accel / Decel as a Hermite fade 0 → 1 (pult-core phaser::fade). */
+export function fade(accel: number, decel: number, u: number): number {
+  const m0 = 1 + Math.max(-1, Math.min(2, accel)), m1 = 1 + Math.max(-1, Math.min(2, decel));
+  const u2 = u * u, u3 = u2 * u;
+  return -2 * u3 + 3 * u2 + m0 * (u3 - 2 * u2 + u) + m1 * (u3 - u2);
+}
 
 /** Value of `attr` at cycle position `x`, Size applied; undefined if no step sets it. */
 export function value(p: Phaser, attr: string, x: number): number | undefined {
@@ -113,7 +134,7 @@ export function value(p: Phaser, attr: string, x: number): number | undefined {
   if (tr > 0 && local > 1 - tr) {
     const u = (local - (1 - tr)) / tr;
     const next = p.steps[(i + 1) % n];
-    v = a + (b - a) * (u < 0.5 ? ease(step.curve_out, u) : ease(next.curve_in, u));
+    v = a + (b - a) * fade(step.accel ?? -1, next.decel ?? -1, u);
   }
   return sized(p, attr, vals, v);
 }
@@ -129,9 +150,18 @@ function sized(p: Phaser, attr: string, vals: number[], v: number): number {
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** A new two-step wave on one attribute, as the engine's Phaser::wave. */
+/** A four-step Pan/Tilt circle around the middle (MA3's Position phaser start), radius `r`. */
+export function circle(id: number, name: string, r = 0.1): Phaser {
+  const pts: [number, number][] = [[0, r], [r, 0], [0, -r], [-r, 0]];
+  return {
+    id, name, mode: 'absolute', bpm: 30, phase_from: 0, phase_to: 360, width: 1, transition: 1, size: 1, wings: 0, blocks: 0,
+    steps: pts.map(([p, t]) => ({ values: { Pan: 0.5 + p, Tilt: 0.5 + t }, length: 1, accel: -1, decel: -1 })),
+  };
+}
+
 export function wave(id: number, name: string, attr: string, low: number, high: number): Phaser {
   return {
     id, name, mode: 'absolute', bpm: 60, phase_from: 0, phase_to: 360, width: 1, transition: 1, size: 1, wings: 0, blocks: 0,
-    steps: [low, high].map((v) => ({ values: { [attr]: v }, length: 1, curve_in: 'sine', curve_out: 'sine' })),
+    steps: [low, high].map((v) => ({ values: { [attr]: v }, length: 1, accel: -1, decel: -1 })),
   };
 }

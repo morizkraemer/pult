@@ -46,7 +46,7 @@ describe('phaser maths', () => {
     expect(stepStarts(p)).toEqual([0, 0.75]);
     expect(value(p, 'Dimmer', 0.8)).toBeCloseTo(0);
     const q = ph([1, 0], 1, 1);
-    for (const s of q.steps) { s.curve_in = 'linear'; s.curve_out = 'linear'; }
+    for (const s of q.steps) { s.accel = 0; s.decel = 0; }
     expect(value(q, 'Dimmer', 0.125)).toBeCloseTo(0.75);
     const r = ph([1, 0], 0, 1);
     r.steps[0].transition = 1;

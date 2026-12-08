@@ -32,15 +32,17 @@ export interface Preset {
   global?: AttributeValues;
   per_type?: Record<string, AttributeValues>;
   per_fixture?: Record<string, AttributeValues>;
+  /** MA3: a preset can hold a phaser; applying it runs it on the selection. */
+  phaser?: Phaser | null;
 }
-export type Curve = 'sine' | 'linear';
 export interface PhaserStep {
   values: AttributeValues;
   /** Share of the cycle, relative to the other steps; missing = 1. */
   length?: number;
   /** Override the phaser's width / transition for this step. */
   width?: number | null; transition?: number | null;
-  curve_in?: Curve; curve_out?: Curve;
+  /** MA3 Accel / Decel (proportional): -1 = eased (default), 0 = linear, 2 = abrupt. */
+  accel?: number; decel?: number;
 }
 export interface Phaser {
   id: number; name: string; steps: PhaserStep[];
@@ -56,7 +58,7 @@ export interface Phaser {
 }
 export type OnStop = 'fade' | 'snap' | 'finish';
 export type Target = { group: number } | { fixtures: FixtureId[] };
-export type LineContent = { values: AttributeValues } | { preset: number } | { phaser: number } | { release: string[] };
+export type LineContent = { values: AttributeValues } | { preset: number } | { phaser: Phaser } | { release: string[] };
 /** Individual fade / delay of one fixture on a line (Fade / Delay layers). */
 export interface FixtureTiming { fade?: number; delay?: number }
 export interface CueLine {
@@ -93,7 +95,7 @@ export interface SacnRoute { universe: number; sacn_universe: number; destinatio
 export interface Show {
   format_version: number; name: string;
   fixture_types: FixtureType[]; fixtures: Fixture[]; groups: Group[]; presets: Preset[];
-  phasers: Phaser[]; sequences: Sequence[]; executors: Executor[];
+  sequences: Sequence[]; executors: Executor[];
   /** Page names; a page also exists when executors sit on it. */
   pages?: Page[];
   output: {
@@ -204,7 +206,7 @@ export interface Snapshot {
 export type Command = { cmd: string; [field: string]: unknown };
 
 /** A pool tile on screen. */
-export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string }
+export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean }
 
 /** MA3 preset pool numbers (Preset 4.11 = pool 4 Color, number 11). */
 export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short: string }[] = [

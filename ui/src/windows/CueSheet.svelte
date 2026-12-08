@@ -67,7 +67,7 @@
   function content(s: Show, l: CueLine) {
     const c = l.content;
     if ('preset' in c) { const p = s.presets.find((x) => x.id === c.preset); return p ? `Preset ${presetAddress(p)} ${p.name}` : `Preset ${c.preset}`; }
-    if ('phaser' in c) { const id = c.phaser; return `Phaser ${id} ${s.phasers.find((p) => p.id === id)?.name ?? ''}`; }
+    if ('phaser' in c) return `Phaser ${c.phaser.name}`;
     if ('release' in c) return c.release.length ? `Release ${c.release.join(' · ')}` : 'Release (all)';
     return Object.entries(c.values).map(([a, v]) => `${a} ${Math.round(v * 100)}`).join(' · ');
   }

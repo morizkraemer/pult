@@ -82,8 +82,10 @@ export function programmerAttributes(show: Show, lines: CueLine[], values: Recor
     if ('preset' in line.content) {
       const p = show.presets.find((x) => x.id === (line.content as { preset: number }).preset);
       if (p) {
-        attrs = [...new Set([...Object.keys(p.global ?? {}), ...Object.values(p.per_type ?? {}).flatMap(Object.keys), ...Object.values(p.per_fixture ?? {}).flatMap(Object.keys)])];
+        const moving = new Set(p.phaser?.steps.flatMap((s) => Object.keys(s.values)) ?? []);
+        attrs = [...new Set([...Object.keys(p.global ?? {}), ...Object.values(p.per_type ?? {}).flatMap(Object.keys), ...Object.values(p.per_fixture ?? {}).flatMap(Object.keys), ...moving])];
         gives = (id, a) => {
+          if (moving.has(a)) return true;
           const type = show.fixtures.find((f) => f.id === mainOf(id))?.fixture_type ?? '';
           return a in (p.global ?? {}) || a in (p.per_type?.[type] ?? {}) || a in (p.per_fixture?.[String(id)] ?? {}) || a in (p.per_fixture?.[String(mainOf(id))] ?? {});
         };
@@ -94,8 +96,7 @@ export function programmerAttributes(show: Show, lines: CueLine[], values: Recor
       const r = line.content.release;
       attrs = r.length ? r : [...new Set(ids.flatMap((id) => fixtureAttributes(show, id)))];
     } else if ('phaser' in line.content) {
-      const ph = show.phasers.find((x) => x.id === (line.content as { phaser: number }).phaser);
-      attrs = [...new Set(ph?.steps.flatMap((s) => Object.keys(s.values)) ?? [])];
+      attrs = [...new Set(line.content.phaser.steps.flatMap((s) => Object.keys(s.values)))];
     }
     const lineTouched = new Map<FixtureId, Set<string>>();
     for (const a of attrs) for (const id of expandUnits(show, ids, a)) if (gives(id, a)) {

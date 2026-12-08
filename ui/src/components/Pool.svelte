@@ -22,7 +22,7 @@
     {#each slots as t (t.id)}
       <button type="button" class="tile {t.state ?? ''} {t.label ? '' : 'emp'}" style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
         onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
-        <span class="n">{t.id}</span><span class="l">{t.label}</span>
+        <span class="n">{t.id}</span>{#if t.phaser}<span class="ph" title="Holds a phaser">∿</span>{/if}<span class="l">{t.label}</span>
       </button>
     {/each}
   </div>
@@ -39,5 +39,6 @@
 
 <style>
   .grid { display: grid; gap: 2px; padding: 3px; }
-  .grid .tile { height: 54px; }
+  .grid .tile { height: 54px; position: relative; }
+  .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; }
 </style>

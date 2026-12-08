@@ -77,7 +77,7 @@
         {/if}
         {#if phOn}
           {@const ph = phases.get(r.id)}
-          {#if ph !== undefined}<td class="phc">{pe.id}</td><td class="phc">{Math.round(ph)}°</td><td class="phc">{stepText}</td>
+          {#if ph !== undefined}<td class="phc">{pe.label}</td><td class="phc">{Math.round(ph)}°</td><td class="phc">{stepText}</td>
           {:else}<td></td><td></td><td></td>{/if}
         {/if}
         {#each columns as a}

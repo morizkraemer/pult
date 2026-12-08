@@ -3,7 +3,7 @@ import { parse, plan, tokenize, type Context } from './commandline';
 import type { Show } from './types';
 
 const show: Show = {
-  format_version: 1, name: 'T', fixture_types: [], phasers: [],
+  format_version: 1, name: 'T', fixture_types: [],
   fixtures: [1, 2, 3, 4, 5, 11, 12].map((id) => ({ id, name: `F${id}`, fixture_type: 't', mode: 'm', patch: null })),
   groups: [{ id: 1, name: 'All', fixtures: [1, 2, 3] }, { id: 2, name: 'Pars', fixtures: [11, 12] }],
   presets: [{ id: 4, name: 'Red', kind: 'color' }, { id: 9, name: 'Wide', kind: 'beam', number: 2 }],
@@ -68,13 +68,14 @@ describe('selection', () => {
     expect(run('Preset 4.11').commands).toEqual([{ cmd: 'apply_preset', preset: '4.11' }]);
     expect(run('Group 1 At Preset 2.3').commands[1]).toEqual({ cmd: 'apply_preset', preset: '2.3' });
   });
-  it('applies phasers', () => {
-    expect(run('Phaser 2').commands).toEqual([{ cmd: 'apply_phaser', phaser: 2 }]);
+  it('has no Phaser pool: phasers are presets', () => {
+    expect(() => run('Phaser 2')).toThrow();
   });
-  it('opens a phaser in the editor', () => {
-    const withPh = { ...show, phasers: [{ id: 2, name: 'Wave', bpm: 60, steps: [{ values: { Dimmer: 1 } }] }] };
-    expect(plan(parse('Edit Phaser 2'), ctx({ show: withPh }))).toEqual({ commands: [], editPhaser: 2 });
-    expect(() => run('Edit Phaser 3')).toThrow('empty');
+  it('Edit Preset opens a phaser preset in the editor', () => {
+    const withPh = { ...show, presets: [...show.presets, { id: 12, name: 'Wave', kind: 'all' as const, number: 3, phaser: { id: 0, name: 'Wave', bpm: 60, steps: [{ values: { Dimmer: 1 } }] } }] };
+    expect(plan(parse('Edit Preset 21.3'), ctx({ show: withPh }))).toEqual({ commands: [], editPhaser: 12 });
+    expect(() => run('Edit Preset 4.4')).toThrow('holds no phaser');
+    expect(() => run('Edit Preset 4.9')).toThrow('no preset');
   });
   it('rejects unknown groups', () => {
     expect(() => run('Group 9')).toThrow('no group 9');
@@ -343,11 +344,10 @@ describe('executor pages', () => {
 });
 
 describe('Copy and Move of pool objects (Swipey Copy / Move)', () => {
-  it('groups, sequences and phasers go to the engine by id', () => {
+  it('groups and sequences go to the engine by id', () => {
     expect(run('Copy Group 1 At Group 5').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'group', from: 1, to: 5 }]);
     expect(run('Move Group 2 At 7').commands).toEqual([{ cmd: 'edit', op: 'move_pool_item', pool: 'group', from: 2, to: 7 }]);
     expect(run('Move Sequence 1 At Sequence 3').commands).toEqual([{ cmd: 'edit', op: 'move_pool_item', pool: 'sequence', from: 1, to: 3 }]);
-    expect(run('Copy Phaser 2 At 4').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'phaser', from: 2, to: 4 }]);
     expect(() => run('Copy Group 1')).toThrow(/Copy Group <n> At <n>/);
   });
   it('a preset is named by address and moves within its pool', () => {

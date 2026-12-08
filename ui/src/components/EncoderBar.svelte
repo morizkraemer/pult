@@ -59,28 +59,20 @@
   const ph = $derived(ui.encoderLayer === 'phaser' ? phaserEdit.phaser : null);
   let wingAcc = 0;
 
-  // The Phaser layer is where phasers are made, as on MA3: turning it on with
-  // fixtures selected and no phaser in the programmer runs the current
-  // phaser on the selection, so the encoders change something you can see.
-  const progPhasers = $derived((prog?.lines ?? []).filter((l) => 'phaser' in l.content).length);
-  async function runOnSelection(id: number) {
-    if (!selection.length) { ui.echo = { text: 'Select fixtures to run a phaser on them', error: false }; return; }
-    await ui.run(`Phaser ${id}`);
-  }
+  // The Phaser layer is where phasers are made, as on MA3: turning it on
+  // edits the programmer's phaser for the current feature (Position →
+  // its Pan/Tilt phaser). With none there and fixtures selected, a new
+  // phaser starts on the feature; it lives in the programmer until Store.
   async function phaserLayer() {
     ui.encoderLayer = 'phaser';
-    if (progPhasers) return;
-    // Nothing running in the programmer: a phaser picked on purpose (pool
-    // tile, ◀ ▶) runs on the selection; otherwise a new phaser starts, so
-    // edits never land in a stored phaser by accident.
+    if (phaserEdit.hasFeaturePhaser) { phaserEdit.chosen = null; return; }
     if (!selection.length) { ui.echo = { text: 'Select fixtures, then tap Phaser to start a phaser on them', error: false }; return; }
-    const id = phaserEdit.chosen !== null && phaserEdit.id !== null ? phaserEdit.id : await phaserEdit.startNew();
-    await runOnSelection(id);
+    try { await phaserEdit.startNew(); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   }
-  // ◀ ▶ pick another phaser; it replaces the running one on the selection.
+  // ◀ ▶ step through the phaser presets; the picked one runs on the selection.
   async function stepPhaser(dir: number) {
     const next = phaserEdit.cycle(dir);
-    if (next !== null) await runOnSelection(next);
+    if (next !== null && selection.length) engine.fire({ cmd: 'apply_preset', preset: next });
   }
   const pe = phaserEdit;
   // Fade / Delay layers (MA3): individual times per fixture. The first
@@ -157,7 +149,7 @@
     <!-- MA3 step bar: pick a step (or All) for the value encoder; + adds one. -->
     <div class="stepbar">
       <button type="button" class="chip" aria-label="Previous phaser" onclick={() => stepPhaser(-1)}>◀</button>
-      <span class="phn"><span class="m">Phaser {ph.id}</span> <span class="dim">{ph.name}</span></span>
+      <span class="phn"><span class="m">Phaser {pe.label}</span> <span class="dim">{ph.name}</span></span>
       <button type="button" class="chip" aria-label="Next phaser" onclick={() => stepPhaser(1)}>▶</button>
       <span class="sep"></span>
       <button type="button" class="chip st" class:on={pe.selStep === null} onclick={() => (pe.step = null)}>All</button>

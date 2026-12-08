@@ -14,7 +14,7 @@ const fire = (cmd: string) => () => engine.fire({ cmd });
 
 export const COMMAND_KEYS: CommandKey[] = [
   { l: 'Fixture', kind: 'obj', act: w('Fixture') }, { l: 'Group', kind: 'obj', act: w('Group') }, { l: 'Preset', kind: 'obj', act: w('Preset') },
-  { l: 'Phaser', kind: 'obj', act: w('Phaser') }, { l: 'Sequ', kind: 'obj', act: w('Sequence') },
+  { l: 'Macro', kind: 'obj', act: w('Macro') }, { l: 'Sequ', kind: 'obj', act: w('Sequence') },
   { l: 'Cue', kind: 'obj', act: w('Cue') }, { l: 'Exec', kind: 'obj', act: w('Executor') }, { l: 'Page', kind: 'obj', act: w('Page') },
   { l: 'Store', act: w('Store') }, { l: 'Update', act: w('Update') },
   { l: 'Delete', act: w('Delete') }, { l: 'Label', act: w('Label') }, { l: 'Assign', act: w('Assign') }, { l: 'Goto', act: w('Goto') },

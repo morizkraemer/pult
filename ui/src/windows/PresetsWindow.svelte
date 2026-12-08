@@ -15,36 +15,32 @@
   const show = $derived(engine.show);
   const prog = $derived(engine.snap?.state.programmer);
   const dynamic = $derived(!settings.pool || settings.pool === 'dynamic');
-  const kind = $derived<PresetKind | 'phaser'>(dynamic ? ui.presetPool : (settings.pool as PresetKind));
+  // A window saved on the old Phasers pool shows the All pool.
+  const kind = $derived<PresetKind>(dynamic ? ui.presetPool : settings.pool === 'phaser' ? 'all' : (settings.pool as PresetKind));
   const pool = $derived(PRESET_POOLS.find((p) => p.kind === kind));
   const used = $derived(new Set((prog?.lines ?? []).flatMap((l) => ('preset' in l.content ? [l.content.preset] : []))));
-  const usedPh = $derived(new Set((prog?.lines ?? []).flatMap((l) => ('phaser' in l.content ? [l.content.phaser] : []))));
 
-  const tiles = $derived<Tile[]>(kind === 'phaser'
-    ? (show?.phasers ?? []).map((p) => ({ id: p.id, label: p.name, state: usedPh.has(p.id) ? 'sel' : '' }))
-    : (show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, state: used.has(p.id) ? 'sel' : '', swatch: show ? presetColor(show, p) : undefined })));
-  const count = (k: string) => (k === 'phaser' ? show?.phasers.length ?? 0 : show?.presets.filter((p) => p.kind === k).length ?? 0);
+  // A preset holding a phaser is marked (MA3 shows its phaser symbol).
+  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, state: used.has(p.id) ? 'sel' : '', swatch: show ? presetColor(show, p) : undefined, phaser: !!p.phaser })));
+  const count = (k: string) => show?.presets.filter((p) => p.kind === k).length ?? 0;
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 
-  function pick(k: PresetKind | 'phaser') {
+  function pick(k: PresetKind) {
     if (dynamic) ui.presetPool = k;
     else screens.setWindowSettings(id, { pool: k });
   }
   function swipe(t: Tile, empty: boolean): SwipeTarget {
-    if (kind === 'phaser') return { words: `Phaser ${t.id}`, name: t.label, empty, noMove: usedPh.has(t.id) ? 'clear the programmer first' : undefined,
-      edit: () => { ui.line = ''; ui.run(`Edit Phaser ${t.id}`); } };
-    return { words: `Preset ${pool!.pool}.${t.id}`, name: t.label, empty };
+    const words = `Preset ${pool!.pool}.${t.id}`;
+    return { words, name: t.label, empty, edit: t.phaser ? () => { ui.line = ''; ui.run(`Edit ${words}`); } : undefined };
   }
   function tap(n: number, empty: boolean) {
-    const words = kind === 'phaser' ? `Phaser ${n}` : `Preset ${pool!.pool}.${n}`;
-    ui.object(words, empty ? () => {} : undefined);
+    ui.object(`Preset ${pool!.pool}.${n}`, empty ? () => {} : undefined);
   }
 </script>
 
 <div class="kinds">
   <span class="dim">{dynamic ? 'Dynamic' : 'Fixed'}</span>
   {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={kind === p.kind} onclick={() => pick(p.kind)}>{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
-  <button type="button" class="kind" class:on={kind === 'phaser'} onclick={() => pick('phaser')}>FX{#if count('phaser')}<span class="cnt">{count('phaser')}</span>{/if}</button>
 </div>
 <Pool title="Presets" bare {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
 

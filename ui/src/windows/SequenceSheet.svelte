@@ -29,7 +29,7 @@
     const c = l.content;
     // Pool address (4.3), as typed and shown on the tiles, not the internal id.
     if ('preset' in c) { const id = c.preset; const p = show.presets.find((x) => x.id === id); return p ? `Preset ${presetAddress(p)} ${p.name}` : `Preset ${id}`; }
-    if ('phaser' in c) { const id = c.phaser; return `Phaser ${id} ${show.phasers.find((p) => p.id === id)?.name ?? ''}`; }
+    if ('phaser' in c) return `Phaser ${c.phaser.name}`;
     if ('release' in c) return c.release.length ? `Release ${c.release.join(' · ')}` : 'Release (all)';
     return Object.entries(c.values).map(([a, v]) => `${a} ${Math.round(v * 100)}`).join(' · ');
   }

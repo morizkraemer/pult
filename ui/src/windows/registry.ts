@@ -80,17 +80,19 @@ export const WINDOWS: WindowDef[] = [
   { type: 'presets', name: 'Presets', tabs: ['Common', 'Presets'], min: { w: 3, h: 2 }, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     settings: [{ key: 'pool', label: 'Pool', default: 'dynamic',
-      choices: () => [{ value: 'dynamic', label: 'Dynamic' }, ...PRESET_POOLS.map((p) => ({ value: p.kind, label: `${p.pool} ${p.name}` })), { value: 'phaser', label: 'Phasers' }] },
+      choices: () => [{ value: 'dynamic', label: 'Dynamic' }, ...PRESET_POOLS.map((p) => ({ value: p.kind, label: `${p.pool} ${p.name}` }))] },
       COLUMNS, EMPTY],
     title: (w) => {
       const k = w.settings?.pool;
       const p = PRESET_POOLS.find((x) => x.kind === k);
-      return p ? `Presets ${p.pool} ${p.name}` : k === 'phaser' ? 'Phasers' : 'Presets · dynamic';
+      return p ? `Presets ${p.pool} ${p.name}` : 'Presets · dynamic';
     } },
-  pool('phasers', 'Phasers', 'phasers', ['Pools', 'Presets']),
+  // The old Phasers pool (phasers are presets now): saved views show the All pool there.
+  { type: 'phasers', name: 'Presets 21 All', tabs: [], min: { w: 3, h: 2 }, body: PresetsWindow,
+    props: (w) => ({ id: w.id, settings: { ...(w.settings ?? {}), pool: 'all' } }), title: () => 'Presets 21 All' },
   { type: 'phaser-editor', name: 'Phaser editor', tabs: ['Common', 'Presets', 'Tools'], min: { w: 6, h: 4 }, body: PhaserEditor,
     props: (w) => ({ settings: w.settings ?? {} }),
-    settings: [{ key: 'pool', label: 'Phaser pool', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
+    settings: [{ key: 'pool', label: 'Phaser presets', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
   pool('sequences', 'Sequences', 'sequences', ['Common', 'Pools', 'Playback']),
   pool('views', 'Views', 'views', ['Pools']),
   { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: { w: 2, h: 2 }, body: MacrosWindow,

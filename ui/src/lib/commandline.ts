@@ -7,7 +7,7 @@ import { NO_MATRICKS, PRESET_POOLS, presetAddress, type Align, type Command, typ
 import { MAX_PAGE, visibleExecutor } from './executors';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
-export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro';
+export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
@@ -54,7 +54,6 @@ add(['fixture', 'fi', 'f'], { obj: 'fixture' });
 add(['fix'], { verb: 'fix' });
 add(['group', 'gro', 'gr', 'g'], { obj: 'group' });
 add(['preset', 'pre', 'pr', 'p'], { obj: 'preset' });
-add(['phaser', 'pha', 'ph'], { obj: 'phaser' });
 add(['sequence', 'sequ', 'seq', 'sq'], { obj: 'sequence' });
 add(['cue', 'cu', 'c'], { obj: 'cue' });
 add(['executor', 'exec', 'exe', 'ex', 'e'], { obj: 'executor' });
@@ -353,7 +352,7 @@ export interface Plan {
   selectExecutor?: number;
   /** A view command, carried out by the screen, not the engine. */
   view?: ViewAction;
-  /** Open this phaser in the phaser editor. */
+  /** Open this preset's phaser in the phaser editor (preset id). */
   editPhaser?: number;
   /** Stage a patch change in the Patch draft (Fixture 301 Patch 1.15). */
   patch?: { fixtures: number[]; address: { universe: number; address: number } | null };
@@ -373,7 +372,7 @@ export type MacroAction =
   | { op: 'copy' | 'move'; id: number; to: number };
 
 /** Pool object kinds that Copy / Move take, as Swipey offers them. */
-const POOL_KINDS: ObjectKind[] = ['group', 'preset', 'phaser', 'sequence', 'view', 'macro'];
+const POOL_KINDS: ObjectKind[] = ['group', 'preset', 'sequence', 'view', 'macro'];
 
 /** Executor 3 (on the current page, where a fixed executor covers its slot) or Executor 2.3. */
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
@@ -516,10 +515,13 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number)) throw new Error(`no cue ${number} in sequence ${sequence}`);
         return { commands: [], editCue: { sequence, number } };
       }
-      if (first?.kind !== 'phaser') throw new Error('Edit what? Edit Cue <n>, Edit Phaser <n> or Edit Macro <n>');
-      const id = single(first);
-      if (!ctx.show.phasers.some((x) => x.id === id)) throw new Error(`phaser ${id} is empty; tap an empty tile in the phaser editor to make one`);
-      return { commands: [], editPhaser: id };
+      if (first?.kind !== 'preset') throw new Error('Edit what? Edit Cue <n>, Edit Preset <pool.n> or Edit Macro <n>');
+      // MA3: phasers are stored in presets; Edit on one opens its phaser.
+      const ref = poolRef(presetRef(first), ctx.presetKind);
+      const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);
+      if (!hit) throw new Error(`no preset ${ref}`);
+      if (!hit.phaser) throw new Error(`preset ${ref} holds no phaser; apply it, change values and Update to edit it`);
+      return { commands: [], editPhaser: hit.id };
     }
 
     case 'store': {
@@ -600,7 +602,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'view') return { commands: [], view: { op: 'delete', ids: expand(first) } };
       if (first.kind === 'macro') return { commands: [], macro: { op: 'delete', ids: expand(first) } };
       switch (first.kind) {
-        case 'group': case 'phaser': case 'sequence':
+        case 'group': case 'sequence':
           return { commands: expand(first).map((id) => ({ cmd: 'edit', op: `delete_${first.kind}`, id, ...(force ? { force } : {}) })) };
         case 'preset': {
           const ref = poolRef(presetRef(first), ctx.presetKind);
@@ -632,7 +634,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'macro') return { commands: [], macro: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label }] };
-      if (!['group', 'preset', 'sequence', 'phaser'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
+      if (!['group', 'preset', 'sequence'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
       let id = single(first);
       if (first.kind === 'preset') {
         const ref = poolRef(presetRef(first), ctx.presetKind);
@@ -855,9 +857,6 @@ export function plan(p: Parsed, ctx: Context): Plan {
     }
     case 'preset':
       cmds.push({ cmd: 'apply_preset', preset: poolRef(presetRef(first), ctx.presetKind) });
-      break;
-    case 'phaser':
-      cmds.push({ cmd: 'apply_phaser', phaser: single(first) });
       break;
     case 'executor': {
       const e = findExecutor(ctx, first.spans[0].from);

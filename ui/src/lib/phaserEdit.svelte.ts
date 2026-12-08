@@ -1,22 +1,29 @@
 // The phaser being edited, shared by the phaser editor window(s), the
 // encoder bar's Phaser layer (step bar + encoders) and the fixture sheet's
 // phaser columns, so they stay in step wherever they sit on the screen.
-// Changes show at once (local copy) and go to the engine as put_phaser at
-// most every 80 ms; the engine counts a run of puts on one phaser as one
-// Oops step.
+// MA3: a phaser lives in the programmer until Store puts it into a preset
+// (or a cue). The editor edits either the programmer's phaser (sent as
+// edit_programmer_phaser) or one stored in a preset (sent as put_preset, one
+// Oops step per run of edits). Changes show at once (local copy) and go to
+// the engine at most every 80 ms.
 
 import { engine } from './engine.svelte';
-import { attributes, isIntensity, lengthsFromStarts, lineSlot, stepStarts, timeline, wave } from './phaser';
+import { attributes, circle, isIntensity, lengthsFromStarts, lineSlot, phaserPresets, stepStarts, timeline, wave } from './phaser';
 import { FEATURE_GROUPS, lineFixtures, SHORT, type FeatureGroup } from './attributes';
-import type { FixtureId, Phaser } from './types';
+import { presetAddress, type CueLine, type FixtureId, type Phaser } from './types';
 import { expandUnits } from './fixtureId';
 
 const SEND_MS = 80;
 const HOLD_MS = 700;
 
+/** The edited phaser: one in the programmer (its programmer id) or one stored in a preset (preset id). */
+export type PhaserRef = { prog: number } | { preset: number };
+const sameRef = (a: PhaserRef | null, b: PhaserRef | null) =>
+  !!a && !!b && ('prog' in a ? 'prog' in b && a.prog === b.prog : 'preset' in b && a.preset === b.preset);
+
 class PhaserEdit {
-  /** Chosen phaser id; null = follow the programmer's last phaser, else the first one. */
-  chosen = $state<number | null>(null);
+  /** Phaser picked on purpose (pool tile, ◀ ▶, Edit Preset); null = follow the programmer. */
+  chosen = $state<PhaserRef | null>(null);
   /** Attribute shown in the curve and the step values; null = follow the feature group. */
   chosenAttr = $state<string | null>(null);
   /** Selected step index; null = All steps. */
@@ -28,23 +35,53 @@ class PhaserEdit {
   /** Encoder bar feature group, kept in step by ui (no import cycle). */
   featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
 
-  #local = $state<Phaser | null>(null);
+  #local = $state<{ ref: PhaserRef; phaser: Phaser } | null>(null);
   #sendTimer: ReturnType<typeof setTimeout> | null = null;
   #holdTimer: ReturnType<typeof setTimeout> | null = null;
 
-  get id(): number | null {
+  /**
+   * What the editor edits: a chosen preset; else the programmer phaser that
+   * drives the encoder bar's feature group (latest first); else a chosen
+   * programmer phaser; else the last one in the programmer. null = nothing,
+   * and the Phaser layer starts a new phaser instead.
+   */
+  get ref(): PhaserRef | null {
     const show = engine.show;
     if (!show) return null;
-    if (this.chosen !== null && show.phasers.some((p) => p.id === this.chosen)) return this.chosen;
-    const lines = engine.snap?.state.programmer.lines ?? [];
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const c = lines[i].content;
-      if ('phaser' in c && show.phasers.some((p) => p.id === c.phaser)) return c.phaser;
+    const c = this.chosen;
+    if (c && 'preset' in c && show.presets.some((p) => p.id === c.preset && p.phaser)) return c;
+    const own = this.programmerPhasers;
+    const feat = this.featureGroup.attributes;
+    const forFeature = [...own].reverse().find((p) => attributes(p).some((a) => feat.includes(a)));
+    if (forFeature) return { prog: forFeature.id };
+    if (c && 'prog' in c && own.some((p) => p.id === c.prog)) return c;
+    return own.length ? { prog: own[own.length - 1].id } : null;
+  }
+  /** Phasers the programmer holds itself (not preset calls), in line order. */
+  get programmerPhasers(): Phaser[] {
+    const out: Phaser[] = [];
+    for (const l of engine.snap?.state.programmer.lines ?? []) {
+      if ('phaser' in l.content && !out.some((p) => p.id === (l.content as { phaser: Phaser }).phaser.id)) out.push(l.content.phaser);
     }
-    // Nothing chosen and no phaser in the programmer: nothing to edit. The
-    // Phaser layer then starts a new phaser rather than editing a stored
-    // one (Phaser 1 is used by cues).
-    return null;
+    return out;
+  }
+  /** True if the programmer has a phaser on the feature group's attributes. */
+  get hasFeaturePhaser(): boolean {
+    const feat = this.featureGroup.attributes;
+    return this.programmerPhasers.some((p) => attributes(p).some((a) => feat.includes(a)));
+  }
+  /** Short name of what is edited: "Prog" or the preset address. */
+  get label(): string {
+    const r = this.ref;
+    if (!r) return '–';
+    if ('prog' in r) return 'Prog';
+    const p = engine.show?.presets.find((x) => x.id === r.preset);
+    return p ? presetAddress(p) : '–';
+  }
+  /** True if `l` runs the edited phaser. */
+  runs(l: CueLine, r: PhaserRef | null = this.ref): boolean {
+    if (!r) return false;
+    return 'prog' in r ? 'phaser' in l.content && l.content.phaser.id === r.prog : 'preset' in l.content && l.content.preset === r.preset;
   }
 
   #wasEmpty = true;
@@ -61,24 +98,32 @@ class PhaserEdit {
     });
   }
 
-  /** Next free phaser pool number. */
-  get freeId(): number {
-    return Math.max(0, ...(engine.show?.phasers ?? []).map((p) => p.id)) + 1;
-  }
-
-  /** Starts a new phaser (a two-step wave on the feature group's attribute) and edits it. */
+  /**
+   * Starts a new phaser in the programmer (a two-step wave on the feature
+   * group's first attribute) on the selection and edits it. It stays in the
+   * programmer until stored.
+   */
   async startNew(): Promise<number> {
-    const id = this.freeId;
-    await this.create(id);
+    const feat = this.featureGroup.attributes;
+    const a = feat[0] ?? 'Dimmer';
+    const [lo, hi] = defaultSwing(a, false);
+    // Position starts as a Pan/Tilt circle, anything else as a wave.
+    const phaser = feat.includes('Pan') && feat.includes('Tilt') ? circle(0, 'Circle') : wave(0, `${SHORT[a] ?? a} wave`, a, lo, hi);
+    const r = await engine.send({ cmd: 'apply_phaser', phaser });
+    const id = Number(r?.id ?? 0);
+    this.chosen = { prog: id };
+    this.chosenAttr = a;
+    this.step = 0;
     return id;
   }
 
   /** The phaser as the editor shows it: local edits first, then the engine's. */
   get phaser(): Phaser | null {
-    const id = this.id;
-    if (id === null) return null;
-    if (this.#local?.id === id) return this.#local;
-    return engine.show?.phasers.find((p) => p.id === id) ?? null;
+    const r = this.ref;
+    if (!r) return null;
+    if (this.#local && sameRef(this.#local.ref, r)) return this.#local.phaser;
+    if ('preset' in r) return engine.show?.presets.find((p) => p.id === r.preset)?.phaser ?? null;
+    return this.programmerPhasers.find((p) => p.id === r.prog) ?? null;
   }
 
   get attrs(): string[] { const p = this.phaser; return p ? attributes(p) : []; }
@@ -145,8 +190,7 @@ class PhaserEdit {
     return gid !== undefined ? group(gid) : { label: 'Nothing', fixtures: [] };
   }
   get usedGroup(): number | null {
-    const p = this.phaser;
-    for (const l of engine.snap?.state.programmer.lines ?? []) if (p && 'phaser' in l.content && l.content.phaser === p.id && 'group' in l.target) return l.target.group;
+    for (const l of engine.snap?.state.programmer.lines ?? []) if (this.runs(l) && 'group' in l.target) return l.target.group;
     return null;
   }
   nextSource() {
@@ -162,9 +206,9 @@ class PhaserEdit {
    */
   /** MAtricks spread of the edited phaser's programmer lines (fixture → slot). */
   get spread(): Record<string, [number, number]> {
-    const id = this.id, out: Record<string, [number, number]> = {};
+    const out: Record<string, [number, number]> = {};
     for (const l of engine.snap?.state.programmer.lines ?? []) {
-      if ('phaser' in l.content && l.content.phaser === id) Object.assign(out, l.spread ?? {});
+      if (this.runs(l)) Object.assign(out, l.spread ?? {});
     }
     return out;
   }
@@ -174,7 +218,7 @@ class PhaserEdit {
     const p = this.phaser, show = engine.show;
     if (!p || !show) return out;
     for (const l of engine.snap?.state.programmer.lines ?? []) {
-      if (!('phaser' in l.content) || l.content.phaser !== p.id) continue;
+      if (!this.runs(l)) continue;
       // Spread across the units the edited attribute lands on (cells of a
       // fixture with cells), as the engine does.
       const fx = expandUnits(show, lineFixtures(show, l), this.attr);
@@ -200,11 +244,11 @@ class PhaserEdit {
 
   /** Changes the edited phaser through `fn` (on a copy). */
   update(fn: (p: Phaser) => void) {
-    const cur = this.phaser;
-    if (!cur) return;
+    const cur = this.phaser, ref = this.ref;
+    if (!cur || !ref) return;
     const next = structuredClone($state.snapshot(cur)) as Phaser;
     fn(next);
-    this.#local = next;
+    this.#local = { ref, phaser: next };
     if (!this.#sendTimer) this.#sendTimer = setTimeout(() => this.flush(), SEND_MS);
   }
 
@@ -212,34 +256,32 @@ class PhaserEdit {
   flush() {
     if (this.#sendTimer) clearTimeout(this.#sendTimer);
     this.#sendTimer = null;
-    const p = this.#local;
-    if (!p) return;
-    engine.send({ cmd: 'edit', op: 'put_phaser', phaser: $state.snapshot(p) }).catch((e) => console.warn('put_phaser', e.message));
+    const l = this.#local;
+    if (!l) return;
+    const phaser = $state.snapshot(l.phaser) as Phaser;
+    const r = l.ref;
+    if ('prog' in r) {
+      engine.send({ cmd: 'edit_programmer_phaser', phaser }).catch((e) => console.warn('edit_programmer_phaser', e.message));
+    } else {
+      const pr = engine.show?.presets.find((p) => p.id === r.preset);
+      if (pr) engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...$state.snapshot(pr), phaser } }).catch((e) => console.warn('put_preset', e.message));
+    }
     // Keep showing the local copy until the engine's show has caught up.
     if (this.#holdTimer) clearTimeout(this.#holdTimer);
     this.#holdTimer = setTimeout(() => { if (!this.#sendTimer) this.#local = null; }, HOLD_MS);
   }
 
   /** Picks a phaser to edit. */
-  choose(id: number) { this.chosen = id; this.step = 0; }
-  /** Previous / next phaser in the pool; returns its id. */
+  choose(r: PhaserRef) { this.chosen = r; this.step = 0; }
+  /** Previous / next phaser preset; picks it and returns its preset id. */
   cycle(dir: number): number | null {
-    const list = (engine.show?.phasers ?? []).map((p) => p.id).sort((a, b) => a - b);
+    const list = phaserPresets(engine.show ?? ({ presets: [] } as never)).map((p) => p.id);
     if (!list.length) return null;
-    const cur = list.indexOf(this.id ?? list[0]);
-    const next = list[(cur + dir + list.length) % list.length];
-    this.choose(next);
+    const r = this.ref;
+    const at = r && 'preset' in r ? list.indexOf(r.preset) : -1;
+    const next = list[at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length];
+    this.choose({ preset: next });
     return next;
-  }
-
-  /** Makes a new two-step wave in pool slot `id` on the feature group's first attribute and edits it. */
-  async create(id: number) {
-    const a = this.featureGroup.attributes[0] ?? 'Dimmer';
-    const [lo, hi] = defaultSwing(a, false);
-    await engine.send({ cmd: 'edit', op: 'put_phaser', phaser: wave(id, `${SHORT[a] ?? a} wave`, a, lo, hi) });
-    this.chosen = id;
-    this.chosenAttr = a;
-    this.step = 0;
   }
 
   setStepValue(i: number, v: number) { const a = this.attr; this.update((q) => { q.steps[i].values[a] = this.clampV(v); }); }
@@ -290,8 +332,9 @@ class PhaserEdit {
     this.update((q) => Object.assign(q, fresh, { mode: q.mode, bpm: q.bpm, speed_master: q.speed_master }));
     this.step = 0;
   }
-  toggleCurve(i: number, k: 'curve_in' | 'curve_out') {
-    this.update((q) => { q.steps[i][k] = (q.steps[i][k] ?? 'sine') === 'sine' ? 'linear' : 'sine'; });
+  /** MA3 Accel / Decel of step `i` (-1 = eased, 0 = linear, 2 = abrupt). */
+  setEase(i: number, k: 'accel' | 'decel', v: number) {
+    this.update((q) => { q.steps[i][k] = Math.max(-1, Math.min(2, v)); });
   }
   toggleMode() {
     this.update((q) => {

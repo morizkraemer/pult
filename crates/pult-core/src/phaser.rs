@@ -2,8 +2,7 @@
 //! gives an attribute at that point. Pure functions, used by the render.
 
 use crate::attribute::Attribute;
-use crate::model::{Curve, Phaser, PhaserMode};
-use std::f32::consts::PI;
+use crate::model::{Phaser, PhaserMode};
 
 /// Attributes a phaser drives (any attribute set in any step).
 pub fn attributes(p: &Phaser) -> Vec<Attribute> {
@@ -96,21 +95,15 @@ pub fn step_starts(p: &Phaser) -> Vec<f32> {
     out
 }
 
-fn ease(c: Curve, u: f32) -> f32 {
-    match c {
-        Curve::Sine => (1.0 - (PI * u).cos()) / 2.0,
-        Curve::Linear => u,
-    }
-}
-
-/// Fade shape from one step into the next: the first half follows the
-/// outgoing step's curve, the second half the incoming step's.
-fn fade(out: Curve, inc: Curve, u: f32) -> f32 {
-    if u < 0.5 {
-        ease(out, u)
-    } else {
-        ease(inc, u)
-    }
+/// MA3 Accel / Decel (proportional) as a cubic Hermite fade from 0 to 1:
+/// the start and end slopes are (1 + accel) and (1 + decel) times the
+/// straight line's. -1 = flat (eased), 0 = linear, 2 = steep; clamped to
+/// -1..2 so the fade never overshoots.
+pub fn fade(accel: f32, decel: f32, u: f32) -> f32 {
+    let m0 = 1.0 + accel.clamp(-1.0, 2.0);
+    let m1 = 1.0 + decel.clamp(-1.0, 2.0);
+    let (u2, u3) = (u * u, u * u * u);
+    (-2.0 * u3 + 3.0 * u2) + m0 * (u3 - 2.0 * u2 + u) + m1 * (u3 - u2)
 }
 
 /// Value of one attribute at cycle position `x` (0..1), Size applied.
@@ -151,7 +144,7 @@ pub fn value(p: &Phaser, attr: &Attribute, x: f32) -> Option<f32> {
     let v = if tr > 0.0 && local > 1.0 - tr {
         let u = (local - (1.0 - tr)) / tr;
         let next = &p.steps[(i + 1) % n];
-        a + (b - a) * fade(step.curve_out, next.curve_in, u)
+        a + (b - a) * fade(step.accel, next.decel, u)
     } else {
         a
     };
@@ -291,8 +284,8 @@ mod tests {
     fn linear_curves_fade_in_a_straight_line() {
         let mut p = phaser(&[1.0, 0.0], 1.0, 1.0);
         for s in &mut p.steps {
-            s.curve_in = Curve::Linear;
-            s.curve_out = Curve::Linear;
+            s.accel = 0.0;
+            s.decel = 0.0;
         }
         approx(value(&p, &Attribute::Dimmer, 0.125).unwrap(), 0.75);
     }
@@ -334,5 +327,38 @@ mod tests {
         assert_eq!(p.length, 1.0);
         let q: PhaserStep = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(p, q);
+    }
+
+    #[test]
+    fn accel_decel_shape_the_fade_like_ma3() {
+        // -1 = eased (flat at both ends), 0 = linear, 2 = abrupt.
+        approx(fade(0.0, 0.0, 0.25), 0.25);
+        assert!(fade(-1.0, -1.0, 0.1) < 0.05);
+        assert!(fade(2.0, 2.0, 0.1) > 0.2);
+        approx(fade(-1.0, -1.0, 0.5), 0.5);
+        approx(fade(2.0, -1.0, 1.0), 1.0);
+        // Never overshoots, however far it is turned.
+        for k in 0..=20 {
+            let u = k as f32 / 20.0;
+            let v = fade(5.0, 5.0, u);
+            assert!((0.0..=1.0).contains(&v), "{u}: {v}");
+        }
+    }
+
+    #[test]
+    fn old_curves_load_as_accel_decel() {
+        let s: crate::model::PhaserStep = serde_json::from_str(
+            r#"{"values":{"Dimmer":1},"curve_in":"linear","curve_out":"sine"}"#,
+        )
+        .unwrap();
+        assert_eq!((s.accel, s.decel), (-1.0, 0.0));
+        let s: crate::model::PhaserStep =
+            serde_json::from_str(r#"{"values":{"Dimmer":1}}"#).unwrap();
+        assert_eq!((s.accel, s.decel), (-1.0, -1.0));
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(
+            json.contains("\"accel\":-1.0") && !json.contains("curve"),
+            "{json}"
+        );
     }
 }

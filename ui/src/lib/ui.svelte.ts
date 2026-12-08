@@ -25,7 +25,7 @@ class Ui {
   encoderLayer = $state<'absolute' | 'phaser' | 'fade' | 'delay'>('absolute');
   #featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
   /** Preset pool shown in Program; follows the feature group, as on MA3. */
-  presetPool = $state<PresetKind | 'phaser'>(FEATURE_GROUPS[0].kind);
+  presetPool = $state<PresetKind>(FEATURE_GROUPS[0].kind);
 
   get featureGroup() { return this.#featureGroup; }
   /** Feature group step from a controller key (wraps). */
@@ -72,9 +72,9 @@ class Ui {
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.editCue) await this.editCue(p.editCue.sequence, p.editCue.number);
       if (p.editPhaser !== undefined) {
-        // MA3: Edit Phaser opens it in the Phaser layer; the editor window,
+        // MA3: Edit on a phaser preset opens it in the Phaser layer; the editor window,
         // where placed, follows it.
-        phaserEdit.choose(p.editPhaser);
+        phaserEdit.choose({ preset: p.editPhaser });
         this.encoderLayer = 'phaser';
       }
       this.echo = { text, error: false };

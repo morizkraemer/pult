@@ -12,10 +12,10 @@
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { expandUnits } from '../lib/fixtureId';
-  import { lineSlot, slotPosition, stepStarts, lengthsFromStarts, value } from '../lib/phaser';
+  import { lineSlot, phaserPresets, slotPosition, stepStarts, lengthsFromStarts, value } from '../lib/phaser';
   import { fixtureAttributes, orderAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
-  import type { Phaser, Tile } from '../lib/types';
+  import { presetAddress, type Phaser, type Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
   import { sizeClass } from '../lib/winSize';
 
@@ -128,7 +128,7 @@
         tap: () => pe.update((q) => { const o = ['fade', 'snap', 'finish'] as const; q.on_stop = o[(o.indexOf(q.on_stop ?? 'fade') + 1) % 3]; }) },
       { k: 'STOP FADE', v: `${+(p.stop_fade ?? 1).toFixed(2)} s`, edit: { get: () => p.stop_fade ?? 1, set: (n) => pe.update((q) => { q.stop_fade = Math.max(0, n); }), unit: 's' } },
       { k: 'BASE VALUE', v: pe.relative ? 'From cue (relative)' : 'Fixed (absolute)', tap: () => pe.toggleMode() },
-      { k: 'NAME', v: p.name, tap: () => ui.type(`Label Phaser ${p.id} "`) },
+      { k: 'NAME', v: p.name, tap: () => { const r = pe.ref; if (r && 'preset' in r) ui.type(`Label Preset ${pe.label} "`); } },
     ];
   });
   function startEdit(s: Setting) {
@@ -151,39 +151,40 @@
   });
 
   // ---------------------------------------------------------- pool / phaser choice
-  const poolTiles = $derived<Tile[]>((show?.phasers ?? []).map((x) => ({ id: x.id, label: x.name, state: x.id === p?.id ? 'sel' : '' })));
+  // Phaser presets (MA3: phasers are stored in presets). Tile n = the n-th one.
+  const phPresets = $derived(show ? phaserPresets(show) : []);
+  const poolTiles = $derived<Tile[]>(phPresets.map((x, i) => {
+    const r = pe.ref;
+    return { id: i + 1, label: `${presetAddress(x)} ${x.name}`, state: r && 'preset' in r && r.preset === x.id ? 'sel' : '' };
+  }));
   const hasSel = () => (prog?.selection.length ?? 0) > 0;
-  async function runIfSelected(n: number) {
-    if (hasSel()) await ui.run(`Phaser ${n}`);
-  }
-  // Tap = run it on the selection and edit it here; an empty tile makes one.
-  function tapPool(n: number, empty: boolean) {
-    ui.object(`Phaser ${n}`, async () => {
-      if (empty) {
-        try { await pe.create(n); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; return; }
-      } else pe.choose(n);
-      await runIfSelected(n);
-      if (!hasSel()) ui.echo = { text: `Phaser ${n} in the editor. Select fixtures and tap it again to run it.`, error: false };
+  // Tap = edit that preset's phaser here, and run it on the selection.
+  function tapPool(n: number) {
+    const pr = phPresets[n - 1];
+    if (!pr) return;
+    ui.object(`Preset ${presetAddress(pr)}`, async () => {
+      pe.choose({ preset: pr.id });
+      if (hasSel()) engine.fire({ cmd: 'apply_preset', preset: pr.id });
     });
   }
-  async function cycle(dir: number) {
+  function cycle(dir: number) {
     const id = pe.cycle(dir);
-    if (id !== null) await runIfSelected(id);
+    if (id !== null && hasSel()) engine.fire({ cmd: 'apply_preset', preset: id });
   }
 </script>
 
 <div class="pe {mode}" class:pool={showPool} bind:clientWidth={W} bind:clientHeight={H}>
   {#if showPool}
     <section class="poolcol" aria-label="Phaser pool">
-      <div class="sub"><b>Phasers</b><span>pool</span></div>
-      <div class="scroll"><Pool title="Phasers" bare tiles={poolTiles} columns={3} minSlots={18} onTap={tapPool} /></div>
+      <div class="sub"><b>Phasers</b><span>presets</span></div>
+      <div class="scroll"><Pool title="Phaser presets" bare tiles={poolTiles} columns={3} showEmpty={false} onTap={tapPool} /></div>
     </section>
   {/if}
 
   <section class="main" aria-label="Phaser curve">
     <div class="sub">
       <button type="button" class="chip" aria-label="Previous phaser" onclick={() => cycle(-1)}>◀</button>
-      {#if p}<b class="nm"><span class="m">{p.id}</span> {p.name}</b>{:else}<b>No phaser</b>{/if}
+      {#if p}<b class="nm"><span class="m">{pe.label}</span> {p.name}</b>{:else}<b>No phaser</b>{/if}
       <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}>▶</button>
       {#if p}<button type="button" class="chip" class:on={picker} onclick={() => (picker = !picker)}>{attr} ▾</button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
@@ -191,7 +192,7 @@
       {#if mode === 'large'}<span class="hint">drag a step up/down, or sideways to move it in time</span>{/if}
     </div>
     {#if !p}
-      <div class="empty dim">No phaser yet. {showPool ? 'Tap an empty tile in the pool to make one.' : 'Tap an empty tile in a Phasers pool window, or make this window wider to get its pool.'}</div>
+      <div class="empty dim">No phaser in the programmer. Select fixtures and tap Phaser on the encoder bar to start one, or tap a phaser preset.</div>
     {:else}
       <div class="plot" bind:clientWidth={cw} bind:clientHeight={ch}>
         <svg bind:this={svg} width={cw} height={ch} role="img" aria-label="Phaser curve with {p.steps.length} steps">
@@ -231,7 +232,7 @@
           {#if mode === 'large'}<button type="button" class="chip" onclick={() => pe.reset()}>Reset</button>{/if}
         </div>
         <table>
-          <thead><tr><th>Step</th><th>Value</th><th>At</th>{#if mode === 'large'}<th>In</th><th>Out</th>{/if}</tr></thead>
+          <thead><tr><th>Step</th><th>Value</th><th>At</th>{#if mode === 'large'}<th>Accel</th><th>Decel</th>{/if}</tr></thead>
           <tbody>
             {#each p.steps as s, i}
               <tr class:lrn={pe.selStep === i} onclick={() => (pe.step = i)}>
@@ -249,8 +250,14 @@
                   {:else}{Math.round(pe.starts[i] * 100)} %{/if}
                 </td>
                 {#if mode === 'large'}
-                  <td><button type="button" class="cv" onclick={(e) => { e.stopPropagation(); pe.toggleCurve(i, 'curve_in'); }}>{(s.curve_in ?? 'sine') === 'sine' ? 'Sine' : 'Linear'}</button></td>
-                  <td><button type="button" class="cv" onclick={(e) => { e.stopPropagation(); pe.toggleCurve(i, 'curve_out'); }}>{(s.curve_out ?? 'sine') === 'sine' ? 'Sine' : 'Linear'}</button></td>
+                  {#each ['accel', 'decel'] as const as k}
+                    <td class="m">
+                      {#if pe.selStep === i}
+                        <input class="m cell" type="number" step="25" min="-100" max="200" value={Math.round((s[k] ?? -1) * 100)} aria-label="Step {i + 1} {k}"
+                          onchange={(e) => { pe.setEase(i, k, +e.currentTarget.value / 100); pe.flush(); }} />
+                      {:else}{Math.round((s[k] ?? -1) * 100)} %{/if}
+                    </td>
+                  {/each}
                 {/if}
               </tr>
             {/each}

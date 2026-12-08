@@ -205,7 +205,7 @@ export const DEFAULT_VIEWS: View[] = [
       { id: 'w1', type: 'fixture-sheet', x: 0, y: 0, w: 8, h: 6 },
       { id: 'w2', type: 'sequence-sheet', x: 0, y: 6, w: 8, h: 5 },
       { id: 'w3', type: 'phaser-editor', x: 8, y: 0, w: 12, h: 8, settings: { pool: false } },
-      { id: 'w4', type: 'phasers', x: 8, y: 8, w: 6, h: 3 },
+      { id: 'w4', type: 'presets', x: 8, y: 8, w: 6, h: 3, settings: { pool: 'all' } },
       { id: 'w5', type: 'groups', x: 14, y: 8, w: 6, h: 3 },
     ],
   },
