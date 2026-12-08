@@ -591,7 +591,7 @@ impl Engine {
                 from,
                 to,
             } => st.fan_attribute(show, attribute, from, to).map_err(e)?,
-            Command::SetMatricks { matricks } => st.set_matricks(matricks),
+            Command::SetMatricks { matricks } => st.set_matricks(show, matricks),
             Command::SetGrid { cells } => st.set_grid(cells),
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?

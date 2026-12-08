@@ -56,3 +56,21 @@ fn tapping_a_fixture_after_a_value_starts_a_new_selection() {
     // the tap starts a new selection with it.
     assert_eq!(st.programmer.selection, vec![fid(3)]);
 }
+
+#[test]
+fn blocks_set_after_a_phaser_respread_it() {
+    let show = default_show();
+    let mut st = EngineState::default();
+    st.select_group(&show, 6).unwrap(); // All lamps: 100 cells
+    st.apply_phaser(&show, show.phasers[0].id, 0.0).unwrap();
+    st.set_matricks(
+        &show,
+        pult_core::matricks::Matricks {
+            blocks: 4,
+            ..Default::default()
+        },
+    );
+    let line = st.programmer.lines.last().unwrap();
+    let slots: std::collections::BTreeSet<_> = line.spread.values().collect();
+    assert_eq!(slots.len(), 25, "100 lamps in blocks of 4");
+}
