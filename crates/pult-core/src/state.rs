@@ -64,6 +64,17 @@ pub struct EngineState {
     /// their cycle (see [`OnStop`]).
     #[serde(skip)]
     pub ending_phasers: Vec<EndingPhaser>,
+    /// Where each phaser's cycle was when its speed last changed:
+    /// key ([`phaser_clock_key`]) → (engine seconds, cycles). A speed change
+    /// continues from the current position instead of jumping (MA3). No
+    /// entry = the speed never changed: cycles = time × rate.
+    #[serde(skip)]
+    pub phaser_clocks: BTreeMap<String, (f64, f64)>,
+}
+
+/// Key of a phaser's clock in [`EngineState::phaser_clocks`].
+pub fn phaser_clock_key(id: PhaserId) -> String {
+    format!("p{id}")
 }
 
 /// A phaser line that has stopped but still shows: fading out or running
@@ -124,6 +135,7 @@ impl Default for EngineState {
             taps: BTreeMap::new(),
             render_cache: None,
             ending_phasers: Vec::new(),
+            phaser_clocks: BTreeMap::new(),
         }
     }
 }
@@ -1163,6 +1175,45 @@ impl EngineState {
         }
     }
 
+    /// Cycles run by a phaser at time `t` with its current `rate` (cycles
+    /// per second), continuing from its last speed change.
+    pub fn phaser_cycles(&self, key: &str, t: f64, rate: f64) -> f64 {
+        match self.phaser_clocks.get(key) {
+            Some(&(t0, c0)) => c0 + (t - t0) * rate,
+            None => t * rate,
+        }
+    }
+
+    /// Cycles per second of every phaser now (speed masters, Learn, BPM).
+    pub fn phaser_rates(&self, show: &Show) -> BTreeMap<String, f64> {
+        show.phasers
+            .iter()
+            .map(|p| {
+                let speed = crate::render::phaser_speed(show, self, p);
+                (phaser_clock_key(p.id), crate::phaser::rate(p, speed))
+            })
+            .collect()
+    }
+
+    /// After a command or controller move: phasers whose rate changed carry
+    /// on from where they were at `now` (`before` = [`Self::phaser_rates`]
+    /// from before the change).
+    pub fn rebase_phaser_clocks(&mut self, before: &BTreeMap<String, f64>, show: &Show, now: f64) {
+        let after = self.phaser_rates(show);
+        for (key, &old) in before {
+            match after.get(key) {
+                Some(&new) if new != old => {
+                    let c = self.phaser_cycles(key, now, old);
+                    self.phaser_clocks.insert(key.clone(), (now, c));
+                }
+                Some(_) => {}
+                None => {
+                    self.phaser_clocks.remove(key);
+                }
+            }
+        }
+    }
+
     /// Follows a Move of a group, phaser or sequence to another pool slot
     /// (see `edit::Edit::MovePoolItem`): the selection, programmer lines and
     /// a running sequence keep working under the new number.
@@ -1201,6 +1252,9 @@ impl EngineState {
                 }
                 if let Some(t) = p.phaser_started.remove(&from) {
                     p.phaser_started.insert(to, t);
+                }
+                if let Some(c) = self.phaser_clocks.remove(&phaser_clock_key(from)) {
+                    self.phaser_clocks.insert(phaser_clock_key(to), c);
                 }
             }
             Pool::Sequence => {

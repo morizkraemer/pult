@@ -152,3 +152,9 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | 65 | `Copy Preset 1.1 At 1.9` and `Move Preset 1.9 At 1.12` were refused: the target was read as the number 1.9 (and 1.10 would have been 1.1). | as written | fixed: `At pool.n` is read as text |
 | 66 | After sliding to Delete or Label, the command line echo kept saying "Delete Group 3 · let go to run" behind the pop-up. | hold a group tile, slide to Delete | fixed: keys that open a pop-up clear the echo |
 | 67 | Checked, ok (touch emulation): hold 400 ms opens the keys, slide to Move + tap an empty tile moves the group; hold and let go in the middle does nothing (no stray tap select); Delete asks first; Copy/Move refuse taken slots; Copy/Move sequence takes the executor along on Move. | | ok |
+
+## Phaser speed (Moriz, 8 Dec: "changing the speed while a phaser is running is buggy")
+
+| # | Bug | Repro | Status |
+|---|-----|-------|--------|
+| 68 | Changing a running phaser's speed made it jump: its position was engine time × speed, so every change (Speed encoder / BPM, FX speed master fader, Learn, MIDI fader) moved it to a different point of the cycle, and turning the encoder scrubbed it back and forth. | Run a phaser, turn Speed | fixed: each phaser keeps its cycle position at its last speed change (EngineState.phaser_clocks, rebased after every command and controller move), so it carries on smoothly at the new speed, as on MA3 |
