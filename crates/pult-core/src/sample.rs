@@ -177,26 +177,31 @@ pub fn sample_show() -> Show {
             id: 1,
             name: "RGB".into(),
             fixtures: crate::fids([11, 12, 13, 14]),
+            grid: Vec::new(),
         },
         Group {
             id: 2,
             name: "Spots".into(),
             fixtures: crate::fids([31, 32]),
+            grid: Vec::new(),
         },
         Group {
             id: 3,
             name: "Washes".into(),
             fixtures: crate::fids([21, 22]),
+            grid: Vec::new(),
         },
         Group {
             id: 4,
             name: "Dimmers".into(),
             fixtures: crate::fids([1, 2]),
+            grid: Vec::new(),
         },
         Group {
             id: 5,
             name: "All".into(),
             fixtures: crate::fids([1, 2, 11, 12, 13, 14, 21, 22, 31, 32]),
+            grid: Vec::new(),
         },
     ];
     show.presets = vec![
@@ -560,6 +565,7 @@ pub fn default_show() -> Show {
         id,
         name: name.into(),
         fixtures,
+        grid: Vec::new(),
     };
     let lamps = |strips: &[u32], cells: &[u16]| -> Vec<FixtureId> {
         strips

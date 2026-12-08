@@ -875,6 +875,10 @@ pub struct Group {
     pub name: String,
     /// Order matters for phasers and fans.
     pub fixtures: Vec<FixtureId>,
+    /// Selection-grid cell (x, y) of each fixture, same order; empty = one
+    /// row. Selecting the group puts it into the grid in this shape (MA3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grid: Vec<(i32, i32)>,
 }
 
 // -------------------------------------------------------------- presets ----
@@ -1238,7 +1242,11 @@ impl From<PhaserIn> for Phaser {
             let n = p.steps.len().max(1) as f32;
             let w = f.width.clamp(0.0, 1.0);
             for s in &mut p.steps {
-                let share = if total > 0.0 { s.legacy_length.max(0.0) / total } else { 1.0 / n };
+                let share = if total > 0.0 {
+                    s.legacy_length.max(0.0) / total
+                } else {
+                    1.0 / n
+                };
                 s.width = Some(share * s.width.unwrap_or(w).clamp(0.0, 1.0));
             }
             p.width = 1.0 / n;

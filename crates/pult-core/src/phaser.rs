@@ -177,7 +177,11 @@ fn rel_layer(p: &Phaser, rel: bool) -> bool {
 /// Phase of spread slot `i` of `n` in turns (0..1 not wrapped).
 pub fn phase_turns(range: (f32, f32), i: usize, n: usize) -> f64 {
     let (from, to) = range;
-    let spread = if n == 0 { 0.0 } else { (to - from) as f64 * i as f64 / n as f64 };
+    let spread = if n == 0 {
+        0.0
+    } else {
+        (to - from) as f64 * i as f64 / n as f64
+    };
     (from as f64 + spread) / 360.0
 }
 
@@ -223,10 +227,17 @@ pub fn place(p: &Phaser, cycles: f64, phase: f64, shot: Option<f64>) -> Option<f
             let span = if n == 0 {
                 1.0
             } else {
-                let tr = p.steps[n - 1].transition.unwrap_or(p.transition).clamp(0.0, 1.0);
+                let tr = p.steps[n - 1]
+                    .transition
+                    .unwrap_or(p.transition)
+                    .clamp(0.0, 1.0);
                 starts[n - 1] + durs[n - 1] * (1.0 - tr) / 2.0
             };
-            if x < 0.5 { 2.0 * x * span } else { (2.0 - 2.0 * x) * span }
+            if x < 0.5 {
+                2.0 * x * span
+            } else {
+                (2.0 - 2.0 * x) * span
+            }
         }
     })
 }
@@ -261,7 +272,11 @@ pub fn layer_value(p: &Phaser, attr: &Attribute, x: f32, rel: bool) -> Option<f3
     if end < 1.0 - 1e-4 && x >= end {
         // After the last step (a rest before the measure ends): intensity
         // is off, other attributes rest where the cycle ends, at step 1.
-        let v = if attr.is_intensity() && !rel { 0.0 } else { vals[0] };
+        let v = if attr.is_intensity() && !rel {
+            0.0
+        } else {
+            vals[0]
+        };
         return Some(sized(p, attr, &vals, v, rel));
     }
     let i = starts.iter().rposition(|s| *s <= x).unwrap_or(0);
@@ -280,7 +295,12 @@ pub fn layer_value(p: &Phaser, attr: &Attribute, x: f32, rel: bool) -> Option<f3
         let accel = step.ease.get(attr).map(|e| e[0]).unwrap_or(step.accel);
         let decel = next.ease.get(attr).map(|e| e[1]).unwrap_or(next.decel);
         let own = |s: &'_ crate::model::PhaserStep| {
-            if rel_layer(p, rel) { s.free_rel.get(attr) } else { s.free.get(attr) }.copied()
+            if rel_layer(p, rel) {
+                s.free_rel.get(attr)
+            } else {
+                s.free.get(attr)
+            }
+            .copied()
         };
         // Hermite end slopes: proportional (scaled by the step's change)
         // or Free (the handle's own offset, MA3 Free spline).

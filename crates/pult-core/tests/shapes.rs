@@ -31,7 +31,10 @@ fn linking_takes_the_shape_and_own_values_win() {
     link_shape(&mut p, snap);
     assert_eq!(p.shape, Some(5));
     assert!(p.steps.iter().all(|s| s.transition == Some(0.0)));
-    assert!(p.steps[0].ease.is_empty(), "calling a shape replaces hand-set curves");
+    assert!(
+        p.steps[0].ease.is_empty(),
+        "calling a shape replaces hand-set curves"
+    );
     // Set by hand: wins over the shape when it is applied again.
     p.steps[1].transition = Some(0.5);
     p.steps[1].own.insert(StepField::Transition);
@@ -40,7 +43,11 @@ fn linking_takes_the_shape_and_own_values_win() {
     assert_eq!(p.steps[0].transition, Some(0.0));
     unlink_shape(&mut p);
     assert_eq!(p.shape, None);
-    assert_eq!(p.steps[0].transition, Some(0.0), "values stay after unlinking");
+    assert_eq!(
+        p.steps[0].transition,
+        Some(0.0),
+        "values stay after unlinking"
+    );
 }
 
 #[test]
@@ -99,7 +106,11 @@ fn programmer_phasers_follow_their_shape() {
         LineContent::Phaser(p) => p.steps[0].transition,
         _ => None,
     };
-    assert_eq!(get(&st), Some(0.0), "applied phaser takes its shape's values");
+    assert_eq!(
+        get(&st),
+        Some(0.0),
+        "applied phaser takes its shape's values"
+    );
     let mut snap = show.shape(5).unwrap().clone();
     snap.steps[0].transition = 0.25;
     apply_all(&mut show, vec![Edit::PutShape { shape: snap }]).unwrap();

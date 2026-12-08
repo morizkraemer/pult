@@ -6,7 +6,10 @@ use pult_core::sample::sample_show;
 use pult_core::*;
 
 fn value(show: &Show, st: &EngineState, t: f64, id: u32, a: Attribute) -> Option<f32> {
-    pult_core::render::resolve(show, st, t).get(&fid(id)).and_then(|v| v.get(&a)).copied()
+    pult_core::render::resolve(show, st, t)
+        .get(&fid(id))
+        .and_then(|v| v.get(&a))
+        .copied()
 }
 
 fn own_phasers(st: &EngineState) -> Vec<(Vec<FixtureId>, Phaser)> {
@@ -27,7 +30,10 @@ fn a_one_shot_runs_across_the_fixtures_one_after_another() {
     // each does its whole cycle.
     let mut p = Phaser::wave(0, "", Attribute::Dimmer, 0.0, 1.0);
     p.nshot = Some(1.0);
-    let at = |run: f64, phase: f64| place(&p, 0.0, phase, Some(run)).map(|x| layer_value(&p, &Attribute::Dimmer, x, false).unwrap());
+    let at = |run: f64, phase: f64| {
+        place(&p, 0.0, phase, Some(run))
+            .map(|x| layer_value(&p, &Attribute::Dimmer, x, false).unwrap())
+    };
     // Phase 0: peak at half a cycle, gone after one.
     assert!((at(0.5, 0.0).unwrap() - 1.0).abs() < 0.01);
     assert_eq!(at(1.01, 0.0), None);
@@ -48,7 +54,10 @@ fn a_finished_one_shot_does_not_come_back_while_it_fades_out() {
     p.stop_fade = 2.0;
     st.apply_phaser(&show, p, 0.0).unwrap();
     // Long done (and let go) at 5 s; then the programmer is cleared.
-    assert_eq!(value(&show, &st, 5.25, 1, Attribute::Dimmer).unwrap_or(0.0), 0.0);
+    assert_eq!(
+        value(&show, &st, 5.25, 1, Attribute::Dimmer).unwrap_or(0.0),
+        0.0
+    );
     let before = st.running_phasers(&show, 5.0);
     st.clear_all();
     st.end_phasers(&show, before, 5.0);
@@ -75,7 +84,10 @@ fn sync_off_keeps_its_place_while_it_fades_out() {
     st.clear_all();
     st.end_phasers(&show, before, 2.0);
     let now = value(&show, &st, 2.0, 31, Attribute::Pan).unwrap();
-    assert!((was - now).abs() < 0.02, "jumped from {was} to {now} when it stopped");
+    assert!(
+        (was - now).abs() < 0.02,
+        "jumped from {was} to {now} when it stopped"
+    );
 }
 
 #[test]
@@ -86,7 +98,13 @@ fn a_static_value_on_some_fixtures_gives_them_their_own_phaser() {
     let mut p = Phaser::default();
     p.steps = [(0.2, 0.3), (0.8, 0.7)]
         .iter()
-        .map(|(a, b)| PhaserStep::new([(Attribute::Pan, *a), (Attribute::Tilt, *b)].into_iter().collect()))
+        .map(|(a, b)| {
+            PhaserStep::new(
+                [(Attribute::Pan, *a), (Attribute::Tilt, *b)]
+                    .into_iter()
+                    .collect(),
+            )
+        })
         .collect();
     st.apply_phaser(&show, p, 0.0).unwrap();
     // Pan of fixture 31 alone becomes static: 31 keeps the Tilt part only.
@@ -94,12 +112,29 @@ fn a_static_value_on_some_fixtures_gives_them_their_own_phaser() {
     st.set_attribute(&show, Attribute::Pan, 0.5).unwrap();
     let lines = own_phasers(&st);
     assert_eq!(lines.len(), 2, "{lines:?}");
-    assert_ne!(lines[0].1.id, lines[1].1.id, "two different phasers share an id");
+    assert_ne!(
+        lines[0].1.id, lines[1].1.id,
+        "two different phasers share an id"
+    );
     // Editing the whole one (as the editor does, by id) leaves the other alone.
-    let whole = lines.iter().find(|(f, _)| f == &fids([32])).unwrap().1.clone();
+    let whole = lines
+        .iter()
+        .find(|(f, _)| f == &fids([32]))
+        .unwrap()
+        .1
+        .clone();
     st.edit_programmer_phaser(whole);
-    let part = own_phasers(&st).into_iter().find(|(f, _)| f == &fids([31])).unwrap().1;
-    assert!(part.steps.iter().all(|s| !s.values.contains_key(&Attribute::Pan)), "Pan came back on 31");
+    let part = own_phasers(&st)
+        .into_iter()
+        .find(|(f, _)| f == &fids([31]))
+        .unwrap()
+        .1;
+    assert!(
+        part.steps
+            .iter()
+            .all(|s| !s.values.contains_key(&Attribute::Pan)),
+        "Pan came back on 31"
+    );
 }
 
 #[test]
@@ -110,10 +145,17 @@ fn a_new_phaser_only_takes_over_its_own_attributes() {
     let mut both = Phaser::default();
     both.steps = [(0.2, 0.0), (0.8, 1.0)]
         .iter()
-        .map(|(a, b)| PhaserStep::new([(Attribute::Pan, *a), (Attribute::Dimmer, *b)].into_iter().collect()))
+        .map(|(a, b)| {
+            PhaserStep::new(
+                [(Attribute::Pan, *a), (Attribute::Dimmer, *b)]
+                    .into_iter()
+                    .collect(),
+            )
+        })
         .collect();
     st.apply_phaser(&show, both, 0.0).unwrap();
-    st.apply_phaser(&show, Phaser::wave(0, "", Attribute::Dimmer, 0.0, 1.0), 0.0).unwrap();
+    st.apply_phaser(&show, Phaser::wave(0, "", Attribute::Dimmer, 0.0, 1.0), 0.0)
+        .unwrap();
     let attrs: Vec<Vec<Attribute>> = st
         .programmer
         .lines
@@ -134,6 +176,10 @@ fn steps_that_fill_the_cycle_leave_no_rest_at_the_very_end() {
     p.width = 1.0 / 3.0;
     p.measure = Some(1.0);
     for x in [0.999_999_f32, 0.999_999_9, 0.999_999_94] {
-        assert_eq!(layer_value(&p, &Attribute::Dimmer, x, false), Some(1.0), "at {x}");
+        assert_eq!(
+            layer_value(&p, &Attribute::Dimmer, x, false),
+            Some(1.0),
+            "at {x}"
+        );
     }
 }

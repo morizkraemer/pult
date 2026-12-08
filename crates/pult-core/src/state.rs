@@ -325,6 +325,17 @@ pub struct Programmer {
     /// layout); fixtures not in it go in a new row. Empty = one row.
     #[serde(default)]
     pub grid: Vec<GridCell>,
+    /// MA3 grid cursor: the selection-grid cell the next selected fixture
+    /// goes to. Moves after each selection by `cursor_mode`.
+    #[serde(default)]
+    pub cursor: (i32, i32),
+    /// MA3 Move Grid Cursor. Kept by Clear (it is a working preference).
+    #[serde(default)]
+    pub cursor_mode: GridCursor,
+    /// Selections that `Down` went down from (sources, grid, cursor); `Up`
+    /// goes back to the last one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub up: Vec<(Vec<SelectionSource>, Vec<GridCell>, (i32, i32))>,
     /// Preset and phaser applications (recipe lines), in order.
     pub lines: Vec<CueLine>,
     /// Values set by hand; these sit on top of `lines`.
@@ -363,6 +374,19 @@ pub struct GridCell {
     pub y: i32,
 }
 
+/// MA3 Move Grid Cursor: where the grid cursor goes after a selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GridCursor {
+    /// Next free cell to the right on the same row.
+    #[default]
+    AppendX,
+    /// X 0 on the row below everything selected.
+    NewLine,
+    /// Stays where it is.
+    None,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SelectMode {
@@ -374,6 +398,38 @@ pub enum SelectMode {
 }
 
 impl Programmer {
+    /// A new selection starts: empty grid, cursor home.
+    fn start_grid(&mut self) {
+        self.selection.clear();
+        self.grid.clear();
+        self.cursor = (0, 0);
+    }
+
+    /// After the grid was set by hand, the cursor goes where the next
+    /// fixture would follow it (Append X: after the last row, New Line:
+    /// below it).
+    fn cursor_after_grid(&mut self) {
+        let cells = self.grid_cells();
+        let Some(last) = cells.iter().map(|c| c.1).max() else {
+            self.cursor = (0, 0);
+            return;
+        };
+        match self.cursor_mode {
+            GridCursor::AppendX => {
+                let x = cells
+                    .iter()
+                    .filter(|c| c.1 == last)
+                    .map(|c| c.0)
+                    .max()
+                    .unwrap_or(-1)
+                    + 1;
+                self.cursor = (x, last);
+            }
+            GridCursor::NewLine => self.cursor = (0, last + 1),
+            GridCursor::None => {}
+        }
+    }
+
     /// No active values (what Store would take).
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty() && self.values.is_empty()
@@ -520,6 +576,10 @@ pub enum StateError {
     UnknownPreset(String),
     #[error("programmer is empty")]
     EmptyProgrammer,
+    #[error("no selected fixture has cells (sub-fixtures)")]
+    NoCells,
+    #[error("already at the top (no Down to go back from)")]
+    NotDown,
     #[error("cue {0} already exists; store with overwrite or merge")]
     CueExists(f32),
     #[error("nothing on page {0} slot {1}")]
@@ -1039,7 +1099,7 @@ impl EngineState {
     /// Replaces the selection with these fixtures.
     pub fn select(&mut self, fixtures: Vec<FixtureId>) {
         self.programmer.sources = fixtures.into_iter().map(SelectionSource::Fixture).collect();
-        self.programmer.grid.clear();
+        self.programmer.start_grid();
         self.rebuild_selection(None);
     }
 
@@ -1065,7 +1125,7 @@ impl EngineState {
         match mode {
             SelectMode::Replace => {
                 p.sources = fixtures.into_iter().map(SelectionSource::Fixture).collect();
-                p.grid.clear();
+                p.start_grid();
             }
             SelectMode::Add => {
                 for f in fixtures {
@@ -1078,6 +1138,8 @@ impl EngineState {
             }
             SelectMode::Remove => remove_fixtures(show, &mut p.sources, &fixtures),
             SelectMode::Toggle => {
+                // rebuild_selection compares with the selection before.
+                let before = p.selection.clone();
                 for f in fixtures {
                     // A cell counts as selected when its fixture is.
                     let on = p.selection.contains(&f)
@@ -1089,6 +1151,7 @@ impl EngineState {
                     }
                     p.selection = flatten(show, &p.sources);
                 }
+                p.selection = before;
             }
         }
         self.rebuild_selection(Some(show));
@@ -1110,7 +1173,7 @@ impl EngineState {
         match mode {
             SelectMode::Replace => {
                 p.sources = vec![src];
-                p.grid.clear();
+                p.start_grid();
             }
             SelectMode::Add => {
                 if !p.sources.contains(&src) {
@@ -1136,6 +1199,9 @@ impl EngineState {
 
     fn rebuild_selection(&mut self, show: Option<&Show>) {
         let p = &mut self.programmer;
+        let was_plain = p.grid.is_empty();
+        let old: Vec<(FixtureId, (i32, i32))> =
+            p.selection.iter().copied().zip(p.grid_cells()).collect();
         p.selection = match show {
             Some(show) => flatten(show, &p.sources),
             None => p
@@ -1147,9 +1213,48 @@ impl EngineState {
                 })
                 .collect(),
         };
-        // Grid cells of fixtures no longer selected go.
-        let sel = &p.selection;
-        p.grid.retain(|c| sel.contains(&c.fixture));
+        // Fixtures still selected keep their cells (a plain row closes up);
+        // new ones go to the grid cursor (MA3).
+        let sel = p.selection.clone();
+        let kept: Vec<FixtureId> = sel
+            .iter()
+            .copied()
+            .filter(|f| old.iter().any(|(o, _)| o == f))
+            .collect();
+        let mut cells: Vec<GridCell> = Vec::with_capacity(sel.len());
+        if was_plain {
+            let at_end = p.cursor == (old.len() as i32, 0);
+            cells.extend(kept.iter().enumerate().map(|(k, f)| GridCell {
+                fixture: *f,
+                x: k as i32,
+                y: 0,
+            }));
+            if at_end {
+                p.cursor = (kept.len() as i32, 0);
+            }
+        } else {
+            cells.extend(kept.iter().map(|f| {
+                let (x, y) = old.iter().find(|(o, _)| o == f).unwrap().1;
+                GridCell { fixture: *f, x, y }
+            }));
+        }
+        let new: Vec<FixtureId> = sel.iter().copied().filter(|f| !kept.contains(f)).collect();
+        if !new.is_empty() {
+            place_at_cursor(
+                show,
+                &p.sources,
+                &new,
+                &mut cells,
+                &mut p.cursor,
+                p.cursor_mode,
+            );
+        }
+        cells.sort_by_key(|c| sel.iter().position(|f| *f == c.fixture));
+        let plain = cells
+            .iter()
+            .enumerate()
+            .all(|(k, c)| c.x == k as i32 && c.y == 0);
+        p.grid = if plain { Vec::new() } else { cells };
         p.step = None;
         p.selection_group = match p.sources.as_slice() {
             [SelectionSource::Group(g)] => Some(*g),
@@ -1414,10 +1519,90 @@ impl EngineState {
             .into_iter()
             .filter(|c| p.selection.contains(&c.fixture))
             .collect();
+        p.cursor_after_grid();
         let n = p.step_count();
         if p.step.is_some_and(|s| s >= n) {
             p.step = None;
         }
+    }
+
+    /// MA3 grid cursor: where the next selected fixture goes, and how the
+    /// cursor moves after each selection. Parts left out stay.
+    pub fn set_grid_cursor(&mut self, at: Option<(i32, i32)>, mode: Option<GridCursor>) {
+        let p = &mut self.programmer;
+        if let Some(m) = mode {
+            p.cursor_mode = m;
+        }
+        if let Some(c) = at {
+            p.cursor = c;
+        }
+    }
+
+    /// MA3 Down: the selected fixtures become their cells (sub-fixtures).
+    /// Each fixture's grid cell widens into its cells along X, so the
+    /// fixtures keep their places and MAtricks can count cells.
+    pub fn select_down(&mut self, show: &Show) -> Result<(), StateError> {
+        let p = &self.programmer;
+        let subs: Vec<Vec<FixtureId>> = p
+            .selection
+            .iter()
+            .map(|f| match show.with_cells(*f) {
+                c if c.len() > 1 => c[1..].to_vec(),
+                _ => vec![*f],
+            })
+            .collect();
+        if subs.iter().zip(&p.selection).all(|(s, f)| s == &[*f]) {
+            return Err(StateError::NoCells);
+        }
+        let n = subs.iter().map(|s| s.len()).max().unwrap_or(1) as i32;
+        let grid: Vec<GridCell> = subs
+            .iter()
+            .zip(p.grid_cells())
+            .flat_map(|(s, (x, y))| {
+                s.iter().enumerate().map(move |(k, f)| GridCell {
+                    fixture: *f,
+                    x: x * n + k as i32,
+                    y,
+                })
+            })
+            .collect();
+        let p = &mut self.programmer;
+        p.up.push((
+            std::mem::take(&mut p.sources),
+            std::mem::take(&mut p.grid),
+            p.cursor,
+        ));
+        p.sources = grid
+            .iter()
+            .map(|c| SelectionSource::Fixture(c.fixture))
+            .collect();
+        p.selection = grid.iter().map(|c| c.fixture).collect();
+        let plain = grid
+            .iter()
+            .enumerate()
+            .all(|(k, c)| c.x == k as i32 && c.y == 0);
+        p.grid = if plain { Vec::new() } else { grid };
+        p.cursor_after_grid();
+        p.step = None;
+        p.selection_group = None;
+        Ok(())
+    }
+
+    /// MA3 Up: back to the selection before the last Down.
+    pub fn select_up(&mut self, show: &Show) -> Result<(), StateError> {
+        let p = &mut self.programmer;
+        let (sources, grid, cursor) = p.up.pop().ok_or(StateError::NotDown)?;
+        p.selection = flatten(show, &sources);
+        p.selection_group = match sources.as_slice() {
+            [SelectionSource::Group(g)] => Some(*g),
+            _ => None,
+        };
+        p.sources = sources;
+        p.grid = grid;
+        p.grid.retain(|c| p.selection.contains(&c.fixture));
+        p.cursor = cursor;
+        p.step = None;
+        Ok(())
     }
 
     /// New MAtricks; a Next/Prev step that no longer exists ends stepping.
@@ -1474,7 +1659,13 @@ impl EngineState {
     /// replaces the phaser's absolute layer there (relative offsets keep
     /// running on top). `show` is needed to read preset phasers.
     fn stomp_by_value(&mut self, show: &Show, ids: &[FixtureId], attr: &Attribute) {
-        if !self.programmer.lines.iter().chain(&self.programmer.inactive_lines).any(|l| l.phaser(show).is_some()) {
+        if !self
+            .programmer
+            .lines
+            .iter()
+            .chain(&self.programmer.inactive_lines)
+            .any(|l| l.phaser(show).is_some())
+        {
             return;
         }
         let set: BTreeSet<FixtureId> = ids.iter().flat_map(|i| [*i, i.main()]).collect();
@@ -1614,12 +1805,23 @@ impl EngineState {
                 .flat_map(|t| show.resolve_target(t))
                 .flat_map(|f| [f, f.main()])
                 .collect();
-            if self.programmer.lines.iter().chain(&self.programmer.inactive_lines).any(|l| l.phaser(show).is_some()) {
+            if self
+                .programmer
+                .lines
+                .iter()
+                .chain(&self.programmer.inactive_lines)
+                .any(|l| l.phaser(show).is_some())
+            {
                 let statics =
                     self.strip_phasers(show, &|f| ids.contains(&f), &|a| attrs.contains(a), true);
                 for (id, a, v) in statics {
                     if !attrs.contains(&a) {
-                        self.programmer.values.entry(id).or_default().entry(a).or_insert(v);
+                        self.programmer
+                            .values
+                            .entry(id)
+                            .or_default()
+                            .entry(a)
+                            .or_insert(v);
                     }
                 }
             }
@@ -1888,8 +2090,12 @@ impl EngineState {
         let mut count = 0;
         let p = &mut self.programmer;
         for line in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
-            let Some(ph) = line.phaser(show) else { continue };
-            if phaser.is_some_and(|id| !matches!(&line.content, LineContent::Phaser(b) if b.id == id) || ph.id != id) {
+            let Some(ph) = line.phaser(show) else {
+                continue;
+            };
+            if phaser.is_some_and(|id| {
+                !matches!(&line.content, LineContent::Phaser(b) if b.id == id) || ph.id != id
+            }) {
                 continue;
             }
             let held: BTreeSet<FixtureId> = show.resolve_target(&line.target).into_iter().collect();
@@ -1960,7 +2166,12 @@ impl EngineState {
             false,
         );
         for (id, a, v) in statics {
-            self.programmer.values.entry(id).or_default().entry(a).or_insert(v);
+            self.programmer
+                .values
+                .entry(id)
+                .or_default()
+                .entry(a)
+                .or_insert(v);
         }
         for target in targets {
             let same = |l: &CueLine| l.target == target && phaser_key(l) == key;
@@ -1984,7 +2195,11 @@ impl EngineState {
 
     /// Phaser lines on stage now, with their source and intensity level.
     /// Take this before a change and hand it to [`Self::end_phasers`] after.
-    pub fn running_phasers(&self, show: &Show, now: f64) -> Vec<(PhaserSource, CueLine, f32, Option<f64>)> {
+    pub fn running_phasers(
+        &self,
+        show: &Show,
+        now: f64,
+    ) -> Vec<(PhaserSource, CueLine, f32, Option<f64>)> {
         let mut out = Vec::new();
         if !self.blind {
             let p = &self.programmer;
@@ -2028,8 +2243,11 @@ impl EngineState {
                 .collect()
         };
         // A line that runs again is no longer ending.
-        self.ending_phasers
-            .retain(|e| !after.iter().any(|(_, l, _, _)| same_phaser_line(l, &e.line)));
+        self.ending_phasers.retain(|e| {
+            !after
+                .iter()
+                .any(|(_, l, _, _)| same_phaser_line(l, &e.line))
+        });
         for (src, line, level, started) in before {
             let still = match src {
                 PhaserSource::Programmer => after
@@ -2081,7 +2299,8 @@ impl EngineState {
     pub fn clear_selection(&mut self) {
         self.programmer.sources.clear();
         self.programmer.matricks = Matricks::default();
-        self.programmer.grid.clear();
+        self.programmer.start_grid();
+        self.programmer.up.clear();
         self.rebuild_selection(None);
     }
 
@@ -2098,7 +2317,11 @@ impl EngineState {
     }
 
     pub fn clear_all(&mut self) {
-        self.programmer = Programmer::default();
+        let cursor_mode = self.programmer.cursor_mode;
+        self.programmer = Programmer {
+            cursor_mode,
+            ..Programmer::default()
+        };
     }
 
     /// Turns the active programmer into cue lines: recipe lines first, then
@@ -2547,6 +2770,88 @@ impl EngineState {
 }
 
 /// Selected fixtures from selection sources, in order, without repeats.
+/// Puts newly selected fixtures into the selection grid at the cursor, in
+/// selection order: a group stored with a grid keeps its shape, anything
+/// else runs along the row (skipping taken cells). Then moves the cursor
+/// once for the whole selection command (MA3 Move Grid Cursor).
+fn place_at_cursor(
+    show: Option<&Show>,
+    sources: &[SelectionSource],
+    new: &[FixtureId],
+    cells: &mut Vec<GridCell>,
+    cursor: &mut (i32, i32),
+    mode: GridCursor,
+) {
+    let taken = |cells: &[GridCell], x: i32, y: i32| cells.iter().any(|c| c.x == x && c.y == y);
+    let mut left: Vec<FixtureId> = new.to_vec();
+    let (mut lx, ly) = *cursor;
+    let mut max_y = ly;
+    let row = |cells: &mut Vec<GridCell>, f: FixtureId, lx: &mut i32| {
+        while taken(cells, *lx, ly) {
+            *lx += 1;
+        }
+        cells.push(GridCell {
+            fixture: f,
+            x: *lx,
+            y: ly,
+        });
+        *lx += 1;
+    };
+    for s in sources {
+        let group = match (s, show) {
+            (SelectionSource::Group(g), Some(show)) => show.group(*g),
+            _ => None,
+        };
+        let ids: Vec<FixtureId> = match (s, group) {
+            (SelectionSource::Fixture(f), _) => vec![*f],
+            (_, Some(g)) => g.fixtures.clone(),
+            _ => vec![],
+        };
+        let mine: Vec<FixtureId> = ids.iter().copied().filter(|f| left.contains(f)).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        left.retain(|f| !mine.contains(f));
+        match group.filter(|g| g.grid.len() == g.fixtures.len()) {
+            Some(g) => {
+                // The group's shape, its top-left at the cursor (moved right
+                // past any taken cell).
+                let x0 = g.grid.iter().map(|c| c.0).min().unwrap_or(0);
+                let y0 = g.grid.iter().map(|c| c.1).min().unwrap_or(0);
+                let shape: Vec<(FixtureId, i32, i32)> = g
+                    .fixtures
+                    .iter()
+                    .zip(&g.grid)
+                    .filter(|(f, _)| mine.contains(f))
+                    .map(|(f, c)| (*f, c.0 - x0, c.1 - y0))
+                    .collect();
+                while shape.iter().any(|(_, x, y)| taken(cells, lx + x, ly + y)) {
+                    lx += 1;
+                }
+                let w = shape.iter().map(|s| s.1).max().unwrap_or(0);
+                for (f, x, y) in &shape {
+                    cells.push(GridCell {
+                        fixture: *f,
+                        x: lx + x,
+                        y: ly + y,
+                    });
+                    max_y = max_y.max(ly + y);
+                }
+                lx += w + 1;
+            }
+            None => mine.into_iter().for_each(|f| row(cells, f, &mut lx)),
+        }
+    }
+    for f in left {
+        row(cells, f, &mut lx);
+    }
+    match mode {
+        GridCursor::AppendX => *cursor = (lx, ly),
+        GridCursor::NewLine => *cursor = (0, max_y + 1),
+        GridCursor::None => {}
+    }
+}
+
 fn flatten(show: &Show, sources: &[SelectionSource]) -> Vec<FixtureId> {
     let mut out: Vec<FixtureId> = Vec::new();
     for s in sources {
@@ -2929,10 +3234,18 @@ pub fn store_group(
     let name = name
         .or_else(|| show.group(id).map(|g| g.name.clone()))
         .unwrap_or_else(|| format!("Group {id}"));
+    let p = &state.programmer;
+    // The selection grid goes with the group (MA3), unless it is one row.
+    let grid = if p.grid.is_empty() {
+        Vec::new()
+    } else {
+        p.grid_cells()
+    };
     let g = Group {
         id,
         name,
-        fixtures: state.programmer.selection.clone(),
+        fixtures: p.selection.clone(),
+        grid,
     };
     match show.groups.iter_mut().find(|g| g.id == id) {
         Some(slot) => *slot = g,

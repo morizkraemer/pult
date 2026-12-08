@@ -132,6 +132,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                 .copied()
                 .filter(|f| f.fixture % 10 == g)
                 .collect(),
+            grid: Vec::new(),
         })
         .collect();
     let mut s = pult_core::sample::sample_show().sequences[0].clone();

@@ -28,7 +28,8 @@ fn circle_keeps_its_radius() {
     st.set_attribute(&show, Attribute::Pan, 0.5).unwrap();
     st.set_attribute(&show, Attribute::Tilt, 0.5).unwrap();
     let r = 0.1;
-    st.apply_phaser(&show, Phaser::circle(0, "", r), 0.0).unwrap();
+    st.apply_phaser(&show, Phaser::circle(0, "", r), 0.0)
+        .unwrap();
     // 20 BPM, 4 beats a cycle = 12 s.
     let (mut lo, mut hi) = (f32::MAX, f32::MIN);
     for k in 0..240 {
@@ -62,7 +63,10 @@ fn width_is_beats_and_measure_sets_the_cycle() {
     p.measure = Some(4.0);
     assert_eq!(p.cycle_beats(), 4.0);
     // A rest after the last step: intensity is off there.
-    assert_eq!(pult_core::phaser::value(&p, &Attribute::Dimmer, 0.9), Some(0.0));
+    assert_eq!(
+        pult_core::phaser::value(&p, &Attribute::Dimmer, 0.9),
+        Some(0.0)
+    );
 }
 
 #[test]
@@ -100,7 +104,10 @@ fn an_attribute_can_have_its_own_speed_and_phase() {
     }
     p.layers.insert(
         Attribute::Tilt,
-        AttrLayer { bpm: Some(120.0), ..Default::default() },
+        AttrLayer {
+            bpm: Some(120.0),
+            ..Default::default()
+        },
     );
     assert!((pult_core::phaser::attr_rate(&p, &Attribute::Tilt, 1.0) - 2.0).abs() < 1e-6);
     assert!((pult_core::phaser::attr_rate(&p, &Attribute::Pan, 1.0) - 1.0).abs() < 1e-6);
@@ -133,17 +140,35 @@ fn per_fixture_phase_360_reset_invert() {
     st.apply_phaser(&show, p, 0.0).unwrap();
     let n = st.phaser_phase(&show, PhaseOp::Even, None).unwrap();
     assert_eq!(n, 4);
-    let line = st.programmer.lines.iter().find(|l| l.phaser(&show).is_some()).unwrap();
-    let ph: Vec<f32> = [1, 2, 21, 22].iter().map(|f| line.phase[&fid(*f)]).collect();
+    let line = st
+        .programmer
+        .lines
+        .iter()
+        .find(|l| l.phaser(&show).is_some())
+        .unwrap();
+    let ph: Vec<f32> = [1, 2, 21, 22]
+        .iter()
+        .map(|f| line.phase[&fid(*f)])
+        .collect();
     assert_eq!(ph, vec![0.0, 90.0, 180.0, 270.0]);
     // 31 at 0°, 33 at 180°: opposite halves of the wave.
     assert!(val(&show, &st, 0.1, 1, Attribute::Dimmer) < 0.01);
     assert!(val(&show, &st, 0.1, 21, Attribute::Dimmer) > 0.99);
     st.phaser_phase(&show, PhaseOp::Invert, None).unwrap();
-    let line = st.programmer.lines.iter().find(|l| l.phaser(&show).is_some()).unwrap();
+    let line = st
+        .programmer
+        .lines
+        .iter()
+        .find(|l| l.phaser(&show).is_some())
+        .unwrap();
     assert_eq!(line.phase[&fid(2)], 270.0);
     st.phaser_phase(&show, PhaseOp::Reset, None).unwrap();
-    let line = st.programmer.lines.iter().find(|l| l.phaser(&show).is_some()).unwrap();
+    let line = st
+        .programmer
+        .lines
+        .iter()
+        .find(|l| l.phaser(&show).is_some())
+        .unwrap();
     assert!(line.phase.is_empty());
 }
 
@@ -159,18 +184,29 @@ fn a_static_value_replaces_the_absolute_layer_only() {
         assert!((val(&show, &st, t, 31, Attribute::Pan) - 0.4).abs() < 1e-4);
     }
     // The relative Tilt layer keeps running.
-    let ph = st.programmer.lines.iter().find_map(|l| l.phaser(&show)).unwrap();
-    assert!(ph.steps.iter().all(|s| !s.values.contains_key(&Attribute::Pan)));
-    assert!(ph.steps.iter().all(|s| s.relative.contains_key(&Attribute::Tilt)));
+    let ph = st
+        .programmer
+        .lines
+        .iter()
+        .find_map(|l| l.phaser(&show))
+        .unwrap();
+    assert!(ph
+        .steps
+        .iter()
+        .all(|s| !s.values.contains_key(&Attribute::Pan)));
+    assert!(ph
+        .steps
+        .iter()
+        .all(|s| s.relative.contains_key(&Attribute::Tilt)));
 }
 
 #[test]
 fn a_static_value_leaves_a_relative_phaser_running() {
     let (show, mut st) = setup(&[31]);
-    st.apply_phaser(&show, Phaser::circle(0, "", 0.1), 0.0).unwrap();
+    st.apply_phaser(&show, Phaser::circle(0, "", 0.1), 0.0)
+        .unwrap();
     st.set_attribute(&show, Attribute::Pan, 0.4).unwrap();
     let a = val(&show, &st, 1.0, 31, Attribute::Pan);
     let b = val(&show, &st, 4.0, 31, Attribute::Pan);
     assert!((a - b).abs() > 0.01, "circle stopped: {a} {b}");
 }
-

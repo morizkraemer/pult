@@ -96,6 +96,18 @@ pub enum Command {
     SetGrid {
         cells: Vec<pult_core::state::GridCell>,
     },
+    /// MA3 grid cursor cell and Move Grid Cursor mode (each optional).
+    SetGridCursor {
+        #[serde(default)]
+        x: Option<i32>,
+        #[serde(default)]
+        y: Option<i32>,
+        #[serde(default)]
+        mode: Option<pult_core::state::GridCursor>,
+    },
+    /// MA3 Down / Up: into the selected fixtures' cells and back.
+    SelectDown,
+    SelectUp,
     /// MAtricks and Align for the selection (replaces all of them).
     SetMatricks {
         matricks: Matricks,

@@ -31,7 +31,11 @@ fn stomp_keeps_step_1_of_an_absolute_phaser() {
     st.apply_phaser(&show, circle(), 0.0).unwrap();
     let n = st.stomp(&show, None, &[], 1.0).unwrap();
     assert_eq!(n, 4); // Pan and Tilt on two spots
-    assert!(st.programmer.lines.iter().all(|l| l.phaser(&show).is_none()));
+    assert!(st
+        .programmer
+        .lines
+        .iter()
+        .all(|l| l.phaser(&show).is_none()));
     for t in [1.1, 2.3, 7.9] {
         assert!((val(&show, &st, t, 31, Attribute::Pan) - 0.2).abs() < 1e-4);
         assert!((val(&show, &st, t, 32, Attribute::Tilt) - 0.3).abs() < 1e-4);
@@ -45,7 +49,8 @@ fn stomp_on_a_relative_phaser_keeps_the_position_under_it() {
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([31, 32]), SelectMode::Replace);
     st.set_attribute(&show, Attribute::Pan, 0.4).unwrap();
-    st.apply_phaser(&show, Phaser::circle(0, "", 0.1), 0.0).unwrap();
+    st.apply_phaser(&show, Phaser::circle(0, "", 0.1), 0.0)
+        .unwrap();
     assert!((val(&show, &st, 0.37, 31, Attribute::Pan) - 0.4).abs() > 0.01);
     st.stomp(&show, None, &[], 1.0).unwrap();
     let def = show.unit(fid(32)).unwrap().default(&Attribute::Tilt);

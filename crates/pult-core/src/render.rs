@@ -244,7 +244,16 @@ fn resolve_inner(
         // Recipe MAtricks give the fanned delay the phaser ripples in by.
         let line = &*line.live(show);
         let w = |id: FixtureId, x: f32, rate: f64| weight.at(line, show, id, x, rate, elapsed);
-        apply_phaser(show, state, &mut out, line, &w, level, t, Some(t - elapsed as f64));
+        apply_phaser(
+            show,
+            state,
+            &mut out,
+            line,
+            &w,
+            level,
+            t,
+            Some(t - elapsed as f64),
+        );
     }
     for e in state.ending_phasers.iter().filter(|_| phasers) {
         let gone = (now - e.stopped_at) as f32;
@@ -1061,7 +1070,9 @@ fn apply_phaser(
                 }
             };
             // NShot over without Stay: the phaser lets go of this unit.
-            let Some(x) = phaser::place(p, cycles, phase, shot) else { continue };
+            let Some(x) = phaser::place(p, cycles, phase, shot) else {
+                continue;
+            };
             let abs = phaser::layer_value(p, attr, x, false);
             let rel = phaser::layer_value(p, attr, x, true);
             if abs.is_none() && rel.is_none() {

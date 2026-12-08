@@ -70,6 +70,7 @@ fn masters_scale_cells() {
         id: 50,
         name: "Lamp 1".into(),
         fixtures: vec![c(1)],
+        grid: Vec::new(),
     });
     assert!(show.validate().is_empty(), "{:?}", show.validate());
     let mut st = EngineState::default();
@@ -184,6 +185,7 @@ fn renumber_and_delete_take_cells_along() {
         id: 50,
         name: "Lamp 3".into(),
         fixtures: vec![c(3)],
+        grid: Vec::new(),
     });
     apply_all(
         &mut show,
@@ -220,6 +222,7 @@ fn unknown_cells_are_rejected() {
         id: 50,
         name: "bad".into(),
         fixtures: vec![c(11)],
+        grid: Vec::new(),
     });
     assert!(show.validate().iter().any(|e| e.contains("301.11")));
 }
@@ -246,6 +249,7 @@ fn changing_the_type_drops_cells_it_no_longer_has() {
         id: 50,
         name: "Lamps".into(),
         fixtures: vec![c(3), fid(31)],
+        grid: Vec::new(),
     });
     let mut f = show.fixture(301).unwrap().clone();
     f.fixture_type = "generic/dimmer".into();

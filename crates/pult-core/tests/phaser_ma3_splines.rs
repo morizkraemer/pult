@@ -7,14 +7,21 @@ use pult_core::sample::sample_show;
 use pult_core::*;
 
 fn step(pan: f32, tilt: f32) -> PhaserStep {
-    PhaserStep::new([(Attribute::Pan, pan), (Attribute::Tilt, tilt)].into_iter().collect())
+    PhaserStep::new(
+        [(Attribute::Pan, pan), (Attribute::Tilt, tilt)]
+            .into_iter()
+            .collect(),
+    )
 }
 
 #[test]
 fn free_handles_make_a_circle_from_two_stacked_points() {
     // MA3's manual circle: two points straight above each other, then a
     // handle dragged sideways. Pan never changes between the steps.
-    let mut p = Phaser { steps: vec![step(0.5, 0.4), step(0.5, 0.6)], ..Phaser::default() };
+    let mut p = Phaser {
+        steps: vec![step(0.5, 0.4), step(0.5, 0.6)],
+        ..Phaser::default()
+    };
     let k = 0.4 / 3.0;
     p.steps[0].free.insert(Attribute::Pan, [k, -k]);
     p.steps[1].free.insert(Attribute::Pan, [-k, k]);
@@ -35,7 +42,10 @@ fn free_handles_make_a_circle_from_two_stacked_points() {
 
 #[test]
 fn free_handles_of_the_relative_layer_are_their_own() {
-    let mut p = Phaser { steps: vec![step(0.5, 0.4), step(0.5, 0.6)], ..Phaser::default() };
+    let mut p = Phaser {
+        steps: vec![step(0.5, 0.4), step(0.5, 0.6)],
+        ..Phaser::default()
+    };
     for s in &mut p.steps {
         s.relative.insert(Attribute::Pan, 0.0);
     }
@@ -99,7 +109,10 @@ fn backward_and_alternate() {
         let x = place(&c, cy, 0.0, None).unwrap();
         layer_value(&c, &Attribute::Dimmer, x, false).unwrap()
     };
-    let seq: Vec<f32> = [0.05, 0.25, 0.45, 0.55, 0.75, 0.95].iter().map(|&x| at(x)).collect();
+    let seq: Vec<f32> = [0.05, 0.25, 0.45, 0.55, 0.75, 0.95]
+        .iter()
+        .map(|&x| at(x))
+        .collect();
     assert_eq!(seq, vec![0.0, 0.5, 1.0, 1.0, 0.5, 0.0]);
 }
 

@@ -625,6 +625,18 @@ impl Engine {
             } => st.fan_attribute(show, attribute, from, to).map_err(e)?,
             Command::SetMatricks { matricks } => st.set_matricks(show, matricks),
             Command::SetGrid { cells } => st.set_grid(cells),
+            Command::SetGridCursor { x, y, mode } => {
+                let at = match (x, y) {
+                    (None, None) => None,
+                    (x, y) => Some((
+                        x.unwrap_or(st.programmer.cursor.0),
+                        y.unwrap_or(st.programmer.cursor.1),
+                    )),
+                };
+                st.set_grid_cursor(at, mode)
+            }
+            Command::SelectDown => st.select_down(show).map_err(e)?,
+            Command::SelectUp => st.select_up(show).map_err(e)?,
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }

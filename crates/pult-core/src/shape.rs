@@ -55,7 +55,12 @@ pub const CURVES: [(&str, f32, f32, f32); 6] = [
 ];
 
 fn st(width: f32, transition: f32, accel: f32, decel: f32) -> ShapeStep {
-    ShapeStep { width, transition, accel, decel }
+    ShapeStep {
+        width,
+        transition,
+        accel,
+        decel,
+    }
 }
 
 fn shape(id: ShapeId, name: &str, steps: Vec<ShapeStep>) -> Shape {
@@ -77,7 +82,11 @@ pub fn builtin_shapes() -> Vec<Shape> {
     use crate::attribute::Attribute;
     let mut circle = shape(12, "Circle P/T", vec![st(1.0, 1.0, -1.0, -1.0); 4]);
     circle.attributes = vec![Attribute::Pan, Attribute::Tilt];
-    let mut bounce = shape(10, "Bounce", vec![st(1.0, 1.0, -1.0, 2.0), st(1.0, 1.0, 2.0, -1.0)]);
+    let mut bounce = shape(
+        10,
+        "Bounce",
+        vec![st(1.0, 1.0, -1.0, 2.0), st(1.0, 1.0, 2.0, -1.0)],
+    );
     bounce.direction = Some(PhaserDirection::Forward);
     vec![
         shape(1, "Linear", vec![st(1.0, 1.0, 0.0, 0.0); 2]),
@@ -87,11 +96,27 @@ pub fn builtin_shapes() -> Vec<Shape> {
         shape(5, "Snap", vec![st(1.0, 0.0, 0.0, 0.0); 2]),
         shape(6, "Swing", vec![st(1.0, 1.0, -1.0, 2.0); 2]),
         // Up over the whole cycle, then straight back down.
-        shape(7, "Saw up", vec![st(1.0, 1.0, 0.0, 0.0), st(0.0, 1.0, 0.0, 0.0)]),
-        shape(8, "Saw down", vec![st(0.0, 1.0, 0.0, 0.0), st(1.0, 1.0, 0.0, 0.0)]),
-        shape(9, "Pulse 20 %", vec![st(0.4, 0.0, 0.0, 0.0), st(1.6, 0.0, 0.0, 0.0)]),
+        shape(
+            7,
+            "Saw up",
+            vec![st(1.0, 1.0, 0.0, 0.0), st(0.0, 1.0, 0.0, 0.0)],
+        ),
+        shape(
+            8,
+            "Saw down",
+            vec![st(0.0, 1.0, 0.0, 0.0), st(1.0, 1.0, 0.0, 0.0)],
+        ),
+        shape(
+            9,
+            "Pulse 20 %",
+            vec![st(0.4, 0.0, 0.0, 0.0), st(1.6, 0.0, 0.0, 0.0)],
+        ),
         bounce,
-        shape(11, "Ramp hold", vec![st(1.0, 0.6, 0.0, -1.0), st(1.0, 0.0, 0.0, 0.0)]),
+        shape(
+            11,
+            "Ramp hold",
+            vec![st(1.0, 0.6, 0.0, -1.0), st(1.0, 0.0, 0.0, 0.0)],
+        ),
         circle,
     ]
 }
@@ -166,7 +191,12 @@ pub fn shape_from(p: &Phaser, id: ShapeId, name: &str) -> Shape {
     let steps = (0..p.steps.len())
         .map(|i| {
             let s = &p.steps[i];
-            st(p.step_width(i), s.transition.unwrap_or(p.transition), s.accel, s.decel)
+            st(
+                p.step_width(i),
+                s.transition.unwrap_or(p.transition),
+                s.accel,
+                s.decel,
+            )
         })
         .collect();
     shape(id, name, steps)
