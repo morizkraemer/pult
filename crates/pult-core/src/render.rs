@@ -1039,15 +1039,17 @@ fn apply_phaser(
             (false, Some(t0)) => (t - t0).max(0.0) * rate,
             _ => state.phaser_cycles(&crate::state::phaser_clock_key(&key, p, attr), t, rate),
         };
+        // NShot counts cycles from the line's start.
+        let shot = start.map(|t0| (t - t0).max(0.0) * rate);
         let range = phaser::phase_range(p, attr);
         let units = show.expand(&targets, attr);
         let count = units.len();
         for (k, id) in units.into_iter().enumerate() {
             let Some(u) = show.unit(id) else { continue };
             let own = line.phase.get(&id).or_else(|| line.phase.get(&id.main()));
-            let x = match own {
+            let phase = match own {
                 // MA3 Change Phase: this fixture's own phase.
-                Some(deg) => (cycles + *deg as f64 / 360.0).rem_euclid(1.0) as f32,
+                Some(deg) => *deg as f64 / 360.0,
                 None => {
                     let (i, n) = line
                         .spread
@@ -1055,9 +1057,11 @@ fn apply_phaser(
                         .or_else(|| line.spread.get(&id.main()))
                         .map(|&(i, n)| (i as usize, n as usize))
                         .unwrap_or_else(|| phaser::spread_slot(p, k, count));
-                    phaser::position_at(range, cycles, i, n)
+                    phaser::phase_turns(range, i, n)
                 }
             };
+            // NShot over without Stay: the phaser lets go of this unit.
+            let Some(x) = phaser::place(p, cycles, phase, shot) else { continue };
             let abs = phaser::layer_value(p, attr, x, false);
             let rel = phaser::layer_value(p, attr, x, true);
             if abs.is_none() && rel.is_none() {

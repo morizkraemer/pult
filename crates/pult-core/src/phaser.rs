@@ -2,7 +2,7 @@
 //! gives an attribute at that point. Pure functions, used by the render.
 
 use crate::attribute::Attribute;
-use crate::model::{Phaser, PhaserMode};
+use crate::model::{Phaser, PhaserDirection, PhaserMode};
 
 /// Attributes a phaser drives (any attribute set in any step, either layer).
 pub fn attributes(p: &Phaser) -> Vec<Attribute> {
@@ -158,6 +158,70 @@ pub fn fade(accel: f32, decel: f32, u: f32) -> f32 {
     (-2.0 * u3 + 3.0 * u2) + m0 * (u3 - 2.0 * u2 + u) + m1 * (u3 - u2)
 }
 
+/// Cubic Hermite from `a` to `b` with end slopes `m0`, `m1` (per unit `u`).
+pub fn hermite(a: f32, b: f32, m0: f32, m1: f32, u: f32) -> f32 {
+    let (u2, u3) = (u * u, u * u * u);
+    (2.0 * u3 - 3.0 * u2 + 1.0) * a
+        + (u3 - 2.0 * u2 + u) * m0
+        + (-2.0 * u3 + 3.0 * u2) * b
+        + (u3 - u2) * m1
+}
+
+/// True if layer `rel` of `p` is kept in the steps' `relative` map, i.e.
+/// its Free handles are in `free_rel`. A relative phaser keeps its own
+/// layer in `values`/`free`.
+fn rel_layer(p: &Phaser, rel: bool) -> bool {
+    rel && p.mode != PhaserMode::Relative
+}
+
+/// Phase of spread slot `i` of `n` in turns (0..1 not wrapped).
+pub fn phase_turns(range: (f32, f32), i: usize, n: usize) -> f64 {
+    let (from, to) = range;
+    let spread = if n == 0 { 0.0 } else { (to - from) as f64 * i as f64 / n as f64 };
+    (from as f64 + spread) / 360.0
+}
+
+/// Cycle position 0..1 of a unit with phase `phase` (turns) when the
+/// phaser has run `cycles` cycles, after Direction and NShot. `shot`
+/// = cycles counted since the line started (needed for NShot; `None`
+/// loops). `None` = NShot is over and the phaser lets go (no Stay).
+pub fn place(p: &Phaser, cycles: f64, phase: f64, shot: Option<f64>) -> Option<f32> {
+    let mut c = cycles;
+    if let (Some(n), Some(run)) = (p.nshot.filter(|n| *n > 0.0), shot) {
+        let n = n as f64;
+        if run >= n {
+            if !p.stay {
+                return None;
+            }
+            // Hold just before the end, on the last value reached.
+            c = n - 1e-6;
+        } else {
+            c = run;
+        }
+    }
+    let c = c + phase;
+    let x = c.rem_euclid(1.0) as f32;
+    Some(match p.direction {
+        PhaserDirection::Forward => x,
+        PhaserDirection::Backward => (1.0 - x).rem_euclid(1.0),
+        PhaserDirection::Alternate => {
+            // There and back over the steps, without the wrap from the last
+            // step to the first: 1-2-3-2-1.
+            // The last step holds half its dwell on the way out and half
+            // on the way back, so every step gets the same time.
+            let (starts, durs) = timeline(p);
+            let n = starts.len();
+            let span = if n == 0 {
+                1.0
+            } else {
+                let tr = p.steps[n - 1].transition.unwrap_or(p.transition).clamp(0.0, 1.0);
+                starts[n - 1] + durs[n - 1] * (1.0 - tr) / 2.0
+            };
+            if x < 0.5 { 2.0 * x * span } else { (2.0 - 2.0 * x) * span }
+        }
+    })
+}
+
 /// Value of one attribute at cycle position `x` (0..1) in the phaser's
 /// own layer (absolute, or relative for a relative phaser), Size applied.
 /// `None` if no step sets the attribute there.
@@ -204,7 +268,21 @@ pub fn layer_value(p: &Phaser, attr: &Attribute, x: f32, rel: bool) -> Option<f3
         let next = &p.steps[(i + 1) % n];
         let accel = step.ease.get(attr).map(|e| e[0]).unwrap_or(step.accel);
         let decel = next.ease.get(attr).map(|e| e[1]).unwrap_or(next.decel);
-        a + (b - a) * fade(accel, decel, u)
+        let own = |s: &'_ crate::model::PhaserStep| {
+            if rel_layer(p, rel) { s.free_rel.get(attr) } else { s.free.get(attr) }.copied()
+        };
+        // Hermite end slopes: proportional (scaled by the step's change)
+        // or Free (the handle's own offset, MA3 Free spline).
+        let d = b - a;
+        let m0 = match own(step) {
+            Some([out, _]) => d + 3.0 * out,
+            None => (1.0 + accel.clamp(-1.0, 2.0)) * d,
+        };
+        let m1 = match own(next) {
+            Some([_, inn]) => d - 3.0 * inn,
+            None => (1.0 + decel.clamp(-1.0, 2.0)) * d,
+        };
+        hermite(a, b, m0, m1, u)
     } else {
         a
     };

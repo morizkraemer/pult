@@ -1079,6 +1079,16 @@ pub struct Phaser {
     /// at step 1 when it is applied or its cue starts.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub sync: bool,
+    /// MA3 NShot: run this many cycles from the start (fractions allowed:
+    /// 0.75 of a 4-step phaser runs steps 1-3), then stop. `None` = loop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nshot: Option<f32>,
+    /// MA3 Stay: after NShot, keep the last values (else the phaser lets go).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stay: bool,
+    /// MA3 Direction: forward, backward or alternate (1-2-3-2-1).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub direction: PhaserDirection,
     /// MA3 phaser layers per attribute: own speed and phase spread for
     /// one attribute (e.g. Tilt twice as fast as Pan for a figure 8).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1155,6 +1165,12 @@ struct PhaserIn {
     #[serde(default = "yes")]
     sync: bool,
     #[serde(default)]
+    nshot: Option<f32>,
+    #[serde(default)]
+    stay: bool,
+    #[serde(default)]
+    direction: PhaserDirection,
+    #[serde(default)]
     layers: BTreeMap<Attribute, AttrLayer>,
     #[serde(default = "one_f32")]
     transition: f32,
@@ -1187,6 +1203,9 @@ impl From<PhaserIn> for Phaser {
             width: f.width,
             measure: f.measure,
             sync: f.sync,
+            nshot: f.nshot,
+            stay: f.stay,
+            direction: f.direction,
             layers: f.layers,
             transition: f.transition,
             speed_master: f.speed_master,
@@ -1233,6 +1252,9 @@ impl Default for Phaser {
             width: 1.0,
             measure: None,
             sync: true,
+            nshot: None,
+            stay: false,
+            direction: PhaserDirection::Forward,
             layers: BTreeMap::new(),
             transition: 1.0,
             speed_master: None,
@@ -1245,6 +1267,18 @@ impl Default for Phaser {
             timing: 2,
         }
     }
+}
+
+/// MA3 phaser Direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhaserDirection {
+    #[default]
+    Forward,
+    /// Runs the cycle backwards.
+    Backward,
+    /// Ping-pong over the steps: 1-2-3-2-1 (one cycle = there and back).
+    Alternate,
 }
 
 /// What a phaser does when it stops.
@@ -1378,6 +1412,17 @@ pub struct PhaserStep {
     /// attribute, over the step's own.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ease: BTreeMap<Attribute, [f32; 2]>,
+    /// MA3 Free spline per attribute, absolute layer (the own layer of a
+    /// relative phaser): `[out, in]` handle offsets in value units, not
+    /// tied to the step values, so a curve bends even where the value
+    /// does not change (two points above each other + a handle dragged
+    /// sideways = a circle). `out` shapes the fade out of this step, `in`
+    /// the fade into it; over `ease` / `accel` / `decel` for that end.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub free: BTreeMap<Attribute, [f32; 2]>,
+    /// Free spline handles of the relative layer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub free_rel: BTreeMap<Attribute, [f32; 2]>,
 }
 
 /// Accel / Decel of a new step: MA3's -100 % (eased start and end).
@@ -1394,6 +1439,8 @@ impl PhaserStep {
             accel: SMOOTH,
             decel: SMOOTH,
             ease: BTreeMap::new(),
+            free: BTreeMap::new(),
+            free_rel: BTreeMap::new(),
         }
     }
 }
@@ -1417,6 +1464,10 @@ impl<'de> Deserialize<'de> for PhaserStep {
             decel: Option<f32>,
             #[serde(default)]
             ease: BTreeMap<Attribute, [f32; 2]>,
+            #[serde(default)]
+            free: BTreeMap<Attribute, [f32; 2]>,
+            #[serde(default)]
+            free_rel: BTreeMap<Attribute, [f32; 2]>,
             // Before Accel/Decel: sine or linear halves.
             #[serde(default)]
             curve_in: Curve,
@@ -1439,6 +1490,8 @@ impl<'de> Deserialize<'de> for PhaserStep {
                 accel: f.accel.unwrap_or(f.curve_out.accel()),
                 decel: f.decel.unwrap_or(f.curve_in.accel()),
                 ease: f.ease,
+                free: f.free,
+                free_rel: f.free_rel,
             },
             Repr::Bare(values) => PhaserStep::new(values),
         })
