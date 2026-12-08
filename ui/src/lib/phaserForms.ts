@@ -104,7 +104,9 @@ export function applyForm(p: Phaser, form: Form, attrs: string[], rel: boolean, 
  */
 export function rotate(p: Phaser, deg: number, rel: boolean) {
   const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
-  const pan = (t: number) => layerValue(p, 'Pan', t, rel), tilt = (t: number) => layerValue(p, 'Tilt', t, rel);
+  // Size is applied when the phaser runs: the steps are read without it.
+  const flat = { ...p, size: 1 };
+  const pan = (t: number) => layerValue(flat, 'Pan', t, rel), tilt = (t: number) => layerValue(flat, 'Tilt', t, rel);
   if (pan(0) === undefined || tilt(0) === undefined) return;
   const N = 64;
   let cx = 0, cy = 0;
@@ -143,6 +145,8 @@ function smoothAt(fns: Record<string, Fn>, starts: number[], k: number): PhaserS
  */
 function mergeSteps(p: Phaser, fresh: PhaserStep[], attrs: string[], rel: boolean, starts?: number[]) {
   const own = rel && p.mode === 'relative';
+  // The old curve, read without Size (it is applied when the phaser runs).
+  const old = { ...p, size: 1 };
   const beats = cycleBeats(p) || p.steps.length || 1;
   const at = starts ?? fresh.map((_, k) => k / fresh.length);
   const others = new Set<string>();
@@ -157,7 +161,7 @@ function mergeSteps(p: Phaser, fresh: PhaserStep[], attrs: string[], rel: boolea
       else (out.relative ??= {})[a] = v;
     }
     for (const a of others) {
-      const av = layerValue(p, a, at[k], false), rv = layerValue(p, a, at[k], true);
+      const av = layerValue(old, a, at[k], false), rv = layerValue(old, a, at[k], true);
       if (p.mode === 'relative') { if (rv !== undefined) out.values[a] = round(rv); continue; }
       if (av !== undefined) out.values[a] = round(av);
       if (rv !== undefined) (out.relative ??= {})[a] = round(rv);
@@ -165,7 +169,7 @@ function mergeSteps(p: Phaser, fresh: PhaserStep[], attrs: string[], rel: boolea
     // The other layer of the edited attributes stays as it was at this point in the cycle.
     if (keepAbs || keepRel) {
       for (const a of attrs) {
-        const v = layerValue(p, a, at[k], keepRel);
+        const v = layerValue(old, a, at[k], keepRel);
         if (v === undefined) continue;
         if (keepAbs) out.values[a] = round(v); else (out.relative ??= {})[a] = round(v);
       }

@@ -91,13 +91,22 @@ export function stepStarts(p: Phaser): number[] {
 
 /**
  * Sets step widths (beats) so the steps start at `starts` (0..1 of the
- * cycle, ascending, first 0) and fill the cycle; the cycle keeps its beats.
+ * cycle, ascending, first 0). The motion still ends where it did (a rest
+ * before the measure ends stays a rest); the cycle keeps its beats.
  */
 export function setStarts(p: Phaser, starts: number[]) {
   const beats = cycleBeats(p) || p.steps.length;
+  const end = motionEnd(p);
   p.steps.forEach((s, i) => {
-    s.width = Math.max(0.001, ((i + 1 < starts.length ? starts[i + 1] : 1) - starts[i]) * beats);
+    s.width = Math.max(0.001, ((i + 1 < starts.length ? starts[i + 1] : end) - starts[i]) * beats);
   });
+}
+
+/** Where the last step ends in the cycle (1 = the steps fill it). */
+export function motionEnd(p: Phaser): number {
+  const [s, d] = timeline(p);
+  const end = s.length ? s[s.length - 1] + d[d.length - 1] : 1;
+  return end > 1 - 1e-4 ? 1 : end;
 }
 
 /**
@@ -202,7 +211,9 @@ export function layerValue(p: Phaser, attr: string, x: number, rel: boolean): nu
   x = mod1(x);
   const [starts, durs] = timeline(p);
   // After the last step (a rest before the measure ends): intensity off, others rest at step 1.
-  if (x >= starts[n - 1] + durs[n - 1]) return sized(p, attr, vals, isIntensity(attr) && !rel ? 0 : vals[0], rel);
+  const end = starts[n - 1] + durs[n - 1];
+  // Steps that fill the cycle can add up a hair short of 1: no rest then (phaser.rs).
+  if (end < 1 - 1e-4 && x >= end) return sized(p, attr, vals, isIntensity(attr) && !rel ? 0 : vals[0], rel);
   let i = 0;
   for (let k = 0; k < n; k++) if (starts[k] <= x) i = k;
   const local = durs[i] > 0 ? Math.min(1, (x - starts[i]) / durs[i]) : 0;

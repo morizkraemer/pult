@@ -50,6 +50,36 @@
     return { i, out: { pan: h.out.Pan, tilt: h.out.Tilt }, inn: { pan: h.inn.Pan, tilt: h.inn.Tilt },
       freeOut: !!(pe.freeAt(i, 'Pan') || pe.freeAt(i, 'Tilt')) };
   });
+  // Where the two handles are drawn (px). A handle resting on its point
+  // (Accel / Decel -100 %, the default) would be hidden under it, so it is
+  // drawn as a hollow stub a little way towards the next / previous point,
+  // ready to be pulled out. Two handles on top of each other (a two-point
+  // phaser) sit side by side.
+  const STUB = 26;
+  const drawn = $derived.by(() => {
+    if (!handles) return null;
+    const i = handles.i, px = X(pan[i]), py = Y(tilt[i]);
+    const one = (h: { pan: number; tilt: number }, to: number, side: number) => {
+      let x = X(h.pan), y = Y(h.tilt), rest = false;
+      if (Math.hypot(x - px, y - py) < 14) {
+        let dx = X(pan[to]) - px, dy = Y(tilt[to]) - py;
+        const len = Math.hypot(dx, dy);
+        if (len < 1) { dx = side; dy = 0; } else { dx /= len; dy /= len; }
+        x = px + dx * STUB; y = py + dy * STUB; rest = true;
+      }
+      return { x, y, rest };
+    };
+    const out = one(handles.out, (i + 1) % n, 1), inn = one(handles.inn, (i - 1 + n) % n, -1);
+    if (Math.hypot(out.x - inn.x, out.y - inn.y) < 16) {
+      // Push them apart, across the line from the point.
+      let dx = out.x - px, dy = out.y - py;
+      const len = Math.hypot(dx, dy) || 1;
+      dx /= len; dy /= len;
+      out.x += -dy * 10; out.y += dx * 10;
+      inn.x -= -dy * 10; inn.y -= dx * 10;
+    }
+    return { px, py, out, inn };
+  });
 
   // Live phase dots: each fixture of the target where it is in the cycle now.
   const dots = $derived.by(() => {
@@ -122,22 +152,19 @@
   {#each pan as a, i}
     <circle cx={X(a)} cy={Y(tilt[i])} r={small ? 12 : 16} class="hit" role="slider" tabindex="-1" aria-label="Step {i + 1}"
       aria-valuenow={Math.round(a * 100)} onpointerdown={(e) => grab(e, 'pt', i)} />
-    <circle cx={X(a)} cy={Y(tilt[i])} r={small ? 5 : 7} class="pt" class:on={pe.picked(i)} pointer-events="none" />
+    <circle cx={X(a)} cy={Y(tilt[i])} r={small ? 5 : 8} class="pt" class:on={pe.picked(i)} pointer-events="none" />
     {#if !small}<text x={X(a) + 10} y={Y(tilt[i]) - 9} class="t pt-t" pointer-events="none">{i + 1}</text>{/if}
   {/each}
   <!-- Handles above the points, so a handle near its point can still be grabbed. -->
-  {#if handles}
+  {#if handles && drawn}
     {@const pi = handles.i}
-    <line x1={X(pan[pi])} y1={Y(tilt[pi])} x2={X(handles.out.pan)} y2={Y(handles.out.tilt)} class="hl" />
-    <line x1={X(pan[pi])} y1={Y(tilt[pi])} x2={X(handles.inn.pan)} y2={Y(handles.inn.tilt)} class="hl" />
-    {#each [['out', handles.out, 'accel'], ['in', handles.inn, 'decel']] as const as [k, h, label]}
-      <!-- A handle sitting on its point (Accel / Decel -100 %) leaves the point grabbable; Move handles pulls it out. -->
-      {#if Math.hypot(X(h.pan) - X(pan[pi]), Y(h.tilt) - Y(tilt[pi])) > 10}
-        <circle cx={X(h.pan)} cy={Y(h.tilt)} r="14" class="hit" role="slider" tabindex="-1" aria-label="{label} of step {pi + 1}" aria-valuenow={0}
-          onpointerdown={(e) => grab(e, k, pi)} />
-      {/if}
-      <circle cx={X(h.pan)} cy={Y(h.tilt)} r="4" class="hd" pointer-events="none" />
-      {#if labels}<text x={X(h.pan) + 7} y={Y(h.tilt) + 4} class="t hd-t" pointer-events="none">{label} {handles.freeOut ? 'F' : 'P'}</text>{/if}
+    {#each [['out', drawn.out, 'accel'], ['in', drawn.inn, 'decel']] as const as [k, h, label]}
+      <line x1={drawn.px} y1={drawn.py} x2={h.x} y2={h.y} class="hl" class:rest={h.rest} />
+      <circle cx={h.x} cy={h.y} r="17" class="hit" role="slider" tabindex="-1" aria-label="{label} of step {pi + 1}" aria-valuenow={0}
+        onpointerdown={(e) => grab(e, k, pi)} />
+      <circle cx={h.x} cy={h.y} r="7" class="hd" class:rest={h.rest} pointer-events="none" />
+      {#if labels}<text x={h.x + (h.x >= drawn.px ? 11 : -11)} y={h.y + (h.y >= drawn.py ? 14 : -8)} text-anchor={h.x >= drawn.px ? 'start' : 'end'}
+        class="t hd-t" pointer-events="none">{label}{handles.freeOut ? ' F' : ''}</text>{/if}
     {/each}
   {/if}
   {#each dots as d (d.id)}
@@ -159,8 +186,10 @@
   .line { fill: none; stroke: var(--prog); stroke-width: 2; }
   .pt { fill: #0d0d0d; stroke: var(--sel); stroke-width: 2; }
   .pt.on { fill: var(--sel); }
-  .hl { stroke: var(--sel); stroke-dasharray: 3 3; }
-  .hd { fill: var(--sel); }
+  .hl { stroke: var(--sel); stroke-width: 1.5; }
+  .hl.rest { stroke-dasharray: 3 3; opacity: .7; }
+  .hd { fill: var(--sel); stroke: #0d0d0d; stroke-width: 1.5; }
+  .hd.rest { fill: #0d0d0d; stroke: var(--sel); stroke-dasharray: 3 2; }
   .dot { fill: var(--phaser, #b79be8); }
   .hit { fill: transparent; cursor: grab; outline: none; }
   .t { font-family: var(--mono, 'JetBrains Mono', monospace); font-size: 10px; }

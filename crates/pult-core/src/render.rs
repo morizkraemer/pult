@@ -256,7 +256,7 @@ fn resolve_inner(
             OnStop::Fade => fade_out(gone, p.stop_fade),
             OnStop::Finish => finish(x, rate, gone),
         };
-        apply_phaser(show, state, &mut out, &e.line, &w, e.level, now, None);
+        apply_phaser(show, state, &mut out, &e.line, &w, e.level, now, e.started);
     }
 
     // 4: programmer overrides everything it touches (intensity included).

@@ -81,6 +81,10 @@ pub struct EndingPhaser {
     pub stopped_at: f64,
     /// Intensity level it ran at (sequence master).
     pub level: f32,
+    /// Engine seconds when the line started (its cue, or when it was put
+    /// into the programmer), so NShot and Sync off carry on where they
+    /// were instead of starting over while it ends.
+    pub started: Option<f64>,
 }
 
 /// Where a running phaser line comes from, for [`EngineState::running_phasers`].
@@ -1679,6 +1683,7 @@ impl EngineState {
     ) -> Vec<(FixtureId, Attribute, f32)> {
         let mut next_id = self.programmer.next_phaser_id();
         let mut statics = Vec::new();
+        let mut moved: Vec<(String, String)> = Vec::new();
         for inactive in [false, true] {
             let lines = if inactive {
                 &mut self.programmer.inactive_lines
@@ -1705,7 +1710,8 @@ impl EngineState {
                     out.push(line);
                     continue;
                 }
-                if !off.is_empty() {
+                let split = !off.is_empty();
+                if split {
                     let mut rest = line.clone();
                     rest.target = Target::Fixtures(off);
                     out.push(rest);
@@ -1731,13 +1737,23 @@ impl EngineState {
                     .iter()
                     .any(|st| !st.values.is_empty() || !st.relative.is_empty())
                 {
-                    if is_preset {
+                    // What is left is a different phaser from the one the
+                    // other fixtures keep (or from the preset): its own id,
+                    // so editing one does not write over the other. It
+                    // carries on in time where it was.
+                    let old_key = phaser_key(&line);
+                    if is_preset || split {
                         left.id = next_id;
                         next_id += 1;
                     }
                     let mut mine = line.clone();
                     mine.target = Target::Fixtures(on);
                     mine.content = LineContent::Phaser(Box::new(left));
+                    if let (Some(old), Some(new)) = (old_key, phaser_key(&mine)) {
+                        if old != new {
+                            moved.push((old, new));
+                        }
+                    }
                     out.push(mine);
                 }
             }
@@ -1746,6 +1762,20 @@ impl EngineState {
             } else {
                 &mut self.programmer.lines
             }) = out;
+        }
+        for (old, new) in moved {
+            if let Some(t) = self.programmer.phaser_started.get(&old).copied() {
+                self.programmer.phaser_started.insert(new.clone(), t);
+            }
+            let clocks: Vec<(String, (f64, f64))> = self
+                .phaser_clocks
+                .iter()
+                .filter_map(|(k, v)| {
+                    let rest = k.strip_prefix(old.as_str())?;
+                    (rest.is_empty() || rest.starts_with('/')).then(|| (format!("{new}{rest}"), *v))
+                })
+                .collect();
+            self.phaser_clocks.extend(clocks);
         }
         statics
     }
@@ -1777,7 +1807,7 @@ impl EngineState {
 
         // Unit attributes a running phaser drives on these fixtures.
         let mut stomped: BTreeMap<(FixtureId, Attribute), Option<f32>> = BTreeMap::new();
-        for (_, line, _) in self.running_phasers(show, now) {
+        for (_, line, _, _) in self.running_phasers(show, now) {
             let Some(p) = line.phaser(show) else { continue };
             let targets = show.resolve_target(&line.target);
             for a in crate::phaser::attributes(p).into_iter().filter(|a| keep(a)) {
@@ -1915,16 +1945,25 @@ impl EngineState {
         if let Some(k) = &key {
             self.programmer.phaser_started.insert(k.clone(), now);
         }
-        for target in self.programmer.targets() {
-            let same = |l: &CueLine| {
-                l.target == target
-                    && (phaser_key(l) == key
-                        || l.phaser(show).is_some_and(|p| {
-                            crate::phaser::attributes(p)
-                                .iter()
-                                .any(|a| attrs.contains(a))
-                        }))
-            };
+        // Phasers already on these fixtures give up the attributes the new
+        // one drives and keep the rest (a dimmer wave over a Pan/Tilt +
+        // Dimmer phaser leaves its Pan/Tilt running).
+        let targets = self.programmer.targets();
+        let hit: BTreeSet<FixtureId> = targets
+            .iter()
+            .flat_map(|t| show.resolve_target(t))
+            .collect();
+        let statics = self.strip_phasers(
+            show,
+            &|f| hit.contains(&f) || hit.contains(&f.main()),
+            &|a| attrs.contains(a),
+            false,
+        );
+        for (id, a, v) in statics {
+            self.programmer.values.entry(id).or_default().entry(a).or_insert(v);
+        }
+        for target in targets {
+            let same = |l: &CueLine| l.target == target && phaser_key(l) == key;
             self.programmer.lines.retain(|l| !same(l));
             self.programmer.inactive_lines.retain(|l| !same(l));
             let fixtures: BTreeSet<FixtureId> = show.resolve_target(&target).into_iter().collect();
@@ -1945,13 +1984,14 @@ impl EngineState {
 
     /// Phaser lines on stage now, with their source and intensity level.
     /// Take this before a change and hand it to [`Self::end_phasers`] after.
-    pub fn running_phasers(&self, show: &Show, now: f64) -> Vec<(PhaserSource, CueLine, f32)> {
+    pub fn running_phasers(&self, show: &Show, now: f64) -> Vec<(PhaserSource, CueLine, f32, Option<f64>)> {
         let mut out = Vec::new();
         if !self.blind {
             let p = &self.programmer;
             for l in p.inactive_lines.iter().chain(&p.lines) {
                 if l.phaser(show).is_some() {
-                    out.push((PhaserSource::Programmer, l.clone(), 1.0));
+                    let since = phaser_key(l).and_then(|k| p.phaser_started.get(&k).copied());
+                    out.push((PhaserSource::Programmer, l.clone(), 1.0, since));
                 }
             }
         }
@@ -1960,8 +2000,9 @@ impl EngineState {
                 continue;
             };
             let level = crate::render::sequence_level(show, self, *id, pb, now);
+            let since = now - pb.cue_elapsed(seq.cues.get(pb.cue), now) as f64;
             for l in crate::render::sequence_phaser_lines_now(show, seq, pb) {
-                out.push((PhaserSource::Sequence(*id), l.clone(), level));
+                out.push((PhaserSource::Sequence(*id), l.clone(), level, Some(since)));
             }
         }
         out
@@ -1974,26 +2015,26 @@ impl EngineState {
     pub fn end_phasers(
         &mut self,
         show: &Show,
-        before: Vec<(PhaserSource, CueLine, f32)>,
+        before: Vec<(PhaserSource, CueLine, f32, Option<f64>)>,
         now: f64,
     ) {
         let after = self.running_phasers(show, now);
         let prog_attrs = |target: &Target| -> BTreeSet<Attribute> {
             after
                 .iter()
-                .filter(|(s, l, _)| *s == PhaserSource::Programmer && &l.target == target)
-                .filter_map(|(_, l, _)| l.phaser(show))
+                .filter(|(s, l, _, _)| *s == PhaserSource::Programmer && &l.target == target)
+                .filter_map(|(_, l, _, _)| l.phaser(show))
                 .flat_map(crate::phaser::attributes)
                 .collect()
         };
         // A line that runs again is no longer ending.
         self.ending_phasers
-            .retain(|e| !after.iter().any(|(_, l, _)| same_phaser_line(l, &e.line)));
-        for (src, line, level) in before {
+            .retain(|e| !after.iter().any(|(_, l, _, _)| same_phaser_line(l, &e.line)));
+        for (src, line, level, started) in before {
             let still = match src {
                 PhaserSource::Programmer => after
                     .iter()
-                    .any(|(s, l, _)| *s == src && same_phaser_line(l, &line)),
+                    .any(|(s, l, _, _)| *s == src && same_phaser_line(l, &line)),
                 PhaserSource::Sequence(id) => self.playbacks.contains_key(&id),
             };
             if still {
@@ -2019,6 +2060,7 @@ impl EngineState {
                 line,
                 stopped_at: now,
                 level,
+                started,
             });
         }
     }

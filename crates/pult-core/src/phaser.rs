@@ -184,22 +184,31 @@ pub fn phase_turns(range: (f32, f32), i: usize, n: usize) -> f64 {
 /// Cycle position 0..1 of a unit with phase `phase` (turns) when the
 /// phaser has run `cycles` cycles, after Direction and NShot. `shot`
 /// = cycles counted since the line started (needed for NShot; `None`
-/// loops). `None` = NShot is over and the phaser lets go (no Stay).
+/// loops). `None` = NShot is over for this unit and the phaser lets go of
+/// it (no Stay).
 pub fn place(p: &Phaser, cycles: f64, phase: f64, shot: Option<f64>) -> Option<f32> {
-    let mut c = cycles;
-    if let (Some(n), Some(run)) = (p.nshot.filter(|n| *n > 0.0), shot) {
+    let c = if let (Some(n), Some(run)) = (p.nshot.filter(|n| *n > 0.0), shot) {
+        // Every unit runs its own N cycles from step 1. A unit ahead by
+        // `phase` in the loop starts that much short of a full cycle
+        // later, so a one-shot wave runs across the fixtures in the same
+        // order as the looping one. Until its turn it waits on step 1.
         let n = n as f64;
-        if run >= n {
+        let delay = (1.0 - phase.rem_euclid(1.0)).rem_euclid(1.0);
+        let own = run - delay;
+        if own < 0.0 {
+            0.0
+        } else if own >= n {
             if !p.stay {
                 return None;
             }
             // Hold just before the end, on the last value reached.
-            c = n - 1e-6;
+            n - 1e-6
         } else {
-            c = run;
+            own
         }
-    }
-    let c = c + phase;
+    } else {
+        cycles + phase
+    };
     let x = c.rem_euclid(1.0) as f32;
     Some(match p.direction {
         PhaserDirection::Forward => x,
@@ -246,8 +255,10 @@ pub fn layer_value(p: &Phaser, attr: &Attribute, x: f32, rel: bool) -> Option<f3
 
     let x = x.rem_euclid(1.0);
     let (starts, durs) = timeline(p);
+    // Steps that fill the cycle can add up a hair short of 1 in f32: no
+    // rest then (it would flash intensity to 0 for a frame).
     let end = starts[n - 1] + durs[n - 1];
-    if x >= end {
+    if end < 1.0 - 1e-4 && x >= end {
         // After the last step (a rest before the measure ends): intensity
         // is off, other attributes rest where the cycle ends, at step 1.
         let v = if attr.is_intensity() && !rel { 0.0 } else { vals[0] };

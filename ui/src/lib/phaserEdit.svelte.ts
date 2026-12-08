@@ -8,7 +8,7 @@
 // the engine at most every 80 ms.
 
 import { engine } from './engine.svelte';
-import { attributes, circle, freeOf, isIntensity, layerOf, lineSlot, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
+import { attributes, circle, freeOf, isIntensity, layerOf, layerValue, lineSlot, motionEnd, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
 import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
 import { applyForm, rotate, type Form } from './phaserForms';
@@ -235,8 +235,7 @@ class PhaserEdit {
   readonly end: number = $derived.by(() => {
     const p = this.phaser;
     if (!p) return 1;
-    const [s, d] = timeline(p);
-    return s.length ? s[s.length - 1] + d[d.length - 1] : 1;
+    return motionEnd(p);
   });
   /** A position dragged on the curve as a step start (widths are beats, so the curve shows starts as they are). */
   unshown(x: number): number { return x; }
@@ -282,7 +281,20 @@ class PhaserEdit {
   readonly range: number = $derived.by(() => {
     if (!this.relative) return 1;
     if (this.frozenRange !== null) return this.frozenRange;
-    const m = Math.max(0, ...this.edited.flatMap((a) => this.valuesOf(a).map(Math.abs)));
+    // The points, the curve between them (a Free handle can swing it wide)
+    // and the selected step's handles all stay on screen.
+    const p = this.phaser, sel = this.selStep;
+    const flat = p ? ({ ...p, size: 1 } as Phaser) : null;
+    const far: number[] = [];
+    for (const a of this.edited) {
+      far.push(...this.valuesOf(a).map(Math.abs));
+      if (flat) for (let k = 0; k < 48; k++) far.push(Math.abs(layerValue(flat, a, k / 48, true) ?? 0));
+    }
+    if (this.view === '2d' && sel !== null && (p?.steps.length ?? 0) > 1) {
+      const h = this.handlesAt(sel);
+      far.push(Math.abs(h.out.Pan), Math.abs(h.out.Tilt), Math.abs(h.inn.Pan), Math.abs(h.inn.Tilt));
+    }
+    const m = Math.min(1, Math.max(0, ...far));
     // 2D: zoom to the shape (a 10 % circle fills the pad); curve: at least ±25 %.
     return this.view === '2d' ? Math.max(0.05, Math.ceil(m * 1.4 * 20) / 20) : Math.max(0.25, Math.ceil(m * 1.25 * 20) / 20);
   });
@@ -435,7 +447,8 @@ class PhaserEdit {
   /** MA3 Forms: new steps for the edited attributes in the edited layer. */
   form(f: Form) {
     const attrs = this.view === '2d' ? ['Pan', 'Tilt'] : [this.attr], rel = this.relative;
-    this.update((q) => { if (!rel && q.mode === 'relative') toLayered(q); applyForm(q, f, attrs, rel); });
+    // New steps with their own curves: a linked shape would write over them.
+    this.update((q) => { if (!rel && q.mode === 'relative') toLayered(q); unlinkShape(q); applyForm(q, f, attrs, rel); });
     this.step = 0;
   }
   /** Rotates the Pan/Tilt shape of the edited layer. */
@@ -497,14 +510,20 @@ class PhaserEdit {
           q.steps.forEach((_, j) => putLayer(q, j, a, rel, base));
         }
         const s = q.steps[i];
-        const free = this.spline === 'f' || Math.abs(d) < 1e-4 || !!freeOf(q, s, a, rel);
+        // Proportional reaches from the point to the next one along each
+        // axis (Accel / Decel -100 … 200 %). Dragged past that, the handle
+        // turns Free so it stays under the finger.
+        const want = Math.abs(d) < 1e-4 ? NaN : (k === 'out' ? (3 * (to[a] - P)) / d - 1 : (3 * (P - to[a])) / d - 1);
+        // (A little past the end still counts as the end, so a shaky finger does not switch it.)
+        const past = Number.isNaN(want) ? Infinity : (Math.abs(want - Math.max(-1, Math.min(2, want))) * Math.abs(d)) / 3;
+        const free = this.spline === 'f' || past > (rel ? this.range : 1) * 0.04 || !!freeOf(q, s, a, rel);
         if (free) {
           const cur = freeOf(q, s, a, rel) ?? this.#asFree(i, a);
           const next: [number, number] = k === 'out' ? [off, cur[1]] : [cur[0], off];
           const map = relLayer(q, rel) ? (s.free_rel ??= {}) : (s.free ??= {});
           map[a] = next;
         } else {
-          const e = k === 'out' ? (3 * (to[a] - P)) / d - 1 : (3 * (P - to[a])) / d - 1;
+          const e = want;
           s.ease ??= {};
           s.ease[a] ??= [s.accel ?? -1, s.decel ?? -1];
           s.ease[a][k === 'out' ? 0 : 1] = Math.max(-1, Math.min(2, Math.round(e * 100) / 100));
@@ -644,7 +663,7 @@ class PhaserEdit {
     if (i === 0) return;
     this.update((q) => {
       const st = stepStarts(q);
-      st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? 1) - 0.01, x));
+      st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? motionEnd(q)) - 0.01, x));
       setStarts(q, st);
     });
   }
@@ -679,7 +698,13 @@ class PhaserEdit {
     if (!p) return;
     const [lo, hi] = defaultSwing(a, this.relative);
     const fresh = wave(p.id, p.name, a, lo, hi);
-    this.update((q) => Object.assign(q, fresh, { mode: q.mode, bpm: q.bpm, speed_master: q.speed_master }));
+    // A fresh wave in the layer being edited; nothing of the old phaser's shape stays.
+    const rel = this.relative;
+    this.update((q) => {
+      Object.assign(q, fresh, { mode: rel ? 'relative' : 'absolute', bpm: q.bpm, speed_master: q.speed_master });
+      delete q.shape; delete q.layers; delete q.nshot; delete q.stay; delete q.direction;
+    });
+    this.#layer = null;
     this.step = 0;
   }
   /** Accel / Decel of the selected step (or the first with All) for the shown attribute. */
@@ -689,9 +714,13 @@ class PhaserEdit {
   }
   /** Encoder turn on Accel / Decel: the selected step, or every step with All. */
   nudgeEase(k: 'accel' | 'decel', d: number) {
-    const a = this.attr;
+    // 2D: both axes turn together (each keeps its own value).
+    const attrs = this.view === '2d' ? this.edited.filter((a) => this.attrs.includes(a)) : [this.attr];
     this.update((q) => q.steps.forEach((s, i) => {
-      if (this.picked(i)) putEase(s, a, k, Math.round((stepEase(s, a, k) + d) * 100) / 100);
+      if (!this.picked(i)) return;
+      const own = attrs.filter((a) => s.ease?.[a]);
+      if (own.length) for (const a of own) putEase(s, a, k, Math.round((stepEase(s, a, k) + d) * 100) / 100);
+      else s[k] = Math.max(-1, Math.min(2, Math.round(((s[k] ?? -1) + d) * 100) / 100));
     }));
   }
   /** MA3 Accel / Decel of step `i` (-1 = eased, 0 = linear, 2 = abrupt) for the shown attribute. */
@@ -699,24 +728,62 @@ class PhaserEdit {
     const a = this.attr;
     this.update((q) => putEase(q.steps[i], a, k, v));
   }
+  /**
+   * Base value: absolute ↔ relative. The shape stays as drawn: going
+   * relative it swings around its middle, going absolute around where
+   * the fixtures point (programmer value, else the middle of the range).
+   */
   toggleMode() {
+    // By what the phaser holds, not by the layer the editor happens to show.
+    const cur = this.phaser;
+    if (!cur) return;
+    const toRel = cur.mode !== 'relative' && cur.steps.some((st) => Object.keys(st.values).length > 0);
+    const base = Object.fromEntries(this.attrs.map((a) => [a, this.baseOf(a)]));
     this.update((q) => {
-      const toRel = q.mode !== 'relative';
-      for (const s of q.steps) for (const a of Object.keys(s.values)) {
-        const v = s.values[a] + (toRel ? -0.5 : 0.5);
-        s.values[a] = toRel ? Math.max(-1, Math.min(1, v)) : Math.max(0, Math.min(1, v));
+      const attrs = attributes(q);
+      if (toRel) {
+        if (q.mode === 'relative') return;
+        for (const a of attrs) {
+          const v = q.steps.map((s) => s.values[a]).filter((x): x is number => x !== undefined);
+          if (!v.length) continue;
+          const mid = isIntensity(a) ? 0 : (Math.min(...v) + Math.max(...v)) / 2;
+          for (const s of q.steps) {
+            if (s.values[a] === undefined) continue;
+            (s.relative ??= {})[a] = Math.max(-1, Math.min(1, s.values[a] - mid + (s.relative?.[a] ?? 0)));
+            delete s.values[a];
+          }
+        }
+        for (const s of q.steps) {
+          s.values = { ...(s.relative ?? {}) }; delete s.relative;
+          s.free = { ...(s.free ?? {}), ...(s.free_rel ?? {}) }; delete s.free_rel;
+          if (!Object.keys(s.free).length) delete s.free;
+        }
+        q.mode = 'relative';
+      } else {
+        toLayered(q);
+        for (const s of q.steps) {
+          for (const a of Object.keys(s.relative ?? {})) {
+            const b = isIntensity(a) ? 0 : base[a] ?? 0.5;
+            s.values[a] = Math.max(0, Math.min(1, (s.values[a] ?? b) + s.relative![a]));
+          }
+          delete s.relative;
+          if (s.free_rel) { s.free = { ...(s.free ?? {}), ...s.free_rel }; delete s.free_rel; }
+        }
       }
-      q.mode = toRel ? 'relative' : 'absolute';
     });
+    this.#layer = null;
   }
   addAttr(a: string) {
-    const [lo, hi] = defaultSwing(a, this.relative);
-    this.update((q) => q.steps.forEach((s, i) => (s.values[a] = i % 2 ? hi : lo)));
+    const rel = this.relative;
+    const [lo, hi] = defaultSwing(a, rel);
+    this.update((q) => q.steps.forEach((_, i) => putLayer(q, i, a, rel, i % 2 ? hi : lo)));
     this.chosenAttr = a;
   }
   removeAttr(a: string) {
     if (this.attrs.length <= 1) return;
-    this.update((q) => q.steps.forEach((s) => delete s.values[a]));
+    this.update((q) => q.steps.forEach((s) => {
+      for (const m of [s.values, s.relative, s.ease, s.free, s.free_rel]) if (m) delete m[a];
+    }));
     this.chosenAttr = null;
   }
 }

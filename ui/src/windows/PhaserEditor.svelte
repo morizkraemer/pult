@@ -12,7 +12,7 @@
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { expandUnits } from '../lib/fixtureId';
-  import { cycleBeats, layerValue, phaserPresets, setStarts, speedText, stepStarts, unitPosition } from '../lib/phaser';
+  import { cycleBeats, layerValue, motionEnd, phaserPresets, setStarts, speedText, stepStarts, unitPosition } from '../lib/phaser';
   import { inherited } from '../lib/shapes';
   import type { StepField } from '../lib/types';
   import { fixtureAttributes, orderAttributes } from '../lib/attributes';
@@ -52,27 +52,31 @@
     return d;
   });
   let svg = $state<SVGSVGElement>();
-  let drag: { i: number; end: boolean } | null = null;
+  // x0 = where the pointer went down; the step only moves in time once it has gone sideways far enough.
+  let drag: { i: number; end: boolean; x0: number; timed: boolean; off: number } | null = null;
   function grab(e: PointerEvent, i: number, end = false) {
     e.stopPropagation();
     if (drag || e.button !== 0 || !svg) return;
     pe.step = i;
     pe.frozenRange = pe.range;
-    drag = { i, end };
+    const r = svg.getBoundingClientRect();
+    drag = { i, end, x0: e.clientX, timed: false, off: X(pe.shown[i] ?? 0) - (e.clientX - r.left) };
     startDrag(svg, e, { move, end: release });
   }
   function move(e: PointerEvent) {
     if (!drag || !svg) return;
     const r = svg.getBoundingClientRect();
-    const x = (e.clientX - r.left - PAD) / Math.max(1, r.width - 2 * PAD);
+    if (Math.abs(e.clientX - drag.x0) > 10) drag.timed = true;
+    const timed = drag.timed;
+    const x = (e.clientX - r.left + drag.off - PAD) / Math.max(1, r.width - 2 * PAD);
     const u = 1 - (e.clientY - r.top - PAD) / Math.max(1, r.height - 2 * PAD);
     const v = Math.round(pe.denorm(Math.max(0, Math.min(1, u))) * 100) / 100;
     const { i, end } = drag;
     pe.update((q) => {
       pe.put(q, i, attr, v);
-      if (!end && i > 0) {
+      if (!end && i > 0 && timed) {
         const st = stepStarts(q);
-        st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? 1) - 0.01, Math.round(pe.unshown(x) * 200) / 200));
+        st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? motionEnd(q)) - 0.01, Math.round(pe.unshown(x) * 200) / 200));
         setStarts(q, st);
       }
     });
@@ -159,7 +163,10 @@
   let more = $state(false);
   const twoD = $derived(!!p && pe.view === '2d' && pe.panTilt);
   // The pad is square: as big as the window allows, the rest goes to the side column.
-  const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40) : Math.min(W * (mode === 'large' ? 0.52 : 0.55), H - 40 - 64 - (more ? 64 : 0))));
+  // The tool rows under it take the height they need (they wrap), measured.
+  let wrapH = $state(0), toolsH = $state(0);
+  const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40)
+    : Math.min(W * (mode === 'large' ? 0.52 : 0.55), (wrapH || H - 40) - 12 - (toolsH || 64) - 4)));
   let forms = $state(false);
   let shapeMenu = $state(false);
   // ‹grey› = from the linked shape, not set here.
@@ -319,9 +326,9 @@
     {#if !p}
       <div class="empty dim">No phaser in the programmer. Select fixtures and tap Phaser on the encoder bar to start one, or tap a phaser preset.</div>
     {:else if twoD}
-      <div class="padwrap">
+      <div class="padwrap" bind:clientHeight={wrapH}>
         <PanTiltPad size={padSize} {now} small={mode === 'small'} />
-        {#if mode !== 'small'}{@render toolRow()}{/if}
+        {#if mode !== 'small'}<div class="toolrows" bind:clientHeight={toolsH}>{@render toolRow()}</div>{/if}
       </div>
     {:else}
       <div class="plot" bind:clientWidth={cw} bind:clientHeight={ch}>
@@ -416,9 +423,9 @@
                     {#each ['accel', 'decel'] as const as k}
                       <td class="m" class:inh={inh(i, k) && pe.selStep !== i}>
                         {#if pe.selStep === i}
-                          <input class="m cell" type="number" step="25" min="-100" max="200" value={Math.round((s[k] ?? -1) * 100)} aria-label="Step {i + 1} {k}"
+                          <input class="m cell" type="number" step="25" min="-100" max="200" value={Math.round(pe.easeOf(i, attr, k) * 100)} aria-label="Step {i + 1} {k}"
                             onchange={(e) => { pe.setEase(i, k, +e.currentTarget.value / 100); pe.flush(); }} />
-                        {:else}{inh(i, k) ? `‹${Math.round((s[k] ?? -1) * 100)} %›` : `${Math.round((s[k] ?? -1) * 100)} %`}{/if}
+                        {:else}{inh(i, k) && !s.ease?.[attr] ? `‹${Math.round(pe.easeOf(i, attr, k) * 100)} %›` : `${Math.round(pe.easeOf(i, attr, k) * 100)} %`}{/if}
                       </td>
                     {/each}
                   {/if}
@@ -555,6 +562,7 @@
   .padwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; overflow-y: auto; }
   .tools { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 4px; }
   .padwrap .tools { padding: 0; }
+  .toolrows { flex: none; display: flex; flex-direction: column; gap: 2px; }
   .tools .chip { height: 26px; }
   .inh { color: var(--dim, #8f8f8f); }
   .chip.ph { color: var(--phaser); }
