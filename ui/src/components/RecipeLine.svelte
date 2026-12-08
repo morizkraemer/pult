@@ -12,7 +12,7 @@
   import { onDestroy } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { isOff, lineFan, targetFixtures } from '../lib/recipe';
+  import { isOff, isRecipe, lineFan, targetFixtures } from '../lib/recipe';
   import { linePhaser } from '../lib/phaser';
   import { presetAddress, type CueLine, type FixtureId, type LineMatricks, type Show } from '../lib/types';
 
@@ -199,8 +199,8 @@
   <div class="ph" onpointerdown={drag}>
     <b>Line {index + 1} · Cue {number}</b>{#if !compact}<span class="dim">recipe line</span>{/if}
     <span style="flex:1"></span>
-    <button type="button" class="tb" disabled={index <= 0} onclick={() => onnav(index - 1)}>{compact ? '◀' : `◀ Line ${index}`}</button>
-    <button type="button" class="tb" disabled={index >= count - 1} onclick={() => onnav(index + 1)}>{compact ? '▶' : `Line ${index + 2} ▶`}</button>
+    <button type="button" class="tb" disabled={index <= 0} onclick={() => onnav(index - 1)}>{compact || index <= 0 ? '◀' : `◀ Line ${index}`}</button>
+    <button type="button" class="tb" disabled={index >= count - 1} onclick={() => onnav(index + 1)}>{compact || index >= count - 1 ? '▶' : `Line ${index + 2} ▶`}</button>
     <button type="button" class="tile c x" aria-label="Close" onclick={onclose}>✕</button>
   </div>
   {#if compact}
@@ -224,7 +224,7 @@
   <div class="foot">
     {#if !compact}<span class="dim hint">Live: add a fixture to the group and it takes its place in the fan.</span>{/if}
     <button type="button" class="tile c" disabled={!line.matricks} onclick={() => put(withMx({}))}>Clear{compact ? '' : ' MAtricks'}</button>
-    <button type="button" class="tile c" title="Freeze this line into fixed values (MA3 Cook)" onclick={async () => {
+    <button type="button" class="tile c" disabled={!isRecipe(line)} title="Freeze this line into fixed values (MA3 Cook)" onclick={async () => {
       try { await engine.send({ cmd: 'edit', op: 'cook', sequence, number, line: index } as never); onclose(); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
     }}>Cook line</button>
     <button type="button" class="tile c sel" onclick={onclose}>Done</button>
@@ -234,10 +234,10 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !editing) { if (armed) disarm(); else onclose(); } }} />
 
 <style>
-  .pop { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 60; width: min(640px, 96vw); max-height: calc(100vh - 160px);
+  .pop { position: fixed; left: 50%; top: 44px; transform: translateX(-50%); z-index: 60; width: min(640px, 96vw); max-height: calc(100vh - 160px);
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
   .pop.compact { width: min(440px, 96vw); }
-  .pop.moved { bottom: auto; transform: none; }
+  .pop.moved { transform: none; }
   .ph { cursor: move; touch-action: none; }
   .ph { height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; white-space: nowrap; }
   .ph b { color: #e0e0e0; }
