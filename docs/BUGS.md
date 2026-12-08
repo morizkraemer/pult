@@ -108,3 +108,7 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 |---|-----|--------|
 | 49 | Per-attribute LTP orders (`Playback.key_order`) are runtime only, so a crash restore re-sent every tracked value: after A cue 1 Pan 0 → B Pan 1 → A Go cue 2 (Pan tracks, stays 1 from B), the restored show put Pan back to 0. The look changed on stage after recovery. | fixed: the autosave carries `runtime` (per-key LTP orders and fade sources); test `autosave_keeps_per_attribute_ltp`. A mid-fade restore now also continues from the live fade source |
 | 50 | Reviewed `fade_source` against per-attribute LTP (now fades from the LTP winner on stage), held executor keys across a page change (controller and touchscreen strips; strips are keyed by slot, so the release reaches the pressed executor), Fix and visible executors. | ok |
+
+| # | Bug | Status |
+|---|-----|--------|
+| 51 | Adding many fixtures in the Patch view (Add panel, or typing an address for a selection) still ran past 512 instead of continuing on the next universe: the engine's `add_fixtures` wrapped since #42, but the Patch view computes addresses itself and does not use it. The suggested address was also empty when the whole batch did not fit in one universe. | fixed: one helper (`backToBack` in ui/src/lib/patch.ts) for Add, the selection's patch field and `Fixture … Patch` on the command line; the suggestion falls back to the first free address for one fixture. Tests in patch.test.ts |

@@ -9,7 +9,7 @@
   import Window from '../components/Window.svelte';
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
-  import { changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, type DraftFixture } from '../lib/patch';
+  import { backToBack, changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, type DraftFixture } from '../lib/patch';
   import { patchDraft } from '../lib/patchDraft.svelte';
   import { cellCount, mainOf } from '../lib/fixtureId';
 
@@ -121,8 +121,8 @@
       if (p === undefined) return fail('Type universe.address, like 2.101, or just an address');
       touch();
       if (!p) { for (const f of selected) f.patch = null; return; }
-      let a = p.address;
-      for (const f of selected) { f.patch = { universe: p.universe, address: a }; a += Math.max(1, footprint(types, f)); }
+      const at = backToBack(p, selected.map((f) => footprint(types, f)));
+      selected.forEach((f, i) => (f.patch = at[i]));
       universe = p.universe;
     }
   }
@@ -174,7 +174,8 @@
   $effect(() => { if (!nameTouched) addName = typeOf(typeSel)?.name ?? ''; });
   $effect(() => {
     if (addrTouched) return;
-    const a = firstFree(types, pd.draft, universe, addSize, Math.max(1, addCount));
+    // The whole batch in one universe if it fits, else it continues on the next.
+    const a = firstFree(types, pd.draft, universe, addSize, Math.max(1, addCount)) ?? firstFree(types, pd.draft, universe, addSize, 1);
     addAddr = a === null ? '' : `${universe}.${a}`;
   });
   function openAdd() { panel = 'add'; editing = null; idTouched = nameTouched = addrTouched = false; }
@@ -184,9 +185,10 @@
     if (p === undefined) return fail('Patch at: universe.address, like 1.1, or empty for unpatched');
     for (let i = 0; i < n; i++) if (pd.draft.some((f) => f.id === addId + i)) return fail(`Fixture ${addId + i} already exists`);
     touch();
+    const at = p ? backToBack(p, Array(n).fill(addSize)) : [];
     const made: DraftFixture[] = Array.from({ length: n }, (_, i) => ({
       id: addId + i, name: n > 1 ? `${addName} ${i + 1}` : addName, fixture_type: typeSel, mode: addMode,
-      patch: p ? { universe: p.universe, address: p.address + i * Math.max(1, addSize) } : null,
+      patch: p ? at[i] : null,
     }));
     pd.draft = [...pd.draft, ...made];
     sel = made.map((f) => f.id);

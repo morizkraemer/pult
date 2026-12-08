@@ -33,6 +33,22 @@ export function conflicts(types: FixtureType[], fixtures: Fixture[]): Map<number
   return out;
 }
 
+/**
+ * Addresses for fixtures patched back to back from `at` (sizes in channels):
+ * a fixture that does not fit in the rest of a universe starts at 1 of the
+ * next one, like the engine's add_fixtures.
+ */
+export function backToBack(at: { universe: number; address: number }, sizes: number[]): { universe: number; address: number }[] {
+  let u = at.universe, a = at.address;
+  return sizes.map((s) => {
+    const size = Math.max(1, s);
+    if (a + size - 1 > 512 && size <= 512 && a > 1) { u += 1; a = 1; }
+    const p = { universe: u, address: a };
+    a += size;
+    return p;
+  });
+}
+
 /** First address in `universe` where `count` fixtures of `size` channels fit back to back. */
 export function firstFree(types: FixtureType[], fixtures: Fixture[], universe: number, size: number, count = 1, from = 1, ignore: number[] = []): number | null {
   const used = new Array<boolean>(513).fill(false);

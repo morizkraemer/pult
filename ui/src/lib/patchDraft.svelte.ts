@@ -3,7 +3,7 @@
 // nothing is edited the draft mirrors the show; Apply in Patch sends it.
 
 import { engine } from './engine.svelte';
-import { footprint, toDraft, type DraftFixture } from './patch';
+import { backToBack, footprint, toDraft, type DraftFixture } from './patch';
 import type { Fixture } from './types';
 
 class PatchDraft {
@@ -27,21 +27,10 @@ class PatchDraft {
   stagePatch(ids: number[], at: { universe: number; address: number } | null): number {
     this.begin();
     const types = engine.show?.fixture_types ?? [];
-    let u = at?.universe ?? 1;
-    let a = at?.address ?? 0;
-    let n = 0;
-    for (const id of ids) {
-      const f = this.draft.find((x) => x.id === id);
-      if (!f) continue;
-      const size = Math.max(1, footprint(types, f));
-      if (at && a + size - 1 > 512 && size <= 512) {
-        u += 1;
-        a = 1;
-      }
-      f.patch = at ? { universe: u, address: a } : null;
-      a += size;
-      n++;
-    }
+    const fx = ids.map((id) => this.draft.find((x) => x.id === id)).filter((f) => !!f);
+    const at2 = at ? backToBack(at, fx.map((f) => footprint(types, f))) : [];
+    fx.forEach((f, i) => (f.patch = at ? at2[i] : null));
+    const n = fx.length;
     return n;
   }
 }

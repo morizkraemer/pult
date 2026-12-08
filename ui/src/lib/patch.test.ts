@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeCount, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft } from './patch';
+import { backToBack, changeCount, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft } from './patch';
 import type { Fixture, FixtureType } from './types';
 
 const types: FixtureType[] = [
@@ -70,5 +70,17 @@ describe('edits', () => {
     expect(parseAddress('15', 3)).toEqual({ universe: 3, address: 15 });
     expect(parseAddress('-', 1)).toBeNull();
     expect(parseAddress('x', 1)).toBeUndefined();
+  });
+});
+
+describe('backToBack', () => {
+  it('continues on the next universe when a fixture does not fit', () => {
+    const at = backToBack({ universe: 1, address: 500 }, [10, 10, 10]);
+    expect(at).toEqual([{ universe: 1, address: 500 }, { universe: 2, address: 1 }, { universe: 2, address: 11 }]);
+  });
+  it('fills a universe exactly, then moves on', () => {
+    const at = backToBack({ universe: 3, address: 1 }, Array(52).fill(10));
+    expect(at[50]).toEqual({ universe: 3, address: 501 });
+    expect(at[51]).toEqual({ universe: 4, address: 1 });
   });
 });
