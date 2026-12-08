@@ -279,7 +279,7 @@
         </table></div>
         <div class="btns g6">
           <button type="button" class={btn} disabled={!cue} onclick={() => store('merge')}>Add line</button>
-          <button type="button" class={btn} disabled={!cue} onclick={() => store()}>Store programmer</button>
+          <button type="button" class={btn} disabled={!cue} title="Store the programmer into this cue (Store options)" onclick={() => store()}>Store</button>
           <button type="button" class={btn} disabled={!cue} onclick={update}>Update</button>
           <button type="button" class={btn} disabled={selLine === null || selLine === 0} onclick={() => moveLine(-1)}>Line up</button>
           <button type="button" class={btn} disabled={selLine === null || !cue || selLine >= cue.lines.length - 1} onclick={() => moveLine(1)}>Line down</button>
