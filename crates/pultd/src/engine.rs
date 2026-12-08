@@ -89,8 +89,11 @@ pub struct Engine {
     /// Per-cue resolved values, shared with EngineState so cue starts
     /// reuse what frames already computed. Cleared when show_rev moves.
     pub render_cache: pult_core::render::SharedCache,
-    /// Previous shows for Oops (undo), newest last.
-    pub history: Vec<Show>,
+    /// Previous shows for Oops (undo), newest last, with the pool moves
+    /// (Move Group 1 At 5) of that step so runtime state can move back.
+    pub history: Vec<(Show, Vec<PoolMove>)>,
+    /// Pool moves of the command being applied.
+    moves: Vec<PoolMove>,
     /// Set by `set_ui`: the show changed, but not in a way Oops undoes.
     ui_changed: bool,
     /// Last phaser put and when: a run of puts on the same phaser (a drag
@@ -170,6 +173,7 @@ impl Engine {
             crash: None,
             render_cache: Default::default(),
             history: Vec::new(),
+            moves: Vec::new(),
             ui_changed: false,
             last_phaser_put: None,
             start: Instant::now(),
@@ -452,8 +456,11 @@ impl Engine {
             panic!("test crash in a command");
         }
         if matches!(cmd, Command::Oops) {
-            let prev = self.history.pop().ok_or("nothing to undo")?;
+            let (prev, moves) = self.history.pop().ok_or("nothing to undo")?;
             let old = std::mem::replace(&mut self.show, prev);
+            for &(pool, from, to) in moves.iter().rev() {
+                self.state.move_pool_item(pool, to, from);
+            }
             self.state.follow_cues(&old, &self.show);
             self.show_changed();
             self.prune_state();
@@ -461,6 +468,7 @@ impl Engine {
         }
         let rev = self.show_rev;
         self.ui_changed = false;
+        self.moves.clear();
         let phaser_put = match &cmd {
             Command::Edit {
                 edit: pult_core::edit::Edit::PutPhaser { phaser },
@@ -499,7 +507,8 @@ impl Engine {
                 self.prune_state();
                 return result;
             }
-            self.history.push(backup.clone());
+            self.history
+                .push((backup.clone(), std::mem::take(&mut self.moves)));
             if self.history.len() > HISTORY {
                 self.history.remove(0);
             }
@@ -718,21 +727,25 @@ impl Engine {
             }
             Command::Edit { edit } => {
                 let renumbers = renumber_maps(std::slice::from_ref(&edit));
+                let moved = pool_moves(std::slice::from_ref(&edit));
                 let mut r = pult_core::edit::apply_all(&mut self.show, vec![edit])
                     .map_err(|e| e.to_string())?;
                 renumbers
                     .iter()
                     .for_each(|m| self.state.renumber_fixtures(m));
+                self.follow_pool_moves(&moved);
                 self.show_changed();
                 return Ok(r.remove(0));
             }
             Command::EditBatch { edits } => {
                 let renumbers = renumber_maps(&edits);
+                let moved = pool_moves(&edits);
                 let r =
                     pult_core::edit::apply_all(&mut self.show, edits).map_err(|e| e.to_string())?;
                 renumbers
                     .iter()
                     .for_each(|m| self.state.renumber_fixtures(m));
+                self.follow_pool_moves(&moved);
                 self.show_changed();
                 return Ok(json!(r));
             }
@@ -957,6 +970,30 @@ impl Engine {
 
 /// Fixture renumberings in a list of edits, in order, so runtime state can
 /// follow them.
+impl Engine {
+    /// Runtime state follows Move Group/Phaser/Sequence n At m.
+    fn follow_pool_moves(&mut self, moves: &[PoolMove]) {
+        for &(pool, from, to) in moves {
+            self.state.move_pool_item(pool, from, to);
+            self.moves.push((pool, from, to));
+        }
+    }
+}
+
+/// Pool moves in a list of edits, in order.
+/// A pool object moved: pool, from, to.
+pub type PoolMove = (pult_core::edit::Pool, u32, u32);
+
+fn pool_moves(edits: &[pult_core::edit::Edit]) -> Vec<PoolMove> {
+    edits
+        .iter()
+        .filter_map(|e| match e {
+            pult_core::edit::Edit::MovePoolItem { pool, from, to } => Some((*pool, *from, *to)),
+            _ => None,
+        })
+        .collect()
+}
+
 fn renumber_maps(edits: &[pult_core::edit::Edit]) -> Vec<Vec<(FixtureId, FixtureId)>> {
     use pult_core::edit::Edit;
     edits
@@ -1206,6 +1243,29 @@ mod tests {
             r#"{"cmd":"store_preset","preset":"4.40","mode":"create"}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn moving_a_group_or_sequence_keeps_selection_and_playback() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select_group","group":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"edit_batch","edits":[{"op":"move_pool_item","pool":"group","from":1,"to":40},{"op":"move_pool_item","pool":"sequence","from":1,"to":41}]}"#).unwrap();
+        assert!(e.state.playbacks.contains_key(&41) && !e.state.playbacks.contains_key(&1));
+        assert!(e
+            .state
+            .programmer
+            .sources
+            .contains(&pult_core::state::SelectionSource::Group(40)));
+        assert!(!e.state.programmer.selection.is_empty());
+        // Oops moves them back.
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert!(e.state.playbacks.contains_key(&1));
+        assert!(e
+            .state
+            .programmer
+            .sources
+            .contains(&pult_core::state::SelectionSource::Group(1)));
     }
 
     #[test]
