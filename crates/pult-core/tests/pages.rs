@@ -220,3 +220,22 @@ fn motor_faders_follow_the_page() {
     let want = (st.fader(e21) * 127.0).round() as u8;
     assert_eq!(fb[0].midi, vec![0xb0, 7, want]);
 }
+
+#[test]
+fn one_sequence_on_two_pages_shares_its_master_level() {
+    let mut show = sample_show();
+    edit(&mut show, r#"{"op":"assign","page":4,"slot":1,"assignment":{"sequence":1}}"#).unwrap();
+    let mut st = EngineState::default();
+    let p1 = show.executor_at(1, 1).unwrap().id;
+    let p4 = show.executor_at(4, 1).unwrap().id;
+    assert_eq!(show.executor(p1).unwrap().assignment, Assignment::Sequence(1));
+    st.set_fader(&show, p1, 0.4, 0.0).unwrap();
+    assert_eq!(st.fader(p4), 0.4);
+    st.go(&show, 1, 0.0).unwrap();
+    st.set_page(4);
+    st.set_fader(&show, p4, 0.7, 0.0).unwrap();
+    assert_eq!(st.fader(p1), 0.7);
+    // Go on either handle runs the same playback.
+    assert_eq!(EngineState::executor_sequence(&show, p4).unwrap(), 1);
+    assert_eq!(st.playbacks.len(), 1);
+}

@@ -514,6 +514,21 @@ impl EngineState {
         let v = clamp01(v);
         let old = self.fader(exec);
         self.faders.insert(exec, v);
+        // MA3: the master level belongs to the sequence, so every executor
+        // that is a handle to the same sequence's master (on other pages)
+        // shows and keeps the same level; a page change never jumps it.
+        if let Assignment::Sequence(seq) = e.assignment {
+            if matches!(e.fader, FaderFunction::Master | FaderFunction::Temp) {
+                for o in &show.executors {
+                    if o.id != exec
+                        && o.assignment == Assignment::Sequence(seq)
+                        && matches!(o.fader, FaderFunction::Master | FaderFunction::Temp)
+                    {
+                        self.faders.insert(o.id, v);
+                    }
+                }
+            }
+        }
         match e.assignment {
             Assignment::GrandMaster => self.grand_master = v,
             Assignment::RateMaster => self.apply_rates(show, now),
