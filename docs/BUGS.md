@@ -112,3 +112,9 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | # | Bug | Status |
 |---|-----|--------|
 | 51 | Adding many fixtures in the Patch view (Add panel, or typing an address for a selection) still ran past 512 instead of continuing on the next universe: the engine's `add_fixtures` wrapped since #42, but the Patch view computes addresses itself and does not use it. The suggested address was also empty when the whole batch did not fit in one universe. | fixed: one helper (`backToBack` in ui/src/lib/patch.ts) for Add, the selection's patch field and `Fixture … Patch` on the command line; the suggestion falls back to the first free address for one fixture. Tests in patch.test.ts |
+
+## Mouse drags stuck to the cursor (8 Dec)
+
+| # | Bug | Status |
+|---|-----|--------|
+| 52 | With the mouse, dragging a fader or encoder and letting go outside its window (or outside the browser) could leave the control glued to the cursor: the drag only ended on a `pointerup` at the control, so when the browser dropped the pointer capture or the window lost focus, the drag never ended and plain hovering over the control kept moving it. Same pattern in the phaser editor's curve points, layout view drags and window move/resize. | fixed: one shared helper `startDrag` (ui/src/lib/drag.ts) captures the pointer and ends the drag on pointerup, pointercancel, lostpointercapture, window blur, or a mouse move with no button held. Faders, encoders (masters, executors, encoder bar), phaser editor, layout view and window move/resize all use it; each drag follows one pointer id, so several faders still move at once on touch. Tests in drag.test.ts; checked in Chromium: the old build moved a released fader 90 → 60 on hover, the new one stays put, two-finger drag on two faders still works |
