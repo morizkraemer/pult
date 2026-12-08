@@ -1004,10 +1004,11 @@ impl EngineState {
 
     /// MA3: once a value has been given, the next selection starts anew
     /// (Add becomes Replace); taking fixtures out still works on the old one.
+    /// A tap (Toggle) starts anew too; Remove works on the old selection.
     fn fresh_mode(&mut self, mode: SelectMode) -> SelectMode {
         let fresh = std::mem::take(&mut self.programmer.fresh);
         match mode {
-            SelectMode::Add if fresh => SelectMode::Replace,
+            SelectMode::Add | SelectMode::Toggle if fresh => SelectMode::Replace,
             m => m,
         }
     }
@@ -1037,7 +1038,10 @@ impl EngineState {
             SelectMode::Remove => remove_fixtures(show, &mut p.sources, &fixtures),
             SelectMode::Toggle => {
                 for f in fixtures {
-                    if p.selection.contains(&f) {
+                    // A cell counts as selected when its fixture is.
+                    let on = p.selection.contains(&f)
+                        || (f.is_cell() && p.selection.contains(&f.main()));
+                    if on {
                         remove_fixtures(show, &mut p.sources, &[f]);
                     } else {
                         p.sources.push(SelectionSource::Fixture(f));
@@ -1374,6 +1378,7 @@ impl EngineState {
         if self.programmer.selection.is_empty() {
             return Err(StateError::NoSelection);
         }
+        self.programmer.fresh = true;
         for target in self.programmer.targets() {
             // A preset of the same kind on the same target replaces the old one.
             let same_kind = |l: &CueLine| {
@@ -1421,6 +1426,7 @@ impl EngineState {
             })
         };
         let slots = self.programmer.phaser_slots();
+        self.programmer.fresh = true;
         self.programmer.phaser_started.insert(phaser, now);
         for target in self.programmer.targets() {
             let content = LineContent::Phaser(phaser);
@@ -2020,28 +2026,44 @@ fn flatten(show: &Show, sources: &[SelectionSource]) -> Vec<FixtureId> {
 
 /// Takes fixtures out of a selection. A group that loses some of its
 /// fixtures turns into its remaining fixtures (it is no longer the group).
+/// Taking out a cell of a selected fixture turns that fixture into its
+/// other cells.
 fn remove_fixtures(show: &Show, sources: &mut Vec<SelectionSource>, remove: &[FixtureId]) {
+    let cells_gone =
+        |f: FixtureId| !f.is_cell() && remove.iter().any(|r| r.is_cell() && r.main() == f);
+    let touched = |f: FixtureId| remove.contains(&f) || cells_gone(f);
+    // A fixture losing some cells becomes its remaining cells.
+    let keep = |f: FixtureId, out: &mut Vec<SelectionSource>| {
+        if remove.contains(&f) {
+        } else if cells_gone(f) {
+            out.extend(
+                show.with_cells(f)
+                    .into_iter()
+                    .skip(1)
+                    .filter(|c| !remove.contains(c))
+                    .map(SelectionSource::Fixture),
+            );
+        } else {
+            out.push(SelectionSource::Fixture(f));
+        }
+    };
     let mut out = Vec::new();
     for s in sources.drain(..) {
         match s {
-            SelectionSource::Fixture(f) if remove.contains(&f) => {}
+            SelectionSource::Fixture(f) => keep(f, &mut out),
             SelectionSource::Group(g) => {
                 let members = show
                     .group(g)
                     .map(|g| g.fixtures.clone())
                     .unwrap_or_default();
-                if members.iter().any(|f| remove.contains(f)) {
-                    out.extend(
-                        members
-                            .into_iter()
-                            .filter(|f| !remove.contains(f))
-                            .map(SelectionSource::Fixture),
-                    );
+                if members.iter().any(|f| touched(*f)) {
+                    for m in members {
+                        keep(m, &mut out);
+                    }
                 } else {
                     out.push(s);
                 }
             }
-            other => out.push(other),
         }
     }
     // A group that turned into fixtures can repeat loose fixtures already there.

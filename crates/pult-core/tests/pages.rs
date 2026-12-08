@@ -224,11 +224,18 @@ fn motor_faders_follow_the_page() {
 #[test]
 fn one_sequence_on_two_pages_shares_its_master_level() {
     let mut show = sample_show();
-    edit(&mut show, r#"{"op":"assign","page":4,"slot":1,"assignment":{"sequence":1}}"#).unwrap();
+    edit(
+        &mut show,
+        r#"{"op":"assign","page":4,"slot":1,"assignment":{"sequence":1}}"#,
+    )
+    .unwrap();
     let mut st = EngineState::default();
     let p1 = show.executor_at(1, 1).unwrap().id;
     let p4 = show.executor_at(4, 1).unwrap().id;
-    assert_eq!(show.executor(p1).unwrap().assignment, Assignment::Sequence(1));
+    assert_eq!(
+        show.executor(p1).unwrap().assignment,
+        Assignment::Sequence(1)
+    );
     st.set_fader(&show, p1, 0.4, 0.0).unwrap();
     assert_eq!(st.fader(p4), 0.4);
     st.go(&show, 1, 0.0).unwrap();
