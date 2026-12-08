@@ -11,7 +11,7 @@ export type ObjectKind = 'fixture' | 'group' | 'preset' | 'phaser' | 'sequence' 
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
-  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix';
+  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -88,6 +88,7 @@ add(['invert', 'inv'], { verb: 'invert' });
 add(['align', 'ali'], { verb: 'align' });
 add(['block', 'blo'], { verb: 'block' });
 add(['unblock', 'unb'], { verb: 'unblock' });
+add(['cook'], { verb: 'cook' });
 add(['attribute', 'attr', 'att'], { word: 'attribute' });
 add(['if'], { word: 'if' });
 add(['fade', 'fad'], { word: 'fade' });
@@ -762,6 +763,21 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const numbers = cueNumbers(first, seq);
       if (!numbers.length || numbers.some((n) => !seq?.cues.some((c) => c.number === n))) throw new Error(`no such cue in sequence ${sequence}`);
       return { commands: numbers.map((number) => ({ cmd: 'edit', op: `${p.verb}_cue`, sequence, number })) };
+    }
+
+    case 'cook': {
+      // MA3 Cook: recipe lines become fixed lines. Cook Cue 3 (of the selected
+      // sequence), Cook Cue 3 Sequence 2, Cook Sequence 2 (all its cues).
+      const cue = obj('cue');
+      const sq = obj('sequence');
+      if (!cue && !sq) throw new Error('Cook Cue <n> or Cook Sequence <n>');
+      const sequence = cue ? cueSequence(ctx, p) : single(sq!);
+      const seq = ctx.show.sequences.find((s) => s.id === sequence);
+      if (!seq) throw new Error(`no sequence ${sequence}`);
+      if (!cue) return { commands: [{ cmd: 'edit', op: 'cook', sequence }] };
+      const numbers = cueNumbers(cue, seq);
+      if (!numbers.length || numbers.some((n) => !seq.cues.some((c) => c.number === n))) throw new Error(`no such cue in sequence ${sequence}`);
+      return { commands: numbers.map((number) => ({ cmd: 'edit', op: 'cook', sequence, number })) };
     }
 
     case 'blind': case 'highlight': case 'freeze':

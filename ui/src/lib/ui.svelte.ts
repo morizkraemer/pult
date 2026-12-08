@@ -224,7 +224,13 @@ class Ui {
    * tile's default action; otherwise the object completes the command
    * (Store Group 5, Delete Preset 3 …) and runs, as on MA3.
    */
+  /** A recipe-line box waiting for a pool tile (Group, Preset, Phaser,
+   * Fixture …): a tap hands its words here instead of running them. `take`
+   * returns false for words it does not want. */
+  pick = $state<{ label: string; take: (words: string) => boolean } | null>(null);
+
   async object(words: string, fallback?: () => void) {
+    if (this.pick && !this.line.trim() && this.pick.take(words)) return;
     if (!this.line.trim()) {
       if (fallback) fallback();
       else await this.run(words);

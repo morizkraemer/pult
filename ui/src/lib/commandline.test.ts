@@ -295,6 +295,11 @@ describe('programming depth', () => {
       { cmd: 'programmer_timing', from: 2 }]);
     expect(r('Fade').commands).toEqual([{ cmd: 'programmer_timing' }]);
   });
+  it('Cook cues and sequences (MA3 recipes)', () => {
+    expect(r('Cook Cue 2').commands).toEqual([{ cmd: 'edit', op: 'cook', sequence: 1, number: 2 }]);
+    expect(r('Cook Sequence 1').commands).toEqual([{ cmd: 'edit', op: 'cook', sequence: 1 }]);
+    expect(() => r('Cook')).toThrow();
+  });
   it('Block and Unblock cues (tracking only)', () => {
     expect(r('Block Cue 2').commands).toEqual([{ cmd: 'edit', op: 'block_cue', sequence: 1, number: 2 }]);
     expect(r('Unblock Cue 1 Thru 2').commands).toEqual([
