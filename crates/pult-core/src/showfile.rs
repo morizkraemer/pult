@@ -217,6 +217,10 @@ impl ShowStore {
             Err(e) => return Err(e.into()),
         };
         let mut a: Autosave = serde_json::from_slice(&bytes)?;
+        // An autosave from before phasers became presets: the programmer's
+        // phaser lines follow their phasers into the new presets.
+        let (_, map) = a.show.migrate_legacy_phasers_map();
+        a.state.follow_legacy_phasers(&map);
         a.show.sanitize();
         let errs = a.show.validate();
         if !errs.is_empty() {

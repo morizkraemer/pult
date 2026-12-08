@@ -193,3 +193,31 @@ fn editing_a_programmer_phaser_does_not_restart_or_end_it() {
     assert_eq!(st.programmer.lines.len(), 1);
     assert!(!st.edit_programmer_phaser(Phaser::wave(77, "x", Attribute::Dimmer, 0.0, 1.0)));
 }
+
+#[test]
+fn an_autosave_from_the_phaser_pool_days_keeps_its_programmer_phaser() {
+    // Written by pultd before phasers became presets: Phaser 3 runs in the
+    // programmer on Group 1, sequence 2 runs Phaser 1.
+    let dir = std::env::temp_dir().join(format!("pult-legacy-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/data/autosave-phaser-pool.json"
+        ),
+        dir.join("autosave.json"),
+    )
+    .unwrap();
+    let store = pult_core::showfile::ShowStore::new(&dir);
+    let a = store.read_autosave().unwrap().unwrap();
+    let wings = a
+        .show
+        .presets
+        .iter()
+        .find(|p| p.name == "Wings wave")
+        .expect("Phaser 3 became a preset");
+    assert!(wings.phaser.is_some());
+    let l = &a.state.programmer.lines[0];
+    assert_eq!(l.content, LineContent::Preset(wings.id));
+    std::fs::remove_dir_all(&dir).ok();
+}

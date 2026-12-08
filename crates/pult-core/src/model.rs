@@ -163,6 +163,12 @@ impl Show {
     /// (Dimmer, Position, …) or the All pool when it mixes features, and
     /// cue lines that ran it run that preset. Returns what it did.
     pub fn migrate_legacy_phasers(&mut self) -> Vec<String> {
+        self.migrate_legacy_phasers_map().0
+    }
+
+    /// [`Self::migrate_legacy_phasers`], also returning old phaser id →
+    /// new preset id, so runtime state (an autosaved programmer) can follow.
+    pub fn migrate_legacy_phasers_map(&mut self) -> (Vec<String>, BTreeMap<PhaserId, PresetId>) {
         use crate::attribute::PresetKind;
         let mut out = Vec::new();
         let old = std::mem::take(&mut self.legacy_phasers);
@@ -212,7 +218,7 @@ impl Show {
                 }
             }
         }
-        out
+        (out, map)
     }
 
     /// Presets that hold a phaser, in pool order.
