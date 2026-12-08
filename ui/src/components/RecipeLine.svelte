@@ -4,8 +4,8 @@
 
 <script lang="ts">
   // The line editor pop-up for one cue line (boards 17A/17B): MA3's recipe
-  // line cells. Selection and Values take a pool tile tap (Groups, Presets,
-  // Phasers, a fixture in the Layout view) or a typed number; MAtricks and
+  // line cells. Selection and Values take a pool tile tap (Groups, Presets
+  // incl. phaser presets, a fixture in the Layout view) or a typed number; MAtricks and
   // fade / delay fans apply live over the target's current fixtures
   // (pult-core recipe.rs). Not modal: the pools stay usable while it is open.
   // `compact` (medium / small Cue sheet) splits it into three tabs.
@@ -13,6 +13,7 @@
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { isOff, lineFan, targetFixtures } from '../lib/recipe';
+  import { linePhaser } from '../lib/phaser';
   import { presetAddress, type CueLine, type FixtureId, type LineMatricks, type Show } from '../lib/types';
 
   let { show, sequence, number, index, line, count, compact = false, label, onclose, onnav }: {
@@ -65,17 +66,15 @@
     let m = /^(?:preset\s+)?(\d+\.\d+)$/i.exec(w);
     const p = m && show.presets.find((x) => presetAddress(x) === m![1]);
     if (p) return { ...line, content: { preset: p.id } };
-    m = /^phaser\s+(\d+)$/i.exec(w);
-    if (m && show.phasers.some((x) => x.id === +m![1])) return { ...line, content: { phaser: +m[1] } };
     return null;
   }
   function arm(box: Box) {
     if (armed === box) return disarm();
     armed = box;
     typed = '';
-    ui.echo = { text: box === 'sel' ? 'Tap a group or a fixture for the selection, or type it' : 'Tap a preset or a phaser for the values, or type it', error: false };
+    ui.echo = { text: box === 'sel' ? 'Tap a group or a fixture for the selection, or type it' : 'Tap a preset (a phaser preset too) for the values, or type it', error: false };
     ui.pick = {
-      label: box === 'sel' ? 'Selection: tap a group or a fixture' : 'Values: tap a preset or a phaser',
+      label: box === 'sel' ? 'Selection: tap a group or a fixture' : 'Values: tap a preset',
       take: (words) => {
         const l = takeWords(box, words);
         if (!l) return false;
@@ -90,7 +89,7 @@
   function enter() {
     if (!armed) return;
     const l = takeWords(armed, typed);
-    if (!l) { ui.echo = { text: armed === 'sel' ? 'type a group number (8) or Fixture 101' : 'type a preset (4.2) or Phaser 2', error: true }; return; }
+    if (!l) { ui.echo = { text: armed === 'sel' ? 'type a group number (8) or Fixture 101' : 'type a preset (4.2)', error: true }; return; }
     put(l);
     disarm();
   }
@@ -154,11 +153,11 @@
   <div class="sec">Ingredients · tap a box, then a pool tile, or type</div>
   <div class="ings">
     <button type="button" class="ing" class:ed={armed === 'sel'} onclick={() => arm('sel')}><span class="n">Selection</span><span class="nm">{label(line, 'target')}{'group' in line.target ? ` · ${fixtures}` : ''}</span></button>
-    <button type="button" class="ing" class:ed={armed === 'val'} class:phz={'phaser' in line.content} onclick={() => arm('val')}><span class="n">Values</span><span class="nm">{label(line, 'content')}</span></button>
+    <button type="button" class="ing" class:ed={armed === 'val'} class:phz={!!linePhaser(show, line)} onclick={() => arm('val')}><span class="n">Values</span><span class="nm">{label(line, 'content')}</span></button>
   </div>
   {#if armed}
     <div class="typed">
-      <input class="m" placeholder={armed === 'sel' ? 'Group number, or Fixture 101' : 'Preset 4.2, or Phaser 2'} bind:value={typed} onkeydown={(e) => e.key === 'Enter' && enter()} />
+      <input class="m" placeholder={armed === 'sel' ? 'Group number, or Fixture 101' : 'Preset 4.2'} bind:value={typed} onkeydown={(e) => e.key === 'Enter' && enter()} />
       <button type="button" class="tile c" onclick={enter}>Set</button>
       {#if armed === 'sel'}<button type="button" class="tile c" onclick={useSelection}>Use selection</button>{/if}
     </div>

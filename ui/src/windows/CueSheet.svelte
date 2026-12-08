@@ -10,6 +10,7 @@
   // the stage keeps what it had until Store.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
+  import { linePhaser } from '../lib/phaser';
   import type { WindowSettings } from '../lib/layout';
   import { presetAddress, type Cue, type CueLine, type FixtureId, type Priority, type Sequence, type Show, type Trigger } from '../lib/types';
   import { cmpFid, parts } from '../lib/fixtureId';
@@ -313,7 +314,7 @@
             {#each lineCols as k (k)}
               {#if k === 'no'}<td class="m">{i + 1}</td>
               {:else if k === 'target'}<td class="nm">{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
-              {:else if k === 'content'}<td class="nm" class:phz={'phaser' in l.content}>{content(s, l)}</td>
+              {:else if k === 'content'}<td class="nm" class:phz={!!linePhaser(s, l)}>{content(s, l)}</td>
               {:else if k === 'mx'}<td class="nm">{#if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
               {:else if selLine === i}
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
