@@ -54,6 +54,18 @@ pub fn slot_position(p: &Phaser, t: f64, speed: f32, i: usize, n: usize) -> f32 
     x.rem_euclid(1.0) as f32
 }
 
+/// Cycle position 0..1 of spread slot `i` of `n` when the phaser has run
+/// `cycles` cycles (see `EngineState::phaser_cycles`).
+pub fn slot_position_at(p: &Phaser, cycles: f64, i: usize, n: usize) -> f32 {
+    let spread = if n == 0 {
+        0.0
+    } else {
+        (p.phase_to - p.phase_from) as f64 * i as f64 / n as f64
+    };
+    let phase = (p.phase_from as f64 + spread) / 360.0;
+    (cycles + phase).rem_euclid(1.0) as f32
+}
+
 /// Cycles per second at speed multiplier `speed`.
 pub fn rate(p: &Phaser, speed: f32) -> f64 {
     p.bpm.max(0.0) as f64 / 60.0 * speed as f64
