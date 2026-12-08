@@ -1,0 +1,160 @@
+//! MA3 recipes on cue lines.
+//!
+//! In MA3 a recipe line says "this selection gets these values, with these
+//! MAtricks" and is *cooked* into fixed values. Pult's cue lines are
+//! recipes already (target + content, resolved every frame), so nothing
+//! needs cooking for a group or preset change to show. What this module
+//! adds:
+//! - [`LineMatricks`]: MAtricks kept on the line and applied live over the
+//!   target's current fixtures: the phaser spread (Blocks, Groups, Wings,
+//!   Shuffle) and fade / delay fanned From → To (MA3's Fade From X / To X,
+//!   Delay From X / To X). Add a fixture to the group and it gets its place
+//!   in the fan.
+//! - [`cook_line`]: MA3 Cook, Pult style: turns a recipe line into fixed
+//!   lines (fixtures instead of the group, values instead of the preset,
+//!   spread and timing per fixture), so later edits to the group, preset
+//!   or MAtricks no longer reach it.
+
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::matricks::Matricks;
+use crate::model::{AttributeValues, CueLine, LineContent, Show, Target};
+use crate::FixtureId;
+
+/// A cue line's own MAtricks (MA3 recipe MAtricks).
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct LineMatricks {
+    /// Blocks, Groups, Wings, Shuffle over the target in its order (a
+    /// group's own fixture order; no selection grid). Interleave and Align
+    /// have no meaning on a line and are ignored.
+    #[serde(flatten)]
+    pub matricks: Matricks,
+    /// Fade fanned [from, to] seconds across the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade: Option<[f32; 2]>,
+    /// Delay fanned [from, to] seconds across the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay: Option<[f32; 2]>,
+}
+
+impl LineMatricks {
+    /// (slot, slots) and fan position 0..1 of each fixture, in order.
+    pub fn slots(&self, ids: &[FixtureId]) -> Vec<(FixtureId, (u32, u32), f32)> {
+        let cells: Vec<(i32, i32)> = (0..ids.len()).map(|k| (k as i32, 0)).collect();
+        let units = self.matricks.units(&cells);
+        let slots = self.matricks.slots_of(&units);
+        ids.iter()
+            .zip(slots)
+            .map(|(f, (i, n))| {
+                let t = if n <= 1 {
+                    0.0
+                } else {
+                    i as f32 / (n - 1) as f32
+                };
+                (*f, (i as u32, n as u32), t)
+            })
+            .collect()
+    }
+
+    /// Does this change anything on a line?
+    pub fn is_off(&self) -> bool {
+        self.matricks.is_off() && self.fade.is_none() && self.delay.is_none()
+    }
+}
+
+fn round(v: f32) -> f32 {
+    (v.clamp(0.0, 600.0) * 1000.0).round() / 1000.0
+}
+
+impl CueLine {
+    /// The line as it plays now: with line MAtricks, the phaser spread and
+    /// fanned fade / delay worked out over the target's current fixtures.
+    /// A fixture's own timing (Fade / Delay layer at Store) still wins over
+    /// the fan. Without line MAtricks, the line itself.
+    pub fn live(&self, show: &Show) -> Cow<'_, CueLine> {
+        let Some(m) = self.matricks.filter(|m| !m.is_off()) else {
+            return Cow::Borrowed(self);
+        };
+        let ids = show.resolve_target(&self.target);
+        let mut l = self.clone();
+        let slots = m.slots(&ids);
+        if !m.matricks.is_off() {
+            l.spread = slots.iter().map(|(f, s, _)| (*f, *s)).collect();
+        }
+        for (f, _, t) in slots {
+            let e = l.timing.entry(f).or_default();
+            if let (None, Some([a, b])) = (e.fade, m.fade) {
+                e.fade = Some(round(a + (b - a) * t));
+            }
+            if let (None, Some([a, b])) = (e.delay, m.delay) {
+                e.delay = Some(round(a + (b - a) * t));
+            }
+        }
+        l.timing
+            .retain(|_, t| t.fade.is_some() || t.delay.is_some());
+        Cow::Owned(l)
+    }
+
+    /// Is this a recipe line, one that follows something else (a group, a
+    /// preset, or its own MAtricks)?
+    pub fn is_recipe(&self) -> bool {
+        matches!(self.target, Target::Group(_))
+            || matches!(self.content, LineContent::Preset(_))
+            || self.matricks.is_some()
+    }
+}
+
+/// MA3 Cook for one line: fixed lines that show what the recipe line shows
+/// now. Groups become fixture lists, static presets become values (one
+/// line per set of identical values), line MAtricks become per-fixture
+/// spread and timing. A line that is not a recipe comes back unchanged.
+/// Presets that carry more than static values (a phaser preset) keep the
+/// preset reference, only their target and MAtricks are fixed.
+pub fn cook_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
+    if !line.is_recipe() {
+        return vec![line.clone()];
+    }
+    let live = line.live(show).into_owned();
+    let ids = show.resolve_target(&line.target);
+    let base = CueLine {
+        target: Target::Fixtures(ids.clone()),
+        matricks: None,
+        ..live.clone()
+    };
+    if !matches!(line.content, LineContent::Preset(_)) {
+        return vec![base];
+    }
+    // A static preset: its values, per fixture, grouped.
+    let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+    for (f, a, v) in crate::render::line_values(show, line) {
+        per.entry(f).or_default().insert(a, v);
+    }
+    let mut groups: Vec<(AttributeValues, Vec<FixtureId>)> = Vec::new();
+    for (f, v) in per {
+        match groups.iter_mut().find(|(x, _)| *x == v) {
+            Some((_, fs)) => fs.push(f),
+            None => groups.push((v, vec![f])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(v, fs)| {
+            let mains: Vec<FixtureId> = fs.iter().map(|f| f.main()).collect();
+            CueLine {
+                target: Target::Fixtures(fs.clone()),
+                content: LineContent::Values(v),
+                timing: base
+                    .timing
+                    .iter()
+                    .filter(|(f, _)| fs.contains(f) || mains.contains(&f.main()))
+                    .map(|(f, t)| (*f, *t))
+                    .collect(),
+                spread: BTreeMap::new(),
+                ..base.clone()
+            }
+        })
+        .collect()
+}

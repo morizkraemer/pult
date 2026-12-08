@@ -1656,6 +1656,26 @@ impl EngineState {
     /// values lines (one per set of fixtures with the same values).
     pub fn programmer_as_lines(&self, show: &Show) -> Vec<CueLine> {
         let mut lines = self.programmer.lines.clone();
+        // A phaser on a group keeps the MAtricks it was spread with as line
+        // MAtricks (MA3 recipe), so the spread follows later group changes.
+        // Only when the group was the whole selection and had no selection
+        // grid, so the live spread is the same as the one set up.
+        let p = &self.programmer;
+        if !p.matricks.is_off() && p.grid.is_empty() {
+            for l in &mut lines {
+                if matches!(l.target, Target::Group(_))
+                    && matches!(l.content, LineContent::Phaser(_))
+                    && l.matricks.is_none()
+                    && show.resolve_target(&l.target) == p.selection
+                {
+                    l.matricks = Some(crate::recipe::LineMatricks {
+                        matricks: p.matricks,
+                        ..Default::default()
+                    });
+                    l.spread.clear();
+                }
+            }
+        }
         // Fixtures with the same hand values share one line, so "Group 1 At
         // 100" stores as one line (Fixture 1 Thru 10, Dimmer 100), not ten.
         let mut shared: Vec<(Vec<FixtureId>, &AttributeValues)> = Vec::new();

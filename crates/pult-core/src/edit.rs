@@ -188,6 +188,17 @@ pub enum Edit {
         from: usize,
         to: usize,
     },
+    /// MA3 Cook: recipe lines (group targets, presets, line MAtricks)
+    /// become fixed lines showing what they show now, so later changes to
+    /// the group, preset or MAtricks no longer reach them. `number` = one
+    /// cue, none = the whole sequence; `line` = only that line of the cue.
+    Cook {
+        sequence: SequenceId,
+        #[serde(default)]
+        number: Option<f32>,
+        #[serde(default)]
+        line: Option<usize>,
+    },
 
     /// MA3 Block: the cue restates every value it tracks from earlier cues,
     /// so later changes to those cues no longer reach it.
@@ -791,6 +802,41 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             }
             let l = c.lines.remove(from);
             c.lines.insert(to, l);
+        }
+        Edit::Cook {
+            sequence,
+            number,
+            line,
+        } => {
+            let snapshot = show.clone();
+            let seq = sequence_mut(show, sequence)?;
+            if let Some(n) = number {
+                if !seq.cues.iter().any(|c| c.number == n) {
+                    return Err(unknown("cue", n));
+                }
+            }
+            let mut cooked = 0;
+            for c in &mut seq.cues {
+                if number.is_some_and(|n| n != c.number) {
+                    continue;
+                }
+                if let Some(i) = line {
+                    if i >= c.lines.len() {
+                        return Err(unknown("line", i + 1));
+                    }
+                }
+                let mut out = Vec::with_capacity(c.lines.len());
+                for (i, l) in std::mem::take(&mut c.lines).into_iter().enumerate() {
+                    if line.is_some_and(|x| x != i) || !l.is_recipe() {
+                        out.push(l);
+                        continue;
+                    }
+                    cooked += 1;
+                    out.extend(crate::recipe::cook_line(&snapshot, &l));
+                }
+                c.lines = out;
+            }
+            return Ok(json!({ "cooked": cooked }));
         }
 
         Edit::TrackEdit {

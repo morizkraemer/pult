@@ -65,7 +65,11 @@ export interface CueLine {
   timing?: Record<string, FixtureTiming>;
   /** Phaser lines: [slot, slots] per fixture from MAtricks / selection grid. */
   spread?: Record<string, [number, number]>;
+  /** MA3 recipe MAtricks, applied live over the target (pult-core recipe.rs). */
+  matricks?: LineMatricks;
 }
+/** Line MAtricks: Blocks/Groups/Wings/Shuffle plus fade / delay fans [from, to]. */
+export type LineMatricks = Partial<Matricks> & { fade?: [number, number]; delay?: [number, number] };
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
 export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[]; note?: string }
 export interface Sequence {
