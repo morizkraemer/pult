@@ -9,7 +9,7 @@
 
 import { engine } from './engine.svelte';
 import { attributes, circle, isIntensity, lengthsFromStarts, lineSlot, phaserPresets, stepStarts, timeline, wave } from './phaser';
-import { FEATURE_GROUPS, lineFixtures, SHORT, type FeatureGroup } from './attributes';
+import { FEATURE_GROUPS, lineFixtures, type FeatureGroup } from './attributes';
 import { presetAddress, type CueLine, type FixtureId, type Phaser } from './types';
 import { expandUnits } from './fixtureId';
 
@@ -78,6 +78,13 @@ class PhaserEdit {
     const p = engine.show?.presets.find((x) => x.id === r.preset);
     return p ? presetAddress(p) : '–';
   }
+  /** Name to show: the phaser's, or "new" for an unstored programmer phaser. */
+  get name(): string {
+    const p = this.phaser, r = this.ref;
+    if (!p) return '';
+    if (r && 'preset' in r) return engine.show?.presets.find((x) => x.id === r.preset)?.name ?? p.name;
+    return p.name || 'new · not stored';
+  }
   /** True if `l` runs the edited phaser. */
   runs(l: CueLine, r: PhaserRef | null = this.ref): boolean {
     if (!r) return false;
@@ -107,8 +114,9 @@ class PhaserEdit {
     const feat = this.featureGroup.attributes;
     const a = feat[0] ?? 'Dimmer';
     const [lo, hi] = defaultSwing(a, false);
-    // Position starts as a Pan/Tilt circle, anything else as a wave.
-    const phaser = feat.includes('Pan') && feat.includes('Tilt') ? circle(0, 'Circle') : wave(0, `${SHORT[a] ?? a} wave`, a, lo, hi);
+    // Position starts as a Pan/Tilt circle, anything else as a wave. No
+    // name: as on MA3 it gets the preset's name when stored.
+    const phaser = feat.includes('Pan') && feat.includes('Tilt') ? circle(0, '') : wave(0, '', a, lo, hi);
     const r = await engine.send({ cmd: 'apply_phaser', phaser });
     const id = Number(r?.id ?? 0);
     this.chosen = { prog: id };
@@ -331,6 +339,18 @@ class PhaserEdit {
     const fresh = wave(p.id, p.name, a, lo, hi);
     this.update((q) => Object.assign(q, fresh, { mode: q.mode, bpm: q.bpm, speed_master: q.speed_master }));
     this.step = 0;
+  }
+  /** Accel / Decel of the selected step, or the first step's with All. */
+  ease(k: 'accel' | 'decel'): number {
+    const p = this.phaser;
+    return p?.steps[this.selStep ?? 0]?.[k] ?? -1;
+  }
+  /** Encoder turn on Accel / Decel: the selected step, or every step with All. */
+  nudgeEase(k: 'accel' | 'decel', d: number) {
+    const sel = this.selStep;
+    this.update((q) => q.steps.forEach((s, i) => {
+      if (sel === null || sel === i) s[k] = Math.max(-1, Math.min(2, Math.round(((s[k] ?? -1) + d) * 100) / 100));
+    }));
   }
   /** MA3 Accel / Decel of step `i` (-1 = eased, 0 = linear, 2 = abrupt). */
   setEase(i: number, k: 'accel' | 'decel', v: number) {

@@ -57,7 +57,6 @@
 
   // Phaser layer: the encoders edit the phaser in the phaser editor (MA3's Phaser layer).
   const ph = $derived(ui.encoderLayer === 'phaser' ? phaserEdit.phaser : null);
-  let wingAcc = 0;
 
   // The Phaser layer is where phasers are made, as on MA3: turning it on
   // edits the programmer's phaser for the current feature (Position →
@@ -91,7 +90,7 @@
     engine.fire({ cmd: 'nudge_timing', delay: timeLayer === 'delay', delta: d * SECONDS, fan });
   const phEncoders = $derived.by(() => {
     if (!ph) return [];
-    const from = ph.phase_from ?? 0, to = ph.phase_to ?? 0, w = ph.wings ?? 0;
+    const from = ph.phase_from ?? 0, to = ph.phase_to ?? 0;
     const pct = (v: number) => `${Math.round(v * 100)} %`;
     const sel = pe.selStep, vals = pe.stepValues;
     const shownV = sel === null ? vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length) : vals[sel];
@@ -106,16 +105,12 @@
         nudge: (d: number) => phaserEdit.update((q) => { q.width = Math.max(0, Math.min(1, (q.width ?? 1) + d)); }) },
       { name: 'Transition', value: ph.transition ?? 1, text: pct(ph.transition ?? 1),
         nudge: (d: number) => phaserEdit.update((q) => { q.transition = Math.max(0, Math.min(1, (q.transition ?? 1) + d)); }) },
-      { name: 'Size', value: Math.min(1, ph.size ?? 1), text: pct(ph.size ?? 1),
-        nudge: (d: number) => phaserEdit.update((q) => { q.size = Math.max(0, Math.min(2, (q.size ?? 1) + d)); }) },
-      { name: 'Wings', value: w > 1 ? Math.min(1, w / 8) : 0, text: w > 1 ? String(w) : 'off',
-        nudge: (d: number) => {
-          wingAcc += d;
-          if (Math.abs(wingAcc) < 0.08) return;
-          const step = Math.sign(wingAcc);
-          wingAcc = 0;
-          phaserEdit.update((q) => { const n = Math.max(1, q.wings ?? 0) + step; q.wings = n <= 1 ? 0 : Math.min(16, n); });
-        } },
+      // MA3 Accel / Decel of the selected step (or All): -100 % smooth … 200 % abrupt.
+      ...(['accel', 'decel'] as const).map((k) => {
+        const v = pe.ease(k);
+        return { name: `${k === 'accel' ? 'Accel' : 'Decel'} ${sel === null ? 'All' : sel + 1}`, value: (v + 1) / 3, text: `${Math.round(v * 100)} %`,
+          nudge: (d: number) => pe.nudgeEase(k, d * 3) };
+      }),
     ];
   });
 
@@ -149,7 +144,7 @@
     <!-- MA3 step bar: pick a step (or All) for the value encoder; + adds one. -->
     <div class="stepbar">
       <button type="button" class="chip" aria-label="Previous phaser" onclick={() => stepPhaser(-1)}>◀</button>
-      <span class="phn"><span class="m">Phaser {pe.label}</span> <span class="dim">{ph.name}</span></span>
+      <span class="phn"><span class="m">Phaser {pe.label}</span> <span class="dim">{pe.name}</span></span>
       <button type="button" class="chip" aria-label="Next phaser" onclick={() => stepPhaser(1)}>▶</button>
       <span class="sep"></span>
       <button type="button" class="chip st" class:on={pe.selStep === null} onclick={() => (pe.step = null)}>All</button>
