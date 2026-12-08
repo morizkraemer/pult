@@ -329,7 +329,7 @@ pub struct Programmer {
     pub timing: BTreeMap<FixtureId, crate::model::FixtureTiming>,
     /// When each phaser was last applied (engine seconds), for the ripple-in.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub phaser_started: BTreeMap<PhaserId, f64>,
+    pub phaser_started: BTreeMap<String, f64>,
     /// A value was given since the last selection: the next selection
     /// starts a new one instead of adding (MA3).
     #[serde(default)]
@@ -411,6 +411,20 @@ impl Programmer {
             .into_iter()
             .map(|i| self.selection[i])
             .collect()
+    }
+
+    /// Next free id for a phaser of the programmer's own.
+    pub fn next_phaser_id(&self) -> PhaserId {
+        self.lines
+            .iter()
+            .chain(&self.inactive_lines)
+            .filter_map(|l| match &l.content {
+                LineContent::Phaser(p) => Some(p.id),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+            + 1
     }
 
     /// Phase spread slot of every selected fixture from MAtricks and the
@@ -1268,7 +1282,7 @@ impl EngineState {
         let slots = self.programmer.phaser_slots();
         let targets = self.programmer.targets();
         for l in &mut self.programmer.lines {
-            if !matches!(l.content, LineContent::Phaser(_)) || !targets.contains(&l.target) {
+            if l.phaser(show).is_none() || !targets.contains(&l.target) {
                 continue;
             }
             let fixtures: BTreeSet<FixtureId> =
@@ -1387,13 +1401,28 @@ impl EngineState {
     /// Applies a preset to the selection as recipe lines: one per selected
     /// group, one for loose fixtures.
     pub fn apply_preset(&mut self, show: &Show, preset: PresetId) -> Result<(), StateError> {
-        let kind = show
+        self.apply_preset_at(show, preset, 0.0)
+    }
+
+    /// [`Self::apply_preset`] at engine time `now`: a preset that holds a
+    /// phaser runs it like [`Self::apply_phaser`] (spread by MAtricks,
+    /// rippling in from `now`, replacing phasers on the same attributes).
+    pub fn apply_preset_at(
+        &mut self,
+        show: &Show,
+        preset: PresetId,
+        now: f64,
+    ) -> Result<(), StateError> {
+        let pr = show
             .preset(preset)
-            .ok_or(StateError::Unknown("preset", preset))?
-            .kind;
+            .ok_or(StateError::Unknown("preset", preset))?;
         if self.programmer.selection.is_empty() {
             return Err(StateError::NoSelection);
         }
+        if pr.phaser.is_some() {
+            return self.place_phaser(show, LineContent::Preset(preset), now);
+        }
+        let kind = pr.kind;
         self.programmer.fresh = true;
         for target in self.programmer.targets() {
             // A preset of the same kind on the same target replaces the old one.
@@ -1414,41 +1443,71 @@ impl EngineState {
         Ok(())
     }
 
-    /// Runs a phaser on the selection (one line per selected group, one for
-    /// loose fixtures), like applying a preset.
-    /// Runs a phaser on the selection: one line per target, spread by the
-    /// selection's MAtricks and grid when they are set. It ripples in by
-    /// the programmer's fade / delay per fixture, from `now`.
+    /// Runs a phaser built in the programmer on the selection: one line
+    /// per target holding the phaser itself (MA3: a phaser is values that
+    /// move; Store puts it into a preset or a cue). A phaser with id 0 gets
+    /// the next free programmer id; one with the id of a phaser already in
+    /// the programmer replaces it there (the editor's live edits).
     pub fn apply_phaser(
         &mut self,
         show: &Show,
-        phaser: PhaserId,
+        mut phaser: Phaser,
         now: f64,
-    ) -> Result<(), StateError> {
-        let attrs = crate::phaser::attributes(
-            show.phaser(phaser)
-                .ok_or(StateError::Unknown("phaser", phaser))?,
-        );
+    ) -> Result<PhaserId, StateError> {
         if self.programmer.selection.is_empty() {
             return Err(StateError::NoSelection);
         }
-        // A phaser replaces any phaser on the same target that drives one of
-        // the same attributes (a Pan sway does not knock out a dimmer wave).
-        let clashes = |id: PhaserId| {
-            show.phaser(id).is_some_and(|p| {
-                crate::phaser::attributes(p)
-                    .iter()
-                    .any(|a| attrs.contains(a))
-            })
+        if phaser.id == 0 {
+            phaser.id = self.programmer.next_phaser_id();
+        }
+        phaser.legacy_ref = false;
+        let id = phaser.id;
+        self.place_phaser(show, LineContent::Phaser(Box::new(phaser)), now)?;
+        Ok(id)
+    }
+
+    /// Changes a phaser already in the programmer (same id) wherever it
+    /// runs, without restarting it. Returns false if no line holds it.
+    pub fn edit_programmer_phaser(&mut self, phaser: Phaser) -> bool {
+        let p = &mut self.programmer;
+        let mut found = false;
+        for l in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
+            if let LineContent::Phaser(old) = &mut l.content {
+                if old.id == phaser.id {
+                    **old = phaser.clone();
+                    old.legacy_ref = false;
+                    found = true;
+                }
+            }
+        }
+        found
+    }
+
+    /// Puts a phaser line (own phaser or phaser preset) on every target of
+    /// the selection, replacing phasers there that drive one of the same
+    /// attributes (a Pan sway does not knock out a dimmer wave).
+    fn place_phaser(&mut self, show: &Show, content: LineContent, now: f64) -> Result<(), StateError> {
+        let probe = CueLine {
+            content: content.clone(),
+            ..Default::default()
         };
+        let attrs = probe
+            .phaser(show)
+            .map(crate::phaser::attributes)
+            .unwrap_or_default();
+        let key = phaser_key(&probe);
         let slots = self.programmer.phaser_slots();
         self.programmer.fresh = true;
-        self.programmer.phaser_started.insert(phaser, now);
+        if let Some(k) = &key {
+            self.programmer.phaser_started.insert(k.clone(), now);
+        }
         for target in self.programmer.targets() {
-            let content = LineContent::Phaser(phaser);
             let same = |l: &CueLine| {
                 l.target == target
-                    && matches!(l.content, LineContent::Phaser(id) if id == phaser || clashes(id))
+                    && (phaser_key(l) == key
+                        || l.phaser(show).is_some_and(|p| {
+                            crate::phaser::attributes(p).iter().any(|a| attrs.contains(a))
+                        }))
             };
             self.programmer.lines.retain(|l| !same(l));
             self.programmer.inactive_lines.retain(|l| !same(l));
@@ -1460,10 +1519,8 @@ impl EngineState {
                 .collect();
             self.programmer.lines.push(CueLine {
                 target,
-                content,
+                content: content.clone(),
                 spread,
-                fade: None,
-                delay: None,
                 ..Default::default()
             });
         }
@@ -1477,7 +1534,7 @@ impl EngineState {
         if !self.blind {
             let p = &self.programmer;
             for l in p.inactive_lines.iter().chain(&p.lines) {
-                if matches!(l.content, LineContent::Phaser(_)) {
+                if l.phaser(show).is_some() {
                     out.push((PhaserSource::Programmer, l.clone(), 1.0));
                 }
             }
@@ -1487,7 +1544,7 @@ impl EngineState {
                 continue;
             };
             let level = crate::render::sequence_level(show, self, *id, pb, now);
-            for l in crate::render::sequence_phaser_lines_now(seq, pb) {
+            for l in crate::render::sequence_phaser_lines_now(show, seq, pb) {
                 out.push((PhaserSource::Sequence(*id), l.clone(), level));
             }
         }
@@ -1509,33 +1566,24 @@ impl EngineState {
             after
                 .iter()
                 .filter(|(s, l, _)| *s == PhaserSource::Programmer && &l.target == target)
-                .filter_map(|(_, l, _)| match l.content {
-                    LineContent::Phaser(id) => show.phaser(id),
-                    _ => None,
-                })
+                .filter_map(|(_, l, _)| l.phaser(show))
                 .flat_map(crate::phaser::attributes)
                 .collect()
         };
         // A line that runs again is no longer ending.
-        self.ending_phasers.retain(|e| {
-            !after
-                .iter()
-                .any(|(_, l, _)| l.target == e.line.target && l.content == e.line.content)
-        });
+        self.ending_phasers
+            .retain(|e| !after.iter().any(|(_, l, _)| same_phaser_line(l, &e.line)));
         for (src, line, level) in before {
             let still = match src {
-                PhaserSource::Programmer => after.iter().any(|(s, l, _)| {
-                    *s == src && l.target == line.target && l.content == line.content
-                }),
+                PhaserSource::Programmer => after
+                    .iter()
+                    .any(|(s, l, _)| *s == src && same_phaser_line(l, &line)),
                 PhaserSource::Sequence(id) => self.playbacks.contains_key(&id),
             };
             if still {
                 continue;
             }
-            let LineContent::Phaser(pid) = line.content else {
-                continue;
-            };
-            let Some(p) = show.phaser(pid) else { continue };
+            let Some(p) = line.phaser(show) else { continue };
             if p.on_stop == OnStop::Snap {
                 continue;
             }
@@ -1549,8 +1597,7 @@ impl EngineState {
                     continue;
                 }
             }
-            self.ending_phasers
-                .retain(|e| !(e.line.target == line.target && e.line.content == line.content));
+            self.ending_phasers.retain(|e| !same_phaser_line(&e.line, &line));
             self.ending_phasers.push(EndingPhaser {
                 line,
                 stopped_at: now,
@@ -2093,6 +2140,21 @@ fn remove_fixtures(show: &Show, sources: &mut Vec<SelectionSource>, remove: &[Fi
 }
 
 /// Longest fade+delay of any line in a cue.
+/// Names a phaser line's phaser in the programmer: `p<id>` for a phaser of
+/// its own, `s<preset id>` for a phaser preset; `None` for other lines.
+pub fn phaser_key(l: &CueLine) -> Option<String> {
+    match &l.content {
+        LineContent::Phaser(p) => Some(format!("p{}", p.id)),
+        LineContent::Preset(id) => Some(format!("s{id}")),
+        _ => None,
+    }
+}
+
+/// Same target and same phaser (an edited phaser is still the same line).
+fn same_phaser_line(a: &CueLine, b: &CueLine) -> bool {
+    a.target == b.target && phaser_key(a).is_some() && phaser_key(a) == phaser_key(b)
+}
+
 pub fn cue_duration(cue: &Cue) -> f64 {
     let base = (cue.delay + cue.fade) as f64;
     cue.lines
@@ -2153,19 +2215,12 @@ pub fn store_cue(
         // Store Release: the programmer's attributes become Release lines.
         let mut per: BTreeMap<FixtureId, Vec<Attribute>> = BTreeMap::new();
         for l in &lines {
-            let attrs: Vec<(FixtureId, Attribute)> = match l.content {
+            let attrs: Vec<(FixtureId, Attribute)> = match &l.content {
                 LineContent::Release(_) => continue,
-                LineContent::Phaser(id) => {
-                    let attrs: BTreeSet<Attribute> = show
-                        .phasers
-                        .iter()
-                        .find(|p| p.id == id)
-                        .map(|p| {
-                            p.steps
-                                .iter()
-                                .flat_map(|s| s.values.keys().cloned())
-                                .collect()
-                        })
+                LineContent::Phaser(_) => {
+                    let attrs: BTreeSet<Attribute> = l
+                        .phaser(show)
+                        .map(|p| crate::phaser::attributes(p).into_iter().collect())
                         .unwrap_or_default();
                     show.resolve_target(&l.target)
                         .into_iter()
@@ -2341,12 +2396,8 @@ pub fn filter_lines(show: &Show, lines: Vec<CueLine>, filter: &[PresetKind]) -> 
                     }
                 }
             }
-            LineContent::Phaser(id) => {
-                let keep = show
-                    .phasers
-                    .iter()
-                    .find(|x| x.id == *id)
-                    .is_some_and(|ph| ph.steps.iter().any(|s| s.values.keys().any(ok)));
+            LineContent::Phaser(ph) => {
+                let keep = ph.steps.iter().any(|s| s.values.keys().any(ok));
                 if keep {
                     out.push(line);
                 }
@@ -2425,7 +2476,16 @@ pub fn store_preset(
             "release is a cue store option, not a preset one".into(),
         ));
     }
-    if state.programmer.values.is_empty() {
+    // A phaser in the programmer (its own, or a phaser preset it runs)
+    // goes into the preset too, MA3 style. The last one applied wins.
+    let prog_phaser: Option<Phaser> = state
+        .programmer
+        .lines
+        .iter()
+        .rev()
+        .find_map(|l| l.phaser(show))
+        .cloned();
+    if state.programmer.values.is_empty() && prog_phaser.is_none() {
         return Err(StateError::EmptyProgrammer);
     }
     let existing = show.resolve_preset(preset).map(|p| p.id);
@@ -2461,6 +2521,7 @@ pub fn store_preset(
                 global: Default::default(),
                 per_type: Default::default(),
                 per_fixture: Default::default(),
+                phaser: None,
             };
             p.name = name
                 .clone()
@@ -2484,8 +2545,26 @@ pub fn store_preset(
         p.global.clear();
         p.per_type.clear();
         p.per_fixture.clear();
+        p.phaser = None;
     }
     let remove = mode == Some(StoreMode::Remove);
+    if let Some(mut ph) = prog_phaser {
+        // Only the attributes the pool takes (all for the All pool).
+        for st in &mut ph.steps {
+            st.values.retain(|a, _| fits(a));
+        }
+        if ph.steps.iter().any(|st| !st.values.is_empty()) {
+            if remove {
+                p.phaser = None;
+            } else {
+                ph.id = 0;
+                if ph.name.is_empty() {
+                    ph.name = p.name.clone();
+                }
+                p.phaser = Some(Box::new(ph));
+            }
+        }
+    }
     // Values per layer key; for the shared layers the first fixture (by id)
     // gives the value.
     let mut writes: BTreeMap<Option<String>, AttributeValues> = BTreeMap::new();

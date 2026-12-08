@@ -201,7 +201,7 @@ fn resolve_cached(
             }
         }
         let elapsed = pb.cue_elapsed(seq.cues.get(pb.cue), t);
-        for (line, weight) in sequence_phaser_lines(seq, pb) {
+        for (line, weight) in sequence_phaser_lines(show, seq, pb) {
             seq_phasers.push((line, weight, level, t, elapsed));
         }
     }
@@ -278,10 +278,7 @@ fn resolve_cached(
     for line in &p.lines {
         // A phaser just applied ripples in by the programmer's per-fixture
         // fade and delay (Fade / Delay layers).
-        let since = match line.content {
-            LineContent::Phaser(id) => p.phaser_started.get(&id).copied(),
-            _ => None,
-        };
+        let since = crate::state::phaser_key(line).and_then(|k| p.phaser_started.get(&k).copied());
         let w = |id: FixtureId, _: f32, _: f64| match since {
             None => 1.0,
             Some(t0) => {
@@ -821,11 +818,8 @@ impl LineWeight {
     }
 }
 
-fn phaser_of<'a>(show: &'a Show, line: &CueLine) -> Option<&'a Phaser> {
-    match line.content {
-        LineContent::Phaser(id) => show.phaser(id),
-        _ => None,
-    }
+fn phaser_of<'a>(show: &'a Show, line: &'a CueLine) -> Option<&'a Phaser> {
+    line.phaser(show)
 }
 
 /// Share of a (fade, delay) done `elapsed` seconds in; `None` before the
@@ -896,14 +890,14 @@ pub(crate) fn sequence_level(
 }
 
 /// Phaser lines of a sequence's cue `idx` (tracked ones included).
-fn cue_phaser_lines(seq: &Sequence, idx: usize) -> Vec<(&CueLine, usize)> {
+fn cue_phaser_lines<'a>(show: &Show, seq: &'a Sequence, idx: usize) -> Vec<(&'a CueLine, usize)> {
     let mut lines: Vec<(&CueLine, usize)> = Vec::new();
     for ci in contributing_cues(seq, idx) {
         let c = &seq.cues[ci];
         for l in c
             .lines
             .iter()
-            .filter(|l| matches!(l.content, LineContent::Phaser(_)))
+            .filter(|l| l.phaser(show).is_some())
         {
             lines.retain(|(o, _)| o.target != l.target || o.content != l.content);
             lines.push((l, ci));
@@ -913,11 +907,15 @@ fn cue_phaser_lines(seq: &Sequence, idx: usize) -> Vec<(&CueLine, usize)> {
 }
 
 /// Phaser lines the sequence's current cue runs.
-pub(crate) fn sequence_phaser_lines_now<'a>(seq: &'a Sequence, pb: &Playback) -> Vec<&'a CueLine> {
+pub(crate) fn sequence_phaser_lines_now<'a>(
+    show: &Show,
+    seq: &'a Sequence,
+    pb: &Playback,
+) -> Vec<&'a CueLine> {
     if pb.cue >= seq.cues.len() {
         return vec![];
     }
-    cue_phaser_lines(seq, pb.cue)
+    cue_phaser_lines(show, seq, pb.cue)
         .into_iter()
         .map(|(l, _)| l)
         .collect()
@@ -926,13 +924,13 @@ pub(crate) fn sequence_phaser_lines_now<'a>(seq: &'a Sequence, pb: &Playback) ->
 /// Phaser lines of a running sequence with how they show: lines new in
 /// this cue fade in with the cue (per fixture), lines only in the previous
 /// cue stop as their phaser's On stop says.
-fn sequence_phaser_lines<'a>(seq: &'a Sequence, pb: &Playback) -> Vec<(&'a CueLine, LineWeight)> {
+fn sequence_phaser_lines<'a>(show: &Show, seq: &'a Sequence, pb: &Playback) -> Vec<(&'a CueLine, LineWeight)> {
     let Some(cue) = seq.cues.get(pb.cue) else {
         return vec![];
     };
-    let to = cue_phaser_lines(seq, pb.cue);
+    let to = cue_phaser_lines(show, seq, pb.cue);
     let from = match pb.from_cue {
-        Some(i) if i < seq.cues.len() => cue_phaser_lines(seq, i),
+        Some(i) if i < seq.cues.len() => cue_phaser_lines(show, seq, i),
         _ => vec![],
     };
     let same = |a: &CueLine, b: &CueLine| a.target == b.target && a.content == b.content;
@@ -998,10 +996,7 @@ fn apply_phaser(
     level: f32,
     t: f64,
 ) {
-    let LineContent::Phaser(pid) = line.content else {
-        return;
-    };
-    let Some(p) = show.phaser(pid) else { return };
+    let Some(p) = line.phaser(show) else { return };
     if p.steps.is_empty() {
         return;
     }

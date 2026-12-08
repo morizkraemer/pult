@@ -34,8 +34,11 @@ pub struct Show {
     pub groups: Vec<Group>,
     #[serde(default)]
     pub presets: Vec<Preset>,
-    #[serde(default)]
-    pub phasers: Vec<Phaser>,
+    /// Phaser pool of show files from before phasers became preset content
+    /// (8 Dec). Read only; [`Show::migrate_legacy_phasers`] turns it into
+    /// presets on load.
+    #[serde(default, rename = "phasers", skip_serializing)]
+    pub legacy_phasers: Vec<Phaser>,
     #[serde(default)]
     pub sequences: Vec<Sequence>,
     #[serde(default)]
@@ -64,7 +67,7 @@ impl Show {
             fixtures: vec![],
             groups: vec![],
             presets: vec![],
-            phasers: vec![],
+            legacy_phasers: vec![],
             sequences: vec![],
             executors: vec![],
             pages: vec![],
@@ -155,8 +158,95 @@ impl Show {
         }
     }
 
-    pub fn phaser(&self, id: PhaserId) -> Option<&Phaser> {
-        self.phasers.iter().find(|p| p.id == id)
+    /// Turns the phaser pool of an old show file into presets, MA3 style:
+    /// each phaser becomes a preset in the pool of its attributes' feature
+    /// (Dimmer, Position, …) or the All pool when it mixes features, and
+    /// cue lines that ran it run that preset. Returns what it did.
+    pub fn migrate_legacy_phasers(&mut self) -> Vec<String> {
+        use crate::attribute::PresetKind;
+        let mut out = Vec::new();
+        let old = std::mem::take(&mut self.legacy_phasers);
+        let mut map: BTreeMap<PhaserId, PresetId> = BTreeMap::new();
+        for mut p in old {
+            let attrs = crate::phaser::attributes(&p);
+            let families: Vec<PresetKind> = attrs.iter().map(|a| a.family()).collect();
+            let kind = match families.first() {
+                Some(k) if families.iter().all(|f| f == k) => *k,
+                _ => PresetKind::All,
+            };
+            let id = self.presets.iter().map(|x| x.id).max().unwrap_or(0) + 1;
+            let number = (1u32..)
+                .find(|n| self.preset_at(kind.pool(), *n).is_none())
+                .expect("free number");
+            let old_id = p.id;
+            p.id = 0;
+            p.legacy_ref = false;
+            let preset = Preset {
+                id,
+                name: p.name.clone(),
+                kind,
+                number: Some(number as u16),
+                global: Default::default(),
+                per_type: Default::default(),
+                per_fixture: Default::default(),
+                phaser: Some(Box::new(p)),
+            };
+            out.push(format!("phaser {old_id} is now preset {}", preset.address()));
+            map.insert(old_id, id);
+            self.presets.push(preset);
+        }
+        for s in &mut self.sequences {
+            for c in &mut s.cues {
+                for l in &mut c.lines {
+                    if let LineContent::Phaser(p) = &l.content {
+                        if p.legacy_ref {
+                            match map.get(&p.id) {
+                                Some(id) => l.content = LineContent::Preset(*id),
+                                None => out.push(format!("unknown phaser {} in a cue", p.id)),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Presets that hold a phaser, in pool order.
+    pub fn phaser_presets(&self) -> Vec<PresetId> {
+        self.presets
+            .iter()
+            .filter(|p| p.phaser.is_some())
+            .map(|p| p.id)
+            .collect()
+    }
+
+    /// The phaser of preset `id`, to change it.
+    pub fn preset_phaser_mut(&mut self, id: PresetId) -> Option<&mut Phaser> {
+        self.presets
+            .iter_mut()
+            .find(|p| p.id == id)?
+            .phaser
+            .as_deref_mut()
+    }
+
+    /// Every phaser the show holds: in presets and inside cue lines.
+    pub fn phasers_mut(&mut self) -> Vec<&mut Phaser> {
+        let mut out: Vec<&mut Phaser> = self
+            .presets
+            .iter_mut()
+            .filter_map(|p| p.phaser.as_deref_mut())
+            .collect();
+        for s in &mut self.sequences {
+            for c in &mut s.cues {
+                for l in &mut c.lines {
+                    if let LineContent::Phaser(p) = &mut l.content {
+                        out.push(p);
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The mode a fixture is patched in, if type and mode exist.
@@ -247,6 +337,7 @@ impl Show {
     /// phaser numbers (from an old or hand-edited show file) become 0, or
     /// the default where 0 makes no sense. Returns what it changed.
     pub fn sanitize(&mut self) -> Vec<String> {
+        let mut migrated = self.migrate_legacy_phasers();
         fn time(v: &mut f32, what: impl FnOnce() -> String, out: &mut Vec<String>) {
             if !v.is_finite() || *v < 0.0 {
                 out.push(format!("{} was {v}, now 0", what()));
@@ -260,6 +351,7 @@ impl Show {
             }
         }
         let mut out = Vec::new();
+        out.append(&mut migrated);
         for s in &mut self.sequences {
             let id = s.id;
             time(
@@ -285,9 +377,9 @@ impl Show {
                 }
             }
         }
-        for p in &mut self.phasers {
-            let id = p.id;
-            let w = |f: &str| format!("phaser {id} {f}");
+        for p in self.phasers_mut() {
+            let name = p.name.clone();
+            let w = |f: &str| format!("phaser {name:?} {f}");
             finite(&mut p.bpm, 60.0, || w("bpm"), &mut out);
             finite(&mut p.phase_from, 0.0, || w("phase from"), &mut out);
             finite(&mut p.phase_to, 0.0, || w("phase to"), &mut out);
@@ -319,7 +411,6 @@ impl Show {
         dupes(self.fixtures.iter().map(|f| f.id), "fixture", &mut errs);
         dupes(self.groups.iter().map(|g| g.id), "group", &mut errs);
         dupes(self.presets.iter().map(|p| p.id), "preset", &mut errs);
-        dupes(self.phasers.iter().map(|p| p.id), "phaser", &mut errs);
         dupes(self.sequences.iter().map(|s| s.id), "sequence", &mut errs);
         dupes(self.executors.iter().map(|e| e.id), "executor", &mut errs);
 
@@ -467,23 +558,9 @@ impl Show {
                 ));
             }
         }
-        for p in &self.phasers {
-            if p.steps.is_empty() {
-                errs.push(format!("phaser {}: needs at least one step", p.id));
-            }
-            if p.steps
-                .iter()
-                .any(|s| s.length.is_nan() || s.length <= 0.0 || s.length.is_infinite())
-            {
-                errs.push(format!("phaser {}: step lengths must be above 0", p.id));
-            }
-            if let Some(m) = p.speed_master {
-                if self.executor(m).map(|e| &e.assignment) != Some(&Assignment::FxSpeed) {
-                    errs.push(format!(
-                        "phaser {}: executor {m} is not a speed master",
-                        p.id
-                    ));
-                }
+        for pr in &self.presets {
+            if let Some(p) = &pr.phaser {
+                self.check_phaser(p, &format!("preset {} phaser", pr.address()), &mut errs);
             }
         }
         for e in &self.executors {
@@ -504,6 +581,23 @@ impl Show {
         errs
     }
 
+    fn check_phaser(&self, p: &Phaser, what: &str, errs: &mut Vec<String>) {
+        if p.steps.is_empty() {
+            errs.push(format!("{what}: needs at least one step"));
+        }
+        if p.steps
+            .iter()
+            .any(|s| s.length.is_nan() || s.length <= 0.0 || s.length.is_infinite())
+        {
+            errs.push(format!("{what}: step lengths must be above 0"));
+        }
+        if let Some(m) = p.speed_master {
+            if self.executor(m).map(|e| &e.assignment) != Some(&Assignment::FxSpeed) {
+                errs.push(format!("{what}: executor {m} is not a speed master"));
+            }
+        }
+    }
+
     fn check_line(&self, l: &CueLine) -> Option<String> {
         if let Target::Group(g) = &l.target {
             if self.group(*g).is_none() {
@@ -514,8 +608,11 @@ impl Show {
             LineContent::Preset(p) if self.preset(*p).is_none() => {
                 Some(format!("unknown preset {p}"))
             }
-            LineContent::Phaser(p) if !self.phasers.iter().any(|x| x.id == *p) => {
-                Some(format!("unknown phaser {p}"))
+            LineContent::Phaser(p) if p.legacy_ref => Some(format!("unknown phaser {}", p.id)),
+            LineContent::Phaser(p) => {
+                let mut e = Vec::new();
+                self.check_phaser(p, "phaser", &mut e);
+                e.into_iter().next()
             }
             _ => None,
         }
@@ -785,6 +882,11 @@ pub struct Preset {
     pub per_type: BTreeMap<FixtureTypeId, AttributeValues>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub per_fixture: BTreeMap<FixtureId, AttributeValues>,
+    /// MA3: a preset can hold a phaser (values that move). Applying the
+    /// preset runs it on the selection; its static values, if any, sit
+    /// under it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phaser: Option<Box<Phaser>>,
 }
 
 impl Preset {
@@ -803,6 +905,9 @@ impl Preset {
         let mut out: BTreeSet<Attribute> = self.global.keys().cloned().collect();
         for layer in self.per_type.values().chain(self.per_fixture.values()) {
             out.extend(layer.keys().cloned());
+        }
+        if let Some(p) = &self.phaser {
+            out.extend(crate::phaser::attributes(p));
         }
         out
     }
@@ -927,7 +1032,11 @@ impl Preset {
 /// cycle across the group in group order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Phaser {
+    /// Tells phasers in the programmer apart (the editor picks one by
+    /// it); not a pool number. 0 inside presets.
+    #[serde(default)]
     pub id: PhaserId,
+    #[serde(default)]
     pub name: String,
     /// The steps, in order. An attribute missing from a step keeps the
     /// value of the step before it (or the first step that sets it).
@@ -976,6 +1085,9 @@ pub struct Phaser {
     /// cue change uses the cue's fade), seconds.
     #[serde(default = "one_f32")]
     pub stop_fade: f32,
+    /// Loaded from an old show file's pool reference; see [`LineContent::Phaser`].
+    #[serde(skip)]
+    pub legacy_ref: bool,
 }
 
 /// What a phaser does when it stops.
@@ -1024,6 +1136,7 @@ impl Phaser {
             blocks: 0,
             on_stop: OnStop::Fade,
             stop_fade: 1.0,
+            legacy_ref: false,
         }
     }
 }
@@ -1350,10 +1463,51 @@ pub enum LineContent {
     /// Literal values, applied to every targeted fixture that has the attribute.
     Values(AttributeValues),
     Preset(PresetId),
-    Phaser(PhaserId),
+    /// A phaser of its own (built in the programmer and stored into the
+    /// cue). Old show files hold a phaser pool number here; those load
+    /// as `legacy_ref` and become preset lines on load.
+    Phaser(#[serde(deserialize_with = "phaser_or_ref")] Box<Phaser>),
     /// MA3 Release: these attributes (none listed = all) go back to their
     /// default and stop tracking from this cue on.
     Release(Vec<Attribute>),
+}
+
+fn phaser_or_ref<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Box<Phaser>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Repr {
+        Ref(PhaserId),
+        Inline(Box<Phaser>),
+    }
+    Ok(match Repr::deserialize(d)? {
+        Repr::Inline(p) => p,
+        Repr::Ref(id) => match LineContent::legacy_phaser(id) {
+            LineContent::Phaser(p) => p,
+            _ => unreachable!(),
+        },
+    })
+}
+
+impl LineContent {
+    /// A reference to phaser pool number `id`, as old show files hold it;
+    /// [`Show::migrate_legacy_phasers`] turns it into a preset line.
+    pub fn legacy_phaser(id: PhaserId) -> LineContent {
+        let mut p = Box::new(Phaser::wave(id, "", Attribute::Dimmer, 0.0, 0.0));
+        p.steps.clear();
+        p.legacy_ref = true;
+        LineContent::Phaser(p)
+    }
+}
+
+impl CueLine {
+    /// The phaser this line runs: its own, or its preset's.
+    pub fn phaser<'a>(&'a self, show: &'a Show) -> Option<&'a Phaser> {
+        match &self.content {
+            LineContent::Phaser(p) if !p.legacy_ref => Some(p),
+            LineContent::Preset(id) => show.preset(*id)?.phaser.as_deref(),
+            _ => None,
+        }
+    }
 }
 
 impl Default for LineContent {

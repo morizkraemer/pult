@@ -47,6 +47,7 @@ fn preset(id: PresetId, name: &str, kind: PresetKind, global: AttributeValues) -
         global,
         per_type: BTreeMap::new(),
         per_fixture: BTreeMap::new(),
+        phaser: None,
     }
 }
 
@@ -318,7 +319,7 @@ pub fn sample_show() -> Show {
             off_when_overridden: false,
         },
     ];
-    show.phasers = vec![
+    show.legacy_phasers = vec![
         Phaser {
             id: 1,
             name: "Dimmer wave".into(),
@@ -338,6 +339,7 @@ pub fn sample_show() -> Show {
             blocks: 0,
             on_stop: Default::default(),
             stop_fade: 1.0,
+            legacy_ref: false,
         },
         Phaser {
             id: 2,
@@ -358,6 +360,7 @@ pub fn sample_show() -> Show {
             blocks: 0,
             on_stop: Default::default(),
             stop_fade: 1.0,
+            legacy_ref: false,
         },
     ];
     show.sequences.push(Sequence {
@@ -379,9 +382,9 @@ pub fn sample_show() -> Show {
             trigger: Trigger::Go,
             lines: vec![
                 line(1, LineContent::Preset(2)),
-                line(1, LineContent::Phaser(1)),
+                line(1, LineContent::legacy_phaser(1)),
                 line(2, LineContent::Preset(1)),
-                line(2, LineContent::Phaser(2)),
+                line(2, LineContent::legacy_phaser(2)),
             ],
             ..Default::default()
         }],
@@ -452,6 +455,8 @@ pub fn sample_show() -> Show {
             fixed: false,
         },
     ];
+    // Phasers are preset content (MA3): the pool above becomes presets.
+    show.migrate_legacy_phasers();
     show
 }
 
@@ -519,6 +524,7 @@ fn phaser(
         blocks: 0,
         on_stop: Default::default(),
         stop_fade: 1.0,
+        legacy_ref: false,
     }
 }
 
@@ -572,7 +578,7 @@ pub fn default_show() -> Show {
         numbered(3, 3, "Glow", PresetKind::Dimmer, vals(&[(Dimmer, 0.15)])),
         numbered(4, 4, "Off", PresetKind::Dimmer, vals(&[(Dimmer, 0.0)])),
     ];
-    show.phasers = vec![
+    show.legacy_phasers = vec![
         phaser(
             1,
             "Dimmer wave",
@@ -627,7 +633,8 @@ pub fn default_show() -> Show {
         mib: false,
         off_when_overridden: false,
     };
-    use LineContent::{Phaser as Ph, Preset as P};
+    use LineContent::Preset as P;
+    let Ph = LineContent::legacy_phaser;
     show.sequences = vec![
         seq(
             1,
@@ -688,6 +695,9 @@ pub fn default_show() -> Show {
         master(10, 10, Assignment::GrandMaster),
         master(11, 11, Assignment::FxSpeed),
     ];
+    // Phasers are preset content (MA3): Dimmer wave, Lamp chase and Wings
+    // wave become Dimmer presets 1.5-1.7.
+    show.migrate_legacy_phasers();
     show
 }
 

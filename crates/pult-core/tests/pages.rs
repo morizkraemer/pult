@@ -125,15 +125,14 @@ fn deleting_a_page_unhooks_its_speed_master() {
         .find(|e| e.assignment == Assignment::FxSpeed)
         .unwrap()
         .clone();
-    if let Some(p) = show.phasers.first_mut() {
-        p.speed_master = Some(master.id);
-    }
+    let wave = show.phaser_presets()[0];
+    show.preset_phaser_mut(wave).unwrap().speed_master = Some(master.id);
     edit(
         &mut show,
         &format!(r#"{{"op":"delete_page","page":{}}}"#, master.page),
     )
     .unwrap();
-    assert!(show.phasers.iter().all(|p| p.speed_master.is_none()));
+    assert!(show.phasers_mut().iter().all(|p| p.speed_master.is_none()));
     assert!(show.validate().is_empty(), "{:?}", show.validate());
 }
 

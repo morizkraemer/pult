@@ -82,6 +82,7 @@ fn preset(global: &[(Attribute, f32)]) -> Preset {
         global: global.iter().cloned().collect(),
         per_type: Default::default(),
         per_fixture: Default::default(),
+        phaser: None,
     }
 }
 

@@ -11,7 +11,8 @@ fn negative_and_broken_times_become_zero() {
     s.cues[0].fade = -3.0;
     s.cues[0].delay = f32::NAN;
     s.cues[1].trigger = Trigger::Wait { seconds: -2.0 };
-    show.phasers[0].bpm = f32::INFINITY;
+    let wave = show.phaser_presets()[0];
+    show.preset_phaser_mut(wave).unwrap().bpm = f32::INFINITY;
     let fixed = show.sanitize();
     assert_eq!(fixed.len(), 5, "{fixed:?}");
     let s = &show.sequences[0];
@@ -20,7 +21,7 @@ fn negative_and_broken_times_become_zero() {
         (0.0, 0.0, 0.0)
     );
     assert_eq!(s.cues[1].trigger, Trigger::Wait { seconds: 0.0 });
-    assert_eq!(show.phasers[0].bpm, 60.0);
+    assert_eq!(show.preset_phaser_mut(wave).unwrap().bpm, 60.0);
     assert!(show.sanitize().is_empty());
     assert!(show.validate().is_empty());
 }

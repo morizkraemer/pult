@@ -624,7 +624,7 @@ fn programmer_phaser_runs_without_a_sequence() {
     st.select_group(&show, 4).unwrap(); // two dimmers
     st.programmer.lines.push(CueLine {
         target: Target::Group(4),
-        content: LineContent::Phaser(1),
+        content: LineContent::Preset(show.phaser_presets()[0]),
         fade: None,
         delay: None,
         ..Default::default()

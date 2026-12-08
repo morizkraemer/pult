@@ -14,6 +14,11 @@ fn dim(show: &Show, st: &EngineState, t: f64, f: u32) -> f32 {
         .unwrap_or(0.0)
 }
 
+/// The sample show's "Dimmer wave" phaser preset.
+fn wave(show: &Show) -> PresetId {
+    show.phaser_presets()[0]
+}
+
 const FOUR: [u32; 4] = [1, 2, 21, 22];
 
 fn four(show: &Show) -> EngineState {
@@ -33,7 +38,7 @@ fn matricks_wings_spread_the_phaser() {
             ..Default::default()
         },
     );
-    st.apply_phaser(&show, 1, 0.0).unwrap();
+    st.apply_preset_at(&show, wave(&show), 0.0).unwrap();
     let l = &st.programmer.lines[0];
     assert_eq!(l.spread[&fid(1)], (0, 2));
     assert_eq!(l.spread[&fid(22)], (0, 2));
@@ -59,7 +64,7 @@ fn selection_grid_columns_share_a_phase() {
         cell(21, 0, 1),
         cell(22, 1, 1),
     ]);
-    st.apply_phaser(&show, 1, 0.0).unwrap();
+    st.apply_preset_at(&show, wave(&show), 0.0).unwrap();
     let t = 0.3;
     assert_eq!(dim(&show, &st, t, 1), dim(&show, &st, t, 21));
     assert_eq!(dim(&show, &st, t, 2), dim(&show, &st, t, 22));
@@ -70,7 +75,7 @@ fn selection_grid_columns_share_a_phase() {
 fn without_matricks_the_phaser_keeps_its_own_spread() {
     let show = sample_show();
     let mut st = four(&show);
-    st.apply_phaser(&show, 1, 0.0).unwrap();
+    st.apply_preset_at(&show, wave(&show), 0.0).unwrap();
     assert!(st.programmer.lines[0].spread.is_empty());
 }
 
@@ -84,7 +89,7 @@ fn a_fanned_delay_ripples_the_phaser_in() {
         .map(|f| st.programmer.timing[&fid(*f)].delay.unwrap())
         .collect();
     assert_eq!(delays, vec![0.0, 1.0, 2.0, 3.0]);
-    st.apply_phaser(&show, 1, 10.0).unwrap();
+    st.apply_preset_at(&show, wave(&show), 10.0).unwrap();
     // 0.25 s in: the first fixture runs, the last still waits.
     assert!(dim(&show, &st, 10.25, 1) > 0.2);
     assert_eq!(dim(&show, &st, 10.25, 22), 0.0);
@@ -98,7 +103,7 @@ fn store_writes_individual_timing_into_the_cue() {
     let mut st = four(&show);
     st.nudge_timing(true, 3.0, true).unwrap();
     st.nudge_timing(false, 1.0, false).unwrap();
-    st.apply_phaser(&show, 1, 0.0).unwrap();
+    st.apply_preset_at(&show, wave(&show), 0.0).unwrap();
     store_cue(
         &mut show,
         &st,
@@ -127,10 +132,10 @@ fn store_writes_individual_timing_into_the_cue() {
 
 fn stop_with(on_stop: OnStop) -> (Show, EngineState) {
     let mut show = sample_show();
-    show.phasers[0].on_stop = on_stop;
-    show.phasers[0].stop_fade = 1.0;
+    show.preset_phaser_mut(wave(&show)).unwrap().on_stop = on_stop;
+    show.preset_phaser_mut(wave(&show)).unwrap().stop_fade = 1.0;
     let mut st = four(&show);
-    st.apply_phaser(&show, 1, 0.0).unwrap();
+    st.apply_preset_at(&show, wave(&show), 0.0).unwrap();
     let before = st.running_phasers(&show, 1.0);
     st.clear_all();
     st.end_phasers(&show, before, 1.0);
@@ -148,7 +153,7 @@ fn on_stop_snap_stops_at_once() {
 fn on_stop_fade_fades_out() {
     let (show, mut st) = stop_with(OnStop::Fade);
     let mut full = four(&show);
-    full.apply_phaser(&show, 1, 0.0).unwrap();
+    full.apply_preset_at(&show, wave(&show), 0.0).unwrap();
     let t = 1.75; // a quarter of a second of fade left
     let v = dim(&show, &st, t, 21);
     let f = dim(&show, &full, t, 21);
@@ -162,7 +167,7 @@ fn on_stop_fade_fades_out() {
 fn on_stop_finish_runs_each_fixture_to_the_end_of_its_cycle() {
     let (show, mut st) = stop_with(OnStop::Finish);
     let mut full = four(&show);
-    full.apply_phaser(&show, 1, 0.0).unwrap();
+    full.apply_preset_at(&show, wave(&show), 0.0).unwrap();
     // Fixture 1 was at the start of its cycle: it runs one more full cycle.
     assert_eq!(dim(&show, &st, 1.6, 1), dim(&show, &full, 1.6, 1));
     // Fixture 22 (phase 270°) had a quarter cycle left.
@@ -175,9 +180,9 @@ fn on_stop_finish_runs_each_fixture_to_the_end_of_its_cycle() {
 #[test]
 fn snap_phasers_leave_at_the_cue_change() {
     let mut show = sample_show();
-    show.phasers[0].on_stop = OnStop::Snap;
+    show.preset_phaser_mut(wave(&show)).unwrap().on_stop = OnStop::Snap;
     let mut st = four(&show);
-    st.apply_phaser(&show, 1, 0.0).unwrap();
+    st.apply_preset_at(&show, wave(&show), 0.0).unwrap();
     store_cue(
         &mut show,
         &st,
@@ -215,6 +220,6 @@ fn snap_phasers_leave_at_the_cue_change() {
     assert_eq!(dim(&play_show, &play, 10.5, 21), 0.0);
     // The default (Fade) is still part-way there.
     let mut fade_show = play_show.clone();
-    fade_show.phasers[0].on_stop = OnStop::Fade;
+    fade_show.preset_phaser_mut(wave(&fade_show)).unwrap().on_stop = OnStop::Fade;
     assert!(dim(&fade_show, &play, 10.25, 21) > 0.0);
 }

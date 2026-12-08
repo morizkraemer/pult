@@ -462,9 +462,10 @@ impl Engine {
         let rev = self.show_rev;
         self.ui_changed = false;
         let phaser_put = match &cmd {
+            // Editing a phaser preset (the editor's drags).
             Command::Edit {
-                edit: pult_core::edit::Edit::PutPhaser { phaser },
-            } => Some(phaser.id),
+                edit: pult_core::edit::Edit::PutPreset { preset },
+            } if preset.phaser.is_some() => Some(preset.id),
             _ => None,
         };
         let now = Instant::now();
@@ -522,7 +523,7 @@ impl Engine {
             };
             let content = match &l.content {
                 pult_core::LineContent::Preset(id) => show.preset(*id).is_some(),
-                pult_core::LineContent::Phaser(id) => show.phaser(*id).is_some(),
+                pult_core::LineContent::Phaser(p) => !p.legacy_ref,
                 pult_core::LineContent::Values(_) | pult_core::LineContent::Release(_) => true,
             };
             target && content
@@ -611,9 +612,17 @@ impl Engine {
                     .resolve_preset(&preset)
                     .map(|p| p.id)
                     .ok_or_else(|| format!("unknown preset {}", state::preset_label(&preset)))?;
-                st.apply_preset(show, id).map_err(e)?
+                st.apply_preset_at(show, id, now).map_err(e)?
             }
-            Command::ApplyPhaser { phaser } => st.apply_phaser(show, phaser, now).map_err(e)?,
+            Command::ApplyPhaser { phaser } => {
+                let id = st.apply_phaser(show, *phaser, now).map_err(e)?;
+                return Ok(json!({ "id": id }));
+            }
+            Command::EditProgrammerPhaser { phaser } => {
+                if !st.edit_programmer_phaser(*phaser) {
+                    return Err("no such phaser in the programmer".into());
+                }
+            }
             Command::NudgeTiming { delay, delta, fan } => {
                 st.nudge_timing(delay, delta, fan).map_err(e)?
             }
@@ -1092,7 +1101,17 @@ mod tests {
             r#"{"cmd":"nudge_attribute","attribute":"Dimmer","delta":0.1}"#,
         )
         .unwrap();
-        cmd(&mut e, r#"{"cmd":"apply_phaser","phaser":1}"#).unwrap();
+        let r = cmd(
+            &mut e,
+            r#"{"cmd":"apply_phaser","phaser":{"steps":[{"Dimmer":1},{"Dimmer":0}],"bpm":60}}"#,
+        )
+        .unwrap();
+        assert_eq!(r["id"], 1);
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit_programmer_phaser","phaser":{"id":1,"steps":[{"Dimmer":1},{"Dimmer":0}],"bpm":90}}"#,
+        )
+        .unwrap();
         let r = cmd(&mut e, r#"{"cmd":"store_preset","preset":"1.7"}"#).unwrap();
         assert_eq!(r["address"], "1.7");
         cmd(&mut e, r#"{"cmd":"clear_selection"}"#).unwrap();
@@ -1573,15 +1592,25 @@ mod tests {
     fn phaser_drags_are_one_oops_step() {
         let mut e = engine();
         let depth = e.history.len();
-        let mut p = e.show.phaser(1).unwrap().clone();
+        // Phasers are preset content; the editor puts the whole preset.
+        let wave = |e: &Engine| {
+            e.show
+                .presets
+                .iter()
+                .find(|p| p.phaser.is_some())
+                .unwrap()
+                .clone()
+        };
+        let mut p = wave(&e);
+        let bpm0 = p.phaser.as_ref().unwrap().bpm;
         for bpm in [70.0, 80.0, 90.0] {
-            p.bpm = bpm;
-            let c = serde_json::json!({"cmd": "edit", "op": "put_phaser", "phaser": p});
+            p.phaser.as_mut().unwrap().bpm = bpm;
+            let c = serde_json::json!({"cmd": "edit", "op": "put_preset", "preset": p});
             cmd(&mut e, &c.to_string()).unwrap();
         }
         assert_eq!(e.history.len(), depth + 1);
         cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
-        assert_eq!(e.show.phaser(1).unwrap().bpm, 60.0);
+        assert_eq!(wave(&e).phaser.unwrap().bpm, bpm0);
     }
 
     #[test]

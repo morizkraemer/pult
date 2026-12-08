@@ -83,15 +83,7 @@ pub enum Edit {
         #[serde(default)]
         force: bool,
     },
-    PutPhaser {
-        phaser: Phaser,
-    },
-    DeletePhaser {
-        id: PhaserId,
-        #[serde(default)]
-        force: bool,
-    },
-    /// Renames a group, preset, phaser or sequence.
+    /// Renames a group, preset or sequence.
     Rename {
         pool: Pool,
         id: u32,
@@ -277,7 +269,6 @@ pub enum Edit {
 pub enum Pool {
     Group,
     Preset,
-    Phaser,
     Sequence,
 }
 
@@ -581,14 +572,6 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             remove_lines(show, is);
             remove(&mut show.presets, |p| p.id == id);
         }
-        Edit::PutPhaser { phaser } => upsert(&mut show.phasers, phaser, |p| p.id),
-        Edit::DeletePhaser { id, force } => {
-            show.phaser(id).ok_or_else(|| unknown("phaser", id))?;
-            let is = |l: &CueLine| l.content == LineContent::Phaser(id);
-            check_users(format!("phaser {id}"), line_users(show, is), force)?;
-            remove_lines(show, is);
-            remove(&mut show.phasers, |p| p.id == id);
-        }
         Edit::Rename { pool, id, name } => {
             let slot = match pool {
                 Pool::Group => show
@@ -598,11 +581,6 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     .map(|x| &mut x.name),
                 Pool::Preset => show
                     .presets
-                    .iter_mut()
-                    .find(|x| x.id == id)
-                    .map(|x| &mut x.name),
-                Pool::Phaser => show
-                    .phasers
                     .iter_mut()
                     .find(|x| x.id == id)
                     .map(|x| &mut x.name),
@@ -952,7 +930,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             show.executors.retain(|e| e.page != page);
             show.pages.retain(|p| p.number != page);
             // Phasers lose a speed master that was on this page.
-            for ph in &mut show.phasers {
+            for ph in show.phasers_mut() {
                 if ph.speed_master.is_some_and(|m| speed_masters.contains(&m)) {
                     ph.speed_master = None;
                 }

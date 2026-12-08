@@ -109,8 +109,17 @@ pub enum Command {
     ApplyPreset {
         preset: PresetRef,
     },
+    /// Runs a phaser built in the programmer on the selection (MA3: values
+    /// that move; Store puts it into a preset or cue). `phaser.id` 0 = a new
+    /// one; the reply is `{"id": n}`, the id it has in the programmer. To
+    /// run a stored phaser, apply its preset.
     ApplyPhaser {
-        phaser: PhaserId,
+        phaser: Box<pult_core::Phaser>,
+    },
+    /// Changes a phaser already in the programmer (by id) without
+    /// restarting it: the phaser editor's live edits. Not an Oops step.
+    EditProgrammerPhaser {
+        phaser: Box<pult_core::Phaser>,
     },
     /// MA3 Release: the selection's attributes (none = all) go back to
     /// their default and, stored, stop tracking.

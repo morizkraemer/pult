@@ -82,6 +82,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
         global,
         per_type: Default::default(),
         per_fixture: Default::default(),
+        phaser: None,
     };
     show.presets = vec![
         preset(1, PresetKind::Dimmer, vals(&[(Attribute::Dimmer, 1.0)])),
@@ -97,9 +98,8 @@ pub fn big_show(n: u32, cues: usize) -> Show {
         ),
         preset(41, PresetKind::Focus, vals(&[(Attribute::Zoom, 1.0)])),
     ];
-    let mut ph = pult_core::sample::sample_show().phasers[0].clone();
-    ph.id = 1;
-    show.phasers = vec![ph];
+    let sample = pult_core::sample::sample_show();
+    let ph = sample.preset(sample.phaser_presets()[0]).unwrap().phaser.clone();
     show.fixtures = (1..=n)
         .map(|i| {
             let idx = (i - 1) as u16;
@@ -186,7 +186,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
         note: Default::default(),
         lines: vec![CueLine {
             target: Target::Group(1),
-            content: LineContent::Phaser(1),
+            content: LineContent::Phaser(ph.clone().unwrap()),
             fade: None,
             delay: None,
             ..Default::default()

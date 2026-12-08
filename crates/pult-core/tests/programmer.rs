@@ -112,8 +112,9 @@ fn phaser_in_the_programmer() {
     let show = sample_show();
     let mut st = EngineState::default();
     st.select_group(&show, 4).unwrap();
-    st.apply_phaser(&show, 1, 0.0).unwrap();
-    st.apply_phaser(&show, 1, 0.0).unwrap();
+    let wave = show.phaser_presets()[0];
+    st.apply_preset(&show, wave).unwrap();
+    st.apply_preset(&show, wave).unwrap();
     assert_eq!(
         st.programmer.lines.len(),
         1,
@@ -127,21 +128,30 @@ fn phaser_in_the_programmer() {
 #[test]
 fn a_phaser_replaces_one_on_the_same_attributes() {
     let mut show = sample_show();
-    let mut wave2 = show.phaser(1).unwrap().clone();
+    let ids = show.phaser_presets();
+    let (wave, sway) = (ids[0], ids[1]);
+    let mut wave2 = show.preset(wave).unwrap().clone();
     wave2.id = 9;
-    show.phasers.push(wave2);
+    wave2.id = 999;
+    wave2.number = Some(99);
+    show.presets.push(wave2);
     let mut st = EngineState::default();
     st.select_group(&show, 4).unwrap();
-    st.apply_phaser(&show, 1, 0.0).unwrap();
-    st.apply_phaser(&show, 2, 0.0).unwrap(); // pan sway: different attribute, stays
-    st.apply_phaser(&show, 9, 0.0).unwrap(); // dimmer again: replaces phaser 1
+    st.apply_preset(&show, wave).unwrap();
+    st.apply_preset(&show, sway).unwrap(); // pan sway: different attribute, stays
+    st.apply_preset(&show, 999).unwrap(); // dimmer again: replaces the wave
+    // A phaser built in the programmer replaces the sway the same way.
+    st.apply_phaser(&show, Phaser::wave(0, "Pan", Attribute::Pan, 0.2, 0.8), 0.0)
+        .unwrap();
     let ids: Vec<_> = st
         .programmer
         .lines
         .iter()
         .map(|l| l.content.clone())
         .collect();
-    assert_eq!(ids, vec![LineContent::Phaser(2), LineContent::Phaser(9)]);
+    assert_eq!(ids[0], LineContent::Preset(999));
+    assert!(matches!(&ids[1], LineContent::Phaser(p) if p.id == 1));
+    assert_eq!(ids.len(), 2);
 }
 
 #[test]

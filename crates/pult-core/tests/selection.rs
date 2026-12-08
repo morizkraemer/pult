@@ -62,7 +62,7 @@ fn blocks_set_after_a_phaser_respread_it() {
     let show = default_show();
     let mut st = EngineState::default();
     st.select_group(&show, 6).unwrap(); // All lamps: 100 cells
-    st.apply_phaser(&show, show.phasers[0].id, 0.0).unwrap();
+    st.apply_preset(&show, show.phaser_presets()[0]).unwrap();
     st.set_matricks(
         &show,
         pult_core::matricks::Matricks {
