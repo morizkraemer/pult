@@ -158,3 +158,11 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | # | Bug | Repro | Status |
 |---|-----|-------|--------|
 | 68 | Changing a running phaser's speed made it jump: its position was engine time × speed, so every change (Speed encoder / BPM, FX speed master fader, Learn, MIDI fader) moved it to a different point of the cycle, and turning the encoder scrubbed it back and forth. | Run a phaser, turn Speed | fixed: each phaser keeps its cycle position at its last speed change (EngineState.phaser_clocks, rebased after every command and controller move), so it carries on smoothly at the new speed, as on MA3 |
+
+## Recipe editor review (b365a4e engine, 4979441 UI)
+
+| # | Bug | Repro | Status |
+|---|-----|-------|--------|
+| 69 | The Edit line pop-up opened low in the middle of the screen, right over the Groups and Presets pools that View 4 added for it, so "tap a box, then a pool tile" needed the pop-up dragged away first. | View 4, Edit line, Selection | fixed: it opens at the top, over the cue sheet; dragging still works and is remembered |
+| 70 | Edit line header showed "◀ Line 0" on the first line; Cook line stayed enabled on a line that is no longer a recipe (did nothing). | | fixed |
+| 71 | Checked, ok: line MAtricks and fade/delay fans resolve live (Rust and the UI Result strip use the same slot maths); Blocks stepper, Selection by group tile tap; Cook Cue / Cook Sequence (groups become fixtures, presets become values, phaser lines keep the phaser); Cook of a missing cue refused; compact pop-up tabs at medium size. Note: View 4's new pools only show on screens whose views were never saved (saved shows keep their own View 4). | | ok |
