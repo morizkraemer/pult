@@ -1207,16 +1207,6 @@ impl EngineState {
                     p.selection_group = Some(to);
                 }
             }
-            Pool::Phaser => {
-                for l in lines {
-                    if l.content == LineContent::Phaser(from) {
-                        l.content = LineContent::Phaser(to);
-                    }
-                }
-                if let Some(t) = p.phaser_started.remove(&from) {
-                    p.phaser_started.insert(to, t);
-                }
-            }
             Pool::Sequence => {
                 if let Some(pb) = self.playbacks.remove(&from) {
                     self.playbacks.insert(to, pb);
