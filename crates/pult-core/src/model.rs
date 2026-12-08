@@ -943,8 +943,10 @@ pub struct Phaser {
     /// one cycle evenly, 0 → 0 runs all fixtures in sync.
     #[serde(default)]
     pub phase_to: f32,
-    /// Part of each step that a step's intensity is on (0..=1); the rest of
-    /// the step is dark. Only affects Dimmer. 1 = always on.
+    /// How long each step lasts, as a share of its length (0..=1), MA3
+    /// style: narrower steps follow on sooner, so the motion finishes early
+    /// in the cycle; for the rest intensity is off and other attributes
+    /// rest at step 1. 1 = the steps fill the cycle.
     #[serde(default = "one_f32")]
     pub width: f32,
     /// Part of each step spent fading into the next step (0 = hard cut,

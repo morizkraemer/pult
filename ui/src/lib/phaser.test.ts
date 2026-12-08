@@ -22,6 +22,19 @@ describe('phaser maths', () => {
     expect(value(ph([1, 0, 0, 0], 0, 1), 'Dimmer', 0.3)).toBeCloseTo(0);
     expect(value(ph([1], 0, 0.25), 'Dimmer', 0.5)).toBeCloseTo(0);
   });
+  it('narrow width is a smooth pulse, then off', () => {
+    const p = ph([0, 1], 1, 0.5);
+    expect(value(p, 'Dimmer', 0.125)).toBeCloseTo(0.5);
+    expect(value(p, 'Dimmer', 0.25)).toBeCloseTo(1);
+    expect(value(p, 'Dimmer', 0.375)).toBeCloseTo(0.5);
+    expect(value(p, 'Dimmer', 0.8)).toBeCloseTo(0);
+    let prev = value(p, 'Dimmer', 0)!;
+    for (let k = 1; k <= 1000; k++) {
+      const v = value(p, 'Dimmer', k / 1000)!;
+      expect(Math.abs(v - prev)).toBeLessThan(0.02);
+      prev = v;
+    }
+  });
   it('phase spreads over fixtures', () => {
     const p = ph([1, 0], 0, 1);
     expect(cyclePosition(p, 0, 1, 1, 4)).toBeCloseTo(0.25);
