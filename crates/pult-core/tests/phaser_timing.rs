@@ -226,3 +226,43 @@ fn snap_phasers_leave_at_the_cue_change() {
         .on_stop = OnStop::Fade;
     assert!(dim(&fade_show, &play, 10.25, 21) > 0.0);
 }
+
+#[test]
+fn a_speed_change_carries_on_from_the_current_phase() {
+    let mut show = sample_show();
+    let mut st = four(&show);
+    let w = wave(&show);
+    st.apply_preset_at(&show, w, 0.0).unwrap();
+    let key = format!("s{w}");
+    let t = 37.3;
+    let before: Vec<f32> = FOUR.iter().map(|&f| dim(&show, &st, t, f)).collect();
+    // Phaser BPM changes (Speed encoder): no jump at the moment of change.
+    let rates = st.phaser_rates(&show);
+    show.preset_phaser_mut(w).unwrap().bpm *= 1.7;
+    st.rebase_phaser_clocks(&rates, &show, t);
+    let after: Vec<f32> = FOUR.iter().map(|&f| dim(&show, &st, t, f)).collect();
+    for (a, b) in before.iter().zip(&after) {
+        assert!((a - b).abs() < 1e-4, "jumped from {a} to {b}");
+    }
+    // ... and it runs faster from there.
+    let x0 = st.phaser_cycles(&key, t, 1.0);
+    let rates2 = st.phaser_rates(&show);
+    assert!(st.phaser_cycles(&key, t + 1.0, rates2[&key]) > x0);
+    // A speed master move (fader, Learn) is the same.
+    let fx = show
+        .executors
+        .iter()
+        .find(|e| e.assignment == Assignment::FxSpeed)
+        .map(|e| e.id);
+    if let Some(fx) = fx {
+        let t2 = 51.9;
+        let before: Vec<f32> = FOUR.iter().map(|&f| dim(&show, &st, t2, f)).collect();
+        let rates = st.phaser_rates(&show);
+        st.faders.insert(fx, 0.8);
+        st.rebase_phaser_clocks(&rates, &show, t2);
+        let after: Vec<f32> = FOUR.iter().map(|&f| dim(&show, &st, t2, f)).collect();
+        for (a, b) in before.iter().zip(&after) {
+            assert!((a - b).abs() < 1e-4, "fader jumped from {a} to {b}");
+        }
+    }
+}

@@ -321,6 +321,7 @@ impl Engine {
     pub fn input_event(&mut self, ev: &pult_core::input::InputEvent) {
         let now = self.now();
         let state_backup = self.state.clone();
+        let rates = self.state.phaser_rates(&self.show);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.input.event(
                 &self.show,
@@ -331,7 +332,10 @@ impl Engine {
             )
         }));
         match result {
-            Ok(evs) => self.screen_events.extend(evs),
+            Ok(evs) => {
+                self.state.rebase_phaser_clocks(&rates, &self.show, now);
+                self.screen_events.extend(evs)
+            }
             Err(panic) => {
                 tracing::error!(
                     "controller input crashed and was undone: {}",
@@ -430,11 +434,17 @@ impl Engine {
         self.attach_cache();
         let backup = self.show.clone();
         let state_backup = self.state.clone();
+        // A speed change carries phasers on from where they are.
+        let rates = self.state.phaser_rates(&self.show);
+        let t = self.now();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.apply_cached(cmd, &backup)
         }));
         let result = match result {
-            Ok(r) => r,
+            Ok(r) => {
+                self.state.rebase_phaser_clocks(&rates, &self.show, t);
+                r
+            }
             Err(panic) => {
                 let msg = panic_message(&panic);
                 tracing::error!("command crashed and was undone: {msg}");

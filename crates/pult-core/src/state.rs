@@ -64,6 +64,12 @@ pub struct EngineState {
     /// their cycle (see [`OnStop`]).
     #[serde(skip)]
     pub ending_phasers: Vec<EndingPhaser>,
+    /// Where each phaser's cycle was when its speed last changed:
+    /// key ([`phaser_clock_key`]) → (engine seconds, cycles). A speed change
+    /// continues from the current position instead of jumping (MA3). No
+    /// entry = the speed never changed: cycles = time × rate.
+    #[serde(skip)]
+    pub phaser_clocks: BTreeMap<String, (f64, f64)>,
 }
 
 /// A phaser line that has stopped but still shows: fading out or running
@@ -124,6 +130,7 @@ impl Default for EngineState {
             taps: BTreeMap::new(),
             render_cache: None,
             ending_phasers: Vec::new(),
+            phaser_clocks: BTreeMap::new(),
         }
     }
 }
@@ -1174,6 +1181,54 @@ impl EngineState {
         }
         for seq in gone {
             self.playbacks.remove(&seq);
+        }
+    }
+
+    /// Cycles run by a phaser at time `t` with its current `rate` (cycles
+    /// per second), continuing from its last speed change.
+    pub fn phaser_cycles(&self, key: &str, t: f64, rate: f64) -> f64 {
+        match self.phaser_clocks.get(key) {
+            Some(&(t0, c0)) => c0 + (t - t0) * rate,
+            None => t * rate,
+        }
+    }
+
+    /// Cycles per second of every phaser now (speed masters, Learn, BPM).
+    pub fn phaser_rates(&self, show: &Show) -> BTreeMap<String, f64> {
+        // Every running phaser line, keyed as the render keys its clock.
+        let p = &self.programmer;
+        let mut lines: Vec<&CueLine> = p.inactive_lines.iter().chain(&p.lines).collect();
+        for (id, pb) in &self.playbacks {
+            if let Some(seq) = show.sequence(*id) {
+                lines.extend(crate::render::sequence_phaser_lines_now(show, seq, pb));
+            }
+        }
+        lines
+            .into_iter()
+            .filter_map(|l| {
+                let ph = l.phaser(show)?;
+                let speed = crate::render::phaser_speed(show, self, ph);
+                Some((phaser_key(l)?, crate::phaser::rate(ph, speed)))
+            })
+            .collect()
+    }
+
+    /// After a command or controller move: phasers whose rate changed carry
+    /// on from where they were at `now` (`before` = [`Self::phaser_rates`]
+    /// from before the change).
+    pub fn rebase_phaser_clocks(&mut self, before: &BTreeMap<String, f64>, show: &Show, now: f64) {
+        let after = self.phaser_rates(show);
+        for (key, &old) in before {
+            match after.get(key) {
+                Some(&new) if new != old => {
+                    let c = self.phaser_cycles(key, now, old);
+                    self.phaser_clocks.insert(key.clone(), (now, c));
+                }
+                Some(_) => {}
+                None => {
+                    self.phaser_clocks.remove(key);
+                }
+            }
         }
     }
 

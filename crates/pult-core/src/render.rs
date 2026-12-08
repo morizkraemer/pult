@@ -1005,6 +1005,8 @@ fn apply_phaser(
     }
     let speed = phaser_speed(show, state, p);
     let rate = phaser::rate(p, speed);
+    let key = crate::state::phaser_key(line).unwrap_or_default();
+    let cycles = state.phaser_cycles(&key, t, rate);
     let targets = show.resolve_target(&line.target);
     let live = line.live(show);
     let line = &*live;
@@ -1022,7 +1024,7 @@ fn apply_phaser(
                 .or_else(|| line.spread.get(&id.main()))
                 .map(|&(i, n)| (i as usize, n as usize))
                 .unwrap_or_else(|| phaser::spread_slot(p, k, count));
-            let x = phaser::slot_position(p, t, speed, i, n);
+            let x = phaser::slot_position_at(p, cycles, i, n);
             let Some(ph) = phaser::value(p, attr, x) else {
                 continue;
             };
