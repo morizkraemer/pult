@@ -95,9 +95,16 @@
     const pct = (v: number) => `${Math.round(v * 100)} %`;
     const sel = pe.selStep, vals = pe.stepValues;
     const shownV = sel === null ? vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length) : vals[sel];
+    // 2D: Pan and Tilt of the step side by side (board 19A); Transition leaves the bar.
+    const twoD = pe.view === '2d' && pe.panTilt;
+    const valueEnc = (a: string) => {
+      const v = pe.valuesOf(a), x = sel === null ? v.reduce((p, q) => p + q, 0) / Math.max(1, v.length) : v[sel];
+      return { name: `${SHORT[a] ?? a} ${sel === null ? 'All' : sel + 1}`, value: pe.norm(x ?? 0), text: sel === null ? 'All steps' : pe.pct(x),
+        nudge: (d: number) => pe.nudgeStepValue(pe.relative ? d * pe.range * 2 : d, a) };
+    };
     return [
-      { name: `${SHORT[pe.attr] ?? pe.attr} ${sel === null ? 'All' : sel + 1}`, value: pe.norm(shownV ?? 0), text: sel === null ? 'All steps' : pe.pct(shownV),
-        nudge: (d: number) => pe.nudgeStepValue(pe.relative ? d * pe.range * 2 : d) },
+      ...(twoD ? [valueEnc('Pan'), valueEnc('Tilt')] : [{ name: `${SHORT[pe.attr] ?? pe.attr} ${sel === null ? 'All' : sel + 1}`, value: pe.norm(shownV ?? 0), text: sel === null ? 'All steps' : pe.pct(shownV),
+        nudge: (d: number) => pe.nudgeStepValue(pe.relative ? d * pe.range * 2 : d) }]),
       { name: `Speed · ${speedText(ph, pe.speed).sec}`, value: Math.min(1, ph.bpm / 240), text: `${+ph.bpm.toFixed(1)} BPM`,
         nudge: (d: number) => phaserEdit.update((q) => { q.bpm = Math.max(0, Math.round((q.bpm + d * 120) * 2) / 2); }) },
       { name: 'Phase', value: Math.min(1, Math.abs(to - from) / 720), text: `${Math.round(from)} → ${Math.round(to)}`,
@@ -110,8 +117,8 @@
           if (sel === null) { q.width = r(q.width ?? 1); for (const s of q.steps) delete s.width; }
           else q.steps[sel].width = r(stepWidth(q, sel));
         }) },
-      { name: 'Transition', value: ph.transition ?? 1, text: pct(ph.transition ?? 1),
-        nudge: (d: number) => phaserEdit.update((q) => { q.transition = Math.max(0, Math.min(1, (q.transition ?? 1) + d)); }) },
+      ...(twoD ? [] : [{ name: 'Transition', value: ph.transition ?? 1, text: pct(ph.transition ?? 1),
+        nudge: (d: number) => phaserEdit.update((q) => { q.transition = Math.max(0, Math.min(1, (q.transition ?? 1) + d)); }) }]),
       // MA3 Accel / Decel of the selected step (or All): -100 % smooth … 200 % abrupt.
       ...(['accel', 'decel'] as const).map((k) => {
         const v = pe.ease(k);
@@ -160,6 +167,10 @@
       {/each}
       <button type="button" class="chip" aria-label="Add step" onclick={() => pe.addStep()}>+</button>
       <button type="button" class="chip" aria-label="Delete step" disabled={ph.steps.length <= 1 || pe.selStep === null} onclick={() => pe.deleteStep()}>−</button>
+      <span class="sep"></span>
+      <!-- MA3 Absolute / Relative layer: which layer the step value encoders edit. -->
+      <button type="button" class="chip st" class:on={!pe.relative} onclick={() => (pe.layer = 'abs')}>Abs</button>
+      <button type="button" class="chip st" class:on={pe.relative} onclick={() => (pe.layer = 'rel')}>Rel</button>
       <span class="sep"></span>
       <!-- MA3 Stomp: the selection's phasers stop and hold the value under them. -->
       <button type="button" class="chip" title="Stomp: stop the phasers on the selection, keep the static value" onclick={() => ui.run('Stomp')}>Stomp</button>

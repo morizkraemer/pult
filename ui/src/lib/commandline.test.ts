@@ -296,6 +296,13 @@ describe('programming depth', () => {
       { cmd: 'programmer_timing', from: 2 }]);
     expect(r('Fade').commands).toEqual([{ cmd: 'programmer_timing' }]);
   });
+  it('Phase per fixture (MA3 Change Phase)', () => {
+    expect(r('Phase 0 Thru 270').commands).toEqual([{ cmd: 'phaser_phase', op: { spread: { from: 0, to: 270 } } }]);
+    expect(r('Fixture 1 Thru 3 Phase 90').commands).toEqual([
+      { cmd: 'select', fixtures: [1, 2, 3], mode: 'add' }, { cmd: 'phaser_phase', op: { spread: { from: 90, to: 90 } } }]);
+    expect(r('Phase Reset').commands).toEqual([{ cmd: 'phaser_phase', op: 'reset' }]);
+    expect(() => r('Phase')).toThrow(/degrees/);
+  });
   it('Cook cues and sequences (MA3 recipes)', () => {
     expect(r('Cook Cue 2').commands).toEqual([{ cmd: 'edit', op: 'cook', sequence: 1, number: 2 }]);
     expect(r('Cook Sequence 1').commands).toEqual([{ cmd: 'edit', op: 'cook', sequence: 1 }]);

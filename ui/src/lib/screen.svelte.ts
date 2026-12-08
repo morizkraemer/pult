@@ -25,6 +25,8 @@ export type Popup =
   | { kind: 'macro'; id: number }
   /** Settings of the selected executor (ExecutorConfig). */
   | { kind: 'executor' }
+  /** The phaser editor at large size (from a small editor window, board 19B). */
+  | { kind: 'phaser' }
   | null;
 export type Menu = 'patch' | 'setup' | 'mapping' | 'display' | null;
 

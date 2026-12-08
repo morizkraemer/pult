@@ -8,7 +8,8 @@
 // the engine at most every 80 ms.
 
 import { engine } from './engine.svelte';
-import { attributes, circle, isIntensity, lineSlot, phaserPresets, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
+import { attributes, circle, isIntensity, layerOf, lineSlot, phaserPresets, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
+import { applyForm, rotate, type Form } from './phaserForms';
 import { FEATURE_GROUPS, lineFixtures, type FeatureGroup } from './attributes';
 import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep } from './types';
 import { expandUnits, mainOf } from './fixtureId';
@@ -34,6 +35,11 @@ class PhaserEdit {
   frozenRange = $state<number | null>(null);
   /** Encoder bar feature group, kept in step by ui (no import cycle). */
   featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
+
+  /** Curve or 2D (Pan/Tilt pad); null = 2D when the phaser moves Pan and Tilt. */
+  #view = $state<'curve' | '2d' | null>(null);
+  /** Layer the step values edit (MA3 Absolute / Relative); null = follow the phaser. */
+  #layer = $state<'abs' | 'rel' | null>(null);
 
   #local = $state<{ ref: PhaserRef; phaser: Phaser } | null>(null);
   #sendTimer: ReturnType<typeof setTimeout> | null = null;
@@ -120,6 +126,7 @@ class PhaserEdit {
     const r = await engine.send({ cmd: 'apply_phaser', phaser });
     const id = Number(r?.id ?? 0);
     this.chosen = { prog: id };
+    this.#layer = null; this.#view = null;
     this.chosenAttr = a;
     this.step = 0;
     return id;
@@ -140,7 +147,39 @@ class PhaserEdit {
     if (this.chosenAttr && a.includes(this.chosenAttr)) return this.chosenAttr;
     return a.find((x) => this.featureGroup.attributes.includes(x)) ?? a[0] ?? 'Dimmer';
   }
-  get relative(): boolean { return this.phaser?.mode === 'relative'; }
+  /** True if the phaser moves Pan and Tilt (2D is possible). */
+  get panTilt(): boolean { const a = this.attrs; return a.includes('Pan') && a.includes('Tilt'); }
+  get view(): 'curve' | '2d' { return this.#view ?? (this.panTilt ? '2d' : 'curve'); }
+  set view(v: 'curve' | '2d') { this.#view = v; }
+  /** True if step values edit the relative layer (MA3 Relative), else the absolute one. */
+  get relative(): boolean {
+    const p = this.phaser;
+    if (!p) return false;
+    if (p.mode === 'relative') return this.#layer !== 'abs';
+    if (this.#layer) return this.#layer === 'rel';
+    const a = this.view === '2d' ? ['Pan', 'Tilt'] : [this.attr];
+    const hasAbs = p.steps.some((s) => a.some((x) => s.values[x] !== undefined));
+    const hasRel = p.steps.some((s) => a.some((x) => s.relative?.[x] !== undefined));
+    return hasRel && !hasAbs;
+  }
+  set layer(l: 'abs' | 'rel') { this.#layer = l; }
+  /** Attributes the 2D pad or the curve edits. */
+  get edited(): string[] { return this.view === '2d' ? ['Pan', 'Tilt'] : [this.attr]; }
+  /** Values of `a` per step in the edited layer (gaps hold the step before; none = 0). */
+  valuesOf(a: string): number[] {
+    const p = this.phaser, rel = this.relative;
+    if (!p) return [];
+    let last = p.steps.map((s) => layerOf(p, s, a, rel)).find((v) => v !== undefined) ?? (rel ? 0 : 0.5);
+    return p.steps.map((s) => (last = layerOf(p, s, a, rel) ?? last));
+  }
+  /** Which layers step `i` holds: 'Abs', 'Rel' or 'Abs+Rel'. */
+  layerName(i: number): string {
+    const p = this.phaser, s = p?.steps[i];
+    if (!p || !s) return '';
+    const rel = p.mode === 'relative' ? Object.keys(s.values).length > 0 : Object.keys(s.relative ?? {}).length > 0;
+    const abs = p.mode !== 'relative' && Object.keys(s.values).length > 0;
+    return abs && rel ? 'Abs+Rel' : rel ? 'Rel' : 'Abs';
+  }
   get starts(): number[] { const p = this.phaser; return p ? stepStarts(p) : []; }
   /** Where the steps sit on the curve, Width applied (MA3: narrow steps follow on sooner). */
   get shown(): number[] { const p = this.phaser; return p ? timeline(p)[0] : []; }
@@ -154,12 +193,7 @@ class PhaserEdit {
   /** A position dragged on the curve as a step start (widths are beats, so the curve shows starts as they are). */
   unshown(x: number): number { return x; }
   /** Value of the shown attribute per step (gaps hold the step before). */
-  get stepValues(): number[] {
-    const p = this.phaser, attr = this.attr;
-    if (!p) return [];
-    let last = p.steps.find((s) => s.values[attr] !== undefined)?.values[attr] ?? 0;
-    return p.steps.map((s) => (last = s.values[attr] ?? last));
-  }
+  get stepValues(): number[] { return this.valuesOf(this.attr); }
   /** Selected step clamped to the phaser; null = All. */
   get selStep(): number | null {
     if (this.step === null) return null;
@@ -171,9 +205,9 @@ class PhaserEdit {
   get range(): number {
     if (!this.relative) return 1;
     if (this.frozenRange !== null) return this.frozenRange;
-    const attr = this.attr;
-    const m = Math.max(0, ...(this.phaser?.steps ?? []).map((s) => Math.abs(s.values[attr] ?? 0)));
-    return Math.max(0.25, Math.ceil(m * 1.25 * 20) / 20);
+    const m = Math.max(0, ...this.edited.flatMap((a) => this.valuesOf(a).map(Math.abs)));
+    // 2D: zoom to the shape (a 10 % circle fills the pad); curve: at least ±25 %.
+    return this.view === '2d' ? Math.max(0.05, Math.ceil(m * 1.4 * 20) / 20) : Math.max(0.25, Math.ceil(m * 1.25 * 20) / 20);
   }
   norm(v: number) { return this.relative ? (v / this.range + 1) / 2 : v; }
   denorm(u: number) { return this.relative ? (u * 2 - 1) * this.range : u; }
@@ -286,7 +320,7 @@ class PhaserEdit {
   }
 
   /** Picks a phaser to edit. */
-  choose(r: PhaserRef) { this.chosen = r; this.step = 0; }
+  choose(r: PhaserRef) { this.chosen = r; this.step = 0; this.#layer = null; this.#view = null; }
   /** Previous / next phaser preset; picks it and returns its preset id. */
   cycle(dir: number): number | null {
     const list = phaserPresets(engine.show ?? ({ presets: [] } as never)).map((p) => p.id);
@@ -298,11 +332,59 @@ class PhaserEdit {
     return next;
   }
 
-  setStepValue(i: number, v: number) { const a = this.attr; this.update((q) => { q.steps[i].values[a] = this.clampV(v); }); }
+  setStepValue(i: number, v: number, a = this.attr) {
+    const rel = this.relative;
+    this.update((q) => putLayer(q, i, a, rel, this.clampV(v)));
+  }
+  /** Writes `a` at step `i` of `q` in the edited layer (for pe.update callbacks). */
+  put(q: Phaser, i: number, a: string, v: number) { putLayer(q, i, a, this.relative, this.clampV(v)); }
+  /** Moves a point on the 2D pad: Pan and Tilt of step `i` in the edited layer. */
+  setPoint(i: number, pan: number, tilt: number) {
+    const rel = this.relative;
+    this.update((q) => { putLayer(q, i, 'Pan', rel, this.clampV(pan)); putLayer(q, i, 'Tilt', rel, this.clampV(tilt)); });
+  }
   /** Encoder turn on the step value: the selected step, or every step with All. */
-  nudgeStepValue(d: number) {
-    const a = this.attr, vals = this.stepValues, sel = this.selStep;
-    this.update((q) => q.steps.forEach((s, i) => { if (sel === null || sel === i) s.values[a] = this.clampV(vals[i] + d); }));
+  nudgeStepValue(d: number, a = this.attr) {
+    const vals = this.valuesOf(a), sel = this.selStep, rel = this.relative;
+    this.update((q) => q.steps.forEach((_, i) => { if (sel === null || sel === i) putLayer(q, i, a, rel, this.clampV(vals[i] + d)); }));
+  }
+  /** Adds a point after the selected step in the absolute or relative layer (2D tool row). */
+  addPoint(rel: boolean) { this.#layer = rel ? 'rel' : 'abs'; this.addStep(); }
+  /** MA3 Forms: new steps for the edited attributes in the edited layer. */
+  form(f: Form) {
+    const attrs = this.view === '2d' ? ['Pan', 'Tilt'] : [this.attr], rel = this.relative;
+    this.update((q) => { if (!rel && q.mode === 'relative') toLayered(q); applyForm(q, f, attrs, rel); });
+    this.step = 0;
+  }
+  /** Rotates the Pan/Tilt shape of the edited layer. */
+  rotateBy(deg: number) { const rel = this.relative; this.update((q) => rotate(q, deg, rel)); }
+  /** Accel / Decel of `a` at step `i` (per attribute if the step has one). */
+  easeOf(i: number, a: string, k: 'accel' | 'decel'): number {
+    const s = this.phaser?.steps[i];
+    return s ? stepEase(s, a, k) : -1;
+  }
+  /** Sets one attribute's Accel / Decel at step `i` (2D handles). */
+  setEaseOf(i: number, a: string, k: 'accel' | 'decel', v: number) {
+    this.update((q) => {
+      const s = q.steps[i];
+      s.ease ??= {};
+      s.ease[a] ??= [s.accel ?? -1, s.decel ?? -1];
+      s.ease[a][k === 'accel' ? 0 : 1] = Math.max(-1, Math.min(2, Math.round(v * 100) / 100));
+    });
+  }
+  /** Own speed (BPM) or phase of one attribute; undefined = the phaser's. */
+  setAttrLayer(a: string, key: 'bpm' | 'phase_from' | 'phase_to', v: number | undefined) {
+    this.update((q) => {
+      q.layers ??= {};
+      const l = { ...(q.layers[a] ?? {}) };
+      if (v === undefined || !Number.isFinite(v)) delete l[key]; else l[key] = key === 'bpm' ? Math.max(0, v) : v;
+      if (Object.keys(l).length) q.layers[a] = l; else delete q.layers[a];
+    });
+  }
+  /** MA3 Change Phase on the programmer lines that run this phaser: 360 / Reset / Invert / Phase x Thru y. */
+  async phaseOp(op: 'even' | 'reset' | 'invert' | { spread: { from: number; to: number } } | { nudge: number }) {
+    const r = this.ref;
+    return engine.send({ cmd: 'phaser_phase', op, ...(r && 'prog' in r ? { phaser: r.prog } : {}) });
   }
   setStart(i: number, x: number) {
     if (i === 0) return;
@@ -316,14 +398,14 @@ class PhaserEdit {
   addStep() {
     const p = this.phaser;
     if (!p) return;
-    const i = this.selStep ?? p.steps.length - 1, a = this.attr, vals = this.stepValues;
+    const i = this.selStep ?? p.steps.length - 1, rel = this.relative;
+    const mids = this.edited.map((a) => { const v = this.valuesOf(a); return [a, (v[i] + v[(i + 1) % v.length]) / 2] as const; });
     this.update((q) => {
       const s = q.steps[i];
       s.width = stepWidth(q, i) / 2;
       const copy = structuredClone(s);
-      const next = (i + 1) % q.steps.length;
-      copy.values[a] = (vals[i] + vals[next]) / 2;
       q.steps.splice(i + 1, 0, copy);
+      for (const [a, v] of mids) putLayer(q, i + 1, a, rel, v);
     });
     this.step = i + 1;
   }
@@ -383,6 +465,21 @@ class PhaserEdit {
     this.update((q) => q.steps.forEach((s) => delete s.values[a]));
     this.chosenAttr = null;
   }
+}
+
+/** Turns a relative-mode phaser into an absolute one whose steps keep their values in the relative layer. */
+function toLayered(q: Phaser) {
+  if (q.mode !== 'relative') return;
+  for (const s of q.steps) { s.relative = { ...s.values, ...(s.relative ?? {}) }; s.values = {}; }
+  q.mode = 'absolute';
+}
+/** Writes `a` at step `i` in the absolute or relative layer (MA3: one step can hold both). */
+function putLayer(q: Phaser, i: number, a: string, rel: boolean, v: number) {
+  const s = q.steps[i];
+  if (!s) return;
+  if (rel) { if (q.mode === 'relative') s.values[a] = v; else (s.relative ??= {})[a] = v; return; }
+  toLayered(q);
+  s.values[a] = v;
 }
 
 /** A step's Accel / Decel for `a`: its own per-attribute ease, else the step's. */

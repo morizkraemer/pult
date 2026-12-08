@@ -40,6 +40,8 @@ export interface Parsed {
   ifObject?: ObjRef;
   fade?: Timing;
   delay?: Timing;
+  /** MA3 Change Phase: `Phase 0 Thru 270` on the selection's phasers; `Phase Reset`. */
+  phase?: Timing & { reset?: boolean };
   /** `Align >`: the Align symbol typed after Align. */
   align?: string;
   /** `Stomp FeatureGroup "Position"`: only that feature group's attributes. */
@@ -97,6 +99,7 @@ add(['attribute', 'attr', 'att'], { word: 'attribute' });
 add(['if'], { word: 'if' });
 add(['fade', 'fad'], { word: 'fade' });
 add(['delay', 'dela', 'dly'], { word: 'delay' });
+add(['phase', 'pha'], { word: 'phase' });
 add(['at', '@'], { word: 'at' });
 add(['thru', 'through', 't'], { word: 'thru' });
 add(['full'], { word: 'full' });
@@ -178,6 +181,19 @@ export function parse(text: string): Parsed {
       if (!o && !num(toks[i])) throw new Error('If needs a group or fixtures, such as If Group 2');
       if (num(toks[i])) { current = { kind: 'fixture', spans: [] }; p.ifObject = current; }
       continue;
+    }
+    if (w?.word === 'phase') {
+      const tm: Timing & { reset?: boolean } = {};
+      i++;
+      if (/^reset$/i.test(toks[i] ?? '')) { tm.reset = true; i++; }
+      else if (num(toks[i])) {
+        tm.from = parseFloat(toks[i]); i++;
+        if (WORDS[toks[i]?.toLowerCase()]?.word === 'thru') {
+          if (!num(toks[i + 1])) throw new Error('Phase … Thru needs degrees on both sides');
+          tm.to = parseFloat(toks[i + 1]); i += 2;
+        }
+      } else throw new Error('Phase needs degrees, such as Phase 0 Thru 270, or Phase Reset');
+      p.phase = tm; current = null; continue;
     }
     if (w?.word === 'fade' || w?.word === 'delay') {
       const tm: Timing = {};
@@ -511,6 +527,10 @@ export function plan(p: Parsed, ctx: Context): Plan {
     for (const [key, tm] of [['fade', p.fade], ['delay', p.delay]] as const) {
       if (!tm) continue;
       cmds.push({ cmd: 'programmer_timing', ...(key === 'delay' ? { delay: true } : {}), ...(tm.from !== undefined ? { from: tm.from } : {}), ...(tm.to !== undefined ? { to: tm.to } : {}) });
+    }
+    if (p.phase) {
+      const ph = p.phase;
+      cmds.push({ cmd: 'phaser_phase', op: ph.reset ? 'reset' : { spread: { from: ph.from ?? 0, to: ph.to ?? ph.from ?? 0 } } });
     }
   };
   // If: fixtures outside this object drop out.

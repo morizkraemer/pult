@@ -12,12 +12,16 @@
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { expandUnits } from '../lib/fixtureId';
-  import { cycleBeats, phaserPresets, setStarts, speedText, stepStarts, unitPosition, value } from '../lib/phaser';
+  import { cycleBeats, layerValue, phaserPresets, setStarts, speedText, stepStarts, unitPosition } from '../lib/phaser';
   import { fixtureAttributes, orderAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
   import { presetAddress, type Phaser, type Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
+  import PanTiltPad from '../components/PanTiltPad.svelte';
+  import { FORMS } from '../lib/phaserForms';
+  import { stepWidth } from '../lib/phaser';
   import { sizeClass } from '../lib/winSize';
+  import { screens } from '../lib/screen.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -41,7 +45,8 @@
     const flat = { ...p, size: 1 } as Phaser;
     const N = Math.max(100, Math.min(400, Math.round(cw)));
     let d = '';
-    for (let k = 0; k <= N; k++) d += `${k ? 'L' : 'M'}${X(k / N).toFixed(1)} ${Y(pe.norm(value(flat, attr, k / N) ?? 0)).toFixed(1)}`;
+    const rel = pe.relative;
+    for (let k = 0; k <= N; k++) d += `${k ? 'L' : 'M'}${X(k / N).toFixed(1)} ${Y(pe.norm(layerValue(flat, attr, k / N, rel) ?? 0)).toFixed(1)}`;
     return d;
   });
   let svg = $state<SVGSVGElement>();
@@ -62,7 +67,7 @@
     const v = Math.round(pe.denorm(Math.max(0, Math.min(1, u))) * 100) / 100;
     const { i, end } = drag;
     pe.update((q) => {
-      q.steps[i].values[attr] = pe.clampV(v);
+      pe.put(q, i, attr, v);
       if (!end && i > 0) {
         const st = stepStarts(q);
         st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? 1) - 0.01, Math.round(pe.unshown(x) * 200) / 200));
@@ -88,7 +93,7 @@
     const fx = show ? expandUnits(show, pe.target.fixtures, attr) : [], speed = pe.speed, line = { spread: pe.spread, phase: pe.ownPhase };
     return fx.map((id, k) => {
       const x = unitPosition(p, line, id, k, fx.length, now, speed, attr);
-      return { id, h: Math.max(0, Math.min(1, pe.norm(value(p, attr, x) ?? 0))) };
+      return { id, h: Math.max(0, Math.min(1, pe.norm(layerValue(p, attr, x, pe.relative) ?? 0))) };
     });
   });
 
@@ -142,6 +147,44 @@
     editing = null;
   }
 
+  // ---------------------------------------------------------- 2D (boards 19A/19B)
+  const twoD = $derived(!!p && pe.view === '2d' && pe.panTilt);
+  // The pad is square: as big as the window allows, the rest goes to the side column.
+  const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40) : Math.min(W * (mode === 'large' ? 0.52 : 0.55), H - 40 - 64)));
+  let forms = $state(false);
+  // Size / Rotate / Width chips: a number field in place.
+  let tool = $state<{ key: 'size' | 'rotate' | 'width'; text: string } | null>(null);
+  function openTool(key: 'size' | 'rotate' | 'width') {
+    if (!p) return;
+    const v = key === 'size' ? (p.size ?? 1) * 100 : key === 'width' ? (p.width ?? 1) * 100 : 0;
+    tool = { key, text: String(Math.round(v)) };
+  }
+  function commitTool() {
+    const t = tool, n = parseFloat(t?.text ?? '');
+    tool = null;
+    if (!t || !Number.isFinite(n)) return;
+    if (t.key === 'size') pe.update((q) => { q.size = Math.max(0, Math.min(2, n / 100)); });
+    else if (t.key === 'width') pe.update((q) => { q.width = Math.max(0.01, Math.min(16, n / 100)); for (const st of q.steps) delete st.width; });
+    else if (n) pe.rotateBy(n);
+    pe.flush();
+  }
+  const pct = (v: number) => `${Math.round(v * 100)}`;
+  const sgn = (v: number) => (pe.relative && v > 0 ? '+' : '') + pct(v);
+  const easeText = (i: number, k: 'accel' | 'decel') => `${pct(pe.easeOf(i, 'Pan', k))}/${pct(pe.easeOf(i, 'Tilt', k))}`;
+  function setStepWidth(i: number, pctV: number) {
+    if (!Number.isFinite(pctV)) return;
+    pe.update((q) => { q.steps[i].width = Math.max(0.01, Math.min(16, pctV / 100)); });
+    pe.flush();
+  }
+  // Phase per fixture (MA3 Change Phase).
+  const phaseChips = $derived([...pe.phases.entries()].map(([id, deg]) => ({ id, deg: Math.round(((deg % 360) + 360) % 360) })));
+  function phase(op: Parameters<typeof pe.phaseOp>[0]) { pe.phaseOp(op).catch((e) => console.warn('phaser_phase', e.message)); }
+  // Per-attribute speed and phase (MA3 phaser layers).
+  function layerNum(a: string, key: 'bpm' | 'phase_from' | 'phase_to', text: string) {
+    pe.setAttrLayer(a, key, text.trim() === '' ? undefined : parseFloat(text));
+    pe.flush();
+  }
+
   // ---------------------------------------------------------- attribute picker
   let picker = $state(false);
   const addable = $derived.by(() => {
@@ -174,7 +217,34 @@
   }
 </script>
 
-<div class="pe {mode}" class:pool={showPool} bind:clientWidth={W} bind:clientHeight={H}>
+{#snippet toolRow()}
+  <div class="tools">
+    <button type="button" class="chip" class:on={!twoD} onclick={() => (pe.view = 'curve')}>Curve</button>
+    {#if pe.panTilt}<button type="button" class="chip" class:on={twoD} onclick={() => (pe.view = '2d')}>2D</button>{/if}
+    {#if twoD}
+      <button type="button" class="chip" onclick={() => { pe.addPoint(false); pe.flush(); }}>+ Abs point</button>
+      <button type="button" class="chip" onclick={() => { pe.addPoint(true); pe.flush(); }}>+ Rel point</button>
+      {#if mode === 'large'}<button type="button" class="chip" disabled={(p?.steps.length ?? 0) <= 1 || pe.selStep === null} onclick={() => { pe.deleteStep(); pe.flush(); }}>Delete point</button>{/if}
+    {/if}
+    <button type="button" class="chip" class:on={forms} onclick={() => (forms = !forms)}>Form ▾</button>
+    {#if mode === 'large'}
+      {#each [['size', `Size ${pct(p?.size ?? 1)} %`], ['rotate', 'Rotate 0°'], ['width', `Width ${pct(p?.width ?? 1)} %`]] as const as [k, label]}
+        {#if k === 'rotate' && !twoD}{:else if tool?.key === k}
+          <form class="chip ed" onsubmit={(e) => { e.preventDefault(); commitTool(); }}>
+            <!-- svelte-ignore a11y_autofocus -->
+            <input class="m" type="number" step="any" bind:value={tool.text} autofocus onblur={commitTool} aria-label={label} />
+            <span class="dim">{k === 'rotate' ? '°' : '%'}</span>
+          </form>
+        {:else}
+          <button type="button" class="chip" onclick={() => openTool(k)}>{label}</button>
+        {/if}
+      {/each}
+    {/if}
+  </div>
+{/snippet}
+
+<div class="pe {mode}" class:pool={showPool} bind:clientWidth={W} bind:clientHeight={H}
+  style:grid-template-columns={twoD && mode !== 'small' ? `${showPool ? '200px ' : ''}${padSize + 14}px minmax(0, 1fr)` : null}>
   {#if showPool}
     <section class="poolcol" aria-label="Phaser pool">
       <div class="sub"><b>Phasers</b><span>presets</span></div>
@@ -187,13 +257,19 @@
       <button type="button" class="chip" aria-label="Previous phaser" onclick={() => cycle(-1)}>◀</button>
       {#if p}<b class="nm"><span class="m">{pe.label}</span> {pe.name}</b>{:else}<b>No phaser</b>{/if}
       <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}>▶</button>
-      {#if p}<button type="button" class="chip" class:on={picker} onclick={() => (picker = !picker)}>{attr} ▾</button>{/if}
+      {#if p}<button type="button" class="chip" class:on={picker} onclick={() => (picker = !picker)}>{twoD ? 'Pan + Tilt' : attr} ▾</button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
       <span style="flex:1"></span>
-      {#if mode === 'large'}<span class="hint">drag a step up/down, or sideways to move it in time</span>{/if}
+      {#if mode === 'large'}<span class="hint">{twoD ? 'tap a point, drag it; yellow handles = Accel / Decel' : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
+      {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}>⤢</button>{/if}
     </div>
     {#if !p}
       <div class="empty dim">No phaser in the programmer. Select fixtures and tap Phaser on the encoder bar to start one, or tap a phaser preset.</div>
+    {:else if twoD}
+      <div class="padwrap">
+        <PanTiltPad size={padSize} {now} small={mode === 'small'} />
+        {#if mode !== 'small'}{@render toolRow()}{/if}
+      </div>
     {:else}
       <div class="plot" bind:clientWidth={cw} bind:clientHeight={ch}>
         <svg bind:this={svg} width={cw} height={ch} role="img" aria-label="Phaser curve with {p.steps.length} steps">
@@ -214,6 +290,7 @@
           {/if}
         </svg>
       </div>
+      {#if mode !== 'small' && pe.panTilt}{@render toolRow()}{/if}
       {#if bars.length}
         <div class="bars" style="grid-template-columns:repeat({bars.length},minmax(0,1fr))" aria-label="Across the group, live">
           {#each bars as b (b.id)}
@@ -232,40 +309,102 @@
           <button type="button" class="chip" disabled={p.steps.length <= 1 || pe.selStep === null} onclick={() => pe.deleteStep()}>− Step</button>
           {#if mode === 'large'}<button type="button" class="chip" onclick={() => pe.reset()}>Reset</button>{/if}
         </div>
-        <table>
-          <thead><tr><th>Step</th><th>Value</th><th>At</th>{#if mode === 'large'}<th>Accel</th><th>Decel</th>{/if}</tr></thead>
-          <tbody>
-            {#each p.steps as s, i}
-              <tr class:lrn={pe.selStep === i} onclick={() => (pe.step = i)}>
-                <td class="m">{i + 1}</td>
-                <td class="m">
-                  {#if pe.selStep === i}
-                    <input class="m cell" type="number" step="1" value={Math.round(pe.stepValues[i] * 100)} aria-label="Step {i + 1} value"
-                      onchange={(e) => { pe.setStepValue(i, +e.currentTarget.value / 100); pe.flush(); }} />
-                  {:else}{pe.pct(pe.stepValues[i])}{/if}
-                </td>
-                <td class="m">
-                  {#if pe.selStep === i && i > 0}
-                    <input class="m cell" type="number" step="1" min="1" max="99" value={Math.round(pe.starts[i] * 100)} aria-label="Step {i + 1} at"
-                      onchange={(e) => { pe.setStart(i, +e.currentTarget.value / 100); pe.flush(); }} />
-                  {:else}{Math.round(pe.starts[i] * 100)} %{/if}
-                </td>
-                {#if mode === 'large'}
-                  {#each ['accel', 'decel'] as const as k}
+        {#if twoD}
+          <table>
+            <thead><tr><th>Step</th><th>Layer</th><th>Pan</th><th>Tilt</th><th>Width</th>{#if mode === 'large'}<th>Accel P/T</th><th>Decel P/T</th>{/if}</tr></thead>
+            <tbody>
+              {#each p.steps as _, i}
+                {@const pt = [pe.valuesOf('Pan'), pe.valuesOf('Tilt')] as const}
+                <tr class:lrn={pe.selStep === i} onclick={() => (pe.step = i)}>
+                  <td class="m">{i + 1}</td>
+                  <td>{pe.layerName(i)}</td>
+                  {#each [['Pan', pt[0]], ['Tilt', pt[1]]] as const as [a, vals]}
                     <td class="m">
                       {#if pe.selStep === i}
-                        <input class="m cell" type="number" step="25" min="-100" max="200" value={Math.round((s[k] ?? -1) * 100)} aria-label="Step {i + 1} {k}"
-                          onchange={(e) => { pe.setEase(i, k, +e.currentTarget.value / 100); pe.flush(); }} />
-                      {:else}{Math.round((s[k] ?? -1) * 100)} %{/if}
+                        <input class="m cell" type="number" step="1" value={Math.round(vals[i] * 100)} aria-label="Step {i + 1} {a}"
+                          onchange={(e) => { pe.setStepValue(i, +e.currentTarget.value / 100, a); pe.flush(); }} />
+                      {:else}{sgn(vals[i])}{/if}
                     </td>
                   {/each}
-                {/if}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+                  <td class="m">
+                    {#if pe.selStep === i}
+                      <input class="m cell" type="number" step="25" min="1" value={Math.round(stepWidth(p, i) * 100)} aria-label="Step {i + 1} width"
+                        onchange={(e) => setStepWidth(i, +e.currentTarget.value)} />
+                    {:else}{pct(stepWidth(p, i))} %{/if}
+                  </td>
+                  {#if mode === 'large'}<td class="m">{easeText(i, 'accel')}</td><td class="m">{easeText(i, 'decel')}</td>{/if}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {:else}
+        <table>
+            <thead><tr><th>Step</th><th>Value</th><th>At</th>{#if mode === 'large'}<th>Accel</th><th>Decel</th>{/if}</tr></thead>
+            <tbody>
+              {#each p.steps as s, i}
+                <tr class:lrn={pe.selStep === i} onclick={() => (pe.step = i)}>
+                  <td class="m">{i + 1}</td>
+                  <td class="m">
+                    {#if pe.selStep === i}
+                      <input class="m cell" type="number" step="1" value={Math.round(pe.stepValues[i] * 100)} aria-label="Step {i + 1} value"
+                        onchange={(e) => { pe.setStepValue(i, +e.currentTarget.value / 100); pe.flush(); }} />
+                    {:else}{pe.pct(pe.stepValues[i])}{/if}
+                  </td>
+                  <td class="m">
+                    {#if pe.selStep === i && i > 0}
+                      <input class="m cell" type="number" step="1" min="1" max="99" value={Math.round(pe.starts[i] * 100)} aria-label="Step {i + 1} at"
+                        onchange={(e) => { pe.setStart(i, +e.currentTarget.value / 100); pe.flush(); }} />
+                    {:else}{Math.round(pe.starts[i] * 100)} %{/if}
+                  </td>
+                  {#if mode === 'large'}
+                    {#each ['accel', 'decel'] as const as k}
+                      <td class="m">
+                        {#if pe.selStep === i}
+                          <input class="m cell" type="number" step="25" min="-100" max="200" value={Math.round((s[k] ?? -1) * 100)} aria-label="Step {i + 1} {k}"
+                            onchange={(e) => { pe.setEase(i, k, +e.currentTarget.value / 100); pe.flush(); }} />
+                        {:else}{Math.round((s[k] ?? -1) * 100)} %{/if}
+                      </td>
+                    {/each}
+                  {/if}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
       </section>
 
+      {#if mode === 'large'}
+        <section aria-label="Per attribute">
+          <div class="sub"><b>Per attribute</b><span>own speed and phase (MA3 phaser layers); empty = the phaser's</span></div>
+          <table>
+            <thead><tr><th>Attribute</th><th>Speed BPM</th><th>Phase from</th><th>to</th></tr></thead>
+            <tbody>
+              {#each pe.attrs as a (a)}
+                {@const l = p.layers?.[a]}
+                <tr>
+                  <td>{a}</td>
+                  <td><input class="m cell" type="number" step="1" min="0" placeholder={String(+p.bpm.toFixed(1))} value={l?.bpm ?? ''} aria-label="{a} speed"
+                    onchange={(e) => layerNum(a, 'bpm', e.currentTarget.value)} /></td>
+                  <td><input class="m cell" type="number" step="15" placeholder={String(p.phase_from ?? 0)} value={l?.phase_from ?? ''} aria-label="{a} phase from"
+                    onchange={(e) => layerNum(a, 'phase_from', e.currentTarget.value)} /></td>
+                  <td><input class="m cell" type="number" step="15" placeholder={String(p.phase_to ?? 0)} value={l?.phase_to ?? ''} aria-label="{a} phase to"
+                    onchange={(e) => layerNum(a, 'phase_to', e.currentTarget.value)} /></td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </section>
+      {/if}
+      <section aria-label="Phase per fixture">
+        <div class="sub"><b>Phase per fixture</b><span>MA3 Change Phase</span><span style="flex:1"></span>
+          <button type="button" class="chip" onclick={() => phase('even')}>360</button>
+          <button type="button" class="chip" onclick={() => phase('reset')}>Reset</button>
+          <button type="button" class="chip" onclick={() => phase('invert')}>Invert</button>
+        </div>
+        <div class="phases">
+          {#each phaseChips as c (c.id)}<span class="pchip m">{c.id} · {c.deg}°</span>{:else}<span class="dim">Runs on no fixtures in the programmer.</span>{/each}
+        </div>
+      </section>
       {#if mode === 'large'}
         <section class="set" aria-label="Phaser settings">
           <div class="sub"><b>Settings</b><span>also on the encoder bar, Phaser layer</span></div>
@@ -286,6 +425,15 @@
       {:else}
         <div class="dim note">Speed, phase, width, transition, accel and decel: encoder bar, Phaser layer. Wings and blocks: MAtricks. Make the window bigger for all settings.</div>
       {/if}
+    </div>
+  {/if}
+
+  {#if forms && p}
+    <div class="picker" role="dialog" aria-label="Forms">
+      <div class="row"><span class="dim">Form</span>
+        {#each FORMS as f}<button type="button" class="chip" onclick={() => { pe.form(f); pe.flush(); forms = false; }}>{f}</button>{/each}
+      </div>
+      <div class="row dim small">Replaces the steps of {twoD ? 'Pan and Tilt' : attr} in the {pe.relative ? 'relative' : 'absolute'} layer; speed and phase stay.</div>
     </div>
   {/if}
 
@@ -348,6 +496,15 @@
   .tile.ed { border-color: var(--sel); }
   .tile.ed input { height: 22px; width: 100%; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font-size: 13px; }
   .note { padding: 8px; font-size: 11px; line-height: 1.4; background: var(--win); flex: 1; }
+  .padwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 4px; }
+  .padwrap .tools { padding: 0; }
+  .tools .chip { height: 26px; }
+  .chip.ed { display: inline-flex; align-items: center; gap: 4px; border-color: var(--sel); }
+  .chip.ed input { width: 56px; height: 20px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font-size: 12px; }
+  .phases { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px; font-size: 11px; background: var(--win); }
+  .pchip { height: 22px; display: inline-flex; align-items: center; padding: 0 6px; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--phaser); font-size: 11px; }
+  .small { font-size: 11px; }
   .picker { position: absolute; z-index: 4; left: 6px; top: calc(var(--bar-h) + 4px); max-width: calc(100% - 12px); padding: 6px; border: 1px solid var(--sel);
     background: #151510; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
   .picker .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }

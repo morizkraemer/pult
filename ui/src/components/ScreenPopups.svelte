@@ -7,6 +7,7 @@
   import { PRESET_POOLS } from '../lib/types';
   import ExecutorConfig from './ExecutorConfig.svelte';
   import MacroEditor from './MacroEditor.svelte';
+  import PhaserEditor from '../windows/PhaserEditor.svelte';
 
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
@@ -98,6 +99,11 @@
     <div class="ph">Executor settings<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
     <ExecutorConfig />
   </div>
+{:else if p?.kind === 'phaser'}
+  <div class="pop big" role="dialog" aria-label="Phaser editor">
+    <div class="ph">Phaser editor<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="body"><PhaserEditor settings={{ pool: false }} /></div>
+  </div>
 {:else if p?.kind === 'macro'}
   <MacroEditor id={p.id} />
 {:else if p?.kind === 'store'}
@@ -117,6 +123,8 @@
   .pop { position: fixed; z-index: 21; left: 50%; top: 12%; transform: translateX(-50%); width: min(720px, 94vw); max-height: 80vh; overflow: auto;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
   .pop.store { width: min(520px, 94vw); }
+  .pop.big { width: min(1180px, 96vw); height: min(720px, 84vh); max-height: none; overflow: hidden; top: 6%; }
+  .pop.big .body { flex: 1; min-height: 0; }
   .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
   .ph .dim { font-weight: 400; font-size: 11px; }
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
