@@ -24,6 +24,13 @@ describe('tokenize', () => {
   });
 });
 
+describe('preset after a selection', () => {
+  it('applies the preset without At (MA3), as a tapped preset tile does', () => {
+    expect(run('Group 1 Preset 2.2').commands).toEqual([{ cmd: 'select_group', group: 1, mode: 'add' }, { cmd: 'apply_preset', preset: '2.2' }]);
+    expect(run('Fixture 1 Thru 3 Preset 4.1').commands[1]).toEqual({ cmd: 'apply_preset', preset: '4.1' });
+  });
+});
+
 describe('selection', () => {
   it('adds a fixture range to the selection', () => {
     expect(run('Fixture 1 Thru 3').commands).toEqual([{ cmd: 'select', fixtures: [1, 2, 3], mode: 'add' }]);

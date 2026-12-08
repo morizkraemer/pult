@@ -180,6 +180,12 @@ export function parse(text: string): Parsed {
       }
       p[w.word] = tm; current = null; continue;
     }
+    // MA3: a preset right after a selection is applied to it, as if At
+    // were typed ("Group 1 Preset 1.1"). This is also what a preset tile
+    // tapped with "Group 1" still on the command line gives.
+    if (w?.obj === 'preset' && !afterAt && !afterIf && !p.verb && p.objects.some((o) => o.kind === 'fixture' || o.kind === 'group')) {
+      afterAt = true;
+    }
     if (w?.obj) {
       // "Group 1 + Group 3" continues the same list, as "Group 1 + 3" does.
       if ((current as ObjRef | null)?.kind === w.obj && signPending) { signPending = false; i++; continue; }
