@@ -51,7 +51,7 @@ class PhaserEdit {
    * programmer phaser; else the last one in the programmer. null = nothing,
    * and the Phaser layer starts a new phaser instead.
    */
-  get ref(): PhaserRef | null {
+  readonly ref: PhaserRef | null = $derived.by(() => {
     const show = engine.show;
     if (!show) return null;
     const c = this.chosen;
@@ -62,35 +62,35 @@ class PhaserEdit {
     if (forFeature) return { prog: forFeature.id };
     if (c && 'prog' in c && own.some((p) => p.id === c.prog)) return c;
     return own.length ? { prog: own[own.length - 1].id } : null;
-  }
+  });
   /** Phasers the programmer holds itself (not preset calls), in line order. */
-  get programmerPhasers(): Phaser[] {
+  readonly programmerPhasers: Phaser[] = $derived.by(() => {
     const out: Phaser[] = [];
     for (const l of engine.snap?.state.programmer.lines ?? []) {
       if ('phaser' in l.content && !out.some((p) => p.id === (l.content as { phaser: Phaser }).phaser.id)) out.push(l.content.phaser);
     }
     return out;
-  }
+  });
   /** True if the programmer has a phaser on the feature group's attributes. */
-  get hasFeaturePhaser(): boolean {
+  readonly hasFeaturePhaser: boolean = $derived.by(() => {
     const feat = this.featureGroup.attributes;
     return this.programmerPhasers.some((p) => attributes(p).some((a) => feat.includes(a)));
-  }
+  });
   /** Short name of what is edited: "Prog" or the preset address. */
-  get label(): string {
+  readonly label: string = $derived.by(() => {
     const r = this.ref;
     if (!r) return '–';
     if ('prog' in r) return 'Prog';
     const p = engine.show?.presets.find((x) => x.id === r.preset);
     return p ? presetAddress(p) : '–';
-  }
+  });
   /** Name to show: the phaser's, or "new" for an unstored programmer phaser. */
-  get name(): string {
+  readonly name: string = $derived.by(() => {
     const p = this.phaser, r = this.ref;
     if (!p) return '';
     if (r && 'preset' in r) return engine.show?.presets.find((x) => x.id === r.preset)?.name ?? p.name;
     return p.name || 'new · not stored';
-  }
+  });
   /** True if `l` runs the edited phaser. */
   runs(l: CueLine, r: PhaserRef | null = this.ref): boolean {
     if (!r) return false;
@@ -118,11 +118,26 @@ class PhaserEdit {
    */
   async startNew(): Promise<number> {
     const feat = this.featureGroup.attributes;
-    const a = feat[0] ?? 'Dimmer';
+    // MA3: a phaser moves what you touched. Attributes of this feature
+    // group that hold programmer values on the selection decide it.
+    const pr = engine.snap?.state.programmer;
+    const sel = new Set((pr?.selection ?? []).map((f) => String(mainOf(f))));
+    const touched = feat.filter((x) => Object.entries(pr?.values ?? {}).some(([f, v]) => sel.has(String(mainOf(f as unknown as FixtureId))) && v[x] !== undefined));
+    const a = touched[0] ?? feat[0] ?? 'Dimmer';
     const [lo, hi] = defaultSwing(a, false);
-    // Position starts as a Pan/Tilt circle, anything else as a wave. No
-    // name: as on MA3 it gets the preset's name when stored.
-    const phaser = feat.includes('Pan') && feat.includes('Tilt') ? circle(0, '') : wave(0, '', a, lo, hi);
+    // Position: a relative circle around where the fixtures point (MA3
+    // default, 20 BPM); only Pan or only Tilt touched = that axis alone, a
+    // line through the base. Anything else: a wave. No name: as on MA3 it
+    // gets the preset's name when stored.
+    let phaser: Phaser;
+    if (feat.includes('Pan') && feat.includes('Tilt')) {
+      phaser = circle(0, '');
+      const only = touched.filter((x) => x === 'Pan' || x === 'Tilt');
+      if (only.length === 1) {
+        const drop = only[0] === 'Pan' ? 'Tilt' : 'Pan';
+        for (const st of phaser.steps) { delete st.values[drop]; delete st.ease?.[drop]; }
+      }
+    } else phaser = wave(0, '', a, lo, hi);
     const r = await engine.send({ cmd: 'apply_phaser', phaser });
     const id = Number(r?.id ?? 0);
     this.chosen = { prog: id };
@@ -133,26 +148,27 @@ class PhaserEdit {
   }
 
   /** The phaser as the editor shows it: local edits first, then the engine's. */
-  get phaser(): Phaser | null {
+  readonly phaser: Phaser | null = $derived.by(() => {
     const r = this.ref;
     if (!r) return null;
     if (this.#local && sameRef(this.#local.ref, r)) return this.#local.phaser;
     if ('preset' in r) return engine.show?.presets.find((p) => p.id === r.preset)?.phaser ?? null;
     return this.programmerPhasers.find((p) => p.id === r.prog) ?? null;
-  }
+  });
 
-  get attrs(): string[] { const p = this.phaser; return p ? attributes(p) : []; }
-  get attr(): string {
+  readonly attrs: string[] = $derived.by(() => { const p = this.phaser; return p ? attributes(p) : []; });
+  readonly attr: string = $derived.by(() => {
     const a = this.attrs;
     if (this.chosenAttr && a.includes(this.chosenAttr)) return this.chosenAttr;
     return a.find((x) => this.featureGroup.attributes.includes(x)) ?? a[0] ?? 'Dimmer';
-  }
+  });
   /** True if the phaser moves Pan and Tilt (2D is possible). */
-  get panTilt(): boolean { const a = this.attrs; return a.includes('Pan') && a.includes('Tilt'); }
+  /** True if the phaser moves Pan or Tilt: the 2D pad shows it (one axis = a line). */
+  readonly panTilt: boolean = $derived.by(() => { const a = this.attrs; return a.includes('Pan') || a.includes('Tilt'); });
   get view(): 'curve' | '2d' { return this.#view ?? (this.panTilt ? '2d' : 'curve'); }
   set view(v: 'curve' | '2d') { this.#view = v; }
   /** True if step values edit the relative layer (MA3 Relative), else the absolute one. */
-  get relative(): boolean {
+  readonly relative: boolean = $derived.by(() => {
     const p = this.phaser;
     if (!p) return false;
     if (p.mode === 'relative') return this.#layer !== 'abs';
@@ -161,12 +177,21 @@ class PhaserEdit {
     const hasAbs = p.steps.some((s) => a.some((x) => s.values[x] !== undefined));
     const hasRel = p.steps.some((s) => a.some((x) => s.relative?.[x] !== undefined));
     return hasRel && !hasAbs;
-  }
+  });
   set layer(l: 'abs' | 'rel') { this.#layer = l; }
   /** Attributes the 2D pad or the curve edits. */
-  get edited(): string[] { return this.view === '2d' ? ['Pan', 'Tilt'] : [this.attr]; }
+  readonly edited: string[] = $derived.by(() => { return this.view === '2d' ? ['Pan', 'Tilt'] : [this.attr]; });
   /** Values of `a` per step in the edited layer (gaps hold the step before; none = 0). */
   valuesOf(a: string): number[] {
+    const hit = this.#valCache.get(a);
+    if (hit) return hit;
+    const out = this.#computeValues(a);
+    this.#valCache.set(a, out);
+    return out;
+  }
+  // Step values per attribute, recomputed when the phaser or the layer changes.
+  #valCache: Map<string, number[]> = $derived.by(() => { void this.phaser; void this.relative; return new Map(); });
+  #computeValues(a: string): number[] {
     const p = this.phaser, rel = this.relative;
     if (!p) return [];
     let last = p.steps.map((s) => layerOf(p, s, a, rel)).find((v) => v !== undefined) ?? (rel ? 0 : 0.5);
@@ -180,42 +205,42 @@ class PhaserEdit {
     const abs = p.mode !== 'relative' && Object.keys(s.values).length > 0;
     return abs && rel ? 'Abs+Rel' : rel ? 'Rel' : 'Abs';
   }
-  get starts(): number[] { const p = this.phaser; return p ? stepStarts(p) : []; }
+  readonly starts: number[] = $derived.by(() => { const p = this.phaser; return p ? stepStarts(p) : []; });
   /** Where the steps sit on the curve, Width applied (MA3: narrow steps follow on sooner). */
-  get shown(): number[] { const p = this.phaser; return p ? timeline(p)[0] : []; }
+  readonly shown: number[] = $derived.by(() => { const p = this.phaser; return p ? timeline(p)[0] : []; });
   /** Where the motion ends in the cycle (1 at full width). */
-  get end(): number {
+  readonly end: number = $derived.by(() => {
     const p = this.phaser;
     if (!p) return 1;
     const [s, d] = timeline(p);
     return s.length ? s[s.length - 1] + d[d.length - 1] : 1;
-  }
+  });
   /** A position dragged on the curve as a step start (widths are beats, so the curve shows starts as they are). */
   unshown(x: number): number { return x; }
   /** Value of the shown attribute per step (gaps hold the step before). */
-  get stepValues(): number[] { return this.valuesOf(this.attr); }
+  readonly stepValues: number[] = $derived.by(() => { return this.valuesOf(this.attr); });
   /** Selected step clamped to the phaser; null = All. */
-  get selStep(): number | null {
+  readonly selStep: number | null = $derived.by(() => {
     if (this.step === null) return null;
     const n = this.phaser?.steps.length ?? 1;
     return Math.max(0, Math.min(this.step, n - 1));
-  }
+  });
 
   /** Value range on screen: 0..1, or ±range for relative phasers. */
-  get range(): number {
+  readonly range: number = $derived.by(() => {
     if (!this.relative) return 1;
     if (this.frozenRange !== null) return this.frozenRange;
     const m = Math.max(0, ...this.edited.flatMap((a) => this.valuesOf(a).map(Math.abs)));
     // 2D: zoom to the shape (a 10 % circle fills the pad); curve: at least ±25 %.
     return this.view === '2d' ? Math.max(0.05, Math.ceil(m * 1.4 * 20) / 20) : Math.max(0.25, Math.ceil(m * 1.25 * 20) / 20);
-  }
+  });
   norm(v: number) { return this.relative ? (v / this.range + 1) / 2 : v; }
   denorm(u: number) { return this.relative ? (u * 2 - 1) * this.range : u; }
   clampV(v: number) { return this.relative ? Math.max(-1, Math.min(1, v)) : Math.max(0, Math.min(1, v)); }
   pct(v: number | undefined) { return v === undefined ? '–' : `${this.relative && v > 0 ? '+' : ''}${Math.round(v * 100)}`; }
 
   /** Fixtures the group preview shows, with a label. */
-  get target(): { label: string; fixtures: FixtureId[] } {
+  readonly target: { label: string; fixtures: FixtureId[] } = $derived.by(() => {
     const show = engine.show, prog = engine.snap?.state.programmer;
     const sel = prog?.selection ?? [];
     const group = (id: number) => {
@@ -226,11 +251,11 @@ class PhaserEdit {
     if (typeof this.source === 'number') return group(this.source);
     const gid = this.usedGroup ?? show?.groups[0]?.id;
     return gid !== undefined ? group(gid) : { label: 'Nothing', fixtures: [] };
-  }
-  get usedGroup(): number | null {
+  });
+  readonly usedGroup: number | null = $derived.by(() => {
     for (const l of engine.snap?.state.programmer.lines ?? []) if (this.runs(l) && 'group' in l.target) return l.target.group;
     return null;
-  }
+  });
   nextSource() {
     const opts: ('selection' | number)[] = ['selection', ...(engine.show?.groups ?? []).map((g) => g.id)];
     const cur = this.source === 'auto' ? (this.target.label === 'Selection' ? 'selection' : this.usedGroup ?? engine.show?.groups[0]?.id) : this.source;
@@ -243,23 +268,23 @@ class PhaserEdit {
    * Wings), as the engine spreads it.
    */
   /** MAtricks spread of the edited phaser's programmer lines (fixture → slot). */
-  get spread(): Record<string, [number, number]> {
+  readonly spread: Record<string, [number, number]> = $derived.by(() => {
     const out: Record<string, [number, number]> = {};
     for (const l of engine.snap?.state.programmer.lines ?? []) {
       if (this.runs(l)) Object.assign(out, l.spread ?? {});
     }
     return out;
-  }
+  });
   /** Per-fixture phases (MA3 Change Phase) on the edited phaser's programmer lines. */
-  get ownPhase(): Record<string, number> {
+  readonly ownPhase: Record<string, number> = $derived.by(() => {
     const out: Record<string, number> = {};
     for (const l of engine.snap?.state.programmer.lines ?? []) {
       if (this.runs(l)) Object.assign(out, l.phase ?? {});
     }
     return out;
-  }
+  });
 
-  get phases(): Map<FixtureId, number> {
+  readonly phases: Map<FixtureId, number> = $derived.by(() => {
     const out = new Map<FixtureId, number>();
     const p = this.phaser, show = engine.show;
     if (!p || !show) return out;
@@ -277,16 +302,16 @@ class PhaserEdit {
       });
     }
     return out;
-  }
+  });
 
   /** Speed multiplier from the phaser's speed master fader, as the engine does. */
-  get speed(): number {
+  readonly speed: number = $derived.by(() => {
     const p = this.phaser, show = engine.show;
     if (!p || !show) return 1;
     const m = p.speed_master ?? show.executors.find((e) => e.assignment === 'fx_speed')?.id;
     const f = m !== undefined && m !== null ? engine.snap?.state.faders[String(m)] : undefined;
     return f === undefined ? 1 : f * 2;
-  }
+  });
 
   // ------------------------------------------------------------ changes
 
@@ -340,8 +365,10 @@ class PhaserEdit {
   put(q: Phaser, i: number, a: string, v: number) { putLayer(q, i, a, this.relative, this.clampV(v)); }
   /** Moves a point on the 2D pad: Pan and Tilt of step `i` in the edited layer. */
   setPoint(i: number, pan: number, tilt: number) {
-    const rel = this.relative;
-    this.update((q) => { putLayer(q, i, 'Pan', rel, this.clampV(pan)); putLayer(q, i, 'Tilt', rel, this.clampV(tilt)); });
+    const rel = this.relative, have = this.attrs, cur = { Pan: this.valuesOf('Pan')[i], Tilt: this.valuesOf('Tilt')[i] };
+    // An axis the phaser does not move yet joins only once the point really moves along it.
+    const put = (q: Phaser, a: 'Pan' | 'Tilt', v: number) => { if (have.includes(a) || Math.abs(v - cur[a]) > 0.005) putLayer(q, i, a, rel, this.clampV(v)); };
+    this.update((q) => { put(q, 'Pan', pan); put(q, 'Tilt', tilt); });
   }
   /** Encoder turn on the step value: the selected step, or every step with All. */
   nudgeStepValue(d: number, a = this.attr) {

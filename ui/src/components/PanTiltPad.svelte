@@ -26,6 +26,8 @@
   const pan = $derived(pe.valuesOf('Pan'));
   const tilt = $derived(pe.valuesOf('Tilt'));
   const n = $derived(pan.length);
+  // An axis the phaser does not move sits at the base (relative) or the middle.
+  const none = $derived(rel ? 0 : 0.5);
 
   const path = $derived.by(() => {
     if (!p) return '';
@@ -33,10 +35,10 @@
     let d = '';
     const N = 240;
     for (let k = 0; k <= N; k++) {
-      const a = layerValue(flat, 'Pan', k / N, rel) ?? 0, b = layerValue(flat, 'Tilt', k / N, rel) ?? 0;
+      const a = layerValue(flat, 'Pan', k / N, rel) ?? none, b = layerValue(flat, 'Tilt', k / N, rel) ?? none;
       d += `${k ? 'L' : 'M'}${X(a).toFixed(1)} ${Y(b).toFixed(1)}`;
     }
-    return d + 'Z';
+    return d + (pe.attrs.includes('Pan') && pe.attrs.includes('Tilt') ? 'Z' : '');
   });
 
   // Handles of the selected step: out = its Accel (leaving), in = its Decel (arriving).
@@ -63,7 +65,7 @@
     return fx.map((id, k) => {
       const xp = unitPosition(p, line, id, k, fx.length, now, speed, 'Pan');
       const xt = unitPosition(p, line, id, k, fx.length, now, speed, 'Tilt');
-      return { id, x: X(layerValue(p, 'Pan', xp, rel) ?? 0), y: Y(layerValue(p, 'Tilt', xt, rel) ?? 0) };
+      return { id, x: X(layerValue(p, 'Pan', xp, rel) ?? none), y: Y(layerValue(p, 'Tilt', xt, rel) ?? none) };
     });
   });
 
