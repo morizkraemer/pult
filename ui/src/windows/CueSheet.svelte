@@ -1,7 +1,11 @@
 <script lang="ts">
   // Cue sheet, from the v4 "Cue sheet" board: the cue list of one sequence,
   // the lines of the selected cue (recipes and stored values, resolved live),
-  // cue settings and sequence settings. "Blind edit" is MA3's Edit Cue: the
+  // cue settings and sequence settings. Size rules from boards 15A/15B: large
+  // shows everything side by side; medium puts the cue list on top and Lines,
+  // Cue settings and Sequence in tabs below; small shows the list and opens a
+  // cue pop-up with the same tabs (Edit cue, or tap the selected cue again).
+  // "Blind edit" is MA3's Edit Cue: the
   // cue goes into the programmer, Blind is on and Preview shows the cue, so
   // the stage keeps what it had until Store.
   import { engine } from '../lib/engine.svelte';
@@ -9,6 +13,7 @@
   import type { WindowSettings } from '../lib/layout';
   import { presetAddress, type Cue, type CueLine, type FixtureId, type Priority, type Sequence, type Show, type Trigger } from '../lib/types';
   import { cmpFid, parts } from '../lib/fixtureId';
+  import { fitColumns, sizeClass } from '../lib/winSize';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -207,10 +212,127 @@
     { k: 'MIB', v: seq.mib ? 'On' : 'Off', on: !!seq.mib, tap: () => updSeq({ mib: !seq.mib }) },
   ] : []);
   const btn = 'tile c';
+
+  // ---- size (boards 15A-C)
+  let W = $state(0), H = $state(0);
+  // Medium stacks list, keys, tabs and a panel, so it needs more height than most windows.
+  const size = $derived(sizeClass(W, H, 340));
+  const narrow = $derived(W < 320);
+  type Tab = 'lines' | 'cue' | 'seq';
+  let tab = $state<Tab>('lines');
+  let pop = $state(false);
+  let more = $state(false);
+  let allCues = $state(false), allLines = $state(false);
+  $effect(() => { if (size !== 'small') { pop = false; more = false; } });
+  function tapCue(c: Cue) {
+    if (size === 'small' && cue === c) pop = true;
+    pick(c);
+  }
+
+  // Columns drop by priority (first = most important) when they do not fit;
+  // the header's +N shows them all again (the table then scrolls sideways).
+  type CueCol = 'no' | 'name' | 'trig' | 'fade' | 'delay' | 'lines' | 'note';
+  const CUE_ORDER: CueCol[] = ['no', 'name', 'trig', 'fade', 'delay', 'lines', 'note'];
+  const CUE_PRIO: { k: CueCol; need: number }[] = [
+    { k: 'no', need: 46 }, { k: 'name', need: 110 }, { k: 'fade', need: 50 }, { k: 'trig', need: 58 },
+    { k: 'delay', need: 54 }, { k: 'lines', need: 50 }, { k: 'note', need: 110 }];
+  const CUE_HEAD: Record<CueCol, string> = { no: 'Cue', name: 'Name', trig: 'Trig', fade: 'Fade', delay: 'Delay', lines: 'Lines', note: 'Note' };
+  type LineCol = 'no' | 'target' | 'content' | 'kind' | 'fade' | 'delay';
+  const LINE_ORDER: LineCol[] = ['no', 'target', 'content', 'kind', 'fade', 'delay'];
+  const LINE_PRIO: { k: LineCol; need: number }[] = [
+    { k: 'no', need: 30 }, { k: 'target', need: 140 }, { k: 'content', need: 140 }, { k: 'fade', need: 64 },
+    { k: 'delay', need: 64 }, { k: 'kind', need: 100 }];
+  const LINE_HEAD: Record<LineCol, string> = { no: '#', target: 'Target', content: 'Content', kind: 'Kind', fade: 'Fade', delay: 'Delay' };
+  const pickCols = <K extends string>(order: K[], prio: { k: K; need: number }[], width: number, all: boolean) => {
+    if (all) return order;
+    const keep = new Set(fitColumns(prio, width - 34, 2).map((c) => c.k));
+    return order.filter((k) => keep.has(k));
+  };
+  // Width each table gets: half the window when large (side by side), the window otherwise; the pop-up is about 640 px.
+  const listW = $derived(size === 'large' ? W / 2 : W);
+  const cueCols = $derived(pickCols(CUE_ORDER, CUE_PRIO, listW, allCues));
+  const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, pop ? 640 : listW, allLines));
 </script>
 
-{#snippet tiles(list: Tile[])}
-  <div class="grid4">
+{#snippet moreCols(hidden: number, all: boolean, flip: () => void)}
+  {#if hidden > 0 || all}
+    <th class="mc"><button type="button" class="tb" title={all ? 'Fewer columns' : 'Show all columns'} onclick={flip}>{all ? '−' : `+${hidden}`}</button></th>
+  {/if}
+{/snippet}
+
+{#snippet cueList(s: Show, q: Sequence)}
+  <div class="scroll"><table>
+    <thead><tr>{#each cueCols as k (k)}<th>{CUE_HEAD[k]}</th>{/each}{@render moreCols(CUE_ORDER.length - cueCols.length, allCues, () => (allCues = !allCues))}</tr></thead>
+    <tbody>
+      {#each q.cues as c, i (c.number)}
+        <tr class:cur={pb?.cue_index === i} class:lrn={cue === c} onclick={() => tapCue(c)}>
+          {#each cueCols as k (k)}
+            {#if k === 'no'}<td class="m">{c.number}</td>
+            {:else if k === 'name'}<td class="nm">{c.name}</td>
+            {:else if k === 'trig'}<td>{trig(c.trigger)}</td>
+            {:else if k === 'fade'}<td class="m">{num(c.fade)}</td>
+            {:else if k === 'delay'}<td class="m">{num(c.delay)}</td>
+            {:else if k === 'lines'}<td class="m">{c.lines.length}</td>
+            {:else}<td class="note">{c.note ?? ''}</td>{/if}
+          {/each}
+          {#if CUE_ORDER.length > cueCols.length || allCues}<td></td>{/if}
+        </tr>
+      {/each}
+    </tbody>
+  </table></div>
+{/snippet}
+
+{#snippet linesTable(s: Show)}
+  <div class="scroll"><table>
+    <thead><tr>{#each lineCols as k (k)}<th>{LINE_HEAD[k]}</th>{/each}{@render moreCols(LINE_ORDER.length - lineCols.length, allLines, () => (allLines = !allLines))}</tr></thead>
+    <tbody>
+      {#if cue}
+        {#each cue.lines as l, i}
+          <tr class="ln" class:lrn={selLine === i} onclick={() => (selLine = selLine === i ? null : i)}>
+            {#each lineCols as k (k)}
+              {#if k === 'no'}<td class="m">{i + 1}</td>
+              {:else if k === 'target'}<td class="nm">{target(s, l)}</td>
+              {:else if k === 'content'}<td class="nm">{content(s, l)}</td>
+              {:else if k === 'kind'}<td class="dim">{kind(l)}</td>
+              {:else if selLine === i}
+                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+                <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" placeholder={num(k === 'fade' ? cue.fade : cue.delay)} value={l[k] ?? ''} onchange={(e) => lineTime(k, e.currentTarget.value)} /></td>
+              {:else}<td class="m">{tm(l, k)}</td>{/if}
+            {/each}
+            {#if LINE_ORDER.length > lineCols.length || allLines}<td></td>{/if}
+          </tr>
+        {:else}
+          <tr><td colspan={lineCols.length + 1} class="dim">Empty cue. Set values in the programmer, then Add line or Store.</td></tr>
+        {/each}
+      {/if}
+    </tbody>
+  </table></div>
+{/snippet}
+
+{#snippet lineButtons()}
+  <div class="btns g6">
+    <button type="button" class={btn} disabled={!cue} onclick={() => store('merge')}>Add line</button>
+    <button type="button" class={btn} disabled={!cue} title="Store the programmer into this cue (Store options)" onclick={() => store()}>Store</button>
+    <button type="button" class={btn} disabled={!cue} onclick={update}>Update</button>
+    <button type="button" class={btn} disabled={selLine === null || selLine === 0} onclick={() => moveLine(-1)}>Line up</button>
+    <button type="button" class={btn} disabled={selLine === null || !cue || selLine >= cue.lines.length - 1} onclick={() => moveLine(1)}>Line down</button>
+    <button type="button" class={btn} disabled={selLine === null} onclick={delLine}>Delete line</button>
+  </div>
+{/snippet}
+
+{#snippet cueButtons()}
+  <div class="btns g6">
+    <button type="button" class={btn} onclick={insertCue}>Insert cue</button>
+    <button type="button" class={btn} disabled={!cue} onclick={() => typeOn('Copy')}>Copy</button>
+    <button type="button" class={btn} disabled={!cue} onclick={() => typeOn('Move')}>Move</button>
+    <button type="button" class={btn} disabled={!cue} onclick={del}>Delete</button>
+    <button type="button" class={btn} disabled={!cue} onclick={() => { field = 'name'; tab = 'cue'; }}>Label</button>
+    <button type="button" class={btn} class:sel={!!ui.editing} disabled={!cue && !ui.editing} onclick={blindEdit}>{ui.editing ? 'End edit' : 'Blind edit'}</button>
+  </div>
+{/snippet}
+
+{#snippet tiles(list: Tile[], cols = 4)}
+  <div class="grid4" style="grid-template-columns:repeat({cols},minmax(0,1fr))">
     {#each list as t (t.k)}
       {#if t.key && field === t.key}
         <label class="tile sel"><span class="n">{t.k}</span>
@@ -223,68 +345,47 @@
   </div>
 {/snippet}
 
+{#snippet cueHead(q: Sequence)}
+  <div class="sub"><b>{q.id} {q.name}</b><span class="dim">{q.cues.length} cue{q.cues.length === 1 ? '' : 's'}</span><span style="flex:1"></span>
+    {#if size !== 'small'}<span class="pb">■</span><span class="dim">current</span><span class="yl">■</span><span class="dim">{editing ? 'being edited' : 'selected'}</span>{/if}</div>
+{/snippet}
+
+{#snippet tabbed(s: Show, q: Sequence, cols: number)}
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" class="tab" class:on={tab === 'lines'} aria-selected={tab === 'lines'} onclick={() => (tab = 'lines')}>Lines{cue ? ` · cue ${cue.number}` : ''}</button>
+    <button type="button" role="tab" class="tab" class:on={tab === 'cue'} aria-selected={tab === 'cue'} onclick={() => (tab = 'cue')}>Cue settings</button>
+    <button type="button" role="tab" class="tab" class:on={tab === 'seq'} aria-selected={tab === 'seq'} onclick={() => (tab = 'seq')}>Sequence</button>
+  </div>
+  <div class="panel">
+    {#if tab === 'lines'}
+      {#if editing}<div class="sub"><span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span></div>{/if}
+      {@render linesTable(s)}
+      {@render lineButtons()}
+    {:else if tab === 'cue'}
+      <div class="tscroll">{@render tiles(cueTiles, cols)}</div>
+    {:else}
+      <div class="tscroll">{@render tiles(seqTiles, cols)}</div>
+    {/if}
+  </div>
+{/snippet}
+
+<div class="root" bind:clientWidth={W} bind:clientHeight={H}>
 {#if !seq || !show}
   <div class="empty dim">No sequence. Store a cue (Store Cue 1) or pick a sequence in the window settings.</div>
-{:else}
+{:else if size === 'large'}
   <div class="cs">
     <section class="col list">
-      <div class="sub"><b>{seq.id} {seq.name}</b><span class="dim">{seq.cues.length} cue{seq.cues.length === 1 ? '' : 's'}</span><span style="flex:1"></span>
-        <span class="pb">■</span><span class="dim">current</span><span class="yl">■</span><span class="dim">{editing ? 'being edited' : 'selected'}</span></div>
-      <div class="scroll"><table>
-        <thead><tr><th>Cue</th><th>Name</th><th>Trig</th><th>Fade</th><th>Delay</th><th>Lines</th><th>Note</th></tr></thead>
-        <tbody>
-          {#each seq.cues as c, i (c.number)}
-            <tr class:cur={pb?.cue_index === i} class:lrn={cue === c} onclick={() => pick(c)}>
-              <td class="m">{c.number}</td><td>{c.name}</td><td>{trig(c.trigger)}</td><td class="m">{num(c.fade)}</td><td class="m">{num(c.delay)}</td>
-              <td class="m">{c.lines.length}</td><td class="note">{c.note ?? ''}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table></div>
-      <div class="btns g6">
-        <button type="button" class={btn} onclick={insertCue}>Insert cue</button>
-        <button type="button" class={btn} disabled={!cue} onclick={() => typeOn('Copy')}>Copy</button>
-        <button type="button" class={btn} disabled={!cue} onclick={() => typeOn('Move')}>Move</button>
-        <button type="button" class={btn} disabled={!cue} onclick={del}>Delete</button>
-        <button type="button" class={btn} disabled={!cue} onclick={() => (field = 'name')}>Label</button>
-        <button type="button" class={btn} class:sel={!!ui.editing} disabled={!cue && !ui.editing} onclick={blindEdit}>{ui.editing ? 'End edit' : 'Blind edit'}</button>
-      </div>
+      {@render cueHead(seq)}
+      {@render cueList(show, seq)}
+      {@render cueButtons()}
     </section>
 
     <div class="col side">
       <section class="lines">
         <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">lines · resolved live each frame</span><span style="flex:1"></span>
           {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
-        <div class="scroll"><table>
-          <thead><tr><th>#</th><th>Target</th><th>Content</th><th>Kind</th><th>Fade</th><th>Delay</th></tr></thead>
-          <tbody>
-            {#if cue}
-              {#each cue.lines as l, i}
-                <tr class="ln" class:lrn={selLine === i} onclick={() => (selLine = selLine === i ? null : i)}>
-                  <td class="m">{i + 1}</td><td>{target(show, l)}</td><td>{content(show, l)}</td><td class="dim">{kind(l)}</td>
-                  {#if selLine === i}
-                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-                    <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" placeholder={num(cue.fade)} value={l.fade ?? ''} onchange={(e) => lineTime('fade', e.currentTarget.value)} /></td>
-                    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-                    <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" placeholder={num(cue.delay)} value={l.delay ?? ''} onchange={(e) => lineTime('delay', e.currentTarget.value)} /></td>
-                  {:else}
-                    <td class="m">{tm(l, 'fade')}</td><td class="m">{tm(l, 'delay')}</td>
-                  {/if}
-                </tr>
-              {:else}
-                <tr><td colspan="6" class="dim">Empty cue. Set values in the programmer, then Add line or Store.</td></tr>
-              {/each}
-            {/if}
-          </tbody>
-        </table></div>
-        <div class="btns g6">
-          <button type="button" class={btn} disabled={!cue} onclick={() => store('merge')}>Add line</button>
-          <button type="button" class={btn} disabled={!cue} title="Store the programmer into this cue (Store options)" onclick={() => store()}>Store</button>
-          <button type="button" class={btn} disabled={!cue} onclick={update}>Update</button>
-          <button type="button" class={btn} disabled={selLine === null || selLine === 0} onclick={() => moveLine(-1)}>Line up</button>
-          <button type="button" class={btn} disabled={selLine === null || !cue || selLine >= cue.lines.length - 1} onclick={() => moveLine(1)}>Line down</button>
-          <button type="button" class={btn} disabled={selLine === null} onclick={delLine}>Delete line</button>
-        </div>
+        {@render linesTable(show)}
+        {@render lineButtons()}
       </section>
       <section>
         <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `cue ${cue.number}` : ''}</span></div>
@@ -296,9 +397,81 @@
       </section>
     </div>
   </div>
+{:else if size === 'medium'}
+  <div class="stack">
+    {@render cueHead(seq)}
+    <div class="half">{@render cueList(show, seq)}</div>
+    {@render cueButtons()}
+    {@render tabbed(show, seq, W >= 600 ? 4 : 3)}
+  </div>
+{:else}
+  <div class="stack">
+    {@render cueHead(seq)}
+    {@render cueList(show, seq)}
+    <div class="btns {narrow ? 'g2' : 'g4'}">
+      {#if !narrow}
+        <button type="button" class={btn} onclick={insertCue}>Insert</button>
+        <button type="button" class={btn} class:sel={!!ui.editing} disabled={!cue && !ui.editing} onclick={blindEdit}>{ui.editing ? 'End edit' : 'Blind edit'}</button>
+      {/if}
+      <button type="button" class={btn} disabled={!cue} onclick={() => (pop = true)}>{cue && W >= 380 ? `Edit cue ${cue.number}` : 'Edit cue'}</button>
+      <button type="button" class={btn} class:sel={more} aria-expanded={more} onclick={() => (more = !more)}>More ⋯</button>
+    </div>
+    {#if more}
+      <div class="btns {narrow ? 'g3' : 'g4'} moremenu">
+        {#if narrow}
+          <button type="button" class={btn} onclick={() => { more = false; insertCue(); }}>Insert</button>
+          <button type="button" class={btn} class:sel={!!ui.editing} disabled={!cue && !ui.editing} onclick={() => { more = false; blindEdit(); }}>{ui.editing ? 'End edit' : 'Blind edit'}</button>
+        {/if}
+        <button type="button" class={btn} disabled={!cue} onclick={() => { more = false; typeOn('Copy'); }}>Copy</button>
+        <button type="button" class={btn} disabled={!cue} onclick={() => { more = false; typeOn('Move'); }}>Move</button>
+        <button type="button" class={btn} disabled={!cue} onclick={() => { more = false; del(); }}>Delete</button>
+        <button type="button" class={btn} disabled={!cue} onclick={() => { more = false; pop = true; tab = 'cue'; field = 'name'; }}>Label</button>
+      </div>
+    {/if}
+  </div>
+  {#if pop}
+    <!-- The cue pop-up (board 15B): same tabs as the medium layout, over the whole screen like MA3's edit pop-ups. -->
+    <div class="veil" role="presentation" onclick={(e) => e.target === e.currentTarget && (pop = false)}>
+      <div class="pop" role="dialog" aria-label="Edit cue {cue?.number ?? ''}">
+        <div class="ph"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{seq.id} {seq.name}</span><span style="flex:1"></span>
+          {#if cue}
+            {@const i = seq.cues.indexOf(cue)}
+            <button type="button" class="tb" disabled={i <= 0} onclick={() => pick(seq.cues[i - 1])}>◀ Cue {seq.cues[i - 1]?.number ?? ''}</button>
+            <button type="button" class="tb" disabled={i >= seq.cues.length - 1} onclick={() => pick(seq.cues[i + 1])}>Cue {seq.cues[i + 1]?.number ?? ''} ▶</button>
+          {/if}
+          <button type="button" class="tile c x" aria-label="Close" onclick={() => (pop = false)}>✕</button></div>
+        {@render tabbed(show, seq, 4)}
+      </div>
+    </div>
+  {/if}
 {/if}
+</div>
 
 <style>
+  .root { height: 100%; min-height: 0; }
+  .stack { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+  .half { flex: 1 1 42%; min-height: 72px; display: flex; flex-direction: column; }
+  .tabs { display: flex; gap: 2px; padding: 3px 3px 0; flex: none; }
+  .tab { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--tile-line); border-bottom: 0; background: #151515; color: var(--dim);
+    font-size: 11px; border-radius: 2px 2px 0 0; white-space: nowrap; text-overflow: ellipsis; }
+  .tab.on { background: #1c1c1c; color: var(--sel); border-color: #4a4a4a; }
+  .panel { flex: 1 1 58%; min-height: 110px; display: flex; flex-direction: column; background: #1c1c1c; border-top: 1px solid #4a4a4a; margin: 0 3px 3px; }
+  .tscroll { flex: 1; min-height: 0; overflow: auto; }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stack .btns .tile { height: 40px; }
+  .moremenu { border-top: 1px solid var(--line); }
+  .tb { height: 20px; padding: 0 7px; border: 1px solid #3a3a3a; background: #262626; color: #d6d6d6; border-radius: 2px; font-size: 10px; flex: none; }
+  .tb:disabled { opacity: .35; }
+  th.mc { width: 1%; padding: 2px 4px; }
+  td.nm { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+  .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 50; display: flex; align-items: center; justify-content: center; }
+  .pop { width: min(680px, 94vw); height: min(480px, 80vh); background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7);
+    display: flex; flex-direction: column; font-size: 12px; }
+  .ph { height: 36px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; }
+  .ph b { color: #e0e0e0; }
+  .ph .x { width: 34px; height: 28px; flex: none; }
   .cs { height: 100%; display: flex; gap: 2px; min-height: 0; }
   .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .list { flex: 1 1 50%; }

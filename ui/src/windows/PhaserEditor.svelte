@@ -17,6 +17,7 @@
   import type { WindowSettings } from '../lib/layout';
   import type { Phaser, Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
+  import { sizeClass } from '../lib/winSize';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -27,7 +28,7 @@
 
   // ---------------------------------------------------------- size
   let W = $state(0), H = $state(0);
-  const mode = $derived(W >= 760 && H >= 400 ? 'large' : W >= 470 && H >= 250 ? 'medium' : 'small');
+  const mode = $derived(sizeClass(W, H));
   const showPool = $derived(settings.pool !== false && mode === 'large' && W >= 1080);
 
   // ---------------------------------------------------------- curve
