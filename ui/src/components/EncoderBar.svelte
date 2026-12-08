@@ -93,36 +93,37 @@
     if (!ph) return [];
     const from = ph.phase_from ?? 0, to = ph.phase_to ?? 0;
     const pct = (v: number) => `${Math.round(v * 100)} %`;
-    const sel = pe.selStep, vals = pe.stepValues;
-    const shownV = sel === null ? vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length) : vals[sel];
+    const sel = pe.selStep, vals = pe.stepValues, pick = pe.pickedSteps, lab = pe.pickLabel, one = pick.length === 1 ? pick[0] : null;
+    const avg = (v: number[]) => pick.reduce((a, i) => a + v[i], 0) / Math.max(1, pick.length);
+    const shownV = avg(vals);
     // 2D: Pan and Tilt of the step side by side (board 19A); Transition leaves the bar.
     const twoD = pe.view === '2d' && pe.panTilt;
     const valueEnc = (a: string) => {
-      const v = pe.valuesOf(a), x = sel === null ? v.reduce((p, q) => p + q, 0) / Math.max(1, v.length) : v[sel];
-      return { name: `${SHORT[a] ?? a} ${sel === null ? 'All' : sel + 1}`, value: pe.norm(x ?? 0), text: sel === null ? 'All steps' : pe.pct(x),
+      const v = pe.valuesOf(a), x = avg(v);
+      return { name: `${SHORT[a] ?? a} ${lab}`, value: pe.norm(x ?? 0), text: one === null ? `${pick.length} steps` : pe.pct(x),
         nudge: (d: number) => pe.nudgeStepValue(pe.relative ? d * pe.range * 2 : d, a) };
     };
     return [
-      ...(twoD ? [valueEnc('Pan'), valueEnc('Tilt')] : [{ name: `${SHORT[pe.attr] ?? pe.attr} ${sel === null ? 'All' : sel + 1}`, value: pe.norm(shownV ?? 0), text: sel === null ? 'All steps' : pe.pct(shownV),
+      ...(twoD ? [valueEnc('Pan'), valueEnc('Tilt')] : [{ name: `${SHORT[pe.attr] ?? pe.attr} ${lab}`, value: pe.norm(shownV ?? 0), text: one === null ? `${pick.length} steps` : pe.pct(shownV),
         nudge: (d: number) => pe.nudgeStepValue(pe.relative ? d * pe.range * 2 : d) }]),
       { name: `Speed · ${speedText(ph, pe.speed).sec}`, value: Math.min(1, ph.bpm / 240), text: `${+ph.bpm.toFixed(1)} BPM`,
         nudge: (d: number) => phaserEdit.update((q) => { q.bpm = Math.max(0, Math.round((q.bpm + d * 120) * 2) / 2); }) },
       { name: 'Phase', value: Math.min(1, Math.abs(to - from) / 720), text: `${Math.round(from)} → ${Math.round(to)}`,
         nudge: (d: number) => phaserEdit.update((q) => { q.phase_to = Math.round((q.phase_to ?? 0) + d * 360); }) },
       // MA3 Width: % of a beat per step (200 % = two beats); All sets every step.
-      { name: `Width ${sel === null ? 'All' : sel + 1}`, value: Math.min(1, (sel === null ? ph.width ?? 1 : stepWidth(ph, sel)) / 4),
-        text: pct(sel === null ? ph.width ?? 1 : stepWidth(ph, sel)),
+      { name: `Width ${lab}`, value: Math.min(1, (sel === null ? ph.width ?? 1 : stepWidth(ph, pick[0] ?? 0)) / 4),
+        text: pct(sel === null ? ph.width ?? 1 : stepWidth(ph, pick[0] ?? 0)),
         nudge: (d: number) => phaserEdit.update((q) => {
           const r = (v: number) => Math.max(0.01, Math.min(16, Math.round((v + d) * 100) / 100));
           if (sel === null) { q.width = r(q.width ?? 1); for (const s of q.steps) delete s.width; }
-          else q.steps[sel].width = r(stepWidth(q, sel));
+          else for (const i of pick) q.steps[i].width = r(stepWidth(q, i));
         }) },
       ...(twoD ? [] : [{ name: 'Transition', value: ph.transition ?? 1, text: pct(ph.transition ?? 1),
         nudge: (d: number) => phaserEdit.update((q) => { q.transition = Math.max(0, Math.min(1, (q.transition ?? 1) + d)); }) }]),
       // MA3 Accel / Decel of the selected step (or All): -100 % smooth … 200 % abrupt.
       ...(['accel', 'decel'] as const).map((k) => {
         const v = pe.ease(k);
-        return { name: `${k === 'accel' ? 'Accel' : 'Decel'} ${sel === null ? 'All' : sel + 1}`, value: (v + 1) / 3, text: `${Math.round(v * 100)} %`,
+        return { name: `${k === 'accel' ? 'Accel' : 'Decel'} ${lab}`, value: (v + 1) / 3, text: `${Math.round(v * 100)} %`,
           nudge: (d: number) => pe.nudgeEase(k, d * 3) };
       }),
     ];
@@ -155,16 +156,19 @@
 
 <section class="win bar" class:inwin={inWindow} class:ph={!!ph} class:compact aria-label="Encoder bar" bind:clientWidth={W}>
   {#if ph}
-    <!-- MA3 step bar: pick a step (or All) for the value encoder; + adds one. -->
+    <!-- MA3 step bar: tap a step to pick it or drop it (several at once), ‹ › = one step, All; + adds one. -->
     <div class="stepbar">
       <button type="button" class="chip" aria-label="Previous phaser" onclick={() => stepPhaser(-1)}>◀</button>
       <span class="phn"><span class="m">Phaser {pe.label}</span> <span class="dim">{pe.name}</span></span>
       <button type="button" class="chip" aria-label="Next phaser" onclick={() => stepPhaser(1)}>▶</button>
       <span class="sep"></span>
+      <button type="button" class="chip" aria-label="Previous step" onclick={() => pe.stepBy(-1)}>‹</button>
       <button type="button" class="chip st" class:on={pe.selStep === null} onclick={() => (pe.step = null)}>All</button>
       {#each ph.steps as _, i}
-        <button type="button" class="chip st" class:on={pe.selStep === i} onclick={() => (pe.step = i)}>{i + 1} / {ph.steps.length}</button>
+        <button type="button" class="chip st" class:on={pe.selStep !== null && pe.picked(i)} onclick={() => pe.togglePick(i)}>{i + 1}</button>
       {/each}
+      <span class="m dim cnt">{pe.selStep === null ? '*' : pe.pickedSteps.length > 1 ? `${pe.selStep + 1}..` : pe.selStep + 1}/{ph.steps.length}</span>
+      <button type="button" class="chip" aria-label="Next step" onclick={() => pe.stepBy(1)}>›</button>
       <button type="button" class="chip" aria-label="Add step" onclick={() => pe.addStep()}>+</button>
       <button type="button" class="chip" aria-label="Delete step" disabled={ph.steps.length <= 1 || pe.selStep === null} onclick={() => pe.deleteStep()}>−</button>
       <span class="sep"></span>
@@ -230,6 +234,7 @@
   .bar.inwin .row { flex-wrap: wrap; align-content: flex-start; }
   .stepbar { flex: none; display: flex; align-items: center; gap: 2px; overflow-x: auto; white-space: nowrap; }
   .stepbar .sep { width: 10px; flex: none; }
+  .stepbar .cnt { font-size: 11px; padding: 0 4px; }
   .st.on { background: var(--phaser, #a070e0); color: #fff; border-color: transparent; }
   .fgs { width: 370px; flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
   .fgs .tile { height: 41px; }

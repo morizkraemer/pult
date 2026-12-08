@@ -99,7 +99,7 @@ fn backward_and_alternate() {
         let x = place(&c, cy, 0.0, None).unwrap();
         layer_value(&c, &Attribute::Dimmer, x, false).unwrap()
     };
-    let seq: Vec<f32> = [0.05, 0.2, 0.4, 0.6, 0.8, 0.95].iter().map(|&x| at(x)).collect();
+    let seq: Vec<f32> = [0.05, 0.25, 0.45, 0.55, 0.75, 0.95].iter().map(|&x| at(x)).collect();
     assert_eq!(seq, vec![0.0, 0.5, 1.0, 1.0, 0.5, 0.0]);
 }
 

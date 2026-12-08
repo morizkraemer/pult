@@ -46,7 +46,13 @@ export interface PhaserStep {
   accel?: number; decel?: number;
   /** Accel / Decel per attribute, over the step's (a circle eases Pan and Tilt apart). */
   ease?: Record<string, [number, number]>;
+  /** MA3 Free spline per attribute: [out, in] handle offsets in value units (not tied to the step values), absolute / own layer; over ease. */
+  free?: Record<string, [number, number]>;
+  /** Free spline handles of the relative layer. */
+  free_rel?: Record<string, [number, number]>;
 }
+/** MA3 phaser Direction. */
+export type PhaserDirection = 'forward' | 'backward' | 'alternate';
 /** Own speed and phase of one attribute (MA3 phaser layers). */
 export interface AttrLayer { bpm?: number; phase_from?: number; phase_to?: number }
 export interface Phaser {
@@ -59,6 +65,9 @@ export interface Phaser {
   measure?: number | null;
   /** MA3 Sync; missing = on. Off: starts at step 1 when applied. */
   sync?: boolean;
+  /** MA3 NShot: cycles to run, then stop (null/missing = loop). Stay keeps the last values. */
+  nshot?: number | null; stay?: boolean;
+  direction?: PhaserDirection;
   layers?: Record<string, AttrLayer>;
   /** Timing format; 2 = beats. Phasers made in the UI must send 2. */
   timing?: number;

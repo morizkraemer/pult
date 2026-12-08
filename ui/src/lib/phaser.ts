@@ -138,13 +138,27 @@ export function cyclePosition(p: Phaser, t: number, speed: number, index: number
 export function slotPosition(p: Phaser, t: number, speed: number, i: number, n: number, attr?: string): number {
   const [from, to] = phaseRange(p, attr);
   const spread = n === 0 ? 0 : ((to - from) * i) / n;
-  return mod1(t * rate(p, speed, attr) + (from + spread) / 360);
+  return place(p, t * rate(p, speed, attr) + (from + spread) / 360);
+}
+
+/** Cycle position after Direction (phaser.rs place; the preview loops, NShot is left out). */
+export function place(p: Phaser, c: number): number {
+  const x = mod1(c);
+  if (p.direction === 'backward') return mod1(1 - x);
+  if (p.direction === 'alternate') {
+    const [starts, durs] = timeline(p);
+    const n = starts.length;
+    const tr = n ? clamp01(p.steps[n - 1].transition ?? p.transition ?? 1) : 1;
+    const span = n ? starts[n - 1] + (durs[n - 1] * (1 - tr)) / 2 : 1;
+    return x < 0.5 ? 2 * x * span : (2 - 2 * x) * span;
+  }
+  return x;
 }
 
 /** Cycle position of a unit on a line: its own phase (MA3 Change Phase), else its spread slot. */
 export function unitPosition(p: Phaser, line: Pick<CueLine, 'spread' | 'phase'> | undefined, id: FixtureId, index: number, count: number, t: number, speed: number, attr?: string): number {
   const own = line?.phase?.[String(id)] ?? line?.phase?.[String(mainOf(id))];
-  if (own !== undefined) return mod1(t * rate(p, speed, attr) + own / 360);
+  if (own !== undefined) return place(p, t * rate(p, speed, attr) + own / 360);
   const [i, n] = lineSlot(p, line?.spread, id, index, count);
   return slotPosition(p, t, speed, i, n, attr);
 }
@@ -154,6 +168,22 @@ export function fade(accel: number, decel: number, u: number): number {
   const m0 = 1 + Math.max(-1, Math.min(2, accel)), m1 = 1 + Math.max(-1, Math.min(2, decel));
   const u2 = u * u, u3 = u2 * u;
   return -2 * u3 + 3 * u2 + m0 * (u3 - 2 * u2 + u) + m1 * (u3 - u2);
+}
+
+const clampEase = (e: number) => Math.max(-1, Math.min(2, e));
+
+/** Cubic Hermite a → b with end slopes m0, m1 (phaser.rs hermite). */
+export function hermite(a: number, b: number, m0: number, m1: number, u: number): number {
+  const u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * b + (u3 - u2) * m1;
+}
+
+/** True if layer `rel` keeps its values in `relative` (and its Free handles in free_rel). */
+export const relLayer = (p: Phaser, rel: boolean) => rel && p.mode !== 'relative';
+
+/** Free spline handles [out, in] of `attr` in one layer of a step, if Free. */
+export function freeOf(p: Phaser, s: PhaserStep, attr: string, rel: boolean): [number, number] | undefined {
+  return (relLayer(p, rel) ? s.free_rel : s.free)?.[attr];
 }
 
 /** Value of `attr` at cycle position `x` in the phaser's own layer, Size applied; undefined if no step sets it. */
@@ -186,7 +216,11 @@ export function layerValue(p: Phaser, attr: string, x: number, rel: boolean): nu
     const next = p.steps[(i + 1) % n];
     const accel = step.ease?.[attr]?.[0] ?? step.accel ?? -1;
     const decel = next.ease?.[attr]?.[1] ?? next.decel ?? -1;
-    v = a + (b - a) * fade(accel, decel, u);
+    const own = (s: PhaserStep) => freeOf(p, s, attr, rel);
+    const d = b - a, fo = own(step), fi = own(next);
+    const m0 = fo ? d + 3 * fo[0] : (1 + clampEase(accel)) * d;
+    const m1 = fi ? d - 3 * fi[1] : (1 + clampEase(decel)) * d;
+    v = hermite(a, b, m0, m1, u);
   }
   return sized(p, attr, vals, v, rel);
 }

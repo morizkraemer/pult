@@ -127,6 +127,12 @@
       { k: 'MEASURE', v: p.measure != null ? `${+p.measure.toFixed(2)} beats` : `Auto · ${+cycleBeats(p).toFixed(2)} beats`,
         edit: { get: () => p.measure ?? cycleBeats(p), set: (n) => pe.update((q) => { q.measure = n > 0 ? n : null; }), unit: 'beats (0 = auto)' } },
       { k: 'SYNC', v: p.sync === false ? 'Off · starts at step 1' : 'On · shared clock', tap: () => pe.update((q) => { q.sync = q.sync === false ? undefined : false; if (q.sync === undefined) delete q.sync; }) },
+      // MA3 NShot / Stay / Direction.
+      { k: 'NSHOT', v: p.nshot ? `${+p.nshot.toFixed(2)} × then ${p.stay ? 'stay' : 'stop'}` : 'Loop',
+        edit: { get: () => p.nshot ?? 0, set: (n) => pe.update((q) => { if (n > 0) q.nshot = n; else delete q.nshot; }), unit: 'cycles (0 = loop)' } },
+      { k: 'STAY', v: p.stay ? 'On · keeps the last values' : 'Off · lets go after NShot', tap: () => pe.update((q) => { if (q.stay) delete q.stay; else q.stay = true; }) },
+      { k: 'DIRECTION', v: { forward: 'Forward', backward: 'Backward', alternate: 'Alternate · 1-2-3-2-1' }[p.direction ?? 'forward'],
+        tap: () => pe.update((q) => { const o = ['forward', 'backward', 'alternate'] as const; const d = o[(o.indexOf(q.direction ?? 'forward') + 1) % 3]; if (d === 'forward') delete q.direction; else q.direction = d; }) },
       { k: 'TRANSITION', v: `${Math.round((p.transition ?? 1) * 100)} %`, edit: pctEdit((q) => q.transition, (q, v) => (q.transition = v)) },
       { k: 'SIZE (Pult)', v: `${Math.round((p.size ?? 1) * 100)} %`, edit: pctEdit((q) => q.size, (q, v) => (q.size = v), 2) },
       { k: 'ON STOP (Pult)', v: { fade: `Fade out · ${+(p.stop_fade ?? 1).toFixed(1)} s`, snap: 'Snap off', finish: 'Finish cycle' }[p.on_stop ?? 'fade'],
@@ -148,10 +154,12 @@
   }
 
   // ---------------------------------------------------------- 2D (boards 19A/19B)
+  let more = $state(false);
   const twoD = $derived(!!p && pe.view === '2d' && pe.panTilt);
   // The pad is square: as big as the window allows, the rest goes to the side column.
-  const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40) : Math.min(W * (mode === 'large' ? 0.52 : 0.55), H - 40 - 64)));
+  const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40) : Math.min(W * (mode === 'large' ? 0.52 : 0.55), H - 40 - 64 - (more ? 64 : 0))));
   let forms = $state(false);
+  const run = (fn: () => void) => { fn(); pe.flush(); };
   // Size / Rotate / Width chips: a number field in place.
   let tool = $state<{ key: 'size' | 'rotate' | 'width'; text: string } | null>(null);
   function openTool(key: 'size' | 'rotate' | 'width') {
@@ -170,7 +178,9 @@
   }
   const pct = (v: number) => `${Math.round(v * 100)}`;
   const sgn = (v: number) => (pe.relative && v > 0 ? '+' : '') + pct(v);
-  const easeText = (i: number, k: 'accel' | 'decel') => `${pct(pe.easeOf(i, 'Pan', k))}/${pct(pe.easeOf(i, 'Tilt', k))}`;
+  // Accel / Decel per axis; F = a Free handle (its offset in %).
+  const easeAxis = (i: number, a: string, k: 'accel' | 'decel') => { const f = pe.freeAt(i, a); return f ? `F${pct(f[k === 'accel' ? 0 : 1])}` : pct(pe.easeOf(i, a, k)); };
+  const easeText = (i: number, k: 'accel' | 'decel') => `${easeAxis(i, 'Pan', k)}/${easeAxis(i, 'Tilt', k)}`;
   function setStepWidth(i: number, pctV: number) {
     if (!Number.isFinite(pctV)) return;
     pe.update((q) => { q.steps[i].width = Math.max(0.01, Math.min(16, pctV / 100)); });
@@ -227,6 +237,14 @@
       {#if mode === 'large'}<button type="button" class="chip" disabled={(p?.steps.length ?? 0) <= 1 || pe.selStep === null} onclick={() => { pe.deleteStep(); pe.flush(); }}>Delete point</button>{/if}
     {/if}
     <button type="button" class="chip" class:on={forms} onclick={() => (forms = !forms)}>Form ▾</button>
+    {#if twoD}
+      <!-- MA3 Move Point / Move Handles tools, and the calculator's Spline mode (Proportional / Free). -->
+      <button type="button" class="chip" class:on={pe.tool === 'handles'} title="Drag a point to move both its handles"
+        onclick={() => (pe.tool = pe.tool === 'handles' ? 'point' : 'handles')}>Move handles</button>
+      <button type="button" class="chip" title="Spline: P = handles scale with the step change, F = free (bends any axis)"
+        onclick={() => (pe.spline = pe.spline === 'p' ? 'f' : 'p')}>Spline <b>{pe.spline === 'p' ? 'P' : 'F'}</b></button>
+      <button type="button" class="chip" class:on={more} onclick={() => (more = !more)}>Tools ▾</button>
+    {/if}
     {#if mode === 'large'}
       {#each [['size', `Size ${pct(p?.size ?? 1)} %`], ['rotate', 'Rotate 0°'], ['width', `Width ${pct(p?.width ?? 1)} %`]] as const as [k, label]}
         {#if k === 'rotate' && !twoD}{:else if tool?.key === k}
@@ -241,6 +259,22 @@
       {/each}
     {/if}
   </div>
+  {#if twoD && more}
+    <!-- MA3 2D tools on the picked steps (step bar), and Change Speed. -->
+    <div class="tools">
+      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Pan'))}>Mirror X</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Tilt'))}>Mirror Y</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.mirrorTime())}>Mirror time</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.swapXY())}>Swap XY</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.flip())}>Flip</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.resetSpline())}>Reset spline</button>
+      <span class="dim lbl">Speed</span>
+      <button type="button" class="chip" onclick={() => run(() => pe.speedBy('x2'))}>×2</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.speedBy('d2'))}>÷2</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.speedBy('loop'))}>× Loop</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.speedBy('fixture'))}>÷ Fixture</button>
+    </div>
+  {/if}
 {/snippet}
 
 <div class="pe {mode}" class:pool={showPool} bind:clientWidth={W} bind:clientHeight={H}
@@ -260,7 +294,7 @@
       {#if p}<button type="button" class="chip" class:on={picker} onclick={() => (picker = !picker)}>{twoD ? 'Pan + Tilt' : attr} ▾</button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
       <span style="flex:1"></span>
-      {#if mode === 'large'}<span class="hint">{twoD ? 'tap a point, drag it; yellow handles = Accel / Decel' : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
+      {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
       {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}>⤢</button>{/if}
     </div>
     {#if !p}
@@ -496,10 +530,11 @@
   .tile.ed { border-color: var(--sel); }
   .tile.ed input { height: 22px; width: 100%; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font-size: 13px; }
   .note { padding: 8px; font-size: 11px; line-height: 1.4; background: var(--win); flex: 1; }
-  .padwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; }
+  .padwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; overflow-y: auto; }
   .tools { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 4px; }
   .padwrap .tools { padding: 0; }
   .tools .chip { height: 26px; }
+  .tools .lbl { align-self: center; font-size: 11px; padding: 0 2px 0 8px; }
   .chip.ed { display: inline-flex; align-items: center; gap: 4px; border-color: var(--sel); }
   .chip.ed input { width: 56px; height: 20px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font-size: 12px; }
   .phases { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px; font-size: 11px; background: var(--win); }
