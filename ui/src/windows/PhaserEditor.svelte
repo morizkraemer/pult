@@ -102,7 +102,6 @@
     const f = m != null ? engine.snap?.state.faders[String(m)] : undefined;
     return `${p.speed_master == null ? 'Auto · ' : ''}${e ? `Exec ${e.page}.${e.slot}` : 'none'}${f !== undefined ? ` · ${Math.round(f * 200)} %` : ''}`;
   });
-  const cycleNum = (cur: number, opts: number[]) => opts[(opts.indexOf(cur) + 1) % opts.length] ?? opts[0];
   type Setting = { k: string; v: string; edit?: { get: () => number; set: (n: number) => void; unit: string }; tap?: () => void };
   const pctEdit = (get: (q: Phaser) => number | undefined, put: (q: Phaser, v: number) => void, max = 1) =>
     ({ get: () => (get(p!) ?? 1) * 100, set: (n: number) => pe.update((q) => put(q, Math.max(0, Math.min(max, n / 100)))), unit: '%' });
@@ -110,7 +109,6 @@
     if (!p) return [];
     const from = p.phase_from ?? 0, to = p.phase_to ?? 0;
     return [
-      { k: 'APPLIES TO', v: pe.target.label, tap: () => pe.nextSource() },
       { k: 'SPEED', v: `${+p.bpm.toFixed(1)} BPM`, edit: { get: () => p.bpm, set: (n) => pe.update((q) => { q.bpm = Math.max(0, n); }), unit: 'BPM' } },
       { k: 'SPEED MASTER', v: masterLabel, tap: () => pe.update((q) => {
         const ids = [null, ...fxMasters.map((e) => e.id)];
@@ -118,17 +116,15 @@
         if (q.speed_master === null) delete q.speed_master;
       }) },
       { k: 'PHASE', v: `${Math.round(from)} → ${Math.round(to)}`, edit: { get: () => to, set: (n) => pe.update((q) => { q.phase_to = n; }), unit: '° to' } },
-      { k: 'DIRECTION', v: to >= from ? 'Left to right' : 'Right to left', tap: () => pe.update((q) => { [q.phase_from, q.phase_to] = [q.phase_to ?? 0, q.phase_from ?? 0]; }) },
       { k: 'WIDTH', v: `${Math.round((p.width ?? 1) * 100)} %`, edit: pctEdit((q) => q.width, (q, v) => (q.width = v)) },
       { k: 'TRANSITION', v: `${Math.round((p.transition ?? 1) * 100)} %`, edit: pctEdit((q) => q.transition, (q, v) => (q.transition = v)) },
-      { k: 'SIZE', v: `${Math.round((p.size ?? 1) * 100)} %`, edit: pctEdit((q) => q.size, (q, v) => (q.size = v), 2) },
-      { k: 'WINGS', v: (p.wings ?? 0) > 1 ? String(p.wings) : 'Off', tap: () => pe.update((q) => { q.wings = cycleNum(q.wings ?? 0, [0, 2, 3, 4]); }) },
-      { k: 'BLOCKS', v: String(Math.max(1, p.blocks ?? 0)), tap: () => pe.update((q) => { q.blocks = cycleNum(q.blocks ?? 0, [0, 2, 3, 4]); }) },
-      { k: 'ON STOP', v: { fade: `Fade out · ${+(p.stop_fade ?? 1).toFixed(1)} s`, snap: 'Snap off', finish: 'Finish cycle' }[p.on_stop ?? 'fade'],
+      { k: 'SIZE (Pult)', v: `${Math.round((p.size ?? 1) * 100)} %`, edit: pctEdit((q) => q.size, (q, v) => (q.size = v), 2) },
+      { k: 'ON STOP (Pult)', v: { fade: `Fade out · ${+(p.stop_fade ?? 1).toFixed(1)} s`, snap: 'Snap off', finish: 'Finish cycle' }[p.on_stop ?? 'fade'],
         tap: () => pe.update((q) => { const o = ['fade', 'snap', 'finish'] as const; q.on_stop = o[(o.indexOf(q.on_stop ?? 'fade') + 1) % 3]; }) },
       { k: 'STOP FADE', v: `${+(p.stop_fade ?? 1).toFixed(2)} s`, edit: { get: () => p.stop_fade ?? 1, set: (n) => pe.update((q) => { q.stop_fade = Math.max(0, n); }), unit: 's' } },
       { k: 'BASE VALUE', v: pe.relative ? 'From cue (relative)' : 'Fixed (absolute)', tap: () => pe.toggleMode() },
-      { k: 'NAME', v: p.name, tap: () => { const r = pe.ref; if (r && 'preset' in r) ui.type(`Label Preset ${pe.label} "`); } },
+      // MA3: a phaser is kept by storing it into a preset (feature pool or 21 All).
+      { k: 'STORE', v: 'Store Preset …', tap: () => { ui.line = ''; ui.type('Store Preset '); } },
     ];
   });
   function startEdit(s: Setting) {
@@ -184,7 +180,7 @@
   <section class="main" aria-label="Phaser curve">
     <div class="sub">
       <button type="button" class="chip" aria-label="Previous phaser" onclick={() => cycle(-1)}>◀</button>
-      {#if p}<b class="nm"><span class="m">{pe.label}</span> {p.name}</b>{:else}<b>No phaser</b>{/if}
+      {#if p}<b class="nm"><span class="m">{pe.label}</span> {pe.name}</b>{:else}<b>No phaser</b>{/if}
       <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}>▶</button>
       {#if p}<button type="button" class="chip" class:on={picker} onclick={() => (picker = !picker)}>{attr} ▾</button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
@@ -283,7 +279,7 @@
           </div>
         </section>
       {:else}
-        <div class="dim note">Speed, phase, width, transition, size and wings: encoder bar, Phaser layer. Make the window bigger for all settings.</div>
+        <div class="dim note">Speed, phase, width, transition, accel and decel: encoder bar, Phaser layer. Wings and blocks: MAtricks. Make the window bigger for all settings.</div>
       {/if}
     </div>
   {/if}
