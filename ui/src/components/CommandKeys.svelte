@@ -7,6 +7,15 @@
 
   // Keys act when pressed, like console keys; click only for the keyboard
   // (Enter or Space on a focused key, detail 0).
+  // fill: in a window the keys share its height instead of scrolling (MA3 scrolls lists, not keypads).
+  let { fill = false }: { fill?: boolean } = $props();
+  // Too short for every row at 28 px: two pages, commands and the number pad, behind tabs.
+  let H = $state(0);
+  const split = $derived(fill && H > 0 && H < Math.ceil(keys.length / 5) * 28 + 40);
+  const numAt = keys.findIndex((k) => k.l === '7');
+  let pg = $state<'cmd' | 'num'>('cmd');
+  const shown = $derived(!split ? keys : pg === 'cmd' ? keys.slice(0, numAt) : keys.slice(numAt));
+
   // Short names for a narrow keypad (board 15C), MA3-style abbreviations.
   const SHORT: Record<string, string> = {
     Fixture: 'Fixt', Group: 'Grp', Preset: 'Prst', Phaser: 'Phsr', Sequ: 'Seq', Update: 'Upd', Delete: 'Del', Label: 'Lbl',
@@ -21,8 +30,15 @@
   }
 </script>
 
-<div class="box"><div class="keys">
-  {#each keys as k}
+<div class="box" class:fill class:split bind:clientHeight={H}>
+{#if split}
+  <div class="pgs" role="tablist">
+    <button type="button" role="tab" class="pg" class:on={pg === 'cmd'} aria-selected={pg === 'cmd'} onclick={() => (pg = 'cmd')}>Commands</button>
+    <button type="button" role="tab" class="pg" class:on={pg === 'num'} aria-selected={pg === 'num'} onclick={() => (pg = 'num')}>Numbers</button>
+  </div>
+{/if}
+<div class="keys">
+  {#each shown as k}
     <button type="button" class="k {k.kind ?? ''}" class:lit={on(k.mode)} class:wide={k.l === 'Please'}
       onpointerdown={(e) => press(e, k)} onclick={(e) => { if (e.detail === 0) k.act(); }}><span class="lg">{k.l}</span><span class="sh">{SHORT[k.l] ?? k.l}</span></button>
   {/each}
@@ -38,6 +54,14 @@
   .go { border-color: var(--sel); color: var(--sel); }
   .wide { grid-column: span 5; }
   .box { container-type: inline-size; }
+  .box.fill { height: 100%; }
+  .box.split { display: flex; flex-direction: column; }
+  .split .keys { flex: 1; min-height: 0; height: auto; }
+  .pgs { display: flex; gap: 2px; padding: 3px 3px 0; flex: none; }
+  .pg { flex: 1; height: 26px; border: 1px solid var(--tile-line); background: #151515; color: var(--dim); font-size: 11px; border-radius: 2px; }
+  .pg.on { color: var(--sel); border-color: #4a4a4a; background: #1c1c1c; }
+  .fill .keys { height: 100%; box-sizing: border-box; grid-auto-rows: minmax(22px, 1fr); }
+  .fill .k { height: auto; min-height: 0; }
   .sh { display: none; }
   /* Narrow window: short names, lower keys. */
   @container (max-width: 340px) {

@@ -34,13 +34,33 @@
     const t = new Map(act.map((i, j) => [i, pos[j]]));
     return all.map((i) => ({ id: sel[i], step: stepOfUnit(m, us[i]), on: t.has(i), w: t.has(i) ? (m.align === 'off' ? t.get(i)! : weight(m.align, t.get(i)!)) : 0 }));
   });
+
+  // Sizes (boards 15A-C rules): large as board 10; medium has lower rows and
+  // no descriptions; small shows one section at a time behind tabs and drops
+  // the preview (the fixture sheet and stage show the result).
+  let W = $state(0), H = $state(0);
+  // Controls must fit without scrolling (MA3 scrolls lists, not control
+  // windows), so the size classes here go by the height the layouts need.
+  const size = $derived(W >= 760 && H >= 560 ? 'large' : W >= 470 && H >= 420 ? 'medium' : 'small');
+  type Sec = 'mx' | 'grid' | 'align' | 'step';
+  let sec = $state<Sec>('mx');
+  const SECS: { id: Sec; name: string }[] = [{ id: 'mx', name: 'MAtricks' }, { id: 'grid', name: 'Grid' }, { id: 'align', name: 'Align' }, { id: 'step', name: 'Step' }];
+  const shows = (x: Sec) => size !== 'small' || sec === x;
 </script>
 
-<div class="mx">
+<div class="mx {size}" bind:clientWidth={W} bind:clientHeight={H}>
+  {#if size === 'small'}
+    <div class="tabs" role="tablist">
+      {#each SECS as t}
+        <button type="button" role="tab" class="tab" class:on={sec === t.id} aria-selected={sec === t.id} onclick={() => (sec = t.id)}>{t.name}</button>
+      {/each}
+    </div>
+  {/if}
   <div class="ctl">
+    {#if shows('mx')}
     {#each ROWS as r}
       <div class="row">
-        <div class="tile lab"><span class="n">{r.name.toUpperCase()}</span><span class="l">{r.info}</span></div>
+        <div class="tile lab">{#if size === 'large'}<span class="n">{r.name.toUpperCase()}</span><span class="l">{r.info}</span>{:else}<span class="l">{r.name}</span>{/if}</div>
         <button type="button" class="k" onclick={() => bump(r.key, -1)} aria-label="Less {r.name}">−</button>
         <div class="tile c m val" class:sel={m[r.key] > 1}>{m[r.key] > 1 ? m[r.key] : 'Off'}</div>
         <button type="button" class="k" onclick={() => bump(r.key, 1)} aria-label="More {r.name}">+</button>
@@ -51,25 +71,33 @@
       <button type="button" class="tile c" disabled={!m.shuffle} onclick={() => set({ shuffle: seed() })}>Reshuffle</button>
       <button type="button" class="tile c" onclick={() => set({ ...NO_MATRICKS })}>Reset</button>
     </div>
+    {/if}
+    {#if shows('grid')}
     <div class="lbl">Count along the selection grid</div>
     <div class="row3">
       {#each AXES as a}
         <button type="button" class="tile c" class:sel={m.axis === a.id} onclick={() => set({ axis: a.id as Axis })}>{a.name}</button>
       {/each}
     </div>
-    <div class="lbl">Align: how far each fixture moves when you turn an encoder</div>
+    {/if}
+    {#if shows('align')}
+    <div class="lbl">{size === 'large' ? 'Align: how far each fixture moves when you turn an encoder' : 'Align'}</div>
     <div class="row5">
       {#each ALIGNS as a}
         <button type="button" class="tile c al" class:sel={m.align === a.id} onclick={() => set({ align: a.id as Align })}><span class="m sym">{a.sym}</span><span class="an">{a.name}</span></button>
       {/each}
     </div>
+    {/if}
+    {#if shows('step')}
     <div class="lbl">Step through {#if steps}<span class="dim">· {step === null ? 'all' : `step ${step + 1} of ${steps}`}</span>{/if}</div>
     <div class="row3">
       <button type="button" class="k" onclick={() => engine.fire({ cmd: 'select_prev' })}>Prev</button>
       <button type="button" class="k" class:go={step === null} onclick={() => engine.fire({ cmd: 'select_all' })}>All</button>
       <button type="button" class="k" onclick={() => engine.fire({ cmd: 'select_next' })}>Next</button>
     </div>
+    {/if}
   </div>
+  {#if size !== 'small'}
   <div class="pv">
     <div class="lbl">Selection preview · bar = fan weight{m.align === 'off' ? ' (At x Thru y)' : ' (Align)'}, number below = Next step</div>
     {#if !sel.length}<div class="dim empty">Select fixtures to see how MAtricks split them.</div>{/if}
@@ -83,6 +111,7 @@
       {/each}
     </div>
   </div>
+  {/if}
 </div>
 
 <style>
@@ -110,4 +139,20 @@
   .fx.off .id { color: #5a5a5a; }
   .fx.off .fill { background: #333; }
   .empty { padding: 10px 4px; }
+  .tabs { flex: 1 0 100%; display: flex; gap: 2px; padding: 3px 3px 0; }
+  .tab { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--tile-line); border-bottom: 0; background: #151515; color: var(--dim);
+    font-size: 11px; border-radius: 2px 2px 0 0; white-space: nowrap; }
+  .tab.on { background: #1c1c1c; color: var(--sel); border-color: #4a4a4a; }
+  .mx:not(.large) .lab, .mx:not(.large) .val, .mx:not(.large) .k, .mx:not(.large) .row3 > * { height: 38px; }
+  .mx:not(.large) .lab { justify-content: center; }
+  .mx:not(.large) .al { height: 44px; }
+  .mx:not(.large) .lbl { padding-top: 5px; }
+  /* Small: one section fills the window; its rows share the height. */
+  .small { flex-wrap: nowrap; flex-direction: column; overflow: hidden; }
+  .small .tabs { flex: none; }
+  .small .ctl { max-width: none; flex: 1; min-height: 0; }
+  .small .row, .small .row3, .small .row5 { flex: 1 1 0; min-height: 26px; max-height: 54px; }
+  .small .row > *, .small .row3 > *, .small .row5 > * { height: auto; }
+  .small .lbl { display: none; }
+  .small .k { width: 44px; }
 </style>
