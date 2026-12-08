@@ -26,6 +26,22 @@ export function stepStarts(p: Phaser): number[] {
   });
 }
 
+/**
+ * When each step runs (starts, durations; 0..1), Width applied, MA3 style:
+ * Width is how long a step lasts, so narrower steps follow on sooner and
+ * the motion finishes early in the cycle. Port of phaser.rs timeline().
+ */
+export function timeline(p: Phaser): [number[], number[]] {
+  const st = stepStarts(p), n = st.length, s: number[] = [], d: number[] = [];
+  let at = 0;
+  p.steps.forEach((step, i) => {
+    const len = (i + 1 < n ? st[i + 1] : 1) - st[i];
+    const w = clamp01(step.width ?? p.width ?? 1);
+    s.push(at); d.push(len * w); at += len * w;
+  });
+  return [s, d];
+}
+
 /** Lengths that put the steps at the given starts (0..1, ascending, first 0). */
 export function lengthsFromStarts(starts: number[]): number[] {
   return starts.map((s, i) => Math.max(0.001, (i + 1 < starts.length ? starts[i + 1] : 1) - s) * starts.length);
@@ -83,19 +99,14 @@ export function value(p: Phaser, attr: string, x: number): number | undefined {
   const vals = p.steps.map((s) => (last = s.values[attr] ?? last));
 
   x = mod1(x);
-  const starts = stepStarts(p);
+  const [starts, durs] = timeline(p);
+  // After the last step (widths below 100 %): intensity off, others rest at step 1.
+  if (x >= starts[n - 1] + durs[n - 1]) return sized(p, attr, vals, isIntensity(attr) ? 0 : vals[0]);
   let i = 0;
   for (let k = 0; k < n; k++) if (starts[k] <= x) i = k;
-  const end = i + 1 < n ? starts[i + 1] : 1;
-  const span = end - starts[i];
-  let local = span > 0 ? (x - starts[i]) / span : 0;
+  const local = durs[i] > 0 ? Math.min(1, (x - starts[i]) / durs[i]) : 0;
 
   const step = p.steps[i];
-  const width = clamp01(step.width ?? p.width ?? 1);
-  if (isIntensity(attr) && width < 1) {
-    if (local >= width) return 0;
-    local /= Math.max(width, 1e-6);
-  }
   const a = vals[i], b = vals[(i + 1) % n];
   const tr = clamp01(step.transition ?? p.transition ?? 1);
   let v = a;

@@ -6,7 +6,7 @@
 // Oops step.
 
 import { engine } from './engine.svelte';
-import { attributes, isIntensity, lengthsFromStarts, lineSlot, stepStarts, wave } from './phaser';
+import { attributes, isIntensity, lengthsFromStarts, lineSlot, stepStarts, timeline, wave } from './phaser';
 import { FEATURE_GROUPS, lineFixtures, SHORT, type FeatureGroup } from './attributes';
 import type { FixtureId, Phaser } from './types';
 import { expandUnits } from './fixtureId';
@@ -89,6 +89,21 @@ class PhaserEdit {
   }
   get relative(): boolean { return this.phaser?.mode === 'relative'; }
   get starts(): number[] { const p = this.phaser; return p ? stepStarts(p) : []; }
+  /** Where the steps sit on the curve, Width applied (MA3: narrow steps follow on sooner). */
+  get shown(): number[] { const p = this.phaser; return p ? timeline(p)[0] : []; }
+  /** Where the motion ends in the cycle (1 at full width). */
+  get end(): number {
+    const p = this.phaser;
+    if (!p) return 1;
+    const [s, d] = timeline(p);
+    return s.length ? s[s.length - 1] + d[d.length - 1] : 1;
+  }
+  /** A position dragged on the curve as a step start (undoes a uniform Width). */
+  unshown(x: number): number {
+    const p = this.phaser;
+    const w = p && !p.steps.some((s) => s.width != null) ? Math.max(0.05, p.width ?? 1) : 1;
+    return x / w;
+  }
   /** Value of the shown attribute per step (gaps hold the step before). */
   get stepValues(): number[] {
     const p = this.phaser, attr = this.attr;
