@@ -127,6 +127,15 @@ pub enum Command {
         #[serde(default)]
         attributes: Vec<Attribute>,
     },
+    /// MA3 Stomp: phasers on these fixtures (none = the selection) stop and
+    /// their attributes hold the static value under them. `attributes`
+    /// empty = all. Reply `{"count": n}` unit attributes stomped.
+    Stomp {
+        #[serde(default)]
+        fixtures: Option<Vec<pult_core::FixtureId>>,
+        #[serde(default)]
+        attributes: Vec<Attribute>,
+    },
     /// Selects the rest of the selected groups (or of all fixtures).
     Invert,
     /// `Fade 3` / `Delay 0 Thru 2` for the selection; no `from` = remove.

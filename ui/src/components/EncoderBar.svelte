@@ -153,6 +153,9 @@
       {/each}
       <button type="button" class="chip" aria-label="Add step" onclick={() => pe.addStep()}>+</button>
       <button type="button" class="chip" aria-label="Delete step" disabled={ph.steps.length <= 1 || pe.selStep === null} onclick={() => pe.deleteStep()}>−</button>
+      <span class="sep"></span>
+      <!-- MA3 Stomp: the selection's phasers stop and hold the value under them. -->
+      <button type="button" class="chip" title="Stomp: stop the phasers on the selection, keep the static value" onclick={() => ui.run('Stomp')}>Stomp</button>
     </div>
   {/if}
   {#if compact}

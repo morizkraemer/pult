@@ -1568,6 +1568,119 @@ impl EngineState {
         Ok(id)
     }
 
+    /// MA3 Stomp: phasers on `fixtures` (None = the selection) stop, and
+    /// every attribute they drove holds its static value: what sits under
+    /// the phaser (programmer or playback), else the default. The value
+    /// lands in the programmer, so it also holds against a playback's
+    /// phaser. `attrs` empty = all attributes (else e.g. the Position
+    /// feature group). Returns how many unit attributes were stomped.
+    pub fn stomp(
+        &mut self,
+        show: &Show,
+        fixtures: Option<Vec<FixtureId>>,
+        attrs: &[Attribute],
+        now: f64,
+    ) -> Result<usize, StateError> {
+        let fixtures = fixtures.unwrap_or_else(|| self.programmer.selection.clone());
+        if fixtures.is_empty() {
+            return Err(StateError::NoSelection);
+        }
+        let whole: BTreeSet<FixtureId> =
+            fixtures.iter().copied().filter(|f| !f.is_cell()).collect();
+        let picked: BTreeSet<FixtureId> = fixtures.iter().copied().collect();
+        // A fixture takes its cells along; a cell alone only itself.
+        let hit = |id: FixtureId| picked.contains(&id) || whole.contains(&id.main());
+        let keep = |a: &Attribute| attrs.is_empty() || attrs.contains(a);
+
+        // Unit attributes a running phaser drives on these fixtures.
+        let mut stomped: BTreeSet<(FixtureId, Attribute)> = BTreeSet::new();
+        for (_, line, _) in self.running_phasers(show, now) {
+            let Some(p) = line.phaser(show) else { continue };
+            let targets = show.resolve_target(&line.target);
+            for a in crate::phaser::attributes(p).into_iter().filter(|a| keep(a)) {
+                for id in show.expand(&targets, &a) {
+                    if hit(id) {
+                        stomped.insert((id, a.clone()));
+                    }
+                }
+            }
+        }
+        if stomped.is_empty() {
+            return Ok(0);
+        }
+        let under = crate::render::resolve_static(show, self, now);
+
+        // Programmer phaser lines: the stomped fixtures lose those
+        // attributes; the rest of the line keeps running untouched.
+        let mut next_id = self.programmer.next_phaser_id();
+        let mut statics: Vec<(FixtureId, Attribute, f32)> = Vec::new();
+        for inactive in [false, true] {
+            let old = std::mem::take(if inactive {
+                &mut self.programmer.inactive_lines
+            } else {
+                &mut self.programmer.lines
+            });
+            let mut out = Vec::with_capacity(old.len());
+            for line in old {
+                let Some(p) = line.phaser(show).cloned() else {
+                    out.push(line);
+                    continue;
+                };
+                let targets = show.resolve_target(&line.target);
+                let (on, off): (Vec<FixtureId>, Vec<FixtureId>) =
+                    targets.iter().copied().partition(|f| hit(*f));
+                if on.is_empty() {
+                    out.push(line);
+                    continue;
+                }
+                if !off.is_empty() {
+                    let mut rest = line.clone();
+                    rest.target = Target::Fixtures(off);
+                    out.push(rest);
+                }
+                // A preset's own static values stay with the stomped fixtures.
+                if matches!(line.content, LineContent::Preset(_)) {
+                    let mut mine = line.clone();
+                    mine.target = Target::Fixtures(on.clone());
+                    statics.extend(crate::render::line_values(show, &mine));
+                }
+                let mut left = p;
+                for st in &mut left.steps {
+                    st.values.retain(|a, _| !keep(a));
+                }
+                if left.steps.iter().any(|st| !st.values.is_empty()) {
+                    if matches!(line.content, LineContent::Preset(_)) {
+                        left.id = next_id;
+                        next_id += 1;
+                    }
+                    let mut mine = line.clone();
+                    mine.target = Target::Fixtures(on);
+                    mine.content = LineContent::Phaser(Box::new(left));
+                    out.push(mine);
+                }
+            }
+            *(if inactive {
+                &mut self.programmer.inactive_lines
+            } else {
+                &mut self.programmer.lines
+            }) = out;
+        }
+        let values = &mut self.programmer.values;
+        for (id, a, v) in statics {
+            values.entry(id).or_default().entry(a).or_insert(v);
+        }
+        for (id, a) in &stomped {
+            let v = under
+                .get(id)
+                .and_then(|s| s.get(a))
+                .copied()
+                .or_else(|| show.unit(*id).map(|u| u.default(a)))
+                .unwrap_or(0.0);
+            values.entry(*id).or_default().insert(a.clone(), v);
+        }
+        Ok(stomped.len())
+    }
+
     /// Changes a phaser already in the programmer (same id) wherever it
     /// runs, without restarting it. Returns false if no line holds it.
     pub fn edit_programmer_phaser(&mut self, phaser: Phaser) -> bool {

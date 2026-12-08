@@ -144,11 +144,27 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
     resolve_cached(show, state, now, &mut RenderCache::default())
 }
 
+/// Like [`resolve`] with every phaser left out: the static values under
+/// them (what MA3 Stomp keeps).
+pub fn resolve_static(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
+    resolve_inner(show, state, now, &mut RenderCache::default(), false)
+}
+
 fn resolve_cached(
     show: &Show,
     state: &EngineState,
     now: f64,
     cache: &mut RenderCache,
+) -> FixtureValues {
+    resolve_inner(show, state, now, cache, true)
+}
+
+fn resolve_inner(
+    show: &Show,
+    state: &EngineState,
+    now: f64,
+    cache: &mut RenderCache,
+    phasers: bool,
 ) -> FixtureValues {
     let mut out = FixtureValues::new();
 
@@ -201,6 +217,9 @@ fn resolve_cached(
             }
         }
         let elapsed = pb.cue_elapsed(seq.cues.get(pb.cue), t);
+        if !phasers {
+            continue;
+        }
         for (line, weight) in sequence_phaser_lines(show, seq, pb) {
             seq_phasers.push((line, weight, level, t, elapsed));
         }
@@ -227,7 +246,7 @@ fn resolve_cached(
         let w = |id: FixtureId, x: f32, rate: f64| weight.at(line, show, id, x, rate, elapsed);
         apply_phaser(show, state, &mut out, line, &w, level, t);
     }
-    for e in &state.ending_phasers {
+    for e in state.ending_phasers.iter().filter(|_| phasers) {
         let gone = (now - e.stopped_at) as f32;
         let Some(p) = phaser_of(show, &e.line) else {
             continue;
@@ -274,10 +293,10 @@ fn resolve_cached(
             }
         }
     }
-    for line in &p.inactive_lines {
+    for line in p.inactive_lines.iter().filter(|_| phasers) {
         apply_phaser(show, state, &mut out, line, &|_, _, _| 1.0, 1.0, now);
     }
-    for line in &p.lines {
+    for line in p.lines.iter().filter(|_| phasers) {
         // A phaser just applied ripples in by the programmer's per-fixture
         // fade and delay (Fade / Delay layers).
         let since = crate::state::phaser_key(line).and_then(|k| p.phaser_started.get(&k).copied());

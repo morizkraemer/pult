@@ -20,7 +20,7 @@
   const SHORT: Record<string, string> = {
     Fixture: 'Fixt', Group: 'Grp', Preset: 'Prst', Macro: 'Mcr', Sequ: 'Seq', Update: 'Upd', Delete: 'Del', Label: 'Lbl',
     Assign: 'Asgn', Highlt: 'Hlt', Freeze: 'Frz', '/Remove': '/Rem', '/CueOnly': '/CueO', Release: 'Rel', Invert: 'Inv',
-    Unblock: 'Unbl', '/Filter': '/Filt', Pause: 'Pse', Clear: 'Clr', 'Feature +': 'Ft +', 'Feature -': 'Ft -',
+    Unblock: 'Unbl', Stomp: 'Stmp', '/Filter': '/Filt', Pause: 'Pse', Clear: 'Clr', 'Feature +': 'Ft +', 'Feature -': 'Ft -',
   };
 
   function press(e: PointerEvent, k: Key) {

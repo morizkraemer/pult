@@ -5,13 +5,14 @@
 import type { ViewAction } from './layout';
 import { NO_MATRICKS, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Sequence, type Show } from './types';
 import { MAX_PAGE, visibleExecutor } from './executors';
+import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
-  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook';
+  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -41,6 +42,8 @@ export interface Parsed {
   delay?: Timing;
   /** `Align >`: the Align symbol typed after Align. */
   align?: string;
+  /** `Stomp FeatureGroup "Position"`: only that feature group's attributes. */
+  feature?: string;
   /** `Page +` / `Page -`: step from the current page. */
   step?: 1 | -1;
 }
@@ -88,6 +91,8 @@ add(['align', 'ali'], { verb: 'align' });
 add(['block', 'blo'], { verb: 'block' });
 add(['unblock', 'unb'], { verb: 'unblock' });
 add(['cook'], { verb: 'cook' });
+add(['stomp', 'stom'], { verb: 'stomp' });
+add(['featuregroup', 'feature', 'fg'], { word: 'feature' });
 add(['attribute', 'attr', 'att'], { word: 'attribute' });
 add(['if'], { word: 'if' });
 add(['fade', 'fad'], { word: 'fade' });
@@ -143,7 +148,7 @@ export function parse(text: string): Parsed {
     // At Release: the selection's attributes go back to default.
     if (afterAt && !p.at && w?.verb === 'release') { p.at = { release: true }; i++; continue; }
     // A bare Release / Invert / Align after a selection acts on it.
-    if (w?.verb && (w.verb === 'release' || w.verb === 'invert' || w.verb === 'align') && !p.verb && !afterAt && p.objects.length) {
+    if (w?.verb && (w.verb === 'release' || w.verb === 'invert' || w.verb === 'align' || w.verb === 'stomp') && !p.verb && !afterAt && p.objects.length) {
       p.verb = w.verb; current = null; i++;
       if (w.verb === 'align' && /^(<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
       continue;
@@ -153,6 +158,12 @@ export function parse(text: string): Parsed {
       p.verb = w.verb; i++;
       if (w.verb === 'align' && /^(<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
       continue;
+    }
+    if (w?.word === 'feature') {
+      const n = toks[i + 1];
+      if (n === undefined) throw new Error('FeatureGroup needs a name, such as FeatureGroup "Position"');
+      p.feature = n.startsWith('"') ? n.slice(1) : n;
+      current = null; i += 2; continue;
     }
     if (w?.word === 'attribute') {
       const n = toks[i + 1];
@@ -482,7 +493,7 @@ function objectFixtures(ctx: Context, o: ObjRef): FixtureId[] {
     }
     return out;
   }
-  throw new Error('If takes a group or fixtures');
+  throw new Error(`${o.kind} here: give a group or fixtures`);
 }
 
 export function plan(p: Parsed, ctx: Context): Plan {
@@ -755,6 +766,20 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const align = p.align !== undefined ? ALIGN_SYM[p.align]
         : ALIGN_ORDER[(ALIGN_ORDER.indexOf(m.align) + 1) % ALIGN_ORDER.length];
       return { commands: [...sel, { cmd: 'set_matricks', matricks: { ...m, align } }] };
+    }
+
+    case 'stomp': {
+      // MA3 Stomp: phasers stop, their attributes hold the static value.
+      // Objects name the fixtures (else the selection); FeatureGroup or
+      // Attribute limit the attributes.
+      let attributes: string[] = attribute ? [attribute] : [];
+      if (p.feature !== undefined) {
+        const g = FEATURE_GROUPS.find((x) => x.name.toLowerCase() === p.feature!.toLowerCase());
+        if (!g) throw new Error(`no feature group "${p.feature}" (${FEATURE_GROUPS.map((x) => x.name).join(', ')})`);
+        attributes = [...attributes, ...g.attributes];
+      }
+      const fixtures = p.objects.length ? [...new Set(p.objects.flatMap((o) => objectFixtures(ctx, o)))] : undefined;
+      return { commands: [{ cmd: 'stomp', ...(fixtures ? { fixtures } : {}), attributes }] };
     }
 
     case 'block': case 'unblock': {

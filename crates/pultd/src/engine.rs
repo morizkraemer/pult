@@ -633,6 +633,13 @@ impl Engine {
                     .ok_or_else(|| format!("unknown preset {}", state::preset_label(&preset)))?;
                 st.apply_preset_at(show, id, now).map_err(e)?
             }
+            Command::Stomp {
+                fixtures,
+                attributes,
+            } => {
+                let n = st.stomp(show, fixtures, &attributes, now).map_err(e)?;
+                return Ok(json!({ "count": n }));
+            }
             Command::ApplyPhaser { phaser } => {
                 let id = st.apply_phaser(show, *phaser, now).map_err(e)?;
                 return Ok(json!({ "id": id }));

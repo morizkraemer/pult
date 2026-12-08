@@ -18,7 +18,9 @@ export const COMMAND_KEYS: CommandKey[] = [
   { l: 'Cue', kind: 'obj', act: w('Cue') }, { l: 'Exec', kind: 'obj', act: w('Executor') }, { l: 'Page', kind: 'obj', act: w('Page') },
   { l: 'Store', act: w('Store') }, { l: 'Update', act: w('Update') },
   { l: 'Delete', act: w('Delete') }, { l: 'Label', act: w('Label') }, { l: 'Assign', act: w('Assign') }, { l: 'Goto', act: w('Goto') },
-  { l: 'Esc', act: () => (ui.line = '') },
+  // MA3 Stomp: phasers on the selection stop and hold their static value.
+  // (Esc made way: Clear already empties a typed line first, as on MA3.)
+  { l: 'Stomp', act: () => (ui.line.trim() ? ui.type('Stomp') : ui.run('Stomp')) },
   // Cue editing and the programmer modes; Time with a number typed sets programmer time.
   { l: 'Edit', act: w('Edit') }, { l: 'Copy', act: w('Copy') }, { l: 'Move', act: w('Move') },
   { l: 'Time', act: () => (/^[\d.]+$/.test(ui.line.trim()) ? ui.run(`ProgTime ${ui.line.trim()}`) : ui.type('ProgTime')) },

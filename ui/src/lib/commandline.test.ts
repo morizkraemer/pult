@@ -369,3 +369,14 @@ describe('Copy and Move of pool objects (Swipey Copy / Move)', () => {
     expect(run('Copy Macro 1 At 3').macro).toEqual({ op: 'copy', id: 1, to: 3 });
   });
 });
+
+describe('Stomp (MA3)', () => {
+  it('stops phasers on the selection, on named fixtures or on a feature group', () => {
+    expect(run('Stomp').commands).toEqual([{ cmd: 'stomp', attributes: [] }]);
+    expect(run('Stom Fixture 1 Thru 3').commands).toEqual([{ cmd: 'stomp', fixtures: [1, 2, 3], attributes: [] }]);
+    expect(run('Stomp Group 2').commands).toEqual([{ cmd: 'stomp', fixtures: [11, 12], attributes: [] }]);
+    expect(run('Group 2 Stomp').commands).toEqual([{ cmd: 'stomp', fixtures: [11, 12], attributes: [] }]);
+    expect(run('Stomp FeatureGroup "Position"').commands).toEqual([{ cmd: 'stomp', attributes: ['Pan', 'Tilt'] }]);
+    expect(() => run('Stomp FeatureGroup "Nope"')).toThrow('no feature group');
+  });
+});
