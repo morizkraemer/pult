@@ -634,7 +634,7 @@ pub fn default_show() -> Show {
         off_when_overridden: false,
     };
     use LineContent::Preset as P;
-    let Ph = LineContent::legacy_phaser;
+    let ph = LineContent::legacy_phaser;
     show.sequences = vec![
         seq(
             1,
@@ -650,14 +650,14 @@ pub fn default_show() -> Show {
             2,
             "Wave",
             vec![
-                cue(1.0, "Wave", 1.0, vec![line(6, Ph(1))]),
-                cue(2.0, "Wings", 1.0, vec![line(6, Ph(3))]),
+                cue(1.0, "Wave", 1.0, vec![line(6, ph(1))]),
+                cue(2.0, "Wings", 1.0, vec![line(6, ph(3))]),
             ],
         ),
         seq(
             3,
             "Chase",
-            vec![cue(1.0, "Lamp chase", 0.0, vec![line(6, Ph(2))])],
+            vec![cue(1.0, "Lamp chase", 0.0, vec![line(6, ph(2))])],
         ),
         Sequence {
             off_fade: 0.0,

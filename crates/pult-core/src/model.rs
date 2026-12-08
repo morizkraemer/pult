@@ -191,7 +191,10 @@ impl Show {
                 per_fixture: Default::default(),
                 phaser: Some(Box::new(p)),
             };
-            out.push(format!("phaser {old_id} is now preset {}", preset.address()));
+            out.push(format!(
+                "phaser {old_id} is now preset {}",
+                preset.address()
+            ));
             map.insert(old_id, id);
             self.presets.push(preset);
         }

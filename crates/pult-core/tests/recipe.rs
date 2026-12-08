@@ -174,12 +174,9 @@ fn store_keeps_matricks_on_a_group_phaser_line() {
             ..Default::default()
         },
     );
-    st.apply_phaser(&show, 1, 0.0).unwrap();
+    st.apply_preset(&show, show.phaser_presets()[0]).unwrap();
     let lines = st.programmer_as_lines(&show);
-    let l = lines
-        .iter()
-        .find(|l| matches!(l.content, LineContent::Phaser(_)))
-        .unwrap();
+    let l = lines.iter().find(|l| l.phaser(&show).is_some()).unwrap();
     assert_eq!(l.target, Target::Group(1));
     assert_eq!(l.matricks.unwrap().matricks.wings, 2);
     assert!(l.spread.is_empty());

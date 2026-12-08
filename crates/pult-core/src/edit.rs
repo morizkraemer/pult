@@ -1048,29 +1048,6 @@ fn copy_pool_item(
             show.groups.push(g);
             show.groups.sort_by_key(|x| x.id);
         }
-        Pool::Phaser => {
-            let mut p = show
-                .phaser(from)
-                .ok_or_else(|| unknown("phaser", from))?
-                .clone();
-            if from == to {
-                return Ok(());
-            }
-            if show.phaser(to).is_some() {
-                return Err(taken("phaser"));
-            }
-            p.id = to;
-            if moving {
-                remove(&mut show.phasers, |x| x.id == from);
-                for_lines(show, |l| {
-                    if l.content == LineContent::Phaser(from) {
-                        l.content = LineContent::Phaser(to);
-                    }
-                });
-            }
-            show.phasers.push(p);
-            show.phasers.sort_by_key(|x| x.id);
-        }
         Pool::Sequence => {
             let mut s = show
                 .sequence(from)
@@ -1370,7 +1347,13 @@ pub fn remove_from_lines(
         let hit = prog_lines.iter().any(|p| {
             p.target == l.target
                 && match (&p.content, &l.content) {
-                    (LineContent::Phaser(a), LineContent::Phaser(b)) => a == b,
+                    // A phaser takes out a phaser on the same attributes.
+                    _ if p.phaser(show).is_some() && l.phaser(show).is_some() => {
+                        let pa = crate::phaser::attributes(p.phaser(show).unwrap());
+                        crate::phaser::attributes(l.phaser(show).unwrap())
+                            .iter()
+                            .any(|x| pa.contains(x))
+                    }
                     (a @ LineContent::Preset(_), b @ LineContent::Preset(_)) => {
                         kind(a).is_some() && kind(a) == kind(b)
                     }

@@ -220,6 +220,9 @@ fn snap_phasers_leave_at_the_cue_change() {
     assert_eq!(dim(&play_show, &play, 10.5, 21), 0.0);
     // The default (Fade) is still part-way there.
     let mut fade_show = play_show.clone();
-    fade_show.preset_phaser_mut(wave(&fade_show)).unwrap().on_stop = OnStop::Fade;
+    fade_show
+        .preset_phaser_mut(wave(&fade_show))
+        .unwrap()
+        .on_stop = OnStop::Fade;
     assert!(dim(&fade_show, &play, 10.25, 21) > 0.0);
 }

@@ -1486,7 +1486,12 @@ impl EngineState {
     /// Puts a phaser line (own phaser or phaser preset) on every target of
     /// the selection, replacing phasers there that drive one of the same
     /// attributes (a Pan sway does not knock out a dimmer wave).
-    fn place_phaser(&mut self, show: &Show, content: LineContent, now: f64) -> Result<(), StateError> {
+    fn place_phaser(
+        &mut self,
+        show: &Show,
+        content: LineContent,
+        now: f64,
+    ) -> Result<(), StateError> {
         let probe = CueLine {
             content: content.clone(),
             ..Default::default()
@@ -1506,7 +1511,9 @@ impl EngineState {
                 l.target == target
                     && (phaser_key(l) == key
                         || l.phaser(show).is_some_and(|p| {
-                            crate::phaser::attributes(p).iter().any(|a| attrs.contains(a))
+                            crate::phaser::attributes(p)
+                                .iter()
+                                .any(|a| attrs.contains(a))
                         }))
             };
             self.programmer.lines.retain(|l| !same(l));
@@ -1597,7 +1604,8 @@ impl EngineState {
                     continue;
                 }
             }
-            self.ending_phasers.retain(|e| !same_phaser_line(&e.line, &line));
+            self.ending_phasers
+                .retain(|e| !same_phaser_line(&e.line, &line));
             self.ending_phasers.push(EndingPhaser {
                 line,
                 stopped_at: now,
@@ -1654,7 +1662,7 @@ impl EngineState {
         if !p.matricks.is_off() && p.grid.is_empty() {
             for l in &mut lines {
                 if matches!(l.target, Target::Group(_))
-                    && matches!(l.content, LineContent::Phaser(_))
+                    && l.phaser(show).is_some()
                     && l.matricks.is_none()
                     && show.resolve_target(&l.target) == p.selection
                 {
@@ -2699,7 +2707,10 @@ pub fn update_cues(
                 let matches = cue.lines.iter().any(|c| {
                     c.target == l.target
                         && match (&c.content, &l.content) {
-                            (LineContent::Phaser(_), LineContent::Phaser(_)) => true,
+                            // A phaser (own or preset) replaces a phaser.
+                            _ if c.phaser(&snapshot).is_some() && l.phaser(&snapshot).is_some() => {
+                                true
+                            }
                             (a @ LineContent::Preset(_), b @ LineContent::Preset(_)) => {
                                 kind(&snapshot, a).is_some()
                                     && kind(&snapshot, a) == kind(&snapshot, b)
@@ -2744,10 +2755,8 @@ pub fn update_cues(
         for (ci, new) in writes {
             let lines = &mut sm.cues[ci].lines;
             for n in &new {
-                if matches!(n.content, LineContent::Phaser(_)) {
-                    lines.retain(|l| {
-                        !(l.target == n.target && matches!(l.content, LineContent::Phaser(_)))
-                    });
+                if n.phaser(&snapshot).is_some() {
+                    lines.retain(|l| !(l.target == n.target && l.phaser(&snapshot).is_some()));
                 }
             }
             crate::edit::merge_lines(&snapshot, lines, new);

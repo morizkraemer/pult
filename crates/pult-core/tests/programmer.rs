@@ -140,7 +140,7 @@ fn a_phaser_replaces_one_on_the_same_attributes() {
     st.apply_preset(&show, wave).unwrap();
     st.apply_preset(&show, sway).unwrap(); // pan sway: different attribute, stays
     st.apply_preset(&show, 999).unwrap(); // dimmer again: replaces the wave
-    // A phaser built in the programmer replaces the sway the same way.
+                                          // A phaser built in the programmer replaces the sway the same way.
     st.apply_phaser(&show, Phaser::wave(0, "Pan", Attribute::Pan, 0.2, 0.8), 0.0)
         .unwrap();
     let ids: Vec<_> = st

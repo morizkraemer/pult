@@ -897,11 +897,7 @@ fn cue_phaser_lines<'a>(show: &Show, seq: &'a Sequence, idx: usize) -> Vec<(&'a 
     let mut lines: Vec<(&CueLine, usize)> = Vec::new();
     for ci in contributing_cues(seq, idx) {
         let c = &seq.cues[ci];
-        for l in c
-            .lines
-            .iter()
-            .filter(|l| l.phaser(show).is_some())
-        {
+        for l in c.lines.iter().filter(|l| l.phaser(show).is_some()) {
             lines.retain(|(o, _)| o.target != l.target || o.content != l.content);
             lines.push((l, ci));
         }
@@ -927,7 +923,11 @@ pub(crate) fn sequence_phaser_lines_now<'a>(
 /// Phaser lines of a running sequence with how they show: lines new in
 /// this cue fade in with the cue (per fixture), lines only in the previous
 /// cue stop as their phaser's On stop says.
-fn sequence_phaser_lines<'a>(show: &Show, seq: &'a Sequence, pb: &Playback) -> Vec<(&'a CueLine, LineWeight)> {
+fn sequence_phaser_lines<'a>(
+    show: &Show,
+    seq: &'a Sequence,
+    pb: &Playback,
+) -> Vec<(&'a CueLine, LineWeight)> {
     let Some(cue) = seq.cues.get(pb.cue) else {
         return vec![];
     };

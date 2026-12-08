@@ -99,7 +99,11 @@ pub fn big_show(n: u32, cues: usize) -> Show {
         preset(41, PresetKind::Focus, vals(&[(Attribute::Zoom, 1.0)])),
     ];
     let sample = pult_core::sample::sample_show();
-    let ph = sample.preset(sample.phaser_presets()[0]).unwrap().phaser.clone();
+    let ph = sample
+        .preset(sample.phaser_presets()[0])
+        .unwrap()
+        .phaser
+        .clone();
     show.fixtures = (1..=n)
         .map(|i| {
             let idx = (i - 1) as u16;

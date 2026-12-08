@@ -4,7 +4,7 @@
 use pult_core::attribute::PresetKind;
 use pult_core::edit::PresetScope;
 use pult_core::sample::{default_show, sample_show};
-use pult_core::state::{store_cue, store_preset, PresetRef};
+use pult_core::state::{store_cue, store_preset};
 use pult_core::*;
 
 fn dim(show: &Show, st: &EngineState, t: f64, f: u32) -> f32 {
@@ -19,7 +19,7 @@ fn dim(show: &Show, st: &EngineState, t: f64, f: u32) -> f32 {
 fn an_old_phaser_pool_becomes_presets() {
     let json = r#"{
         "format_version": 1, "name": "Old",
-        "groups": [{"id": 1, "name": "G", "fixtures": [1]}],
+        "groups": [{"id": 1, "name": "G", "fixtures": []}],
         "phasers": [
             {"id": 4, "name": "Wave", "steps": [{"Dimmer": 1}, {"Dimmer": 0}], "bpm": 60},
             {"id": 5, "name": "Mix", "steps": [{"Dimmer": 1, "Pan": 0.2}, {"Dimmer": 0, "Pan": 0.8}], "bpm": 30}
@@ -33,10 +33,14 @@ fn an_old_phaser_pool_becomes_presets() {
     let notes = show.sanitize();
     assert_eq!(notes.len(), 2, "{notes:?}");
     assert!(show.validate().is_empty(), "{:?}", show.validate());
-    let wave = show.resolve_preset(&PresetRef::Address("1.1".into())).unwrap();
+    let wave = show
+        .resolve_preset(&PresetRef::Address("1.1".into()))
+        .unwrap();
     assert_eq!(wave.name, "Wave");
     assert_eq!(wave.phaser.as_ref().unwrap().bpm, 60.0);
-    let mix = show.resolve_preset(&PresetRef::Address("21.1".into())).unwrap();
+    let mix = show
+        .resolve_preset(&PresetRef::Address("21.1".into()))
+        .unwrap();
     assert_eq!(mix.name, "Mix");
     let mix_id = mix.id;
     assert_eq!(
@@ -70,7 +74,11 @@ fn a_programmer_phaser_stores_into_a_preset_and_runs_from_it() {
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1, 2]), SelectMode::Replace);
     let id = st
-        .apply_phaser(&show, Phaser::wave(0, "Pulse", Attribute::Dimmer, 0.0, 1.0), 0.0)
+        .apply_phaser(
+            &show,
+            Phaser::wave(0, "Pulse", Attribute::Dimmer, 0.0, 1.0),
+            0.0,
+        )
         .unwrap();
     assert_eq!(id, 1);
     // Nothing went into the show yet: it lives in the programmer.
@@ -100,8 +108,12 @@ fn a_preset_pool_only_takes_its_own_attributes() {
     let mut show = sample_show();
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([31]), SelectMode::Replace);
-    st.apply_phaser(&show, Phaser::wave(0, "Sway", Attribute::Pan, 0.2, 0.8), 0.0)
-        .unwrap();
+    st.apply_phaser(
+        &show,
+        Phaser::wave(0, "Sway", Attribute::Pan, 0.2, 0.8),
+        0.0,
+    )
+    .unwrap();
     // A Pan phaser has nothing for the Color pool…
     let r = store_preset(
         &mut show,
@@ -133,9 +145,25 @@ fn a_programmer_phaser_stores_straight_into_a_cue() {
     let mut show = sample_show();
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1, 2]), SelectMode::Replace);
-    st.apply_phaser(&show, Phaser::wave(0, "Pulse", Attribute::Dimmer, 0.0, 1.0), 0.0)
-        .unwrap();
-    store_cue(&mut show, &st, 50, Some(1.0), None, None, Default::default(), false).unwrap();
+    st.apply_phaser(
+        &show,
+        Phaser::wave(0, "Pulse", Attribute::Dimmer, 0.0, 1.0),
+        0.0,
+    )
+    .unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        50,
+        Some(1.0),
+        None,
+        None,
+        Default::default(),
+        false,
+        &[],
+        Default::default(),
+    )
+    .unwrap();
     let l = &show.sequence(50).unwrap().cues[0].lines[0];
     assert!(matches!(&l.content, LineContent::Phaser(p) if p.name == "Pulse"));
     assert!(show.validate().is_empty(), "{:?}", show.validate());
@@ -150,7 +178,11 @@ fn editing_a_programmer_phaser_does_not_restart_or_end_it() {
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1, 2]), SelectMode::Replace);
     let id = st
-        .apply_phaser(&show, Phaser::wave(0, "Pulse", Attribute::Dimmer, 0.0, 1.0), 0.0)
+        .apply_phaser(
+            &show,
+            Phaser::wave(0, "Pulse", Attribute::Dimmer, 0.0, 1.0),
+            0.0,
+        )
         .unwrap();
     let before = st.running_phasers(&show, 1.0);
     let mut p = Phaser::wave(id, "Pulse", Attribute::Dimmer, 0.0, 1.0);

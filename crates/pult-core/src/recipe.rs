@@ -124,7 +124,7 @@ pub fn cook_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
         matricks: None,
         ..live.clone()
     };
-    if !matches!(line.content, LineContent::Preset(_)) {
+    if !matches!(line.content, LineContent::Preset(_)) || line.phaser(show).is_some() {
         return vec![base];
     }
     // A static preset: its values, per fixture, grouped.
