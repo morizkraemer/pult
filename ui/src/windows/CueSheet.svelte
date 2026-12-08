@@ -447,6 +447,8 @@
 {/if}
 </div>
 
+<svelte:window onkeydown={(e) => { if (pop && e.key === 'Escape' && !field) pop = false; }} />
+
 <style>
   .root { height: 100%; min-height: 0; }
   .stack { height: 100%; display: flex; flex-direction: column; min-height: 0; }
@@ -464,7 +466,7 @@
   .moremenu { border-top: 1px solid var(--line); }
   .tb { height: 20px; padding: 0 7px; border: 1px solid #3a3a3a; background: #262626; color: #d6d6d6; border-radius: 2px; font-size: 10px; flex: none; }
   .tb:disabled { opacity: .35; }
-  th.mc { width: 1%; padding: 2px 4px; }
+  th.mc { width: 1%; padding: 2px 4px; position: sticky; right: 0; z-index: 2; background: var(--win); }
   td.nm { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 50; display: flex; align-items: center; justify-content: center; }
   .pop { width: min(680px, 94vw); height: min(480px, 80vh); background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7);
