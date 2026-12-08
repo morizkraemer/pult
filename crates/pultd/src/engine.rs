@@ -98,7 +98,8 @@ pub struct Engine {
     ui_changed: bool,
     /// Last phaser put and when: a run of puts on the same phaser (a drag
     /// in the phaser editor) is one Oops step.
-    last_phaser_put: Option<(pult_core::PhaserId, Instant)>,
+    /// Last editor drag put ((0, preset) or (1, shape)), for one Oops step per run of drags.
+    last_phaser_put: Option<((u8, u32), Instant)>,
     start: Instant,
     /// Added to the clock: the engine time a restored autosave was at.
     clock_offset: f64,
@@ -483,7 +484,11 @@ impl Engine {
             // Editing a phaser preset (the editor's drags).
             Command::Edit {
                 edit: pult_core::edit::Edit::PutPreset { preset },
-            } if preset.phaser.is_some() => Some(preset.id),
+            } if preset.phaser.is_some() => Some((0, preset.id)),
+            // Editing a shape (the shape editor's drags).
+            Command::Edit {
+                edit: pult_core::edit::Edit::PutShape { shape },
+            } => Some((1, shape.id)),
             _ => None,
         };
         let now = Instant::now();

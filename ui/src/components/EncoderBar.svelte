@@ -89,6 +89,8 @@
   const SECONDS = 5; // a full encoder turn (250 px) = 5 s
   const timeNudge = (fan: boolean) => (d: number) =>
     engine.fire({ cmd: 'nudge_timing', delay: timeLayer === 'delay', delta: d * SECONDS, fan });
+  // Turns collected until one shape step (the Shape encoder).
+  let shapeTurn = 0;
   const phEncoders = $derived.by(() => {
     if (!ph) return [];
     const from = ph.phase_from ?? 0, to = ph.phase_to ?? 0;
@@ -126,6 +128,19 @@
         return { name: `${k === 'accel' ? 'Accel' : 'Decel'} ${lab}`, value: (v + 1) / 3, text: `${Math.round(v * 100)} %`,
           nudge: (d: number) => pe.nudgeEase(k, d * 3) };
       }),
+      // MA3 2.4 Shapes: turn to link the next / previous shape (all the way left = none).
+      { name: 'Shape', value: pe.shape ? 0.5 : 0, text: pe.shape ? `${pe.shape.id} ${pe.shape.name}` : 'none',
+        nudge: (d: number) => {
+          const list = engine.show?.shapes ?? [];
+          if (!list.length) return;
+          shapeTurn += d;
+          if (Math.abs(shapeTurn) < 0.05) return;
+          const dir = Math.sign(shapeTurn); shapeTurn = 0;
+          const at = list.findIndex((x) => x.id === pe.shape?.id);
+          const next = at + dir;
+          if (next < 0) { if (pe.shape) pe.unlinkShape(); return; }
+          pe.linkShape(list[Math.min(list.length - 1, next)].id);
+        } },
     ];
   });
 

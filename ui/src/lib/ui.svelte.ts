@@ -9,7 +9,9 @@ import type { PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
 import { patchDraft } from './patchDraft.svelte';
 import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
-import type { MacroAction } from './commandline';
+import type { MacroAction, ShapeAction } from './commandline';
+import { shapeEdit } from './shapeEdit.svelte';
+import { shapeOf } from './shapes';
 
 class Ui {
   line = $state('');
@@ -68,6 +70,7 @@ class Ui {
       for (const c of p.commands) await engine.send(c);
       if (p.view) screens.act(p.view);
       if (p.macro) await this.macro(p.macro, depth);
+      if (p.shape) await this.shape(p.shape);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.editCue) await this.editCue(p.editCue.sequence, p.editCue.number);
@@ -94,6 +97,24 @@ class Ui {
       this.fail((e as Error).message);
       return false;
     }
+  }
+
+  // ------------------------------------------------------------ shapes ----
+
+  async shape(a: ShapeAction) {
+    const show = engine.show;
+    if (a.op === 'store') { await phaserEdit.storeShape(a.id, a.name); shapeEdit.choose(a.id); return; }
+    const sh = shapeOf(show, a.id);
+    if (!sh) throw new Error(`no shape ${a.id}`);
+    if (a.op === 'edit') { shapeEdit.choose(a.id); return; }
+    if (a.op === 'label') { await engine.send({ cmd: 'edit', op: 'put_shape', shape: { ...sh, name: a.name } }); return; }
+    // Link: with no phaser yet, start one on the selection first.
+    if (!phaserEdit.phaser) {
+      if (!engine.snap?.state.programmer.selection.length) throw new Error('no phaser to link; select fixtures first');
+      await phaserEdit.startNew();
+    }
+    phaserEdit.linkShape(a.id);
+    shapeEdit.choose(a.id);
   }
 
   // ------------------------------------------------------------ macros ----

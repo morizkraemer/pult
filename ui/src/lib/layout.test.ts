@@ -54,7 +54,7 @@ describe('grid geometry', () => {
 describe('show storage', () => {
   it('uses default views and screen 1 layout for a new show', () => {
     const views = readViews(undefined);
-    expect(views.map((v) => v.name)).toEqual(['Program', 'Playback', 'Phaser', 'Cues', 'Tracking']);
+    expect(views.map((v) => v.name)).toEqual(['Program', 'Playback', 'Phaser', 'Cues', 'Tracking', 'Shapes']);
     const s1 = readScreen(undefined, 1, views);
     expect(s1.view).toBe(1);
     expect(s1.windows).toHaveLength(5);

@@ -18,6 +18,8 @@ import History from './History.svelte';
 import Clock from './Clock.svelte';
 import PhaserEditor from './PhaserEditor.svelte';
 import PhaserForms from './PhaserForms.svelte';
+import ShapesPool from './ShapesPool.svelte';
+import ShapeEditor from './ShapeEditor.svelte';
 import LayoutView from './LayoutView.svelte';
 import MatricksWindow from './MatricksWindow.svelte';
 import SelectionGrid from './SelectionGrid.svelte';
@@ -94,6 +96,8 @@ export const WINDOWS: WindowDef[] = [
   { type: 'phaser-editor', name: 'Phaser editor', tabs: ['Common', 'Presets', 'Tools'], min: { w: 6, h: 4 }, body: PhaserEditor,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'pool', label: 'Phaser presets', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
+  { type: 'shapes', name: 'Shapes', tabs: ['Pools', 'Tools'], min: { w: 2, h: 2 }, body: ShapesPool, title: () => 'Shapes · tap = link the edited phaser' },
+  { type: 'shape-editor', name: 'Shape editor', tabs: ['Tools'], min: { w: 3, h: 3 }, body: ShapeEditor },
   { type: 'phaser-forms', name: 'Phaser forms', tabs: ['Presets', 'Tools'], min: { w: 3, h: 2 }, body: PhaserForms, title: () => 'Forms · tap = new steps for the edited attributes' },
   pool('sequences', 'Sequences', 'sequences', ['Common', 'Pools', 'Playback']),
   pool('views', 'Views', 'views', ['Pools']),

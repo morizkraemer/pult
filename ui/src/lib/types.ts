@@ -50,6 +50,17 @@ export interface PhaserStep {
   free?: Record<string, [number, number]>;
   /** Free spline handles of the relative layer. */
   free_rel?: Record<string, [number, number]>;
+  /** Per-step values set here, which win over a linked shape. */
+  own?: StepField[];
+}
+export type StepField = 'width' | 'transition' | 'accel' | 'decel';
+/** MA3 Shape step: how values move into the next step. Width in beats. */
+export interface ShapeStep { width: number; transition: number; accel: number; decel: number }
+/** MA3 Shape (pool object). Optional parts are copied into a phaser when it links. */
+export interface Shape {
+  id: number; name: string; steps: ShapeStep[];
+  attributes?: string[]; bpm?: number | null; phase?: [number, number] | null; measure?: number | null;
+  nshot?: number | null; direction?: PhaserDirection | null;
 }
 /** MA3 phaser Direction. */
 export type PhaserDirection = 'forward' | 'backward' | 'alternate';
@@ -68,6 +79,8 @@ export interface Phaser {
   /** MA3 NShot: cycles to run, then stop (null/missing = loop). Stay keeps the last values. */
   nshot?: number | null; stay?: boolean;
   direction?: PhaserDirection;
+  /** MA3 Shape this phaser is linked to (pool id). */
+  shape?: number | null;
   layers?: Record<string, AttrLayer>;
   /** Timing format; 2 = beats. Phasers made in the UI must send 2. */
   timing?: number;
@@ -119,6 +132,8 @@ export interface SacnRoute { universe: number; sacn_universe: number; destinatio
 export interface Show {
   format_version: number; name: string;
   fixture_types: FixtureType[]; fixtures: Fixture[]; groups: Group[]; presets: Preset[];
+  /** MA3 Shapes pool. */
+  shapes?: Shape[];
   sequences: Sequence[]; executors: Executor[];
   /** Page names; a page also exists when executors sit on it. */
   pages?: Page[];

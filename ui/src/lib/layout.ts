@@ -13,7 +13,7 @@ export interface Grid { cols: number; rows: number }
 
 export type WindowType =
   | 'fixture-sheet' | 'sequence-sheet' | 'groups' | 'presets' | 'phasers' | 'sequences' | 'views'
-  | 'phaser-editor' | 'phaser-forms' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters' | 'cue-sheet'
+  | 'phaser-editor' | 'phaser-forms' | 'shapes' | 'shape-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters' | 'cue-sheet'
   | 'layout' | 'matricks' | 'macros' | 'selection-grid' | 'track-sheet';
 
 export type WindowSettings = Record<string, string | number | boolean>;
@@ -226,6 +226,15 @@ export const DEFAULT_VIEWS: View[] = [
       { id: 'w1', type: 'track-sheet', x: 0, y: 0, w: 12, h: 11, settings: { attributes: 'all' } },
       { id: 'w2', type: 'sequence-sheet', x: 12, y: 0, w: 4, h: 11 },
       { id: 'w3', type: 'command-keys', x: 16, y: 0, w: 4, h: 11 },
+    ],
+  },
+  {
+    // Board 20A: shapes (MA3 2.4) beside the phaser editor.
+    id: 6, name: 'Shapes', grid: DEFAULT_GRID, windows: [
+      { id: 'w1', type: 'fixture-sheet', x: 0, y: 0, w: 8, h: 5 },
+      { id: 'w2', type: 'shapes', x: 0, y: 5, w: 8, h: 6 },
+      { id: 'w3', type: 'phaser-editor', x: 8, y: 0, w: 12, h: 5, settings: { pool: false } },
+      { id: 'w4', type: 'shape-editor', x: 8, y: 5, w: 12, h: 6 },
     ],
   },
 ];

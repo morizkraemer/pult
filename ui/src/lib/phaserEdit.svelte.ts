@@ -10,6 +10,7 @@
 import { engine } from './engine.svelte';
 import { attributes, circle, freeOf, isIntensity, layerOf, lineSlot, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
+import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
 import { applyForm, rotate, type Form } from './phaserForms';
 import { FEATURE_GROUPS, lineFixtures, type FeatureGroup } from './attributes';
 import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep } from './types';
@@ -370,8 +371,11 @@ class PhaserEdit {
   update(fn: (p: Phaser) => void) {
     const cur = this.phaser, ref = this.ref;
     if (!cur || !ref) return;
-    const next = structuredClone($state.snapshot(cur)) as Phaser;
+    const prev = $state.snapshot(cur) as Phaser;
+    const next = structuredClone(prev) as Phaser;
     fn(next);
+    // Linked to a shape: what was changed here by hand wins over the shape.
+    markOwn(prev, next);
     this.#local = { ref, phaser: next };
     if (!this.#sendTimer) this.#sendTimer = setTimeout(() => this.flush(), SEND_MS);
   }
@@ -597,6 +601,30 @@ class PhaserEdit {
     const n = this.phaser?.steps.length ?? 1, fx = Math.max(1, this.target.fixtures.length);
     const f = { x2: 2, d2: 0.5, loop: n, fixture: 1 / fx }[k];
     this.update((q) => { q.bpm = Math.max(0, Math.round(q.bpm * f * 100) / 100); });
+  }
+  /** The shape the edited phaser is linked to, if any. */
+  readonly shape = $derived.by(() => shapeOf(engine.show, this.phaser?.shape));
+  /** MA3: calling a shape links the edited phaser to it (hand-set curves are replaced). */
+  linkShape(id: number) {
+    const sh = shapeOf(engine.show, id);
+    if (!sh) return false;
+    this.update((q) => linkShape(q, sh));
+    this.flush();
+    return true;
+  }
+  /** Drops what was set by hand in a linked phaser (MA3 Reset to shape). */
+  resetToShape() {
+    const sh = this.shape;
+    if (sh) { this.update((q) => resetToShape(q, sh)); this.flush(); }
+  }
+  unlinkShape() { this.update((q) => unlinkShape(q)); this.flush(); }
+  /** MA3 Store Shape: the edited phaser's step timing and curves as a shape. */
+  async storeShape(id: number, name?: string) {
+    const p = this.phaser;
+    if (!p) throw new Error('no phaser to store as a shape');
+    const old = shapeOf(engine.show, id);
+    const shape = shapeFrom($state.snapshot(p) as Phaser, id, name ?? old?.name ?? `Shape ${id}`);
+    await engine.send({ cmd: 'edit', op: 'put_shape', shape });
   }
   /** Own speed (BPM) or phase of one attribute; undefined = the phaser's. */
   setAttrLayer(a: string, key: 'bpm' | 'phase_from' | 'phase_to', v: number | undefined) {

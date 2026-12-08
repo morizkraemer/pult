@@ -8,7 +8,7 @@ import { MAX_PAGE, visibleExecutor } from './executors';
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
-export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro';
+export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
@@ -66,6 +66,7 @@ add(['page', 'pag', 'pa'], { obj: 'page' });
 add(['view', 'vie', 'vi'], { obj: 'view' });
 add(['viewbutton', 'viewbut', 'viewb', 'vb'], { obj: 'viewbutton' });
 add(['macro', 'mac', 'ma'], { obj: 'macro' });
+add(['shape', 'shap', 'sha'], { obj: 'shape' });
 add(['store', 'sto', 'st'], { verb: 'store' });
 add(['update', 'upd', 'up'], { verb: 'update' });
 add(['delete', 'del', 'de'], { verb: 'delete' });
@@ -386,11 +387,19 @@ export interface Plan {
   patch?: { fixtures: number[]; address: { universe: number; address: number } | null };
   /** A macro command, carried out by the screen. */
   macro?: MacroAction;
+  /** A shape command (MA3 Shapes), carried out by the screen. */
+  shape?: ShapeAction;
   /** Ask with the Store options pop-up instead of storing. */
   storeAsk?: StoreAsk;
   /** Edit Cue: load the cue into the programmer and work in Blind. */
   editCue?: { sequence: number; number: number };
 }
+
+export type ShapeAction =
+  | { op: 'link'; id: number }
+  | { op: 'edit'; id: number }
+  | { op: 'store'; id: number; name?: string }
+  | { op: 'label'; id: number; name: string };
 
 export type MacroAction =
   | { op: 'run'; id: number }
@@ -541,6 +550,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'oops': return { commands: [{ cmd: 'oops' }] };
     case 'edit': {
       if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
+      if (first?.kind === 'shape') return { commands: [], shape: { op: 'edit', id: single(first) } };
       if (first?.kind === 'cue') {
         const sequence = cueSequence(ctx, p);
         const number = single(first);
@@ -560,6 +570,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (!first) throw new Error('Store what? Cue, Sequence, Group, Preset, Executor or View');
       if (first.kind === 'view') return { commands: [], view: { op: 'store', ...(first.spans.length ? { id: single(first) } : {}), ...(p.label !== undefined ? { name: p.label } : {}) } };
       if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
+      // Store Shape 13 "Kick": the edited phaser's step timing and curves as a shape.
+      if (first.kind === 'shape') return { commands: [], shape: { op: 'store', id: single(first), ...(p.label !== undefined ? { name: p.label } : {}) } };
       // Store Page 3 "Encore": a page in the pool (with a name).
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label ?? '' }] };
       const mode = p.options.find((o) => STORE_MODES.includes(o));
@@ -633,6 +645,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const force = p.options.includes('force');
       if (first.kind === 'view') return { commands: [], view: { op: 'delete', ids: expand(first) } };
       if (first.kind === 'macro') return { commands: [], macro: { op: 'delete', ids: expand(first) } };
+      if (first.kind === 'shape') return { commands: expand(first).map((id) => ({ cmd: 'edit', op: 'delete_shape', id })) };
       switch (first.kind) {
         case 'group': case 'sequence':
           return { commands: expand(first).map((id) => ({ cmd: 'edit', op: `delete_${first.kind}`, id, ...(force ? { force } : {}) })) };
@@ -665,6 +678,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (!first || p.label === undefined) throw new Error('Label <object> <n> "name"');
       if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'macro') return { commands: [], macro: { op: 'label', id: single(first), name: p.label } };
+      if (first.kind === 'shape') return { commands: [], shape: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label }] };
       if (!['group', 'preset', 'sequence'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
       let id = single(first);
@@ -938,6 +952,9 @@ export function plan(p: Parsed, ctx: Context): Plan {
       return { commands: [], view: { op: 'recall', id: single(first) } };
     case 'macro':
       return { commands: [], macro: { op: 'run', id: single(first) } };
+    case 'shape':
+      // MA3: calling a shape links the edited phaser to it.
+      return { commands: [], shape: { op: 'link', id: single(first) } };
     case 'sequence': {
       const id = single(first);
       const e = ctx.show.executors.find((x) => execSequence(ctx, x) === id);

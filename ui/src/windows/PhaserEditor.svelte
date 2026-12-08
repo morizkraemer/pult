@@ -13,6 +13,8 @@
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { expandUnits } from '../lib/fixtureId';
   import { cycleBeats, layerValue, phaserPresets, setStarts, speedText, stepStarts, unitPosition } from '../lib/phaser';
+  import { inherited } from '../lib/shapes';
+  import type { StepField } from '../lib/types';
   import { fixtureAttributes, orderAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
   import { presetAddress, type Phaser, type Tile } from '../lib/types';
@@ -159,6 +161,9 @@
   // The pad is square: as big as the window allows, the rest goes to the side column.
   const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40) : Math.min(W * (mode === 'large' ? 0.52 : 0.55), H - 40 - 64 - (more ? 64 : 0))));
   let forms = $state(false);
+  let shapeMenu = $state(false);
+  // ‹grey› = from the linked shape, not set here.
+  const inh = (i: number, f: StepField) => !!p && inherited(p, i, f);
   const run = (fn: () => void) => { fn(); pe.flush(); };
   // Size / Rotate / Width chips: a number field in place.
   let tool = $state<{ key: 'size' | 'rotate' | 'width'; text: string } | null>(null);
@@ -292,11 +297,25 @@
       {#if p}<b class="nm"><span class="m">{pe.label}</span> {pe.name}</b>{:else}<b>No phaser</b>{/if}
       <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}>▶</button>
       {#if p}<button type="button" class="chip" class:on={picker} onclick={() => (picker = !picker)}>{twoD ? 'Pan + Tilt' : attr} ▾</button>{/if}
+      {#if p && mode !== 'small'}<button type="button" class="chip" class:on={shapeMenu} class:ph={!!pe.shape} onclick={() => (shapeMenu = !shapeMenu)}>{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} ▾</button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
       <span style="flex:1"></span>
       {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
       {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}>⤢</button>{/if}
     </div>
+    {#if p && shapeMenu && mode !== 'small'}
+      <!-- MA3 2.4 Shapes: link the phaser to a shape; shape values show ‹grey›, values set here win. -->
+      <div class="tools shapes">
+        {#each show?.shapes ?? [] as sh (sh.id)}
+          <button type="button" class="chip" class:on={p.shape === sh.id} onclick={() => pe.linkShape(sh.id)}>{sh.id} {sh.name}</button>
+        {/each}
+        {#if pe.shape}
+          <span class="dim lbl">·</span>
+          <button type="button" class="chip" onclick={() => pe.resetToShape()}>Reset to shape</button>
+          <button type="button" class="chip" onclick={() => pe.unlinkShape()}>Unlink shape</button>
+        {/if}
+      </div>
+    {/if}
     {#if !p}
       <div class="empty dim">No phaser in the programmer. Select fixtures and tap Phaser on the encoder bar to start one, or tap a phaser preset.</div>
     {:else if twoD}
@@ -364,16 +383,16 @@
                     {#if pe.selStep === i}
                       <input class="m cell" type="number" step="25" min="1" value={Math.round(stepWidth(p, i) * 100)} aria-label="Step {i + 1} width"
                         onchange={(e) => setStepWidth(i, +e.currentTarget.value)} />
-                    {:else}{pct(stepWidth(p, i))} %{/if}
+                    {:else}<span class:inh={inh(i, 'width')}>{inh(i, 'width') ? `‹${pct(stepWidth(p, i))} %›` : `${pct(stepWidth(p, i))} %`}</span>{/if}
                   </td>
-                  {#if mode === 'large'}<td class="m">{easeText(i, 'accel')}</td><td class="m">{easeText(i, 'decel')}</td>{/if}
+                  {#if mode === 'large'}<td class="m" class:inh={inh(i, 'accel')}>{easeText(i, 'accel')}</td><td class="m" class:inh={inh(i, 'decel')}>{easeText(i, 'decel')}</td>{/if}
                 </tr>
               {/each}
             </tbody>
           </table>
         {:else}
         <table>
-            <thead><tr><th>Step</th><th>Value</th><th>At</th>{#if mode === 'large'}<th>Accel</th><th>Decel</th>{/if}</tr></thead>
+            <thead><tr><th>Step</th><th>Value</th><th>At</th>{#if mode === 'large' || p.shape != null}<th>Width</th>{/if}{#if mode === 'large'}<th>Accel</th><th>Decel</th>{/if}</tr></thead>
             <tbody>
               {#each p.steps as s, i}
                 <tr class:lrn={pe.selStep === i} onclick={() => (pe.step = i)}>
@@ -390,13 +409,16 @@
                         onchange={(e) => { pe.setStart(i, +e.currentTarget.value / 100); pe.flush(); }} />
                     {:else}{Math.round(pe.starts[i] * 100)} %{/if}
                   </td>
+                  {#if mode === 'large' || p.shape != null}
+                    <td class="m" class:inh={inh(i, 'width')}>{inh(i, 'width') ? `‹${pct(stepWidth(p, i))} %›` : `${pct(stepWidth(p, i))} %`}</td>
+                  {/if}
                   {#if mode === 'large'}
                     {#each ['accel', 'decel'] as const as k}
-                      <td class="m">
+                      <td class="m" class:inh={inh(i, k) && pe.selStep !== i}>
                         {#if pe.selStep === i}
                           <input class="m cell" type="number" step="25" min="-100" max="200" value={Math.round((s[k] ?? -1) * 100)} aria-label="Step {i + 1} {k}"
                             onchange={(e) => { pe.setEase(i, k, +e.currentTarget.value / 100); pe.flush(); }} />
-                        {:else}{Math.round((s[k] ?? -1) * 100)} %{/if}
+                        {:else}{inh(i, k) ? `‹${Math.round((s[k] ?? -1) * 100)} %›` : `${Math.round((s[k] ?? -1) * 100)} %`}{/if}
                       </td>
                     {/each}
                   {/if}
@@ -534,6 +556,9 @@
   .tools { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 4px; }
   .padwrap .tools { padding: 0; }
   .tools .chip { height: 26px; }
+  .inh { color: var(--dim, #8f8f8f); }
+  .chip.ph { color: var(--phaser); }
+  .tools.shapes { padding: 0 6px 4px; }
   .tools .lbl { align-self: center; font-size: 11px; padding: 0 2px 0 8px; }
   .chip.ed { display: inline-flex; align-items: center; gap: 4px; border-color: var(--sel); }
   .chip.ed input { width: 56px; height: 20px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font-size: 12px; }
