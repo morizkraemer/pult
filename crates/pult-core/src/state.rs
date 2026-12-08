@@ -1177,6 +1177,63 @@ impl EngineState {
         }
     }
 
+    /// Follows a Move of a group, phaser or sequence to another pool slot
+    /// (see `edit::Edit::MovePoolItem`): the selection, programmer lines and
+    /// a running sequence keep working under the new number.
+    pub fn move_pool_item(&mut self, pool: crate::edit::Pool, from: u32, to: u32) {
+        use crate::edit::Pool;
+        if from == to {
+            return;
+        }
+        let p = &mut self.programmer;
+        let lines = p
+            .lines
+            .iter_mut()
+            .chain(p.inactive_lines.iter_mut())
+            .chain(self.ending_phasers.iter_mut().map(|e| &mut e.line));
+        match pool {
+            Pool::Group => {
+                for l in lines {
+                    if l.target == Target::Group(from) {
+                        l.target = Target::Group(to);
+                    }
+                }
+                for s in &mut p.sources {
+                    if *s == SelectionSource::Group(from) {
+                        *s = SelectionSource::Group(to);
+                    }
+                }
+                if p.selection_group == Some(from) {
+                    p.selection_group = Some(to);
+                }
+            }
+            Pool::Phaser => {
+                for l in lines {
+                    if l.content == LineContent::Phaser(from) {
+                        l.content = LineContent::Phaser(to);
+                    }
+                }
+                if let Some(t) = p.phaser_started.remove(&from) {
+                    p.phaser_started.insert(to, t);
+                }
+            }
+            Pool::Sequence => {
+                if let Some(pb) = self.playbacks.remove(&from) {
+                    self.playbacks.insert(to, pb);
+                }
+                if self.swap.remove(&from) {
+                    self.swap.insert(to);
+                }
+                if let Some(pv) = &mut self.preview {
+                    if pv.sequence == from {
+                        pv.sequence = to;
+                    }
+                }
+            }
+            Pool::Preset => {}
+        }
+    }
+
     /// Follows a fixture renumbering (see `edit::renumber_fixtures`), so the
     /// programmer keeps its selection and values.
     pub fn renumber_fixtures(&mut self, map: &[(FixtureId, FixtureId)]) {

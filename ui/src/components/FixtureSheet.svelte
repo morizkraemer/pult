@@ -60,7 +60,9 @@
   }
 </script>
 
-<table class="m">
+<!-- Fixed column widths: live values (a running phaser) must never reflow the table. -->
+<table class="m" style="min-width:{56 + 150 + (tmOn ? 128 : 0) + (phOn ? 200 : 0) + columns.length * 72}px">
+  <colgroup><col style="width:56px" /><col style="width:150px" />{#if tmOn}<col style="width:64px" /><col style="width:64px" />{/if}{#if phOn}<col style="width:56px" /><col style="width:60px" /><col style="width:84px" />{/if}{#each columns as a (a)}<col style="width:72px" />{/each}</colgroup>
   <thead><tr><th>FID</th><th class="sans">Name</th>{#if tmOn}<th class="pg">Fade</th><th class="pg">Delay</th>{/if}{#if phOn}<th class="phc">Phaser</th><th class="phc">Phase</th><th class="phc">{SHORT[pe.attr] ?? pe.attr} {pe.selStep === null ? 'All' : `${pe.selStep + 1}/${pe.phaser?.steps.length}`}</th>{/if}{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
   <tbody>
     {#each rows as r (r.id)}
@@ -92,6 +94,8 @@
   .df { color: #4a4a4a; }
   .yl-dim { color: #8a7530; }
   tr { cursor: pointer; }
-  td { padding: 7px 6px; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+  th { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td { padding: 7px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   tr.cell td:nth-child(-n+2) { padding-left: 16px; }
 </style>

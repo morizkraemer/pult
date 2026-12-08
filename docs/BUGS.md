@@ -142,3 +142,10 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | 60 | Playbacks at 2 grid rows (about 230 px): ◀ ▶, B.O. and the Grand LCD filled the master column, the Grand master fader was a sliver with its knob over the resize corner. | Playbacks window 3x2 with more executors than fit | fixed: below 300 px the master column drops the LCD (just "Grand") and shrinks B.O. and ◀ ▶ |
 | 61 | Cue sheet `+N` then hid its `−` button off the right edge (the table scrolls sideways), so getting back to fewer columns needed a sideways scroll. The edit pop-up also ignored Escape. | Cue sheet 4x3, tap +3 | fixed: the `+N`/`−` header cell sticks to the right edge; Escape closes the pop-up |
 | 62 | Checked, ok: all windows at 3x2, 5x3, 8x5 without overflow; Playbacks ◀ ▶ shift and range label; touch drags on the Grand master and executor faders, including lifting the finger outside the window (no stuck fader); Cue sheet small Edit cue pop-up with tabs; Encoder bar menus; Command keys short names. | | ok |
+| 63 | Fixture sheet twitched while a phaser ran: columns were sized by their content, so as live values changed (0 ↔ 100) the column widths moved every frame. | All lamps, Phaser with Width 1% | fixed: fixed column widths (FID, Name, Fade/Delay, phaser columns, 72 px per attribute) and tabular numbers in every table |
+
+## Swipey commands review (1e8b22e)
+
+| # | Bug | Repro | Status |
+|---|-----|-------|--------|
+| 64 | Move Group/Sequence n At m left runtime state on the old number: the selected group dropped out of the selection, and a running sequence kept playing under a number that no longer existed (its executor showed it off and could not stop it). Oops of a Move had the same problem the other way. | Group 1 selected, Go sequence 1, `Move Sequence 1 At 30`, `Move Group 1 At 30` | fixed: selection, programmer lines, running playbacks, swap, preview and phaser start times follow the move; Oops moves them back |

@@ -65,7 +65,7 @@
       q.steps[i].values[attr] = pe.clampV(v);
       if (!end && i > 0) {
         const st = stepStarts(q);
-        st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? 1) - 0.01, Math.round(x * 200) / 200));
+        st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? 1) - 0.01, Math.round(pe.unshown(x) * 200) / 200));
         lengthsFromStarts(st).forEach((l, k) => (q.steps[k].length = l));
       }
     });
@@ -200,15 +200,15 @@
             <line x1={X(g)} x2={X(g)} y1={Y(0)} y2={Y(1)} class="grid" />
           {/each}
           <path d={curve} class="line" />
-          {#each pe.starts as s, i}
+          {#each pe.shown as s, i}
             <circle cx={X(s)} cy={Y(pe.norm(pe.stepValues[i]))} r="16" class="hit" role="slider" tabindex="-1" aria-label="Step {i + 1}"
               aria-valuenow={Math.round(pe.stepValues[i] * 100)} onpointerdown={(e) => grab(e, i)} />
             <circle cx={X(s)} cy={Y(pe.norm(pe.stepValues[i]))} r="6" class="pt" class:on={pe.selStep === i || pe.selStep === null} pointer-events="none" />
           {/each}
           {#if pe.stepValues.length}
-            <circle cx={X(1)} cy={Y(pe.norm(pe.stepValues[0]))} r="16" class="hit" role="slider" tabindex="-1" aria-label="Step 1 (cycle end)"
+            <circle cx={X(pe.end)} cy={Y(pe.norm(pe.stepValues[0]))} r="16" class="hit" role="slider" tabindex="-1" aria-label="Step 1 (cycle end)"
               aria-valuenow={Math.round(pe.stepValues[0] * 100)} onpointerdown={(e) => grab(e, 0, true)} />
-            <circle cx={X(1)} cy={Y(pe.norm(pe.stepValues[0]))} r="6" class="pt" pointer-events="none" />
+            <circle cx={X(pe.end)} cy={Y(pe.norm(pe.stepValues[0]))} r="6" class="pt" pointer-events="none" />
           {/if}
         </svg>
       </div>
