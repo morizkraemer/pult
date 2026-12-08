@@ -6,10 +6,14 @@
   import type { WindowSettings } from '../lib/layout';
   import type { Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
+  import type { SwipeTarget } from '../lib/swipey.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
   const tiles = $derived<Tile[]>(ui.macros.map((m) => ({ id: m.id, label: m.name || `Macro ${m.id}`, state: ui.runningMacros.includes(m.id) ? 'run' : '' })));
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
+
+  const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Macro ${t.id}`, name: t.label, empty,
+    edit: () => { ui.line = ''; ui.run(`Edit Macro ${t.id}`); } });
 
   function tap(id: number, empty: boolean) {
     if (empty && !ui.line.trim()) { ui.run(`Store Macro ${id}`); return; }
@@ -17,7 +21,7 @@
   }
 </script>
 
-<Pool title="Macros" bare {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} />
+<Pool title="Macros" bare {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
 {#if !tiles.length}<p class="dim hint">Tap an empty tile to write a macro: one command line per row. Edit Macro 3 changes one.</p>{/if}
 
 <style>

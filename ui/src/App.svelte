@@ -6,6 +6,7 @@
   import EncoderBar from './components/EncoderBar.svelte';
   import ScreenGrid from './components/ScreenGrid.svelte';
   import ScreenPopups from './components/ScreenPopups.svelte';
+  import Swipey from './components/Swipey.svelte';
   import ViewBar from './components/ViewBar.svelte';
   import Menu from './components/Menu.svelte';
   import { rights, RIGHTS } from './lib/rights.svelte';
@@ -78,6 +79,7 @@
   {#if scr.bars.playbackBar}<PlaybackBar />{/if}
 </div>
 <ScreenPopups />
+<Swipey />
 <StoreOptions />
 
 <style>

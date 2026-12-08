@@ -369,7 +369,11 @@ export type MacroAction =
   | { op: 'run'; id: number }
   | { op: 'edit'; id: number }
   | { op: 'delete'; ids: number[] }
-  | { op: 'label'; id: number; name: string };
+  | { op: 'label'; id: number; name: string }
+  | { op: 'copy' | 'move'; id: number; to: number };
+
+/** Pool object kinds that Copy / Move take, as Swipey offers them. */
+const POOL_KINDS: ObjectKind[] = ['group', 'preset', 'phaser', 'sequence', 'view', 'macro'];
 
 /** Executor 3 (on the current page, where a fixed executor covers its slot) or Executor 2.3. */
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
@@ -695,8 +699,36 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (to === undefined) throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Page <n> At <n>`);
         return { commands: [{ cmd: 'edit', op: p.verb === 'copy' ? 'copy_page' : 'move_page', from: pageOf(ctx, first), to }] };
       }
+      // Pool objects: Copy Group 3 At 7, Move Preset 4.3 At 4.9 (or At 9),
+      // Copy View 2 At 5 … onto an empty slot of the same pool.
+      const Verb = p.verb === 'copy' ? 'Copy' : 'Move';
+      if (first && POOL_KINDS.includes(first.kind)) {
+        const k = first.kind;
+        const atSame = p.atObject?.kind === k ? single(p.atObject) : undefined;
+        if (k === 'preset') {
+          const ref = poolRef(presetRef(first), ctx.presetKind) as string;
+          const src = ctx.show.presets.find((x) => presetAddress(x) === ref);
+          if (!src) throw new Error(`no preset ${ref}`);
+          const [pool] = ref.split('.');
+          let to: number | undefined;
+          if (p.at && 'preset' in p.at) {
+            const t = poolRef(p.at.preset, ctx.presetKind) as string;
+            if (t.split('.')[0] !== pool) throw new Error(`a preset stays in its pool: ${Verb} Preset ${ref} At ${pool}.<n>`);
+            to = parseInt(t.split('.')[1]);
+          } else if (p.at && 'level' in p.at) to = p.at.level;
+          if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} Preset ${ref} At <n>`);
+          return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: 'preset', from: src.id, to }] };
+        }
+        const to = atSame ?? (p.at && 'level' in p.at ? p.at.level : undefined);
+        const name = k[0].toUpperCase() + k.slice(1);
+        if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} ${name} <n> At <n>`);
+        const id = single(first);
+        if (k === 'view') return { commands: [], view: { op: p.verb as 'copy' | 'move', id, to } };
+        if (k === 'macro') return { commands: [], macro: { op: p.verb as 'copy' | 'move', id, to } };
+        return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: k, from: id, to }] };
+      }
       // Copy Cue 2 At 5, Move Cue 2 At 5 (Move renumbers).
-      if (first?.kind !== 'cue') throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Cue <n> At <n>`);
+      if (first?.kind !== 'cue') throw new Error(`${Verb} Cue <n> At <n>`);
       const sequence = cueSequence(ctx, p);
       const to = p.at && 'level' in p.at ? p.at.level : p.atObject?.kind === 'cue' ? single(p.atObject) : undefined;
       if (to === undefined) throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Cue <n> At <n>`);

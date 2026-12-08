@@ -23,6 +23,8 @@ export type Popup =
   | { kind: 'settings'; window: string }
   | { kind: 'store'; id: number; button?: number }
   | { kind: 'macro'; id: number }
+  /** Settings of the selected executor (ExecutorConfig). */
+  | { kind: 'executor' }
   | null;
 export type Menu = 'patch' | 'setup' | 'mapping' | 'display' | null;
 
@@ -133,8 +135,7 @@ class Screens {
     this.saveViews(this.views.filter((v) => !ids.includes(v.id)));
     // Every screen's buttons, not just this one's: another screen's button
     // on a deleted view would show it and fail on tap.
-    const numbers = new Set([this.number, ...Object.keys(engine.show?.ui ?? {}).flatMap((k) => /^screen\.(\d+)$/.exec(k)?.[1] ?? []).map(Number)]);
-    for (const n of numbers) {
+    for (const n of this.screenNumbers()) {
       const s = this.screenOf(n);
       if (!s.buttons.some((b) => b != null && ids.includes(b)) && !(s.view != null && ids.includes(s.view))) continue;
       this.saveScreen({ ...s, buttons: s.buttons.map((b) => (b != null && ids.includes(b) ? null : b)), view: s.view != null && ids.includes(s.view) ? null : s.view }, n);
@@ -144,6 +145,28 @@ class Screens {
   label(id: number, name: string) {
     if (!this.views.some((v) => v.id === id)) throw new Error(`no view ${id}`);
     this.saveViews(this.views.map((v) => (v.id === id ? { ...v, name } : v)));
+  }
+
+  /** Copy View 2 At 5 / Move View 2 At 5: onto an empty view slot. A
+   * move takes every screen's view buttons with it. */
+  copyView(id: number, to: number, moving: boolean) {
+    const v = this.views.find((x) => x.id === id);
+    if (!v) throw new Error(`no view ${id}`);
+    if (id === to) return;
+    if (this.views.some((x) => x.id === to)) throw new Error(`view ${to} is not empty: delete it first`);
+    const rest = moving ? this.views.filter((x) => x.id !== id) : this.views;
+    this.saveViews([...rest, { ...v, id: to }].sort((a, b) => a.id - b.id));
+    if (!moving) return;
+    for (const n of this.screenNumbers()) {
+      const s = this.screenOf(n);
+      if (!s.buttons.includes(id) && s.view !== id) continue;
+      this.saveScreen({ ...s, buttons: s.buttons.map((b) => (b === id ? to : b)), view: s.view === id ? to : s.view }, n);
+    }
+  }
+
+  /** This screen and every screen the show has stored. */
+  private screenNumbers() {
+    return new Set([this.number, ...Object.keys(engine.show?.ui ?? {}).flatMap((k) => /^screen\.(\d+)$/.exec(k)?.[1] ?? []).map(Number)]);
   }
 
   assignButton(id: number | null, button: number, screen = this.number) {
@@ -168,6 +191,7 @@ class Screens {
       case 'delete': return this.deleteViews(a.ids);
       case 'label': return this.label(a.id, a.name);
       case 'assign': return this.assignButton(a.id, a.button - 1, a.screen ?? this.number);
+      case 'copy': case 'move': return this.copyView(a.id, a.to, a.op === 'move');
     }
   }
 }
