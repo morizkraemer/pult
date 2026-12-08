@@ -652,6 +652,7 @@ impl Engine {
                 if !st.edit_programmer_phaser(*phaser) {
                     return Err("no such phaser in the programmer".into());
                 }
+                st.reshape(show);
             }
             Command::NudgeTiming { delay, delta, fan } => {
                 st.nudge_timing(delay, delta, fan).map_err(e)?
@@ -764,6 +765,7 @@ impl Engine {
                     .iter()
                     .for_each(|m| self.state.renumber_fixtures(m));
                 self.follow_pool_moves(&moved);
+                self.state.reshape(&self.show);
                 self.show_changed();
                 return Ok(r.remove(0));
             }
@@ -776,6 +778,7 @@ impl Engine {
                     .iter()
                     .for_each(|m| self.state.renumber_fixtures(m));
                 self.follow_pool_moves(&moved);
+                self.state.reshape(&self.show);
                 self.show_changed();
                 return Ok(json!(r));
             }

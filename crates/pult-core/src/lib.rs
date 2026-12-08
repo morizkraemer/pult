@@ -13,6 +13,7 @@ pub mod phaser;
 pub mod recipe;
 pub mod render;
 pub mod sample;
+pub mod shape;
 pub mod showfile;
 pub mod state;
 pub mod tracking;

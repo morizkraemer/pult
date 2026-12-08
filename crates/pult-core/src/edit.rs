@@ -83,6 +83,15 @@ pub enum Edit {
         #[serde(default)]
         force: bool,
     },
+    /// Adds or replaces a shape (MA3 Shapes pool). Phasers linked to it
+    /// follow at once.
+    PutShape {
+        shape: crate::shape::Shape,
+    },
+    /// Deletes a shape; phasers linked to it keep their values, unlinked.
+    DeleteShape {
+        id: crate::shape::ShapeId,
+    },
     /// Renames a group, preset or sequence.
     Rename {
         pool: Pool,
@@ -598,6 +607,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             check_users(format!("preset {id}"), line_users(show, is), force)?;
             remove_lines(show, is);
             remove(&mut show.presets, |p| p.id == id);
+        }
+        Edit::PutShape { shape } => upsert(&mut show.shapes, shape, |s| s.id),
+        Edit::DeleteShape { id } => {
+            show.shape(id).ok_or_else(|| unknown("shape", id))?;
+            remove(&mut show.shapes, |s| s.id == id);
         }
         Edit::Rename { pool, id, name } => {
             let slot = match pool {

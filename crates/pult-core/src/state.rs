@@ -1658,6 +1658,7 @@ impl EngineState {
             phaser.id = self.programmer.next_phaser_id();
         }
         phaser.legacy_ref = false;
+        show.reshape(&mut phaser);
         let id = phaser.id;
         self.place_phaser(show, LineContent::Phaser(Box::new(phaser)), now)?;
         Ok(id)
@@ -1810,6 +1811,16 @@ impl EngineState {
 
     /// Changes a phaser already in the programmer (same id) wherever it
     /// runs, without restarting it. Returns false if no line holds it.
+    /// Programmer phasers follow their shapes again (after a shape changed).
+    pub fn reshape(&mut self, show: &Show) {
+        let p = &mut self.programmer;
+        for l in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
+            if let LineContent::Phaser(ph) = &mut l.content {
+                show.reshape(ph);
+            }
+        }
+    }
+
     pub fn edit_programmer_phaser(&mut self, phaser: Phaser) -> bool {
         let p = &mut self.programmer;
         let mut found = false;

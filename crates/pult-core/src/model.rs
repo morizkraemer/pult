@@ -39,6 +39,9 @@ pub struct Show {
     /// presets on load.
     #[serde(default, rename = "phasers", skip_serializing)]
     pub legacy_phasers: Vec<Phaser>,
+    /// MA3 Shapes pool. A show file without it starts with the built-in shapes.
+    #[serde(default = "crate::shape::builtin_shapes")]
+    pub shapes: Vec<crate::shape::Shape>,
     #[serde(default)]
     pub sequences: Vec<Sequence>,
     #[serde(default)]
@@ -68,6 +71,7 @@ impl Show {
             groups: vec![],
             presets: vec![],
             legacy_phasers: vec![],
+            shapes: crate::shape::builtin_shapes(),
             sequences: vec![],
             executors: vec![],
             pages: vec![],
@@ -347,6 +351,7 @@ impl Show {
     /// the default where 0 makes no sense. Returns what it changed.
     pub fn sanitize(&mut self) -> Vec<String> {
         let mut migrated = self.migrate_legacy_phasers();
+        self.reshape_all();
         fn time(v: &mut f32, what: impl FnOnce() -> String, out: &mut Vec<String>) {
             if !v.is_finite() || *v < 0.0 {
                 out.push(format!("{} was {v}, now 0", what()));
@@ -1089,6 +1094,11 @@ pub struct Phaser {
     /// MA3 Direction: forward, backward or alternate (1-2-3-2-1).
     #[serde(default, skip_serializing_if = "is_default")]
     pub direction: PhaserDirection,
+    /// MA3 Shape this phaser is linked to: the steps take Width,
+    /// Transition, Accel and Decel from it unless set here (see
+    /// [`crate::shape`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<crate::shape::ShapeId>,
     /// MA3 phaser layers per attribute: own speed and phase spread for
     /// one attribute (e.g. Tilt twice as fast as Pan for a figure 8).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1171,6 +1181,8 @@ struct PhaserIn {
     #[serde(default)]
     direction: PhaserDirection,
     #[serde(default)]
+    shape: Option<crate::shape::ShapeId>,
+    #[serde(default)]
     layers: BTreeMap<Attribute, AttrLayer>,
     #[serde(default = "one_f32")]
     transition: f32,
@@ -1206,6 +1218,7 @@ impl From<PhaserIn> for Phaser {
             nshot: f.nshot,
             stay: f.stay,
             direction: f.direction,
+            shape: f.shape,
             layers: f.layers,
             transition: f.transition,
             speed_master: f.speed_master,
@@ -1255,6 +1268,7 @@ impl Default for Phaser {
             nshot: None,
             stay: false,
             direction: PhaserDirection::Forward,
+            shape: None,
             layers: BTreeMap::new(),
             transition: 1.0,
             speed_master: None,
@@ -1423,6 +1437,19 @@ pub struct PhaserStep {
     /// Free spline handles of the relative layer.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub free_rel: BTreeMap<Attribute, [f32; 2]>,
+    /// Values set in this step itself, which win over a linked shape.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub own: std::collections::BTreeSet<StepField>,
+}
+
+/// A per-step value a shape can give (see [`PhaserStep::own`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepField {
+    Width,
+    Transition,
+    Accel,
+    Decel,
 }
 
 /// Accel / Decel of a new step: MA3's -100 % (eased start and end).
@@ -1441,6 +1468,7 @@ impl PhaserStep {
             ease: BTreeMap::new(),
             free: BTreeMap::new(),
             free_rel: BTreeMap::new(),
+            own: Default::default(),
         }
     }
 }
@@ -1468,6 +1496,8 @@ impl<'de> Deserialize<'de> for PhaserStep {
             free: BTreeMap<Attribute, [f32; 2]>,
             #[serde(default)]
             free_rel: BTreeMap<Attribute, [f32; 2]>,
+            #[serde(default)]
+            own: std::collections::BTreeSet<StepField>,
             // Before Accel/Decel: sine or linear halves.
             #[serde(default)]
             curve_in: Curve,
@@ -1492,6 +1522,7 @@ impl<'de> Deserialize<'de> for PhaserStep {
                 ease: f.ease,
                 free: f.free,
                 free_rel: f.free_rel,
+                own: f.own,
             },
             Repr::Bare(values) => PhaserStep::new(values),
         })
