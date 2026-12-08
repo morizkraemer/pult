@@ -19,7 +19,7 @@ export interface ObjRef { kind: ObjectKind; spans: Span[] }
 /** A preset as the engine takes it: id (3) or pool address ("4.3"). */
 export type PresetRef = number | string;
 /** `At 0 Thru 100` fans: `to` is the level of the last fixture. */
-export type AtValue = { level: number; to?: number } | { preset: PresetRef } | { release: true };
+export type AtValue = { level: number; to?: number; raw?: string } | { preset: PresetRef } | { release: true };
 /** `Fade 3` / `Delay 0 Thru 2`; no `from` = take the timing away. */
 export interface Timing { from?: number; to?: number }
 
@@ -203,7 +203,7 @@ export function parse(text: string): Parsed {
       const n = toks[i]?.toLowerCase();
       if (n === 'full') { p.at = { level: 100 }; i++; }
       else if (n === 'zero') { p.at = { level: 0 }; i++; }
-      else if (num(n)) { p.at = { level: parseFloat(n!) }; i++; }
+      else if (num(n)) { p.at = n!.includes('.') ? { level: parseFloat(n!), raw: n! } : { level: parseFloat(n!) }; i++; }
       // At 0 Thru 100: a fan across the selection.
       if (p.at && 'level' in p.at && WORDS[toks[i]?.toLowerCase()]?.word === 'thru') {
         const m = toks[i + 1]?.toLowerCase();
@@ -715,6 +715,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
             const t = poolRef(p.at.preset, ctx.presetKind) as string;
             if (t.split('.')[0] !== pool) throw new Error(`a preset stays in its pool: ${Verb} Preset ${ref} At ${pool}.<n>`);
             to = parseInt(t.split('.')[1]);
+          } else if (p.at && 'level' in p.at && p.at.raw) {
+            // At 1.12 (pool.number; parsed as text so 1.10 is not 1.1)
+            const [tp, tn] = p.at.raw.split('.');
+            if (tp !== pool) throw new Error(`a preset stays in its pool: ${Verb} Preset ${ref} At ${pool}.<n>`);
+            to = Number(tn);
           } else if (p.at && 'level' in p.at) to = p.at.level;
           if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} Preset ${ref} At <n>`);
           return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: 'preset', from: src.id, to }] };

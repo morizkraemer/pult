@@ -91,6 +91,8 @@ class Swipey {
   release() {
     const o = this.open;
     this.open = null;
+    // The "let go to run" preview is done; keys that open a pop-up leave no echo.
+    if (o?.hot && ['label', 'delete', 'edit', 'settings'].includes(o.hot)) ui.echo = { text: '', error: false };
     if (o?.hot) void this.run(o.target, o.hot);
   }
 

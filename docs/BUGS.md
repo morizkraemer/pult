@@ -149,3 +149,6 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | # | Bug | Repro | Status |
 |---|-----|-------|--------|
 | 64 | Move Group/Sequence n At m left runtime state on the old number: the selected group dropped out of the selection, and a running sequence kept playing under a number that no longer existed (its executor showed it off and could not stop it). Oops of a Move had the same problem the other way. | Group 1 selected, Go sequence 1, `Move Sequence 1 At 30`, `Move Group 1 At 30` | fixed: selection, programmer lines, running playbacks, swap, preview and phaser start times follow the move; Oops moves them back |
+| 65 | `Copy Preset 1.1 At 1.9` and `Move Preset 1.9 At 1.12` were refused: the target was read as the number 1.9 (and 1.10 would have been 1.1). | as written | fixed: `At pool.n` is read as text |
+| 66 | After sliding to Delete or Label, the command line echo kept saying "Delete Group 3 · let go to run" behind the pop-up. | hold a group tile, slide to Delete | fixed: keys that open a pop-up clear the echo |
+| 67 | Checked, ok (touch emulation): hold 400 ms opens the keys, slide to Move + tap an empty tile moves the group; hold and let go in the middle does nothing (no stray tap select); Delete asks first; Copy/Move refuse taken slots; Copy/Move sequence takes the executor along on Move. | | ok |

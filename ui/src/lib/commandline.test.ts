@@ -355,6 +355,9 @@ describe('Copy and Move of pool objects (Swipey Copy / Move)', () => {
     expect(run('Copy Preset 5.2 At 6').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'preset', from: 9, to: 6 }]);
     expect(() => run('Move Preset 4.4 At Preset 5.1')).toThrow(/stays in its pool/);
     expect(() => run('Move Preset 4.8 At 9')).toThrow(/no preset/);
+    expect(run('Copy Preset 4.4 At 4.12').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'preset', from: 4, to: 12 }]);
+    expect(run('Move Preset 4.4 At 4.10').commands).toEqual([{ cmd: 'edit', op: 'move_pool_item', pool: 'preset', from: 4, to: 10 }]);
+    expect(() => run('Move Preset 4.4 At 5.1')).toThrow(/stays in its pool/);
   });
   it('views and macros stay on the screen side', () => {
     expect(run('Move View 2 At View 6').view).toEqual({ op: 'move', id: 2, to: 6 });
