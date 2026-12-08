@@ -167,7 +167,7 @@ export interface Binding { device: string; control: InputControl; target: InputT
 export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[] }
 export interface Learned { device: string; control: InputControl; label: string; name: string | null; detected: 'button' | 'fader' | 'encoder' | 'stick'; mode: InputMode; min: number; max: number }
 export interface InputDevice {
-  name: string; kind: 'midi' | 'dmx' | 'gamepad'; online: boolean; output: boolean;
+  name: string; kind: 'midi' | 'hid' | 'dmx' | 'gamepad'; online: boolean; output: boolean;
   profile: { id: string; name: string; adds: string } | null; bindings: number; last_seen: number | null;
 }
 export interface InputState { learning: boolean; learned: Learned | null; devices: InputDevice[]; feedback: boolean[]; error: string | null }

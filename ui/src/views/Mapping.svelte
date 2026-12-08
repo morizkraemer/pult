@@ -30,7 +30,7 @@
   let device = $state<string | null>(null);
   const shown = $derived(bindings.map((b, i) => ({ b, i })).filter(({ b }) => device === null || b.device === device));
   function kindText(d: (typeof devices)[number]): string {
-    const k = d.kind === 'midi' ? 'MIDI' : d.kind === 'dmx' ? 'DMX in' : 'Gamepad';
+    const k = d.kind === 'midi' ? 'MIDI' : d.kind === 'hid' ? 'USB HID' : d.kind === 'dmx' ? 'DMX in' : 'Gamepad';
     return `${k} · ${d.profile ? 'profile' : d.bindings ? 'learned, no profile' : 'no bindings yet'}`;
   }
   function fbText(d: (typeof devices)[number]): string {

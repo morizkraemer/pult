@@ -110,6 +110,8 @@ pub struct Engine {
     pub input: pult_core::input::InputRuntime,
     /// MIDI ports found on this machine.
     pub midi_ports: Vec<crate::input::MidiPort>,
+    /// USB HID controllers bridged to MIDI.
+    pub hid_ports: Vec<crate::input::MidiPort>,
     /// Command keys and encoder turns from controllers, for the UI.
     pub screen_events: Vec<pult_core::input::ScreenEvent>,
     /// Why DMX input is not listening, if it is not.
@@ -182,6 +184,7 @@ impl Engine {
             autosaved: None,
             input: Default::default(),
             midi_ports: Vec::new(),
+            hid_ports: Vec::new(),
             screen_events: Vec::new(),
             input_error: None,
         }
@@ -370,7 +373,9 @@ impl Engine {
     fn input_snapshot(&self) -> Value {
         use pult_core::input::profile_for;
         let now = self.now();
-        let mut names: Vec<String> = self.midi_ports.iter().map(|p| p.name.clone()).collect();
+        let ports: Vec<&crate::input::MidiPort> =
+            self.midi_ports.iter().chain(&self.hid_ports).collect();
+        let mut names: Vec<String> = ports.iter().map(|p| p.name.clone()).collect();
         for n in self
             .input
             .seen
@@ -384,17 +389,19 @@ impl Engine {
         let devices: Vec<Value> = names
             .iter()
             .map(|n| {
-                let port = self.midi_ports.iter().find(|p| &p.name == n);
+                let port = ports.iter().find(|p| &p.name == n);
                 let seen = self.input.seen.get(n);
-                let kind = seen.map(|s| s.kind).unwrap_or(if port.is_some() {
-                    "midi"
+                let kind = if let Some(p) = port {
+                    p.kind
+                } else if let Some(s) = seen {
+                    s.kind
                 } else if n == "Art-Net" || n == "sACN" {
                     "dmx"
                 } else if n.to_lowercase().contains("gamepad") || n.contains("STANDARD GAMEPAD") {
                     "gamepad"
                 } else {
                     "midi"
-                });
+                };
                 // Gamepads and DMX are online while they send.
                 let online =
                     port.is_some_and(|p| p.input) || seen.is_some_and(|s| now - s.last_seen < 5.0);

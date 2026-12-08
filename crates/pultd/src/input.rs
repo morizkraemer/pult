@@ -1,6 +1,7 @@
 //! Controller input I/O: MIDI in and out (midir; ports are found and
 //! reconnected every two seconds, so controllers can be plugged in while
-//! Pult runs), Art-Net and sACN as DMX input, and the worker that feeds
+//! Pult runs), USB HID controllers bridged to MIDI (see [`crate::hid`]),
+//! Art-Net and sACN as DMX input, and the worker that feeds
 //! it all into the engine. What a control does lives in
 //! [`pult_core::input`].
 
@@ -20,6 +21,15 @@ pub struct MidiPort {
     pub name: String,
     pub input: bool,
     pub output: bool,
+    /// "midi", or "hid" for a USB HID device bridged to MIDI.
+    pub kind: &'static str,
+}
+
+/// Where feedback for a device goes.
+enum Out {
+    Midi(midir::MidiOutputConnection),
+    /// MIDI feedback for a bridged HID device's thread.
+    Hid(Sender<Vec<u8>>),
 }
 
 enum Msg {
@@ -27,7 +37,7 @@ enum Msg {
     Dmx(&'static str, u16, Vec<u8>),
 }
 
-type Outputs = Arc<Mutex<HashMap<String, midir::MidiOutputConnection>>>;
+type Outputs = Arc<Mutex<HashMap<String, Out>>>;
 
 const TICK: Duration = Duration::from_millis(20);
 const CLIENT: &str = "Pult";
@@ -41,6 +51,13 @@ pub fn spawn(engine: Shared, events: broadcast::Sender<String>) {
             .name("midi".into())
             .spawn(move || midi_scanner(engine, tx, outputs))
             .expect("spawn midi thread");
+    }
+    {
+        let (engine, tx, outputs) = (engine.clone(), tx.clone(), outputs.clone());
+        std::thread::Builder::new()
+            .name("hid".into())
+            .spawn(move || hid_scanner(engine, tx, outputs))
+            .expect("spawn hid thread");
     }
     {
         let engine = engine.clone();
@@ -109,10 +126,16 @@ fn send_feedback(outputs: &Outputs, fb: Vec<Feedback>) {
     }
     let mut outs = outputs.lock().unwrap();
     for f in fb {
-        if let Some(c) = outs.get_mut(&f.device) {
-            if let Err(e) = c.send(&f.midi) {
-                tracing::debug!("MIDI out {}: {e}", f.device);
+        match outs.get_mut(&f.device) {
+            Some(Out::Midi(c)) => {
+                if let Err(e) = c.send(&f.midi) {
+                    tracing::debug!("MIDI out {}: {e}", f.device);
+                }
             }
+            Some(Out::Hid(c)) => {
+                let _ = c.send(f.midi);
+            }
+            None => {}
         }
     }
 }
@@ -188,7 +211,7 @@ fn scan(
     let mut new_outputs = Vec::new();
     {
         let mut outs = outputs.lock().unwrap();
-        outs.retain(|n, _| out_ports.iter().any(|(m, _)| m == n));
+        outs.retain(|n, o| matches!(o, Out::Hid(_)) || out_ports.iter().any(|(m, _)| m == n));
         for (name, port) in &out_ports {
             if outs.contains_key(name) {
                 continue;
@@ -197,7 +220,7 @@ fn scan(
             match mo.connect(port, "pult-out") {
                 Ok(c) => {
                     tracing::info!("MIDI out: {name}");
-                    outs.insert(name.clone(), c);
+                    outs.insert(name.clone(), Out::Midi(c));
                     new_outputs.push(name.clone());
                 }
                 Err(e) => tracing::warn!("MIDI out {name}: {e}"),
@@ -211,6 +234,7 @@ fn scan(
             name: n.clone(),
             input: true,
             output: out_ports.iter().any(|(m, _)| m == n),
+            kind: "midi",
         });
     }
     for (n, _) in &out_ports {
@@ -219,6 +243,7 @@ fn scan(
                 name: n.clone(),
                 input: false,
                 output: true,
+                kind: "midi",
             });
         }
     }
@@ -228,6 +253,37 @@ fn scan(
     }
     e.midi_ports = ports;
     Ok(())
+}
+
+/// Runs the HID scanner: bridged devices send their MIDI into the worker
+/// and take feedback like a MIDI output.
+fn hid_scanner(engine: Shared, tx: Sender<Msg>, outputs: Outputs) {
+    let (e1, e2, o2) = (engine.clone(), engine, outputs.clone());
+    crate::hid::scanner(
+        move |device, midi| {
+            let _ = tx.send(Msg::Midi(device.to_string(), midi));
+        },
+        move |opened| {
+            outputs
+                .lock()
+                .unwrap()
+                .insert(opened.name.clone(), Out::Hid(opened.send));
+            let mut e = crate::engine::lock(&e1);
+            e.input.resend(&opened.name);
+            e.hid_ports.push(MidiPort {
+                name: opened.name,
+                input: true,
+                output: true,
+                kind: "hid",
+            });
+        },
+        move |name| {
+            o2.lock().unwrap().remove(name);
+            crate::engine::lock(&e2)
+                .hid_ports
+                .retain(|p| p.name != name);
+        },
+    );
 }
 
 /// Ports Pult itself or the system make that are not controllers.

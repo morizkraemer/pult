@@ -2,6 +2,7 @@
 
 mod api;
 mod engine;
+mod hid;
 mod input;
 mod library;
 mod output;

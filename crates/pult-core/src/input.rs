@@ -781,10 +781,21 @@ pub const PROFILES: &[Profile] = &[
         adds: "Pad colours, key LEDs",
         matches: &["apc mini mk2"],
     },
+    Profile {
+        id: "kontrol-f1",
+        name: "Native Instruments Traktor Kontrol F1 (USB HID)",
+        adds: "Pad colours, key LEDs, 12-bit faders and knobs",
+        // The name pultd's HID bridge gives it; NI's own MIDI mode ports
+        // ("Traktor Kontrol F1 - 1 Input") are a different layout.
+        matches: &["traktor kontrol f1"],
+    },
 ];
 
 pub fn profile_for(device: &str) -> Option<&'static Profile> {
     let d = device.to_lowercase();
+    if d.contains(" - ") && d.contains("kontrol f1") {
+        return None;
+    }
     PROFILES
         .iter()
         .find(|p| p.matches.iter().any(|m| d.contains(m)))
@@ -824,6 +835,30 @@ impl Profile {
                 },
             ) => Some(FeedbackStyle::Led {
                 on: 1,
+                off: 0,
+                channel: None,
+            }),
+            // Kontrol F1 through pultd's HID bridge: pads lit amber, dim
+            // white when off; button LEDs by brightness (velocity).
+            (
+                "kontrol-f1",
+                Control::Note {
+                    channel: 1,
+                    number: 0..=15,
+                },
+            ) => Some(FeedbackStyle::Led {
+                on: 127,
+                off: 8,
+                channel: None,
+            }),
+            (
+                "kontrol-f1",
+                Control::Note {
+                    channel: 1,
+                    number: 16..=23 | 29..=32,
+                },
+            ) => Some(FeedbackStyle::Led {
+                on: 127,
                 off: 0,
                 channel: None,
             }),
@@ -926,6 +961,50 @@ impl Profile {
                     number: 122,
                 },
             ) => "Shift".into(),
+            // Pads count row by row from the top left, as on the F1.
+            (
+                "kontrol-f1",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 0..=15,
+                },
+            ) => format!("Pad {}", n + 1),
+            (
+                "kontrol-f1",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 16..=24,
+                },
+            ) => [
+                "Sync",
+                "Quant",
+                "Capture",
+                "Shift",
+                "Reverse",
+                "Type",
+                "Size",
+                "Browse",
+                "Encoder push",
+            ][*n as usize - 16]
+                .into(),
+            (
+                "kontrol-f1",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 29..=32,
+                },
+            ) => format!("Stop {}", n - 28),
+            (
+                "kontrol-f1",
+                Control::Cc {
+                    channel: 1,
+                    number: 1,
+                },
+            ) => "Encoder".into(),
+            ("kontrol-f1", Control::PitchBend { channel: c @ 1..=4 }) => format!("Knob {c}"),
+            ("kontrol-f1", Control::PitchBend { channel: c @ 5..=8 }) => {
+                format!("Fader {}", c - 4)
+            }
             _ => return None,
         })
     }
