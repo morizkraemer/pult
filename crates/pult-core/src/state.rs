@@ -1232,6 +1232,28 @@ impl EngineState {
         }
     }
 
+    /// Programmer lines that ran a phaser of the old phaser pool run the
+    /// preset it became (see `Show::migrate_legacy_phasers_map`); lines
+    /// whose phaser is gone are dropped.
+    pub fn follow_legacy_phasers(
+        &mut self,
+        map: &BTreeMap<crate::model::PhaserId, crate::model::PresetId>,
+    ) {
+        let p = &mut self.programmer;
+        for lines in [&mut p.lines, &mut p.inactive_lines] {
+            lines.retain_mut(|l| match &l.content {
+                LineContent::Phaser(ph) if ph.legacy_ref => match map.get(&ph.id) {
+                    Some(id) => {
+                        l.content = LineContent::Preset(*id);
+                        true
+                    }
+                    None => false,
+                },
+                _ => true,
+            });
+        }
+    }
+
     /// Follows a Move of a group, phaser or sequence to another pool slot
     /// (see `edit::Edit::MovePoolItem`): the selection, programmer lines and
     /// a running sequence keep working under the new number.

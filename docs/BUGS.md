@@ -166,3 +166,10 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | 69 | The Edit line pop-up opened low in the middle of the screen, right over the Groups and Presets pools that View 4 added for it, so "tap a box, then a pool tile" needed the pop-up dragged away first. | View 4, Edit line, Selection | fixed: it opens at the top, over the cue sheet; dragging still works and is remembered |
 | 70 | Edit line header showed "◀ Line 0" on the first line; Cook line stayed enabled on a line that is no longer a recipe (did nothing). | | fixed |
 | 71 | Checked, ok: line MAtricks and fade/delay fans resolve live (Rust and the UI Result strip use the same slot maths); Blocks stepper, Selection by group tile tap; Cook Cue / Cook Sequence (groups become fixtures, presets become values, phaser lines keep the phaser); Cook of a missing cue refused; compact pop-up tabs at medium size. Note: View 4's new pools only show on screens whose views were never saved (saved shows keep their own View 4). | | ok |
+
+## Phaser presets review (6e9003b)
+
+| # | Bug | Repro | Status |
+|---|-----|-------|--------|
+| 72 | Restarting on an autosave written before phasers became presets: the show's phasers moved into presets, but a phaser running in the programmer came back as an empty phaser (no steps), so it silently stopped. | Old pultd: Group 1, Phaser 3; restart with the new pultd | fixed: autosaved programmer lines follow their phaser into the new preset (test with a real old autosave in tests/data) |
+| 73 | Checked, ok: old cue lines run the migrated presets (sequence 2 kept running); Phaser layer starts a programmer-only phaser (no pool or preset entry); `Store Preset 1.20` stores it with the ∿ mark; `Edit Preset 1.20` opens it in the step bar after a full Clear; tests (speed clock per line, accel/decel, recipe) pass. | | ok |
