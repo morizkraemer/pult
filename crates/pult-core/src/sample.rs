@@ -331,7 +331,9 @@ pub fn sample_show() -> Show {
             bpm: 60.0,
             phase_from: 0.0,
             phase_to: 360.0,
-            width: 1.0,
+            // One cycle per beat, as phasers were before MA3 beats.
+            width: 0.5,
+            measure: Some(1.0),
             transition: 1.0,
             speed_master: None,
             size: 1.0,
@@ -340,6 +342,7 @@ pub fn sample_show() -> Show {
             on_stop: Default::default(),
             stop_fade: 1.0,
             legacy_ref: false,
+            ..Phaser::default()
         },
         Phaser {
             id: 2,
@@ -352,7 +355,9 @@ pub fn sample_show() -> Show {
             bpm: 30.0,
             phase_from: 0.0,
             phase_to: 0.0,
-            width: 1.0,
+            // One cycle per beat, as phasers were before MA3 beats.
+            width: 0.5,
+            measure: Some(1.0),
             transition: 1.0,
             speed_master: None,
             size: 1.0,
@@ -361,6 +366,7 @@ pub fn sample_show() -> Show {
             on_stop: Default::default(),
             stop_fade: 1.0,
             legacy_ref: false,
+            ..Phaser::default()
         },
     ];
     show.sequences.push(Sequence {
@@ -508,6 +514,7 @@ fn phaser(
     bpm: f32,
     steps: Vec<AttributeValues>,
 ) -> Phaser {
+    let n = steps.len().max(1) as f32;
     Phaser {
         id,
         name: name.into(),
@@ -516,7 +523,9 @@ fn phaser(
         bpm,
         phase_from: 0.0,
         phase_to: 360.0,
-        width: 1.0,
+        // One cycle per beat (Measure 1), each step an equal share.
+        width: 1.0 / n,
+        measure: Some(1.0),
         transition: 1.0,
         speed_master: None,
         size: 1.0,
@@ -525,6 +534,7 @@ fn phaser(
         on_stop: Default::default(),
         stop_fade: 1.0,
         legacy_ref: false,
+        ..Phaser::default()
     }
 }
 

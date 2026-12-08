@@ -640,6 +640,10 @@ impl Engine {
                 let n = st.stomp(show, fixtures, &attributes, now).map_err(e)?;
                 return Ok(json!({ "count": n }));
             }
+            Command::PhaserPhase { op, phaser } => {
+                let n = st.phaser_phase(show, op, phaser).map_err(e)?;
+                return Ok(json!({ "count": n }));
+            }
             Command::ApplyPhaser { phaser } => {
                 let id = st.apply_phaser(show, *phaser, now).map_err(e)?;
                 return Ok(json!({ "id": id }));

@@ -395,8 +395,13 @@ impl Show {
             finite(&mut p.width, 1.0, || w("width"), &mut out);
             finite(&mut p.transition, 1.0, || w("transition"), &mut out);
             finite(&mut p.size, 1.0, || w("size"), &mut out);
+            if let Some(m) = &mut p.measure {
+                time(m, || w("measure"), &mut out);
+            }
             for st in &mut p.steps {
-                time(&mut st.length, || w("step length"), &mut out);
+                if let Some(sw) = &mut st.width {
+                    time(sw, || w("step width"), &mut out);
+                }
             }
         }
         out
@@ -594,11 +599,8 @@ impl Show {
         if p.steps.is_empty() {
             errs.push(format!("{what}: needs at least one step"));
         }
-        if p.steps
-            .iter()
-            .any(|s| s.length.is_nan() || s.length <= 0.0 || s.length.is_infinite())
-        {
-            errs.push(format!("{what}: step lengths must be above 0"));
+        if !(p.cycle_beats() > 0.0 && p.cycle_beats().is_finite()) {
+            errs.push(format!("{what}: the steps must last longer than 0 beats"));
         }
         if let Some(m) = p.speed_master {
             if self.executor(m).map(|e| &e.assignment) != Some(&Assignment::FxSpeed) {
@@ -1040,6 +1042,7 @@ impl Preset {
 /// the same with no transition is a chase. Phase 0 → 360 spreads one full
 /// cycle across the group in group order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "PhaserIn")]
 pub struct Phaser {
     /// Tells phasers in the programmer apart (the editor picks one by
     /// it); not a pool number. 0 inside presets.
@@ -1052,7 +1055,8 @@ pub struct Phaser {
     pub steps: Vec<PhaserStep>,
     #[serde(default)]
     pub mode: PhaserMode,
-    /// Cycles per minute at speed master 100%.
+    /// MA3 Speed: beats per minute at speed master 100 %. A step lasts its
+    /// Width in beats; the cycle is Measure beats, else all widths added.
     pub bpm: f32,
     /// Phase of the first fixture of the target, degrees.
     #[serde(default)]
@@ -1061,12 +1065,24 @@ pub struct Phaser {
     /// one cycle evenly, 0 → 0 runs all fixtures in sync.
     #[serde(default)]
     pub phase_to: f32,
-    /// How long each step lasts, as a share of its length (0..=1), MA3
-    /// style: narrower steps follow on sooner, so the motion finishes early
-    /// in the cycle; for the rest intensity is off and other attributes
-    /// rest at step 1. 1 = the steps fill the cycle.
+    /// MA3 Width: how long a step lasts, in beats (1 = 100 % = one beat,
+    /// 2 = 200 %); a step's own width overrides it.
     #[serde(default = "one_f32")]
     pub width: f32,
+    /// MA3 Measure: beats in one cycle. `None` = the steps' widths added.
+    /// Steps that end before the measure leave a rest (intensity off,
+    /// other attributes at step 1); steps past it are cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure: Option<f32>,
+    /// MA3 Sync: on, every phaser at the same speed runs on one clock (a
+    /// recalled phaser lines up with the others); off, it starts its cycle
+    /// at step 1 when it is applied or its cue starts.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub sync: bool,
+    /// MA3 phaser layers per attribute: own speed and phase spread for
+    /// one attribute (e.g. Tilt twice as fast as Pan for a figure 8).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub layers: BTreeMap<Attribute, AttrLayer>,
     /// Part of each step spent fading into the next step (0 = hard cut,
     /// 1 = continuous fade).
     #[serde(default = "one_f32")]
@@ -1099,6 +1115,136 @@ pub struct Phaser {
     /// Loaded from an old show file's pool reference; see [`LineContent::Phaser`].
     #[serde(skip)]
     pub legacy_ref: bool,
+    /// Timing format: 2 = MA3 beats (Width in beats, Measure). Files
+    /// without it (1) had step lengths as shares of one cycle per beat and
+    /// are converted on load.
+    pub timing: u8,
+}
+/// Own speed and phase of one attribute in a phaser (MA3 phaser layers
+/// per attribute). Unset = the phaser's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AttrLayer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bpm: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_from: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_to: Option<f32>,
+}
+
+/// A phaser as read from a file or the API, before old timing is
+/// converted (see [`Phaser::timing`]).
+#[derive(Deserialize)]
+struct PhaserIn {
+    #[serde(default)]
+    id: PhaserId,
+    #[serde(default)]
+    name: String,
+    steps: Vec<PhaserStep>,
+    #[serde(default)]
+    mode: PhaserMode,
+    bpm: f32,
+    #[serde(default)]
+    phase_from: f32,
+    #[serde(default)]
+    phase_to: f32,
+    #[serde(default = "one_f32")]
+    width: f32,
+    #[serde(default)]
+    measure: Option<f32>,
+    #[serde(default = "yes")]
+    sync: bool,
+    #[serde(default)]
+    layers: BTreeMap<Attribute, AttrLayer>,
+    #[serde(default = "one_f32")]
+    transition: f32,
+    #[serde(default)]
+    speed_master: Option<ExecutorId>,
+    #[serde(default = "one_f32")]
+    size: f32,
+    #[serde(default)]
+    wings: u32,
+    #[serde(default)]
+    blocks: u32,
+    #[serde(default)]
+    on_stop: OnStop,
+    #[serde(default = "one_f32")]
+    stop_fade: f32,
+    #[serde(default)]
+    timing: Option<u8>,
+}
+
+impl From<PhaserIn> for Phaser {
+    fn from(f: PhaserIn) -> Self {
+        let mut p = Phaser {
+            id: f.id,
+            name: f.name,
+            steps: f.steps,
+            mode: f.mode,
+            bpm: f.bpm,
+            phase_from: f.phase_from,
+            phase_to: f.phase_to,
+            width: f.width,
+            measure: f.measure,
+            sync: f.sync,
+            layers: f.layers,
+            transition: f.transition,
+            speed_master: f.speed_master,
+            size: f.size,
+            wings: f.wings,
+            blocks: f.blocks,
+            on_stop: f.on_stop,
+            stop_fade: f.stop_fade,
+            legacy_ref: false,
+            timing: 2,
+        };
+        if f.timing.unwrap_or(1) < 2 {
+            // Old: one cycle per "bpm" beat, steps share it by length and
+            // last width × their share. Same look in beats: Measure 1,
+            // each step as wide as it lasted.
+            let total: f32 = p.steps.iter().map(|s| s.legacy_length.max(0.0)).sum();
+            let n = p.steps.len().max(1) as f32;
+            let w = f.width.clamp(0.0, 1.0);
+            for s in &mut p.steps {
+                let share = if total > 0.0 { s.legacy_length.max(0.0) / total } else { 1.0 / n };
+                s.width = Some(share * s.width.unwrap_or(w).clamp(0.0, 1.0));
+            }
+            p.width = 1.0 / n;
+            p.measure = Some(1.0);
+        }
+        for s in &mut p.steps {
+            s.legacy_length = 1.0;
+        }
+        p
+    }
+}
+
+impl Default for Phaser {
+    /// An empty MA3-style phaser: 60 BPM, steps one beat wide, no Measure.
+    fn default() -> Self {
+        Phaser {
+            id: 0,
+            name: String::new(),
+            steps: Vec::new(),
+            mode: PhaserMode::Absolute,
+            bpm: 60.0,
+            phase_from: 0.0,
+            phase_to: 360.0,
+            width: 1.0,
+            measure: None,
+            sync: true,
+            layers: BTreeMap::new(),
+            transition: 1.0,
+            speed_master: None,
+            size: 1.0,
+            wings: 0,
+            blocks: 0,
+            on_stop: OnStop::Fade,
+            stop_fade: 1.0,
+            legacy_ref: false,
+            timing: 2,
+        }
+    }
 }
 
 /// What a phaser does when it stops.
@@ -1121,6 +1267,8 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
 impl Phaser {
     /// A two-step wave on one attribute: `low` → `high` with full
     /// transition. What a new phaser starts as.
+    /// A two-step wave on one attribute: `low` → `high` with full
+    /// transition, one cycle per beat (Measure 1).
     pub fn wave(
         id: PhaserId,
         name: impl Into<String>,
@@ -1135,33 +1283,87 @@ impl Phaser {
                 PhaserStep::new([(attr.clone(), low)].into_iter().collect()),
                 PhaserStep::new([(attr, high)].into_iter().collect()),
             ],
-            mode: PhaserMode::Absolute,
-            bpm: 60.0,
-            phase_from: 0.0,
-            phase_to: 360.0,
-            width: 1.0,
-            transition: 1.0,
-            speed_master: None,
-            size: 1.0,
-            wings: 0,
-            blocks: 0,
-            on_stop: OnStop::Fade,
-            stop_fade: 1.0,
-            legacy_ref: false,
+            width: 0.5,
+            measure: Some(1.0),
+            ..Phaser::default()
         }
     }
+
+    /// MA3 Circle form on Pan/Tilt: four steps a quarter apart whose
+    /// per-attribute Accel / Decel make each axis a sine, so the beam
+    /// draws a round circle. Relative (around the current position),
+    /// radius `r`, 20 BPM, one beat per step.
+    pub fn circle(id: PhaserId, name: impl Into<String>, r: f32) -> Self {
+        let mut p = Phaser {
+            id,
+            name: name.into(),
+            mode: PhaserMode::Relative,
+            bpm: 20.0,
+            ..Phaser::default()
+        };
+        p.steps = circle_steps(r, 0.0, 0.0);
+        p
+    }
+
+    /// Duration of step `i` in beats.
+    pub fn step_width(&self, i: usize) -> f32 {
+        self.steps
+            .get(i)
+            .and_then(|s| s.width)
+            .unwrap_or(self.width)
+            .max(0.0)
+    }
+
+    /// Beats in one cycle.
+    pub fn cycle_beats(&self) -> f32 {
+        self.measure
+            .unwrap_or_else(|| (0..self.steps.len()).map(|i| self.step_width(i)).sum())
+            .max(0.0)
+    }
+}
+
+/// Slope factor of a quarter sine as a Hermite end slope (π/2 - 1).
+pub const SINE_EASE: f32 = std::f32::consts::FRAC_PI_2 - 1.0;
+
+/// Four Pan/Tilt steps of a circle of radius `r` around (`pan`, `tilt`):
+/// top, right, bottom, left, each axis eased like a sine.
+pub fn circle_steps(r: f32, pan: f32, tilt: f32) -> Vec<PhaserStep> {
+    // Moving away from the middle an axis leaves fast (sine) and arrives
+    // slowly; coming back it leaves slowly and arrives fast.
+    let pts = [(0.0, r), (r, 0.0), (0.0, -r), (-r, 0.0)];
+    pts.iter()
+        .map(|&(dp, dt)| {
+            let mut st = PhaserStep::new(
+                [(Attribute::Pan, pan + dp), (Attribute::Tilt, tilt + dt)]
+                    .into_iter()
+                    .collect(),
+            );
+            // At this point, the axis that is at 0 is mid-swing (fast),
+            // the one at ±r turns round (slow).
+            let fast = |d: f32| if d == 0.0 { SINE_EASE } else { -1.0 };
+            st.ease.insert(Attribute::Pan, [fast(dp), fast(dp)]);
+            st.ease.insert(Attribute::Tilt, [fast(dt), fast(dt)]);
+            st
+        })
+        .collect()
 }
 
 /// One phaser step. Older show files store a step as a bare map of
 /// values; those still load.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PhaserStep {
+    /// Values in the phaser's own layer (absolute unless the phaser's mode
+    /// is relative).
     pub values: AttributeValues,
-    /// Share of the cycle this step takes, relative to the other steps
-    /// (all 1 = evenly spaced).
-    #[serde(default = "one_f32")]
-    pub length: f32,
-    /// Overrides the phaser's width for this step.
+    /// MA3 relative layer: offsets (-1..=1) added on top, in the same step
+    /// as absolute values.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub relative: AttributeValues,
+    /// Old files: share of the cycle; converted to `width` on load.
+    #[serde(skip)]
+    pub legacy_length: f32,
+    /// This step's width in beats (MA3 Width per step); `None` = the
+    /// phaser's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<f32>,
     /// Overrides the phaser's transition for this step (the fade out of
@@ -1174,6 +1376,10 @@ pub struct PhaserStep {
     /// MA3 Decel (proportional): how the fade into this step arrives.
     /// -1 = gently, 0 = linear, 2 = abruptly.
     pub decel: f32,
+    /// MA3 Accel / Decel layers per attribute: `[accel, decel]` for one
+    /// attribute, over the step's own.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ease: BTreeMap<Attribute, [f32; 2]>,
 }
 
 /// Accel / Decel of a new step: MA3's -100 % (eased start and end).
@@ -1183,11 +1389,13 @@ impl PhaserStep {
     pub fn new(values: AttributeValues) -> Self {
         PhaserStep {
             values,
-            length: 1.0,
+            relative: AttributeValues::new(),
+            legacy_length: 1.0,
             width: None,
             transition: None,
             accel: SMOOTH,
             decel: SMOOTH,
+            ease: BTreeMap::new(),
         }
     }
 }
@@ -1197,6 +1405,8 @@ impl<'de> Deserialize<'de> for PhaserStep {
         #[derive(Deserialize)]
         struct Full {
             values: AttributeValues,
+            #[serde(default)]
+            relative: AttributeValues,
             #[serde(default = "one_f32")]
             length: f32,
             #[serde(default)]
@@ -1207,6 +1417,8 @@ impl<'de> Deserialize<'de> for PhaserStep {
             accel: Option<f32>,
             #[serde(default)]
             decel: Option<f32>,
+            #[serde(default)]
+            ease: BTreeMap<Attribute, [f32; 2]>,
             // Before Accel/Decel: sine or linear halves.
             #[serde(default)]
             curve_in: Curve,
@@ -1222,11 +1434,13 @@ impl<'de> Deserialize<'de> for PhaserStep {
         Ok(match Repr::deserialize(d)? {
             Repr::Full(f) => PhaserStep {
                 values: f.values,
-                length: f.length,
+                relative: f.relative,
+                legacy_length: f.length,
                 width: f.width,
                 transition: f.transition,
                 accel: f.accel.unwrap_or(f.curve_out.accel()),
                 decel: f.decel.unwrap_or(f.curve_in.accel()),
+                ease: f.ease,
             },
             Repr::Bare(values) => PhaserStep::new(values),
         })
@@ -1431,6 +1645,10 @@ pub struct CueLine {
     /// They fill `spread` and `timing` as the line plays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matricks: Option<crate::recipe::LineMatricks>,
+    /// Phaser lines: MA3 Change Phase, a fixture's own phase in degrees
+    /// (over the spread from Phase and MAtricks).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub phase: BTreeMap<FixtureId, f32>,
 }
 
 impl CueLine {

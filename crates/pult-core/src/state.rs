@@ -484,6 +484,22 @@ impl Programmer {
     }
 }
 
+/// How [`EngineState::phaser_phase`] changes per-fixture phases.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhaseOp {
+    /// MA3 "360": 0..360 evenly across the selection.
+    Even,
+    /// `Phase from Thru to` by MAtricks position.
+    Spread { from: f32, to: f32 },
+    /// Back to the phaser's own spread.
+    Reset,
+    /// Mirror: each phase becomes 360 - phase.
+    Invert,
+    /// Encoder: add degrees.
+    Nudge(f32),
+}
+
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum StateError {
     #[error("unknown {0} {1}")]
@@ -1195,7 +1211,8 @@ impl EngineState {
 
     /// Cycles per second of every phaser now (speed masters, Learn, BPM).
     pub fn phaser_rates(&self, show: &Show) -> BTreeMap<String, f64> {
-        // Every running phaser line, keyed as the render keys its clock.
+        // Every running phaser line, keyed as the render keys its clocks
+        // (one per line, plus one per attribute with its own speed).
         let p = &self.programmer;
         let mut lines: Vec<&CueLine> = p.inactive_lines.iter().chain(&p.lines).collect();
         for (id, pb) in &self.playbacks {
@@ -1203,14 +1220,20 @@ impl EngineState {
                 lines.extend(crate::render::sequence_phaser_lines_now(show, seq, pb));
             }
         }
-        lines
-            .into_iter()
-            .filter_map(|l| {
-                let ph = l.phaser(show)?;
-                let speed = crate::render::phaser_speed(show, self, ph);
-                Some((phaser_key(l)?, crate::phaser::rate(ph, speed)))
-            })
-            .collect()
+        let mut out = BTreeMap::new();
+        for l in lines {
+            let (Some(ph), Some(key)) = (l.phaser(show), phaser_key(l)) else {
+                continue;
+            };
+            let speed = crate::render::phaser_speed(show, self, ph);
+            for a in crate::phaser::attributes(ph) {
+                out.insert(
+                    phaser_clock_key(&key, ph, &a),
+                    crate::phaser::attr_rate(ph, &a, speed),
+                );
+            }
+        }
+        out
     }
 
     /// After a command or controller move: phasers whose rate changed carry
@@ -1440,6 +1463,25 @@ impl EngineState {
     }
 
     fn put_value(&mut self, id: FixtureId, attr: &Attribute, v: f32) {
+        self.put_value_only(id, attr, v);
+    }
+
+    /// MA3: a static value on an attribute a programmer phaser moves
+    /// replaces the phaser's absolute layer there (relative offsets keep
+    /// running on top). `show` is needed to read preset phasers.
+    fn stomp_by_value(&mut self, show: &Show, ids: &[FixtureId], attr: &Attribute) {
+        if !self.programmer.lines.iter().chain(&self.programmer.inactive_lines).any(|l| l.phaser(show).is_some()) {
+            return;
+        }
+        let set: BTreeSet<FixtureId> = ids.iter().flat_map(|i| [*i, i.main()]).collect();
+        let statics = self.strip_phasers(show, &|f| set.contains(&f), &|a| a == attr, true);
+        let values = &mut self.programmer.values;
+        for (id, a, v) in statics {
+            values.entry(id).or_default().entry(a).or_insert(v);
+        }
+    }
+
+    fn put_value_only(&mut self, id: FixtureId, attr: &Attribute, v: f32) {
         let p = &mut self.programmer;
         p.fresh = true;
         p.values.entry(id).or_default().insert(attr.clone(), v);
@@ -1459,9 +1501,11 @@ impl EngineState {
         v: f32,
     ) -> Result<(), StateError> {
         let v = clamp01(v);
-        for id in self.selected_with(show, &attr)? {
-            self.put_value(id, &attr, v);
+        let ids = self.selected_with(show, &attr)?;
+        for id in &ids {
+            self.put_value(*id, &attr, v);
         }
+        self.stomp_by_value(show, &ids, &attr);
         Ok(())
     }
 
@@ -1479,6 +1523,7 @@ impl EngineState {
         for (id, t) in self.unit_fan(&has) {
             self.put_value(id, &attr, from + (to - from) * t);
         }
+        self.stomp_by_value(show, &has, &attr);
         Ok(())
     }
 
@@ -1501,7 +1546,7 @@ impl EngineState {
         if fan.iter().all(|(_, t)| align.weight(*t) == 0.0) {
             align = crate::matricks::Align::Off;
         }
-        for id in units {
+        for &id in &units {
             let t = fan
                 .iter()
                 .find(|(f, _)| *f == id)
@@ -1519,6 +1564,7 @@ impl EngineState {
                 .unwrap_or_else(|| show.unit(id).map(|u| u.default(&attr)).unwrap_or(0.0));
             self.put_value(id, &attr, clamp01(base + delta));
         }
+        self.stomp_by_value(show, &units, &attr);
         Ok(())
     }
 
@@ -1547,6 +1593,33 @@ impl EngineState {
             return self.place_phaser(show, LineContent::Preset(preset), now);
         }
         let kind = pr.kind;
+        // MA3: a static preset replaces the absolute layer of programmer
+        // phasers on its attributes for the selected fixtures.
+        let attrs: BTreeSet<Attribute> = pr
+            .global
+            .keys()
+            .chain(pr.per_type.values().flat_map(|v| v.keys()))
+            .chain(pr.per_fixture.values().flat_map(|v| v.keys()))
+            .cloned()
+            .collect();
+        if !attrs.is_empty() {
+            let ids: BTreeSet<FixtureId> = self
+                .programmer
+                .targets()
+                .iter()
+                .flat_map(|t| show.resolve_target(t))
+                .flat_map(|f| [f, f.main()])
+                .collect();
+            if self.programmer.lines.iter().chain(&self.programmer.inactive_lines).any(|l| l.phaser(show).is_some()) {
+                let statics =
+                    self.strip_phasers(show, &|f| ids.contains(&f), &|a| attrs.contains(a), true);
+                for (id, a, v) in statics {
+                    if !attrs.contains(&a) {
+                        self.programmer.values.entry(id).or_default().entry(a).or_insert(v);
+                    }
+                }
+            }
+        }
         self.programmer.fresh = true;
         for target in self.programmer.targets() {
             // A preset of the same kind on the same target replaces the old one.
@@ -1590,9 +1663,96 @@ impl EngineState {
         Ok(id)
     }
 
+    /// Takes attributes out of programmer phaser lines on some fixtures:
+    /// `hit` picks the fixtures, `keep` the attributes. `abs_only` takes
+    /// only the absolute layer (a static value replaces it; a relative
+    /// offset keeps running on top, MA3). Lines split so other fixtures
+    /// keep the whole phaser. Returns the static values of preset lines
+    /// that were taken apart, for the caller to keep.
+    fn strip_phasers(
+        &mut self,
+        show: &Show,
+        hit: &dyn Fn(FixtureId) -> bool,
+        keep: &dyn Fn(&Attribute) -> bool,
+        abs_only: bool,
+    ) -> Vec<(FixtureId, Attribute, f32)> {
+        let mut next_id = self.programmer.next_phaser_id();
+        let mut statics = Vec::new();
+        for inactive in [false, true] {
+            let lines = if inactive {
+                &mut self.programmer.inactive_lines
+            } else {
+                &mut self.programmer.lines
+            };
+            let old = std::mem::take(lines);
+            let mut out = Vec::with_capacity(old.len());
+            for line in old {
+                let Some(p) = line.phaser(show).cloned() else {
+                    out.push(line);
+                    continue;
+                };
+                let rel_mode = p.mode == crate::model::PhaserMode::Relative;
+                let touches = crate::phaser::attributes(&p).iter().any(|a| {
+                    keep(a)
+                        && (!abs_only
+                            || (!rel_mode && p.steps.iter().any(|s| s.values.contains_key(a))))
+                });
+                let targets = show.resolve_target(&line.target);
+                let (on, off): (Vec<FixtureId>, Vec<FixtureId>) =
+                    targets.iter().copied().partition(|f| hit(*f));
+                if on.is_empty() || !touches {
+                    out.push(line);
+                    continue;
+                }
+                if !off.is_empty() {
+                    let mut rest = line.clone();
+                    rest.target = Target::Fixtures(off);
+                    out.push(rest);
+                }
+                let is_preset = matches!(line.content, LineContent::Preset(_));
+                // A preset's own static values stay with these fixtures.
+                if is_preset {
+                    let mut mine = line.clone();
+                    mine.target = Target::Fixtures(on.clone());
+                    statics.extend(crate::render::line_values(show, &mine));
+                }
+                let mut left = p;
+                for st in &mut left.steps {
+                    if !(abs_only && rel_mode) {
+                        st.values.retain(|a, _| !keep(a));
+                    }
+                    if !abs_only {
+                        st.relative.retain(|a, _| !keep(a));
+                    }
+                }
+                if left
+                    .steps
+                    .iter()
+                    .any(|st| !st.values.is_empty() || !st.relative.is_empty())
+                {
+                    if is_preset {
+                        left.id = next_id;
+                        next_id += 1;
+                    }
+                    let mut mine = line.clone();
+                    mine.target = Target::Fixtures(on);
+                    mine.content = LineContent::Phaser(Box::new(left));
+                    out.push(mine);
+                }
+            }
+            *(if inactive {
+                &mut self.programmer.inactive_lines
+            } else {
+                &mut self.programmer.lines
+            }) = out;
+        }
+        statics
+    }
+
     /// MA3 Stomp: phasers on `fixtures` (None = the selection) stop, and
-    /// every attribute they drove holds its static value: what sits under
-    /// the phaser (programmer or playback), else the default. The value
+    /// every attribute they drove holds a static value: step 1's absolute
+    /// value (MA3: "the last static value in step 1"), or for a relative
+    /// phaser what sits under it (no offset), else the default. The value
     /// lands in the programmer, so it also holds against a playback's
     /// phaser. `attrs` empty = all attributes (else e.g. the Position
     /// feature group). Returns how many unit attributes were stomped.
@@ -1615,14 +1775,15 @@ impl EngineState {
         let keep = |a: &Attribute| attrs.is_empty() || attrs.contains(a);
 
         // Unit attributes a running phaser drives on these fixtures.
-        let mut stomped: BTreeSet<(FixtureId, Attribute)> = BTreeSet::new();
+        let mut stomped: BTreeMap<(FixtureId, Attribute), Option<f32>> = BTreeMap::new();
         for (_, line, _) in self.running_phasers(show, now) {
             let Some(p) = line.phaser(show) else { continue };
             let targets = show.resolve_target(&line.target);
             for a in crate::phaser::attributes(p).into_iter().filter(|a| keep(a)) {
+                let step1 = crate::phaser::first_absolute(p, &a);
                 for id in show.expand(&targets, &a) {
                     if hit(id) {
-                        stomped.insert((id, a.clone()));
+                        stomped.insert((id, a.clone()), step1);
                     }
                 }
             }
@@ -1632,70 +1793,14 @@ impl EngineState {
         }
         let under = crate::render::resolve_static(show, self, now);
 
-        // Programmer phaser lines: the stomped fixtures lose those
-        // attributes; the rest of the line keeps running untouched.
-        let mut next_id = self.programmer.next_phaser_id();
-        let mut statics: Vec<(FixtureId, Attribute, f32)> = Vec::new();
-        for inactive in [false, true] {
-            let old = std::mem::take(if inactive {
-                &mut self.programmer.inactive_lines
-            } else {
-                &mut self.programmer.lines
-            });
-            let mut out = Vec::with_capacity(old.len());
-            for line in old {
-                let Some(p) = line.phaser(show).cloned() else {
-                    out.push(line);
-                    continue;
-                };
-                let targets = show.resolve_target(&line.target);
-                let (on, off): (Vec<FixtureId>, Vec<FixtureId>) =
-                    targets.iter().copied().partition(|f| hit(*f));
-                if on.is_empty() {
-                    out.push(line);
-                    continue;
-                }
-                if !off.is_empty() {
-                    let mut rest = line.clone();
-                    rest.target = Target::Fixtures(off);
-                    out.push(rest);
-                }
-                // A preset's own static values stay with the stomped fixtures.
-                if matches!(line.content, LineContent::Preset(_)) {
-                    let mut mine = line.clone();
-                    mine.target = Target::Fixtures(on.clone());
-                    statics.extend(crate::render::line_values(show, &mine));
-                }
-                let mut left = p;
-                for st in &mut left.steps {
-                    st.values.retain(|a, _| !keep(a));
-                }
-                if left.steps.iter().any(|st| !st.values.is_empty()) {
-                    if matches!(line.content, LineContent::Preset(_)) {
-                        left.id = next_id;
-                        next_id += 1;
-                    }
-                    let mut mine = line.clone();
-                    mine.target = Target::Fixtures(on);
-                    mine.content = LineContent::Phaser(Box::new(left));
-                    out.push(mine);
-                }
-            }
-            *(if inactive {
-                &mut self.programmer.inactive_lines
-            } else {
-                &mut self.programmer.lines
-            }) = out;
-        }
+        let statics = self.strip_phasers(show, &hit, &keep, false);
         let values = &mut self.programmer.values;
         for (id, a, v) in statics {
             values.entry(id).or_default().entry(a).or_insert(v);
         }
-        for (id, a) in &stomped {
-            let v = under
-                .get(id)
-                .and_then(|s| s.get(a))
-                .copied()
+        for ((id, a), step1) in &stomped {
+            let v = step1
+                .or_else(|| under.get(id).and_then(|s| s.get(a)).copied())
                 .or_else(|| show.unit(*id).map(|u| u.default(a)))
                 .unwrap_or(0.0);
             values.entry(*id).or_default().insert(a.clone(), v);
@@ -1718,6 +1823,62 @@ impl EngineState {
             }
         }
         found
+    }
+
+    /// MA3 Change Phase: per-fixture phase (degrees) on the programmer
+    /// phaser lines that hold selected fixtures (`phaser` picks one
+    /// programmer phaser by id, else all). Returns how many fixtures changed.
+    pub fn phaser_phase(
+        &mut self,
+        show: &Show,
+        op: PhaseOp,
+        phaser: Option<PhaserId>,
+    ) -> Result<usize, StateError> {
+        let fan = self.programmer.fan_positions();
+        if fan.is_empty() {
+            return Err(StateError::NoSelection);
+        }
+        let n = fan.len();
+        // Even spread 0..360 by MAtricks order; the last one stops short
+        // of 360 so it does not land on the first.
+        let even = |k: usize| 360.0 * k as f32 / n as f32;
+        let mut ordered: Vec<(FixtureId, f32)> = fan.clone();
+        ordered.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let mut count = 0;
+        let p = &mut self.programmer;
+        for line in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
+            let Some(ph) = line.phaser(show) else { continue };
+            if phaser.is_some_and(|id| !matches!(&line.content, LineContent::Phaser(b) if b.id == id) || ph.id != id) {
+                continue;
+            }
+            let held: BTreeSet<FixtureId> = show.resolve_target(&line.target).into_iter().collect();
+            let mine: Vec<(usize, FixtureId, f32)> = ordered
+                .iter()
+                .enumerate()
+                .filter(|(_, (f, _))| held.contains(f) || held.contains(&f.main()))
+                .map(|(k, (f, t))| (k, *f, *t))
+                .collect();
+            for (k, f, t) in mine {
+                let cur = line.phase.get(&f).copied();
+                let v = match op {
+                    PhaseOp::Even => Some(even(k)),
+                    PhaseOp::Spread { from, to } => Some(from + (to - from) * t),
+                    PhaseOp::Reset => None,
+                    PhaseOp::Invert => Some(360.0 - cur.unwrap_or_else(|| even(k))),
+                    PhaseOp::Nudge(d) => Some(cur.unwrap_or_else(|| even(k)) + d),
+                };
+                match v {
+                    Some(v) if v.is_finite() => {
+                        line.phase.insert(f, v.rem_euclid(360.0));
+                    }
+                    _ => {
+                        line.phase.remove(&f);
+                    }
+                }
+                count += 1;
+            }
+        }
+        Ok(count)
     }
 
     /// Puts a phaser line (own phaser or phaser preset) on every target of
@@ -2407,6 +2568,16 @@ fn remove_fixtures(show: &Show, sources: &mut Vec<SelectionSource>, remove: &[Fi
 /// Longest fade+delay of any line in a cue.
 /// Names a phaser line's phaser in the programmer: `p<id>` for a phaser of
 /// its own, `s<preset id>` for a phaser preset; `None` for other lines.
+/// Clock of one attribute of a phaser line: the line's, or its own when
+/// the attribute has its own speed (MA3 speed per attribute).
+pub fn phaser_clock_key(line_key: &str, p: &Phaser, attr: &Attribute) -> String {
+    if crate::phaser::own_speed(p, attr) {
+        format!("{line_key}/{attr}")
+    } else {
+        line_key.to_string()
+    }
+}
+
 pub fn phaser_key(l: &CueLine) -> Option<String> {
     match &l.content {
         LineContent::Phaser(p) => Some(format!("p{}", p.id)),

@@ -4,16 +4,50 @@
 use crate::attribute::Attribute;
 use crate::model::{Phaser, PhaserMode};
 
-/// Attributes a phaser drives (any attribute set in any step).
+/// Attributes a phaser drives (any attribute set in any step, either layer).
 pub fn attributes(p: &Phaser) -> Vec<Attribute> {
     let mut out: Vec<Attribute> = p
         .steps
         .iter()
-        .flat_map(|s| s.values.keys().cloned())
+        .flat_map(|s| s.values.keys().chain(s.relative.keys()).cloned())
         .collect();
     out.sort();
     out.dedup();
     out
+}
+
+/// The values of one layer in a step: absolute (`rel` false) or relative.
+/// A phaser in relative mode keeps its `values` in the relative layer.
+fn layer_of(p: &Phaser, s: &crate::model::PhaserStep, attr: &Attribute, rel: bool) -> Option<f32> {
+    let own_rel = p.mode == PhaserMode::Relative;
+    if rel {
+        s.relative.get(attr).copied().or_else(|| {
+            if own_rel {
+                s.values.get(attr).copied()
+            } else {
+                None
+            }
+        })
+    } else if own_rel {
+        None
+    } else {
+        s.values.get(attr).copied()
+    }
+}
+
+/// Phase spread (from, to) in degrees for `attr`: its own layer's, else
+/// the phaser's.
+pub fn phase_range(p: &Phaser, attr: &Attribute) -> (f32, f32) {
+    let l = p.layers.get(attr);
+    (
+        l.and_then(|l| l.phase_from).unwrap_or(p.phase_from),
+        l.and_then(|l| l.phase_to).unwrap_or(p.phase_to),
+    )
+}
+
+/// True if `attr` runs at its own speed (a separate clock).
+pub fn own_speed(p: &Phaser, attr: &Attribute) -> bool {
+    p.layers.get(attr).and_then(|l| l.bpm).is_some()
 }
 
 /// Where the `index`-th of `count` fixtures sits in the spread, after
@@ -43,68 +77,74 @@ pub fn cycle_position(p: &Phaser, t: f64, speed: f32, index: usize, count: usize
 
 /// Cycle position 0..1 of a fixture in spread slot `i` of `n` at time `t`.
 pub fn slot_position(p: &Phaser, t: f64, speed: f32, i: usize, n: usize) -> f32 {
-    let spread = if n == 0 {
-        0.0
-    } else {
-        (p.phase_to - p.phase_from) as f64 * i as f64 / n as f64
-    };
-    let phase = (p.phase_from as f64 + spread) / 360.0;
-    let x = t * p.bpm as f64 / 60.0 * speed as f64 + phase;
-    x.rem_euclid(1.0) as f32
+    slot_position_at(p, t * rate(p, speed), i, n)
 }
 
 /// Cycle position 0..1 of spread slot `i` of `n` when the phaser has run
 /// `cycles` cycles (see `EngineState::phaser_cycles`).
 pub fn slot_position_at(p: &Phaser, cycles: f64, i: usize, n: usize) -> f32 {
+    position_at((p.phase_from, p.phase_to), cycles, i, n)
+}
+
+/// Like [`slot_position_at`] with a phase range (from, to) in degrees.
+pub fn position_at(range: (f32, f32), cycles: f64, i: usize, n: usize) -> f32 {
+    let (from, to) = range;
     let spread = if n == 0 {
         0.0
     } else {
-        (p.phase_to - p.phase_from) as f64 * i as f64 / n as f64
+        (to - from) as f64 * i as f64 / n as f64
     };
-    let phase = (p.phase_from as f64 + spread) / 360.0;
+    let phase = (from as f64 + spread) / 360.0;
     (cycles + phase).rem_euclid(1.0) as f32
 }
 
-/// Cycles per second at speed multiplier `speed`.
+/// Cycles per second at speed multiplier `speed` (MA3: Speed in beats per
+/// minute, one cycle = [`Phaser::cycle_beats`] beats).
 pub fn rate(p: &Phaser, speed: f32) -> f64 {
-    p.bpm.max(0.0) as f64 / 60.0 * speed as f64
+    rate_bpm(p, p.bpm, speed)
 }
 
-/// When each step runs in the cycle (start, duration; 0..1), Width
-/// applied, MA3 style: Width is how long a step lasts, so steps narrower
-/// than 100 % follow on sooner and the motion finishes early in the cycle
-/// (a dimmer wave at 50 % is a smooth pulse in the first half, then off).
+/// Cycles per second of `attr` (its own speed layer, else the phaser's).
+pub fn attr_rate(p: &Phaser, attr: &Attribute, speed: f32) -> f64 {
+    let bpm = p.layers.get(attr).and_then(|l| l.bpm).unwrap_or(p.bpm);
+    rate_bpm(p, bpm, speed)
+}
+
+fn rate_bpm(p: &Phaser, bpm: f32, speed: f32) -> f64 {
+    let beats = p.cycle_beats();
+    if beats <= 0.0 {
+        return 0.0;
+    }
+    bpm.max(0.0) as f64 / 60.0 / beats as f64 * speed as f64
+}
+
+/// When each step runs in the cycle (start, duration; 0..1), MA3 style:
+/// a step lasts its Width in beats, steps follow each other, and the cycle
+/// is Measure beats (else all widths). Steps that end early leave a rest;
+/// steps past the measure are cut.
 pub fn timeline(p: &Phaser) -> (Vec<f32>, Vec<f32>) {
-    let starts = step_starts(p);
-    let n = starts.len();
+    let beats = p.cycle_beats();
+    let n = p.steps.len();
     let mut s = Vec::with_capacity(n);
     let mut d = Vec::with_capacity(n);
     let mut at = 0.0;
-    for (i, st) in p.steps.iter().enumerate() {
-        let len = if i + 1 < n { starts[i + 1] } else { 1.0 } - starts[i];
-        let w = st.width.unwrap_or(p.width).clamp(0.0, 1.0);
-        s.push(at);
-        d.push(len * w);
-        at += len * w;
+    for i in 0..n {
+        let w = p.step_width(i);
+        if beats > 0.0 {
+            s.push((at / beats).min(1.0));
+            d.push((w / beats).min((1.0 - at / beats).max(0.0)));
+        } else {
+            s.push(i as f32 / n as f32);
+            d.push(0.0);
+        }
+        at += w;
     }
     (s, d)
 }
 
-/// Start of every step in the cycle (0..1), from the step lengths.
+/// Start of every step in the cycle (0..1).
 pub fn step_starts(p: &Phaser) -> Vec<f32> {
-    let total: f32 = p.steps.iter().map(|s| s.length.max(0.0)).sum();
-    let n = p.steps.len();
-    let mut out = Vec::with_capacity(n);
-    let mut acc = 0.0;
-    for s in &p.steps {
-        out.push(if total > 0.0 {
-            acc / total
-        } else {
-            out.len() as f32 / n as f32
-        });
-        acc += s.length.max(0.0);
-    }
-    out
+    timeline(p).0
 }
 
 /// MA3 Accel / Decel (proportional) as a cubic Hermite fade from 0 to 1:
@@ -118,17 +158,24 @@ pub fn fade(accel: f32, decel: f32, u: f32) -> f32 {
     (-2.0 * u3 + 3.0 * u2) + m0 * (u3 - 2.0 * u2 + u) + m1 * (u3 - u2)
 }
 
-/// Value of one attribute at cycle position `x` (0..1), Size applied.
-/// `None` if no step sets the attribute.
+/// Value of one attribute at cycle position `x` (0..1) in the phaser's
+/// own layer (absolute, or relative for a relative phaser), Size applied.
+/// `None` if no step sets the attribute there.
 pub fn value(p: &Phaser, attr: &Attribute, x: f32) -> Option<f32> {
+    layer_value(p, attr, x, p.mode == PhaserMode::Relative)
+}
+
+/// Value of one attribute at `x` in the absolute (`rel` false) or
+/// relative layer, Size applied. `None` if that layer has no value for it.
+pub fn layer_value(p: &Phaser, attr: &Attribute, x: f32, rel: bool) -> Option<f32> {
     let n = p.steps.len();
-    let first = p.steps.iter().find_map(|s| s.values.get(attr).copied())?;
+    let first = p.steps.iter().find_map(|s| layer_of(p, s, attr, rel))?;
     // Fill gaps: a step without the attribute keeps the previous step's value.
     let mut vals = Vec::with_capacity(n);
     let mut last = first;
     for s in &p.steps {
-        if let Some(v) = s.values.get(attr) {
-            last = *v;
+        if let Some(v) = layer_of(p, s, attr, rel) {
+            last = v;
         }
         vals.push(last);
     }
@@ -137,10 +184,10 @@ pub fn value(p: &Phaser, attr: &Attribute, x: f32) -> Option<f32> {
     let (starts, durs) = timeline(p);
     let end = starts[n - 1] + durs[n - 1];
     if x >= end {
-        // After the last step (widths below 100 %): intensity is off, other
-        // attributes rest where the cycle ends, at step 1's value.
-        let v = if attr.is_intensity() { 0.0 } else { vals[0] };
-        return Some(sized(p, attr, &vals, v));
+        // After the last step (a rest before the measure ends): intensity
+        // is off, other attributes rest where the cycle ends, at step 1.
+        let v = if attr.is_intensity() && !rel { 0.0 } else { vals[0] };
+        return Some(sized(p, attr, &vals, v, rel));
     }
     let i = starts.iter().rposition(|s| *s <= x).unwrap_or(0);
     let local = if durs[i] > 0.0 {
@@ -149,26 +196,32 @@ pub fn value(p: &Phaser, attr: &Attribute, x: f32) -> Option<f32> {
         0.0
     };
     let step = &p.steps[i];
-
     let a = vals[i];
     let b = vals[(i + 1) % n];
     let tr = step.transition.unwrap_or(p.transition).clamp(0.0, 1.0);
     let v = if tr > 0.0 && local > 1.0 - tr {
         let u = (local - (1.0 - tr)) / tr;
         let next = &p.steps[(i + 1) % n];
-        a + (b - a) * fade(step.accel, next.decel, u)
+        let accel = step.ease.get(attr).map(|e| e[0]).unwrap_or(step.accel);
+        let decel = next.ease.get(attr).map(|e| e[1]).unwrap_or(next.decel);
+        a + (b - a) * fade(accel, decel, u)
     } else {
         a
     };
-    Some(sized(p, attr, &vals, v))
+    Some(sized(p, attr, &vals, v, rel))
 }
 
-fn sized(p: &Phaser, attr: &Attribute, vals: &[f32], v: f32) -> f32 {
+/// Step 1's value of `attr` in the absolute layer: what MA3 Stomp keeps.
+pub fn first_absolute(p: &Phaser, attr: &Attribute) -> Option<f32> {
+    p.steps.iter().find_map(|s| layer_of(p, s, attr, false))
+}
+
+fn sized(p: &Phaser, attr: &Attribute, vals: &[f32], v: f32, rel: bool) -> f32 {
     let size = p.size.max(0.0);
     if size == 1.0 {
         return v;
     }
-    if attr.is_intensity() || p.mode == PhaserMode::Relative {
+    if attr.is_intensity() || rel {
         return v * size;
     }
     let lo = vals.iter().copied().fold(f32::INFINITY, f32::min);
@@ -188,7 +241,9 @@ mod tests {
             .iter()
             .map(|v| PhaserStep::new([(Attribute::Dimmer, *v)].into_iter().collect()))
             .collect();
-        p.width = width;
+        // One cycle per beat; `width` = share of it the steps fill.
+        p.measure = Some(1.0);
+        p.width = width / steps.len() as f32;
         p.transition = transition;
         p
     }
@@ -236,7 +291,7 @@ mod tests {
         }
         // Other attributes rest at step 1 after the motion.
         let mut pan = Phaser::wave(1, "p", Attribute::Pan, 0.2, 0.8);
-        pan.width = 0.5;
+        pan.width = 0.25; // two steps of a quarter beat in a one-beat measure
         approx(value(&pan, &Attribute::Pan, 0.8).unwrap(), 0.2);
     }
 
@@ -270,9 +325,10 @@ mod tests {
     }
 
     #[test]
-    fn step_lengths_move_steps_in_time() {
+    fn step_widths_move_steps_in_time() {
         let mut p = phaser(&[1.0, 0.0], 0.0, 1.0);
-        p.steps[0].length = 3.0; // step 1 takes 75 % of the cycle
+        p.steps[0].width = Some(0.75); // step 1 takes 75 % of the cycle
+        p.steps[1].width = Some(0.25);
         let d = Attribute::Dimmer;
         assert_eq!(step_starts(&p), vec![0.0, 0.75]);
         approx(value(&p, &d, 0.7).unwrap(), 1.0);
@@ -282,7 +338,7 @@ mod tests {
     #[test]
     fn per_step_width_and_transition_override() {
         let mut p = phaser(&[1.0, 1.0], 0.0, 1.0);
-        p.steps[1].width = Some(0.5);
+        p.steps[1].width = Some(0.25); // half of its half-beat share
         let d = Attribute::Dimmer;
         approx(value(&p, &d, 0.2).unwrap(), 1.0);
         approx(value(&p, &d, 0.9).unwrap(), 0.0);
@@ -336,7 +392,7 @@ mod tests {
     fn old_bare_steps_still_load() {
         let p: PhaserStep = serde_json::from_str(r#"{"Dimmer":0.5}"#).unwrap();
         assert_eq!(p.values[&Attribute::Dimmer], 0.5);
-        assert_eq!(p.length, 1.0);
+        assert_eq!(p.width, None);
         let q: PhaserStep = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(p, q);
     }

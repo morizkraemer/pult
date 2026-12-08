@@ -244,7 +244,7 @@ fn resolve_inner(
         // Recipe MAtricks give the fanned delay the phaser ripples in by.
         let line = &*line.live(show);
         let w = |id: FixtureId, x: f32, rate: f64| weight.at(line, show, id, x, rate, elapsed);
-        apply_phaser(show, state, &mut out, line, &w, level, t);
+        apply_phaser(show, state, &mut out, line, &w, level, t, Some(t - elapsed as f64));
     }
     for e in state.ending_phasers.iter().filter(|_| phasers) {
         let gone = (now - e.stopped_at) as f32;
@@ -256,7 +256,7 @@ fn resolve_inner(
             OnStop::Fade => fade_out(gone, p.stop_fade),
             OnStop::Finish => finish(x, rate, gone),
         };
-        apply_phaser(show, state, &mut out, &e.line, &w, e.level, now);
+        apply_phaser(show, state, &mut out, &e.line, &w, e.level, now, None);
     }
 
     // 4: programmer overrides everything it touches (intensity included).
@@ -294,7 +294,8 @@ fn resolve_inner(
         }
     }
     for line in p.inactive_lines.iter().filter(|_| phasers) {
-        apply_phaser(show, state, &mut out, line, &|_, _, _| 1.0, 1.0, now);
+        let since = crate::state::phaser_key(line).and_then(|k| p.phaser_started.get(&k).copied());
+        apply_phaser(show, state, &mut out, line, &|_, _, _| 1.0, 1.0, now, since);
     }
     for line in p.lines.iter().filter(|_| phasers) {
         // A phaser just applied ripples in by the programmer's per-fixture
@@ -316,7 +317,7 @@ fn resolve_inner(
                 .unwrap_or(0.0)
             }
         };
-        apply_phaser(show, state, &mut out, line, &w, 1.0, now);
+        apply_phaser(show, state, &mut out, line, &w, 1.0, now, since);
     }
 
     // Highlight: the active selection at full, open white.
@@ -1017,15 +1018,14 @@ fn apply_phaser(
     weigh: Weigh,
     level: f32,
     t: f64,
+    start: Option<f64>,
 ) {
     let Some(p) = line.phaser(show) else { return };
     if p.steps.is_empty() {
         return;
     }
     let speed = phaser_speed(show, state, p);
-    let rate = phaser::rate(p, speed);
     let key = crate::state::phaser_key(line).unwrap_or_default();
-    let cycles = state.phaser_cycles(&key, t, rate);
     let targets = show.resolve_target(&line.target);
     let live = line.live(show);
     let line = &*live;
@@ -1033,20 +1033,36 @@ fn apply_phaser(
     // the phaser across its cells) and the phase spread across them:
     // the line's own (MAtricks when it was applied), else the phaser's.
     for attr in &phaser::attributes(p) {
+        let rate = phaser::attr_rate(p, attr, speed);
+        let cycles = match (p.sync, start) {
+            // Sync off: the cycle starts at step 1 when the line starts.
+            (false, Some(t0)) => (t - t0).max(0.0) * rate,
+            _ => state.phaser_cycles(&crate::state::phaser_clock_key(&key, p, attr), t, rate),
+        };
+        let range = phaser::phase_range(p, attr);
         let units = show.expand(&targets, attr);
         let count = units.len();
         for (k, id) in units.into_iter().enumerate() {
             let Some(u) = show.unit(id) else { continue };
-            let (i, n) = line
-                .spread
-                .get(&id)
-                .or_else(|| line.spread.get(&id.main()))
-                .map(|&(i, n)| (i as usize, n as usize))
-                .unwrap_or_else(|| phaser::spread_slot(p, k, count));
-            let x = phaser::slot_position_at(p, cycles, i, n);
-            let Some(ph) = phaser::value(p, attr, x) else {
-                continue;
+            let own = line.phase.get(&id).or_else(|| line.phase.get(&id.main()));
+            let x = match own {
+                // MA3 Change Phase: this fixture's own phase.
+                Some(deg) => (cycles + *deg as f64 / 360.0).rem_euclid(1.0) as f32,
+                None => {
+                    let (i, n) = line
+                        .spread
+                        .get(&id)
+                        .or_else(|| line.spread.get(&id.main()))
+                        .map(|&(i, n)| (i as usize, n as usize))
+                        .unwrap_or_else(|| phaser::spread_slot(p, k, count));
+                    phaser::position_at(range, cycles, i, n)
+                }
             };
+            let abs = phaser::layer_value(p, attr, x, false);
+            let rel = phaser::layer_value(p, attr, x, true);
+            if abs.is_none() && rel.is_none() {
+                continue;
+            }
             let weight = weigh(id, x, rate).clamp(0.0, 1.0);
             if weight <= 0.0 {
                 continue;
@@ -1054,10 +1070,14 @@ fn apply_phaser(
             let slot = out.entry(id).or_default();
             let base = slot.get(attr).copied().unwrap_or_else(|| u.default(attr));
             let scale = if attr.is_intensity() { level } else { 1.0 };
-            let v = match p.mode {
-                PhaserMode::Absolute => base + (ph * scale - base) * weight,
-                PhaserMode::Relative => base + ph * scale * weight,
+            // MA3: a step's absolute value, then its relative offset on top.
+            let mut v = match abs {
+                Some(a) => base + (a * scale - base) * weight,
+                None => base,
             };
+            if let Some(r) = rel {
+                v += r * scale * weight;
+            }
             slot.insert(attr.clone(), v.clamp(0.0, 1.0));
         }
     }

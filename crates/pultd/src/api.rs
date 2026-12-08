@@ -136,6 +136,15 @@ pub enum Command {
         #[serde(default)]
         attributes: Vec<Attribute>,
     },
+    /// MA3 Change Phase on programmer phasers for the selection:
+    /// `{"op":"even"}` (360), `{"op":{"spread":{"from":0,"to":180}}}`,
+    /// `"reset"`, `"invert"`, `{"nudge":15}`. `phaser` = one programmer
+    /// phaser id, else all. Reply `{"count": n}`.
+    PhaserPhase {
+        op: pult_core::state::PhaseOp,
+        #[serde(default)]
+        phaser: Option<PhaserId>,
+    },
     /// Selects the rest of the selected groups (or of all fixtures).
     Invert,
     /// `Fade 3` / `Delay 0 Thru 2` for the selection; no `from` = remove.
