@@ -25,6 +25,9 @@ input, textarea, select { -webkit-user-select: text; user-select: text; }
 img, svg { -webkit-user-drag: none; }
 button { touch-action: manipulation; }
 button { font: inherit; color: inherit; cursor: pointer; }
+/* A label never runs into the next button: it wraps between words, long
+   words hyphenate, and whatever still does not fit is clipped. */
+button { overflow: hidden; hyphens: auto; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--sel); outline-offset: -2px; }
 .m { font-family: var(--mono); }
 .dim { color: var(--dim); } .pgi { color: #9b6a63; } .yl { color: var(--sel); } .pg { color: var(--prog); } .pb { color: var(--run); } .err { color: var(--warn); } .phc { color: var(--phaser); }
@@ -40,7 +43,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--sel); outli
 .tile:active { filter: brightness(1.4); }
 .tile .n { font-family: var(--mono); font-size: 9px; color: var(--dim); }
 .tile .l { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile.c { align-items: center; justify-content: center; text-align: center; }
+.tile.c { align-items: center; justify-content: center; text-align: center; line-height: 1.15; }
 .tile.sel { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
 .tile.run { border-color: var(--run-line); color: var(--run); }
 .tile.emp { opacity: .35; }
