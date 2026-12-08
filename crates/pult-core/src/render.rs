@@ -222,6 +222,8 @@ fn resolve_cached(
     // 3: phasers from running sequences, then phasers that stopped and
     // are fading out or finishing their cycle.
     for (line, weight, level, t, elapsed) in seq_phasers {
+        // Recipe MAtricks give the fanned delay the phaser ripples in by.
+        let line = &*line.live(show);
         let w = |id: FixtureId, x: f32, rate: f64| weight.at(line, show, id, x, rate, elapsed);
         apply_phaser(show, state, &mut out, line, &w, level, t);
     }
@@ -504,6 +506,7 @@ pub(crate) fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> CueValues {
 /// Lays the lines of cue `ci` over `out`; `own` = it is the cue being shown.
 fn add_cue_lines(show: &Show, cue: &Cue, ci: usize, own: bool, out: &mut CueValues) {
     for line in &cue.lines {
+        let line = &*line.live(show);
         if let Some(r) = release_keys(show, line) {
             apply_release(out, r);
             continue;
@@ -1008,6 +1011,8 @@ fn apply_phaser(
     let speed = phaser_speed(show, state, p);
     let rate = phaser::rate(p, speed);
     let targets = show.resolve_target(&line.target);
+    let live = line.live(show);
+    let line = &*live;
     // Per attribute, the units it lands on (a fixture with cells spreads
     // the phaser across its cells) and the phase spread across them:
     // the line's own (MAtricks when it was applied), else the phaser's.
