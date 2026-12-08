@@ -341,3 +341,23 @@ describe('executor pages', () => {
     expect(r('Executor 5', { page: 7 }).selectExecutor).toBe(9);
   });
 });
+
+describe('Copy and Move of pool objects (Swipey Copy / Move)', () => {
+  it('groups, sequences and phasers go to the engine by id', () => {
+    expect(run('Copy Group 1 At Group 5').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'group', from: 1, to: 5 }]);
+    expect(run('Move Group 2 At 7').commands).toEqual([{ cmd: 'edit', op: 'move_pool_item', pool: 'group', from: 2, to: 7 }]);
+    expect(run('Move Sequence 1 At Sequence 3').commands).toEqual([{ cmd: 'edit', op: 'move_pool_item', pool: 'sequence', from: 1, to: 3 }]);
+    expect(run('Copy Phaser 2 At 4').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'phaser', from: 2, to: 4 }]);
+    expect(() => run('Copy Group 1')).toThrow(/Copy Group <n> At <n>/);
+  });
+  it('a preset is named by address and moves within its pool', () => {
+    expect(run('Move Preset 4.4 At Preset 4.9').commands).toEqual([{ cmd: 'edit', op: 'move_pool_item', pool: 'preset', from: 4, to: 9 }]);
+    expect(run('Copy Preset 5.2 At 6').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'preset', from: 9, to: 6 }]);
+    expect(() => run('Move Preset 4.4 At Preset 5.1')).toThrow(/stays in its pool/);
+    expect(() => run('Move Preset 4.8 At 9')).toThrow(/no preset/);
+  });
+  it('views and macros stay on the screen side', () => {
+    expect(run('Move View 2 At View 6').view).toEqual({ op: 'move', id: 2, to: 6 });
+    expect(run('Copy Macro 1 At 3').macro).toEqual({ op: 'copy', id: 1, to: 3 });
+  });
+});

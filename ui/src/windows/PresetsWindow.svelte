@@ -8,6 +8,7 @@
   import type { WindowSettings } from '../lib/layout';
   import { PRESET_POOLS, presetNumber, type Preset, type PresetKind, type Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
+  import type { SwipeTarget } from '../lib/swipey.svelte';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
 
@@ -29,6 +30,11 @@
     if (dynamic) ui.presetPool = k;
     else screens.setWindowSettings(id, { pool: k });
   }
+  function swipe(t: Tile, empty: boolean): SwipeTarget {
+    if (kind === 'phaser') return { words: `Phaser ${t.id}`, name: t.label, empty, noMove: usedPh.has(t.id) ? 'clear the programmer first' : undefined,
+      edit: () => { ui.line = ''; ui.run(`Edit Phaser ${t.id}`); } };
+    return { words: `Preset ${pool!.pool}.${t.id}`, name: t.label, empty };
+  }
   function tap(n: number, empty: boolean) {
     const words = kind === 'phaser' ? `Phaser ${n}` : `Preset ${pool!.pool}.${n}`;
     ui.object(words, empty ? () => {} : undefined);
@@ -40,7 +46,7 @@
   {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={kind === p.kind} onclick={() => pick(p.kind)}>{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
   <button type="button" class="kind" class:on={kind === 'phaser'} onclick={() => pick('phaser')}>FX{#if count('phaser')}<span class="cnt">{count('phaser')}</span>{/if}</button>
 </div>
-<Pool title="Presets" bare {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} />
+<Pool title="Presets" bare {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
 
 <style>
   .kinds { display: flex; gap: 2px; padding: 3px 3px 0; align-items: center; flex-wrap: wrap; font-size: 10px; }

@@ -5,6 +5,9 @@
   import { ui } from '../lib/ui.svelte';
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
+  import { holdAction } from '../lib/swipey.svelte';
+  import { openExecutor } from '../lib/executorPopup';
+  import { rights } from '../lib/rights.svelte';
 
   // keysShown: how many of the executor's keys fit (the Playbacks window drops keys when executors get narrow).
   let { x, page, compact = false, keysShown = 4 }: { x: ExecView; page: number; compact?: boolean; keysShown?: number } = $props();
@@ -42,7 +45,8 @@
 </script>
 
 <div class="col">
-  <button type="button" class="lcd" class:sel={selected} class:run={x.running} class:empty={!e} onclick={label}>
+  <button type="button" class="lcd" class:sel={selected} class:run={x.running} class:empty={!e} onclick={label}
+    use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
     <span class="m num">{page}.{x.slot}</span>
     <span class="name">{x.name || ' '}</span>
     <span class="info">{x.info}</span>

@@ -8,6 +8,8 @@
   import type { WindowSettings } from '../lib/layout';
   import type { Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
+  import type { SwipeTarget } from '../lib/swipey.svelte';
+  import { openExecutor } from '../lib/executorPopup';
 
   let { kind, settings = {} }: { kind: 'groups' | 'sequences' | 'phasers' | 'views'; settings?: WindowSettings } = $props();
 
@@ -27,6 +29,31 @@
   const word = $derived({ groups: 'Group', sequences: 'Sequence', phasers: 'Phaser', views: 'View' }[kind]);
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 
+  // Swipey: what each keyword means for this pool's objects.
+  function swipe(t: Tile, empty: boolean): SwipeTarget {
+    const words = `${word} ${t.id}`;
+    const base = { words, name: t.label, empty };
+    switch (kind) {
+      case 'groups': {
+        const used = prog?.sources?.some((s) => 'group' in s && s.group === t.id);
+        return { ...base, assignable: true, noMove: used ? 'clear the programmer first' : undefined };
+      }
+      case 'sequences': {
+        const execs = (show?.executors ?? []).filter((e) => typeof e.assignment === 'object' && 'sequence' in e.assignment && e.assignment.sequence === t.id);
+        const page = engine.snap?.state.page ?? 1;
+        const e = execs.find((x) => x.page === page) ?? execs[0];
+        return { ...base, assignable: true, noMove: running.has(t.id) ? 'it is running' : undefined,
+          // Edit: the cue sheet and tracking sheet follow the selected executor.
+          edit: e ? () => { ui.selectedExecutor = e.id; ui.echo = { text: `Executor ${e.page}.${e.slot} selected: the cue sheet shows ${words}`, error: false }; } : undefined,
+          settings: e ? () => openExecutor(e.id) : undefined };
+      }
+      case 'phasers':
+        return { ...base, noMove: usedPhasers.has(t.id) ? 'clear the programmer first' : undefined, edit: () => { ui.line = ''; ui.run(`Edit Phaser ${t.id}`); } };
+      case 'views':
+        return { ...base, assignable: true };
+    }
+  }
+
   function tap(id: number, empty: boolean) {
     // An empty View slot with nothing typed stores this screen there, as Store + tap would.
     if (kind === 'views' && empty && !ui.line.trim()) { screens.popup = { kind: 'store', id }; return; }
@@ -34,4 +61,4 @@
   }
 </script>
 
-<Pool title={word} bare {tiles} {columns} minSlots={16} showEmpty={settings.empty !== false} onTap={tap} />
+<Pool title={word} bare {tiles} {columns} minSlots={16} showEmpty={settings.empty !== false} onTap={tap} {swipe} />

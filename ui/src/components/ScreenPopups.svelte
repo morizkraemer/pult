@@ -5,6 +5,7 @@
   import { placeResized, type WindowSettings } from '../lib/layout';
   import { COMMON_SETTINGS, TABS, WINDOWS, settingValue, windowDef, type Tab } from '../windows/registry';
   import { PRESET_POOLS } from '../lib/types';
+  import ExecutorConfig from './ExecutorConfig.svelte';
   import MacroEditor from './MacroEditor.svelte';
 
   const p = $derived(screens.popup);
@@ -92,6 +93,11 @@
     {/each}
     <div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>
     <div class="foot dim">Settings belong to this window and are stored with the view.</div>
+  </div>
+{:else if p?.kind === 'executor'}
+  <div class="pop" role="dialog" aria-label="Executor settings">
+    <div class="ph">Executor settings<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <ExecutorConfig />
   </div>
 {:else if p?.kind === 'macro'}
   <MacroEditor id={p.id} />

@@ -1397,6 +1397,11 @@ pub struct CueLine {
     /// and Wings over the target in order.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub spread: BTreeMap<FixtureId, (u32, u32)>,
+    /// MA3 recipe MAtricks: Blocks / Groups / Wings / Shuffle and fade /
+    /// delay fans applied live over the target (see [`crate::recipe`]).
+    /// They fill `spread` and `timing` as the line plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matricks: Option<crate::recipe::LineMatricks>,
 }
 
 impl CueLine {
@@ -1437,10 +1442,16 @@ impl CueLine {
     /// Longest fade + delay of the line's fixtures, given the cue's.
     pub fn duration(&self, cue: (f32, f32)) -> f32 {
         let line = (self.fade.unwrap_or(cue.0), self.delay.unwrap_or(cue.1));
+        // Line MAtricks fans: fade + delay is linear along the fan, so its
+        // longest is at one end.
+        let fan = self.matricks.map_or(line.0 + line.1, |m| {
+            let end = |k: usize| m.fade.map_or(line.0, |r| r[k]) + m.delay.map_or(line.1, |r| r[k]);
+            end(0).max(end(1))
+        });
         self.timing
             .values()
             .map(|t| t.fade.unwrap_or(line.0) + t.delay.unwrap_or(line.1))
-            .fold(line.0 + line.1, f32::max)
+            .fold(fan, f32::max)
     }
 }
 
