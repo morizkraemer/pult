@@ -6,6 +6,7 @@
   import { expandUnits, unitDefault } from '../lib/fixtureId';
   import { channelOf, valueText } from '../lib/channels';
   import { phaserEdit } from '../lib/phaserEdit.svelte';
+  import { speedText, stepWidth } from '../lib/phaser';
   import { controller } from '../lib/controller.svelte';
   import { screens } from '../lib/screen.svelte';
 
@@ -97,12 +98,18 @@
     return [
       { name: `${SHORT[pe.attr] ?? pe.attr} ${sel === null ? 'All' : sel + 1}`, value: pe.norm(shownV ?? 0), text: sel === null ? 'All steps' : pe.pct(shownV),
         nudge: (d: number) => pe.nudgeStepValue(pe.relative ? d * pe.range * 2 : d) },
-      { name: 'Speed', value: Math.min(1, ph.bpm / 240), text: `${+ph.bpm.toFixed(1)} BPM`,
+      { name: `Speed · ${speedText(ph, pe.speed).sec}`, value: Math.min(1, ph.bpm / 240), text: `${+ph.bpm.toFixed(1)} BPM`,
         nudge: (d: number) => phaserEdit.update((q) => { q.bpm = Math.max(0, Math.round((q.bpm + d * 120) * 2) / 2); }) },
       { name: 'Phase', value: Math.min(1, Math.abs(to - from) / 720), text: `${Math.round(from)} → ${Math.round(to)}`,
         nudge: (d: number) => phaserEdit.update((q) => { q.phase_to = Math.round((q.phase_to ?? 0) + d * 360); }) },
-      { name: 'Width', value: ph.width ?? 1, text: pct(ph.width ?? 1),
-        nudge: (d: number) => phaserEdit.update((q) => { q.width = Math.max(0, Math.min(1, (q.width ?? 1) + d)); }) },
+      // MA3 Width: % of a beat per step (200 % = two beats); All sets every step.
+      { name: `Width ${sel === null ? 'All' : sel + 1}`, value: Math.min(1, (sel === null ? ph.width ?? 1 : stepWidth(ph, sel)) / 4),
+        text: pct(sel === null ? ph.width ?? 1 : stepWidth(ph, sel)),
+        nudge: (d: number) => phaserEdit.update((q) => {
+          const r = (v: number) => Math.max(0.01, Math.min(16, Math.round((v + d) * 100) / 100));
+          if (sel === null) { q.width = r(q.width ?? 1); for (const s of q.steps) delete s.width; }
+          else q.steps[sel].width = r(stepWidth(q, sel));
+        }) },
       { name: 'Transition', value: ph.transition ?? 1, text: pct(ph.transition ?? 1),
         nudge: (d: number) => phaserEdit.update((q) => { q.transition = Math.max(0, Math.min(1, (q.transition ?? 1) + d)); }) },
       // MA3 Accel / Decel of the selected step (or All): -100 % smooth … 200 % abrupt.

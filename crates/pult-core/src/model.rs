@@ -1266,8 +1266,6 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
 
 impl Phaser {
     /// A two-step wave on one attribute: `low` → `high` with full
-    /// transition. What a new phaser starts as.
-    /// A two-step wave on one attribute: `low` → `high` with full
     /// transition, one cycle per beat (Measure 1).
     pub fn wave(
         id: PhaserId,

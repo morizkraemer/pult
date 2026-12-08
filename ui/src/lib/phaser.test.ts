@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { cyclePosition, lengthsFromStarts, spreadSlot, stepStarts, value, wave } from './phaser';
+import { circle, cycleBeats, cyclePosition, layerValue, rate, setStarts, spreadSlot, stepStarts, unitPosition, value, wave } from './phaser';
 import type { Phaser } from './types';
 
+/** One cycle a beat (Measure 1); `width` = share of it the steps fill (as the engine tests). */
 function ph(steps: number[], transition: number, width: number): Phaser {
   const p = wave(1, 't', 'Dimmer', 0, 1);
   p.steps = steps.map((v) => ({ values: { Dimmer: v } }));
   p.transition = transition;
-  p.width = width;
+  p.measure = 1;
+  p.width = width / steps.length;
   return p;
 }
 
@@ -40,17 +42,19 @@ describe('phaser maths', () => {
     expect(cyclePosition(p, 0, 1, 1, 4)).toBeCloseTo(0.25);
     expect(cyclePosition(p, 1.5, 2, 0, 4)).toBeCloseTo(0);
   });
-  it('step lengths, overrides and curves', () => {
+  it('width in beats and measure', () => {
     const p = ph([1, 0], 0, 1);
-    p.steps[0].length = 3;
+    p.steps[0].width = 0.75;
+    p.steps[1].width = 0.25;
     expect(stepStarts(p)).toEqual([0, 0.75]);
     expect(value(p, 'Dimmer', 0.8)).toBeCloseTo(0);
-    const q = ph([1, 0], 1, 1);
-    for (const s of q.steps) { s.accel = 0; s.decel = 0; }
-    expect(value(q, 'Dimmer', 0.125)).toBeCloseTo(0.75);
-    const r = ph([1, 0], 0, 1);
-    r.steps[0].transition = 1;
-    expect(value(r, 'Dimmer', 0.25)).toBeCloseTo(0.5);
+    const q = wave(1, 'q', 'Dimmer', 0, 1);
+    q.measure = null; q.width = 1; q.steps[0].width = 2;
+    expect(cycleBeats(q)).toBe(3);
+    expect(rate(q)).toBeCloseTo(1 / 3);
+    const r = ph([1, 0], 1, 1);
+    for (const s of r.steps) { s.accel = 0; s.decel = 0; }
+    expect(value(r, 'Dimmer', 0.125)).toBeCloseTo(0.75);
   });
   it('size, blocks and wings', () => {
     const p = ph([1, 0], 0, 1);
@@ -63,9 +67,30 @@ describe('phaser maths', () => {
     p.blocks = 0; p.wings = 2;
     expect([0, 1, 2, 3, 4, 5].map((k) => spreadSlot(p, k, 6)[0])).toEqual([0, 1, 2, 2, 1, 0]);
   });
-  it('lengths from starts round-trip', () => {
+  it('starts round-trip through widths', () => {
     const p = ph([1, 0, 0], 0, 1);
-    p.steps.forEach((s, i) => (s.length = lengthsFromStarts([0, 0.2, 0.7])[i]));
+    setStarts(p, [0, 0.2, 0.7]);
     stepStarts(p).forEach((s, i) => expect(s).toBeCloseTo([0, 0.2, 0.7][i]));
+  });
+  it('the position circle keeps its radius', () => {
+    const p = circle(0, '', 0.1);
+    expect(p.mode).toBe('relative');
+    expect(p.bpm).toBe(20);
+    for (let k = 0; k < 400; k++) {
+      const x = k / 400, a = value(p, 'Pan', x)!, b = value(p, 'Tilt', x)!;
+      expect(Math.hypot(a, b)).toBeGreaterThan(0.097);
+      expect(Math.hypot(a, b)).toBeLessThan(0.103);
+    }
+  });
+  it('relative layer on an absolute phaser', () => {
+    const p = ph([0.2, 0.2], 0, 1);
+    p.steps[0].relative = { Tilt: 0.1 };
+    expect(layerValue(p, 'Tilt', 0.1, true)).toBeCloseTo(0.1);
+    expect(layerValue(p, 'Tilt', 0.1, false)).toBeUndefined();
+  });
+  it('own phase per fixture wins over the spread', () => {
+    const p = ph([1, 0], 0, 1);
+    expect(unitPosition(p, { phase: { '1': 180 } }, 1, 0, 4, 0, 1)).toBeCloseTo(0.5);
+    expect(unitPosition(p, { phase: {} }, 2, 1, 4, 0, 1)).toBeCloseTo(0.25);
   });
 });

@@ -8,10 +8,10 @@
 // the engine at most every 80 ms.
 
 import { engine } from './engine.svelte';
-import { attributes, circle, isIntensity, lengthsFromStarts, lineSlot, phaserPresets, stepStarts, timeline, wave } from './phaser';
+import { attributes, circle, isIntensity, lineSlot, phaserPresets, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { FEATURE_GROUPS, lineFixtures, type FeatureGroup } from './attributes';
-import { presetAddress, type CueLine, type FixtureId, type Phaser } from './types';
-import { expandUnits } from './fixtureId';
+import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep } from './types';
+import { expandUnits, mainOf } from './fixtureId';
 
 const SEND_MS = 80;
 const HOLD_MS = 700;
@@ -151,12 +151,8 @@ class PhaserEdit {
     const [s, d] = timeline(p);
     return s.length ? s[s.length - 1] + d[d.length - 1] : 1;
   }
-  /** A position dragged on the curve as a step start (undoes a uniform Width). */
-  unshown(x: number): number {
-    const p = this.phaser;
-    const w = p && !p.steps.some((s) => s.width != null) ? Math.max(0.05, p.width ?? 1) : 1;
-    return x / w;
-  }
+  /** A position dragged on the curve as a step start (widths are beats, so the curve shows starts as they are). */
+  unshown(x: number): number { return x; }
   /** Value of the shown attribute per step (gaps hold the step before). */
   get stepValues(): number[] {
     const p = this.phaser, attr = this.attr;
@@ -220,6 +216,14 @@ class PhaserEdit {
     }
     return out;
   }
+  /** Per-fixture phases (MA3 Change Phase) on the edited phaser's programmer lines. */
+  get ownPhase(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const l of engine.snap?.state.programmer.lines ?? []) {
+      if (this.runs(l)) Object.assign(out, l.phase ?? {});
+    }
+    return out;
+  }
 
   get phases(): Map<FixtureId, number> {
     const out = new Map<FixtureId, number>();
@@ -231,6 +235,8 @@ class PhaserEdit {
       // fixture with cells), as the engine does.
       const fx = expandUnits(show, lineFixtures(show, l), this.attr);
       fx.forEach((id, k) => {
+        const own = l.phase?.[String(id)] ?? l.phase?.[String(mainOf(id))];
+        if (own !== undefined) { out.set(id, own); return; }
         const [i, n] = lineSlot(p, l.spread, id, k, fx.length);
         const from = p.phase_from ?? 0, to = p.phase_to ?? 0;
         out.set(id, from + (n ? ((to - from) * i) / n : 0));
@@ -303,7 +309,7 @@ class PhaserEdit {
     this.update((q) => {
       const st = stepStarts(q);
       st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? 1) - 0.01, x));
-      lengthsFromStarts(st).forEach((l, k) => (q.steps[k].length = l));
+      setStarts(q, st);
     });
   }
   /** Adds a step after the selected one (or at the end), splitting its time. */
@@ -313,8 +319,7 @@ class PhaserEdit {
     const i = this.selStep ?? p.steps.length - 1, a = this.attr, vals = this.stepValues;
     this.update((q) => {
       const s = q.steps[i];
-      const half = (s.length ?? 1) / 2;
-      s.length = half;
+      s.width = stepWidth(q, i) / 2;
       const copy = structuredClone(s);
       const next = (i + 1) % q.steps.length;
       copy.values[a] = (vals[i] + vals[next]) / 2;
@@ -326,9 +331,10 @@ class PhaserEdit {
     const p = this.phaser, i = this.selStep;
     if (!p || i === null || p.steps.length <= 1) return;
     this.update((q) => {
-      const gone = q.steps.splice(i, 1)[0];
-      const heir = q.steps[Math.max(0, i - 1)];
-      heir.length = (heir.length ?? 1) + (gone.length ?? 1);
+      const h = i > 0 ? i - 1 : 1;
+      const w = stepWidth(q, h) + stepWidth(q, i);
+      q.steps[h].width = w;
+      q.steps.splice(i, 1);
     });
     this.step = Math.max(0, i - 1);
   }
@@ -340,21 +346,22 @@ class PhaserEdit {
     this.update((q) => Object.assign(q, fresh, { mode: q.mode, bpm: q.bpm, speed_master: q.speed_master }));
     this.step = 0;
   }
-  /** Accel / Decel of the selected step, or the first step's with All. */
+  /** Accel / Decel of the selected step (or the first with All) for the shown attribute. */
   ease(k: 'accel' | 'decel'): number {
-    const p = this.phaser;
-    return p?.steps[this.selStep ?? 0]?.[k] ?? -1;
+    const s = this.phaser?.steps[this.selStep ?? 0];
+    return s ? stepEase(s, this.attr, k) : -1;
   }
   /** Encoder turn on Accel / Decel: the selected step, or every step with All. */
   nudgeEase(k: 'accel' | 'decel', d: number) {
-    const sel = this.selStep;
+    const sel = this.selStep, a = this.attr;
     this.update((q) => q.steps.forEach((s, i) => {
-      if (sel === null || sel === i) s[k] = Math.max(-1, Math.min(2, Math.round(((s[k] ?? -1) + d) * 100) / 100));
+      if (sel === null || sel === i) putEase(s, a, k, Math.round((stepEase(s, a, k) + d) * 100) / 100);
     }));
   }
-  /** MA3 Accel / Decel of step `i` (-1 = eased, 0 = linear, 2 = abrupt). */
+  /** MA3 Accel / Decel of step `i` (-1 = eased, 0 = linear, 2 = abrupt) for the shown attribute. */
   setEase(i: number, k: 'accel' | 'decel', v: number) {
-    this.update((q) => { q.steps[i][k] = Math.max(-1, Math.min(2, v)); });
+    const a = this.attr;
+    this.update((q) => putEase(q.steps[i], a, k, v));
   }
   toggleMode() {
     this.update((q) => {
@@ -376,6 +383,18 @@ class PhaserEdit {
     this.update((q) => q.steps.forEach((s) => delete s.values[a]));
     this.chosenAttr = null;
   }
+}
+
+/** A step's Accel / Decel for `a`: its own per-attribute ease, else the step's. */
+function stepEase(s: PhaserStep, a: string, k: 'accel' | 'decel'): number {
+  return s.ease?.[a]?.[k === 'accel' ? 0 : 1] ?? s[k] ?? -1;
+}
+/** Writes Accel / Decel where the step keeps it for `a` (per attribute if it has one). */
+function putEase(s: PhaserStep, a: string, k: 'accel' | 'decel', v: number) {
+  v = Math.max(-1, Math.min(2, v));
+  const e = s.ease?.[a];
+  if (e) e[k === 'accel' ? 0 : 1] = v;
+  else s[k] = v;
 }
 
 /** Low and high value of a new wave on `a`. */

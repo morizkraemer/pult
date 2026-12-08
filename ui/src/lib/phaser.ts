@@ -9,9 +9,45 @@ import { mainOf } from './fixtureId';
 const INTENSITY = new Set(['Dimmer']);
 export const isIntensity = (a: string) => INTENSITY.has(a);
 
-/** Attributes the phaser drives, in first-seen order. */
+/** Attributes the phaser drives (either layer), in first-seen order. */
 export function attributes(p: Phaser): string[] {
-  return [...new Set(p.steps.flatMap((s) => Object.keys(s.values)))];
+  return [...new Set(p.steps.flatMap((s) => [...Object.keys(s.values), ...Object.keys(s.relative ?? {})]))];
+}
+
+/** One layer's value in a step: absolute or relative (a relative-mode phaser keeps `values` relative). */
+export function layerOf(p: Phaser, s: PhaserStep, attr: string, rel: boolean): number | undefined {
+  const ownRel = p.mode === 'relative';
+  if (rel) return s.relative?.[attr] ?? (ownRel ? s.values[attr] : undefined);
+  return ownRel ? undefined : s.values[attr];
+}
+
+/** Phase spread (from, to) in degrees for `attr`: its own layer's, else the phaser's. */
+export function phaseRange(p: Phaser, attr?: string): [number, number] {
+  const l = attr ? p.layers?.[attr] : undefined;
+  return [l?.phase_from ?? p.phase_from ?? 0, l?.phase_to ?? p.phase_to ?? 0];
+}
+
+/** Step `i`'s width in beats (MA3 Width; 1 = 100 %). */
+export function stepWidth(p: Phaser, i: number): number {
+  return Math.max(0, p.steps[i]?.width ?? p.width ?? 1);
+}
+
+/** Beats in one cycle: Measure, else the widths added. */
+export function cycleBeats(p: Phaser): number {
+  return Math.max(0, p.measure ?? p.steps.reduce((a, _, i) => a + stepWidth(p, i), 0));
+}
+
+/** Cycles per second of `attr` (its own BPM, else the phaser's) at speed multiplier `speed`. */
+export function rate(p: Phaser, speed = 1, attr?: string): number {
+  const beats = cycleBeats(p);
+  const bpm = (attr ? p.layers?.[attr]?.bpm : undefined) ?? p.bpm;
+  return beats > 0 ? (Math.max(0, bpm) / 60 / beats) * speed : 0;
+}
+
+/** Speed in MA3's units: BPM, Hz (cycles a second) and seconds a cycle. */
+export function speedText(p: Phaser, speed = 1): { bpm: string; hz: string; sec: string } {
+  const r = rate(p, speed);
+  return { bpm: `${+p.bpm.toFixed(1)} BPM`, hz: `${+r.toFixed(2)} Hz`, sec: r > 0 ? `${+(1 / r).toFixed(2)} s` : '∞' };
 }
 
 /** The phaser a line runs: held inline, or in the preset it calls (engine CueLine::phaser). */
@@ -29,38 +65,39 @@ export function phaserPresets(show: Show) {
   return show.presets.filter((p) => p.phaser).sort((a, b) => pool(a) - pool(b) || presetNumber(a) - presetNumber(b));
 }
 
-const len = (s: PhaserStep) => Math.max(0, s.length ?? 1);
-
-/** Start of every step in the cycle (0..1). */
-export function stepStarts(p: Phaser): number[] {
-  const total = p.steps.reduce((a, s) => a + len(s), 0);
-  let acc = 0;
-  return p.steps.map((s, i) => {
-    const start = total > 0 ? acc / total : i / p.steps.length;
-    acc += len(s);
-    return start;
-  });
-}
-
 /**
- * When each step runs (starts, durations; 0..1), Width applied, MA3 style:
- * Width is how long a step lasts, so narrower steps follow on sooner and
- * the motion finishes early in the cycle. Port of phaser.rs timeline().
+ * When each step runs in the cycle (starts, durations; 0..1), MA3 style: a
+ * step lasts its Width in beats, steps follow each other, the cycle is
+ * Measure beats (else all widths). Port of phaser.rs timeline().
  */
 export function timeline(p: Phaser): [number[], number[]] {
-  const st = stepStarts(p), n = st.length, s: number[] = [], d: number[] = [];
+  const beats = cycleBeats(p), n = p.steps.length, s: number[] = [], d: number[] = [];
   let at = 0;
-  p.steps.forEach((step, i) => {
-    const len = (i + 1 < n ? st[i + 1] : 1) - st[i];
-    const w = clamp01(step.width ?? p.width ?? 1);
-    s.push(at); d.push(len * w); at += len * w;
-  });
+  for (let i = 0; i < n; i++) {
+    const w = stepWidth(p, i);
+    if (beats > 0) {
+      s.push(Math.min(1, at / beats));
+      d.push(Math.min(w / beats, Math.max(0, 1 - at / beats)));
+    } else { s.push(i / n); d.push(0); }
+    at += w;
+  }
   return [s, d];
 }
 
-/** Lengths that put the steps at the given starts (0..1, ascending, first 0). */
-export function lengthsFromStarts(starts: number[]): number[] {
-  return starts.map((s, i) => Math.max(0.001, (i + 1 < starts.length ? starts[i + 1] : 1) - s) * starts.length);
+/** Start of every step in the cycle (0..1). */
+export function stepStarts(p: Phaser): number[] {
+  return timeline(p)[0];
+}
+
+/**
+ * Sets step widths (beats) so the steps start at `starts` (0..1 of the
+ * cycle, ascending, first 0) and fill the cycle; the cycle keeps its beats.
+ */
+export function setStarts(p: Phaser, starts: number[]) {
+  const beats = cycleBeats(p) || p.steps.length;
+  p.steps.forEach((s, i) => {
+    s.width = Math.max(0.001, ((i + 1 < starts.length ? starts[i + 1] : 1) - starts[i]) * beats);
+  });
 }
 
 /**
@@ -98,10 +135,18 @@ export function cyclePosition(p: Phaser, t: number, speed: number, index: number
 }
 
 /** Cycle position 0..1 of a fixture in spread slot `i` of `n` at `t` seconds. */
-export function slotPosition(p: Phaser, t: number, speed: number, i: number, n: number): number {
-  const from = p.phase_from ?? 0, to = p.phase_to ?? 0;
+export function slotPosition(p: Phaser, t: number, speed: number, i: number, n: number, attr?: string): number {
+  const [from, to] = phaseRange(p, attr);
   const spread = n === 0 ? 0 : ((to - from) * i) / n;
-  return mod1((t * p.bpm) / 60 * speed + (from + spread) / 360);
+  return mod1(t * rate(p, speed, attr) + (from + spread) / 360);
+}
+
+/** Cycle position of a unit on a line: its own phase (MA3 Change Phase), else its spread slot. */
+export function unitPosition(p: Phaser, line: Pick<CueLine, 'spread' | 'phase'> | undefined, id: FixtureId, index: number, count: number, t: number, speed: number, attr?: string): number {
+  const own = line?.phase?.[String(id)] ?? line?.phase?.[String(mainOf(id))];
+  if (own !== undefined) return mod1(t * rate(p, speed, attr) + own / 360);
+  const [i, n] = lineSlot(p, line?.spread, id, index, count);
+  return slotPosition(p, t, speed, i, n, attr);
 }
 
 /** MA3 Accel / Decel as a Hermite fade 0 → 1 (pult-core phaser::fade). */
@@ -111,18 +156,23 @@ export function fade(accel: number, decel: number, u: number): number {
   return -2 * u3 + 3 * u2 + m0 * (u3 - 2 * u2 + u) + m1 * (u3 - u2);
 }
 
-/** Value of `attr` at cycle position `x`, Size applied; undefined if no step sets it. */
+/** Value of `attr` at cycle position `x` in the phaser's own layer, Size applied; undefined if no step sets it. */
 export function value(p: Phaser, attr: string, x: number): number | undefined {
+  return layerValue(p, attr, x, p.mode === 'relative');
+}
+
+/** Value of `attr` at `x` in the absolute (`rel` false) or relative layer (phaser.rs layer_value). */
+export function layerValue(p: Phaser, attr: string, x: number, rel: boolean): number | undefined {
   const n = p.steps.length;
-  const first = p.steps.find((s) => s.values[attr] !== undefined)?.values[attr];
-  if (first === undefined) return undefined;
-  let last = first;
-  const vals = p.steps.map((s) => (last = s.values[attr] ?? last));
+  let last: number | undefined;
+  for (const s of p.steps) { last = layerOf(p, s, attr, rel); if (last !== undefined) break; }
+  if (last === undefined) return undefined;
+  const vals = p.steps.map((s) => (last = layerOf(p, s, attr, rel) ?? last!));
 
   x = mod1(x);
   const [starts, durs] = timeline(p);
-  // After the last step (widths below 100 %): intensity off, others rest at step 1.
-  if (x >= starts[n - 1] + durs[n - 1]) return sized(p, attr, vals, isIntensity(attr) ? 0 : vals[0]);
+  // After the last step (a rest before the measure ends): intensity off, others rest at step 1.
+  if (x >= starts[n - 1] + durs[n - 1]) return sized(p, attr, vals, isIntensity(attr) && !rel ? 0 : vals[0], rel);
   let i = 0;
   for (let k = 0; k < n; k++) if (starts[k] <= x) i = k;
   const local = durs[i] > 0 ? Math.min(1, (x - starts[i]) / durs[i]) : 0;
@@ -134,34 +184,47 @@ export function value(p: Phaser, attr: string, x: number): number | undefined {
   if (tr > 0 && local > 1 - tr) {
     const u = (local - (1 - tr)) / tr;
     const next = p.steps[(i + 1) % n];
-    v = a + (b - a) * fade(step.accel ?? -1, next.decel ?? -1, u);
+    const accel = step.ease?.[attr]?.[0] ?? step.accel ?? -1;
+    const decel = next.ease?.[attr]?.[1] ?? next.decel ?? -1;
+    v = a + (b - a) * fade(accel, decel, u);
   }
-  return sized(p, attr, vals, v);
+  return sized(p, attr, vals, v, rel);
 }
 
-function sized(p: Phaser, attr: string, vals: number[], v: number): number {
+function sized(p: Phaser, attr: string, vals: number[], v: number, rel: boolean): number {
   const size = Math.max(0, p.size ?? 1);
   if (size === 1) return v;
-  if (isIntensity(attr) || p.mode === 'relative') return v * size;
+  if (isIntensity(attr) || rel) return v * size;
   const mid = (Math.min(...vals) + Math.max(...vals)) / 2;
   return mid + (v - mid) * size;
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
-/** A new two-step wave on one attribute, as the engine's Phaser::wave. */
-/** A four-step Pan/Tilt circle around the middle (MA3's Position phaser start), radius `r`. */
+/** Slope factor of a quarter sine as a Hermite end slope (model.rs SINE_EASE). */
+export const SINE_EASE = Math.PI / 2 - 1;
+
+/**
+ * MA3's Position phaser start: a relative Pan/Tilt circle of radius `r`
+ * around where the fixtures point, 20 BPM, one beat a step, each axis
+ * eased like a sine so it draws a real circle (model.rs Phaser::circle).
+ */
 export function circle(id: number, name: string, r = 0.1): Phaser {
   const pts: [number, number][] = [[0, r], [r, 0], [0, -r], [-r, 0]];
+  const fast = (d: number) => (d === 0 ? SINE_EASE : -1);
   return {
-    id, name, mode: 'absolute', bpm: 30, phase_from: 0, phase_to: 360, width: 1, transition: 1, size: 1, wings: 0, blocks: 0,
-    steps: pts.map(([p, t]) => ({ values: { Pan: 0.5 + p, Tilt: 0.5 + t }, length: 1, accel: -1, decel: -1 })),
+    id, name, mode: 'relative', bpm: 20, phase_from: 0, phase_to: 360, width: 1, transition: 1, size: 1, wings: 0, blocks: 0, timing: 2,
+    steps: pts.map(([p, t]) => ({
+      values: { Pan: p, Tilt: t }, accel: -1, decel: -1,
+      ease: { Pan: [fast(p), fast(p)], Tilt: [fast(t), fast(t)] },
+    })),
   };
 }
 
+/** A two-step wave on one attribute, one cycle a beat (model.rs Phaser::wave). */
 export function wave(id: number, name: string, attr: string, low: number, high: number): Phaser {
   return {
-    id, name, mode: 'absolute', bpm: 60, phase_from: 0, phase_to: 360, width: 1, transition: 1, size: 1, wings: 0, blocks: 0,
-    steps: [low, high].map((v) => ({ values: { [attr]: v }, length: 1, accel: -1, decel: -1 })),
+    id, name, mode: 'absolute', bpm: 60, phase_from: 0, phase_to: 360, width: 0.5, measure: 1, transition: 1, size: 1, wings: 0, blocks: 0, timing: 2,
+    steps: [low, high].map((v) => ({ values: { [attr]: v }, accel: -1, decel: -1 })),
   };
 }

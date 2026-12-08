@@ -36,19 +36,32 @@ export interface Preset {
   phaser?: Phaser | null;
 }
 export interface PhaserStep {
+  /** Values in the phaser's own layer (relative if the phaser's mode is). */
   values: AttributeValues;
-  /** Share of the cycle, relative to the other steps; missing = 1. */
-  length?: number;
-  /** Override the phaser's width / transition for this step. */
+  /** MA3 relative layer: offsets added on top in the same step. */
+  relative?: AttributeValues;
+  /** This step's width in beats (MA3 Width, 1 = 100 %); missing = the phaser's. Transition overrides the phaser's. */
   width?: number | null; transition?: number | null;
   /** MA3 Accel / Decel (proportional): -1 = eased (default), 0 = linear, 2 = abrupt. */
   accel?: number; decel?: number;
+  /** Accel / Decel per attribute, over the step's (a circle eases Pan and Tilt apart). */
+  ease?: Record<string, [number, number]>;
 }
+/** Own speed and phase of one attribute (MA3 phaser layers). */
+export interface AttrLayer { bpm?: number; phase_from?: number; phase_to?: number }
 export interface Phaser {
   id: number; name: string; steps: PhaserStep[];
   mode?: 'absolute' | 'relative';
   bpm: number; phase_from?: number; phase_to?: number;
+  /** Width in beats per step (1 = 100 %). */
   width?: number; transition?: number;
+  /** MA3 Measure: beats in one cycle; missing = the widths added. */
+  measure?: number | null;
+  /** MA3 Sync; missing = on. Off: starts at step 1 when applied. */
+  sync?: boolean;
+  layers?: Record<string, AttrLayer>;
+  /** Timing format; 2 = beats. Phasers made in the UI must send 2. */
+  timing?: number;
   speed_master?: number | null;
   size?: number; wings?: number; blocks?: number;
   /** What it does when it stops; missing = fade. */
@@ -67,6 +80,8 @@ export interface CueLine {
   timing?: Record<string, FixtureTiming>;
   /** Phaser lines: [slot, slots] per fixture from MAtricks / selection grid. */
   spread?: Record<string, [number, number]>;
+  /** MA3 Change Phase: per-fixture phase in degrees, over the spread. */
+  phase?: Record<string, number>;
   /** MA3 recipe MAtricks, applied live over the target (pult-core recipe.rs). */
   matricks?: LineMatricks;
 }

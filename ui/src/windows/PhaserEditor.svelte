@@ -12,7 +12,7 @@
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { expandUnits } from '../lib/fixtureId';
-  import { lineSlot, phaserPresets, slotPosition, stepStarts, lengthsFromStarts, value } from '../lib/phaser';
+  import { cycleBeats, phaserPresets, setStarts, speedText, stepStarts, unitPosition, value } from '../lib/phaser';
   import { fixtureAttributes, orderAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
   import { presetAddress, type Phaser, type Tile } from '../lib/types';
@@ -66,7 +66,7 @@
       if (!end && i > 0) {
         const st = stepStarts(q);
         st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? 1) - 0.01, Math.round(pe.unshown(x) * 200) / 200));
-        lengthsFromStarts(st).forEach((l, k) => (q.steps[k].length = l));
+        setStarts(q, st);
       }
     });
   }
@@ -85,10 +85,10 @@
   });
   const bars = $derived.by(() => {
     if (!p) return [];
-    const fx = show ? expandUnits(show, pe.target.fixtures, attr) : [], speed = pe.speed, spread = pe.spread;
+    const fx = show ? expandUnits(show, pe.target.fixtures, attr) : [], speed = pe.speed, line = { spread: pe.spread, phase: pe.ownPhase };
     return fx.map((id, k) => {
-      const [i, n] = lineSlot(p, spread, id, k, fx.length);
-      return { id, h: Math.max(0, Math.min(1, pe.norm(value(p, attr, slotPosition(p, now, speed, i, n)) ?? 0))) };
+      const x = unitPosition(p, line, id, k, fx.length, now, speed, attr);
+      return { id, h: Math.max(0, Math.min(1, pe.norm(value(p, attr, x) ?? 0))) };
     });
   });
 
@@ -109,14 +109,19 @@
     if (!p) return [];
     const from = p.phase_from ?? 0, to = p.phase_to ?? 0;
     return [
-      { k: 'SPEED', v: `${+p.bpm.toFixed(1)} BPM`, edit: { get: () => p.bpm, set: (n) => pe.update((q) => { q.bpm = Math.max(0, n); }), unit: 'BPM' } },
+      { k: 'SPEED', v: `${speedText(p, pe.speed).bpm} · ${speedText(p, pe.speed).hz} · ${speedText(p, pe.speed).sec}`, edit: { get: () => p.bpm, set: (n) => pe.update((q) => { q.bpm = Math.max(0, n); }), unit: 'BPM' } },
       { k: 'SPEED MASTER', v: masterLabel, tap: () => pe.update((q) => {
         const ids = [null, ...fxMasters.map((e) => e.id)];
         q.speed_master = ids[(ids.indexOf(q.speed_master ?? null) + 1) % ids.length];
         if (q.speed_master === null) delete q.speed_master;
       }) },
       { k: 'PHASE', v: `${Math.round(from)} → ${Math.round(to)}`, edit: { get: () => to, set: (n) => pe.update((q) => { q.phase_to = n; }), unit: '° to' } },
-      { k: 'WIDTH', v: `${Math.round((p.width ?? 1) * 100)} %`, edit: pctEdit((q) => q.width, (q, v) => (q.width = v)) },
+      // MA3 Width: % of a beat (200 % = two beats); Measure: beats in a cycle.
+      { k: 'WIDTH', v: `${Math.round((p.width ?? 1) * 100)} %${p.steps.some((s) => s.width != null) ? ' · per step' : ''}`,
+        edit: pctEdit((q) => q.width, (q, v) => { q.width = Math.max(0.01, v); for (const s of q.steps) delete s.width; }, 16) },
+      { k: 'MEASURE', v: p.measure != null ? `${+p.measure.toFixed(2)} beats` : `Auto · ${+cycleBeats(p).toFixed(2)} beats`,
+        edit: { get: () => p.measure ?? cycleBeats(p), set: (n) => pe.update((q) => { q.measure = n > 0 ? n : null; }), unit: 'beats (0 = auto)' } },
+      { k: 'SYNC', v: p.sync === false ? 'Off · starts at step 1' : 'On · shared clock', tap: () => pe.update((q) => { q.sync = q.sync === false ? undefined : false; if (q.sync === undefined) delete q.sync; }) },
       { k: 'TRANSITION', v: `${Math.round((p.transition ?? 1) * 100)} %`, edit: pctEdit((q) => q.transition, (q, v) => (q.transition = v)) },
       { k: 'SIZE (Pult)', v: `${Math.round((p.size ?? 1) * 100)} %`, edit: pctEdit((q) => q.size, (q, v) => (q.size = v), 2) },
       { k: 'ON STOP (Pult)', v: { fade: `Fade out · ${+(p.stop_fade ?? 1).toFixed(1)} s`, snap: 'Snap off', finish: 'Finish cycle' }[p.on_stop ?? 'fade'],
