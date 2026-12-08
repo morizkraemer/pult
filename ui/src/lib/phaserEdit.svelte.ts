@@ -41,7 +41,36 @@ class PhaserEdit {
       const c = lines[i].content;
       if ('phaser' in c && show.phasers.some((p) => p.id === c.phaser)) return c.phaser;
     }
-    return show.phasers[0]?.id ?? null;
+    // Nothing chosen and no phaser in the programmer: nothing to edit. The
+    // Phaser layer then starts a new phaser rather than editing a stored
+    // one (Phaser 1 is used by cues).
+    return null;
+  }
+
+  #wasEmpty = true;
+  constructor() {
+    // A full Clear (programmer empty, nothing selected) forgets the chosen
+    // phaser, so the Phaser layer starts a new one next time.
+    $effect.root(() => {
+      $effect(() => {
+        const pr = engine.snap?.state.programmer;
+        const empty = !!pr && !pr.lines.length && !pr.inactive_lines?.length && !Object.keys(pr.values).length && !pr.selection.length;
+        if (empty && !this.#wasEmpty) { this.chosen = null; this.step = 0; }
+        this.#wasEmpty = empty;
+      });
+    });
+  }
+
+  /** Next free phaser pool number. */
+  get freeId(): number {
+    return Math.max(0, ...(engine.show?.phasers ?? []).map((p) => p.id)) + 1;
+  }
+
+  /** Starts a new phaser (a two-step wave on the feature group's attribute) and edits it. */
+  async startNew(): Promise<number> {
+    const id = this.freeId;
+    await this.create(id);
+    return id;
   }
 
   /** The phaser as the editor shows it: local edits first, then the engine's. */
