@@ -26,10 +26,13 @@ fn four(show: &Show) -> EngineState {
 fn matricks_wings_spread_the_phaser() {
     let show = sample_show();
     let mut st = four(&show);
-    st.set_matricks(Matricks {
-        wings: 2,
-        ..Default::default()
-    });
+    st.set_matricks(
+        &show,
+        Matricks {
+            wings: 2,
+            ..Default::default()
+        },
+    );
     st.apply_phaser(&show, 1, 0.0).unwrap();
     let l = &st.programmer.lines[0];
     assert_eq!(l.spread[&fid(1)], (0, 2));

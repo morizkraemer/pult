@@ -18,10 +18,13 @@ fn fan_spreads_across_the_selection() {
     assert!((v[0] - 0.0).abs() < 1e-6 && (v[1] - 0.3).abs() < 1e-6 && (v[3] - 0.9).abs() < 1e-6);
 
     // Wings 2: 0 .9 | .9 0
-    st.set_matricks(Matricks {
-        wings: 2,
-        ..Default::default()
-    });
+    st.set_matricks(
+        &show,
+        Matricks {
+            wings: 2,
+            ..Default::default()
+        },
+    );
     st.fan_attribute(&show, Attribute::Dimmer, 0.0, 0.9)
         .unwrap();
     assert_eq!(dim(&st, 11), 0.0);
@@ -35,10 +38,13 @@ fn interleave_steps_and_align_weights_encoders() {
     let show = sample_show();
     let mut st = EngineState::default();
     st.select_group_mode(&show, 1, SelectMode::Replace).unwrap();
-    st.set_matricks(Matricks {
-        interleave: 2,
-        ..Default::default()
-    });
+    st.set_matricks(
+        &show,
+        Matricks {
+            interleave: 2,
+            ..Default::default()
+        },
+    );
     st.select_next().unwrap();
     assert_eq!(st.programmer.active_selection(), vec![11, 13]);
     st.select_next().unwrap();
@@ -47,10 +53,13 @@ fn interleave_steps_and_align_weights_encoders() {
     assert_eq!(st.programmer.active_selection(), vec![11, 13]);
     st.select_all_steps();
 
-    st.set_matricks(Matricks {
-        align: Align::Rise,
-        ..Default::default()
-    });
+    st.set_matricks(
+        &show,
+        Matricks {
+            align: Align::Rise,
+            ..Default::default()
+        },
+    );
     st.set_attribute(&show, Attribute::Dimmer, 0.0).unwrap();
     st.nudge_attribute(&show, Attribute::Dimmer, 0.3, &Default::default())
         .unwrap();
@@ -95,10 +104,13 @@ fn align_never_freezes_the_encoder() {
     let show = sample_show();
     let mut st = EngineState::default();
     st.select(fids([11]));
-    st.set_matricks(Matricks {
-        align: Align::Rise,
-        ..Default::default()
-    });
+    st.set_matricks(
+        &show,
+        Matricks {
+            align: Align::Rise,
+            ..Default::default()
+        },
+    );
     st.set_attribute(&show, Attribute::Dimmer, 0.0).unwrap();
     st.nudge_attribute(&show, Attribute::Dimmer, 0.3, &Default::default())
         .unwrap();

@@ -1256,12 +1256,28 @@ impl EngineState {
     }
 
     /// New MAtricks; a Next/Prev step that no longer exists ends stepping.
-    pub fn set_matricks(&mut self, m: Matricks) {
+    pub fn set_matricks(&mut self, show: &Show, m: Matricks) {
         let p = &mut self.programmer;
         p.matricks = m;
         let n = p.step_count();
         if p.step.is_some_and(|s| s >= n) {
             p.step = None;
+        }
+        // Phasers already running on this selection take the new spread
+        // (Blocks 4 after the phaser was applied still makes blocks of 4).
+        let slots = self.programmer.phaser_slots();
+        let targets = self.programmer.targets();
+        for l in &mut self.programmer.lines {
+            if !matches!(l.content, LineContent::Phaser(_)) || !targets.contains(&l.target) {
+                continue;
+            }
+            let fixtures: BTreeSet<FixtureId> =
+                show.resolve_target(&l.target).into_iter().collect();
+            l.spread = slots
+                .iter()
+                .filter(|(f, _)| fixtures.contains(f))
+                .map(|(f, s)| (*f, *s))
+                .collect();
         }
     }
 

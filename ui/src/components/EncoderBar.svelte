@@ -69,9 +69,13 @@
   }
   async function phaserLayer() {
     ui.encoderLayer = 'phaser';
-    const id = phaserEdit.id;
-    if (id === null) { ui.echo = { text: 'No phasers yet: make one in the phaser editor (tap an empty tile)', error: false }; return; }
-    if (!progPhasers) await runOnSelection(id);
+    if (progPhasers) return;
+    // Nothing running in the programmer: a phaser picked on purpose (pool
+    // tile, ◀ ▶) runs on the selection; otherwise a new phaser starts, so
+    // edits never land in a stored phaser by accident.
+    if (!selection.length) { ui.echo = { text: 'Select fixtures, then tap Phaser to start a phaser on them', error: false }; return; }
+    const id = phaserEdit.chosen !== null && phaserEdit.id !== null ? phaserEdit.id : await phaserEdit.startNew();
+    await runOnSelection(id);
   }
   // ◀ ▶ pick another phaser; it replaces the running one on the selection.
   async function stepPhaser(dir: number) {
@@ -190,7 +194,7 @@
       {/if}
     {:else if ui.encoderLayer === 'phaser'}
       {#if !ph}
-        <div class="hint dim">No phaser to edit. Make one in the phaser editor.</div>
+        <div class="hint dim">No phaser in the programmer. Select fixtures and tap Phaser to start a new one, or pick one with ◀ ▶ in the phaser pool.</div>
       {:else}
         {#each phEncoders as e (e.name)}
           <Encoder name={e.name} value={e.value} text={e.text} active onNudge={e.nudge} />
