@@ -211,9 +211,12 @@ export const DEFAULT_VIEWS: View[] = [
   },
   {
     // v4 "Cue sheet" board: cue list, lines, cue and sequence settings, edit in Blind.
+    // Groups and Presets below (board 17A) give recipe lines their ingredients.
     id: 4, name: 'Cues', grid: DEFAULT_GRID, windows: [
-      { id: 'w1', type: 'cue-sheet', x: 0, y: 0, w: 16, h: 11 },
+      { id: 'w1', type: 'cue-sheet', x: 0, y: 0, w: 16, h: 7 },
       { id: 'w2', type: 'command-keys', x: 16, y: 0, w: 4, h: 11 },
+      { id: 'w3', type: 'groups', x: 0, y: 7, w: 6, h: 4 },
+      { id: 'w4', type: 'presets', x: 6, y: 7, w: 10, h: 4, settings: { pool: 'dynamic' } },
     ],
   },
   {

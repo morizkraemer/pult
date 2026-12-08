@@ -14,6 +14,8 @@
   import { presetAddress, type Cue, type CueLine, type FixtureId, type Priority, type Sequence, type Show, type Trigger } from '../lib/types';
   import { cmpFid, parts } from '../lib/fixtureId';
   import { fitColumns, sizeClass } from '../lib/winSize';
+  import { isRecipe, matricksText } from '../lib/recipe';
+  import RecipeLine from '../components/RecipeLine.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -79,7 +81,12 @@
     const lo = Math.min(...v), hi = Math.max(...v);
     return lo === hi ? String(lo) : `${lo}…${hi}`;
   };
-  const kind = (l: CueLine) => ('values' in l.content ? 'Stored values' : 'release' in l.content ? 'Release' : 'Recipe');
+  /** Line time column: the line's own, else a recipe fan ("0 → 2"), else per-fixture times. */
+  const lineTm = (l: CueLine, k: 'fade' | 'delay') => {
+    const f = l.matricks?.[k];
+    if (l[k] === undefined && f && !Object.values(l.timing ?? {}).some((t) => t[k] !== undefined)) return f[0] === f[1] ? String(f[0]) : `${f[0]} → ${f[1]}`;
+    return tm(l, k);
+  };
   const trig = (t: Trigger) => (t.kind === 'wait' ? `Wait ${t.seconds}` : t.kind === 'follow' ? 'Follow' : 'Go');
   const num = (v: number) => String(Math.round(v * 100) / 100);
 
@@ -142,6 +149,18 @@
     const to = selLine + d;
     if (to < 0 || to >= cue.lines.length) return;
     run({ op: 'move_cue_line', sequence: seq.id, number: cue.number, from: selLine, to }).then(() => (selLine = to));
+  }
+  // The line editor pop-up (boards 17A/17B).
+  let lineEdit = $state(false);
+  $effect(() => { if (selLine === null || !line) lineEdit = false; });
+  async function cook() {
+    if (!cue || !seq) return;
+    const what = selLine !== null ? `line ${selLine + 1} of Cue ${cue.number}` : `Cue ${cue.number}`;
+    try {
+      await engine.send({ cmd: 'edit', op: 'cook', sequence: seq.id, number: cue.number, ...(selLine !== null ? { line: selLine } : {}) } as never);
+      selLine = null;
+      ui.echo = { text: `Cook ${what}: its recipe lines are fixed values now`, error: false };
+    } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   }
   function delLine() {
     if (!cue || !seq || selLine === null) return;
@@ -223,6 +242,7 @@
   let pop = $state(false);
   let more = $state(false);
   let allCues = $state(false), allLines = $state(false);
+  let lineMore = $state(false);
   $effect(() => { if (size !== 'small') { pop = false; more = false; } });
   function tapCue(c: Cue) {
     if (size === 'small' && cue === c) pop = true;
@@ -237,12 +257,13 @@
     { k: 'no', need: 46 }, { k: 'name', need: 110 }, { k: 'fade', need: 50 }, { k: 'trig', need: 58 },
     { k: 'delay', need: 54 }, { k: 'lines', need: 50 }, { k: 'note', need: 110 }];
   const CUE_HEAD: Record<CueCol, string> = { no: 'Cue', name: 'Name', trig: 'Trig', fade: 'Fade', delay: 'Delay', lines: 'Lines', note: 'Note' };
-  type LineCol = 'no' | 'target' | 'content' | 'kind' | 'fade' | 'delay';
-  const LINE_ORDER: LineCol[] = ['no', 'target', 'content', 'kind', 'fade', 'delay'];
+  // MA3 recipe columns: Selection, Values, MAtricks, Fade, Delay.
+  type LineCol = 'no' | 'target' | 'content' | 'mx' | 'fade' | 'delay';
+  const LINE_ORDER: LineCol[] = ['no', 'target', 'content', 'mx', 'fade', 'delay'];
   const LINE_PRIO: { k: LineCol; need: number }[] = [
-    { k: 'no', need: 30 }, { k: 'target', need: 140 }, { k: 'content', need: 140 }, { k: 'fade', need: 64 },
-    { k: 'delay', need: 64 }, { k: 'kind', need: 100 }];
-  const LINE_HEAD: Record<LineCol, string> = { no: '#', target: 'Target', content: 'Content', kind: 'Kind', fade: 'Fade', delay: 'Delay' };
+    { k: 'no', need: 30 }, { k: 'target', need: 140 }, { k: 'content', need: 140 }, { k: 'mx', need: 110 }, { k: 'fade', need: 64 },
+    { k: 'delay', need: 64 }];
+  const LINE_HEAD: Record<LineCol, string> = { no: '#', target: 'Selection', content: 'Values', mx: 'MAtricks', fade: 'Fade', delay: 'Delay' };
   const pickCols = <K extends string>(order: K[], prio: { k: K; need: number }[], width: number, all: boolean) => {
     if (all) return order;
     const keep = new Set(fitColumns(prio, width - 34, 2).map((c) => c.k));
@@ -268,7 +289,7 @@
         <tr class:cur={pb?.cue_index === i} class:lrn={cue === c} onclick={() => tapCue(c)}>
           {#each cueCols as k (k)}
             {#if k === 'no'}<td class="m">{c.number}</td>
-            {:else if k === 'name'}<td class="nm">{c.name}</td>
+            {:else if k === 'name'}<td class="nm">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
             {:else if k === 'trig'}<td>{trig(c.trigger)}</td>
             {:else if k === 'fade'}<td class="m">{num(c.fade)}</td>
             {:else if k === 'delay'}<td class="m">{num(c.delay)}</td>
@@ -288,16 +309,16 @@
     <tbody>
       {#if cue}
         {#each cue.lines as l, i}
-          <tr class="ln" class:lrn={selLine === i} onclick={() => (selLine = selLine === i ? null : i)}>
+          <tr class="ln" class:lrn={selLine === i} onclick={() => (selLine = selLine === i ? null : i)} ondblclick={() => { selLine = i; lineEdit = true; }}>
             {#each lineCols as k (k)}
               {#if k === 'no'}<td class="m">{i + 1}</td>
-              {:else if k === 'target'}<td class="nm">{target(s, l)}</td>
-              {:else if k === 'content'}<td class="nm">{content(s, l)}</td>
-              {:else if k === 'kind'}<td class="dim">{kind(l)}</td>
+              {:else if k === 'target'}<td class="nm">{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
+              {:else if k === 'content'}<td class="nm" class:phz={'phaser' in l.content}>{content(s, l)}</td>
+              {:else if k === 'mx'}<td class="nm">{#if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
               {:else if selLine === i}
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
                 <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" placeholder={num(k === 'fade' ? cue.fade : cue.delay)} value={l[k] ?? ''} onchange={(e) => lineTime(k, e.currentTarget.value)} /></td>
-              {:else}<td class="m">{tm(l, k)}</td>{/if}
+              {:else}<td class="m">{lineTm(l, k)}</td>{/if}
             {/each}
             {#if LINE_ORDER.length > lineCols.length || allLines}<td></td>{/if}
           </tr>
@@ -309,15 +330,34 @@
   </table></div>
 {/snippet}
 
+{#snippet pot()}
+  <svg class="pot" viewBox="0 0 12 11" role="img" aria-label="recipe"><title>Recipe: follows its group, preset or MAtricks live</title><path d="M1 3h10M2 3v5a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V3M0 4.5h1M11 4.5h1M4 1.5c0-1 1-1 1 0M7 1.5c0-1 1-1 1 0" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+{/snippet}
+
 {#snippet lineButtons()}
-  <div class="btns g6">
+  {@const wide = size === 'large' && !pop}
+  <div class="btns {wide ? 'g8' : 'g6'}">
     <button type="button" class={btn} disabled={!cue} onclick={() => store('merge')}>Add line</button>
     <button type="button" class={btn} disabled={!cue} title="Store the programmer into this cue (Store options)" onclick={() => store()}>Store</button>
-    <button type="button" class={btn} disabled={!cue} onclick={update}>Update</button>
-    <button type="button" class={btn} disabled={selLine === null || selLine === 0} onclick={() => moveLine(-1)}>Line up</button>
-    <button type="button" class={btn} disabled={selLine === null || !cue || selLine >= cue.lines.length - 1} onclick={() => moveLine(1)}>Line down</button>
-    <button type="button" class={btn} disabled={selLine === null} onclick={delLine}>Delete line</button>
+    {#if wide}<button type="button" class={btn} disabled={!cue} onclick={update}>Update</button>{/if}
+    <button type="button" class={btn} class:sel={lineEdit} disabled={selLine === null} onclick={() => (lineEdit = !lineEdit)}>Edit line</button>
+    <button type="button" class={btn} disabled={selLine === null || selLine === 0} onclick={() => moveLine(-1)}>{wide ? 'Up' : 'Line up'}</button>
+    <button type="button" class={btn} disabled={selLine === null || !cue || selLine >= cue.lines.length - 1} onclick={() => moveLine(1)}>{wide ? 'Down' : 'Line down'}</button>
+    {#if wide}
+      <button type="button" class={btn} disabled={selLine === null} onclick={delLine}>Delete</button>
+      <button type="button" class={btn} disabled={!cue || (selLine !== null ? !line || !isRecipe(line) : !cue.lines.some(isRecipe))}
+        title="MA3 Cook: freeze recipe lines into fixed values (the selected line, else the whole cue)" onclick={cook}>Cook</button>
+    {:else}
+      <button type="button" class={btn} class:sel={lineMore} aria-expanded={lineMore} onclick={() => (lineMore = !lineMore)}>More ⋯</button>
+    {/if}
   </div>
+  {#if !wide && lineMore}
+    <div class="btns g3 moremenu">
+      <button type="button" class={btn} disabled={!cue} onclick={() => { lineMore = false; update(); }}>Update</button>
+      <button type="button" class={btn} disabled={selLine === null} onclick={() => { lineMore = false; delLine(); }}>Delete line</button>
+      <button type="button" class={btn} disabled={!cue || (selLine !== null ? !line || !isRecipe(line) : !cue.lines.some(isRecipe))} onclick={() => { lineMore = false; cook(); }}>Cook</button>
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet cueButtons()}
@@ -382,7 +422,7 @@
 
     <div class="col side">
       <section class="lines">
-        <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">lines · resolved live each frame</span><span style="flex:1"></span>
+        <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{cue?.lines.length ?? 0} lines</span><span class="dim rec">{@render pot()} recipe: follows group, preset, MAtricks live</span><span style="flex:1"></span>
           {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
         {@render linesTable(show)}
         {@render lineButtons()}
@@ -447,7 +487,13 @@
 {/if}
 </div>
 
-<svelte:window onkeydown={(e) => { if (pop && e.key === 'Escape' && !field) pop = false; }} />
+{#if lineEdit && line && cue && seq && show && selLine !== null}
+  <RecipeLine {show} sequence={seq.id} number={cue.number} index={selLine} {line} count={cue.lines.length} compact={size !== 'large'}
+    label={(l, part) => (part === 'target' ? target(show, l) : content(show, l))}
+    onclose={() => (lineEdit = false)} onnav={(i) => (selLine = i)} />
+{/if}
+
+<svelte:window onkeydown={(e) => { if (pop && e.key === 'Escape' && !field && !lineEdit) pop = false; }} />
 
 <style>
   .root { height: 100%; min-height: 0; }
@@ -489,6 +535,11 @@
   .note { color: var(--dim); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
   .btns { display: grid; gap: 2px; padding: 3px; flex: none; }
   .g6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .g8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .pot { width: 12px; height: 11px; vertical-align: -1px; margin-right: 4px; color: var(--run); flex: none; }
+  td.phz { color: var(--phaser); }
+  .yl { color: var(--sel); }
+  .rec { display: inline-flex; align-items: center; gap: 2px; }
   .btns .tile { height: 46px; font-size: 11px; }
   .btns .tile:disabled { opacity: .35; }
   .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; }
