@@ -1,9 +1,12 @@
 <script lang="ts">
   // A pool window: numbered tiles, empty slots up to the next full row.
   import type { Tile } from '../lib/types';
+  import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
   // columns 0 = as many as fit; showEmpty false = only stored objects.
-  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, style = '', bare = false, showEmpty = true }:
-    { title: string; info?: string; tiles: Tile[]; columns?: number; minSlots?: number; onTap: (id: number, empty: boolean) => void; style?: string; bare?: boolean; showEmpty?: boolean } = $props();
+  // swipe: the tile's object for Swipey commands (hold or drag out); none = no Swipey.
+  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, swipe, style = '', bare = false, showEmpty = true }:
+    { title: string; info?: string; tiles: Tile[]; columns?: number; minSlots?: number; onTap: (id: number, empty: boolean) => void;
+      swipe?: (t: Tile, empty: boolean) => SwipeTarget | null; style?: string; bare?: boolean; showEmpty?: boolean } = $props();
 
   const slots = $derived.by(() => {
     if (!showEmpty) return [...tiles].sort((a, b) => a.id - b.id);
@@ -18,7 +21,7 @@
   <div class="grid" style="grid-template-columns:{columns > 0 ? `repeat(${columns},minmax(0,1fr))` : 'repeat(auto-fill,minmax(78px,1fr))'}">
     {#each slots as t (t.id)}
       <button type="button" class="tile {t.state ?? ''} {t.label ? '' : 'emp'}" style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
-        onclick={() => onTap(t.id, !t.label)}>
+        onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
         <span class="n">{t.id}</span><span class="l">{t.label}</span>
       </button>
     {/each}

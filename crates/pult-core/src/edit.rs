@@ -270,6 +270,22 @@ pub enum Edit {
         from: u16,
         to: u16,
     },
+    /// Copy Group 3 At 7 and the like: a copy of a pool object in an empty
+    /// slot of the same pool. For presets, `from` is the preset's id and
+    /// `to` its number in the same preset pool (Preset 4.3 At 4.9).
+    CopyPoolItem {
+        pool: Pool,
+        from: u32,
+        to: u32,
+    },
+    /// Move Group 3 At 7: the object moves to an empty slot and every cue,
+    /// executor and preset that used it follows. A preset keeps its id and
+    /// only changes its number, so nothing needs to follow.
+    MovePoolItem {
+        pool: Pool,
+        from: u32,
+        to: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -960,8 +976,144 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         }
         Edit::CopyPage { from, to } => copy_page(show, from, to, false)?,
         Edit::MovePage { from, to } => copy_page(show, from, to, true)?,
+        Edit::CopyPoolItem { pool, from, to } => copy_pool_item(show, pool, from, to, false)?,
+        Edit::MovePoolItem { pool, from, to } => copy_pool_item(show, pool, from, to, true)?,
     }
     Ok(Value::Null)
+}
+
+/// Copy / Move of a pool object onto an empty slot of its pool.
+fn copy_pool_item(
+    show: &mut Show,
+    pool: Pool,
+    from: u32,
+    to: u32,
+    moving: bool,
+) -> Result<(), EditError> {
+    let taken =
+        |what: &str| EditError::Invalid(format!("{what} {to} is not empty: delete it first"));
+    if to == 0 {
+        return Err(EditError::Invalid("pool slots start at 1".into()));
+    }
+    match pool {
+        Pool::Group => {
+            let mut g = show
+                .group(from)
+                .ok_or_else(|| unknown("group", from))?
+                .clone();
+            if from == to {
+                return Ok(());
+            }
+            if show.group(to).is_some() {
+                return Err(taken("group"));
+            }
+            g.id = to;
+            if moving {
+                remove(&mut show.groups, |x| x.id == from);
+                for_lines(show, |l| {
+                    if l.target == Target::Group(from) {
+                        l.target = Target::Group(to);
+                    }
+                });
+                for e in &mut show.executors {
+                    if e.assignment == Assignment::GroupMaster(from) {
+                        e.assignment = Assignment::GroupMaster(to);
+                    }
+                }
+            }
+            show.groups.push(g);
+            show.groups.sort_by_key(|x| x.id);
+        }
+        Pool::Phaser => {
+            let mut p = show
+                .phaser(from)
+                .ok_or_else(|| unknown("phaser", from))?
+                .clone();
+            if from == to {
+                return Ok(());
+            }
+            if show.phaser(to).is_some() {
+                return Err(taken("phaser"));
+            }
+            p.id = to;
+            if moving {
+                remove(&mut show.phasers, |x| x.id == from);
+                for_lines(show, |l| {
+                    if l.content == LineContent::Phaser(from) {
+                        l.content = LineContent::Phaser(to);
+                    }
+                });
+            }
+            show.phasers.push(p);
+            show.phasers.sort_by_key(|x| x.id);
+        }
+        Pool::Sequence => {
+            let mut s = show
+                .sequence(from)
+                .ok_or_else(|| unknown("sequence", from))?
+                .clone();
+            if from == to {
+                return Ok(());
+            }
+            if show.sequence(to).is_some() {
+                return Err(taken("sequence"));
+            }
+            s.id = to;
+            if moving {
+                remove(&mut show.sequences, |x| x.id == from);
+                for e in &mut show.executors {
+                    if e.assignment == Assignment::Sequence(from) {
+                        e.assignment = Assignment::Sequence(to);
+                    }
+                }
+            }
+            show.sequences.push(s);
+            show.sequences.sort_by_key(|x| x.id);
+        }
+        Pool::Preset => {
+            let src = show
+                .preset(from)
+                .ok_or_else(|| unknown("preset", from))?
+                .clone();
+            let number = u16::try_from(to)
+                .map_err(|_| EditError::Invalid(format!("no preset number {to}")))?;
+            if src.pool_number() == to {
+                return Ok(());
+            }
+            if show
+                .presets
+                .iter()
+                .any(|p| p.kind == src.kind && p.pool_number() == to)
+            {
+                return Err(taken("preset"));
+            }
+            if moving {
+                let p = show
+                    .presets
+                    .iter_mut()
+                    .find(|p| p.id == from)
+                    .expect("checked above");
+                p.number = Some(number);
+            } else {
+                let id = show.presets.iter().map(|p| p.id).max().unwrap_or(0) + 1;
+                show.presets.push(Preset {
+                    id,
+                    number: Some(number),
+                    ..src
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every cue line of every sequence, for edits that rewrite references.
+fn for_lines(show: &mut Show, mut f: impl FnMut(&mut CueLine)) {
+    for s in &mut show.sequences {
+        for c in &mut s.cues {
+            c.lines.iter_mut().for_each(&mut f);
+        }
+    }
 }
 
 /// For `Option<Option<T>>` fields: present (even `null`) = `Some`.
@@ -1417,6 +1569,104 @@ mod tests {
             r#"{"op":"delete_fixture_type","id":"generic/dimmer"}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn copy_and_move_pool_items() {
+        let mut show = sample_show();
+        let g = show.groups[0].id;
+        let free = show.groups.iter().map(|x| x.id).max().unwrap() + 1;
+        edit(
+            &mut show,
+            &format!(r#"{{"op":"copy_pool_item","pool":"group","from":{g},"to":{free}}}"#),
+        )
+        .unwrap();
+        assert_eq!(
+            show.group(free).unwrap().fixtures,
+            show.group(g).unwrap().fixtures
+        );
+        // Onto a taken slot is refused.
+        assert!(edit(
+            &mut show,
+            &format!(r#"{{"op":"move_pool_item","pool":"group","from":{g},"to":{free}}}"#)
+        )
+        .is_err());
+        // Move: cue lines and group masters follow.
+        show.executors[0].assignment = Assignment::GroupMaster(g);
+        let used = show
+            .sequences
+            .iter()
+            .flat_map(|s| &s.cues)
+            .flat_map(|c| &c.lines)
+            .filter(|l| l.target == Target::Group(g))
+            .count();
+        edit(
+            &mut show,
+            &format!(
+                r#"{{"op":"move_pool_item","pool":"group","from":{g},"to":{}}}"#,
+                free + 1
+            ),
+        )
+        .unwrap();
+        assert!(show.group(g).is_none());
+        assert_eq!(
+            show.executors[0].assignment,
+            Assignment::GroupMaster(free + 1)
+        );
+        let moved = show
+            .sequences
+            .iter()
+            .flat_map(|s| &s.cues)
+            .flat_map(|c| &c.lines)
+            .filter(|l| l.target == Target::Group(free + 1))
+            .count();
+        assert_eq!(moved, used);
+
+        // Presets: Move keeps the id and changes the number; Copy gets a new id.
+        let p = show.presets[0].clone();
+        edit(
+            &mut show,
+            &format!(
+                r#"{{"op":"move_pool_item","pool":"preset","from":{},"to":99}}"#,
+                p.id
+            ),
+        )
+        .unwrap();
+        assert_eq!(show.preset(p.id).unwrap().pool_number(), 99);
+        edit(
+            &mut show,
+            &format!(
+                r#"{{"op":"copy_pool_item","pool":"preset","from":{},"to":98}}"#,
+                p.id
+            ),
+        )
+        .unwrap();
+        let copy = show
+            .presets
+            .iter()
+            .find(|x| x.kind == p.kind && x.pool_number() == 98)
+            .unwrap();
+        assert_ne!(copy.id, p.id);
+        assert_eq!(copy.global, p.global);
+        assert!(edit(
+            &mut show,
+            &format!(
+                r#"{{"op":"copy_pool_item","pool":"preset","from":{},"to":98}}"#,
+                p.id
+            )
+        )
+        .is_err());
+
+        // Sequences: executors follow a move.
+        let s = show.sequences[0].id;
+        show.executors[0].assignment = Assignment::Sequence(s);
+        edit(
+            &mut show,
+            &format!(r#"{{"op":"move_pool_item","pool":"sequence","from":{s},"to":50}}"#),
+        )
+        .unwrap();
+        assert_eq!(show.executors[0].assignment, Assignment::Sequence(50));
+        assert!(show.sequence(s).is_none());
     }
 
     #[test]

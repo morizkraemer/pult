@@ -133,6 +133,14 @@ class Ui {
         if (!m) throw new Error(`no macro ${a.id}`);
         return this.putMacro({ ...m, name: a.name });
       }
+      case 'copy': case 'move': {
+        const m = this.macros.find((x) => x.id === a.id);
+        if (!m) throw new Error(`no macro ${a.id}`);
+        if (a.id === a.to) return;
+        if (this.macros.some((x) => x.id === a.to)) throw new Error(`macro ${a.to} is not empty: delete it first`);
+        const rest = a.op === 'move' ? this.macros.filter((x) => x.id !== a.id) : this.macros;
+        return void (await this.saveMacros(putMacro(rest, { ...m, id: a.to })));
+      }
     }
   }
 
