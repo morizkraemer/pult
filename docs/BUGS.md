@@ -122,3 +122,11 @@ the standard show, plus reading the engine and UI code. Status: **fixed**
 | # | Bug | Status |
 |---|-----|--------|
 | 52 | Moriz: Sunstrips selected, tapping Dimmer preset Full did nothing. Reproduced when the selection is still on the command line (`Group 1` or `Fixture 1 Thru 10` typed or keyed, no Please): the tap makes `Group 1 Preset 1.1`, which only selected and dropped the preset, then cleared the line. On MA3 a preset after a selection applies it (implicit At). With the group tapped first it worked. | fixed: a preset right after a selection is applied (commandline.ts); test in commandline.test.ts. Other reasons the stage would not change are not bugs: Blind, Freeze, a group master or the grand master at 0 (all restored by the autosave) |
+
+## Selection hunt (Moriz, 8 Dec: "groups selecting and deselecting fixtures")
+
+| # | Bug | Repro | Status |
+|---|-----|-------|--------|
+| 53 | Tapping a cell row (1.3) of a selected Sunstrip in the fixture sheet did nothing visible: the cell was *added* (its fixture already covered it), never taken out. `- Fixture 1.3` did nothing either. | Group 1, tap row 1.3 | fixed: a cell of a selected fixture counts as selected; taking it out turns that fixture into its other cells (and dissolves the group, as removing a fixture does) |
+| 54 | A preset or phaser did not count as "a value given", so the next group or fixture was added to the old selection instead of starting a new one (MA3). `Group 2, Full, Group 3, Half` set group 2 to Half too. | as written | fixed: presets and phasers start a fresh selection next time, like hand values |
+| 55 | After a value, tapping a fixture row (Toggle) still worked on the old selection: it added, or took out, a fixture instead of starting a new selection. | Group 1, Full, tap fixture 3 | fixed: a tap after a value starts a new selection with that fixture; `-` still works on the old one |
