@@ -68,7 +68,9 @@
 {/if}
 
 {#if p?.kind === 'add'}
-  <div class="pop add" role="dialog" aria-label="Add window">
+  <!-- Beside the drawn rectangle, not over it: on the side with more free columns. -->
+  {@const g = screens.screen.grid}
+  <div class="pop add" class:right={p.rect.x < g.cols - p.rect.x - p.rect.w} class:left={p.rect.x > g.cols - p.rect.x - p.rect.w} role="dialog" aria-label="Add window">
     <div class="ph">Add window <span class="dim">at {p.rect.x + 1},{p.rect.y + 1} · {p.rect.w} × {p.rect.h} cells</span><span style="flex:1"></span>
       <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
       <button type="button" class="btn" onclick={() => { screens.popup = null; screens.menu = 'display'; }}>Configure display</button>
@@ -135,6 +137,8 @@
   .veil { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .35); }
   .pop { position: fixed; z-index: 21; left: 50%; top: 12%; transform: translateX(-50%); width: min(720px, 94vw); max-height: 80vh; overflow: auto;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
+  .pop.add.right { left: auto; right: 1%; transform: none; }
+  .pop.add.left { left: 1%; transform: none; }
   .pop.store { width: min(520px, 94vw); }
   .pop.big { width: min(1180px, 96vw); height: min(720px, 84vh); max-height: none; overflow: hidden; top: 6%; }
   .pop.big .body { flex: 1; min-height: 0; }

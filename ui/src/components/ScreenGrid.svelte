@@ -145,7 +145,9 @@
       {#if !locked}<span class="rz" aria-hidden="true" onpointerdown={(e) => startResize(e, w)}></span>{/if}
     </section>
   {/each}
-  {#if ghost}<div class="ghost" class:bad={ghost.bad} style={pos(ghost.rect)}></div>{/if}
+  {#if ghost}<div class="ghost" class:bad={ghost.bad} style={pos(ghost.rect)}>{#if drag?.kind === 'draw'}<span class="gsz">{ghost.rect.w} × {ghost.rect.h}</span>{/if}</div>{/if}
+  <!-- The drawn rectangle stays lit above the veil while the Add window pop-up is open, as on MA3. -->
+  {#if screens.popup?.kind === 'add'}<div class="ghost pending" style={pos(screens.popup.rect)}><span class="gsz">{screens.popup.rect.w} × {screens.popup.rect.h}</span></div>{/if}
   {#if !s.windows.length}
     <div class="empty dim">
       <b>Empty screen</b>
@@ -177,6 +179,9 @@
   .rz { position: absolute; right: 0; bottom: 0; width: var(--chip-h); height: var(--chip-h); cursor: nwse-resize; touch-action: none; z-index: 2;
     background: linear-gradient(135deg, transparent 78%, #4a4a4a 78%); }
   .ghost { position: absolute; border: 2px dashed var(--sel); background: rgba(227, 192, 77, .08); pointer-events: none; z-index: 3; }
+  .ghost.pending { z-index: 21; border-style: solid; background: rgba(227, 192, 77, .14); }
+  .gsz { position: absolute; right: 6px; bottom: 4px; font-size: 12px; font-weight: 600; color: var(--sel); }
+  .ghost.bad .gsz { color: var(--warn); }
   .ghost.bad { border-color: var(--warn); background: rgba(217, 128, 128, .08); }
   .empty { position: absolute; left: 25%; right: 25%; top: 40%; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; pointer-events: none; }
   .empty b { color: #d6d6d6; font-weight: 600; }
