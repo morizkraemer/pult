@@ -9,7 +9,6 @@ to the machine's local library, Open Fixture Library and GDTF Share.
 | Fixture | File | Rev | Tested on hardware |
 |---|---|---|---|
 | Martin RUSH MH 1 Profile Plus | `martin/Martin@Rush_MH_1_Profile_Plus.gdtf` | 1 | no |
-| Showtec Sunstrip Active | `showtec/Showtec@Sunstrip_Active.gdtf` | 1 | no |
 
 `library.json` is the manifest and the source of truth; this table is only an
 overview.
@@ -33,7 +32,7 @@ File names follow GDTF Share's `Manufacturer@Fixture_Name.gdtf`.
 2. **Get the manual** with the DMX protocol table, and note its revision. Every
    channel, range and default comes from it.
 3. **Write the GDTF** (GDTF 1.2). Prefer a small Python generator next to the
-   file (see the two existing ones) over editing XML by hand: the protocol
+   file (see `martin/make_rush_mh1_profile_plus_gdtf.py`) over editing XML by hand: the protocol
    reads like the manual's table and the file can be rebuilt. Rules:
    - one `DMXMode` per mode in the manual, named like the manual;
    - use GDTF attribute names (`Dimmer`, `Pan`, `Color1`, `Gobo1`,

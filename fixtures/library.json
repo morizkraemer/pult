@@ -26,32 +26,6 @@
       "changes": [
         "1 (2026-12-09): first version, one 17-channel mode"
       ]
-    },
-    {
-      "id": "showtec/sunstrip-active",
-      "manufacturer": "Showtec",
-      "name": "Sunstrip Active",
-      "file": "showtec/Showtec@Sunstrip_Active.gdtf",
-      "generator": "showtec/make_sunstrip_active_gdtf.py",
-      "revision": 1,
-      "date": "2026-12-09",
-      "author": "Pult (Claude, for Moriz)",
-      "based_on": "Pult's hand-made type (crates/pult-core/fixtures/showtec-sunstrip-active.json): 10 Channel mode, one dimmer per lamp.",
-      "why": "Pult's standard show uses ten of these; a GDTF lets other tools (visualisers) read the same type.",
-      "verified": {
-        "hardware": "no",
-        "checked": [
-          "Imports in Pult with the same channels and cells as the bundled type",
-          "Imports in pygdtf"
-        ],
-        "open": [
-          "Not checked against the Showtec manual",
-          "Only the 10 Channel mode; the fixture's other modes are missing"
-        ]
-      },
-      "changes": [
-        "1 (2026-12-09): first version, 10 Channel mode"
-      ]
     }
   ]
 }

@@ -130,33 +130,4 @@ mod tests {
         }
         assert_eq!(types().len(), m.fixtures.len());
     }
-
-    /// The Sunstrip GDTF matches the type the standard show is built on.
-    #[test]
-    fn sunstrip_gdtf_matches_the_bundled_type() {
-        let ours = &types()
-            .iter()
-            .find(|(e, _)| e.id == "showtec/sunstrip-active")
-            .unwrap()
-            .1;
-        let bundled = pult_core::sample::sunstrip_type();
-        assert_eq!(ours.id, bundled.id);
-        let key = |ft: &FixtureType| {
-            ft.modes
-                .iter()
-                .map(|m| {
-                    (
-                        m.name.clone(),
-                        m.footprint,
-                        m.virtual_dimmer,
-                        m.channels
-                            .iter()
-                            .map(|c| (c.attribute.clone(), c.offset, c.fine, c.cell))
-                            .collect::<Vec<_>>(),
-                    )
-                })
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(key(ours), key(&bundled));
-    }
 }

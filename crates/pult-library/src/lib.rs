@@ -1005,12 +1005,6 @@ mod tests {
         assert_eq!(hit.hardware_verified.as_deref(), Some("no"));
         assert!(!hit.in_library);
         assert_eq!(hit.modes.as_ref().unwrap()[0].footprint, 17);
-        assert!(lib
-            .search("sunstrip", &[SourceKind::Pult])
-            .await
-            .hits
-            .iter()
-            .all(|h| h.key == "showtec/sunstrip-active"));
 
         let e = lib
             .fetch(SourceKind::Pult, "martin/rush-mh-1-profile-plus")
