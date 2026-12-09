@@ -63,12 +63,18 @@ pub enum PhaserLayer {
     Transition,
     /// Per step, beats.
     Width,
+    /// Whole phaser: beats in one cycle (MA3 Measure). Unset, the cycle is
+    /// the steps' widths added; the first turn starts from there.
+    Measure,
 }
 
 impl PhaserLayer {
     /// Layers set per step (the rest are for the whole phaser).
     pub fn per_step(self) -> bool {
-        !matches!(self, PhaserLayer::Speed | PhaserLayer::Phase)
+        !matches!(
+            self,
+            PhaserLayer::Speed | PhaserLayer::Phase | PhaserLayer::Measure
+        )
     }
 }
 
@@ -111,6 +117,16 @@ fn filled(p: &Phaser, attr: &Attribute, unit: FixtureId) -> Vec<Option<f32>> {
             last
         })
         .collect()
+}
+
+/// True if the phaser gives `unit` a value for `attr` in some step. A
+/// line can hold a unit without giving it the attribute: the other
+/// fixtures of its target took it into their steps while this one runs it
+/// on another line.
+fn gives(p: &Phaser, attr: &Attribute, unit: FixtureId) -> bool {
+    p.steps
+        .iter()
+        .any(|s| crate::phaser::step_value(p, s, attr, false, Some(unit)).is_some())
 }
 
 /// A new step: MA3 linear (Accel and Decel 0 %), no values.
@@ -286,9 +302,11 @@ impl EngineState {
     /// (steps). A relative layer alone runs on top of a static value.
     fn phased(&self, show: &Show, unit: FixtureId, attr: &Attribute) -> bool {
         self.programmer.lines.iter().any(|l| {
-            l.phaser(show)
-                .is_some_and(|p| crate::phaser::moves_absolute(p, attr))
-                && holds(show, l, unit)
+            l.phaser(show).is_some_and(|p| {
+                crate::phaser::moves_absolute(p, attr)
+                    && holds(show, l, unit)
+                    && gives(p, attr, unit)
+            })
         })
     }
 
@@ -348,9 +366,10 @@ impl EngineState {
             let absolute = |l: &CueLine| matches!(&l.content, LineContent::Phaser(p) if p.mode != crate::model::PhaserMode::Relative);
             let mut li = self.programmer.lines.iter().position(|l| {
                 absolute(l)
-                    && l.phaser(show)
-                        .is_some_and(|p| crate::phaser::moves_absolute(p, attr))
                     && holds(show, l, *unit)
+                    && l.phaser(show).is_some_and(|p| {
+                        crate::phaser::moves_absolute(p, attr) && gives(p, attr, *unit)
+                    })
             });
             if li.is_none() {
                 // 2. The programmer phaser of the selection target that
@@ -382,6 +401,12 @@ impl EngineState {
                     show.expand(&show.resolve_target(&l.target), attr)
                 };
                 for u in line_units {
+                    // A unit another line already runs this attribute on
+                    // stays there (Next-stepped fixture first, whole
+                    // selection after): two phasers on one value fight.
+                    if u != *unit && self.phased(show, u, attr) {
+                        continue;
+                    }
                     let seed = self.take_static(u, attr).unwrap_or_else(|| {
                         under
                             .get(&u)
@@ -746,7 +771,22 @@ impl EngineState {
             if !units.iter().any(|u| self.moved(show, *u, attr)) {
                 return Err(StateError::NoPhaser(attr.to_string()));
             }
-            self.phaser_phase(show, PhaseOp::Fan(delta), None)?;
+            // Only the phasers that move this attribute: turning the Pan
+            // phase must not shift a dimmer chase on the same fixtures.
+            self.cook_preset_phasers(show, &units);
+            let ids: BTreeSet<crate::model::PhaserId> = self
+                .phaser_lines(show, &units)
+                .into_iter()
+                .filter_map(|i| match &self.programmer.lines[i].content {
+                    LineContent::Phaser(p) if crate::phaser::attributes(p).contains(attr) => {
+                        Some(p.id)
+                    }
+                    _ => None,
+                })
+                .collect();
+            for id in ids {
+                self.phaser_phase(show, PhaseOp::Fan(delta), Some(id))?;
+            }
             return Ok(());
         }
         self.cook_preset_phasers(show, &units);
@@ -784,6 +824,11 @@ impl EngineState {
                     l.bpm = Some((cur + delta).clamp(0.0, 6000.0));
                 }
                 PhaserLayer::Phase => {}
+                PhaserLayer::Measure => {
+                    let cur = p.cycle_beats();
+                    p.measure = Some(((cur + delta) * 1000.0).round() / 1000.0)
+                        .map(|m| m.clamp(0.125, 64.0));
+                }
                 PhaserLayer::Accel | PhaserLayer::Decel => {
                     let at = usize::from(layer == PhaserLayer::Decel);
                     for s in which {

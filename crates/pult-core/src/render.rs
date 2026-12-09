@@ -26,6 +26,10 @@ pub type FixtureValues = BTreeMap<FixtureId, AttributeValues>;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
     pub fixtures: FixtureValues,
+    /// The active selection's values before Highlight, masters and
+    /// programmer fades: what the encoders show and turn from (MA3 shows a
+    /// cue's 80 % as 80 with the Grand Master at half, not 40).
+    pub programming: FixtureValues,
     /// Keyed by Pult universe (1-based).
     pub universes: BTreeMap<u16, Universe>,
 }
@@ -45,10 +49,12 @@ pub fn render_cached(
     show_rev: u64,
 ) -> Frame {
     cache.check(show_rev);
-    let fixtures = resolve_cached(show, state, now, cache);
+    let mut programming = FixtureValues::new();
+    let fixtures = resolve_inner(show, state, now, cache, true, true, Some(&mut programming));
     let universes = encode(show, &fixtures);
     Frame {
         fixtures,
+        programming,
         universes,
     }
 }
@@ -146,8 +152,49 @@ pub fn resolve(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
 
 /// Like [`resolve`] with every phaser left out: the static values under
 /// them (what MA3 Stomp keeps).
+/// Also leaves out what only the stage sees (Highlight, masters,
+/// programmer fades): a value taken from here goes into the programmer.
 pub fn resolve_static(show: &Show, state: &EngineState, now: f64) -> FixtureValues {
-    resolve_inner(show, state, now, &mut RenderCache::default(), false)
+    resolve_inner(
+        show,
+        state,
+        now,
+        &mut RenderCache::default(),
+        false,
+        false,
+        None,
+    )
+}
+
+/// [`resolve`] plus the active selection's values before Highlight,
+/// masters and programmer fades (see [`Frame::programming`]).
+pub fn resolve_selected(
+    show: &Show,
+    state: &EngineState,
+    now: f64,
+) -> (FixtureValues, FixtureValues) {
+    let mut sel = FixtureValues::new();
+    let out = resolve_inner(
+        show,
+        state,
+        now,
+        &mut RenderCache::default(),
+        true,
+        true,
+        Some(&mut sel),
+    );
+    (out, sel)
+}
+
+/// [`resolve`] without what only the stage sees (Highlight, masters,
+/// programmer fades), phasers included: where an encoder turns from.
+pub fn resolve_programming(
+    show: &Show,
+    state: &EngineState,
+    now: f64,
+    cache: &mut RenderCache,
+) -> FixtureValues {
+    resolve_inner(show, state, now, cache, true, false, None)
 }
 
 fn resolve_cached(
@@ -156,15 +203,19 @@ fn resolve_cached(
     now: f64,
     cache: &mut RenderCache,
 ) -> FixtureValues {
-    resolve_inner(show, state, now, cache, true)
+    resolve_inner(show, state, now, cache, true, true, None)
 }
 
+/// `stage` false stops before Highlight, masters and programmer fades;
+/// `selected` gets the active selection's values at that point.
 fn resolve_inner(
     show: &Show,
     state: &EngineState,
     now: f64,
     cache: &mut RenderCache,
     phasers: bool,
+    stage: bool,
+    selected: Option<&mut FixtureValues>,
 ) -> FixtureValues {
     let mut out = FixtureValues::new();
 
@@ -329,6 +380,20 @@ fn resolve_inner(
         apply_phaser(show, state, &mut out, line, &w, 1.0, now, since);
     }
 
+    if let Some(sel) = selected {
+        for f in state.programmer.active_selection() {
+            for id in show.with_cells(f) {
+                if let Some(v) = out.get(&id) {
+                    sel.insert(id, v.clone());
+                }
+            }
+        }
+    }
+    if !stage {
+        out.retain(|_, v| !v.is_empty());
+        return out;
+    }
+
     // Highlight: the active selection at full, open white.
     if state.highlight {
         for sel in state.programmer.active_selection() {
@@ -345,6 +410,20 @@ fn resolve_inner(
                 ] {
                     if u.has(&a) {
                         slot.insert(a, 1.0);
+                    }
+                }
+                // A closed shutter or a colour on the wheel would hide or
+                // tint it: shutter and wheel to their defaults (open), no
+                // amber / UV in the white.
+                for a in [Attribute::Shutter, Attribute::ColorWheel] {
+                    if u.has(&a) {
+                        let d = u.default(&a);
+                        slot.insert(a, d);
+                    }
+                }
+                for a in [Attribute::ColorA, Attribute::ColorUV] {
+                    if u.has(&a) {
+                        slot.insert(a, 0.0);
                     }
                 }
             }

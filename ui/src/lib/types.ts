@@ -241,7 +241,8 @@ export interface Snapshot {
   state: EngineState;
   playbacks: PlaybackView[];
   /** MAtricks result: active fixtures in order, fan position 0..1, Next/Prev steps. */
-  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number; grid?: [FixtureId, number, number][]; /** Step bar "n / m": programmer phaser steps of the selection. */ phaser_steps?: number };
+  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number; grid?: [FixtureId, number, number][]; /** Step bar "n / m": programmer phaser steps of the selection. */ phaser_steps?: number;
+    /** The active selection's values before Highlight, masters and programmer fades (what encoders show). */ live?: Record<string, Record<string, number>> | null };
   fixtures: Record<string, AttributeValues> | null;
   /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */
   blind_fixtures?: Record<string, AttributeValues> | null;

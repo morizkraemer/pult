@@ -87,8 +87,11 @@
   function liveOf(a: string): number | undefined {
     const id = unitOf(a);
     if (!show || id === undefined) return undefined;
-    // Nothing playing on it: the fixture outputs its channel default.
-    return engine.seen?.[String(id)]?.[a] ?? prog?.values[String(id)]?.[a] ?? unitDefault(show, id, a);
+    // The value before Highlight and masters (MA3: Highlight does not make
+    // the Dimmer encoder read 100). Nothing playing on it: the default.
+    const k = String(id);
+    const live = snap?.selection?.live;
+    return live?.[k]?.[a] ?? (live ? undefined : engine.seen?.[k]?.[a]) ?? prog?.values[k]?.[a] ?? unitDefault(show, id, a);
   }
   /** MA3 Readout: percent, natural (degrees, slot names) or DMX. */
   function fmtOf(a: string): (v: number) => string {

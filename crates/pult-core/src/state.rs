@@ -2170,7 +2170,10 @@ impl EngineState {
             a => a.weight(t),
         };
         let p = &mut self.programmer;
-        for line in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
+        // Inactive phasers (after ClearActive) keep their phase unless the
+        // editor names one of them.
+        let inactive = p.inactive_lines.iter_mut().filter(|_| phaser.is_some());
+        for line in p.lines.iter_mut().chain(inactive) {
             let Some(ph) = line.phaser(show).cloned() else {
                 continue;
             };
@@ -2412,6 +2415,9 @@ impl EngineState {
         for (id, vals) in std::mem::take(&mut p.values) {
             p.inactive_values.entry(id).or_default().extend(vals);
         }
+        // Individual fades / delays belong to the values that were active
+        // (MA3: Store after ClearActive does not take them along).
+        p.timing.clear();
         // Nothing active is left to step through.
         p.phaser_step = 0;
         p.all_steps = false;

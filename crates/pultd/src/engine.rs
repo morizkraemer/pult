@@ -79,6 +79,8 @@ pub struct Engine {
     /// What the console would show with the programmer (and Preview) in
     /// place, while Blind or Preview is on; the stage gets `last_frame`.
     pub blind_fixtures: Option<pult_core::FixtureValues>,
+    /// [`pult_core::Frame::programming`] of the blind frame.
+    pub blind_programming: Option<pult_core::FixtureValues>,
     pub stats: OutputStats,
     /// Renders in a row that panicked (watchdog, see `frame`).
     render_failures: u32,
@@ -170,6 +172,7 @@ impl Engine {
             show_rev: 1,
             last_frame: None,
             blind_fixtures: None,
+            blind_programming: None,
             stats: OutputStats::default(),
             render_failures: 0,
             #[cfg(test)]
@@ -277,6 +280,7 @@ impl Engine {
                 self.last_frame.clone().unwrap_or_else(|| Frame {
                     universes: Default::default(),
                     fixtures: Default::default(),
+                    programming: Default::default(),
                 })
             }
         }
@@ -304,10 +308,14 @@ impl Engine {
         if !self.state.playbacks.is_empty() || !phasers.is_empty() {
             self.state.end_phasers(&self.show, phasers, now);
         }
-        self.blind_fixtures = blind.then(|| {
+        let blind_sel = blind.then(|| {
             let st = self.state.blind_state(&self.show);
-            pult_core::render::resolve(&self.show, &st, now)
+            pult_core::render::resolve_selected(&self.show, &st, now)
         });
+        (self.blind_fixtures, self.blind_programming) = match blind_sel {
+            Some((f, p)) => (Some(f), Some(p)),
+            None => (None, None),
+        };
         let mut cache = self.render_cache.lock();
         pult_core::render_cached(&self.show, &self.state, now, &mut cache, self.show_rev)
     }
@@ -661,13 +669,21 @@ impl Engine {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }
             Command::NudgeAttribute { attribute, delta } => {
-                let empty = pult_core::FixtureValues::new();
-                let current = self
-                    .blind_fixtures
-                    .as_ref()
-                    .or(self.last_frame.as_ref().map(|f| &f.fixtures))
-                    .unwrap_or(&empty);
-                st.nudge_attribute(show, attribute, delta, current)
+                // What the fixtures have before Highlight, masters and
+                // programmer fades (MA3: the Grand Master at half does not
+                // make a cue's 80 % turn from 40 %); the blind state in Blind.
+                let blind = st.blind || st.preview.is_some();
+                let current = {
+                    self.render_cache.lock().check(self.show_rev);
+                    let mut cache = self.render_cache.lock();
+                    if blind {
+                        let b = st.blind_state(show);
+                        pult_core::render::resolve_programming(show, &b, now, &mut cache)
+                    } else {
+                        pult_core::render::resolve_programming(show, st, now, &mut cache)
+                    }
+                };
+                st.nudge_attribute(show, attribute, delta, &current)
                     .map_err(e)?
             }
             Command::ApplyPreset { preset } => {
@@ -1066,6 +1082,9 @@ impl Engine {
                 // MA3 step bar "n / m": programmer phaser steps of the selection.
                 "phaser_steps": self.state.phaser_step_count(&self.show),
                 // Selection-grid cell of each selected fixture, selection order.
+                // The selection's values before Highlight, masters and
+                // programmer fades: what its encoders show.
+                "live": self.blind_programming.as_ref().or(self.last_frame.as_ref().map(|f| &f.programming)),
                 "grid": self.state.programmer.selection.iter().zip(self.state.programmer.grid_cells()).map(|(f, (x, y))| json!([f, x, y])).collect::<Vec<_>>(),
             },
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
@@ -1245,6 +1264,26 @@ mod tests {
         .unwrap();
         cmd(&mut e, r#"{"cmd":"load_show","name":"Sample"}"#).unwrap();
         assert!(cmd(&mut e, r#"{"cmd":"oops"}"#).is_err());
+    }
+
+    #[test]
+    fn encoders_turn_from_the_value_under_highlight_and_masters() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"highlight","on":true}"#).unwrap();
+        e.last_frame = Some(e.frame());
+        cmd(
+            &mut e,
+            r#"{"cmd":"nudge_attribute","attribute":"Dimmer","delta":0.1}"#,
+        )
+        .unwrap();
+        let v = e.state.programmer.values[&pult_core::fid(1)][&Attribute::Dimmer];
+        assert!((v - 0.1).abs() < 1e-6, "turned from highlight's 100 %: {v}");
+        cmd(&mut e, r#"{"cmd":"highlight","on":false}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"grand_master","value":0.5}"#).unwrap();
+        e.last_frame = Some(e.frame());
+        let s = e.snapshot();
+        assert!((s["selection"]["live"]["1"]["Dimmer"].as_f64().unwrap() - 0.1).abs() < 1e-6);
     }
 
     #[test]
