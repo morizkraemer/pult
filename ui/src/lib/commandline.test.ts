@@ -183,6 +183,14 @@ describe('playback and edits', () => {
     // Sequence then a name that starts with Cue but no number stays a name.
     expect(run('Label Sequence 1 Cue sheet').commands[0]).toMatchObject({ op: 'rename', pool: 'sequence', name: 'Cue sheet' });
   });
+  it('takes Layout as an object (MA3 Layouts pool)', () => {
+    expect(run('Layout 2').layout).toEqual({ op: 'select', id: 2 });
+    expect(run('Lay 2').layout).toEqual({ op: 'select', id: 2 });
+    expect(run('Store Layout 3 "Stage"').layout).toEqual({ op: 'store', id: 3, name: 'Stage' });
+    expect(run('Delete Layout 1 Thru 2').layout).toEqual({ op: 'delete', ids: [1, 2] });
+    expect(run('Label Layout 2 Front truss').layout).toEqual({ op: 'label', id: 2, name: 'Front truss' });
+    expect(currentName(ctx({ show: { ...show, ui: { layouts: [{ id: 2, name: 'Stage', items: [] }] } } }), 'Layout 2')).toBe('Stage');
+  });
   it('finds the current name for the Label pop-up', () => {
     const c = ctx();
     expect(currentName(c, 'Group 2')).toBe('Pars');

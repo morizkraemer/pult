@@ -10,7 +10,8 @@ import type { PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
 import { patchDraft } from './patchDraft.svelte';
 import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
-import type { MacroAction, ShapeAction } from './commandline';
+import type { LayoutAction, MacroAction, ShapeAction } from './commandline';
+import { arrange, freeRow, place, readLayouts, type Layout } from './layouts';
 import { shapeEdit } from './shapeEdit.svelte';
 import { shapeOf } from './shapes';
 import type { Layer } from './steps';
@@ -87,6 +88,7 @@ class Ui {
       if (p.view) screens.act(p.view);
       if (p.macro) await this.macro(p.macro, depth);
       if (p.shape) await this.shape(p.shape);
+      if (p.layout) await this.layout(p.layout);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.editCue) await this.editCue(p.editCue.sequence, p.editCue.number);
@@ -116,6 +118,46 @@ class Ui {
   }
 
   // ------------------------------------------------------------ shapes ----
+
+  /** Layout n / Store / Delete / Label Layout (MA3 Layouts pool). */
+  async layout(a: LayoutAction) {
+    const ls = readLayouts(engine.show?.ui);
+    const save = (next: Layout[]) => engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null });
+    const one = ls.find((l) => a.op !== 'delete' && l.id === a.id);
+    switch (a.op) {
+      case 'select': {
+        if (!one) throw new Error(`no layout ${a.id}`);
+        const wins = screens.screen.windows.filter((w) => w.type === 'layout');
+        if (!wins.length) throw new Error('no Layout view window on this screen');
+        for (const w of wins) screens.setWindowSettings(w.id, { layout: a.id });
+        return;
+      }
+      case 'store': {
+        const sel = engine.snap?.state.programmer.selection ?? [];
+        if (!sel.length && !one) throw new Error('select fixtures to store into a new layout');
+        let l: Layout = one ?? { id: a.id, name: `Layout ${a.id}`, items: arrange('grid', sel) };
+        if (one && sel.length) {
+          const add = sel.filter((f) => !one.items.some((i) => String(i.fixture) === String(f)));
+          const at = freeRow(one);
+          if (add.length) l = place(one, arrange('row', add, at.x, at.y));
+        }
+        if (a.name) l = { ...l, name: a.name };
+        await save(one ? ls.map((x) => (x.id === l.id ? l : x)) : [...ls, l].sort((x, y) => x.id - y.id));
+        return;
+      }
+      case 'delete': {
+        const left = ls.filter((l) => !a.ids.includes(l.id));
+        if (left.length === ls.length) throw new Error(`no layout ${a.ids.join(', ')}`);
+        await save(left);
+        return;
+      }
+      case 'label': {
+        if (!one) throw new Error(`no layout ${a.id}`);
+        await save(ls.map((x) => (x.id === a.id ? { ...x, name: a.name || `Layout ${a.id}` } : x)));
+        return;
+      }
+    }
+  }
 
   async shape(a: ShapeAction) {
     const show = engine.show;

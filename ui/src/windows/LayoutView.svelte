@@ -229,7 +229,7 @@
 <div class="lv" class:small bind:clientWidth={W} bind:clientHeight={H}>
   <div class="bar">
     {#each layouts as l (l.id)}
-      <button type="button" class="tile c tab" class:sel={l.id === chosen} onclick={() => choose(l.id)}><span class="m n">{l.id}</span> {l.name}</button>
+      <button type="button" class="tile c tab" class:sel={l.id === chosen} onclick={() => ui.object(`Layout ${l.id}`, () => choose(l.id))}><span class="m n">{l.id}</span> {l.name}</button>
     {/each}
     {#if rights.canProgram}<button type="button" class="tile c tab emp" onclick={newLayout}>+ New</button>{/if}
     <span style="flex:1"></span>
