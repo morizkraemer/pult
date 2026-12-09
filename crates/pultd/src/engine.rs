@@ -946,6 +946,18 @@ impl Engine {
                 }
                 self.show_changed();
             }
+            Command::InputResetDevice { device } => {
+                let p = pult_core::input::profile_for(&device)
+                    .ok_or_else(|| format!("{device} has no profile with a default layout"))?;
+                let defaults = p.default_bindings(&device);
+                if defaults.is_empty() {
+                    return Err(format!("{} has no default layout", p.name));
+                }
+                let b = &mut self.show.input.bindings;
+                b.retain(|x| x.device != device);
+                b.extend(defaults);
+                self.show_changed();
+            }
 
             // ---- playback ------------------------------------------------
             Command::Go { sequence } => st.go(show, sequence, now).map_err(e)?,
@@ -1208,6 +1220,10 @@ mod tests {
         // No profile layout: nothing.
         e.device_connected("nanoKONTROL2");
         assert_eq!(e.show.input.bindings.len(), 1);
+        // Reset to profile: the device's own bindings go, the layout comes back.
+        cmd(&mut e, r#"{"cmd":"input_reset_device","device":"Traktor Kontrol F1"}"#).unwrap();
+        assert_eq!(e.show.input.bindings.len(), n);
+        assert!(cmd(&mut e, r#"{"cmd":"input_reset_device","device":"nanoKONTROL2"}"#).is_err());
     }
 
     #[test]

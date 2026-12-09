@@ -44,6 +44,16 @@
     try { await engine.send({ cmd: 'set_input', input: { ...config, bindings, ...patch } }); }
     catch (e) { err = (e as Error).message; }
   }
+  // Back to the profile's default layout (replaces this device's bindings).
+  // Two taps: the first only arms it, so learned changes aren't lost by accident.
+  let resetArmed = $state<string | null>(null);
+  const selDevice = $derived(devices.find((d) => d.name === device));
+  async function resetDevice(name: string) {
+    if (resetArmed !== name) { resetArmed = name; setTimeout(() => { if (resetArmed === name) resetArmed = null; }, 3000); return; }
+    resetArmed = null;
+    try { await engine.send({ cmd: 'input_reset_device', device: name }); err = ''; }
+    catch (e) { err = (e as Error).message; }
+  }
   let sacnText = $state('');
   $effect(() => { sacnText = (config.sacn_in_universes ?? []).join(' '); });
   function applySacn() {
@@ -172,6 +182,11 @@
       {:else}
         <div class="hint dim">No controllers found. Plug in a MIDI device (found within 2 s), press a button on a gamepad, or turn on DMX input below.</div>
       {/each}
+      {#if selDevice?.profile}
+        <button type="button" class="tile c sm" class:warn={resetArmed === selDevice.name} onclick={() => resetDevice(selDevice.name)}>
+          {resetArmed === selDevice.name ? `Tap again: replace ${selDevice.bindings} binding${selDevice.bindings === 1 ? '' : 's'}` : `Reset to ${selDevice.profile.name} defaults`}
+        </button>
+      {/if}
       <div class="opts">
         <span class="dim">Art-Net in</span>
         <button type="button" class="tile c sm" class:sel={config.artnet_in} onclick={() => setConfig({ artnet_in: !config.artnet_in })}>{config.artnet_in ? 'On · UDP 6454' : 'Off'}</button>
@@ -343,6 +358,7 @@
   .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 12px; }
   .foot { margin-top: auto; }
   .foot .t { height: 48px; font-size: 12px; }
+  .tile.warn { border-color: var(--red, #e5484d); color: var(--red, #e5484d); }
   button:disabled { opacity: .4; cursor: default; }
   .foc { margin-top: 2px; width: 100%; }
 </style>

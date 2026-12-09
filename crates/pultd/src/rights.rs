@@ -108,6 +108,7 @@ const FULL_CMDS: &[&str] = &[
     "set_input",
     "input_bind",
     "input_unbind",
+    "input_reset_device",
     "input_learn",
 ];
 
