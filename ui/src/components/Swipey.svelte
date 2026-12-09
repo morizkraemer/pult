@@ -2,6 +2,7 @@
   // The Swipey keys (boards 16A/16B): a 3 × 3 block of keyword keys around
   // the held pool tile, plus the Label and Delete pop-ups they open.
   import { swipey, CELL } from '../lib/swipey.svelte';
+  import LabelPopup from './LabelPopup.svelte';
 
   const o = $derived(swipey.open);
   const W = CELL.w * 3 + CELL.gap * 2 + 8, H = CELL.h * 3 + CELL.gap * 2 + 8;
@@ -34,18 +35,7 @@
   </div>
 {/if}
 
-{#if swipey.labelling}
-  {@const l = swipey.labelling}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="veil" onclick={() => (swipey.labelling = null)}></div>
-  <form class="pop" aria-label="Label {l.target.words}" onsubmit={(e) => { e.preventDefault(); swipey.doLabel(); }}>
-    <div class="ph">Label {l.target.words}</div>
-    <!-- svelte-ignore a11y_autofocus -->
-    <input type="text" bind:value={l.name} autofocus onfocus={(e) => (e.currentTarget as HTMLInputElement).select()} />
-    <div class="acts"><button type="button" class="btn" onclick={() => (swipey.labelling = null)}>Cancel</button>
-      <button type="submit" class="btn on">Label</button></div>
-  </form>
-{/if}
+{#if swipey.labelling}<LabelPopup />{/if}
 
 <style>
   .sw { position: fixed; z-index: 30; display: grid; padding: 3px; background: #171717; border: 1px solid #555;
@@ -61,9 +51,7 @@
   .pop { position: fixed; z-index: 31; left: 50%; top: 18%; transform: translateX(-50%); width: min(420px, 94vw);
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
   .ph { height: 40px; display: flex; align-items: center; padding: 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
-  input { height: 40px; margin: 12px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; font-size: 14px; user-select: text; }
   .acts { display: flex; gap: 6px; justify-content: flex-end; padding: 10px 12px; }
   .btn { height: 40px; min-width: 80px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 14px; }
-  .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .btn.red { border-color: #7a3a33; color: #f0a49a; background: #2a1714; }
 </style>

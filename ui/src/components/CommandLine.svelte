@@ -2,15 +2,24 @@
   import { tick } from 'svelte';
   import { ui } from '../lib/ui.svelte';
   import { device } from '../lib/device.svelte';
+  import { keyboard } from '../lib/keyboard.svelte';
   import { focus } from '../lib/focus.svelte';
-  let input: HTMLInputElement;
+  let input = $state<HTMLInputElement>()!;
   let hist = -1;
   // On a touchscreen the on-screen command keys do the typing, so tapping the
   // line must not bring up the OS keyboard over half the desk. A hardware
-  // keyboard still types. The ABC key opens the OS keyboard for names.
+  // keyboard still types. ABC docks Pult's screen keyboard under the desk
+  // (canvas board B4); it stays while objects are tapped, until ABC again.
+  // With the screen keyboard set to hidden, ABC opens the OS keyboard instead.
   let osKeyboard = $state(false);
+  const pult = $derived(keyboard.target === input && keyboard.docked);
   const mode = $derived(device.touch && !osKeyboard ? 'none' : 'text');
   function abc() {
+    if (pult) { keyboard.detach(input); return; }
+    if (keyboard.mode !== 'hidden') {
+      keyboard.attach(input, { dock: true, onEnter: () => { hist = -1; ui.run(); }, onClose: () => keyboard.detach(input) });
+      return;
+    }
     osKeyboard = !osKeyboard;
     if (osKeyboard) tick().then(() => input.focus());
     else input.blur();
@@ -39,7 +48,7 @@
 
 <div class="cl">
   <label for="cmdline" class="m dim">Pult&gt;</label>
-  <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} onblur={() => (osKeyboard = false)} inputmode={mode} autocomplete="off" spellcheck="false"
+  <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} onblur={() => (osKeyboard = false)} inputmode={mode} data-osk="off" autocomplete="off" spellcheck="false"
     placeholder="Fixture 1 Thru 4 At 50, Group 2 At Preset 3, Store Cue 5 …" />
   <span class="m echo {ui.echo.error ? 'err' : 'dim'}">{ui.echo.text}</span>
   {#if focus.cur}
@@ -47,7 +56,7 @@
     <button type="button" class="foc m" title="The browse encoder turns this. Tap to let go." onclick={() => focus.clear()}>◎ {focus.cur.label} · {focus.cur.text()}</button>
   {/if}
   {#if device.touch}
-    <button type="button" class="abc" class:on={osKeyboard} onpointerdown={(e) => e.preventDefault()} onclick={abc}
+    <button type="button" class="abc" class:on={osKeyboard || pult} onpointerdown={(e) => e.preventDefault()} onclick={abc}
       aria-label="Show the on-screen keyboard">ABC</button>
   {/if}
 </div>
