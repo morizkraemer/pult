@@ -107,8 +107,10 @@ fn a_static_value_on_some_fixtures_gives_them_their_own_phaser() {
         })
         .collect();
     st.apply_phaser(&show, p, 0.0).unwrap();
-    // Pan of fixture 31 alone becomes static: 31 keeps the Tilt part only.
+    // Pan of fixture 31 alone becomes static (Stomp, then a value; a plain
+    // value at step 1 edits step 1 of the phaser): 31 keeps the Tilt part.
     st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+    st.stomp(&show, None, &[Attribute::Pan], 0.0).unwrap();
     st.set_attribute(&show, Attribute::Pan, 0.5).unwrap();
     let lines = own_phasers(&st);
     assert_eq!(lines.len(), 2, "{lines:?}");

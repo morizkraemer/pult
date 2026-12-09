@@ -1448,6 +1448,11 @@ pub struct PhaserStep {
     /// Values set in this step itself, which win over a linked shape.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub own: std::collections::BTreeSet<StepField>,
+    /// MA3 programmer steps hold a value per fixture: absolute values for
+    /// single units (fixtures or cells), over `values` for that unit. A
+    /// step written with the encoders on a fanned selection keeps its fan.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fixtures: BTreeMap<FixtureId, AttributeValues>,
 }
 
 /// A per-step value a shape can give (see [`PhaserStep::own`]).
@@ -1477,6 +1482,7 @@ impl PhaserStep {
             free: BTreeMap::new(),
             free_rel: BTreeMap::new(),
             own: Default::default(),
+            fixtures: BTreeMap::new(),
         }
     }
 }
@@ -1506,6 +1512,8 @@ impl<'de> Deserialize<'de> for PhaserStep {
             free_rel: BTreeMap<Attribute, [f32; 2]>,
             #[serde(default)]
             own: std::collections::BTreeSet<StepField>,
+            #[serde(default)]
+            fixtures: BTreeMap<FixtureId, AttributeValues>,
             // Before Accel/Decel: sine or linear halves.
             #[serde(default)]
             curve_in: Curve,
@@ -1531,6 +1539,7 @@ impl<'de> Deserialize<'de> for PhaserStep {
                 free: f.free,
                 free_rel: f.free_rel,
                 own: f.own,
+                fixtures: f.fixtures,
             },
             Repr::Bare(values) => PhaserStep::new(values),
         })
@@ -1748,6 +1757,31 @@ impl CueLine {
             target,
             content,
             ..Default::default()
+        }
+    }
+
+    /// Follows a fixture renumbering: the target and every per-fixture map
+    /// (timing, spread, phase, a phaser's per-fixture step values).
+    pub fn renumber(&mut self, re: &dyn Fn(&mut FixtureId)) {
+        fn keys<V>(m: &mut BTreeMap<FixtureId, V>, re: &dyn Fn(&mut FixtureId)) {
+            *m = std::mem::take(m)
+                .into_iter()
+                .map(|(mut id, v)| {
+                    re(&mut id);
+                    (id, v)
+                })
+                .collect();
+        }
+        if let Target::Fixtures(fs) = &mut self.target {
+            fs.iter_mut().for_each(re);
+        }
+        keys(&mut self.timing, re);
+        keys(&mut self.spread, re);
+        keys(&mut self.phase, re);
+        if let LineContent::Phaser(p) = &mut self.content {
+            for st in &mut p.steps {
+                keys(&mut st.fixtures, re);
+            }
         }
     }
 }

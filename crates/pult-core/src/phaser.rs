@@ -2,23 +2,73 @@
 //! gives an attribute at that point. Pure functions, used by the render.
 
 use crate::attribute::Attribute;
-use crate::model::{Phaser, PhaserDirection, PhaserMode};
+use crate::model::{FixtureId, Phaser, PhaserDirection, PhaserMode};
 
 /// Attributes a phaser drives (any attribute set in any step, either layer).
 pub fn attributes(p: &Phaser) -> Vec<Attribute> {
     let mut out: Vec<Attribute> = p
         .steps
         .iter()
-        .flat_map(|s| s.values.keys().chain(s.relative.keys()).cloned())
+        .flat_map(|s| {
+            s.values
+                .keys()
+                .chain(s.relative.keys())
+                .chain(s.fixtures.values().flat_map(|v| v.keys()))
+                .cloned()
+        })
         .collect();
     out.sort();
     out.dedup();
     out
 }
 
+/// True if `p` has absolute values for `attr` (a relative layer alone
+/// moves the attribute around whatever value it has).
+pub fn moves_absolute(p: &Phaser, attr: &Attribute) -> bool {
+    p.mode != PhaserMode::Relative
+        && p.steps.iter().any(|s| {
+            s.values.contains_key(attr) || s.fixtures.values().any(|v| v.contains_key(attr))
+        })
+}
+
 /// The values of one layer in a step: absolute (`rel` false) or relative.
 /// A phaser in relative mode keeps its `values` in the relative layer.
 fn layer_of(p: &Phaser, s: &crate::model::PhaserStep, attr: &Attribute, rel: bool) -> Option<f32> {
+    layer_of_unit(p, s, attr, rel, None)
+}
+
+/// [`layer_of`] for one unit: its own absolute value in the step (MA3
+/// programmer steps hold a value per fixture; a cell falls back to its
+/// fixture's), else the step's.
+pub fn step_value(
+    p: &Phaser,
+    s: &crate::model::PhaserStep,
+    attr: &Attribute,
+    rel: bool,
+    unit: Option<FixtureId>,
+) -> Option<f32> {
+    layer_of_unit(p, s, attr, rel, unit)
+}
+
+fn layer_of_unit(
+    p: &Phaser,
+    s: &crate::model::PhaserStep,
+    attr: &Attribute,
+    rel: bool,
+    unit: Option<FixtureId>,
+) -> Option<f32> {
+    if !rel && p.mode != PhaserMode::Relative {
+        if let Some(u) = unit {
+            let own = s
+                .fixtures
+                .get(&u)
+                .and_then(|v| v.get(attr))
+                .or_else(|| s.fixtures.get(&u.main()).and_then(|v| v.get(attr)));
+            if let Some(v) = own {
+                return Some(*v);
+            }
+        }
+    }
     let own_rel = p.mode == PhaserMode::Relative;
     if rel {
         s.relative.get(attr).copied().or_else(|| {
@@ -252,13 +302,24 @@ pub fn value(p: &Phaser, attr: &Attribute, x: f32) -> Option<f32> {
 /// Value of one attribute at `x` in the absolute (`rel` false) or
 /// relative layer, Size applied. `None` if that layer has no value for it.
 pub fn layer_value(p: &Phaser, attr: &Attribute, x: f32, rel: bool) -> Option<f32> {
+    unit_layer_value(p, attr, x, rel, None)
+}
+
+/// [`layer_value`] for one unit, with its own per-fixture step values.
+pub fn unit_layer_value(
+    p: &Phaser,
+    attr: &Attribute,
+    x: f32,
+    rel: bool,
+    unit: Option<FixtureId>,
+) -> Option<f32> {
     let n = p.steps.len();
-    let first = p.steps.iter().find_map(|s| layer_of(p, s, attr, rel))?;
+    let first = p.steps.iter().find_map(|s| layer_of_unit(p, s, attr, rel, unit))?;
     // Fill gaps: a step without the attribute keeps the previous step's value.
     let mut vals = Vec::with_capacity(n);
     let mut last = first;
     for s in &p.steps {
-        if let Some(v) = layer_of(p, s, attr, rel) {
+        if let Some(v) = layer_of_unit(p, s, attr, rel, unit) {
             last = v;
         }
         vals.push(last);
@@ -323,6 +384,13 @@ pub fn layer_value(p: &Phaser, attr: &Attribute, x: f32, rel: bool) -> Option<f3
 /// Step 1's value of `attr` in the absolute layer: what MA3 Stomp keeps.
 pub fn first_absolute(p: &Phaser, attr: &Attribute) -> Option<f32> {
     p.steps.iter().find_map(|s| layer_of(p, s, attr, false))
+}
+
+/// [`first_absolute`] for one unit (its own step values first).
+pub fn unit_first_absolute(p: &Phaser, attr: &Attribute, unit: FixtureId) -> Option<f32> {
+    p.steps
+        .iter()
+        .find_map(|s| layer_of_unit(p, s, attr, false, Some(unit)))
 }
 
 fn sized(p: &Phaser, attr: &Attribute, vals: &[f32], v: f32, rel: bool) -> f32 {

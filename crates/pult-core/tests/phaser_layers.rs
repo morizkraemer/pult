@@ -179,6 +179,9 @@ fn a_static_value_replaces_the_absolute_layer_only() {
     p.steps[0].relative.insert(Attribute::Tilt, 0.1);
     p.steps[1].relative.insert(Attribute::Tilt, -0.1);
     st.apply_phaser(&show, p, 0.0).unwrap();
+    // A value at step 1 edits step 1 of the phaser (MA3); Stomp then a
+    // value makes it static.
+    st.stomp(&show, None, &[Attribute::Pan], 0.0).unwrap();
     st.set_attribute(&show, Attribute::Pan, 0.4).unwrap();
     for t in [0.1, 0.37, 0.8] {
         assert!((val(&show, &st, t, 31, Attribute::Pan) - 0.4).abs() < 1e-4);

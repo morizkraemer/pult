@@ -157,6 +157,34 @@ pub enum Command {
         #[serde(default)]
         phaser: Option<PhaserId>,
     },
+    /// MA3 programmer step bar: `{"move":"next"}`, `"prev"`, `"all"`
+    /// (toggles All steps), `"first"`, `{"goto":3}` (Step 3, from 1).
+    PhaserStep {
+        #[serde(rename = "move")]
+        to: pult_core::steps::StepMove,
+    },
+    /// The step swipey on the current step of the selection's programmer
+    /// phasers: `delete`, `insert_before`, `insert_after`, `copy_next`,
+    /// `move_left`, `move_right`, `keep_first`.
+    StepEdit {
+        op: pult_core::steps::StepEdit,
+    },
+    /// A phaser layer encoder for one attribute: `speed` (BPM), `phase`
+    /// (degrees, per fixture), `accel` / `decel` / `transition` /
+    /// `relative` (1 = 100 %), `width` (beats).
+    NudgeLayer {
+        layer: pult_core::steps::PhaserLayer,
+        attribute: Attribute,
+        delta: f32,
+    },
+    /// MA3 Sync for programmer phasers.
+    ProgrammerSync {
+        on: bool,
+    },
+    /// Hold Step + tap a preset: each preset goes into its own step.
+    ApplyPresetStepped {
+        preset: PresetRef,
+    },
     /// Selects the rest of the selected groups (or of all fixtures).
     Invert,
     /// `Fade 3` / `Delay 0 Thru 2` for the selection; no `from` = remove.

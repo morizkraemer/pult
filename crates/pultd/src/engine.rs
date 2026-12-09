@@ -571,6 +571,7 @@ impl Engine {
 
     fn apply_inner(&mut self, cmd: Command) -> Result<Value, String> {
         let now = self.now();
+        self.state.last_now = now;
         let show = &self.show;
         let st = &mut self.state;
         let e = |e: pult_core::StateError| e.to_string();
@@ -656,6 +657,21 @@ impl Engine {
                     .map(|p| p.id)
                     .ok_or_else(|| format!("unknown preset {}", state::preset_label(&preset)))?;
                 st.apply_preset_at(show, id, now).map_err(e)?
+            }
+            Command::PhaserStep { to } => st.move_step(show, to),
+            Command::StepEdit { op } => st.edit_steps(show, op).map_err(e)?,
+            Command::NudgeLayer {
+                layer,
+                attribute,
+                delta,
+            } => st.nudge_layer(show, layer, &attribute, delta).map_err(e)?,
+            Command::ProgrammerSync { on } => st.set_programmer_sync(on),
+            Command::ApplyPresetStepped { preset } => {
+                let id = show
+                    .resolve_preset(&preset)
+                    .map(|p| p.id)
+                    .ok_or_else(|| format!("unknown preset {}", state::preset_label(&preset)))?;
+                st.apply_preset_stepped(show, id, now).map_err(e)?
             }
             Command::Stomp {
                 fixtures,
@@ -1013,6 +1029,8 @@ impl Engine {
                 "active": self.state.programmer.active_selection(),
                 "fan": self.state.programmer.fan_positions(),
                 "steps": self.state.programmer.step_count(),
+                // MA3 step bar "n / m": programmer phaser steps of the selection.
+                "phaser_steps": self.state.phaser_step_count(&self.show),
                 // Selection-grid cell of each selected fixture, selection order.
                 "grid": self.state.programmer.selection.iter().zip(self.state.programmer.grid_cells()).map(|(f, (x, y))| json!([f, x, y])).collect::<Vec<_>>(),
             },

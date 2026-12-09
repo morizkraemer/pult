@@ -1073,7 +1073,7 @@ fn apply_phaser(
             let Some(x) = phaser::place(p, cycles, phase, shot) else {
                 continue;
             };
-            let abs = phaser::layer_value(p, attr, x, false);
+            let abs = phaser::unit_layer_value(p, attr, x, false, Some(id));
             let rel = phaser::layer_value(p, attr, x, true);
             if abs.is_none() && rel.is_none() {
                 continue;

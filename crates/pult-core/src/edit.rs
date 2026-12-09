@@ -377,9 +377,20 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
     for s in &mut show.sequences {
         for c in &mut s.cues {
             for l in &mut c.lines {
-                if let Target::Fixtures(fs) = &mut l.target {
-                    fs.iter_mut().for_each(re);
-                }
+                l.renumber(&re);
+            }
+        }
+    }
+    for p in &mut show.presets {
+        if let Some(ph) = &mut p.phaser {
+            for st in &mut ph.steps {
+                st.fixtures = std::mem::take(&mut st.fixtures)
+                    .into_iter()
+                    .map(|(mut id, v)| {
+                        re(&mut id);
+                        (id, v)
+                    })
+                    .collect();
             }
         }
     }

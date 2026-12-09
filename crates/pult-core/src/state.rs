@@ -70,6 +70,10 @@ pub struct EngineState {
     /// entry = the speed never changed: cycles = time × rate.
     #[serde(skip)]
     pub phaser_clocks: BTreeMap<String, (f64, f64)>,
+    /// Engine seconds of the last [`Self::tick`]: when a programmer step
+    /// edit needs to know what the stage shows without a time of its own.
+    #[serde(skip)]
+    pub last_now: f64,
 }
 
 /// A phaser line that has stopped but still shows: fading out or running
@@ -135,6 +139,7 @@ impl Default for EngineState {
             render_cache: None,
             ending_phasers: Vec::new(),
             phaser_clocks: BTreeMap::new(),
+            last_now: 0.0,
         }
     }
 }
@@ -356,6 +361,18 @@ pub struct Programmer {
     /// starts a new one instead of adding (MA3).
     #[serde(default)]
     pub fresh: bool,
+    /// MA3 programmer step the encoders and presets write to, from 0
+    /// (step 1). A value in step 2 or later makes that attribute a
+    /// phaser; one past the last step is a new, empty step ("3 / 2").
+    #[serde(default)]
+    pub phaser_step: usize,
+    /// MA3 All steps (the step bar's "*"): values go into every step.
+    #[serde(default)]
+    pub all_steps: bool,
+    /// MA3 Sync off (encoder bar): phasers made or recalled in the
+    /// programmer start at step 1 instead of joining the shared clock.
+    #[serde(default)]
+    pub sync_off: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -525,7 +542,7 @@ impl Programmer {
 
     /// Targets for recipe lines: each selected group as a group, loose
     /// fixtures together. While stepping, just the one fixture.
-    fn targets(&self) -> Vec<Target> {
+    pub(crate) fn targets(&self) -> Vec<Target> {
         if self.step.is_some() {
             return vec![Target::Fixtures(self.active_selection())];
         }
@@ -588,6 +605,8 @@ pub enum StateError {
     PresetExists(String),
     #[error("no cue {0} to {1}")]
     NoCue(f32, &'static str),
+    #[error("no programmer phaser moves {0} on the selection (set a value in step 2 first)")]
+    NoPhaser(String),
     #[error("{0}")]
     Invalid(String),
 }
@@ -1037,6 +1056,7 @@ impl EngineState {
     /// Advances `Follow` and `Wait` triggers. Call once per frame before
     /// rendering. Returns true if anything changed.
     pub fn tick(&mut self, show: &Show, now: f64) -> bool {
+        self.last_now = now;
         self.apply_rates(show, now);
         let mut changed = false;
         self.transitions
@@ -1458,10 +1478,15 @@ impl EngineState {
                 .collect();
         }
         for l in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
-            if let Target::Fixtures(fs) = &mut l.target {
-                fs.iter_mut().for_each(re);
-            }
+            l.renumber(&re);
         }
+        p.timing = std::mem::take(&mut p.timing)
+            .into_iter()
+            .map(|(mut id, v)| {
+                re(&mut id);
+                (id, v)
+            })
+            .collect();
     }
 
     /// Refreshes the selection after the show changed (group edits, deleted
@@ -1631,7 +1656,7 @@ impl EngineState {
         }
     }
 
-    fn selected_with(&self, show: &Show, attr: &Attribute) -> Result<Vec<FixtureId>, StateError> {
+    pub(crate) fn selected_with(&self, show: &Show, attr: &Attribute) -> Result<Vec<FixtureId>, StateError> {
         let sel = self.programmer.active_selection();
         if sel.is_empty() {
             return Err(StateError::NoSelection);
@@ -1642,7 +1667,7 @@ impl EngineState {
     /// Fan positions for the units an attribute lands on. When a selected
     /// fixture hands the attribute to its cells, the fan runs across the
     /// cells (in selection order) instead of across the selection.
-    fn unit_fan(&self, units: &[FixtureId]) -> Vec<(FixtureId, f32)> {
+    pub(crate) fn unit_fan(&self, units: &[FixtureId]) -> Vec<(FixtureId, f32)> {
         let fan = self.programmer.fan_positions();
         if units.iter().all(|u| fan.iter().any(|(f, _)| f == u)) {
             return fan.into_iter().filter(|(f, _)| units.contains(f)).collect();
@@ -1676,7 +1701,7 @@ impl EngineState {
         }
     }
 
-    fn put_value_only(&mut self, id: FixtureId, attr: &Attribute, v: f32) {
+    pub(crate) fn put_value_only(&mut self, id: FixtureId, attr: &Attribute, v: f32) {
         let p = &mut self.programmer;
         p.fresh = true;
         p.values.entry(id).or_default().insert(attr.clone(), v);
@@ -1696,7 +1721,13 @@ impl EngineState {
         v: f32,
     ) -> Result<(), StateError> {
         let v = clamp01(v);
-        let ids = self.selected_with(show, &attr)?;
+        let all = self.selected_with(show, &attr)?;
+        let (steps, ids) = self.split_steps(show, &all, &attr);
+        let writes: Vec<_> = steps
+            .iter()
+            .map(|u| (*u, attr.clone(), crate::steps::StepWrite::Set(v)))
+            .collect();
+        self.write_steps(show, &writes, self.last_now)?;
         for id in &ids {
             self.put_value(*id, &attr, v);
         }
@@ -1714,10 +1745,18 @@ impl EngineState {
         to: f32,
     ) -> Result<(), StateError> {
         let (from, to) = (clamp01(from), clamp01(to));
-        let has = self.selected_with(show, &attr)?;
-        for (id, t) in self.unit_fan(&has) {
-            self.put_value(id, &attr, from + (to - from) * t);
+        let all = self.selected_with(show, &attr)?;
+        let (steps, has) = self.split_steps(show, &all, &attr);
+        let mut writes = Vec::new();
+        for (id, t) in self.unit_fan(&all) {
+            let v = from + (to - from) * t;
+            if steps.contains(&id) {
+                writes.push((id, attr.clone(), crate::steps::StepWrite::Set(v)));
+            } else {
+                self.put_value(id, &attr, v);
+            }
         }
+        self.write_steps(show, &writes, self.last_now)?;
         self.stomp_by_value(show, &has, &attr);
         Ok(())
     }
@@ -1741,6 +1780,8 @@ impl EngineState {
         if fan.iter().all(|(_, t)| align.weight(*t) == 0.0) {
             align = crate::matricks::Align::Off;
         }
+        let (steps, statics) = self.split_steps(show, &units, &attr);
+        let mut writes = Vec::new();
         for &id in &units {
             let t = fan
                 .iter()
@@ -1748,6 +1789,10 @@ impl EngineState {
                 .map(|(_, t)| *t)
                 .unwrap_or(0.0);
             let delta = delta * align.weight(t);
+            if steps.contains(&id) {
+                writes.push((id, attr.clone(), crate::steps::StepWrite::Nudge(delta)));
+                continue;
+            }
             let p = &self.programmer;
             let base = p
                 .values
@@ -1759,7 +1804,8 @@ impl EngineState {
                 .unwrap_or_else(|| show.unit(id).map(|u| u.default(&attr)).unwrap_or(0.0));
             self.put_value(id, &attr, clamp01(base + delta));
         }
-        self.stomp_by_value(show, &units, &attr);
+        self.write_steps(show, &writes, self.last_now)?;
+        self.stomp_by_value(show, &statics, &attr);
         Ok(())
     }
 
@@ -1786,6 +1832,10 @@ impl EngineState {
         }
         if pr.phaser.is_some() {
             return self.place_phaser(show, LineContent::Preset(preset), now);
+        }
+        // Step 2 and later: the preset's values go into the step.
+        if self.preset_into_steps(show, preset, now)? {
+            return Ok(());
         }
         let kind = pr.kind;
         // MA3: a static preset replaces the absolute layer of programmer
@@ -1876,7 +1926,7 @@ impl EngineState {
     /// offset keeps running on top, MA3). Lines split so other fixtures
     /// keep the whole phaser. Returns the static values of preset lines
     /// that were taken apart, for the caller to keep.
-    fn strip_phasers(
+    pub(crate) fn strip_phasers(
         &mut self,
         show: &Show,
         hit: &dyn Fn(FixtureId) -> bool,
@@ -1903,7 +1953,11 @@ impl EngineState {
                 let touches = crate::phaser::attributes(&p).iter().any(|a| {
                     keep(a)
                         && (!abs_only
-                            || (!rel_mode && p.steps.iter().any(|s| s.values.contains_key(a))))
+                            || (!rel_mode
+                                && p.steps.iter().any(|s| {
+                                    s.values.contains_key(a)
+                                        || s.fixtures.values().any(|v| v.contains_key(a))
+                                })))
                 });
                 let targets = show.resolve_target(&line.target);
                 let (on, off): (Vec<FixtureId>, Vec<FixtureId>) =
@@ -1929,6 +1983,10 @@ impl EngineState {
                 for st in &mut left.steps {
                     if !(abs_only && rel_mode) {
                         st.values.retain(|a, _| !keep(a));
+                        for v in st.fixtures.values_mut() {
+                            v.retain(|a, _| !keep(a));
+                        }
+                        st.fixtures.retain(|_, v| !v.is_empty());
                     }
                     if !abs_only {
                         st.relative.retain(|a, _| !keep(a));
@@ -1937,7 +1995,9 @@ impl EngineState {
                 if left
                     .steps
                     .iter()
-                    .any(|st| !st.values.is_empty() || !st.relative.is_empty())
+                    .any(|st| {
+                        !st.values.is_empty() || !st.relative.is_empty() || !st.fixtures.is_empty()
+                    })
                 {
                     // What is left is a different phaser from the one the
                     // other fixtures keep (or from the preset): its own id,
@@ -2013,9 +2073,9 @@ impl EngineState {
             let Some(p) = line.phaser(show) else { continue };
             let targets = show.resolve_target(&line.target);
             for a in crate::phaser::attributes(p).into_iter().filter(|a| keep(a)) {
-                let step1 = crate::phaser::first_absolute(p, &a);
                 for id in show.expand(&targets, &a) {
                     if hit(id) {
+                        let step1 = crate::phaser::unit_first_absolute(p, &a, id);
                         stomped.insert((id, a.clone()), step1);
                     }
                 }
@@ -2090,7 +2150,7 @@ impl EngineState {
         let mut count = 0;
         let p = &mut self.programmer;
         for line in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
-            let Some(ph) = line.phaser(show) else {
+            let Some(ph) = line.phaser(show).cloned() else {
                 continue;
             };
             if phaser.is_some_and(|id| {
@@ -2105,14 +2165,30 @@ impl EngineState {
                 .filter(|(_, (f, _))| held.contains(f) || held.contains(&f.main()))
                 .map(|(k, (f, t))| (k, *f, *t))
                 .collect();
+            let held_list = show.resolve_target(&line.target);
             for (k, f, t) in mine {
+                // The phase it runs at now: its own, else its place in
+                // the line's spread.
                 let cur = line.phase.get(&f).copied();
+                let spread = || {
+                    let idx = held_list
+                        .iter()
+                        .position(|x| *x == f || *x == f.main())
+                        .unwrap_or(0);
+                    let (i, n) = line
+                        .spread
+                        .get(&f)
+                        .or_else(|| line.spread.get(&f.main()))
+                        .map(|&(i, n)| (i as usize, n as usize))
+                        .unwrap_or_else(|| crate::phaser::spread_slot(&ph, idx, held_list.len()));
+                    (crate::phaser::phase_turns((ph.phase_from, ph.phase_to), i, n) * 360.0) as f32
+                };
                 let v = match op {
                     PhaseOp::Even => Some(even(k)),
                     PhaseOp::Spread { from, to } => Some(from + (to - from) * t),
                     PhaseOp::Reset => None,
                     PhaseOp::Invert => Some(360.0 - cur.unwrap_or_else(|| even(k))),
-                    PhaseOp::Nudge(d) => Some(cur.unwrap_or_else(|| even(k)) + d),
+                    PhaseOp::Nudge(d) => Some(cur.unwrap_or_else(spread) + d),
                 };
                 match v {
                     Some(v) if v.is_finite() => {
@@ -2314,12 +2390,17 @@ impl EngineState {
         for (id, vals) in std::mem::take(&mut p.values) {
             p.inactive_values.entry(id).or_default().extend(vals);
         }
+        // Nothing active is left to step through.
+        p.phaser_step = 0;
+        p.all_steps = false;
     }
 
     pub fn clear_all(&mut self) {
         let cursor_mode = self.programmer.cursor_mode;
+        let sync_off = self.programmer.sync_off;
         self.programmer = Programmer {
             cursor_mode,
+            sync_off,
             ..Programmer::default()
         };
     }
