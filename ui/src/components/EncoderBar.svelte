@@ -109,8 +109,29 @@
     fn: string; ranges: boolean; steps?: { text: string; on: boolean; ghost: boolean }[]; phased: boolean; idle: boolean; color?: string };
   const layer = $derived(ui.encoderLayer);
   const lcolor = $derived(LAYER_COLOR[layerInfo(layer).kind]);
+  // The strip names the channel function the value is in. A running phaser
+  // crosses ranges every few frames (Dim → Open at full) and the name
+  // flickered, so a new name shows only once it has held for 250 ms.
+  const FN_HOLD_MS = 250;
+  const fnSeen = new Map<string, { shown: string; cand: string; since: number }>();
+  let fnTick = $state(0);
+  let fnTimer: ReturnType<typeof setTimeout> | undefined;
+  function steadyFn(a: string, raw: string): string {
+    const now = performance.now();
+    const s = fnSeen.get(a);
+    if (!s) { fnSeen.set(a, { shown: raw, cand: raw, since: now }); return raw; }
+    if (raw === s.shown) { s.cand = raw; return raw; }
+    if (raw !== s.cand) { s.cand = raw; s.since = now; }
+    if (now - s.since >= FN_HOLD_MS) { s.shown = raw; return raw; }
+    // Look again once it could have held long enough, even if nothing moves.
+    clearTimeout(fnTimer);
+    fnTimer = setTimeout(() => fnTick++, FN_HOLD_MS + 20);
+    return s.shown;
+  }
+
   const encs = $derived.by<Enc[]>(() => {
     if (!show) return [];
+    void fnTick;
     return shownAttrs.map((a) => {
       const id = unitOf(a);
       const ch = chOf(a);
@@ -119,7 +140,7 @@
       const sv = id !== undefined ? unitStepValues(show, prog, id, a) : null;
       const phased = !!sv && sv.length > 1;
       const rng = live !== undefined ? rangeAt(ch, live) : undefined;
-      const fn = `${groupOf(a).name} · ${rng?.name ?? SHORT[a] ?? a}${ch?.ranges?.length ? ' ▾' : ''}`;
+      const fn = steadyFn(a, `${groupOf(a).name} · ${rng?.name ?? SHORT[a] ?? a}${ch?.ranges?.length ? ' ▾' : ''}`);
       const base = { a, name: SHORT[a] ?? a, fn, ranges: !!ch?.ranges?.length, active: isActive(a), inactive: isParked(a), phased };
       if (layer === 'absolute') {
         const steps = sv || sb.cur > 0 || sb.m > 1 ? stepStrip(sv, sb.cur, sb.m, sb.all, fmt, live) : undefined;
