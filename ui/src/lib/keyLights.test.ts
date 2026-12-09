@@ -13,6 +13,7 @@ describe('keyLight', () => {
   it('lights Clear when there is something to clear', () => {
     expect(keyLight('Clear', { ...idle, line: '1 Thru' })).toBe('on');
     expect(keyLight('Clear', { ...idle, selection: true })).toBe('on');
+    expect(keyLight('Clear', { ...idle, inactive: true })).toBe('on');
     expect(keyLight('Clear', { ...idle, values: true })).toBe('on');
   });
 

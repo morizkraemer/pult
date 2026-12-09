@@ -396,3 +396,20 @@ fn phase_encoder_makes_a_chase() {
         .unwrap();
     assert!(ids.iter().all(|f| line.phase[&fid(*f)].abs() < 1e-3));
 }
+
+/// Moriz, 9 Dec: "when I clear everything, the lamps stay on". MA3's Clear
+/// is three steps; the second leaves the chase running as inactive values.
+#[test]
+fn a_step_chaser_goes_out_on_the_third_clear() {
+    let (show, mut st) = setup(&[1, 2]);
+    let d = Attribute::Dimmer;
+    st.set_attribute(&show, d.clone(), 0.0).unwrap();
+    st.move_step(&show, StepMove::Next);
+    st.set_attribute(&show, d.clone(), 1.0).unwrap();
+    st.clear_programmer(); // selection
+    st.clear_programmer(); // active -> inactive, still on stage
+    assert!(!st.programmer.inactive_lines.is_empty());
+    assert!((0..8).any(|i| val(&show, &st, i as f64 * 0.25, 1, d.clone()) > 0.1));
+    st.clear_programmer(); // all
+    assert!((0..8).all(|i| val(&show, &st, i as f64 * 0.25, 1, d.clone()) == 0.0));
+}

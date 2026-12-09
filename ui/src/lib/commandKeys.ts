@@ -19,6 +19,29 @@ export const HOLD_MS = 800;
 const w = (word: string) => () => ui.type(word);
 const fire = (cmd: string) => () => engine.fire({ cmd });
 
+/** What the next Clear does (MA3: selection, then active values, then all). */
+export function clearStep(): 'selection' | 'active' | 'all' | null {
+  const p = engine.snap?.state?.programmer;
+  if (!p) return null;
+  if (p.selection.length) return 'selection';
+  if (p.lines.length || Object.keys(p.values).length) return 'active';
+  if (p.inactive_lines?.length || Object.keys(p.inactive_values ?? {}).length) return 'all';
+  return null;
+}
+
+/** Clear with MA3's feedback, so the middle step (values still on stage, now
+ * inactive) does not look like Clear did nothing. */
+const CLEAR_ECHO = {
+  selection: 'ClearSelection: selection cleared. Values stay on stage.',
+  active: 'ClearActive: values inactive but still on stage (phasers keep running). Clear again to clear all.',
+  all: 'ClearAll: programmer empty.',
+} as const;
+function clear() {
+  const step = clearStep();
+  engine.fire({ cmd: 'clear' });
+  if (step) ui.echo = { text: CLEAR_ECHO[step], error: false };
+}
+
 export const COMMAND_KEYS: CommandKey[] = [
   { l: 'Fixture', kind: 'obj', act: w('Fixture') }, { l: 'Group', kind: 'obj', act: w('Group') }, { l: 'Preset', kind: 'obj', act: w('Preset') },
   { l: 'Macro', kind: 'obj', act: w('Macro') }, { l: 'Sequ', kind: 'obj', act: w('Sequence') },
@@ -51,7 +74,7 @@ export const COMMAND_KEYS: CommandKey[] = [
   { l: 'Oops', act: () => (ui.line.trim() ? ui.backspace() : ui.run('Oops')) },
   { l: 'Go-', act: w('Go-') }, { l: 'Off', act: w('Off') }, { l: 'Pause', act: w('Pause') }, { l: 'Go+', act: w('Go+') },
   // MA3: Clear empties a typed command line first, then the programmer.
-  { l: 'Clear', act: () => (ui.line.trim() ? (ui.line = '') : engine.fire({ cmd: 'clear' })) },
+  { l: 'Clear', act: () => (ui.line.trim() ? (ui.line = '') : clear()) },
   { l: 'Please', kind: 'go', act: () => (calc.req && !ui.line.trim() ? calc.please?.() : ui.run()) },
 ];
 

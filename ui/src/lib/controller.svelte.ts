@@ -77,7 +77,9 @@ class Controller {
     const p = st?.programmer;
     return {
       line: ui.line,
-      values: !!p && Object.keys(p.values).length > 0,
+      // Phaser lines count too: a step chaser is all lines, no values.
+      values: !!p && (Object.keys(p.values).length > 0 || p.lines.length > 0),
+      inactive: !!p && (Object.keys(p.inactive_values ?? {}).length > 0 || !!p.inactive_lines?.length),
       selection: !!p?.selection.length,
       blind: st?.blind, preview: !!st?.preview, highlight: st?.highlight, freeze: st?.freeze,
     };
