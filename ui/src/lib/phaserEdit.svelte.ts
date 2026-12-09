@@ -282,17 +282,20 @@ class PhaserEdit {
     if (!this.relative) return 1;
     if (this.frozenRange !== null) return this.frozenRange;
     // The points, the curve between them (a Free handle can swing it wide)
-    // and the selected step's handles all stay on screen.
-    const p = this.phaser, sel = this.selStep;
+    // and every step's handles all stay on screen. All handles, not only the
+    // selected step's, so picking another step never re-zooms the pad.
+    const p = this.phaser;
     const flat = p ? ({ ...p, size: 1 } as Phaser) : null;
     const far: number[] = [];
     for (const a of this.edited) {
       far.push(...this.valuesOf(a).map(Math.abs));
       if (flat) for (let k = 0; k < 48; k++) far.push(Math.abs(layerValue(flat, a, k / 48, true) ?? 0));
     }
-    if (this.view === '2d' && sel !== null && (p?.steps.length ?? 0) > 1) {
-      const h = this.handlesAt(sel);
-      far.push(Math.abs(h.out.Pan), Math.abs(h.out.Tilt), Math.abs(h.inn.Pan), Math.abs(h.inn.Tilt));
+    if (this.view === '2d' && p && p.steps.length > 1) {
+      for (let i = 0; i < p.steps.length; i++) {
+        const h = this.handlesAt(i);
+        far.push(Math.abs(h.out.Pan), Math.abs(h.out.Tilt), Math.abs(h.inn.Pan), Math.abs(h.inn.Tilt));
+      }
     }
     const m = Math.min(1, Math.max(0, ...far));
     // 2D: zoom to the shape (a 10 % circle fills the pad); curve: at least ±25 %.
