@@ -58,11 +58,14 @@
   .grid { display: grid; gap: 2px; padding: 3px; }
   .grid .tile { height: 54px; position: relative; }
   /* One object per screen grid cell: rows divide the window height exactly. */
-  .grid.cells { grid-auto-rows: calc((100cqh - 6px - (var(--rows) - 1) * 2px) / var(--rows)); }
+  .grid.cells { gap: 3px; grid-auto-rows: calc((100cqh - 6px - (var(--rows) - 1) * 3px) / var(--rows)); }
   .grid.cells .tile { height: auto; scroll-snap-align: start; }
+  /* Stored objects stand out from the slab: lighter fill, brighter label. */
+  .grid.cells .tile:not(.emp):not(.sel):not(.run):not(.title) { background: #262626; border-color: #404040; color: var(--bright); }
+  .grid.cells .tile.run { background: #1b261d; }
   /* Empty slots are only a faint number: stored objects are what you see. */
   .grid.cells .tile.emp { background: none; border-color: transparent; opacity: .3; }
-  .title { position: sticky; top: 0; z-index: 1; background: #242424; border-color: #242424; cursor: grab; touch-action: none; }
+  .title { position: sticky; top: 0; z-index: 1; background: #1a1a1a; border-color: #1a1a1a; cursor: grab; touch-action: none; }
   .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: #8f8f8f; display: flex; justify-content: space-between; }
   .title .n i { font: 9px var(--mono); font-style: normal; color: var(--dim); }
   .title .l { color: var(--bright); font-weight: 600; }

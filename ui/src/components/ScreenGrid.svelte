@@ -158,7 +158,7 @@
 
 <style>
   .area { flex: 1; min-height: 0; position: relative; background-color: #050505; touch-action: none;
-    background-image: radial-gradient(circle, #3a3a3a 1.3px, transparent 1.8px);
+    background-image: radial-gradient(circle, #232323 1.3px, transparent 1.8px);
     background-size: calc(100% / var(--cols)) calc(100% / var(--rows));
     background-position: calc(-50% / var(--cols)) calc(-50% / var(--rows)); cursor: copy; }
   .area.locked { cursor: default; background-image: none; }
