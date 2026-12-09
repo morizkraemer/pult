@@ -57,6 +57,8 @@ th { position: sticky; top: 0; font-weight: 500; color: var(--dim); text-align: 
 td { padding: 5px 6px; border-bottom: 1px solid #1f1f1f; white-space: nowrap; }
 tr.cur td { background: #16201a; color: var(--run); }
 tr.hl td { background: var(--sel-bg); }
+/* Rows of lib/listSelect lists: one finger selects, never pans (touch-action has no effect on tr/tbody). */
+[data-sel], [data-sel] > td, [data-sel] > th { touch-action: none; -webkit-user-select: none; user-select: none; }
 tr.ln td { color: #a8a8a8; border-bottom-color: #181818; }
 
 /* Scrollbars. Lists with use:scrollbar hide the browser's bar and get Pult's

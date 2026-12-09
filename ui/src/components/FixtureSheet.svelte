@@ -7,6 +7,7 @@
   import { attrBpm, phaserOf, stepBar, stepsText, unitPhase, unitStepValues } from '../lib/steps';
   import { isCell, mainOf, unitAttributes, unitDefault, withCells } from '../lib/fixtureId';
   import type { FixtureId } from '../lib/types';
+  import { listSelect, rangeOf, type ListSelectOptions } from '../lib/listSelect';
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
@@ -35,7 +36,21 @@
   // A cell counts as selected when it or its fixture is.
   const isSel = (id: FixtureId) => selection.has(id) || (isCell(id) && selection.has(mainOf(id)));
   const isOff = (id: FixtureId) => !active.has(id) && !(isCell(id) && active.has(mainOf(id)));
-  const tap = (id: FixtureId) => engine.fire({ cmd: 'select', fixtures: [id], mode: 'toggle' });
+  // Shared list gestures (lib/listSelect): tap toggles a fixture (MA3), a
+  // drag adds every row it passes in drag order, Shift adds the range from
+  // the last tapped row.
+  const byKey = $derived(new Map(rows.map((r) => [String(r.id), r.id])));
+  const ids = (keys: string[]) => keys.map((k) => byKey.get(k)).filter((x): x is FixtureId => x !== undefined);
+  let anchor: string | null = null;
+  const sheetSel: ListSelectOptions = {
+    order: () => rows.map((r) => String(r.id)),
+    tap: (k, m) => {
+      if (m.range && anchor) engine.fire({ cmd: 'select', fixtures: ids(rangeOf(rows.map((r) => String(r.id)), anchor, k)), mode: 'add' });
+      else engine.fire({ cmd: 'select', fixtures: ids([k]), mode: 'toggle' });
+      anchor = k;
+    },
+    drag: (_range, added) => { if (added.length) engine.fire({ cmd: 'select', fixtures: ids(added), mode: 'add' }); anchor = added.at(-1) ?? anchor; },
+  };
   // MA3 shows programmer steps in the sheet: for the feature group's first
   // attribute that a programmer phaser moves, each fixture's values per step
   // (the current step lit in the header), its speed and its phase, purple.
@@ -92,11 +107,11 @@
 <table class="m" style="min-width:{56 + 150 + (tmOn ? 128 : 0) + (phOn ? 228 : 0) + columns.length * 72}px">
   <colgroup><col style="width:56px" /><col style="width:150px" />{#if tmOn}<col style="width:64px" /><col style="width:64px" />{/if}{#if phOn}<col style="width:120px" /><col style="width:52px" /><col style="width:56px" />{/if}{#each columns as a (a)}<col style="width:72px" />{/each}</colgroup>
   <thead><tr><th>FID</th><th class="sans">Name</th>{#if tmOn}<th class="pg">Fade</th><th class="pg">Delay</th>{/if}{#if phOn}<th class="phc">{SHORT[stepAttr!] ?? stepAttr} steps · {sb.text}</th><th class="phc">BPM</th><th class="phc">Phase</th>{/if}{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
-  <tbody>
+  <tbody use:listSelect={sheetSel}>
     {#each rows as r (r.id)}
       {@const sel = isSel(r.id)}
       {@const off = sel && isOff(r.id)}
-      <tr class={sel && !off ? 'hl' : ''} class:cell={r.cell} onclick={() => tap(r.id)}>
+      <tr class={sel && !off ? 'hl' : ''} class:cell={r.cell} data-sel={String(r.id)}>
         <td class={sel ? (off ? 'yl-dim' : 'yl') : 'dim'}>{r.id}</td>
         <td class="sans {sel ? (off ? 'yl-dim' : 'yl') : ''}">{r.name}</td>
         {#if tmOn}

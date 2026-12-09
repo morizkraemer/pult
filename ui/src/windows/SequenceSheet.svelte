@@ -4,6 +4,7 @@
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import type { WindowSettings } from '../lib/layout';
+  import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
   import { presetAddress, type CueLine, type Show } from '../lib/types';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
@@ -46,16 +47,29 @@
   let W = $state(0);
   const small = $derived(W > 0 && W < 470);
   const goto = (i: number) => seqId != null && engine.fire({ cmd: 'goto', sequence: seqId, cue: i });
+  // Shared list gestures (lib/listSelect). A tap only selects (it used to
+  // fire Goto, live, on any stray tap); tap the selected cue again to go there.
+  let picked = $state<string[]>([]);
+  let anchor: string | null = null;
+  const rowSel: ListSelectOptions = {
+    order: () => seq?.cues.map((c) => String(c.number)) ?? [],
+    tap: (k, m) => {
+      const r = tapSel(rowSel.order(), { keys: picked, anchor }, k, m);
+      if (r.edit) { const i = seq?.cues.findIndex((c) => String(c.number) === k) ?? -1; if (i >= 0) goto(i); return; }
+      picked = r.sel.keys; anchor = r.sel.anchor;
+    },
+    drag: (range, _a, start) => { picked = range; anchor = start; },
+  };
 </script>
 
 <div class="root" class:small bind:clientWidth={W}>
-<div class="head dim">{seq ? `${seq.id} ${seq.name} · ${seq.tracking ? 'tracking' : 'no tracking'}${seq.wrap ? ' · wraps' : ''} · tap a cue to go there` : 'no sequence'}</div>
+<div class="head dim">{seq ? `${seq.id} ${seq.name} · ${seq.tracking ? 'tracking' : 'no tracking'}${seq.wrap ? ' · wraps' : ''} · tap a cue twice to go there` : 'no sequence'}</div>
 {#if seq && show}
   <table>
     <thead><tr><th>Cue</th><th>Name</th><th class="x">Trig</th><th>Fade</th><th class="x">Delay</th><th class="x">Content</th></tr></thead>
-    <tbody>
+    <tbody use:listSelect={rowSel}>
       {#each seq.cues as c, i}
-        <tr class={pb?.cue_index === i ? 'cur' : ''} onclick={() => goto(i)}>
+        <tr class={pb?.cue_index === i ? 'cur' : ''} class:hl={picked.includes(String(c.number))} data-sel={String(c.number)}>
           <td class="m">{c.number}</td><td>{c.name}</td><td class="x">{trig(c.trigger)}</td><td class="m">{c.fade}</td><td class="m x">{c.delay}</td>
           <td class="dim x">{c.lines.length} line{c.lines.length === 1 ? '' : 's'}{i === nextIndex ? ' · next' : ''}</td>
         </tr>
