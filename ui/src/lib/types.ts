@@ -202,7 +202,7 @@ export interface Programmer {
   sync_off?: boolean;
 }
 /** `<` rise, `>` fall, `><` edges, `<>` centre. */
-export type Align = 'off' | 'rise' | 'fall' | 'edges' | 'centre';
+export type Align = 'off' | 'fan' | 'rise' | 'fall' | 'edges' | 'centre';
 /** MA3 MAtricks on the selection; 0 or 1 = off. `shuffle` is a seed, 0 = off. */
 /** Selection-grid axis MAtricks count along: columns, rows or diagonals. */
 export type Axis = 'x' | 'y' | 'xy';

@@ -93,6 +93,21 @@
     const live = snap?.selection?.live;
     return live?.[k]?.[a] ?? (live ? undefined : engine.seen?.[k]?.[a]) ?? prog?.values[k]?.[a] ?? unitDefault(show, id, a);
   }
+  /** First and last unit's value of the active selection, when they
+   * differ (a fan, or Align spreading a turn): "20 › 80" on the tile. */
+  function spreadOf(a: string): [number, number] | null {
+    if (!show) return null;
+    const us = expandUnits(show, activeSel, a);
+    if (us.length < 2) return null;
+    const live = snap?.selection?.live;
+    const at = (id: FixtureId) => {
+      const k = String(id);
+      return live?.[k]?.[a] ?? (live ? undefined : engine.seen?.[k]?.[a]) ?? prog?.values[k]?.[a] ?? unitDefault(show!, id, a);
+    };
+    const first = at(us[0]), last = at(us[us.length - 1]);
+    if (first === undefined || last === undefined) return null;
+    return Math.abs(first - last) > 0.0005 ? [first, last] : null;
+  }
   /** MA3 Readout: percent, natural (degrees, slot names) or DMX. */
   function fmtOf(a: string): (v: number) => string {
     const ch = chOf(a);
@@ -155,6 +170,14 @@
         }
         if (sb.cur > 0 && !sb.all) return { ...base, name: `${base.name} · step ${sb.cur + 1}`, value: live, text: 'empty', steps, idle: false };
         const deg = degrees(ch, 0) !== undefined && ui.readout === 'natural';
+        // Fanned values, or Align on (the first fixture may not move at
+        // all): show first › last instead of the first fixture alone, and
+        // no finger preview (each fixture moves by its own share).
+        const spread = spreadOf(a);
+        if (spread || align !== 'off') {
+          const [f, l] = spread ?? [live ?? 0, live ?? 0];
+          return { ...base, value: live, text: spread ? `${fmt(f)} › ${fmt(l)}` : fmt(f), steps, idle: false };
+        }
         return { ...base, value: live, format: deg || ui.readout !== 'percent' ? fmt : undefined, steps, idle: false };
       }
       // Phaser layers: what the phaser does to this attribute.

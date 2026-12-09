@@ -22,6 +22,9 @@ use serde::{Deserialize, Serialize};
 pub enum Align {
     #[default]
     Off,
+    /// `/` (MA3 fan): the first fixture moves the other way, the middle
+    /// stays, the last moves most (fanning Pan out and in).
+    Fan,
     /// `<`: first fixture moves least, last fixture most.
     Rise,
     /// `>`: first fixture moves most, last fixture least.
@@ -37,6 +40,7 @@ impl Align {
     pub fn weight(self, t: f32) -> f32 {
         match self {
             Align::Off => 1.0,
+            Align::Fan => 2.0 * t - 1.0,
             Align::Rise => t,
             Align::Fall => 1.0 - t,
             Align::Edges => (2.0 * t - 1.0).abs(),
@@ -318,5 +322,8 @@ mod tests {
         assert_eq!(Align::Fall.weight(0.0), 1.0);
         assert_eq!(Align::Edges.weight(0.5), 0.0);
         assert_eq!(Align::Centre.weight(0.5), 1.0);
+        assert_eq!(Align::Fan.weight(0.0), -1.0);
+        assert_eq!(Align::Fan.weight(0.5), 0.0);
+        assert_eq!(Align::Fan.weight(1.0), 1.0);
     }
 }

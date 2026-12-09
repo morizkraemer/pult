@@ -237,3 +237,15 @@ Checked against MA3: values and selection, Clear, programmer steps, encoder laye
 | 123 | The Phase encoder of one attribute shifted every programmer phaser on the selection (turning the Pan phase moved a dimmer chase). | | fixed: only phasers that move that attribute |
 | 124 | New (Moriz asked: "should changing the width make the phaser quicker?"). Yes in MA3 too: Width is a step's length in beats, the loop is the widths added, unless Measure is set. MA3 has Measure as an encoder layer; Pult only had it in the phaser editor. | | built (Moriz OK): purple Measure layer after Phase on the encoder bar (reads "2 beats (widths)" until set; Moriz: no "2.72 beats", then "quarters is good, maybe 8ths on fine": steps in quarter beats, eighths in Fine, a sixteenth of a turn per step), engine `nudge_layer` `measure` |
 | 125 | Open, question: after a new selection the step bar stays on the step it was on (e.g. 2 / 1), so the first value on the new fixtures makes a phaser. The MA3 manual does not say whether the step goes back to 1. | Fixture 1, ›, At 100, Fixture 2, At 50 | open, Moriz to decide |
+
+## Align hunt (Moriz, 9 Dec: "find bugs in the programmer align mode")
+
+MA3 Align modes (operate_align): Off, `/` fan, `<`, `>`, `><`, `<>`; MA2 manual: `<` highest change on the last fixture, `>` on the first, `><` on both ends, `<>` in the centre (Pult's weights match). Tests in `programmer_bughunt.rs` (Align section), commandline `Align /`.
+
+| # | Bug | Repro | Status |
+|---|-----|-------|--------|
+| 126 | MA3's main Align mode `/` (fan: first fixture one way, middle still, last the other way, used to fan Pan out and in) was missing. | Align, cycle | fixed: `/` after Off in the cycle, MAtricks window (6 tiles), command `Align /`; its preview bars show fixtures that move the other way in blue |
+| 127 | Align with one fixture (Next / Prev stepping): `/` moved it the wrong way. | Align /, Next, turn | fixed: one active fixture always takes the whole turn |
+| 128 | The Phase encoder did nothing on one fixture, so MA3's Next, turn Phase, Next, turn Phase could not set phases one by one. | Next, Phase layer, turn | fixed: one active fixture takes the whole turn (changes 114's "one fixture has no spread") |
+| 129 | With Align on, the encoder tile showed only the first fixture: under `<` it never moved while the others did, and the finger preview moved it by the full turn anyway. | Align <, turn Dimmer | fixed: fanned values show "40 › 60" (first › last); with Align on the tile has no finger preview |
+| 130 | Not built (MA3 has it): Align transitions Linear / Sinus / Slow / Fast, and Align turning off when another attribute is adjusted. Pult keeps Align until Clear or it is changed. | | open, ask Moriz |

@@ -318,6 +318,9 @@ describe('programming depth', () => {
     expect(r('Align', { matricks: m }).commands).toEqual([{ cmd: 'set_matricks', matricks: { ...m, align: 'fall' } }]);
     expect(r('Align ><', { matricks: m }).commands).toEqual([{ cmd: 'set_matricks', matricks: { ...m, align: 'edges' } }]);
     expect(r('Align off', { matricks: m }).commands[0]).toMatchObject({ matricks: { align: 'off' } });
+    // MA3 `/` fan (Moriz's Align hunt, 9 Dec).
+    expect(r('Align /', { matricks: m }).commands[0]).toMatchObject({ matricks: { align: 'fan' } });
+    expect(r('Align', { matricks: { ...m, align: 'off' } }).commands[0]).toMatchObject({ matricks: { align: 'fan' } });
   });
   it('If narrows a selection', () => {
     expect(r('Fixture 1 Thru 12 If Group 1').commands).toEqual([{ cmd: 'select', fixtures: [1, 2, 3], mode: 'add' }]);

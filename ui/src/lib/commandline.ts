@@ -180,13 +180,13 @@ export function parse(text: string): Parsed {
     // A bare Release / Invert / Align after a selection acts on it.
     if (w?.verb && (w.verb === 'release' || w.verb === 'invert' || w.verb === 'align' || w.verb === 'stomp') && !p.verb && !afterAt && p.objects.length) {
       p.verb = w.verb; current = null; i++;
-      if (w.verb === 'align' && /^(<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
+      if (w.verb === 'align' && /^(\/|<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
       continue;
     }
     if (w?.verb) {
       if (p.verb || p.objects.length) throw new Error(`"${raw}" must come first`);
       p.verb = w.verb; i++;
-      if (w.verb === 'align' && /^(<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
+      if (w.verb === 'align' && /^(\/|<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
       continue;
     }
     if (w?.word === 'feature') {
@@ -602,8 +602,8 @@ export function findAttribute(show: Show, name: string): string {
   return hit;
 }
 
-const ALIGN_ORDER: Align[] = ['off', 'rise', 'fall', 'edges', 'centre'];
-const ALIGN_SYM: Record<string, Align> = { off: 'off', '<': 'rise', '>': 'fall', '><': 'edges', '<>': 'centre' };
+const ALIGN_ORDER: Align[] = ['off', 'fan', 'rise', 'fall', 'edges', 'centre'];
+const ALIGN_SYM: Record<string, Align> = { off: 'off', '/': 'fan', '<': 'rise', '>': 'fall', '><': 'edges', '<>': 'centre' };
 
 /** Fixture ids an object names (groups flattened), for If. */
 function objectFixtures(ctx: Context, o: ObjRef): FixtureId[] {

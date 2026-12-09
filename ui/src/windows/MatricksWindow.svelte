@@ -98,7 +98,7 @@
     {/if}
     {#if shows('align')}
     <div class="lbl">{size === 'large' ? 'Align: how far each fixture moves when you turn an encoder' : 'Align'}</div>
-    <div class="row5">
+    <div class="row6">
       {#each ALIGNS as a}
         <button type="button" class="tile c al" class:sel={m.align === a.id} onclick={() => set({ align: a.id as Align })}><span class="m sym">{a.sym}</span><span class="an">{a.name}</span></button>
       {/each}
@@ -120,7 +120,7 @@
     <div class="bars">
       {#each preview as f, k (k)}
         <div class="fx" class:off={!f.on}>
-          <div class="bar"><div class="fill" style="height:{Math.round(f.w * 100)}%"></div></div>
+          <div class="bar"><div class="fill" class:neg={f.w < 0} style="height:{Math.round(Math.abs(f.w) * 100)}%"></div></div>
           <div class="m id">{f.id}</div>
           <div class="m dim st">{f.step + 1}</div>
         </div>
@@ -141,6 +141,7 @@
   .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
   .row3 > * { height: 50px; width: auto; }
   .row5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+  .row6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
   .al { height: 52px; flex-direction: column; justify-content: center; gap: 2px; }
   .sym { font-size: 15px; }
   .an { font-size: 10px; }
@@ -150,6 +151,8 @@
   .fx { display: flex; flex-direction: column; gap: 2px; }
   .bar { height: 64px; background: #161616; border: 1px solid #2a2a2a; position: relative; }
   .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #e58b7f; }
+  /* Align / : this fixture moves the other way. */
+  .fill.neg { background: #7fa8e5; }
   .id { font-size: 11px; text-align: center; color: var(--sel); }
   .st { font-size: 10px; text-align: center; }
   .fx.off .id { color: #5a5a5a; }
@@ -167,8 +170,8 @@
   .small { flex-wrap: nowrap; flex-direction: column; overflow: hidden; }
   .small .tabs { flex: none; }
   .small .ctl { max-width: none; flex: 1; min-height: 0; }
-  .small .row, .small .row3, .small .row5 { flex: 1 1 0; min-height: 26px; max-height: 54px; }
-  .small .row > *, .small .row3 > *, .small .row5 > * { height: auto; }
+  .small .row, .small .row3, .small .row6 { flex: 1 1 0; min-height: 26px; max-height: 54px; }
+  .small .row > *, .small .row3 > *, .small .row6 > * { height: auto; }
   .small .lbl { display: none; }
   .small .k { width: 44px; }
 </style>

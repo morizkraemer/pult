@@ -67,6 +67,7 @@ export const positions = (m: Matricks, n: number) => positionsOf(m, Array.from({
 export function weight(a: Align, t: number): number {
   switch (a) {
     case 'off': return 1;
+    case 'fan': return 2 * t - 1;
     case 'rise': return t;
     case 'fall': return 1 - t;
     case 'edges': return Math.abs(2 * t - 1);
@@ -75,7 +76,7 @@ export function weight(a: Align, t: number): number {
 }
 
 export const ALIGNS: { id: Align; sym: string; name: string }[] = [
-  { id: 'off', sym: 'Off', name: 'no fan' }, { id: 'rise', sym: '<', name: 'ramp up' }, { id: 'fall', sym: '>', name: 'ramp down' },
+  { id: 'off', sym: 'Off', name: 'no fan' }, { id: 'fan', sym: '/', name: 'fan out' }, { id: 'rise', sym: '<', name: 'ramp up' }, { id: 'fall', sym: '>', name: 'ramp down' },
   { id: 'edges', sym: '><', name: 'edges most' }, { id: 'centre', sym: '<>', name: 'centre most' },
 ];
 
