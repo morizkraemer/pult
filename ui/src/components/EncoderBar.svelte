@@ -368,8 +368,8 @@
   const openPhaser = () => { screens.popup = { kind: 'phaser' }; menu = null; };
   const openMatricks = () => { screens.popup = { kind: 'matricks' }; menu = null; };
   // Color picker pop-up: only while the Color feature group is chosen.
-  const openPicker = () => { screens.popup = { kind: 'color' }; menu = null; };
-  const isColor = $derived(ui.featureGroup.name === 'Color');
+  // Always there (like Phaser/MAtricks); also switches the encoders to Color.
+  const openPicker = () => { const g = FEATURE_GROUPS.find((x) => x.name === 'Color'); if (g && ui.featureGroup !== g) { ui.featureGroup = g; encPage = 0; } screens.popup = { kind: 'color' }; menu = null; };
   const stomp = () => { menu = null; void ui.run('Stomp'); };
   const selSteps = $derived(snap?.selection?.steps ?? selection.length);
   const selText = $derived(prog?.step == null ? `All ${selection.length}` : `${prog.step + 1} of ${selSteps}`);
@@ -427,7 +427,7 @@
   <button type="button" class="set c" onclick={(e) => { pop = { kind: 'sel', ...popAt(e) }; menu = null; }}><span class="n">SELECTION</span>{selText}</button>
   <button type="button" class="set c" onclick={openPhaser}>Phaser</button>
   <button type="button" class="set c" onclick={openMatricks}>MAtricks</button>
-  {#if isColor}<button type="button" class="set c" onclick={openPicker}>Picker</button>{/if}
+  <button type="button" class="set c" onclick={openPicker}>Picker</button>
 {/snippet}
 {#snippet encoderRow()}
   {#if timeLayer}
@@ -474,8 +474,7 @@
         <div class="fgs">{@render fgButtons()}</div>
         <button type="button" class="tile c tool" onclick={openPhaser}>Phaser</button>
         <button type="button" class="tile c tool" onclick={openMatricks}>MAtricks</button>
-        <!-- Slot always there so the feature group keys don't move when Color is picked. -->
-        <button type="button" class="tile c tool pk" class:hid={!isColor} disabled={!isColor} aria-hidden={!isColor} onclick={openPicker} title="Color picker for the selection">Picker</button>
+        <button type="button" class="tile c tool pk" onclick={openPicker} title="Color picker for the selection (switches the encoders to Color)">Picker</button>
       </div>
       <div class="r2">
         <button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>
@@ -544,7 +543,6 @@
   .fgs { flex: 1; min-width: 0; display: flex; gap: 2px; }
   .fgs .tile { flex: 1; min-width: 0; }
   .tool { width: 84px; flex: none; }
-  .tool.hid { visibility: hidden; }
   .pgb { width: 110px; flex: none; }
   .lays { flex: 1; min-width: 0; display: flex; gap: 2px; }
   .lays .lay { flex: 1; min-width: 0; }
