@@ -81,7 +81,79 @@
     }
   });
   const refit = () => (held = null);
-  const box = $derived(frozen ?? held?.box ?? bounds(items));
+  // Zoom / pan (MA3: pinch, two-finger drag; here also wheel and right-drag).
+  // A zoomed or panned view is kept per window (setting 'view', for the
+  // layout it was made on); Fit goes back to Auto Fit.
+  const savedView = $derived.by((): Box | null => {
+    const v = typeof settings.view === 'string' ? settings.view.split('|').map(Number) : [];
+    return v.length === 5 && v[0] === chosen && v.slice(1).every(Number.isFinite) && v[3] > 0 && v[4] > 0 ? { x: v[1], y: v[2], w: v[3], h: v[4] } : null;
+  });
+  let live = $state<Box | null>(null); // while a zoom / pan gesture runs
+  const manual = $derived(live ?? savedView);
+  const box = $derived(frozen ?? manual ?? held?.box ?? bounds(items));
+  let saveT: ReturnType<typeof setTimeout> | undefined;
+  function setView(v: Box) {
+    live = v;
+    clearTimeout(saveT);
+    saveT = setTimeout(() => { screens.setWindowSettings(id, { view: [chosen, v.x, v.y, v.w, v.h].map((n) => Math.round((n ?? 0) * 1000) / 1000).join('|') }); }, 300);
+  }
+  $effect(() => { if (live && savedView && live.x === savedView.x && live.y === savedView.y && live.w === savedView.w) live = null; });
+  function fitView() { clearTimeout(saveT); live = null; refit(); screens.setWindowSettings(id, { view: '' }); }
+  /** Plan units per screen pixel (preserveAspectRatio meet). */
+  const unitPx = () => (svg ? Math.max(box.w / (svg.clientWidth || 1), box.h / (svg.clientHeight || 1)) : 0.01);
+  /** Zooms by f around the plan point p, keeping it under the pointer. */
+  function zoomView(f: number, p: { x: number; y: number }) {
+    const b = box, w = Math.min(400, Math.max(2, b.w * f)), k = w / b.w;
+    setView({ x: p.x - (p.x - b.x) * k, y: p.y - (p.y - b.y) * k, w, h: b.h * k });
+  }
+  function wheel(e: WheelEvent) {
+    if (!stored) return;
+    e.preventDefault();
+    // Trackpad: two-finger scroll pans, pinch (ctrlKey) zooms. Mouse wheel zooms.
+    const pan = !e.ctrlKey && e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 40);
+    if (pan) { const u = unitPx(); setView({ ...box, x: box.x + e.deltaX * u, y: box.y + e.deltaY * u }); return; }
+    const p = pt(e as unknown as PointerEvent);
+    zoomView(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), p);
+  }
+  // Two touches: pinch zoom + pan; the lasso / move of the first one is dropped.
+  const touches = new Map<number, { x: number; y: number }>();
+  let pinch: { d: number; mid: { x: number; y: number }; b: Box; u: number } | null = null;
+  let one: { stop(): void } | null = null;
+  function touchDown(e: PointerEvent) {
+    if (e.pointerType !== 'touch') return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      one?.stop(); one = null; drag = null; moving = null; frozen = null;
+      const [a, b] = [...touches.values()];
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b: { ...box }, u: unitPx() };
+      for (const id of touches.keys()) try { svg?.setPointerCapture(id); } catch { /* gone */ }
+    }
+  }
+  function touchMove(e: PointerEvent) {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pinch || touches.size < 2 || !svg) return;
+    const [a, b] = [...touches.values()];
+    const k = pinch.d / (Math.hypot(a.x - b.x, a.y - b.y) || 1);
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const r = svg.getBoundingClientRect();
+    // Plan point under the start midpoint stays under the moving midpoint.
+    const sx = pinch.mid.x - r.left - (r.width - pinch.b.w / pinch.u) / 2, sy = pinch.mid.y - r.top - (r.height - pinch.b.h / pinch.u) / 2;
+    const px = pinch.b.x + sx * pinch.u, py = pinch.b.y + sy * pinch.u;
+    const w = Math.min(400, Math.max(2, pinch.b.w * k)), kk = w / pinch.b.w, u = pinch.u * kk;
+    const mx = mid.x - r.left - (r.width - w / u) / 2, my = mid.y - r.top - (r.height - pinch.b.h * kk / u) / 2;
+    setView({ x: px - mx * u, y: py - my * u, w, h: pinch.b.h * kk });
+  }
+  function touchUp(e: PointerEvent) {
+    touches.delete(e.pointerId);
+    if (touches.size < 2) pinch = null;
+  }
+  // Right (or middle) button drag pans.
+  function panDown(e: PointerEvent) {
+    if (!svg) return;
+    const b0 = { ...box }, u = unitPx(), x0 = e.clientX, y0 = e.clientY;
+    startDrag(svg, e, { move: (ev) => setView({ ...b0, x: b0.x - (ev.clientX - x0) * u, y: b0.y - (ev.clientY - y0) * u }) });
+  }
   // MA3 Selection Mode: '2d' keeps the lasso's rows and columns in the
   // selection grid, 'linear' makes the lasso one row.
   const selMode = $derived(settings.selection === 'linear' ? 'linear' : '2d');
@@ -158,10 +230,11 @@
     return { x: p.x, y: p.y };
   }
   function down(e: PointerEvent, fixture?: FixtureId) {
-    if (e.button !== 0 || drag || !svg) return;
+    if ((e.button === 1 || e.button === 2) && stored) { e.stopPropagation(); e.preventDefault(); panDown(e); return; }
+    if (e.button !== 0 || drag || !svg || pinch) return;
     e.stopPropagation();
     const p = pt(e);
-    startDrag(svg, e, { move, end: (ev, cancelled) => (cancelled ? cancel() : up()) });
+    one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
     msg = '';
     if (fixture === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
     // In Edit, dragging a selected fixture moves every selected one with it.
@@ -231,8 +304,9 @@
     {#each layouts as l (l.id)}
       <button type="button" class="tile c tab" class:sel={l.id === chosen} onclick={() => ui.object(`Layout ${l.id}`, () => choose(l.id))}><span class="m n">{l.id}</span> {l.name}</button>
     {/each}
-    {#if rights.canProgram}<button type="button" class="tile c tab emp" onclick={newLayout}>+ New</button>{/if}
+    {#if rights.canProgram}<button type="button" class="tile c tab emp" class:narrow={small} onclick={newLayout} aria-label="New layout">{small ? '+' : '+ New'}</button>{/if}
     <span style="flex:1"></span>
+    {#if stored}<button type="button" class="tile c tool" class:sel={!manual} aria-pressed={!manual} title={manual ? 'Fit the layout to the window (Auto Fit)' : 'Auto Fit: pinch, wheel or right-drag to zoom and move'} onclick={fitView}>Fit</button>{/if}
     {#if stored && !small}<button type="button" class="tile c tool" class:sel={settings.matricks !== false} aria-pressed={settings.matricks !== false} onclick={() => screens.setWindowSettings(id, { matricks: settings.matricks === false })}>MAtricks</button>{/if}
     {#if stored && rights.canProgram}
       <button type="button" class="tile c tool" class:sel={edit} onclick={() => { edit = !edit; confirmDelete = false; }}>Edit</button>
@@ -271,6 +345,8 @@
   {:else}
     <svg bind:this={svg} class="plan" class:editing={edit} viewBox="{box.x} {box.y} {box.w} {box.h}" preserveAspectRatio="xMidYMid meet"
       onpointerdown={(e) => down(e)}
+      onpointerdowncapture={touchDown} onpointermove={touchMove} onpointerup={touchUp} onpointercancel={touchUp}
+      onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}
       role="application" aria-label="Layout {stored.id} {stored.name}">
       <defs><pattern id="dots-{id}" width="1" height="1" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.04" fill="#2e2e2e" /></pattern></defs>
       <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="url(#dots-{id})" />
@@ -304,6 +380,9 @@
   .tab .n { color: var(--dim); font-size: 10px; margin-right: 4px; }
   .tool { flex: none; height: 38px; width: auto; min-width: 64px; padding: 0 12px; white-space: nowrap; }
   .small .tool { padding: 0 8px; }
+  .tab.narrow { min-width: 40px; padding: 0 6px; }
+  .small .tab { min-width: 64px; padding: 0 6px; }
+  .small .tab.narrow { min-width: 36px; }
   .tool.red { color: #f0a49a; }
   .ren { display: flex; gap: 2px; }
   .ren input { height: 36px; width: 160px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }

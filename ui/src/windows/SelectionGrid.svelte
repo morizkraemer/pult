@@ -200,7 +200,9 @@
     if (!plan) return;
     e.preventDefault();
     const r = plan.getBoundingClientRect();
-    manual = zoomAt(view, Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+    // Trackpad: two-finger scroll pans, pinch (ctrlKey) zooms. Mouse wheel zooms.
+    if (!e.ctrlKey && e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 40)) { manual = { ...view, x: view.x - e.deltaX, y: view.y - e.deltaY }; return; }
+    manual = zoomAt(view, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
   }
   const box0 = (b: Box) => g?.kind === 'box' && g.box.key === b.key ? `translate(${g.dx / view.z}px,${g.dy / view.z}px)` : '';
   // Centre lines and outline of the selection (plan pixels).
