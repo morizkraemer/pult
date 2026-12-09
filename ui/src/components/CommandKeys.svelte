@@ -1,6 +1,6 @@
 <script lang="ts">
   // On-screen command keys (lib/commandKeys.ts, shared with controllers).
-  import { COMMAND_KEYS as keys, type CommandKey as Key, type Mode } from '../lib/commandKeys';
+  import { COMMAND_KEYS as keys, HOLD_MS, type CommandKey as Key, type Mode } from '../lib/commandKeys';
   import { controller } from '../lib/controller.svelte';
   import { keyLight } from '../lib/keyLights';
   // Keys light as on a controller (lib/keyLights.ts): Clear with something
@@ -26,11 +26,16 @@
     Unblock: 'Unbl', Stomp: 'Stmp', '/Filter': '/Filt', Pause: 'Pse', Clear: 'Clr', 'Feature +': 'Ft +', 'Feature -': 'Ft -',
   };
 
+  // A key with a hold action (Store) runs it when held HOLD_MS.
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
   function press(e: PointerEvent, k: Key) {
     if (e.button !== 0) return;
     e.preventDefault(); // keep focus where it is (the command line)
     k.act();
+    clearTimeout(holdTimer);
+    if (k.hold) holdTimer = setTimeout(() => k.hold?.(), HOLD_MS);
   }
+  const release = () => clearTimeout(holdTimer);
 </script>
 
 <div class="box" class:fill class:split bind:clientHeight={H}>
@@ -43,7 +48,7 @@
 <div class="keys">
   {#each shown as k}
     <button type="button" class="k {k.kind ?? ''}" class:lit={light(k.l) === 'on'} class:blink={light(k.l) === 'blink'} class:held={controller.held.has(k.l)} class:wide={k.l === 'Please'}
-      onpointerdown={(e) => press(e, k)} onclick={(e) => { if (e.detail === 0) k.act(); }}><span class="lg">{k.l}</span><span class="sh">{SHORT[k.l] ?? k.l}</span></button>
+      onpointerdown={(e) => press(e, k)} onpointerup={release} onpointerleave={release} onpointercancel={release} onclick={(e) => { if (e.detail === 0) k.act(); }}><span class="lg">{k.l}</span><span class="sh">{SHORT[k.l] ?? k.l}</span></button>
   {/each}
 </div></div>
 

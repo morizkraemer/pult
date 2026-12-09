@@ -1,6 +1,7 @@
 // Screen-side state: the command line, the selected executor.
 // None of this is in the engine; a reload starts fresh and the show keeps going.
 
+import { storePrefs } from './storePrefs.svelte';
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
 import { currentName, parse, plan, tokenize, type Context, type StoreAsk, type PresetScope } from './commandline';
@@ -13,6 +14,9 @@ import type { MacroAction, ShapeAction } from './commandline';
 import { shapeEdit } from './shapeEdit.svelte';
 import { shapeOf } from './shapes';
 import type { Layer } from './steps';
+
+/** Store settings' Tracking Shield for a Store from the pop-up. */
+const shieldOf = () => { const sh = storePrefs.get().shield; return sh !== 'off' ? { shield: sh } : {}; };
 
 class Ui {
   line = $state('');
@@ -60,6 +64,7 @@ class Ui {
       editing: this.editing,
       matricks: st?.programmer.matricks,
       stepped: this.stepHeld,
+      storeDefaults: storePrefs.get(),
     };
   }
 
@@ -216,14 +221,14 @@ class Ui {
   }
 
   /** Carries out the Store options pop-up's choice. */
-  async store(ask: StoreAsk, mode: 'merge' | 'overwrite' | 'remove', opts: { cueOnly?: boolean; scope?: PresetScope; filter?: PresetKind[] } = {}) {
+  async store(ask: StoreAsk, mode: 'merge' | 'overwrite' | 'remove', opts: { cueOnly?: boolean; skipTracked?: boolean; scope?: PresetScope; filter?: PresetKind[] } = {}) {
     try {
       if (ask.kind === 'cue') {
         await engine.send({ cmd: 'store_cue', sequence: ask.sequence, number: ask.number, mode,
-          ...(opts.cueOnly ? { cue_only: true } : {}), ...(ask.skipTracked ? { skip_tracked: true } : {}), ...(opts.filter?.length ? { filter: opts.filter } : {}), ...(ask.name ? { name: ask.name } : {}) });
+          ...(opts.cueOnly ? { cue_only: true } : {}), ...(opts.skipTracked ? { skip_tracked: true } : {}), ...(shieldOf()), ...(opts.filter?.length ? { filter: opts.filter } : {}), ...(ask.name ? { name: ask.name } : {}) });
         const e = this.editing;
         if (e && e.sequence === ask.sequence && e.number === ask.number) await this.endEdit();
-        this.echo = { text: `Store Cue ${ask.number} /${mode}${opts.cueOnly ? ' /cueonly' : ''}${ask.skipTracked ? ' /skiptracked' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };
+        this.echo = { text: `Store Cue ${ask.number} /${mode}${opts.cueOnly ? ' /cueonly' : ''}${opts.skipTracked ? ' /skiptracked' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };
       } else {
         await engine.send({ cmd: 'store_preset', preset: ask.preset, mode, ...(opts.scope ? { scope: opts.scope } : {}), ...(ask.name ? { name: ask.name } : {}) });
         this.echo = { text: `Store Preset ${ask.preset} /${mode}${opts.scope ? ` /${opts.scope}` : ''}`, error: false };

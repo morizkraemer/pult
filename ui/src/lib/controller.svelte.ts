@@ -10,7 +10,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
 import { ui } from './ui.svelte';
-import { commandKey } from './commandKeys';
+import { commandKey, HOLD_MS } from './commandKeys';
 import { gamepadChanges } from './input';
 import { focus } from './focus.svelte';
 import { calc } from './calc.svelte';
@@ -34,6 +34,7 @@ class Controller {
   /** Encoder (1-6) a controller just turned, for a short flash. */
   turned = $state<number | null>(null);
   private turnTimer: ReturnType<typeof setTimeout> | undefined;
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
   /** Gamepads the browser sees, for the device list. */
   gamepads = $state<string[]>([]);
   private last = new Map<number, { buttons: number[]; axes: number[] }>();
@@ -49,8 +50,13 @@ class Controller {
   handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number }) {
     if (!this.takesInput) return;
     if (msg.target === 'key' && msg.key) {
-      if (msg.pressed) { this.held.add(msg.key); commandKey(msg.key)?.act(); }
-      else this.held.delete(msg.key);
+      const k = commandKey(msg.key);
+      if (msg.pressed) {
+        this.held.add(msg.key); k?.act();
+        // Held about a second: the key's hold action (Store → Store settings).
+        clearTimeout(this.holdTimer);
+        if (k?.hold) { const key = msg.key; this.holdTimer = setTimeout(() => { if (this.held.has(key)) k.hold?.(); }, HOLD_MS); }
+      } else { this.held.delete(msg.key); clearTimeout(this.holdTimer); }
     } else if (msg.target === 'encoder' && msg.index === 0 && msg.delta) {
       // Encoder 0 = the focused value (a browse encoder); with the
       // calculator open it steps the number typed there.
