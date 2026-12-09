@@ -650,6 +650,15 @@ impl Engine {
                 from,
                 to,
             } => st.fan_attribute(show, attribute, from, to).map_err(e)?,
+            Command::SetColor {
+                hsb,
+                to,
+                quality,
+                wheels,
+                slot,
+            } => st
+                .set_color(show, hsb, to, quality, wheels, slot.map(|s| (s.attribute, s.value)))
+                .map_err(e)?,
             Command::SetMatricks { matricks } => st.set_matricks(show, matricks),
             Command::SetGrid { cells } => st.set_grid(cells),
             Command::SetGridCursor { x, y, mode } => {
@@ -1174,6 +1183,34 @@ mod tests {
     fn cmd(e: &mut Engine, json: &str) -> Result<Value, String> {
         let c: Command = serde_json::from_str(json).map_err(|e| e.to_string())?;
         e.apply(c)
+    }
+
+    #[test]
+    fn color_picker_sets_and_fans_the_selection() {
+        use pult_core::{Attribute, FixtureId};
+        let mut e = engine();
+        let v = |e: &Engine, f: u32, a: Attribute| {
+            e.state.programmer.values.get(&FixtureId::new(f)).and_then(|m| m.get(&a)).copied()
+        };
+        assert!(cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1]}"#).is_err(), "no selection");
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[11,12,13,14,21]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1]}"#).unwrap();
+        assert_eq!(v(&e, 11, Attribute::ColorR), Some(1.0));
+        assert_eq!(v(&e, 11, Attribute::ColorG), Some(0.0));
+        assert_eq!(v(&e, 21, Attribute::ColorW), Some(0.0));
+        // Quality 0 on pink: the white part goes to W on the RGBW wash.
+        cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,0.5,1],"quality":0}"#).unwrap();
+        assert_eq!(v(&e, 21, Attribute::ColorW), Some(0.5));
+        assert_eq!(v(&e, 21, Attribute::ColorR), Some(0.5));
+        assert_eq!(v(&e, 11, Attribute::ColorG), Some(0.5), "RGB fixtures have no W");
+        // Align fan red to blue: first red, last blue, through green.
+        cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1],"to":[240,1,1]}"#).unwrap();
+        assert_eq!(v(&e, 11, Attribute::ColorR), Some(1.0));
+        assert_eq!(v(&e, 21, Attribute::ColorB), Some(1.0));
+        assert_eq!(v(&e, 13, Attribute::ColorG), Some(1.0), "hue 120 in the middle");
+        // Dimmers only: nothing to colour, no error.
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1]}"#).unwrap();
     }
 
     #[test]

@@ -321,6 +321,9 @@
   const pickLayer = (l: Layer) => { ui.encoderLayer = l; menu = null; };
   const openPhaser = () => { screens.popup = { kind: 'phaser' }; menu = null; };
   const openMatricks = () => { screens.popup = { kind: 'matricks' }; menu = null; };
+  // Color picker pop-up: only while the Color feature group is chosen.
+  const openPicker = () => { screens.popup = { kind: 'color' }; menu = null; };
+  const isColor = $derived(ui.featureGroup.name === 'Color');
   const stomp = () => { menu = null; void ui.run('Stomp'); };
   const selSteps = $derived(snap?.selection?.steps ?? selection.length);
   const selText = $derived(prog?.step == null ? `All ${selection.length}` : `${prog.step + 1} of ${selSteps}`);
@@ -375,6 +378,7 @@
   <button type="button" class="set c" onclick={(e) => { pop = { kind: 'sel', ...popAt(e) }; menu = null; }}><span class="n">SELECTION</span>{selText}</button>
   <button type="button" class="set c" onclick={openPhaser}>Phaser</button>
   <button type="button" class="set c" onclick={openMatricks}>MAtricks</button>
+  {#if isColor}<button type="button" class="set c" onclick={openPicker}>Picker</button>{/if}
 {/snippet}
 {#snippet encoderRow()}
   {#if timeLayer}
@@ -421,6 +425,7 @@
         <div class="fgs">{@render fgButtons()}</div>
         <button type="button" class="tile c tool" onclick={openPhaser}>Phaser</button>
         <button type="button" class="tile c tool" onclick={openMatricks}>MAtricks</button>
+        {#if isColor}<button type="button" class="tile c tool pk" onclick={openPicker} title="Color picker for the selection">Picker</button>{/if}
       </div>
       <div class="r2">
         <button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>

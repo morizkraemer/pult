@@ -31,6 +31,8 @@ export type Popup =
   | { kind: 'matricks' }
   /** The Pages pool as a pop-up (MA3: tap the middle of the page selector). */
   | { kind: 'pages' }
+  /** The Color picker from the encoder bar Picker key (Color feature group). */
+  | { kind: 'color' }
   | null;
 export type Menu = 'patch' | 'setup' | 'mapping' | 'display' | null;
 

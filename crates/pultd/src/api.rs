@@ -85,6 +85,21 @@ pub enum Command {
         attribute: Attribute,
         value: f32,
     },
+    /// Color picker: `hsb` = [hue degrees, saturation, brightness] on the
+    /// selection; `to` fans to a second colour (Align); `quality` = MA3 Q
+    /// (1 = no white emitter); `wheels` = Wheel Mix Mode; `slot` = a wheel
+    /// slot picked directly ({attribute, value}).
+    SetColor {
+        hsb: [f32; 3],
+        #[serde(default)]
+        to: Option<[f32; 3]>,
+        #[serde(default = "one_f32")]
+        quality: f32,
+        #[serde(default)]
+        wheels: pult_core::color::WheelMix,
+        #[serde(default)]
+        slot: Option<SlotPick>,
+    },
     /// `At 0 Thru 100`: fans from `from` to `to` across the selection, by
     /// MAtricks position.
     FanAttribute {
@@ -703,4 +718,15 @@ pub fn handle(state: &AppState, text: &str) -> Value {
         Ok(data) => json!({ "type": "reply", "id": id, "ok": true, "data": data }),
         Err(err) => json!({ "type": "reply", "id": id, "ok": false, "error": err }),
     }
+}
+
+fn one_f32() -> f32 {
+    1.0
+}
+
+/// One colour wheel slot: the wheel's attribute and the slot's value.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct SlotPick {
+    pub attribute: Attribute,
+    pub value: f32,
 }

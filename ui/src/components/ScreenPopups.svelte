@@ -11,6 +11,8 @@
   import PhaserEditor from '../windows/PhaserEditor.svelte';
   import MatricksWindow from '../windows/MatricksWindow.svelte';
   import PagesPool from '../windows/PagesPool.svelte';
+  import ColorPicker from './ColorPicker.svelte';
+  import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
 
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
@@ -119,6 +121,13 @@
     <div class="ph">Pages<span class="dim">tap a page to go there · Label / Delete / Copy first to edit it</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
     <div class="body"><PagesPool onPicked={close} /></div>
   </div>
+{:else if p?.kind === 'color'}
+  <div class="pop cpk" role="dialog" aria-label="Color picker">
+    <div class="ph">Color picker
+      <span class="cpm">{#each PICKER_MODES as m (m.id)}<button type="button" class="tile c" class:sel={picker.popupMode === m.id} onclick={() => (picker.popupMode = m.id)}>{m.name}</button>{/each}</span>
+      <span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="body"><ColorPicker mode={picker.popupMode} /></div>
+  </div>
 {:else if p?.kind === 'macro'}
   <MacroEditor id={p.id} />
 {:else if p?.kind === 'store'}
@@ -142,6 +151,10 @@
   .pop.store { width: min(520px, 94vw); }
   .pop.big { width: min(1180px, 96vw); height: min(720px, 84vh); max-height: none; overflow: hidden; top: 6%; }
   .pop.big .body { flex: 1; min-height: 0; }
+  .pop.cpk { width: min(760px, 94vw); height: min(440px, 72vh); max-height: none; overflow: hidden; }
+  .pop.cpk .body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .cpm { display: flex; gap: 2px; margin-left: 12px; }
+  .cpm .tile { padding: 0 10px; height: 24px; min-height: 0; font-size: 12px; }
   .pop.mx { width: min(560px, 94vw); height: min(560px, 80vh); max-height: none; overflow: hidden; }
   .pop.pg { width: min(760px, 94vw); height: min(420px, 70vh); max-height: none; overflow: hidden; }
   .pop.pg .body { flex: 1; min-height: 0; }

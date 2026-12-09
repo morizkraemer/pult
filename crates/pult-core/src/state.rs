@@ -1780,6 +1780,93 @@ impl EngineState {
         Ok(())
     }
 
+    /// Color picker: gives every selected unit the colour `hsb` (hue in
+    /// degrees, saturation, brightness) on whatever colour attributes it
+    /// has (RGB(W), CMY, colour wheels; see [`crate::color::picker_values_for`]).
+    /// With `to`, the colour fans from `hsb` to `to` across the selection by
+    /// MAtricks / Align position (hue runs through the colours between).
+    /// `slot` = a wheel slot picked in the Wheels tab: units with that
+    /// wheel take exactly that slot, the others its colour.
+    /// Values land where the encoders write: the programmer, or the
+    /// current step at step 2+.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_color(
+        &mut self,
+        show: &Show,
+        hsb: [f32; 3],
+        to: Option<[f32; 3]>,
+        quality: f32,
+        wheels: crate::color::WheelMix,
+        slot: Option<(Attribute, f32)>,
+    ) -> Result<(), StateError> {
+        use crate::color::{hsb_rgb, picker_values_for};
+        let sel = self.programmer.active_selection();
+        if sel.is_empty() {
+            return Err(StateError::NoSelection);
+        }
+        // Units that carry colour: the fixture itself, else its cells.
+        let mut units = Vec::new();
+        for a in [
+            Attribute::ColorR,
+            Attribute::ColorG,
+            Attribute::ColorB,
+            Attribute::ColorWheel,
+            Attribute::Other("ColorSub_C".into()),
+            Attribute::Other("ColorSub_M".into()),
+            Attribute::Other("ColorSub_Y".into()),
+            Attribute::Other("Color2".into()),
+        ] {
+            for u in show.expand(&sel, &a) {
+                if !units.contains(&u) {
+                    units.push(u);
+                }
+            }
+        }
+        // Keep selection order (expand ran per attribute).
+        let order = |u: &FixtureId| sel.iter().position(|s| *s == *u || *s == u.main()).unwrap_or(usize::MAX);
+        units.sort_by_key(|u| (order(u), u.cell));
+        let fan: Vec<f32> = match to {
+            Some(_) => {
+                let f = self.unit_fan(&units);
+                units.iter().map(|u| f.iter().find(|(x, _)| x == u).map(|(_, t)| *t).unwrap_or(0.0)).collect()
+            }
+            None => vec![0.0; units.len()],
+        };
+        let mut per_attr: Vec<(Attribute, Vec<(FixtureId, f32)>)> = Vec::new();
+        for (u, t) in units.iter().zip(fan) {
+            let Some(unit) = show.unit(*u) else { continue };
+            let c = match to {
+                Some(b) => [0, 1, 2].map(|i| hsb[i] + (b[i] - hsb[i]) * t),
+                None => hsb,
+            };
+            let vals = match &slot {
+                Some((a, v)) if unit.has(a) => vec![(a.clone(), *v)],
+                _ => picker_values_for(hsb_rgb(c), unit.mode, u.cell, quality, wheels),
+            };
+            for (a, v) in vals {
+                match per_attr.iter_mut().find(|(x, _)| *x == a) {
+                    Some((_, l)) => l.push((*u, clamp01(v))),
+                    None => per_attr.push((a, vec![(*u, clamp01(v))])),
+                }
+            }
+        }
+        let mut writes = Vec::new();
+        for (a, list) in &per_attr {
+            let ids: Vec<FixtureId> = list.iter().map(|(u, _)| *u).collect();
+            let (steps, plain) = self.split_steps(show, &ids, a);
+            for (u, v) in list {
+                if steps.contains(u) {
+                    writes.push((*u, a.clone(), crate::steps::StepWrite::Set(*v)));
+                } else {
+                    self.put_value(*u, a, *v);
+                }
+            }
+            self.stomp_by_value(show, &plain, a);
+        }
+        self.write_steps(show, &writes, self.last_now)?;
+        Ok(())
+    }
+
     /// Moves an attribute by `delta` on every selected fixture (encoders).
     /// Each fixture starts from its programmer value, else from what it
     /// outputs now (`current`, the last rendered values), else its default.

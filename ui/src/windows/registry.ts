@@ -29,6 +29,8 @@ import Masters from './Masters.svelte';
 import PagesPool from './PagesPool.svelte';
 import RunningPlaybacks from './RunningPlaybacks.svelte';
 import PageSelector from '../components/PageSelector.svelte';
+import ColorPicker from '../components/ColorPicker.svelte';
+import ColorPickerBar from './ColorPickerBar.svelte';
 
 export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
 export const TABS: (Tab | 'All')[] = ['Common', 'Pools', 'Presets', 'Playback', 'Tools', 'All'];
@@ -132,6 +134,12 @@ export const WINDOWS: WindowDef[] = [
   { type: 'encoder-bar', name: 'Encoder bar', tabs: ['Common', 'Tools'], min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },
   { type: 'command-keys', name: 'Command keys', tabs: ['Common', 'Tools'], min: { w: 3, h: 4 }, body: CommandKeysWindow },
   { type: 'history', name: 'Command line history', tabs: ['Tools'], min: { w: 2, h: 2 }, body: History },
+  // MA3 Special Dialog > Color: HSB field, faders, gels, wheel slots. Also the
+  // encoder bar Picker key (pop-up). Canvas "Pult: Color picker".
+  { type: 'color-picker', name: 'Color picker', tabs: ['Common', 'Presets', 'Tools'], min: { w: 3, h: 3 }, body: ColorPicker, bar: ColorPickerBar,
+    props: (w) => ({ mode: w.settings?.mode ?? 'hsb' }),
+    settings: [{ key: 'mode', label: 'Mode', default: 'hsb',
+      choices: () => [{ value: 'hsb', label: 'HSB' }, { value: 'fader', label: 'Fader' }, { value: 'gels', label: 'Gels' }, { value: 'wheels', label: 'Wheels' }] }] },
   { type: 'clock', name: 'Clock', tabs: ['Tools'], min: { w: 2, h: 1 }, body: Clock },
 ];
 

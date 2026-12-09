@@ -129,7 +129,7 @@
           <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => e.stopPropagation()}
             onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
           <b>{title}</b>
-          {#if def?.bar}<span class="wbar"><def.bar /></span>{/if}
+          {#if def?.bar}<span class="wbar"><def.bar win={w} /></span>{/if}
         </div>
       {:else if !tile}
         <button type="button" class="logo float" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w)}
