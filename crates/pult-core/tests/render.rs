@@ -288,6 +288,7 @@ fn recipes_resolve_live() {
         position: None,
         invert_pan: false,
         invert_tilt: false,
+        defaults: Default::default(),
     });
     show.groups[0].fixtures.push(pult_core::fid(15));
     show.groups[4].fixtures.push(pult_core::fid(15));

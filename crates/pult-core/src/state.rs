@@ -1823,12 +1823,24 @@ impl EngineState {
             }
         }
         // Keep selection order (expand ran per attribute).
-        let order = |u: &FixtureId| sel.iter().position(|s| *s == *u || *s == u.main()).unwrap_or(usize::MAX);
+        let order = |u: &FixtureId| {
+            sel.iter()
+                .position(|s| *s == *u || *s == u.main())
+                .unwrap_or(usize::MAX)
+        };
         units.sort_by_key(|u| (order(u), u.cell));
         let fan: Vec<f32> = match to {
             Some(_) => {
                 let f = self.unit_fan(&units);
-                units.iter().map(|u| f.iter().find(|(x, _)| x == u).map(|(_, t)| *t).unwrap_or(0.0)).collect()
+                units
+                    .iter()
+                    .map(|u| {
+                        f.iter()
+                            .find(|(x, _)| x == u)
+                            .map(|(_, t)| *t)
+                            .unwrap_or(0.0)
+                    })
+                    .collect()
             }
             None => vec![0.0; units.len()],
         };
@@ -2590,6 +2602,52 @@ impl EngineState {
     /// MA3 Release: the selection's values (all, or just `attrs`) leave the
     /// programmer and a Release takes their place, so the playbacks (or the
     /// defaults) show through and Store writes a Release into the cue.
+    /// MA3 At Default: every selected unit gets its default values (its
+    /// own, from Store Default, else the fixture type's) in the
+    /// programmer. `attrs` empty = all its attributes.
+    pub fn at_default(&mut self, show: &Show, attrs: Vec<Attribute>) -> Result<(), StateError> {
+        if self.programmer.selection.is_empty() {
+            return Err(StateError::NoSelection);
+        }
+        let units: Vec<FixtureId> = self
+            .programmer
+            .active_selection()
+            .into_iter()
+            .flat_map(|f| show.with_cells(f))
+            .collect();
+        let mut by_attr: BTreeMap<Attribute, Vec<FixtureId>> = BTreeMap::new();
+        for id in units {
+            let Some(u) = show.unit(id) else { continue };
+            for a in u.attributes() {
+                if attrs.is_empty() || attrs.contains(&a) {
+                    self.put_value(id, &a, u.default(&a));
+                    by_attr.entry(a).or_default().push(id);
+                }
+            }
+        }
+        for (a, ids) in by_attr {
+            self.stomp_by_value(show, &ids, &a);
+        }
+        Ok(())
+    }
+
+    /// What MA3 Store Default takes: the selection's active programmer
+    /// values, per unit.
+    pub fn default_values(&self, show: &Show) -> BTreeMap<FixtureId, AttributeValues> {
+        let units: BTreeSet<FixtureId> = self
+            .programmer
+            .active_selection()
+            .into_iter()
+            .flat_map(|f| show.with_cells(f))
+            .collect();
+        self.programmer
+            .values
+            .iter()
+            .filter(|(f, v)| units.contains(f) && !v.is_empty())
+            .map(|(f, v)| (*f, v.clone()))
+            .collect()
+    }
+
     pub fn release(&mut self, show: &Show, attrs: Vec<Attribute>) -> Result<(), StateError> {
         if self.programmer.selection.is_empty() {
             return Err(StateError::NoSelection);
@@ -2690,8 +2748,7 @@ impl EngineState {
             return Err(StateError::NoSelection);
         }
         let mut align = self.programmer.matricks.align;
-        if !fan
-            && (positions.len() <= 1 || positions.iter().all(|(_, t)| align.weight(*t) == 0.0))
+        if !fan && (positions.len() <= 1 || positions.iter().all(|(_, t)| align.weight(*t) == 0.0))
         {
             align = crate::matricks::Align::Off;
         }

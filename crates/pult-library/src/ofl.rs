@@ -878,6 +878,7 @@ mod tests {
             position: None,
             invert_pan: false,
             invert_tilt: false,
+            defaults: Default::default(),
         });
         assert!(show.validate().is_empty(), "{:?}", show.validate());
         let mut st = EngineState::default();

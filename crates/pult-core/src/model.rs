@@ -854,6 +854,11 @@ pub struct Fixture {
     /// Tilt runs the other way (MA3 patch "Invert Tilt").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub invert_tilt: bool,
+    /// MA3 Store Default: this fixture's own default values per unit (0 =
+    /// main unit, else a cell), over the fixture type's. What the fixture
+    /// rests at when nothing drives it and what `At Default` goes to.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub defaults: BTreeMap<u16, AttributeValues>,
 }
 
 /// One controllable unit: a fixture's main unit or one of its cells.
@@ -869,6 +874,16 @@ impl Unit<'_> {
         self.mode.unit_has(self.id.cell, a)
     }
     pub fn default(&self, a: &Attribute) -> f32 {
+        self.fixture
+            .defaults
+            .get(&self.id.cell)
+            .and_then(|d| d.get(a))
+            .copied()
+            .unwrap_or_else(|| self.mode.unit_default(self.id.cell, a))
+    }
+    /// The fixture type's default, without the fixture's own (MA3 Store
+    /// Default) one.
+    pub fn type_default(&self, a: &Attribute) -> f32 {
         self.mode.unit_default(self.id.cell, a)
     }
     pub fn attributes(&self) -> Vec<Attribute> {

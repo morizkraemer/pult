@@ -461,3 +461,13 @@ describe('programmer steps (MA3)', () => {
     expect(run('Pre 4.1').commands).toEqual([{ cmd: 'apply_preset', preset: '4.1' }]);
   });
 });
+
+describe('MA3 Store Default / At Default', () => {
+  it('parses and plans', () => {
+    expect(parse('Store Default').storeDefault).toBe(true);
+    const ctx = { show: { fixtures: [], fixture_types: [], groups: [], presets: [], sequences: [], executors: [] } } as unknown as Context;
+    expect(plan(parse('Store Default'), ctx).commands).toEqual([{ cmd: 'store_default', remove: false }]);
+    expect(plan(parse('Store Default /Remove'), ctx).commands).toEqual([{ cmd: 'store_default', remove: true }]);
+    expect(parse('At Default').at).toEqual({ default: true });
+  });
+});

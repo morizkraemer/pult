@@ -119,6 +119,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                 position: None,
                 invert_pan: false,
                 invert_tilt: false,
+                defaults: Default::default(),
             }
         })
         .collect();

@@ -234,7 +234,11 @@ pub fn wheel_values_for(rgb: Rgb, mode: &Mode, cell: u16) -> Vec<(Attribute, f32
         .iter()
         .enumerate()
         .filter_map(|(i, (a, _))| {
-            let v = pick.iter().find(|(w, _)| *w == i).map(|(_, v)| *v).or(open[i])?;
+            let v = pick
+                .iter()
+                .find(|(w, _)| *w == i)
+                .map(|(_, v)| *v)
+                .or(open[i])?;
             Some((a.clone(), v))
         })
         .collect()
@@ -245,11 +249,17 @@ pub fn wheel_values_for(rgb: Rgb, mode: &Mode, cell: u16) -> Vec<(Attribute, f32
 /// `quality` is MA3's Q fader for units with more than three emitters:
 /// 1 = pure R/G/B (narrow band), 0 = as much white as the colour allows
 /// (broad band). Amber stays off.
-pub fn picker_values_for(rgb: Rgb, mode: &Mode, cell: u16, quality: f32, wheels: WheelMix) -> Vec<(Attribute, f32)> {
+pub fn picker_values_for(
+    rgb: Rgb,
+    mode: &Mode,
+    cell: u16,
+    quality: f32,
+    wheels: WheelMix,
+) -> Vec<(Attribute, f32)> {
     use Attribute::*;
     let has = |a: &Attribute| mode.unit_has(cell, a);
-    let mixes = [ColorR, ColorG, ColorB].iter().any(has)
-        || ['C', 'M', 'Y'].iter().any(|c| has(&sub(*c)));
+    let mixes =
+        [ColorR, ColorG, ColorB].iter().any(has) || ['C', 'M', 'Y'].iter().any(|c| has(&sub(*c)));
     let use_mix = match wheels {
         WheelMix::PreferMix | WheelMix::MixOnly => mixes,
         WheelMix::WheelOnly => false,
@@ -404,10 +414,22 @@ mod tests {
         let m = two_wheels();
         assert_eq!(color_wheels(&m, 0).len(), 2, "spin channel is not a wheel");
         let v = wheel_values_for([1.0, 0.6, 0.0], &m, 0);
-        assert_eq!(v, vec![(Attribute::ColorWheel, 0.15), (Attribute::Other("Color2".into()), 0.05)]);
+        assert_eq!(
+            v,
+            vec![
+                (Attribute::ColorWheel, 0.15),
+                (Attribute::Other("Color2".into()), 0.05)
+            ]
+        );
         // Red through yellow is still red; blue alone is wheel 2.
         let v = wheel_values_for([0.0, 0.0, 0.7], &m, 0);
-        assert_eq!(v, vec![(Attribute::ColorWheel, 0.05), (Attribute::Other("Color2".into()), 0.15)]);
+        assert_eq!(
+            v,
+            vec![
+                (Attribute::ColorWheel, 0.05),
+                (Attribute::Other("Color2".into()), 0.15)
+            ]
+        );
         // Mix only on a wheel-only unit: nothing.
         assert!(picker_values_for([1.0, 0.0, 0.0], &m, 0, 1.0, WheelMix::MixOnly).is_empty());
     }
@@ -415,11 +437,16 @@ mod tests {
     #[test]
     fn quality_moves_white_into_w() {
         let rgbw = mode(
-            [Attribute::ColorR, Attribute::ColorG, Attribute::ColorB, Attribute::ColorW]
-                .into_iter()
-                .enumerate()
-                .map(|(i, a)| ChannelDef::new(a, i as u16))
-                .collect(),
+            [
+                Attribute::ColorR,
+                Attribute::ColorG,
+                Attribute::ColorB,
+                Attribute::ColorW,
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, a)| ChannelDef::new(a, i as u16))
+            .collect(),
         );
         let pink = [1.0, 0.5, 0.5];
         let v = picker_values_for(pink, &rgbw, 0, 1.0, WheelMix::PreferMix);

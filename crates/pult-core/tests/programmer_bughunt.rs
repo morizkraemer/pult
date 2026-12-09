@@ -310,7 +310,13 @@ fn align_fan_spreads_both_ways() {
 #[test]
 fn align_with_one_fixture_moves_it_normally() {
     use pult_core::matricks::Align;
-    for a in [Align::Fan, Align::Rise, Align::Fall, Align::Edges, Align::Centre] {
+    for a in [
+        Align::Fan,
+        Align::Rise,
+        Align::Fall,
+        Align::Edges,
+        Align::Centre,
+    ] {
         let (show, mut st) = with_align(&[1, 2, 21], a);
         let d = Attribute::Dimmer;
         st.set_attribute(&show, d.clone(), 0.5).unwrap();

@@ -22,6 +22,8 @@ export interface Fixture {
   id: number; name: string; fixture_type: string; mode: string;
   patch: DmxAddress | null; position?: [number, number, number];
   invert_pan?: boolean; invert_tilt?: boolean;
+  /** MA3 Store Default: own default values per unit (key = cell, 0 = main unit). */
+  defaults?: Record<string, Record<string, number>>;
 }
 export interface Group { id: number; name: string; fixtures: FixtureId[] }
 export type PresetKind = 'dimmer' | 'position' | 'gobo' | 'color' | 'beam' | 'focus' | 'control' | 'all';

@@ -158,6 +158,18 @@ pub enum Command {
         #[serde(default)]
         attributes: Vec<Attribute>,
     },
+    /// MA3 At Default: the selection's default values (its own from Store
+    /// Default, else the fixture type's) into the programmer.
+    AtDefault {
+        #[serde(default)]
+        attributes: Vec<Attribute>,
+    },
+    /// MA3 Store Default: the selection's programmer values become those
+    /// fixtures' own defaults; `remove` = Store Default /Remove.
+    StoreDefault {
+        #[serde(default)]
+        remove: bool,
+    },
     /// MA3 Stomp: phasers on these fixtures (none = the selection) stop and
     /// their attributes hold the static value under them. `attributes`
     /// empty = all. Reply `{"count": n}` unit attributes stomped.

@@ -657,7 +657,14 @@ impl Engine {
                 wheels,
                 slot,
             } => st
-                .set_color(show, hsb, to, quality, wheels, slot.map(|s| (s.attribute, s.value)))
+                .set_color(
+                    show,
+                    hsb,
+                    to,
+                    quality,
+                    wheels,
+                    slot.map(|s| (s.attribute, s.value)),
+                )
                 .map_err(e)?,
             Command::SetMatricks { matricks } => st.set_matricks(show, matricks),
             Command::SetGrid { cells } => st.set_grid(cells),
@@ -746,6 +753,7 @@ impl Engine {
             Command::ClearSelection => st.clear_selection(),
             Command::ClearActive => st.clear_active(),
             Command::Release { attributes } => st.release(show, attributes).map_err(e)?,
+            Command::AtDefault { attributes } => st.at_default(show, attributes).map_err(e)?,
             Command::Invert => st.invert_selection(show),
             Command::ProgrammerTiming { delay, from, to } => {
                 st.set_timing(delay, from, to).map_err(e)?
@@ -841,6 +849,23 @@ impl Engine {
             Command::StoreGroup { group, name } => {
                 state::store_group(&mut self.show, &self.state, group, name).map_err(e)?;
                 self.show_changed();
+            }
+            Command::StoreDefault { remove } => {
+                if self.state.programmer.selection.is_empty() {
+                    return Err("select fixtures first".into());
+                }
+                let edit = if remove {
+                    pult_core::edit::Edit::RemoveDefault {
+                        fixtures: self.state.programmer.active_selection(),
+                    }
+                } else {
+                    let values = self.state.default_values(&self.show);
+                    if values.is_empty() {
+                        return Err("no values in the programmer to store as default".into());
+                    }
+                    pult_core::edit::Edit::StoreDefault { values }
+                };
+                return self.apply_inner(Command::Edit { edit });
             }
             Command::Edit { edit } => {
                 let renumbers = renumber_maps(std::slice::from_ref(&edit));
@@ -1190,9 +1215,17 @@ mod tests {
         use pult_core::{Attribute, FixtureId};
         let mut e = engine();
         let v = |e: &Engine, f: u32, a: Attribute| {
-            e.state.programmer.values.get(&FixtureId::new(f)).and_then(|m| m.get(&a)).copied()
+            e.state
+                .programmer
+                .values
+                .get(&FixtureId::new(f))
+                .and_then(|m| m.get(&a))
+                .copied()
         };
-        assert!(cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1]}"#).is_err(), "no selection");
+        assert!(
+            cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1]}"#).is_err(),
+            "no selection"
+        );
         cmd(&mut e, r#"{"cmd":"select","fixtures":[11,12,13,14,21]}"#).unwrap();
         cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1]}"#).unwrap();
         assert_eq!(v(&e, 11, Attribute::ColorR), Some(1.0));
@@ -1202,12 +1235,24 @@ mod tests {
         cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,0.5,1],"quality":0}"#).unwrap();
         assert_eq!(v(&e, 21, Attribute::ColorW), Some(0.5));
         assert_eq!(v(&e, 21, Attribute::ColorR), Some(0.5));
-        assert_eq!(v(&e, 11, Attribute::ColorG), Some(0.5), "RGB fixtures have no W");
+        assert_eq!(
+            v(&e, 11, Attribute::ColorG),
+            Some(0.5),
+            "RGB fixtures have no W"
+        );
         // Align fan red to blue: first red, last blue, through green.
-        cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1],"to":[240,1,1]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_color","hsb":[0,1,1],"to":[240,1,1]}"#,
+        )
+        .unwrap();
         assert_eq!(v(&e, 11, Attribute::ColorR), Some(1.0));
         assert_eq!(v(&e, 21, Attribute::ColorB), Some(1.0));
-        assert_eq!(v(&e, 13, Attribute::ColorG), Some(1.0), "hue 120 in the middle");
+        assert_eq!(
+            v(&e, 13, Attribute::ColorG),
+            Some(1.0),
+            "hue 120 in the middle"
+        );
         // Dimmers only: nothing to colour, no error.
         cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
         cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1]}"#).unwrap();
@@ -2038,6 +2083,51 @@ mod tests {
         .unwrap();
         assert!(e.show.input.bindings.is_empty());
         assert_eq!(e.snapshot()["input"]["devices"][0]["name"], "Pad");
+    }
+
+    #[test]
+    fn store_default_sets_the_home_position() {
+        use pult_core::{fid, Attribute};
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[31]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Tilt","value":0.7}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"store_default"}"#).unwrap();
+        let f = e.show.fixtures.iter().find(|f| f.id == fid(31)).unwrap();
+        assert_eq!(f.defaults[&0][&Attribute::Tilt], 0.7);
+        // Nothing drives it any more: it rests at its own default.
+        cmd(&mut e, r#"{"cmd":"clear_all"}"#).unwrap();
+        let t = e.now();
+        let out = pult_core::render::resolve(&e.show, &e.state, t);
+        let dmx = pult_core::render::encode(&e.show, &out);
+        let f = e.show.fixtures.iter().find(|f| f.id == fid(31)).unwrap();
+        let (_, mode) = e.show.fixture_mode(f).unwrap();
+        let ch = mode
+            .channels
+            .iter()
+            .find(|c| c.attribute == Attribute::Tilt)
+            .unwrap();
+        let p = f.patch.unwrap();
+        let byte = dmx[&p.universe][p.address as usize - 1 + ch.offset as usize];
+        assert!(byte.abs_diff(178) <= 1, "tilt byte {byte}, want 70 %");
+        // At Default puts it in the programmer.
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[31]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Tilt","value":0.2}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"at_default","attributes":["Tilt"]}"#).unwrap();
+        assert_eq!(e.state.programmer.values[&fid(31)][&Attribute::Tilt], 0.7);
+        // /Remove: back to the fixture type's default.
+        cmd(&mut e, r#"{"cmd":"store_default","remove":true}"#).unwrap();
+        let f = e.show.fixtures.iter().find(|f| f.id == fid(31)).unwrap();
+        assert!(f.defaults.is_empty());
+        cmd(&mut e, r#"{"cmd":"at_default","attributes":["Tilt"]}"#).unwrap();
+        assert_eq!(e.state.programmer.values[&fid(31)][&Attribute::Tilt], 0.5);
     }
 
     #[test]

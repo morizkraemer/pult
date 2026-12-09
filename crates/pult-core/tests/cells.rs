@@ -26,6 +26,7 @@ fn show() -> Show {
         position: None,
         invert_pan: false,
         invert_tilt: false,
+        defaults: Default::default(),
     });
     show.fixture_types.push(ft);
     assert!(show.validate().is_empty(), "{:?}", show.validate());

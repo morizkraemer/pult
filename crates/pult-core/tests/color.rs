@@ -30,6 +30,7 @@ fn fixture(id: u32, t: &str, address: u16) -> Fixture {
         position: None,
         invert_pan: false,
         invert_tilt: false,
+        defaults: Default::default(),
     }
 }
 

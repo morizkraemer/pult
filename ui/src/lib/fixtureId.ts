@@ -99,9 +99,11 @@ function computeUnitAttributes(show: Show, id: FixtureId): string[] {
   return out;
 }
 
-/** Default (channel default) of an attribute on one unit. */
+/** Default of an attribute on one unit: the fixture's own (MA3 Store Default), else the channel default. */
 export function unitDefault(show: Show, id: FixtureId, attr: string): number | undefined {
   const { fixture, cell } = parts(id);
+  const own = show.fixtures.find((f) => f.id === fixture)?.defaults?.[String(cell)]?.[attr];
+  if (own !== undefined) return own;
   return modeOf(show, fixture)?.channels.find((c) => (c.cell ?? 0) === cell && c.attribute === attr)?.default;
 }
 

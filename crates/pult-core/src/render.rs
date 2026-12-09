@@ -513,7 +513,13 @@ pub fn encode(show: &Show, values: &FixtureValues) -> BTreeMap<u16, Universe> {
         let base = patch.address as usize - 1;
         for ch in &mode.channels {
             let vals = values.get(&f.id.with_cell(ch.cell)).unwrap_or(&empty);
-            let mut v = vals.get(&ch.attribute).copied().unwrap_or(ch.default);
+            let mut v = vals.get(&ch.attribute).copied().unwrap_or_else(|| {
+                f.defaults
+                    .get(&ch.cell)
+                    .and_then(|d| d.get(&ch.attribute))
+                    .copied()
+                    .unwrap_or(ch.default)
+            });
             if ch.attribute.is_color_mix() && mode.unit_virtual_dimmer(ch.cell) {
                 v *= vals.get(&Attribute::Dimmer).copied().unwrap_or(0.0);
             }

@@ -10,6 +10,7 @@ use crate::attribute::PresetKind;
 use crate::model::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -91,6 +92,16 @@ pub enum Edit {
     /// Deletes a shape; phasers linked to it keep their values, unlinked.
     DeleteShape {
         id: crate::shape::ShapeId,
+    },
+    /// MA3 Store Default: these values become the units' own defaults
+    /// (merged into what they had).
+    StoreDefault {
+        values: BTreeMap<FixtureId, AttributeValues>,
+    },
+    /// MA3 Store Default /Remove: the units' own defaults go (a fixture id
+    /// takes its cells with it); the fixture type's apply again.
+    RemoveDefault {
+        fixtures: Vec<FixtureId>,
     },
     /// Renames a group, preset or sequence.
     Rename {
@@ -546,6 +557,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     position: None,
                     invert_pan: false,
                     invert_tilt: false,
+                    defaults: Default::default(),
                 });
                 ids.push(id);
             }
@@ -620,6 +632,30 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             remove(&mut show.presets, |p| p.id == id);
         }
         Edit::PutShape { shape } => upsert(&mut show.shapes, shape, |s| s.id),
+        Edit::StoreDefault { values } => {
+            for (id, vals) in values {
+                let f = show
+                    .fixtures
+                    .iter_mut()
+                    .find(|f| f.id == id.main())
+                    .ok_or_else(|| unknown("fixture", id.main().fixture))?;
+                let d = f.defaults.entry(id.cell).or_default();
+                for (a, v) in vals {
+                    d.insert(a, v.clamp(0.0, 1.0));
+                }
+            }
+        }
+        Edit::RemoveDefault { fixtures } => {
+            for id in fixtures {
+                if let Some(f) = show.fixtures.iter_mut().find(|f| f.id == id.main()) {
+                    if id.cell == 0 {
+                        f.defaults.clear();
+                    } else {
+                        f.defaults.remove(&id.cell);
+                    }
+                }
+            }
+        }
         Edit::DeleteShape { id } => {
             show.shape(id).ok_or_else(|| unknown("shape", id))?;
             remove(&mut show.shapes, |s| s.id == id);

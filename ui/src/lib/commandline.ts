@@ -21,7 +21,7 @@ export interface ObjRef { kind: ObjectKind; spans: Span[] }
 /** A preset as the engine takes it: id (3) or pool address ("4.3"). */
 export type PresetRef = number | string;
 /** `At 0 Thru 100` fans: `to` is the level of the last fixture. */
-export type AtValue = { level: number; to?: number; raw?: string } | { preset: PresetRef } | { release: true };
+export type AtValue = { level: number; to?: number; raw?: string } | { preset: PresetRef } | { release: true } | { default: true };
 /** `Fade 3` / `Delay 0 Thru 2`; no `from` = take the timing away. */
 export interface Timing { from?: number; to?: number }
 
@@ -33,6 +33,8 @@ export interface Parsed {
   atObject?: ObjRef;
   label?: string;
   options: string[];
+  /** MA3 `Store Default` (/Remove): the selection's own default values. */
+  storeDefault?: boolean;
   /** `Fixture 301 Patch 1.15`: the address after Patch ("1.15", "15", or "-" to unpatch). */
   patch?: string;
   /** `Attribute "Pan" At 50`: At sets this attribute instead of Dimmer. */
@@ -123,6 +125,7 @@ add(['phase', 'pha'], { word: 'phase' });
 add(['step', 'ste'], { word: 'step' });
 add(['next', 'nxt'], { word: 'next' });
 add(['prev', 'previous', 'prv'], { word: 'prev' });
+add(['default', 'def'], { word: 'default' });
 add(['at', '@'], { word: 'at' });
 add(['thru', 'through', 't'], { word: 'thru' });
 add(['full'], { word: 'full' });
@@ -177,6 +180,10 @@ export function parse(text: string): Parsed {
     const w = WORDS[t];
     // At Release: the selection's attributes go back to default.
     if (afterAt && !p.at && w?.verb === 'release') { p.at = { release: true }; i++; continue; }
+    // MA3 At Default: the selection's own default values into the programmer.
+    if (afterAt && !p.at && w?.word === 'default') { p.at = { default: true }; i++; continue; }
+    // MA3 Store Default: the programmer's values become the fixtures' defaults.
+    if (p.verb === 'store' && !p.objects.length && w?.word === 'default') { p.storeDefault = true; i++; continue; }
     // A bare Release / Invert / Align after a selection acts on it.
     if (w?.verb && (w.verb === 'release' || w.verb === 'invert' || w.verb === 'align' || w.verb === 'stomp') && !p.verb && !afterAt && p.objects.length) {
       p.verb = w.verb; current = null; i++;
@@ -628,6 +635,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
   const at = () => {
     if (p.at) {
       if ('release' in p.at) cmds.push({ cmd: 'release', attributes: attribute ? [attribute] : [] });
+      else if ('default' in p.at) cmds.push({ cmd: 'at_default', attributes: attribute ? [attribute] : [] });
       else if ('preset' in p.at) cmds.push({ cmd: ctx.stepped ? 'apply_preset_stepped' : 'apply_preset', preset: poolRef(p.at.preset, ctx.presetKind) });
       else if (p.at.to !== undefined) cmds.push({ cmd: 'fan_attribute', attribute: attribute ?? 'Dimmer', from: clamp01(p.at.level / 100), to: clamp01(p.at.to / 100) });
       else cmds.push({ cmd: 'set_attribute', attribute: attribute ?? 'Dimmer', value: clamp01(p.at.level / 100) });
@@ -683,6 +691,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     }
 
     case 'store': {
+      if (p.storeDefault) return { commands: [{ cmd: 'store_default', remove: p.options.includes('remove') }] };
       if (!first) throw new Error('Store what? Cue, Sequence, Group, Preset, Executor or View');
       if (first.kind === 'view') return { commands: [], view: { op: 'store', ...(first.spans.length ? { id: single(first) } : {}), ...(p.label !== undefined ? { name: p.label } : {}) } };
       if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
