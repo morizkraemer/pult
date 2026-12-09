@@ -65,12 +65,15 @@
   .grid { display: grid; gap: 2px; padding: 3px; }
   .grid .tile { height: 54px; position: relative; }
   /* One object per screen grid cell: rows divide the window height exactly. */
-  .grid.cells { gap: 3px; --rh: calc((100cqh - 6px - (var(--rows) - 1) * 3px) / var(--rows)); grid-auto-rows: var(--rh);
+  /* Small pools give up padding, not tile height: 0 at one row, 1.5 px at two, 3 px from three rows on,
+     so a tile is one screen cell minus 6 px in every pool up to three rows. */
+  .grid.cells { gap: 3px; --pv: min(3px, calc((var(--rows) - 1) * 1.5px)); padding: var(--pv) 3px;
+    --rh: calc((100cqh - 2 * var(--pv) - (var(--rows) - 1) * 3px) / var(--rows)); grid-auto-rows: var(--rh);
     /* One small dot where four slots meet, in the gap between them. */
     --px: calc((100cqw - 3px) / var(--cols)); --py: calc(var(--rh) + 3px);
     background-image: radial-gradient(circle, #3a3a3a 1px, transparent 1.4px); background-size: var(--px) var(--py);
-    background-position: calc(1.5px - var(--px) / 2) calc(1.5px - var(--py) / 2); }
-  .grid.cells .tile { height: auto; scroll-snap-align: start; }
+    background-position: calc(1.5px - var(--px) / 2) calc(var(--pv) - 1.5px - var(--py) / 2); }
+  .grid.cells .tile { height: auto; scroll-snap-align: start; scroll-margin-top: var(--pv); }
   /* Stored objects stand out from the slab: lighter fill, brighter label. */
   .grid.cells .tile:not(.emp):not(.sel):not(.run):not(.title) { background: #262626; border-color: #404040; color: var(--bright); }
   .grid.cells .tile.run { background: #1b261d; }
@@ -79,7 +82,7 @@
   .grid.cells .tile.emp .n { color: #4d4d4d; }
   /* The title is not a tile: a colour block with square edges, flush with the window's top left
      corner and joined to the colour line along the window's top (ScreenGrid .poolwin). */
-  .grid .tile.title { position: sticky; top: 0; z-index: 1; margin: -3px -1.5px -1.5px -3px; border: 0; border-radius: 0;
+  .grid .tile.title { position: sticky; top: 0; z-index: 1; margin: calc(-1 * var(--pv, 3px)) -1.5px calc(-1 * min(1.5px, var(--pv, 3px))) -3px; border: 0; border-radius: 0;
     background: var(--pool-c, #2b5278); padding: 6px 6px 5px 8px; cursor: grab; touch-action: none; }
   .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: rgba(255, 255, 255, .7); display: flex; justify-content: space-between; }
   .title .n i { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .7); }
