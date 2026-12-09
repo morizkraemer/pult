@@ -123,7 +123,7 @@
     {@const title = def?.title?.(w, engine.show) ?? def?.name ?? w.type}
     {@const tile = def?.header === 'tile'}
     {@const bar = !tile && w.settings?.titleBar !== false}
-    <section class="win gw" class:poolwin={tile} class:moving={drag && 'id' in drag && drag.id === w.id} style="{pos(w)}{tile && def?.color ? `;--pool-c:${def.color}` : ''}" aria-label={title}>
+    <section class="win gw" class:poolwin={tile} class:onerow={tile && w.h === 1} class:moving={drag && 'id' in drag && drag.id === w.id} style="{pos(w)}{tile && def?.color ? `;--pool-c:${def.color}` : ''}" aria-label={title}>
       {#if bar}
         <div class="wt" onpointerdown={(e) => startMove(e, w)}>
           <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => e.stopPropagation()}
@@ -166,6 +166,7 @@
   .gw.moving { opacity: .5; }
   /* A pool has no frame line; a line in the pool's colour runs along its top, from the title block. */
   .gw.poolwin { border: 0; box-shadow: inset 0 2px 0 var(--pool-c, #2b5278); }
+  .gw.poolwin.onerow { box-shadow: none; }
   .wt { padding-left: 0; cursor: grab; touch-action: none; }
   .locked .wt { cursor: default; }
   .wb.pool { container-type: size; scroll-snap-type: y proximity; }
