@@ -527,7 +527,7 @@ impl Engine {
         let now = Instant::now();
         let coalesce = matches!((phaser_put, self.last_phaser_put),
             (Some(id), Some((last, at))) if id == last && now.duration_since(at) < COALESCE);
-        let loads = matches!(cmd, Command::LoadShow { .. });
+        let loads = matches!(cmd, Command::LoadShow { .. } | Command::NewShow { .. });
         // Programmer time: what the programmer showed before this command.
         let fading = self.state.programmer_fade > 0.0;
         let before = fading.then(|| self.state.programmer_on_stage(&self.show));
@@ -893,11 +893,28 @@ impl Engine {
                 self.show_changed();
                 return Ok(json!(r));
             }
-            Command::NewShow { name } => {
-                self.show = Show::empty(name);
+            Command::NewShow { name, keep } => {
+                let name = name.trim();
+                if name.is_empty() {
+                    return Err("a new show needs a name".into());
+                }
+                let slug = pult_core::showfile::slug(name);
+                let shows = self.store.list_shows().map_err(|e| e.to_string())?;
+                if shows.iter().any(|s| s.slug == slug) {
+                    return Err(format!("a show called \"{name}\" already exists"));
+                }
+                // MA3 writes the new show file straight away; like Load Show,
+                // Oops cannot bring the old show back (save it first).
+                let show = self.show.new_keeping(name, &keep);
+                let info = self.store.save(&show).map_err(|e| e.to_string())?;
+                self.show = show;
                 self.state = EngineState::default();
-                self.version = None;
-                self.show_changed();
+                self.history.clear();
+                self.version = Some(info.version);
+                self.dirty = false;
+                self.show_rev += 1;
+                self.render_cache.invalidate();
+                return Ok(version_json(&info));
             }
             Command::Oops => unreachable!("handled in apply"),
             Command::ImportGdtf { file_base64 } => {
@@ -1984,8 +2001,33 @@ mod tests {
         cmd(&mut e, r#"{"cmd":"new_show","name":"Empty"}"#).unwrap();
         assert!(e.show.fixtures.is_empty());
         assert!(e.state.programmer.selection.is_empty());
-        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
-        assert_eq!(e.show.fixtures.len(), 10);
+        assert!(
+            cmd(&mut e, r#"{"cmd":"oops"}"#).is_err(),
+            "no Oops back to the old show"
+        );
+    }
+
+    #[test]
+    fn new_show_keeps_parts() {
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"set_ui","key":"views","value":[1]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"set_ui","key":"macros","value":[2]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
+        let fixtures = e.show.fixtures.len();
+        let taken = format!(r#"{{"cmd":"new_show","name":" {} "}}"#, e.show.name);
+        assert!(cmd(&mut e, &taken).unwrap_err().contains("already exists"));
+        assert!(cmd(&mut e, r#"{"cmd":"new_show","name":"  "}"#).is_err());
+        cmd(
+            &mut e,
+            r#"{"cmd":"new_show","name":"Tour","keep":["patch","views"]}"#,
+        )
+        .unwrap();
+        assert_eq!(e.show.name, "Tour");
+        assert_eq!(e.show.fixtures.len(), fixtures);
+        assert!(e.show.sequences.is_empty());
+        assert!(e.show.ui.contains_key("views") && !e.show.ui.contains_key("macros"));
+        assert_eq!(e.version, Some(1));
+        assert!(!e.dirty);
     }
 
     #[test]

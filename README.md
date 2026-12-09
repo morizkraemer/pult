@@ -257,7 +257,7 @@ The engine also pushes:
 | `ping` | does nothing; for timing the round trip |
 | `get_show` | |
 | `put_show` | `show`: replaces the whole show (validated first) |
-| `new_show` | `name`: starts an empty show |
+| `new_show` | `name`, `keep` (optional list of `show_data`, `patch`, `views`, `local_settings`, `controllers`, `dmx_protocols`): MA3 New Show; starts a show that keeps those parts of the current one and saves its v0001 at once. Refuses a name that is already a saved show. No Oops back to the old show |
 | `edit` | one show edit, `op` + its fields (see below) |
 | `edit_batch` | `edits: [...]`, applied as one transaction (all or nothing) |
 | `oops` | undo the last show change (up to 100 steps) |

@@ -37,8 +37,12 @@ pub enum Command {
         name: Option<String>,
         version: Option<u32>,
     },
+    /// MA3 New Show. `keep` lists the parts of the current show to carry
+    /// over (see [`ShowPart`]); left out, nothing is kept.
     NewShow {
         name: String,
+        #[serde(default)]
+        keep: Vec<ShowPart>,
     },
     /// All saved shows: slug, name, latest version.
     ListShows,

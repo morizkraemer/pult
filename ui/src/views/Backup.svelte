@@ -2,6 +2,7 @@
   // MA3 Menu > Backup: save the show, Oops, load another show or an older version.
   import { engine } from '../lib/engine.svelte';
   import Window from '../components/Window.svelte';
+  import NewShowPopup from '../components/NewShowPopup.svelte';
 
   type Version = { version: number; path: string };
   type ShowInfo = { slug: string; name: string; latest: number; versions: number };
@@ -12,6 +13,7 @@
   let versions = $state<Version[]>([]);
   let msg = $state<{ text: string; error: boolean } | null>(null);
   let confirmLoad = $state<number | null>(null);
+  let newShow = $state(false);
 
   async function refresh() {
     try { versions = (await engine.send({ cmd: 'list_versions' })).reverse(); }
@@ -53,6 +55,7 @@
       <div class="btns">
         <button type="button" class="tile c sel" onclick={save}>Save</button>
         <button type="button" class="tile c" onclick={() => act(async () => { await engine.send({ cmd: 'oops' }); return 'Undid the last show change'; })}>Oops</button>
+        <button type="button" class="tile c" onclick={() => (newShow = true)}>New Show</button>
         {#if msg}<span class={msg.error ? 'err' : 'pb'}>{msg.text}</span>{/if}
       </div>
     </Window>
@@ -90,6 +93,10 @@
     </Window>
   </div>
 </div>
+
+{#if newShow}
+  <NewShowPopup onclose={() => (newShow = false)} ondone={(text) => { newShow = false; msg = { text, error: false }; refresh(); }} />
+{/if}
 
 <style>
   .page { flex: 1; min-height: 0; display: flex; gap: 2px; }
