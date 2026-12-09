@@ -45,9 +45,9 @@ export const LAYER_SCALE: Partial<Record<Layer, number>> = {
   relative: 1, speed: 120, phase: 360, accel: 3, decel: 3, transition: 1, width: 2,
 };
 
-/** Encoder travel for one Measure step (a beat, a quarter in Fine): an
- * eighth of a full turn. */
-export const MEASURE_STEP_TURN = 1 / 8;
+/** Encoder travel for one Measure step (a quarter beat, an eighth in
+ * Fine): a sixteenth of a full turn, so a turn is 4 beats. */
+export const MEASURE_STEP_TURN = 1 / 16;
 
 /** The step bar: current step (0 = step 1), steps the selection's phasers
  * have, All. `ghost` = a new step past the last (MA3 "3 / 2"). */

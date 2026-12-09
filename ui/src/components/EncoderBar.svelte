@@ -164,15 +164,15 @@
   });
 
   // One turn: the attribute, or (Link Values Feature) every attribute on the bar.
-  // Measure lands on musical values: whole beats, quarter beats in Fine
-  // (MA3 types Measure in beats). The turn adds up until a step is reached.
+  // Measure lands on musical values: quarter beats, eighths in Fine
+  // (Moriz, 9 Dec). The turn adds up until a step is reached.
   const measureTurn = stepper(MEASURE_STEP_TURN);
   function turn(a: string, d: number) {
     const attrs = ui.linkValues === 'feature' ? shownAttrs : [a];
     if (layer === 'measure') {
       const n = measureTurn(d);
       if (!n) return;
-      const beats = n * (ui.resolution === 'fine' ? 0.25 : 1);
+      const beats = n * (ui.resolution === 'fine' ? 0.125 : 0.25);
       for (const x of attrs) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: beats });
       return;
     }

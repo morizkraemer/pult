@@ -65,7 +65,7 @@ pub enum PhaserLayer {
     Width,
     /// Whole phaser: beats in one cycle (MA3 Measure). Unset, the cycle is
     /// the steps' widths added; the first turn starts from there. Lands on
-    /// whole beats (a turn of a beat or more) or quarter beats.
+    /// quarter beats (a turn of a quarter or more) or eighths.
     Measure,
 }
 
@@ -826,10 +826,10 @@ impl EngineState {
                 }
                 PhaserLayer::Phase => {}
                 PhaserLayer::Measure => {
-                    // Musical values: a turn of a beat or more lands on
-                    // whole beats, a smaller one on quarter beats (from
-                    // 2.7, +1 makes 3 and -1 makes 2).
-                    let grid = if delta.abs() >= 1.0 { 1.0 } else { 0.25 };
+                    // Musical values (Moriz, 9 Dec): a turn of a quarter
+                    // beat or more lands on quarter beats, a smaller one
+                    // on eighths (from 2.7, +0.25 makes 2.75, -0.25 2.5).
+                    let grid = if delta.abs() >= 0.25 { 0.25 } else { 0.125 };
                     let cur = p.cycle_beats() / grid;
                     let base = if delta >= 0.0 {
                         cur.floor()
@@ -837,8 +837,8 @@ impl EngineState {
                         cur.ceil()
                     };
                     let m = base * grid + delta;
-                    let m = (m / 0.25).round() * 0.25;
-                    p.measure = Some(m.clamp(0.25, 64.0));
+                    let m = (m / 0.125).round() * 0.125;
+                    p.measure = Some(m.clamp(0.125, 64.0));
                 }
                 PhaserLayer::Accel | PhaserLayer::Decel => {
                     let at = usize::from(layer == PhaserLayer::Decel);

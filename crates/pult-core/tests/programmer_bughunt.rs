@@ -202,7 +202,7 @@ fn measure_layer() {
         .iter()
         .find_map(|l| l.phaser(&show))
         .unwrap();
-    assert_eq!(p.measure, Some(0.25));
+    assert_eq!(p.measure, Some(0.125));
     // Moriz, 9 Dec: "2.72 beats", definitely not. Odd values snap.
     let set = |st: &mut EngineState, m: f32| {
         for l in &mut st.programmer.lines {
@@ -219,21 +219,23 @@ fn measure_layer() {
             .unwrap()
             .measure
     };
+    // Quarter beats, eighths with Fine (Moriz: "quarters is good, maybe
+    // 8ths on fine").
+    let turn =
+        |st: &mut EngineState, b: f32| st.nudge_layer(&show, PhaserLayer::Measure, &d, b).unwrap();
     set(&mut st, 2.72);
-    st.nudge_layer(&show, PhaserLayer::Measure, &d, 1.0)
-        .unwrap();
-    assert_eq!(get(&st), Some(3.0));
-    set(&mut st, 2.72);
-    st.nudge_layer(&show, PhaserLayer::Measure, &d, -1.0)
-        .unwrap();
-    assert_eq!(get(&st), Some(2.0));
-    set(&mut st, 2.72);
-    st.nudge_layer(&show, PhaserLayer::Measure, &d, 0.25)
-        .unwrap();
+    turn(&mut st, 0.25);
     assert_eq!(get(&st), Some(2.75));
-    st.nudge_layer(&show, PhaserLayer::Measure, &d, 0.25)
-        .unwrap();
+    turn(&mut st, 0.25);
     assert_eq!(get(&st), Some(3.0));
+    set(&mut st, 2.72);
+    turn(&mut st, -0.25);
+    assert_eq!(get(&st), Some(2.5));
+    set(&mut st, 2.72);
+    turn(&mut st, 0.125);
+    assert_eq!(get(&st), Some(2.75));
+    turn(&mut st, 0.125);
+    assert_eq!(get(&st), Some(2.875));
 }
 
 /// The Phase encoder on Pan shifted every phaser on the selection, a
