@@ -53,6 +53,6 @@
   input::placeholder { color: #444; }
   label { font-size: 11px; }
   .abc { height: 32px; padding: 0 12px; flex: none; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
-  .abc.on { border-color: var(--sel); color: var(--sel); }
+  .abc.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .echo { font-size: 11px; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

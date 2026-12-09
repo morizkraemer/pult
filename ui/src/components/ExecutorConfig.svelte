@@ -114,7 +114,7 @@
   .fns .tile { height: 44px; }
   .fns .n { font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mini { height: var(--chip-h); width: calc(var(--chip-h) + 6px); border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; padding: 0; }
-  .mini.on { border-color: var(--sel); color: var(--sel); }
+  .mini.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .foot { margin-top: auto; }
   .bpm { flex: 1; min-width: 0; height: 44px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--bright); text-align: center; border-radius: 2px; }
   p { margin: 4px; line-height: 1.5; }

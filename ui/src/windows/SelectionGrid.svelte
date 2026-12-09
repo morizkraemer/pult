@@ -306,7 +306,7 @@
   .msg { font-size: 11px; padding: 3px 8px; }
   .plan { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; background: #0e0e0e; }
   .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  .cell { position: absolute; width: 64px; height: 52px; box-sizing: border-box; background: #161616; border: 1px solid var(--sel); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
+  .cell { position: absolute; width: 64px; height: 52px; box-sizing: border-box; background: #161616; border: 1px solid var(--sel-line); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
   .setup .cell { border-color: #d8823a; box-shadow: 0 0 0 2px rgba(216, 130, 58, 0.22); cursor: grab; }
   .cell.dragging { z-index: 2; opacity: 0.85; cursor: grabbing; }
   .fill { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(229, 139, 127, 0.45); pointer-events: none; }

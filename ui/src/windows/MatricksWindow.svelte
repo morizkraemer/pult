@@ -129,7 +129,7 @@
   .lab { flex: 1; height: 50px; min-width: 0; }
   .val { width: 56px; height: 50px; font-size: 16px; }
   .k { width: 50px; height: 50px; background: #1b1b1b; border: 1px solid #333; color: #d6d6d6; border-radius: 2px; font-size: 16px; }
-  .k.go { border-color: var(--sel); color: var(--sel); }
+  .k.go { border-color: var(--sel-line); color: var(--sel); }
   .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
   .row3 > * { height: 50px; width: auto; }
   .row5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }

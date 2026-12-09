@@ -156,7 +156,7 @@
   .head b { color: #d6d6d6; font-size: 12px; }
   td { padding: 3px 4px; }
   input { height: 34px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font-size: 13px; }
-  input:focus { border-color: var(--sel); outline: none; }
+  input:focus { border-color: var(--sel-edge); outline: none; }
   .n { width: 62px; } .s { width: 46px; } .ip { width: 150px; }
   .x { height: 34px; padding: 0 10px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; color: #a8a8a8; font-size: 11px; }
   .add { height: 36px; margin: 4px 4px 0; width: 180px; }

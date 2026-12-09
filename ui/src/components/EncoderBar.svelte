@@ -144,6 +144,8 @@
     ];
   });
 
+  // This bar is the one controller encoders turn (not a window while the screen has its own bar).
+  const turnedHere = $derived(!(inWindow && screens.screen.bars.encoderBar));
   // Controller encoders turn what is on the bar, left to right (lib/controller).
   // The screen's bar wins over an Encoder bar window.
   $effect(() => {
@@ -223,8 +225,8 @@
       {#if !ph}
         <div class="hint dim">No phaser in the programmer. Select fixtures and tap Phaser to start a new one, or pick one with ◀ ▶ in the phaser pool.</div>
       {:else}
-        {#each phEncoders as e (e.name)}
-          <Encoder name={e.name} value={e.value} text={e.text} active onNudge={e.nudge} />
+        {#each phEncoders as e, i (e.name)}
+          <Encoder name={e.name} value={e.value} text={e.text} active onNudge={e.nudge} turned={turnedHere && controller.turned === i + 1} />
         {/each}
       {/if}
     {:else if !selection.length}
@@ -232,8 +234,8 @@
     {:else if !encoders.length}
       <div class="hint dim">The selection has no {ui.featureGroup.name} attributes.</div>
     {:else}
-      {#each encoders.slice(page * PER_PAGE, (page + 1) * PER_PAGE) as a (a)}
-        <Encoder name={SHORT[a] ?? a} value={valueOf(a)} format={formatOf(a)} active={isActive(a)} inactive={isParked(a)} onNudge={nudge(a)} />
+      {#each encoders.slice(page * PER_PAGE, (page + 1) * PER_PAGE) as a, i (a)}
+        <Encoder name={SHORT[a] ?? a} value={valueOf(a)} format={formatOf(a)} active={isActive(a)} inactive={isParked(a)} onNudge={nudge(a)} turned={turnedHere && controller.turned === i + 1} />
       {/each}
     {/if}
   </div>

@@ -186,6 +186,7 @@ fn scan(
         .collect();
 
     inputs.retain(|n, _| in_ports.iter().any(|(m, _)| m == n));
+    let mut new_inputs = Vec::new();
     for (name, port) in &in_ports {
         if inputs.contains_key(name) {
             continue;
@@ -203,6 +204,7 @@ fn scan(
             Ok(c) => {
                 tracing::info!("MIDI in: {name}");
                 inputs.insert(name.clone(), c);
+                new_inputs.push(name.clone());
             }
             Err(e) => tracing::warn!("MIDI in {name}: {e}"),
         }
@@ -251,6 +253,9 @@ fn scan(
     for n in &new_outputs {
         e.input.resend(n);
     }
+    for n in &new_inputs {
+        e.device_connected(n);
+    }
     e.midi_ports = ports;
     Ok(())
 }
@@ -270,6 +275,7 @@ fn hid_scanner(engine: Shared, tx: Sender<Msg>, outputs: Outputs) {
                 .insert(opened.name.clone(), Out::Hid(opened.send));
             let mut e = crate::engine::lock(&e1);
             e.input.resend(&opened.name);
+            e.device_connected(&opened.name);
             e.hid_ports.push(MidiPort {
                 name: opened.name,
                 input: true,

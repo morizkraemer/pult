@@ -7,9 +7,10 @@
   // `text` replaces the percentage, for encoders that are not 0..100 (BPM,
   // phase). `format` shows the value another way (slot name, degrees) and
   // still follows the finger.
-  let { name, value, active, inactive = false, text, format, onNudge }:
+  // `turned`: a controller encoder just moved it (a short flash).
+  let { name, value, active, inactive = false, text, format, onNudge, turned = false }:
     { name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
-      format?: (v: number) => string; onNudge: (delta: number) => void } = $props();
+      format?: (v: number) => string; onNudge: (delta: number) => void; turned?: boolean } = $props();
   let el: HTMLDivElement;
   let last: { x: number; y: number } | null = null;
   let drag: Drag | null = null;
@@ -45,13 +46,14 @@
   const p = $derived(Math.round((shown ?? 0) * 100));
 </script>
 
-<div class="enc" bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
+<div class="enc" class:turned bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
   onpointerdown={down} onwheel={wheel}>
   <span class="ring" style="background:conic-gradient({active ? 'var(--prog)' : inactive ? '#9b6a63' : '#555'} 0 {p}%, #2a2a2a {p}% 100%)"><span></span></span>
   <div class="txt"><div class="dim">{name}</div><div class="m v {active ? 'pg' : ''}">{text ?? (shown === undefined ? '–' : format ? format(shown) : p)}</div></div>
 </div>
 
 <style>
+  .enc.turned { border-color: var(--sel-line); background: var(--sel-bg); }
   .enc { display: flex; align-items: center; gap: 10px; background: #161616; border: 1px solid #262626; padding: 0 10px; min-width: 0; touch-action: none; cursor: ns-resize; }
   .ring { width: 44px; height: 44px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
   .ring span { width: 36px; height: 36px; border-radius: 50%; background: #161616; }

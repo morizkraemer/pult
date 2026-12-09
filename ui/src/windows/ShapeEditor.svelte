@@ -187,7 +187,7 @@
   .medium .scroll { flex: none; max-height: 50%; padding: 0 6px 6px; }
   .row { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 0; }
   .chip { height: 26px; padding: 0 8px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; }
-  .chip.on { border-color: var(--sel); color: var(--sel); }
+  .chip.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .lbl { font-size: 10px; padding: 6px 0 2px; }
   .opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
   .opts .tile { height: 40px; display: flex; flex-direction: column; justify-content: space-between; }

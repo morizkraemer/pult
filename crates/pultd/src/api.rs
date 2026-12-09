@@ -372,6 +372,11 @@ pub enum Command {
         device: String,
         control: pult_core::input::Control,
     },
+    /// Command key lights from the screen with controller input on, by
+    /// key label; keys bound to a controller show them.
+    KeyLights {
+        lights: std::collections::BTreeMap<String, pult_core::input::Light>,
+    },
 }
 
 #[derive(Debug, Deserialize, Default)]

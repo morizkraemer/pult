@@ -71,7 +71,7 @@
   .lcd { height: 62px; flex: none; text-align: left; padding: 4px 6px; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px;
     display: flex; flex-direction: column; color: #e0e0e0; min-width: 0; }
   .lcd.run { border-top: 3px solid var(--run); }
-  .lcd.sel { border-color: var(--sel); background: var(--sel-bg); }
+  .lcd.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .lcd.empty { opacity: .4; }
   .num { font-size: 9px; color: var(--dim); }
   .name, .info { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

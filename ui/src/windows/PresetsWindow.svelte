@@ -48,6 +48,6 @@
   .kinds { display: flex; gap: 2px; padding: 3px 3px 0; align-items: center; flex-wrap: wrap; font-size: 10px; }
   .kinds .dim { padding: 0 4px; }
   .kind { height: var(--chip-h); padding: 0 8px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; display: flex; gap: 4px; align-items: center; }
-  .kind.on { border-color: var(--sel); color: var(--sel); }
+  .kind.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .cnt { color: var(--dim); font-family: var(--mono); }
 </style>

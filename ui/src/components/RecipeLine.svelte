@@ -254,7 +254,7 @@
   .ing { flex: 1; min-width: 0; height: 52px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; text-align: left; padding: 4px 8px;
     display: flex; flex-direction: column; justify-content: space-between; color: var(--text); }
   .ing .n { font-size: 9px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
-  .ing.ed { border-color: var(--sel); background: var(--sel-bg); color: var(--sel); }
+  .ing.ed { border-color: var(--sel-line); background: var(--sel-bg); color: var(--sel); }
   .ing.phz .nm { color: var(--phaser); }
   .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .typed { display: flex; gap: 4px; }
@@ -267,7 +267,7 @@
     border: 0; background: transparent; white-space: nowrap; overflow: hidden; }
   .stp .v b { font-family: var(--mono); font-size: 14px; color: var(--bright); font-weight: 500; }
   .stp .v input { width: 60px; height: 20px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); text-align: center; font: inherit; }
-  .stp.on { border-color: var(--sel); }
+  .stp.on { border-color: var(--sel-line); background: var(--sel-bg); }
   .stp.on .v b { color: var(--sel); }
   .res { display: flex; gap: 3px; }
   .fx { flex: 1; min-width: 0; height: 40px; border: 1px solid #2e2e2e; background: #161616; border-radius: 2px; display: flex; flex-direction: column;

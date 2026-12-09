@@ -202,7 +202,7 @@
   .ro { width: 64px; flex: none; height: 42px; background: #1f1f1f; border: 1px solid #3a3a3a; color: var(--bright); border-radius: 2px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; font-size: 13px; }
   .ro small { font-size: 9px; color: var(--dim); }
-  .in { flex: 1; min-width: 0; height: 42px; box-sizing: border-box; background: #0b0b0b; border: 1px solid var(--sel); color: #f2f2f2;
+  .in { flex: 1; min-width: 0; height: 42px; box-sizing: border-box; background: #0b0b0b; border: 1px solid var(--sel-edge); color: #f2f2f2;
     font-size: 20px; padding: 0 10px; border-radius: 2px; outline: none; }
   .in::selection { background: #5a4a14; }
   .err { padding: 0 8px 6px; color: var(--warn); font-size: 11px; }
@@ -221,14 +221,14 @@
   .k { background: #222; border: 1px solid #3a3a3a; color: #ececec; font-size: 16px; border-radius: 2px; padding: 0; min-width: 0; }
   .k:active { filter: brightness(1.5); }
   .k.f { font-size: 12px; color: #cfcfcf; background: #1d1d1d; }
-  .k.pl { background: #3a3212; border-color: var(--sel); color: #f0d77a; font-weight: 600; font-size: 14px; }
+  .k.pl { background: #3a3212; border-color: var(--sel-line); color: #f0d77a; font-weight: 600; font-size: 14px; }
   .k.th { color: #9fc3ff; font-size: 14px; }
   .k:disabled { color: #555; background: #161616; border-color: #262626; }
   .side { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .medium .side { flex-basis: 100%; }
   .tabs { display: flex; gap: 2px; }
   .tab { flex: 1; height: 30px; background: #1b1b1b; border: 1px solid #333; color: #b9b9b9; font-size: 11px; border-radius: 2px 2px 0 0; padding: 0 4px; }
-  .tab.on { background: #262626; color: var(--sel); border-color: var(--sel); border-bottom-color: #262626; }
+  .tab.on { background: #262626; color: var(--sel); border-color: var(--sel-line); border-bottom-color: #262626; }
   .tp { flex: 1; background: #202020; border: 1px solid #333; border-top: 0; padding: 4px; display: grid; gap: 3px; align-content: start;
     grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 42px; min-height: 96px; max-height: 280px; overflow: auto; }
   .medium .tp, .small .tp { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 140px; }
