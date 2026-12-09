@@ -427,7 +427,10 @@
   <button type="button" class="set c" onclick={(e) => { pop = { kind: 'sel', ...popAt(e) }; menu = null; }}><span class="n">SELECTION</span>{selText}</button>
   <button type="button" class="set c" onclick={openPhaser}>Phaser</button>
   <button type="button" class="set c" onclick={openMatricks}>MAtricks</button>
-  {#if isColor}<button type="button" class="set c" onclick={openPicker}>Picker</button>{/if}
+{/snippet}
+{#snippet pickerKey()}
+  <!-- Color picker key: in the top-right corner of the Color encoder page, over the tiles' name strip, so it takes no space. -->
+  {#if isColor}<button type="button" class="pkr" onclick={openPicker} title="Color picker for the selection"><i></i>Picker</button>{/if}
 {/snippet}
 {#snippet encoderRow()}
   {#if timeLayer}
@@ -474,8 +477,6 @@
         <div class="fgs">{@render fgButtons()}</div>
         <button type="button" class="tile c tool" onclick={openPhaser}>Phaser</button>
         <button type="button" class="tile c tool" onclick={openMatricks}>MAtricks</button>
-        <!-- Slot always there so the feature group keys don't move when Color is picked. -->
-        <button type="button" class="tile c tool pk" class:hid={!isColor} disabled={!isColor} aria-hidden={!isColor} onclick={openPicker} title="Color picker for the selection">Picker</button>
       </div>
       <div class="r2">
         <button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>
@@ -484,7 +485,7 @@
         {@render stepBlock(true)}
       </div>
       <div class="r3">
-        <div class="encs" style="grid-template-columns:repeat({PER_PAGE},minmax(0,1fr))">{@render encoderRow()}</div>
+        <div class="encs" style="grid-template-columns:repeat({PER_PAGE},minmax(0,1fr))">{@render encoderRow()}{@render pickerKey()}</div>
         <div class="side">
           <button type="button" class="set c" onclick={stomp} title="MA3 Stomp: phasers on the selection stop and hold the value under them">Stomp</button>
           <button type="button" class="set c" onclick={(e) => (pop = { kind: 'sel', ...popAt(e) })}><span class="n">SELECTION</span>{selText}</button>
@@ -508,7 +509,7 @@
     {#if menu === 'layer'}<div class="pick lp">{@render layerButtons()}</div>{/if}
     {#if menu === 'set'}<div class="pick" use:scrollbar>{@render settings(false)}</div>{/if}
     {#if menu === 'more'}<div class="pick" use:scrollbar>{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}
-    <div class="encs" class:hide={!!menu} style="grid-template-columns:repeat({PER_PAGE},minmax(0,1fr))">{@render encoderRow()}</div>
+    <div class="encs" class:hide={!!menu} style="grid-template-columns:repeat({PER_PAGE},minmax(0,1fr))">{@render encoderRow()}{@render pickerKey()}</div>
   {/if}
 </section>
 
@@ -544,7 +545,6 @@
   .fgs { flex: 1; min-width: 0; display: flex; gap: 2px; }
   .fgs .tile { flex: 1; min-width: 0; }
   .tool { width: 84px; flex: none; }
-  .tool.hid { visibility: hidden; }
   .pgb { width: 110px; flex: none; }
   .lays { flex: 1; min-width: 0; display: flex; gap: 2px; }
   .lays .lay { flex: 1; min-width: 0; }
@@ -555,7 +555,10 @@
   .gm .gmh { height: 34px; flex: none; font-size: 10px; }
   .gmf { flex: 1; min-height: 0; display: flex; }
   .gmf :global(> *) { flex: 1; }
-  .encs { min-width: 0; min-height: 0; display: grid; gap: 2px; }
+  .encs { min-width: 0; min-height: 0; display: grid; gap: 2px; position: relative; }
+  .pkr { position: absolute; top: 0; right: 0; height: 18px; z-index: 2; display: flex; align-items: center; gap: 5px; padding: 0 8px; border: 0; border-left: 1px solid #333; background: #262626; color: #e8e8e8; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+  .pkr:hover { background: #303030; }
+  .pkr i { width: 9px; height: 9px; border-radius: 50%; background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
   .bar.sM .encs, .bar.sS .encs { flex: 1; }
   .encs.hide { display: none; }
   .encx { background: #131313; border: 1px dashed #222; border-radius: 2px; }
