@@ -167,7 +167,9 @@ export function parse(text: string): Parsed {
     // names such as "Full stage", "T bar" or "At front" work too.
     const op = WORDS[t]?.word;
     const extends_ = (op === 'thru' || op === '+' || op === '-') && num(toks[i + 1]);
-    if (p.verb === 'label' && p.label === undefined && lastObj?.spans.length && !num(t) && !extends_) {
+    // Label Sequence 2 Cue 3: a cue of that sequence (the Cue Sheet's tap).
+    const cueOfSeq = lastObj?.kind === 'sequence' && WORDS[t]?.obj === 'cue' && num(toks[i + 1]);
+    if (p.verb === 'label' && p.label === undefined && lastObj?.spans.length && !num(t) && !extends_ && !cueOfSeq) {
       p.label = toks.slice(i).join(' '); break;
     }
     const w = WORDS[t];
@@ -507,6 +509,46 @@ export function poolRef(ref: PresetRef, kind: PresetKind): PresetRef {
   return `${pool}.${ref}`;
 }
 
+/** MA3: labelling several objects with a name that ends in a number counts
+ * up ("Spot 1" → Spot 1, Spot 2 …); without a number they all get the name. */
+export function numberedNames(name: string, n: number): string[] {
+  const m = n > 1 ? /^(.*?)(\d+)$/.exec(name) : null;
+  if (!m) return Array(n).fill(name);
+  const start = parseInt(m[2]);
+  return Array.from({ length: n }, (_, i) => `${m[1]}${start + i}`);
+}
+
+/** The name an object has now ("Group 3", "Executor 1.101" → its sequence),
+ * for the Label pop-up; undefined where Pult can't tell (views, macros). */
+export function currentName(ctx: Context, words: string): string | undefined {
+  try {
+    const parsed = parse(words);
+    const o = parsed.objects.find((x) => x.kind === 'cue') ?? parsed.objects[0];
+    if (!o || o.spans.length !== 1) return undefined;
+    const s = ctx.show;
+    switch (o.kind) {
+      case 'group': return s.groups.find((x) => x.id === single(o))?.name;
+      case 'sequence': return s.sequences.find((x) => x.id === single(o))?.name;
+      case 'executor': {
+        const id = execSequence(ctx, findExecutor(ctx, o.spans[0].from));
+        return s.sequences.find((x) => x.id === id)?.name;
+      }
+      case 'preset': {
+        const ref = poolRef(presetRef(o), ctx.presetKind);
+        return s.presets.find((x) => presetAddress(x) === ref)?.name;
+      }
+      case 'fixture': return s.fixtures.find((x) => x.id === single(o))?.name;
+      case 'cue': {
+        const seq = s.sequences.find((x) => x.id === cueSequence(ctx, parsed));
+        return seq?.cues.find((c) => c.number === single(o))?.name;
+      }
+      case 'page': return s.pages?.find((x) => x.number === single(o))?.name;
+      case 'shape': return s.shapes?.find((x) => x.id === single(o))?.name;
+      default: return undefined;
+    }
+  } catch { return undefined; }
+}
+
 /** Cue numbers an object names, read against the sequence's cues (Thru takes every cue in between). */
 function cueNumbers(o: ObjRef, seq: Sequence | undefined): number[] {
   const out: number[] = [];
@@ -731,10 +773,36 @@ export function plan(p: Parsed, ctx: Context): Plan {
 
     case 'label': {
       if (!first || p.label === undefined) throw new Error('Label <object> <n> "name"');
+      const cueObj = p.objects.find((o) => o.kind === 'cue');
+      if (cueObj) {
+        const sequence = cueSequence(ctx, p);
+        const seq = ctx.show.sequences.find((s) => s.id === sequence);
+        const numbers = cueNumbers(cueObj, seq).filter((n) => seq?.cues.some((c) => c.number === n));
+        if (!numbers.length) throw new Error(`no such cue in sequence ${sequence}`);
+        return { commands: numbers.map((number) => ({ cmd: 'edit', op: 'update_cue', sequence, number, name: p.label })) };
+      }
       if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'macro') return { commands: [], macro: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'shape') return { commands: [], shape: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label }] };
+      // MA3: Label Executor names the sequence on it.
+      if (first.kind === 'executor') {
+        const id = execSequence(ctx, findExecutor(ctx, first.spans[0].from));
+        if (id == null) throw new Error(`executor ${first.spans[0].from} holds no sequence`);
+        return { commands: [{ cmd: 'edit', op: 'rename', pool: 'sequence', id, name: p.label }] };
+      }
+      if (first.kind === 'fixture') {
+        const ids = expandFixtures(first);
+        if (ids.some(isCell)) throw new Error('cells take their fixture\'s name; label the fixture');
+        const names = numberedNames(p.label, ids.length);
+        return {
+          commands: ids.map((id, i) => {
+            const f = ctx.show.fixtures.find((x) => x.id === id);
+            if (!f) throw new Error(`no fixture ${id}`);
+            return { cmd: 'edit', op: 'put_fixture', fixture: { ...f, name: names[i] } };
+          }),
+        };
+      }
       if (!['group', 'preset', 'sequence'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
       let id = single(first);
       if (first.kind === 'preset') {

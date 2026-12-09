@@ -162,6 +162,8 @@ class Swipey {
 }
 
 export const swipey = new Swipey();
+// Label key, then a tap on any object: the same name pop-up as Swipey's Label.
+ui.askLabel = (words, name) => { swipey.labelling = { target: { words, name, empty: false }, name }; };
 
 if (typeof window !== 'undefined') {
   // While the keys are open the finger slides on them, not the pool: stop

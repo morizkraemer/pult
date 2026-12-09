@@ -266,6 +266,8 @@
   let lineMore = $state(false);
   $effect(() => { if (size !== 'small') { pop = false; more = false; } });
   function tapCue(c: Cue) {
+    // Label, then a cue: name it (MA3), here in this sheet's sequence.
+    if (seq && /^(label|lab|la)$/i.test(ui.line.trim())) { void ui.object(`Sequence ${seq.id} Cue ${c.number}`); return; }
     if (size === 'small' && cue === c) pop = true;
     pick(c);
   }

@@ -3,7 +3,7 @@
 
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
-import { parse, plan, tokenize, type Context, type StoreAsk, type PresetScope } from './commandline';
+import { currentName, parse, plan, tokenize, type Context, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
@@ -261,11 +261,24 @@ class Ui {
    * returns false for words it does not want. */
   pick = $state<{ label: string; take: (words: string) => boolean } | null>(null);
 
+  /** Opens the Label name pop-up (set by the Swipey module, which draws it). */
+  askLabel: ((words: string, name: string) => void) | null = null;
+
   async object(words: string, fallback?: () => void) {
     if (this.pick && !this.line.trim() && this.pick.take(words)) return;
     if (!this.line.trim()) {
       if (fallback) fallback();
       else await this.run(words);
+      return;
+    }
+    // MA3: Label, then a tap, asks for the name in a pop-up (no quotes).
+    const toks = tokenize(this.line);
+    if (toks.length === 1 && ['label', 'lab', 'la'].includes(toks[0].toLowerCase()) && this.askLabel) {
+      const ctx = this.context();
+      this.line = '';
+      const m = /^(Macro|View) (\d+)$/.exec(words);
+      const local = m && (m[1] === 'Macro' ? this.macros : screens.views).find((x) => x.id === +m[2])?.name;
+      this.askLabel(words, local ?? (ctx && currentName(ctx, words)) ?? '');
       return;
     }
     this.type(words);
