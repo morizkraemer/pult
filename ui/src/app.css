@@ -101,3 +101,9 @@ tr.ln td { color: #a8a8a8; border-bottom-color: #181818; }
 .sb-cur.below { transform: translate(-50%, -100%); }
 .sb-cur[hidden] { display: none; }
 .touch .sb-cur { height: 34px; border-radius: 17px; font-size: 12px; }
+/* Pools keep every cell on the screen grid: the scrollbar takes no space there. It is a thin
+   marker over the right edge that only shows the position; pools scroll by swipe or wheel. */
+.wb.pool.sb-host { padding-right: 0 !important; }
+.poolwin .sb-rail.sb-v { left: auto !important; right: 0; width: 3px !important; background: none; border: 0; pointer-events: none; }
+.poolwin .sb-rail.sb-v::before, .poolwin .sb-tick, .poolwin .sb-corner { display: none; }
+.poolwin .sb-v .sb-thumb, .poolwin .sb-v .sb-thumb.on { left: 0; right: 0; border-radius: 0; background: rgba(255, 255, 255, .5); }
