@@ -66,8 +66,8 @@
   .grid .tile { height: 54px; position: relative; }
   /* One object per screen grid cell: rows divide the window height exactly. */
   /* MA3 structure: every cell (title, stored, empty) fills its screen grid cell edge to edge,
-     with a 1 px line between cells and no padding inside the window. */
-  .grid.cells { gap: 1px; padding: 0; --rh: calc((100cqh - (var(--rows) - 1) * 1px) / var(--rows)); grid-auto-rows: var(--rh); }
+     with a 2 px line between cells and no padding inside the window. */
+  .grid.cells { gap: 2px; padding: 0; --rh: calc((100cqh - (var(--rows) - 1) * 2px) / var(--rows)); grid-auto-rows: var(--rh); }
   .grid.cells .tile { height: auto; scroll-snap-align: start; border-radius: 0; }
   .grid.cells .tile:not(.emp):not(.sel):not(.run):not(.title) { background: #363636; border-color: #363636; color: var(--bright); }
   .grid.cells .tile.run { background: #1b261d; }
