@@ -5,6 +5,7 @@
   import Setup from '../views/Setup.svelte';
   import Mapping from '../views/Mapping.svelte';
   import DisplayConfig from './DisplayConfig.svelte';
+  import { storePrefs } from '../lib/storePrefs.svelte';
 
   const TABS: { id: Exclude<Menu, null>; name: string }[] = [
     { id: 'patch', name: 'Patch' }, { id: 'mapping', name: 'Input mapping' }, { id: 'setup', name: 'Setup' }, { id: 'display', name: 'Configure display' },
@@ -15,6 +16,8 @@
   <div class="mt">
     <b>Menu</b>
     {#each TABS as t}<button type="button" class="tab" class:on={screens.menu === t.id} onclick={() => (screens.menu = t.id)}>{t.name}</button>{/each}
+    <!-- MA3 Store Settings is a pop-up, not a Menu page: it opens over the screen. -->
+    <button type="button" class="tab" onclick={() => { screens.menu = null; storePrefs.open = true; }}>Store settings</button>
     <span style="flex:1"></span>
     <button type="button" class="tab" onclick={() => (screens.menu = null)} aria-label="Close menu">✕ Close</button>
   </div>

@@ -4,10 +4,15 @@
 
 import { engine } from './engine.svelte';
 import { ui } from './ui.svelte';
+import { storePrefs } from './storePrefs.svelte';
 
 export type Mode = 'blind' | 'preview' | 'highlight' | 'freeze';
-/** `mode`: a programmer mode the key lights up for while it is on. */
-export type CommandKey = { l: string; kind?: 'obj' | 'num' | 'go'; mode?: Mode; act: () => void };
+/** `mode`: a programmer mode the key lights up for while it is on.
+ *  `hold`: what holding the key about a second does (after `act` ran on the press). */
+export type CommandKey = { l: string; kind?: 'obj' | 'num' | 'go'; mode?: Mode; act: () => void; hold?: () => void };
+
+/** How long a key is held before its `hold` runs (MA3: about a second). */
+export const HOLD_MS = 800;
 
 const w = (word: string) => () => ui.type(word);
 const fire = (cmd: string) => () => engine.fire({ cmd });
@@ -16,7 +21,8 @@ export const COMMAND_KEYS: CommandKey[] = [
   { l: 'Fixture', kind: 'obj', act: w('Fixture') }, { l: 'Group', kind: 'obj', act: w('Group') }, { l: 'Preset', kind: 'obj', act: w('Preset') },
   { l: 'Macro', kind: 'obj', act: w('Macro') }, { l: 'Sequ', kind: 'obj', act: w('Sequence') },
   { l: 'Cue', kind: 'obj', act: w('Cue') }, { l: 'Exec', kind: 'obj', act: w('Executor') }, { l: 'Page', kind: 'obj', act: w('Page') },
-  { l: 'Store', act: w('Store') }, { l: 'Update', act: w('Update') },
+  // Hold Store: the Store settings pop-up (MA3), and the typed Store goes again.
+  { l: 'Store', act: w('Store'), hold: () => { ui.line = ui.line.replace(/\s*Store\s*$/i, ''); storePrefs.open = true; } }, { l: 'Update', act: w('Update') },
   { l: 'Delete', act: w('Delete') }, { l: 'Label', act: w('Label') }, { l: 'Assign', act: w('Assign') }, { l: 'Goto', act: w('Goto') },
   // MA3 Stomp: phasers on the selection stop and hold their static value.
   // (Esc made way: Clear already empties a typed line first, as on MA3.)

@@ -96,6 +96,14 @@ describe('store', () => {
     expect(run('Store Cue 2 /cueonly').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, cueOnly: true });
     expect(run('Store Cue 7 /skiptracked').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7, skip_tracked: true }]);
     expect(run('Store Cue 2 /skiptracked').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, skipTracked: true });
+    // Store settings (hold Store): defaults for every Store, typed options win.
+    const sd = (o: object) => ({ storeDefaults: { ifNotEmpty: 'ask' as const, cueOnly: false, shield: 'off' as const, skipTracked: false, ...o } });
+    expect(run('Store Cue 7', sd({ skipTracked: true })).commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7, skip_tracked: true }]);
+    expect(run('Store Cue 7 /noskiptracked', sd({ skipTracked: true })).commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7 }]);
+    expect(run('Store Cue 7', sd({ cueOnly: true, shield: 'above_zero' })).commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7, cue_only: true, shield: 'above_zero' }]);
+    expect(run('Store Cue 2', sd({ ifNotEmpty: 'merge' })).commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 2, mode: 'merge' }]);
+    expect(run('Store Cue 2', sd({ skipTracked: true })).storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2 });
+    expect(run('Store Cue 2 /noskiptracked').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, skipTracked: false });
     expect(run('Store Cue 2 /remove /cueonly').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 2, mode: 'remove', cue_only: true }]);
   });
   it('stores into the cue being edited', () => {
