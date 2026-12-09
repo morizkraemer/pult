@@ -7,8 +7,10 @@ type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
 class Engine {
   connected = $state(false);
-  show = $state<Show | null>(null);
-  snap = $state<Snapshot | null>(null);
+  // Raw, not deep state: both are replaced whole by every message (25 Hz for
+  // the snapshot) and never changed in place, so a deep proxy only costs.
+  show = $state.raw<Show | null>(null);
+  snap = $state.raw<Snapshot | null>(null);
   /** Values the operator works with: the blind frame in Blind or Preview, else the stage. */
   get seen() { return this.snap?.blind_fixtures ?? this.snap?.fixtures ?? null; }
   version = $state('');
@@ -47,7 +49,7 @@ class Engine {
         this.show = msg.show;
         break;
       case 'state':
-        this.snap = msg;
+        this.snap = this.keepUnchanged(msg);
         break;
       case 'input':
         this.onInput?.(msg);
@@ -61,6 +63,23 @@ class Engine {
         break;
       }
     }
+  }
+
+  // The programmer and the selection rarely change between snapshots, but
+  // arrive as new objects every time. Keeping the previous object when the
+  // content is the same lets everything derived from them (encoder bar,
+  // touched attributes) skip the work.
+  private lastProg = '';
+  private lastSel = '';
+  private keepUnchanged(msg: Snapshot): Snapshot {
+    const prev = this.snap;
+    const prog = JSON.stringify(msg.state?.programmer);
+    if (prev && prog === this.lastProg) msg.state.programmer = prev.state.programmer;
+    this.lastProg = prog;
+    const sel = JSON.stringify(msg.selection);
+    if (prev && sel === this.lastSel) msg.selection = prev.selection;
+    this.lastSel = sel;
+    return msg;
   }
 
   /** Sends one command; resolves with its data or rejects with the engine's error. */
