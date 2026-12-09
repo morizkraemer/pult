@@ -4,6 +4,7 @@
   // fader follows one finger, so several faders can move at once.
   import { latest } from '../lib/frame';
   import { startDrag, type Drag } from '../lib/drag';
+  import { calc } from '../lib/calc.svelte';
   let { value, onChange, label = '' }: { value: number; onChange: (v: number) => void; label?: string } = $props();
   let track: HTMLDivElement;
   let start: { y: number; v: number } | null = null;
@@ -31,6 +32,15 @@
     start = null; held = null; drag = null;
   }
   $effect(() => () => drag?.stop());
+  // The number under the fader opens the calculator (MA3 fader pop-up: tap = calculator).
+  function typeIn(e: MouseEvent) {
+    calc.open({
+      title: label || 'Fader', value: Math.round(value * 1000) / 10, min: 0, max: 100, unit: '%',
+      anchor: (e.currentTarget as Element).getBoundingClientRect(),
+      specials: [{ label: 'Full', sub: '100 %', run: () => onChange(1) }, { label: 'Half', sub: '50 %', run: () => onChange(0.5) }, { label: 'Zero', sub: '0 %', run: () => onChange(0) }],
+      apply: (v) => onChange(v / 100),
+    });
+  }
   function key(e: KeyboardEvent) {
     const step = e.shiftKey ? 0.1 : 0.01;
     if (e.key === 'ArrowUp') onChange(Math.min(1, value + step));
@@ -43,7 +53,7 @@
 <div class="fader" bind:this={track} role="slider" tabindex="0" aria-label={label} aria-valuemin={0} aria-valuemax={100}
   aria-valuenow={Math.round(shown * 100)} onpointerdown={down} onkeydown={key}>
   <div class="in"><div class="rail"><div class="fill" style="height:{shown * 100}%"></div><div class="knob" style="bottom:calc({shown * 100}% - 9px)"></div></div>
-  <div class="val m">{Math.round(shown * 100)}</div></div>
+  <button type="button" class="val m" aria-label="Type a value for {label}" onpointerdown={(e) => e.stopPropagation()} onclick={typeIn}>{Math.round(shown * 100)}</button></div>
 </div>
 
 <style>
@@ -52,7 +62,9 @@
   .rail { position: relative; width: 6px; background: #242424; }
   .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #6a6a6a; }
   .knob { position: absolute; left: -17px; width: 40px; height: 18px; border-radius: 2px; background: #bdbdbd; }
-  .val { align-self: flex-start; font-size: 13px; color: #d6d6d6; min-width: 24px; }
+  .val { align-self: flex-start; font-size: 13px; color: #d6d6d6; min-width: 34px; min-height: 30px; padding: 0 4px; background: none;
+    border: 1px solid transparent; border-radius: 2px; }
+  .val:hover, .val:active { border-color: var(--tile-line); background: var(--tile); }
   /* Narrow (small Playbacks or Masters window): centred rail, slimmer knob, no number. */
   @container (max-width: 84px) {
     .in { justify-content: center; padding-left: 0; gap: 0; }

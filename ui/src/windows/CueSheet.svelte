@@ -17,6 +17,7 @@
   import { fitColumns, sizeClass } from '../lib/winSize';
   import { isRecipe, matricksText } from '../lib/recipe';
   import RecipeLine from '../components/RecipeLine.svelte';
+  import { calc } from '../lib/calc.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -206,6 +207,25 @@
   // A freshly shown field takes focus so the keyboard comes up.
   const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
 
+  // Times and numbers open the calculator (MA3 time calculator: s, m:s,
+  // frames; D H M S F keys) instead of an on-screen keyboard.
+  const TIME_KEYS = new Set(['fade', 'delay', 'wait', 'off_fade']);
+  function openCalc(key: string, title: string, value: number, at?: Element) {
+    calc.open({
+      title, kind: TIME_KEYS.has(key) ? 'time' : 'number', value, min: 0, unit: 's',
+      anchor: at?.getBoundingClientRect(),
+      apply: (v) => commit(key, String(v)),
+    });
+  }
+  // A tap on the Fade or Delay cell of the cue that is already selected
+  // edits it (MA3: tap a selected cell again to edit).
+  function cellTap(e: MouseEvent, c: Cue, key: 'fade' | 'delay') {
+    if (cue !== c) return;
+    e.stopPropagation();
+    openCalc(key, `Cue ${c.number} ${key === 'fade' ? 'Fade' : 'Delay'}`, c[key], e.currentTarget as Element);
+  }
+
+  const calcTitle = (key: string) => (key === 'off_fade' ? `Sequence ${seq?.id ?? ''}` : `Cue ${cue?.number ?? ''}`);
   type Tile = { k: string; v: string; key?: string; raw?: string; numeric?: boolean; tap?: () => void; on?: boolean };
   const cueTiles = $derived<Tile[]>(cue ? [
     { k: 'TRIGGER', v: trig(cue.trigger), tap: cycleTrigger },
@@ -292,8 +312,8 @@
             {#if k === 'no'}<td class="m">{c.number}</td>
             {:else if k === 'name'}<td class="nm">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
             {:else if k === 'trig'}<td>{trig(c.trigger)}</td>
-            {:else if k === 'fade'}<td class="m">{num(c.fade)}</td>
-            {:else if k === 'delay'}<td class="m">{num(c.delay)}</td>
+            {:else if k === 'fade'}<td class="m ed" class:edt={cue === c} onclick={(e) => cellTap(e, c, 'fade')}>{num(c.fade)}</td>
+            {:else if k === 'delay'}<td class="m ed" class:edt={cue === c} onclick={(e) => cellTap(e, c, 'delay')}>{num(c.delay)}</td>
             {:else if k === 'lines'}<td class="m">{c.lines.length}</td>
             {:else}<td class="note">{c.note ?? ''}</td>{/if}
           {/each}
@@ -318,7 +338,7 @@
               {:else if k === 'mx'}<td class="nm">{#if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
               {:else if selLine === i}
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-                <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" placeholder={num(k === 'fade' ? cue.fade : cue.delay)} value={l[k] ?? ''} onchange={(e) => lineTime(k, e.currentTarget.value)} /></td>
+                <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" data-calc-kind="time" data-calc-title="Line {i + 1} {k === 'fade' ? 'Fade' : 'Delay'}" min="0" placeholder={num(k === 'fade' ? cue.fade : cue.delay)} value={l[k] ?? ''} onchange={(e) => lineTime(k, e.currentTarget.value)} /></td>
               {:else}<td class="m">{lineTm(l, k)}</td>{/if}
             {/each}
             {#if LINE_ORDER.length > lineCols.length || allLines}<td></td>{/if}
@@ -380,7 +400,7 @@
           <input use:focus class:m={t.numeric} inputmode={t.numeric ? 'decimal' : 'text'} value={t.raw}
             onkeydown={(e) => keys(e, t.key!)} onblur={(e) => field === t.key && commit(t.key!, e.currentTarget.value)} /></label>
       {:else}
-        <button type="button" class="tile" class:on={t.on} onclick={() => (t.tap ? t.tap() : (field = t.key ?? null))}><span class="n">{t.k}</span><span class="l">{t.v}</span></button>
+        <button type="button" class="tile" class:on={t.on} onclick={(e) => (t.tap ? t.tap() : t.numeric && t.key ? openCalc(t.key, `${calcTitle(t.key)} ${t.k[0]}${t.k.slice(1).toLowerCase()}`, parseFloat(t.raw ?? '0') || 0, e.currentTarget) : (field = t.key ?? null))}><span class="n">{t.k}</span><span class="l">{t.v}</span></button>
       {/if}
     {/each}
   </div>
@@ -533,6 +553,8 @@
   .scroll { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; }
   tr { cursor: pointer; }
   tr.lrn td { background: var(--sel-bg); color: var(--sel); }
+  /* Fade / Delay of the selected cue: tap again to type a time. */
+  tr.lrn td.edt { text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
   .note { color: var(--dim); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
   .btns { display: grid; gap: 2px; padding: 3px; flex: none; }
   .g6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }

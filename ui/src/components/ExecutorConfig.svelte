@@ -71,7 +71,8 @@
         <div class="lbl dim">Speed master: {bpm ? `${Math.round(bpm)} BPM drives its phasers` : 'scales phaser speed (no BPM set)'}</div>
         <div class="row">
           <button type="button" class="tile c" onclick={() => send({ cmd: 'learn', executor: e.id })}>Learn (tap)</button>
-          <input class="bpm m" inputmode="decimal" placeholder="BPM" bind:value={bpmText}
+          <input class="bpm m" inputmode="decimal" placeholder="BPM" bind:value={bpmText} data-calc-title="Speed master BPM" min="0" data-calc-unit="BPM"
+            onchange={() => { if (Number(bpmText) > 0) { send({ cmd: 'speed_bpm', executor: e.id, bpm: Number(bpmText) }); bpmText = ''; } }}
             onkeydown={(ev) => { if (ev.key === 'Enter' && Number(bpmText) > 0) { send({ cmd: 'speed_bpm', executor: e.id, bpm: Number(bpmText) }); bpmText = ''; } }} />
           <button type="button" class="tile c" disabled={!bpm} onclick={() => send({ cmd: 'speed_bpm', executor: e.id, bpm: null })}>Clear BPM</button>
         </div>

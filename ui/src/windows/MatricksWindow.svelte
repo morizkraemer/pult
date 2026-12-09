@@ -4,6 +4,7 @@
   // of the selection with each fixture's Next step and fan weight.
   import { engine } from '../lib/engine.svelte';
   import { ALIGNS, AXES, activeOf, positionsOf, stepOfUnit, units, weight } from '../lib/matricks';
+  import { calc } from '../lib/calc.svelte';
   import { NO_MATRICKS, type Align, type Axis, type Matricks } from '../lib/types';
 
   const prog = $derived(engine.snap?.state.programmer);
@@ -21,6 +22,13 @@
   ];
   const set = (patch: Partial<Matricks>) => engine.fire({ cmd: 'set_matricks', matricks: { ...m, ...patch } });
   const bump = (k: Key, d: number) => { const v = Math.max(0, Math.min(99, (m[k] <= 1 ? 1 : m[k]) + d)); set({ [k]: v <= 1 ? 0 : v }); };
+  // Tap the number: type it (MA3 calculator); None / Off = 0.
+  const typeIn = (r: { key: Key; name: string }, e: MouseEvent) => calc.open({
+    title: `MAtricks ${r.name}`, value: m[r.key] > 1 ? m[r.key] : 0, min: 0, max: 99, integer: true,
+    anchor: (e.currentTarget as Element).getBoundingClientRect(),
+    specials: [{ label: 'None', sub: 'off', run: () => set({ [r.key]: 0 }) }],
+    apply: (v) => set({ [r.key]: v <= 1 ? 0 : v }),
+  });
   const seed = () => 1 + Math.floor(Math.random() * 0x7ffffffe);
 
   // Preview: the selection in MAtricks order (grid lines, Shuffle), the
@@ -62,7 +70,7 @@
       <div class="row">
         <div class="tile lab">{#if size === 'large'}<span class="n">{r.name.toUpperCase()}</span><span class="l">{r.info}</span>{:else}<span class="l">{r.name}</span>{/if}</div>
         <button type="button" class="k" onclick={() => bump(r.key, -1)} aria-label="Less {r.name}">−</button>
-        <div class="tile c m val" class:sel={m[r.key] > 1}>{m[r.key] > 1 ? m[r.key] : 'Off'}</div>
+        <button type="button" class="tile c m val" class:sel={m[r.key] > 1} onclick={(e) => typeIn(r, e)} aria-label="Type {r.name}">{m[r.key] > 1 ? m[r.key] : 'Off'}</button>
         <button type="button" class="k" onclick={() => bump(r.key, 1)} aria-label="More {r.name}">+</button>
       </div>
     {/each}

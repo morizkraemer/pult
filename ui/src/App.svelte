@@ -13,10 +13,14 @@
   import StoreOptions from './components/StoreOptions.svelte';
   import { ui } from './lib/ui.svelte';
   import { controller } from './lib/controller.svelte';
+  import Calculator from './components/Calculator.svelte';
+  import { installCalcInputs } from './lib/calc.svelte';
 
   engine.connect();
   engine.onInput = (m) => controller.handle(m);
   controller.start();
+  // Number fields open the calculator on tap (MA3), not the on-screen keyboard.
+  installCalcInputs();
   // Tell the engine which screen this is, again whenever the number changes.
   $effect(() => { void screens.number; rights.identify(); });
 
@@ -81,6 +85,7 @@
 <ScreenPopups />
 <Swipey />
 <StoreOptions />
+<Calculator />
 
 <style>
   .app { height: 100%; display: flex; flex-direction: column; gap: 2px; }

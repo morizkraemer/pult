@@ -178,7 +178,7 @@
         <span class="dim">sACN in</span>
         <button type="button" class="tile c sm" class:sel={config.sacn_in} onclick={() => setConfig({ sacn_in: !config.sacn_in })}>{config.sacn_in ? (config.sacn_in_universes?.length ? 'On' : 'On · add universes') : 'Off'}</button>
         <span class="dim">sACN universes</span>
-        <input class="m" bind:value={sacnText} onchange={applySacn} placeholder="e.g. 10 11" inputmode="numeric" />
+        <input class="m" bind:value={sacnText} onchange={applySacn} placeholder="e.g. 10 11" inputmode="numeric" data-calc="off" />
         <span class="dim">This screen</span>
         <button type="button" class="tile c sm" class:sel={controller.takesInput} onclick={() => (controller.takesInput = !controller.takesInput)}>{controller.takesInput ? 'Takes keys and encoders' : 'Ignores keys and encoders'}</button>
       </div>
