@@ -396,9 +396,12 @@ impl Library {
 
     pub async fn search(&self, query: &str, sources: &[SourceKind]) -> SearchResult {
         let terms: Vec<String> = query.split_whitespace().map(|t| t.to_lowercase()).collect();
+        // "mh1" finds "MH 1", "mh-1" finds "MH1": spaces and punctuation
+        // don't count, inside a word or between words.
+        let compact_terms: Vec<String> = terms.iter().map(|t| compact(t)).collect();
         let matches = |hay: &str| {
-            let hay = hay.to_lowercase();
-            terms.iter().all(|t| hay.contains(t.as_str()))
+            let hay = compact(hay);
+            compact_terms.iter().all(|t| hay.contains(t.as_str()))
         };
         let want = |k: SourceKind| sources.is_empty() || sources.contains(&k);
         let mut res = SearchResult {
@@ -835,6 +838,14 @@ impl Library {
     }
 }
 
+/// Lower case, letters and digits only, for search matching.
+fn compact(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 fn offline_hint(e: &reqwest::Error) -> String {
     if e.is_connect() || e.is_timeout() {
         "offline (cannot reach the server)".into()
@@ -1005,6 +1016,25 @@ mod tests {
         assert_eq!(hit.hardware_verified.as_deref(), Some("no"));
         assert!(!hit.in_library);
         assert_eq!(hit.modes.as_ref().unwrap()[0].footprint, 17);
+
+        // However Moriz types it.
+        for q in [
+            "rush",
+            "mh1",
+            "Rush MH1",
+            "martin mh-1 profile+",
+            "MH 1 PROFILE PLUS",
+        ] {
+            assert!(
+                lib.search(q, &[SourceKind::Pult])
+                    .await
+                    .hits
+                    .iter()
+                    .any(|h| h.key == "martin/rush-mh-1-profile-plus"),
+                "{q:?} does not find the MH1"
+            );
+        }
+        assert!(lib.search("mh2", &[SourceKind::Pult]).await.hits.is_empty());
 
         let e = lib
             .fetch(SourceKind::Pult, "martin/rush-mh-1-profile-plus")
