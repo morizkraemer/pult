@@ -23,9 +23,9 @@
   import { ALIGNS } from '../lib/matricks';
   import { NO_MATRICKS, presetAddress, type ChannelDef, type FixtureId, type Preset } from '../lib/types';
   import { calc, type CalcKey } from '../lib/calc.svelte';
-  import { focus, type FocusTarget } from '../lib/focus.svelte';
+  import { focus, stepper, type FocusTarget } from '../lib/focus.svelte';
   import {
-    LAYERS, LAYER_COLOR, LAYER_SCALE, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
+    LAYERS, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
   } from '../lib/steps';
 
   const show = $derived(engine.show);
@@ -164,8 +164,18 @@
   });
 
   // One turn: the attribute, or (Link Values Feature) every attribute on the bar.
+  // Measure lands on musical values: whole beats, quarter beats in Fine
+  // (MA3 types Measure in beats). The turn adds up until a step is reached.
+  const measureTurn = stepper(MEASURE_STEP_TURN);
   function turn(a: string, d: number) {
     const attrs = ui.linkValues === 'feature' ? shownAttrs : [a];
+    if (layer === 'measure') {
+      const n = measureTurn(d);
+      if (!n) return;
+      const beats = n * (ui.resolution === 'fine' ? 0.25 : 1);
+      for (const x of attrs) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: beats });
+      return;
+    }
     d *= res;
     for (const x of attrs) {
       if (layer === 'absolute') engine.fire({ cmd: 'nudge_attribute', attribute: x, delta: d });

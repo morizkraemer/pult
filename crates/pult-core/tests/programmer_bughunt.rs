@@ -202,7 +202,38 @@ fn measure_layer() {
         .iter()
         .find_map(|l| l.phaser(&show))
         .unwrap();
-    assert_eq!(p.measure, Some(0.125));
+    assert_eq!(p.measure, Some(0.25));
+    // Moriz, 9 Dec: "2.72 beats", definitely not. Odd values snap.
+    let set = |st: &mut EngineState, m: f32| {
+        for l in &mut st.programmer.lines {
+            if let LineContent::Phaser(p) = &mut l.content {
+                p.measure = Some(m);
+            }
+        }
+    };
+    let get = |st: &EngineState| {
+        st.programmer
+            .lines
+            .iter()
+            .find_map(|l| l.phaser(&show))
+            .unwrap()
+            .measure
+    };
+    set(&mut st, 2.72);
+    st.nudge_layer(&show, PhaserLayer::Measure, &d, 1.0)
+        .unwrap();
+    assert_eq!(get(&st), Some(3.0));
+    set(&mut st, 2.72);
+    st.nudge_layer(&show, PhaserLayer::Measure, &d, -1.0)
+        .unwrap();
+    assert_eq!(get(&st), Some(2.0));
+    set(&mut st, 2.72);
+    st.nudge_layer(&show, PhaserLayer::Measure, &d, 0.25)
+        .unwrap();
+    assert_eq!(get(&st), Some(2.75));
+    st.nudge_layer(&show, PhaserLayer::Measure, &d, 0.25)
+        .unwrap();
+    assert_eq!(get(&st), Some(3.0));
 }
 
 /// The Phase encoder on Pan shifted every phaser on the selection, a
