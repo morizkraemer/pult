@@ -18,7 +18,7 @@
   let area: HTMLDivElement;
 
   type Drag =
-    | { kind: 'move'; id: string; start: Rect; px: number; py: number; moved: boolean }
+    | { kind: 'move'; id: string; start: Rect; px: number; py: number; moved: boolean; tile?: boolean }
     | { kind: 'resize'; id: string; start: Rect; px: number; py: number }
     | { kind: 'draw'; cx: number; cy: number; px: number; py: number; moved: boolean };
   let drag = $state<Drag | null>(null);
@@ -36,10 +36,12 @@
   }
   const others = (id?: string) => s.windows.filter((w) => w.id !== id);
 
-  function startMove(e: PointerEvent, w: WindowSpec) {
-    if (locked || e.button !== 0 || drag) return;
+  function startMove(e: PointerEvent, w: WindowSpec, tile = false) {
+    if (e.button !== 0 || drag) return;
+    // A locked screen still opens settings from a title tile.
+    if (locked) { if (tile) screens.popup = { kind: 'settings', window: w.id }; return; }
     capture(e.currentTarget as HTMLElement, e);
-    drag = { kind: 'move', id: w.id, start: { x: w.x, y: w.y, w: w.w, h: w.h }, px: e.clientX, py: e.clientY, moved: false };
+    drag = { kind: 'move', id: w.id, start: { x: w.x, y: w.y, w: w.w, h: w.h }, px: e.clientX, py: e.clientY, moved: false, tile };
   }
   function startResize(e: PointerEvent, w: WindowSpec) {
     if (locked || e.button !== 0 || drag) return;
@@ -88,6 +90,7 @@
     ghost = null;
     if (!d) return;
     if (d.kind === 'move') {
+      if (!d.moved && d.tile) { screens.popup = { kind: 'settings', window: d.id }; return; }
       if (!d.moved) {
         // Double tap on the title bar: as large as the free space allows.
         const now = Date.now();
@@ -118,7 +121,8 @@
   {#each s.windows as w (w.id)}
     {@const def = windowDef(w.type)}
     {@const title = def?.title?.(w, engine.show) ?? def?.name ?? w.type}
-    {@const bar = w.settings?.titleBar !== false}
+    {@const tile = def?.header === 'tile'}
+    {@const bar = !tile && w.settings?.titleBar !== false}
     <section class="win gw" class:moving={drag && 'id' in drag && drag.id === w.id} style={pos(w)} aria-label={title}>
       {#if bar}
         <div class="wt" onpointerdown={(e) => startMove(e, w)}>
@@ -127,13 +131,13 @@
           <b>{title}</b>
           {#if def?.bar}<span class="wbar"><def.bar /></span>{/if}
         </div>
-      {:else}
+      {:else if !tile}
         <button type="button" class="logo float" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w)}
           onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
       {/if}
-      <div class="wb" use:scrollbar style="zoom:{zoom(w)}">
+      <div class="wb" class:pool={tile} use:scrollbar style="zoom:{zoom(w)}">
         {#if def}
-          <def.body {...def.props?.(w) ?? {}} />
+          <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />
         {:else}
           <p class="dim" style="margin:8px">Unknown window "{w.type}". Delete it in its settings.</p>
         {/if}
@@ -162,6 +166,7 @@
   .gw.moving { opacity: .5; }
   .wt { padding-left: 0; cursor: grab; touch-action: none; }
   .locked .wt { cursor: default; }
+  .wb.pool { container-type: size; scroll-snap-type: y proximity; scroll-padding: 3px; }
   .wbar { min-width: 0; display: flex; cursor: default; }
   .logo { width: var(--bar-h); height: calc(var(--bar-h) - 1px); flex: none; border: 0; border-right: 1px solid var(--line); background: #232323; color: #a8a8a8; font-size: 13px; padding: 0; }
   .logo:hover { color: var(--sel); }

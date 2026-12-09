@@ -5,12 +5,12 @@
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
-  import type { WindowSettings } from '../lib/layout';
+  import type { PoolHead, WindowSettings } from '../lib/layout';
   import { PRESET_POOLS, presetNumber, type Preset, type PresetKind, type Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
   import type { SwipeTarget } from '../lib/swipey.svelte';
 
-  let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
+  let { id, settings = {}, head }: { id: string; settings?: WindowSettings; head?: PoolHead } = $props();
 
   const show = $derived(engine.show);
   const prog = $derived(engine.snap?.state.programmer);
@@ -38,11 +38,13 @@
   }
 </script>
 
+{#if !head}
 <div class="kinds">
   <span class="dim">{dynamic ? 'Dynamic' : 'Fixed'}</span>
   {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={kind === p.kind} onclick={() => pick(p.kind)}>{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
 </div>
-<Pool title="Presets" bare {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
+{/if}
+<Pool title="Presets" bare head={head && { ...head, title: `${pool?.pool} ${pool?.name}`, mark: dynamic ? 'Dyn' : '' }} {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
 
 <style>
   .kinds { display: flex; gap: 2px; padding: 3px 3px 0; align-items: center; flex-wrap: wrap; font-size: 10px; }

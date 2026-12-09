@@ -3,12 +3,12 @@
   // opens a new one in the editor. With Store/Edit/Delete/Label typed, the
   // tap completes the command, as on MA3.
   import { ui } from '../lib/ui.svelte';
-  import type { WindowSettings } from '../lib/layout';
+  import type { PoolHead, WindowSettings } from '../lib/layout';
   import type { Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
   import type { SwipeTarget } from '../lib/swipey.svelte';
 
-  let { settings = {} }: { settings?: WindowSettings } = $props();
+  let { settings = {}, head }: { settings?: WindowSettings; head?: PoolHead } = $props();
   const tiles = $derived<Tile[]>(ui.macros.map((m) => ({ id: m.id, label: m.name || `Macro ${m.id}`, state: ui.runningMacros.includes(m.id) ? 'run' : '' })));
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 
@@ -21,8 +21,8 @@
   }
 </script>
 
-<Pool title="Macros" bare {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
-{#if !tiles.length}<p class="dim hint">Tap an empty tile to write a macro: one command line per row. Edit Macro 3 changes one.</p>{/if}
+<Pool title="Macros" bare {head} {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
+{#if !tiles.length && !head}<p class="dim hint">Tap an empty tile to write a macro: one command line per row. Edit Macro 3 changes one.</p>{/if}
 
 <style>
   .hint { margin: 4px 8px; font-size: 11px; }

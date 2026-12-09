@@ -5,13 +5,13 @@
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
-  import type { WindowSettings } from '../lib/layout';
+  import type { PoolHead, WindowSettings } from '../lib/layout';
   import type { Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
   import type { SwipeTarget } from '../lib/swipey.svelte';
   import { openExecutor } from '../lib/executorPopup';
 
-  let { kind, settings = {} }: { kind: 'groups' | 'sequences' | 'views'; settings?: WindowSettings } = $props();
+  let { kind, settings = {}, head }: { kind: 'groups' | 'sequences' | 'views'; settings?: WindowSettings; head?: PoolHead } = $props();
 
   const show = $derived(engine.show);
   const prog = $derived(engine.snap?.state.programmer);
@@ -57,4 +57,4 @@
   }
 </script>
 
-<Pool title={word} bare {tiles} {columns} minSlots={16} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
+<Pool title={word} bare {head} {tiles} {columns} minSlots={16} showEmpty={settings.empty !== false} onTap={tap} {swipe} />

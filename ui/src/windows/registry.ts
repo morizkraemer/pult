@@ -48,6 +48,8 @@ export interface WindowDef {
   title?: (w: WindowSpec, show: Show | null) => string;
   /** Controls in the title bar after the title (Playbacks: the page selector). */
   bar?: Component<any>;
+  /** 'tile': no title bar; the body draws a title tile in its first cell (MA3 pools). */
+  header?: 'tile';
 }
 
 const COLUMNS: SettingDef = { key: 'columns', label: 'Columns', default: 'auto',
@@ -56,7 +58,7 @@ const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
   choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] };
 
 const pool = (type: WindowType, name: string, kind: string, tabs: Tab[] = ['Pools']): WindowDef =>
-  ({ type, name, tabs, min: { w: 2, h: 2 }, body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
+  ({ type, name, tabs, min: { w: 2, h: 1 }, header: 'tile', body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 
 export const WINDOWS: WindowDef[] = [
   { type: 'fixture-sheet', name: 'Fixture sheet', tabs: ['Common'], min: { w: 3, h: 2 }, body: FixtureSheet },
@@ -96,7 +98,7 @@ export const WINDOWS: WindowDef[] = [
         choices: () => [{ value: 'feature', label: 'Current feature group' }, { value: 'all', label: 'All' }] }],
     title: (w, show) => typeof w.settings?.sequence === 'number' ? `Tracking sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Tracking sheet' },
   pool('groups', 'Groups', 'groups', ['Common', 'Pools']),
-  { type: 'presets', name: 'Presets', tabs: ['Common', 'Presets'], min: { w: 3, h: 2 }, body: PresetsWindow,
+  { type: 'presets', name: 'Presets', tabs: ['Common', 'Presets'], min: { w: 2, h: 1 }, header: 'tile', body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     settings: [{ key: 'pool', label: 'Pool', default: 'dynamic',
       choices: () => [{ value: 'dynamic', label: 'Dynamic' }, ...PRESET_POOLS.map((p) => ({ value: p.kind, label: `${p.pool} ${p.name}` }))] },
@@ -117,7 +119,7 @@ export const WINDOWS: WindowDef[] = [
   { type: 'phaser-forms', name: 'Phaser forms', tabs: ['Presets', 'Tools'], min: { w: 3, h: 2 }, body: PhaserForms, title: () => 'Forms · tap = new steps for the edited attributes' },
   pool('sequences', 'Sequences', 'sequences', ['Common', 'Pools', 'Playback']),
   pool('views', 'Views', 'views', ['Pools']),
-  { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: { w: 2, h: 2 }, body: MacrosWindow,
+  { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: { w: 2, h: 1 }, header: 'tile', body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
   { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector },
   { type: 'pages', name: 'Pages', tabs: ['Pools', 'Playback'], min: { w: 2, h: 1 }, body: PagesPool },
