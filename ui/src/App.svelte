@@ -54,7 +54,7 @@
 <div class="app">
   <header>
     <span class="brand">Pult</span>
-    <span>Show <span class="m bright">{snap?.show.name ?? '…'}{snap?.show.version ? `.v${String(snap.show.version).padStart(4, '0')}` : ''}{snap?.show.dirty ? ' *' : ''}</span></span>
+    <button type="button" class="hl" onclick={() => (screens.menu = 'backup')}>Show <span class="m bright">{snap?.show.name ?? '…'}{snap?.show.version ? `.v${String(snap.show.version).padStart(4, '0')}` : ''}{snap?.show.dirty ? ' *' : ''}</span></button>
     <span>Screen <span class="m bright">{screens.number}</span>{#if !rights.full} <span class="yl">· {RIGHTS.find((r) => r.id === rights.rights)?.name}</span>{/if}</span>
     <span>View <span class={view ? 'yl' : 'bright'}>{view ? `${view.id} ${view.name}${scr.changed ? ' *' : ''}` : '–'}</span></span>
     <span>Selection <span class={sel ? 'yl' : 'bright'}>{sel} fixture{sel === 1 ? '' : 's'}</span></span>
@@ -68,8 +68,8 @@
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
     <span style="flex:1"></span>
     {#if inputs.length}<button type="button" class="hl" onclick={() => (screens.menu = 'mapping')}>Inputs <span class="bright">{inputs.length} device{inputs.length === 1 ? '' : 's'}</span> <span class={inputs.some((d) => d.online) ? 'pb' : 'dim'}>●</span></button>{/if}
-    <span class="m">{#if snap}{snap.output.fps.toFixed(0)} Hz{/if}</span>
-    <span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span>
+    <button type="button" class="hl" onclick={() => (screens.menu = 'output')}><span class="m">{#if snap && engine.connected}{snap.output.fps.toFixed(0)} Hz{:else}– Hz{/if}</span></button>
+    <button type="button" class="hl" onclick={() => (screens.menu = 'network')}><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span></button>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
     {#if !scr.bars.viewBar}<button type="button" class="hm" onclick={() => (screens.menu = screens.menu ? null : 'display')}>Menu</button>{/if}
   </header>

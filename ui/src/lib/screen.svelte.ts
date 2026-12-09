@@ -34,7 +34,7 @@ export type Popup =
   /** The Color picker from the encoder bar Picker key (Color feature group). */
   | { kind: 'color' }
   | null;
-export type Menu = 'patch' | 'setup' | 'mapping' | 'display' | null;
+export type Menu = 'backup' | 'patch' | 'output' | 'mapping' | 'network' | 'display' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */
 type Pending = { json: string; value: unknown; until: number };

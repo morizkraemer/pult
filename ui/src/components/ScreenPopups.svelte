@@ -81,7 +81,7 @@
     <div class="items">
       {#each items as it}<button type="button" class="tile" onclick={it.add}><span class="n">{it.group}</span><span class="l">{it.label}</span></button>{/each}
     </div>
-    <div class="foot dim">Patch, Input mapping, Setup and Configure display are in the Menu, not windows.</div>
+    <div class="foot dim">Backup, Patch, Output configuration, Input mapping, Network and Configure display are in the Menu, not windows.</div>
   </div>
 {:else if p?.kind === 'settings' && win}
   <div class="pop" role="dialog" aria-label="Window settings">

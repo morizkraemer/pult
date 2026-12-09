@@ -41,7 +41,7 @@
     <span class="dim">Locked: no moving, resizing or adding windows, for the show.</span>
   </div>
   {:else}
-  <div class="row"><span class="k">Rights</span><span>Playback only. A screen with Full rights changes this in Setup, Connected screens.</span></div>
+  <div class="row"><span class="k">Rights</span><span>Playback only. A screen with Full rights changes this in Menu, Network, Connected screens.</span></div>
   {/if}
 </div>
 

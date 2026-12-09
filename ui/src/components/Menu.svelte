@@ -3,13 +3,17 @@
   // MA3's Menu: full-screen settings that are not windows.
   import { screens, type Menu } from '../lib/screen.svelte';
   import Patch from '../views/Patch.svelte';
-  import Setup from '../views/Setup.svelte';
+  import Backup from '../views/Backup.svelte';
+  import Output from '../views/Output.svelte';
+  import Network from '../views/Network.svelte';
   import Mapping from '../views/Mapping.svelte';
   import DisplayConfig from './DisplayConfig.svelte';
   import { storePrefs } from '../lib/storePrefs.svelte';
 
   const TABS: { id: Exclude<Menu, null>; name: string }[] = [
-    { id: 'patch', name: 'Patch' }, { id: 'mapping', name: 'Input mapping' }, { id: 'setup', name: 'Setup' }, { id: 'display', name: 'Configure display' },
+    // Order and names follow MA3's Menu: Backup (show files), Patch, Output configuration (DMX protocols), Network (session).
+    { id: 'backup', name: 'Backup' }, { id: 'patch', name: 'Patch' }, { id: 'output', name: 'Output configuration' },
+    { id: 'mapping', name: 'Input mapping' }, { id: 'network', name: 'Network' }, { id: 'display', name: 'Configure display' },
   ];
 </script>
 
@@ -24,7 +28,9 @@
   </div>
   <div class="mb">
     {#if screens.menu === 'patch'}<Patch />
-    {:else if screens.menu === 'setup'}<Setup />
+    {:else if screens.menu === 'backup'}<Backup />
+    {:else if screens.menu === 'output'}<Output />
+    {:else if screens.menu === 'network'}<Network />
     {:else if screens.menu === 'mapping'}<Mapping />
     {:else}<section class="win"><div class="wt"><b>Configure display</b><span>Screen {screens.number}</span></div><div class="wb" use:scrollbar><DisplayConfig /></div></section>{/if}
   </div>
@@ -32,9 +38,9 @@
 
 <style>
   .menu { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
-  .mt { height: 40px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 0 0 10px; background: #141414; border: 1px solid var(--line); }
+  .mt { height: 40px; flex: none; display: flex; overflow-x: auto; overflow-y: hidden; align-items: center; gap: 2px; padding: 0 0 0 10px; background: #141414; border: 1px solid var(--line); }
   .mt b { margin-right: 12px; color: #d6d6d6; }
-  .tab { height: 38px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 14px; }
+  .tab { height: 38px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 14px; white-space: nowrap; flex: none; }
   .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
   .mb { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
   .mb > .win { flex: 1; }

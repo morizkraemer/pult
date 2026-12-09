@@ -443,7 +443,7 @@ than to a fixed device.
   It edits the same phaser and step as the encoder bar. `Edit Phaser 2`
   picks phaser 2 and turns on the Phaser layer. Edits are live; a run of
   changes to one phaser is one Oops step.
-- **Menu** (under the view bar): Patch, Setup and Configure display (screen
+- **Menu** (under the view bar), MA3 order: Backup (save, Oops, shows, versions), Patch, Output configuration (interface, Art-Net and sACN routes, ArtPoll), Input mapping, Network (engine, connected screens and rights, this screen) and Configure display (screen
   number, grid size, bars: view bar, command line, encoder bar, playback
   bar; Lock windows). Views and screens are saved in the show (`set_ui`
   keys `views` and `screen.N`).

@@ -1,13 +1,13 @@
 // What this screen may do (MA3-style rights, per screen number). The engine
 // enforces them; the UI hides what would be refused. Rights are set in
-// Setup, Connected screens, and stored in the show as ui.rights.
+// Menu > Network, Connected screens, and stored in the show as ui.rights.
 
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
 import type { Rights } from './types';
 
 export const RIGHTS: { id: Rights; name: string; info: string }[] = [
-  { id: 'full', name: 'Full', info: 'everything, also Patch, Setup and rights' },
+  { id: 'full', name: 'Full', info: 'everything, also Patch, output, show loading and rights' },
   { id: 'program', name: 'Program', info: 'programmer, store, edit; no Patch, output or show loading' },
   { id: 'playback', name: 'Playback only', info: 'executors, faders, Go; views; nothing stored' },
 ];
