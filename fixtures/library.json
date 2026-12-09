@@ -26,6 +26,35 @@
       "changes": [
         "1 (2026-12-09): first version, one 17-channel mode"
       ]
+    },
+    {
+      "id": "involight/led-mh368zw",
+      "manufacturer": "Involight",
+      "name": "LED MH368ZW",
+      "file": "involight/Involight@LED_MH368ZW.gdtf",
+      "generator": "involight/make_led_mh368zw_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-09",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "Involight LED MH368ZW user manual, status 01/2020 (order no. A-000000-02564): one 14-channel mode, 36 x 8 W RGBW, zoom 18-55 deg, pan 540 deg, tilt 270 deg.",
+      "why": "No GDTF from Involight or on GDTF Share that we could find (not checked with a GDTF Share login), and no Involight fixtures in OFL.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "Imports in Pult and in pygdtf (BlenderDMX's parser)",
+          "Channel layout, colour macro and effect ranges against the manual's protocol table"
+        ],
+        "open": [
+          "Not tested on Moriz's fixture yet",
+          "Ch 10: manual says 0 = 'no strobe (shutter closed)'; we treat 0 as open. Check that light comes out at 0",
+          "Pan/tilt directions and the 540/270 deg ranges",
+          "Zoom direction (manual: large to small)",
+          "Ch 11 range 221-225 is printed as '221-215' in the manual"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-09): first version, 14-channel mode"
+      ]
     }
   ]
 }
