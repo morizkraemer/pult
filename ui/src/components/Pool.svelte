@@ -65,7 +65,11 @@
   .grid.cells .tile:not(.emp):not(.sel):not(.run):not(.title) { background: #262626; border-color: #404040; color: var(--bright); }
   .grid.cells .tile.run { background: #1b261d; }
   /* Empty slots: a faint outline and number, clearly behind the stored objects. */
-  .grid.cells .tile.emp { background: #171717; border-color: transparent; opacity: 1; }
+  .grid.cells .tile.emp { --c: #343434; --k: 5px; border-color: transparent; opacity: 1; background-origin: border-box; background:
+    linear-gradient(var(--c), var(--c)) left top / var(--k) 1px no-repeat border-box, linear-gradient(var(--c), var(--c)) left top / 1px var(--k) no-repeat border-box,
+    linear-gradient(var(--c), var(--c)) right top / var(--k) 1px no-repeat border-box, linear-gradient(var(--c), var(--c)) right top / 1px var(--k) no-repeat border-box,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--k) 1px no-repeat border-box, linear-gradient(var(--c), var(--c)) left bottom / 1px var(--k) no-repeat border-box,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--k) 1px no-repeat border-box, linear-gradient(var(--c), var(--c)) right bottom / 1px var(--k) no-repeat border-box; }
   .grid.cells .tile.emp .n { color: #4d4d4d; }
   .title { position: sticky; top: 0; z-index: 1; background: #3a3a3a; border-color: #565656; cursor: grab; touch-action: none; }
   .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: #cfcfcf; display: flex; justify-content: space-between; }
