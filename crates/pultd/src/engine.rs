@@ -637,6 +637,7 @@ impl Engine {
             }
             Command::SelectDown => st.select_down(show).map_err(e)?,
             Command::SelectUp => st.select_up(show).map_err(e)?,
+            Command::SelectStep { step } => st.select_step(step).map_err(e)?,
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }

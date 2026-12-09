@@ -48,6 +48,21 @@ export interface Parsed {
   feature?: string;
   /** `Page +` / `Page -`: step from the current page. */
   step?: 1 | -1;
+  /** Selection grid lines (MA3): `Down`, `Up`, `Grid 0 / 2`, `Grid "New Line"`. */
+  grid?: { down?: true; up?: true; x?: number; y?: number; mode?: 'append_x' | 'new_line' | 'none' };
+}
+
+/** The selection grid's own short lines, which are whole lines on their own. */
+function gridLine(text: string): Parsed['grid'] | null {
+  const t = text.trim();
+  if (/^down$/i.test(t)) return { down: true };
+  // Only a bare "Up": "Up Cue 3" stays Update (MA3 short form).
+  if (/^up$/i.test(t)) return { up: true };
+  let m = /^grid\s+(-?\d+)\s*\/\s*(-?\d+)$/i.exec(t);
+  if (m) return { x: parseInt(m[1]), y: parseInt(m[2]) };
+  m = /^grid\s+"?\s*(append ?x|new ?line|none)\s*"?$/i.exec(t);
+  if (m) { const w = m[1].toLowerCase().replace(' ', ''); return { mode: w === 'appendx' ? 'append_x' : w === 'newline' ? 'new_line' : 'none' }; }
+  return null;
 }
 
 // Words the operator may type, with MA3's usual short forms.
@@ -123,6 +138,8 @@ export function tokenize(text: string): string[] {
 }
 
 export function parse(text: string): Parsed {
+  const g = gridLine(text);
+  if (g) return { objects: [], options: [], grid: g };
   const toks = tokenize(text);
   const p: Parsed = { objects: [], options: [] };
   let i = 0;
@@ -545,6 +562,12 @@ export function plan(p: Parsed, ctx: Context): Plan {
   // If: fixtures outside this object drop out.
   const ifSet = p.ifObject ? new Set(objectFixtures(ctx, p.ifObject).map(String)) : null;
 
+  if (p.grid) {
+    const g = p.grid;
+    if (g.down) return { commands: [{ cmd: 'select_down' }] };
+    if (g.up) return { commands: [{ cmd: 'select_up' }] };
+    return { commands: [{ cmd: 'set_grid_cursor', ...(g.x !== undefined ? { x: g.x, y: g.y } : {}), ...(g.mode ? { mode: g.mode } : {}) }] };
+  }
   switch (p.verb) {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
     case 'oops': return { commands: [{ cmd: 'oops' }] };
@@ -714,6 +737,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       }
       if (first.kind === 'executor') return { commands: [{ cmd: `executor_${name}`, ...execRef(ctx, first.spans[0].from) }] };
       if (first.kind === 'sequence') return { commands: [{ cmd: name, sequence: single(first) }] };
+      // MA3 selection grid: Off + a fixture takes it out of the selection.
+      if (p.verb === 'off' && first.kind === 'fixture') return { commands: [{ cmd: 'select', fixtures: p.objects.filter((o) => o.kind === 'fixture').flatMap((o) => expandFixtures(o, ctx.show)), mode: 'remove' }] };
       throw new Error(`${p.verb} needs an Executor or a Sequence`);
     }
 
