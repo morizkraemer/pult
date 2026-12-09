@@ -27,6 +27,7 @@
   import {
     LAYERS, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
   } from '../lib/steps';
+  import { MARK_COLOR, MARK_LABEL, marksOver, programmerMarks, sortKinds, type MarkKind } from '../lib/marks';
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
@@ -54,6 +55,30 @@
     else { ui.featureGroup = g; encPage = 0; }
   }
   const touched = $derived(show && prog ? programmerAttributes(show, prog.lines, prog.values) : new Map());
+  // MA3 markers: what the programmer holds, per kind (lib/marks).
+  const marks = $derived(show ? programmerMarks(show, prog) : new Map());
+  /** Kinds a feature group holds anywhere in the programmer (MA3: as long as there are active values). */
+  const groupKinds = (g: (typeof FEATURE_GROUPS)[number]) => {
+    if (!show) return [] as MarkKind[];
+    const attrs = new Set<string>();
+    for (const m of marks.values()) for (const a of m.keys()) if (groupOf(a) === g) attrs.add(a);
+    return sortKinds(marksOver(show, marks, attrs));
+  };
+  /** Kinds the selection holds for one attribute. */
+  const attrKinds = (a: string) => (show ? sortKinds(marksOver(show, marks, [a], selection)) : []);
+  /** Layer buttons: marked when the selection holds data in that layer. */
+  const selKinds = $derived(show ? marksOver(show, marks, selAttrs, selection) : new Set<MarkKind>());
+  const layerMark = (l: Layer): MarkKind | null => {
+    const k = layerInfo(l).kind;
+    if (l === 'absolute') return selKinds.has('abs') ? 'abs' : selKinds.has('preset') ? 'preset' : null;
+    if (l === 'relative') return selKinds.has('rel') ? 'rel' : null;
+    if (l === 'fade' || l === 'delay') return selKinds.has(l) ? l : null;
+    if (k === 'phaser' || k === 'step') return selKinds.has('phaser') ? 'phaser' : null;
+    return null;
+  };
+  // Medium / small: the folded buttons carry every group's and layer's markers.
+  const allKinds = $derived(show ? sortKinds(new Set(FEATURE_GROUPS.flatMap((g) => groupKinds(g)))) : []);
+  const layerKinds = $derived(sortKinds(new Set(LAYERS.map((l) => layerMark(l.id)).filter((k): k is MarkKind => !!k))));
   const parked = $derived(show && prog ? programmerAttributes(show, prog.inactive_lines ?? [], prog.inactive_values ?? {}) : new Map());
 
   // ---- step bar ------------------------------------------------------
@@ -125,7 +150,7 @@
   const isParked = (a: string) => unitsWith(a).some((id) => parked.get(id)?.has(a));
 
   type Enc = { a: string; name: string; value: number | undefined; text?: string; format?: (v: number) => string; active: boolean; inactive: boolean;
-    fn: string; ranges: boolean; steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[]; phased: boolean; idle: boolean; color?: string };
+    fn: string; ranges: boolean; kinds: MarkKind[]; steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[]; phased: boolean; idle: boolean; color?: string };
   const layer = $derived(ui.encoderLayer);
   const lcolor = $derived(LAYER_COLOR[layerInfo(layer).kind]);
   // The strip names the channel function the value is in. A running phaser
@@ -160,7 +185,10 @@
       const phased = !!sv && sv.length > 1;
       const rng = live !== undefined ? rangeAt(ch, live) : undefined;
       const fn = steadyFn(a, `${groupOf(a).name} · ${rng?.name ?? SHORT[a] ?? a}${ch?.ranges?.length ? ' ▾' : ''}`);
-      const base = { a, name: SHORT[a] ?? a, fn, ranges: !!ch?.ranges?.length, active: isActive(a), inactive: isParked(a), phased };
+      const kinds = attrKinds(a);
+      // MA3 value colour by source: preset cyan, relative mauve, else red.
+      const vcolor = kinds.includes('abs') ? undefined : kinds.includes('preset') ? MARK_COLOR.preset : kinds.includes('rel') ? MARK_COLOR.rel : undefined;
+      const base = { a, name: SHORT[a] ?? a, fn, ranges: !!ch?.ranges?.length, active: isActive(a), inactive: isParked(a), phased, kinds, color: vcolor };
       if (layer === 'absolute') {
         const steps = sv || sb.cur > 0 || sb.m > 1 ? stepStrip(sv, sb.cur, sb.m, sb.all, fmt, live) : undefined;
         if (sv && sb.all) return { ...base, value: sv[0], text: stepsText(sv, fmt), steps, idle: false };
@@ -351,12 +379,14 @@
 {#snippet fgButtons()}
   {#each FEATURE_GROUPS as g}
     {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
-    <button type="button" class="tile c {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}" onclick={() => { pickGroup(g); menu = null; }}>{g.name}</button>
+    {@const ks = groupKinds(g)}
+    <button type="button" class="tile c fg {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}" style={any && selection.length ? `--fgbar:${lcolor}` : ''}
+      title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}>{g.name}{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
   {/each}
 {/snippet}
 {#snippet layerButtons()}
   {#each LAYERS as l (l.id)}
-    <button type="button" class="lay" class:on={l.id === layer} style={layerStyle(l.id)} title={l.label} onclick={() => pickLayer(l.id)}>{size === 'L' && W < 1500 ? l.short : l.label}</button>
+    <button type="button" class="lay" class:on={l.id === layer} style={layerStyle(l.id)} title={l.label} onclick={() => pickLayer(l.id)}>{size === 'L' && W < 1500 ? l.short : l.label}{#if layerMark(l.id)}<i class="ld" style="background:{MARK_COLOR[layerMark(l.id)!]}"></i>{/if}</button>
   {/each}
 {/snippet}
 {#snippet stepBlock(withAll: boolean)}
@@ -411,7 +441,7 @@
     {#each encs as e, i (e.a)}
       <Encoder turned={turned(i)} focused={focus.is(encId(e.a))} onTap={() => tapEnc(e.a)} onDouble={(el) => doubleEnc(e.a, el)} name={e.name} value={e.value} text={e.text} format={e.format} active={e.active} inactive={e.inactive} onNudge={nudge(e.a)}
         fn={e.fn} onFn={e.ranges ? (ev) => (pop = { kind: 'ranges', a: e.a, ...popAt(ev) }) : undefined}
-        letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} />
+        letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} marks={e.kinds.map((k) => MARK_COLOR[k])} />
     {/each}
     {#each Array(Math.max(0, PER_PAGE - encs.length)) as _, i (i)}<div class="encx" aria-hidden="true"></div>{/each}
   {/if}
@@ -448,8 +478,8 @@
   {:else}
     <div class="top">
       {#if size === 'M'}<button type="button" class="tile c ico" aria-label="Sync, Align, Readout, Link Values" class:sel={menu === 'set'} onclick={() => (menu = menu === 'set' ? null : 'set')}>⚙</button>{/if}
-      <button type="button" class="tile c sel dd" aria-expanded={menu === 'fg'} onclick={() => (menu = menu === 'fg' ? null : 'fg')}>{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} ▾</button>
-      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-expanded={menu === 'layer'} onclick={() => (menu = menu === 'layer' ? null : 'layer')}>{layerInfo(layer).short} ▾</button>
+      <button type="button" class="tile c sel dd" aria-expanded={menu === 'fg'} onclick={() => (menu = menu === 'fg' ? null : 'fg')}>{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} ▾{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-expanded={menu === 'layer'} onclick={() => (menu = menu === 'layer' ? null : 'layer')}>{layerInfo(layer).short} ▾{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
       <span class="sp"></span>
       {@render stepBlock(size === 'M')}
       <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>
@@ -515,6 +545,11 @@
   .set.sync { align-items: center; }
   .set.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .lay { border: 1px solid var(--tile-line); background: var(--tile); color: var(--text); border-radius: 2px; font-size: 11px; padding: 0 4px; white-space: nowrap; text-overflow: ellipsis; }
+  .lay { position: relative; }
+  .ld { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 1px; }
+  .fg { position: relative; border-top: 3px solid var(--fgbar, transparent); }
+  .mk { position: absolute; right: 3px; bottom: 3px; display: flex; gap: 2px; }
+  .mk i { width: 6px; height: 6px; border-radius: 1px; display: block; }
   .lay.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .steps { display: flex; gap: 2px; flex: none; }
   .step { height: 100%; min-width: 34px; padding: 0 8px; border: 1px solid var(--tile-line); background: var(--tile); color: var(--text); border-radius: 2px; font-size: 12px; touch-action: none; }
@@ -524,7 +559,7 @@
   .step.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .step:disabled { opacity: .4; }
   .top { height: 34px; flex: none; display: flex; gap: 2px; min-width: 0; }
-  .top .dd { min-width: 0; flex: 0 1 130px; }
+  .top .dd { min-width: 0; flex: 0 1 130px; position: relative; }
   .top .ico { width: 40px; flex: none; }
   .top .sp { flex: 1; }
   .pick { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: 40px; gap: 2px; }

@@ -14,7 +14,7 @@
   // tile for a hardware encoder (`onTap`, yellow frame when `focused`), a
   // double tap opens the calculator (`onDouble`), a drag turns it.
   // (MA3: a tap opens the calculator, hold + circle turns.)
-  let { onTap, onDouble, focused = false, name, value, active, inactive = false, text, format, onNudge, fn, onFn, letter, onLetter, steps, color, phased = false, idle = false, turned = false }:
+  let { onTap, onDouble, focused = false, name, value, active, inactive = false, text, format, onNudge, fn, onFn, letter, onLetter, steps, color, phased = false, idle = false, turned = false, marks = [] }:
     { onTap?: () => void; onDouble?: (el: HTMLElement) => void; focused?: boolean; name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
       format?: (v: number) => string; onNudge: (delta: number) => void;
       /** Function strip ("Dimmer · Dim ▾"); `onFn` opens its list. */
@@ -29,7 +29,9 @@
       /** Nothing to turn in this layer (no phaser moves it). */
       idle?: boolean;
       /** A controller encoder just moved it (a short flash). */
-      turned?: boolean } = $props();
+      turned?: boolean;
+      /** MA3 markers: colours of the kinds of programmer data on it. */
+      marks?: string[] } = $props();
   let el: HTMLDivElement;
   let last: { x: number; y: number } | null = null;
   // Where the finger went down: under 6 px of travel it is a tap, not a turn.
@@ -85,14 +87,14 @@
 <div class="enc" class:focused class:ms={phased} class:idle class:turned bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
   onpointerdown={down} onwheel={wheel}>
   {#if fn !== undefined}
-    <button type="button" class="fn" disabled={!onFn} onclick={(e) => onFn?.(e)}>{fn}</button>
+    <button type="button" class="fn" style="border-top:2px solid {active && !idle ? color ?? 'var(--prog)' : '#2a2a2a'}" disabled={!onFn} onclick={(e) => onFn?.(e)}>{fn}</button>
   {/if}
   <div class="body">
     <span class="ring" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)">
       {#if letter}<button type="button" class="lt m" title="Resolution: C coarse, F fine" onclick={() => onLetter?.()}>{letter}</button>{:else}<span></span>{/if}
     </span>
     <div class="txt">
-      <div class="nm dim">{name}</div>
+      <div class="nm dim">{name}{#each marks as c, i (i)}<i class="mk" style="background:{c}"></i>{/each}</div>
       <div class="m v" class:pg={active && !color} style={active && color ? `color:${color}` : ''}>{text ?? (shown === undefined ? '–' : format ? format(shown) : p)}</div>
       {#if steps?.length}
         <div class="sd">{#each steps as s, i (i)}<span class:on={s.on} class:ghost={s.ghost} class:more={s.more}>{s.text}</span>{/each}</div>
@@ -118,6 +120,7 @@
   .ring > span, .ring .lt { width: 34px; height: 34px; border-radius: 50%; background: #161616; border: 0; padding: 0; font-size: 10px; color: #8f8f8f;
     display: flex; align-items: center; justify-content: center; }
   .txt { min-width: 0; flex: 1; font-size: 11px; }
+  .mk { display: inline-block; width: 6px; height: 6px; border-radius: 1px; margin-left: 4px; vertical-align: middle; }
   .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .v { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sd { display: flex; gap: 2px; padding-top: 3px; min-width: 0; }
