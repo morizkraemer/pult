@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parse, plan, tokenize, type Context } from './commandline';
+import { currentName, numberedNames, parse, plan, tokenize, type Context } from './commandline';
 import type { Show } from './types';
 
 const show: Show = {
@@ -162,6 +162,26 @@ describe('playback and edits', () => {
     expect(run('Label Preset 4 "Deep red"', { presetKind: 'color' }).commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'preset', id: 4, name: 'Deep red' }]);
     expect(run('Label Preset 5.2 "Wider"').commands[0].id).toBe(9);
     expect(run('Delete Preset 5.2').commands).toEqual([{ cmd: 'edit', op: 'delete_preset', id: 9 }]);
+  });
+  it('labels executors, cues and fixtures as MA3 does', () => {
+    expect(run('Label Executor 1.1 Intro').commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'sequence', id: 1, name: 'Intro' }]);
+    expect(() => run('Label Executor 2.3 X')).toThrow('holds no sequence');
+    expect(run('Label Cue 2 Verse').commands).toEqual([{ cmd: 'edit', op: 'update_cue', sequence: 1, number: 2, name: 'Verse' }]);
+    expect(run('Label Sequence 1 Cue 3.5 "Drop"').commands).toEqual([{ cmd: 'edit', op: 'update_cue', sequence: 1, number: 3.5, name: 'Drop' }]);
+    expect(() => run('Label Cue 9 X')).toThrow('no such cue');
+    expect(run('Label Fixture 2 Spot').commands[0]).toMatchObject({ op: 'put_fixture', fixture: { id: 2, name: 'Spot', fixture_type: 't' } });
+    expect(run('Label Fixture 1 Thru 3 "Spot 1"').commands.map((c) => (c.fixture as { name: string }).name)).toEqual(['Spot 1', 'Spot 2', 'Spot 3']);
+    expect(numberedNames('Wash', 2)).toEqual(['Wash', 'Wash']);
+    // Sequence then a name that starts with Cue but no number stays a name.
+    expect(run('Label Sequence 1 Cue sheet').commands[0]).toMatchObject({ op: 'rename', pool: 'sequence', name: 'Cue sheet' });
+  });
+  it('finds the current name for the Label pop-up', () => {
+    const c = ctx();
+    expect(currentName(c, 'Group 2')).toBe('Pars');
+    expect(currentName(c, 'Executor 1.1')).toBe('Main');
+    expect(currentName(c, 'Fixture 11')).toBe('F11');
+    expect(currentName(c, 'Sequence 1 Cue 2')).toBe('');
+    expect(currentName(c, 'Macro 3')).toBeUndefined();
   });
   it('takes an unquoted name after Label', () => {
     expect(run('Label Group 2 Front wash').commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'group', id: 2, name: 'Front wash' }]);

@@ -32,7 +32,7 @@
       if (verb.startsWith('sto')) { ui.line = ''; store(i); return; }
       if (verb.startsWith('del')) { ui.line = ''; screens.assignButton(null, i); return; }
       if (verb.startsWith('ass')) { ui.type(`At ViewButton ${screens.number}.${i + 1}`); ui.run(); return; }
-      if (verb.startsWith('lab') && id != null) { ui.line = ''; ui.type(`Label View ${id}`); return; }
+      if (verb.startsWith('lab') && id != null) { ui.line = ''; ui.askLabel?.(`View ${id}`, screens.views.find((v) => v.id === id)?.name ?? ''); return; }
       if (id == null) { screens.clearScreen(); return; }
       screens.recall(id);
       ui.echo = { text: `View ${id} ${label(id)}`, error: false };
