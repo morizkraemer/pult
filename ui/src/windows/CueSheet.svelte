@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar, followCurrent } from '../lib/scrollbar';
   // Cue sheet, from the v4 "Cue sheet" board: the cue list of one sequence,
   // the lines of the selected cue (recipes and stored values, resolved live),
   // cue settings and sequence settings. Size rules from boards 15A/15B: large
@@ -312,7 +313,7 @@
 {/snippet}
 
 {#snippet cueList(s: Show, q: Sequence)}
-  <div class="scroll"><table>
+  <div class="scroll" use:scrollbar use:followCurrent={{ key: `${q.id}:${pb?.cue_index}`, auto: settings.follow !== 'off' }}><table>
     <thead><tr>{#each cueCols as k (k)}<th>{CUE_HEAD[k]}</th>{/each}{@render moreCols(CUE_ORDER.length - cueCols.length, allCues, () => (allCues = !allCues))}</tr></thead>
     <tbody>
       {#each q.cues as c, i (c.number)}
@@ -334,7 +335,7 @@
 {/snippet}
 
 {#snippet linesTable(s: Show)}
-  <div class="scroll"><table>
+  <div class="scroll" use:scrollbar><table>
     <thead><tr>{#each lineCols as k (k)}<th>{LINE_HEAD[k]}</th>{/each}{@render moreCols(LINE_ORDER.length - lineCols.length, allLines, () => (allLines = !allLines))}</tr></thead>
     <tbody>
       {#if cue}
@@ -432,9 +433,9 @@
       {@render linesTable(s)}
       {@render lineButtons()}
     {:else if tab === 'cue'}
-      <div class="tscroll">{@render tiles(cueTiles, cols)}</div>
+      <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, cols)}</div>
     {:else}
-      <div class="tscroll">{@render tiles(seqTiles, cols)}</div>
+      <div class="tscroll" use:scrollbar>{@render tiles(seqTiles, cols)}</div>
     {/if}
   </div>
 {/snippet}
@@ -450,7 +451,7 @@
       {@render cueButtons()}
     </section>
 
-    <div class="col side">
+    <div class="col side" use:scrollbar>
       <section class="lines">
         <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{cue?.lines.length ?? 0} lines</span><span class="dim rec">{@render pot()} recipe: follows group, preset, MAtricks live</span><span style="flex:1"></span>
           {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>

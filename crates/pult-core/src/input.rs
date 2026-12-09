@@ -1587,12 +1587,7 @@ mod tests {
             .iter()
             .find(|x| x.name.as_deref() == Some("Encoder push"))
             .unwrap();
-        assert_eq!(
-            push.target,
-            InputTarget::Key {
-                key: "Calc".into()
-            }
-        );
+        assert_eq!(push.target, InputTarget::Key { key: "Calc".into() });
         let browse = b
             .iter()
             .find(|x| x.name.as_deref() == Some("Browse"))

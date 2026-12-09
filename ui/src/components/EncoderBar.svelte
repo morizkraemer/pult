@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // MA3 encoder bar (board A2 on this thread's canvas; sizes on board B).
   // Large: settings column (Sync, Align, Readout), feature groups with
   // Phaser and MAtricks, the layer row (colour-coded: red values, green
@@ -106,7 +107,7 @@
   const isParked = (a: string) => unitsWith(a).some((id) => parked.get(id)?.has(a));
 
   type Enc = { a: string; name: string; value: number | undefined; text?: string; format?: (v: number) => string; active: boolean; inactive: boolean;
-    fn: string; ranges: boolean; steps?: { text: string; on: boolean; ghost: boolean }[]; phased: boolean; idle: boolean; color?: string };
+    fn: string; ranges: boolean; steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[]; phased: boolean; idle: boolean; color?: string };
   const layer = $derived(ui.encoderLayer);
   const lcolor = $derived(LAYER_COLOR[layerInfo(layer).kind]);
   // The strip names the channel function the value is in. A running phaser
@@ -154,7 +155,7 @@
         return { ...base, value: live, format: deg || ui.readout !== 'percent' ? fmt : undefined, steps, idle: false };
       }
       // Phaser layers: what the phaser does to this attribute.
-      const r = id !== undefined ? layerReadout(show, prog, id, a, layer) : null;
+      const r = id !== undefined ? layerReadout(show, prog, id, a, layer, unitsWith(a)) : null;
       return { ...base, name: `${base.name} ${layerInfo(layer).short.toLowerCase()}`, value: r?.value ?? 0, text: r?.text ?? '–', active: !!r, idle: !r, color: lcolor };
     });
   });
@@ -412,10 +413,10 @@
       {@render stepBlock(size === 'M')}
       <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>
     </div>
-    {#if menu === 'fg'}<div class="pick">{@render fgButtons()}{#if pages > 1}<button type="button" class="tile c" onclick={() => { encPage = (page + 1) % pages; menu = null; }}>Next page</button>{/if}</div>{/if}
+    {#if menu === 'fg'}<div class="pick" use:scrollbar>{@render fgButtons()}{#if pages > 1}<button type="button" class="tile c" onclick={() => { encPage = (page + 1) % pages; menu = null; }}>Next page</button>{/if}</div>{/if}
     {#if menu === 'layer'}<div class="pick lp">{@render layerButtons()}</div>{/if}
-    {#if menu === 'set'}<div class="pick">{@render settings(false)}</div>{/if}
-    {#if menu === 'more'}<div class="pick">{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}
+    {#if menu === 'set'}<div class="pick" use:scrollbar>{@render settings(false)}</div>{/if}
+    {#if menu === 'more'}<div class="pick" use:scrollbar>{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}
     <div class="encs" class:hide={!!menu} style="grid-template-columns:repeat({PER_PAGE},minmax(0,1fr))">{@render encoderRow()}</div>
   {/if}
 </section>

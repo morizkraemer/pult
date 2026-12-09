@@ -38,9 +38,40 @@ export function cellCount(m: Mode | undefined): number {
   return Math.max(0, ...(m?.channels ?? []).map((c) => c.cell ?? 0));
 }
 
+// Lookups per show. A show from the engine is never changed in place (a
+// change arrives as a new show), so its fixtures and modes are indexed once
+// instead of searched on every call: the encoder bar and the fixture sheet
+// ask for them for every selected unit on every state update (25 Hz). The
+// cache also checks the fixture and type lists, for shows built by hand.
+type Index = {
+  fixtures: Show['fixtures'];
+  types: Show['fixture_types'];
+  byId: Map<number, Show['fixtures'][number]>;
+  modes: Map<number, Mode | undefined>;
+  units: Map<FixtureId, string[]>;
+};
+const indexes = new WeakMap<Show, Index>();
+function index(show: Show): Index {
+  let ix = indexes.get(show);
+  if (!ix || ix.fixtures !== show.fixtures || ix.types !== show.fixture_types) {
+    ix = { fixtures: show.fixtures, types: show.fixture_types, byId: new Map(show.fixtures.map((f) => [f.id, f])), modes: new Map(), units: new Map() };
+    indexes.set(show, ix);
+  }
+  return ix;
+}
+
+/** The fixture with this id, if the show has it. */
+export function fixtureOf(show: Show, fixture: number) {
+  return index(show).byId.get(fixture);
+}
+
 export function modeOf(show: Show, fixture: number): Mode | undefined {
-  const f = show.fixtures.find((x) => x.id === fixture);
-  return f && show.fixture_types.find((t) => t.id === f.fixture_type)?.modes.find((m) => m.name === f.mode);
+  const ix = index(show);
+  if (ix.modes.has(fixture)) return ix.modes.get(fixture);
+  const f = ix.byId.get(fixture);
+  const m = f && show.fixture_types.find((t) => t.id === f.fixture_type)?.modes.find((x) => x.name === f.mode);
+  ix.modes.set(fixture, m);
+  return m;
 }
 
 function virtualDimmer(m: Mode, cell: number) {
@@ -50,8 +81,16 @@ function virtualDimmer(m: Mode, cell: number) {
   return cellCount(m) === 0 || own.some((c) => /^Color(R|G|B|W|A|UV)$/.test(c.attribute));
 }
 
-/** Attributes of one unit (the fixture itself, or one cell), channel order. */
+/** Attributes of one unit (the fixture itself, or one cell), channel order.
+ * The list is shared between callers: don't change it. */
 export function unitAttributes(show: Show, id: FixtureId): string[] {
+  const units = index(show).units;
+  let out = units.get(id);
+  if (!out) units.set(id, (out = computeUnitAttributes(show, id)));
+  return out;
+}
+
+function computeUnitAttributes(show: Show, id: FixtureId): string[] {
   const { fixture, cell } = parts(id);
   const m = modeOf(show, fixture);
   if (!m || cell > cellCount(m)) return [];
@@ -69,7 +108,7 @@ export function unitDefault(show: Show, id: FixtureId, attr: string): number | u
 /** Whether the id names something in the show (fixture or existing cell). */
 export function unitExists(show: Show, id: FixtureId): boolean {
   const { fixture, cell } = parts(id);
-  if (!cell) return show.fixtures.some((f) => f.id === fixture);
+  if (!cell) return index(show).byId.has(fixture);
   return cell <= cellCount(modeOf(show, fixture));
 }
 
@@ -85,7 +124,8 @@ export function withCells(show: Show, id: FixtureId): FixtureId[] {
  * a fixture takes it itself if it has it, else its cells that have it. */
 export function expandUnits(show: Show, ids: FixtureId[], attr: string): FixtureId[] {
   const out: FixtureId[] = [];
-  const push = (x: FixtureId) => { if (!out.includes(x)) out.push(x); };
+  const seen = new Set<FixtureId>();
+  const push = (x: FixtureId) => { if (!seen.has(x)) { seen.add(x); out.push(x); } };
   for (const id of ids) {
     if (unitAttributes(show, id).includes(attr)) { push(id); continue; }
     if (isCell(id)) continue;

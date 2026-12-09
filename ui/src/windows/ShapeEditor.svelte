@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // Shape editor (MA3 2.4, boards 20A/20B). Large: curve with handles + the
   // step sheet with curve presets + optional parts. Medium: curve, steps,
   // curve presets. Small: the curve with handles only. Edits go to the
@@ -141,7 +142,7 @@
     {@render curve()}
   {:else if mode === 'medium'}
     {@render curve()}
-    <div class="scroll">{@render steps(false)}{@render curves()}</div>
+    <div class="scroll" use:scrollbar>{@render steps(false)}{@render curves()}</div>
   {:else}
     <div class="lg">
       <div class="left">

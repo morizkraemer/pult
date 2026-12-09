@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // A pool window: numbered tiles, empty slots up to the next full row.
   import type { Tile } from '../lib/types';
   import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
@@ -33,7 +34,7 @@
 {:else}
 <section class="win" {style} aria-label={title}>
   <div class="wt"><b>{title}</b><span>{info}</span></div>
-  <div class="wb">{@render grid()}</div>
+  <div class="wb" use:scrollbar>{@render grid()}</div>
 </section>
 {/if}
 

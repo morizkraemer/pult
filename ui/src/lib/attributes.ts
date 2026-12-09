@@ -2,7 +2,7 @@
 // Control) and helpers to read what the programmer holds.
 
 import type { CueLine, FixtureId, PresetKind, Show } from './types';
-import { expandUnits, mainOf, parseFid, reachableAttributes } from './fixtureId';
+import { expandUnits, fixtureOf, mainOf, parseFid, reachableAttributes } from './fixtureId';
 import { CANDIDATES, convertTargets, isColorSource } from './color';
 
 export interface FeatureGroup { name: string; kind: PresetKind; attributes: string[] }
@@ -86,7 +86,7 @@ export function programmerAttributes(show: Show, lines: CueLine[], values: Recor
         attrs = [...new Set([...Object.keys(p.global ?? {}), ...Object.values(p.per_type ?? {}).flatMap(Object.keys), ...Object.values(p.per_fixture ?? {}).flatMap(Object.keys), ...moving])];
         gives = (id, a) => {
           if (moving.has(a)) return true;
-          const type = show.fixtures.find((f) => f.id === mainOf(id))?.fixture_type ?? '';
+          const type = fixtureOf(show, mainOf(id))?.fixture_type ?? '';
           return a in (p.global ?? {}) || a in (p.per_type?.[type] ?? {}) || a in (p.per_fixture?.[String(id)] ?? {}) || a in (p.per_fixture?.[String(mainOf(id))] ?? {});
         };
       }

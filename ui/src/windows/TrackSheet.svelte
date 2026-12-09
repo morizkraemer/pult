@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // MA3 Tracking sheet: where each value of a sequence comes from. Rows are
   // fixture attributes (the current feature group, or all), columns are
   // cues. Bright = the cue sets it, dim = tracked from an earlier cue,
@@ -104,7 +105,7 @@
 </div>
 {#if error}<div class="dim pad err">{error}</div>{/if}
 {#if seq && show}
-  <div class="scroll" bind:this={scroller}>
+  <div class="scroll" use:scrollbar bind:this={scroller}>
     <table>
       <thead>
         <tr><th class="fx">{small ? 'FID' : 'Fixture'}</th>{#if showAttr}<th class="at">Attr</th>{/if}

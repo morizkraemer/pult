@@ -36,6 +36,15 @@ describe('programmer steps', () => {
     // A static value, now on step 2: step 1 holds it, step 2 is new.
     expect(stepStrip(null, 1, 1, false, f, 0.3).map((s) => s.text)).toEqual(['1 · 30', '2 ?']);
   });
+  it('windows a long strip around the current step', () => {
+    const f = (v: number) => String(Math.round(v * 100));
+    const v = Array.from({ length: 11 }, (_, i) => i / 10);
+    const t = (cur: number) => stepStrip(v, cur, 11, false, f).map((s) => s.text);
+    expect(t(0)).toEqual(['1 · 0', '2 · 10', '3 · 20', '+8']);
+    expect(t(5)).toEqual(['+4', '5 · 40', '6 · 50', '+5']);
+    expect(t(10)).toEqual(['+8', '9 · 80', '10 · 90', '11 · 100']);
+    expect(stepStrip(v, 5, 11, false, f).find((s) => s.on)?.text).toBe('6 · 50');
+  });
   it('reads the phaser layers for the current step', () => {
     const p = phaser();
     p.layers = { Dimmer: { bpm: 90 } };
@@ -43,6 +52,7 @@ describe('programmer steps', () => {
     expect(layerReadout(show, pr, 1, 'Dimmer', 'speed')?.text).toBe('90 BPM');
     expect(layerReadout(show, pr, 1, 'Dimmer', 'accel')?.text).toBe('50 %');
     expect(layerReadout(show, pr, 2, 'Dimmer', 'phase')?.text).toBe('90°');
+    expect(layerReadout(show, pr, 1, 'Dimmer', 'phase', [1, 2])?.text).toBe('0° › 90°');
     expect(layerReadout(show, pr, 1, 'Pan', 'speed')).toBeNull();
     expect(layerReadout(show, prog([line(p)], { all_steps: true }), 1, 'Dimmer', 'accel')?.text).toBe('0 %…50 %');
   });
