@@ -106,7 +106,7 @@
   const isParked = (a: string) => unitsWith(a).some((id) => parked.get(id)?.has(a));
 
   type Enc = { a: string; name: string; value: number | undefined; text?: string; format?: (v: number) => string; active: boolean; inactive: boolean;
-    fn: string; ranges: boolean; steps?: { text: string; on: boolean; ghost: boolean }[]; phased: boolean; idle: boolean; color?: string };
+    fn: string; ranges: boolean; steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[]; phased: boolean; idle: boolean; color?: string };
   const layer = $derived(ui.encoderLayer);
   const lcolor = $derived(LAYER_COLOR[layerInfo(layer).kind]);
   // The strip names the channel function the value is in. A running phaser
@@ -154,7 +154,7 @@
         return { ...base, value: live, format: deg || ui.readout !== 'percent' ? fmt : undefined, steps, idle: false };
       }
       // Phaser layers: what the phaser does to this attribute.
-      const r = id !== undefined ? layerReadout(show, prog, id, a, layer) : null;
+      const r = id !== undefined ? layerReadout(show, prog, id, a, layer, unitsWith(a)) : null;
       return { ...base, name: `${base.name} ${layerInfo(layer).short.toLowerCase()}`, value: r?.value ?? 0, text: r?.text ?? '–', active: !!r, idle: !r, color: lcolor };
     });
   });

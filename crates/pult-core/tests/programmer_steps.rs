@@ -273,7 +273,7 @@ fn layers_edit_speed_width_and_ease() {
     assert_eq!(p.steps[1].ease[&d], [0.5, 0.0]);
     assert!(p.steps[1].own.contains(&StepField::Accel));
     assert_eq!(p.steps[1].transition, Some(0.5));
-    // Phase per fixture.
+    // Phase fans out over the selection; one fixture has no spread.
     st.nudge_layer(&show, PhaserLayer::Phase, &d, 90.0).unwrap();
     let line = st
         .programmer
@@ -281,7 +281,7 @@ fn layers_edit_speed_width_and_ease() {
         .iter()
         .find(|l| l.phaser(&show).is_some())
         .unwrap();
-    assert_eq!(line.phase[&fid(1)], 90.0);
+    assert_eq!(line.phase[&fid(1)], 0.0);
     // No phaser on Pan here.
     assert!(st
         .nudge_layer(&show, PhaserLayer::Speed, &Attribute::Pan, 1.0)
@@ -343,4 +343,56 @@ fn stored_cue_plays_the_per_fixture_steps() {
     let json = serde_json::to_string(p).unwrap();
     let back: Phaser = serde_json::from_str(&json).unwrap();
     assert_eq!(&back, p);
+}
+
+/// Moriz, 9 Dec: Dimmer 0, Next Step, Dimmer 50, then the Phase encoder
+/// must turn the fixtures into a chase, not shift them all together
+/// (which looked like a speed change).
+#[test]
+fn phase_encoder_makes_a_chase() {
+    let (show, mut st) = setup(&[1, 2, 21, 22]);
+    let d = Attribute::Dimmer;
+    st.set_attribute(&show, d.clone(), 0.0).unwrap();
+    st.move_step(&show, StepMove::Next);
+    st.set_attribute(&show, d.clone(), 0.5).unwrap();
+    let ids = [1, 2, 21, 22];
+    let at = |st: &EngineState, t: f64| ids.map(|f| val(&show, st, t, f, d.clone()));
+    let before = at(&st, 0.3);
+    assert!(
+        before.iter().all(|v| (v - before[0]).abs() < 1e-4),
+        "in phase: {before:?}"
+    );
+    // Four encoder clicks of 90 = one full turn of 360.
+    for _ in 0..4 {
+        st.nudge_layer(&show, PhaserLayer::Phase, &d, 90.0).unwrap();
+    }
+    let line = st
+        .programmer
+        .lines
+        .iter()
+        .find(|l| l.phaser(&show).is_some())
+        .unwrap();
+    let ph: Vec<f32> = ids.iter().map(|f| line.phase[&fid(*f)]).collect();
+    assert_eq!(
+        ph,
+        vec![0.0, 90.0, 180.0, 270.0],
+        "k/n: the last never lands on the first"
+    );
+    let after = at(&st, 0.3);
+    assert!(
+        after.iter().any(|v| (v - after[0]).abs() > 0.1),
+        "chase: fixtures differ at the same time {after:?}"
+    );
+    // Turning back closes the chase again.
+    for _ in 0..4 {
+        st.nudge_layer(&show, PhaserLayer::Phase, &d, -90.0)
+            .unwrap();
+    }
+    let line = st
+        .programmer
+        .lines
+        .iter()
+        .find(|l| l.phaser(&show).is_some())
+        .unwrap();
+    assert!(ids.iter().all(|f| line.phase[&fid(*f)].abs() < 1e-3));
 }

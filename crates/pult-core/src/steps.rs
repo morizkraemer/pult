@@ -746,7 +746,7 @@ impl EngineState {
             if !units.iter().any(|u| self.moved(show, *u, attr)) {
                 return Err(StateError::NoPhaser(attr.to_string()));
             }
-            self.phaser_phase(show, PhaseOp::Nudge(delta), None)?;
+            self.phaser_phase(show, PhaseOp::Fan(delta), None)?;
             return Ok(());
         }
         self.cook_preset_phasers(show, &units);
