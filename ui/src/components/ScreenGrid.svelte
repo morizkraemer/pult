@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // The user-defined area of this screen: a dotted grid with windows on it.
   // As on MA3: tap an empty cell to add a window (or drag to draw one), drag
   // a title bar to move, drag the corner to resize, double tap a title bar to
@@ -129,7 +130,7 @@
         <button type="button" class="logo float" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w)}
           onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
       {/if}
-      <div class="wb" style="zoom:{zoom(w)}">
+      <div class="wb" use:scrollbar style="zoom:{zoom(w)}">
         {#if def}
           <def.body {...def.props?.(w) ?? {}} />
         {:else}

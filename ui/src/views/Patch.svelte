@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // Patch, built from the v4 "Patch" board on the mockups canvas: fixture
   // types on the left, the patch table with its function row in the middle,
   // the universe map and the selected fixture on the right.
@@ -264,7 +265,7 @@
   <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:1">
     {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
     <div class="pt">
-      <div class="scroll">
+      <div class="scroll" use:scrollbar>
         <table>
           <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Groups</th><th></th></tr></thead>
           <tbody>
@@ -297,7 +298,7 @@
     </div>
   </Window>
 
-  <div class="side">
+  <div class="side" use:scrollbar>
     <Window title="Universe {universe}" info="{used} of 512 used{mapInfo ? ` · ${mapInfo}` : ''}">
       {#snippet right()}
         <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>

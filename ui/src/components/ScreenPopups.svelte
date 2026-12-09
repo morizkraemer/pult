@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // Pop-ups on top of the screen: Add window, window settings, Store view.
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
@@ -103,7 +104,7 @@
 {:else if p?.kind === 'phaser'}
   <div class="pop big" role="dialog" aria-label="Phaser editor">
     <div class="ph">Phaser editor<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
-    <div class="body"><PhaserEditor settings={{ pool: false }} /></div>
+    <div class="body" use:scrollbar><PhaserEditor settings={{ pool: false }} /></div>
   </div>
 {:else if p?.kind === 'matricks'}
   <div class="pop mx" role="dialog" aria-label="MAtricks">

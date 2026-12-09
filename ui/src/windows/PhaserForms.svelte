@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // Forms window (board 19A): MA3-style shapes for the edited phaser. Tap a
   // form: the attributes the editor shows (Pan + Tilt in 2D) get new steps
   // in the edited layer; speed and phase stay. With no phaser yet, it
@@ -21,7 +22,7 @@
   }
 </script>
 
-<div class="forms">
+<div class="forms" use:scrollbar>
   {#each FORMS as f, i (f)}
     <button type="button" class="tile" class:sel={last === f} disabled={!p && !hasSel} onclick={() => tap(f)}>
       <span class="n">{i + 1}</span><span class="l">{f}</span>

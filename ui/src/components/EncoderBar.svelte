@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // MA3 encoder bar (board A2 on this thread's canvas; sizes on board B).
   // Large: settings column (Sync, Align, Readout), feature groups with
   // Phaser and MAtricks, the layer row (colour-coded: red values, green
@@ -412,10 +413,10 @@
       {@render stepBlock(size === 'M')}
       <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>
     </div>
-    {#if menu === 'fg'}<div class="pick">{@render fgButtons()}{#if pages > 1}<button type="button" class="tile c" onclick={() => { encPage = (page + 1) % pages; menu = null; }}>Next page</button>{/if}</div>{/if}
+    {#if menu === 'fg'}<div class="pick" use:scrollbar>{@render fgButtons()}{#if pages > 1}<button type="button" class="tile c" onclick={() => { encPage = (page + 1) % pages; menu = null; }}>Next page</button>{/if}</div>{/if}
     {#if menu === 'layer'}<div class="pick lp">{@render layerButtons()}</div>{/if}
-    {#if menu === 'set'}<div class="pick">{@render settings(false)}</div>{/if}
-    {#if menu === 'more'}<div class="pick">{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}
+    {#if menu === 'set'}<div class="pick" use:scrollbar>{@render settings(false)}</div>{/if}
+    {#if menu === 'more'}<div class="pick" use:scrollbar>{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}
     <div class="encs" class:hide={!!menu} style="grid-template-columns:repeat({PER_PAGE},minmax(0,1fr))">{@render encoderRow()}</div>
   {/if}
 </section>
