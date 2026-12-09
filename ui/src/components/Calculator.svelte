@@ -232,8 +232,10 @@
   .np { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 50px; gap: 3px; }
   .small .np { grid-auto-rows: 46px; }
   .units { display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: 38px; gap: 3px; }
-  .fk { width: 150px; flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 36px; gap: 3px; align-content: start; }
-  .fk .pl { grid-column: span 2; height: 46px; }
+  /* Rows stretch with the pad so Please ends level with 0 . Thru (it used
+     to be a 46 px key in a 36 px row and stuck out of the pop-up). */
+  .fk { width: 150px; flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, minmax(32px, 1fr)) minmax(42px, 1.3fr); gap: 3px; }
+  .fk .pl { grid-column: span 2; }
   .fk.med { width: 100px; grid-template-columns: 1fr; grid-auto-rows: 50px; }
   .fk.med .pl { grid-column: auto; height: auto; }
   .k { background: #222; border: 1px solid #3a3a3a; color: #ececec; font-size: 16px; border-radius: 2px; padding: 0; min-width: 0; }
@@ -244,10 +246,11 @@
   .k:disabled { color: #555; background: #161616; border-color: #262626; }
   .side { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .medium .side { flex-basis: 100%; }
-  .tabs { display: flex; gap: 2px; }
-  .tab { flex: 1; height: 30px; background: #1b1b1b; border: 1px solid #333; color: #b9b9b9; font-size: 11px; border-radius: 2px 2px 0 0; padding: 0 4px; }
-  .tab.on { background: #262626; color: var(--sel); border-color: var(--sel-line); border-bottom-color: #262626; }
-  .tp { flex: 1; background: #202020; border: 1px solid #333; border-top: 0; padding: 4px; display: grid; gap: 3px; align-content: start;
+  /* Tabs are whole keys (full border) above a framed panel. */
+  .tabs { display: flex; gap: 3px; margin-bottom: 3px; }
+  .tab { flex: 1; min-width: 0; height: 30px; background: #1b1b1b; border: 1px solid #333; color: #b9b9b9; font-size: 11px; border-radius: 2px; padding: 0 4px; }
+  .tab.on { background: #262626; color: var(--sel); border-color: var(--sel-line); }
+  .tp { flex: 1; background: #202020; border: 1px solid #333; border-radius: 2px; padding: 4px; display: grid; gap: 3px; align-content: start;
     grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 42px; min-height: 96px; max-height: 280px; overflow: auto; }
   .medium .tp, .small .tp { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 140px; }
   .sp { font-size: 11px; padding: 2px 4px; line-height: 1.15; text-align: left; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
