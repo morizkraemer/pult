@@ -10,6 +10,7 @@ to the machine's local library, Open Fixture Library and GDTF Share.
 |---|---|---|---|
 | Martin RUSH MH 1 Profile Plus | `martin/Martin@Rush_MH_1_Profile_Plus.gdtf` | 1 | no |
 | Involight LED MH368ZW | `involight/Involight@LED_MH368ZW.gdtf` | 1 | no |
+| Cameo LED Mini Quad PAR Can 8 W (CLPSTMINIQ8W) | `cameo/Cameo@LED_Mini_Quad_PAR_Can_8W.gdtf` | 1 | no |
 
 `library.json` is the manifest and the source of truth; this table is only an
 overview.

@@ -1035,6 +1035,9 @@ mod tests {
             );
         }
         assert!(lib.search("mh2", &[SourceKind::Pult]).await.hits.is_empty());
+        let par = lib.search("cameo mini par can", &[SourceKind::Pult]).await;
+        assert_eq!(par.hits.len(), 1);
+        assert_eq!(par.hits[0].modes.as_ref().unwrap()[0].footprint, 7);
 
         let e = lib
             .fetch(SourceKind::Pult, "martin/rush-mh-1-profile-plus")

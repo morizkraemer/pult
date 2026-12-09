@@ -55,6 +55,33 @@
       "changes": [
         "1 (2026-12-09): first version, 14-channel mode"
       ]
+    },
+    {
+      "id": "cameo/led-mini-quad-par-can-8-w",
+      "manufacturer": "Cameo",
+      "name": "LED Mini Quad PAR Can 8 W",
+      "file": "cameo/Cameo@LED_Mini_Quad_PAR_Can_8W.gdtf",
+      "generator": "cameo/make_led_mini_quad_par_can_8w_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-09",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "Cameo CLPSTMINIQ8W user manual (LED Mini PAR Can / LED Mini Quad PAR Can 8 W, EN/DE/FR/ES/IT/PL): modes 2 CH, 3 CH1, 3 CH2, 4 CH, 7 CH. Sold as 'Cameo LED Studio Mini PAR 7x 8W RGBW'; house consoles list it as 'LED Mini Par Can, 7 channel'.",
+      "why": "No GDTF for it on GDTF Share or in OFL that we could find; QLC+ has one but not as GDTF.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "Imports in Pult and in pygdtf",
+          "7 CH colour macro ranges against the manual's table"
+        ],
+        "open": [
+          "Not tested on the venue's fixtures yet",
+          "Strobe channel: manual gives only '0-255 strobe 0-100%'; we treat 0 as open",
+          "The 15 colour macros need device revision 2 or higher (manual)"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-09): first version, all five modes"
+      ]
     }
   ]
 }
