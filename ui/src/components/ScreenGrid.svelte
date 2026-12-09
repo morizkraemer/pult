@@ -111,7 +111,7 @@
     }
   }
 
-  const pos = (r: Rect) => `left:calc(${(r.x / g.cols) * 100}% + 3px);top:calc(${(r.y / g.rows) * 100}% + 3px);width:calc(${(r.w / g.cols) * 100}% - 6px);height:calc(${(r.h / g.rows) * 100}% - 6px)`;
+  const pos = (r: Rect) => `left:calc(${(r.x / g.cols) * 100}% + 2px);top:calc(${(r.y / g.rows) * 100}% + 2px);width:calc(${(r.w / g.cols) * 100}% - 4px);height:calc(${(r.h / g.rows) * 100}% - 4px)`;
   const zoom = (w: WindowSpec) => (w.settings?.font === 'small' ? 0.85 : w.settings?.font === 'large' ? 1.25 : 1);
 </script>
 
@@ -165,8 +165,7 @@
   .gw { position: absolute; cursor: default; }
   .gw.moving { opacity: .5; }
   /* A pool has no frame line; a line in the pool's colour runs along its top, from the title block. */
-  .gw.poolwin { border: 0; box-shadow: inset 0 2px 0 var(--pool-c, #2b5278); }
-  .gw.poolwin.onerow { box-shadow: none; }
+  .gw.poolwin { border: 0; border-radius: 4px; overflow: hidden; background: #000; }
   .wt { padding-left: 0; cursor: grab; touch-action: none; }
   .locked .wt { cursor: default; }
   .wb.pool { container-type: size; scroll-snap-type: y proximity; }
