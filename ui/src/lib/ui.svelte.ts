@@ -31,8 +31,9 @@ class Ui {
   editing = $state<{ sequence: number; number: number } | null>(null);
   /** Encoder bar layer (MA3 layer toolbar): values, timing, or a phaser layer (lib/steps). */
   encoderLayer = $state<Layer>('absolute');
-  /** MA3 Readout: how encoder values read (percent, natural units / slot names, DMX). */
-  readout = $state<'percent' | 'natural' | 'dmx'>('percent');
+  /** MA3 Readout: how encoder values read (percent, natural units / slot names, DMX).
+   * Natural by default (Moriz, 9 Dec); attributes with no natural unit read in percent. */
+  readout = $state<'percent' | 'natural' | 'dmx'>('natural');
   /** MA3 Link Values: Feature = one encoder turns every attribute on the bar. */
   linkValues = $state<'single' | 'feature'>('single');
   /** Encoder resolution (C coarse, F fine = a tenth). */
