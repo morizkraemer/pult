@@ -1,6 +1,5 @@
 <script lang="ts">
-  // The Command keys pop-up (canvas board, thread "Open command keys as a
-  // pop-up"): the same keys as the Command keys window, laid out like a
+  // The Command keys pop-up (canvas https://claude.ai/artifact/HwRGxo5oyZnLMoZ1c1ypQt): the same keys as the Command keys window, laid out like a
   // console command section. Opens from Keys on the command line. Not modal.
   import CommandKeys from './CommandKeys.svelte';
   import { keysPopup as kp } from '../lib/keysPopup.svelte';
@@ -53,7 +52,7 @@
       <button type="button" class="b x" aria-label="Close" onclick={() => kp.close()}>✕</button>
     </div>
     <div class="body">
-      {#if size === 'S'}<CommandKeys fill />{:else}<CommandKeys fill blocks cmdCols={size === 'L' ? 7 : 6} />{/if}
+      {#if size === 'S'}<CommandKeys fill start="num" />{:else}<CommandKeys fill blocks cmdCols={size === 'L' ? 7 : 6} />{/if}
     </div>
   </div>
 {/if}

@@ -13,14 +13,16 @@
   // fill: in a window the keys share its height instead of scrolling (MA3 scrolls lists, not keypads).
   // blocks: commands left, number pad right, like a console's command section
   // (the Command keys pop-up at M and L); cmdCols = columns of the commands block.
-  let { fill = false, blocks = false, cmdCols = 6 }: { fill?: boolean; blocks?: boolean; cmdCols?: number } = $props();
+  // start: the page shown first when split (the phone pop-up opens on Numbers).
+  let { fill = false, blocks = false, cmdCols = 6, start = 'cmd' }: { fill?: boolean; blocks?: boolean; cmdCols?: number; start?: 'cmd' | 'num' } = $props();
   // Too short for every row at 28 px: two pages, commands and the number pad, behind tabs.
   let H = $state(0);
   let CW = $state(0); // commands block width: short names when its keys get narrower than 56 px
   const cmdShort = $derived(CW > 0 && CW / cmdCols < 56);
   const split = $derived(!blocks && fill && H > 0 && H < Math.ceil(keys.length / 5) * 28 + 40);
   const numAt = keys.findIndex((k) => k.l === '7');
-  let pg = $state<'cmd' | 'num'>('cmd');
+  // svelte-ignore state_referenced_locally
+  let pg = $state<'cmd' | 'num'>(start);
   const shown = $derived(!split ? keys : pg === 'cmd' ? keys.slice(0, numAt) : keys.slice(numAt));
 
   // Short names for a narrow keypad (board 15C), MA3-style abbreviations.
