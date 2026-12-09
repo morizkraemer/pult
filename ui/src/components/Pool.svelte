@@ -67,10 +67,10 @@
   /* Empty slots: a faint outline and number, clearly behind the stored objects. */
   .grid.cells .tile.emp { background: none; border-color: #1f1f1f; opacity: 1; }
   .grid.cells .tile.emp .n { color: #4d4d4d; }
-  .title { position: sticky; top: 0; z-index: 1; background: #1a1a1a; border-color: #1a1a1a; cursor: grab; touch-action: none; }
-  .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: #8f8f8f; display: flex; justify-content: space-between; }
-  .title .n i { font: 9px var(--mono); font-style: normal; color: var(--dim); }
-  .title .l { color: var(--bright); font-weight: 600; }
+  .title { position: sticky; top: 0; z-index: 1; background: #3a3a3a; border-color: #565656; cursor: grab; touch-action: none; }
+  .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: #cfcfcf; display: flex; justify-content: space-between; }
+  .title .n i { font: 9px var(--mono); font-style: normal; color: #b0b0b0; }
+  .title .l { color: #fff; font-weight: 700; }
   .title .l.long { font-size: 9.5px; letter-spacing: -.4px; }
   .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; }
 </style>
