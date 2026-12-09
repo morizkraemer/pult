@@ -387,3 +387,14 @@ describe('Stomp (MA3)', () => {
     expect(() => run('Stomp FeatureGroup "Nope"')).toThrow('no feature group');
   });
 });
+
+describe('selection grid lines', () => {
+  const r = (t: string) => plan(parse(t), ctx());
+  it('Down, Up, Grid cursor and mode', () => {
+    expect(r('Down').commands).toEqual([{ cmd: 'select_down' }]);
+    expect(r('up').commands).toEqual([{ cmd: 'select_up' }]);
+    expect(r('Grid 0 / 2').commands).toEqual([{ cmd: 'set_grid_cursor', x: 0, y: 2 }]);
+    expect(r('Grid "New Line"').commands).toEqual([{ cmd: 'set_grid_cursor', mode: 'new_line' }]);
+    expect(r('Off Fixture 3').commands).toEqual([{ cmd: 'select', fixtures: [3], mode: 'remove' }]);
+  });
+});

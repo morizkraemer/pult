@@ -108,6 +108,10 @@ pub enum Command {
     /// MA3 Down / Up: into the selected fixtures' cells and back.
     SelectDown,
     SelectUp,
+    /// One Next/Prev step directly (tap in the selection grid).
+    SelectStep {
+        step: usize,
+    },
     /// MAtricks and Align for the selection (replaces all of them).
     SetMatricks {
         matricks: Matricks,

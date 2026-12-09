@@ -1490,6 +1490,15 @@ impl EngineState {
         Ok(())
     }
 
+    /// Goes straight to one Next/Prev step (a tap in the selection grid).
+    pub fn select_step(&mut self, step: usize) -> Result<(), StateError> {
+        if step >= self.programmer.step_count() {
+            return Err(StateError::NoSelection);
+        }
+        self.programmer.step = Some(step);
+        Ok(())
+    }
+
     /// Prev: step to the previous fixture of the selection.
     pub fn select_prev(&mut self) -> Result<(), StateError> {
         let p = &self.programmer;
