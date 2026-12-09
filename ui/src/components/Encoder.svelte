@@ -106,7 +106,8 @@
     overflow: hidden; touch-action: none; cursor: ns-resize; }
   .enc.ms { border-color: #4a3d66; }
   /* Selected for a hardware encoder (focused value). */
-  .enc.focused { border-color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel); }
+  /* Outline paints over the function strip, so the frame is even all round. */
+  .enc.focused { border-color: var(--sel); outline: 1px solid var(--sel); outline-offset: -2px; }
   .enc.turned { border-color: var(--sel-line); background: var(--sel-bg); }
   .enc.idle .txt { opacity: .55; }
   .fn { height: 18px; flex: none; display: flex; align-items: center; padding: 0 6px; font-size: 10px; color: #a8a8a8; background: #1b1b1b;
