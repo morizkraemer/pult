@@ -474,7 +474,8 @@
         <div class="fgs">{@render fgButtons()}</div>
         <button type="button" class="tile c tool" onclick={openPhaser}>Phaser</button>
         <button type="button" class="tile c tool" onclick={openMatricks}>MAtricks</button>
-        {#if isColor}<button type="button" class="tile c tool pk" onclick={openPicker} title="Color picker for the selection">Picker</button>{/if}
+        <!-- Slot always there so the feature group keys don't move when Color is picked. -->
+        <button type="button" class="tile c tool pk" class:hid={!isColor} disabled={!isColor} aria-hidden={!isColor} onclick={openPicker} title="Color picker for the selection">Picker</button>
       </div>
       <div class="r2">
         <button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>
@@ -543,6 +544,7 @@
   .fgs { flex: 1; min-width: 0; display: flex; gap: 2px; }
   .fgs .tile { flex: 1; min-width: 0; }
   .tool { width: 84px; flex: none; }
+  .tool.hid { visibility: hidden; }
   .pgb { width: 110px; flex: none; }
   .lays { flex: 1; min-width: 0; display: flex; gap: 2px; }
   .lays .lay { flex: 1; min-width: 0; }
