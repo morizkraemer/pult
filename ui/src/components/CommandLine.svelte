@@ -4,6 +4,7 @@
   import { device } from '../lib/device.svelte';
   import { keyboard } from '../lib/keyboard.svelte';
   import { focus } from '../lib/focus.svelte';
+  import { keysPopup } from '../lib/keysPopup.svelte';
   let input = $state<HTMLInputElement>()!;
   let hist = -1;
   // On a touchscreen the on-screen command keys do the typing, so tapping the
@@ -55,6 +56,9 @@
     <!-- What a browse encoder turns (calculator canvas, board D); tap to let go. -->
     <button type="button" class="foc m" title="The browse encoder turns this. Tap to let go." onclick={() => focus.clear()}>◎ {focus.cur.label} · {focus.cur.text()}</button>
   {/if}
+  <!-- The command section as a pop-up (Command keys window's keys). -->
+  <button type="button" class="abc" class:on={keysPopup.open} onpointerdown={(e) => e.preventDefault()} onclick={() => keysPopup.toggle()}
+    aria-label="Show the command keys" title="Command keys pop-up">Keys</button>
   {#if device.touch}
     <button type="button" class="abc" class:on={osKeyboard || pult} onpointerdown={(e) => e.preventDefault()} onclick={abc}
       aria-label="Show the on-screen keyboard">ABC</button>
