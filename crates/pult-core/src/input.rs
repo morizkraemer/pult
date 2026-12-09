@@ -301,6 +301,8 @@ pub struct InputRuntime {
     pub key_lights: BTreeMap<String, Light>,
     /// Seconds of ticks, for blinking.
     clock: f64,
+    /// Display message last sent per device, so only changes go out.
+    displays: BTreeMap<String, Vec<u8>>,
 }
 
 /// Encoder step per tick of a relative encoder (the same as a wheel notch).
@@ -325,6 +327,7 @@ impl InputRuntime {
                 s.fb = None;
             }
         }
+        self.displays.remove(device);
     }
 
     /// One DMX universe arrived from `device` ("Art-Net"/"sACN"). Only
@@ -484,6 +487,26 @@ impl InputRuntime {
                 s.fb = Some(msg.clone());
                 fb.push(Feedback {
                     device: b.device.clone(),
+                    midi: msg,
+                });
+            }
+        }
+        // Device displays (F1 7-segment): the current executor page.
+        let mut devices: Vec<&str> = bindings.iter().map(|b| b.device.as_str()).collect();
+        devices.sort_unstable();
+        devices.dedup();
+        for d in devices {
+            let Some(p) = profile_for(d) else { continue };
+            if !outputs(d) {
+                continue;
+            }
+            let Some(msg) = p.display_message(&page_text(st.page, p.display_chars())) else {
+                continue;
+            };
+            if self.displays.get(d) != Some(&msg) {
+                self.displays.insert(d.to_string(), msg.clone());
+                fb.push(Feedback {
+                    device: d.to_string(),
                     midi: msg,
                 });
             }
@@ -712,6 +735,22 @@ impl Look {
     }
 }
 
+/// The page number for a display `chars` wide, right-aligned. Too long:
+/// its last digits.
+fn page_text(page: u16, chars: usize) -> String {
+    let t = page.to_string();
+    if t.len() > chars {
+        t[t.len() - chars..].to_string()
+    } else {
+        format!("{t:>chars$}")
+    }
+}
+
+/// System exclusive message Pult's HID bridges understand: show `text` on
+/// the device's display. 0x7D is the MIDI non-commercial manufacturer id;
+/// these never go to a real MIDI port.
+pub const BRIDGE_DISPLAY: [u8; 4] = [0xf0, 0x7d, b'P', b'D'];
+
 /// Blinking keys change twice a second, all devices in step.
 const BLINK_HZ: f64 = 2.0;
 
@@ -912,11 +951,7 @@ impl Profile {
                     InputMode::Auto,
                 ));
             }
-            // Bottom pad row: pages and selection.
-            out.push(b(note(12), InputTarget::PagePrev, InputMode::Auto));
-            out.push(b(note(13), InputTarget::PageNext, InputMode::Auto));
-            out.push(b(note(14), key("Prev"), InputMode::Auto));
-            out.push(b(note(15), key("Next"), InputMode::Auto));
+            // Bottom pad row stays free.
             out.push(b(
                 Control::Cc {
                     channel: 1,
@@ -942,6 +977,27 @@ impl Profile {
             }
         }
         out
+    }
+
+    /// Characters the device's display shows (0: no display).
+    pub fn display_chars(&self) -> usize {
+        match self.id {
+            "kontrol-f1" => 2,
+            _ => 0,
+        }
+    }
+
+    /// The message that shows `text` on the device's display.
+    pub fn display_message(&self, text: &str) -> Option<Vec<u8>> {
+        match self.id {
+            "kontrol-f1" => {
+                let mut m = BRIDGE_DISPLAY.to_vec();
+                m.extend(text.bytes().filter(|b| b.is_ascii() && *b >= 0x20).take(2));
+                m.push(0xf7);
+                Some(m)
+            }
+            _ => None,
+        }
     }
 
     /// Feedback the device has for a control, if any.
@@ -1422,6 +1478,32 @@ mod tests {
     }
 
     #[test]
+    fn f1_display_shows_the_page() {
+        let show = sample_show();
+        let mut st = EngineState {
+            page: 3,
+            ..Default::default()
+        };
+        let b = vec![Binding {
+            device: "Traktor Kontrol F1".into(),
+            ..bind(
+                Control::Cc {
+                    channel: 1,
+                    number: 1,
+                },
+                InputTarget::Encoder { index: 5 },
+            )
+        }];
+        let mut rt = InputRuntime::default();
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, [&BRIDGE_DISPLAY[..], b" 3", &[0xf7]].concat());
+        assert!(rt.tick(&show, &b, &st, 0.02, &|_| true).1.is_empty());
+        st.page = 123;
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, [&BRIDGE_DISPLAY[..], b"23", &[0xf7]].concat());
+    }
+
+    #[test]
     fn executor_keys_dark_dim_on() {
         let show = sample_show();
         let mut st = EngineState {
@@ -1474,7 +1556,7 @@ mod tests {
     fn kontrol_f1_default_layout() {
         let p = profile_for("Traktor Kontrol F1").unwrap();
         let b = p.default_bindings("Traktor Kontrol F1");
-        assert_eq!(b.len(), 4 * 5 + 4 + 1 + 7);
+        assert_eq!(b.len(), 4 * 5 + 1 + 7);
         // One binding per hardware control.
         for (i, x) in b.iter().enumerate() {
             assert!(

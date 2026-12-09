@@ -11,10 +11,9 @@ type Field = HTMLInputElement | HTMLTextAreaElement;
 
 const STORE = 'pult.keyboard';
 
-/** Full on a wide touchscreen, compact on a small one, hidden without touch. */
-export function defaultMode(touch: boolean, width: number): KbMode {
-  if (!touch) return 'hidden';
-  return width >= 1100 ? 'full' : 'compact';
+/** Compact on a touchscreen (Moriz, 9 Dec), hidden without touch; Full is one key away. */
+export function defaultMode(touch: boolean): KbMode {
+  return touch ? 'compact' : 'hidden';
 }
 
 function load(): KbMode | null {
@@ -38,7 +37,7 @@ class Keyboard {
 
   /** Chosen by the operator (remembered on this screen), else the device default. */
   get mode(): KbMode {
-    return this.#mode ?? load() ?? defaultMode(device.touch, typeof innerWidth === 'number' ? innerWidth : 1440);
+    return this.#mode ?? load() ?? defaultMode(device.touch);
   }
   set mode(m: KbMode) {
     this.#mode = m;
@@ -47,8 +46,7 @@ class Keyboard {
   /** The visible size to use when the keyboard is asked for while hidden. */
   get shown(): 'full' | 'compact' {
     const m = this.mode;
-    if (m !== 'hidden') return m;
-    return defaultMode(true, typeof innerWidth === 'number' ? innerWidth : 1440) === 'full' ? 'full' : 'compact';
+    return m === 'full' ? 'full' : 'compact';
   }
 
   /** Starts typing into `el`. `dock` puts the keyboard along the bottom. */
