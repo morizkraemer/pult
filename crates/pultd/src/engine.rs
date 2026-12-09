@@ -1221,9 +1221,17 @@ mod tests {
         e.device_connected("nanoKONTROL2");
         assert_eq!(e.show.input.bindings.len(), 1);
         // Reset to profile: the device's own bindings go, the layout comes back.
-        cmd(&mut e, r#"{"cmd":"input_reset_device","device":"Traktor Kontrol F1"}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"input_reset_device","device":"Traktor Kontrol F1"}"#,
+        )
+        .unwrap();
         assert_eq!(e.show.input.bindings.len(), n);
-        assert!(cmd(&mut e, r#"{"cmd":"input_reset_device","device":"nanoKONTROL2"}"#).is_err());
+        assert!(cmd(
+            &mut e,
+            r#"{"cmd":"input_reset_device","device":"nanoKONTROL2"}"#
+        )
+        .is_err());
     }
 
     #[test]

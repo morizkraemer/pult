@@ -21,7 +21,7 @@
       fn?: string; onFn?: (e: MouseEvent) => void;
       /** Resolution letter in the ring (C coarse, F fine); `onLetter` changes it. */
       letter?: string; onLetter?: () => void;
-      steps?: { text: string; on: boolean; ghost: boolean }[];
+      steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[];
       /** Ring colour (the layer's), else programmer red. */
       color?: string;
       /** The attribute runs as a phaser (values in more than one step). */
@@ -95,7 +95,7 @@
       <div class="nm dim">{name}</div>
       <div class="m v" class:pg={active && !color} style={active && color ? `color:${color}` : ''}>{text ?? (shown === undefined ? '–' : format ? format(shown) : p)}</div>
       {#if steps?.length}
-        <div class="sd">{#each steps as s, i (i)}<span class:on={s.on} class:ghost={s.ghost}>{s.text}</span>{/each}</div>
+        <div class="sd">{#each steps as s, i (i)}<span class:on={s.on} class:ghost={s.ghost} class:more={s.more}>{s.text}</span>{/each}</div>
       {/if}
     </div>
   </div>
@@ -126,4 +126,6 @@
   .sd span.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .sd span.ghost { border-style: dashed; color: #6f6f6f; }
   .sd span.on.ghost { color: var(--sel); }
+  /* "+k": steps outside the window. */
+  .sd span.more { flex: 0 0 auto; border-color: transparent; color: #6f6f6f; }
 </style>

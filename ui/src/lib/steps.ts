@@ -111,7 +111,7 @@ const range = (vs: number[], f: (v: number) => string) => {
 
 /** What a phaser layer encoder shows for `attr` on `unit`: ring fill 0..1
  * and text. null = no phaser moves it (the encoder sits idle). */
-export function layerReadout(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string, layer: Layer): { value: number; text: string } | null {
+export function layerReadout(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string, layer: Layer, units?: FixtureId[]): { value: number; text: string } | null {
   const hit = phaserOf(show, prog, unit, attr);
   if (!hit) return null;
   const { p, line } = hit;
@@ -120,7 +120,17 @@ export function layerReadout(show: Show, prog: Programmer | undefined, unit: Fix
   const steps = at.map((i) => p.steps[i]);
   switch (layer) {
     case 'speed': { const b = attrBpm(p, attr); return { value: Math.min(1, b / 240), text: `${+b.toFixed(1)} BPM` }; }
-    case 'phase': { const d = unitPhase(p, line, unit, hit.index, hit.count, attr); return { value: d / 360, text: `${Math.round(d)}°` }; }
+    case 'phase': {
+      // Over the selection: "0° › 270°" (first to last unit), as one
+      // number shows nothing while the encoder fans the phase out.
+      const ds = (units?.length ? units : [unit]).flatMap((u) => {
+        const h = phaserOf(show, prog, u, attr);
+        return h ? [Math.round(unitPhase(h.p, h.line, u, h.index, h.count, attr))] : [];
+      });
+      if (!ds.length) ds.push(Math.round(unitPhase(p, line, unit, hit.index, hit.count, attr)));
+      const first = ds[0], last = ds[ds.length - 1];
+      return { value: Math.max(...ds) / 360, text: ds.every((d) => d === first) ? `${first}°` : `${first}° › ${last}°` };
+    }
     case 'accel': case 'decel': {
       const k = layer === 'accel' ? 0 : 1;
       const vs = steps.map((s) => s.ease?.[attr]?.[k] ?? (k ? s.decel : s.accel) ?? -1);
@@ -145,17 +155,34 @@ export function layerReadout(show: Show, prog: Programmer | undefined, unit: Fix
 
 /** The small step strip under an encoder: one entry per step, the current
  * one lit, an empty new step shown as a dashed "n ?". */
-export function stepStrip(values: (number | undefined)[] | null, cur: number, m: number, all: boolean, fmt: (v: number) => string, live?: number) {
+/** Most step cells a tile shows; more steps scroll with the current one. */
+export const STRIP_CELLS = 4;
+
+export type StripCell = { text: string; on: boolean; ghost: boolean; more?: boolean };
+
+export function stepStrip(values: (number | undefined)[] | null, cur: number, m: number, all: boolean, fmt: (v: number) => string, live?: number, max = STRIP_CELLS): StripCell[] {
   const vals = values ?? [live];
   const n = Math.max(m, vals.length);
-  const out: { text: string; on: boolean; ghost: boolean }[] = [];
+  const out: StripCell[] = [];
   for (let i = 0; i < n; i++) {
     // A static value is step 1 only; later steps hold nothing yet.
     const v = values ? vals[i] : i === 0 ? live : undefined;
     out.push({ text: `${i + 1} · ${v === undefined ? '–' : fmt(v)}`, on: all || i === cur, ghost: v === undefined && i > 0 });
   }
   if (!all && cur >= n) out.push({ text: `${cur + 1} ?`, on: true, ghost: true });
-  return out;
+  if (out.length <= max) return out;
+  // Too many to read in a tile: a window around the current step, with
+  // "+k" cells for the steps left out on either side.
+  const at = all ? 0 : Math.min(cur, out.length - 1);
+  const room = max - 1;
+  const from = Math.max(0, Math.min(at - Math.floor((room - 1) / 2), out.length - room));
+  let to = from + room;
+  // One "+k" cell per hidden side; with both sides hidden the window gives one up.
+  if (from > 0 && to < out.length) to--;
+  const win = out.slice(from, to);
+  const before = from > 0 ? [{ text: `+${from}`, on: false, ghost: false, more: true }] : [];
+  const after = to < out.length ? [{ text: `+${out.length - to}`, on: false, ghost: false, more: true }] : [];
+  return [...before, ...win, ...after];
 }
 
 /** "0 › 100" for the fixture sheet's Steps column. */

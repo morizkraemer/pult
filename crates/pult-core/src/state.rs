@@ -576,6 +576,11 @@ pub enum PhaseOp {
     Invert,
     /// Encoder: add degrees.
     Nudge(f32),
+    /// Encoder on the Phase layer: each fixture moves by the degrees times
+    /// its place in the selection (0 for the first, stopping short of the
+    /// last so 360 ends one step before the first comes round), or by its
+    /// Align weight when Align is on. Turning it from 0 makes a chase.
+    Fan(f32),
 }
 
 #[derive(Debug, thiserror::Error, PartialEq)]
@@ -2158,6 +2163,12 @@ impl EngineState {
         let mut ordered: Vec<(FixtureId, f32)> = fan.clone();
         ordered.sort_by(|a, b| a.1.total_cmp(&b.1));
         let mut count = 0;
+        let align = self.programmer.matricks.align;
+        let place = |t: f32| match align {
+            crate::matricks::Align::Off if n > 1 => t * (n - 1) as f32 / n as f32,
+            crate::matricks::Align::Off => 0.0,
+            a => a.weight(t),
+        };
         let p = &mut self.programmer;
         for line in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
             let Some(ph) = line.phaser(show).cloned() else {
@@ -2199,6 +2210,7 @@ impl EngineState {
                     PhaseOp::Reset => None,
                     PhaseOp::Invert => Some(360.0 - cur.unwrap_or_else(|| even(k))),
                     PhaseOp::Nudge(d) => Some(cur.unwrap_or_else(spread) + d),
+                    PhaseOp::Fan(d) => Some(cur.unwrap_or_else(spread) + d * place(t)),
                 };
                 match v {
                     Some(v) if v.is_finite() => {
