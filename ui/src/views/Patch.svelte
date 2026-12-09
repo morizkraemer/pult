@@ -1,5 +1,6 @@
 <script lang="ts">
   import { scrollbar } from '../lib/scrollbar';
+  import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
   // Patch, built from the v4 "Patch" board on the mockups canvas: fixture
   // types on the left, the patch table with its function row in the middle,
   // the universe map and the selected fixture on the right.
@@ -66,14 +67,32 @@
     return `${t.modes.length > 1 ? `${t.modes.length} modes · ` : ''}${chs} ch${cells ? ` · ${cells} cells` : ''} · ${n} patched`;
   };
 
-  function click(id: number, e: MouseEvent) {
-    editing = null; panel = 'fixture';
-    if (e.shiftKey && sel.length) {
-      const ids = sorted.map((f) => f.id);
-      const a = ids.indexOf(sel[sel.length - 1]), b = ids.indexOf(id);
-      sel = [...new Set([...sel, ...ids.slice(Math.min(a, b), Math.max(a, b) + 1)])];
-    } else sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+  // Shared list gestures (lib/listSelect): tap selects one fixture, drag a
+  // range, Ctrl/Cmd adds, Shift extends; tap a selected row again (or
+  // right-click) edits the column that was tapped, for all selected fixtures.
+  let anchor: string | null = null;
+  const COL_EDIT = ['fid', 'name', 'type', 'mode', 'patch'];
+  function editCol(target: Element) {
+    const td = target.closest('td');
+    const key = td ? COL_EDIT[td.cellIndex] : undefined;
+    panel = 'fixture';
+    if (key === 'type' || key === 'mode') editing = key;
+    else if (key) startEdit(key);
   }
+  const rowSel: ListSelectOptions = {
+    order: () => sorted.map((f) => String(f.id)),
+    tap: (k, m, target) => {
+      const r = tapSel(rowSel.order(), { keys: sel.map(String), anchor }, k, m);
+      if (r.edit) { editCol(target); return; }
+      editing = null; panel = 'fixture';
+      sel = r.sel.keys.map(Number); anchor = r.sel.anchor;
+    },
+    drag: (range, _a, start) => { editing = null; panel = 'fixture'; sel = range.map(Number); anchor = start; },
+    edit: (k, target) => {
+      if (!sel.includes(Number(k))) { sel = [Number(k)]; anchor = k; }
+      editCol(target);
+    },
+  };
 
   // ── function row ──
   function unpatch() { if (!selected.length) return fail('Select fixtures first'); touch(); for (const f of selected) f.patch = null; }
@@ -268,11 +287,11 @@
       <div class="scroll" use:scrollbar>
         <table>
           <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Groups</th><th></th></tr></thead>
-          <tbody>
+          <tbody use:listSelect={rowSel}>
             {#each sorted as f (f)}
               {@const st = rowState(f)}
               {@const bad = problems.get(f.id)}
-              <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} onclick={(e) => click(f.id, e)}>
+              <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
                 <td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
                 <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td>{groupsOf(f.id)}</td>
                 <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>

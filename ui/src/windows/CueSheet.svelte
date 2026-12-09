@@ -20,6 +20,7 @@
   import RecipeLine from '../components/RecipeLine.svelte';
   import { calc } from '../lib/calc.svelte';
   import { focus as valueFocus, stepper } from '../lib/focus.svelte';
+  import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -47,7 +48,17 @@
   const editing = $derived(!!ui.editing && ui.editing.sequence === seq?.id && ui.editing.number === cue?.number);
   const line = $derived(cue && selLine !== null ? cue.lines[selLine] ?? null : null);
 
-  function pick(c: Cue) { selNo = c.number; selLine = null; }
+  function pick(c: Cue) { selNo = c.number; selNos = [c.number]; selLine = null; }
+  // Several cues can be selected (shared list gestures, lib/listSelect):
+  // drag, Ctrl/Cmd, Shift. `cue` stays the one tapped last; Fade and Delay
+  // edits go to every selected cue.
+  let selNos = $state<number[]>([]);
+  let anchor: string | null = null;
+  const picked = $derived.by(() => {
+    const have = new Set(seq?.cues.map((c) => c.number) ?? []);
+    const s = selNos.filter((n) => have.has(n));
+    return cue && !s.includes(cue.number) ? [cue.number] : s.length ? s : cue ? [cue.number] : [];
+  });
   // Another cue (edited from the command line, renumbered …): no line selected.
   let lastCue: number | undefined;
   $effect(() => { const n = cue?.number; if (n !== lastCue) { lastCue = n; selLine = null; } });
@@ -99,6 +110,7 @@
     try { return await engine.send({ cmd: 'edit', ...c } as never); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   };
   const updCue = (f: Record<string, unknown>) => cue && seq && run({ op: 'update_cue', sequence: seq.id, number: cue.number, ...f });
+  const updPicked = (f: Record<string, unknown>) => { if (seq) for (const n of picked) void run({ op: 'update_cue', sequence: seq.id, number: n, ...f }); };
   const updSeq = (f: Record<string, unknown>) => seq && run({ op: 'update_sequence', id: seq.id, ...f });
 
   // ---- sequence buttons
@@ -186,7 +198,7 @@
     if (!cue || !seq) return;
     const n = parseFloat(raw);
     switch (key) {
-      case 'fade': case 'delay': if (n >= 0) updCue({ [key]: n }); break;
+      case 'fade': case 'delay': if (n >= 0) updPicked({ [key]: n }); break;
       case 'name': updCue({ name: raw }); break;
       case 'note': updCue({ note: raw }); break;
       case 'wait': if (n >= 0) updCue({ trigger: { kind: 'wait', seconds: n } }); break;
@@ -225,13 +237,44 @@
       apply: (v) => commit(key, String(v)),
     });
   }
-  // A tap on the Fade or Delay cell of the cue that is already selected
-  // edits it (MA3: tap a selected cell again to edit).
-  function cellTap(e: MouseEvent, c: Cue, key: 'fade' | 'delay') {
-    if (cue !== c) return;
-    e.stopPropagation();
-    openCalc(key, `Cue ${c.number} ${key === 'fade' ? 'Fade' : 'Delay'}`, c[key], e.currentTarget as Element);
+  // Tap a selected cue again (or right-click it): Fade / Delay open the
+  // calculator for all selected cues, Name labels it; on a small window any
+  // other cell opens the cue pop-up (MA3: tap a selected cell again to edit).
+  function editCell(c: Cue, target: Element) {
+    const k = target.closest<HTMLElement>('td[data-k]')?.dataset.k;
+    const many = picked.length > 1 ? ` (${picked.length} cues)` : '';
+    if (k === 'fade' || k === 'delay') openCalc(k, `Cue ${c.number} ${k === 'fade' ? 'Fade' : 'Delay'}${many}`, c[k], target);
+    else if (k === 'name') { field = 'name'; tab = 'cue'; if (size === 'small') pop = true; }
+    else if (size === 'small') pop = true;
   }
+  // Lines: one at a time (Up / Down / Edit line act on one); tap it again,
+  // or right-click, to edit it.
+  const lineSel: ListSelectOptions = {
+    order: () => cue?.lines.map((_, i) => String(i)) ?? [],
+    tap: (k) => { const i = Number(k); if (selLine === i) lineEdit = true; else selLine = i; },
+    drag: (range) => { selLine = Number(range.at(-1)); },
+    edit: (k) => { selLine = Number(k); lineEdit = true; },
+  };
+  const cueSel: ListSelectOptions = {
+    order: () => seq?.cues.map((c) => String(c.number)) ?? [],
+    tap: (k, m, target) => {
+      const c = seq?.cues.find((x) => String(x.number) === k);
+      if (!c) return;
+      // Label, then a cue: name it (MA3), here in this sheet's sequence.
+      if (seq && /^(label|lab|la)$/i.test(ui.line.trim())) { void ui.object(`Sequence ${seq.id} Cue ${c.number}`); return; }
+      const r = tapSel(cueSel.order(), { keys: picked.map(String), anchor }, k, m);
+      if (r.edit) { selNo = c.number; editCell(c, target); return; }
+      selNos = r.sel.keys.map(Number); anchor = r.sel.anchor;
+      if (selNos.length) { selNo = selNos.includes(c.number) ? c.number : selNos.at(-1)!; selLine = null; }
+    },
+    drag: (range, _a, start) => { selNos = range.map(Number); anchor = start; selNo = selNos.at(-1) ?? selNo; selLine = null; },
+    edit: (k, target) => {
+      const c = seq?.cues.find((x) => String(x.number) === k);
+      if (!c) return;
+      if (!picked.includes(c.number)) pick(c); else selNo = c.number;
+      editCell(c, target);
+    },
+  };
 
   const calcTitle = (key: string) => (key === 'off_fade' ? `Sequence ${seq?.id ?? ''}` : `Cue ${cue?.number ?? ''}`);
   type Tile = { k: string; v: string; key?: string; raw?: string; numeric?: boolean; tap?: () => void; on?: boolean };
@@ -273,12 +316,6 @@
   let allCues = $state(false), allLines = $state(false);
   let lineMore = $state(false);
   $effect(() => { if (size !== 'small') { pop = false; more = false; } });
-  function tapCue(c: Cue) {
-    // Label, then a cue: name it (MA3), here in this sheet's sequence.
-    if (seq && /^(label|lab|la)$/i.test(ui.line.trim())) { void ui.object(`Sequence ${seq.id} Cue ${c.number}`); return; }
-    if (size === 'small' && cue === c) pop = true;
-    pick(c);
-  }
 
   // Columns drop by priority (first = most important) when they do not fit;
   // the header's +N shows them all again (the table then scrolls sideways).
@@ -315,15 +352,15 @@
 {#snippet cueList(s: Show, q: Sequence)}
   <div class="scroll" use:scrollbar use:followCurrent={{ key: `${q.id}:${pb?.cue_index}`, auto: settings.follow !== 'off' }}><table>
     <thead><tr>{#each cueCols as k (k)}<th>{CUE_HEAD[k]}</th>{/each}{@render moreCols(CUE_ORDER.length - cueCols.length, allCues, () => (allCues = !allCues))}</tr></thead>
-    <tbody>
+    <tbody use:listSelect={cueSel}>
       {#each q.cues as c, i (c.number)}
-        <tr class:cur={pb?.cue_index === i} class:lrn={cue === c} onclick={() => tapCue(c)}>
+        <tr class:cur={pb?.cue_index === i} class:lrn={picked.includes(c.number)} data-sel={String(c.number)}>
           {#each cueCols as k (k)}
             {#if k === 'no'}<td class="m">{c.number}</td>
-            {:else if k === 'name'}<td class="nm">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
+            {:else if k === 'name'}<td class="nm" data-k="name">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
             {:else if k === 'trig'}<td>{trig(c.trigger)}</td>
-            {:else if k === 'fade'}<td class="m ed" class:edt={cue === c} onclick={(e) => cellTap(e, c, 'fade')}>{num(c.fade)}</td>
-            {:else if k === 'delay'}<td class="m ed" class:edt={cue === c} onclick={(e) => cellTap(e, c, 'delay')}>{num(c.delay)}</td>
+            {:else if k === 'fade'}<td class="m ed" data-k="fade" class:edt={picked.includes(c.number)}>{num(c.fade)}</td>
+            {:else if k === 'delay'}<td class="m ed" data-k="delay" class:edt={picked.includes(c.number)}>{num(c.delay)}</td>
             {:else if k === 'lines'}<td class="m">{c.lines.length}</td>
             {:else}<td class="note">{c.note ?? ''}</td>{/if}
           {/each}
@@ -337,10 +374,10 @@
 {#snippet linesTable(s: Show)}
   <div class="scroll" use:scrollbar><table>
     <thead><tr>{#each lineCols as k (k)}<th>{LINE_HEAD[k]}</th>{/each}{@render moreCols(LINE_ORDER.length - lineCols.length, allLines, () => (allLines = !allLines))}</tr></thead>
-    <tbody>
+    <tbody use:listSelect={lineSel}>
       {#if cue}
         {#each cue.lines as l, i}
-          <tr class="ln" class:lrn={selLine === i} onclick={() => (selLine = selLine === i ? null : i)} ondblclick={() => { selLine = i; lineEdit = true; }}>
+          <tr class="ln" class:lrn={selLine === i} data-sel={String(i)}>
             {#each lineCols as k (k)}
               {#if k === 'no'}<td class="m">{i + 1}</td>
               {:else if k === 'target'}<td class="nm">{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
