@@ -60,8 +60,10 @@
   /* One object per screen grid cell: rows divide the window height exactly. */
   .grid.cells { grid-auto-rows: calc((100cqh - 6px - (var(--rows) - 1) * 2px) / var(--rows)); }
   .grid.cells .tile { height: auto; scroll-snap-align: start; }
-  .title { position: sticky; top: 0; z-index: 1; background: #2b2b2b; border-color: #474747; cursor: grab; touch-action: none; }
-  .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: #b4b4b4; display: flex; justify-content: space-between; }
+  /* Empty slots are only a faint number: stored objects are what you see. */
+  .grid.cells .tile.emp { background: none; border-color: transparent; opacity: .3; }
+  .title { position: sticky; top: 0; z-index: 1; background: #242424; border-color: #242424; cursor: grab; touch-action: none; }
+  .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: #8f8f8f; display: flex; justify-content: space-between; }
   .title .n i { font: 9px var(--mono); font-style: normal; color: var(--dim); }
   .title .l { color: var(--bright); font-weight: 600; }
   .title .l.long { font-size: 10px; letter-spacing: -.3px; }

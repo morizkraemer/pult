@@ -123,7 +123,7 @@
     {@const title = def?.title?.(w, engine.show) ?? def?.name ?? w.type}
     {@const tile = def?.header === 'tile'}
     {@const bar = !tile && w.settings?.titleBar !== false}
-    <section class="win gw" class:moving={drag && 'id' in drag && drag.id === w.id} style={pos(w)} aria-label={title}>
+    <section class="win gw" class:poolwin={tile} class:moving={drag && 'id' in drag && drag.id === w.id} style={pos(w)} aria-label={title}>
       {#if bar}
         <div class="wt" onpointerdown={(e) => startMove(e, w)}>
           <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => e.stopPropagation()}
@@ -164,6 +164,7 @@
   .area.locked { cursor: default; background-image: none; }
   .gw { position: absolute; cursor: default; }
   .gw.moving { opacity: .5; }
+  .gw.poolwin { border-color: transparent; }
   .wt { padding-left: 0; cursor: grab; touch-action: none; }
   .locked .wt { cursor: default; }
   .wb.pool { container-type: size; scroll-snap-type: y proximity; scroll-padding: 3px; }
@@ -172,7 +173,7 @@
   .logo:hover { color: var(--sel); }
   .logo.float { position: absolute; left: 0; top: 0; z-index: 2; width: var(--chip-h); height: var(--chip-h); border: 1px solid var(--line); opacity: .6; }
   .rz { position: absolute; right: 0; bottom: 0; width: var(--chip-h); height: var(--chip-h); cursor: nwse-resize; touch-action: none; z-index: 2;
-    background: linear-gradient(135deg, transparent 55%, #5a5a5a 55%); }
+    background: linear-gradient(135deg, transparent 78%, #4a4a4a 78%); }
   .ghost { position: absolute; border: 2px dashed var(--sel); background: rgba(227, 192, 77, .08); pointer-events: none; z-index: 3; }
   .ghost.bad { border-color: var(--warn); background: rgba(217, 128, 128, .08); }
   .empty { position: absolute; left: 25%; right: 25%; top: 40%; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; pointer-events: none; }
