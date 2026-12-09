@@ -11,6 +11,7 @@
   import Menu from './components/Menu.svelte';
   import { rights, RIGHTS } from './lib/rights.svelte';
   import StoreOptions from './components/StoreOptions.svelte';
+  import StoreSettings from './components/StoreSettings.svelte';
   import { ui } from './lib/ui.svelte';
   import { controller } from './lib/controller.svelte';
   import Calculator from './components/Calculator.svelte';
@@ -85,6 +86,7 @@
 <ScreenPopups />
 <Swipey />
 <StoreOptions />
+<StoreSettings />
 <Calculator />
 
 <style>

@@ -402,6 +402,17 @@ export interface Context {
   matricks?: Matricks;
   /** MA3 Step held: each preset goes into its own step. */
   stepped?: boolean;
+  /** Store settings (MA3 Store Settings pop-up): what Store does without options. */
+  storeDefaults?: StoreDefaults;
+}
+
+export type Shield = 'off' | 'up_from_zero' | 'above_zero';
+/** MA3 Store Settings: If not empty, Cue Only, Shield tracked values, plus Pult's Skip tracked values. */
+export interface StoreDefaults {
+  ifNotEmpty: 'ask' | 'merge' | 'overwrite' | 'remove' | 'release';
+  cueOnly: boolean;
+  shield: Shield;
+  skipTracked: boolean;
 }
 
 /** Store into something that exists without an option: the Store options pop-up asks. */
@@ -668,14 +679,22 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'shape') return { commands: [], shape: { op: 'store', id: single(first), ...(p.label !== undefined ? { name: p.label } : {}) } };
       // Store Page 3 "Encore": a page in the pool (with a name).
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label ?? '' }] };
-      const mode = p.options.find((o) => STORE_MODES.includes(o));
-      const cueOnly = p.options.includes('cueonly');
-      // Store Cue 5 /skiptracked: values that already track in are left out (dot2-style).
-      const skipTracked = p.options.includes('skiptracked');
-      const sk = skipTracked ? { skipTracked } : {};
+      const typedMode = p.options.find((o) => STORE_MODES.includes(o));
+      const d = ctx.storeDefaults;
+      // Typed options win; else the Store settings. In the ask they stay
+      // as typed (undefined = the pop-up starts from the Store settings).
+      const typedCueOnly = p.options.includes('cueonly') || undefined;
+      const cueOnly = typedCueOnly ?? d?.cueOnly ?? false;
+      // Store Cue 5 /skiptracked: values that already track in are left out
+      // (dot2-style); /noskiptracked overrides a Store setting of On.
+      const typedSkip = p.options.includes('skiptracked') ? true : p.options.includes('noskiptracked') ? false : undefined;
+      const skipTracked = typedSkip ?? d?.skipTracked ?? false;
+      const shield = d?.shield && d.shield !== 'off' ? { shield: d.shield } : {};
+      const cueOpts = { ...(cueOnly ? { cue_only: true } : {}), ...(skipTracked ? { skip_tracked: true } : {}), ...shield };
       // Store Cue 5 /color /position: only those feature groups.
       const filter = p.options.filter((o) => o !== 'all' && (PRESET_KINDS as string[]).includes(o)) as PresetKind[];
       const f = filter.length ? { filter } : {};
+      const mode = typedMode;
       switch (first.kind) {
         case 'cue': case 'sequence': {
           // Store Cue 5, Store Cue 5 Sequence 2, Store Sequence 2 Cue 5;
@@ -686,15 +705,17 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const sequence = editing ? editing.sequence : cueSequence(ctx, p);
           const number = editing ? editing.number : cue?.spans.length ? single(cue) : undefined;
           const exists = number !== undefined && !!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number);
-          if (exists && !mode) return { commands: [], storeAsk: { kind: 'cue', sequence, number: number!, ...(p.label ? { name: p.label } : {}), ...(cueOnly ? { cueOnly } : {}), ...sk, ...f } };
-          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(cueOnly ? { cue_only: true } : {}), ...(skipTracked ? { skip_tracked: true } : {}), ...(p.label ? { name: p.label } : {}), ...f }] };
+          // Store settings "If not empty" answers instead of the pop-up.
+          const m = mode ?? (exists && d && d.ifNotEmpty !== 'ask' ? d.ifNotEmpty : undefined);
+          if (exists && !m) return { commands: [], storeAsk: { kind: 'cue', sequence, number: number!, ...(p.label ? { name: p.label } : {}), ...(typedCueOnly ? { cueOnly: true } : {}), ...(typedSkip !== undefined ? { skipTracked: typedSkip } : {}), ...f } };
+          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(m ? { mode: m } : {}), ...cueOpts, ...(p.label ? { name: p.label } : {}), ...f }] };
         }
         case 'executor': {
           const ref = first.spans[0].from;
           const e = findExecutor(ctx, ref);
           const seq = execSequence(ctx, e);
           if (e && seq == null) throw new Error(`executor ${ref} holds no sequence`);
-          if (seq != null) return { commands: [{ cmd: 'store_cue', sequence: seq, ...(mode ? { mode } : {}), ...f }] };
+          if (seq != null) return { commands: [{ cmd: 'store_cue', sequence: seq, ...(mode ? { mode } : {}), ...cueOpts, ...f }] };
           // Empty slot: a new sequence, then put it on the executor.
           const id = Math.max(0, ...ctx.show.sequences.map((s) => s.id)) + 1;
           const { page, slot } = execRef(ctx, ref);
@@ -712,8 +733,9 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const preset = poolRef(presetRef(first), kind);
           const scope = p.options.find((o) => (SCOPES as string[]).includes(o)) as PresetScope | undefined;
           const exists = ctx.show.presets.some((x) => presetAddress(x) === preset);
-          if (exists && !mode) return { commands: [], storeAsk: { kind: 'preset', preset, ...(p.label ? { name: p.label } : {}), ...(scope ? { scope } : {}) } };
-          return { commands: [{ cmd: 'store_preset', preset, ...(scope ? { scope } : {}), ...(mode ? { mode } : {}), ...(p.label ? { name: p.label } : {}) }] };
+          const pm = mode ?? (exists && d && d.ifNotEmpty !== 'ask' && d.ifNotEmpty !== 'release' ? d.ifNotEmpty : undefined);
+          if (exists && !pm) return { commands: [], storeAsk: { kind: 'preset', preset, ...(p.label ? { name: p.label } : {}), ...(scope ? { scope } : {}) } };
+          return { commands: [{ cmd: 'store_preset', preset, ...(scope ? { scope } : {}), ...(pm ? { mode: pm } : {}), ...(p.label ? { name: p.label } : {}) }] };
         }
         default: throw new Error(`can't store a ${first.kind}`);
       }

@@ -9,18 +9,24 @@
   import type { PresetScope } from '../lib/commandline';
   import type { PresetKind } from '../lib/types';
   import { FEATURE_GROUPS } from '../lib/attributes';
+  import { storePrefs } from '../lib/storePrefs.svelte';
 
   const ask = $derived(ui.storeAsk);
   const show = $derived(engine.show);
   let cueOnly = $state(false);
+  // Skip tracked values (dot2-style, not MA3): what already tracks in is not stored.
+  let skipTracked = $state(false);
   let scope = $state<PresetScope>('selective');
   // Store filter (MA3 Filter): only these feature groups; none = all.
   let filter = $state<PresetKind[]>([]);
   const toggle = (k: PresetKind) => (filter = filter.includes(k) ? filter.filter((x) => x !== k) : [...filter, k]);
-  // Each new ask starts from what was typed (/cueonly, /global …).
+  // Each new ask starts from what was typed (/cueonly, /global …), else
+  // from the Store settings.
   $effect(() => {
     if (!ask) return;
-    cueOnly = ask.kind === 'cue' ? !!ask.cueOnly : false;
+    const d = storePrefs.get();
+    cueOnly = ask.kind === 'cue' ? ask.cueOnly ?? d.cueOnly : false;
+    skipTracked = ask.kind === 'cue' ? ask.skipTracked ?? d.skipTracked : false;
     filter = ask.kind === 'cue' ? [...(ask.filter ?? [])] : [];
     scope = ask.kind === 'preset' ? ask.scope ?? 'selective' : 'selective';
   });
@@ -28,7 +34,7 @@
   const cue = $derived(ask?.kind === 'cue' ? seq?.cues.find((c) => c.number === ask.number) : undefined);
   const preset = $derived(ask?.kind === 'preset' ? show?.presets.find((p) => presetAddress(p) === ask.preset) : undefined);
   const close = () => (ui.storeAsk = null);
-  const go = (mode: 'merge' | 'overwrite' | 'remove') => ask && ui.store(ask, mode, ask.kind === 'cue' ? { cueOnly, filter } : { scope });
+  const go = (mode: 'merge' | 'overwrite' | 'remove') => ask && ui.store(ask, mode, ask.kind === 'cue' ? { cueOnly, skipTracked, filter } : { scope });
   const SCOPES: { v: PresetScope; l: string; d: string }[] = [
     { v: 'selective', l: 'Selective', d: 'these fixtures' },
     { v: 'global', l: 'Global', d: 'per fixture type' },
@@ -59,7 +65,9 @@
       <div class="row">
         <button type="button" class="tile opt" class:sel={cueOnly} onclick={() => (cueOnly = !cueOnly)} disabled={!seq?.tracking}>
           <span class="n">CUE ONLY</span><span class="l">{cueOnly ? 'On' : 'Off'}</span></button>
-        <span class="dim">{seq?.tracking ? 'The next cue keeps what it had, so the change does not track on.' : 'Sequence does not track, so the change stays in this cue anyway.'}</span>
+        <button type="button" class="tile opt" class:sel={skipTracked} onclick={() => (skipTracked = !skipTracked)} disabled={!seq?.tracking}>
+          <span class="n">SKIP TRACKED</span><span class="l">{skipTracked ? 'On' : 'Off'}</span></button>
+        <span class="dim">{!seq?.tracking ? 'Sequence does not track: both options do nothing here.' : skipTracked ? 'Values that already track in from the same source are not stored, so they keep tracking.' : cueOnly ? 'The next cue keeps what it had, so the change does not track on.' : 'Everything in the programmer is stored (MA3).'}</span>
       </div>
       <div class="row filt" aria-label="Store filter">
         <span class="dim fl">Filter</span>
