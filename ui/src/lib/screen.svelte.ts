@@ -29,6 +29,8 @@ export type Popup =
   | { kind: 'phaser' }
   /** MAtricks from the encoder bar (MA3 opens its MAtricks toolbar there). */
   | { kind: 'matricks' }
+  /** The Pages pool as a pop-up (MA3: tap the middle of the page selector). */
+  | { kind: 'pages' }
   | null;
 export type Menu = 'patch' | 'setup' | 'mapping' | 'display' | null;
 

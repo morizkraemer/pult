@@ -94,3 +94,70 @@ export const KEY_FUNCTIONS: { id: KeyFunction; label: string; help: string }[] =
 ];
 export const keyLabel = (k: KeyFunction) => KEY_FUNCTIONS.find((x) => x.id === k)?.label ?? k;
 export const execKeys = (e: Executor | null) => (e?.keys?.length ? e.keys : DEFAULT_KEYS);
+
+/** One page as the Pages pool shows it. */
+export interface PageInfo {
+  number: number;
+  name: string;
+  /** Executors stored on this page (fixed ones from other pages not counted). */
+  executors: number;
+  /** Sequences on this page that are running. */
+  running: number;
+  /** Names of the running sequences, for the large tiles. */
+  runningNames: string[];
+}
+
+/**
+ * Pages for the Pages pool: every page with a name or executors, the
+ * current page, and empty slots after them up to `min` tiles.
+ */
+export function pageList(show: Show | null, snap: Snapshot | null, min = 0): PageInfo[] {
+  const current = snap?.state.page ?? 1;
+  const nums = new Set<number>([current]);
+  for (const p of show?.pages ?? []) nums.add(p.number);
+  for (const e of show?.executors ?? []) nums.add(e.page);
+  const top = Math.max(...nums);
+  for (let n = 1; n <= Math.max(top, min); n++) nums.add(n);
+  const running = new Set(snap?.playbacks.filter((p) => !p.releasing).map((p) => p.sequence) ?? []);
+  return [...nums].sort((a, b) => a - b).map((number) => {
+    const execs = (show?.executors ?? []).filter((e) => e.page === number);
+    const seqs = [...new Set(execs.map(seqOf).filter((s): s is number => s != null && running.has(s)))];
+    return {
+      number, name: pageName(show, number), executors: execs.length, running: seqs.length,
+      runningNames: seqs.map((s) => show?.sequences.find((x) => x.id === s)?.name || `Sequence ${s}`),
+    };
+  });
+}
+
+function seqOf(e: Executor): number | null {
+  return typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
+}
+
+/** A running sequence with the executor it is reached by. */
+export interface RunningRow {
+  sequence: number;
+  name: string;
+  /** "2.1": the executor on the current page if there is one, else the first. */
+  exec: string | null;
+  page: number | null;
+  /** On the current page (or fixed, so reachable from it). */
+  here: boolean;
+  playback: PlaybackView;
+  level: number;
+}
+
+/** Every running sequence, sorted by executor page and slot. */
+export function runningRows(show: Show | null, snap: Snapshot | null): RunningRow[] {
+  if (!snap) return [];
+  const current = snap.state.page;
+  return snap.playbacks.map((pb) => {
+    const execs = (show?.executors ?? []).filter((e) => seqOf(e) === pb.sequence);
+    const e = execs.find((x) => x.page === current || x.fixed) ?? execs[0] ?? null;
+    const level = e ? snap.state.faders[String(e.id)] ?? 1 : 1;
+    return {
+      sequence: pb.sequence, name: show?.sequences.find((s) => s.id === pb.sequence)?.name || `Sequence ${pb.sequence}`,
+      exec: e ? `${e.page}.${e.slot}` : null, page: e?.page ?? null, here: !!e && (e.page === current || !!e.fixed),
+      playback: pb, level,
+    };
+  }).sort((a, b) => (a.page ?? 1e9) - (b.page ?? 1e9) || (a.exec ?? '').localeCompare(b.exec ?? '', undefined, { numeric: true }));
+}

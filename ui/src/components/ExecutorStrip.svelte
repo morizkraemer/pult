@@ -16,7 +16,7 @@
   const ref = $derived({ page, slot: x.slot });
 
   function label() {
-    ui.object(`Executor ${page}.${x.slot}`, () => { if (e) ui.selectedExecutor = selected ? null : e.id; });
+    ui.object(`Executor ${e?.fixed ? e.page : page}.${x.slot}`, () => { if (e) ui.selectedExecutor = selected ? null : e.id; });
   }
   function fader(v: number) {
     if (!e) return;
@@ -45,9 +45,9 @@
 </script>
 
 <div class="col">
-  <button type="button" class="lcd" class:sel={selected} class:run={x.running} class:empty={!e} onclick={label}
+  <button type="button" class="lcd" class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} onclick={label}
     use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
-    <span class="m num">{page}.{x.slot}</span>
+    <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}</span>
     <span class="name">{x.name || ' '}</span>
     <span class="info">{x.info}</span>
   </button>
@@ -73,6 +73,9 @@
   .lcd.run { border-top: 3px solid var(--run); }
   .lcd.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .lcd.empty { opacity: .4; }
+  /* Fixed executors show on every page (board 13: dashed frame, FIX tag). */
+  .lcd.fix { border-style: dashed; border-color: #6a6a6a; }
+  .fx { margin-left: 4px; padding: 0 3px; font-size: 8px; color: #111; background: #9a9a9a; border-radius: 1px; }
   .num { font-size: 9px; color: var(--dim); }
   .name, .info { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .name { font-size: 12px; }

@@ -9,6 +9,7 @@
   import MacroEditor from './MacroEditor.svelte';
   import PhaserEditor from '../windows/PhaserEditor.svelte';
   import MatricksWindow from '../windows/MatricksWindow.svelte';
+  import PagesPool from '../windows/PagesPool.svelte';
 
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
@@ -110,6 +111,11 @@
     <div class="ph">MAtricks<span class="dim">on the selection</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
     <div class="body"><MatricksWindow /></div>
   </div>
+{:else if p?.kind === 'pages'}
+  <div class="pop pg" role="dialog" aria-label="Pages">
+    <div class="ph">Pages<span class="dim">tap a page to go there · Label / Delete / Copy first to edit it</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="body"><PagesPool onPicked={close} /></div>
+  </div>
 {:else if p?.kind === 'macro'}
   <MacroEditor id={p.id} />
 {:else if p?.kind === 'store'}
@@ -132,6 +138,8 @@
   .pop.big { width: min(1180px, 96vw); height: min(720px, 84vh); max-height: none; overflow: hidden; top: 6%; }
   .pop.big .body { flex: 1; min-height: 0; }
   .pop.mx { width: min(560px, 94vw); height: min(560px, 80vh); max-height: none; overflow: hidden; }
+  .pop.pg { width: min(760px, 94vw); height: min(420px, 70vh); max-height: none; overflow: hidden; }
+  .pop.pg .body { flex: 1; min-height: 0; }
   .pop.mx .body { flex: 1; min-height: 0; overflow: auto; }
   .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
   .ph .dim { font-weight: 400; font-size: 11px; }

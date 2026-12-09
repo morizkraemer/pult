@@ -124,6 +124,7 @@
           <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => e.stopPropagation()}
             onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
           <b>{title}</b>
+          {#if def?.bar}<span class="wbar"><def.bar /></span>{/if}
         </div>
       {:else}
         <button type="button" class="logo float" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w)}
@@ -160,6 +161,7 @@
   .gw.moving { opacity: .5; }
   .wt { padding-left: 0; cursor: grab; touch-action: none; }
   .locked .wt { cursor: default; }
+  .wbar { min-width: 0; display: flex; cursor: default; }
   .logo { width: var(--bar-h); height: calc(var(--bar-h) - 1px); flex: none; border: 0; border-right: 1px solid var(--line); background: #232323; color: #a8a8a8; font-size: 13px; padding: 0; }
   .logo:hover { color: var(--sel); }
   .logo.float { position: absolute; left: 0; top: 0; z-index: 2; width: var(--chip-h); height: var(--chip-h); border: 1px solid var(--line); opacity: .6; }
