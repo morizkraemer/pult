@@ -315,7 +315,7 @@
     </Window>
 
     {#if panel === 'library'}
-      <Window title="Import fixture type" info="local library, Open Fixture Library, GDTF Share" style="flex:1">
+      <Window title="Import fixture type" info="local library, Pult library, Open Fixture Library, GDTF Share" style="flex:1">
         {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
         <FixtureLibrary onAdded={(id) => { typeSel = id; openAdd(); }} />
       </Window>

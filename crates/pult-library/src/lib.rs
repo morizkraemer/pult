@@ -1,6 +1,9 @@
 //! Pult's fixture type library.
 //!
-//! Fixture types come from three places and are fetched only when needed:
+//! Fixture types come from four places and are fetched only when needed:
+//! - **Pult's own library** ([`pult`]): GDTF files we made for fixtures with
+//!   no good type anywhere else, kept in `fixtures/` in the repo and built
+//!   into the engine;
 //! - the **local library** (`<dir>/types/`): every type ever imported on this
 //!   machine, with its original file, so patching works offline;
 //! - **Open Fixture Library** (open-fixture-library.org, MIT licensed),
@@ -19,6 +22,7 @@
 //! the file, and the UI credits "Powered by GDTF".
 
 pub mod ofl;
+pub mod pult;
 
 use pult_core::showfile::slug;
 use pult_core::FixtureType;
@@ -65,6 +69,8 @@ pub enum LibError {
 pub enum SourceKind {
     /// Already in the local library.
     Local,
+    /// Pult's own library (`fixtures/` in the repo, built in).
+    Pult,
     Ofl,
     GdtfShare,
     /// A .gdtf file imported by hand.
@@ -75,7 +81,8 @@ pub enum SourceKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Source {
     pub kind: SourceKind,
-    /// OFL "manufacturer/key", GDTF Share revision id, or the file name.
+    /// Pult type id, OFL "manufacturer/key", GDTF Share revision id, or the
+    /// file name.
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
@@ -121,6 +128,9 @@ pub struct Hit {
     /// Local hits: where the type originally came from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<SourceKind>,
+    /// Pult library hits: tested on a real fixture ("yes", "partly", "no").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hardware_verified: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -411,6 +421,7 @@ impl Library {
                         modes: Some(modes(ft)),
                         in_library: true,
                         origin: Some(e.source.kind),
+                        hardware_verified: None,
                     });
                 }
             }
@@ -420,7 +431,36 @@ impl Library {
                 .iter()
                 .any(|e| e.source.kind == kind && e.source.id == id)
         };
-        // An empty query lists the local library only; remote lists are huge.
+        // Pult's own library is small and built in: listed even without a query.
+        if want(SourceKind::Pult) {
+            for (e, ft) in pult::types() {
+                let revision = e.revision.to_string();
+                // Same revision already on this machine: the local hit covers it.
+                let current = local.iter().any(|l| {
+                    l.source.kind == SourceKind::Pult
+                        && l.source.id == e.id
+                        && l.source.revision.as_deref() == Some(revision.as_str())
+                });
+                if current || !matches(&format!("{} {} {}", e.manufacturer, e.name, e.id)) {
+                    continue;
+                }
+                res.hits.push(Hit {
+                    source: SourceKind::Pult,
+                    key: e.id.clone(),
+                    manufacturer: e.manufacturer.clone(),
+                    name: e.name.clone(),
+                    revision: Some(revision),
+                    uploader: None,
+                    rating: None,
+                    modes: Some(modes(ft)),
+                    in_library: have(SourceKind::Pult, &e.id),
+                    origin: None,
+                    hardware_verified: Some(e.verified.hardware.clone()),
+                });
+            }
+        }
+        // An empty query lists the local and Pult libraries only; remote
+        // lists are huge.
         if terms.is_empty() {
             return res;
         }
@@ -446,6 +486,7 @@ impl Library {
                                     .as_f64()
                                     .or_else(|| it.rating.as_str()?.parse().ok())
                                     .map(|r| r as f32),
+                                hardware_verified: None,
                                 modes: Some(
                                     it.modes
                                         .iter()
@@ -496,6 +537,7 @@ impl Library {
                                 rating: None,
                                 modes: None,
                                 origin: None,
+                                hardware_verified: None,
                             });
                         }
                     }
@@ -517,6 +559,23 @@ impl Library {
             SourceKind::Local | SourceKind::File => self
                 .local(id)
                 .ok_or_else(|| LibError::NotFound(format!("{id} is not in the local library"))),
+            SourceKind::Pult => {
+                let e = pult::entry(id).ok_or_else(|| {
+                    LibError::NotFound(format!("{id} is not in Pult's fixture library"))
+                })?;
+                let bytes = pult::file(e);
+                let ft = pult_gdtf::import(bytes)?;
+                self.save(
+                    ft,
+                    Source {
+                        kind: SourceKind::Pult,
+                        id: id.to_string(),
+                        revision: Some(e.revision.to_string()),
+                        uploader: None,
+                    },
+                    Some(("gdtf", bytes)),
+                )
+            }
             SourceKind::Ofl => {
                 let ix = self.ofl_index().await.ok();
                 let mut key = id.to_string();
@@ -929,6 +988,47 @@ mod tests {
 
         let back = lib.fetch(SourceKind::Local, "acme/par").await.unwrap();
         assert_eq!(back.fixture_type, e.fixture_type);
+        let _ = std::fs::remove_dir_all(lib.dir());
+    }
+
+    #[tokio::test]
+    async fn pult_library_is_listed_and_fetched_offline() {
+        let lib = temp_lib("pult");
+        // Listed without a query, next to the (empty) local library.
+        let r = lib.search("", &[]).await;
+        let hit = r
+            .hits
+            .iter()
+            .find(|h| h.key == "martin/rush-mh-1-profile-plus")
+            .expect("Rush MH1 Profile Plus is in Pult's library");
+        assert_eq!(hit.source, SourceKind::Pult);
+        assert_eq!(hit.hardware_verified.as_deref(), Some("no"));
+        assert!(!hit.in_library);
+        assert_eq!(hit.modes.as_ref().unwrap()[0].footprint, 17);
+        assert!(lib
+            .search("sunstrip", &[SourceKind::Pult])
+            .await
+            .hits
+            .iter()
+            .all(|h| h.key == "showtec/sunstrip-active"));
+
+        let e = lib
+            .fetch(SourceKind::Pult, "martin/rush-mh-1-profile-plus")
+            .await
+            .unwrap();
+        assert_eq!(e.source.revision.as_deref(), Some("1"));
+        assert!(lib
+            .dir()
+            .join("types/martin/rush-mh-1-profile-plus.src.gdtf")
+            .is_file());
+        // Now the local copy stands for it; the Pult hit goes away until a new revision.
+        let r = lib.search("rush", &[]).await;
+        assert_eq!(r.hits.len(), 1, "{:?}", r.hits);
+        assert_eq!(
+            (r.hits[0].source, r.hits[0].origin),
+            (SourceKind::Local, Some(SourceKind::Pult))
+        );
+        assert!(lib.fetch(SourceKind::Pult, "nope/nothing").await.is_err());
         let _ = std::fs::remove_dir_all(lib.dir());
     }
 

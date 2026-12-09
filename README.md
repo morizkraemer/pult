@@ -16,7 +16,7 @@ the built UI at `/`; the bare debug page stays at `/debug`.
 | `crates/pult-artnet` | Art-Net 4 packet encoding: ArtDmx (with sequence byte) and ArtPollReply. |
 | `crates/pult-sacn` | sACN (E1.31) data packet encoding. |
 | `crates/pult-gdtf` | GDTF import into Pult fixture types. |
-| `crates/pult-library` | Fixture library: local store of used types, Open Fixture Library and GDTF Share downloads. |
+| `crates/pult-library` | Fixture library: Pult's own types (`fixtures/`), local store of used types, Open Fixture Library and GDTF Share downloads. |
 | `crates/pultd` | The daemon: fixed-rate output loop, Art-Net sockets, WebSocket API, debug page. |
 | `ui` | The console UI for the FOH touchscreen (or any browser). Only talks to the WebSocket API. |
 
@@ -493,6 +493,11 @@ Every type you use is also kept in the local library folder (`--library`,
 default `library/`, git-ignored, with the original .gdtf / OFL file), so
 patching works offline later. Sources:
 
+- **Pult library** (`fixtures/` in this repo): our own GDTF files for
+  fixtures with no good type anywhere else, built into the engine, tagged
+  *Pult* in the search. Each has a manifest entry in `fixtures/library.json`
+  (revision, manual it is based on, author, what is tested on real
+  hardware). How to add one: `fixtures/README.md`.
 - **Open Fixture Library** (open-fixture-library.org, MIT): no account. The
   index comes from its GitHub repository (refreshed weekly) and fixtures are
   converted from OFL's JSON (OFL does not export GDTF).

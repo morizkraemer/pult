@@ -1,7 +1,7 @@
 <script lang="ts">
   import { scrollbar } from '../lib/scrollbar';
-  // MA3-style "Import fixture type": search the local library, Open Fixture
-  // Library and GDTF Share, and copy a type into the show. Downloads happen
+  // MA3-style "Import fixture type": search the local library, Pult's own
+  // library (built in, fixtures/ in the repo), Open Fixture Library and GDTF Share, and copy a type into the show. Downloads happen
   // in the engine only when a type is picked; the show then holds its own
   // copy, so it never needs the internet again. A .gdtf file can be
   // imported by hand too.
@@ -13,10 +13,11 @@
   const SOURCES: { key: LibrarySource | 'all'; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'local', label: 'This machine' },
+    { key: 'pult', label: 'Pult library' },
     { key: 'ofl', label: 'Open Fixture Library' },
     { key: 'gdtf_share', label: 'GDTF Share' },
   ];
-  const SOURCE_LABEL: Record<LibrarySource, string> = { local: 'Library', ofl: 'OFL', gdtf_share: 'GDTF Share', file: 'File' };
+  const SOURCE_LABEL: Record<LibrarySource, string> = { local: 'Library', pult: 'Pult', ofl: 'OFL', gdtf_share: 'GDTF Share', file: 'File' };
 
   let query = $state('');
   let source = $state<LibrarySource | 'all'>('all');
@@ -176,9 +177,11 @@
           {#if busy === hitKey(h)}<span class="yl">Downloading…</span>
           {:else if h.source === 'local' && inShow(h.key)}In this show · tap to refresh
           {:else if h.source === 'local'}On this machine · tap to add to the show
+          {:else if h.source === 'pult'}{h.in_library ? 'New revision · tap to update' : 'Built in · tap to add'}
           {:else if h.in_library}Downloaded before · tap to add
           {:else}Tap to download and add{/if}
           {#if h.revision}<span> · rev {h.revision}</span>{/if}
+          {#if h.hardware_verified && h.hardware_verified !== 'yes'}<span> · {h.hardware_verified === 'partly' ? 'partly tested on a real fixture' : 'not yet tested on a real fixture'}</span>{/if}
           {#if h.modes}<span> · {h.modes.length === 1 ? 'mode' : 'modes'} {modesText(h)}</span>{/if}
         </div>
       </button>
@@ -211,6 +214,7 @@
   .d { font-size: 10px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tag { flex: none; font-size: 9px; padding: 1px 4px; border: 1px solid var(--tile-line); border-radius: 2px; color: #a8a8a8; }
   .tag.src-local { border-color: var(--run-line); color: var(--run); }
+  .tag.src-pult { border-color: var(--sel-line); color: var(--sel); }
   .tag.mf { color: var(--bright); }
   .foot { font-size: 9px; padding: 4px 8px 6px; text-align: right; }
 </style>

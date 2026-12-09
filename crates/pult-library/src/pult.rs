@@ -1,0 +1,162 @@
+//! Pult's own fixture library: GDTF files we made for fixtures that have no
+//! good type anywhere else. They live in `fixtures/` at the repo root, listed
+//! in `fixtures/library.json`, and are built into the engine (see build.rs),
+//! so they work offline and need no download. How to add one:
+//! `fixtures/README.md`.
+
+use pult_core::FixtureType;
+use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
+
+mod files {
+    include!(concat!(env!("OUT_DIR"), "/pult_files.rs"));
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Manifest {
+    pub library_version: u32,
+    pub fixtures: Vec<ManifestEntry>,
+}
+
+/// One fixture of the library, as written in `fixtures/library.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ManifestEntry {
+    /// The Pult type id the file imports as (`manufacturer/name` slugs).
+    pub id: String,
+    pub manufacturer: String,
+    pub name: String,
+    /// Path inside `fixtures/`.
+    pub file: String,
+    /// Script that builds `file`, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generator: Option<String>,
+    /// Goes up by one with every change to the file.
+    pub revision: u32,
+    pub date: String,
+    pub author: String,
+    /// Manual / source the channels come from.
+    pub based_on: String,
+    #[serde(default)]
+    pub why: String,
+    pub verified: Verified,
+    #[serde(default)]
+    pub changes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Verified {
+    /// Tested on a real fixture: "yes", "partly" or "no".
+    pub hardware: String,
+    #[serde(default)]
+    pub checked: Vec<String>,
+    #[serde(default)]
+    pub open: Vec<String>,
+}
+
+/// The library built into this engine.
+pub fn manifest() -> &'static Manifest {
+    static M: OnceLock<Manifest> = OnceLock::new();
+    M.get_or_init(|| serde_json::from_str(files::MANIFEST).expect("fixtures/library.json is valid"))
+}
+
+/// The original file of a library entry.
+pub fn file(entry: &ManifestEntry) -> &'static [u8] {
+    files::FILES
+        .iter()
+        .find(|(p, _)| *p == entry.file)
+        .map(|(_, b)| *b)
+        .expect("build.rs embeds every file the manifest names")
+}
+
+pub fn entry(id: &str) -> Option<&'static ManifestEntry> {
+    manifest().fixtures.iter().find(|e| e.id == id)
+}
+
+/// Every entry with its imported type (parsed once per run).
+pub fn types() -> &'static [(ManifestEntry, FixtureType)] {
+    static T: OnceLock<Vec<(ManifestEntry, FixtureType)>> = OnceLock::new();
+    T.get_or_init(|| {
+        manifest()
+            .fixtures
+            .iter()
+            .filter_map(|e| match pult_gdtf::import(file(e)) {
+                Ok(ft) => Some((e.clone(), ft)),
+                Err(err) => {
+                    tracing::error!("Pult library {}: {err}", e.file);
+                    None
+                }
+            })
+            .collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every file imports, under the id the manifest promises, and the
+    /// manifest is filled in.
+    #[test]
+    fn every_library_fixture_imports() {
+        let m = manifest();
+        assert_eq!(m.library_version, 1);
+        assert!(!m.fixtures.is_empty());
+        let mut ids = std::collections::BTreeSet::new();
+        for e in &m.fixtures {
+            assert!(ids.insert(&e.id), "{} is listed twice", e.id);
+            let ft = pult_gdtf::import(file(e)).unwrap_or_else(|err| panic!("{}: {err}", e.file));
+            assert_eq!(ft.id, e.id, "{}: id in library.json", e.file);
+            assert_eq!(
+                (&ft.manufacturer, &ft.name),
+                (&e.manufacturer, &e.name),
+                "{}",
+                e.file
+            );
+            assert!(!ft.modes.is_empty(), "{}: no modes", e.file);
+            assert!(e.revision >= 1 && !e.based_on.is_empty() && !e.author.is_empty());
+            assert!(
+                ["yes", "partly", "no"].contains(&e.verified.hardware.as_str()),
+                "{}: verified.hardware",
+                e.id
+            );
+            assert!(
+                e.changes
+                    .iter()
+                    .any(|c| c.starts_with(&format!("{} ", e.revision))),
+                "{}: add a line for revision {} to \"changes\"",
+                e.id,
+                e.revision
+            );
+        }
+        assert_eq!(types().len(), m.fixtures.len());
+    }
+
+    /// The Sunstrip GDTF matches the type the standard show is built on.
+    #[test]
+    fn sunstrip_gdtf_matches_the_bundled_type() {
+        let ours = &types()
+            .iter()
+            .find(|(e, _)| e.id == "showtec/sunstrip-active")
+            .unwrap()
+            .1;
+        let bundled = pult_core::sample::sunstrip_type();
+        assert_eq!(ours.id, bundled.id);
+        let key = |ft: &FixtureType| {
+            ft.modes
+                .iter()
+                .map(|m| {
+                    (
+                        m.name.clone(),
+                        m.footprint,
+                        m.virtual_dimmer,
+                        m.channels
+                            .iter()
+                            .map(|c| (c.attribute.clone(), c.offset, c.fine, c.cell))
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(key(ours), key(&bundled));
+    }
+}

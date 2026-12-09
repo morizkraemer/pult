@@ -273,12 +273,14 @@ export const presetNumber = (p: Preset) => p.number ?? p.id;
 export const presetAddress = (p: Preset) => `${PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 21}.${presetNumber(p)}`;
 
 // Fixture library (pultd library_* commands).
-export type LibrarySource = 'local' | 'ofl' | 'gdtf_share' | 'file';
+export type LibrarySource = 'local' | 'pult' | 'ofl' | 'gdtf_share' | 'file';
 export interface LibraryHit {
   source: LibrarySource; key: string; manufacturer: string; name: string;
   revision?: string; uploader?: string; rating?: number;
   modes?: { name: string; footprint: number }[];
   in_library: boolean; origin?: LibrarySource;
+  /** Pult library: tested on a real fixture. */
+  hardware_verified?: 'yes' | 'partly' | 'no';
 }
 export interface LibrarySearchResult { hits: LibraryHit[]; errors: Partial<Record<LibrarySource, string>>; gdtf_share_configured: boolean }
 export interface LibrarySettings { gdtf_share: { user: string; password_set: boolean }; dir: string }
