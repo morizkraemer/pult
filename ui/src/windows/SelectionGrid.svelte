@@ -19,7 +19,13 @@
   const prog = $derived(snap?.state.programmer);
   const m = $derived<Matricks>({ ...NO_MATRICKS, ...(prog?.matricks ?? {}) });
   const sel = $derived(prog?.selection ?? []);
-  const grid = $derived<[FixtureId, number, number][]>(snap?.selection?.grid ?? sel.map((f, k) => [f, k, 0]));
+  const engGrid = $derived<[FixtureId, number, number][]>(snap?.selection?.grid ?? sel.map((f, k) => [f, k, 0]));
+  // A Setup drop shows its result at once, until the engine's grid arrives
+  // (else the box flashes back to its old cell for a frame).
+  let pending = $state<[FixtureId, number, number][] | null>(null);
+  const grid = $derived(pending ?? engGrid);
+  const key = (cs: [FixtureId, number, number][]) => cs.map((c) => c.join(',')).sort().join(';');
+  $effect(() => { if (pending && key(pending) === key(engGrid)) pending = null; });
   const set = (cells: [FixtureId, number, number][]) => engine.fire({ cmd: 'set_grid', cells: cells.map(([fixture, x, y]) => ({ fixture, x, y })) });
   const layouts = $derived(readLayouts(engine.show?.ui));
   let msg = $state('');
@@ -165,7 +171,12 @@
       const moved = Math.hypot(d.dx, d.dy) > 6;
       if (!moved) return tapBox(d.box);
       const to = { x: Math.round(d.box.x + d.dx / view.z / PW), y: Math.round(d.box.y + d.dy / view.z / PH) };
-      set(moveCell(grid, d.box.ids[0], to));
+      const cells = moveCell(grid, d.box.ids[0], to);
+      pending = cells;
+      // Keep the view where it is (no refit jump after the drop); Fit refits.
+      manual ??= view;
+      setTimeout(() => { if (pending === cells) pending = null; }, 1000);
+      set(cells);
       return;
     }
     if (d.kind === 'tap') {
