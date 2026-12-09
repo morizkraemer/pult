@@ -10,15 +10,19 @@
   const sel = $derived(engine.snap?.selection);
   const stepText = $derived(prog?.step != null && sel ? `Next/Prev: step ${prog.step + 1} of ${sel.steps} · fixture ${sel.active.join(' + ')}` : '');
   const inactiveCount = $derived((prog?.inactive_lines?.length ?? 0) + Object.keys(prog?.inactive_values ?? {}).length);
+  const inactiveText = $derived(inactiveCount ? `${inactiveCount} inactive programmer entr${inactiveCount === 1 ? 'y' : 'ies'}: on stage, not stored` : '');
+  const clearHint = 'Clear: selection, then active values go inactive, then everything.';
 </script>
 
 <div class="wrap">
 <div class="kp"><CommandKeys fill /></div>
+<!-- Fixed four-line status: every line is always there (blank when empty) and never wraps,
+     so a line coming or going can't move the keys above. Full text in the tooltip. -->
 <div class="status">
-  <div><span class="yl">{prog?.selection.length ?? 0} selected</span>{#if sourceText} · {sourceText}{/if}</div>
-  {#if stepText}<div class="yl">{stepText}</div>{/if}
-  {#if inactiveCount}<div class="pgi">{inactiveCount} inactive programmer entr{inactiveCount === 1 ? 'y' : 'ies'}: on stage, not stored</div>{/if}
-  <div class="dim">Clear: selection, then active values go inactive, then everything.</div>
+  <div class="ln" title={`${prog?.selection.length ?? 0} selected${sourceText ? ' · ' + sourceText : ''}`}><span class="yl">{prog?.selection.length ?? 0} selected</span>{#if sourceText} · {sourceText}{/if}</div>
+  <div class="ln yl" title={stepText}>{stepText || '\u00a0'}</div>
+  <div class="ln pgi" title={inactiveText}>{inactiveText || '\u00a0'}</div>
+  <div class="ln dim" title={clearHint}>{clearHint}</div>
 </div>
 </div>
 
@@ -27,5 +31,6 @@
   .kp { flex: 1; min-height: 0; }
   /* Short window: the keys get the room, the status lines go. */
   @container (max-height: 520px) { .status { display: none; } }
-  .status { padding: 8px 10px; font-size: 11px; line-height: 1.5; border-top: 1px solid var(--line); }
+  .status { flex: none; box-sizing: border-box; height: calc(4 * 1.5em + 16px); padding: 8px 10px; font-size: 11px; line-height: 1.5; border-top: 1px solid var(--line); overflow: hidden; }
+  .ln { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
