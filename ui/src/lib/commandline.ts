@@ -386,7 +386,7 @@ export interface Context {
 
 /** Store into something that exists without an option: the Store options pop-up asks. */
 export type StoreAsk =
-  | { kind: 'cue'; sequence: number; number: number; name?: string; cueOnly?: boolean; filter?: PresetKind[] }
+  | { kind: 'cue'; sequence: number; number: number; name?: string; cueOnly?: boolean; skipTracked?: boolean; filter?: PresetKind[] }
   | { kind: 'preset'; preset: PresetRef; name?: string; scope?: PresetScope };
 export type PresetScope = 'selective' | 'global' | 'universal';
 const SCOPES: PresetScope[] = ['selective', 'global', 'universal'];
@@ -599,6 +599,9 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label ?? '' }] };
       const mode = p.options.find((o) => STORE_MODES.includes(o));
       const cueOnly = p.options.includes('cueonly');
+      // Store Cue 5 /skiptracked: values that already track in are left out (dot2-style).
+      const skipTracked = p.options.includes('skiptracked');
+      const sk = skipTracked ? { skipTracked } : {};
       // Store Cue 5 /color /position: only those feature groups.
       const filter = p.options.filter((o) => o !== 'all' && (PRESET_KINDS as string[]).includes(o)) as PresetKind[];
       const f = filter.length ? { filter } : {};
@@ -612,8 +615,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const sequence = editing ? editing.sequence : cueSequence(ctx, p);
           const number = editing ? editing.number : cue?.spans.length ? single(cue) : undefined;
           const exists = number !== undefined && !!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number);
-          if (exists && !mode) return { commands: [], storeAsk: { kind: 'cue', sequence, number: number!, ...(p.label ? { name: p.label } : {}), ...(cueOnly ? { cueOnly } : {}), ...f } };
-          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(cueOnly ? { cue_only: true } : {}), ...(p.label ? { name: p.label } : {}), ...f }] };
+          if (exists && !mode) return { commands: [], storeAsk: { kind: 'cue', sequence, number: number!, ...(p.label ? { name: p.label } : {}), ...(cueOnly ? { cueOnly } : {}), ...sk, ...f } };
+          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(cueOnly ? { cue_only: true } : {}), ...(skipTracked ? { skip_tracked: true } : {}), ...(p.label ? { name: p.label } : {}), ...f }] };
         }
         case 'executor': {
           const ref = first.spans[0].from;

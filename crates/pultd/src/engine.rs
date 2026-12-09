@@ -778,8 +778,9 @@ impl Engine {
                 cue_only,
                 filter,
                 shield,
+                skip_tracked,
             } => {
-                let number = state::store_cue(
+                let number = state::store_cue_with(
                     &mut self.show,
                     &self.state,
                     sequence,
@@ -790,6 +791,7 @@ impl Engine {
                     cue_only,
                     &filter,
                     shield,
+                    skip_tracked,
                 )
                 .map_err(e)?;
                 self.show_changed();

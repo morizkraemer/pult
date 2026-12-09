@@ -229,6 +229,10 @@ pub enum Command {
         /// MA3 Tracking Shield: off, up_from_zero (↑0), above_zero (>0).
         #[serde(default)]
         shield: pult_core::tracking::Shield,
+        /// Skip tracked values (dot2-style, off like MA3): values equal to
+        /// what tracks into the cue from the same source are not stored.
+        #[serde(default)]
+        skip_tracked: bool,
     },
     StoreGroup {
         group: GroupId,

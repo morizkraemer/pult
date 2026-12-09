@@ -94,6 +94,8 @@ describe('store', () => {
   it('asks with the Store options pop-up when the cue exists', () => {
     expect(run('Store Cue 2')).toEqual({ commands: [], storeAsk: { kind: 'cue', sequence: 1, number: 2 } });
     expect(run('Store Cue 2 /cueonly').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, cueOnly: true });
+    expect(run('Store Cue 7 /skiptracked').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7, skip_tracked: true }]);
+    expect(run('Store Cue 2 /skiptracked').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, skipTracked: true });
     expect(run('Store Cue 2 /remove /cueonly').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 2, mode: 'remove', cue_only: true }]);
   });
   it('stores into the cue being edited', () => {

@@ -209,10 +209,10 @@ class Ui {
     try {
       if (ask.kind === 'cue') {
         await engine.send({ cmd: 'store_cue', sequence: ask.sequence, number: ask.number, mode,
-          ...(opts.cueOnly ? { cue_only: true } : {}), ...(opts.filter?.length ? { filter: opts.filter } : {}), ...(ask.name ? { name: ask.name } : {}) });
+          ...(opts.cueOnly ? { cue_only: true } : {}), ...(ask.skipTracked ? { skip_tracked: true } : {}), ...(opts.filter?.length ? { filter: opts.filter } : {}), ...(ask.name ? { name: ask.name } : {}) });
         const e = this.editing;
         if (e && e.sequence === ask.sequence && e.number === ask.number) await this.endEdit();
-        this.echo = { text: `Store Cue ${ask.number} /${mode}${opts.cueOnly ? ' /cueonly' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };
+        this.echo = { text: `Store Cue ${ask.number} /${mode}${opts.cueOnly ? ' /cueonly' : ''}${ask.skipTracked ? ' /skiptracked' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };
       } else {
         await engine.send({ cmd: 'store_preset', preset: ask.preset, mode, ...(opts.scope ? { scope: opts.scope } : {}), ...(ask.name ? { name: ask.name } : {}) });
         this.echo = { text: `Store Preset ${ask.preset} /${mode}${opts.scope ? ` /${opts.scope}` : ''}`, error: false };
