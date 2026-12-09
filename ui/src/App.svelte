@@ -18,6 +18,7 @@
   import { installCalcInputs } from './lib/calc.svelte';
   import { installKeyboardInputs } from './lib/keyboard.svelte';
   import KeyboardDock from './components/KeyboardDock.svelte';
+  import KeysPopup from './components/KeysPopup.svelte';
 
   engine.connect();
   engine.onInput = (m) => controller.handle(m);
@@ -93,6 +94,7 @@
 <StoreSettings />
 <Calculator />
 <KeyboardDock />
+<KeysPopup />
 
 <style>
   /* The docked screen keyboard takes the bottom of the screen; the desk shrinks above it. */
