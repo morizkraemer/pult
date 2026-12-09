@@ -230,8 +230,10 @@ class Ui {
     if (!m) throw new Error(`no macro ${id}`);
     if (depth >= 4) throw new Error('macros call each other too deep');
     this.runningMacros = [...this.runningMacros, id];
+    this.stopping.delete(id);
     try {
       for (const [i, line] of m.lines.entries()) {
+        if (this.stopping.has(id)) break;
         if (!line.trim()) continue;
         const wait = waitSeconds(line);
         if (wait !== null) { await new Promise((r) => setTimeout(r, wait * 1000)); continue; }
@@ -240,8 +242,13 @@ class Ui {
     } finally {
       const k = this.runningMacros.indexOf(id);
       if (k >= 0) this.runningMacros = this.runningMacros.filter((_, j) => j !== k);
+      if (!this.runningMacros.includes(id)) this.stopping.delete(id);
     }
   }
+
+  /** Macros asked to stop: they end before their next line (Running playbacks Off). */
+  private stopping = new Set<number>();
+  stopMacro(id: number) { if (this.runningMacros.includes(id)) this.stopping.add(id); }
 
   /**
    * MA3 Edit Cue: the cue's lines go into the programmer, Blind goes on and

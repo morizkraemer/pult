@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // Phaser editor window (v4 board, sizes as boards 5A/5B/5C). One window
   // type that shows more as it gets bigger, so it can sit next to the fixture
   // sheet and sequence sheet in any view:
@@ -294,7 +295,7 @@
   {#if showPool}
     <section class="poolcol" aria-label="Phaser pool">
       <div class="sub"><b>Phasers</b><span>presets</span></div>
-      <div class="scroll"><Pool title="Phaser presets" bare tiles={poolTiles} columns={3} showEmpty={false} onTap={tapPool} /></div>
+      <div class="scroll" use:scrollbar><Pool title="Phaser presets" bare tiles={poolTiles} columns={3} showEmpty={false} onTap={tapPool} /></div>
     </section>
   {/if}
 
@@ -365,7 +366,7 @@
   </section>
 
   {#if p && mode !== 'small'}
-    <div class="side">
+    <div class="side" use:scrollbar>
       <section aria-label="Steps">
         <div class="sub"><b>Steps</b><span>{p.steps.length}</span><span style="flex:1"></span>
           <button type="button" class="chip" onclick={() => pe.addStep()}>+ Step</button>

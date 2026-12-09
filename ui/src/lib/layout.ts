@@ -14,7 +14,7 @@ export interface Grid { cols: number; rows: number }
 export type WindowType =
   | 'fixture-sheet' | 'sequence-sheet' | 'groups' | 'presets' | 'phasers' | 'sequences' | 'views'
   | 'phaser-editor' | 'phaser-forms' | 'shapes' | 'shape-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters' | 'cue-sheet'
-  | 'layout' | 'matricks' | 'macros' | 'selection-grid' | 'track-sheet';
+  | 'layout' | 'matricks' | 'macros' | 'selection-grid' | 'track-sheet' | 'pages' | 'running-playbacks';
 
 export type WindowSettings = Record<string, string | number | boolean>;
 
@@ -194,9 +194,10 @@ export const DEFAULT_VIEWS: View[] = [
   },
   {
     id: 2, name: 'Playback', grid: DEFAULT_GRID, windows: [
-      { id: 'w1', type: 'sequence-sheet', x: 0, y: 0, w: 11, h: 5 },
-      { id: 'w2', type: 'executor-config', x: 11, y: 0, w: 5, h: 5 },
-      { id: 'w3', type: 'sequences', x: 16, y: 0, w: 4, h: 5 },
+      // Board 13: running playbacks, sequence sheet, pages pool, playbacks.
+      { id: 'w1', type: 'running-playbacks', x: 0, y: 0, w: 7, h: 5 },
+      { id: 'w2', type: 'sequence-sheet', x: 7, y: 0, w: 7, h: 5 },
+      { id: 'w3', type: 'pages', x: 14, y: 0, w: 6, h: 5 },
       { id: 'w4', type: 'playbacks', x: 0, y: 5, w: 20, h: 6 },
     ],
   },

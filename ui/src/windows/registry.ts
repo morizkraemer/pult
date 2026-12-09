@@ -26,6 +26,9 @@ import SelectionGrid from './SelectionGrid.svelte';
 import MacrosWindow from './MacrosWindow.svelte';
 import { layoutTitle, readLayouts } from '../lib/layouts';
 import Masters from './Masters.svelte';
+import PagesPool from './PagesPool.svelte';
+import RunningPlaybacks from './RunningPlaybacks.svelte';
+import PageSelector from '../components/PageSelector.svelte';
 
 export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
 export const TABS: (Tab | 'All')[] = ['Common', 'Pools', 'Presets', 'Playback', 'Tools', 'All'];
@@ -43,6 +46,8 @@ export interface WindowDef {
   body: Component<any>;
   settings?: SettingDef[];
   title?: (w: WindowSpec, show: Show | null) => string;
+  /** Controls in the title bar after the title (Playbacks: the page selector). */
+  bar?: Component<any>;
 }
 
 const COLUMNS: SettingDef = { key: 'columns', label: 'Columns', default: 'auto',
@@ -79,7 +84,9 @@ export const WINDOWS: WindowDef[] = [
   { type: 'cue-sheet', name: 'Cue sheet (edit cues)', tabs: ['Common', 'Playback'], min: { w: 4, h: 3 }, body: CueSheet,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'sequence', label: 'Edits', default: 'selected',
-      choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] }],
+      choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
+      { key: 'follow', label: 'Follow current cue', default: 'auto',
+        choices: () => [{ value: 'auto', label: 'Auto (pauses 5 s after you scroll)' }, { value: 'off', label: 'Off (chip only)' }] }],
     title: (w, show) => typeof w.settings?.sequence === 'number' ? `Cue sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Cue sheet' },
   { type: 'track-sheet', name: 'Tracking sheet', tabs: ['Playback'], min: { w: 6, h: 3 }, body: TrackSheet,
     props: (w) => ({ settings: w.settings ?? {} }),
@@ -112,7 +119,9 @@ export const WINDOWS: WindowDef[] = [
   pool('views', 'Views', 'views', ['Pools']),
   { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: { w: 2, h: 2 }, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
-  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks · current page' },
+  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector },
+  { type: 'pages', name: 'Pages', tabs: ['Pools', 'Playback'], min: { w: 2, h: 1 }, body: PagesPool },
+  { type: 'running-playbacks', name: 'Running playbacks', tabs: ['Playback'], min: { w: 3, h: 2 }, body: RunningPlaybacks },
   { type: 'masters', name: 'Masters', tabs: ['Common', 'Playback'], min: { w: 3, h: 3 }, body: Masters },
   { type: 'executor-config', name: 'Executor config', tabs: ['Playback'], min: { w: 3, h: 3 }, body: ExecutorConfig },
   { type: 'encoder-bar', name: 'Encoder bar', tabs: ['Common', 'Tools'], min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },

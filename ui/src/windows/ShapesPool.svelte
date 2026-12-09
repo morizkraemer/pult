@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // Shapes pool (MA3 2.4, board 20A/20B): tap = link the edited phaser to the
   // shape (and pick it in the Shape editor). Large tiles show the curve.
   import { engine } from '../lib/engine.svelte';
@@ -21,7 +22,7 @@
   }
 </script>
 
-<div class="pool" class:big bind:clientWidth={W}>
+<div class="pool" use:scrollbar class:big bind:clientWidth={W}>
   {#each shapes as s (s.id)}
     <button type="button" class="tile" class:sel={linked === s.id} class:ed={shapeEdit.id === s.id && linked !== s.id} onclick={() => tap(s.id)}>
       <span class="top"><span class="n">{s.id}</span>

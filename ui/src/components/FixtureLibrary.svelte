@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // MA3-style "Import fixture type": search the local library, Open Fixture
   // Library and GDTF Share, and copy a type into the show. Downloads happen
   // in the engine only when a type is picked; the show then holds its own
@@ -159,7 +160,7 @@
   {#if msg}<div class="pad {msg.error ? 'err' : 'pb'}">{msg.text}</div>{/if}
   {#each errors as [s, e]}<div class="pad dim">{e.startsWith(SOURCE_LABEL[s]) ? e : `${SOURCE_LABEL[s]}: ${e}`}</div>{/each}
 
-  <div class="hits">
+  <div class="hits" use:scrollbar>
     {#if searching && !result}<div class="pad dim">Searching…</div>{/if}
     {#if result && !result.hits.length}
       <div class="pad dim">{query.trim() ? 'Nothing found.' : 'The library on this machine is empty. Type to search online.'}</div>

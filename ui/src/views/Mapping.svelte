@@ -7,7 +7,7 @@
   import { engine } from '../lib/engine.svelte';
   import { controller } from '../lib/controller.svelte';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
-  import { execKeys, execName, keyLabel } from '../lib/executors';
+  import { execKeys, execName, keyLabel, visibleExecutor } from '../lib/executors';
   import { behaviourLabel, controlLabel, feedbackLabel, MODES, sameControl, targetClass, targetLabel } from '../lib/input';
   import type { Binding, InputConfig, InputControl, InputMode, InputTarget } from '../lib/types';
 
@@ -118,7 +118,7 @@
     mode = b.mode ?? 'auto';
     modeTouched = true;
     feedback = b.feedback;
-    fixedPage = 'page' in b.target && b.target.page != null;
+    fixedPage = b.target.kind.startsWith('executor') && 'page' in b.target && b.target.page != null;
     kind = b.target.kind.startsWith('executor') ? 'executor' : b.target.kind === 'encoder' ? 'encoder' : b.target.kind === 'key' ? 'key' : 'master';
     if (b.target.kind === 'executor_fader') { slot = b.target.slot; part = 'fader'; }
     if (b.target.kind === 'executor_key') { slot = b.target.slot; part = b.target.key; }
@@ -153,14 +153,18 @@
   }
   function relearn() { if (!inp?.learning) learn(true); }
 
-  const exec = (s: number) => show?.executors.find((e) => e.page === page && e.slot === s) ?? null;
+  const exec = (s: number) => (show ? visibleExecutor(show, page, s) : null);
   const SLOTS = Array.from({ length: 15 }, (_, i) => i + 1);
   const KEYS = [...COMMAND_KEYS, ...CONTROLLER_KEYS].map((k) => k.l);
   const MASTERS: { t: InputTarget; l: string }[] = [
     { t: { kind: 'grand_master' }, l: 'Grand master' }, { t: { kind: 'blackout' }, l: 'Blackout' },
     { t: { kind: 'page_prev' }, l: 'Page −' }, { t: { kind: 'page_next' }, l: 'Page +' },
+    // Direct page keys (MA3 Page n); the LED lights on the current page.
+    ...Array.from({ length: 8 }, (_, i) => ({ t: { kind: 'page', page: i + 1 } as InputTarget, l: `Page ${i + 1}` })),
   ];
-  const isT = (t: InputTarget) => !!target && JSON.stringify({ ...target, page: undefined }) === JSON.stringify({ ...t, page: undefined });
+  // Executor targets compare without their fixed page; a Page n target keeps it.
+  const strip = (t: InputTarget) => (t.kind === 'page' ? t : { ...t, page: undefined });
+  const isT = (t: InputTarget) => !!target && JSON.stringify(strip(target)) === JSON.stringify(strip(t));
   const cls = $derived(target ? targetClass(target) : null);
   const hwDevice = $derived(hw ? devices.find((d) => d.name === hw.device) : undefined);
   const fbAuto = $derived(!!hwDevice?.profile);

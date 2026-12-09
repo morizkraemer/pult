@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollbar } from '../lib/scrollbar';
   // MA3's Menu: full-screen settings that are not windows.
   import { screens, type Menu } from '../lib/screen.svelte';
   import Patch from '../views/Patch.svelte';
@@ -25,7 +26,7 @@
     {#if screens.menu === 'patch'}<Patch />
     {:else if screens.menu === 'setup'}<Setup />
     {:else if screens.menu === 'mapping'}<Mapping />
-    {:else}<section class="win"><div class="wt"><b>Configure display</b><span>Screen {screens.number}</span></div><div class="wb"><DisplayConfig /></div></section>{/if}
+    {:else}<section class="win"><div class="wt"><b>Configure display</b><span>Screen {screens.number}</span></div><div class="wb" use:scrollbar><DisplayConfig /></div></section>{/if}
   </div>
 </div>
 
