@@ -82,8 +82,9 @@
     </main>
     {#if scr.bars.viewBar}<ViewBar />{/if}
   </div>
-  {#if scr.bars.encoderBar && rights.canProgram}<EncoderBar />{/if}
+  <!-- Command line above the encoder bar (Moriz, 9 Dec); MA3 has it below. -->
   {#if scr.bars.commandLine && rights.canProgram}<CommandLine />{/if}
+  {#if scr.bars.encoderBar && rights.canProgram}<EncoderBar />{/if}
   {#if scr.bars.playbackBar}<PlaybackBar />{/if}
 </div>
 <ScreenPopups />
