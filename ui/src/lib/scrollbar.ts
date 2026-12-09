@@ -37,6 +37,17 @@ export function nearestTick(ticks: number[], y: number, reach: number): number |
   return best;
 }
 
+/** Merges row spans that touch (within 2 px) into bands, sorted. Pure, for tests. */
+export function bands(spans: { top: number; bot: number }[]) {
+  const out: { top: number; bot: number }[] = [];
+  for (const s of [...spans].sort((a, b) => a.top - b.top)) {
+    const last = out[out.length - 1];
+    if (last && s.top <= last.bot + 2) last.bot = Math.max(last.bot, s.bot);
+    else out.push({ ...s });
+  }
+  return out;
+}
+
 export interface ScrollbarOptions {
   /** Ticks for current / selected rows. Default true. */
   marks?: boolean;
@@ -60,7 +71,28 @@ function zoomOf(el: HTMLElement) {
   return z > 0.2 && z < 5 ? z : 1;
 }
 
+/**
+ * Touch sizes (html.touch) follow the finger, not only the screen type: on
+ * from the start on a touch screen (any-pointer: coarse), and switched by
+ * the last pointer used, so a touch laptop or a touch monitor on a Mac gets
+ * the big rail as soon as a finger touches it. Fires 'pult-touch' on change.
+ */
+let touchWatch = false;
+function watchTouch() {
+  if (touchWatch) return;
+  touchWatch = true;
+  const root = document.documentElement;
+  const set = (on: boolean) => {
+    if (root.classList.contains('touch') === on) return;
+    root.classList.toggle('touch', on);
+    dispatchEvent(new Event('pult-touch'));
+  };
+  set(matchMedia('(any-pointer: coarse)').matches);
+  addEventListener('pointerdown', (e) => set(e.pointerType !== 'mouse'), { capture: true, passive: true });
+}
+
 export function scrollbar(node: HTMLElement, opts: ScrollbarOptions = {}) {
+  watchTouch();
   let o = opts;
   const parent = node.parentElement;
   if (!parent) return {};
@@ -126,6 +158,7 @@ export function scrollbar(node: HTMLElement, opts: ScrollbarOptions = {}) {
       const bottomGap = Math.max(showH ? g : 0, foot);
       Object.assign(vRail.style, { top: `${top}px`, left: `${left + w - g}px`, width: `${g}px`, height: `${h - bottomGap}px` });
       vCorner.style.height = `${corner}px`;
+      vRail.style.setProperty('--sb-corner', `${corner}px`);
       vCorner.hidden = corner === 0;
       trackV = h - bottomGap - corner;
     }
@@ -143,20 +176,22 @@ export function scrollbar(node: HTMLElement, opts: ScrollbarOptions = {}) {
     for (const t of vTrack.querySelectorAll('.sb-tick')) t.remove();
     if (!showV || o.marks === false) return;
     const sh = node.scrollHeight, nb = node.getBoundingClientRect(), zn = zoomOf(node);
-    const add = (sel: string, kind: 'cur' | 'sel') => {
-      for (const el of node.querySelectorAll(sel)) {
-        const r = el.getBoundingClientRect();
-        if (!r.height) continue;
-        const contentTop = (r.top - nb.top) / zn + node.scrollTop;
-        const mid = contentTop + r.height / zn / 2;
-        ticks.push({ y: (mid / sh) * trackV, kind, top: contentTop });
+    const spans = (sel: string) => [...node.querySelectorAll(sel)].flatMap((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.height) return [];
+      const top = (r.top - nb.top) / zn + node.scrollTop;
+      return [{ top, bot: top + r.height / zn }];
+    });
+    // Rows next to each other make one mark, so 9 selected fixtures in a
+    // row read as one block, not 9 stripes.
+    for (const [sel, kind] of [[TICK_SEL, 'sel'], [TICK_CUR, 'cur']] as const) {
+      for (const b of bands(spans(sel)).slice(0, 200)) {
+        const y = (b.top / sh) * trackV, h = ((b.bot - b.top) / sh) * trackV;
+        ticks.push({ y: y + h / 2, kind, top: b.top });
+        const e = mk(`sb-tick ${kind}`, vTrack);
+        e.style.top = `${y}px`;
+        e.style.height = `${Math.max(kind === 'cur' ? 3 : 2, h)}px`;
       }
-    };
-    add(TICK_SEL, 'sel');
-    add(TICK_CUR, 'cur');
-    for (const t of ticks.slice(0, 200)) {
-      const e = mk(`sb-tick ${t.kind}`, vTrack);
-      e.style.top = `${t.y}px`;
     }
   }
 
@@ -217,73 +252,83 @@ export function scrollbar(node: HTMLElement, opts: ScrollbarOptions = {}) {
     return Math.abs(a.top - b.top) < 2 ? a.height : 0;
   }
 
-  // Thumb drag (either axis).
-  function dragThumb(axis: 'v' | 'h') {
-    return (e: PointerEvent) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const th = axis === 'v' ? vThumb : hThumb;
-      th.setPointerCapture(e.pointerId);
-      th.classList.add('on');
-      const zp = zoomOf(parent!);
-      const p0 = axis === 'v' ? e.clientY : e.clientX;
-      const s0 = axis === 'v' ? node.scrollTop : node.scrollLeft;
-      const len = (axis === 'v' ? th.offsetHeight : th.offsetWidth);
-      dragging = axis === 'v';
-      if (dragging) { bubble.hidden = false; label(); }
-      const move = (m: PointerEvent) => {
-        if (m.pointerId !== e.pointerId) return;
-        const d = ((axis === 'v' ? m.clientY : m.clientX) - p0) / zp;
-        if (axis === 'v') node.scrollTop = dragScroll(s0, d, trackV, len, node.clientHeight, node.scrollHeight);
-        else node.scrollLeft = dragScroll(s0, d, trackH, len, node.clientWidth, node.scrollWidth);
-      };
-      const end = (m: PointerEvent) => {
-        if (m.pointerId !== e.pointerId) return;
-        th.classList.remove('on');
-        dragging = false;
-        bubble.hidden = true;
-        th.removeEventListener('pointermove', move);
-        th.removeEventListener('pointerup', end);
-        th.removeEventListener('pointercancel', end);
-        th.removeEventListener('lostpointercapture', end);
-      };
-      th.addEventListener('pointermove', move);
-      th.addEventListener('pointerup', end);
-      th.addEventListener('pointercancel', end);
-      th.addEventListener('lostpointercapture', end);
+  /** Thumb drag from pointer `e`, starting at scroll `s0`. */
+  function drag(axis: 'v' | 'h', e: PointerEvent, s0: number) {
+    const rail = axis === 'v' ? vRail : hRail, th = axis === 'v' ? vThumb : hThumb;
+    rail.setPointerCapture(e.pointerId);
+    th.classList.add('on');
+    const zp = zoomOf(parent!);
+    const p0 = axis === 'v' ? e.clientY : e.clientX;
+    const len = axis === 'v' ? th.offsetHeight : th.offsetWidth;
+    dragging = axis === 'v';
+    if (dragging) { bubble.hidden = false; label(); }
+    const move = (m: PointerEvent) => {
+      if (m.pointerId !== e.pointerId) return;
+      const d = ((axis === 'v' ? m.clientY : m.clientX) - p0) / zp;
+      if (axis === 'v') node.scrollTop = dragScroll(s0, d, trackV, len, node.clientHeight, node.scrollHeight);
+      else node.scrollLeft = dragScroll(s0, d, trackH, len, node.clientWidth, node.scrollWidth);
     };
+    const end = (m: PointerEvent) => {
+      if (m.pointerId !== e.pointerId) return;
+      th.classList.remove('on');
+      dragging = false;
+      bubble.hidden = true;
+      rail.removeEventListener('pointermove', move);
+      rail.removeEventListener('pointerup', end);
+      rail.removeEventListener('pointercancel', end);
+      rail.removeEventListener('lostpointercapture', end);
+    };
+    rail.addEventListener('pointermove', move);
+    rail.addEventListener('pointerup', end);
+    rail.addEventListener('pointercancel', end);
+    rail.addEventListener('lostpointercapture', end);
   }
 
-  // Tap on the track: a tick near the finger = jump there; else one page.
-  function tapTrack(axis: 'v' | 'h') {
+  // A press anywhere on the rail (on touch also its grab zone, which reaches
+  // into the list). On the thumb: drag it. Near a tick: jump to that row.
+  // Elsewhere a finger grabs: the thumb jumps under it and follows; a mouse
+  // click pages instead.
+  function press(axis: 'v' | 'h') {
     return (e: PointerEvent) => {
-      if (e.button !== 0 || e.target !== (axis === 'v' ? vTrack : hTrack) && !(e.target as HTMLElement).classList.contains('sb-tick')) return;
+      if (e.button !== 0 || (e.target as HTMLElement).classList.contains('sb-corner')) return;
       e.preventDefault();
+      e.stopPropagation();
+      const v = axis === 'v';
       const zp = zoomOf(parent!);
-      const tr = (axis === 'v' ? vTrack : hTrack).getBoundingClientRect();
-      if (axis === 'v') {
-        const y = (e.clientY - tr.top) / zp;
-        const near = nearestTick(ticks.map((t) => t.y), y, e.pointerType === 'mouse' ? 4 : 12);
+      const tr = (v ? vTrack : hTrack).getBoundingClientRect();
+      const th = (v ? vThumb : hThumb).getBoundingClientRect();
+      const at = v ? e.clientY : e.clientX;
+      const lo = v ? th.top : th.left, hi = v ? th.bottom : th.right;
+      const finger = e.pointerType !== 'mouse';
+      const scroll = () => (v ? node.scrollTop : node.scrollLeft);
+      if (at >= lo && at <= hi) { drag(axis, e, scroll()); return; }
+      if (v) {
+        const y = (at - tr.top) / zp;
+        const near = nearestTick(ticks.map((t) => t.y), y, finger ? 14 : 4);
         if (near !== null) {
           const t = ticks.find((k) => k.y === near)!;
           node.scrollTo({ top: Math.max(0, t.top - node.clientHeight / 3) });
           return;
         }
-        const th = vThumb.getBoundingClientRect();
-        node.scrollBy({ top: (e.clientY < th.top ? -1 : 1) * node.clientHeight * 0.9 });
-      } else {
-        const th = hThumb.getBoundingClientRect();
-        node.scrollBy({ left: (e.clientX < th.left ? -1 : 1) * node.clientWidth * 0.9 });
       }
+      if (finger) {
+        // Put the thumb's middle under the finger, then drag from there.
+        const track = v ? trackV : trackH, len = (hi - lo) / zp;
+        const client = v ? node.clientHeight : node.clientWidth, size = v ? node.scrollHeight : node.scrollWidth;
+        const want = (at - (v ? tr.top : tr.left)) / zp - len / 2;
+        const s0 = dragScroll(0, want, track, len, client, size);
+        if (v) node.scrollTop = s0; else node.scrollLeft = s0;
+        drag(axis, e, s0);
+        return;
+      }
+      const page = (at < lo ? -1 : 1) * (v ? node.clientHeight : node.clientWidth) * 0.9;
+      node.scrollBy(v ? { top: page } : { left: page });
     };
   }
 
-  const onV = dragThumb('v'), onH = dragThumb('h'), tapV = tapTrack('v'), tapH = tapTrack('h');
-  vThumb.addEventListener('pointerdown', onV);
-  hThumb.addEventListener('pointerdown', onH);
-  vTrack.addEventListener('pointerdown', tapV);
-  hTrack.addEventListener('pointerdown', tapH);
+  const onV = press('v'), onH = press('h');
+  vRail.addEventListener('pointerdown', onV);
+  hRail.addEventListener('pointerdown', onH);
   const onScroll = () => place();
   node.addEventListener('scroll', onScroll, { passive: true });
 
@@ -300,6 +345,7 @@ export function scrollbar(node: HTMLElement, opts: ScrollbarOptions = {}) {
   const mq = matchMedia('(any-pointer: coarse)');
   const onMq = () => { showV = showH = false; node.style.paddingRight = node.style.paddingBottom = ''; schedule(); };
   mq.addEventListener('change', onMq);
+  addEventListener('pult-touch', onMq);
   schedule();
 
   return {
@@ -309,6 +355,7 @@ export function scrollbar(node: HTMLElement, opts: ScrollbarOptions = {}) {
       ro.disconnect();
       mo.disconnect();
       mq.removeEventListener('change', onMq);
+      removeEventListener('pult-touch', onMq);
       node.removeEventListener('scroll', onScroll);
       node.classList.remove('sb-host');
       node.style.paddingRight = node.style.paddingBottom = '';

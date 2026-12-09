@@ -13,7 +13,8 @@
   /* Scrollbar rail width and shortest thumb (lib/scrollbar.ts). */
   --sb-w: 10px; --sb-min: 24px;
 }
-@media (any-pointer: coarse) { :root { --bar-h: 34px; --chip-h: 30px; --sb-w: 16px; --sb-min: 48px; } }
+@media (any-pointer: coarse) { :root { --bar-h: 34px; --chip-h: 30px; } }
+:root.touch { --sb-w: 20px; --sb-min: 56px; }
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   font: 12px/1.3 system-ui, -apple-system, "Segoe UI", Inter, sans-serif; overflow: hidden;
@@ -78,8 +79,8 @@ tr.ln td { color: #a8a8a8; border-bottom-color: #181818; }
 .sb-thumb:hover { background: #4a4a4a; }
 .sb-thumb.on { background: #8a8a8a; }
 .sb-v .sb-thumb.on { left: 1px; right: 1px; }
-.sb-tick { position: absolute; left: 1px; right: 1px; height: 2px; margin-top: -1px; background: var(--sel); pointer-events: none; z-index: 1; }
-.sb-tick.cur { height: 3px; background: var(--run); }
+.sb-tick { position: absolute; left: 1px; right: 1px; height: 2px; background: var(--sel); pointer-events: none; z-index: 1; }
+.sb-tick.cur { background: var(--run); }
 .sb-bubble { position: absolute; z-index: 30; transform: translateY(-50%); display: flex; align-items: baseline; gap: 6px; pointer-events: none;
   background: #000; border: 1px solid #5a5a5a; color: var(--bright); font: 12px var(--mono); padding: 4px 8px; white-space: nowrap; box-shadow: 0 4px 16px rgba(0, 0, 0, .7); }
 .sb-range { color: var(--dim); font-size: 10px; }
@@ -88,16 +89,15 @@ tr.ln td { color: #a8a8a8; border-bottom-color: #181818; }
   .sb-v .sb-thumb { left: 2px; right: 2px; }
   .sb-v .sb-thumb:hover { left: 1px; right: 1px; }
 }
-@media (any-pointer: coarse) {
-  .sb-v .sb-thumb { left: 3px; right: 3px; }
-  .sb-h .sb-thumb { top: 3px; bottom: 3px; }
-  /* The finger's grab zone reaches 24 px into the list along the thumb. */
-  .sb-v .sb-thumb::before { content: ''; position: absolute; top: 0; bottom: 0; left: -27px; right: 0; }
-  .sb-h .sb-thumb::before { content: ''; position: absolute; left: 0; right: 0; top: -27px; bottom: 0; }
-}
+/* Finger: the whole rail grabs, and the grab zone reaches 24 px into the list. */
+.touch .sb-v .sb-thumb { left: 4px; right: 4px; }
+.touch .sb-v .sb-thumb.on { left: 3px; right: 3px; }
+.touch .sb-h .sb-thumb { top: 4px; bottom: 4px; }
+.touch .sb-v::before { content: ''; position: absolute; top: var(--sb-corner, 0px); bottom: 0; left: -25px; width: 25px; }
+.touch .sb-h::before { content: ''; position: absolute; left: 0; right: 0; top: -25px; height: 25px; }
 .sb-cur { position: absolute; z-index: 2; transform: translateX(-50%); height: 26px; display: flex; align-items: center; padding: 0 12px;
   background: #16201a; border: 1px solid var(--run-line); color: var(--run); font-size: 11px; border-radius: 13px; white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, .6); max-width: 90%; text-overflow: ellipsis; }
 .sb-cur.below { transform: translate(-50%, -100%); }
 .sb-cur[hidden] { display: none; }
-@media (any-pointer: coarse) { .sb-cur { height: 34px; border-radius: 17px; font-size: 12px; } }
+.touch .sb-cur { height: 34px; border-radius: 17px; font-size: 12px; }

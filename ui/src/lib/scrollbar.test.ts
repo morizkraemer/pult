@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dragScroll, nearestTick, thumbGeom } from './scrollbar';
+import { bands, dragScroll, nearestTick, thumbGeom } from './scrollbar';
 
 describe('scrollbar geometry', () => {
   it('fills the track when nothing overflows', () => {
@@ -21,5 +21,8 @@ describe('scrollbar geometry', () => {
   it('finds the nearest tick within reach', () => {
     expect(nearestTick([10, 50, 58], 55, 12)).toBe(58);
     expect(nearestTick([10], 40, 12)).toBeNull();
+  });
+  it('merges touching rows into one band', () => {
+    expect(bands([{ top: 26, bot: 52 }, { top: 0, bot: 26 }, { top: 104, bot: 130 }])).toEqual([{ top: 0, bot: 52 }, { top: 104, bot: 130 }]);
   });
 });
