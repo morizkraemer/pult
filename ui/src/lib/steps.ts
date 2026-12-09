@@ -11,7 +11,7 @@ import { lineFixtures } from './attributes';
 import { expandUnits, mainOf } from './fixtureId';
 import { linePhaser, lineSlot, movesAbsolute, phaseRange, stepWidth, unitSteps, attributes } from './phaser';
 
-export type Layer = 'absolute' | 'relative' | 'fade' | 'delay' | 'speed' | 'phase' | 'accel' | 'decel' | 'transition' | 'width' | 'gridpos';
+export type Layer = 'absolute' | 'relative' | 'fade' | 'delay' | 'speed' | 'phase' | 'measure' | 'accel' | 'decel' | 'transition' | 'width' | 'gridpos';
 
 /** Which part of MA3's layer toolbar a layer is in: values, timing, the
  * whole phaser (purple) or each step (cyan). */
@@ -23,6 +23,7 @@ export const LAYERS: { id: Layer; label: string; short: string; kind: LayerKind 
   { id: 'delay', label: 'Delay', short: 'Delay', kind: 'delay' },
   { id: 'speed', label: 'Speed', short: 'Speed', kind: 'phaser' },
   { id: 'phase', label: 'Phase', short: 'Phase', kind: 'phaser' },
+  { id: 'measure', label: 'Measure', short: 'Meas', kind: 'phaser' },
   { id: 'accel', label: 'Accel', short: 'Accel', kind: 'step' },
   { id: 'decel', label: 'Decel', short: 'Decel', kind: 'step' },
   { id: 'transition', label: 'Transition', short: 'Trans', kind: 'step' },
@@ -37,11 +38,11 @@ export const LAYER_COLOR: Record<LayerKind, string> = {
 export const LAYER_TINT: Partial<Record<LayerKind, string>> = { phaser: '#1a1622', step: '#122024' };
 export const layerInfo = (l: Layer) => LAYERS.find((x) => x.id === l)!;
 /** Layers that act on programmer phasers (the engine's nudge_layer). */
-export const isPhaserLayer = (l: Layer) => ['relative', 'speed', 'phase', 'accel', 'decel', 'transition', 'width'].includes(l);
+export const isPhaserLayer = (l: Layer) => ['relative', 'speed', 'phase', 'measure', 'accel', 'decel', 'transition', 'width'].includes(l);
 
 /** Encoder travel (1 = 250 px) to engine units for each phaser layer. */
 export const LAYER_SCALE: Partial<Record<Layer, number>> = {
-  relative: 1, speed: 120, phase: 360, accel: 3, decel: 3, transition: 1, width: 2,
+  relative: 1, speed: 120, phase: 360, measure: 8, accel: 3, decel: 3, transition: 1, width: 2,
 };
 
 /** The step bar: current step (0 = step 1), steps the selection's phasers
@@ -130,6 +131,13 @@ export function layerReadout(show: Show, prog: Programmer | undefined, unit: Fix
       if (!ds.length) ds.push(Math.round(unitPhase(p, line, unit, hit.index, hit.count, attr)));
       const first = ds[0], last = ds[ds.length - 1];
       return { value: Math.max(...ds) / 360, text: ds.every((d) => d === first) ? `${first}°` : `${first}° › ${last}°` };
+    }
+    case 'measure': {
+      // MA3 Measure: beats in one loop; unset, the step widths added.
+      const own = p.measure ?? null;
+      const beats = own ?? p.steps.reduce((t, _, i) => t + stepWidth(p, i), 0);
+      const b = `${+beats.toFixed(2)} beat${beats === 1 ? '' : 's'}`;
+      return { value: Math.min(1, beats / 16), text: own === null ? `${b} (widths)` : b };
     }
     case 'accel': case 'decel': {
       const k = layer === 'accel' ? 0 : 1;

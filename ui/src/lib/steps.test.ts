@@ -62,3 +62,15 @@ describe('programmer steps', () => {
     expect(unitPhase(p, line(p), 2, 1, 2)).toBe(180);
   });
 });
+
+describe('Measure layer', () => {
+  it('reads the widths added until Measure is set', () => {
+    const show = { fixtures: [], groups: [], presets: [], fixture_types: [] } as unknown as Show;
+    const p = { id: 1, steps: [{ values: { Dimmer: 0 } }, { values: { Dimmer: 1 } }], width: 1, measure: null, bpm: 60 } as unknown as Phaser;
+    const prog = { lines: [{ target: { fixtures: [1] }, content: { phaser: p } }], values: {}, phaser_step: 0 } as unknown as Programmer;
+    const r = layerReadout(show, prog, 1, 'Dimmer', 'measure');
+    expect(r?.text).toBe('2 beats (widths)');
+    p.measure = 4;
+    expect(layerReadout(show, prog, 1, 'Dimmer', 'measure')?.text).toBe('4 beats');
+  });
+});
