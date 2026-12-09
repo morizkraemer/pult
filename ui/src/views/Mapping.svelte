@@ -239,6 +239,8 @@
               <button type="button" class="tile c t" class:sel={isT({ kind: 'encoder', index: n })} onclick={() => pick({ kind: 'encoder', index: n })}>{n}</button>
             {/each}
           </div>
+          <!-- The value tapped last (an encoder tile, a cue time, a fader value …): one browse knob reaches every value. -->
+          <button type="button" class="tile c t foc" class:sel={isT({ kind: 'encoder', index: 0 })} onclick={() => pick({ kind: 'encoder', index: 0 })}>Focused value<span class="n">the value tapped last</span></button>
         {:else if kind === 'key'}
           <div class="g5 keys">
             {#each KEYS as k}
@@ -342,4 +344,5 @@
   .foot { margin-top: auto; }
   .foot .t { height: 48px; font-size: 12px; }
   button:disabled { opacity: .4; cursor: default; }
+  .foc { margin-top: 2px; width: 100%; }
 </style>

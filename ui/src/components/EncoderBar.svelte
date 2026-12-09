@@ -20,7 +20,9 @@
   import { screens } from '../lib/screen.svelte';
   import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
   import { ALIGNS } from '../lib/matricks';
-  import { NO_MATRICKS, type ChannelDef, type FixtureId } from '../lib/types';
+  import { NO_MATRICKS, presetAddress, type ChannelDef, type FixtureId, type Preset } from '../lib/types';
+  import { calc, type CalcKey } from '../lib/calc.svelte';
+  import { focus, type FocusTarget } from '../lib/focus.svelte';
   import {
     LAYERS, LAYER_COLOR, LAYER_SCALE, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
   } from '../lib/steps';
@@ -147,6 +149,77 @@
   }
   const nudge = (a: string) => (d: number) => turn(a, d);
 
+  // ---- focused value and calculator (calculator canvas, boards A, B, D) ----
+  // Tap a tile: it becomes the focused value a hardware encoder turns.
+  // Double tap: the calculator for it. (Moriz's gestures, not MA3's.)
+  const encId = (a: string) => `enc:${a}`;
+  const pctText = (a: string, v: number | undefined) => (v === undefined ? '–' : `${fmtOf(a)(v)}${ui.readout === 'percent' ? ' %' : ''}`);
+  function encFocus(a: string): FocusTarget {
+    const lay = layer;
+    return {
+      id: encId(a),
+      label: `${SHORT[a] ?? a}${lay === 'absolute' ? '' : ` ${layerInfo(lay).short.toLowerCase()}`}`,
+      text: () => { const e = encs.find((x) => x.a === a); return e?.text ?? pctText(a, e ? e.value : liveOf(a)); },
+      turn: (d) => turn(a, d),
+      calc: () => attrCalc(a),
+      step: (dir) => {
+        const i = encoders.indexOf(a);
+        if (i < 0 || !encoders.length) return null;
+        const j = (i + dir + encoders.length) % encoders.length;
+        encPage = Math.floor(j / PER_PAGE);
+        return encFocus(encoders[j]);
+      },
+    };
+  }
+  const hasAttr = (p: Preset, a: string) =>
+    !!(p.global?.[a] !== undefined || Object.values(p.per_type ?? {}).some((v) => v[a] !== undefined) || Object.values(p.per_fixture ?? {}).some((v) => v[a] !== undefined));
+  const r3 = (v: number) => String(Math.round(v * 1000) / 1000);
+  /** MA3 calculator for an attribute: % / natural / DMX readouts, Specials, Presets, Channel sets. */
+  function attrCalc(a: string, at?: Element) {
+    if (!show) return;
+    if (layer !== 'absolute') {
+      ui.echo = { text: 'The calculator types Absolute values: switch the layer to Absolute (turn the encoder for the other layers)', error: false };
+      return;
+    }
+    const ch = chOf(a), id = unitOf(a), name = SHORT[a] ?? a;
+    const e = encs.find((x) => x.a === a);
+    const v = e ? e.value : liveOf(a);
+    const run = (t: string) => void ui.run(`Attribute "${a}" At ${t}`);
+    type R = { label: string; to: (v: number) => number; from: (d: number) => number; integer?: boolean };
+    const pct: R = { label: '%', to: (x) => x, from: (d) => d };
+    const dmx: R = { label: 'DMX', to: (x) => x * 2.55, from: (d) => d / 2.55, integer: true };
+    const p = ch?.physical;
+    const nat: R | null = p ? { label: '°', to: (x) => p[0] + (p[1] - p[0]) * x / 100, from: (d) => ((d - p[0]) / (p[1] - p[0])) * 100 } : null;
+    const all = [pct, ...(nat ? [nat] : []), dmx];
+    const first = ui.readout === 'dmx' ? dmx : ui.readout === 'natural' && nat ? nat : pct;
+    const readouts = [first, ...all.filter((x) => x !== first)];
+    const specials: CalcKey[] = [
+      { label: 'Release', run: () => run('Release') },
+      { label: 'Full', sub: '100 %', run: () => run('100') },
+      { label: 'Zero', sub: '0 %', run: () => run('0') },
+      ...(id !== undefined ? [((d: number) => ({ label: 'Default', sub: `${Math.round(d * 100)} %`, run: () => run(r3(d * 100)) }))(unitDefault(show, id, a) ?? 0)] : []),
+    ];
+    const presets: CalcKey[] = show.presets.filter((x) => hasAttr(x, a))
+      .map((x) => ({ label: x.name || `Preset ${presetAddress(x)}`, sub: presetAddress(x), run: () => void ui.run(`At Preset ${presetAddress(x)}`) }));
+    const channelSets: CalcKey[] = (ch?.ranges ?? []).map((r) => ({
+      label: r.name, sub: `${Math.round(r.from * 100)}–${Math.round(r.to * 100)} %`,
+      run: () => engine.fire({ cmd: 'set_attribute', attribute: a, value: (r.from + r.to) / 2 }),
+    }));
+    const n = selection.length;
+    calc.open({
+      title: name, layer: `Absolute${sb.cur > 0 && !sb.all ? ` · step ${sb.cur + 1}` : ''}`, context: `${n} fixture${n === 1 ? '' : 's'}`,
+      value: v === undefined ? null : v * 100, min: 0, max: 100, unit: '%', thru: n > 1,
+      readouts, specials, presets, channelSets,
+      anchor: at?.getBoundingClientRect(),
+      apply: (x, thru) => run(thru === undefined ? r3(x) : `${r3(x)} Thru ${r3(thru)}`),
+    });
+  }
+  const tapEnc = (a: string) => focus.set(encFocus(a));
+  const doubleEnc = (a: string, el?: Element) => { focus.set(encFocus(a)); attrCalc(a, el); };
+  // Fade / Delay and GridPos tiles take focus too (turn only).
+  const plainFocus = (id: string, label: string, text: () => string, t: (d: number) => void): FocusTarget =>
+    ({ id, label, text, turn: t, calc: () => (ui.echo = { text: `${label}: turn it; the calculator is for Absolute values`, error: false }) });
+
   // Channel function list (▾ on the function strip): jump to a range.
   let pop = $state<{ kind: 'ranges'; a: string; x: number; y: number } | { kind: 'sel'; x: number; y: number } | null>(null);
   const popAt = (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: r.left, y: r.top }; };
@@ -252,8 +325,8 @@
     {:else}
       {@const r = timeRange}
       {@const name = timeLayer === 'fade' ? 'Fade' : 'Delay'}
-      <Encoder name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
-      <Encoder name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
+       <Encoder focused={focus.is(`time:${timeLayer}`)} onTap={() => focus.set(plainFocus(`time:${timeLayer}`, name, () => secs(timeRange?.lo ?? 0), timeNudge(false)))} name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
+      <Encoder focused={focus.is(`fan:${timeLayer}`)} onTap={() => focus.set(plainFocus(`fan:${timeLayer}`, `${name} fan`, () => `${secs(timeRange?.first ?? 0)} → ${secs(timeRange?.last ?? 0)}`, timeNudge(true)))} name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
       <div class="hint dim tl">
         <button type="button" class="chip" onclick={() => engine.fire({ cmd: 'clear_timing', delay: timeLayer === 'delay' })}>Reset</button>
         Individual {timeLayer} per fixture: phasers ripple in by it, Store writes it into the cue.
@@ -264,8 +337,8 @@
       <div class="hint dim">Select fixtures to see their selection grid positions.</div>
     {:else}
       {@const g = gridOf(activeSel[0])}
-      <Encoder name="Grid X" fn="GridPos · column" value={undefined} text={g ? String(g[1]) : '–'} active color={lcolor} onNudge={gridNudge('x')} turned={turned(0)} />
-      <Encoder name="Grid Y" fn="GridPos · row" value={undefined} text={g ? String(g[2]) : '–'} active color={lcolor} onNudge={gridNudge('y')} turned={turned(1)} />
+      <Encoder focused={focus.is('grid:x')} onTap={() => focus.set(plainFocus('grid:x', 'Grid X', () => String(gridOf(activeSel[0])?.[1] ?? '–'), gridNudge('x')))} name="Grid X" fn="GridPos · column" value={undefined} text={g ? String(g[1]) : '–'} active color={lcolor} onNudge={gridNudge('x')} turned={turned(0)} />
+      <Encoder focused={focus.is('grid:y')} onTap={() => focus.set(plainFocus('grid:y', 'Grid Y', () => String(gridOf(activeSel[0])?.[2] ?? '–'), gridNudge('y')))} name="Grid Y" fn="GridPos · row" value={undefined} text={g ? String(g[2]) : '–'} active color={lcolor} onNudge={gridNudge('y')} turned={turned(1)} />
       <div class="hint dim tl">Selection grid position of the {activeSel.length === selection.length ? 'selection' : 'active fixtures'}: turn to move them a cell. MAtricks counts along it.</div>
     {/if}
   {:else if !selection.length}
@@ -274,7 +347,7 @@
     <div class="hint dim">The selection has no {ui.featureGroup.name} attributes.</div>
   {:else}
     {#each encs as e, i (e.a)}
-      <Encoder turned={turned(i)} name={e.name} value={e.value} text={e.text} format={e.format} active={e.active} inactive={e.inactive} onNudge={nudge(e.a)}
+      <Encoder turned={turned(i)} focused={focus.is(encId(e.a))} onTap={() => tapEnc(e.a)} onDouble={(el) => doubleEnc(e.a, el)} name={e.name} value={e.value} text={e.text} format={e.format} active={e.active} inactive={e.inactive} onNudge={nudge(e.a)}
         fn={e.fn} onFn={e.ranges ? (ev) => (pop = { kind: 'ranges', a: e.a, ...popAt(ev) }) : undefined}
         letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} />
     {/each}

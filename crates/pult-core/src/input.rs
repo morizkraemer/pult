@@ -89,7 +89,8 @@ pub enum InputTarget {
         page: Option<u16>,
     },
     /// Encoder `index` (1-6) of the encoder bar; the screen decides which
-    /// attribute it is on.
+    /// attribute it is on. Index 0 is the focused value: whatever value was
+    /// tapped last on the screen (a browse knob reaches every value).
     Encoder {
         index: u8,
     },
@@ -921,12 +922,15 @@ impl Profile {
                     channel: 1,
                     number: 1,
                 },
-                InputTarget::Encoder { index: 5 },
+                // Browse turns the focused value (the value tapped last).
+                InputTarget::Encoder { index: 0 },
                 InputMode::RelativeTwos,
             ));
             for (n, k) in [
                 (23, "Clear"),
-                (24, "Please"),
+                // Browse push: calculator for the focused value, its Please
+                // while open, Please for a typed command line.
+                (24, "Calc"),
                 (22, "Store"),
                 (21, "Update"),
                 // Top row, left to right.
@@ -1489,6 +1493,22 @@ mod tests {
                 slot: 1,
                 key: 1,
                 page: None
+            }
+        );
+        // The Browse encoder turns the focused value; its push is Calc.
+        let enc = b
+            .iter()
+            .find(|x| x.name.as_deref() == Some("Encoder"))
+            .unwrap();
+        assert_eq!(enc.target, InputTarget::Encoder { index: 0 });
+        let push = b
+            .iter()
+            .find(|x| x.name.as_deref() == Some("Encoder push"))
+            .unwrap();
+        assert_eq!(
+            push.target,
+            InputTarget::Key {
+                key: "Calc".into()
             }
         );
         let browse = b

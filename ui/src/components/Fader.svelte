@@ -5,6 +5,7 @@
   import { latest } from '../lib/frame';
   import { startDrag, type Drag } from '../lib/drag';
   import { calc } from '../lib/calc.svelte';
+  import { focus } from '../lib/focus.svelte';
   let { value, onChange, label = '' }: { value: number; onChange: (v: number) => void; label?: string } = $props();
   let track: HTMLDivElement;
   let start: { y: number; v: number } | null = null;
@@ -34,9 +35,16 @@
   $effect(() => () => drag?.stop());
   // The number under the fader opens the calculator (MA3 fader pop-up: tap = calculator).
   function typeIn(e: MouseEvent) {
+    const at = (e.currentTarget as Element).getBoundingClientRect();
+    // Also the focused value: a browse encoder moves this fader.
+    focus.set({ id: `fader:${label}`, label: label || 'Fader', text: () => `${Math.round(value * 100)} %`,
+      turn: (d) => onChange(Math.max(0, Math.min(1, value + d))), calc: () => open(at) });
+    open(at);
+  }
+  function open(at: DOMRect) {
     calc.open({
       title: label || 'Fader', value: Math.round(value * 1000) / 10, min: 0, max: 100, unit: '%',
-      anchor: (e.currentTarget as Element).getBoundingClientRect(),
+      anchor: at,
       specials: [{ label: 'Full', sub: '100 %', run: () => onChange(1) }, { label: 'Half', sub: '50 %', run: () => onChange(0.5) }, { label: 'Zero', sub: '0 %', run: () => onChange(0) }],
       apply: (v) => onChange(v / 100),
     });

@@ -12,6 +12,8 @@ import { screens } from './screen.svelte';
 import { ui } from './ui.svelte';
 import { commandKey } from './commandKeys';
 import { gamepadChanges } from './input';
+import { focus } from './focus.svelte';
+import { calc } from './calc.svelte';
 import { keyLights, type LightState } from './keyLights';
 
 const STORAGE_KEY = 'pult.controllerInput';
@@ -49,6 +51,12 @@ class Controller {
     if (msg.target === 'key' && msg.key) {
       if (msg.pressed) { this.held.add(msg.key); commandKey(msg.key)?.act(); }
       else this.held.delete(msg.key);
+    } else if (msg.target === 'encoder' && msg.index === 0 && msg.delta) {
+      // Encoder 0 = the focused value (a browse encoder); with the
+      // calculator open it steps the number typed there.
+      if (calc.req) calc.nudge?.(msg.delta);
+      else if (focus.cur) focus.turn(msg.delta);
+      else ui.echo = { text: 'Tap a value first: the browse encoder turns the value you tapped last', error: false };
     } else if (msg.target === 'encoder' && msg.index && msg.delta) {
       this.encoders[msg.index - 1]?.(msg.delta);
       this.turned = msg.index;

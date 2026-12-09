@@ -10,8 +10,12 @@
   // `text` replaces the percentage, for encoders that are not 0..100 (BPM,
   // phase). `format` shows the value another way (slot name, degrees) and
   // still follows the finger.
-  let { name, value, active, inactive = false, text, format, onNudge, fn, onFn, letter, onLetter, steps, color, phased = false, idle = false, turned = false }:
-    { name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
+  // Gestures (Moriz, 9 Dec; calculator canvas board B): a tap selects the
+  // tile for a hardware encoder (`onTap`, yellow frame when `focused`), a
+  // double tap opens the calculator (`onDouble`), a drag turns it.
+  // (MA3: a tap opens the calculator, hold + circle turns.)
+  let { onTap, onDouble, focused = false, name, value, active, inactive = false, text, format, onNudge, fn, onFn, letter, onLetter, steps, color, phased = false, idle = false, turned = false }:
+    { onTap?: () => void; onDouble?: (el: HTMLElement) => void; focused?: boolean; name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
       format?: (v: number) => string; onNudge: (delta: number) => void;
       /** Function strip ("Dimmer · Dim ▾"); `onFn` opens its list. */
       fn?: string; onFn?: (e: MouseEvent) => void;
@@ -28,6 +32,9 @@
       turned?: boolean } = $props();
   let el: HTMLDivElement;
   let last: { x: number; y: number } | null = null;
+  // Where the finger went down: under 6 px of travel it is a tap, not a turn.
+  let start: { x: number; y: number; t: number; moved: boolean } | null = null;
+  let lastTap = 0;
   let drag: Drag | null = null;
   // Shows the finger's value between the engine's updates.
   let held = $state<number | null>(null);
@@ -38,11 +45,18 @@
     if (drag || e.button !== 0) return;
     if ((e.target as HTMLElement).closest('.fn, .lt')) return;
     last = { x: e.clientX, y: e.clientY };
+    start = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
     held = text === undefined ? value ?? 0 : null;
     drag = startDrag(el, e, { move, end });
   }
   function move(e: PointerEvent) {
-    if (!last) return;
+    if (!last || !start) return;
+    if (!start.moved) {
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+      start.moved = true;
+      last = { x: e.clientX, y: e.clientY };
+      return;
+    }
     // 250 px of travel = full range; fine enough for touch, quick for a mouse.
     const d = (last.y - e.clientY + (e.clientX - last.x)) / 250;
     if (Math.abs(d) < 0.002) return;
@@ -50,9 +64,14 @@
     if (text === undefined) held = Math.max(0, Math.min(1, (held ?? 0) + d * (letter === 'F' ? 0.1 : 1)));
     out.push(d);
   }
-  function end() {
+  function end(_e?: PointerEvent | null, cancelled = false) {
     out.flush();
-    last = null; held = null; drag = null;
+    const s0 = cancelled ? null : start;
+    last = null; held = null; drag = null; start = null;
+    if (!s0 || s0.moved || performance.now() - s0.t > 600) return;
+    const now = performance.now();
+    if (now - lastTap < 350) { lastTap = 0; onDouble?.(el); }
+    else { lastTap = now; onTap?.(); }
   }
   $effect(() => () => drag?.stop());
   function wheel(e: WheelEvent) {
@@ -63,7 +82,7 @@
   const ring = $derived(idle ? '#3a3a3a' : active ? color ?? 'var(--prog)' : inactive ? '#9b6a63' : '#555');
 </script>
 
-<div class="enc" class:ms={phased} class:idle class:turned bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
+<div class="enc" class:focused class:ms={phased} class:idle class:turned bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
   onpointerdown={down} onwheel={wheel}>
   {#if fn !== undefined}
     <button type="button" class="fn" disabled={!onFn} onclick={(e) => onFn?.(e)}>{fn}</button>
@@ -86,6 +105,8 @@
   .enc { display: flex; flex-direction: column; background: #161616; border: 1px solid #262626; border-radius: 2px; min-width: 0; min-height: 0;
     overflow: hidden; touch-action: none; cursor: ns-resize; }
   .enc.ms { border-color: #4a3d66; }
+  /* Selected for a hardware encoder (focused value). */
+  .enc.focused { border-color: var(--sel); box-shadow: inset 0 0 0 1px var(--sel); }
   .enc.turned { border-color: var(--sel-line); background: var(--sel-bg); }
   .enc.idle .txt { opacity: .55; }
   .fn { height: 18px; flex: none; display: flex; align-items: center; padding: 0 6px; font-size: 10px; color: #a8a8a8; background: #1b1b1b;

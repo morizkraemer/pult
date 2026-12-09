@@ -3,6 +3,7 @@
 // parsed number (and a Thru end, when allowed) back to it.
 
 import { parseCalc, type CalcKind } from './calcParse';
+import { focus, stepper } from './focus.svelte';
 
 export type CalcKey = { label: string; sub?: string; run: () => void };
 
@@ -35,6 +36,9 @@ export type CalcRequest = {
 class Calc {
   req = $state.raw<CalcRequest | null>(null);
   error = $state('');
+  /** Set by the open pop-up: Please with what is typed, and a controller turn on the typed number. */
+  please: (() => void) | null = null;
+  nudge: ((delta: number) => void) | null = null;
   open(r: CalcRequest) { this.error = ''; this.req = r; }
   close() { this.req = null; this.error = ''; }
   /** Parses `text` in the readout `ro` and applies it. Returns true when done. */
@@ -90,9 +94,45 @@ const num = (s: string | null | undefined) => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+function setInput(el: HTMLInputElement, v: number) {
+  // Through the native setter so bind:value and onchange both see it.
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  set?.call(el, String(v));
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+let ids = 0;
+const idOf = new WeakMap<HTMLInputElement, string>();
+
+/** The field becomes the focused value: a browse encoder steps it. */
+export function focusInput(el: HTMLInputElement) {
+  if (!idOf.has(el)) idOf.set(el, `input:${++ids}`);
+  const stepN = num(el.getAttribute('step'));
+  const time = el.dataset.calcKind === 'time';
+  const by = stepN && stepN > 0 ? stepN : time ? 0.1 : 1;
+  const steps = stepper(0.01);
+  const lo = num(el.getAttribute('min')), hi = num(el.getAttribute('max'));
+  focus.set({
+    id: idOf.get(el)!,
+    label: titleOf(el),
+    text: () => (el.isConnected ? el.value || el.placeholder || '–' : 'gone'),
+    turn: (d) => {
+      const n = steps(d);
+      if (!n || !el.isConnected || el.disabled) return;
+      let v = (num(el.value) ?? num(el.placeholder) ?? 0) + n * by;
+      if (lo !== undefined) v = Math.max(lo, v);
+      if (hi !== undefined) v = Math.min(hi, v);
+      setInput(el, Math.round(v * 1000) / 1000);
+    },
+    calc: () => { if (el.isConnected) openForInput(el); },
+  });
+}
+
 export function openForInput(el: HTMLInputElement) {
   const step = el.getAttribute('step');
   const stepN = num(step);
+  focusInput(el);
   calc.open({
     title: titleOf(el),
     kind: el.dataset.calcKind === 'time' ? 'time' : 'number',
@@ -102,13 +142,7 @@ export function openForInput(el: HTMLInputElement) {
     unit: el.dataset.calcUnit,
     integer: el.type === 'number' && step !== 'any' && (stepN === undefined || Number.isInteger(stepN)),
     anchor: el.getBoundingClientRect(),
-    apply: (v) => {
-      // Through the native setter so bind:value and onchange both see it.
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      set?.call(el, String(v));
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    },
+    apply: (v) => setInput(el, v),
   });
 }
 

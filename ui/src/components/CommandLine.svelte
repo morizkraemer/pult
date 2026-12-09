@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { ui } from '../lib/ui.svelte';
   import { device } from '../lib/device.svelte';
+  import { focus } from '../lib/focus.svelte';
   let input: HTMLInputElement;
   let hist = -1;
   // On a touchscreen the on-screen command keys do the typing, so tapping the
@@ -41,6 +42,10 @@
   <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} onblur={() => (osKeyboard = false)} inputmode={mode} autocomplete="off" spellcheck="false"
     placeholder="Fixture 1 Thru 4 At 50, Group 2 At Preset 3, Store Cue 5 …" />
   <span class="m echo {ui.echo.error ? 'err' : 'dim'}">{ui.echo.text}</span>
+  {#if focus.cur}
+    <!-- What a browse encoder turns (calculator canvas, board D); tap to let go. -->
+    <button type="button" class="foc m" title="The browse encoder turns this. Tap to let go." onclick={() => focus.clear()}>◎ {focus.cur.label} · {focus.cur.text()}</button>
+  {/if}
   {#if device.touch}
     <button type="button" class="abc" class:on={osKeyboard} onpointerdown={(e) => e.preventDefault()} onclick={abc}
       aria-label="Show the on-screen keyboard">ABC</button>
@@ -54,5 +59,7 @@
   label { font-size: 11px; }
   .abc { height: 32px; padding: 0 12px; flex: none; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
   .abc.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
+  .foc { height: 30px; flex: none; max-width: 32%; padding: 0 10px; background: var(--sel-bg); border: 1px solid var(--sel); border-radius: 2px;
+    color: var(--sel); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .echo { font-size: 11px; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

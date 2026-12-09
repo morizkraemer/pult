@@ -4,6 +4,8 @@
 
 import { engine } from './engine.svelte';
 import { ui } from './ui.svelte';
+import { calc } from './calc.svelte';
+import { focus } from './focus.svelte';
 
 export type Mode = 'blind' | 'preview' | 'highlight' | 'freeze';
 /** `mode`: a programmer mode the key lights up for while it is on. */
@@ -44,7 +46,7 @@ export const COMMAND_KEYS: CommandKey[] = [
   { l: 'Go-', act: w('Go-') }, { l: 'Off', act: w('Off') }, { l: 'Pause', act: w('Pause') }, { l: 'Go+', act: w('Go+') },
   // MA3: Clear empties a typed command line first, then the programmer.
   { l: 'Clear', act: () => (ui.line.trim() ? (ui.line = '') : engine.fire({ cmd: 'clear' })) },
-  { l: 'Please', kind: 'go', act: () => ui.run() },
+  { l: 'Please', kind: 'go', act: () => (calc.req && !ui.line.trim() ? calc.please?.() : ui.run()) },
 ];
 
 /** Keys only a controller has (the screen has its own buttons for these). */
@@ -57,6 +59,13 @@ export const CONTROLLER_KEYS: CommandKey[] = [
   { l: 'All Steps', act: () => engine.fire({ cmd: 'phaser_step', move: 'all' }) },
   // Hold Step (latched): each preset tapped fills its own step.
   { l: 'Step', act: () => (ui.stepHeld = !ui.stepHeld) },
+  // The focused value (calculator canvas, board D), e.g. the F1's Browse push:
+  // a typed command line runs first; the open calculator takes Please;
+  // else the calculator opens for the focused value.
+  { l: 'Calc', act: () => (ui.line.trim() ? ui.run() : calc.req ? calc.please?.() : focus.cur ? focus.calc() : ui.run()) },
+  { l: 'Focus next', act: () => focus.step(1) },
+  { l: 'Focus prev', act: () => focus.step(-1) },
+  { l: 'Fine', act: () => (ui.resolution = ui.resolution === 'fine' ? 'coarse' : 'fine') },
 ];
 
 export const commandKey = (label: string) => [...COMMAND_KEYS, ...CONTROLLER_KEYS].find((k) => k.l === label);

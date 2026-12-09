@@ -18,6 +18,7 @@
   import { isRecipe, matricksText } from '../lib/recipe';
   import RecipeLine from '../components/RecipeLine.svelte';
   import { calc } from '../lib/calc.svelte';
+  import { focus as valueFocus, stepper } from '../lib/focus.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -211,6 +212,12 @@
   // frames; D H M S F keys) instead of an on-screen keyboard.
   const TIME_KEYS = new Set(['fade', 'delay', 'wait', 'off_fade']);
   function openCalc(key: string, title: string, value: number, at?: Element) {
+    // Also the focused value: a browse encoder steps it by 0.1 s, on this cue only.
+    const num0 = cue?.number, steps = stepper(0.01);
+    const cur = () => (key === 'off_fade' ? seq?.off_fade : key === 'wait' ? (cue?.trigger.kind === 'wait' ? cue.trigger.seconds : 0) : cue?.[key as 'fade' | 'delay']) ?? 0;
+    if (TIME_KEYS.has(key)) valueFocus.set({ id: `cue:${seq?.id}:${num0}:${key}`, label: title, text: () => `${num(cur())} s`,
+      turn: (d) => { const n = steps(d); if (n && (key === 'off_fade' || cue?.number === num0)) commit(key, String(Math.max(0, Math.round((cur() + n * 0.1) * 100) / 100))); },
+      calc: () => openCalc(key, title, cur()) });
     calc.open({
       title, kind: TIME_KEYS.has(key) ? 'time' : 'number', value, min: 0, unit: 's',
       anchor: at?.getBoundingClientRect(),

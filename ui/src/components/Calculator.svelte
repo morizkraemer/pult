@@ -6,7 +6,8 @@
   // the tabs beside the pad, medium under it, small behind More.
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { untrack } from 'svelte';
-  import { formatTime, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
+  import { formatTime, parseCalc, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
+  import { stepper } from '../lib/focus.svelte';
 
   const r = $derived(calc.req);
   let input = $state<HTMLInputElement | null>(null);
@@ -87,6 +88,23 @@
   }
   const thru = () => put(' Thru ');
   function please() { calc.submit(text, ro); }
+  // A controller (browse encoder) steps the typed number; its push is Please.
+  const steps = stepper(0.01);
+  function nudge(d: number) {
+    if (!r) return;
+    const n = steps(d);
+    if (!n) return;
+    const res = parseCalc(text, { kind: r.kind });
+    const by = r.kind === 'time' ? 0.1 : 1;
+    const now = res.ok ? res.value : 0;
+    const v = Math.round((now + n * by) * 1000) / 1000;
+    text = r.kind === 'time' ? formatTime(Math.max(0, v), timeRo) : String(v);
+    calc.error = '';
+  }
+  $effect(() => {
+    calc.please = please; calc.nudge = nudge;
+    return () => { calc.please = null; calc.nudge = null; };
+  });
 
   function key(e: KeyboardEvent) {
     if (e.key === 'Enter') { e.preventDefault(); please(); }

@@ -24,7 +24,7 @@ export function targetLabel(t: InputTarget, show?: Show | null, page = 1): strin
       const f = execKeys(e)[t.key];
       return `Executor ${t.slot} · Key ${t.key + 1}${e && f ? ` (${keyLabel(f)})` : ''}${at(t.page)}`;
     }
-    case 'encoder': return `Encoder ${t.index}`;
+    case 'encoder': return t.index === 0 ? 'Focused value' : `Encoder ${t.index}`;
     case 'key': return `Key · ${t.key}`;
     case 'grand_master': return 'Grand master';
     case 'page_next': return 'Page +';

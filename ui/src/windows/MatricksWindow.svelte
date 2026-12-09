@@ -5,6 +5,7 @@
   import { engine } from '../lib/engine.svelte';
   import { ALIGNS, AXES, activeOf, positionsOf, stepOfUnit, units, weight } from '../lib/matricks';
   import { calc } from '../lib/calc.svelte';
+  import { focus, stepper } from '../lib/focus.svelte';
   import { NO_MATRICKS, type Align, type Axis, type Matricks } from '../lib/types';
 
   const prog = $derived(engine.snap?.state.programmer);
@@ -23,9 +24,16 @@
   const set = (patch: Partial<Matricks>) => engine.fire({ cmd: 'set_matricks', matricks: { ...m, ...patch } });
   const bump = (k: Key, d: number) => { const v = Math.max(0, Math.min(99, (m[k] <= 1 ? 1 : m[k]) + d)); set({ [k]: v <= 1 ? 0 : v }); };
   // Tap the number: type it (MA3 calculator); None / Off = 0.
-  const typeIn = (r: { key: Key; name: string }, e: MouseEvent) => calc.open({
+  const typeIn = (r: { key: Key; name: string }, e: MouseEvent) => {
+    const steps = stepper(0.02);
+    focus.set({ id: `mx:${r.key}`, label: r.name, text: () => (m[r.key] > 1 ? String(m[r.key]) : 'Off'),
+      turn: (d) => { const n = steps(d); if (n) bump(r.key, n); }, calc: () => openMx(r, at) });
+    const at = (e.currentTarget as Element).getBoundingClientRect();
+    openMx(r, at);
+  };
+  const openMx = (r: { key: Key; name: string }, at: DOMRect) => calc.open({
     title: `MAtricks ${r.name}`, value: m[r.key] > 1 ? m[r.key] : 0, min: 0, max: 99, integer: true,
-    anchor: (e.currentTarget as Element).getBoundingClientRect(),
+    anchor: at,
     specials: [{ label: 'None', sub: 'off', run: () => set({ [r.key]: 0 }) }],
     apply: (v) => set({ [r.key]: v <= 1 ? 0 : v }),
   });
