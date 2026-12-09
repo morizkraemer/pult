@@ -212,7 +212,13 @@
       ui.object(`Fixture ${d.fixture}`, () => engine.fire({ cmd: 'select', fixtures: [d.fixture], mode: 'toggle' }));
       return;
     }
-    if (moving && stored) { saveOne(place(stored, moving.map((i) => ({ ...i, x: snap(i.x), y: snap(i.y) })))); }
+    if (moving && stored) {
+      // The grabbed fixture snaps to the grid; the others keep their offsets
+      // to it (a dragged circle stays a circle).
+      const g0 = d.start.find((i) => i.fixture === d.fixture), g1 = moving.find((i) => i.fixture === d.fixture);
+      const sx = g0 && g1 ? snap(g1.x) - g1.x : 0, sy = g0 && g1 ? snap(g1.y) - g1.y : 0;
+      saveOne(place(stored, moving.map((i) => ({ ...i, x: Math.round((i.x + sx) * 100) / 100, y: Math.round((i.y + sy) * 100) / 100 }))));
+    }
     moving = null;
   }
   // Cancelled, capture lost or window blurred without a pointerup: drop the gesture.

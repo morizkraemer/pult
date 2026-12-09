@@ -66,3 +66,13 @@ describe('sameLayouts / containsBox', () => {
     expect(containsBox({ x: 0, y: 0, w: 8, h: 5 }, { x: 0, y: 0, w: 9, h: 5 })).toBe(false);
   });
 });
+
+describe('circle', () => {
+  it('keeps every fixture on the circle (no grid snap)', () => {
+    const c = arrange('circle', [11, 12, 13, 14, 15, 16, 17, 18, 19], 1, 1);
+    const cx = c.reduce((s, i) => s + i.x, 0) / 9, cy = c.reduce((s, i) => s + i.y, 0) / 9;
+    const rs = c.map((i) => Math.hypot(i.x - cx, i.y - cy));
+    expect(Math.max(...rs) - Math.min(...rs)).toBeLessThan(0.05);
+    expect(c[0].y).toBeLessThan(c[1].y); // first one at the top
+  });
+});

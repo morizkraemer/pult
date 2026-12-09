@@ -51,7 +51,9 @@ export function arrange(kind: Arrangement, ids: FixtureId[], x = 1, y = 1): Layo
   const r = Math.max(1.5, (n * 1.5) / (2 * Math.PI));
   return ids.map((fixture, i) => {
     const a = (i / Math.max(1, n)) * 2 * Math.PI - Math.PI / 2;
-    return { fixture, x: snap(x + r + r * Math.cos(a)), y: snap(y + r + r * Math.sin(a)) };
+    // Not snapped to the 0.5 grid: that made the circle lumpy.
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    return { fixture, x: r2(x + r + r * Math.cos(a)), y: r2(y + r + r * Math.sin(a)) };
   });
 }
 
