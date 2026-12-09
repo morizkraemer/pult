@@ -42,8 +42,12 @@ export const isPhaserLayer = (l: Layer) => ['relative', 'speed', 'phase', 'measu
 
 /** Encoder travel (1 = 250 px) to engine units for each phaser layer. */
 export const LAYER_SCALE: Partial<Record<Layer, number>> = {
-  relative: 1, speed: 120, phase: 360, measure: 8, accel: 3, decel: 3, transition: 1, width: 2,
+  relative: 1, speed: 120, phase: 360, accel: 3, decel: 3, transition: 1, width: 2,
 };
+
+/** Encoder travel for one Measure step (a quarter beat, an eighth in
+ * Fine): a sixteenth of a full turn, so a turn is 4 beats. */
+export const MEASURE_STEP_TURN = 1 / 16;
 
 /** The step bar: current step (0 = step 1), steps the selection's phasers
  * have, All. `ghost` = a new step past the last (MA3 "3 / 2"). */

@@ -203,6 +203,39 @@ fn measure_layer() {
         .find_map(|l| l.phaser(&show))
         .unwrap();
     assert_eq!(p.measure, Some(0.125));
+    // Moriz, 9 Dec: "2.72 beats", definitely not. Odd values snap.
+    let set = |st: &mut EngineState, m: f32| {
+        for l in &mut st.programmer.lines {
+            if let LineContent::Phaser(p) = &mut l.content {
+                p.measure = Some(m);
+            }
+        }
+    };
+    let get = |st: &EngineState| {
+        st.programmer
+            .lines
+            .iter()
+            .find_map(|l| l.phaser(&show))
+            .unwrap()
+            .measure
+    };
+    // Quarter beats, eighths with Fine (Moriz: "quarters is good, maybe
+    // 8ths on fine").
+    let turn =
+        |st: &mut EngineState, b: f32| st.nudge_layer(&show, PhaserLayer::Measure, &d, b).unwrap();
+    set(&mut st, 2.72);
+    turn(&mut st, 0.25);
+    assert_eq!(get(&st), Some(2.75));
+    turn(&mut st, 0.25);
+    assert_eq!(get(&st), Some(3.0));
+    set(&mut st, 2.72);
+    turn(&mut st, -0.25);
+    assert_eq!(get(&st), Some(2.5));
+    set(&mut st, 2.72);
+    turn(&mut st, 0.125);
+    assert_eq!(get(&st), Some(2.75));
+    turn(&mut st, 0.125);
+    assert_eq!(get(&st), Some(2.875));
 }
 
 /// The Phase encoder on Pan shifted every phaser on the selection, a
@@ -239,4 +272,74 @@ fn phase_encoder_turns_only_its_attribute() {
         "dimmer chase kept its phase"
     );
     assert!(!st.programmer.lines[1].phase.is_empty());
+}
+
+// ---- Align (Moriz, 9 Dec: "find bugs in the programmer align mode") ----
+
+fn with_align(ids: &[u32], align: pult_core::matricks::Align) -> (Show, EngineState) {
+    let (show, mut st) = setup(ids);
+    let m = pult_core::matricks::Matricks {
+        align,
+        ..Default::default()
+    };
+    st.set_matricks(&show, m);
+    (show, st)
+}
+
+fn prog(st: &EngineState, f: u32, a: &Attribute) -> f32 {
+    st.programmer.values[&fid(f)][a]
+}
+
+/// MA3 `/`: fans Pan out (first one way, last the other, middle still).
+#[test]
+fn align_fan_spreads_both_ways() {
+    use pult_core::matricks::Align;
+    let (show, mut st) = with_align(&[1, 2, 21], Align::Fan);
+    let d = Attribute::Dimmer;
+    st.set_attribute(&show, d.clone(), 0.5).unwrap();
+    st.nudge_attribute(&show, d.clone(), 0.2, &Default::default())
+        .unwrap();
+    let got = [1, 2, 21].map(|f| prog(&st, f, &d));
+    assert!((got[0] - 0.3).abs() < 1e-5, "{got:?}");
+    assert!((got[1] - 0.5).abs() < 1e-5, "{got:?}");
+    assert!((got[2] - 0.7).abs() < 1e-5, "{got:?}");
+}
+
+/// One fixture (Next) under `/` moved the wrong way; under `<` it did not
+/// move at all before the "all weights 0" rule caught it.
+#[test]
+fn align_with_one_fixture_moves_it_normally() {
+    use pult_core::matricks::Align;
+    for a in [Align::Fan, Align::Rise, Align::Fall, Align::Edges, Align::Centre] {
+        let (show, mut st) = with_align(&[1, 2, 21], a);
+        let d = Attribute::Dimmer;
+        st.set_attribute(&show, d.clone(), 0.5).unwrap();
+        st.select_next().unwrap();
+        st.nudge_attribute(&show, d.clone(), 0.2, &Default::default())
+            .unwrap();
+        assert!((prog(&st, 1, &d) - 0.7).abs() < 1e-5, "{a:?}");
+        assert!((prog(&st, 2, &d) - 0.5).abs() < 1e-5, "{a:?}");
+    }
+}
+
+/// MA3: Next, turn Phase, Next, turn Phase sets each fixture's phase.
+/// With one active fixture the Phase encoder did nothing.
+#[test]
+fn phase_encoder_turns_a_stepped_fixture() {
+    let (show, mut st) = setup(&[1, 2]);
+    let d = Attribute::Dimmer;
+    st.set_attribute(&show, d.clone(), 0.0).unwrap();
+    st.move_step(&show, StepMove::Next);
+    st.set_attribute(&show, d.clone(), 1.0).unwrap();
+    st.select_next().unwrap();
+    st.select_next().unwrap(); // fixture 2
+    st.nudge_layer(&show, PhaserLayer::Phase, &d, 90.0).unwrap();
+    let line = st
+        .programmer
+        .lines
+        .iter()
+        .find(|l| l.phaser(&show).is_some())
+        .unwrap();
+    assert_eq!(line.phase.get(&fid(2)).copied(), Some(90.0));
+    assert!(line.phase.get(&fid(1)).is_none_or(|v| *v == 0.0));
 }

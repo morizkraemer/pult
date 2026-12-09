@@ -23,9 +23,9 @@
   import { ALIGNS } from '../lib/matricks';
   import { NO_MATRICKS, presetAddress, type ChannelDef, type FixtureId, type Preset } from '../lib/types';
   import { calc, type CalcKey } from '../lib/calc.svelte';
-  import { focus, type FocusTarget } from '../lib/focus.svelte';
+  import { focus, stepper, type FocusTarget } from '../lib/focus.svelte';
   import {
-    LAYERS, LAYER_COLOR, LAYER_SCALE, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
+    LAYERS, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
   } from '../lib/steps';
 
   const show = $derived(engine.show);
@@ -93,6 +93,21 @@
     const live = snap?.selection?.live;
     return live?.[k]?.[a] ?? (live ? undefined : engine.seen?.[k]?.[a]) ?? prog?.values[k]?.[a] ?? unitDefault(show, id, a);
   }
+  /** First and last unit's value of the active selection, when they
+   * differ (a fan, or Align spreading a turn): "20 › 80" on the tile. */
+  function spreadOf(a: string): [number, number] | null {
+    if (!show) return null;
+    const us = expandUnits(show, activeSel, a);
+    if (us.length < 2) return null;
+    const live = snap?.selection?.live;
+    const at = (id: FixtureId) => {
+      const k = String(id);
+      return live?.[k]?.[a] ?? (live ? undefined : engine.seen?.[k]?.[a]) ?? prog?.values[k]?.[a] ?? unitDefault(show!, id, a);
+    };
+    const first = at(us[0]), last = at(us[us.length - 1]);
+    if (first === undefined || last === undefined) return null;
+    return Math.abs(first - last) > 0.0005 ? [first, last] : null;
+  }
   /** MA3 Readout: percent, natural (degrees, slot names) or DMX. */
   function fmtOf(a: string): (v: number) => string {
     const ch = chOf(a);
@@ -155,6 +170,14 @@
         }
         if (sb.cur > 0 && !sb.all) return { ...base, name: `${base.name} · step ${sb.cur + 1}`, value: live, text: 'empty', steps, idle: false };
         const deg = degrees(ch, 0) !== undefined && ui.readout === 'natural';
+        // Fanned values, or Align on (the first fixture may not move at
+        // all): show first › last instead of the first fixture alone, and
+        // no finger preview (each fixture moves by its own share).
+        const spread = spreadOf(a);
+        if (spread || align !== 'off') {
+          const [f, l] = spread ?? [live ?? 0, live ?? 0];
+          return { ...base, value: live, text: spread ? `${fmt(f)} › ${fmt(l)}` : fmt(f), steps, idle: false };
+        }
         return { ...base, value: live, format: deg || ui.readout !== 'percent' ? fmt : undefined, steps, idle: false };
       }
       // Phaser layers: what the phaser does to this attribute.
@@ -164,8 +187,18 @@
   });
 
   // One turn: the attribute, or (Link Values Feature) every attribute on the bar.
+  // Measure lands on musical values: quarter beats, eighths in Fine
+  // (Moriz, 9 Dec). The turn adds up until a step is reached.
+  const measureTurn = stepper(MEASURE_STEP_TURN);
   function turn(a: string, d: number) {
     const attrs = ui.linkValues === 'feature' ? shownAttrs : [a];
+    if (layer === 'measure') {
+      const n = measureTurn(d);
+      if (!n) return;
+      const beats = n * (ui.resolution === 'fine' ? 0.125 : 0.25);
+      for (const x of attrs) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: beats });
+      return;
+    }
     d *= res;
     for (const x of attrs) {
       if (layer === 'absolute') engine.fire({ cmd: 'nudge_attribute', attribute: x, delta: d });

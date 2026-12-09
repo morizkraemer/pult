@@ -293,7 +293,7 @@
           <div class="cell" class:off={!c.on} class:multi={c.ids.length > 1} class:dragging={g?.kind === 'box' && g.box.key === c.key}
             onpointerdown={(e) => down(e, c)}
             style="left:{c.x * PW}px;top:{c.y * PH}px;transform:{box0(c)}{c.row !== null && (m.groups > 1 || m.wings > 1) ? `;border-bottom:3px solid ${ROW_COLOURS[c.row % ROW_COLOURS.length]}` : ''}">
-            <div class="fill" style="height:{Math.round(c.w * 100)}%"></div>
+            <div class="fill" class:neg={c.w < 0} style="height:{Math.round(Math.abs(c.w) * 100)}%"></div>
             <span class="m id">{c.ids.join(' ')}</span>
             {#if !small}<span class="m st">{c.step + 1}</span>{/if}
           </div>
@@ -323,6 +323,8 @@
   .setup .cell { border-color: #d8823a; box-shadow: 0 0 0 2px rgba(216, 130, 58, 0.22); cursor: grab; }
   .cell.dragging { z-index: 2; opacity: 0.85; cursor: grabbing; }
   .fill { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(229, 139, 127, 0.45); pointer-events: none; }
+  /* Align / : this fixture moves the other way. */
+  .fill.neg { background: rgba(127, 168, 229, 0.45); }
   .id { position: relative; color: var(--sel); font-size: 12px; pointer-events: none; }
   .st { position: relative; color: var(--dim); font-size: 10px; pointer-events: none; }
   .cell.off { border-color: #4a4128; }

@@ -273,7 +273,8 @@ fn layers_edit_speed_width_and_ease() {
     assert_eq!(p.steps[1].ease[&d], [0.5, 0.0]);
     assert!(p.steps[1].own.contains(&StepField::Accel));
     assert_eq!(p.steps[1].transition, Some(0.5));
-    // Phase fans out over the selection; one fixture has no spread.
+    // Phase fans out over the selection; a single fixture (or the Next
+    // step) takes the whole turn (MA3: Next, Phase, Next, Phase).
     st.nudge_layer(&show, PhaserLayer::Phase, &d, 90.0).unwrap();
     let line = st
         .programmer
@@ -281,7 +282,7 @@ fn layers_edit_speed_width_and_ease() {
         .iter()
         .find(|l| l.phaser(&show).is_some())
         .unwrap();
-    assert_eq!(line.phase[&fid(1)], 0.0);
+    assert_eq!(line.phase[&fid(1)], 90.0);
     // No phaser on Pan here.
     assert!(st
         .nudge_layer(&show, PhaserLayer::Speed, &Attribute::Pan, 1.0)

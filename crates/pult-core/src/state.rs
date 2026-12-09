@@ -1796,7 +1796,8 @@ impl EngineState {
         let fan = self.unit_fan(&units);
         // Align that would leave every fixture still (one fixture, a
         // single Next step, Centre on two) is ignored.
-        if fan.iter().all(|(_, t)| align.weight(*t) == 0.0) {
+        // A single fixture (one Next step) has nothing to align against.
+        if fan.len() <= 1 || fan.iter().all(|(_, t)| align.weight(*t) == 0.0) {
             align = crate::matricks::Align::Off;
         }
         let (steps, statics) = self.split_steps(show, &units, &attr);
@@ -2164,9 +2165,11 @@ impl EngineState {
         ordered.sort_by(|a, b| a.1.total_cmp(&b.1));
         let mut count = 0;
         let align = self.programmer.matricks.align;
+        // One fixture (Next / Prev stepping through the selection, MA3's
+        // way to set phases one by one) takes the whole turn.
         let place = |t: f32| match align {
-            crate::matricks::Align::Off if n > 1 => t * (n - 1) as f32 / n as f32,
-            crate::matricks::Align::Off => 0.0,
+            _ if n <= 1 => 1.0,
+            crate::matricks::Align::Off => t * (n - 1) as f32 / n as f32,
             a => a.weight(t),
         };
         let p = &mut self.programmer;
@@ -2600,7 +2603,9 @@ impl EngineState {
             return Err(StateError::NoSelection);
         }
         let mut align = self.programmer.matricks.align;
-        if !fan && positions.iter().all(|(_, t)| align.weight(*t) == 0.0) {
+        if !fan
+            && (positions.len() <= 1 || positions.iter().all(|(_, t)| align.weight(*t) == 0.0))
+        {
             align = crate::matricks::Align::Off;
         }
         for (id, t) in positions {
