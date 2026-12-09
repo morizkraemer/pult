@@ -38,3 +38,19 @@ describe('matricks (same cases as matricks.rs)', () => {
     expect(weight('centre', 0.5)).toBe(1);
   });
 });
+
+describe('MAtricks transformation (selection grid view)', () => {
+  const row = (n: number): [number, number][] => Array.from({ length: n }, (_, k) => [k, 0]);
+  it('wings mirror the second half under the first', async () => {
+    const { transformCells } = await import('./matricks');
+    const m = { ...NO_MATRICKS, wings: 2 };
+    expect(transformCells(m, units(m, row(8)))).toEqual([0, 1, 2, 3, 3, 2, 1, 0].map((x, i) => ({ x, y: i < 4 ? 0 : 1 })));
+  });
+  it('blocks share a box, groups get rows', async () => {
+    const { transformCells } = await import('./matricks');
+    const b = { ...NO_MATRICKS, blocks: 2 };
+    expect(transformCells(b, units(b, row(4))).map((c) => c.x)).toEqual([0, 0, 1, 1]);
+    const g = { ...NO_MATRICKS, groups: 3 };
+    expect(transformCells(g, units(g, row(6)))).toEqual([0, 1, 2, 0, 1, 2].map((x, i) => ({ x, y: Math.floor(i / 3) })));
+  });
+});

@@ -13,6 +13,8 @@
   import type { FixtureId } from '../lib/types';
   import { unitExists } from '../lib/fixtureId';
   import { sizeClass } from '../lib/winSize';
+  import { ROW_COLOURS, transformCells, transforms, units } from '../lib/matricks';
+  import { NO_MATRICKS } from '../lib/types';
   import { arrange, bounds, firstFreeLayout, freeRow, gridAfterLasso, lassoCells, look, place, readLayouts, snap, type Arrangement, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -39,6 +41,17 @@
   const pr = $derived(snapState?.state.programmer);
   const selected = $derived(new Set(pr?.selection ?? []));
   const active = $derived(new Set(snapState?.selection?.active ?? pr?.selection ?? []));
+  // MAtricks on the plan (window setting 'matricks', on by default): while
+  // Blocks, Groups, Wings or Shuffle are set, each selected fixture gets its
+  // group / wing colour and, at large size, its fan position (X) number.
+  const mx = $derived.by(() => {
+    const m = { ...NO_MATRICKS, ...(pr?.matricks ?? {}) };
+    if (settings.matricks === false || !transforms(m)) return null;
+    const grid = snapState?.selection?.grid ?? (pr?.selection ?? []).map((f, k): [FixtureId, number, number] => [f, k, 0]);
+    const at = transformCells(m, units(m, grid.map(([, x, y]) => [x, y])));
+    const rowsUsed = m.groups > 1 || m.wings > 1;
+    return new Map(grid.map(([f], i) => [String(f), { x: at[i].x, colour: rowsUsed ? ROW_COLOURS[at[i].y % ROW_COLOURS.length] : null }]));
+  });
   const prog = $derived(show && pr ? programmerAttributes(show, pr.lines, pr.values) : new Map());
   // Items can be fixtures or cells (301.3).
   const dimmer = { get: (id: FixtureId) => (show ? fixtureAttributes(show, id).includes('Dimmer') : false) };
@@ -183,6 +196,7 @@
     {/each}
     {#if rights.canProgram}<button type="button" class="tile c tab emp" onclick={newLayout}>+ New</button>{/if}
     <span style="flex:1"></span>
+    {#if stored && !small}<button type="button" class="tile c tool" class:sel={settings.matricks !== false} aria-pressed={settings.matricks !== false} onclick={() => screens.setWindowSettings(id, { matricks: settings.matricks === false })}>MAtricks</button>{/if}
     {#if stored && rights.canProgram}
       <button type="button" class="tile c tool" class:sel={edit} onclick={() => { edit = !edit; confirmDelete = false; }}>Edit</button>
     {/if}
@@ -233,6 +247,11 @@
           <circle r="0.48" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : '#3a3a3a'} stroke-width={sel ? 0.07 : 0.04} />
           <circle r="0.4" fill={lk.rgb} opacity={0.08 + 0.92 * lk.level} />
           {#if prog.get(it.fixture)?.size}<circle cx="0.36" cy="-0.36" r="0.09" fill="#e58b7f" />{/if}
+          {#if sel && mx?.get(String(it.fixture))}
+            {@const t = mx.get(String(it.fixture))!}
+            {#if t.colour}<path d="M -0.4 0.3 A 0.5 0.5 0 0 0 0.4 0.3" fill="none" stroke={t.colour} stroke-width="0.09" />{/if}
+            {#if !small && W >= 760}<g transform="translate(0 0.72)"><rect x="-0.16" y="-0.14" width="0.32" height="0.28" rx="0.04" fill={t.colour ?? '#8f8f8f'} /><text y="0.08" text-anchor="middle" class="xn">{t.x + 1}</text></g>{/if}
+          {/if}
           <text y="0.12" text-anchor="middle" class="lbl" fill={sel ? '#e3c04d' : '#e6e6e6'}>{it.fixture}</text>
         </g>
       {/each}
@@ -256,6 +275,7 @@
   .plan.editing { background: #0d0d0b; }
   .fx { cursor: pointer; }
   .lbl { font-size: 0.34px; font-family: var(--mono); paint-order: stroke; stroke: #000; stroke-width: 0.06px; pointer-events: none; }
+  .xn { font-size: 0.2px; font-family: var(--mono); fill: #0b0b0b; font-weight: 600; pointer-events: none; }
   .lasso { fill: rgba(227, 192, 77, 0.08); stroke: #e3c04d; stroke-width: 0.04; stroke-dasharray: 0.15 0.1; pointer-events: none; }
   .empty { margin: auto; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
 </style>

@@ -6,8 +6,12 @@
   // Transpose, or From layout (the fixtures' places on a layout).
   import { engine } from '../lib/engine.svelte';
   import { lineOf, readLayouts } from '../lib/layouts';
-  import { activeOf, positionsOf, stepOfUnit, units, weight } from '../lib/matricks';
+  import { activeOf, positionsOf, ROW_COLOURS, stepOfUnit, transformCells, transforms, units, weight } from '../lib/matricks';
   import { NO_MATRICKS, type FixtureId, type Matricks } from '../lib/types';
+  import { screens } from '../lib/screen.svelte';
+  import type { WindowSettings } from '../lib/layout';
+
+  let { id = '', settings = {} }: { id?: string; settings?: WindowSettings } = $props();
 
   const snap = $derived(engine.snap);
   const prog = $derived(snap?.state.programmer);
@@ -48,9 +52,31 @@
     const t = new Map(act.map((i, j) => [i, pos[j]]));
     return grid.map(([f, x, y], i) => ({ f, x, y, step: stepOfUnit(m, us[i]), on: t.has(i), w: t.has(i) ? (m.align === 'off' ? t.get(i)! : weight(m.align, t.get(i)!)) : 0 }));
   });
-  const minX = $derived(Math.min(0, ...info.map((c) => c.x)));
-  const minY = $derived(Math.min(0, ...info.map((c) => c.y)));
-  const w = $derived(Math.max(1, ...info.map((c) => c.x - minX + 1)));
+  // MA3 "MAtricks Transformation" (window setting, on by default): while
+  // Blocks, Groups, Wings or Shuffle change the shape, cells are drawn where
+  // MAtricks put them: x = fan position, one row per group / wing, fixtures
+  // that share a position share a box.
+  const mxOn = $derived(settings.matricks !== false);
+  const mxView = $derived(mxOn && transforms(m));
+  type Box = { key: string; ids: FixtureId[]; x: number; y: number; step: number; on: boolean; w: number; row: number | null };
+  const boxes = $derived.by((): Box[] => {
+    if (!mxView) return info.map((c) => ({ key: String(c.f), ids: [c.f], x: c.x, y: c.y, step: c.step, on: c.on, w: c.w, row: null }));
+    const us = units(m, grid.map(([, x, y]) => [x, y]));
+    const at = transformCells(m, us);
+    const by = new Map<string, Box>();
+    info.forEach((c, i) => {
+      const { x, y } = at[i], k = `${x},${y}`;
+      const b = by.get(k);
+      if (b) { b.ids.push(c.f); b.on ||= c.on; b.w = Math.max(b.w, c.w); }
+      else by.set(k, { key: k, ids: [c.f], x, y, step: c.step, on: c.on, w: c.w, row: y });
+    });
+    return [...by.values()];
+  });
+  const minX = $derived(Math.min(0, ...boxes.map((c) => c.x)));
+  const minY = $derived(Math.min(0, ...boxes.map((c) => c.y)));
+  const w = $derived(Math.max(1, ...boxes.map((c) => c.x - minX + 1)));
+  const rows = $derived(Math.max(1, ...boxes.map((c) => c.y - minY + 1)));
+  const rowName = $derived(m.wings > 1 ? 'W' : 'G');
   // Small window (board 15C): columns − + stay, the other tools fold into ⋯.
   let W = $state(0);
   const small = $derived(W > 0 && W < 470);
@@ -68,6 +94,7 @@
     <button type="button" class="tile c t" onclick={transpose} disabled={!sel.length}>Transpose</button>
     <button type="button" class="tile c t" onclick={fromLayout} disabled={!sel.length || !layouts.length}>From layout</button>
     <button type="button" class="tile c t" onclick={() => set([])} disabled={!sel.length}>One row</button>
+    {#if id}<button type="button" class="tile c t" class:sel={mxOn} aria-pressed={mxOn} onclick={() => screens.setWindowSettings(id, { matricks: !mxOn })}>MAtricks view</button>{/if}
     {/if}
     {#if !small}<span class="dim">MAtricks along {m.axis === 'y' ? 'rows (Y)' : m.axis === 'xy' ? 'diagonals (X+Y)' : 'columns (X)'}</span>{/if}
   </div>
@@ -75,11 +102,17 @@
   {#if !sel.length}
     <div class="dim empty">Select fixtures to place them in the grid.</div>
   {:else}
-    <div class="cells" style="grid-template-columns:repeat({w},minmax(44px,64px))">
-      {#each info as c (String(c.f))}
-        <div class="cell" class:off={!c.on} style="grid-column:{c.x - minX + 1};grid-row:{c.y - minY + 1}">
+    {@const lab = mxView && !small ? 1 : 0}
+    <div class="cells" style="grid-template-columns:{lab ? '28px ' : ''}repeat({w},minmax(44px,64px))">
+      {#if lab}
+        {#each Array(w) as _, i (i)}<span class="ax m" style="grid-column:{i + 2};grid-row:1">X{i + 1}</span>{/each}
+        {#if m.groups > 1 || m.wings > 1}{#each Array(rows) as _, i (i)}<span class="ax m" style="grid-column:1;grid-row:{i + 2};color:{ROW_COLOURS[i % ROW_COLOURS.length]}">{rowName}{i + 1}</span>{/each}{/if}
+      {/if}
+      {#each boxes as c (c.key)}
+        <div class="cell" class:off={!c.on} class:multi={c.ids.length > 1}
+          style="grid-column:{c.x - minX + 1 + lab};grid-row:{c.y - minY + 1 + lab}{c.row !== null && (m.groups > 1 || m.wings > 1) ? `;border-bottom:3px solid ${ROW_COLOURS[c.row % ROW_COLOURS.length]}` : ''}">
           <div class="fill" style="height:{Math.round(c.w * 100)}%"></div>
-          <span class="m id">{c.f}</span>
+          <span class="m id">{c.ids.join(' ')}</span>
           <span class="m st">{c.step + 1}</span>
         </div>
       {/each}
@@ -104,4 +137,6 @@
   .cell.off { border-color: #4a4128; }
   .cell.off .id { color: #8a7530; }
   .empty { padding: 12px; }
+  .cell.multi .id { font-size: 10px; text-align: center; line-height: 1.15; padding: 0 2px; }
+  .ax { font-size: 10px; color: var(--dim); display: flex; align-items: center; justify-content: center; }
 </style>

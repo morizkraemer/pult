@@ -82,3 +82,30 @@ export const ALIGNS: { id: Align; sym: string; name: string }[] = [
 export const AXES: { id: 'x' | 'y' | 'xy'; name: string }[] = [
   { id: 'x', name: 'X: columns' }, { id: 'y', name: 'Y: rows' }, { id: 'xy', name: 'X+Y: diagonals' },
 ];
+
+/** True when MAtricks change the grid's shape (MA3 MAtricks Transformation). */
+export const transforms = (m: Matricks) => m.blocks > 1 || m.groups > 1 || m.wings > 1 || m.shuffle > 0;
+
+/**
+ * Where each fixture sits after MAtricks (MA3 "MAtricks Transformation"):
+ * x = its fan position (fixtures in one block or grid line share it),
+ * y = its group / wing (Groups and Wings each get their own rows, a mirrored
+ * wing reads right to left under the first). `us` from `units`.
+ */
+export function transformCells(m: Matricks, us: number[]): { x: number; y: number }[] {
+  const distinct = [...new Set(us)].sort((a, b) => a - b);
+  return us.map((u) => {
+    let i = distinct.indexOf(u), cnt = distinct.length, y = 0;
+    if (m.groups > 1) { y = Math.floor(i / m.groups); i %= m.groups; cnt = Math.min(cnt, m.groups); }
+    if (m.wings > 1 && cnt > 0) {
+      const part = Math.ceil(cnt / m.wings);
+      const wing = Math.floor(i / part), start = wing * part, end = Math.min(start + part, cnt) - 1;
+      i = wing % 2 === 1 ? end - i : i - start;
+      y = y * m.wings + wing;
+    }
+    return { x: i, y };
+  });
+}
+
+/** Colours for MAtricks rows (wings / groups), shared by the Layout view and Selection grid. */
+export const ROW_COLOURS = ['#4fb0a8', '#a58be0', '#d89a2a', '#6f9be8', '#d97a9a', '#9bc46a'];

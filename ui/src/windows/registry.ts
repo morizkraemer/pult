@@ -61,10 +61,16 @@ export const WINDOWS: WindowDef[] = [
       choices: (show) => [{ value: 'first', label: 'First' }, ...readLayouts(show?.ui).map((l) => ({ value: l.id, label: `${l.id} ${l.name}` }))] },
       // MA3 Layout view setting "Selection Mode".
       { key: 'selection', label: 'Lasso into selection grid', default: '2d',
-        choices: () => [{ value: '2d', label: '2D grid (rows and columns)' }, { value: 'linear', label: 'Linearize (one row)' }] }],
+        choices: () => [{ value: '2d', label: '2D grid (rows and columns)' }, { value: 'linear', label: 'Linearize (one row)' }] },
+      { key: 'matricks', label: 'Show MAtricks', default: true,
+        choices: () => [{ value: true, label: 'On (wing / group colour, fan number)' }, { value: false, label: 'Off' }] }],
     title: (w, show) => { const ls = readLayouts(show?.ui); const l = ls.find((x) => x.id === w.settings?.layout) ?? ls[0]; return l ? layoutTitle(l) : 'Layout view'; } },
   { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
-  { type: 'selection-grid', name: 'Selection grid', tabs: ['Common', 'Tools'], min: { w: 4, h: 2 }, body: SelectionGrid },
+  { type: 'selection-grid', name: 'Selection grid', tabs: ['Common', 'Tools'], min: { w: 4, h: 2 }, body: SelectionGrid,
+    props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
+    // MA3 Selection Grid setting "MAtricks Transformation".
+    settings: [{ key: 'matricks', label: 'MAtricks view', default: true,
+      choices: () => [{ value: true, label: 'On (draw cells where MAtricks put them)' }, { value: false, label: 'Off (cells as arranged)' }] }] },
   { type: 'sequence-sheet', name: 'Sequence sheet', tabs: ['Common', 'Playback'], min: { w: 3, h: 2 }, body: SequenceSheet,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
