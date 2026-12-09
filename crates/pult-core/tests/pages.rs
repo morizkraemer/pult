@@ -245,3 +245,81 @@ fn one_sequence_on_two_pages_shares_its_master_level() {
     assert_eq!(EngineState::executor_sequence(&show, p4).unwrap(), 1);
     assert_eq!(st.playbacks.len(), 1);
 }
+
+#[test]
+fn button_executors_have_one_key_and_switch_with_the_page() {
+    let mut show = sample_show();
+    let seq = show.sequences[0].id;
+    let r = edit(
+        &mut show,
+        &format!(r#"{{"op":"assign","page":2,"slot":101,"assignment":{{"sequence":{seq}}}}}"#),
+    )
+    .unwrap();
+    let id = r["executor"].as_u64().unwrap() as ExecutorId;
+    let e = show.executor(id).unwrap();
+    assert!(e.is_button());
+    assert_eq!(e.keys, vec![KeyFunction::Toggle]);
+    // More keys are cut to the first one.
+    edit(
+        &mut show,
+        r#"{"op":"executor_keys","page":2,"slot":101,"keys":["flash","go"]}"#,
+    )
+    .unwrap();
+    assert_eq!(show.executor(id).unwrap().keys, vec![KeyFunction::Flash]);
+    edit(
+        &mut show,
+        r#"{"op":"executor_keys","page":2,"slot":101,"keys":["toggle"]}"#,
+    )
+    .unwrap();
+
+    let mut st = EngineState {
+        page: 2,
+        ..Default::default()
+    };
+    assert_eq!(st.executor_at(&show, None, 101).ok(), Some(id));
+    st.executor_key(&show, id, 0, true, 0.0).unwrap();
+    st.executor_key(&show, id, 0, false, 0.1).unwrap();
+    assert!(st.playbacks.contains_key(&seq));
+    // Page 1 has nothing at 101; the sequence keeps running.
+    st.set_page(1);
+    assert!(st.executor_at(&show, None, 101).is_err());
+    assert!(st.playbacks.contains_key(&seq));
+    // A fader executor on the same page keeps its three keys.
+    edit(
+        &mut show,
+        &format!(r#"{{"op":"assign","page":2,"slot":3,"assignment":{{"sequence":{seq}}}}}"#),
+    )
+    .unwrap();
+    assert_eq!(show.executor_at(2, 3).unwrap().keys, default_keys());
+}
+
+#[test]
+fn button_executor_key_binding_follows_the_page() {
+    let mut show = sample_show();
+    let seq = show.sequences[0].id;
+    edit(
+        &mut show,
+        &format!(r#"{{"op":"assign","page":3,"slot":104,"assignment":{{"sequence":{seq}}}}}"#),
+    )
+    .unwrap();
+    let b = vec![bind(
+        40,
+        InputTarget::ExecutorKey {
+            page: None,
+            slot: 104,
+            key: 0,
+        },
+    )];
+    let mut rt = InputRuntime::default();
+    let mut st = EngineState::default();
+    // Page 1: nothing on 104.
+    for on in [true, false] {
+        rt.event(&show, &b, &mut st, &note(40, on), 0.0);
+    }
+    assert!(!st.playbacks.contains_key(&seq));
+    st.set_page(3);
+    for on in [true, false] {
+        rt.event(&show, &b, &mut st, &note(40, on), 0.0);
+    }
+    assert!(st.playbacks.contains_key(&seq));
+}

@@ -91,6 +91,7 @@ class Ui {
       if (p.shape) await this.shape(p.shape);
       if (p.layout) await this.layout(p.layout);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
+      if (p.editExecutor !== undefined) screens.popup = { kind: 'executor' };
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.editCue) await this.editCue(p.editCue.sequence, p.editCue.number);
       if (p.editPhaser !== undefined) {

@@ -1940,6 +1940,13 @@ pub struct Executor {
     pub fixed: bool,
 }
 
+impl Executor {
+    /// Button-only executor (slot 101 and up): one key, no fader.
+    pub fn is_button(&self) -> bool {
+        self.slot >= BUTTON_SLOT
+    }
+}
+
 /// An executor page with a name (MA3 Page pool entry).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
@@ -1953,6 +1960,29 @@ pub const MAX_PAGE: u16 = 9999;
 
 pub fn default_keys() -> Vec<KeyFunction> {
     vec![KeyFunction::Go, KeyFunction::Flash, KeyFunction::Off]
+}
+
+/// First button executor slot (MA3 numbering: 2.101 and up). Slots from
+/// here on are button-only: one key, no fader, shown in the Button
+/// executors window. They switch with the page like the fader executors.
+pub const BUTTON_SLOT: u16 = 101;
+
+/// Keys a new executor at `slot` starts with: Go / Flash / Off on a fader
+/// executor, one Toggle key on a button executor.
+pub fn default_keys_for(slot: u16) -> Vec<KeyFunction> {
+    if slot >= BUTTON_SLOT {
+        vec![KeyFunction::Toggle]
+    } else {
+        default_keys()
+    }
+}
+
+/// A button executor keeps one key (the first given; Toggle if none).
+pub fn button_keys(slot: u16, keys: Vec<KeyFunction>) -> Vec<KeyFunction> {
+    if slot < BUTTON_SLOT {
+        return keys;
+    }
+    vec![keys.first().copied().unwrap_or(KeyFunction::Toggle)]
 }
 
 /// MA3-style executor key functions.
