@@ -53,3 +53,21 @@ describe('command line', () => {
     expect(run('Delete Shape 5').commands).toEqual([{ cmd: 'edit', op: 'delete_shape', id: 5 }]);
   });
 });
+
+describe('Circle P/T shape', () => {
+  it('keeps a circle round (sine eases per attribute, not a diamond)', async () => {
+    const { circle, layerValue } = await import('./phaser');
+    const sh: Shape = { id: 12, name: 'Circle P/T', attributes: ['Pan', 'Tilt'], sine: true,
+      steps: Array.from({ length: 4 }, () => ({ width: 1, transition: 1, accel: -1, decel: -1 })) };
+    const p = circle(0, '', 0.1);
+    linkShape(p, sh);
+    let lo = 1, hi = 0;
+    for (let k = 0; k < 400; k++) {
+      const x = k / 400, dp = layerValue(p, 'Pan', x, true)!, dt = layerValue(p, 'Tilt', x, true)!;
+      const d = Math.hypot(dp, dt);
+      lo = Math.min(lo, d); hi = Math.max(hi, d);
+    }
+    expect(lo).toBeGreaterThan(0.097);
+    expect(hi).toBeLessThan(0.103);
+  });
+});

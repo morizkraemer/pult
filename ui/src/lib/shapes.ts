@@ -3,6 +3,7 @@
 // set in the phaser itself (step.own, per-attribute ease, Free handles).
 
 import type { Phaser, PhaserStep, Shape, ShapeStep, Show, StepField } from './types';
+import { SINE_EASE, attributes } from './phaser';
 
 /** MA3 curve presets of a shape step: name, accel, decel, transition. */
 export const CURVES: { name: string; accel: number; decel: number; transition: number }[] = [
@@ -33,6 +34,23 @@ export function applyShape(p: Phaser, sh: Shape) {
     if (!owns(s, 'accel')) s.accel = clamp(ss.accel, -1, 2);
     if (!owns(s, 'decel')) s.decel = clamp(ss.decel, -1, 2);
   });
+  if (sh.sine) sineEase(p);
+}
+
+/** Per-attribute eases that make each attribute a sine through its step values (shape.rs sine_ease). */
+function sineEase(p: Phaser) {
+  const n = p.steps.length;
+  if (n < 3) return;
+  for (const a of attributes(p)) {
+    const vals = p.steps.map((s) => s.values[a] ?? s.relative?.[a]);
+    p.steps.forEach((s, i) => {
+      const prev = vals[(i + n - 1) % n], v = vals[i], next = vals[(i + 1) % n];
+      if (prev === undefined || v === undefined || next === undefined || owns(s, 'accel') || owns(s, 'decel')) return;
+      const e = (v - prev) * (next - v) > 0 ? SINE_EASE : -1;
+      s.ease ??= {};
+      s.ease[a] ??= [e, e];
+    });
+  }
 }
 
 /** MA3: calling a shape links it and replaces hand-set curves; optional parts are copied in. */

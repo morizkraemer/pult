@@ -351,6 +351,13 @@ impl Show {
     /// the default where 0 makes no sense. Returns what it changed.
     pub fn sanitize(&mut self) -> Vec<String> {
         let mut migrated = self.migrate_legacy_phasers();
+        // Shows saved before shapes knew `sine`: the built-in Circle P/T
+        // drew a diamond.
+        for s in &mut self.shapes {
+            if s.id == 12 && s.name == "Circle P/T" && !s.sine {
+                s.sine = true;
+            }
+        }
         self.reshape_all();
         fn time(v: &mut f32, what: impl FnOnce() -> String, out: &mut Vec<String>) {
             if !v.is_finite() || *v < 0.0 {

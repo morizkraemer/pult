@@ -63,6 +63,8 @@ export interface Shape {
   id: number; name: string; steps: ShapeStep[];
   attributes?: string[]; bpm?: number | null; phase?: [number, number] | null; measure?: number | null;
   nshot?: number | null; direction?: PhaserDirection | null;
+  /** Each attribute eased like a sine through its step values (Circle P/T). */
+  sine?: boolean;
 }
 /** MA3 phaser Direction. */
 export type PhaserDirection = 'forward' | 'backward' | 'alternate';

@@ -117,3 +117,39 @@ fn programmer_phasers_follow_their_shape() {
     st.reshape(&show);
     assert_eq!(get(&st), Some(0.25));
 }
+
+/// Radius range (min, max) of a relative Pan/Tilt phaser over one cycle.
+fn radius_range(p: &Phaser) -> (f32, f32) {
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    for k in 0..400 {
+        let x = k as f32 / 400.0;
+        let dp = pult_core::phaser::value(p, &Attribute::Pan, x).unwrap();
+        let dt = pult_core::phaser::value(p, &Attribute::Tilt, x).unwrap();
+        let d = (dp * dp + dt * dt).sqrt();
+        lo = lo.min(d);
+        hi = hi.max(d);
+    }
+    (lo, hi)
+}
+
+#[test]
+fn circle_shape_keeps_a_circle_round() {
+    // Calling Circle P/T clears hand-set curves; one Accel/Decel per step
+    // on both axes drew a diamond (radius dipping to 71 %).
+    let show = sample_show();
+    let circle = show.shapes.iter().find(|s| s.name == "Circle P/T").unwrap();
+    let mut p = Phaser::circle(0, "", 0.1);
+    link_shape(&mut p, circle);
+    let (lo, hi) = radius_range(&p);
+    assert!(lo > 0.097 && hi < 0.103, "radius {lo}..{hi}");
+
+    // Shows saved before the fix get it on load.
+    let mut old = sample_show();
+    for s in &mut old.shapes {
+        s.sine = false;
+    }
+    let mut j: serde_json::Value = serde_json::to_value(&old).unwrap();
+    let mut back: Show = serde_json::from_value(j.take()).unwrap();
+    back.sanitize();
+    assert!(back.shapes.iter().any(|s| s.name == "Circle P/T" && s.sine));
+}

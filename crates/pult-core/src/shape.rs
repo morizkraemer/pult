@@ -42,6 +42,13 @@ pub struct Shape {
     pub nshot: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<PhaserDirection>,
+    /// Each attribute eased like a sine: a step where the attribute turns
+    /// round arrives and leaves slowly, a step it passes through mid-swing
+    /// keeps going at a sine's speed. What makes Circle P/T round (a shape
+    /// alone has one Accel/Decel per step, which on Pan + Tilt draws a
+    /// diamond).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sine: bool,
 }
 
 /// MA3 curve presets of a shape step: (name, accel, decel, transition).
@@ -74,6 +81,7 @@ fn shape(id: ShapeId, name: &str, steps: Vec<ShapeStep>) -> Shape {
         measure: None,
         nshot: None,
         direction: None,
+        sine: false,
     }
 }
 
@@ -82,6 +90,7 @@ pub fn builtin_shapes() -> Vec<Shape> {
     use crate::attribute::Attribute;
     let mut circle = shape(12, "Circle P/T", vec![st(1.0, 1.0, -1.0, -1.0); 4]);
     circle.attributes = vec![Attribute::Pan, Attribute::Tilt];
+    circle.sine = true;
     let mut bounce = shape(
         10,
         "Bounce",
@@ -129,6 +138,45 @@ pub fn apply_shape(p: &mut Phaser, s: &Shape) {
     }
     for (i, step) in p.steps.iter_mut().enumerate() {
         fill(step, &s.steps[i % s.steps.len()]);
+    }
+    if s.sine {
+        sine_ease(p);
+    }
+}
+
+/// Per-attribute Accel/Decel that make every attribute a sine through its
+/// step values (see [`Shape::sine`]). Hand-set ones stay.
+fn sine_ease(p: &mut Phaser) {
+    use crate::model::SINE_EASE;
+    let n = p.steps.len();
+    if n < 3 {
+        return;
+    }
+    for attr in crate::phaser::attributes(p) {
+        let vals: Vec<Option<f32>> = p
+            .steps
+            .iter()
+            .map(|s| s.values.get(&attr).or(s.relative.get(&attr)).copied())
+            .collect();
+        for i in 0..n {
+            let (Some(prev), Some(v), Some(next)) =
+                (vals[(i + n - 1) % n], vals[i], vals[(i + 1) % n])
+            else {
+                continue;
+            };
+            let step = &mut p.steps[i];
+            if step.own.contains(&StepField::Accel) || step.own.contains(&StepField::Decel) {
+                continue;
+            }
+            // Passing through (on the way from prev to next): fast; a
+            // turning point or a hold: slow.
+            let e = if (v - prev) * (next - v) > 0.0 {
+                SINE_EASE
+            } else {
+                -1.0
+            };
+            step.ease.entry(attr.clone()).or_insert([e, e]);
+        }
     }
 }
 
