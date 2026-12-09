@@ -398,7 +398,7 @@
   {#each FEATURE_GROUPS as g}
     {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
     {@const ks = groupKinds(g)}
-    <button type="button" class="tile c fg {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}" style={any && selection.length ? `--fgbar:${lcolor}` : ''}
+    <button type="button" class="tile c fg {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}"
       title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}>{g.name}{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
   {/each}
 {/snippet}
@@ -566,7 +566,7 @@
   .lay { border: 1px solid var(--tile-line); background: var(--tile); color: var(--text); border-radius: 2px; font-size: 11px; padding: 0 4px; white-space: nowrap; text-overflow: ellipsis; }
   .lay { position: relative; }
   .ld { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 1px; }
-  .fg { position: relative; border-top: 3px solid var(--fgbar, transparent); }
+  .fg { position: relative; }
   .mk { position: absolute; right: 3px; bottom: 3px; display: flex; gap: 2px; }
   .mk i { width: 6px; height: 6px; border-radius: 1px; display: block; }
   .lay.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
