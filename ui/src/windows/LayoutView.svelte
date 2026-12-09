@@ -3,6 +3,7 @@
   // colour and level. Tap selects (toggle), dragging on empty space lassoes
   // (selection order = drag direction). Edit: drag fixtures to move them,
   // add or remove the selection, arrange it as a row, grid or circle.
+  import { untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { startDrag } from '../lib/drag';
   import { screens } from '../lib/screen.svelte';
@@ -15,13 +16,20 @@
   import { sizeClass } from '../lib/winSize';
   import { ROW_COLOURS, transformCells, transforms, units } from '../lib/matricks';
   import { NO_MATRICKS } from '../lib/types';
-  import { arrange, bounds, firstFreeLayout, freeRow, gridAfterLasso, lassoCells, look, place, readLayouts, snap, type Arrangement, type Layout, type LayoutItem } from '../lib/layouts';
+  import { arrange, bounds, firstFreeLayout, freeRow, gridAfterLasso, lassoCells, look, place, readLayouts, sameLayouts, containsBox, snap, type Arrangement, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
 
   const show = $derived(engine.show);
   const snapState = $derived(engine.snap);
-  const layouts = $derived(readLayouts(show?.ui));
+  const engLayouts = $derived(readLayouts(show?.ui));
+  // What this window last wrote, shown until the engine's copy matches it:
+  // without it a released fixture flashed back to its old spot, and a second
+  // move made before the first one came back was saved over the old layout
+  // (the fixture snapped back for good).
+  let local = $state<Layout[] | null>(null);
+  const layouts = $derived(local ?? engLayouts);
+  $effect(() => { if (local && sameLayouts(local, engLayouts)) local = null; });
   // The window's layout; the first one when it is unset or was deleted.
   const chosen = $derived(typeof settings.layout === 'number' && layouts.some((l) => l.id === settings.layout) ? settings.layout : layouts[0]?.id ?? null);
   const stored = $derived(layouts.find((l) => l.id === chosen) ?? null);
@@ -58,14 +66,33 @@
   const known = { has: (id: FixtureId) => (show ? unitExists(show, id) : false) };
   // The plan keeps its zoom while a fixture is dragged: refitting under the
   // finger made the fixture run away from the pointer and the plan jump.
-  let frozen = $state<{ x: number; y: number; w: number; h: number } | null>(null);
-  const box = $derived(frozen ?? bounds(items));
+  // After a drop the plan keeps its view too, and only grows when a fixture
+  // lands outside it; it refits on another layout or an explicit Fit / Add / Arrange.
+  type Box = { x: number; y: number; w: number; h: number };
+  let frozen = $state<Box | null>(null);
+  let held = $state<{ layout: number | null; box: Box } | null>(null);
+  $effect(() => {
+    const b = bounds(items), h = untrack(() => held);
+    if (frozen) return;
+    if (!h || h.layout !== chosen) { held = { layout: chosen, box: b }; return; }
+    if (!containsBox(h.box, b)) {
+      const x = Math.min(h.box.x, b.x), y = Math.min(h.box.y, b.y);
+      held = { layout: chosen, box: { x, y, w: Math.max(h.box.x + h.box.w, b.x + b.w) - x, h: Math.max(h.box.y + h.box.h, b.y + b.h) - y } };
+    }
+  });
+  const refit = () => (held = null);
+  const box = $derived(frozen ?? held?.box ?? bounds(items));
   // MA3 Selection Mode: '2d' keeps the lasso's rows and columns in the
   // selection grid, 'linear' makes the lasso one row.
   const selMode = $derived(settings.selection === 'linear' ? 'linear' : '2d');
 
   function save(ls: Layout[]) {
-    engine.send({ cmd: 'set_ui', key: 'layouts', value: ls.length ? ls : null }).catch((e) => (msg = e.message));
+    local = ls;
+    engine.send({ cmd: 'set_ui', key: 'layouts', value: ls.length ? ls : null })
+      // The engine has it; if its copy never matches (another screen wrote
+      // meanwhile), show the engine's after a moment.
+      .then(() => setTimeout(() => { if (local === ls) local = null; }, 3000))
+      .catch((e) => { msg = e.message; if (local === ls) local = null; });
   }
   const saveOne = (l: Layout) => save(layouts.some((x) => x.id === l.id) ? layouts.map((x) => (x.id === l.id ? l : x)) : [...layouts, l]);
   const choose = (n: number) => { screens.setWindowSettings(id, { layout: n }); confirmDelete = false; renaming = null; };
@@ -88,10 +115,12 @@
     if (!ids.length) { msg = 'Select fixtures that are not in this layout yet'; return; }
     const at = freeRow(stored);
     saveOne(place(stored, arrange('row', ids, at.x, at.y)));
+    refit();
   }
   function removeSelection() {
     if (!stored) return;
     saveOne({ ...stored, items: stored.items.filter((i) => !selected.has(i.fixture)) });
+    refit();
   }
   function arrangeSel(kind: Arrangement) {
     if (!stored) return;
@@ -100,6 +129,7 @@
     // Starts where the first of them sits now, else in the free row.
     const first = stored.items.find((i) => i.fixture === ids[0]) ?? { ...freeRow(stored) };
     saveOne(place(stored, arrange(kind, ids, first.x, first.y)));
+    refit();
   }
   function rename() {
     if (!stored || renaming === null) return;
@@ -154,7 +184,8 @@
       drag = { kind: 'lasso', pointer: drag.pointer, x0: at.x, y0: at.y, x1: p.x, y1: p.y };
       return;
     }
-    moving = drag.start.map((i) => ({ ...i, x: snap(i.x + dx), y: snap(i.y + dy) }));
+    // Follows the pointer smoothly; the spot snaps (0.5) on release.
+    moving = drag.start.map((i) => ({ ...i, x: i.x + dx, y: i.y + dy }));
   }
   function up() {
     const d = drag;
@@ -181,7 +212,7 @@
       ui.object(`Fixture ${d.fixture}`, () => engine.fire({ cmd: 'select', fixtures: [d.fixture], mode: 'toggle' }));
       return;
     }
-    if (moving && stored) { saveOne(place(stored, moving)); }
+    if (moving && stored) { saveOne(place(stored, moving.map((i) => ({ ...i, x: snap(i.x), y: snap(i.y) })))); }
     moving = null;
   }
   // Cancelled, capture lost or window blurred without a pointerup: drop the gesture.

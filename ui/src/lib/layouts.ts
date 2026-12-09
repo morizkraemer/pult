@@ -141,3 +141,13 @@ export function look(v: Record<string, number> | undefined, hasDimmer: boolean):
   const c = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
   return { rgb: `rgb(${c(r)},${c(g)},${c(b)})`, level };
 }
+
+/** Same layouts (ids, names, every fixture's spot), whatever the key order. */
+export function sameLayouts(a: Layout[], b: Layout[]): boolean {
+  const k = (ls: Layout[]) => JSON.stringify(ls.map((l) => [l.id, l.name, [...l.items].map((i) => [String(i.fixture), i.x, i.y]).sort()]).sort());
+  return k(a) === k(b);
+}
+
+/** True when `b` lies inside `a` (plan boxes). */
+export const containsBox = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+  b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;

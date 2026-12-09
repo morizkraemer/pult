@@ -52,3 +52,17 @@ describe('layouts', () => {
     expect(layoutTitle({ id: 2, name: 'Stage', items: [] })).toBe('Layout 2 Stage');
   });
 });
+
+import { sameLayouts, containsBox } from './layouts';
+describe('sameLayouts / containsBox', () => {
+  it('ignores item order', () => {
+    const a = [{ id: 1, name: 'A', items: [{ fixture: 1, x: 0, y: 0 }, { fixture: 2, x: 1, y: 0 }] }];
+    const b = [{ id: 1, name: 'A', items: [{ fixture: 2, x: 1, y: 0 }, { fixture: 1, x: 0, y: 0 }] }];
+    expect(sameLayouts(a, b)).toBe(true);
+    expect(sameLayouts(a, [{ ...b[0], items: [{ fixture: 1, x: 0.5, y: 0 }, b[0].items[0]] }])).toBe(false);
+  });
+  it('contains', () => {
+    expect(containsBox({ x: 0, y: 0, w: 8, h: 5 }, { x: 0, y: 0, w: 8, h: 5 })).toBe(true);
+    expect(containsBox({ x: 0, y: 0, w: 8, h: 5 }, { x: 0, y: 0, w: 9, h: 5 })).toBe(false);
+  });
+});
