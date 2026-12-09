@@ -65,5 +65,5 @@
   .vb .l { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vb.emp { border-style: dashed; color: #6f6f6f; }
   .vb.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
-  .vb.menu { height: 56px; align-items: center; justify-content: center; }
+  .vb.menu { height: 44px; align-items: center; justify-content: center; }
 </style>

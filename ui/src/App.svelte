@@ -74,23 +74,20 @@
     {#if !scr.bars.viewBar}<button type="button" class="hm" onclick={() => (screens.menu = screens.menu ? null : 'display')}>Menu</button>{/if}
   </header>
 
-  <!-- The view bar runs the full height on the right, beside the command line and both bars, so Menu sits fixed at the bottom corner. -->
   <div class="body">
-    <div class="left">
-      <main>
-        {#if !engine.show}
-          <div class="wait dim">Waiting for the engine…</div>
-        {:else if screens.menu}<Menu />
-        {:else}<ScreenGrid />{/if}
-      </main>
-      <!-- Command line above the encoder bar (Moriz, 9 Dec); MA3 has it below. -->
-      {#if scr.bars.commandLine && rights.canProgram}<CommandLine />{/if}
-      <!-- The Menu is settings, not programming: it gets the encoder bar's and playback bar's room. The command line stays. -->
-      {#if scr.bars.encoderBar && rights.canProgram && !screens.menu}<EncoderBar />{/if}
-      {#if scr.bars.playbackBar && !screens.menu}<PlaybackBar />{/if}
-    </div>
+    <main>
+      {#if !engine.show}
+        <div class="wait dim">Waiting for the engine…</div>
+      {:else if screens.menu}<Menu />
+      {:else}<ScreenGrid />{/if}
+    </main>
     {#if scr.bars.viewBar}<ViewBar />{/if}
   </div>
+  <!-- Command line above the encoder bar (Moriz, 9 Dec); MA3 has it below. -->
+  {#if scr.bars.commandLine && rights.canProgram}<CommandLine />{/if}
+  <!-- The Menu is settings, not programming: it gets the encoder bar's and playback bar's room. The command line stays. -->
+  {#if scr.bars.encoderBar && rights.canProgram && !screens.menu}<EncoderBar />{/if}
+  {#if scr.bars.playbackBar && !screens.menu}<PlaybackBar />{/if}
 </div>
 <ScreenPopups />
 <Swipey />
@@ -108,7 +105,6 @@
   .brand { color: #d6d6d6; font-weight: 600; font-size: 12px; }
   .bright { color: #d6d6d6; }
   .body { flex: 1; min-height: 0; display: flex; gap: 2px; }
-  .left { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
