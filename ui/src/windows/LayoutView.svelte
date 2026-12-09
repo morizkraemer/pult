@@ -363,7 +363,7 @@
           {#if sel && mx?.get(String(it.fixture))}
             {@const t = mx.get(String(it.fixture))!}
             {#if t.colour}<path d="M -0.4 0.3 A 0.5 0.5 0 0 0 0.4 0.3" fill="none" stroke={t.colour} stroke-width="0.09" />{/if}
-            {#if !small && W >= 760}<g transform="translate(0 0.72)"><rect x="-0.16" y="-0.14" width="0.32" height="0.28" rx="0.04" fill={t.colour ?? '#8f8f8f'} /><text y="0.08" text-anchor="middle" class="xn">{t.x + 1}</text></g>{/if}
+            {#if !small}<g transform="translate(0 0.72)"><rect x="-0.16" y="-0.14" width="0.32" height="0.28" rx="0.04" fill={t.colour ?? '#8f8f8f'} /><text y="0.08" text-anchor="middle" class="xn">{t.x + 1}</text></g>{/if}
           {/if}
           <text y="0.12" text-anchor="middle" class="lbl" fill={sel ? '#e3c04d' : '#e6e6e6'}>{it.fixture}</text>
         </g>
