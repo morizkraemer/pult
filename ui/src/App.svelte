@@ -85,8 +85,9 @@
   </div>
   <!-- Command line above the encoder bar (Moriz, 9 Dec); MA3 has it below. -->
   {#if scr.bars.commandLine && rights.canProgram}<CommandLine />{/if}
-  {#if scr.bars.encoderBar && rights.canProgram}<EncoderBar />{/if}
-  {#if scr.bars.playbackBar}<PlaybackBar />{/if}
+  <!-- The Menu is settings, not programming: it gets the encoder bar's and playback bar's room. The command line stays. -->
+  {#if scr.bars.encoderBar && rights.canProgram && !screens.menu}<EncoderBar />{/if}
+  {#if scr.bars.playbackBar && !screens.menu}<PlaybackBar />{/if}
 </div>
 <ScreenPopups />
 <Swipey />
