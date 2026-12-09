@@ -314,7 +314,10 @@ pub fn unit_layer_value(
     unit: Option<FixtureId>,
 ) -> Option<f32> {
     let n = p.steps.len();
-    let first = p.steps.iter().find_map(|s| layer_of_unit(p, s, attr, rel, unit))?;
+    let first = p
+        .steps
+        .iter()
+        .find_map(|s| layer_of_unit(p, s, attr, rel, unit))?;
     // Fill gaps: a step without the attribute keeps the previous step's value.
     let mut vals = Vec::with_capacity(n);
     let mut last = first;

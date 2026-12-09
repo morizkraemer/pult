@@ -89,7 +89,7 @@
     return fx.map((id, k) => {
       const xp = unitPosition(p, line, id, k, fx.length, now, speed, 'Pan');
       const xt = unitPosition(p, line, id, k, fx.length, now, speed, 'Tilt');
-      return { id, x: X(layerValue(p, 'Pan', xp, rel) ?? nonePan), y: Y(layerValue(p, 'Tilt', xt, rel) ?? noneTilt) };
+      return { id, x: X(layerValue(p, 'Pan', xp, rel, id) ?? nonePan), y: Y(layerValue(p, 'Tilt', xt, rel, id) ?? noneTilt) };
     });
   });
 

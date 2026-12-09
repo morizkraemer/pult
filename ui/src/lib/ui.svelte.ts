@@ -12,6 +12,7 @@ import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
 import type { MacroAction, ShapeAction } from './commandline';
 import { shapeEdit } from './shapeEdit.svelte';
 import { shapeOf } from './shapes';
+import type { Layer } from './steps';
 
 class Ui {
   line = $state('');
@@ -23,8 +24,17 @@ class Ui {
   storeAsk = $state<StoreAsk | null>(null);
   /** Cue being edited in Blind (Edit Cue). */
   editing = $state<{ sequence: number; number: number } | null>(null);
-  /** Encoder bar layer: attribute values, or the edited phaser's settings. */
-  encoderLayer = $state<'absolute' | 'phaser' | 'fade' | 'delay'>('absolute');
+  /** Encoder bar layer (MA3 layer toolbar): values, timing, or a phaser layer (lib/steps). */
+  encoderLayer = $state<Layer>('absolute');
+  /** MA3 Readout: how encoder values read (percent, natural units / slot names, DMX). */
+  readout = $state<'percent' | 'natural' | 'dmx'>('percent');
+  /** MA3 Link Values: Feature = one encoder turns every attribute on the bar. */
+  linkValues = $state<'single' | 'feature'>('single');
+  /** Encoder resolution (C coarse, F fine = a tenth). */
+  resolution = $state<'coarse' | 'fine'>('coarse');
+  /** MA3 hold Step + tap presets: each preset fills its own step. Latched
+   * from the step bar, or held from a mapped key. */
+  stepHeld = $state(false);
   #featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
   /** Preset pool shown in Program; follows the feature group, as on MA3. */
   presetPool = $state<PresetKind>(FEATURE_GROUPS[0].kind);
@@ -49,6 +59,7 @@ class Ui {
       modes: { blind: st?.blind, highlight: st?.highlight, freeze: st?.freeze, preview: !!st?.preview },
       editing: this.editing,
       matricks: st?.programmer.matricks,
+      stepped: this.stepHeld,
     };
   }
 
@@ -78,7 +89,7 @@ class Ui {
         // MA3: Edit on a phaser preset opens it in the Phaser layer; the editor window,
         // where placed, follows it.
         phaserEdit.choose({ preset: p.editPhaser });
-        this.encoderLayer = 'phaser';
+        screens.popup = { kind: 'phaser' };
       }
       this.echo = { text, error: false };
       if (p.patch) {

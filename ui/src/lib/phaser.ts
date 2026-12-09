@@ -11,14 +11,50 @@ export const isIntensity = (a: string) => INTENSITY.has(a);
 
 /** Attributes the phaser drives (either layer), in first-seen order. */
 export function attributes(p: Phaser): string[] {
-  return [...new Set(p.steps.flatMap((s) => [...Object.keys(s.values), ...Object.keys(s.relative ?? {})]))];
+  return [...new Set(p.steps.flatMap((s) => [
+    ...Object.keys(s.values), ...Object.keys(s.relative ?? {}), ...Object.values(s.fixtures ?? {}).flatMap((v) => Object.keys(v)),
+  ]))];
 }
 
-/** One layer's value in a step: absolute or relative (a relative-mode phaser keeps `values` relative). */
-export function layerOf(p: Phaser, s: PhaserStep, attr: string, rel: boolean): number | undefined {
+/** True if `p` has absolute values for `attr` (phaser.rs moves_absolute). */
+export function movesAbsolute(p: Phaser, attr: string): boolean {
+  return p.mode !== 'relative' && p.steps.some((s) => s.values[attr] !== undefined || Object.values(s.fixtures ?? {}).some((v) => v[attr] !== undefined));
+}
+
+/** One unit's own absolute value in a step (MA3 programmer steps), a cell falling back to its fixture's. */
+function unitOwn(s: PhaserStep, attr: string, unit: FixtureId): number | undefined {
+  const f = s.fixtures;
+  if (!f) return undefined;
+  return f[String(unit)]?.[attr] ?? f[String(mainOf(unit))]?.[attr];
+}
+
+/** One layer's value in a step: absolute or relative (a relative-mode phaser keeps `values` relative).
+ * With `unit`, the unit's own absolute value wins (phaser.rs step_value). */
+export function layerOf(p: Phaser, s: PhaserStep, attr: string, rel: boolean, unit?: FixtureId): number | undefined {
   const ownRel = p.mode === 'relative';
+  if (!rel && !ownRel && unit !== undefined) {
+    const v = unitOwn(s, attr, unit);
+    if (v !== undefined) return v;
+  }
   if (rel) return s.relative?.[attr] ?? (ownRel ? s.values[attr] : undefined);
   return ownRel ? undefined : s.values[attr];
+}
+
+/** A step's value to show for the whole phaser: the shared one, else the first unit's own. */
+export function shownOf(p: Phaser, s: PhaserStep, attr: string, rel: boolean): number | undefined {
+  const v = layerOf(p, s, attr, rel);
+  if (v !== undefined || rel || p.mode === 'relative') return v;
+  for (const k of Object.keys(s.fixtures ?? {}).sort((a, b) => parseFloat(a) - parseFloat(b))) {
+    const x = s.fixtures![k][attr];
+    if (x !== undefined) return x;
+  }
+  return undefined;
+}
+
+/** Values of `attr` per step for one unit, gaps holding the step before (steps.rs filled). */
+export function unitSteps(p: Phaser, attr: string, unit: FixtureId): (number | undefined)[] {
+  let last = p.steps.map((s) => layerOf(p, s, attr, false, unit)).find((v) => v !== undefined);
+  return p.steps.map((s) => (last = layerOf(p, s, attr, false, unit) ?? last));
 }
 
 /** Phase spread (from, to) in degrees for `attr`: its own layer's, else the phaser's. */
@@ -201,12 +237,12 @@ export function value(p: Phaser, attr: string, x: number): number | undefined {
 }
 
 /** Value of `attr` at `x` in the absolute (`rel` false) or relative layer (phaser.rs layer_value). */
-export function layerValue(p: Phaser, attr: string, x: number, rel: boolean): number | undefined {
+export function layerValue(p: Phaser, attr: string, x: number, rel: boolean, unit?: FixtureId): number | undefined {
   const n = p.steps.length;
   let last: number | undefined;
-  for (const s of p.steps) { last = layerOf(p, s, attr, rel); if (last !== undefined) break; }
+  for (const s of p.steps) { last = layerOf(p, s, attr, rel, unit); if (last !== undefined) break; }
   if (last === undefined) return undefined;
-  const vals = p.steps.map((s) => (last = layerOf(p, s, attr, rel) ?? last!));
+  const vals = p.steps.map((s) => (last = layerOf(p, s, attr, rel, unit) ?? last!));
 
   x = mod1(x);
   const [starts, durs] = timeline(p);

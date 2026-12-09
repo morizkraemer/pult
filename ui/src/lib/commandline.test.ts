@@ -387,3 +387,25 @@ describe('Stomp (MA3)', () => {
     expect(() => run('Stomp FeatureGroup "Nope"')).toThrow('no feature group');
   });
 });
+
+describe('programmer steps (MA3)', () => {
+  it('moves the step bar', () => {
+    expect(run('Next Step').commands).toEqual([{ cmd: 'phaser_step', move: 'next' }]);
+    expect(run('Prev Step').commands).toEqual([{ cmd: 'phaser_step', move: 'prev' }]);
+    expect(run('Step 3').commands).toEqual([{ cmd: 'phaser_step', move: { goto: 3 } }]);
+    expect(run('Step All').commands).toEqual([{ cmd: 'phaser_step', move: 'all' }]);
+    expect(run('Group 2 Step 2').commands).toEqual([{ cmd: 'select_group', group: 2, mode: 'add' }, { cmd: 'phaser_step', move: { goto: 2 } }]);
+  });
+  it('deletes a step', () => {
+    expect(run('Delete Step 2').commands).toEqual([{ cmd: 'phaser_step', move: { goto: 2 } }, { cmd: 'step_edit', op: 'delete' }]);
+    expect(() => run('Delete Step All')).toThrow();
+    expect(() => run('Step')).toThrow();
+  });
+  it('puts presets into their own steps while Step is held', () => {
+    expect(run('Group 1 Preset 4.1', { stepped: true }).commands[1]).toEqual({ cmd: 'apply_preset_stepped', preset: '4.1' });
+    expect(run('Preset 4.1', { stepped: true }).commands).toEqual([{ cmd: 'apply_preset_stepped', preset: '4.1' }]);
+  });
+  it('keeps Preset and Store short forms', () => {
+    expect(run('Pre 4.1').commands).toEqual([{ cmd: 'apply_preset', preset: '4.1' }]);
+  });
+});

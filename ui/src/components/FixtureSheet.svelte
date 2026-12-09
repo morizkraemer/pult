@@ -3,7 +3,8 @@
   import { orderAttributes, programmerAttributes, SHORT } from '../lib/attributes';
   import { channelOf, valueText } from '../lib/channels';
   import { ui } from '../lib/ui.svelte';
-  import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
+  import { attributes as phaserAttributes, linePhaser } from '../lib/phaser';
+  import { attrBpm, phaserOf, stepBar, stepsText, unitPhase, unitStepValues } from '../lib/steps';
   import { isCell, mainOf, unitAttributes, unitDefault, withCells } from '../lib/fixtureId';
   import type { FixtureId } from '../lib/types';
 
@@ -35,16 +36,43 @@
   const isSel = (id: FixtureId) => selection.has(id) || (isCell(id) && selection.has(mainOf(id)));
   const isOff = (id: FixtureId) => !active.has(id) && !(isCell(id) && active.has(mainOf(id)));
   const tap = (id: FixtureId) => engine.fire({ cmd: 'select', fixtures: [id], mode: 'toggle' });
-  // Phaser layer (MA3 shows phaser data in the sheet): which fixtures run the
-  // edited phaser, their phase, and the selected step's value, in purple.
-  const phOn = $derived(ui.encoderLayer === 'phaser' && !!pe.phaser);
-  const phases = $derived(phOn ? pe.phases : new Map<FixtureId, number>());
-  const phAttrs = $derived(new Set(phOn ? pe.attrs : []));
-  const stepText = $derived.by(() => {
-    if (!phOn) return '';
-    const s = pe.selStep, v = pe.stepValues;
-    return s === null ? v.map((x) => pe.pct(x)).join(' ') : pe.pct(v[s]);
+  // MA3 shows programmer steps in the sheet: for the feature group's first
+  // attribute that a programmer phaser moves, each fixture's values per step
+  // (the current step lit in the header), its speed and its phase, purple.
+  const stepAttr = $derived.by(() => {
+    if (!show || !pr) return null;
+    for (const a of ui.featureGroup.attributes) {
+      if (pr.lines.some((l) => { const p = linePhaser(show, l); return !!p && phaserAttributes(p).includes(a); })) return a;
+    }
+    return null;
   });
+  const phOn = $derived(!!stepAttr);
+  const sb = $derived(stepBar(pr, snap?.selection?.phaser_steps));
+  // Worked out once per programmer change, not per cell and frame: the
+  // snapshot comes 25 times a second and the sheet can hold many units.
+  type PhRow = { steps: string; speed: string; phase: string };
+  let phCache: { key: string; map: Map<string, PhRow> } = { key: '', map: new Map() };
+  const phMap = $derived.by(() => {
+    if (!show || !stepAttr || !pr) return new Map<string, PhRow>();
+    const key = JSON.stringify([pr.lines, pr.phaser_step, pr.all_steps, stepAttr, show.fixtures.length]);
+    if (key === phCache.key) return phCache.map;
+    const map = new Map<string, PhRow>();
+    for (const r of rows) {
+      if (!r.attrs.has(stepAttr)) continue;
+      const hit = phaserOf(show, pr, r.id, stepAttr);
+      if (!hit) continue;
+      const ch = channelOf(show, r.id, stepAttr);
+      map.set(String(r.id), {
+        steps: stepsText(unitStepValues(show, pr, r.id, stepAttr), (v) => valueText(ch, v)),
+        speed: `${+attrBpm(hit.p, stepAttr).toFixed(1)}`,
+        phase: `${Math.round(unitPhase(hit.p, hit.line, r.id, hit.index, hit.count, stepAttr))}°`,
+      });
+    }
+    phCache = { key, map };
+    return map;
+  });
+  const phRow = (id: FixtureId) => phMap.get(String(id));
+  const phAttrs = $derived(new Set(stepAttr ? [stepAttr] : []));
   // Fade / Delay layers: each fixture's own fade and delay (programmer).
   const tmOn = $derived(ui.encoderLayer === 'fade' || ui.encoderLayer === 'delay');
   const timing = $derived(pr?.timing ?? {});
@@ -52,7 +80,7 @@
   function cls(r: (typeof rows)[number], a: string) {
     const id = r.id;
     if (!r.attrs.has(a)) return '';
-    if (phases.has(id) && phAttrs.has(a)) return 'phc';
+    if (phAttrs.has(a) && phRow(id)) return 'phc';
     if (prog.get(id)?.has(a)) return 'pg';
     if (inactive.get(id)?.has(a)) return 'pgi';
     const v = engine.seen?.[String(id)]?.[a];
@@ -61,9 +89,9 @@
 </script>
 
 <!-- Fixed column widths: live values (a running phaser) must never reflow the table. -->
-<table class="m" style="min-width:{56 + 150 + (tmOn ? 128 : 0) + (phOn ? 200 : 0) + columns.length * 72}px">
-  <colgroup><col style="width:56px" /><col style="width:150px" />{#if tmOn}<col style="width:64px" /><col style="width:64px" />{/if}{#if phOn}<col style="width:56px" /><col style="width:60px" /><col style="width:84px" />{/if}{#each columns as a (a)}<col style="width:72px" />{/each}</colgroup>
-  <thead><tr><th>FID</th><th class="sans">Name</th>{#if tmOn}<th class="pg">Fade</th><th class="pg">Delay</th>{/if}{#if phOn}<th class="phc">Phaser</th><th class="phc">Phase</th><th class="phc">{SHORT[pe.attr] ?? pe.attr} {pe.selStep === null ? 'All' : `${pe.selStep + 1}/${pe.phaser?.steps.length}`}</th>{/if}{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
+<table class="m" style="min-width:{56 + 150 + (tmOn ? 128 : 0) + (phOn ? 228 : 0) + columns.length * 72}px">
+  <colgroup><col style="width:56px" /><col style="width:150px" />{#if tmOn}<col style="width:64px" /><col style="width:64px" />{/if}{#if phOn}<col style="width:120px" /><col style="width:52px" /><col style="width:56px" />{/if}{#each columns as a (a)}<col style="width:72px" />{/each}</colgroup>
+  <thead><tr><th>FID</th><th class="sans">Name</th>{#if tmOn}<th class="pg">Fade</th><th class="pg">Delay</th>{/if}{#if phOn}<th class="phc">{SHORT[stepAttr!] ?? stepAttr} steps · {sb.text}</th><th class="phc">BPM</th><th class="phc">Phase</th>{/if}{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
   <tbody>
     {#each rows as r (r.id)}
       {@const sel = isSel(r.id)}
@@ -76,8 +104,8 @@
           <td class="pg">{sec(tm?.fade)}</td><td class="pg">{sec(tm?.delay)}</td>
         {/if}
         {#if phOn}
-          {@const ph = phases.get(r.id)}
-          {#if ph !== undefined}<td class="phc">{pe.label}</td><td class="phc">{Math.round(ph)}°</td><td class="phc">{stepText}</td>
+          {@const ph = phRow(r.id)}
+          {#if ph}<td class="phc st">{ph.steps}</td><td class="phc">{ph.speed}</td><td class="phc">{ph.phase}</td>
           {:else}<td></td><td></td><td></td>{/if}
         {/if}
         {#each columns as a}
@@ -98,4 +126,5 @@
   th { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   td { padding: 7px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   tr.cell td:nth-child(-n+2) { padding-left: 16px; }
+  td.st { background: #1a1622; }
 </style>

@@ -53,11 +53,18 @@ fn a_value_in_step_two_makes_a_phaser() {
     assert_eq!(p.steps.len(), 2);
     assert_eq!(p.steps[0].values.get(&Attribute::Dimmer), Some(&0.0));
     assert_eq!(p.steps[1].values.get(&Attribute::Dimmer), Some(&1.0));
-    assert!(p.steps.iter().all(|s| s.fixtures.is_empty()), "same on both: shared");
+    assert!(
+        p.steps.iter().all(|s| s.fixtures.is_empty()),
+        "same on both: shared"
+    );
     assert_eq!(p.timing, 2, "beats");
     assert_eq!((p.phase_from, p.phase_to), (0.0, 0.0), "MA3: all in phase");
     // The static value moved into step 1.
-    assert!(st.programmer.values.get(&fid(1)).is_none_or(|v| !v.contains_key(&Attribute::Dimmer)));
+    assert!(st
+        .programmer
+        .values
+        .get(&fid(1))
+        .is_none_or(|v| !v.contains_key(&Attribute::Dimmer)));
     assert_eq!(st.phaser_step_count(&show), 2);
     // It moves: 60 BPM, a beat a step.
     let a = val(&show, &st, 0.0, 1, Attribute::Dimmer);
@@ -73,7 +80,10 @@ fn step_one_comes_from_the_stage_when_nothing_is_set() {
     let p = own(&st)[0];
     let first = step_val(p, 0, 31, &Attribute::Pan).unwrap();
     let default = show.unit(fid(31)).unwrap().default(&Attribute::Pan);
-    assert!((first - default).abs() < 1e-6, "{first} vs default {default}");
+    assert!(
+        (first - default).abs() < 1e-6,
+        "{first} vs default {default}"
+    );
 }
 
 #[test]
@@ -81,13 +91,17 @@ fn a_fan_in_step_two_stays_a_fan() {
     let (show, mut st) = setup(&[11, 12, 13, 14]);
     st.set_attribute(&show, Attribute::ColorR, 0.0).unwrap();
     st.move_step(&show, StepMove::Next);
-    st.fan_attribute(&show, Attribute::ColorR, 0.0, 1.0).unwrap();
+    st.fan_attribute(&show, Attribute::ColorR, 0.0, 1.0)
+        .unwrap();
     let p = own(&st)[0];
     let got: Vec<f32> = [11, 12, 13, 14]
         .iter()
         .map(|f| step_val(p, 1, *f, &Attribute::ColorR).unwrap())
         .collect();
-    assert!((got[0] - 0.0).abs() < 1e-6 && (got[3] - 1.0).abs() < 1e-6, "{got:?}");
+    assert!(
+        (got[0] - 0.0).abs() < 1e-6 && (got[3] - 1.0).abs() < 1e-6,
+        "{got:?}"
+    );
     assert!(got[1] > got[0] && got[2] > got[1]);
     // Step 1 was the same everywhere: shared.
     assert_eq!(p.steps[0].values.get(&Attribute::ColorR), Some(&0.0));
@@ -107,7 +121,10 @@ fn back_at_step_one_the_encoder_edits_step_one() {
     assert_eq!(p.steps.len(), 2);
     assert!((step_val(p, 0, 1, &Attribute::Dimmer).unwrap() - 0.25).abs() < 1e-6);
     assert!((step_val(p, 1, 1, &Attribute::Dimmer).unwrap() - 1.0).abs() < 1e-6);
-    assert!(st.programmer.values.is_empty(), "no static value under the phaser");
+    assert!(
+        st.programmer.values.is_empty(),
+        "no static value under the phaser"
+    );
 }
 
 #[test]
@@ -134,7 +151,9 @@ fn all_steps_writes_every_step() {
     st.nudge_attribute(&show, Attribute::Dimmer, -0.1, &Default::default())
         .unwrap();
     let p = own(&st)[0];
-    let got: Vec<f32> = (0..3).map(|k| step_val(p, k, 1, &Attribute::Dimmer).unwrap()).collect();
+    let got: Vec<f32> = (0..3)
+        .map(|k| step_val(p, k, 1, &Attribute::Dimmer).unwrap())
+        .collect();
     for (g, w) in got.iter().zip([0.0, 0.9, 0.4]) {
         assert!((g - w).abs() < 1e-6, "{got:?}");
     }
@@ -150,7 +169,10 @@ fn deleting_down_to_one_step_makes_it_static_again() {
     assert!(own(&st).is_empty());
     assert_eq!(st.programmer.phaser_step, 0);
     assert_eq!(
-        st.programmer.values.get(&fid(1)).and_then(|v| v.get(&Attribute::Dimmer)),
+        st.programmer
+            .values
+            .get(&fid(1))
+            .and_then(|v| v.get(&Attribute::Dimmer)),
         Some(&0.3)
     );
     for t in [0.0, 0.5, 1.3] {
@@ -172,7 +194,9 @@ fn the_step_swipey_inserts_copies_and_moves() {
     st.edit_steps(&show, StepEdit::MoveLeft).unwrap();
     assert_eq!(st.programmer.phaser_step, 1);
     let p = own(&st)[0];
-    let got: Vec<f32> = (0..3).map(|k| step_val(p, k, 1, &Attribute::Dimmer).unwrap()).collect();
+    let got: Vec<f32> = (0..3)
+        .map(|k| step_val(p, k, 1, &Attribute::Dimmer).unwrap())
+        .collect();
     assert_eq!(got, vec![0.0, 0.5, 1.0]);
     // Insert before: an empty step that keeps the value before it.
     st.edit_steps(&show, StepEdit::InsertBefore).unwrap();
@@ -240,7 +264,8 @@ fn layers_edit_speed_width_and_ease() {
     st.nudge_layer(&show, PhaserLayer::Speed, &d, 30.0).unwrap();
     st.nudge_layer(&show, PhaserLayer::Width, &d, 1.0).unwrap();
     st.nudge_layer(&show, PhaserLayer::Accel, &d, 0.5).unwrap();
-    st.nudge_layer(&show, PhaserLayer::Transition, &d, -0.5).unwrap();
+    st.nudge_layer(&show, PhaserLayer::Transition, &d, -0.5)
+        .unwrap();
     let p = own(&st)[0];
     assert_eq!(p.layers[&d].bpm, Some(90.0));
     assert_eq!(p.steps[1].width, Some(2.0), "per step: step 2 only");
@@ -250,10 +275,17 @@ fn layers_edit_speed_width_and_ease() {
     assert_eq!(p.steps[1].transition, Some(0.5));
     // Phase per fixture.
     st.nudge_layer(&show, PhaserLayer::Phase, &d, 90.0).unwrap();
-    let line = st.programmer.lines.iter().find(|l| l.phaser(&show).is_some()).unwrap();
+    let line = st
+        .programmer
+        .lines
+        .iter()
+        .find(|l| l.phaser(&show).is_some())
+        .unwrap();
     assert_eq!(line.phase[&fid(1)], 90.0);
     // No phaser on Pan here.
-    assert!(st.nudge_layer(&show, PhaserLayer::Speed, &Attribute::Pan, 1.0).is_err());
+    assert!(st
+        .nudge_layer(&show, PhaserLayer::Speed, &Attribute::Pan, 1.0)
+        .is_err());
 }
 
 #[test]
@@ -282,10 +314,14 @@ fn clear_goes_back_to_step_one() {
 #[test]
 fn a_relative_phaser_keeps_static_values_static() {
     let (show, mut st) = setup(&[31]);
-    st.apply_phaser(&show, Phaser::circle(0, "", 0.1), 0.0).unwrap();
+    st.apply_phaser(&show, Phaser::circle(0, "", 0.1), 0.0)
+        .unwrap();
     st.set_attribute(&show, Attribute::Pan, 0.4).unwrap();
     assert_eq!(
-        st.programmer.values.get(&fid(31)).and_then(|v| v.get(&Attribute::Pan)),
+        st.programmer
+            .values
+            .get(&fid(31))
+            .and_then(|v| v.get(&Attribute::Pan)),
         Some(&0.4)
     );
     assert_eq!(own(&st).len(), 1);
@@ -296,7 +332,8 @@ fn stored_cue_plays_the_per_fixture_steps() {
     let (show, mut st) = setup(&[1, 2]);
     st.set_attribute(&show, Attribute::Dimmer, 0.0).unwrap();
     st.move_step(&show, StepMove::Next);
-    st.fan_attribute(&show, Attribute::Dimmer, 0.5, 1.0).unwrap();
+    st.fan_attribute(&show, Attribute::Dimmer, 0.5, 1.0)
+        .unwrap();
     let lines = st.programmer_as_lines(&show);
     let p = lines.iter().find_map(|l| l.phaser(&show)).unwrap();
     // Step 2 holds 0.5 for fixture 1 and 1.0 for fixture 2.
@@ -307,4 +344,3 @@ fn stored_cue_plays_the_per_fixture_steps() {
     let back: Phaser = serde_json::from_str(&json).unwrap();
     assert_eq!(&back, p);
 }
-

@@ -52,6 +52,8 @@ export interface PhaserStep {
   free_rel?: Record<string, [number, number]>;
   /** Per-step values set here, which win over a linked shape. */
   own?: StepField[];
+  /** MA3 programmer steps: absolute values per unit ("301", "301.2"), over `values` (a fan in step 2 stays a fan). */
+  fixtures?: Record<string, AttributeValues>;
 }
 export type StepField = 'width' | 'transition' | 'accel' | 'decel';
 /** MA3 Shape step: how values move into the next step. Width in beats. */
@@ -188,6 +190,11 @@ export interface Programmer {
   inactive_values?: Record<string, AttributeValues>;
   /** Individual fade / delay per fixture (Fade / Delay layers). */
   timing?: Record<string, FixtureTiming>;
+  /** MA3 step bar: the step encoders write (0 = step 1); `all_steps` = All. */
+  phaser_step?: number;
+  all_steps?: boolean;
+  /** MA3 Sync off: new programmer phasers start at step 1. */
+  sync_off?: boolean;
 }
 /** `<` rise, `>` fall, `><` edges, `<>` centre. */
 export type Align = 'off' | 'rise' | 'fall' | 'edges' | 'centre';
@@ -229,7 +236,7 @@ export interface Snapshot {
   state: EngineState;
   playbacks: PlaybackView[];
   /** MAtricks result: active fixtures in order, fan position 0..1, Next/Prev steps. */
-  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number; grid?: [FixtureId, number, number][] };
+  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number; grid?: [FixtureId, number, number][]; /** Step bar "n / m": programmer phaser steps of the selection. */ phaser_steps?: number };
   fixtures: Record<string, AttributeValues> | null;
   /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */
   blind_fixtures?: Record<string, AttributeValues> | null;

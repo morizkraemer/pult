@@ -340,6 +340,7 @@ pub struct Programmer {
     /// Selections that `Down` went down from (sources, grid, cursor); `Up`
     /// goes back to the last one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[allow(clippy::type_complexity)]
     pub up: Vec<(Vec<SelectionSource>, Vec<GridCell>, (i32, i32))>,
     /// Preset and phaser applications (recipe lines), in order.
     pub lines: Vec<CueLine>,
@@ -1656,7 +1657,11 @@ impl EngineState {
         }
     }
 
-    pub(crate) fn selected_with(&self, show: &Show, attr: &Attribute) -> Result<Vec<FixtureId>, StateError> {
+    pub(crate) fn selected_with(
+        &self,
+        show: &Show,
+        attr: &Attribute,
+    ) -> Result<Vec<FixtureId>, StateError> {
         let sel = self.programmer.active_selection();
         if sel.is_empty() {
             return Err(StateError::NoSelection);
@@ -1992,13 +1997,9 @@ impl EngineState {
                         st.relative.retain(|a, _| !keep(a));
                     }
                 }
-                if left
-                    .steps
-                    .iter()
-                    .any(|st| {
-                        !st.values.is_empty() || !st.relative.is_empty() || !st.fixtures.is_empty()
-                    })
-                {
+                if left.steps.iter().any(|st| {
+                    !st.values.is_empty() || !st.relative.is_empty() || !st.fixtures.is_empty()
+                }) {
                     // What is left is a different phaser from the one the
                     // other fixtures keep (or from the preset): its own id,
                     // so editing one does not write over the other. It

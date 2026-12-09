@@ -48,6 +48,8 @@ export interface Parsed {
   feature?: string;
   /** `Page +` / `Page -`: step from the current page. */
   step?: 1 | -1;
+  /** MA3 programmer steps: `Next Step`, `Prev Step`, `Step 3`, `Step All`, `Delete Step 2`. */
+  phaserStep?: { move: 'next' | 'prev' | 'all' } | { goto: number };
 }
 
 // Words the operator may type, with MA3's usual short forms.
@@ -101,6 +103,9 @@ add(['if'], { word: 'if' });
 add(['fade', 'fad'], { word: 'fade' });
 add(['delay', 'dela', 'dly'], { word: 'delay' });
 add(['phase', 'pha'], { word: 'phase' });
+add(['step', 'ste'], { word: 'step' });
+add(['next', 'nxt'], { word: 'next' });
+add(['prev', 'previous', 'prv'], { word: 'prev' });
 add(['at', '@'], { word: 'at' });
 add(['thru', 'through', 't'], { word: 'thru' });
 add(['full'], { word: 'full' });
@@ -182,6 +187,17 @@ export function parse(text: string): Parsed {
       if (!o && !num(toks[i])) throw new Error('If needs a group or fixtures, such as If Group 2');
       if (num(toks[i])) { current = { kind: 'fixture', spans: [] }; p.ifObject = current; }
       continue;
+    }
+    // MA3 programmer steps: Next Step / Prev Step, Step 3, Step All.
+    if ((w?.word === 'next' || w?.word === 'prev') && WORDS[toks[i + 1]?.toLowerCase()]?.word === 'step') {
+      p.phaserStep = { move: w.word }; current = null; i += 2; continue;
+    }
+    if (w?.word === 'step') {
+      const n = toks[i + 1];
+      if (num(n) && !n!.includes('.') && parseInt(n!) >= 1) { p.phaserStep = { goto: parseInt(n!) }; i += 2; }
+      else if (/^all$/i.test(n ?? '')) { p.phaserStep = { move: 'all' }; i += 2; }
+      else throw new Error('Step needs a number, such as Step 2, or Step All');
+      current = null; continue;
     }
     if (w?.word === 'phase') {
       const tm: Timing & { reset?: boolean } = {};
@@ -365,6 +381,8 @@ export interface Context {
   editing?: { sequence: number; number: number } | null;
   /** The programmer's MAtricks, for Align. */
   matricks?: Matricks;
+  /** MA3 Step held: each preset goes into its own step. */
+  stepped?: boolean;
 }
 
 /** Store into something that exists without an option: the Store options pop-up asks. */
@@ -529,7 +547,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
   const at = () => {
     if (p.at) {
       if ('release' in p.at) cmds.push({ cmd: 'release', attributes: attribute ? [attribute] : [] });
-      else if ('preset' in p.at) cmds.push({ cmd: 'apply_preset', preset: poolRef(p.at.preset, ctx.presetKind) });
+      else if ('preset' in p.at) cmds.push({ cmd: ctx.stepped ? 'apply_preset_stepped' : 'apply_preset', preset: poolRef(p.at.preset, ctx.presetKind) });
       else if (p.at.to !== undefined) cmds.push({ cmd: 'fan_attribute', attribute: attribute ?? 'Dimmer', from: clamp01(p.at.level / 100), to: clamp01(p.at.to / 100) });
       else cmds.push({ cmd: 'set_attribute', attribute: attribute ?? 'Dimmer', value: clamp01(p.at.level / 100) });
     } else if (attribute !== undefined && !p.verb) throw new Error(`Attribute "${attribute}" At <level>`);
@@ -545,6 +563,17 @@ export function plan(p: Parsed, ctx: Context): Plan {
   // If: fixtures outside this object drop out.
   const ifSet = p.ifObject ? new Set(objectFixtures(ctx, p.ifObject).map(String)) : null;
 
+  if (p.phaserStep) {
+    const ps = p.phaserStep;
+    if (p.verb === 'delete') {
+      if (!('goto' in ps)) throw new Error('Delete Step needs a step number, such as Delete Step 2');
+      return { commands: [{ cmd: 'phaser_step', move: { goto: ps.goto } }, { cmd: 'step_edit', op: 'delete' }] };
+    }
+    if (p.verb) throw new Error('Step goes with Next, Prev, a number, All or Delete');
+    // A selection typed before it still selects ("Group 2 Step 2").
+    const sel = p.objects.length ? plan({ ...p, phaserStep: undefined }, ctx).commands : [];
+    return { commands: [...sel, { cmd: 'phaser_step', move: 'goto' in ps ? { goto: ps.goto } : ps.move }] };
+  }
   switch (p.verb) {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
     case 'oops': return { commands: [{ cmd: 'oops' }] };
@@ -936,7 +965,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       break;
     }
     case 'preset':
-      cmds.push({ cmd: 'apply_preset', preset: poolRef(presetRef(first), ctx.presetKind) });
+      cmds.push({ cmd: ctx.stepped ? 'apply_preset_stepped' : 'apply_preset', preset: poolRef(presetRef(first), ctx.presetKind) });
       break;
     case 'executor': {
       const e = findExecutor(ctx, first.spans[0].from);

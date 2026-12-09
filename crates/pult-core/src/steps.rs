@@ -145,7 +145,9 @@ fn tidy(show: &Show, line: &mut CueLine, attrs: &BTreeSet<Attribute>) {
                 })
                 .collect();
             let all_same = own.iter().all(|v| v.is_some())
-                && own.windows(2).all(|w| (w[0].unwrap() - w[1].unwrap()).abs() < 1e-6);
+                && own
+                    .windows(2)
+                    .all(|w| (w[0].unwrap() - w[1].unwrap()).abs() < 1e-6);
             if all_same {
                 st.values.insert(a.clone(), own[0].unwrap());
                 for v in st.fixtures.values_mut() {
@@ -252,7 +254,12 @@ impl EngineState {
             }
         }
         for (id, a, v) in statics {
-            self.programmer.values.entry(id).or_default().entry(a).or_insert(v);
+            self.programmer
+                .values
+                .entry(id)
+                .or_default()
+                .entry(a)
+                .or_insert(v);
         }
         for (old, new) in moved {
             self.rekey_phaser(&old, &new);
@@ -279,7 +286,8 @@ impl EngineState {
     /// (steps). A relative layer alone runs on top of a static value.
     fn phased(&self, show: &Show, unit: FixtureId, attr: &Attribute) -> bool {
         self.programmer.lines.iter().any(|l| {
-            l.phaser(show).is_some_and(|p| crate::phaser::moves_absolute(p, attr))
+            l.phaser(show)
+                .is_some_and(|p| crate::phaser::moves_absolute(p, attr))
                 && holds(show, l, unit)
         })
     }
@@ -287,7 +295,8 @@ impl EngineState {
     /// True if a programmer phaser moves `attr` on `unit` in any layer.
     fn moved(&self, show: &Show, unit: FixtureId, attr: &Attribute) -> bool {
         self.programmer.lines.iter().any(|l| {
-            l.phaser(show).is_some_and(|p| crate::phaser::attributes(p).contains(attr))
+            l.phaser(show)
+                .is_some_and(|p| crate::phaser::attributes(p).contains(attr))
                 && holds(show, l, unit)
         })
     }
@@ -336,9 +345,7 @@ impl EngineState {
         let mut touched: BTreeMap<usize, BTreeSet<Attribute>> = BTreeMap::new();
         for (unit, attr, w) in writes {
             // 1. A programmer phaser already moving it on this unit.
-            let absolute = |l: &CueLine| {
-                matches!(&l.content, LineContent::Phaser(p) if p.mode != crate::model::PhaserMode::Relative)
-            };
+            let absolute = |l: &CueLine| matches!(&l.content, LineContent::Phaser(p) if p.mode != crate::model::PhaserMode::Relative);
             let mut li = self.programmer.lines.iter().position(|l| {
                 absolute(l)
                     && l.phaser(show)
@@ -387,7 +394,11 @@ impl EngineState {
                         if p.steps.is_empty() {
                             p.steps.push(empty_step());
                         }
-                        p.steps[0].fixtures.entry(u).or_default().insert(attr.clone(), seed);
+                        p.steps[0]
+                            .fixtures
+                            .entry(u)
+                            .or_default()
+                            .insert(attr.clone(), seed);
                     }
                 }
             }
@@ -408,7 +419,11 @@ impl EngineState {
                 vec![step]
             };
             for k in which {
-                let cur = have.get(k).copied().flatten().or_else(|| have.iter().rev().flatten().next().copied());
+                let cur = have
+                    .get(k)
+                    .copied()
+                    .flatten()
+                    .or_else(|| have.iter().rev().flatten().next().copied());
                 let v = match w {
                     StepWrite::Set(v) => clamp01(*v),
                     StepWrite::Nudge(d) => clamp01(cur.unwrap_or(0.0) + d),
@@ -445,16 +460,21 @@ impl EngineState {
                 return true;
             }
             let got = crate::render::line_values(show, l);
-            let hit = got
-                .iter()
-                .any(|(f, a, _)| attrs.contains(a) && (units.contains(f) || units.contains(&f.main())));
+            let hit = got.iter().any(|(f, a, _)| {
+                attrs.contains(a) && (units.contains(f) || units.contains(&f.main()))
+            });
             if hit {
                 vals.extend(got);
             }
             !hit
         });
         for (id, a, v) in vals {
-            self.programmer.values.entry(id).or_default().entry(a).or_insert(v);
+            self.programmer
+                .values
+                .entry(id)
+                .or_default()
+                .entry(a)
+                .or_insert(v);
         }
     }
 
@@ -493,7 +513,11 @@ impl EngineState {
     }
 
     /// What a static preset gives the selection, unit by unit.
-    fn preset_values(&self, show: &Show, preset: crate::model::PresetId) -> Vec<(FixtureId, Attribute, f32)> {
+    fn preset_values(
+        &self,
+        show: &Show,
+        preset: crate::model::PresetId,
+    ) -> Vec<(FixtureId, Attribute, f32)> {
         let units = self.step_units(show);
         self.programmer
             .targets()
@@ -658,7 +682,10 @@ impl EngineState {
         // Phasers down to one step are static values again.
         let mut statics = Vec::new();
         let mut keep = Vec::new();
-        for (i, l) in std::mem::take(&mut self.programmer.lines).into_iter().enumerate() {
+        for (i, l) in std::mem::take(&mut self.programmer.lines)
+            .into_iter()
+            .enumerate()
+        {
             let flat = lines.contains(&i)
                 && matches!(&l.content, LineContent::Phaser(p) if p.steps.len() <= 1
                     && p.steps.iter().all(|s| s.relative.is_empty()));
@@ -666,7 +693,9 @@ impl EngineState {
                 keep.push(l);
                 continue;
             }
-            let LineContent::Phaser(p) = &l.content else { unreachable!() };
+            let LineContent::Phaser(p) = &l.content else {
+                unreachable!()
+            };
             let targets = show.resolve_target(&l.target);
             for a in crate::phaser::attributes(p) {
                 for u in show.expand(&targets, &a) {
@@ -740,7 +769,13 @@ impl EngineState {
                 continue;
             };
             let n = p.steps.len();
-            let which: Vec<usize> = if all { (0..n).collect() } else if k < n { vec![k] } else { vec![] };
+            let which: Vec<usize> = if all {
+                (0..n).collect()
+            } else if k < n {
+                vec![k]
+            } else {
+                vec![]
+            };
             match layer {
                 PhaserLayer::Speed => {
                     let base = p.bpm;
@@ -767,7 +802,8 @@ impl EngineState {
                     let base = p.transition;
                     for s in which {
                         let st = &mut p.steps[s];
-                        st.transition = Some((st.transition.unwrap_or(base) + delta).clamp(0.0, 1.0));
+                        st.transition =
+                            Some((st.transition.unwrap_or(base) + delta).clamp(0.0, 1.0));
                         st.own.insert(crate::model::StepField::Transition);
                     }
                 }
@@ -783,7 +819,8 @@ impl EngineState {
                     for s in which {
                         let st = &mut p.steps[s];
                         let v = st.relative.get(attr).copied().unwrap_or(0.0);
-                        st.relative.insert(attr.clone(), (v + delta).clamp(-1.0, 1.0));
+                        st.relative
+                            .insert(attr.clone(), (v + delta).clamp(-1.0, 1.0));
                     }
                 }
             }
@@ -796,7 +833,12 @@ impl EngineState {
     /// they run from step 1 when they start.
     pub fn set_programmer_sync(&mut self, on: bool) {
         self.programmer.sync_off = !on;
-        for l in self.programmer.lines.iter_mut().chain(self.programmer.inactive_lines.iter_mut()) {
+        for l in self
+            .programmer
+            .lines
+            .iter_mut()
+            .chain(self.programmer.inactive_lines.iter_mut())
+        {
             if let LineContent::Phaser(p) = &mut l.content {
                 p.sync = on;
             }

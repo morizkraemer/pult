@@ -99,7 +99,7 @@
     const fx = show ? expandUnits(show, pe.target.fixtures, attr) : [], speed = pe.speed, line = { spread: pe.spread, phase: pe.ownPhase };
     return fx.map((id, k) => {
       const x = unitPosition(p, line, id, k, fx.length, now, speed, attr);
-      return { id, h: Math.max(0, Math.min(1, pe.norm(layerValue(p, attr, x, pe.relative) ?? 0))) };
+      return { id, h: Math.max(0, Math.min(1, pe.norm(layerValue(p, attr, x, pe.relative, id) ?? 0))) };
     });
   });
 
@@ -324,7 +324,10 @@
       </div>
     {/if}
     {#if !p}
-      <div class="empty dim">No phaser in the programmer. Select fixtures and tap Phaser on the encoder bar to start one, or tap a phaser preset.</div>
+      <div class="empty dim">
+        No phaser on this feature in the programmer. MA3 way: set a value, press › on the encoder bar's step bar and set another value; step 2 makes it a phaser. Or start one here, or tap a phaser preset.
+        <button type="button" class="chip start" disabled={!engine.snap?.state.programmer.selection.length} onclick={() => pe.startNew().catch((e) => (ui.echo = { text: (e as Error).message, error: true }))}>Start a {pe.featureGroup.name === 'Position' ? 'circle' : 'wave'} on the selection</button>
+      </div>
     {:else if twoD}
       <div class="padwrap" bind:clientHeight={wrapH}>
         <PanTiltPad size={padSize} {now} small={mode === 'small'} />
@@ -470,7 +473,7 @@
       </section>
       {#if mode === 'large'}
         <section class="set" aria-label="Phaser settings">
-          <div class="sub"><b>Settings</b><span>also on the encoder bar, Phaser layer</span></div>
+          <div class="sub"><b>Settings</b><span>also on the encoder bar: Speed, Phase, Accel, Decel, Transition, Width layers</span></div>
           <div class="tiles">
             {#each settingsTiles as s (s.k)}
               {#if editing?.key === s.k}
@@ -486,7 +489,7 @@
           </div>
         </section>
       {:else}
-        <div class="dim note">Speed, phase, width, transition, accel and decel: encoder bar, Phaser layer. Wings and blocks: MAtricks. Make the window bigger for all settings.</div>
+        <div class="dim note">Speed, phase, width, transition, accel and decel: the encoder bar's layers. Wings and blocks: MAtricks. Make the window bigger for all settings.</div>
       {/if}
     </div>
   {/if}
@@ -533,6 +536,7 @@
   .nm { overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
   .tgt { overflow: hidden; text-overflow: ellipsis; }
   .hint { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+  .empty .start { display: block; margin-top: 10px; height: 32px; }
   .empty { padding: 12px; }
   .plot { flex: 1; min-height: 40px; margin: 6px 6px 4px; background: #0d0d0d; border: 1px solid #262626; touch-action: none; position: relative; }
   .plot svg { position: absolute; inset: 0; display: block; }

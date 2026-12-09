@@ -1,4 +1,5 @@
 //! Bugs found in the phaser bug hunt of 8 Dec (see docs/BUGS.md).
+#![allow(clippy::field_reassign_with_default)]
 
 use pult_core::model::{LineContent, PhaserStep};
 use pult_core::phaser::{layer_value, place};

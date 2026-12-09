@@ -1,5 +1,6 @@
 //! MA3 Free splines (handles that bend an axis that doesn't change),
 //! NShot / Stay and Direction.
+#![allow(clippy::field_reassign_with_default)]
 
 use pult_core::model::{PhaserDirection, PhaserStep};
 use pult_core::phaser::{layer_value, place};

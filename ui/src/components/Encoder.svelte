@@ -1,15 +1,29 @@
 <script lang="ts">
-  // One encoder: drag up/down (or sideways) or use the mouse wheel. It sends
-  // relative turns (nudges), so every fixture keeps its own offset, as on MA3.
-  // It follows one finger and sends at most once per frame.
+  // One encoder tile (board A2): function strip on top, ring with the
+  // resolution letter, name and value, and the step strip (one entry per
+  // programmer step, the current one lit). Drag up/down (or sideways) or
+  // use the mouse wheel. It sends relative turns (nudges), so every fixture
+  // keeps its own offset, as on MA3. It follows one finger and sends at
+  // most once per frame.
   import { summed } from '../lib/frame';
   import { startDrag, type Drag } from '../lib/drag';
   // `text` replaces the percentage, for encoders that are not 0..100 (BPM,
   // phase). `format` shows the value another way (slot name, degrees) and
   // still follows the finger.
-  let { name, value, active, inactive = false, text, format, onNudge }:
+  let { name, value, active, inactive = false, text, format, onNudge, fn, onFn, letter, onLetter, steps, color, phased = false, idle = false }:
     { name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
-      format?: (v: number) => string; onNudge: (delta: number) => void } = $props();
+      format?: (v: number) => string; onNudge: (delta: number) => void;
+      /** Function strip ("Dimmer · Dim ▾"); `onFn` opens its list. */
+      fn?: string; onFn?: (e: MouseEvent) => void;
+      /** Resolution letter in the ring (C coarse, F fine); `onLetter` changes it. */
+      letter?: string; onLetter?: () => void;
+      steps?: { text: string; on: boolean; ghost: boolean }[];
+      /** Ring colour (the layer's), else programmer red. */
+      color?: string;
+      /** The attribute runs as a phaser (values in more than one step). */
+      phased?: boolean;
+      /** Nothing to turn in this layer (no phaser moves it). */
+      idle?: boolean } = $props();
   let el: HTMLDivElement;
   let last: { x: number; y: number } | null = null;
   let drag: Drag | null = null;
@@ -20,6 +34,7 @@
 
   function down(e: PointerEvent) {
     if (drag || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('.fn, .lt')) return;
     last = { x: e.clientX, y: e.clientY };
     held = text === undefined ? value ?? 0 : null;
     drag = startDrag(el, e, { move, end });
@@ -30,7 +45,7 @@
     const d = (last.y - e.clientY + (e.clientX - last.x)) / 250;
     if (Math.abs(d) < 0.002) return;
     last = { x: e.clientX, y: e.clientY };
-    if (text === undefined) held = Math.max(0, Math.min(1, (held ?? 0) + d));
+    if (text === undefined) held = Math.max(0, Math.min(1, (held ?? 0) + d * (letter === 'F' ? 0.1 : 1)));
     out.push(d);
   }
   function end() {
@@ -42,19 +57,48 @@
     e.preventDefault();
     onNudge(-Math.sign(e.deltaY) * (e.shiftKey ? 0.1 : 0.01));
   }
-  const p = $derived(Math.round((shown ?? 0) * 100));
+  const p = $derived(Math.round(Math.max(0, Math.min(1, shown ?? 0)) * 100));
+  const ring = $derived(idle ? '#3a3a3a' : active ? color ?? 'var(--prog)' : inactive ? '#9b6a63' : '#555');
 </script>
 
-<div class="enc" bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
+<div class="enc" class:ms={phased} class:idle bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
   onpointerdown={down} onwheel={wheel}>
-  <span class="ring" style="background:conic-gradient({active ? 'var(--prog)' : inactive ? '#9b6a63' : '#555'} 0 {p}%, #2a2a2a {p}% 100%)"><span></span></span>
-  <div class="txt"><div class="dim">{name}</div><div class="m v {active ? 'pg' : ''}">{text ?? (shown === undefined ? '–' : format ? format(shown) : p)}</div></div>
+  {#if fn !== undefined}
+    <button type="button" class="fn" disabled={!onFn} onclick={(e) => onFn?.(e)}>{fn}</button>
+  {/if}
+  <div class="body">
+    <span class="ring" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)">
+      {#if letter}<button type="button" class="lt m" title="Resolution: C coarse, F fine" onclick={() => onLetter?.()}>{letter}</button>{:else}<span></span>{/if}
+    </span>
+    <div class="txt">
+      <div class="nm dim">{name}</div>
+      <div class="m v" class:pg={active && !color} style={active && color ? `color:${color}` : ''}>{text ?? (shown === undefined ? '–' : format ? format(shown) : p)}</div>
+      {#if steps?.length}
+        <div class="sd">{#each steps as s, i (i)}<span class:on={s.on} class:ghost={s.ghost}>{s.text}</span>{/each}</div>
+      {/if}
+    </div>
+  </div>
 </div>
 
 <style>
-  .enc { display: flex; align-items: center; gap: 10px; background: #161616; border: 1px solid #262626; padding: 0 10px; min-width: 0; touch-action: none; cursor: ns-resize; }
+  .enc { display: flex; flex-direction: column; background: #161616; border: 1px solid #262626; border-radius: 2px; min-width: 0; min-height: 0;
+    overflow: hidden; touch-action: none; cursor: ns-resize; }
+  .enc.ms { border-color: #4a3d66; }
+  .enc.idle .txt { opacity: .55; }
+  .fn { height: 18px; flex: none; display: flex; align-items: center; padding: 0 6px; font-size: 10px; color: #a8a8a8; background: #1b1b1b;
+    border: 0; border-bottom: 1px solid #262626; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; cursor: pointer; }
+  .fn:disabled { cursor: ns-resize; }
+  .body { flex: 1; min-height: 0; display: flex; align-items: center; gap: 8px; padding: 0 6px; }
   .ring { width: 44px; height: 44px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-  .ring span { width: 36px; height: 36px; border-radius: 50%; background: #161616; }
-  .txt { min-width: 0; font-size: 11px; }
-  .v { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ring > span, .ring .lt { width: 34px; height: 34px; border-radius: 50%; background: #161616; border: 0; padding: 0; font-size: 10px; color: #8f8f8f;
+    display: flex; align-items: center; justify-content: center; }
+  .txt { min-width: 0; flex: 1; font-size: 11px; }
+  .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sd { display: flex; gap: 2px; padding-top: 3px; min-width: 0; }
+  .sd span { flex: 1 1 0; min-width: 0; height: 18px; border: 1px solid #2e2e2e; border-radius: 2px; font-family: var(--mono); font-size: 9px; color: #8f8f8f;
+    display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; padding: 0 2px; }
+  .sd span.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .sd span.ghost { border-style: dashed; color: #6f6f6f; }
+  .sd span.on.ghost { color: var(--sel); }
 </style>

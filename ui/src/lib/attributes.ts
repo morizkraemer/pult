@@ -96,7 +96,7 @@ export function programmerAttributes(show: Show, lines: CueLine[], values: Recor
       const r = line.content.release;
       attrs = r.length ? r : [...new Set(ids.flatMap((id) => fixtureAttributes(show, id)))];
     } else if ('phaser' in line.content) {
-      attrs = [...new Set(line.content.phaser.steps.flatMap((s) => Object.keys(s.values)))];
+      attrs = [...new Set(line.content.phaser.steps.flatMap((s) => [...Object.keys(s.values), ...Object.values(s.fixtures ?? {}).flatMap(Object.keys)]))];
     }
     const lineTouched = new Map<FixtureId, Set<string>>();
     for (const a of attrs) for (const id of expandUnits(show, ids, a)) if (gives(id, a)) {

@@ -1,0 +1,165 @@
+// MA3 programmer steps and encoder layers, as the encoder bar and the
+// fixture sheet show them. The engine does the work (pult-core steps.rs);
+// this reads the programmer to show where things stand.
+//
+// MA3: every programmer value sits in a step. A value in step 2 or later
+// makes that attribute a phaser; the step bar ‹ n / m › All picks the
+// step the encoders write to. Layers say what an encoder turns.
+
+import type { CueLine, FixtureId, Phaser, Programmer, Show } from './types';
+import { lineFixtures } from './attributes';
+import { expandUnits, mainOf } from './fixtureId';
+import { linePhaser, lineSlot, movesAbsolute, phaseRange, stepWidth, unitSteps, attributes } from './phaser';
+
+export type Layer = 'absolute' | 'relative' | 'fade' | 'delay' | 'speed' | 'phase' | 'accel' | 'decel' | 'transition' | 'width' | 'gridpos';
+
+/** Which part of MA3's layer toolbar a layer is in: values, timing, the
+ * whole phaser (purple) or each step (cyan). */
+export type LayerKind = 'value' | 'fade' | 'delay' | 'phaser' | 'step' | 'grid';
+export const LAYERS: { id: Layer; label: string; short: string; kind: LayerKind }[] = [
+  { id: 'absolute', label: 'Absolute', short: 'Abs', kind: 'value' },
+  { id: 'relative', label: 'Relative', short: 'Rel', kind: 'value' },
+  { id: 'fade', label: 'Fade', short: 'Fade', kind: 'fade' },
+  { id: 'delay', label: 'Delay', short: 'Delay', kind: 'delay' },
+  { id: 'speed', label: 'Speed', short: 'Speed', kind: 'phaser' },
+  { id: 'phase', label: 'Phase', short: 'Phase', kind: 'phaser' },
+  { id: 'accel', label: 'Accel', short: 'Accel', kind: 'step' },
+  { id: 'decel', label: 'Decel', short: 'Decel', kind: 'step' },
+  { id: 'transition', label: 'Transition', short: 'Trans', kind: 'step' },
+  { id: 'width', label: 'Width', short: 'Width', kind: 'step' },
+  { id: 'gridpos', label: 'GridPos', short: 'Grid', kind: 'grid' },
+];
+/** Colour of each layer kind (board A2): red values, green fade, orange
+ * delay, purple whole phaser, cyan per step, grey grid. */
+export const LAYER_COLOR: Record<LayerKind, string> = {
+  value: '#e58b7f', fade: '#7fb383', delay: '#e0a050', phaser: '#b79be8', step: '#5fc4d8', grid: '#8f8f8f',
+};
+export const LAYER_TINT: Partial<Record<LayerKind, string>> = { phaser: '#1a1622', step: '#122024' };
+export const layerInfo = (l: Layer) => LAYERS.find((x) => x.id === l)!;
+/** Layers that act on programmer phasers (the engine's nudge_layer). */
+export const isPhaserLayer = (l: Layer) => ['relative', 'speed', 'phase', 'accel', 'decel', 'transition', 'width'].includes(l);
+
+/** Encoder travel (1 = 250 px) to engine units for each phaser layer. */
+export const LAYER_SCALE: Partial<Record<Layer, number>> = {
+  relative: 1, speed: 120, phase: 360, accel: 3, decel: 3, transition: 1, width: 2,
+};
+
+/** The step bar: current step (0 = step 1), steps the selection's phasers
+ * have, All. `ghost` = a new step past the last (MA3 "3 / 2"). */
+export function stepBar(prog: Programmer | undefined, count: number | undefined) {
+  const m = Math.max(1, count ?? 1);
+  const cur = prog?.phaser_step ?? 0;
+  const all = !!prog?.all_steps;
+  return { cur, m, all, ghost: !all && cur >= m, text: all ? `All / ${m}` : `${cur + 1} / ${m}` };
+}
+
+/** Programmer lines that run a phaser (own or preset), active ones. */
+function phaserLines(show: Show, prog: Programmer | undefined): { line: CueLine; p: Phaser }[] {
+  const out: { line: CueLine; p: Phaser }[] = [];
+  for (const line of prog?.lines ?? []) {
+    const p = linePhaser(show, line);
+    if (p) out.push({ line, p });
+  }
+  return out;
+}
+
+const holds = (show: Show, line: CueLine, unit: FixtureId) =>
+  lineFixtures(show, line).some((f) => f === unit || f === mainOf(unit));
+
+/** The programmer phaser that moves `attr` on `unit` (absolute values
+ * first, as the engine picks it), with the unit's place on its line. */
+export function phaserOf(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string, absolute = false) {
+  const all = phaserLines(show, prog).filter(({ line, p }) => holds(show, line, unit) && attributes(p).includes(attr));
+  const hit = all.find(({ p }) => movesAbsolute(p, attr)) ?? (absolute ? undefined : all[0]);
+  if (!hit) return null;
+  const units = expandUnits(show, lineFixtures(show, hit.line), attr);
+  return { ...hit, index: Math.max(0, units.indexOf(unit)), count: units.length };
+}
+
+/** A unit's values of `attr` per step, or null when no phaser gives it
+ * absolute values (a static value is step 1 alone). */
+export function unitStepValues(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string): (number | undefined)[] | null {
+  const hit = phaserOf(show, prog, unit, attr, true);
+  return hit ? unitSteps(hit.p, attr, unit) : null;
+}
+
+/** Phase of a unit on its phaser line, in degrees: its own (Change Phase),
+ * else its place in the spread. */
+export function unitPhase(p: Phaser, line: CueLine, unit: FixtureId, index: number, count: number, attr?: string): number {
+  const own = line.phase?.[String(unit)] ?? line.phase?.[String(mainOf(unit))];
+  if (own !== undefined) return own;
+  const [i, n] = lineSlot(p, line.spread, unit, index, count);
+  const [from, to] = phaseRange(p, attr);
+  const deg = from + (n === 0 ? 0 : ((to - from) * i) / n);
+  return ((deg % 360) + 360) % 360;
+}
+
+/** Speed of `attr` on a phaser in BPM: its own layer, else the phaser's. */
+export const attrBpm = (p: Phaser, attr: string) => p.layers?.[attr]?.bpm ?? p.bpm;
+
+/** Steps a layer reads: the current one, or all of them with All. */
+function stepsOf(p: Phaser, cur: number, all: boolean): number[] {
+  return all ? p.steps.map((_, i) => i) : cur < p.steps.length ? [cur] : [];
+}
+
+const pct = (v: number) => `${Math.round(v * 100)} %`;
+const range = (vs: number[], f: (v: number) => string) => {
+  if (!vs.length) return '–';
+  const lo = Math.min(...vs), hi = Math.max(...vs);
+  return lo === hi ? f(lo) : `${f(lo)}…${f(hi)}`;
+};
+
+/** What a phaser layer encoder shows for `attr` on `unit`: ring fill 0..1
+ * and text. null = no phaser moves it (the encoder sits idle). */
+export function layerReadout(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string, layer: Layer): { value: number; text: string } | null {
+  const hit = phaserOf(show, prog, unit, attr);
+  if (!hit) return null;
+  const { p, line } = hit;
+  const cur = prog?.phaser_step ?? 0, all = !!prog?.all_steps;
+  const at = stepsOf(p, cur, all);
+  const steps = at.map((i) => p.steps[i]);
+  switch (layer) {
+    case 'speed': { const b = attrBpm(p, attr); return { value: Math.min(1, b / 240), text: `${+b.toFixed(1)} BPM` }; }
+    case 'phase': { const d = unitPhase(p, line, unit, hit.index, hit.count, attr); return { value: d / 360, text: `${Math.round(d)}°` }; }
+    case 'accel': case 'decel': {
+      const k = layer === 'accel' ? 0 : 1;
+      const vs = steps.map((s) => s.ease?.[attr]?.[k] ?? (k ? s.decel : s.accel) ?? -1);
+      return { value: vs.length ? (vs[0] + 1) / 3 : 0, text: range(vs, pct) };
+    }
+    case 'transition': {
+      const vs = steps.map((s) => s.transition ?? p.transition ?? 1);
+      return { value: vs[0] ?? 0, text: range(vs, pct) };
+    }
+    case 'width': {
+      const vs = at.map((i) => stepWidth(p, i));
+      return { value: Math.min(1, (vs[0] ?? 0) / 4), text: range(vs, pct) };
+    }
+    case 'relative': {
+      const own = p.mode === 'relative';
+      const vs = steps.map((s) => (own ? s.values[attr] : s.relative?.[attr]) ?? 0);
+      return { value: Math.min(1, Math.abs(vs[0] ?? 0)), text: range(vs, (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`) };
+    }
+    default: return null;
+  }
+}
+
+/** The small step strip under an encoder: one entry per step, the current
+ * one lit, an empty new step shown as a dashed "n ?". */
+export function stepStrip(values: (number | undefined)[] | null, cur: number, m: number, all: boolean, fmt: (v: number) => string, live?: number) {
+  const vals = values ?? [live];
+  const n = Math.max(m, vals.length);
+  const out: { text: string; on: boolean; ghost: boolean }[] = [];
+  for (let i = 0; i < n; i++) {
+    // A static value is step 1 only; later steps hold nothing yet.
+    const v = values ? vals[i] : i === 0 ? live : undefined;
+    out.push({ text: `${i + 1} · ${v === undefined ? '–' : fmt(v)}`, on: all || i === cur, ghost: v === undefined && i > 0 });
+  }
+  if (!all && cur >= n) out.push({ text: `${cur + 1} ?`, on: true, ghost: true });
+  return out;
+}
+
+/** "0 › 100" for the fixture sheet's Steps column. */
+export function stepsText(values: (number | undefined)[] | null, fmt: (v: number) => string): string {
+  if (!values) return '';
+  return values.map((v) => (v === undefined ? '–' : fmt(v))).join(' › ');
+}

@@ -51,6 +51,12 @@ export const COMMAND_KEYS: CommandKey[] = [
 export const CONTROLLER_KEYS: CommandKey[] = [
   { l: 'Feature +', act: () => ui.stepFeatureGroup(1) },
   { l: 'Feature -', act: () => ui.stepFeatureGroup(-1) },
+  // MA3 programmer steps (encoder bar step bar, board A2).
+  { l: 'Next Step', act: () => engine.fire({ cmd: 'phaser_step', move: 'next' }) },
+  { l: 'Prev Step', act: () => engine.fire({ cmd: 'phaser_step', move: 'prev' }) },
+  { l: 'All Steps', act: () => engine.fire({ cmd: 'phaser_step', move: 'all' }) },
+  // Hold Step (latched): each preset tapped fills its own step.
+  { l: 'Step', act: () => (ui.stepHeld = !ui.stepHeld) },
 ];
 
 export const commandKey = (label: string) => [...COMMAND_KEYS, ...CONTROLLER_KEYS].find((k) => k.l === label);

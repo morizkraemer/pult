@@ -8,7 +8,7 @@
 // the engine at most every 80 ms.
 
 import { engine } from './engine.svelte';
-import { attributes, circle, freeOf, isIntensity, layerOf, layerValue, lineSlot, motionEnd, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
+import { attributes, circle, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
 import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
 import { applyForm, rotate, type Form } from './phaserForms';
@@ -207,8 +207,8 @@ class PhaserEdit {
   #computeValues(a: string): number[] {
     const p = this.phaser, rel = this.relative;
     if (!p) return [];
-    let last = p.steps.map((s) => layerOf(p, s, a, rel)).find((v) => v !== undefined) ?? this.baseOf(a);
-    return p.steps.map((s) => (last = layerOf(p, s, a, rel) ?? last));
+    let last = p.steps.map((s) => shownOf(p, s, a, rel)).find((v) => v !== undefined) ?? this.baseOf(a);
+    return p.steps.map((s) => (last = shownOf(p, s, a, rel) ?? last));
   }
   /** Where an axis the phaser does not move sits: 0 relative, else the target's programmer value (or the middle). */
   baseOf(a: string): number {
@@ -800,6 +800,14 @@ function putLayer(q: Phaser, i: number, a: string, rel: boolean, v: number) {
   if (!s) return;
   if (rel) { if (q.mode === 'relative') s.values[a] = v; else (s.relative ??= {})[a] = v; return; }
   toLayered(q);
+  // Programmer steps keep a value per fixture (a fan): they all move by
+  // the same amount, so the fan stays.
+  const own = Object.values(s.fixtures ?? {}).filter((x) => x[a] !== undefined);
+  if (own.length) {
+    const was = s.values[a] ?? own[0][a];
+    for (const x of own) x[a] = Math.max(0, Math.min(1, x[a] + v - was));
+    if (s.values[a] === undefined) return;
+  }
   s.values[a] = v;
 }
 

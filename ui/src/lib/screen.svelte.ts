@@ -27,6 +27,8 @@ export type Popup =
   | { kind: 'executor' }
   /** The phaser editor at large size (from a small editor window, board 19B). */
   | { kind: 'phaser' }
+  /** MAtricks from the encoder bar (MA3 opens its MAtricks toolbar there). */
+  | { kind: 'matricks' }
   | null;
 export type Menu = 'patch' | 'setup' | 'mapping' | 'display' | null;
 
