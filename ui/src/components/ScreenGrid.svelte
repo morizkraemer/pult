@@ -111,7 +111,7 @@
     }
   }
 
-  const pos = (r: Rect) => `left:calc(${(r.x / g.cols) * 100}% + 1px);top:calc(${(r.y / g.rows) * 100}% + 1px);width:calc(${(r.w / g.cols) * 100}% - 2px);height:calc(${(r.h / g.rows) * 100}% - 2px)`;
+  const pos = (r: Rect) => `left:calc(${(r.x / g.cols) * 100}% + 3px);top:calc(${(r.y / g.rows) * 100}% + 3px);width:calc(${(r.w / g.cols) * 100}% - 6px);height:calc(${(r.h / g.rows) * 100}% - 6px)`;
   const zoom = (w: WindowSpec) => (w.settings?.font === 'small' ? 0.85 : w.settings?.font === 'large' ? 1.25 : 1);
 </script>
 
