@@ -67,7 +67,7 @@
   /* One object per screen grid cell: rows divide the window height exactly. */
   .grid.cells { gap: 3px; --rh: calc((100cqh - 6px - (var(--rows) - 1) * 3px) / var(--rows)); grid-auto-rows: var(--rh);
     /* One small dot where four slots meet, in the gap between them. */
-    --px: calc((100% - 3px) / var(--cols)); --py: calc(var(--rh) + 3px);
+    --px: calc((100cqw - 3px) / var(--cols)); --py: calc(var(--rh) + 3px);
     background-image: radial-gradient(circle, #3a3a3a 1px, transparent 1.4px); background-size: var(--px) var(--py);
     background-position: calc(1.5px - var(--px) / 2) calc(1.5px - var(--py) / 2); }
   .grid.cells .tile { height: auto; scroll-snap-align: start; }
