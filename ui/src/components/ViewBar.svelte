@@ -43,6 +43,7 @@
 </script>
 
 <nav aria-label="View bar">
+  <div class="btns">
   {#each s.buttons as id, i}
     {@const on = id != null && s.view === id}
     <button type="button" class="vb" class:on class:emp={id == null}
@@ -51,17 +52,18 @@
       <span class="n">{screens.number}.{i + 1}</span><span class="l">{label(id)}{on && s.changed ? ' *' : ''}</span>
     </button>
   {/each}
-  <span style="flex:1"></span>
+  </div>
   <button type="button" class="vb menu" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>
 </nav>
 
 <style>
-  nav { width: 84px; flex: none; display: flex; flex-direction: column; gap: 2px; background: #0d0d0d; border: 1px solid var(--line); padding: 2px; min-height: 0; overflow: auto; }
+  nav { width: 84px; flex: none; display: flex; flex-direction: column; gap: 2px; background: #0d0d0d; border: 1px solid var(--line); padding: 2px; min-height: 0; }
+  .btns { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
   .vb { height: 56px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left;
     border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; padding: 4px 5px; -webkit-touch-callout: none; }
   .vb .n { font-family: var(--mono); font-size: 9px; color: var(--dim); }
   .vb .l { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vb.emp { border-style: dashed; color: #6f6f6f; }
   .vb.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
-  .vb.menu { height: 44px; align-items: center; justify-content: center; }
+  .vb.menu { height: 56px; align-items: center; justify-content: center; }
 </style>
