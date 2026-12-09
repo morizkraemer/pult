@@ -14,6 +14,8 @@
 
   // With a title tile the pool follows the screen grid: as many columns as the window has cells.
   const cols = $derived(head ? (columns > 0 ? columns : head.w) : columns);
+  // TEMP (prototype): title style from ?tt=a|b|c, to compare looks.
+  const tt = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('tt') ?? '';
   const slots = $derived.by(() => {
     if (!showEmpty) return [...tiles].sort((a, b) => a.id - b.id);
     if (head) {
@@ -30,9 +32,9 @@
 </script>
 
 {#snippet grid()}
-  <div class="grid" class:cells={!!head} style="grid-template-columns:{cols > 0 ? `repeat(${cols},minmax(0,1fr))` : 'repeat(auto-fill,minmax(78px,1fr))'};--rows:{head?.h ?? 1}">
+  <div class="grid" class:cells={!!head} style="grid-template-columns:{cols > 0 ? `repeat(${cols},minmax(0,1fr))` : 'repeat(auto-fill,minmax(78px,1fr))'};--rows:{head?.h ?? 1};--cols:{cols || 1}">
     {#if head}
-      <button type="button" class="tile title" aria-label="{head.title}: tap for settings, drag to move" onpointerdown={head.move}>
+      <button type="button" class="tile title tt-{tt}" aria-label="{head.title}: tap for settings, drag to move" onpointerdown={head.move}>
         <span class="n">≡{#if head.mark}<i>{head.mark}</i>{/if}</span><span class="l" class:long={head.title.length > 7}>{head.title}</span>
       </button>
     {/if}
@@ -58,23 +60,29 @@
   .grid { display: grid; gap: 2px; padding: 3px; }
   .grid .tile { height: 54px; position: relative; }
   /* One object per screen grid cell: rows divide the window height exactly. */
-  .grid.cells { gap: 3px; grid-auto-rows: calc((100cqh - 6px - (var(--rows) - 1) * 3px) / var(--rows)); }
+  .grid.cells { gap: 3px; --rh: calc((100cqh - 6px - (var(--rows) - 1) * 3px) / var(--rows)); grid-auto-rows: var(--rh);
+    /* One small dot where four slots meet, in the gap between them. */
+    --px: calc((100% - 3px) / var(--cols)); --py: calc(var(--rh) + 3px);
+    background-image: radial-gradient(circle, #3a3a3a 1px, transparent 1.4px); background-size: var(--px) var(--py);
+    background-position: calc(1.5px - var(--px) / 2) calc(1.5px - var(--py) / 2); }
   .grid.cells .tile { height: auto; scroll-snap-align: start; }
   .grid.cells .title { padding-left: 4px; padding-right: 1px; }
   /* Stored objects stand out from the slab: lighter fill, brighter label. */
   .grid.cells .tile:not(.emp):not(.sel):not(.run):not(.title) { background: #262626; border-color: #404040; color: var(--bright); }
   .grid.cells .tile.run { background: #1b261d; }
   /* Empty slots: a faint outline and number, clearly behind the stored objects. */
-  .grid.cells .tile.emp { --c: #343434; --k: 5px; border-color: transparent; opacity: 1; background-origin: border-box; background:
-    linear-gradient(var(--c), var(--c)) left top / var(--k) 1px no-repeat border-box, linear-gradient(var(--c), var(--c)) left top / 1px var(--k) no-repeat border-box,
-    linear-gradient(var(--c), var(--c)) right top / var(--k) 1px no-repeat border-box, linear-gradient(var(--c), var(--c)) right top / 1px var(--k) no-repeat border-box,
-    linear-gradient(var(--c), var(--c)) left bottom / var(--k) 1px no-repeat border-box, linear-gradient(var(--c), var(--c)) left bottom / 1px var(--k) no-repeat border-box,
-    linear-gradient(var(--c), var(--c)) right bottom / var(--k) 1px no-repeat border-box, linear-gradient(var(--c), var(--c)) right bottom / 1px var(--k) no-repeat border-box; }
+  .grid.cells .tile.emp { background: none; border-color: transparent; opacity: 1; }
   .grid.cells .tile.emp .n { color: #4d4d4d; }
   .title { position: sticky; top: 0; z-index: 1; background: #3a3a3a; border-color: #565656; cursor: grab; touch-action: none; }
   .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: #cfcfcf; display: flex; justify-content: space-between; }
   .title .n i { font: 9px var(--mono); font-style: normal; color: #b0b0b0; }
   .title .l { color: #fff; font-weight: 700; font-size: 13px; }
+  .title.tt-a { background: #d2d2d2; border-color: #d2d2d2; }
+  .title.tt-a .l { color: #111; } .title.tt-a .n, .title.tt-a .n i { color: #444; }
+  .title.tt-b { background: none; border-color: transparent; }
+  .title.tt-b .l { font-size: 14px; } .title.tt-b .l.long { font-size: 11px; }
+  .title.tt-c { background: #24425c; border-color: #3a6388; }
+  .title.tt-c .n, .title.tt-c .n i { color: #a9c6df; }
   .title .l.long { font-size: 10.5px; letter-spacing: -.5px; }
   .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; }
 </style>
