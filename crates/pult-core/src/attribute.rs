@@ -119,6 +119,7 @@ impl Attribute {
                     || name.starts_with("CTO")
                     || name.starts_with("CTB")
                     || name.starts_with("ColorMacro")
+                    || is_numbered_color_wheel(name)
                 {
                     PresetKind::Color
                 } else if name.starts_with("Gobo") {
@@ -130,6 +131,15 @@ impl Attribute {
             _ => PresetKind::Beam,
         }
     }
+}
+
+/// GDTF wheel names past the first wheel and their functions: `Color2`,
+/// `Color2WheelSpin`, `Color1WheelIndex` … (the first wheel's select
+/// channel `Color1` is [`Attribute::ColorWheel`]). These belong to Color,
+/// like MA3 files them, not to Beam.
+fn is_numbered_color_wheel(name: &str) -> bool {
+    name.strip_prefix("Color")
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 impl fmt::Display for Attribute {
@@ -199,6 +209,15 @@ impl PresetKind {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn numbered_color_wheels_are_color() {
+        for n in ["Color2", "Color2WheelSpin", "Color1WheelIndex", "Color3"] {
+            assert_eq!(Attribute::parse(n).family(), PresetKind::Color, "{n}");
+        }
+        assert_eq!(Attribute::parse("ColorWheel").family(), PresetKind::Color);
+        assert_eq!(Attribute::parse("Colorful").family(), PresetKind::Beam);
+    }
+
     use super::*;
 
     #[test]

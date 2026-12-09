@@ -5,6 +5,8 @@ describe('feature groups', () => {
   it('follows the engine for imported names', () => {
     expect(groupOf('ColorSub_C').name).toBe('Color');
     expect(groupOf('CTC').name).toBe('Color');
+    expect(groupOf('Color2').name).toBe('Color');
+    expect(groupOf('Color2WheelSpin').name).toBe('Color');
     expect(groupOf('Gobo2').name).toBe('Gobo');
     expect(groupOf('Quadray 1').name).toBe('Beam');
   });

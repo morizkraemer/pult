@@ -25,7 +25,7 @@ export const SHORT: Record<string, string> = {
   Dimmer: 'Dim', Pan: 'Pan', Tilt: 'Tilt', ColorR: 'R', ColorG: 'G', ColorB: 'B', ColorW: 'W',
   ColorA: 'A', ColorUV: 'UV', ColorWheel: 'CWheel', Shutter: 'Shut', Zoom: 'Zoom', Focus: 'Foc',
   Gobo: 'Gobo', GoboRotation: 'GRot', Prism: 'Prism', Iris: 'Iris', Frost: 'Frost', Speed: 'Speed', Control: 'Ctrl',
-  ColorSub_C: 'C', ColorSub_M: 'M', ColorSub_Y: 'Y', CTC: 'CTC', CTO: 'CTO', CTB: 'CTB', Gobo2: 'Gobo2',
+  ColorSub_C: 'C', ColorSub_M: 'M', ColorSub_Y: 'Y', CTC: 'CTC', CTO: 'CTO', CTB: 'CTB', Gobo2: 'Gobo2', Color2: 'CWheel2',
 };
 
 /** Attributes reachable through an id: a fixture's own and its cells', or
@@ -56,7 +56,7 @@ const COLOR_PREFIXES = ['ColorSub_', 'ColorMix', 'CTC', 'CTO', 'CTB', 'ColorMacr
 export function groupOf(attr: string): FeatureGroup {
   const g = FEATURE_GROUPS.find((x) => x.attributes.includes(attr));
   if (g) return g;
-  if (COLOR_PREFIXES.some((p) => attr.startsWith(p))) return FEATURE_GROUPS[3];
+  if (COLOR_PREFIXES.some((p) => attr.startsWith(p)) || /^Color\d/.test(attr)) return FEATURE_GROUPS[3];
   if (attr.startsWith('Gobo')) return FEATURE_GROUPS[2];
   return BEAM;
 }
