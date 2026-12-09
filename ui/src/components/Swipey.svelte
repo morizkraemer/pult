@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Swipey keys (boards 16A/16B): a 3 × 3 block of keyword keys around
   // the held pool tile, plus the Label and Delete pop-ups they open.
-  import { swipey, enabled, LAYOUT, KEY_LABEL, CELL } from '../lib/swipey.svelte';
+  import { swipey, CELL } from '../lib/swipey.svelte';
 
   const o = $derived(swipey.open);
   const W = CELL.w * 3 + CELL.gap * 2 + 8, H = CELL.h * 3 + CELL.gap * 2 + 8;
@@ -10,9 +10,11 @@
 {#if o}
   <div class="sw" role="menu" aria-label="Swipey commands for {o.target.words}"
     style="left:{o.x - W / 2}px;top:{o.y - H / 2}px;grid-template-columns:repeat(3,{CELL.w}px);grid-template-rows:repeat(3,{CELL.h}px);gap:{CELL.gap}px">
-    {#each LAYOUT as k}
-      {#if k}
-        <div class="tile c k" role="menuitem" aria-disabled={!enabled(o.target, k)} class:hot={o.hot === k} class:off={!enabled(o.target, k)} class:danger={k === 'delete'}>{KEY_LABEL[k]}</div>
+    {#each o.cells as c, i}
+      {#if c}
+        <div class="tile c k" role="menuitem" aria-disabled={!c.enabled} class:hot={o.hot === i} class:off={!c.enabled} class:danger={c.danger}>{c.label}</div>
+      {:else if i !== 4}
+        <div class="tile k off" aria-hidden="true"></div>
       {:else}
         <div class="tile hub"><span class="n">{o.target.words}</span><span class="l">{o.target.name || ' '}</span></div>
       {/if}

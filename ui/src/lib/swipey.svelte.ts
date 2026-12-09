@@ -2,6 +2,11 @@
 // and eight keyword keys open around it; slide onto one and let go. The
 // tile is the object, the key is the keyword, and it all runs through the
 // command line, so it does exactly what typing it would. Boards 16A/16B.
+//
+// Reusable: any element can take `use:swipeTile={() => target}`. A pool
+// object gives `words` and gets the eight pool keywords; anything else
+// (an encoder, a sheet row …) passes its own `keys` instead, up to eight,
+// in compass order. Executor-style "hold = open something" is `holdAction`.
 
 import { ui } from './ui.svelte';
 import { rights } from './rights.svelte';
@@ -32,6 +37,32 @@ export interface SwipeTarget {
   /** What Edit and Settings do for this object, where they mean something. */
   edit?: () => void;
   settings?: () => void;
+  /** Own keys instead of the pool keywords: 8 slots in compass order
+   * NW, N, NE, W, E, SW, S, SE; null leaves a slot empty. */
+  keys?: (SwipeKeyDef | null)[];
+}
+
+/** A key a caller defines (SwipeTarget.keys). */
+export interface SwipeKeyDef {
+  label: string;
+  run: () => void;
+  /** Greyed out, does nothing. */
+  off?: boolean;
+  /** Red text, for destructive keys. */
+  danger?: boolean;
+}
+
+/** One key of the 3 × 3 block as drawn and run. */
+export interface SwipeCell { label: string; enabled: boolean; danger: boolean; run: () => void }
+
+/** The 9 cells for a target, row by row; index 4 (the middle) is null. */
+export function cells(t: SwipeTarget): (SwipeCell | null)[] {
+  if (t.keys) {
+    const k = [...t.keys.slice(0, 8), ...Array(Math.max(0, 8 - t.keys.length)).fill(null)];
+    k.splice(4, 0, null);
+    return k.map((d: SwipeKeyDef | null) => d && { label: d.label, enabled: !d.off, danger: !!d.danger, run: d.run });
+  }
+  return LAYOUT.map((k) => k && { label: KEY_LABEL[k], enabled: enabled(t, k), danger: k === 'delete', run: () => void swipey.run(t, k) });
 }
 
 /** Whether a keyword applies to the object. */
@@ -46,14 +77,16 @@ export function enabled(t: SwipeTarget, k: SwipeKey): boolean {
   }
 }
 
-/** Which key a point picks, relative to the block's centre: the 3 × 3 grid
- * extended outward, so sliding past a key still picks it. Null in the middle. */
-export function keyAt(dx: number, dy: number): SwipeKey | null {
+/** Which cell a point picks, relative to the block's centre: the 3 × 3 grid
+ * extended outward, so sliding past a key still picks it. 4 = the middle. */
+export function cellAt(dx: number, dy: number): number {
   const hw = CELL.w / 2 + CELL.gap / 2, hh = CELL.h / 2 + CELL.gap / 2;
   const col = dx < -hw ? 0 : dx > hw ? 2 : 1;
   const row = dy < -hh ? 0 : dy > hh ? 2 : 1;
-  return LAYOUT[row * 3 + col];
+  return row * 3 + col;
 }
+/** The pool keyword at a point (null in the middle). */
+export const keyAt = (dx: number, dy: number): SwipeKey | null => LAYOUT[cellAt(dx, dy)];
 
 /** Where the block goes: centred on the tile, kept inside the screen. */
 export function place(cx: number, cy: number, vw: number, vh: number, margin = 6) {
@@ -63,7 +96,7 @@ export function place(cx: number, cy: number, vw: number, vh: number, margin = 6
   return { x, y };
 }
 
-type Open = { target: SwipeTarget; x: number; y: number; hot: SwipeKey | null };
+type Open = { target: SwipeTarget; cells: (SwipeCell | null)[]; x: number; y: number; hot: number | null };
 
 class Swipey {
   open = $state<Open | null>(null);
@@ -74,26 +107,27 @@ class Swipey {
 
   show(target: SwipeTarget, rect: DOMRect) {
     const p = place(rect.left + rect.width / 2, rect.top + rect.height / 2, innerWidth, innerHeight);
-    this.open = { target, ...p, hot: null };
+    this.open = { target, cells: cells(target), ...p, hot: null };
   }
   point(px: number, py: number) {
     const o = this.open;
     if (!o) return;
-    const k = keyAt(px - o.x, py - o.y);
-    const hot = k && enabled(o.target, k) ? k : null;
+    const i = cellAt(px - o.x, py - o.y);
+    const hot = o.cells[i]?.enabled ? i : null;
     if (hot === o.hot) return;
     o.hot = hot;
     // The command line's echo previews what letting go will do.
-    ui.echo = { text: hot ? `${KEY_LABEL[hot]} ${o.target.words} · let go to run` : o.target.words, error: false };
+    ui.echo = { text: hot != null ? `${o.cells[hot]!.label} ${o.target.words} · let go to run` : o.target.words, error: false };
   }
   close() { this.open = null; }
   /** Let go: runs the key under the finger, if any. */
   release() {
     const o = this.open;
     this.open = null;
-    // The "let go to run" preview is done; keys that open a pop-up leave no echo.
-    if (o?.hot && ['label', 'delete', 'edit', 'settings'].includes(o.hot)) ui.echo = { text: '', error: false };
-    if (o?.hot) void this.run(o.target, o.hot);
+    if (o?.hot == null) return;
+    // The "let go to run" preview is done; a key that needs a target sets its own hint.
+    ui.echo = { text: '', error: false };
+    o.cells[o.hot]?.run();
   }
 
   async run(t: SwipeTarget, k: SwipeKey) {

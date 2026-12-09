@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enabled, keyAt, place, CELL, type SwipeTarget } from './swipey.svelte';
+import { cells, enabled, keyAt, place, CELL, type SwipeTarget } from './swipey.svelte';
 
 const t = (o: Partial<SwipeTarget> = {}): SwipeTarget => ({ words: 'Group 9', name: 'Front wash', empty: false, ...o });
 
@@ -27,5 +27,18 @@ describe('Swipey keys', () => {
     expect(p.x).toBeGreaterThan(CELL.w);
     expect(p.y).toBeGreaterThan(CELL.h);
     expect(place(640, 400, 1280, 800)).toEqual({ x: 640, y: 400 });
+  });
+  it('a caller can bring its own keys, in compass order', () => {
+    let ran = '';
+    const c = cells(t({ keys: [null, { label: 'Fine', run: () => (ran = 'fine') }, null, { label: 'Off', run: () => {}, danger: true }, { label: 'Calc', run: () => {}, off: true }] }));
+    expect(c.length).toBe(9);
+    expect(c[4]).toBe(null);
+    expect(c[1]?.label).toBe('Fine');
+    expect(c[3]?.danger).toBe(true);
+    expect(c[5]?.enabled).toBe(false);
+    expect(c[8]).toBe(null);
+    c[1]!.run();
+    expect(ran).toBe('fine');
+    expect(cells(t()).filter(Boolean).length).toBe(8);
   });
 });
