@@ -426,9 +426,9 @@
   .tiles .tile { height: 50px; }
   .tile.ro { opacity: .8; }
   .tile.ed { cursor: text; }
-  .tile.on { border-color: var(--sel); }
+  .tile.on { border-color: var(--sel-line); background: var(--sel-bg); }
   .tile.ed input, .tile.ed select { width: 100%; min-width: 0; height: 24px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 4px; font-size: 12px; box-sizing: border-box; }
-  .tile.ed input:focus, .tile.ed select:focus { border-color: var(--sel); outline: none; }
+  .tile.ed input:focus, .tile.ed select:focus { border-color: var(--sel-edge); outline: none; }
   .acts { display: flex; gap: 2px; padding: 0 3px 3px; }
   .acts .tile { height: 46px; flex: 1; }
   .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }

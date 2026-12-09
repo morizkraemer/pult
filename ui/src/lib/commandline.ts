@@ -50,6 +50,21 @@ export interface Parsed {
   step?: 1 | -1;
   /** MA3 programmer steps: `Next Step`, `Prev Step`, `Step 3`, `Step All`, `Delete Step 2`. */
   phaserStep?: { move: 'next' | 'prev' | 'all' } | { goto: number };
+  /** Selection grid lines (MA3): `Down`, `Up`, `Grid 0 / 2`, `Grid "New Line"`. */
+  grid?: { down?: true; up?: true; x?: number; y?: number; mode?: 'append_x' | 'new_line' | 'none' };
+}
+
+/** The selection grid's own short lines, which are whole lines on their own. */
+function gridLine(text: string): Parsed['grid'] | null {
+  const t = text.trim();
+  if (/^down$/i.test(t)) return { down: true };
+  // Only a bare "Up": "Up Cue 3" stays Update (MA3 short form).
+  if (/^up$/i.test(t)) return { up: true };
+  let m = /^grid\s+(-?\d+)\s*\/\s*(-?\d+)$/i.exec(t);
+  if (m) return { x: parseInt(m[1]), y: parseInt(m[2]) };
+  m = /^grid\s+"?\s*(append ?x|new ?line|none)\s*"?$/i.exec(t);
+  if (m) { const w = m[1].toLowerCase().replace(' ', ''); return { mode: w === 'appendx' ? 'append_x' : w === 'newline' ? 'new_line' : 'none' }; }
+  return null;
 }
 
 // Words the operator may type, with MA3's usual short forms.
@@ -128,6 +143,8 @@ export function tokenize(text: string): string[] {
 }
 
 export function parse(text: string): Parsed {
+  const g = gridLine(text);
+  if (g) return { objects: [], options: [], grid: g };
   const toks = tokenize(text);
   const p: Parsed = { objects: [], options: [] };
   let i = 0;
@@ -387,7 +404,7 @@ export interface Context {
 
 /** Store into something that exists without an option: the Store options pop-up asks. */
 export type StoreAsk =
-  | { kind: 'cue'; sequence: number; number: number; name?: string; cueOnly?: boolean; filter?: PresetKind[] }
+  | { kind: 'cue'; sequence: number; number: number; name?: string; cueOnly?: boolean; skipTracked?: boolean; filter?: PresetKind[] }
   | { kind: 'preset'; preset: PresetRef; name?: string; scope?: PresetScope };
 export type PresetScope = 'selective' | 'global' | 'universal';
 const SCOPES: PresetScope[] = ['selective', 'global', 'universal'];
@@ -574,6 +591,12 @@ export function plan(p: Parsed, ctx: Context): Plan {
     const sel = p.objects.length ? plan({ ...p, phaserStep: undefined }, ctx).commands : [];
     return { commands: [...sel, { cmd: 'phaser_step', move: 'goto' in ps ? { goto: ps.goto } : ps.move }] };
   }
+  if (p.grid) {
+    const g = p.grid;
+    if (g.down) return { commands: [{ cmd: 'select_down' }] };
+    if (g.up) return { commands: [{ cmd: 'select_up' }] };
+    return { commands: [{ cmd: 'set_grid_cursor', ...(g.x !== undefined ? { x: g.x, y: g.y } : {}), ...(g.mode ? { mode: g.mode } : {}) }] };
+  }
   switch (p.verb) {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
     case 'oops': return { commands: [{ cmd: 'oops' }] };
@@ -605,6 +628,9 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label ?? '' }] };
       const mode = p.options.find((o) => STORE_MODES.includes(o));
       const cueOnly = p.options.includes('cueonly');
+      // Store Cue 5 /skiptracked: values that already track in are left out (dot2-style).
+      const skipTracked = p.options.includes('skiptracked');
+      const sk = skipTracked ? { skipTracked } : {};
       // Store Cue 5 /color /position: only those feature groups.
       const filter = p.options.filter((o) => o !== 'all' && (PRESET_KINDS as string[]).includes(o)) as PresetKind[];
       const f = filter.length ? { filter } : {};
@@ -618,8 +644,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const sequence = editing ? editing.sequence : cueSequence(ctx, p);
           const number = editing ? editing.number : cue?.spans.length ? single(cue) : undefined;
           const exists = number !== undefined && !!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number);
-          if (exists && !mode) return { commands: [], storeAsk: { kind: 'cue', sequence, number: number!, ...(p.label ? { name: p.label } : {}), ...(cueOnly ? { cueOnly } : {}), ...f } };
-          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(cueOnly ? { cue_only: true } : {}), ...(p.label ? { name: p.label } : {}), ...f }] };
+          if (exists && !mode) return { commands: [], storeAsk: { kind: 'cue', sequence, number: number!, ...(p.label ? { name: p.label } : {}), ...(cueOnly ? { cueOnly } : {}), ...sk, ...f } };
+          return { commands: [{ cmd: 'store_cue', sequence, ...(number !== undefined ? { number } : {}), ...(mode ? { mode } : {}), ...(cueOnly ? { cue_only: true } : {}), ...(skipTracked ? { skip_tracked: true } : {}), ...(p.label ? { name: p.label } : {}), ...f }] };
         }
         case 'executor': {
           const ref = first.spans[0].from;
@@ -743,6 +769,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       }
       if (first.kind === 'executor') return { commands: [{ cmd: `executor_${name}`, ...execRef(ctx, first.spans[0].from) }] };
       if (first.kind === 'sequence') return { commands: [{ cmd: name, sequence: single(first) }] };
+      // MA3 selection grid: Off + a fixture takes it out of the selection.
+      if (p.verb === 'off' && first.kind === 'fixture') return { commands: [{ cmd: 'select', fixtures: p.objects.filter((o) => o.kind === 'fixture').flatMap((o) => expandFixtures(o, ctx.show)), mode: 'remove' }] };
       throw new Error(`${p.verb} needs an Executor or a Sequence`);
     }
 

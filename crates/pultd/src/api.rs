@@ -108,6 +108,10 @@ pub enum Command {
     /// MA3 Down / Up: into the selected fixtures' cells and back.
     SelectDown,
     SelectUp,
+    /// One Next/Prev step directly (tap in the selection grid).
+    SelectStep {
+        step: usize,
+    },
     /// MAtricks and Align for the selection (replaces all of them).
     SetMatricks {
         matricks: Matricks,
@@ -253,6 +257,10 @@ pub enum Command {
         /// MA3 Tracking Shield: off, up_from_zero (↑0), above_zero (>0).
         #[serde(default)]
         shield: pult_core::tracking::Shield,
+        /// Skip tracked values (dot2-style, off like MA3): values equal to
+        /// what tracks into the cue from the same source are not stored.
+        #[serde(default)]
+        skip_tracked: bool,
     },
     StoreGroup {
         group: GroupId,
@@ -395,6 +403,11 @@ pub enum Command {
     InputUnbind {
         device: String,
         control: pult_core::input::Control,
+    },
+    /// Command key lights from the screen with controller input on, by
+    /// key label; keys bound to a controller show them.
+    KeyLights {
+        lights: std::collections::BTreeMap<String, pult_core::input::Light>,
     },
 }
 

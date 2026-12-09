@@ -51,7 +51,7 @@
   .k { width: 130px; flex: none; color: #a8a8a8; }
   .val { min-width: 70px; color: var(--bright); font-size: 14px; }
   .btn { height: 44px; min-width: 44px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
-  .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
   input { width: 80px; height: 44px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }
   .dim { font-size: 11px; flex-basis: 100%; padding-left: 136px; }

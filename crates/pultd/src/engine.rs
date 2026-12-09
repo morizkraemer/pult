@@ -322,6 +322,24 @@ impl Engine {
     }
 
     /// One value from a controller.
+    /// A controller was plugged in (or found at start): a show with no
+    /// bindings for it gets its profile's default layout, if it has one.
+    pub fn device_connected(&mut self, device: &str) {
+        if self.show.input.bindings.iter().any(|b| b.device == device) {
+            return;
+        }
+        let Some(p) = pult_core::input::profile_for(device) else {
+            return;
+        };
+        let defaults = p.default_bindings(device);
+        if defaults.is_empty() {
+            return;
+        }
+        tracing::info!("{device}: default layout of {}", p.name);
+        self.show.input.bindings.extend(defaults);
+        self.show_changed();
+    }
+
     pub fn input_event(&mut self, ev: &pult_core::input::InputEvent) {
         let now = self.now();
         let state_backup = self.state.clone();
@@ -638,6 +656,7 @@ impl Engine {
             }
             Command::SelectDown => st.select_down(show).map_err(e)?,
             Command::SelectUp => st.select_up(show).map_err(e)?,
+            Command::SelectStep { step } => st.select_step(step).map_err(e)?,
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }
@@ -775,8 +794,9 @@ impl Engine {
                 cue_only,
                 filter,
                 shield,
+                skip_tracked,
             } => {
-                let number = state::store_cue(
+                let number = state::store_cue_with(
                     &mut self.show,
                     &self.state,
                     sequence,
@@ -787,6 +807,7 @@ impl Engine {
                     cue_only,
                     &filter,
                     shield,
+                    skip_tracked,
                 )
                 .map_err(e)?;
                 self.show_changed();
@@ -897,6 +918,7 @@ impl Engine {
                 self.screen_events.extend(evs);
             }
             Command::InputLearn { on } => self.input.learn(on),
+            Command::KeyLights { lights } => self.input.key_lights = lights,
             Command::SetInput { input } => {
                 self.input_error = None;
                 self.show.input = input;
@@ -1171,6 +1193,21 @@ mod tests {
             !e.state.playbacks.contains_key(&1),
             "deleting the running cue turns it off"
         );
+    }
+
+    #[test]
+    fn profile_default_layout_only_when_unmapped() {
+        let mut e = engine();
+        e.device_connected("Traktor Kontrol F1");
+        let n = e.show.input.bindings.len();
+        assert!(n > 20);
+        // Plugged in again: the show's own (edited) mapping stays.
+        e.show.input.bindings.truncate(1);
+        e.device_connected("Traktor Kontrol F1");
+        assert_eq!(e.show.input.bindings.len(), 1);
+        // No profile layout: nothing.
+        e.device_connected("nanoKONTROL2");
+        assert_eq!(e.show.input.bindings.len(), 1);
     }
 
     #[test]

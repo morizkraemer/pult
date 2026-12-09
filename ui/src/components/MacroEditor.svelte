@@ -88,7 +88,7 @@
   input { height: 36px; flex: 1; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; font-size: 13px; user-select: text; }
   .btn { height: 40px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
   .btn.sm { height: 36px; padding: 0; }
-  .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
   .acts { display: flex; gap: 4px; padding: 8px 12px; flex-wrap: wrap; }
   .foot { padding: 6px 12px; font-size: 11px; }

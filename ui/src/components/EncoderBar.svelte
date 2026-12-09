@@ -194,6 +194,9 @@
   const selSteps = $derived(snap?.selection?.steps ?? selection.length);
   const selText = $derived(prog?.step == null ? `All ${selection.length}` : `${prog.step + 1} of ${selSteps}`);
 
+  // This bar is the one controller encoders turn (not a window while the screen has its own bar).
+  const turnedHere = $derived(!(inWindow && screens.screen.bars.encoderBar));
+  const turned = (i: number) => turnedHere && controller.turned === i + 1;
   // Controller encoders turn what is on the bar, left to right (lib/controller).
   // The screen's bar wins over an Encoder bar window.
   $effect(() => {
@@ -249,8 +252,8 @@
     {:else}
       {@const r = timeRange}
       {@const name = timeLayer === 'fade' ? 'Fade' : 'Delay'}
-      <Encoder name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
-      <Encoder name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
+      <Encoder name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
+      <Encoder name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
       <div class="hint dim tl">
         <button type="button" class="chip" onclick={() => engine.fire({ cmd: 'clear_timing', delay: timeLayer === 'delay' })}>Reset</button>
         Individual {timeLayer} per fixture: phasers ripple in by it, Store writes it into the cue.
@@ -261,8 +264,8 @@
       <div class="hint dim">Select fixtures to see their selection grid positions.</div>
     {:else}
       {@const g = gridOf(activeSel[0])}
-      <Encoder name="Grid X" fn="GridPos · column" value={undefined} text={g ? String(g[1]) : '–'} active color={lcolor} onNudge={gridNudge('x')} />
-      <Encoder name="Grid Y" fn="GridPos · row" value={undefined} text={g ? String(g[2]) : '–'} active color={lcolor} onNudge={gridNudge('y')} />
+      <Encoder name="Grid X" fn="GridPos · column" value={undefined} text={g ? String(g[1]) : '–'} active color={lcolor} onNudge={gridNudge('x')} turned={turned(0)} />
+      <Encoder name="Grid Y" fn="GridPos · row" value={undefined} text={g ? String(g[2]) : '–'} active color={lcolor} onNudge={gridNudge('y')} turned={turned(1)} />
       <div class="hint dim tl">Selection grid position of the {activeSel.length === selection.length ? 'selection' : 'active fixtures'}: turn to move them a cell. MAtricks counts along it.</div>
     {/if}
   {:else if !selection.length}
@@ -270,8 +273,8 @@
   {:else if !encoders.length}
     <div class="hint dim">The selection has no {ui.featureGroup.name} attributes.</div>
   {:else}
-    {#each encs as e (e.a)}
-      <Encoder name={e.name} value={e.value} text={e.text} format={e.format} active={e.active} inactive={e.inactive} onNudge={nudge(e.a)}
+    {#each encs as e, i (e.a)}
+      <Encoder turned={turned(i)} name={e.name} value={e.value} text={e.text} format={e.format} active={e.active} inactive={e.inactive} onNudge={nudge(e.a)}
         fn={e.fn} onFn={e.ranges ? (ev) => (pop = { kind: 'ranges', a: e.a, ...popAt(ev) }) : undefined}
         letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} />
     {/each}

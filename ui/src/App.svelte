@@ -97,7 +97,7 @@
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
-  .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
+  .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel-line); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
   .mode.err { border-color: var(--warn); color: var(--warn); background: #241414; }
   .hl { background: none; border: 0; padding: 0; color: var(--dim); font-size: 11px; }
 </style>

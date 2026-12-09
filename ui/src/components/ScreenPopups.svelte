@@ -137,7 +137,7 @@
   .ph .dim { font-weight: 400; font-size: 11px; }
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
   .row .btn { height: 40px; }
-  .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
   .tabs { display: flex; border-bottom: 1px solid #333; padding: 0 6px; }
   .tab { height: 38px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 12px; }

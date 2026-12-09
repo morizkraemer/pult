@@ -555,12 +555,12 @@
   .cell { width: 52px; height: 24px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font-size: 12px; }
   .cv { height: 24px; padding: 0 6px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; color: inherit; font-size: 11px; }
   .chip { height: calc(var(--bar-h) - 4px); min-width: 26px; padding: 0 8px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; flex: none; }
-  .chip.on { border-color: var(--sel); color: var(--sel); }
+  .chip.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .chip.red { border-color: #5a2a2a; color: #f0a49a; }
   .chip:disabled { opacity: .35; }
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; }
   .tiles .tile { height: 46px; }
-  .tile.ed { border-color: var(--sel); }
+  .tile.ed { border-color: var(--sel-edge); }
   .tile.ed input { height: 22px; width: 100%; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font-size: 13px; }
   .note { padding: 8px; font-size: 11px; line-height: 1.4; background: var(--win); flex: 1; }
   .padwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; overflow-y: auto; }
@@ -572,12 +572,12 @@
   .chip.ph { color: var(--phaser); }
   .tools.shapes { padding: 0 6px 4px; }
   .tools .lbl { align-self: center; font-size: 11px; padding: 0 2px 0 8px; }
-  .chip.ed { display: inline-flex; align-items: center; gap: 4px; border-color: var(--sel); }
+  .chip.ed { display: inline-flex; align-items: center; gap: 4px; border-color: var(--sel-edge); }
   .chip.ed input { width: 56px; height: 20px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font-size: 12px; }
   .phases { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px; font-size: 11px; background: var(--win); }
   .pchip { height: 22px; display: inline-flex; align-items: center; padding: 0 6px; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--phaser); font-size: 11px; }
   .small { font-size: 11px; }
-  .picker { position: absolute; z-index: 4; left: 6px; top: calc(var(--bar-h) + 4px); max-width: calc(100% - 12px); padding: 6px; border: 1px solid var(--sel);
+  .picker { position: absolute; z-index: 4; left: 6px; top: calc(var(--bar-h) + 4px); max-width: calc(100% - 12px); padding: 6px; border: 1px solid var(--sel-edge);
     background: #151510; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
   .picker .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .picker .dim { width: 40px; font-size: 11px; }

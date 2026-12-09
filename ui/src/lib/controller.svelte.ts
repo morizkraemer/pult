@@ -6,10 +6,13 @@
 // forwards gamepads, so two open screens never run a key twice. It is a
 // setting of this browser; on by default on screen 1.
 
+import { SvelteSet } from 'svelte/reactivity';
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
+import { ui } from './ui.svelte';
 import { commandKey } from './commandKeys';
 import { gamepadChanges } from './input';
+import { keyLights, type LightState } from './keyLights';
 
 const STORAGE_KEY = 'pult.controllerInput';
 
@@ -24,6 +27,11 @@ class Controller {
   #takes = $state<boolean | null>(initial());
   /** Encoder bar's encoders, left to right (set by EncoderBar). */
   encoders: ((delta: number) => void)[] = [];
+  /** Command keys held on a controller: the on-screen key shows pressed. */
+  held = new SvelteSet<string>();
+  /** Encoder (1-6) a controller just turned, for a short flash. */
+  turned = $state<number | null>(null);
+  private turnTimer: ReturnType<typeof setTimeout> | undefined;
   /** Gamepads the browser sees, for the device list. */
   gamepads = $state<string[]>([]);
   private last = new Map<number, { buttons: number[]; axes: number[] }>();
@@ -38,11 +46,51 @@ class Controller {
   /** `{type: "input", target: "key"|"encoder", …}` from the engine. */
   handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number }) {
     if (!this.takesInput) return;
-    if (msg.target === 'key' && msg.pressed && msg.key) commandKey(msg.key)?.act();
-    else if (msg.target === 'encoder' && msg.index && msg.delta) this.encoders[msg.index - 1]?.(msg.delta);
+    if (msg.target === 'key' && msg.key) {
+      if (msg.pressed) { this.held.add(msg.key); commandKey(msg.key)?.act(); }
+      else this.held.delete(msg.key);
+    } else if (msg.target === 'encoder' && msg.index && msg.delta) {
+      this.encoders[msg.index - 1]?.(msg.delta);
+      this.turned = msg.index;
+      clearTimeout(this.turnTimer);
+      this.turnTimer = setTimeout(() => (this.turned = null), 150);
+    }
+  }
+
+  /** What the key lights (keyLights.ts) are worked out from. */
+  get lightState(): LightState {
+    const st = engine.snap?.state;
+    const p = st?.programmer;
+    return {
+      line: ui.line,
+      values: !!p && Object.keys(p.values).length > 0,
+      selection: !!p?.selection.length,
+      blind: st?.blind, preview: !!st?.preview, highlight: st?.highlight, freeze: st?.freeze,
+    };
+  }
+
+  /** Sends the lights of keys bound to a controller to the engine, which
+   *  shows them on the hardware. Only this screen if it takes input, only
+   *  on change, and again after a reconnect. */
+  private publishLights() {
+    let last = '';
+    $effect.root(() => {
+      $effect(() => {
+        if (!engine.connected) { last = ''; return; }
+        if (!this.takesInput) return;
+        const labels = new Set<string>();
+        for (const b of engine.show?.input?.bindings ?? []) if (b.target.kind === 'key') labels.add(b.target.key);
+        const lights = keyLights(labels, this.lightState);
+        const j = JSON.stringify(lights);
+        if (j === last) return;
+        last = j;
+        engine.fire({ cmd: 'key_lights', lights });
+      });
+    });
   }
 
   start() {
+    this.publishLights();
     if (typeof window === 'undefined' || !('getGamepads' in navigator)) return;
     const update = () => {
       this.gamepads = navigator.getGamepads().filter((g): g is Gamepad => !!g).map((g) => g.id);

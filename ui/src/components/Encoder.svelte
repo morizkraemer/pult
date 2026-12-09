@@ -10,7 +10,7 @@
   // `text` replaces the percentage, for encoders that are not 0..100 (BPM,
   // phase). `format` shows the value another way (slot name, degrees) and
   // still follows the finger.
-  let { name, value, active, inactive = false, text, format, onNudge, fn, onFn, letter, onLetter, steps, color, phased = false, idle = false }:
+  let { name, value, active, inactive = false, text, format, onNudge, fn, onFn, letter, onLetter, steps, color, phased = false, idle = false, turned = false }:
     { name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
       format?: (v: number) => string; onNudge: (delta: number) => void;
       /** Function strip ("Dimmer · Dim ▾"); `onFn` opens its list. */
@@ -23,7 +23,9 @@
       /** The attribute runs as a phaser (values in more than one step). */
       phased?: boolean;
       /** Nothing to turn in this layer (no phaser moves it). */
-      idle?: boolean } = $props();
+      idle?: boolean;
+      /** A controller encoder just moved it (a short flash). */
+      turned?: boolean } = $props();
   let el: HTMLDivElement;
   let last: { x: number; y: number } | null = null;
   let drag: Drag | null = null;
@@ -61,7 +63,7 @@
   const ring = $derived(idle ? '#3a3a3a' : active ? color ?? 'var(--prog)' : inactive ? '#9b6a63' : '#555');
 </script>
 
-<div class="enc" class:ms={phased} class:idle bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
+<div class="enc" class:ms={phased} class:idle class:turned bind:this={el} role="slider" tabindex="0" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}
   onpointerdown={down} onwheel={wheel}>
   {#if fn !== undefined}
     <button type="button" class="fn" disabled={!onFn} onclick={(e) => onFn?.(e)}>{fn}</button>
@@ -84,6 +86,7 @@
   .enc { display: flex; flex-direction: column; background: #161616; border: 1px solid #262626; border-radius: 2px; min-width: 0; min-height: 0;
     overflow: hidden; touch-action: none; cursor: ns-resize; }
   .enc.ms { border-color: #4a3d66; }
+  .enc.turned { border-color: var(--sel-line); background: var(--sel-bg); }
   .enc.idle .txt { opacity: .55; }
   .fn { height: 18px; flex: none; display: flex; align-items: center; padding: 0 6px; font-size: 10px; color: #a8a8a8; background: #1b1b1b;
     border: 0; border-bottom: 1px solid #262626; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; cursor: pointer; }

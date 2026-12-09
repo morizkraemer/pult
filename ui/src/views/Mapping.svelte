@@ -332,7 +332,7 @@
   .g6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .t { height: 44px; font-size: 11px; }
   .keys .t { height: 36px; }
-  .hwbox { border: 1px solid var(--sel); background: var(--sel-bg); padding: 10px 12px; border-radius: 2px; text-align: left; color: inherit; }
+  .hwbox { border: 1px solid var(--sel-line); background: var(--sel-bg); padding: 10px 12px; border-radius: 2px; text-align: left; color: inherit; }
   .hwbox.off { border-color: var(--tile-line); background: var(--tile); }
   .hwbox.wait { animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 50% { border-color: #6b5a24; } }

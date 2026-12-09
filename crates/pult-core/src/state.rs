@@ -1516,6 +1516,15 @@ impl EngineState {
         Ok(())
     }
 
+    /// Goes straight to one Next/Prev step (a tap in the selection grid).
+    pub fn select_step(&mut self, step: usize) -> Result<(), StateError> {
+        if step >= self.programmer.step_count() {
+            return Err(StateError::NoSelection);
+        }
+        self.programmer.step = Some(step);
+        Ok(())
+    }
+
     /// Prev: step to the previous fixture of the selection.
     pub fn select_prev(&mut self) -> Result<(), StateError> {
         let p = &self.programmer;
@@ -3077,6 +3086,29 @@ pub fn store_cue(
     filter: &[PresetKind],
     shield: crate::tracking::Shield,
 ) -> Result<f32, StateError> {
+    store_cue_with(
+        show, state, seq, number, name, fade, mode, cue_only, filter, shield, false,
+    )
+}
+
+/// [`store_cue`] with Skip tracked values (dot2-style store setting, off in
+/// MA3): programmer values that equal what already tracks into the cue, from
+/// the same source, are not written into it (and the cue's own value for
+/// them is taken out, so they track).
+#[allow(clippy::too_many_arguments)]
+pub fn store_cue_with(
+    show: &mut Show,
+    state: &EngineState,
+    seq: SequenceId,
+    number: Option<f32>,
+    name: Option<String>,
+    fade: Option<f32>,
+    mode: crate::edit::StoreMode,
+    cue_only: bool,
+    filter: &[PresetKind],
+    shield: crate::tracking::Shield,
+    skip_tracked: bool,
+) -> Result<f32, StateError> {
     use crate::edit::StoreMode;
     if state.programmer.is_empty() {
         return Err(StateError::EmptyProgrammer);
@@ -3161,6 +3193,11 @@ pub fn store_cue(
         });
     }
     let snapshot = show.clone();
+    let new_lines = if skip_tracked && mode != StoreMode::Remove {
+        lines.clone()
+    } else {
+        vec![]
+    };
     let s = show
         .sequences
         .iter_mut()
@@ -3213,6 +3250,9 @@ pub fn store_cue(
             });
             s.cues.sort_by(|a, b| a.number.total_cmp(&b.number));
         }
+    }
+    if !new_lines.is_empty() {
+        crate::tracking::skip_tracked(show, seq, number, &new_lines);
     }
     crate::tracking::after_change(
         &snapshot,

@@ -193,9 +193,9 @@
   .search input, .login input { flex: 1; }
   .chips { display: flex; gap: 2px; padding: 0 8px 4px; flex-wrap: wrap; }
   .kind { height: var(--chip-h); padding: 0 8px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; }
-  .kind.on { border-color: var(--sel); color: var(--sel); }
+  .kind.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   input { height: 34px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font-size: 13px; min-width: 0; }
-  input:focus { border-color: var(--sel); outline: none; }
+  input:focus { border-color: var(--sel-edge); outline: none; }
   .sm { height: 34px; padding: 0 10px; font-size: 11px; }
   .tile:disabled { opacity: .35; }
   .pad { padding: 2px 8px 4px; font-size: 11px; }

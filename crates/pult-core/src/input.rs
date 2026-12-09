@@ -294,6 +294,12 @@ pub struct InputRuntime {
     pub seen: BTreeMap<String, DeviceSeen>,
     /// Last DMX seen per (device, universe), to only act on changes.
     dmx: BTreeMap<(String, u16), Vec<u8>>,
+    /// Command key lights, by key label, from the screen with controller
+    /// input on (it knows the command line). Keys bound to a controller
+    /// show these.
+    pub key_lights: BTreeMap<String, Light>,
+    /// Seconds of ticks, for blinking.
+    clock: f64,
 }
 
 /// Encoder step per tick of a relative encoder (the same as a wheel notch).
@@ -447,6 +453,8 @@ impl InputRuntime {
     ) -> (Vec<ScreenEvent>, Vec<Feedback>) {
         let mut screen = Vec::new();
         let mut fb = Vec::new();
+        self.clock += dt as f64;
+        let blink_on = ((self.clock * BLINK_HZ * 2.0) as u64).is_multiple_of(2);
         for b in bindings {
             let key = (b.device.clone(), b.control.clone());
             if b.mode == InputMode::Rate {
@@ -465,10 +473,10 @@ impl InputRuntime {
                 continue;
             }
             let s = self.states.entry(key).or_default();
-            let Some(level) = target_level(show, st, &b.target, s) else {
+            let Some(look) = target_look(show, st, &b.target, b.mode, s, &self.key_lights) else {
                 continue;
             };
-            let Some(msg) = feedback_message(b, level) else {
+            let Some(msg) = feedback_message(b, look, blink_on) else {
                 continue;
             };
             if s.fb.as_ref() != Some(&msg) {
@@ -664,49 +672,113 @@ fn pick_up(b: &Binding, s: &BindState, target: Option<ExecutorId>, console: f32,
 }
 
 /// Level of a target for feedback, 0..1.
-fn target_level(show: &Show, st: &EngineState, t: &InputTarget, s: &BindState) -> Option<f32> {
+/// How a key or pad is lit. Devices show these as their profile says
+/// (brightness, colour codes); without a profile, Dim shows as off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Light {
+    /// Nothing there (no executor, nothing to do).
+    #[default]
+    Off,
+    /// There, not active: a mapped key, an executor with a sequence.
+    Dim,
+    /// Active: running executor, mode on, something to clear.
+    On,
+    /// Waiting for you: a typed command to run.
+    Blink,
+}
+
+/// What a bound control should show: the console state, not device
+/// bytes. A profile turns it into the device's messages, so new targets
+/// (executor colours, a page display) only say what to show.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Look {
+    /// Fader position or LED ring, 0..1.
+    Level(f32),
+    /// A key or pad light, optionally in a colour (RGB pads).
+    Light {
+        light: Light,
+        color: Option<[u8; 3]>,
+    },
+}
+
+impl Look {
+    fn light(light: Light) -> Look {
+        Look::Light { light, color: None }
+    }
+    fn on_off(on: bool, otherwise: Light) -> Look {
+        Look::light(if on { Light::On } else { otherwise })
+    }
+}
+
+/// Blinking keys change twice a second, all devices in step.
+const BLINK_HZ: f64 = 2.0;
+
+fn target_look(
+    show: &Show,
+    st: &EngineState,
+    t: &InputTarget,
+    mode: InputMode,
+    s: &BindState,
+    keys: &BTreeMap<String, Light>,
+) -> Option<Look> {
     Some(match t {
-        InputTarget::ExecutorFader { slot, page } => exec_for(show, st, *slot, *page)
-            .map(|id| fader_level(show, st, id))
-            .unwrap_or(0.0),
-        InputTarget::GrandMaster => st.grand_master,
+        InputTarget::ExecutorFader { slot, page } => Look::Level(
+            exec_for(show, st, *slot, *page)
+                .map(|id| fader_level(show, st, id))
+                .unwrap_or(0.0),
+        ),
+        InputTarget::GrandMaster => Look::Level(st.grand_master),
+        // MA3: dark with nothing on it, dim with a sequence, on running.
         InputTarget::ExecutorKey { slot, page, .. } => {
-            let running = exec_for(show, st, *slot, *page)
-                .and_then(|id| EngineState::executor_sequence(show, id).ok())
-                .and_then(|seq| st.playbacks.get(&seq))
-                .is_some_and(|p| p.release.is_none());
-            if running {
-                1.0
-            } else {
-                0.0
+            let seq = exec_for(show, st, *slot, *page)
+                .and_then(|id| EngineState::executor_sequence(show, id).ok());
+            match seq {
+                None => Look::light(Light::Off),
+                Some(seq) => Look::on_off(
+                    st.playbacks.get(&seq).is_some_and(|p| p.release.is_none()),
+                    Light::Dim,
+                ),
             }
         }
-        InputTarget::Blackout => {
-            if st.blackout {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        InputTarget::Page { page } => {
-            if st.page == *page {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        InputTarget::Key { .. } if s.toggled => 1.0,
-        _ => return None,
+        InputTarget::Blackout => Look::on_off(st.blackout, Light::Dim),
+        InputTarget::Page { page } => Look::on_off(st.page == *page, Light::Dim),
+        InputTarget::PageNext | InputTarget::PagePrev => Look::light(Light::Dim),
+        InputTarget::Key { .. } if mode == InputMode::Toggle => Look::on_off(s.toggled, Light::Dim),
+        // As the screen with controller input on says (see `key_lights`);
+        // dim until a screen has said anything.
+        InputTarget::Key { key } => Look::light(keys.get(key).copied().unwrap_or(Light::Dim)),
+        InputTarget::Encoder { .. } => return None,
     })
 }
 
-fn feedback_message(b: &Binding, level: f32) -> Option<Vec<u8>> {
-    let profile = profile_for(&b.device);
-    let led = profile
+/// The message that shows `look` on a control, from its profile.
+/// `blink_on`: the blink clock's phase.
+fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> {
+    let style = profile_for(&b.device)
         .and_then(|p| p.feedback(&b.control))
         .unwrap_or(FeedbackStyle::Echo);
-    let level = level.clamp(0.0, 1.0);
-    Some(match (&b.control, led) {
+    let led = |light: Light, on: u8, dim: u8, off: u8| match light {
+        Light::Off => off,
+        Light::Dim => dim,
+        Light::On => on,
+        Light::Blink if blink_on => on,
+        Light::Blink => off,
+    };
+    // A level on a light (fader target on a key) lights from half up; a
+    // light on a level control (LED ring) is full or empty.
+    let as_light = |l: f32| if l >= 0.5 { Light::On } else { Light::Off };
+    let level = match look {
+        Look::Level(l) => l.clamp(0.0, 1.0),
+        Look::Light { light, .. } => {
+            if led(light, 1, 0, 0) == 1 {
+                1.0
+            } else {
+                0.0
+            }
+        }
+    };
+    Some(match (&b.control, style) {
         (Control::Cc { channel, number }, _) => {
             vec![0xb0 | (channel - 1), *number, (level * 127.0).round() as u8]
         }
@@ -714,27 +786,21 @@ fn feedback_message(b: &Binding, level: f32) -> Option<Vec<u8>> {
             let v = (level * 16383.0).round() as u16;
             vec![0xe0 | (channel - 1), (v & 0x7f) as u8, (v >> 7) as u8]
         }
-        (
-            Control::Note { channel, number },
-            FeedbackStyle::Led {
-                on,
-                off,
-                channel: c,
-            },
-        ) => {
-            let ch = c.unwrap_or(*channel);
-            vec![
-                0x90 | (ch - 1),
-                *number,
-                if level >= 0.5 { on } else { off },
-            ]
-        }
-        (Control::Note { channel, number }, FeedbackStyle::Echo) => {
-            vec![
-                0x90 | (channel - 1),
-                *number,
-                if level >= 0.5 { 127 } else { 0 },
-            ]
+        (Control::Note { channel, number }, style) => {
+            let light = match look {
+                Look::Level(l) => as_light(l),
+                Look::Light { light, .. } => light,
+            };
+            let (ch, vel) = match style {
+                FeedbackStyle::Led {
+                    on,
+                    dim,
+                    off,
+                    channel: c,
+                } => (c.unwrap_or(*channel), led(light, on, dim, off)),
+                FeedbackStyle::Echo => (*channel, led(light, 127, 0, 0)),
+            };
+            vec![0x90 | (ch - 1), *number, vel]
         }
         _ => return None,
     })
@@ -747,10 +813,12 @@ fn feedback_message(b: &Binding, level: f32) -> Option<Vec<u8>> {
 pub enum FeedbackStyle {
     /// Send the value back on the same message (motor fader, CC LED ring).
     Echo,
-    /// Note LED: velocity `on`/`off`, optionally on another channel (APC
-    /// mini mk2 sets brightness by channel).
+    /// Note LED: velocity for on, dim and off, optionally on another
+    /// channel (APC mini mk2 sets brightness by channel). Blink is done
+    /// by switching between on and off.
     Led {
         on: u8,
+        dim: u8,
         off: u8,
         channel: Option<u8>,
     },
@@ -802,6 +870,76 @@ pub fn profile_for(device: &str) -> Option<&'static Profile> {
 }
 
 impl Profile {
+    /// The layout Pult sets up when this device first appears in a show
+    /// that has no bindings for it. Empty for profiles without one.
+    pub fn default_bindings(&self, device: &str) -> Vec<Binding> {
+        let b = |control: Control, target: InputTarget, mode: InputMode| Binding {
+            device: device.to_string(),
+            name: self.name(&control),
+            control,
+            target,
+            mode,
+            feedback: None,
+        };
+        let note = |number| Control::Note { channel: 1, number };
+        let key = |k: &str| InputTarget::Key { key: k.into() };
+        let mut out = Vec::new();
+        if self.id == "kontrol-f1" {
+            // MA3-like, column by column: each pad column is the button
+            // stack of the executor whose fader sits below it.
+            for col in 0..4u8 {
+                let slot = col as u16 + 1;
+                for row in 0..3u8 {
+                    out.push(b(
+                        note(row * 4 + col),
+                        InputTarget::ExecutorKey {
+                            slot,
+                            key: row as usize,
+                            page: None,
+                        },
+                        InputMode::Auto,
+                    ));
+                }
+                out.push(b(
+                    Control::PitchBend { channel: col + 5 },
+                    InputTarget::ExecutorFader { slot, page: None },
+                    InputMode::Auto,
+                ));
+                out.push(b(
+                    Control::PitchBend { channel: col + 1 },
+                    InputTarget::Encoder { index: col + 1 },
+                    InputMode::Auto,
+                ));
+            }
+            // Bottom pad row: pages and selection.
+            out.push(b(note(12), InputTarget::PagePrev, InputMode::Auto));
+            out.push(b(note(13), InputTarget::PageNext, InputMode::Auto));
+            out.push(b(note(14), key("Prev"), InputMode::Auto));
+            out.push(b(note(15), key("Next"), InputMode::Auto));
+            out.push(b(
+                Control::Cc {
+                    channel: 1,
+                    number: 1,
+                },
+                InputTarget::Encoder { index: 5 },
+                InputMode::RelativeTwos,
+            ));
+            for (n, k) in [
+                (23, "Clear"),
+                (24, "Please"),
+                (22, "Store"),
+                (21, "Update"),
+                // Top row, left to right.
+                (16, "Label"),
+                (17, "Move"),
+                (18, "Delete"),
+            ] {
+                out.push(b(note(n), key(k), InputMode::Auto));
+            }
+        }
+        out
+    }
+
     /// Feedback the device has for a control, if any.
     pub fn feedback(&self, c: &Control) -> Option<FeedbackStyle> {
         match (self.id, c) {
@@ -810,6 +948,7 @@ impl Profile {
             ("xtouch", Control::PitchBend { channel: 1..=9 }) => Some(FeedbackStyle::Echo),
             ("xtouch", Control::Note { channel: 1, .. }) => Some(FeedbackStyle::Led {
                 on: 127,
+                dim: 0,
                 off: 0,
                 channel: None,
             }),
@@ -824,6 +963,8 @@ impl Profile {
                 },
             ) => Some(FeedbackStyle::Led {
                 on: 21,
+                // Palette 1: dark grey.
+                dim: 1,
                 off: 0,
                 channel: Some(7),
             }),
@@ -835,11 +976,13 @@ impl Profile {
                 },
             ) => Some(FeedbackStyle::Led {
                 on: 1,
+                dim: 0,
                 off: 0,
                 channel: None,
             }),
-            // Kontrol F1 through pultd's HID bridge: pads lit amber, dim
-            // white when off; button LEDs by brightness (velocity).
+            // Kontrol F1 through pultd's HID bridge: pads amber when on,
+            // dim white when dim, dark when off; button LEDs by brightness
+            // (velocity).
             (
                 "kontrol-f1",
                 Control::Note {
@@ -848,7 +991,8 @@ impl Profile {
                 },
             ) => Some(FeedbackStyle::Led {
                 on: 127,
-                off: 8,
+                dim: 8,
+                off: 0,
                 channel: None,
             }),
             (
@@ -859,6 +1003,7 @@ impl Profile {
                 },
             ) => Some(FeedbackStyle::Led {
                 on: 127,
+                dim: 12,
                 off: 0,
                 channel: None,
             }),
@@ -1218,6 +1363,148 @@ mod tests {
                 channel: 2
             }
         );
+    }
+
+    #[test]
+    fn key_lights_reach_the_controller() {
+        let show = sample_show();
+        let st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let f1 = "Traktor Kontrol F1";
+        let note = |n| Control::Note {
+            channel: 1,
+            number: n,
+        };
+        let b = vec![
+            Binding {
+                device: f1.into(),
+                ..bind(
+                    note(23),
+                    InputTarget::Key {
+                        key: "Clear".into(),
+                    },
+                )
+            },
+            Binding {
+                device: f1.into(),
+                ..bind(
+                    note(22),
+                    InputTarget::Key {
+                        key: "Please".into(),
+                    },
+                )
+            },
+        ];
+        let mut rt = InputRuntime::default();
+        // Nothing said yet: mapped keys are dim (F1 button dim = 12).
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, vec![0x90, 23, 12]);
+        rt.key_lights.insert("Clear".into(), Light::On);
+        rt.key_lights.insert("Please".into(), Light::Blink);
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, vec![0x90, 23, 127]);
+        assert_eq!(fb[1].midi, vec![0x90, 22, 127]);
+        // Half a blink later only Please changes.
+        let (_, fb) = rt.tick(&show, &b, &st, 0.25, &|_| true);
+        assert_eq!(
+            fb,
+            vec![Feedback {
+                device: f1.into(),
+                midi: vec![0x90, 22, 0]
+            }]
+        );
+    }
+
+    #[test]
+    fn executor_keys_dark_dim_on() {
+        let show = sample_show();
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let (slot, id) = first_exec(&show);
+        let f1 = "Traktor Kontrol F1";
+        let note = |n| Control::Note {
+            channel: 1,
+            number: n,
+        };
+        let b = vec![
+            Binding {
+                device: f1.into(),
+                ..bind(
+                    note(0),
+                    InputTarget::ExecutorKey {
+                        slot,
+                        key: 0,
+                        page: None,
+                    },
+                )
+            },
+            Binding {
+                device: f1.into(),
+                ..bind(
+                    note(1),
+                    InputTarget::ExecutorKey {
+                        slot: 999,
+                        key: 0,
+                        page: None,
+                    },
+                )
+            },
+        ];
+        let mut rt = InputRuntime::default();
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, vec![0x90, 0, 8], "sequence on it: dim");
+        assert_eq!(fb[1].midi, vec![0x90, 1, 0], "empty: dark");
+        st.set_fader(&show, id, 1.0, 0.0).unwrap();
+        let seq = EngineState::executor_sequence(&show, id).unwrap();
+        if st.playbacks.contains_key(&seq) {
+            let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+            assert_eq!(fb[0].midi, vec![0x90, 0, 127], "running: on");
+        }
+    }
+
+    #[test]
+    fn kontrol_f1_default_layout() {
+        let p = profile_for("Traktor Kontrol F1").unwrap();
+        let b = p.default_bindings("Traktor Kontrol F1");
+        assert_eq!(b.len(), 4 * 5 + 4 + 1 + 7);
+        // One binding per hardware control.
+        for (i, x) in b.iter().enumerate() {
+            assert!(
+                !b[..i].iter().any(|y| y.control == x.control),
+                "{:?}",
+                x.control
+            );
+        }
+        let pad5 = b
+            .iter()
+            .find(|x| x.name.as_deref() == Some("Pad 5"))
+            .unwrap();
+        assert_eq!(
+            pad5.target,
+            InputTarget::ExecutorKey {
+                slot: 1,
+                key: 1,
+                page: None
+            }
+        );
+        let browse = b
+            .iter()
+            .find(|x| x.name.as_deref() == Some("Browse"))
+            .unwrap();
+        assert_eq!(
+            browse.target,
+            InputTarget::Key {
+                key: "Clear".into()
+            }
+        );
+        assert!(profile_for("X-Touch")
+            .unwrap()
+            .default_bindings("X-Touch")
+            .is_empty());
     }
 
     #[test]

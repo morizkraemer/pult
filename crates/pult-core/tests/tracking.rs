@@ -456,3 +456,150 @@ fn off_when_overridden() {
     st.go(&show, 11, 1.0).unwrap();
     assert!(st.playbacks.contains_key(&10));
 }
+
+// ---- Skip tracked values (dot2-style store setting) ----
+
+fn store_skip(show: &mut Show, st: &EngineState, s: u32, n: f32, mode: StoreMode, skip: bool) {
+    pult_core::state::store_cue_with(
+        show,
+        st,
+        s,
+        Some(n),
+        None,
+        None,
+        mode,
+        false,
+        &[],
+        Shield::Off,
+        skip,
+    )
+    .unwrap();
+}
+
+fn own(show: &Show, s: u32, n: f32) -> Vec<(FixtureId, Attribute, f32)> {
+    let s = show.sequence(s).unwrap();
+    let c = s.cues.iter().find(|c| c.number == n).unwrap();
+    c.lines
+        .iter()
+        .flat_map(|l| pult_core::render::line_values(show, l))
+        .collect()
+}
+
+fn prog2(show: &Show, f: u32, vals: &[(Attribute, f32)]) -> EngineState {
+    let mut st = EngineState::default();
+    st.select(fids([f]));
+    for (a, v) in vals {
+        st.set_attribute(show, a.clone(), *v).unwrap();
+    }
+    st
+}
+
+fn skip_show(tracking: bool) -> Show {
+    show_with(vec![seq(
+        20,
+        tracking,
+        vec![cue(1.0, vec![line(31, &[(PAN, 0.2), (TILT, 0.3)])])],
+    )])
+}
+
+#[test]
+fn skip_tracked_leaves_out_values_that_already_track() {
+    let mut show = skip_show(true);
+    let st = prog2(&show, 31, &[(PAN, 0.2), (TILT, 0.9)]);
+    store_skip(&mut show, &st, 20, 2.0, StoreMode::Create, true);
+    let own2 = own(&show, 20, 2.0);
+    assert!(!own2.iter().any(|(_, a, _)| *a == PAN), "{own2:?}");
+    assert!(own2
+        .iter()
+        .any(|(_, a, v)| *a == TILT && (*v - 0.9).abs() < 1e-4));
+    // The cue still shows the same look.
+    assert!((state_at(&show, 20, 2.0)[&(fid(31), PAN)] - 0.2).abs() < 1e-4);
+}
+
+#[test]
+fn skip_tracked_off_stores_everything_like_ma3() {
+    let mut show = skip_show(true);
+    let st = prog2(&show, 31, &[(PAN, 0.2), (TILT, 0.9)]);
+    store_skip(&mut show, &st, 20, 2.0, StoreMode::Create, false);
+    assert!(own(&show, 20, 2.0).iter().any(|(_, a, _)| *a == PAN));
+}
+
+#[test]
+fn skip_tracked_merge_takes_the_cues_own_value_out() {
+    let mut show = skip_show(true);
+    show.sequences
+        .last_mut()
+        .unwrap()
+        .cues
+        .push(cue(2.0, vec![line(31, &[(PAN, 0.7), (DIM, 1.0)])]));
+    let st = prog2(&show, 31, &[(PAN, 0.2)]);
+    store_skip(&mut show, &st, 20, 2.0, StoreMode::Merge, true);
+    let own2 = own(&show, 20, 2.0);
+    assert!(!own2.iter().any(|(_, a, _)| *a == PAN), "{own2:?}");
+    assert!(own2.iter().any(|(_, a, _)| *a == DIM), "other values stay");
+    assert!((state_at(&show, 20, 2.0)[&(fid(31), PAN)] - 0.2).abs() < 1e-4);
+}
+
+#[test]
+fn skip_tracked_keeps_the_next_cue_as_it_was() {
+    let mut show = skip_show(true);
+    show.sequences
+        .last_mut()
+        .unwrap()
+        .cues
+        .push(cue(3.0, vec![line(31, &[(TILT, 0.5)])]));
+    let before = state_at(&show, 20, 3.0);
+    let st = prog2(&show, 31, &[(PAN, 0.2), (TILT, 0.3)]);
+    store_skip(&mut show, &st, 20, 2.0, StoreMode::Create, true);
+    assert!(own(&show, 20, 2.0).is_empty());
+    assert_eq!(state_at(&show, 20, 3.0), before);
+}
+
+#[test]
+fn skip_tracked_does_nothing_without_tracking() {
+    let mut show = skip_show(false);
+    let st = prog2(&show, 31, &[(PAN, 0.2)]);
+    store_skip(&mut show, &st, 20, 2.0, StoreMode::Create, true);
+    assert!(own(&show, 20, 2.0).iter().any(|(_, a, _)| *a == PAN));
+}
+
+#[test]
+fn skip_tracked_compares_the_source_not_only_the_number() {
+    let mut show = skip_show(true);
+    let pid = 900;
+    let mk = |id: u32| Preset {
+        id,
+        name: format!("P{id}"),
+        kind: PresetKind::Position,
+        number: None,
+        global: [(PAN, 0.4), (TILT, 0.6)].into_iter().collect(),
+        per_type: Default::default(),
+        per_fixture: Default::default(),
+        phaser: None,
+    };
+    show.presets.push(mk(pid));
+    show.presets.push(mk(pid + 1));
+    show.sequences.last_mut().unwrap().cues[0].lines = vec![CueLine::new(
+        Target::Fixtures(fids([31])),
+        LineContent::Preset(pid),
+    )];
+    // Same preset again: skipped.
+    let mut st = EngineState::default();
+    st.select(fids([31]));
+    st.apply_preset(&show, pid).unwrap();
+    store_skip(&mut show, &st, 20, 2.0, StoreMode::Create, true);
+    assert!(show.sequence(20).unwrap().cues[1].lines.is_empty());
+    // Another preset with the same numbers: stored (the link differs).
+    let mut st = EngineState::default();
+    st.select(fids([31]));
+    st.apply_preset(&show, pid + 1).unwrap();
+    store_skip(&mut show, &st, 20, 3.0, StoreMode::Create, true);
+    assert!(matches!(
+        show.sequence(20).unwrap().cues[2].lines[0].content,
+        LineContent::Preset(p) if p == pid + 1
+    ));
+    // Plain values equal to the preset's: stored too.
+    let st = prog2(&show, 31, &[(PAN, 0.4), (TILT, 0.6)]);
+    store_skip(&mut show, &st, 20, 4.0, StoreMode::Create, true);
+    assert_eq!(own(&show, 20, 4.0).len(), 2);
+}

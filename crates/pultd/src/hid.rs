@@ -200,25 +200,18 @@ impl Default for KontrolF1 {
     fn default() -> Self {
         let mut lights = [0u8; 81];
         lights[0] = 0x80;
-        let mut f1 = KontrolF1 {
+        // All dark until Pult's feedback says what to show.
+        KontrolF1 {
             buttons: 0,
             encoder: None,
             analog: [None; 8],
             lights,
-        };
-        // Pads start dim, so the grid shows before anything is mapped.
-        for pad in 0..16 {
-            f1.set_pad(pad, F1_PAD_OFF);
         }
-        f1
     }
 }
 
 /// Knobs and faders top out a little under 4095 (4088 seen at full).
 const F1_MAX: u16 = 4088;
-
-/// Pad feedback velocity Pult's profile sends for "off" (dim white).
-pub const F1_PAD_OFF: u8 = 8;
 
 /// Button bits in input order: (mask, note).
 const F1_BUTTONS: [(u32, u8); 29] = [
@@ -270,7 +263,7 @@ fn f1_button_led(note: u8) -> Option<usize> {
 
 impl KontrolF1 {
     fn set_pad(&mut self, pad: usize, vel: u8) {
-        // Lit: Pult amber. Off: dim white, scaled by velocity.
+        // On: Pult amber. Dim: white, scaled by velocity. 0: dark.
         let (r, g, b) = if vel >= 64 {
             (127, 48, 0)
         } else {

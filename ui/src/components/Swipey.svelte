@@ -52,10 +52,10 @@
     box-shadow: 0 8px 30px rgba(0, 0, 0, .7); pointer-events: none; touch-action: none; }
   .sw .tile { height: auto; }
   .k { color: var(--bright); font-weight: 500; font-size: 12px; background: #1f1f1f; border-color: #363636; }
-  .k.hot { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); box-shadow: inset 0 0 0 1px var(--sel); }
+  .k.hot { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); box-shadow: inset 0 0 0 1px var(--sel-line); }
   .k.off { color: #5a5a5a; background: #151515; border-color: #262626; }
   .k.danger:not(.off) { color: var(--prog); }
-  .hub { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .hub { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .hub .n { color: #c9b25a; }
   .veil { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .35); }
   .pop { position: fixed; z-index: 31; left: 50%; top: 18%; transform: translateX(-50%); width: min(420px, 94vw);
@@ -64,6 +64,6 @@
   input { height: 40px; margin: 12px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; font-size: 14px; user-select: text; }
   .acts { display: flex; gap: 6px; justify-content: flex-end; padding: 10px 12px; }
   .btn { height: 40px; min-width: 80px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 14px; }
-  .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .btn.red { border-color: #7a3a33; color: #f0a49a; background: #2a1714; }
 </style>

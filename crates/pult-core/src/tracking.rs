@@ -304,6 +304,107 @@ pub fn tracked_in(show: &Show, seq: &Sequence, idx: usize) -> BTreeMap<Key, f32>
     out
 }
 
+/// Where a tracked value comes from: a plain value or a preset.
+type Source = Option<PresetId>;
+
+/// What tracks into cue `idx` from earlier cues, with the preset each value
+/// comes from (`None` = a plain value). Phasers are left out.
+pub fn tracked_in_sources(show: &Show, seq: &Sequence, idx: usize) -> BTreeMap<Key, (f32, Source)> {
+    let mut out: BTreeMap<Key, (f32, Source)> = BTreeMap::new();
+    for ci in crate::render::contributing_cues(seq, idx) {
+        if ci == idx {
+            continue;
+        }
+        for line in &seq.cues[ci].lines {
+            if let Some((ids, attrs)) = release_keys(show, line) {
+                out.retain(|(f, a), _| {
+                    !(ids.contains(f) && (attrs.is_empty() || attrs.contains(a)))
+                });
+                continue;
+            }
+            let src = match &line.content {
+                LineContent::Values(_) => None,
+                LineContent::Preset(p) => Some(*p),
+                _ => {
+                    // A phaser (or anything else) replaces what tracked in.
+                    for (f, a, _) in line_values(show, line) {
+                        out.remove(&(f, a));
+                    }
+                    continue;
+                }
+            };
+            for (f, a, v) in line_values(show, line) {
+                out.insert((f, a), (v, src));
+            }
+        }
+    }
+    out
+}
+
+/// Skip tracked values (store setting): of the `stored` lines just written
+/// into cue `number`, the values that equal what tracks into the cue from
+/// the same source (same plain value, or same preset) are taken out of the
+/// cue again, so they keep tracking. A preset line is only skipped whole
+/// (every value it gives matches), so its link is never split. Release and
+/// phaser lines are always kept. Does nothing in a sequence without
+/// tracking. Returns the keys it skipped.
+pub fn skip_tracked(
+    show: &mut Show,
+    seq: SequenceId,
+    number: f32,
+    stored: &[CueLine],
+) -> BTreeSet<Key> {
+    let mut skip = BTreeSet::new();
+    let Some(s) = show.sequence(seq) else {
+        return skip;
+    };
+    if !s.tracking {
+        return skip;
+    }
+    let Some(idx) = s.cues.iter().position(|c| c.number == number) else {
+        return skip;
+    };
+    let tracked = tracked_in_sources(show, s, idx);
+    let same = |k: &Key, v: f32, src: Source| {
+        tracked
+            .get(k)
+            .is_some_and(|(tv, ts)| *ts == src && (tv - v).abs() < 1e-4)
+    };
+    for line in stored {
+        let src = match &line.content {
+            LineContent::Values(_) => None,
+            LineContent::Preset(p) => Some(*p),
+            _ => continue,
+        };
+        let vals = line_values(show, line);
+        if src.is_some() {
+            if !vals.is_empty() && vals.iter().all(|(f, a, v)| same(&(*f, a.clone()), *v, src)) {
+                skip.extend(vals.into_iter().map(|(f, a, _)| (f, a)));
+            }
+        } else {
+            for (f, a, v) in vals {
+                let k = (f, a);
+                if same(&k, v, None) {
+                    skip.insert(k);
+                }
+            }
+        }
+    }
+    if skip.is_empty() {
+        return skip;
+    }
+    let snapshot = show.clone();
+    if let Some(c) = show
+        .sequences
+        .iter_mut()
+        .find(|s| s.id == seq)
+        .and_then(|s| s.cues.iter_mut().find(|c| c.number == number))
+    {
+        strip_keys(&snapshot, &mut c.lines, &skip);
+    }
+    skip
+}
+
 /// Takes `keys` out of cue lines: value lines lose them, preset lines that
 /// deliver them become plain values without them, Release lines stop
 /// releasing them. Returns how many lines changed.

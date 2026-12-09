@@ -94,6 +94,8 @@ describe('store', () => {
   it('asks with the Store options pop-up when the cue exists', () => {
     expect(run('Store Cue 2')).toEqual({ commands: [], storeAsk: { kind: 'cue', sequence: 1, number: 2 } });
     expect(run('Store Cue 2 /cueonly').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, cueOnly: true });
+    expect(run('Store Cue 7 /skiptracked').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7, skip_tracked: true }]);
+    expect(run('Store Cue 2 /skiptracked').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, skipTracked: true });
     expect(run('Store Cue 2 /remove /cueonly').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 2, mode: 'remove', cue_only: true }]);
   });
   it('stores into the cue being edited', () => {
@@ -385,6 +387,17 @@ describe('Stomp (MA3)', () => {
     expect(run('Group 2 Stomp').commands).toEqual([{ cmd: 'stomp', fixtures: [11, 12], attributes: [] }]);
     expect(run('Stomp FeatureGroup "Position"').commands).toEqual([{ cmd: 'stomp', attributes: ['Pan', 'Tilt'] }]);
     expect(() => run('Stomp FeatureGroup "Nope"')).toThrow('no feature group');
+  });
+});
+
+describe('selection grid lines', () => {
+  const r = (t: string) => plan(parse(t), ctx());
+  it('Down, Up, Grid cursor and mode', () => {
+    expect(r('Down').commands).toEqual([{ cmd: 'select_down' }]);
+    expect(r('up').commands).toEqual([{ cmd: 'select_up' }]);
+    expect(r('Grid 0 / 2').commands).toEqual([{ cmd: 'set_grid_cursor', x: 0, y: 2 }]);
+    expect(r('Grid "New Line"').commands).toEqual([{ cmd: 'set_grid_cursor', mode: 'new_line' }]);
+    expect(r('Off Fixture 3').commands).toEqual([{ cmd: 'select', fixtures: [3], mode: 'remove' }]);
   });
 });
 
