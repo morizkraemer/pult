@@ -304,6 +304,7 @@ fn resolve_inner(
             level,
             t,
             Some(t - elapsed as f64),
+            None,
         );
     }
     for e in state.ending_phasers.iter().filter(|_| phasers) {
@@ -316,7 +317,9 @@ fn resolve_inner(
             OnStop::Fade => fade_out(gone, p.stop_fade),
             OnStop::Finish => finish(x, rate, gone),
         };
-        apply_phaser(show, state, &mut out, &e.line, &w, e.level, now, e.started);
+        apply_phaser(
+            show, state, &mut out, &e.line, &w, e.level, now, e.started, None,
+        );
     }
 
     // 4: programmer overrides everything it touches (intensity included).
@@ -353,9 +356,20 @@ fn resolve_inner(
             }
         }
     }
+    let hold = (p.single_step).then(|| if p.all_steps { 0 } else { p.phaser_step });
     for line in p.inactive_lines.iter().filter(|_| phasers) {
         let since = crate::state::phaser_key(line).and_then(|k| p.phaser_started.get(&k).copied());
-        apply_phaser(show, state, &mut out, line, &|_, _, _| 1.0, 1.0, now, since);
+        apply_phaser(
+            show,
+            state,
+            &mut out,
+            line,
+            &|_, _, _| 1.0,
+            1.0,
+            now,
+            since,
+            hold,
+        );
     }
     for line in p.lines.iter().filter(|_| phasers) {
         // A phaser just applied ripples in by the programmer's per-fixture
@@ -377,7 +391,7 @@ fn resolve_inner(
                 .unwrap_or(0.0)
             }
         };
-        apply_phaser(show, state, &mut out, line, &w, 1.0, now, since);
+        apply_phaser(show, state, &mut out, line, &w, 1.0, now, since, hold);
     }
 
     if let Some(sel) = selected {
@@ -1113,8 +1127,11 @@ fn apply_phaser(
     level: f32,
     t: f64,
     start: Option<f64>,
+    hold: Option<usize>,
 ) {
     let Some(p) = line.phaser(show) else { return };
+    // MA3 Single Step: every unit stands on the start of that step.
+    let held = hold.map(|i| phaser::step_starts(p)[i.min(p.steps.len().saturating_sub(1))]);
     if p.steps.is_empty() {
         return;
     }
@@ -1155,7 +1172,7 @@ fn apply_phaser(
                 }
             };
             // NShot over without Stay: the phaser lets go of this unit.
-            let Some(x) = phaser::place(p, cycles, phase, shot) else {
+            let Some(x) = held.or_else(|| phaser::place(p, cycles, phase, shot)) else {
                 continue;
             };
             let abs = phaser::unit_layer_value(p, attr, x, false, Some(id));

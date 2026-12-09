@@ -374,6 +374,10 @@ pub struct Programmer {
     /// programmer start at step 1 instead of joining the shared clock.
     #[serde(default)]
     pub sync_off: bool,
+    /// MA3 Single Step (encoder bar): programmer phasers stand still on
+    /// the step the step bar shows, so each step can be set on its own.
+    #[serde(default)]
+    pub single_step: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -2507,6 +2511,24 @@ impl EngineState {
         self.rebuild_selection(None);
     }
 
+    /// MA3 feature group tapped twice, again: the selection's plain active
+    /// values of `attrs` leave the programmer (recipe lines stay).
+    pub fn remove_values(&mut self, show: &Show, attrs: &[Attribute]) {
+        let sel: BTreeSet<FixtureId> = self
+            .programmer
+            .active_selection()
+            .into_iter()
+            .flat_map(|f| show.with_cells(f))
+            .collect();
+        let p = &mut self.programmer;
+        p.values.retain(|id, vals| {
+            if sel.contains(id) {
+                vals.retain(|a, _| !attrs.contains(a));
+            }
+            !vals.is_empty()
+        });
+    }
+
     /// Active values become inactive: still output, no longer stored.
     pub fn clear_active(&mut self) {
         let p = &mut self.programmer;
@@ -2528,9 +2550,11 @@ impl EngineState {
     pub fn clear_all(&mut self) {
         let cursor_mode = self.programmer.cursor_mode;
         let sync_off = self.programmer.sync_off;
+        let single_step = self.programmer.single_step;
         self.programmer = Programmer {
             cursor_mode,
             sync_off,
+            single_step,
             ..Programmer::default()
         };
     }

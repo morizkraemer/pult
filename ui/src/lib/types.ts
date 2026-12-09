@@ -204,6 +204,8 @@ export interface Programmer {
   all_steps?: boolean;
   /** MA3 Sync off: new programmer phasers start at step 1. */
   sync_off?: boolean;
+  /** MA3 Single Step: programmer phasers stand on the step bar's step. */
+  single_step?: boolean;
 }
 /** `<` rise, `>` fall, `><` edges, `<>` centre. */
 export type Align = 'off' | 'fan' | 'rise' | 'fall' | 'edges' | 'centre';

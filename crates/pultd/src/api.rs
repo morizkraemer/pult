@@ -216,6 +216,15 @@ pub enum Command {
     ProgrammerSync {
         on: bool,
     },
+    /// MA3 Single Step: programmer phasers stand on the step bar's step.
+    ProgrammerSingleStep {
+        on: bool,
+    },
+    /// MA3 feature group tapped again: the selection's plain values of
+    /// these attributes leave the programmer.
+    RemoveValues {
+        attributes: Vec<Attribute>,
+    },
     /// Hold Step + tap a preset: each preset goes into its own step.
     ApplyPresetStepped {
         preset: PresetRef,

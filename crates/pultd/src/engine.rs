@@ -717,6 +717,8 @@ impl Engine {
                 delta,
             } => st.nudge_layer(show, layer, &attribute, delta).map_err(e)?,
             Command::ProgrammerSync { on } => st.set_programmer_sync(on),
+            Command::ProgrammerSingleStep { on } => st.programmer.single_step = on,
+            Command::RemoveValues { attributes } => st.remove_values(show, &attributes),
             Command::ApplyPresetStepped { preset } => {
                 let id = show
                     .resolve_preset(&preset)

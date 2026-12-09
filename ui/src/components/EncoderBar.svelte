@@ -50,9 +50,26 @@
   const pages = $derived(Math.max(1, Math.ceil(encoders.length / PER_PAGE)));
   const page = $derived(Math.min(encPage, pages - 1));
   const shownAttrs = $derived(encoders.slice(page * PER_PAGE, (page + 1) * PER_PAGE));
+  // MA3: tap a group to pick it; tap the picked group again to activate
+  // its attributes in the programmer (their values as they are now), and
+  // once more to take them out. Pages turn on the page button.
   function pickGroup(g: (typeof FEATURE_GROUPS)[number]) {
-    if (ui.featureGroup === g) encPage = (page + 1) % pages;
-    else { ui.featureGroup = g; encPage = 0; }
+    if (ui.featureGroup !== g) { ui.featureGroup = g; encPage = 0; return; }
+    activateGroup(g);
+  }
+  function activateGroup(g: (typeof FEATURE_GROUPS)[number]) {
+    if (!show || !selection.length) return;
+    const attrs = orderAttributes(selAttrs).filter((a) => groupOf(a) === g);
+    if (!attrs.length) return;
+    const vals = prog?.values ?? {};
+    const all = attrs.every((a) => unitsWith(a).every((id) => vals[String(id)]?.[a] !== undefined));
+    if (all) {
+      engine.fire({ cmd: 'remove_values', attributes: attrs });
+      ui.echo = { text: `${g.name}: values taken out of the programmer`, error: false };
+    } else {
+      for (const a of attrs) engine.fire({ cmd: 'nudge_attribute', attribute: a, delta: 0 });
+      ui.echo = { text: `${g.name}: ${attrs.length} attribute${attrs.length === 1 ? '' : 's'} active. Tap ${g.name} again to take them out`, error: false };
+    }
   }
   const touched = $derived(show && prog ? programmerAttributes(show, prog.lines, prog.values) : new Map());
   // MA3 markers: what the programmer holds, per kind (lib/marks).
@@ -339,6 +356,7 @@
 
   // ---- settings ----------------------------------------------------------
   const syncOn = $derived(!prog?.sync_off);
+  const singleStep = $derived(!!prog?.single_step);
   const align = $derived(prog?.matricks?.align ?? 'off');
   const cycleAlign = () => {
     const i = ALIGNS.findIndex((x) => x.id === align);
@@ -399,6 +417,7 @@
 {/snippet}
 {#snippet settings(vertical: boolean)}
   <button type="button" class="set sync" class:on={syncOn} class:tall={vertical} title="MA3 Sync: programmer phasers share one clock" onclick={() => engine.fire({ cmd: 'programmer_sync', on: !syncOn })}>Sync</button>
+  <button type="button" class="set sync" class:on={singleStep} title="MA3 Single Step: programmer phasers stand still on the step the step bar shows" onclick={() => engine.fire({ cmd: 'programmer_single_step', on: !singleStep })}>Single Step</button>
   <button type="button" class="set" title="MA3 Align across the selection" onclick={cycleAlign}><span class="n">ALIGN</span>{alignSym}</button>
   <button type="button" class="set" title="MA3 Readout: percent, natural units, DMX" onclick={cycleReadout}><span class="n">READOUT</span>{READOUTS[ui.readout]}</button>
   {#if !vertical}<button type="button" class="set" onclick={() => (ui.linkValues = ui.linkValues === 'single' ? 'feature' : 'single')}><span class="n">LINK VALUES</span>{ui.linkValues === 'single' ? 'Single' : 'Feature'}</button>{/if}
@@ -518,7 +537,7 @@
   .bar.sM, .bar.sS { height: 160px; flex-direction: column; gap: 3px; }
   .bar.inwin { height: 100%; border: 0; }
   .lg { flex: 1; min-height: 0; display: grid; gap: 3px; grid-template-columns: 92px minmax(0, 1fr) 72px; grid-template-rows: 34px 34px minmax(0, 1fr); }
-  .setcol { grid-column: 1; grid-row: 1 / span 3; display: grid; grid-template-rows: 71px minmax(0, 1fr) minmax(0, 1fr); row-gap: 3px; }
+  .setcol { grid-column: 1; grid-row: 1 / span 3; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); row-gap: 3px; }
   .r1, .r2 { grid-column: 2; display: flex; gap: 2px; min-width: 0; }
   .r1 { grid-row: 1; } .r2 { grid-row: 2; }
   .fgs { flex: 1; min-width: 0; display: flex; gap: 2px; }
