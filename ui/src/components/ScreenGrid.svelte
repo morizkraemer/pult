@@ -112,6 +112,9 @@
   }
 
   const pos = (r: Rect) => `left:calc(${(r.x / g.cols) * 100}% + 3px);top:calc(${(r.y / g.rows) * 100}% + 3px);width:calc(${(r.w / g.cols) * 100}% - 6px);height:calc(${(r.h / g.rows) * 100}% - 6px)`;
+  // TEMP (prototype): one colour per pool kind for its title, and ?tt= picks the title style.
+  const POOL_C: Record<string, string> = { groups: '#2b5278', presets: '#55407a', phasers: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560' };
+  const tt = new URLSearchParams(location.search).get('tt') ?? '';
   const zoom = (w: WindowSpec) => (w.settings?.font === 'small' ? 0.85 : w.settings?.font === 'large' ? 1.25 : 1);
 </script>
 
@@ -123,7 +126,7 @@
     {@const title = def?.title?.(w, engine.show) ?? def?.name ?? w.type}
     {@const tile = def?.header === 'tile'}
     {@const bar = !tile && w.settings?.titleBar !== false}
-    <section class="win gw" class:poolwin={tile} class:moving={drag && 'id' in drag && drag.id === w.id} style={pos(w)} aria-label={title}>
+    <section class="win gw" class:poolwin={tile} class:topline={tile && (tt === 'd' || tt === 'e')} class:moving={drag && 'id' in drag && drag.id === w.id} style="{pos(w)};--pool-c:{tt === 'd' ? '#2b5278' : POOL_C[w.type] ?? '#2b5278'}" aria-label={title}>
       {#if bar}
         <div class="wt" onpointerdown={(e) => startMove(e, w)}>
           <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => e.stopPropagation()}
@@ -165,6 +168,7 @@
   .gw { position: absolute; cursor: default; }
   .gw.moving { opacity: .5; }
   .gw.poolwin { border-color: transparent; }
+  .gw.topline { box-shadow: inset 0 2px 0 var(--pool-c); }
   .wt { padding-left: 0; cursor: grab; touch-action: none; }
   .locked .wt { cursor: default; }
   .wb.pool { container-type: size; scroll-snap-type: y proximity; scroll-padding: 3px; }

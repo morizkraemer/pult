@@ -77,12 +77,11 @@
   .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: #cfcfcf; display: flex; justify-content: space-between; }
   .title .n i { font: 9px var(--mono); font-style: normal; color: #b0b0b0; }
   .title .l { color: #fff; font-weight: 700; font-size: 13px; }
-  .title.tt-a { background: #d2d2d2; border-color: #d2d2d2; }
-  .title.tt-a .l { color: #111; } .title.tt-a .n, .title.tt-a .n i { color: #444; }
-  .title.tt-b { background: none; border-color: transparent; }
-  .title.tt-b .l { font-size: 14px; } .title.tt-b .l.long { font-size: 11px; }
-  .title.tt-c { background: #24425c; border-color: #3a6388; }
-  .title.tt-c .n, .title.tt-c .n i { color: #a9c6df; }
+  /* d, e: a colour block flush with the window's top left corner, part of the frame. f: colour bar + heading. */
+  .title.tt-d, .title.tt-e { margin: -3px -1.5px -1.5px -3px; border: 0; border-radius: 0; top: -3px; background: var(--pool-c, #2b5278); padding: 6px 6px 5px 8px; }
+  .title.tt-d { background: #2b5278; }
+  .title.tt-d .n, .title.tt-e .n, .title.tt-d .n i, .title.tt-e .n i { color: rgba(255,255,255,.7); }
+  .title.tt-f { background: none; border-color: transparent; border-radius: 0; margin-left: -3px; padding-left: 9px; box-shadow: inset 3px 0 0 var(--pool-c, #2b5278); }
   .title .l.long { font-size: 10.5px; letter-spacing: -.5px; }
   .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; }
 </style>
