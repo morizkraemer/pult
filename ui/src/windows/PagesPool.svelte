@@ -7,8 +7,13 @@
   import { ui } from '../lib/ui.svelte';
   import { pageList } from '../lib/executors';
   import PageSelector from '../components/PageSelector.svelte';
+  import Pool from '../components/Pool.svelte';
+  import type { PoolHead } from '../lib/layout';
+  import type { Tile } from '../lib/types';
 
-  let { onPicked }: { onPicked?: () => void } = $props();
+  // head: placed as a window, it is a pool like the others (one page per grid cell, title block).
+  // Without it (the Pages pop-up) it keeps its own large / medium / small layouts.
+  let { onPicked, head }: { onPicked?: () => void; head?: PoolHead } = $props();
 
   let W = $state(0);
   let H = $state(0);
@@ -19,12 +24,20 @@
   const pages = $derived(pageList(engine.show, engine.snap, fit));
   const current = $derived(engine.snap?.state.page ?? 1);
 
+  const tiles = $derived<Tile[]>(pages.filter((p) => p.executors || p.name || p.number === current)
+    .map((p) => ({ id: p.number, label: p.name || `Page ${p.number}`, state: p.number === current ? 'sel' : '', cls: p.running ? 'running' : '' })));
+
   function tap(n: number) {
     ui.object(`Page ${n}`, () => engine.fire({ cmd: 'page', page: n }));
     onPicked?.();
   }
 </script>
 
+{#snippet dot(t: Tile)}{#if t.cls === 'running'}<span class="dot" title="Sequences running on this page"></span>{/if}{/snippet}
+
+{#if head}
+  <Pool title="Pages" bare {head} {tiles} columns={0} onTap={(n) => tap(n)} extra={dot} />
+{:else}
 <div class="pp sz-{size}" bind:clientWidth={W} bind:clientHeight={H}>
   {#if size === 's'}
     <PageSelector size="fill" />
@@ -45,6 +58,7 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
   .pp { height: 100%; overflow: auto; }
@@ -55,7 +69,7 @@
   .pg.empty .nm { color: var(--dim); }
   .top { display: flex; align-items: center; gap: 4px; width: 100%; }
   .n { font-size: 9px; color: var(--dim); }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--run); margin-left: auto; }
+  .dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--run); margin-left: auto; }
   .rc { font-size: 9px; color: var(--run); }
   .nm { font-size: 12px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sz-m .nm { font-size: 11px; }

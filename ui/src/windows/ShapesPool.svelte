@@ -1,19 +1,25 @@
 <script lang="ts">
-  import { scrollbar } from '../lib/scrollbar';
   // Shapes pool (MA3 2.4, board 20A/20B): tap = link the edited phaser to the
-  // shape (and pick it in the Shape editor). Large tiles show the curve.
+  // shape (and pick it in the Shape editor). Each tile shows the curve.
   import { engine } from '../lib/engine.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { shapeEdit } from '../lib/shapeEdit.svelte';
   import { shapePath } from '../lib/shapeCurve';
   import { ui } from '../lib/ui.svelte';
+  import type { PoolHead } from '../lib/layout';
+  import type { Tile } from '../lib/types';
+  import Pool from '../components/Pool.svelte';
 
-  let W = $state(0);
+  let { head }: { head?: PoolHead } = $props();
+
   const shapes = $derived(engine.show?.shapes ?? []);
-  const big = $derived(W >= 360);
   const linked = $derived(pe.phaser?.shape ?? null);
   const hasSel = $derived((engine.snap?.state.programmer.selection.length ?? 0) > 0);
-  async function tap(id: number) {
+  const tiles = $derived<Tile[]>(shapes.map((s) => ({ id: s.id, label: s.name || `Shape ${s.id}`, state: linked === s.id ? 'sel' : '', cls: shapeEdit.id === s.id && linked !== s.id ? 'ed' : '' })));
+  const byId = $derived(new Map(shapes.map((s) => [s.id, s])));
+
+  function tap(id: number, empty: boolean) {
+    if (empty) { ui.object(`Shape ${id}`, () => {}); return; }
     shapeEdit.choose(id);
     ui.object(`Shape ${id}`, async () => {
       if (!pe.phaser && hasSel) await pe.startNew();
@@ -22,23 +28,14 @@
   }
 </script>
 
-<div class="pool" use:scrollbar class:big bind:clientWidth={W}>
-  {#each shapes as s (s.id)}
-    <button type="button" class="tile" class:sel={linked === s.id} class:ed={shapeEdit.id === s.id && linked !== s.id} onclick={() => tap(s.id)}>
-      <span class="top"><span class="n">{s.id}</span>
-        {#if big}<svg width="54" height="22" viewBox="0 0 54 22" aria-hidden="true"><path d={shapePath(s, 54, 22, 3, 40)} /></svg>{/if}
-      </span>
-      <span class="l">{s.name}</span>
-    </button>
-  {/each}
-  {#if !shapes.length}<div class="dim note">No shapes. Store Shape 1 stores the edited phaser's curves as one.</div>{/if}
-</div>
+{#snippet curve(t: Tile)}
+  {@const s = byId.get(t.id)}
+  {#if s}<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d={shapePath(s, 34, 16, 2, 32)} /></svg>{/if}
+{/snippet}
+
+<Pool title="Shapes" bare {head} {tiles} columns={0} minSlots={12} onTap={tap} extra={curve} />
 
 <style>
-  .pool { height: 100%; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); grid-auto-rows: 32px; gap: 2px; padding: 3px; align-content: start; }
-  .pool.big { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); grid-auto-rows: 50px; }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; }
   path { fill: none; stroke: var(--phaser, #b79be8); stroke-width: 1.5; }
-  .tile.ed { border-color: var(--phaser, #b79be8); }
-  .note { grid-column: 1 / -1; font-size: 11px; padding: 4px; }
+  :global(.tile.ed) { border-color: var(--phaser, #b79be8) !important; }
 </style>
