@@ -29,6 +29,7 @@ import Masters from './Masters.svelte';
 import PagesPool from './PagesPool.svelte';
 import RunningPlaybacks from './RunningPlaybacks.svelte';
 import PageSelector from '../components/PageSelector.svelte';
+import ButtonExecutors from './ButtonExecutors.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
 import ColorPickerBar from './ColorPickerBar.svelte';
 
@@ -127,6 +128,29 @@ export const WINDOWS: WindowDef[] = [
   { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: { w: 2, h: 1 }, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
   { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector },
+  { type: 'button-executors', name: 'Button executors', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ButtonExecutors,
+    props: (w) => ({ settings: w.settings ?? {} }),
+    settings: [
+      { key: 'page', label: 'Page', default: 'follow',
+        choices: (show) => {
+          const top = Math.max(10, ...(show?.pages ?? []).map((p) => p.number), ...(show?.executors ?? []).map((e) => e.page));
+          return [{ value: 'follow', label: 'Follows current page' },
+            ...Array.from({ length: top }, (_, i) => ({ value: i + 1, label: `Page ${i + 1}${show?.pages?.find((p) => p.number === i + 1)?.name ? ' ' + show!.pages!.find((p) => p.number === i + 1)!.name : ''}` }))];
+        } },
+      // Two windows can show different rows of buttons.
+      { key: 'first', label: 'First executor', default: 101,
+        choices: () => [101, 117, 125, 133, 149, 165].map((n) => ({ value: n, label: String(n) })) },
+      { key: 'columns', label: 'Columns', default: 'auto',
+        choices: () => [{ value: 'auto', label: 'Auto' }, ...[3, 4, 6, 8, 10, 12].map((n) => ({ value: n, label: String(n) }))] },
+      EMPTY,
+      { key: 'label', label: 'Label', default: 'full', choices: () => [{ value: 'full', label: 'Number, name and key' }, { value: 'name', label: 'Name only' }] },
+    ],
+    title: (w, show) => {
+      const p = w.settings?.page;
+      if (typeof p !== 'number') return 'Button executors';
+      const n = show?.pages?.find((x) => x.number === p)?.name;
+      return `Button executors · page ${p}${n ? ' ' + n : ''}`;
+    } },
   { type: 'pages', name: 'Pages', tabs: ['Pools', 'Playback'], min: { w: 2, h: 1 }, header: 'tile', color: POOL_COLOR.pages, body: PagesPool },
   { type: 'running-playbacks', name: 'Running playbacks', tabs: ['Playback'], min: { w: 3, h: 2 }, body: RunningPlaybacks },
   { type: 'masters', name: 'Masters', tabs: ['Common', 'Playback'], min: { w: 3, h: 3 }, body: Masters },

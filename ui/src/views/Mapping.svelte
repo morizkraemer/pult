@@ -7,7 +7,7 @@
   import { engine } from '../lib/engine.svelte';
   import { controller } from '../lib/controller.svelte';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
-  import { execKeys, execName, keyLabel, visibleExecutor } from '../lib/executors';
+  import { BUTTON_SLOT, execKeys, execName, keyLabel, visibleExecutor } from '../lib/executors';
   import { behaviourLabel, controlLabel, feedbackLabel, MODES, sameControl, targetClass, targetLabel } from '../lib/input';
   import type { Binding, InputConfig, InputControl, InputMode, InputTarget } from '../lib/types';
 
@@ -63,7 +63,7 @@
   }
 
   // ---- learn -------------------------------------------------------------
-  type Kind = 'executor' | 'encoder' | 'key' | 'master';
+  type Kind = 'executor' | 'button' | 'encoder' | 'key' | 'master';
   let kind = $state<Kind>('executor');
   let target = $state<InputTarget | null>(null);
   /** Binding being changed (index), or null for a new one. */
@@ -119,14 +119,14 @@
     modeTouched = true;
     feedback = b.feedback;
     fixedPage = b.target.kind.startsWith('executor') && 'page' in b.target && b.target.page != null;
-    kind = b.target.kind.startsWith('executor') ? 'executor' : b.target.kind === 'encoder' ? 'encoder' : b.target.kind === 'key' ? 'key' : 'master';
+    kind = b.target.kind === 'executor_key' && b.target.slot >= BUTTON_SLOT ? 'button' : b.target.kind.startsWith('executor') ? 'executor' : b.target.kind === 'encoder' ? 'encoder' : b.target.kind === 'key' ? 'key' : 'master';
     if (b.target.kind === 'executor_fader') { slot = b.target.slot; part = 'fader'; }
     if (b.target.kind === 'executor_key') { slot = b.target.slot; part = b.target.key; }
     err = '';
     if (inp?.learning) learn(false);
   }
   function reset() {
-    editing = null; target = null; mode = 'auto'; modeTouched = false; feedback = undefined; err = '';
+    editing = null; target = null; mode = 'auto'; modeTouched = false; feedback = undefined; err = ''; run = 0;
     if (inp?.learning) learn(false);
   }
   async function bind() {
@@ -142,6 +142,14 @@
         await engine.send({ cmd: 'input_unbind', device: old.device, control: old.control });
       }
       await engine.send({ cmd: 'input_bind', binding });
+      // A run of pads: the next controls (note / CC / button numbers) go to the next button executors.
+      if (run > 0 && target.kind === 'executor_key' && target.slot >= BUTTON_SLOT) {
+        for (let i = 1; i <= run; i++) {
+          const control = shiftControl(hw.control, i);
+          if (!control) break;
+          await engine.send({ cmd: 'input_bind', binding: { ...binding, control, target: { ...target, slot: target.slot + i }, name: undefined } });
+        }
+      }
       reset();
     } catch (e) { err = (e as Error).message; }
   }
@@ -151,6 +159,16 @@
     try { await engine.send({ cmd: 'input_unbind', device: b.device, control: b.control }); reset(); }
     catch (e) { err = (e as Error).message; }
   }
+  /** Bind a run: 0 = just this control, else this many more after it. */
+  let run = $state(0);
+  function shiftControl(c: InputControl, i: number): InputControl | null {
+    if (c.type === 'note' || c.type === 'cc') return c.number + i <= 127 ? { ...c, number: c.number + i } : null;
+    if (c.type === 'button') return { ...c, index: c.index + i };
+    if (c.type === 'dmx') return c.channel + i <= 512 ? { ...c, channel: c.channel + i } : null;
+    return null;
+  }
+  let bank = $state(0);
+  const BUTTONS = $derived(Array.from({ length: 32 }, (_, i) => BUTTON_SLOT + bank * 32 + i));
   function relearn() { if (!inp?.learning) learn(true); }
 
   const exec = (s: number) => (show ? visibleExecutor(show, page, s) : null);
@@ -231,8 +249,8 @@
     <div class="learn">
       <div class="step">
         <div class="sl">1 · Console target</div>
-        <div class="g4">
-          {#each [['executor', 'Executor'], ['encoder', 'Encoder'], ['key', 'Key'], ['master', 'Master']] as [k, l]}
+        <div class="g5">
+          {#each [['executor', 'Fader exec'], ['button', 'Button exec'], ['encoder', 'Encoder'], ['key', 'Key'], ['master', 'Master']] as [k, l]}
             <button type="button" class="tile c t" class:sel={kind === k} onclick={() => (kind = k as Kind)}>{l}</button>
           {/each}
         </div>
@@ -251,6 +269,19 @@
               {@const f = execKeys(exec(slot))[k]}
               <button type="button" class="tile c t" class:sel={target?.kind === 'executor_key' && part === k} onclick={() => pickExec(slot, k)}>Key {k + 1}{#if f}<span class="n">{keyLabel(f)}</span>{/if}</button>
             {/each}
+          </div>
+        {:else if kind === 'button'}
+          <div class="g8">
+            {#each BUTTONS as s}
+              {@const e = exec(s)}
+              <button type="button" class="tile t bt" class:sel={target?.kind === 'executor_key' && target.slot === s} class:emp={!e} onclick={() => { slot = s; pick({ kind: 'executor_key', slot: s, key: 0 }); }}
+                title={e && show ? execName(show, e) : ''}>
+                <span class="n">{s}</span><span class="l">{e && show ? execName(show, e) : ''}</span>
+              </button>
+            {/each}
+          </div>
+          <div class="g4">
+            {#each [0, 1, 2, 3] as b}<button type="button" class="tile c t" class:sel={bank === b} onclick={() => (bank = b)}>{BUTTON_SLOT + b * 32}–{BUTTON_SLOT + b * 32 + 31}</button>{/each}
           </div>
         {:else if kind === 'encoder'}
           <div class="g6">
@@ -299,6 +330,12 @@
             <span class="dim">Executor page</span>
             <button type="button" class="tile c sm" onclick={toggleFixed}>{fixedPage ? `Page ${target.page ?? page} only` : 'Follows current page'}</button>
           {/if}
+          {#if kind === 'button' && editing === null && target?.kind === 'executor_key'}
+            <span class="dim">Bind a run</span>
+            <select bind:value={run} title="the next pads (note, CC or button numbers counting up) go to the next button executors">
+              {#each [0, 7, 15, 31, 63] as n}<option value={n}>{n ? `${n + 1} pads: ${target.slot} to ${target.slot + n}` : 'Just this one'}</option>{/each}
+            </select>
+          {/if}
           {#if cls}
             <span class="dim">Behaviour</span>
             <select bind:value={mode} onchange={() => (modeTouched = true)}>
@@ -346,7 +383,10 @@
   .learn { display: flex; flex-direction: column; gap: 12px; padding: 10px; min-height: 100%; }
   .step { display: flex; flex-direction: column; gap: 4px; }
   .sl { font-size: 11px; color: #a8a8a8; margin-bottom: 2px; }
-  .g2, .g4, .g5, .g6 { display: grid; gap: 2px; }
+  .g2, .g4, .g5, .g6, .g8 { display: grid; gap: 2px; }
+  .g8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .bt { padding: 2px 3px; }
+  .bt .l { font-size: 9px; }
   .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }

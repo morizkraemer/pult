@@ -3,7 +3,7 @@
   // what each key does. Changes are show edits, so Oops undoes them.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { execKeys, execName, KEY_FUNCTIONS, keyLabel } from '../lib/executors';
+  import { execKeys, execName, isButton, KEY_FUNCTIONS, keyLabel } from '../lib/executors';
   import type { FaderFunction, KeyFunction, Priority } from '../lib/types';
 
   const show = $derived(engine.show);
@@ -55,11 +55,16 @@
     {#if !e}
       <p class="dim">Tap an executor's label to select it. Then set its keys and fader here, or type Assign Sequence 3 At Executor 1.4.</p>
     {:else}
-      {#if seq}
+      {#if seq && isButton(e)}
+        <div class="lbl dim">Button executor: one key, no fader</div>
+      {/if}
+      {#if seq && !isButton(e)}
         <div class="lbl dim">Fader</div>
         <div class="row">
           {#each FADERS as f}<button type="button" class="tile c" class:sel={e.fader === f.id} title={f.help} onclick={() => setFader(f.id)}>{f.label}</button>{/each}
         </div>
+      {/if}
+      {#if seq}
         <div class="lbl dim">Priority</div>
         <div class="row">
           {#each PRIORITIES as p}<button type="button" class="tile c" class:sel={(seq.priority ?? 'normal') === p} onclick={() => seqOption('priority', p)}>{p[0].toUpperCase() + p.slice(1)}</button>{/each}
@@ -77,9 +82,9 @@
           <button type="button" class="tile c" disabled={!bpm} onclick={() => send({ cmd: 'speed_bpm', executor: e.id, bpm: null })}>Clear BPM</button>
         </div>
       {/if}
-      <div class="lbl dim">Keys <span class="cnt">
+      <div class="lbl dim">{isButton(e) ? 'Key' : 'Keys'} {#if !isButton(e)}<span class="cnt">
         {#each [1, 2, 3, 4] as n}<button type="button" class="mini" class:on={keys.length === n} onclick={() => keyCount(n)}>{n}</button>{/each}
-      </span></div>
+      </span>{/if}</div>
       <div class="row">
         {#each keys as k, i}
           <button type="button" class="tile" class:sel={editing === i} onclick={() => (editing = editing === i ? null : i)}>

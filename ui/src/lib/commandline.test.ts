@@ -261,6 +261,8 @@ describe('fans and macros', () => {
     expect(run('Macro 3').macro).toEqual({ op: 'run', id: 3 });
     expect(run('Store Macro 4').macro).toEqual({ op: 'edit', id: 4 });
     expect(run('Edit Macro 4').macro).toEqual({ op: 'edit', id: 4 });
+    expect(run('Edit Executor 1').editExecutor).toBe(7);
+    expect(run('Assign Sequence 1 At Executor 2.109').commands[0]).toMatchObject({ op: 'assign', page: 2, slot: 109 });
     expect(run('Delete Macro 1 Thru 2').macro).toEqual({ op: 'delete', ids: [1, 2] });
     expect(run('Label Macro 2 "Blue"').macro).toEqual({ op: 'label', id: 2, name: 'Blue' });
     expect(run('Label Group 2 Full stage').commands[0].name).toBe('Full stage');

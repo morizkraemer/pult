@@ -436,6 +436,8 @@ export interface Plan {
   commands: Command[];
   /** UI-only effects, such as selecting an executor. */
   selectExecutor?: number;
+  /** Edit Executor: open its settings pop-up. */
+  editExecutor?: number;
   /** A view command, carried out by the screen, not the engine. */
   view?: ViewAction;
   /** Open this preset's phaser in the phaser editor (preset id). */
@@ -675,13 +677,18 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'edit': {
       if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
       if (first?.kind === 'shape') return { commands: [], shape: { op: 'edit', id: single(first) } };
+      if (first?.kind === 'executor') {
+        const e = findExecutor(ctx, first.spans[0].from);
+        if (!e) throw new Error(`executor ${first.spans[0].from} is empty`);
+        return { commands: [], selectExecutor: e.id, editExecutor: e.id };
+      }
       if (first?.kind === 'cue') {
         const sequence = cueSequence(ctx, p);
         const number = single(first);
         if (!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number)) throw new Error(`no cue ${number} in sequence ${sequence}`);
         return { commands: [], editCue: { sequence, number } };
       }
-      if (first?.kind !== 'preset') throw new Error('Edit what? Edit Cue <n>, Edit Preset <pool.n> or Edit Macro <n>');
+      if (first?.kind !== 'preset') throw new Error('Edit what? Edit Cue <n>, Edit Preset <pool.n>, Edit Executor <n> or Edit Macro <n>');
       // MA3: phasers are stored in presets; Edit on one opens its phaser.
       const ref = poolRef(presetRef(first), ctx.presetKind);
       const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);

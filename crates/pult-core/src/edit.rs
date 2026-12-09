@@ -977,9 +977,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 Some(e) => e.id,
                 None => show.executors.iter().map(|e| e.id).max().unwrap_or(0) + 1,
             };
-            let keys = keys
-                .or_else(|| existing.map(|e| e.keys.clone()))
-                .unwrap_or_else(default_keys);
+            let keys = button_keys(
+                slot,
+                keys.or_else(|| existing.map(|e| e.keys.clone()))
+                    .unwrap_or_else(|| default_keys_for(slot)),
+            );
             upsert(
                 &mut show.executors,
                 Executor {
@@ -1002,7 +1004,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 .iter_mut()
                 .find(|e| e.page == page && e.slot == slot)
                 .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
-            e.keys = keys;
+            e.keys = button_keys(slot, keys);
         }
         Edit::ClearSlot { page, slot } => {
             remove(&mut show.executors, |e| e.page == page && e.slot == slot)

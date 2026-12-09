@@ -43,27 +43,38 @@ export function pageName(show: Show | null | undefined, page: number): string {
   return show?.pages?.find((p) => p.number === page)?.name ?? '';
 }
 
-/** The executors of one page, one entry per slot from 1 to `width`. */
+/** First button executor slot (pult-core BUTTON_SLOT): 2.101 and up are button-only. */
+export const BUTTON_SLOT = 101;
+export const isButton = (e: Executor | null | undefined) => !!e && e.slot >= BUTTON_SLOT;
+
+/** What an executor slot shows while `page` is current. */
+export function execView(show: Show, snap: Snapshot | null, page: number, slot: number): ExecView {
+  const e = visibleExecutor(show, page, slot);
+  const seq = e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
+  const pb = seq != null ? snap?.playbacks.find((p) => p.sequence === seq) ?? null : null;
+  // An untouched fader is at full in the engine (FX speed: at 50 %, normal speed).
+  // Rate faders likewise: 50 % = normal rate.
+  const half = e && (e.assignment === 'fx_speed' || e.assignment === 'rate_master' || e.fader === 'rate');
+  let level = e ? snap?.state.faders[String(e.id)] ?? (half ? 0.5 : 1) : 0;
+  if (e?.assignment === 'grand_master') level = snap?.state.grand_master ?? 1;
+  let info = '';
+  if (pb) info = `${pb.cue_number} ${pb.cue_name}` + (pb.next_cue_number != null ? `  → ${pb.next_cue_number}` : '')
+    + (pb.crossfade != null ? `  x ${Math.round(pb.crossfade * 100)}%` : '');
+  else if (seq != null) info = 'off';
+  else if (e && e.assignment !== 'empty') info = masterInfo(e, snap, level);
+  return { slot, exec: e, name: e ? execName(show, e) : '', info, level, running: !!pb && !pb.releasing, sequence: seq, isSequence: seq != null, playback: pb };
+}
+
+/** The fader executors of one page, one entry per slot from 1 to `width`
+ * (more if executors sit further right; button executors not included). */
 export function pageExecutors(show: Show, snap: Snapshot | null, page: number, width: number): ExecView[] {
-  const out: ExecView[] = [];
-  const max = Math.max(width, ...show.executors.filter((e) => e.page === page || e.fixed).map((e) => e.slot));
-  for (let slot = 1; slot <= max; slot++) {
-    const e = visibleExecutor(show, page, slot);
-    const seq = e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
-    const pb = seq != null ? snap?.playbacks.find((p) => p.sequence === seq) ?? null : null;
-    // An untouched fader is at full in the engine (FX speed: at 50 %, normal speed).
-    // Rate faders likewise: 50 % = normal rate.
-    const half = e && (e.assignment === 'fx_speed' || e.assignment === 'rate_master' || e.fader === 'rate');
-    let level = e ? snap?.state.faders[String(e.id)] ?? (half ? 0.5 : 1) : 0;
-    if (e?.assignment === 'grand_master') level = snap?.state.grand_master ?? 1;
-    let info = '';
-    if (pb) info = `${pb.cue_number} ${pb.cue_name}` + (pb.next_cue_number != null ? `  → ${pb.next_cue_number}` : '')
-      + (pb.crossfade != null ? `  x ${Math.round(pb.crossfade * 100)}%` : '');
-    else if (seq != null) info = 'off';
-    else if (e && e.assignment !== 'empty') info = masterInfo(e, snap, level);
-    out.push({ slot, exec: e, name: e ? execName(show, e) : '', info, level, running: !!pb && !pb.releasing, sequence: seq, isSequence: seq != null, playback: pb });
-  }
-  return out;
+  const max = Math.max(width, ...show.executors.filter((e) => (e.page === page || e.fixed) && e.slot < BUTTON_SLOT).map((e) => e.slot));
+  return Array.from({ length: max }, (_, i) => execView(show, snap, page, i + 1));
+}
+
+/** Button executors `first` … `first + count - 1` of a page. */
+export function buttonExecutors(show: Show, snap: Snapshot | null, page: number, first: number, count: number): ExecView[] {
+  return Array.from({ length: Math.max(0, count) }, (_, i) => execView(show, snap, page, first + i));
 }
 
 /** Lower line of a master's strip: what it is and its current value. */
