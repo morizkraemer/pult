@@ -6,6 +6,7 @@
 //! mapped like any other controller. Control names and feedback styles live
 //! in the device's profile in [`pult_core::input`].
 
+use pult_core::input::BRIDGE_DISPLAY;
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::Duration;
@@ -320,10 +321,25 @@ impl Bridge for KontrolF1 {
     }
 
     fn feedback(&mut self, m: &[u8]) -> bool {
+        let before = self.lights;
+        if let Some(text) = m.strip_prefix(&BRIDGE_DISPLAY[..]) {
+            let text = text.strip_suffix(&[0xf7]).unwrap_or(text);
+            let mut chars = [b' '; 2];
+            for (c, b) in chars.iter_mut().zip(text) {
+                *c = *b;
+            }
+            // Left digit bytes 10-16, right 2-8 (dots at 9 and 1 stay off).
+            for (start, c) in [(10, chars[0]), (2, chars[1])] {
+                let segs = seven_segment(c);
+                for (k, on) in segs.iter().enumerate() {
+                    self.lights[start + k] = if *on { 127 } else { 0 };
+                }
+            }
+            return self.lights != before;
+        }
         if m.len() < 3 || m[0] & 0xf0 != 0x90 {
             return false;
         }
-        let before = self.lights;
         let (note, vel) = (m[1], m[2].min(127));
         match note {
             0..=15 => self.set_pad(note as usize, vel),
@@ -344,6 +360,42 @@ impl Bridge for KontrolF1 {
     fn lights(&self) -> &[u8] {
         &self.lights
     }
+}
+
+/// Segments of one F1 display digit in report order: middle, bottom
+/// right, top right, top, top left, bottom left, bottom (from Mixxx's
+/// digit table). Unknown characters are blank.
+fn seven_segment(c: u8) -> [bool; 7] {
+    // Bits: a top, b top right, c bottom right, d bottom, e bottom left,
+    // f top left, g middle.
+    let bits: u8 = match c.to_ascii_uppercase() {
+        b'0' | b'O' => 0b0111111,
+        b'1' => 0b0000110,
+        b'2' => 0b1011011,
+        b'3' => 0b1001111,
+        b'4' => 0b1100110,
+        b'5' | b'S' => 0b1101101,
+        b'6' => 0b1111101,
+        b'7' => 0b0000111,
+        b'8' => 0b1111111,
+        b'9' => 0b1101111,
+        b'A' => 0b1110111,
+        b'B' => 0b1111100,
+        b'C' => 0b0111001,
+        b'D' => 0b1011110,
+        b'E' => 0b1111001,
+        b'F' => 0b1110001,
+        b'H' => 0b1110110,
+        b'I' => 0b0000100,
+        b'L' => 0b0111000,
+        b'P' => 0b1110011,
+        b'U' => 0b0111110,
+        b'-' => 0b1000000,
+        _ => 0,
+    };
+    let on = |bit: u8| bits & (1 << bit) != 0;
+    // a=0 b=1 c=2 d=3 e=4 f=5 g=6 -> report order g, c, b, a, f, e, d.
+    [on(6), on(2), on(1), on(0), on(5), on(4), on(3)]
 }
 
 /// Steps between two encoder readings. The F1 browse encoder counts in
@@ -423,5 +475,18 @@ mod tests {
         assert!(f1.feedback(&[0x90, 19, 100]));
         assert_eq!(f1.lights()[21], 100);
         assert!(!f1.feedback(&[0xb0, 1, 1]));
+    }
+
+    #[test]
+    fn f1_display() {
+        let mut f1 = KontrolF1::default();
+        let mut m = BRIDGE_DISPLAY.to_vec();
+        m.extend(b" 7");
+        m.push(0xf7);
+        assert!(f1.feedback(&m));
+        // Left blank, right "7" = top, top right, bottom right (Mixxx: [0,40,40,40,0,0,0]).
+        assert_eq!(&f1.lights()[10..17], &[0; 7]);
+        assert_eq!(&f1.lights()[2..9], &[0, 127, 127, 127, 0, 0, 0]);
+        assert!(!f1.feedback(&m));
     }
 }
