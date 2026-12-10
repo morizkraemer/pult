@@ -11,11 +11,11 @@ import { readLayouts } from './layouts';
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
-export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout';
+export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout' | 'master';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
-  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp';
+  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -58,6 +58,8 @@ export interface Parsed {
   step?: 1 | -1;
   /** MA3 programmer steps: `Next Step`, `Prev Step`, `Step 3`, `Step All`, `Delete Step 2`. */
   phaserStep?: { move: 'next' | 'prev' | 'all' } | { goto: number };
+  /** MA3 `Master 3.1 At BPM 120`: the speed readout after At. */
+  bpm?: number;
   /** Selection grid lines (MA3): `Down`, `Up`, `Grid 0 / 2`, `Grid "New Line"`. */
   grid?: { down?: true; up?: true; x?: number; y?: number; mode?: 'append_x' | 'new_line' | 'none' };
 }
@@ -95,6 +97,10 @@ add(['viewbutton', 'viewbut', 'viewb', 'vb'], { obj: 'viewbutton' });
 add(['macro', 'mac', 'ma'], { obj: 'macro' });
 add(['shape', 'shap', 'sha'], { obj: 'shape' });
 add(['layout', 'layo', 'lay'], { obj: 'layout' });
+// MA3 Master 3.n = speed master n (only speed masters so far).
+add(['master', 'mast', 'mas'], { obj: 'master' });
+add(['learn', 'lea'], { verb: 'learn' });
+add(['bpm'], { word: 'bpm' });
 add(['store', 'sto', 'st'], { verb: 'store' });
 add(['update', 'upd', 'up'], { verb: 'update' });
 add(['delete', 'del', 'de'], { verb: 'delete' });
@@ -144,7 +150,7 @@ add(['+'], { word: '+' });
 add(['-'], { word: '-' });
 
 /** Keys that put a function keyword (MA3: the verbs) on the command line. */
-const KEY_FUNCTIONS = new Set<Verb>(['store', 'update', 'delete', 'label', 'assign', 'goto', 'edit', 'copy', 'move', 'release', 'invert', 'align', 'block', 'unblock', 'stomp', 'progtime', 'preview', 'go', 'goback', 'off', 'pause', 'fix', 'cook']);
+const KEY_FUNCTIONS = new Set<Verb>(['store', 'update', 'delete', 'label', 'assign', 'goto', 'edit', 'copy', 'move', 'release', 'invert', 'align', 'block', 'unblock', 'stomp', 'progtime', 'preview', 'go', 'goback', 'off', 'pause', 'fix', 'cook', 'learn']);
 /** MA3 double presses that Pult has a keyword for: Assign Assign = Label.
  * (MA3 also has Delete Delete = Remove, Copy Copy = Paste, Move Move =
  * Exchange, Edit Edit = EditSetting; Pult has none of those yet, so a
@@ -326,6 +332,10 @@ export function parse(text: string): Parsed {
       if (afterAt) throw new Error('At given twice');
       afterAt = true; current = null; i++;
       const n = toks[i]?.toLowerCase();
+      if (n === 'bpm') {
+        if (!num(toks[i + 1])) throw new Error('At BPM needs a number, such as Master 3.1 At BPM 120');
+        p.bpm = parseFloat(toks[i + 1]); i += 2; continue;
+      }
       if (n === 'full') { p.at = { level: 100 }; i++; }
       else if (n === 'zero') { p.at = { level: 0 }; i++; }
       else if (num(n)) { p.at = n!.includes('.') ? { level: parseFloat(n!), raw: n! } : { level: parseFloat(n!) }; i++; }
@@ -994,9 +1004,17 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (!first || target?.kind !== 'executor') throw new Error('Assign Sequence <n> At Executor <n>');
       const where = execRef(ctx, target.spans[0].from);
       const assignment = first.kind === 'sequence' ? { sequence: single(first) }
-        : first.kind === 'group' ? { group_master: single(first) } : null;
-      if (!assignment) throw new Error('only a Sequence or a Group can be assigned');
+        : first.kind === 'group' ? { group_master: single(first) }
+        : first.kind === 'master' ? { speed_master: speedMaster(first) } : null;
+      if (!assignment) throw new Error('only a Sequence, a Group or a Master can be assigned');
       return { commands: [{ cmd: 'edit', op: 'assign', ...where, assignment, fader: 'master' }] };
+    }
+
+    case 'learn': {
+      // MA3 Learn Master 3.1 / Learn Executor 1.11: tap tempo.
+      if (first?.kind === 'master') return { commands: [{ cmd: 'learn', master: speedMaster(first) }] };
+      if (first?.kind === 'executor') return { commands: [{ cmd: 'learn', ...execRef(ctx, first.spans[0].from) }] };
+      throw new Error('Learn Master 3.<n> or Learn Executor <n>');
     }
 
     case 'go': case 'goback': case 'off': case 'pause': {
@@ -1335,6 +1353,13 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'shape':
       // MA3: calling a shape links the edited phaser to it.
       return { commands: [], shape: { op: 'link', id: single(first) } };
+    case 'master': {
+      // MA3 Master 3.1 At 50 (fader %, 50 = normal) / At BPM 120.
+      const m = speedMaster(first);
+      if (p.bpm !== undefined) return { commands: [{ cmd: 'speed_bpm', master: m, bpm: p.bpm > 0 ? p.bpm : null }] };
+      if (p.at && 'level' in p.at) return { commands: [{ cmd: 'speed_level', master: m, value: clamp01(p.at.level / 100) }] };
+      throw new Error(`Master 3.${m} At <percent> or At BPM <n>`);
+    }
     case 'sequence': {
       // MA3: Sequence 3 (or Select Sequence 3) makes it the selected sequence,
       // whether or not it sits on an executor.
@@ -1350,3 +1375,14 @@ export function plan(p: Parsed, ctx: Context): Plan {
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/** MA3 Master 3.n: speed master n (1-16). Other master categories are not in Pult yet. */
+function speedMaster(o: ObjRef): number {
+  const from = o.spans[0]?.from ?? '';
+  const [cat, n] = from.split('.');
+  if (o.spans.length !== 1 || o.spans[0].to || n === undefined) throw new Error('Master needs category and number, such as Master 3.1 (speed master 1)');
+  if (cat !== '3') throw new Error(`Master ${cat}.x: only speed masters (3.x) so far`);
+  const m = parseInt(n);
+  if (!(m >= 1 && m <= 16)) throw new Error('speed masters are 3.1 to 3.16');
+  return m;
+}

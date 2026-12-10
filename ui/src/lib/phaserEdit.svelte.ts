@@ -8,6 +8,7 @@
 // the engine at most every 80 ms.
 
 import { engine } from './engine.svelte';
+import { speedLevel } from './executors';
 import { attributes, circle, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
 import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
@@ -521,13 +522,13 @@ class PhaserEdit {
     return out;
   });
 
-  /** Speed multiplier from the phaser's speed master fader, as the engine does. */
+  /** Speed multiplier from the phaser's own speed master link, as the
+   * engine does (fader only: the editor shows the phaser's own BPM).
+   * Unlinked phasers follow their sequence, which the editor can't know. */
   readonly speed: number = $derived.by(() => {
-    const p = this.phaser, show = engine.show;
-    if (!p || !show) return 1;
-    const m = p.speed_master ?? show.executors.find((e) => e.assignment === 'fx_speed')?.id;
-    const f = m !== undefined && m !== null ? engine.snap?.state.faders[String(m)] : undefined;
-    return f === undefined ? 1 : f * 2;
+    const p = this.phaser;
+    if (!p || p.speed_master == null) return 1;
+    return speedLevel(engine.snap, p.speed_master) * 2;
   });
 
   // ------------------------------------------------------------ changes

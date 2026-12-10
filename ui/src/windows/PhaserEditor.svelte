@@ -24,6 +24,8 @@
   import PhaserCurves from '../components/PhaserCurves.svelte';
   import PhaserSheet from '../components/PhaserSheet.svelte';
   import PhaserStepBar from '../components/PhaserStepBar.svelte';
+  import SpeedMasterPick from '../components/SpeedMasterPick.svelte';
+  import { speedMasterText } from '../lib/executors';
   import { SHORT } from '../lib/attributes';
   import { FORMS } from '../lib/phaserForms';
   import { stepWidth } from '../lib/phaser';
@@ -59,13 +61,13 @@
 
   // ---------------------------------------------------------- settings (large)
   let editing = $state<{ key: string; text: string } | null>(null);
-  const fxMasters = $derived((show?.executors ?? []).filter((e) => e.assignment === 'fx_speed'));
+  // MA3 SpeedMaster layer: the phaser's own link to a speed master; none =
+  // it follows the sequence it plays in (Sequence Settings Speed Master).
+  let pickMaster = $state(false);
   const masterLabel = $derived.by(() => {
     if (!p) return '';
-    const m = p.speed_master ?? fxMasters[0]?.id;
-    const e = show?.executors.find((x) => x.id === m);
-    const f = m != null ? engine.snap?.state.faders[String(m)] : undefined;
-    return `${p.speed_master == null ? 'Auto · ' : ''}${e ? `Exec ${e.page}.${e.slot}` : 'none'}${f !== undefined ? ` · ${Math.round(f * 200)} %` : ''}`;
+    const m = p.speed_master;
+    return m == null ? 'None · follows its sequence' : `Speed 3.${m} · ${speedMasterText(engine.snap, m)}`;
   });
   type Setting = { k: string; v: string; edit?: { get: () => number; set: (n: number) => void; unit: string }; tap?: () => void };
   const pctEdit = (get: (q: Phaser) => number | undefined, put: (q: Phaser, v: number) => void, max = 1) =>
@@ -75,11 +77,7 @@
     const from = p.phase_from ?? 0, to = p.phase_to ?? 0;
     return [
       { k: 'SPEED', v: `${speedText(p, pe.speed).bpm} · ${speedText(p, pe.speed).hz} · ${speedText(p, pe.speed).sec}`, edit: { get: () => p.bpm, set: (n) => pe.update((q) => { q.bpm = Math.max(0, n); }), unit: 'BPM' } },
-      { k: 'SPEED MASTER', v: masterLabel, tap: () => pe.update((q) => {
-        const ids = [null, ...fxMasters.map((e) => e.id)];
-        q.speed_master = ids[(ids.indexOf(q.speed_master ?? null) + 1) % ids.length];
-        if (q.speed_master === null) delete q.speed_master;
-      }) },
+      { k: 'SPEED MASTER', v: masterLabel, tap: () => (pickMaster = !pickMaster) },
       { k: 'PHASE', v: `${Math.round(from)} → ${Math.round(to)}`, edit: { get: () => to, set: (n) => pe.update((q) => { q.phase_to = n; }), unit: '° to' } },
       // MA3 Width: % of a beat (200 % = two beats); Measure: beats in a cycle.
       { k: 'WIDTH', v: `${Math.round((p.width ?? 1) * 100)} %${p.steps.some((s) => s.width != null) ? ' · per step' : ''}`,
@@ -450,6 +448,10 @@
               {/if}
             {/each}
           </div>
+          {#if pickMaster}
+            <SpeedMasterPick value={p?.speed_master} none="follows its sequence"
+              onPick={(n) => { pickMaster = false; pe.update((q) => { if (n == null) delete q.speed_master; else q.speed_master = n; }); }} />
+          {/if}
         </section>
       {:else}
         <div class="dim note">Speed, phase, width, transition, accel and decel: the encoder bar's layers. Wings and blocks: MAtricks. Make the window bigger for all settings.</div>

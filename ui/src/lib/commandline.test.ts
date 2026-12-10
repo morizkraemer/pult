@@ -587,3 +587,22 @@ describe('function keys (MA3 / dot2: one function keyword at a time)', () => {
     expect(pressFunction('Fixture', 'Store')).toBe('Fixture Store');
   });
 });
+
+describe('speed masters (MA3 Master 3.x)', () => {
+  it('assigns a speed master to an executor', () => {
+    expect(run('Assign Master 3.2 At Executor 1.5').commands).toEqual([
+      { cmd: 'edit', op: 'assign', page: 1, slot: 5, assignment: { speed_master: 2 }, fader: 'master' }]);
+  });
+  it('sets a speed master by BPM or fader level', () => {
+    expect(run('Master 3.1 At BPM 128').commands).toEqual([{ cmd: 'speed_bpm', master: 1, bpm: 128 }]);
+    expect(run('Master 3.4 At 100').commands).toEqual([{ cmd: 'speed_level', master: 4, value: 1 }]);
+  });
+  it('learns on a master', () => {
+    expect(run('Learn Master 3.16').commands).toEqual([{ cmd: 'learn', master: 16 }]);
+  });
+  it('refuses other master categories and numbers', () => {
+    expect(() => run('Master 2.1 At 50')).toThrow(/speed masters/);
+    expect(() => run('Master 3.17 At 50')).toThrow(/3.1 to 3.16/);
+    expect(() => run('Master 3 At 50')).toThrow(/Master 3.1/);
+  });
+});

@@ -1034,10 +1034,20 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 Some(e) => e.id,
                 None => show.executors.iter().map(|e| e.id).max().unwrap_or(0) + 1,
             };
+            // A new speed master gets MA3's Learn key; other keys do
+            // nothing on it.
+            let new_speed = matches!(assignment, Assignment::SpeedMaster(_))
+                && !existing.is_some_and(|e| matches!(e.assignment, Assignment::SpeedMaster(_)));
             let keys = button_keys(
                 slot,
-                keys.or_else(|| existing.map(|e| e.keys.clone()))
-                    .unwrap_or_else(|| default_keys_for(slot)),
+                keys.or_else(|| (!new_speed).then(|| existing.map(|e| e.keys.clone())).flatten())
+                    .unwrap_or_else(|| {
+                        if new_speed {
+                            vec![KeyFunction::Learn]
+                        } else {
+                            default_keys_for(slot)
+                        }
+                    }),
             );
             upsert(
                 &mut show.executors,

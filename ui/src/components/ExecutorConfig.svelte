@@ -3,8 +3,9 @@
   // what each key does. Changes are show edits, so Oops undoes them.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { execKeys, execName, isButton, KEY_FUNCTIONS, keyLabel } from '../lib/executors';
-  import type { FaderFunction, KeyFunction, Priority } from '../lib/types';
+  import { execKeys, execName, isButton, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
+  import type { Assignment, FaderFunction, KeyFunction, Priority } from '../lib/types';
+  import SpeedMasterPick from './SpeedMasterPick.svelte';
 
   const show = $derived(engine.show);
   const e = $derived(show?.executors.find((x) => x.id === ui.selectedExecutor) ?? null);
@@ -39,14 +40,25 @@
     { id: 'temp', label: 'Temp', help: 'on while up' },
     { id: 'crossfade', label: 'X-Fade', help: 'moving it end to end is a Go; the fader is the fade' },
     { id: 'rate', label: 'Rate', help: 'fade speed of this sequence, 50% = normal' },
+    { id: 'speed', label: 'Speed', help: 'phaser speed of this sequence, 50% = normal (when Speed master is None)' },
   ];
+  // Which MA3 "Select … Master" grid is open: the sequence's Speed or Rate
+  // master, or the master this executor is assigned to.
+  let picking = $state<'speed' | 'rate' | 'assign' | null>(null);
+  $effect(() => { void ui.selectedExecutor; picking = null; });
+  const sm = $derived(speedMasterOf(e?.assignment));
+  function assign(a: Assignment) {
+    if (!e) return;
+    picking = null;
+    send({ cmd: 'edit', op: 'assign', page: e.page, slot: e.slot, assignment: a, fader: 'master' });
+  }
   const seqId = $derived(e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null);
   const seq = $derived(seqId != null ? show?.sequences.find((s) => s.id === seqId) ?? null : null);
   const PRIORITIES: Priority[] = ['lowest', 'low', 'normal', 'high', 'highest'];
   function seqOption(field: string, value: unknown) {
     if (seq) send({ cmd: 'edit', op: 'update_sequence', id: seq.id, [field]: value });
   }
-  const bpm = $derived(e ? engine.snap?.state.speed_bpm?.[String(e.id)] ?? null : null);
+  const bpm = $derived(sm != null ? engine.snap?.state.speed_bpm?.[String(sm)] ?? null : null);
   let bpmText = $state('');
 </script>
 
@@ -72,15 +84,32 @@
         <div class="row">
           <button type="button" class="tile c" class:sel={!!seq.mib} title="dark fixtures move to the next cue's look before they fade up" onclick={() => seqOption('mib', !seq.mib)}>Move in black {seq.mib ? 'on' : 'off'}</button>
         </div>
-      {:else if e.assignment === 'fx_speed'}
-        <div class="lbl dim">Speed master: {bpm ? `${Math.round(bpm)} BPM drives its phasers` : 'scales phaser speed (no BPM set)'}</div>
+      {:else if sm != null}
+        <div class="lbl dim">Speed master 3.{sm} · {speedMasterText(engine.snap, sm)}{bpm ? ` (${Math.round(bpm)} BPM at 50%)` : ''}</div>
         <div class="row">
-          <button type="button" class="tile c" onclick={() => send({ cmd: 'learn', executor: e.id })}>Learn (tap)</button>
-          <input class="bpm m" inputmode="decimal" placeholder="BPM" bind:value={bpmText} data-calc-title="Speed master BPM" min="0" data-calc-unit="BPM"
-            onchange={() => { if (Number(bpmText) > 0) { send({ cmd: 'speed_bpm', executor: e.id, bpm: Number(bpmText) }); bpmText = ''; } }}
-            onkeydown={(ev) => { if (ev.key === 'Enter' && Number(bpmText) > 0) { send({ cmd: 'speed_bpm', executor: e.id, bpm: Number(bpmText) }); bpmText = ''; } }} />
-          <button type="button" class="tile c" disabled={!bpm} onclick={() => send({ cmd: 'speed_bpm', executor: e.id, bpm: null })}>Clear BPM</button>
+          <button type="button" class="tile c" onclick={() => send({ cmd: 'learn', master: sm })}>Learn (tap)</button>
+          <input class="bpm m" inputmode="decimal" placeholder="BPM" bind:value={bpmText} data-calc-title="Speed master 3.{sm} BPM" min="0" data-calc-unit="BPM"
+            onchange={() => { if (Number(bpmText) > 0) { send({ cmd: 'speed_bpm', master: sm, bpm: Number(bpmText) }); bpmText = ''; } }}
+            onkeydown={(ev) => { if (ev.key === 'Enter' && Number(bpmText) > 0) { send({ cmd: 'speed_bpm', master: sm, bpm: Number(bpmText) }); bpmText = ''; } }} />
+          <button type="button" class="tile c" disabled={!bpm} onclick={() => send({ cmd: 'speed_bpm', master: sm, bpm: null })}>Clear BPM</button>
         </div>
+      {/if}
+      {#if seq}
+        <div class="lbl dim">Sequence {seq.id} speed (MA3 Sequence Settings)</div>
+        <div class="row">
+          <button type="button" class="tile" class:sel={picking === 'speed'} aria-expanded={picking === 'speed'} onclick={() => (picking = picking === 'speed' ? null : 'speed')}>
+            <span class="n">Speed master</span><span class="l">{seq.speed_master ? `Speed 3.${seq.speed_master} · ${speedMasterText(engine.snap, seq.speed_master)}` : 'None · own Speed fader'}</span>
+          </button>
+          <button type="button" class="tile" class:sel={picking === 'rate'} aria-expanded={picking === 'rate'} onclick={() => (picking = picking === 'rate' ? null : 'rate')}>
+            <span class="n">Rate master</span><span class="l">{seq.rate_master ? `Speed 3.${seq.rate_master} · ${speedMasterText(engine.snap, seq.rate_master)}` : 'None · own Rate fader'}</span>
+          </button>
+        </div>
+        {#if picking === 'speed' || picking === 'rate'}
+          {@const which = picking}
+          <SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master}
+            none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
+            onPick={(n) => { seqOption(which === 'speed' ? 'speed_master' : 'rate_master', n ?? 0); picking = null; }} />
+        {/if}
       {/if}
       <div class="lbl dim">{isButton(e) ? 'Key' : 'Keys'} {#if !isButton(e)}<span class="cnt">
         {#each [1, 2, 3, 4] as n}<button type="button" class="mini" class:on={keys.length === n} onclick={() => keyCount(n)}>{n}</button>{/each}
@@ -102,7 +131,12 @@
           {/each}
         </div>
       {/if}
+      {#if picking === 'assign'}
+        <div class="lbl dim">Assign Master 3.x At Executor {e.page}.{e.slot}</div>
+        <SpeedMasterPick value={sm} none="keep what it holds" onPick={(n) => (n == null ? (picking = null) : assign({ speed_master: n }))} />
+      {/if}
       <div class="row foot">
+        <button type="button" class="tile c" class:sel={picking === 'assign'} aria-expanded={picking === 'assign'} onclick={() => (picking = picking === 'assign' ? null : 'assign')}>{sm != null ? 'Other speed master' : 'Assign speed master'}</button>
         <button type="button" class="tile c" onclick={() => send({ cmd: 'edit', op: 'clear_slot', page: e.page, slot: e.slot }).then(() => (ui.selectedExecutor = null))}>Clear slot</button>
       </div>
       {#if err}<p class="err">{err}</p>{/if}
