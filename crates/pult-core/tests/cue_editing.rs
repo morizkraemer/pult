@@ -201,7 +201,7 @@ fn preset_scopes() {
         &PresetRef::Address("4.30".into()),
         None,
         None,
-        PresetScope::Universal,
+        Some(PresetScope::Universal),
         None,
     )
     .unwrap();
@@ -217,7 +217,7 @@ fn preset_scopes() {
         &PresetRef::Address("4.30".into()),
         None,
         None,
-        PresetScope::Global,
+        Some(PresetScope::Global),
         None,
     )
     .unwrap();
@@ -237,7 +237,7 @@ fn preset_scopes() {
         &PresetRef::Address("4.30".into()),
         None,
         None,
-        PresetScope::Universal,
+        Some(PresetScope::Universal),
         Some(StoreMode::Merge),
     )
     .unwrap();
@@ -250,7 +250,7 @@ fn preset_scopes() {
         &PresetRef::Address("4.30".into()),
         None,
         None,
-        PresetScope::Global,
+        Some(PresetScope::Global),
         Some(StoreMode::Remove),
     )
     .unwrap();
@@ -265,7 +265,7 @@ fn preset_scopes() {
         &PresetRef::Address("4.30".into()),
         None,
         None,
-        PresetScope::Selective,
+        Some(PresetScope::Selective),
         Some(StoreMode::Overwrite),
     )
     .unwrap();
@@ -280,7 +280,7 @@ fn preset_scopes() {
         &PresetRef::Address("4.30".into()),
         None,
         None,
-        PresetScope::Selective,
+        Some(PresetScope::Selective),
         Some(StoreMode::Create),
     )
     .is_err());

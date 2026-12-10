@@ -318,9 +318,10 @@ pub enum Command {
         preset: PresetRef,
         name: Option<String>,
         kind: Option<PresetKind>,
-        /// selective (default), global (per fixture type), universal.
+        /// selective, global (per fixture type), universal. None: an existing
+        /// preset's own mode, else selective.
         #[serde(default)]
-        scope: PresetScope,
+        scope: Option<PresetScope>,
         /// On an existing preset: merge (default), overwrite, remove, create.
         #[serde(default)]
         mode: Option<StoreMode>,

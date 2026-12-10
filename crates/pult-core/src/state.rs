@@ -3581,7 +3581,7 @@ pub fn store_preset(
     preset: &PresetRef,
     name: Option<String>,
     kind: Option<crate::attribute::PresetKind>,
-    scope: crate::edit::PresetScope,
+    scope: Option<crate::edit::PresetScope>,
     mode: Option<crate::edit::StoreMode>,
 ) -> Result<PresetId, StateError> {
     use crate::attribute::PresetKind;
@@ -3637,6 +3637,8 @@ pub fn store_preset(
                 per_type: Default::default(),
                 per_fixture: Default::default(),
                 phaser: None,
+                // MA3: a new preset takes the mode it is stored in.
+                mode: Some(scope.unwrap_or_default()),
             };
             p.name = name
                 .clone()
@@ -3651,6 +3653,8 @@ pub fn store_preset(
         .map(|f| (f.id, f.fixture_type.clone()))
         .collect();
     let p = &mut show.presets[idx];
+    // No typed mode: the preset's own mode (MA3: the preset's setting wins).
+    let scope = scope.unwrap_or_else(|| p.effective_mode());
     if let Some(n) = name {
         p.name = n;
     }
@@ -3888,6 +3892,8 @@ pub fn update_preset(
         .find(|p| p.id == id)
         .expect("resolved");
     let mut changed = 0;
+    // MA3: Update writes in the preset's mode (selective = per fixture).
+    let mode = p.effective_mode();
     for (fid, vals) in &state.programmer.values {
         let Some(u) = snapshot.unit(*fid) else {
             continue;
@@ -3895,7 +3901,15 @@ pub fn update_preset(
         let held = p.values_for(&u);
         for (a, v) in vals {
             if held.get(a).is_some_and(|old| old != v) {
-                p.per_fixture.entry(*fid).or_default().insert(a.clone(), *v);
+                let layer = match mode {
+                    crate::edit::PresetScope::Selective => p.per_fixture.entry(*fid).or_default(),
+                    crate::edit::PresetScope::Global => p
+                        .per_type
+                        .entry(u.fixture.fixture_type.clone())
+                        .or_default(),
+                    crate::edit::PresetScope::Universal => &mut p.global,
+                };
+                layer.insert(a.clone(), *v);
                 changed += 1;
             }
         }

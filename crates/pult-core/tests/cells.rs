@@ -273,7 +273,7 @@ fn global_preset_from_cells_goes_into_the_fixture_type() {
         &PresetRef::Address("1.40".into()),
         None,
         None,
-        PresetScope::Global,
+        Some(PresetScope::Global),
         None,
     )
     .unwrap();
@@ -285,4 +285,71 @@ fn global_preset_from_cells_goes_into_the_fixture_type() {
         "cells have their fixture's type"
     );
     assert!(p.per_fixture.is_empty() && p.global.is_empty());
+}
+
+#[test]
+fn a_preset_keeps_its_mode_for_later_stores_and_updates() {
+    use pult_core::edit::{PresetScope, StoreMode};
+    use pult_core::state::{store_preset, update_preset};
+    let mut show = show();
+    let mut st = EngineState::default();
+    st.select(fids([301]));
+    st.set_attribute(&show, Attribute::Dimmer, 0.6).unwrap();
+    let r = PresetRef::Address("1.41".into());
+    let id = store_preset(
+        &mut show,
+        &st,
+        &r,
+        None,
+        None,
+        Some(PresetScope::Global),
+        None,
+    )
+    .unwrap();
+    assert_eq!(show.preset(id).unwrap().mode, Some(PresetScope::Global));
+    // No typed mode: the preset's own (Global), not selective.
+    st.set_attribute(&show, Attribute::Dimmer, 0.3).unwrap();
+    store_preset(&mut show, &st, &r, None, None, None, Some(StoreMode::Merge)).unwrap();
+    let p = show.preset(id).unwrap();
+    let ty = sunstrip_type().id;
+    assert_eq!(p.per_type[&ty][&Attribute::Dimmer], 0.3);
+    assert!(p.per_fixture.is_empty());
+    // A typed mode wins for that Store and leaves the preset's mode as it was.
+    store_preset(
+        &mut show,
+        &st,
+        &r,
+        None,
+        None,
+        Some(PresetScope::Universal),
+        Some(StoreMode::Merge),
+    )
+    .unwrap();
+    let p = show.preset(id).unwrap();
+    assert_eq!(p.global[&Attribute::Dimmer], 0.3);
+    assert_eq!(p.mode, Some(PresetScope::Global));
+    // Update writes in the preset's mode too.
+    st.set_attribute(&show, Attribute::Dimmer, 0.9).unwrap();
+    update_preset(&mut show, &st, &r).unwrap();
+    let p = show.preset(id).unwrap();
+    assert_eq!(p.per_type[&ty][&Attribute::Dimmer], 0.9);
+    assert!(p.per_fixture.is_empty());
+}
+
+#[test]
+fn an_old_preset_without_a_mode_takes_the_level_of_its_values() {
+    use pult_core::edit::PresetScope;
+    let mut show = show();
+    let p = show
+        .presets
+        .iter_mut()
+        .find(|p| !p.global.is_empty())
+        .unwrap();
+    p.per_fixture.clear();
+    p.per_type.clear();
+    p.mode = None;
+    assert_eq!(p.effective_mode(), PresetScope::Universal);
+    p.per_fixture
+        .insert(fid(1), [(Attribute::Dimmer, 1.0)].into());
+    assert_eq!(p.effective_mode(), PresetScope::Selective);
 }

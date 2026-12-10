@@ -27,6 +27,8 @@ class Ui {
   selectedExecutor = $state<number | null>(null);
   /** Store options pop-up: storing into something that exists. */
   storeAsk = $state<StoreAsk | null>(null);
+  /** Preset whose settings pop-up is open (Swipey Settings on a preset tile). */
+  presetSettings = $state<number | null>(null);
   /** Cue being edited in Blind (Edit Cue). */
   editing = $state<{ sequence: number; number: number } | null>(null);
   /** Encoder bar layer (MA3 layer toolbar): values, timing, or a phaser layer (lib/steps). */

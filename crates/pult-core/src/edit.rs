@@ -8,7 +8,7 @@
 
 use crate::attribute::PresetKind;
 use crate::model::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -1378,7 +1378,7 @@ pub enum StoreMode {
 }
 
 /// Where Store Preset writes values (MA3 preset modes).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum PresetScope {
     /// Per fixture: only these fixtures use it.

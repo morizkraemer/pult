@@ -5,8 +5,8 @@
   // per fixture, Global = per fixture type, Universal = every fixture).
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { presetAddress } from '../lib/types';
-  import type { PresetScope } from '../lib/commandline';
+  import { presetAddress, presetMode } from '../lib/types';
+  import type { PresetRef, PresetScope } from '../lib/commandline';
   import type { PresetKind } from '../lib/types';
   import { FEATURE_GROUPS } from '../lib/attributes';
   import { storePrefs } from '../lib/storePrefs.svelte';
@@ -21,19 +21,20 @@
   let filter = $state<PresetKind[]>([]);
   const toggle = (k: PresetKind) => (filter = filter.includes(k) ? filter.filter((x) => x !== k) : [...filter, k]);
   // Each new ask starts from what was typed (/cueonly, /global …), else
-  // from the Store settings.
+  // from the Store settings; a preset from its own mode.
   $effect(() => {
     if (!ask) return;
     const d = storePrefs.get();
     cueOnly = ask.kind === 'cue' ? ask.cueOnly ?? d.cueOnly : false;
     skipTracked = ask.kind === 'cue' ? ask.skipTracked ?? d.skipTracked : false;
     filter = ask.kind === 'cue' ? [...(ask.filter ?? [])] : [];
-    scope = ask.kind === 'preset' ? ask.scope ?? d.presetMode ?? 'selective' : 'selective';
+    scope = ask.kind === 'preset' ? ask.scope ?? presetModeOf(ask.preset) : 'selective';
   });
   const seq = $derived(ask?.kind === 'cue' ? show?.sequences.find((s) => s.id === ask.sequence) : undefined);
   const cue = $derived(ask?.kind === 'cue' ? seq?.cues.find((c) => c.number === ask.number) : undefined);
   const preset = $derived(ask?.kind === 'preset' ? show?.presets.find((p) => presetAddress(p) === ask.preset) : undefined);
   const close = () => (ui.storeAsk = null);
+  function presetModeOf(a: PresetRef): PresetScope { const p = show?.presets.find((x) => presetAddress(x) === a || x.id === a); return p ? presetMode(p) : 'selective'; }
   const go = (mode: 'merge' | 'overwrite' | 'remove') => ask && ui.store(ask, mode, ask.kind === 'cue' ? { cueOnly, skipTracked, filter } : { scope });
   const SCOPES: { v: PresetScope; l: string; d: string }[] = [
     { v: 'selective', l: 'Selective', d: 'these fixtures' },

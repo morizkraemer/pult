@@ -200,6 +200,7 @@ impl Show {
                 per_type: Default::default(),
                 per_fixture: Default::default(),
                 phaser: Some(Box::new(p)),
+                mode: None,
             };
             out.push(format!(
                 "phaser {old_id} is now preset {}",
@@ -929,9 +930,29 @@ pub struct Preset {
     /// under it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phaser: Option<Box<Phaser>>,
+    /// MA3 preset mode: how a Store or Update without a typed option writes
+    /// into this preset. Set when the preset is first stored; none (older
+    /// shows) = selective.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<crate::edit::PresetScope>,
 }
 
 impl Preset {
+    /// The preset's mode; for one saved before presets had a mode, the
+    /// level its values are on when that is a single one, else selective.
+    pub fn effective_mode(&self) -> crate::edit::PresetScope {
+        use crate::edit::PresetScope::*;
+        self.mode.unwrap_or_else(|| {
+            let sel = self.per_fixture.values().any(|v| !v.is_empty());
+            let glob = self.per_type.values().any(|v| !v.is_empty());
+            match (!self.global.is_empty(), glob, sel) {
+                (true, false, false) => Universal,
+                (false, true, false) => Global,
+                _ => Selective,
+            }
+        })
+    }
+
     /// Number inside its pool; the id when none is set.
     pub fn pool_number(&self) -> u32 {
         self.number.map(u32::from).unwrap_or(self.id)
