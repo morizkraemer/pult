@@ -397,3 +397,60 @@ fn a_second_sequence_fades_ltp_values_from_the_stage() {
     let dim = value(&show, &st, 1.0, 31, Attribute::Dimmer);
     assert!(near(dim, 1.0), "seq 81 keeps it lit, got {dim}");
 }
+
+/// Moriz, 10 Dec: a dimmer phaser on one executor and a static dimmer on
+/// another, same fixtures. MA3: at equal priority intensity merges HTP
+/// between sequences, phaser values included.
+#[test]
+fn static_dimmer_merges_htp_with_another_sequences_phaser() {
+    let mut show = sample_show();
+    let stat = |prio| {
+        seq(
+            60,
+            prio,
+            vec![cue(
+                1.0,
+                0.0,
+                vec![line(Target::Fixtures(fids([11])), &[(Attribute::Dimmer, 0.5)])],
+            )],
+        )
+    };
+    show.sequences.push(stat(Priority::Normal));
+    let times = [0.1, 0.4, 0.8, 1.2, 1.6, 1.9];
+    let phaser_only = |show: &Show, t| {
+        let mut st = EngineState::default();
+        st.go(show, 3, 0.0).unwrap();
+        value(show, &st, t, 11, Attribute::Dimmer)
+    };
+    // Phaser first, static second, and the other way round.
+    for order in [[3, 60], [60, 3]] {
+        let mut st = EngineState::default();
+        for s in order {
+            st.go(&show, s, 0.0).unwrap();
+        }
+        let mut below = false;
+        for t in times {
+            let ph = phaser_only(&show, t);
+            below |= ph < 0.45;
+            let v = value(&show, &st, t, 11, Attribute::Dimmer);
+            assert!((v - ph.max(0.5)).abs() < 1e-4, "{order:?} {t}: {v} vs {ph}");
+        }
+        assert!(below, "the phaser dips under the static value somewhere");
+    }
+    // A higher priority static dimmer overrides the phaser.
+    show.sequences.retain(|s| s.id != 60);
+    show.sequences.push(stat(Priority::High));
+    let mut st = EngineState::default();
+    st.go(&show, 3, 0.0).unwrap();
+    st.go(&show, 60, 0.0).unwrap();
+    for t in times {
+        assert!((value(&show, &st, t, 11, Attribute::Dimmer) - 0.5).abs() < 1e-4);
+    }
+    // A higher priority phaser overrides the static dimmer.
+    show.sequences.retain(|s| s.id != 60);
+    show.sequences.push(stat(Priority::Normal));
+    show.sequences.iter_mut().find(|s| s.id == 3).unwrap().priority = Priority::High;
+    for t in times {
+        assert!((value(&show, &st, t, 11, Attribute::Dimmer) - phaser_only(&show, t)).abs() < 1e-4);
+    }
+}

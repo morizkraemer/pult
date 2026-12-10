@@ -230,6 +230,9 @@ fn resolve_inner(
     let mut ltp: BTreeMap<Key, (Priority, u64)> = BTreeMap::new();
     let mut seq_phasers = Vec::new();
     let mut mib_prep: Vec<(Key, f32)> = Vec::new();
+    // Each sequence's own intensity per key, so its phasers replace only
+    // that sequence's share and still merge HTP with the others.
+    let mut layers = IntensityLayers::new();
     for (seq_id, pb) in playbacks {
         let Some(seq) = show.sequence(*seq_id) else {
             continue;
@@ -252,6 +255,12 @@ fn resolve_inner(
                 .insert((fid, attr.clone()), seq.priority)
                 .is_some_and(|o| o < seq.priority);
             let slot = out.entry(fid).or_default();
+            if attr.is_intensity() {
+                layers
+                    .entry((fid, attr.clone()))
+                    .or_default()
+                    .insert(*seq_id, (seq.priority, v * level));
+            }
             if attr.is_intensity() && !above {
                 let v = v * level;
                 let cur = slot.get(&attr).copied().unwrap_or(0.0);
@@ -272,7 +281,7 @@ fn resolve_inner(
             continue;
         }
         for (line, weight) in sequence_phaser_lines(show, seq, pb) {
-            seq_phasers.push((line, weight, level, t, elapsed));
+            seq_phasers.push((*seq_id, seq.priority, line, weight, level, t, elapsed));
         }
     }
 
@@ -291,7 +300,8 @@ fn resolve_inner(
 
     // 3: phasers from running sequences, then phasers that stopped and
     // are fading out or finishing their cycle.
-    for (line, weight, level, t, elapsed) in seq_phasers {
+    let mut phased = BTreeSet::new();
+    for (seq_id, prio, line, weight, level, t, elapsed) in seq_phasers {
         // Recipe MAtricks give the fanned delay the phaser ripples in by.
         let line = &*line.live(show);
         let w = |id: FixtureId, x: f32, rate: f64| weight.at(line, show, id, x, rate, elapsed);
@@ -305,7 +315,21 @@ fn resolve_inner(
             t,
             Some(t - elapsed as f64),
             None,
+            Merge::Htp(&mut layers, &mut phased, seq_id, prio),
         );
+    }
+    // Intensity a phaser moved: HTP again across the sequences at the
+    // highest priority on that key (MA3: a phaser's value is just that
+    // sequence's value; it does not override other sequences).
+    for k in phased {
+        let Some(m) = layers.get(&k) else { continue };
+        let top = m.values().map(|(p, _)| *p).max().unwrap_or_default();
+        let v = m
+            .values()
+            .filter(|(p, _)| *p == top)
+            .map(|(_, v)| *v)
+            .fold(0.0f32, f32::max);
+        out.entry(k.0).or_default().insert(k.1, v.clamp(0.0, 1.0));
     }
     for e in state.ending_phasers.iter().filter(|_| phasers) {
         let gone = (now - e.stopped_at) as f32;
@@ -318,7 +342,16 @@ fn resolve_inner(
             OnStop::Finish => finish(x, rate, gone),
         };
         apply_phaser(
-            show, state, &mut out, &e.line, &w, e.level, now, e.started, None,
+            show,
+            state,
+            &mut out,
+            &e.line,
+            &w,
+            e.level,
+            now,
+            e.started,
+            None,
+            Merge::Fading,
         );
     }
 
@@ -369,6 +402,7 @@ fn resolve_inner(
             now,
             since,
             hold,
+            Merge::Stage,
         );
     }
     for line in p.lines.iter().filter(|_| phasers) {
@@ -391,7 +425,18 @@ fn resolve_inner(
                 .unwrap_or(0.0)
             }
         };
-        apply_phaser(show, state, &mut out, line, &w, 1.0, now, since, hold);
+        apply_phaser(
+            show,
+            state,
+            &mut out,
+            line,
+            &w,
+            1.0,
+            now,
+            since,
+            hold,
+            Merge::Stage,
+        );
     }
 
     if let Some(sel) = selected {
@@ -1115,6 +1160,24 @@ pub(crate) fn phaser_speed(show: &Show, state: &EngineState, p: &Phaser) -> f32 
 /// its cycle position now and the phaser's cycles per second.
 type Weigh<'a> = &'a dyn Fn(FixtureId, f32, f64) -> f32;
 
+/// Per intensity key, each running sequence's own share (priority, value).
+type IntensityLayers = BTreeMap<Key, BTreeMap<SequenceId, (Priority, f32)>>;
+
+/// How a phaser's intensity meets what is already on stage.
+enum Merge<'a> {
+    /// Programmer: on top of the stage value (overrides).
+    Stage,
+    /// A running sequence: moves its own share, HTP with the others.
+    Htp(
+        &'a mut IntensityLayers,
+        &'a mut BTreeSet<Key>,
+        SequenceId,
+        Priority,
+    ),
+    /// A stopped sequence's phaser letting go: HTP over the stage.
+    Fading,
+}
+
 /// Lays one phaser line over `out`. `weigh` blends each unit from the
 /// value underneath (0) to the full phaser (1); `level` scales intensity.
 #[allow(clippy::too_many_arguments)]
@@ -1128,6 +1191,7 @@ fn apply_phaser(
     t: f64,
     start: Option<f64>,
     hold: Option<usize>,
+    mut merge: Merge,
 ) {
     let Some(p) = line.phaser(show) else { return };
     // MA3 Single Step: every unit stands on the start of that step.
@@ -1191,8 +1255,18 @@ fn apply_phaser(
                 continue;
             }
             let slot = out.entry(id).or_default();
-            let base = slot.get(attr).copied().unwrap_or_else(|| u.default(attr));
-            let scale = if attr.is_intensity() { level } else { 1.0 };
+            let stage = slot.get(attr).copied().unwrap_or_else(|| u.default(attr));
+            let intensity = attr.is_intensity();
+            let base = match &merge {
+                Merge::Htp(layers, _, seq, _) if intensity => layers
+                    .get(&(id, attr.clone()))
+                    .and_then(|m| m.get(seq))
+                    .map(|(_, v)| *v)
+                    .unwrap_or_else(|| u.default(attr)),
+                Merge::Fading if intensity => 0.0,
+                _ => stage,
+            };
+            let scale = if intensity { level } else { 1.0 };
             // MA3: a step's absolute value, then its relative offset on top.
             let mut v = match abs {
                 Some(a) => base + (a * scale - base) * weight,
@@ -1201,7 +1275,20 @@ fn apply_phaser(
             if let Some(r) = rel {
                 v += r * scale * weight;
             }
-            slot.insert(attr.clone(), v.clamp(0.0, 1.0));
+            let v = v.clamp(0.0, 1.0);
+            match &mut merge {
+                Merge::Htp(layers, phased, seq, prio) if intensity => {
+                    let k = (id, attr.clone());
+                    layers.entry(k.clone()).or_default().insert(*seq, (*prio, v));
+                    phased.insert(k);
+                }
+                Merge::Fading if intensity => {
+                    slot.insert(attr.clone(), stage.max(v));
+                }
+                _ => {
+                    slot.insert(attr.clone(), v);
+                }
+            }
         }
     }
 }
