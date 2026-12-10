@@ -222,6 +222,8 @@ impl ShowStore {
         let (_, map) = a.show.migrate_legacy_phasers_map();
         a.state.follow_legacy_phasers(&map);
         a.show.sanitize();
+        // Older Pult left duplicate value lines from Update: tidy them.
+        a.show.tidy_cues();
         let errs = a.show.validate();
         if !errs.is_empty() {
             return Err(ShowFileError::Invalid(errs));
@@ -261,6 +263,8 @@ impl ShowStore {
         .ok_or_else(|| ShowFileError::NoVersions(name.to_string()))?;
         let mut show: Show = serde_json::from_slice(&fs::read(&info.path)?)?;
         show.sanitize();
+        // Older Pult left duplicate value lines from Update: tidy them.
+        show.tidy_cues();
         let errs = show.validate();
         if !errs.is_empty() {
             return Err(ShowFileError::Invalid(errs));

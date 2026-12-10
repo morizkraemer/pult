@@ -871,17 +871,15 @@ fn sequence_output(
             None => from.get(key).map(|c| c.v),
         };
         let intensity = key.1.is_intensity();
-        let down = intensity
-            && target.map(|c| c.v).unwrap_or(0.0) < source.unwrap_or(0.0);
+        let down = intensity && target.map(|c| c.v).unwrap_or(0.0) < source.unwrap_or(0.0);
         let timing = match target {
             Some(c) => timing_of(c, down),
             None if down => default_out,
             None => default_timing,
         };
         let p = progress(timing);
-        let held_out = target.is_none()
-            && !intensity
-            && progress(default_out).is_none_or(|p| p < 1.0);
+        let held_out =
+            target.is_none() && !intensity && progress(default_out).is_none_or(|p| p < 1.0);
         let v = if intensity {
             let a = source.unwrap_or(0.0);
             let b = target.map(|c| c.v).unwrap_or(0.0);

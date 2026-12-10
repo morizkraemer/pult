@@ -3892,8 +3892,13 @@ pub fn update_cues(
         let Some(cue) = s.cues.get(idx) else {
             continue;
         };
-        // New lines per cue index they go into.
+        // New lines per cue index they go into, and (Original) hand-set
+        // values to write where they are held.
         let mut writes: BTreeMap<usize, Vec<CueLine>> = BTreeMap::new();
+        let mut per: BTreeMap<usize, BTreeMap<FixtureId, AttributeValues>> = BTreeMap::new();
+        // The cue already holds some of the values: Update is done, nothing
+        // to write for them.
+        let mut already = false;
         if mode == UpdateMode::AddNew {
             writes.insert(idx, state.programmer_as_lines(&snapshot));
         } else {
@@ -3917,10 +3922,18 @@ pub fn update_cues(
                     writes.entry(idx).or_default().push(l.clone());
                 }
             }
-            let mut per: BTreeMap<usize, BTreeMap<FixtureId, AttributeValues>> = BTreeMap::new();
             for (fid, vals) in &state.programmer.values {
                 for (a, v) in vals {
-                    if let Some(c) = held.get(&(*fid, a.clone())) {
+                    // An equal value changes nothing (MA3 does not add it
+                    // again, wherever it is stored).
+                    let Some(c) = held.get(&(*fid, a.clone())) else {
+                        continue;
+                    };
+                    if (c.v - v).abs() <= 1e-4 {
+                        already = true;
+                        continue;
+                    }
+                    {
                         per.entry(c.src)
                             .or_default()
                             .entry(*fid)
@@ -3929,19 +3942,17 @@ pub fn update_cues(
                     }
                 }
             }
-            for (ci, vals) in per {
-                writes.entry(ci).or_default().extend(
-                    vals.into_iter().map(|(f, v)| {
-                        CueLine::new(Target::Fixtures(vec![f]), LineContent::Values(v))
-                    }),
-                );
-            }
         }
         writes.retain(|_, v| !v.is_empty());
-        if writes.is_empty() {
+        per.retain(|_, v| !v.is_empty());
+        if writes.is_empty() && per.is_empty() {
+            if already {
+                changed += 1;
+            }
             continue;
         }
-        let first = *writes.keys().next().expect("not empty");
+        let first = *writes.keys().chain(per.keys()).min().expect("not empty");
+        let touched: BTreeSet<usize> = writes.keys().chain(per.keys()).copied().collect();
         let sm = show
             .sequences
             .iter_mut()
@@ -3955,6 +3966,14 @@ pub fn update_cues(
                 }
             }
             crate::edit::merge_lines(&snapshot, lines, new);
+        }
+        // Hand-set values change inside the lines that hold them (MA3: one
+        // value per fixture attribute, never a second line for it).
+        for (ci, vals) in &per {
+            crate::tidy::write_in_place(&snapshot, &mut sm.cues[*ci].lines, vals);
+        }
+        for ci in touched {
+            crate::tidy::tidy_lines(&snapshot, &mut sm.cues[ci].lines);
         }
         let first_number = s.cues[first].number;
         crate::tracking::after_change(
