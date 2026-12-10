@@ -194,10 +194,11 @@
   .hd { flex: none; height: 16px; display: flex; align-items: center; gap: 4px; padding: 0 5px; background: #222; border: 0; border-bottom: 1px solid #2e2e2e;
     color: #8f8f8f; font: 9px/1 'JetBrains Mono', ui-monospace, monospace; text-align: left; min-width: 0; }
   .md { margin-left: auto; font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; letter-spacing: .03em; }
-  .k { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 6px 4px; background: none; border: 0;
+  .k { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 7px 6px; background: none; border: 0;
     color: inherit; text-align: left; touch-action: none; min-width: 0; }
   .q { font-size: 10px; white-space: nowrap; overflow: hidden; }
   .l { font-size: 12px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .k .l { font-size: 15px; font-weight: 600; line-height: 1.1; }
   .no .l { font-size: 11px; }
   .bx.on { border-color: #3f5f42; color: #7fb383; background: #141c15; }
   .bx.on .hd { background: #1b261c; border-bottom-color: #3f5f42; color: #7fb383; }
