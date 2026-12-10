@@ -114,7 +114,7 @@ fn a_preset_pool_only_takes_its_own_attributes() {
         0.0,
     )
     .unwrap();
-    // A Pan phaser has nothing for the Color pool…
+    // A Pan phaser has nothing for the Color pool: nothing is stored…
     let r = store_preset(
         &mut show,
         &st,
@@ -123,9 +123,9 @@ fn a_preset_pool_only_takes_its_own_attributes() {
         None,
         Some(PresetScope::Universal),
         None,
-    )
-    .unwrap();
-    assert!(show.preset(r).unwrap().phaser.is_none());
+    );
+    assert!(r.is_err());
+    assert!(show.preset_at(4, 30).is_none());
     // …and goes into Position.
     let r = store_preset(
         &mut show,

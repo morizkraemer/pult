@@ -191,6 +191,30 @@ impl PresetKind {
         }
     }
 
+    /// MA3 feature group name, as the pool title shows it.
+    pub fn label(self) -> &'static str {
+        match self {
+            PresetKind::Dimmer => "Dimmer",
+            PresetKind::Position => "Position",
+            PresetKind::Gobo => "Gobo",
+            PresetKind::Color => "Color",
+            PresetKind::Beam => "Beam",
+            PresetKind::Focus => "Focus",
+            PresetKind::Control => "Control",
+            PresetKind::All => "All",
+        }
+    }
+
+    /// "Focus", "Focus and Beam", "Dimmer, Focus and Beam".
+    pub fn list(kinds: &[PresetKind]) -> String {
+        let names: Vec<&str> = kinds.iter().map(|k| k.label()).collect();
+        match names.split_last() {
+            None => "nothing".into(),
+            Some((last, [])) => (*last).into(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        }
+    }
+
     pub fn from_pool(pool: u16) -> Option<PresetKind> {
         [
             PresetKind::Dimmer,

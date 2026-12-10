@@ -609,6 +609,11 @@ pub enum StateError {
     UnknownPreset(String),
     #[error("programmer is empty")]
     EmptyProgrammer,
+    #[error("nothing stored: the {} pool only takes {} values (the programmer holds {})", .0.label(), .0.label(), crate::attribute::PresetKind::list(.1))]
+    NothingFits(
+        crate::attribute::PresetKind,
+        Vec<crate::attribute::PresetKind>,
+    ),
     #[error("no selected fixture has cells (sub-fixtures)")]
     NoCells,
     #[error("already at the top (no Down to go back from)")]
@@ -3610,6 +3615,47 @@ pub fn store_preset(
         return Err(StateError::EmptyProgrammer);
     }
     let existing = show.resolve_preset(preset).map(|p| p.id);
+    // MA3: a feature pool only takes its own feature group's attributes
+    // (the All pool takes any). When nothing in the programmer fits, nothing
+    // is stored: no empty preset is made and an existing one is left alone,
+    // and the Store says so instead of looking like it worked.
+    let target_kind = match existing {
+        Some(id) => show.preset(id).map(|p| p.kind),
+        None => match preset {
+            PresetRef::Id(_) => Some(kind.unwrap_or_default()),
+            PresetRef::Address(a) => {
+                parse_preset_address(a).and_then(|(pool, _)| PresetKind::from_pool(pool))
+            }
+        },
+    };
+    if let Some(k) = target_kind.filter(|k| *k != PresetKind::All) {
+        let fits = |a: &crate::Attribute| a.family() == k;
+        let any_value = state.programmer.values.values().any(|v| v.keys().any(fits));
+        let any_phaser = prog_phaser
+            .as_ref()
+            .is_some_and(|ph| ph.steps.iter().any(|st| st.values.keys().any(fits)));
+        if !any_value && !any_phaser {
+            let mut held: Vec<PresetKind> = Vec::new();
+            let all = state
+                .programmer
+                .values
+                .values()
+                .flat_map(|v| v.keys())
+                .chain(
+                    prog_phaser
+                        .iter()
+                        .flat_map(|ph| ph.steps.iter().flat_map(|st| st.values.keys())),
+                );
+            for a in all {
+                let f = a.family();
+                if !held.contains(&f) {
+                    held.push(f);
+                }
+            }
+            held.sort_by_key(|f| f.pool());
+            return Err(StateError::NothingFits(k, held));
+        }
+    }
     let idx = match existing {
         Some(_) if mode == Some(StoreMode::Create) => {
             return Err(StateError::PresetExists(preset_label(preset)))
