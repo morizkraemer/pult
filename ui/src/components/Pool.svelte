@@ -74,6 +74,9 @@
   .grid.cells .tile.run { background: #1b261d; }
   .grid.cells .tile.emp { background: #141414; border-color: #141414; opacity: 1; }
   .grid.cells .tile.emp .n { color: #4d4d4d; }
+  /* Names wrap onto a second line (MA3 pool objects do), breaking long words only when they must. */
+  .grid.cells .tile:not(.title) .l { white-space: normal; overflow-wrap: anywhere; line-height: 1.15;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   /* The title is the pool's first cell, in the pool's colour, pinned while the pool scrolls. */
   .grid .tile.title { position: sticky; top: 0; z-index: 1; border: 0;
     background: var(--pool-c, #2b5278); padding: 6px 6px 5px 8px; cursor: grab; touch-action: none; }
