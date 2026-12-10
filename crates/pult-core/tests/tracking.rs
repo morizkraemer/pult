@@ -576,6 +576,7 @@ fn skip_tracked_compares_the_source_not_only_the_number() {
         per_type: Default::default(),
         per_fixture: Default::default(),
         phaser: None,
+        mode: None,
     };
     show.presets.push(mk(pid));
     show.presets.push(mk(pid + 1));

@@ -240,9 +240,12 @@ fn update_writes_only_what_the_cue_holds() {
         update_preset(&mut show, &st, &PresetRef::Address("4.2".into())).unwrap(),
         1
     );
+    // Its values are all universal, so it is a Universal preset (MA3:
+    // Update writes in the preset's mode).
     let p = show.preset(2).unwrap();
-    assert_eq!(p.per_fixture[&pult_core::fid(11)][&Attribute::ColorR], 0.4);
-    assert!(!p.per_fixture[&pult_core::fid(11)].contains_key(&Attribute::Dimmer));
+    assert_eq!(p.global[&Attribute::ColorR], 0.4);
+    assert!(!p.global.contains_key(&Attribute::Dimmer));
+    assert!(p.per_fixture.is_empty());
 }
 
 #[test]

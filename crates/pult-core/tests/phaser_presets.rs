@@ -89,7 +89,7 @@ fn a_programmer_phaser_stores_into_a_preset_and_runs_from_it() {
         &PresetRef::Address("1.20".into()),
         None,
         None,
-        PresetScope::Universal,
+        Some(PresetScope::Universal),
         None,
     )
     .unwrap();
@@ -121,7 +121,7 @@ fn a_preset_pool_only_takes_its_own_attributes() {
         &PresetRef::Address("4.30".into()),
         None,
         None,
-        PresetScope::Universal,
+        Some(PresetScope::Universal),
         None,
     )
     .unwrap();
@@ -133,7 +133,7 @@ fn a_preset_pool_only_takes_its_own_attributes() {
         &PresetRef::Address("2.30".into()),
         None,
         None,
-        PresetScope::Universal,
+        Some(PresetScope::Universal),
         None,
     )
     .unwrap();

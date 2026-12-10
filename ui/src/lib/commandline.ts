@@ -763,10 +763,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const kind = (p.options.find((o) => (PRESET_KINDS as string[]).includes(o)) as PresetKind | undefined) ?? ctx.presetKind;
           const preset = poolRef(presetRef(first), kind);
           const typedScope = p.options.find((o) => (SCOPES as string[]).includes(o)) as PresetScope | undefined;
-          // Typed /global … wins; else the Store settings' Preset Mode (selective is the engine's default).
-          const dm = d?.presetMode && d.presetMode !== 'selective' ? d.presetMode : undefined;
-          const scope = typedScope ?? dm;
+          // Typed /global … wins; a new preset takes the Store settings' Preset Mode (selective is the engine's default).
+          // An existing preset keeps its own mode (the engine uses it when none is sent).
           const exists = ctx.show.presets.some((x) => presetAddress(x) === preset);
+          const dm = !exists && d?.presetMode && d.presetMode !== 'selective' ? d.presetMode : undefined;
+          const scope = typedScope ?? dm;
           const pm = mode ?? (exists && d && d.ifNotEmpty !== 'ask' && d.ifNotEmpty !== 'release' ? d.ifNotEmpty : undefined);
           if (exists && !pm) return { commands: [], storeAsk: { kind: 'preset', preset, ...(p.label ? { name: p.label } : {}), ...(typedScope ? { scope: typedScope } : {}) } };
           return { commands: [{ cmd: 'store_preset', preset, ...(scope ? { scope } : {}), ...(pm ? { mode: pm } : {}), ...(p.label ? { name: p.label } : {}) }] };

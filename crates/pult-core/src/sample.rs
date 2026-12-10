@@ -49,6 +49,7 @@ fn preset(id: PresetId, name: &str, kind: PresetKind, global: AttributeValues) -
         per_type: BTreeMap::new(),
         per_fixture: BTreeMap::new(),
         phaser: None,
+        mode: None,
     }
 }
 

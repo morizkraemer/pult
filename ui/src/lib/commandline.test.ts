@@ -112,6 +112,8 @@ describe('store', () => {
   it('stores presets with a scope, asking when they exist', () => {
     expect(run('Store Preset 4.7', { storeDefaults: { ifNotEmpty: 'ask', cueOnly: false, shield: 'off', skipTracked: false, presetMode: 'global' } }).commands).toEqual([{ cmd: 'store_preset', preset: '4.7', scope: 'global' }]);
     expect(run('Store Preset 4.7 /universal', { storeDefaults: { ifNotEmpty: 'ask', cueOnly: false, shield: 'off', skipTracked: false, presetMode: 'global' } }).commands).toEqual([{ cmd: 'store_preset', preset: '4.7', scope: 'universal' }]);
+    // An existing preset keeps its own mode: the default is not sent.
+    expect(run('Store Preset 4.4', { storeDefaults: { ifNotEmpty: 'merge', cueOnly: false, shield: 'off', skipTracked: false, presetMode: 'global' } }).commands).toEqual([{ cmd: 'store_preset', preset: '4.4', mode: 'merge' }]);
     expect(run('Store Preset 4.7 /universal').commands).toEqual([{ cmd: 'store_preset', preset: '4.7', scope: 'universal' }]);
     expect(run('Store Preset 4.4 /global').storeAsk).toEqual({ kind: 'preset', preset: '4.4', scope: 'global' });
     expect(run('Store Preset 4.4 /overwrite').commands).toEqual([{ cmd: 'store_preset', preset: '4.4', mode: 'overwrite' }]);

@@ -36,6 +36,8 @@ export interface Preset {
   per_fixture?: Record<string, AttributeValues>;
   /** MA3: a preset can hold a phaser; applying it runs it on the selection. */
   phaser?: Phaser | null;
+  /** MA3 preset mode: how a Store or Update without a typed option writes into it. Missing = selective. */
+  mode?: 'selective' | 'global' | 'universal';
 }
 export interface PhaserStep {
   /** Values in the phaser's own layer (relative if the phaser's mode is). */
@@ -266,7 +268,7 @@ export interface Snapshot {
 export type Command = { cmd: string; [field: string]: unknown };
 
 /** A pool tile on screen. */
-export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letters for the data it holds (U, G, S). */ modes?: string; /** Extra CSS class. */ cls?: string }
+export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** Extra CSS class. */ cls?: string }
 
 /** MA3 preset pool numbers (Preset 4.11 = pool 4 Color, number 11). */
 export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short: string }[] = [
@@ -275,11 +277,22 @@ export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short
   { kind: 'beam', pool: 5, name: 'Beam', short: 'Beam' }, { kind: 'focus', pool: 6, name: 'Focus', short: 'Foc' },
   { kind: 'control', pool: 7, name: 'Control', short: 'Ctrl' }, { kind: 'all', pool: 21, name: 'All', short: 'All' },
 ];
-/** MA3 pool letters: U = universal data, G = global (per type), S = selective (per fixture). */
-export const presetModes = (p: Preset) => {
+/** MA3 pool letters: the preset's own mode first, then any other data it
+ * holds (U = universal, G = global per type, S = selective per fixture). */
+export const presetModes = (p: Preset): { mode: string; data: string } => {
   const has = (o?: object | null) => !!o && Object.values(o).some((v) => v && typeof v === 'object' ? Object.keys(v).length > 0 : true);
-  return (Object.keys(p.global ?? {}).length ? 'U' : '') + (has(p.per_type) ? 'G' : '') + (has(p.per_fixture) ? 'S' : '');
+  const held = (Object.keys(p.global ?? {}).length ? 'U' : '') + (has(p.per_type) ? 'G' : '') + (has(p.per_fixture) ? 'S' : '');
+  const mode = presetMode(p)[0].toUpperCase();
+  return { mode, data: held.replace(mode, '') };
 };
+/** The preset's mode; one saved before presets had a mode takes the level
+ * its values are on when that is a single one, else selective (as the engine). */
+export function presetMode(p: Preset): NonNullable<Preset['mode']> {
+  if (p.mode) return p.mode;
+  const has = (o?: Record<string, object>) => Object.values(o ?? {}).some((v) => Object.keys(v).length > 0);
+  const u = Object.keys(p.global ?? {}).length > 0, g = has(p.per_type), s = has(p.per_fixture);
+  return u && !g && !s ? 'universal' : g && !u && !s ? 'global' : 'selective';
+}
 export const presetNumber = (p: Preset) => p.number ?? p.id;
 export const presetAddress = (p: Preset) => `${PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 21}.${presetNumber(p)}`;
 
