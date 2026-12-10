@@ -11,7 +11,11 @@
   const size = $derived(vw >= 1100 && vh >= 700 ? 'L' : vw >= 640 ? 'M' : 'S');
   const DIM = { L: { w: 760, h: 340 }, M: { w: 580, h: 300 }, S: { w: 0, h: 320 } } as const;
   const w = $derived(size === 'S' ? vw - 8 : Math.min(DIM[size].w, vw - 12));
-  const h = $derived(DIM[size].h);
+  // A short window gets a shorter pop-up that still fits above the command line
+  // (keys shrink with it), down to 220 px; never off the top of the screen.
+  let anchor = $state(0); // px from the window bottom to just above the command line
+  const docked = $derived(kp.x === null || kp.y === null || size === 'S');
+  const h = $derived(Math.min(DIM[size].h, vh - 8, Math.max(220, docked ? vh - anchor - 4 : vh)));
   // A phone shows the pad as a page, opening on it; elsewhere it's always there.
   $effect(() => {
     if (size === 'S' && kp.page === 'keys' && !seenS) { kp.page = 'num'; seenS = true; }
@@ -25,11 +29,12 @@
   const name = (l: string) => (size !== 'M' ? LONG[l] ?? l : l); // M keys are too narrow for long names
 
   // Docked: right edge, just above the command line (or the bottom bars).
-  let anchor = $state(0);
   $effect(() => {
     if (!kp.open) return;
     const place = () => {
-      const cl = document.querySelector('.cl') ?? document.querySelector('.app > :last-child');
+      // Our own marker: a bare .cl also matches the Selection grid's centre lines,
+      // which put the pop-up at the top of the screen (Moriz, 10 Dec).
+      const cl = document.querySelector('[data-cmdline-bar]') ?? document.querySelector('.app > :last-child');
       anchor = cl ? innerHeight - cl.getBoundingClientRect().top + 6 : 6;
     };
     place();
@@ -37,9 +42,9 @@
     return () => clearInterval(t);
   });
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-  const pos = $derived(kp.x === null || kp.y === null || size === 'S'
-    ? `right: ${size === 'S' ? 4 : 6}px; bottom: ${anchor}px;`
-    : `left: ${clamp(kp.x, 0, vw - w)}px; top: ${clamp(kp.y, 0, vh - h)}px;`);
+  const pos = $derived(docked
+    ? `right: ${size === 'S' ? 4 : 6}px; bottom: ${clamp(anchor, 4, vh - h - 4)}px;`
+    : `left: ${clamp(kp.x ?? 0, 0, vw - w)}px; top: ${clamp(kp.y ?? 0, 0, vh - h)}px;`);
 
   // Drag by the title bar.
   let drag: { dx: number; dy: number } | null = null;

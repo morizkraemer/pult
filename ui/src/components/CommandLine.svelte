@@ -48,7 +48,7 @@
   });
 </script>
 
-<div class="cl">
+<div class="cl" data-cmdline-bar>
   <label for="cmdline" class="m dim">Pult&gt;</label>
   <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} onblur={() => (osKeyboard = false)} inputmode={mode} data-osk="off" autocomplete="off" spellcheck="false"
     placeholder="Fixture 1 Thru 4 At 50, Group 2 At Preset 3, Store Cue 5 …" />
