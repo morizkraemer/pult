@@ -127,6 +127,12 @@ pub enum Edit {
         mib: Option<bool>,
         #[serde(default)]
         off_when_overridden: Option<bool>,
+        /// MA3 Speed Master setting: 1-16, 0 = None (individual speed).
+        #[serde(default)]
+        speed_master: Option<SpeedMasterId>,
+        /// MA3 Rate Master setting: 1-16, 0 = None (individual rate).
+        #[serde(default)]
+        rate_master: Option<SpeedMasterId>,
     },
     DeleteSequence {
         id: SequenceId,
@@ -728,8 +734,23 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             priority,
             mib,
             off_when_overridden,
+            speed_master,
+            rate_master,
         } => {
+            for m in [speed_master, rate_master].into_iter().flatten() {
+                if m > SPEED_MASTERS {
+                    return Err(EditError::Invalid(format!(
+                        "speed master {m} does not exist (1-{SPEED_MASTERS}, 0 = none)"
+                    )));
+                }
+            }
             let s = sequence_mut(show, id)?;
+            if let Some(m) = speed_master {
+                s.speed_master = (m > 0).then_some(m);
+            }
+            if let Some(m) = rate_master {
+                s.rate_master = (m > 0).then_some(m);
+            }
             set(&mut s.off_when_overridden, off_when_overridden);
             set(&mut s.name, name);
             set(&mut s.tracking, tracking);
@@ -1013,10 +1034,20 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 Some(e) => e.id,
                 None => show.executors.iter().map(|e| e.id).max().unwrap_or(0) + 1,
             };
+            // A new speed master gets MA3's Learn key; other keys do
+            // nothing on it.
+            let new_speed = matches!(assignment, Assignment::SpeedMaster(_))
+                && !existing.is_some_and(|e| matches!(e.assignment, Assignment::SpeedMaster(_)));
             let keys = button_keys(
                 slot,
-                keys.or_else(|| existing.map(|e| e.keys.clone()))
-                    .unwrap_or_else(|| default_keys_for(slot)),
+                keys.or_else(|| (!new_speed).then(|| existing.map(|e| e.keys.clone())).flatten())
+                    .unwrap_or_else(|| {
+                        if new_speed {
+                            vec![KeyFunction::Learn]
+                        } else {
+                            default_keys_for(slot)
+                        }
+                    }),
             );
             upsert(
                 &mut show.executors,
@@ -1082,20 +1113,10 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             if !had {
                 return Err(unknown("page", page));
             }
-            let speed_masters: Vec<ExecutorId> = show
-                .executors
-                .iter()
-                .filter(|e| e.page == page)
-                .map(|e| e.id)
-                .collect();
+            // Speed masters exist without executors (MA3 Master 3.x):
+            // phasers and sequences keep their links.
             show.executors.retain(|e| e.page != page);
             show.pages.retain(|p| p.number != page);
-            // Phasers lose a speed master that was on this page.
-            for ph in show.phasers_mut() {
-                if ph.speed_master.is_some_and(|m| speed_masters.contains(&m)) {
-                    ph.speed_master = None;
-                }
-            }
         }
         Edit::CopyPage { from, to } => copy_page(show, from, to, false)?,
         Edit::MovePage { from, to } => copy_page(show, from, to, true)?,

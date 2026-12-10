@@ -130,11 +130,15 @@ export interface Sequence {
   priority?: Priority;
   /** Move in black; missing = off. */
   mib?: boolean;
+  /** MA3 Speed Master setting (1-16); missing = individual speed (Speed fader). */
+  speed_master?: number;
+  /** MA3 Rate Master setting (1-16); missing = individual rate. */
+  rate_master?: number;
 }
 export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =
-  | { sequence: number } | { group_master: number } | 'grand_master' | 'fx_speed' | 'rate_master' | 'empty';
-export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate';
+  | { sequence: number } | { group_master: number } | { speed_master: number } | 'grand_master' | 'rate_master' | 'empty';
+export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate' | 'speed';
 export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'solo' | 'learn' | 'empty';
 export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[]; /** MA3 Fix: shown at its slot on every page. */ fixed?: boolean }
 /** A named executor page (MA3 Page pool). */
@@ -231,8 +235,10 @@ export interface EngineState {
   grand_master: number;
   blackout: boolean;
   page: number;
-  /** BPM per speed master executor (Learn or speed_bpm). */
+  /** BPM per speed master number 1-16 (Learn or speed_bpm). */
   speed_bpm?: Record<string, number>;
+  /** Fader level per speed master number 1-16; missing = 0.5 (normal). */
+  speed_levels?: Record<string, number>;
   /** Programmer modes (MA3 Blind, Highlight, Freeze, Preview, programmer time). */
   blind?: boolean;
   highlight?: boolean;

@@ -169,8 +169,8 @@ Everything saved lives in one JSON document (`pult_core::Show`):
   (share of the cycle), optional `width`/`transition` overrides and
   `curve_in`/`curve_out` (`sine` or `linear`); a bare value map still loads
   as a step. A cue line or the programmer runs a phaser on a group; it
-  fades in and out with its cue. A speed master (FX speed executor, 50% =
-  normal, 100% = double, 0 = stopped) scales the BPM.
+  fades in and out with its cue. A speed master (50% = normal, 100% =
+  double, 0 = stopped) scales the BPM; see Masters.
 - **Sequences → cues → lines**. A line is `target` (group or fixtures) +
   `content` (values, preset, or phaser) + optional fade/delay. Stored values
   and recipes are the same structure and are resolved live every frame, so a
@@ -178,7 +178,7 @@ Everything saved lives in one JSON document (`pult_core::Show`):
   a preset updates every cue using it. Per sequence: tracking, wrap, off fade,
   auto start / auto stop (fader up from 0 starts, down to 0 stops, as in MA3).
 - **Executors**: page, slot, assignment (sequence, group master, grand master,
-  FX speed master, rate master), fader function and key functions (default
+  speed master 3.1-3.16, rate master), fader function and key functions (default
   Go, Flash, Off; also GoBack, Temp, Toggle, Swap, Top, Pause, Select, Solo =
   Go here and Off everywhere else, Learn = tap tempo on a speed master).
   Controllers can address executors by slot on the current page. Fader
@@ -189,11 +189,22 @@ Everything saved lives in one JSON document (`pult_core::Show`):
     fade's progress (delays and line timings scale with it); reaching the
     other end completes it.
   - Rate: this sequence's fade speed (50% = normal, 100% = double).
+  - Speed (MA3): this sequence's individual phaser speed (50% = normal);
+    used when the sequence has no Speed Master.
 - **Masters**: the rate master scales every cue fade, delay and wait (50% =
   normal; it multiplies with a sequence's own Rate fader). Changing a rate
-  mid-fade continues from where the fade is. A speed master scales phaser
-  speed (50% = normal); with a BPM (Learn taps or `speed_bpm`) phasers it
-  drives run at that BPM instead of their own.
+  mid-fade continues from where the fade is. MA3 speed masters 3.1-3.16
+  exist without executors; an executor gets one by assignment
+  (`{"speed_master": n}`, command line `Assign Master 3.n At Executor x`).
+  A master scales phaser speed (50% = normal); with a BPM (Learn taps,
+  `speed_bpm`, `Master 3.n At BPM 120`) phasers it drives run at that BPM
+  instead of their own. Which master a phaser follows (MA3): its own link
+  (`Phaser.speed_master`), else its sequence's Speed Master setting, else
+  the sequence's Speed fader; programmer phasers without a link run at their
+  own speed. A sequence's Rate Master setting scales its cue times by that
+  speed master (fader 50% / 60 BPM = normal). Show files from before 10 Dec
+  convert on load: FX speed executors become 3.1, 3.2 … and sequences get
+  Speed Master 3.1 (what Auto used).
 - **Sequence playback options**: `priority` (lowest, low, normal, high,
   highest): a higher priority wins outright, intensity included; equal
   priorities merge HTP / latest Go. `mib` (move in black): once a cue has
@@ -304,8 +315,9 @@ The engine also pushes:
 | `executor_key` | same, plus `key` (0-based) and `pressed`; does what the executor's key config says |
 | `fader` | same, plus `value` 0-1 |
 | `page` | `page` |
-| `learn` | `executor` or `slot` (+ `page?`): tap tempo on a speed master → `{bpm}` |
+| `learn` | `master` (1-16), or `executor` / `slot` (+ `page?`) it is on: tap tempo → `{bpm}` |
 | `speed_bpm` | same, plus `bpm` (`null` clears: phasers use their own BPM) |
+| `speed_level` | `master` (1-16), `value` 0-1 (0.5 = normal): MA3 `Master 3.n At 50` |
 | `grand_master` | `value` 0-1 |
 | `blackout` | `on` |
 | `get_state` | |

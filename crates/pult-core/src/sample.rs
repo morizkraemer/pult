@@ -287,6 +287,8 @@ pub fn sample_show() -> Show {
                 },
             ],
             off_when_overridden: false,
+            speed_master: None,
+            rate_master: None,
         },
         Sequence {
             id: 2,
@@ -324,6 +326,8 @@ pub fn sample_show() -> Show {
                 },
             ],
             off_when_overridden: false,
+            speed_master: None,
+            rate_master: None,
         },
     ];
     show.legacy_phasers = vec![
@@ -402,6 +406,8 @@ pub fn sample_show() -> Show {
             ..Default::default()
         }],
         off_when_overridden: false,
+        speed_master: None,
+        rate_master: None,
     });
     show.executors = vec![
         Executor {
@@ -453,7 +459,7 @@ pub fn sample_show() -> Show {
             id: 11,
             page: 1,
             slot: 11,
-            assignment: Assignment::FxSpeed,
+            assignment: Assignment::SpeedMaster(1),
             fader: FaderFunction::Master,
             keys: default_keys(),
             fixed: false,
@@ -470,6 +476,11 @@ pub fn sample_show() -> Show {
     ];
     // Phasers are preset content (MA3): the pool above becomes presets.
     show.migrate_legacy_phasers();
+    // MA3 Sequence Setting Speed Master: phasers in every sequence follow
+    // speed master 1 (on executor 11).
+    for s in &mut show.sequences {
+        s.speed_master = Some(1);
+    }
     show
 }
 
@@ -650,6 +661,8 @@ pub fn default_show() -> Show {
         priority: Priority::Normal,
         mib: false,
         off_when_overridden: false,
+        speed_master: None,
+        rate_master: None,
     };
     use LineContent::Preset as P;
     let ph = LineContent::legacy_phaser;
@@ -711,11 +724,16 @@ pub fn default_show() -> Show {
         ),
         master(9, 9, Assignment::GroupMaster(1)),
         master(10, 10, Assignment::GrandMaster),
-        master(11, 11, Assignment::FxSpeed),
+        exec(11, 1, 11, Assignment::SpeedMaster(1), FaderFunction::Master, vec![K::Learn]),
     ];
     // Phasers are preset content (MA3): Dimmer wave, Lamp chase and Wings
     // wave become Dimmer presets 1.5-1.7.
     show.migrate_legacy_phasers();
+    // MA3 Sequence Setting Speed Master: phasers in every sequence follow
+    // speed master 1 (on executor 11).
+    for s in &mut show.sequences {
+        s.speed_master = Some(1);
+    }
     show
 }
 

@@ -44,7 +44,8 @@ export interface WindowDef {
   type: WindowType;
   name: string;
   tabs: Tab[];
-  min: { w: number; h: number };
+  /** Smallest size; cells: smallest area (pools need their title plus one object, so 1 x 2 or 2 x 1). */
+  min: { w: number; h: number; cells?: number };
   /** Props for the body component. */
   props?: (w: WindowSpec) => Record<string, unknown>;
   body: Component<any>;
@@ -63,9 +64,11 @@ const COLUMNS: SettingDef = { key: 'columns', label: 'Columns', default: 'auto',
 const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
   choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] };
 
+// MA3: a pool window can be one cell wide; its objects wrap to one per row and scroll vertically.
+const POOL_MIN = { w: 1, h: 1, cells: 2 };
 const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a' };
 const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR, tabs: Tab[] = ['Pools']): WindowDef =>
-  ({ type, name, tabs, min: { w: 2, h: 1 }, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
+  ({ type, name, tabs, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 
 export const WINDOWS: WindowDef[] = [
   { type: 'fixture-sheet', name: 'Fixture sheet', tabs: ['Common'], min: { w: 3, h: 2 }, body: FixtureSheet },
@@ -105,7 +108,7 @@ export const WINDOWS: WindowDef[] = [
         choices: () => [{ value: 'feature', label: 'Current feature group' }, { value: 'all', label: 'All' }] }],
     title: (w, show) => typeof w.settings?.sequence === 'number' ? `Tracking sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Tracking sheet' },
   pool('groups', 'Groups', 'groups', ['Common', 'Pools']),
-  { type: 'presets', name: 'Presets', tabs: ['Common', 'Presets'], min: { w: 2, h: 1 }, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
+  { type: 'presets', name: 'Presets', tabs: ['Common', 'Presets'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     settings: [{ key: 'pool', label: 'Pool', default: 'dynamic',
       choices: () => [{ value: 'dynamic', label: 'Dynamic' }, ...PRESET_POOLS.map((p) => ({ value: p.kind, label: `${p.pool} ${p.name}` }))] },
@@ -116,17 +119,17 @@ export const WINDOWS: WindowDef[] = [
       return p ? `Presets ${p.pool} ${p.name}` : 'Presets · dynamic';
     } },
   // The old Phasers pool (phasers are presets now): saved views show the All pool there.
-  { type: 'phasers', name: 'Presets 21 All', tabs: [], min: { w: 2, h: 1 }, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
+  { type: 'phasers', name: 'Presets 21 All', tabs: [], min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: { ...(w.settings ?? {}), pool: 'all' } }), title: () => 'Presets 21 All' },
   { type: 'phaser-editor', name: 'Phaser editor', tabs: ['Common', 'Presets', 'Tools'], min: { w: 6, h: 4 }, body: PhaserEditor,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'pool', label: 'Phaser presets', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
-  { type: 'shapes', name: 'Shapes', tabs: ['Pools', 'Tools'], min: { w: 2, h: 1 }, header: 'tile', color: POOL_COLOR.presets, body: ShapesPool },
+  { type: 'shapes', name: 'Shapes', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: ShapesPool },
   { type: 'shape-editor', name: 'Shape editor', tabs: ['Tools'], min: { w: 3, h: 3 }, body: ShapeEditor },
-  { type: 'phaser-forms', name: 'Phaser forms', tabs: ['Presets', 'Tools'], min: { w: 2, h: 1 }, header: 'tile', color: POOL_COLOR.presets, body: PhaserForms, title: () => 'Forms' },
+  { type: 'phaser-forms', name: 'Phaser forms', tabs: ['Presets', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PhaserForms, title: () => 'Forms' },
   pool('sequences', 'Sequences', 'sequences', ['Common', 'Pools', 'Playback']),
   pool('views', 'Views', 'views', ['Pools']),
-  { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: { w: 2, h: 1 }, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
+  { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
   { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector },
   { type: 'button-executors', name: 'Button executors', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ButtonExecutors,
@@ -154,7 +157,7 @@ export const WINDOWS: WindowDef[] = [
       const n = show?.pages?.find((x) => x.number === p)?.name;
       return `Button executors · page ${p}${n ? ' ' + n : ''}`;
     } },
-  { type: 'pages', name: 'Pages', tabs: ['Pools', 'Playback'], min: { w: 2, h: 1 }, header: 'tile', color: POOL_COLOR.pages, body: PagesPool },
+  { type: 'pages', name: 'Pages', tabs: ['Pools', 'Playback'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.pages, body: PagesPool },
   { type: 'running-playbacks', name: 'Running playbacks', tabs: ['Playback'], min: { w: 3, h: 2 }, body: RunningPlaybacks },
   { type: 'masters', name: 'Masters', tabs: ['Common', 'Playback'], min: { w: 3, h: 3 }, body: Masters },
   { type: 'executor-config', name: 'Executor config', tabs: ['Playback'], min: { w: 3, h: 3 }, body: ExecutorConfig },

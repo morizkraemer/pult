@@ -94,6 +94,7 @@ const PLAYBACK_CMDS: &[&str] = &[
     "blackout",
     "learn",
     "speed_bpm",
+    "speed_level",
     // A controller (gamepad, MIDI) on a playback device drives executors.
     "input",
 ];

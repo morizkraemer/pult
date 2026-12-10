@@ -351,7 +351,7 @@ fn resolve_inner(
             now,
             e.started,
             None,
-            Merge::Fading,
+            Merge::Fading(e.seq),
         );
     }
 
@@ -1059,7 +1059,7 @@ pub(crate) fn ending_duration(
         OnStop::Snap => None,
         OnStop::Fade => Some(p.stop_fade.max(0.0) as f64),
         OnStop::Finish => {
-            let r = phaser::rate(p, phaser_speed(show, state, p));
+            let r = phaser::rate(p, phaser_speed(show, state, p, e.seq));
             (r > 0.0).then(|| 1.0 / r)
         }
     }
@@ -1152,25 +1152,30 @@ fn sequence_phaser_lines<'a>(
     out
 }
 
-/// Speed multiplier from a phaser's speed master. Fader 50% = normal speed,
-/// 100% = double; an untouched fader is normal speed.
-pub(crate) fn phaser_speed(show: &Show, state: &EngineState, p: &Phaser) -> f32 {
-    let master = p.speed_master.or_else(|| {
-        show.executors
-            .iter()
-            .find(|e| e.assignment == Assignment::FxSpeed)
-            .map(|e| e.id)
-    });
-    let Some(id) = master else { return 1.0 };
-    let fader = state.faders.get(&id).map(|v| v * 2.0).unwrap_or(1.0);
-    // A BPM on the master (Learn) replaces the phaser's own BPM.
-    let bpm = state
-        .speed_bpm
-        .get(&id)
-        .filter(|_| p.bpm > 0.0)
-        .map(|b| b / p.bpm)
-        .unwrap_or(1.0);
-    fader * bpm
+/// Speed multiplier for a phaser (MA3): its own SpeedMaster link wins,
+/// else the Speed Master setting of the sequence it plays in, else that
+/// sequence's individual Speed fader. Programmer phasers without a link
+/// run at their own speed. A master's fader: 50% = normal, 100% = double;
+/// a BPM on it (Learn or typed) replaces the phaser's own BPM.
+pub(crate) fn phaser_speed(
+    show: &Show,
+    state: &EngineState,
+    p: &Phaser,
+    seq: Option<SequenceId>,
+) -> f32 {
+    let sequence = seq.and_then(|id| show.sequence(id));
+    match p.speed_master.or(sequence.and_then(|s| s.speed_master)) {
+        Some(m) => {
+            let bpm = state
+                .speed_bpm
+                .get(&m)
+                .filter(|_| p.bpm > 0.0)
+                .map(|b| b / p.bpm)
+                .unwrap_or(1.0);
+            state.speed_level(m) * 2.0 * bpm
+        }
+        None => seq.map(|id| state.sequence_speed(show, id)).unwrap_or(1.0),
+    }
 }
 
 /// How strongly a phaser line shows on one unit (0..1), given the unit,
@@ -1192,7 +1197,7 @@ enum Merge<'a> {
         Priority,
     ),
     /// A stopped sequence's phaser letting go: HTP over the stage.
-    Fading,
+    Fading(Option<SequenceId>),
 }
 
 /// Lays one phaser line over `out`. `weigh` blends each unit from the
@@ -1216,7 +1221,12 @@ fn apply_phaser(
     if p.steps.is_empty() {
         return;
     }
-    let speed = phaser_speed(show, state, p);
+    let seq = match &merge {
+        Merge::Htp(_, _, seq, _) => Some(*seq),
+        Merge::Fading(seq) => *seq,
+        Merge::Stage => None,
+    };
+    let speed = phaser_speed(show, state, p, seq);
     let key = crate::state::phaser_key(line).unwrap_or_default();
     let targets = show.resolve_target(&line.target);
     let live = line.live(show);
@@ -1284,7 +1294,7 @@ fn apply_phaser(
                     .and_then(|m| m.get(seq))
                     .map(|(_, v)| *v)
                     .unwrap_or_else(|| u.default(attr)),
-                Merge::Fading if intensity => 0.0,
+                Merge::Fading(_) if intensity => 0.0,
                 _ => stage,
             };
             let scale = if intensity { level } else { 1.0 };
@@ -1306,7 +1316,7 @@ fn apply_phaser(
                         .insert(*seq, (*prio, v));
                     phased.insert(k);
                 }
-                Merge::Fading if intensity => {
+                Merge::Fading(_) if intensity => {
                     slot.insert(attr.clone(), stage.max(v));
                 }
                 _ => {

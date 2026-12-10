@@ -28,8 +28,8 @@
     const add = (type: (typeof WINDOWS)[number]['type'], settings?: WindowSettings) => () => {
       const min = windowDef(type)?.min ?? { w: 1, h: 1 };
       const s = screens.screen;
-      const r = rect.w >= min.w && rect.h >= min.h ? rect
-        : placeResized(rect, Math.max(rect.w, min.w), Math.max(rect.h, min.h), s.grid, s.windows, { w: rect.w, h: rect.h });
+      const r = rect.w >= min.w && rect.h >= min.h && rect.w * rect.h >= (min.cells ?? 1) ? rect
+        : placeResized(rect, Math.max(rect.w, min.w), Math.max(rect.h, min.h), s.grid, s.windows, { w: rect.w, h: rect.h, cells: min.cells });
       screens.addWindow(type, r, settings);
     };
     if (tab === 'Presets') {

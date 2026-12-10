@@ -29,6 +29,15 @@ describe('grid geometry', () => {
     expect(placeResized(A, 1, 1, g, [B], { w: 3, h: 2 })).toEqual({ x: 0, y: 0, w: 3, h: 2 });
   });
 
+  it('lets a pool go one cell wide but never 1 x 1 (title plus one object)', () => {
+    const pool = { w: 1, h: 1, cells: 2 };
+    expect(placeResized(A, 1, 6, g, [B], pool)).toEqual({ x: 0, y: 0, w: 1, h: 6 });
+    expect(placeResized(A, 1, 1, g, [B], pool)).toEqual({ x: 0, y: 0, w: 1, h: 2 });
+    // At the bottom of the grid it grows right instead.
+    const low = { x: 0, y: g.rows - 1, w: 3, h: 1 };
+    expect(placeResized(low, 1, 1, g, [], pool)).toEqual({ x: 0, y: g.rows - 1, w: 2, h: 1 });
+  });
+
   it('maximizes into the free space around a window', () => {
     expect(maximize(A, g, [B])).toEqual({ x: 0, y: 0, w: 6, h: 6 });
   });

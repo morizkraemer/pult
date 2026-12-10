@@ -3,7 +3,7 @@
   // selects it, or completes the command line (Store, Assign, Delete …).
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { execKeys, keyLabel, type ExecView } from '../lib/executors';
+  import { execKeys, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
   import { holdAction } from '../lib/swipey.svelte';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
@@ -46,8 +46,8 @@
     held = null; heldExec = null;
   }
   // The engine runs keys on sequence executors; on masters only Learn on an
-  // FX speed master (tap tempo) does something.
-  const usable = (k: string) => !!e && k !== 'empty' && (x.isSequence || (e.assignment === 'fx_speed' && k === 'learn'));
+  // speed master (tap tempo) does something.
+  const usable = (k: string) => !!e && k !== 'empty' && (x.isSequence || (speedMasterOf(e.assignment) != null && k === 'learn'));
 </script>
 
 <!-- Right-click anywhere on the executor (label, keys, fader) opens its settings. -->

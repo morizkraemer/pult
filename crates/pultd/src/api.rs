@@ -408,16 +408,28 @@ pub enum Command {
         at: ExecRef,
         value: f32,
     },
-    /// Tap tempo on a speed master (same as its Learn key).
+    /// Tap tempo on a speed master (same as its Learn key): `master`
+    /// (1-16) or an executor it is assigned to.
     Learn {
+        #[serde(default)]
+        master: Option<pult_core::model::SpeedMasterId>,
         #[serde(flatten)]
         at: ExecRef,
     },
-    /// Sets a speed master's BPM (`null` clears it: phasers use their own).
+    /// Sets a speed master's BPM (`null` clears it: phasers use their
+    /// own): `master` (1-16) or an executor it is assigned to.
     SpeedBpm {
+        #[serde(default)]
+        master: Option<pult_core::model::SpeedMasterId>,
         #[serde(flatten)]
         at: ExecRef,
         bpm: Option<f32>,
+    },
+    /// Sets a speed master's level without an executor (MA3 `Master 3.n
+    /// At 50`): 0..1, 0.5 = normal speed.
+    SpeedLevel {
+        master: pult_core::model::SpeedMasterId,
+        value: f32,
     },
     Page {
         page: u16,

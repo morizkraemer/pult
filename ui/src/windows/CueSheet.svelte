@@ -18,6 +18,8 @@
   import { fitColumns, sizeClass } from '../lib/winSize';
   import { isRecipe, matricksText } from '../lib/recipe';
   import RecipeLine from '../components/RecipeLine.svelte';
+  import SpeedMasterPick from '../components/SpeedMasterPick.svelte';
+  import { speedMasterText } from '../lib/executors';
   import { calc } from '../lib/calc.svelte';
   import { focus as valueFocus, stepper } from '../lib/focus.svelte';
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
@@ -316,6 +318,7 @@
       { k: 'UNBLOCK', v: 'Drop repeats', tap: () => run({ op: 'unblock_cue', sequence: seq.id, number: cue.number }) },
     ] : []),
   ] : []);
+  let seqPick = $state<'speed' | 'rate' | null>(null);
   const seqTiles = $derived<Tile[]>(seq ? [
     { k: 'NAME', v: seq.name, key: 'seqname', raw: seq.name },
     { k: 'TRACKING', v: seq.tracking ? 'On' : 'Off', on: seq.tracking, tap: () => updSeq({ tracking: !seq.tracking }) },
@@ -325,6 +328,9 @@
     { k: 'OFF AT ZERO', v: seq.auto_stop ? 'Yes' : 'No', on: seq.auto_stop, tap: () => updSeq({ auto_stop: !seq.auto_stop }) },
     { k: 'OFF FADE', v: `${num(seq.off_fade)} s`, key: 'off_fade', raw: String(seq.off_fade), numeric: true },
     { k: 'MIB', v: seq.mib ? 'On' : 'Off', on: !!seq.mib, tap: () => updSeq({ mib: !seq.mib }) },
+    // MA3 Sequence Settings: Speed Master (phasers) and Rate Master (cue times).
+    { k: 'SPEED MASTER', v: seq.speed_master ? `Speed 3.${seq.speed_master} · ${speedMasterText(engine.snap, seq.speed_master)}` : 'None · own Speed fader', on: seqPick === 'speed', tap: () => (seqPick = seqPick === 'speed' ? null : 'speed') },
+    { k: 'RATE MASTER', v: seq.rate_master ? `Speed 3.${seq.rate_master} · ${speedMasterText(engine.snap, seq.rate_master)}` : 'None · own Rate fader', on: seqPick === 'rate', tap: () => (seqPick = seqPick === 'rate' ? null : 'rate') },
   ] : []);
   const btn = 'tile c';
 
@@ -499,7 +505,8 @@
     {:else if tab === 'cue'}
       <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, cols)}</div>
     {:else}
-      <div class="tscroll" use:scrollbar>{@render tiles(seqTiles, cols)}</div>
+      <div class="tscroll" use:scrollbar>{@render tiles(seqTiles, cols)}{#if seqPick}{@const which = seqPick}<div class="mpick"><SpeedMasterPick value={which === 'speed' ? seq?.speed_master : seq?.rate_master} none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
+          onPick={(n) => { updSeq(which === 'speed' ? { speed_master: n ?? 0 } : { rate_master: n ?? 0 }); seqPick = null; }} /></div>{/if}</div>
     {/if}
   </div>
 {/snippet}
@@ -529,6 +536,8 @@
       <section>
         <div class="sub"><b>Sequence settings</b><span class="dim">{seq.id} {seq.name}</span></div>
         {@render tiles(seqTiles)}
+        {#if seqPick}{@const which = seqPick}<div class="mpick"><SpeedMasterPick value={which === 'speed' ? seq?.speed_master : seq?.rate_master} none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
+          onPick={(n) => { updSeq(which === 'speed' ? { speed_master: n ?? 0 } : { rate_master: n ?? 0 }); seqPick = null; }} /></div>{/if}
       </section>
     </div>
   </div>
@@ -645,4 +654,5 @@
   .tile input { width: 100%; height: 24px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
   input.t { width: 60px; height: 22px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font: inherit; }
   .empty { margin: 20px; }
+  .mpick { margin-top: 2px; }
 </style>

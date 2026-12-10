@@ -1,30 +1,51 @@
 <script lang="ts">
-  // Every master in the show, whatever page it sits on: grand master, rate
-  // masters, speed masters (with Learn and BPM) and group masters. Masters
-  // without an executor yet can be created from here on a free slot.
+  // Every master in the show: grand master, rate master, the MA3 speed
+  // masters (3.1-3.16) in use, and group masters. Speed masters live in the
+  // masters pool, so one without an executor still has its strip here (a
+  // sequence or phaser links it); "+ Speed master" assigns the next free
+  // number to a free slot.
   import { engine } from '../lib/engine.svelte';
-  import { execName, masterInfo } from '../lib/executors';
+  import { execName, masterInfo, SPEED_MASTERS, speedLevel, speedMasterExecs, speedMasterOf, speedMasterText } from '../lib/executors';
+  import { phaserPresets } from '../lib/phaser';
   import type { Assignment, Executor } from '../lib/types';
   import Fader from '../components/Fader.svelte';
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
-  const masters = $derived(
-    (show?.executors ?? []).filter((e) => e.assignment === 'grand_master' || e.assignment === 'rate_master' || e.assignment === 'fx_speed'
-      || (typeof e.assignment === 'object' && 'group_master' in e.assignment))
-      .sort((a, b) => order(a) - order(b) || a.page - b.page || a.slot - b.slot),
-  );
-  function order(e: Executor) {
-    return e.assignment === 'grand_master' ? 0 : e.assignment === 'rate_master' ? 1 : e.assignment === 'fx_speed' ? 2 : 3;
-  }
-  function level(e: Executor) {
+  type Strip = { key: string; order: number; e?: Executor; speed?: number };
+  // Speed masters a sequence or a phaser links to (with or without an executor).
+  const linked = $derived.by(() => {
+    const out = new Set<number>();
+    for (const s of show?.sequences ?? []) {
+      if (s.speed_master) out.add(s.speed_master);
+      if (s.rate_master) out.add(s.rate_master);
+    }
+    if (show) for (const p of phaserPresets(show)) if (p.phaser?.speed_master) out.add(p.phaser.speed_master);
+    return out;
+  });
+  const strips = $derived.by<Strip[]>(() => {
+    const out: Strip[] = [];
+    const speeds = new Set(linked);
+    for (const e of show?.executors ?? []) {
+      const sm = speedMasterOf(e.assignment);
+      if (sm != null) { speeds.add(sm); continue; }
+      if (e.assignment === 'grand_master') out.push({ key: `e${e.id}`, order: 0, e });
+      else if (e.assignment === 'rate_master') out.push({ key: `e${e.id}`, order: 1, e });
+      else if (typeof e.assignment === 'object' && 'group_master' in e.assignment) out.push({ key: `e${e.id}`, order: 3, e });
+    }
+    for (const n of speeds) out.push({ key: `s${n}`, order: 2 + n / 100, speed: n, e: speedMasterExecs(show, n)[0] });
+    return out.sort((a, b) => a.order - b.order || (a.e && b.e ? a.e.page - b.e.page || a.e.slot - b.e.slot : 0));
+  });
+  function level(s: Strip) {
+    if (s.speed != null) return speedLevel(snap, s.speed);
+    const e = s.e!;
     if (e.assignment === 'grand_master') return snap?.state.grand_master ?? 1;
-    const half = e.assignment === 'fx_speed' || e.assignment === 'rate_master';
-    return snap?.state.faders[String(e.id)] ?? (half ? 0.5 : 1);
+    return snap?.state.faders[String(e.id)] ?? (e.assignment === 'rate_master' ? 0.5 : 1);
   }
-  function set(e: Executor, v: number) {
-    if (e.assignment === 'grand_master') engine.fire({ cmd: 'grand_master', value: v });
-    else engine.fire({ cmd: 'fader', executor: e.id, value: v });
+  function set(s: Strip, v: number) {
+    if (s.speed != null) engine.fire({ cmd: 'speed_level', master: s.speed, value: v });
+    else if (s.e!.assignment === 'grand_master') engine.fire({ cmd: 'grand_master', value: v });
+    else engine.fire({ cmd: 'fader', executor: s.e!.id, value: v });
   }
   let err = $state('');
   // Put a new master on the first free slot of page 1 from slot 11 up.
@@ -35,40 +56,47 @@
     err = '';
     engine.send({ cmd: 'edit', op: 'assign', page: 1, slot, assignment }).catch((x) => (err = (x as Error).message));
   }
+  // Next speed master with no executor and no links, else the first without an executor.
+  const nextSpeed = $derived.by(() => {
+    const all = Array.from({ length: SPEED_MASTERS }, (_, i) => i + 1);
+    const free = (n: number) => !speedMasterExecs(show, n).length;
+    return all.find((n) => free(n) && !linked.has(n)) ?? all.find(free) ?? null;
+  });
   // Small window (board 15C): strips share the width, the add buttons fold into "+".
   let W = $state(0);
   const narrow = $derived(W > 0 && W < 300);
   let adding = $state(false);
   const hasRate = $derived((show?.executors ?? []).some((e) => e.assignment === 'rate_master'));
+  const nameOf = (s: Strip) => (s.speed != null ? `Speed 3.${s.speed}` : show && s.e ? execName(show, s.e) : '');
 </script>
 
 <div class="body" bind:clientWidth={W}>
   <div class="strips">
-    {#each masters as e (e.id)}
-      {@const v = level(e)}
+    {#each strips as s (s.key)}
+      {@const v = level(s)}
       <div class="strip">
         <div class="lcd">
-          <span class="m dim" style="font-size:9px">{e.page}.{e.slot}</span>
-          <span class="nm">{show ? execName(show, e) : ''}</span>
-          <span class="m info">{e.assignment === 'grand_master' ? `${Math.round(v * 100)}%` : masterInfo(e, snap, v)}</span>
+          <span class="m dim" style="font-size:9px">{s.e ? `${s.e.page}.${s.e.slot}` : 'no exec'}</span>
+          <span class="nm">{nameOf(s)}</span>
+          <span class="m info">{s.speed != null ? speedMasterText(snap, s.speed) : s.e!.assignment === 'grand_master' ? `${Math.round(v * 100)}%` : masterInfo(s.e!, snap, v)}</span>
         </div>
-        {#if e.assignment === 'fx_speed'}
-          <button type="button" class="tile c learn" onclick={() => engine.send({ cmd: 'learn', executor: e.id })}>Learn</button>
-        {:else if e.assignment === 'rate_master'}
-          <button type="button" class="tile c learn" onclick={() => set(e, 0.5)}>Normal</button>
+        {#if s.speed != null}
+          <button type="button" class="tile c learn" onclick={() => engine.send({ cmd: 'learn', master: s.speed })}>Learn</button>
+        {:else if s.e!.assignment === 'rate_master'}
+          <button type="button" class="tile c learn" onclick={() => set(s, 0.5)}>Normal</button>
         {:else}
-          <button type="button" class="tile c learn" onclick={() => set(e, 1)}>Full</button>
+          <button type="button" class="tile c learn" onclick={() => set(s, 1)}>Full</button>
         {/if}
-        <Fader value={v} onChange={(x) => set(e, x)} label="{show ? execName(show, e) : ''} fader" />
+        <Fader value={v} onChange={(x) => set(s, x)} label="{nameOf(s)} fader" />
       </div>
     {/each}
-    {#if masters.length === 0}<p class="dim">No masters yet.</p>{/if}
+    {#if strips.length === 0}<p class="dim">No masters yet.</p>{/if}
   </div>
   <div class="add">
     {#if narrow}<button type="button" class="tile c" class:sel={adding} aria-expanded={adding} aria-label="Add a master" onclick={() => (adding = !adding)}>+</button>{/if}
     {#if !narrow || adding}
     {#if !hasRate}<button type="button" class="tile c" onclick={() => add('rate_master')}>+ Rate master</button>{/if}
-    <button type="button" class="tile c" onclick={() => add('fx_speed')}>+ Speed master</button>
+    {#if nextSpeed != null}<button type="button" class="tile c" onclick={() => add({ speed_master: nextSpeed })}>+ Speed 3.{nextSpeed}</button>{/if}
     {/if}
     {#if err}<span class="err">{err}</span>{/if}
   </div>
