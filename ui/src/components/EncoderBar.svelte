@@ -227,7 +227,9 @@
       }
       // Phaser layers: what the phaser does to this attribute.
       const r = id !== undefined ? layerReadout(show, prog, id, a, layer, unitsWith(a)) : null;
-      return { ...base, name: `${base.name} ${layerInfo(layer).short.toLowerCase()}`, value: r?.value ?? 0, text: r?.text ?? '–', active: !!r, idle: !r, color: lcolor };
+      // The layer goes in the strip ("Dimmer · Dim · Phase") and the name
+      // stays short, so quick keys beside it don't cut it off.
+      return { ...base, fn: `${groupOf(a).name} · ${SHORT[a] ?? a} · ${layerInfo(layer).label}`, value: r?.value ?? 0, text: r?.text ?? '–', active: !!r, idle: !r, color: lcolor };
     });
   });
 

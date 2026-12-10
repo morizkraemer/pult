@@ -116,11 +116,11 @@
       {/if}
     </div>
     {#if keys.length && keyMode === 'side'}
-      <div class="qk side" class:three={sideThree}>{#each keys as k, i (k.label)}<button type="button" class:on={k.on} class:wide={k.wide || (keys.length === 3 && !sideThree && i === 0)} title={k.title ?? k.label} onclick={k.run}>{k.label}</button>{/each}</div>
+      <div class="qk side" class:three={sideThree}>{#each keys as k, i (k.label)}<button type="button" class:on={k.on} class:wide={k.wide || (keys.length === 3 && !sideThree && i === 0)} title={k.title ?? k.label} tabindex={-1} onclick={(e) => { k.run(); (e.currentTarget as HTMLElement).blur(); }}>{k.label}</button>{/each}</div>
     {/if}
   </div>
   {#if keys.length && keyMode === 'row'}
-    <div class="qk rowk">{#each keys.slice(0, 3) as k (k.label)}<button type="button" class:on={k.on} title={k.title ?? k.label} onclick={k.run}>{k.label}</button>{/each}</div>
+    <div class="qk rowk">{#each keys.slice(0, 3) as k (k.label)}<button type="button" class:on={k.on} title={k.title ?? k.label} tabindex={-1} onclick={(e) => { k.run(); (e.currentTarget as HTMLElement).blur(); }}>{k.label}</button>{/each}</div>
   {/if}
 </div>
 
@@ -161,6 +161,7 @@
   .qk button { min-width: 0; height: 100%; background: #1f1f1f; border: 1px solid #363636; border-radius: 2px; color: #d6d6d6; font-size: 10.5px;
     padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   .qk button:active { filter: brightness(1.5); }
+  .qk button:focus, .qk button:focus-visible { outline: none; }
   .qk button.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   /* Grows with the tile (40 %), 2 columns; 3 plain keys sit in a row. */
   .qk.side { flex: none; width: clamp(76px, 40%, 160px); align-self: center; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 30px; gap: 3px; padding: 5px 0; }
