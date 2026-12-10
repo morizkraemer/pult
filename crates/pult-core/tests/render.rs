@@ -383,6 +383,50 @@ fn store_preset_from_programmer() {
 }
 
 #[test]
+fn store_into_a_pool_that_takes_none_of_the_values_stores_nothing() {
+    use pult_core::state::StateError;
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    st.select(pult_core::fids([31, 32]));
+    st.set_attribute(&show, Attribute::Pan, 0.1).unwrap();
+    let addr = |s: &str| PresetRef::Address(s.into());
+    store_preset(&mut show, &st, &addr("2.1"), None, None, None, None).unwrap();
+    let before = show.presets.clone();
+
+    st.clear_all();
+    st.select(pult_core::fids([31, 32]));
+    st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
+    // A new Beam preset: refused, none made.
+    let err = store_preset(&mut show, &st, &addr("5.3"), None, None, None, None).unwrap_err();
+    assert_eq!(
+        err,
+        StateError::NothingFits(PresetKind::Beam, vec![PresetKind::Dimmer])
+    );
+    assert_eq!(
+        err.to_string(),
+        "nothing stored: the Beam pool only takes Beam values (the programmer holds Dimmer)"
+    );
+    // An existing Position preset, even with /overwrite: left as it was.
+    let err = store_preset(
+        &mut show,
+        &st,
+        &addr("2.1"),
+        None,
+        None,
+        None,
+        Some(StoreMode::Overwrite),
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err,
+        StateError::NothingFits(PresetKind::Position, _)
+    ));
+    assert_eq!(show.presets, before);
+    // The All pool takes anything.
+    store_preset(&mut show, &st, &addr("21.1"), None, None, None, None).unwrap();
+}
+
+#[test]
 fn render_is_pure() {
     let show = sample_show();
     let mut st = EngineState::default();
