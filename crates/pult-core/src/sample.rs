@@ -724,7 +724,7 @@ pub fn default_show() -> Show {
         ),
         master(9, 9, Assignment::GroupMaster(1)),
         master(10, 10, Assignment::GrandMaster),
-        master(11, 11, Assignment::SpeedMaster(1)),
+        exec(11, 1, 11, Assignment::SpeedMaster(1), FaderFunction::Master, vec![K::Learn]),
     ];
     // Phasers are preset content (MA3): Dimmer wave, Lamp chase and Wings
     // wave become Dimmer presets 1.5-1.7.
