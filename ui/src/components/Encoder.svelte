@@ -14,13 +14,21 @@
   // tile for a hardware encoder (`onTap`, yellow frame when `focused`), a
   // double tap opens the calculator (`onDouble`), a drag turns it.
   // (MA3: a tap opens the calculator, hold + circle turns.)
-  let { onTap, onDouble, focused = false, name, value, active, inactive = false, text, format, onNudge, fn, onFn, letter, onLetter, steps, color, phased = false, idle = false, turned = false, marks = [] }:
+  // Board F (calculator canvas, Moriz 10 Dec): only the ring turns on a
+  // drag; the rest of the tile is tap / double tap, and `keys` (quick
+  // values) sit in the free space: beside the value (`keyMode` side, L),
+  // in a row under it (row, M), or not at all (S). Coarse / Fine is the
+  // RES key in the settings column now (`fine` scales the preview).
+  let { onTap, onDouble, focused = false, name, value, active, inactive = false, text, format, onNudge, fn, onFn, fine = false, keys = [], keyMode = 'side', steps, color, phased = false, idle = false, turned = false, marks = [] }:
     { onTap?: () => void; onDouble?: (el: HTMLElement) => void; focused?: boolean; name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
       format?: (v: number) => string; onNudge: (delta: number) => void;
       /** Function strip ("Dimmer · Dim ▾"); `onFn` opens its list. */
       fn?: string; onFn?: (e: MouseEvent) => void;
-      /** Resolution letter in the ring (C coarse, F fine); `onLetter` changes it. */
-      letter?: string; onLetter?: () => void;
+      /** Fine resolution (the finger preview moves a tenth). */
+      fine?: boolean;
+      /** Quick values (board F). */
+      keys?: { label: string; run: () => void; on?: boolean }[];
+      keyMode?: 'side' | 'row' | 'none';
       steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[];
       /** Ring colour (the layer's), else programmer red. */
       color?: string;
@@ -35,7 +43,7 @@
   let el: HTMLDivElement;
   let last: { x: number; y: number } | null = null;
   // Where the finger went down: under 6 px of travel it is a tap, not a turn.
-  let start: { x: number; y: number; t: number; moved: boolean } | null = null;
+  let start: { x: number; y: number; t: number; moved: boolean; ring: boolean } | null = null;
   let lastTap = 0;
   let drag: Drag | null = null;
   // Shows the finger's value between the engine's updates.
@@ -45,10 +53,12 @@
 
   function down(e: PointerEvent) {
     if (drag || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('.fn, .lt')) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('.fn, .qk')) return;
+    const ring = !!t.closest('.ring');
     last = { x: e.clientX, y: e.clientY };
-    start = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
-    held = text === undefined ? value ?? 0 : null;
+    start = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, ring };
+    held = ring && text === undefined ? value ?? 0 : null;
     drag = startDrag(el, e, { move, end });
   }
   function move(e: PointerEvent) {
@@ -59,11 +69,13 @@
       last = { x: e.clientX, y: e.clientY };
       return;
     }
+    // Off the ring a drag only cancels the tap.
+    if (!start.ring) return;
     // 250 px of travel = full range; fine enough for touch, quick for a mouse.
     const d = (last.y - e.clientY + (e.clientX - last.x)) / 250;
     if (Math.abs(d) < 0.002) return;
     last = { x: e.clientX, y: e.clientY };
-    if (text === undefined) held = Math.max(0, Math.min(1, (held ?? 0) + d * (letter === 'F' ? 0.1 : 1)));
+    if (text === undefined) held = Math.max(0, Math.min(1, (held ?? 0) + d * (fine ? 0.1 : 1)));
     out.push(d);
   }
   function end(_e?: PointerEvent | null, cancelled = false) {
@@ -89,10 +101,8 @@
   {#if fn !== undefined}
     <button type="button" class="fn" style="border-top:2px solid {active && !idle ? color ?? 'var(--prog)' : '#2a2a2a'}" disabled={!onFn} onclick={(e) => onFn?.(e)}>{fn}</button>
   {/if}
-  <div class="body">
-    <span class="ring" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)">
-      {#if letter}<button type="button" class="lt m" title="Resolution: C coarse, F fine" onclick={() => onLetter?.()}>{letter}</button>{:else}<span></span>{/if}
-    </span>
+  <div class="body" class:row={keyMode === 'row' && keys.length} class:side={keyMode === 'side' && keys.length}>
+    <span class="ring" title="Drag to turn" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)"><span class="grip">⇕</span></span>
     <div class="txt">
       <div class="nm dim">{name}{#each marks as c, i (i)}<i class="mk" style="background:{c}"></i>{/each}</div>
       <div class="m v" class:pg={active && !color} style={active && color ? `color:${color}` : ''}>{text ?? (shown === undefined ? '–' : format ? format(shown) : p)}</div>
@@ -100,12 +110,18 @@
         <div class="sd">{#each steps as s, i (i)}<span class:on={s.on} class:ghost={s.ghost} class:more={s.more}>{s.text}</span>{/each}</div>
       {/if}
     </div>
+    {#if keys.length && keyMode === 'side'}
+      <div class="qk side" style="grid-template-columns:repeat({keys.length === 3 ? 3 : 2}, minmax(0, 1fr));width:{keys.length === 3 ? 102 : 76}px">{#each keys as k (k.label)}<button type="button" class:on={k.on} onclick={k.run}>{k.label}</button>{/each}</div>
+    {/if}
   </div>
+  {#if keys.length && keyMode === 'row'}
+    <div class="qk rowk">{#each keys.slice(0, 3) as k (k.label)}<button type="button" class:on={k.on} onclick={k.run}>{k.label}</button>{/each}</div>
+  {/if}
 </div>
 
 <style>
   .enc { display: flex; flex-direction: column; background: #161616; border: 1px solid #262626; border-radius: 2px; min-width: 0; min-height: 0;
-    overflow: hidden; touch-action: none; cursor: ns-resize; }
+    overflow: hidden; touch-action: none; cursor: pointer; }
   .enc.ms { border-color: #4a3d66; }
   /* Selected for a hardware encoder (focused value). */
   /* Outline paints over the function strip, so the frame is even all round. */
@@ -114,10 +130,12 @@
   .enc.idle .txt { opacity: .55; }
   .fn { height: 18px; flex: none; display: flex; align-items: center; padding: 0 6px; font-size: 10px; color: #a8a8a8; background: #1b1b1b;
     border: 0; border-bottom: 1px solid #262626; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; cursor: pointer; }
-  .fn:disabled { cursor: ns-resize; }
+  .fn:disabled { cursor: default; }
   .body { flex: 1; min-height: 0; display: flex; align-items: center; gap: 8px; padding: 0 6px; }
-  .ring { width: 44px; height: 44px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-  .ring > span, .ring .lt { width: 34px; height: 34px; border-radius: 50%; background: #161616; border: 0; padding: 0; font-size: 10px; color: #8f8f8f;
+  /* Only the ring turns on a drag (board F). */
+  .ring { width: 52px; height: 52px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: ns-resize;
+    box-shadow: 0 0 0 1px #333; }
+  .ring > span { width: 40px; height: 40px; border-radius: 50%; background: #161616; border: 0; padding: 0; font-size: 13px; color: #6a6a6a;
     display: flex; align-items: center; justify-content: center; }
   .txt { min-width: 0; flex: 1; font-size: 11px; }
   .mk { display: inline-block; width: 6px; height: 6px; border-radius: 1px; margin-left: 4px; vertical-align: middle; }
@@ -130,5 +148,16 @@
   .sd span.ghost { border-style: dashed; color: #6f6f6f; }
   .sd span.on.ghost { color: var(--sel); }
   /* "+k": steps outside the window. */
+  /* With keys beside it the ring is a bit smaller, so the value keeps room. */
+  .body.side { gap: 6px; padding-right: 4px; }
+  .body.side .ring { width: 44px; height: 44px; }
+  .body.side .ring > span { width: 34px; height: 34px; }
+  .qk button { min-width: 0; height: 100%; background: #1f1f1f; border: 1px solid #363636; border-radius: 2px; color: #d6d6d6; font-size: 10.5px;
+    padding: 0 2px; white-space: nowrap; overflow: hidden; cursor: pointer; }
+  .qk button:active { filter: brightness(1.5); }
+  .qk button.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
+  .qk.side { flex: none; width: 96px; align-self: stretch; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 3px; padding: 5px 0; max-height: 72px; align-content: center; }
+  .qk.rowk { flex: none; display: flex; gap: 3px; height: 26px; padding: 0 5px 5px; }
+  .qk.rowk button { flex: 1; }
   .sd span.more { flex: 0 0 auto; border-color: transparent; color: #6f6f6f; }
 </style>
