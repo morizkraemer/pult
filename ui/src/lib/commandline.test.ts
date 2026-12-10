@@ -93,6 +93,9 @@ describe('store', () => {
   });
   it('asks with the Store options pop-up when the cue exists', () => {
     expect(run('Store Cue 2')).toEqual({ commands: [], storeAsk: { kind: 'cue', sequence: 1, number: 2 } });
+    // Store, then a tap on a cue in the Cue sheet (the sheet adds "Sequence n Cue m").
+    expect(run('Store Sequence 1 Cue 2').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2 });
+    expect(run('Store /remove Sequence 1 Cue 2').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 2, mode: 'remove' }]);
     expect(run('Store Cue 2 /cueonly').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, cueOnly: true });
     expect(run('Store Cue 7 /skiptracked').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7, skip_tracked: true }]);
     expect(run('Store Cue 2 /skiptracked').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, skipTracked: true });

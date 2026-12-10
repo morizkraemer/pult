@@ -411,7 +411,10 @@ fn static_dimmer_merges_htp_with_another_sequences_phaser() {
             vec![cue(
                 1.0,
                 0.0,
-                vec![line(Target::Fixtures(fids([11])), &[(Attribute::Dimmer, 0.5)])],
+                vec![line(
+                    Target::Fixtures(fids([11])),
+                    &[(Attribute::Dimmer, 0.5)],
+                )],
             )],
         )
     };
@@ -449,7 +452,11 @@ fn static_dimmer_merges_htp_with_another_sequences_phaser() {
     // A higher priority phaser overrides the static dimmer.
     show.sequences.retain(|s| s.id != 60);
     show.sequences.push(stat(Priority::Normal));
-    show.sequences.iter_mut().find(|s| s.id == 3).unwrap().priority = Priority::High;
+    show.sequences
+        .iter_mut()
+        .find(|s| s.id == 3)
+        .unwrap()
+        .priority = Priority::High;
     for t in times {
         assert!((value(&show, &st, t, 11, Attribute::Dimmer) - phaser_only(&show, t)).abs() < 1e-4);
     }

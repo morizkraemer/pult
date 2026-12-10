@@ -502,3 +502,35 @@ fn edit_cue_loads_its_lines() {
     assert!(st.programmer.values.is_empty());
     assert!(st.load_cue(&show, 1, 8.0).is_err());
 }
+
+#[test]
+fn store_remove_on_multi_instance_fixtures_keeps_the_others() {
+    // Default show: Sunstrips with cells. Store 1 Thru 3 At 70, then
+    // Store /Remove with only fixture 2 in the programmer.
+    let mut show = pult_core::sample::default_show();
+    let mut st = EngineState::default();
+    st.select(fids([1, 2, 3]));
+    st.set_attribute(&show, Attribute::Dimmer, 0.7).unwrap();
+    let store = |show: &mut Show, st: &EngineState, mode| {
+        store_cue(
+            show,
+            st,
+            1,
+            Some(9.0),
+            None,
+            None,
+            mode,
+            false,
+            &[],
+            pult_core::tracking::Shield::Off,
+        )
+        .unwrap()
+    };
+    store(&mut show, &st, StoreMode::Create);
+    st.clear_all();
+    st.select(fids([2]));
+    st.set_attribute(&show, Attribute::Dimmer, 0.0).unwrap();
+    store(&mut show, &st, StoreMode::Remove);
+    let cue = show.sequences[0].cues.last().unwrap();
+    assert!(!cue.lines.is_empty());
+}
