@@ -1172,9 +1172,19 @@ fn apply_phaser(
                 }
             };
             // NShot over without Stay: the phaser lets go of this unit.
-            let Some(x) = held.or_else(|| phaser::place(p, cycles, phase, shot)) else {
+            let Some(mut x) = held.or_else(|| phaser::place(p, cycles, phase, shot)) else {
                 continue;
             };
+            // A peak or dip the cycle passed since the last frame goes out
+            // now: at fast speeds a short peak falls between frames and
+            // every cycle would show a different part of it.
+            let span = rate * state.frame_span;
+            if held.is_none() && span > 0.0 {
+                if let Some(before) = phaser::place(p, cycles - span, phase, shot.map(|s| s - span))
+                {
+                    x = phaser::catch_extreme(p, attr, Some(id), before, x, span);
+                }
+            }
             let abs = phaser::unit_layer_value(p, attr, x, false, Some(id));
             let rel = phaser::layer_value(p, attr, x, true);
             if abs.is_none() && rel.is_none() {

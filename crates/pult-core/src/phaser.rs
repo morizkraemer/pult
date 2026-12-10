@@ -384,6 +384,106 @@ pub fn unit_layer_value(
     Some(sized(p, attr, &vals, v, rel))
 }
 
+/// The cycle position a frame should show for `attr`, given where the
+/// cycle was at the previous frame (`before`) and is now (`now`), `span`
+/// cycles apart. Point-sampling a fast phaser at the output rate (44 Hz,
+/// the DMX limit) catches its peaks at a different place each cycle: a
+/// peak narrower than a frame comes out at 100 % in one cycle and 70 % in
+/// the next. So if the curve turned (reached a step's value as a peak or
+/// dip, or dropped into the rest) since the last frame, this frame shows
+/// that turning point; the last one passed if there were several. The
+/// frame is still sent on time; only what it shows moves back by less
+/// than a frame. Returns `now` when nothing turned, for Alternate, and
+/// when a whole cycle passed in one frame (nothing sensible to show).
+pub fn catch_extreme(
+    p: &Phaser,
+    attr: &Attribute,
+    unit: Option<FixtureId>,
+    before: f32,
+    now: f32,
+    span: f64,
+) -> f32 {
+    if !(span > 0.0 && span < 1.0) || p.steps.is_empty() {
+        return now;
+    }
+    let travelled = match p.direction {
+        PhaserDirection::Forward => (now - before).rem_euclid(1.0),
+        PhaserDirection::Backward => (before - now).rem_euclid(1.0),
+        PhaserDirection::Alternate => return now,
+    };
+    if travelled <= 0.0 {
+        return now;
+    }
+    let mut best: Option<(f32, f32)> = None;
+    for s in turning_points(p, attr, unit) {
+        let back = match p.direction {
+            PhaserDirection::Backward => (s - now).rem_euclid(1.0),
+            _ => (now - s).rem_euclid(1.0),
+        };
+        if back < travelled && best.is_none_or(|(b, _)| back < b) {
+            best = Some((back, s));
+        }
+    }
+    best.map(|(_, s)| s).unwrap_or(now)
+}
+
+/// Cycle positions (0..1) where `attr`'s curve turns: a step whose value
+/// is a peak or a dip against its neighbours, and the start of a rest
+/// whose value differs from the cycle around it. Uses the absolute layer
+/// when the phaser has one for the attribute, else the relative layer.
+fn turning_points(p: &Phaser, attr: &Attribute, unit: Option<FixtureId>) -> Vec<f32> {
+    let rel = !p
+        .steps
+        .iter()
+        .any(|s| layer_of_unit(p, s, attr, false, unit).is_some());
+    let Some(first) = p
+        .steps
+        .iter()
+        .find_map(|s| layer_of_unit(p, s, attr, rel, unit))
+    else {
+        return Vec::new();
+    };
+    let mut vals = Vec::with_capacity(p.steps.len());
+    let mut last = first;
+    for s in &p.steps {
+        if let Some(v) = layer_of_unit(p, s, attr, rel, unit) {
+            last = v;
+        }
+        vals.push(last);
+    }
+    let n = vals.len();
+    let (starts, durs) = timeline(p);
+    let end = starts[n - 1] + durs[n - 1];
+    let rest = (end < 1.0 - 1e-4).then(|| {
+        if attr.is_intensity() && !rel {
+            0.0
+        } else {
+            vals[0]
+        }
+    });
+    let mut out = Vec::new();
+    for i in 0..n {
+        if durs[i] <= 0.0 {
+            continue;
+        }
+        let v = vals[i];
+        let prev = match (i, rest) {
+            (0, Some(r)) => r,
+            _ => vals[(i + n - 1) % n],
+        };
+        let next = vals[(i + 1) % n];
+        if (v > prev && v >= next) || (v < prev && v <= next) {
+            out.push(starts[i]);
+        }
+    }
+    if let Some(r) = rest {
+        if (r - vals[0]).abs() > 1e-6 {
+            out.push(end);
+        }
+    }
+    out
+}
+
 /// Step 1's value of `attr` in the absolute layer: what MA3 Stomp keeps.
 pub fn first_absolute(p: &Phaser, attr: &Attribute) -> Option<f32> {
     p.steps.iter().find_map(|s| layer_of(p, s, attr, false))
