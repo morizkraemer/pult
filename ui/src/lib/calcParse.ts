@@ -87,3 +87,31 @@ export function formatTime(sec: number, r: TimeReadout, fps = 30): string {
   }
   return trim(sec);
 }
+
+/** MA3 split cue time `in/out`: `5` (out linked: null), `0/5`, `5/` (out
+ *  unchanged), `/5` (in unchanged). */
+export interface SplitTime { in?: number; out?: number | null }
+
+/** Reads `5`, `0/5`, `5/`, `/5` (spaces around / allowed); null if not one. */
+export function parseSplitTime(text: string): SplitTime | null {
+  const m = /^\s*(\d+(?:\.\d+)?|\.\d+)?\s*(\/\s*(\d+(?:\.\d+)?|\.\d+)?)?\s*$/.exec(text);
+  if (!m || (m[1] === undefined && m[3] === undefined)) return null;
+  const t: SplitTime = {};
+  if (m[1] !== undefined) t.in = parseFloat(m[1]);
+  if (m[3] !== undefined) t.out = parseFloat(m[3]);
+  else if (!m[2]) t.out = null; // no slash: out follows in (MA3 "None")
+  return t;
+}
+
+/** The calculator's split time "in/out": each side any time the calculator
+ *  takes (1M30, 1:30, 2.5), either side may be empty. */
+export function parseCalcSplit(text: string, o: CalcOpts = {}): { ok: true; in?: number; out?: number } | { ok: false; error: string } {
+  const parts = text.split('/');
+  if (parts.length !== 2) return { ok: false, error: 'One / between in and out: 0/5' };
+  const side = (t: string) => (t.trim() === '' ? undefined : one(t, o));
+  const a = side(parts[0]), b = side(parts[1]);
+  if (typeof a === 'string') return { ok: false, error: a };
+  if (typeof b === 'string') return { ok: false, error: b };
+  if (a === undefined && b === undefined) return { ok: false, error: 'Type a time before or after the /' };
+  return { ok: true, in: a === undefined ? a : fit(a, o), out: b === undefined ? b : fit(b, o) };
+}

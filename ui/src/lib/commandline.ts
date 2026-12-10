@@ -3,6 +3,8 @@
 // and state. Both are pure so they can be tested without an engine.
 
 import type { ViewAction } from './layout';
+import { parseSplitTime, type SplitTime } from './calcParse';
+export { parseSplitTime, type SplitTime };
 import { NO_MATRICKS, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Sequence, type Show } from './types';
 import { BUTTON_SLOT, MAX_PAGE, visibleExecutor } from './executors';
 import { readLayouts } from './layouts';
@@ -43,6 +45,9 @@ export interface Parsed {
   ifObject?: ObjRef;
   fade?: Timing;
   delay?: Timing;
+  /** MA3 CueFade / CueDelay (`Cue 3 CueFade 0/5`; `Cue 3 Fade 0/5` too). */
+  cueFade?: SplitTime;
+  cueDelay?: SplitTime;
   /** MA3 Change Phase: `Phase 0 Thru 270` on the selection's phasers; `Phase Reset`. */
   phase?: Timing & { reset?: boolean };
   /** `Align >`: the Align symbol typed after Align. */
@@ -121,6 +126,9 @@ add(['attribute', 'attr', 'att'], { word: 'attribute' });
 add(['if'], { word: 'if' });
 add(['fade', 'fad'], { word: 'fade' });
 add(['delay', 'dela', 'dly'], { word: 'delay' });
+// MA3 CueFade / CueDelay; Time is MA3's Time key with its target on Cue.
+add(['cuefade', 'cuef', 'time'], { word: 'cuefade' });
+add(['cuedelay', 'cued'], { word: 'cuedelay' });
 add(['phase', 'pha'], { word: 'phase' });
 add(['step', 'ste'], { word: 'step' });
 add(['next', 'nxt'], { word: 'next' });
@@ -239,6 +247,22 @@ export function parse(text: string): Parsed {
         }
       } else throw new Error('Phase needs degrees, such as Phase 0 Thru 270, or Phase Reset');
       p.phase = tm; current = null; continue;
+    }
+    // Cue timing, MA3 split syntax in/out: Cue 3 CueFade 0/5. Fade / Delay
+    // right after a cue mean the same.
+    const cueWord = w?.word === 'cuefade' || w?.word === 'cuedelay'
+      || ((w?.word === 'fade' || w?.word === 'delay') && lastObj?.kind === 'cue' && !afterAt);
+    if (cueWord) {
+      const delay = w!.word === 'cuedelay' || w!.word === 'delay';
+      let j = i + 1, text = '', got: SplitTime | null = null, used = i + 1;
+      while (j < toks.length && j < i + 4) {
+        text += toks[j]; j++;
+        const t = parseSplitTime(text);
+        if (t) { got = t; used = j; } else if (!/^[\d./\s]*$/.test(text)) break;
+      }
+      if (!got) throw new Error(`${delay ? 'CueDelay' : 'CueFade'} needs a time: 3, 0/5 (in/out), 2/ (in only) or /5 (out only)`);
+      if (delay) p.cueDelay = got; else p.cueFade = got;
+      i = used; current = null; continue;
     }
     if (w?.word === 'fade' || w?.word === 'delay') {
       const tm: Timing = {};
@@ -655,6 +679,23 @@ export function plan(p: Parsed, ctx: Context): Plan {
   };
   // If: fixtures outside this object drop out.
   const ifSet = p.ifObject ? new Set(objectFixtures(ctx, p.ifObject).map(String)) : null;
+
+  // MA3 CueFade / CueDelay on cues of the selected sequence.
+  if (p.cueFade || p.cueDelay) {
+    const cueObj = obj('cue');
+    if (!cueObj) throw new Error('Cue timing needs a cue: Cue 3 CueFade 0/5');
+    const sequence = cueSequence(ctx, p);
+    const seq = ctx.show.sequences.find((s) => s.id === sequence);
+    const numbers = cueNumbers(cueObj, seq).filter((n) => seq?.cues.some((c) => c.number === n));
+    if (!numbers.length) throw new Error(`no such cue in sequence ${sequence}`);
+    const t: Record<string, number | null> = {};
+    for (const [tm, a, b] of [[p.cueFade, 'fade', 'out_fade'], [p.cueDelay, 'delay', 'out_delay']] as const) {
+      if (!tm) continue;
+      if (tm.in !== undefined) t[a] = tm.in;
+      if (tm.out !== undefined) t[b] = tm.out;
+    }
+    return { commands: numbers.map((number) => ({ cmd: 'edit', op: 'update_cue', sequence, number, ...t })) };
+  }
 
   if (p.phaserStep) {
     const ps = p.phaserStep;

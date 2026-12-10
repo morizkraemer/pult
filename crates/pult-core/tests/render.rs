@@ -819,3 +819,55 @@ fn go_during_release_starts_from_the_first_cue() {
     assert_eq!(st.playbacks[&1].cue, 0);
     assert!(st.playbacks[&1].release.is_none());
 }
+
+/// MA3 split fade `0/4`: intensity going up (and everything else) takes the
+/// in fade, intensity going down the out fade.
+#[test]
+fn split_fade_out_takes_intensity_down() {
+    let mut show = sample_show();
+    let seq = show.sequences.iter_mut().find(|s| s.id == 1).unwrap();
+    seq.cues[2].fade = 0.0;
+    seq.cues[2].out_fade = Some(4.0);
+    let mut st = EngineState::default();
+    st.goto(&show, 1, 0, 0.0).unwrap();
+    st.goto(&show, 1, 2, 10.0).unwrap(); // "Dimmers only": RGB goes dark
+    assert_eq!(dmx(&show, &st, 10.0, DIM1), 255);
+    assert_eq!(dmx(&show, &st, 12.0, RGB1), 128); // out fade: half way at 2 of 4 s
+    assert_eq!(dmx(&show, &st, 14.0, RGB1), 0);
+    // Released colour stays while the fixture dims out, then goes.
+    assert_eq!(dmx(&show, &st, 12.0, WASH1 + 4), 255);
+    assert_eq!(dmx(&show, &st, 14.0, WASH1 + 4), 0);
+    assert_eq!(pult_core::state::cue_duration(&show.sequences[0].cues[2]), 4.0);
+}
+
+#[test]
+fn split_fade_in_time_drives_intensity_up() {
+    let mut show = sample_show();
+    let seq = show.sequences.iter_mut().find(|s| s.id == 1).unwrap();
+    seq.cues[0].out_fade = Some(9.0); // in fade stays 2 s
+    seq.cues[0].out_delay = Some(1.0);
+    let mut st = EngineState::default();
+    st.go(&show, 1, 0.0).unwrap();
+    assert_eq!(dmx(&show, &st, 1.0, DIM1), 128);
+    assert_eq!(dmx(&show, &st, 2.0, DIM1), 255);
+}
+
+#[test]
+fn update_cue_sets_and_links_out_times() {
+    let mut show = sample_show();
+    let mut ed = |json: &str| {
+        let e: pult_core::edit::Edit = serde_json::from_str(json).unwrap();
+        pult_core::edit::apply(&mut show, e).unwrap();
+    };
+    ed(r#"{"op":"update_cue","sequence":1,"number":1,"fade":0,"out_fade":5,"out_delay":2}"#);
+    ed(r#"{"op":"update_cue","sequence":1,"number":1,"fade":3}"#);
+    let c = show.sequences[0].cues[0].clone();
+    assert_eq!((c.fade, c.out_fade, c.out_delay), (3.0, Some(5.0), Some(2.0)));
+    assert_eq!(c.out_timing(), (5.0, 2.0));
+    let mut show2 = show.clone();
+    let e: pult_core::edit::Edit =
+        serde_json::from_str(r#"{"op":"update_cue","sequence":1,"number":1,"out_fade":null}"#).unwrap();
+    pult_core::edit::apply(&mut show2, e).unwrap();
+    assert_eq!(show2.sequences[0].cues[0].out_fade, None);
+    assert_eq!(show2.sequences[0].cues[0].out_timing(), (3.0, 2.0));
+}

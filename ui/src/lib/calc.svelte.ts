@@ -2,7 +2,7 @@
 // field in Pult opens. A caller describes the value; Please hands the
 // parsed number (and a Thru end, when allowed) back to it.
 
-import { parseCalc, type CalcKind } from './calcParse';
+import { parseCalc, parseCalcSplit, type CalcKind } from './calcParse';
 import { focus, stepper } from './focus.svelte';
 
 export type CalcKey = { label: string; sub?: string; run: () => void };
@@ -31,6 +31,12 @@ export type CalcRequest = {
   /** Where it was opened, so the pop-up sits next to it. */
   anchor?: DOMRect;
   apply: (value: number, thru?: number) => void;
+  /** Text to start with instead of the value (a split time "0/5"). */
+  text?: string;
+  /** MA3 split time in/out ("0/5", "2/", "/5"): when set, the / key shows
+   *  and Please hands back in and out. `out` null = linked to in (a plain
+   *  time), undefined = unchanged; `in` undefined = unchanged. */
+  split?: (inV: number | undefined, out: number | null | undefined) => void;
 };
 
 class Calc {
@@ -46,6 +52,14 @@ class Calc {
     const r = this.req;
     if (!r) return false;
     const R = r.readouts?.[ro];
+    if (text.includes('/')) {
+      if (!r.split) { this.error = 'No in/out split here'; return false; }
+      const t = parseCalcSplit(text, { kind: r.kind, min: r.min, max: r.max });
+      if (!t.ok) { this.error = t.error; return false; }
+      this.close();
+      r.split(t.in, t.out);
+      return true;
+    }
     const res = parseCalc(text, {
       kind: r.kind,
       old: r.value === null ? null : R ? R.to(r.value) : r.value,
@@ -61,6 +75,8 @@ class Calc {
       return x;
     };
     this.close();
+    // A plain time on a split value sets in and links out to it (MA3).
+    if (r.split && res.thru === undefined) { r.split(back(res.value), null); return true; }
     r.apply(back(res.value), res.thru === undefined ? undefined : back(res.thru));
     return true;
   }

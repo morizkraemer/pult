@@ -3275,11 +3275,14 @@ fn same_phaser_line(a: &CueLine, b: &CueLine) -> bool {
 }
 
 pub fn cue_duration(cue: &Cue) -> f64 {
-    let base = (cue.delay + cue.fade) as f64;
-    cue.lines
-        .iter()
-        .map(|l| l.duration((cue.fade, cue.delay)) as f64)
-        .fold(base, f64::max)
+    // In and out timing (MA3 split fade): the cue ends when both are done.
+    [cue.in_timing(), cue.out_timing()]
+        .into_iter()
+        .flat_map(|t| {
+            std::iter::once((t.0 + t.1) as f64)
+                .chain(cue.lines.iter().map(move |l| l.duration(t) as f64))
+        })
+        .fold(0.0, f64::max)
 }
 
 /// What a fixture outputs on an attribute when nothing drives it.
