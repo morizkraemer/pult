@@ -117,22 +117,23 @@ fn page_pool_label_copy_move_delete() {
 }
 
 #[test]
-fn deleting_a_page_unhooks_its_speed_master() {
+fn deleting_a_page_keeps_speed_master_links() {
+    // MA3: speed masters live in the Masters pool, not on executors.
     let mut show = sample_show();
     let master = show
         .executors
         .iter()
-        .find(|e| e.assignment == Assignment::FxSpeed)
+        .find(|e| e.assignment == Assignment::SpeedMaster(1))
         .unwrap()
         .clone();
     let wave = show.phaser_presets()[0];
-    show.preset_phaser_mut(wave).unwrap().speed_master = Some(master.id);
+    show.preset_phaser_mut(wave).unwrap().speed_master = Some(1);
     edit(
         &mut show,
         &format!(r#"{{"op":"delete_page","page":{}}}"#, master.page),
     )
     .unwrap();
-    assert!(show.phasers_mut().iter().all(|p| p.speed_master.is_none()));
+    assert_eq!(show.preset_phaser_mut(wave).unwrap().speed_master, Some(1));
     assert!(show.validate().is_empty(), "{:?}", show.validate());
 }
 

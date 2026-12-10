@@ -221,6 +221,8 @@ impl ShowStore {
         // phaser lines follow their phasers into the new presets.
         let (_, map) = a.show.migrate_legacy_phasers_map();
         a.state.follow_legacy_phasers(&map);
+        let speed = a.show.migrate_speed_masters();
+        a.state.follow_speed_masters(&speed);
         a.show.sanitize();
         // Older Pult left duplicate value lines from Update: tidy them.
         a.show.tidy_cues();

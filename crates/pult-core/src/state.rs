@@ -50,12 +50,16 @@ pub struct EngineState {
     /// Running programmer fades, from the stage value at the change.
     #[serde(skip)]
     pub transitions: BTreeMap<(FixtureId, Attribute), Transition>,
-    /// BPM learned (tapped) or set on speed master executors.
+    /// BPM learned (tapped) or set per speed master (1-16).
     #[serde(default)]
-    pub speed_bpm: BTreeMap<ExecutorId, f32>,
+    pub speed_bpm: BTreeMap<SpeedMasterId, f32>,
+    /// Fader level per speed master (1-16), from any executor it is
+    /// assigned to. Missing = 50% (normal speed).
+    #[serde(default)]
+    pub speed_levels: BTreeMap<SpeedMasterId, f32>,
     /// Recent Learn taps per speed master (engine seconds).
     #[serde(skip)]
-    pub taps: BTreeMap<ExecutorId, Vec<f64>>,
+    pub taps: BTreeMap<SpeedMasterId, Vec<f64>>,
     /// Resolved cues shared with the host's frames (pultd sets this and
     /// invalidates it on every show change); `None` = resolve afresh.
     #[serde(skip)]
@@ -94,6 +98,8 @@ pub struct EndingPhaser {
     /// into the programmer), so NShot and Sync off carry on where they
     /// were instead of starting over while it ends.
     pub started: Option<f64>,
+    /// Sequence it ran in (its speed settings keep applying while it ends).
+    pub seq: Option<SequenceId>,
 }
 
 /// Where a running phaser line comes from, for [`EngineState::running_phasers`].
@@ -140,6 +146,7 @@ impl Default for EngineState {
             programmer_fade: 0.0,
             transitions: BTreeMap::new(),
             speed_bpm: BTreeMap::new(),
+            speed_levels: BTreeMap::new(),
             taps: BTreeMap::new(),
             render_cache: None,
             ending_phasers: Vec::new(),
@@ -670,12 +677,24 @@ impl EngineState {
                 }
             }
         }
+        // A speed master's level belongs to the master: every executor it
+        // is assigned to shows the same level.
+        if let Assignment::SpeedMaster(m) = e.assignment {
+            self.speed_levels.insert(m, v);
+            for o in &show.executors {
+                if o.assignment == Assignment::SpeedMaster(m) {
+                    self.faders.insert(o.id, v);
+                }
+            }
+        }
         match e.assignment {
             Assignment::GrandMaster => self.grand_master = v,
-            Assignment::RateMaster => self.apply_rates(show, now),
+            Assignment::RateMaster | Assignment::SpeedMaster(_) => self.apply_rates(show, now),
             Assignment::Sequence(_) if e.fader == FaderFunction::Rate => {
                 self.apply_rates(show, now)
             }
+            // Individual phaser speed: render reads the fader.
+            Assignment::Sequence(_) if e.fader == FaderFunction::Speed => {}
             Assignment::Sequence(seq) if e.fader == FaderFunction::Crossfade => {
                 self.crossfade(show, seq, old, v, now)?
             }
@@ -746,8 +765,47 @@ impl EngineState {
         Ok(())
     }
 
+    /// After [`Show::migrate_speed_masters`]: BPMs and fader levels kept
+    /// per old speed master executor move to its new number.
+    pub fn follow_speed_masters(&mut self, map: &BTreeMap<ExecutorId, SpeedMasterId>) {
+        let old = std::mem::take(&mut self.speed_bpm);
+        for (exec, bpm) in old {
+            if let Some(m) = map.get(&exec) {
+                self.speed_bpm.insert(*m, bpm);
+            }
+        }
+        for (exec, m) in map {
+            if let Some(v) = self.faders.get(exec) {
+                self.speed_levels.entry(*m).or_insert(*v);
+            }
+        }
+    }
+
+    /// Fader level of a speed master (0..1, 0.5 = normal speed).
+    pub fn speed_level(&self, m: SpeedMasterId) -> f32 {
+        self.speed_levels.get(&m).copied().unwrap_or(0.5)
+    }
+
+    /// Speed master as a multiplier: fader (50% = 1) times its BPM over
+    /// 60 when one was learned or set (MA3: 60 BPM = normal).
+    pub fn speed_factor(&self, m: SpeedMasterId) -> f32 {
+        let bpm = self.speed_bpm.get(&m).map(|b| b / 60.0).unwrap_or(1.0);
+        self.speed_level(m) * 2.0 * bpm
+    }
+
+    /// MA3 individual speed of a sequence: its executor's Speed fader
+    /// (50% = 1, 100% = 2; none = 1).
+    pub fn sequence_speed(&self, show: &Show, seq: SequenceId) -> f32 {
+        show.executors
+            .iter()
+            .find(|e| e.assignment == Assignment::Sequence(seq) && e.fader == FaderFunction::Speed)
+            .map(|e| self.faders.get(&e.id).map(|v| v * 2.0).unwrap_or(1.0))
+            .unwrap_or(1.0)
+    }
+
     /// Rate (1 = normal) for a sequence: the global rate master times the
-    /// sequence's own Rate fader. Faders: 50% = 1, 100% = 2.
+    /// sequence's own Rate fader and its Rate Master setting (a speed
+    /// master). Faders: 50% = 1, 100% = 2.
     pub fn sequence_rate(&self, show: &Show, seq: SequenceId) -> f32 {
         let level = |id: ExecutorId| self.faders.get(&id).map(|v| v * 2.0).unwrap_or(1.0);
         let global = show
@@ -762,7 +820,12 @@ impl EngineState {
             .find(|e| e.assignment == Assignment::Sequence(seq) && e.fader == FaderFunction::Rate)
             .map(|e| level(e.id))
             .unwrap_or(1.0);
-        (global * own).max(MIN_RATE)
+        let master = show
+            .sequence(seq)
+            .and_then(|s| s.rate_master)
+            .map(|m| self.speed_factor(m))
+            .unwrap_or(1.0);
+        (global * own * master).max(MIN_RATE)
     }
 
     /// Brings every playback's rate up to date, keeping fades continuous.
@@ -783,8 +846,8 @@ impl EngineState {
     }
 
     /// Learn on a speed master: the BPM follows the last few taps.
-    pub fn tap(&mut self, exec: ExecutorId, now: f64) {
-        let taps = self.taps.entry(exec).or_default();
+    pub fn tap(&mut self, show: &Show, master: SpeedMasterId, now: f64) {
+        let taps = self.taps.entry(master).or_default();
         if taps.last().is_some_and(|t| now - t > 2.0 || now <= *t) {
             taps.clear();
         }
@@ -795,7 +858,8 @@ impl EngineState {
         if taps.len() >= 2 {
             let span = taps[taps.len() - 1] - taps[0];
             let bpm = 60.0 * (taps.len() - 1) as f64 / span;
-            self.speed_bpm.insert(exec, bpm.clamp(1.0, 600.0) as f32);
+            self.speed_bpm.insert(master, bpm.clamp(1.0, 600.0) as f32);
+            self.apply_rates(show, now);
         }
     }
 
@@ -1364,18 +1428,27 @@ impl EngineState {
         // Every running phaser line, keyed as the render keys its clocks
         // (one per line, plus one per attribute with its own speed).
         let p = &self.programmer;
-        let mut lines: Vec<&CueLine> = p.inactive_lines.iter().chain(&p.lines).collect();
+        let mut lines: Vec<(&CueLine, Option<SequenceId>)> = p
+            .inactive_lines
+            .iter()
+            .chain(&p.lines)
+            .map(|l| (l, None))
+            .collect();
         for (id, pb) in &self.playbacks {
             if let Some(seq) = show.sequence(*id) {
-                lines.extend(crate::render::sequence_phaser_lines_now(show, seq, pb));
+                lines.extend(
+                    crate::render::sequence_phaser_lines_now(show, seq, pb)
+                        .into_iter()
+                        .map(|l| (l, Some(*id))),
+                );
             }
         }
         let mut out = BTreeMap::new();
-        for l in lines {
+        for (l, seq) in lines {
             let (Some(ph), Some(key)) = (l.phaser(show), phaser_key(l)) else {
                 continue;
             };
-            let speed = crate::render::phaser_speed(show, self, ph);
+            let speed = crate::render::phaser_speed(show, self, ph, seq);
             for a in crate::phaser::attributes(ph) {
                 out.insert(
                     phaser_clock_key(&key, ph, &a),
@@ -2512,6 +2585,10 @@ impl EngineState {
                 stopped_at: now,
                 level,
                 started,
+                seq: match src {
+                    PhaserSource::Sequence(id) => Some(id),
+                    PhaserSource::Programmer => None,
+                },
             });
         }
     }
@@ -2992,8 +3069,8 @@ impl EngineState {
         let func = e.keys.get(key).copied().unwrap_or(KeyFunction::Empty);
         let seq = match e.assignment {
             Assignment::Sequence(s) => s,
-            Assignment::FxSpeed if func == KeyFunction::Learn && pressed => {
-                self.tap(exec, now);
+            Assignment::SpeedMaster(m) if func == KeyFunction::Learn && pressed => {
+                self.tap(show, m, now);
                 return Ok(());
             }
             _ => return Ok(()), // other keys on masters do nothing yet
@@ -3436,6 +3513,8 @@ pub fn store_cue_with(
             priority: Priority::Normal,
             mib: false,
             off_when_overridden: false,
+            speed_master: None,
+            rate_master: None,
         });
     }
     let snapshot = show.clone();

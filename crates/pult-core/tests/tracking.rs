@@ -41,6 +41,8 @@ fn seq(id: u32, tracking: bool, cues: Vec<Cue>) -> Sequence {
         priority: Priority::Normal,
         mib: false,
         off_when_overridden: false,
+        speed_master: None,
+        rate_master: None,
     }
 }
 

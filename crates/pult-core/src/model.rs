@@ -15,6 +15,10 @@ pub type PresetId = u32;
 pub type PhaserId = u32;
 pub type SequenceId = u32;
 pub type ExecutorId = u32;
+/// MA3 speed master number (Master 3.x): 1 to [`SPEED_MASTERS`].
+pub type SpeedMasterId = u32;
+/// MA3 has 16 speed masters.
+pub const SPEED_MASTERS: SpeedMasterId = 16;
 
 /// Attribute values, normalised `0.0..=1.0`.
 pub type AttributeValues = BTreeMap<Attribute, f32>;
@@ -168,6 +172,36 @@ impl Show {
     /// cue lines that ran it run that preset. Returns what it did.
     pub fn migrate_legacy_phasers(&mut self) -> Vec<String> {
         self.migrate_legacy_phasers_map().0
+    }
+
+    /// Show files from before numbered speed masters (10 Dec): each
+    /// `FxSpeed` executor becomes speed master 1, 2, … in executor order,
+    /// phaser links follow it, and since such phasers on Auto used the
+    /// first one, every sequence without a Speed Master setting gets it.
+    /// Returns old executor id → speed master number.
+    pub fn migrate_speed_masters(&mut self) -> BTreeMap<ExecutorId, SpeedMasterId> {
+        let mut map = BTreeMap::new();
+        let mut old: Vec<&mut Executor> = self
+            .executors
+            .iter_mut()
+            .filter(|e| e.assignment == Assignment::FxSpeed)
+            .collect();
+        if old.is_empty() {
+            return map;
+        }
+        old.sort_by_key(|e| e.id);
+        for (i, e) in old.into_iter().enumerate() {
+            let n = (i as SpeedMasterId + 1).min(SPEED_MASTERS);
+            map.insert(e.id, n);
+            e.assignment = Assignment::SpeedMaster(n);
+        }
+        for p in self.phasers_mut() {
+            p.speed_master = p.speed_master.and_then(|m| map.get(&m).copied());
+        }
+        for s in &mut self.sequences {
+            s.speed_master.get_or_insert(1);
+        }
+        map
     }
 
     /// [`Self::migrate_legacy_phasers`], also returning old phaser id →
@@ -352,6 +386,14 @@ impl Show {
     /// the default where 0 makes no sense. Returns what it changed.
     pub fn sanitize(&mut self) -> Vec<String> {
         let mut migrated = self.migrate_legacy_phasers();
+        self.migrate_speed_masters();
+        for s in &mut self.sequences {
+            for m in [&mut s.speed_master, &mut s.rate_master] {
+                if m.is_some_and(|n| !(1..=SPEED_MASTERS).contains(&n)) {
+                    *m = None;
+                }
+            }
+        }
         // Shows saved before shapes knew `sine`: the built-in Circle P/T
         // drew a diamond.
         for s in &mut self.shapes {
@@ -605,6 +647,9 @@ impl Show {
                 Assignment::GroupMaster(id) => {
                     self.group(*id).is_none().then(|| format!("group {id}"))
                 }
+                Assignment::SpeedMaster(m) => {
+                    (!(1..=SPEED_MASTERS).contains(m)).then(|| format!("speed master {m}"))
+                }
                 _ => None,
             };
             if let Some(b) = bad {
@@ -622,8 +667,8 @@ impl Show {
             errs.push(format!("{what}: the steps must last longer than 0 beats"));
         }
         if let Some(m) = p.speed_master {
-            if self.executor(m).map(|e| &e.assignment) != Some(&Assignment::FxSpeed) {
-                errs.push(format!("{what}: executor {m} is not a speed master"));
+            if !(1..=SPEED_MASTERS).contains(&m) {
+                errs.push(format!("{what}: speed master {m} does not exist (1-{SPEED_MASTERS})"));
             }
         }
     }
@@ -1160,10 +1205,12 @@ pub struct Phaser {
     /// 1 = continuous fade).
     #[serde(default = "one_f32")]
     pub transition: f32,
-    /// Speed master that scales this phaser. `None` = the first FX speed
-    /// executor in the show, if any.
+    /// MA3 SpeedMaster layer: the global speed master (1-16) this phaser
+    /// adapts its speed to, wherever it runs. `None` = follow the sequence
+    /// it plays in (its Speed Master setting or individual speed); in the
+    /// programmer, its own speed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speed_master: Option<ExecutorId>,
+    pub speed_master: Option<SpeedMasterId>,
     /// Scales the phaser's swing. Intensity scales from 0, relative
     /// phasers from no offset, other absolute values around the middle of
     /// their steps. 1 = as stored.
@@ -1240,7 +1287,7 @@ struct PhaserIn {
     #[serde(default = "one_f32")]
     transition: f32,
     #[serde(default)]
-    speed_master: Option<ExecutorId>,
+    speed_master: Option<SpeedMasterId>,
     #[serde(default = "one_f32")]
     size: f32,
     #[serde(default)]
@@ -1672,6 +1719,16 @@ pub struct Sequence {
     /// sequences have taken every attribute it was controlling.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off_when_overridden: bool,
+    /// MA3 Sequence Setting Speed Master: phasers in this sequence follow
+    /// this global speed master (unless a phaser links its own). `None` =
+    /// the sequence's individual speed (its executor's Speed fader).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_master: Option<SpeedMasterId>,
+    /// MA3 Sequence Setting Rate Master: the sequence's fades, delays and
+    /// waits also follow this global speed master (60 BPM / fader 50% =
+    /// normal). `None` = only its individual rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_master: Option<SpeedMasterId>,
 }
 
 /// MA3-style sequence priority (Swap/HTP/Super are not modelled).
@@ -2075,8 +2132,13 @@ pub enum Assignment {
     Sequence(SequenceId),
     GroupMaster(GroupId),
     GrandMaster,
-    /// Speed master for phasers: global (phasers without their own speed
-    /// master use the first one) or chosen per phaser. Learn taps a BPM.
+    /// MA3 speed master 3.n (1-16): the fader scales it (50% = normal),
+    /// Learn taps a BPM. Sequences (Speed Master / Rate Master settings)
+    /// and phasers link to it by number, not by executor.
+    SpeedMaster(SpeedMasterId),
+    /// Speed master executor of show files from before speed masters were
+    /// numbered (10 Dec). Read only: [`Show::migrate_speed_masters`] turns
+    /// each into a [`Assignment::SpeedMaster`].
     FxSpeed,
     /// Rate master: scales every cue fade, delay and wait (50% = normal,
     /// 100% = twice as fast, 0 = nearly stopped).
@@ -2095,6 +2157,10 @@ pub enum FaderFunction {
     Crossfade,
     /// Rate for this sequence only: 50% = normal, 100% = twice as fast.
     Rate,
+    /// MA3 Speed: the sequence's individual phaser speed (50% = normal,
+    /// 100% = twice as fast). Phasers that follow a global speed master
+    /// (sequence setting or their own link) ignore it.
+    Speed,
     /// On while the fader is up, off at 0, whatever the sequence's auto
     /// start/stop settings; the fader is also the master.
     Temp,

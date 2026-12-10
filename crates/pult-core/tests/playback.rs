@@ -54,6 +54,8 @@ fn seq(id: SequenceId, priority: Priority, cues: Vec<Cue>) -> Sequence {
         priority,
         mib: false,
         off_when_overridden: false,
+        speed_master: None,
+        rate_master: None,
     }
 }
 
@@ -202,7 +204,7 @@ fn learn_sets_the_speed_master_bpm() {
     for t in [10.0, 10.5, 11.0] {
         st.executor_key(&show, 11, 0, true, t).unwrap();
     }
-    assert!((st.speed_bpm[&11] - 120.0).abs() < 0.01);
+    assert!((st.speed_bpm[&1] - 120.0).abs() < 0.01);
     for t in [0.3, 0.7, 1.1] {
         let fast = value(&show, &st, t, 11, Attribute::Dimmer);
         let slow = value(&show, &plain, t * 2.0, 11, Attribute::Dimmer);
@@ -210,7 +212,7 @@ fn learn_sets_the_speed_master_bpm() {
     }
     // A pause longer than 2 s starts a new measurement.
     st.executor_key(&show, 11, 0, true, 20.0).unwrap();
-    assert!((st.speed_bpm[&11] - 120.0).abs() < 0.01);
+    assert!((st.speed_bpm[&1] - 120.0).abs() < 0.01);
 }
 
 #[test]

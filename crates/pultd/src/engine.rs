@@ -6,6 +6,7 @@ use crate::api::{Command, ExecRef};
 use pult_core::showfile::{ShowStore, VersionInfo};
 use pult_core::state::{self, EngineState};
 use pult_core::{ExecutorId, FixtureId, Frame, SequenceId, Show};
+use pult_core::model::{Assignment, SpeedMasterId, SPEED_MASTERS};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -1168,17 +1169,29 @@ impl Engine {
                 st.set_fader(show, id, value, now).map_err(e)?
             }
             Command::Page { page } => st.set_page(page),
-            Command::Learn { at } => {
-                let id = exec_id(show, st, &at)?;
-                st.tap(id, now);
-                return Ok(json!({ "bpm": st.speed_bpm.get(&id) }));
+            Command::Learn { master, at } => {
+                let m = speed_master(show, st, master, &at)?;
+                st.tap(show, m, now);
+                return Ok(json!({ "bpm": st.speed_bpm.get(&m) }));
             }
-            Command::SpeedBpm { at, bpm } => {
-                let id = exec_id(show, st, &at)?;
+            Command::SpeedBpm { master, at, bpm } => {
+                let m = speed_master(show, st, master, &at)?;
                 match bpm.filter(|b| b.is_finite() && *b > 0.0) {
-                    Some(b) => st.speed_bpm.insert(id, b.clamp(1.0, 600.0)),
-                    None => st.speed_bpm.remove(&id),
+                    Some(b) => st.speed_bpm.insert(m, b.clamp(1.0, 600.0)),
+                    None => st.speed_bpm.remove(&m),
                 };
+                st.apply_rates(show, now);
+            }
+            Command::SpeedLevel { master, value } => {
+                let m = speed_master(show, st, Some(master), &ExecRef::default())?;
+                let v = if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.5 };
+                st.speed_levels.insert(m, v);
+                for e in &show.executors {
+                    if e.assignment == Assignment::SpeedMaster(m) {
+                        st.faders.insert(e.id, v);
+                    }
+                }
+                st.apply_rates(show, now);
             }
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
@@ -1301,6 +1314,27 @@ fn exec_id(show: &Show, st: &EngineState, at: &ExecRef) -> Result<ExecutorId, St
             .executor_at(show, at.page, slot)
             .map_err(|e| e.to_string()),
         (None, None) => Err("give `executor` or `slot`".into()),
+    }
+}
+
+/// A speed master by number, or the one assigned to an executor.
+fn speed_master(
+    show: &Show,
+    st: &EngineState,
+    master: Option<SpeedMasterId>,
+    at: &ExecRef,
+) -> Result<SpeedMasterId, String> {
+    if let Some(m) = master {
+        return if (1..=SPEED_MASTERS).contains(&m) {
+            Ok(m)
+        } else {
+            Err(format!("speed master {m} does not exist (1-{SPEED_MASTERS})"))
+        };
+    }
+    let id = exec_id(show, st, at)?;
+    match show.executor(id).map(|e| &e.assignment) {
+        Some(Assignment::SpeedMaster(m)) => Ok(*m),
+        _ => Err(format!("executor {id} is not a speed master")),
     }
 }
 
@@ -1709,7 +1743,12 @@ mod tests {
         let r = cmd(&mut e, r#"{"cmd":"learn","executor":11}"#).unwrap();
         assert!(r["bpm"].as_f64().unwrap() > 100.0);
         cmd(&mut e, r#"{"cmd":"speed_bpm","slot":11,"bpm":128}"#).unwrap();
-        assert_eq!(e.state.speed_bpm[&11], 128.0);
+        assert_eq!(e.state.speed_bpm[&1], 128.0);
+        cmd(&mut e, r#"{"cmd":"speed_bpm","master":1,"bpm":90}"#).unwrap();
+        assert_eq!(e.state.speed_bpm[&1], 90.0);
+        cmd(&mut e, r#"{"cmd":"speed_level","master":3,"value":0.75}"#).unwrap();
+        assert_eq!(e.state.speed_levels[&3], 0.75);
+        assert!(cmd(&mut e, r#"{"cmd":"speed_bpm","master":17,"bpm":90}"#).is_err());
         cmd(&mut e, r#"{"cmd":"speed_bpm","slot":11,"bpm":null}"#).unwrap();
         assert!(e.state.speed_bpm.is_empty());
         cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();

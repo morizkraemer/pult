@@ -252,13 +252,13 @@ fn a_speed_change_carries_on_from_the_current_phase() {
     let fx = show
         .executors
         .iter()
-        .find(|e| e.assignment == Assignment::FxSpeed)
+        .find(|e| matches!(e.assignment, Assignment::SpeedMaster(_)))
         .map(|e| e.id);
     if let Some(fx) = fx {
         let t2 = 51.9;
         let before: Vec<f32> = FOUR.iter().map(|&f| dim(&show, &st, t2, f)).collect();
         let rates = st.phaser_rates(&show);
-        st.faders.insert(fx, 0.8);
+        st.set_fader(&show, fx, 0.8, t2).unwrap();
         st.rebase_phaser_clocks(&rates, &show, t2);
         let after: Vec<f32> = FOUR.iter().map(|&f| dim(&show, &st, t2, f)).collect();
         for (a, b) in before.iter().zip(&after) {
