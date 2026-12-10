@@ -2,16 +2,20 @@
   // Running playbacks (board 13 / 13B, MA3 "Running Playbacks"): every
   // running sequence on any page, so a cue list left running on page 1 can
   // be found and stopped from page 3. Macros running on this screen are
-  // listed too. Large: All / This page / Other pages, cue → next, level,
-  // Go+ and Off. Medium: executor, name, Off. Small: counts and chips (a chip tap goes to
-  // the executor's page, never Off: too easy to hit by mistake).
+  // listed too. Always a list, one row per playback (Moriz, 10 Dec: the old
+  // small-size chips wrapped into a mess). Columns drop out as the window
+  // narrows: large = page filter bar, executor, name + cue, level, Go+, Off;
+  // medium = executor, name + cue, Go+, Off; narrow = executor, name + cue,
+  // Off, with a count line on top. Short windows use one-line rows.
+  // The executor button jumps to the playback's page.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { runningRows, type RunningRow } from '../lib/executors';
 
   let W = $state(0);
   let H = $state(0);
-  const size = $derived(W === 0 ? 'l' : W < 260 || H < 120 ? 's' : W < 460 || H < 200 ? 'm' : 'l');
+  const size = $derived(W === 0 ? 'l' : W < 260 ? 's' : W < 460 || H < 200 ? 'm' : 'l');
+  const tight = $derived(H > 0 && H < 120);
   let filter = $state<'all' | 'here' | 'other'>('all');
 
   const rows = $derived(runningRows(engine.show, engine.snap));
@@ -24,52 +28,47 @@
   const jump = (r: RunningRow) => { if (r.page != null) engine.fire({ cmd: 'page', page: r.page }); };
   function offAll() { for (const r of shown) off(r); }
   const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const cueText = (r: RunningRow) => {
+    const pb = r.playback;
+    return `${pb.cue_number}${pb.cue_name ? ' ' + pb.cue_name : ''}${pb.next_cue_number != null ? ' → ' + pb.next_cue_number : ''}${pb.paused ? ' · paused' : ''}`;
+  };
 </script>
 
-<div class="rp sz-{size}" bind:clientWidth={W} bind:clientHeight={H}>
-  {#if size === 's'}
-    <div class="cnt"><span class="m">{rows.length}</span> running{#if rows.length !== here}<span class="dim"> · {here} here</span>{/if}{#if macros.length}<span class="dim"> · {macros.length} macro{macros.length === 1 ? '' : 's'}</span>{/if}</div>
-    <div class="chips">
-      {#each rows as r (r.sequence)}
-        <button type="button" class="tile chip" class:other={!r.here} onclick={() => jump(r)} aria-label="{r.name}: go to page {r.page}">{r.exec ?? '–'} {r.name}</button>
+<div class="rp sz-{size}" class:tight bind:clientWidth={W} bind:clientHeight={H}>
+  {#if size === 'l'}
+    <div class="bar">
+      {#each [['all', `All ${rows.length}`], ['here', `This page ${here}`], ['other', `Other pages ${rows.length - here}`]] as [k, l]}
+        <button type="button" class="tile c f" class:on={filter === k} onclick={() => (filter = k as typeof filter)}>{l}</button>
       {/each}
-      {#each macros as m (m.id)}<span class="tile chip mac">{m.name}</span>{/each}
+      <span style="flex:1"></span>
+      <button type="button" class="tile c f red" disabled={!shown.length} onclick={offAll}>Off {filter === 'all' ? 'all' : 'these'}</button>
     </div>
-  {:else}
-    {#if size === 'l'}
-      <div class="bar">
-        {#each [['all', `All ${rows.length}`], ['here', `This page ${here}`], ['other', `Other pages ${rows.length - here}`]] as [k, l]}
-          <button type="button" class="tile c f" class:on={filter === k} onclick={() => (filter = k as typeof filter)}>{l}</button>
-        {/each}
-        <span style="flex:1"></span>
-        <button type="button" class="tile c f red" disabled={!shown.length} onclick={offAll}>Off {filter === 'all' ? 'all' : 'these'}</button>
-      </div>
-    {/if}
-    <div class="list">
-      {#each shown as r (r.sequence)}
-        {@const pb = r.playback}
-        <div class="row" class:other={!r.here}>
-          <button type="button" class="tile c ex m" disabled={r.page == null} onclick={() => jump(r)} title="Go to page {r.page}">{r.exec ?? '–'}</button>
-          <span class="nm"><span>{r.name}</span>
-            {#if size === 'l'}<span class="dim cue m">{pb.cue_number}{pb.cue_name ? ' ' + pb.cue_name : ''}{#if pb.next_cue_number != null} → {pb.next_cue_number}{/if}{pb.paused ? ' · paused' : ''}</span>{/if}
-          </span>
-          {#if size === 'l'}
-            <span class="lvl"><span class="fill" style="width:{pct(r.level)}"></span><span class="m v">{pct(r.level)}</span></span>
-            <button type="button" class="tile c k" onclick={() => go(r)}>Go+</button>
-          {/if}
-          <button type="button" class="tile c k red" onclick={() => off(r)}>Off</button>
-        </div>
-      {/each}
-      {#each macros as m (m.id)}
-        <div class="row mac">
-          <span class="tile c ex m">M{m.id}</span>
-          <span class="nm"><span>{m.name}</span>{#if size === 'l'}<span class="dim cue">macro on this screen</span>{/if}</span>
-          <button type="button" class="tile c k red" onclick={() => ui.stopMacro(m.id)}>Stop</button>
-        </div>
-      {/each}
-      {#if !shown.length && !macros.length}<p class="dim empty">Nothing running{filter !== 'all' && rows.length ? ' here' : ''}.</p>{/if}
-    </div>
+  {:else if !tight}
+    <div class="cnt"><span class="m">{rows.length}</span> running{#if rows.length !== here}<span class="dim">&nbsp;· {here} on this page</span>{/if}</div>
   {/if}
+  <div class="list">
+    {#each shown as r (r.sequence)}
+      <div class="row" class:other={!r.here}>
+        <button type="button" class="tile c ex m" disabled={r.page == null} onclick={() => jump(r)} title="Go to page {r.page}">{r.exec ?? '–'}</button>
+        <span class="nm"><span>{r.name}</span>
+          {#if !tight}<span class="dim cue m">{cueText(r)}</span>{/if}
+        </span>
+        {#if size === 'l'}
+          <span class="lvl"><span class="fill" style="width:{pct(r.level)}"></span><span class="m v">{pct(r.level)}</span></span>
+        {/if}
+        {#if size !== 's'}<button type="button" class="tile c k" onclick={() => go(r)}>Go+</button>{/if}
+        <button type="button" class="tile c k red" onclick={() => off(r)}>Off</button>
+      </div>
+    {/each}
+    {#each macros as m (m.id)}
+      <div class="row mac">
+        <span class="tile c ex m">M{m.id}</span>
+        <span class="nm"><span>{m.name}</span>{#if !tight}<span class="dim cue">macro on this screen</span>{/if}</span>
+        <button type="button" class="tile c k red" onclick={() => ui.stopMacro(m.id)}>Stop</button>
+      </div>
+    {/each}
+    {#if !shown.length && !macros.length}<p class="dim empty">Nothing running{filter !== 'all' && rows.length ? ' here' : ''}.</p>{/if}
+  </div>
 </div>
 
 <style>
@@ -92,10 +91,10 @@
   .lvl .v { position: relative; font-size: 10px; padding-left: 4px; }
   .k { width: 52px; height: 34px; flex: none; font-size: 11px; }
   .sz-m .k { width: 44px; }
+  .sz-s .ex { width: 40px; }
+  .sz-s .k { width: 40px; }
+  .tight .row { min-height: 28px; }
+  .tight .ex, .tight .k { height: 26px; }
   .empty { margin: 6px 4px; }
-  .cnt { padding: 4px 6px; flex: none; }
-  .chips { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 3px 3px; overflow: hidden; }
-  .chip { height: 26px; padding: 0 6px; font-size: 10px; border-color: #2f4f2f; color: var(--run); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chip.other { opacity: .7; }
-  .chip.mac { color: #b8a8f0; border-color: #4a3f70; }
+  .cnt { padding: 4px 6px 0; flex: none; }
 </style>
