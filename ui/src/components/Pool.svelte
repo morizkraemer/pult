@@ -16,7 +16,8 @@
       extra?: Snippet<[Tile]> } = $props();
 
   // With a title tile the pool follows the screen grid: as many columns as the window has cells.
-  const cols = $derived(head ? (columns > 0 ? columns : head.w) : columns);
+  // A fixed Columns setting is a maximum: objects never get narrower than one cell (a 1 wide pool is one column).
+  const cols = $derived(head ? (columns > 0 ? Math.min(columns, head.w) : head.w) : columns);
   const oneRow = $derived(!!head && head.h === 1 && cols > 1);
   const slots = $derived.by(() => {
     if (!showEmpty) return [...tiles].sort((a, b) => a.id - b.id);
