@@ -1,7 +1,10 @@
 <script lang="ts">
   // Button executors (canvas "Pult · Button executors", boards 1 and 2):
   // the button-only executors 101 and up as a grid of keys. Each has one
-  // key (Toggle by default) and no fader; they switch with the page like
+  // key (Toggle by default) and no fader. A header bar (number, FIX, key
+  // mode) is the label: tap selects, hold or right-click opens settings
+  // (MA3: hold the label in the playback bar). The rest of the button is
+  // the key, with the name at the bottom. They switch with the page like
   // the fader executors. Settings: follow the page or a fixed page, first
   // executor, ring, empty buttons, label. With a command typed (Assign,
   // Store, Edit, Delete …) a tap completes it instead of pressing the key.
@@ -14,7 +17,8 @@
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { BUTTON_SLOT, buttonExecutors, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
-  import { executorMenu, isMenuPress } from '../lib/executorPopup';
+  import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
+  import { holdAction } from '../lib/swipey.svelte';
   import { rights } from '../lib/rights.svelte';
   import { dragRing, gridWidth, RING_FIRST, ringCol, ringDrag, ringRow, rings, type ShownRing } from '../lib/ring.svelte';
   import type { WindowSettings } from '../lib/layout';
@@ -27,7 +31,7 @@
   const page = $derived(typeof settings.page === 'number' ? settings.page : current);
   const first = $derived(typeof settings.first === 'number' ? settings.first : BUTTON_SLOT);
   const nameOnly = $derived(settings.label === 'name' || (W > 0 && (W < 260 || H < 110)));
-  // Buttons need about 84 × 52 px with number and key, 60 × 36 with the name only.
+  // Buttons need about 84 × 52 px with header bar and key, 60 × 36 with the name only.
   const minW = $derived(nameOnly ? 60 : 84);
   const minH = $derived(nameOnly ? 36 : 52);
   const fitCols = $derived(Math.max(1, Math.min(32, Math.floor((W - 4) / (minW + 2)))));
@@ -111,6 +115,12 @@
     engine.fire({ cmd: 'executor_key', executor: heldExec, key: 0, pressed: false });
     held = null; heldExec = null;
   }
+  const isSel = (v: ExecView) => v.exec != null && ui.selectedExecutor === v.exec.id;
+  const menuOf = (ev: MouseEvent, v: ExecView) => executorMenu(ev, rights.canProgram ? v.exec?.id : null);
+  // Header tap: select the executor, or complete a typed command (Edit, Store …).
+  function label(v: ExecView) {
+    ui.object(words(v), () => { if (v.exec) ui.selectedExecutor = isSel(v) ? null : v.exec.id; });
+  }
   const keyOf = (v: ExecView) => keyLabel(execKeys(v.exec)[0] ?? 'empty');
   const tpl = $derived(`grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))`);
 </script>
@@ -118,18 +128,32 @@
 <div class="be" bind:clientWidth={W} bind:clientHeight={H}>
   <div class="grid" style={tpl}>
     {#each views as v (v.slot)}
-      <button type="button" class="bx" class:on={v.running} class:held={held === v.slot} class:e={!v.exec} class:fix={v.exec?.fixed} class:sel={v.exec != null && ui.selectedExecutor === v.exec.id}
-        class:no={nameOnly} data-bslot={mode === 'ring' ? undefined : v.slot}
-        onpointerdown={(ev) => down(ev, v)} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => executorMenu(ev, rights.canProgram ? v.exec?.id : null)}
-        aria-label="{words(v)}{v.name ? ' ' + v.name : ''}">
-        {#if nameOnly}
+      {#if nameOnly}
+        <!-- Small: the whole button is the key (settings: Edit + tap, or right-click). -->
+        <button type="button" class="bx no" class:on={v.running} class:held={held === v.slot} class:e={!v.exec} class:fix={v.exec?.fixed} class:sel={isSel(v)}
+          data-bslot={mode === 'ring' ? undefined : v.slot}
+          onpointerdown={(ev) => down(ev, v)} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => menuOf(ev, v)}
+          aria-label="{words(v)}{v.name ? ' ' + v.name : ''}">
           <span class="l">{v.name || (v.exec ? '' : v.slot)}</span>
-        {:else}
-          <span class="n"><span>{v.exec?.fixed ? v.exec.page : page}.{v.slot}</span>{#if v.exec?.fixed}<span class="fx">FIX</span>{/if}</span>
-          <span class="l">{v.name || ' '}</span>
-          <span class="f">{v.exec ? keyOf(v) : ' '}{#if v.running && v.playback} · {v.playback.cue_number}{/if}</span>
-        {/if}
-      </button>
+        </button>
+      {:else}
+        <!-- Header bar = the executor's label (MA3 playback bar label): tap
+             selects or completes a typed command, hold or right-click opens
+             the settings, never fires. Below it the key; name at the bottom. -->
+        <div class="bx" class:on={v.running} class:held={held === v.slot} class:e={!v.exec} class:fix={v.exec?.fixed} class:sel={isSel(v)}
+          data-bslot={mode === 'ring' ? undefined : v.slot} role="group" oncontextmenu={(ev) => menuOf(ev, v)}>
+          <button type="button" class="hd" onclick={() => label(v)} use:holdAction={v.exec && rights.canProgram ? () => openExecutor(v.exec!.id) : null}
+            aria-label="{words(v)} label">
+            <span class="num">{v.exec?.fixed ? v.exec.page : page}.{v.slot}</span>{#if v.exec?.fixed}<span class="fx">FIX</span>{/if}
+            <span class="md">{v.exec ? keyOf(v) : ''}</span>
+          </button>
+          <button type="button" class="k" onpointerdown={(ev) => down(ev, v)} onpointerup={up} onpointerleave={up} onpointercancel={up}
+            aria-label="{words(v)}{v.name ? ' ' + v.name : ''}">
+            <span class="q">{#if v.running && v.playback}Cue {v.playback.cue_number}{/if}</span>
+            <span class="l">{v.name || ' '}</span>
+          </button>
+        </div>
+      {/if}
     {/each}
   </div>
   {#if boxes.length}
@@ -163,17 +187,23 @@
   .tag.h::before { content: ''; position: absolute; inset: -10px 0 -10px -12px; }
   .drag .tag.h { cursor: grabbing; }
   .gr { opacity: .7; }
-  .bx { min-width: 0; min-height: 0; border-radius: 2px; padding: 4px 6px; display: flex; flex-direction: column; justify-content: space-between; text-align: left;
-    background: #191919; border: 1px solid #2e2e2e; color: #cfcfcf; touch-action: none; overflow: hidden; }
-  .bx.no { justify-content: center; align-items: center; text-align: center; padding: 2px 4px; }
-  .n { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 9px; color: #8f8f8f; display: flex; justify-content: space-between; }
+  .bx { min-width: 0; min-height: 0; border-radius: 2px; display: flex; flex-direction: column; text-align: left;
+    background: #191919; border: 1px solid #2e2e2e; color: #cfcfcf; overflow: hidden; padding: 0; }
+  .bx.no { justify-content: center; align-items: center; text-align: center; padding: 2px 4px; touch-action: none; }
+  /* Header bar: number, FIX, key mode. */
+  .hd { flex: none; height: 16px; display: flex; align-items: center; gap: 4px; padding: 0 5px; background: #222; border: 0; border-bottom: 1px solid #2e2e2e;
+    color: #8f8f8f; font: 9px/1 'JetBrains Mono', ui-monospace, monospace; text-align: left; min-width: 0; }
+  .md { margin-left: auto; font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; letter-spacing: .03em; }
+  .k { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 6px 4px; background: none; border: 0;
+    color: inherit; text-align: left; touch-action: none; min-width: 0; }
+  .q { font-size: 10px; white-space: nowrap; overflow: hidden; }
   .l { font-size: 12px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .no .l { font-size: 11px; }
-  .f { font-size: 10px; color: #8f8f8f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bx.on { border-color: #3f5f42; color: #7fb383; background: #141c15; }
-  .bx.on .f { color: #7fb383; }
+  .bx.on .hd { background: #1b261c; border-bottom-color: #3f5f42; color: #7fb383; }
   .bx.held { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .bx.sel { outline: 1px solid var(--sel-line); }
+  .bx.sel .hd { background: var(--sel-bg); color: var(--sel); }
   .bx.e { opacity: .35; border-style: dashed; }
   .bx.fix { border-style: dashed; border-color: #6a6a6a; }
   .fx { padding: 0 3px; font-size: 8px; color: #111; background: #9a9a9a; border-radius: 1px; }
