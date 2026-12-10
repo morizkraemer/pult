@@ -25,7 +25,7 @@
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { focus, stepper, type FocusTarget } from '../lib/focus.svelte';
   import {
-    LAYERS, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, LAYER_CALC, layerValue, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
+    LAYERS, LAYER_GROUPS, layerGroupOf, type LayerGroup, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, LAYER_CALC, layerValue, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
   } from '../lib/steps';
   import { MARK_COLOR, MARK_LABEL, marksOver, programmerMarks, sortKinds, type MarkKind } from '../lib/marks';
 
@@ -333,10 +333,7 @@
       title: name, layer: `${info.label}${!phase && layer !== 'speed' && layer !== 'measure' && sb.cur > 0 && !sb.all ? ` · step ${sb.cur + 1}` : sb.all ? ' · all steps' : ''}`,
       context: `${n} fixture${n === 1 ? '' : 's'}`,
       value: r3n(spec.to(raw)), min: spec.min, max: spec.max, unit: spec.unit, thru: phase && n > 1,
-      specials: phase ? [
-        { label: '360', sub: 'even 0…360', run: () => engine.fire({ cmd: 'phaser_phase', op: 'even' }) },
-        { label: 'Reset', sub: 'own spread', run: () => engine.fire({ cmd: 'phaser_phase', op: 'reset' }) },
-      ] : undefined,
+      specials: layerSpecials(a, phase),
       anchor: at?.getBoundingClientRect(),
       apply: (x, thru) => {
         if (phase) { engine.fire({ cmd: 'phaser_phase', op: { spread: { from: x, to: thru ?? x } } }); return; }
@@ -344,6 +341,35 @@
         for (const t of attrs) engine.fire({ cmd: 'set_layer', layer, attribute: t, value: spec.from(x) });
       },
     });
+  }
+  /** Ready values beside the pad (MA3 Specials tab), per layer. Phase:
+   * spreads over the selection by MAtricks order, as `Phase x Thru y`. */
+  function layerSpecials(a: string, phase: boolean): CalcKey[] {
+    const spread = (from: number, to: number) => () => engine.fire({ cmd: 'phaser_phase', op: { spread: { from, to } } });
+    if (phase) return [
+      { label: '0 Thru 360', sub: 'even, a full wave', run: () => engine.fire({ cmd: 'phaser_phase', op: 'even' }) },
+      { label: '0 Thru 180', sub: 'half wave', run: spread(0, 180) },
+      { label: '0 Thru 90', sub: 'quarter', run: spread(0, 90) },
+      { label: '360 Thru 0', sub: 'reversed', run: spread(360, 0) },
+      { label: '0 Thru 720', sub: 'two waves', run: spread(0, 720) },
+      { label: '0', sub: 'all together', run: spread(0, 0) },
+      { label: '180', sub: 'all, half off', run: spread(180, 180) },
+      { label: 'Reset', sub: "phaser's own", run: () => engine.fire({ cmd: 'phaser_phase', op: 'reset' }) },
+    ];
+    const set = (v: number) => () => {
+      const attrs = ui.linkValues === 'feature' ? shownAttrs : [a];
+      for (const t of attrs) engine.fire({ cmd: 'set_layer', layer, attribute: t, value: v });
+    };
+    const keys = (vs: [string, number, string?][]) => vs.map(([label, v, sub]) => ({ label, sub, run: set(v) }));
+    switch (layer) {
+      case 'speed': return keys([['30 BPM', 30], ['60 BPM', 60], ['90 BPM', 90], ['120 BPM', 120], ['128 BPM', 128], ['240 BPM', 240]]);
+      case 'measure': return keys([['1 beat', 1], ['2 beats', 2], ['4 beats', 4, 'one bar'], ['8 beats', 8], ['16 beats', 16]]);
+      case 'accel': case 'decel': return keys([['0 %', 0, 'linear'], ['50 %', 0.5], ['100 %', 1, 'full ease'], ['-50 %', -0.5]]);
+      case 'transition': return keys([['0 %', 0, 'snap'], ['50 %', 0.5], ['100 %', 1, 'smooth']]);
+      case 'width': return keys([['25 %', 0.25], ['50 %', 0.5], ['100 %', 1, 'one beat'], ['200 %', 2]]);
+      case 'relative': return keys([['0', 0, 'no offset'], ['+25 %', 0.25], ['-25 %', -0.25], ['+50 %', 0.5], ['-50 %', -0.5]]);
+      default: return [];
+    }
   }
   const r3n = (v: number) => Math.round(v * 1000) / 1000;
   const tapEnc = (a: string) => focus.set(encFocus(a));
@@ -374,6 +400,10 @@
     calc.open({
       title: delay ? 'Delay' : 'Fade', layer: delay ? 'Delay' : 'Fade', context: `${n} fixture${n === 1 ? '' : 's'}`, kind: 'time',
       value: fan ? timeRange?.first ?? 0 : timeRange?.lo ?? 0, min: 0, unit: 's', thru: n > 1,
+      specials: ([[0, 0], [1, 1], [2, 2], [5, 5], [0, 2], [0, 5], [2, 0]] as [number, number][]).map(([f, t]) => ({
+        label: f === t ? `${f} s` : `${f} Thru ${t}`, sub: f === t ? 'every fixture' : 'fanned',
+        run: () => engine.fire({ cmd: 'programmer_timing', delay, from: f, to: t }),
+      })),
       anchor: at?.getBoundingClientRect(),
       apply: (x, thru) => engine.fire({ cmd: 'programmer_timing', delay, from: x, to: thru ?? x }),
     });
@@ -405,7 +435,12 @@
   };
   const alignSym = $derived(ALIGNS.find((x) => x.id === align)?.sym ?? 'Off');
   const gm = $derived(snap?.state.grand_master ?? 1);
-  const pickLayer = (l: Layer) => { ui.encoderLayer = l; menu = null; };
+  const pickLayer = (l: Layer) => { ui.encoderLayer = l; lastLayer[layerGroupOf(l).id] = l; menu = null; };
+  // MA3 layer toolbar: the picked group's layers follow the group buttons;
+  // each group comes back to the layer it was on.
+  const lgroup = $derived(layerGroupOf(layer));
+  const lastLayer: Record<LayerGroup['id'], Layer> = { values: 'absolute', overall: 'speed', steps: 'accel' };
+  const pickLayerGroup = (g: LayerGroup) => { if (g !== lgroup) ui.encoderLayer = lastLayer[g.id]; };
   const openPhaser = () => { screens.popup = { kind: 'phaser' }; menu = null; };
   const openMatricks = () => { screens.popup = { kind: 'matricks' }; menu = null; };
   // Color picker pop-up: only while the Color feature group is chosen.
@@ -443,8 +478,14 @@
       title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}>{g.name}{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
   {/each}
 {/snippet}
-{#snippet layerButtons()}
-  {#each LAYERS as l (l.id)}
+{#snippet groupButtons()}
+  {#each LAYER_GROUPS as g (g.id)}
+    {@const ks = sortKinds(new Set(g.layers.map(layerMark).filter((k): k is MarkKind => !!k)))}
+    <button type="button" class="lay grp" class:on={g === lgroup} style="border-top:3px solid {LAYER_COLOR[g.kind]}" title={g.label} onclick={() => pickLayerGroup(g)}>{W >= 1500 ? g.label : g.short}{#each ks as k, i (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (ks.length - 1 - i) * 8}px"></i>{/each}</button>
+  {/each}
+{/snippet}
+{#snippet layerButtons(list: Layer[] = lgroup.layers)}
+  {#each LAYERS.filter((l) => list.includes(l.id)) as l (l.id)}
     <button type="button" class="lay" class:on={l.id === layer} style={layerStyle(l.id)} title={l.label} onclick={() => pickLayer(l.id)}>{size === 'L' && W < 1500 ? l.short : l.label}{#if layerMark(l.id)}<i class="ld" style="background:{MARK_COLOR[layerMark(l.id)!]}"></i>{/if}</button>
   {/each}
 {/snippet}
@@ -522,6 +563,8 @@
       <div class="r2">
         <button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>
         <button type="button" class="set pgb" onclick={() => (ui.linkValues = ui.linkValues === 'single' ? 'feature' : 'single')}><span class="n">LINK VALUES</span>{ui.linkValues === 'single' ? 'Single' : 'Feature'}</button>
+        <div class="grps">{@render groupButtons()}</div>
+        <span class="arw" aria-hidden="true">▸</span>
         <div class="lays">{@render layerButtons()}</div>
         {@render stepBlock(true)}
       </div>
@@ -547,7 +590,10 @@
       <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>
     </div>
     {#if menu === 'fg'}<div class="pick" use:scrollbar>{@render fgButtons()}{#if pages > 1}<button type="button" class="tile c" onclick={() => { encPage = (page + 1) % pages; menu = null; }}>Next page</button>{/if}</div>{/if}
-    {#if menu === 'layer'}<div class="pick lp">{@render layerButtons()}</div>{/if}
+    {#if menu === 'layer'}<div class="lgp">
+      <div class="lrow">{@render groupButtons()}</div>
+      <div class="lrow">{@render layerButtons()}</div>
+    </div>{/if}
     {#if menu === 'set'}<div class="pick" use:scrollbar>{@render settings(false)}</div>{/if}
     {#if menu === 'more'}<div class="pick" use:scrollbar>{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}
     <div class="encs" class:hide={!!menu} style="grid-template-columns:repeat({PER_PAGE},minmax(0,1fr))">{@render encoderRow()}{@render pickerKey()}</div>
@@ -587,6 +633,9 @@
   .fgs .tile { flex: 1; min-width: 0; }
   .tool { width: 84px; flex: none; }
   .pgb { width: 110px; flex: none; }
+  .grps { flex: 0 1 auto; min-width: 0; display: flex; gap: 2px; }
+  .grps .grp { width: clamp(64px, 7vw, 150px); white-space: normal; line-height: 1.1; }
+  .arw { flex: none; align-self: center; color: var(--dim); font-size: 12px; padding: 0 1px; }
   .lays { flex: 1; min-width: 0; display: flex; gap: 2px; }
   .lays .lay { flex: 1; min-width: 0; }
   .r3 { grid-column: 2; grid-row: 3; display: flex; gap: 2px; min-height: 0; }
@@ -629,6 +678,9 @@
   .top .sp { flex: 1; }
   .pick { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: 40px; gap: 2px; }
   .pick.lp { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  .lgp { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 3px; }
+  .lrow { flex: 1; max-height: 48px; min-height: 0; display: flex; gap: 2px; }
+  .lrow .lay { flex: 1; min-width: 0; }
   .hint { grid-column: 1 / -1; align-self: center; padding: 0 12px; }
   .tl { grid-column: 3 / -1; font-size: 11px; display: flex; align-items: center; gap: 8px; }
   .bar.sS .tl { display: none; }
