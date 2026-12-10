@@ -228,7 +228,9 @@
       }
       // Phaser layers: what the phaser does to this attribute.
       const r = id !== undefined ? layerReadout(show, prog, id, a, layer, unitsWith(a)) : null;
-      return { ...base, name: `${base.name} ${layerInfo(layer).short.toLowerCase()}`, value: r?.value ?? 0, text: r?.text ?? '–', active: !!r, idle: !r, color: lcolor };
+      // The layer goes in the strip ("Dimmer · Dim · Phase") and the name
+      // stays short, so quick keys beside it don't cut it off.
+      return { ...base, fn: `${groupOf(a).name} · ${SHORT[a] ?? a} · ${layerInfo(layer).label}`, value: r?.value ?? 0, text: r?.text ?? '–', active: !!r, idle: !r, color: lcolor };
     });
   });
 
@@ -372,67 +374,6 @@
       default: return [];
     }
   }
-  // ---- Quick values in the tiles (board F, Moriz 10 Dec) ----
-  type QK = { label: string; run: () => void; on?: boolean; wide?: boolean; title?: string };
-  const keyMode = $derived<'side' | 'row' | 'none'>(size === 'L' ? 'side' : size === 'M' ? 'row' : 'none');
-  const atPct = (a: string, v: number) => () => void ui.run(`Attribute "${a}" At ${r3(v)}`);
-  const setL = (a: string, l: Layer, v: number) => () => {
-    for (const t of ui.linkValues === 'feature' ? shownAttrs : [a]) engine.fire({ cmd: 'set_layer', layer: l, attribute: t, value: v });
-  };
-  /** Scales the layer's value (Speed × 2): from each attribute's own value. */
-  const scaleL = (a: string, l: Layer, f: number) => () => {
-    if (!show) return;
-    for (const t of ui.linkValues === 'feature' ? shownAttrs : [a]) {
-      const id = unitOf(t); const v = id !== undefined ? layerValue(show, prog, id, t, l) : null;
-      if (v !== null) engine.fire({ cmd: 'set_layer', layer: l, attribute: t, value: v * f });
-    }
-  };
-  const phaseOp = (op: unknown) => () => engine.fire({ cmd: 'phaser_phase', op });
-  /** Degrees as a share of the channel's range (Pan −90°). */
-  const degShare = (a: string, deg: number) => { const p = chOf(a)?.physical; return p ? deg / Math.abs(p[1] - p[0]) : 0; };
-  const nudgeBy = (a: string, d: number) => () => engine.fire({ cmd: 'nudge_attribute', attribute: a, delta: d });
-  function quickKeys(a: string): QK[] {
-    if (layer === 'absolute') {
-      const ch = chOf(a);
-      const near = (x: number) => Math.abs((liveOf(a) ?? -1) - x) < 0.005;
-      if (a === 'Pan' || a === 'Tilt') {
-        const keys: QK[] = [{ label: 'Center', run: atPct(a, 50), on: near(0.5) }];
-        if (ch?.physical) keys.push({ label: '−90°', run: nudgeBy(a, -degShare(a, 90)) }, { label: '+90°', run: nudgeBy(a, degShare(a, 90)) });
-        // Flip: the same beam direction from the other side (Pan ±180°,
-        // Tilt mirrored), as MA3's position flip.
-        if (a === 'Pan' && ch?.physical && shownAttrs.includes('Tilt')) keys.push({ label: 'Flip', run: () => {
-          const pan = liveOf('Pan') ?? 0.5, tilt = liveOf('Tilt') ?? 0.5, d = degShare('Pan', 180);
-          engine.fire({ cmd: 'nudge_attribute', attribute: 'Pan', delta: pan + d <= 1 ? d : -d });
-          engine.fire({ cmd: 'nudge_attribute', attribute: 'Tilt', delta: 1 - 2 * tilt });
-        } });
-        return keys;
-      }
-      if (ch?.ranges?.length) {
-        const rs = ch.ranges, v = liveOf(a) ?? 0;
-        const i = Math.max(0, rs.findIndex((r) => v >= r.from - 1e-6 && v <= r.to + 1e-6));
-        const go = (j: number) => () => { const r = rs[(j + rs.length) % rs.length]; engine.fire({ cmd: 'set_attribute', attribute: a, value: (r.from + r.to) / 2 }); };
-        const open = rs.findIndex((r) => /open|white|off|no /i.test(r.name));
-        return [{ label: open >= 0 ? rs[open].name : rs[0].name, run: go(open >= 0 ? open : 0), on: i === (open >= 0 ? open : 0), wide: true }, { label: '‹', title: `Previous: ${rs[(i - 1 + rs.length) % rs.length].name}`, run: go(i - 1) }, { label: '›', title: `Next: ${rs[(i + 1) % rs.length].name}`, run: go(i + 1) }];
-      }
-      if (/^(Zoom|Focus|Iris|Frost)/i.test(a)) return [{ label: 'Min', run: atPct(a, 0), on: near(0) }, { label: 'Mid', run: atPct(a, 50), on: near(0.5) }, { label: 'Max', run: atPct(a, 100), on: near(1) }];
-      return [{ label: '0', run: atPct(a, 0), on: near(0) }, { label: '50', run: atPct(a, 50), on: near(0.5) }, { label: '100', run: atPct(a, 100), on: near(1) }];
-    }
-    switch (layer) {
-      case 'relative': return [{ label: '0', run: setL(a, 'relative', 0) }, { label: '−10', run: () => engine.fire({ cmd: 'nudge_layer', layer, attribute: a, delta: -0.1 }) }, { label: '+10', run: () => engine.fire({ cmd: 'nudge_layer', layer, attribute: a, delta: 0.1 }) }];
-      case 'speed': return [{ label: '/4', run: scaleL(a, 'speed', 0.25) }, { label: '/2', run: scaleL(a, 'speed', 0.5) }, { label: '×2', run: scaleL(a, 'speed', 2) }, { label: '×4', run: scaleL(a, 'speed', 4) }];
-      case 'phase': return [{ label: '0', run: phaseOp({ spread: { from: 0, to: 0 } }) }, { label: '0–360', run: phaseOp('even') }, { label: '360–0', run: () => engine.fire({ cmd: 'phaser_phase', op: { spread: { from: 360, to: wrapEnd(360, -1) } } }) }, { label: 'Reset', run: phaseOp('reset') }];
-      case 'measure': return [{ label: '/2', run: scaleL(a, 'measure', 0.5) }, { label: '×2', run: scaleL(a, 'measure', 2) }, { label: '1', run: setL(a, 'measure', 1) }, { label: '4', run: setL(a, 'measure', 4) }];
-      case 'accel': case 'decel': case 'transition': return [{ label: '0', run: setL(a, layer, 0) }, { label: '50', run: setL(a, layer, 0.5) }, { label: '100', run: setL(a, layer, 1) }];
-      case 'width': return [{ label: '25', run: setL(a, 'width', 0.25) }, { label: '50', run: setL(a, 'width', 0.5) }, { label: '100', run: setL(a, 'width', 1) }];
-      default: return [];
-    }
-  }
-  const timeKeys = (fan: boolean): QK[] => {
-    const delay = timeLayer === 'delay';
-    const t = (from: number, to: number) => () => engine.fire({ cmd: 'programmer_timing', delay, from, to });
-    return fan ? [{ label: '0→2', run: t(0, 2) }, { label: 'Swap', run: t(timeRange?.last ?? 0, timeRange?.first ?? 0) }, { label: 'None', run: t(timeRange?.first ?? 0, timeRange?.first ?? 0) }]
-      : [{ label: '0 s', run: t(0, 0) }, { label: '1 s', run: t(1, 1) }, { label: '3 s', run: t(3, 3) }];
-  };
   /** A whole-wave spread stops one place short, as MA3's 360 does: with 4
    * fixtures 0 Thru 720 ends at 540 and 360 Thru 0 at 90, so the last
    * fixture does not land on the first one's phase. */
@@ -629,8 +570,8 @@
     {:else}
       {@const r = timeRange}
       {@const name = timeLayer === 'fade' ? 'Fade' : 'Delay'}
-       <Encoder focused={focus.is(`time:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`time:${timeLayer}`, name, () => secs(timeRange?.lo ?? 0), timeNudge(false)), calc: () => timeCalc(false) })} onDouble={(el) => timeCalc(false, el)} name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} fine={ui.resolution === 'fine'} keys={timeKeys(false)} {keyMode} />
-      <Encoder focused={focus.is(`fan:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`fan:${timeLayer}`, `${name} fan`, () => `${secs(timeRange?.first ?? 0)} → ${secs(timeRange?.last ?? 0)}`, timeNudge(true)), calc: () => timeCalc(true) })} onDouble={(el) => timeCalc(true, el)} name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} fine={ui.resolution === 'fine'} keys={timeKeys(true)} {keyMode} />
+       <Encoder focused={focus.is(`time:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`time:${timeLayer}`, name, () => secs(timeRange?.lo ?? 0), timeNudge(false)), calc: () => timeCalc(false) })} onDouble={(el) => timeCalc(false, el)} name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} fine={ui.resolution === 'fine'} />
+      <Encoder focused={focus.is(`fan:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`fan:${timeLayer}`, `${name} fan`, () => `${secs(timeRange?.first ?? 0)} → ${secs(timeRange?.last ?? 0)}`, timeNudge(true)), calc: () => timeCalc(true) })} onDouble={(el) => timeCalc(true, el)} name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} fine={ui.resolution === 'fine'} />
       <div class="hint dim tl">
         <button type="button" class="chip" onclick={() => engine.fire({ cmd: 'clear_timing', delay: timeLayer === 'delay' })}>Reset</button>
         Individual {timeLayer} per fixture: phasers ripple in by it, Store writes it into the cue.
@@ -662,7 +603,7 @@
     {#each encs as e, i (e.a)}
       <Encoder turned={turned(i)} focused={focus.is(encId(e.a))} onTap={() => tapEnc(e.a)} onDouble={(el) => doubleEnc(e.a, el)} name={e.name} value={e.value} text={e.text} format={e.format} active={e.active} inactive={e.inactive} onNudge={nudge(e.a)}
         fn={e.fn} onFn={e.ranges ? (ev) => (pop = { kind: 'ranges', a: e.a, ...popAt(ev) }) : undefined}
-        fine={ui.resolution === 'fine'} keys={e.idle ? [] : quickKeys(e.a)} {keyMode} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} marks={e.kinds.map((k) => MARK_COLOR[k])} />
+        fine={ui.resolution === 'fine'} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} marks={e.kinds.map((k) => MARK_COLOR[k])} />
     {/each}
     {#each Array(Math.max(0, PER_PAGE - encs.length)) as _, i (i)}<div class="encx" aria-hidden="true"></div>{/each}
   {/if}

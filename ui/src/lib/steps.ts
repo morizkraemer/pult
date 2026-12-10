@@ -161,6 +161,12 @@ export function layerValue(show: Show, prog: Programmer | undefined, unit: Fixtu
   }
 }
 
+/** A phase spread that runs backwards (360 Thru 0: 0°, 270°, 180°, 90°):
+ * first › last alone would read as a forward 0 › 90, so the readout adds
+ * the second fixture. */
+const nextOf = (ds: number[]) => ds.find((d) => d !== ds[0]);
+const backwards = (ds: number[]) => { const n = nextOf(ds); return n !== undefined && n !== ds[ds.length - 1] && ((((n - ds[0]) % 360) + 360) % 360) > 180; };
+
 /** What a phaser layer encoder shows for `attr` on `unit`: ring fill 0..1
  * and text. null = no phaser moves it (the encoder sits idle). */
 export function layerReadout(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string, layer: Layer, units?: FixtureId[]): { value: number; text: string } | null {
@@ -181,7 +187,9 @@ export function layerReadout(show: Show, prog: Programmer | undefined, unit: Fix
       });
       if (!ds.length) ds.push(Math.round(unitPhase(p, line, unit, hit.index, hit.count, attr)));
       const first = ds[0], last = ds[ds.length - 1];
-      return { value: Math.max(...ds) / 360, text: ds.every((d) => d === first) ? `${first}°` : `${first}° › ${last}°` };
+      // Ring = the first fixture's phase (the max over a fan filled the ring
+      // for any spread, 0° › 5° looked full).
+      return { value: (((first % 360) + 360) % 360) / 360, text: ds.every((d) => d === first) ? `${first}°` : backwards(ds) ? `${first}° › ${nextOf(ds)}° … ${last}°` : `${first}° › ${last}°` };
     }
     case 'measure': {
       // MA3 Measure: beats in one loop; unset, the step widths added.
