@@ -350,8 +350,8 @@
       { label: '0 Thru 360', sub: 'even, a full wave', run: () => engine.fire({ cmd: 'phaser_phase', op: 'even' }) },
       { label: '0 Thru 180', sub: 'half wave', run: spread(0, 180) },
       { label: '0 Thru 90', sub: 'quarter', run: spread(0, 90) },
-      { label: '360 Thru 0', sub: 'reversed', run: spread(360, 0) },
-      { label: '0 Thru 720', sub: 'two waves', run: spread(0, 720) },
+      { label: '360 Thru 0', sub: 'reversed', run: spread(360, wrapEnd(360, -1)) },
+      { label: '0 Thru 720', sub: 'two waves', run: spread(0, wrapEnd(720, 1)) },
       { label: '0', sub: 'all together', run: spread(0, 0) },
       { label: '180', sub: 'all, half off', run: spread(180, 180) },
       { label: 'Reset', sub: "phaser's own", run: () => engine.fire({ cmd: 'phaser_phase', op: 'reset' }) },
@@ -419,7 +419,7 @@
     switch (layer) {
       case 'relative': return [{ label: '0', run: setL(a, 'relative', 0) }, { label: '−10', run: () => engine.fire({ cmd: 'nudge_layer', layer, attribute: a, delta: -0.1 }) }, { label: '+10', run: () => engine.fire({ cmd: 'nudge_layer', layer, attribute: a, delta: 0.1 }) }];
       case 'speed': return [{ label: '/4', run: scaleL(a, 'speed', 0.25) }, { label: '/2', run: scaleL(a, 'speed', 0.5) }, { label: '×2', run: scaleL(a, 'speed', 2) }, { label: '×4', run: scaleL(a, 'speed', 4) }];
-      case 'phase': return [{ label: '0', run: phaseOp({ spread: { from: 0, to: 0 } }) }, { label: '0–360', run: phaseOp('even') }, { label: '360–0', run: phaseOp({ spread: { from: 360, to: 0 } }) }, { label: 'Reset', run: phaseOp('reset') }];
+      case 'phase': return [{ label: '0', run: phaseOp({ spread: { from: 0, to: 0 } }) }, { label: '0–360', run: phaseOp('even') }, { label: '360–0', run: () => engine.fire({ cmd: 'phaser_phase', op: { spread: { from: 360, to: wrapEnd(360, -1) } } }) }, { label: 'Reset', run: phaseOp('reset') }];
       case 'measure': return [{ label: '/2', run: scaleL(a, 'measure', 0.5) }, { label: '×2', run: scaleL(a, 'measure', 2) }, { label: '1', run: setL(a, 'measure', 1) }, { label: '4', run: setL(a, 'measure', 4) }];
       case 'accel': case 'decel': case 'transition': return [{ label: '0', run: setL(a, layer, 0) }, { label: '50', run: setL(a, layer, 0.5) }, { label: '100', run: setL(a, layer, 1) }];
       case 'width': return [{ label: '25', run: setL(a, 'width', 0.25) }, { label: '50', run: setL(a, 'width', 0.5) }, { label: '100', run: setL(a, 'width', 1) }];
@@ -431,6 +431,13 @@
     const t = (from: number, to: number) => () => engine.fire({ cmd: 'programmer_timing', delay, from, to });
     return fan ? [{ label: '0→2', run: t(0, 2) }, { label: 'Swap', run: t(timeRange?.last ?? 0, timeRange?.first ?? 0) }, { label: 'None', run: t(timeRange?.first ?? 0, timeRange?.first ?? 0) }]
       : [{ label: '0 s', run: t(0, 0) }, { label: '1 s', run: t(1, 1) }, { label: '3 s', run: t(3, 3) }];
+  };
+  /** A whole-wave spread stops one place short, as MA3's 360 does: with 4
+   * fixtures 0 Thru 720 ends at 540 and 360 Thru 0 at 90, so the last
+   * fixture does not land on the first one's phase. */
+  const wrapEnd = (span: number, dir: 1 | -1) => {
+    const n = Math.max(1, selection.length);
+    return dir > 0 ? span * (n - 1) / n : span / n;
   };
   const r3n = (v: number) => Math.round(v * 1000) / 1000;
   const tapEnc = (a: string) => focus.set(encFocus(a));

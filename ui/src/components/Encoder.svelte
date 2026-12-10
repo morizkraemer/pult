@@ -93,6 +93,11 @@
     onNudge(-Math.sign(e.deltaY) * (e.shiftKey ? 0.1 : 0.01));
   }
   const p = $derived(Math.round(Math.max(0, Math.min(1, shown ?? 0)) * 100));
+  // Three short keys (0 50 100) sit in a row; longer ones (Center −90° +90°)
+  // put the first on its own row.
+  const sideThree = $derived(keys.length === 3 && !keys.some((k) => k.wide) && keys.every((k) => k.label.length <= 3));
+  // Long values (gobo names) get a smaller font and up to two lines.
+  const shownText = $derived(text ?? (shown === undefined ? '–' : format ? format(shown) : String(p)));
   const ring = $derived(idle ? '#3a3a3a' : active ? color ?? 'var(--prog)' : inactive ? '#9b6a63' : '#555');
 </script>
 
@@ -105,13 +110,13 @@
     <span class="ring" title="Drag to turn" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)"><span class="grip">⇕</span></span>
     <div class="txt">
       <div class="nm dim">{name}{#each marks as c, i (i)}<i class="mk" style="background:{c}"></i>{/each}</div>
-      <div class="m v" class:pg={active && !color} style={active && color ? `color:${color}` : ''}>{text ?? (shown === undefined ? '–' : format ? format(shown) : p)}</div>
+      <div class="m v" class:long={shownText.length > 9} class:pg={active && !color} style={active && color ? `color:${color}` : ''} title={shownText}>{shownText}</div>
       {#if steps?.length}
         <div class="sd">{#each steps as s, i (i)}<span class:on={s.on} class:ghost={s.ghost} class:more={s.more}>{s.text}</span>{/each}</div>
       {/if}
     </div>
     {#if keys.length && keyMode === 'side'}
-      <div class="qk side" class:three={keys.length === 3 && !keys.some((k) => k.wide)}>{#each keys as k (k.label)}<button type="button" class:on={k.on} class:wide={k.wide} title={k.title ?? k.label} onclick={k.run}>{k.label}</button>{/each}</div>
+      <div class="qk side" class:three={sideThree}>{#each keys as k, i (k.label)}<button type="button" class:on={k.on} class:wide={k.wide || (keys.length === 3 && !sideThree && i === 0)} title={k.title ?? k.label} onclick={k.run}>{k.label}</button>{/each}</div>
     {/if}
   </div>
   {#if keys.length && keyMode === 'row'}
@@ -141,6 +146,7 @@
   .mk { display: inline-block; width: 6px; height: 6px; border-radius: 1px; margin-left: 4px; vertical-align: middle; }
   .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .v { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v.long { font-size: 12px; white-space: normal; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
   .sd { display: flex; gap: 2px; padding-top: 3px; min-width: 0; }
   .sd span { flex: 1 1 0; min-width: 0; height: 18px; border: 1px solid #2e2e2e; border-radius: 2px; font-family: var(--mono); font-size: 9px; color: #8f8f8f;
     display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; padding: 0 2px; }
