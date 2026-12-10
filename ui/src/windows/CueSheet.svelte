@@ -26,13 +26,8 @@
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
-  // Fixed sequence from the settings, else the selected executor's, else 1.1 (MA3 always has one selected).
-  const seqId = $derived.by(() => {
-    if (typeof settings.sequence === 'number') return settings.sequence;
-    const ex = show?.executors.find((x) => x.id === ui.selectedExecutor) ?? show?.executors.find((x) => x.page === 1 && x.slot === 1);
-    if (ex && typeof ex.assignment === 'object' && 'sequence' in ex.assignment) return ex.assignment.sequence;
-    return show?.sequences[0]?.id ?? null;
-  });
+  // Fixed sequence from the settings, else MA3's selected sequence (link "Selected").
+  const seqId = $derived(typeof settings.sequence === 'number' ? settings.sequence : ui.selectedSequence);
   const seq = $derived(show?.sequences.find((s) => s.id === seqId) ?? null);
   const pb = $derived(snap?.playbacks.find((p) => p.sequence === seqId) ?? null);
 

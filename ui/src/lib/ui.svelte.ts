@@ -6,7 +6,7 @@ import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
 import { currentName, parse, plan, shiftMoves, tokenize, type Context, type CopyAsk, type CopyOption, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
-import type { PresetKind } from './types';
+import type { Executor, PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
 import { patchDraft } from './patchDraft.svelte';
 import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
@@ -16,6 +16,9 @@ import { shapeEdit } from './shapeEdit.svelte';
 import { shapeOf } from './shapes';
 import type { Layer } from './steps';
 
+const seqOf = (e: Executor | undefined) =>
+  e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
+
 /** Store settings' Tracking Shield for a Store from the pop-up. */
 const shieldOf = () => { const sh = storePrefs.get().shield; return sh !== 'off' ? { shield: sh } : {}; };
 
@@ -24,7 +27,35 @@ class Ui {
   /** Last result: what ran, or what went wrong. */
   echo = $state<{ text: string; error: boolean }>({ text: '', error: false });
   history = $state<string[]>([]);
-  selectedExecutor = $state<number | null>(null);
+  #exec = $state<number | null>(null);
+  #seq = $state<number | null>(null);
+  /** Selected executor. Selecting one also selects its sequence (MA3). */
+  get selectedExecutor() { return this.#exec; }
+  set selectedExecutor(id: number | null) {
+    this.#exec = id;
+    const s = seqOf(engine.show?.executors.find((x) => x.id === id));
+    if (s != null) this.#seq = s;
+  }
+  /** MA3 selected sequence: the target for Store Cue, Goto Cue …, and what
+   * sheets linked to "Selected" show. Set by Select Sequence n, a tap in the
+   * Sequence pool or by selecting an executor; a sequence needs no executor.
+   * Until one is chosen: executor 1.1's sequence, else the first sequence. */
+  get selectedSequence(): number | null {
+    const show = engine.show;
+    if (!show) return null;
+    if (this.#seq != null && show.sequences.some((s) => s.id === this.#seq)) return this.#seq;
+    return seqOf(show.executors.find((x) => x.id === this.#exec))
+      ?? seqOf(show.executors.find((x) => x.page === 1 && x.slot === 1))
+      ?? show.sequences[0]?.id ?? null;
+  }
+  /** Select Sequence n: the selected executor becomes the one holding it
+   * (current page first), or none when it sits on no executor. */
+  selectSequence(id: number) {
+    const show = engine.show, page = engine.snap?.state.page ?? 1;
+    const on = (show?.executors ?? []).filter((x) => seqOf(x) === id);
+    this.#exec = (on.find((x) => x.page === page) ?? on[0])?.id ?? null;
+    this.#seq = id;
+  }
   /** Store options pop-up: storing into something that exists. */
   storeAsk = $state<StoreAsk | null>(null);
   /** Copy / Move onto a taken slot: the line and what the pop-up offers. */
@@ -65,6 +96,7 @@ class Ui {
       selection: st?.programmer.selection ?? [],
       page: st?.page ?? 1,
       selectedExecutor: this.selectedExecutor,
+      selectedSequence: this.selectedSequence,
       presetKind: this.featureGroup.kind,
       modes: { blind: st?.blind, highlight: st?.highlight, freeze: st?.freeze, preview: !!st?.preview },
       editing: this.editing,
@@ -97,6 +129,7 @@ class Ui {
       if (p.shape) await this.shape(p.shape);
       if (p.layout) await this.layout(p.layout);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
+      if (p.selectSequence !== undefined) this.selectSequence(p.selectSequence);
       if (p.editExecutor !== undefined) screens.popup = { kind: 'executor' };
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.copyAsk) {
