@@ -237,6 +237,18 @@ export function swipeTile(node: HTMLElement, get: () => SwipeTarget | null) {
   };
 }
 
+/** After a hold opened something (a pop-up with a veil), the finger is
+ * still down: its release must not click whatever now lies under it (the
+ * veil would close the pop-up at once). Eats clicks until just after the
+ * next pointer-up. */
+function eatNextClick() {
+  const eat = (e: MouseEvent) => { e.stopImmediatePropagation(); e.preventDefault(); };
+  const done = () => { window.removeEventListener('pointerup', done, true); window.removeEventListener('pointercancel', done, true); setTimeout(() => window.removeEventListener('click', eat, true), 0); };
+  window.addEventListener('click', eat, true);
+  window.addEventListener('pointerup', done, true);
+  window.addEventListener('pointercancel', done, true);
+}
+
 /** Svelte action: press and hold (or right-click) runs `fn` instead of a click. For executor labels. */
 export function holdAction(node: HTMLElement, fn: (() => void) | null) {
   let f = fn;
@@ -247,7 +259,7 @@ export function holdAction(node: HTMLElement, fn: (() => void) | null) {
     swallow = false;
     if (e.button !== 0 || !f) return;
     start = { x: e.clientX, y: e.clientY };
-    timer = setTimeout(() => { start = null; swallow = true; f?.(); }, 500);
+    timer = setTimeout(() => { start = null; swallow = true; eatNextClick(); f?.(); }, 500);
   };
   const move = (e: PointerEvent) => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) { clearTimeout(timer); start = null; } };
   const stop = () => { clearTimeout(timer); start = null; };
