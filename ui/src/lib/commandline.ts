@@ -4,7 +4,7 @@
 
 import type { ViewAction } from './layout';
 import { NO_MATRICKS, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Sequence, type Show } from './types';
-import { MAX_PAGE, visibleExecutor } from './executors';
+import { BUTTON_SLOT, MAX_PAGE, visibleExecutor } from './executors';
 import { readLayouts } from './layouts';
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
@@ -924,6 +924,30 @@ export function plan(p: Parsed, ctx: Context): Plan {
         const to = p.at && 'level' in p.at ? p.at.level : p.atObject?.kind === 'page' ? single(p.atObject) : undefined;
         if (to === undefined) throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Page <n> At <n>`);
         return { commands: [{ cmd: 'edit', op: p.verb === 'copy' ? 'copy_page' : 'move_page', from: pageOf(ctx, first), to }] };
+      }
+      // Copy / Move Executor 1.101 At Executor 1.1 (or At 1.1, or without At):
+      // onto an empty executor; between button (101+) and fader executors too.
+      if (first?.kind === 'executor') {
+        const Vb = p.verb === 'copy' ? 'Copy' : 'Move';
+        const toRef = p.atObject?.kind === 'executor' ? p.atObject.spans[0]?.from
+          : p.at && 'level' in p.at ? (p.at.raw ?? String(p.at.level))
+          : p.objects[1]?.kind === 'executor' ? p.objects[1].spans[0]?.from : undefined;
+        if (toRef === undefined) throw new Error(`${Vb} Executor <n> At Executor <n>`);
+        const src = findExecutor(ctx, first.spans[0].from);
+        if (!src) throw new Error(`executor ${first.spans[0].from} is empty`);
+        const to = execRef(ctx, String(toRef));
+        if (!Number.isInteger(to.page) || !Number.isInteger(to.slot) || to.page < 1 || to.slot < 1) throw new Error(`no executor ${toRef}`);
+        if (to.page === src.page && to.slot === src.slot) throw new Error('that is the same executor');
+        const taken = ctx.show.executors.find((e) => e.page === to.page && e.slot === to.slot);
+        if (taken) throw new Error(`executor ${to.page}.${to.slot} is not empty; Delete Executor ${to.page}.${to.slot} first`);
+        // Between a fader and a button executor the keys start fresh (3 keys vs one).
+        const sameKind = (src.slot >= BUTTON_SLOT) === (to.slot >= BUTTON_SLOT);
+        const edits: Record<string, unknown>[] = [{ op: 'assign', page: to.page, slot: to.slot, assignment: src.assignment, fader: src.fader ?? 'master', ...(sameKind && src.keys ? { keys: src.keys } : {}) }];
+        if (p.verb === 'move') {
+          if (src.fixed) edits.push({ op: 'fix_executor', page: to.page, slot: to.slot, on: true });
+          edits.push({ op: 'clear_slot', page: src.page, slot: src.slot });
+        }
+        return { commands: [{ cmd: 'edit_batch', edits }] };
       }
       // Pool objects: Copy Group 3 At 7, Move Preset 4.3 At 4.9 (or At 9),
       // Copy View 2 At 5 … onto an empty slot of the same pool.

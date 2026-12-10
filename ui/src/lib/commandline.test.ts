@@ -257,6 +257,20 @@ describe('fans and macros', () => {
     ]);
     expect(run('At Full Thru 0').commands).toEqual([{ cmd: 'fan_attribute', attribute: 'Dimmer', from: 1, to: 0 }]);
   });
+  it('copy and move executors, between fader and button executors', () => {
+    const btn = { ...show, executors: [...show.executors, { id: 30, page: 1, slot: 101, assignment: { sequence: 1 }, fader: 'master', keys: ['temp'] }] } as never;
+    for (const t of ['Move Executor 1.101 Executor 1.3', 'Move Executor 1.101 At Executor 1.3', 'Move Executor 101 At 3']) {
+      expect(run(t, { show: btn }).commands[0]).toEqual({ cmd: 'edit_batch', edits: [
+        { op: 'assign', page: 1, slot: 3, assignment: { sequence: 1 }, fader: 'master' },
+        { op: 'clear_slot', page: 1, slot: 101 }] });
+    }
+    // Same kind keeps the keys; Copy leaves the source.
+    expect(run('Copy Executor 1.101 At 2.110', { show: btn }).commands[0]).toEqual({ cmd: 'edit_batch', edits: [
+      { op: 'assign', page: 2, slot: 110, assignment: { sequence: 1 }, fader: 'master', keys: ['temp'] }] });
+    expect(() => run('Move Executor 1.101 At 1.1', { show: btn })).toThrow(/not empty/);
+    expect(() => run('Move Executor 1.101', { show: btn })).toThrow(/At Executor/);
+  });
+
   it('macro commands', () => {
     expect(run('Macro 3').macro).toEqual({ op: 'run', id: 3 });
     expect(run('Store Macro 4').macro).toEqual({ op: 'edit', id: 4 });
