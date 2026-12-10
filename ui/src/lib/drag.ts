@@ -8,13 +8,21 @@
 //   - pointerup                 → end(e, false)
 //   - pointercancel             → end(e, true)
 //   - lostpointercapture        → end(e, true)  (capture taken away, element
-//                                                removed, button released
-//                                                where the browser lost it)
+//                                                removed), but end(e, false)
+//                                                when the mouse button is
+//                                                already up: the browser saw
+//                                                the release first
 //   - window blur               → end(null, true) (alt-tab, another app,
 //                                                  devtools mid-drag)
 //   - a mouse move with no button held → end(e, false): the button came up
 //     somewhere the browser never told us about.
 // Without these, a missed pointerup left the control glued to the cursor.
+//
+// A normal end (pointerup, or the no-button move) is where the pointer was
+// let go. When that is somewhere else than the last move, move() gets it
+// first, so the drag lands where it was released. A fast flick can reach us
+// as one small move and then the release far away; before this, the far part
+// was dropped and a window resize snapped back to its old size.
 //
 // Each call follows one pointer id, so several faders can move at once
 // under several fingers.
@@ -43,6 +51,7 @@ export function startDrag(el: DragTarget, down: PointerEvent, h: DragHandlers,
   win: EventTarget | undefined = typeof window === 'undefined' ? undefined : window): Drag {
   const id = down.pointerId;
   let done = false;
+  let lastX = down.clientX, lastY = down.clientY;
   try { el.setPointerCapture?.(id); } catch { /* pointer already gone: the mouse-button check below still ends it */ }
 
   const finish = (e: PointerEvent | null, cancelled: boolean, notify = true) => {
@@ -54,18 +63,25 @@ export function startDrag(el: DragTarget, down: PointerEvent, h: DragHandlers,
     el.removeEventListener('lostpointercapture', onLost as EventListener);
     win?.removeEventListener('blur', onBlur);
     try { if (el.hasPointerCapture?.(id)) el.releasePointerCapture?.(id); } catch { /* already released */ }
+    if (notify && e && !cancelled && (e.clientX !== lastX || e.clientY !== lastY)) move(e);
     if (notify) h.end?.(e, cancelled);
   };
+  const move = (e: PointerEvent) => { lastX = e.clientX; lastY = e.clientY; h.move?.(e); };
   function onMove(e: PointerEvent) {
     if (e.pointerId !== id) return;
     if (e.pointerType === 'mouse' && e.buttons === 0) { finish(e, false); return; }
-    h.move?.(e);
+    move(e);
   }
   function onUp(e: PointerEvent) { if (e.pointerId === id) finish(e, false); }
   function onCancel(e: PointerEvent) { if (e.pointerId === id) finish(e, true); }
   // lostpointercapture bubbles from children that held capture before: only
   // this element's own loss ends the gesture.
-  function onLost(e: PointerEvent) { if (e.pointerId === id && e.target === el) finish(e, true); }
+  // When the mouse button is already up (the browser saw the release before
+  // telling us), it is a release where the pointer is, not a cancel.
+  function onLost(e: PointerEvent) {
+    if (e.pointerId !== id || e.target !== el) return;
+    finish(e, !(e.pointerType === 'mouse' && e.buttons === 0));
+  }
   function onBlur() { finish(null, true); }
 
   el.addEventListener('pointermove', onMove as EventListener);
