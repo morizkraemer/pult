@@ -21,6 +21,10 @@
   import { presetAddress, type Phaser, type Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
   import PanTiltPad from '../components/PanTiltPad.svelte';
+  import PhaserCurves from '../components/PhaserCurves.svelte';
+  import PhaserSheet from '../components/PhaserSheet.svelte';
+  import PhaserStepBar from '../components/PhaserStepBar.svelte';
+  import { SHORT } from '../lib/attributes';
   import { FORMS } from '../lib/phaserForms';
   import { stepWidth } from '../lib/phaser';
   import { sizeClass } from '../lib/winSize';
@@ -34,60 +38,9 @@
   const attr = $derived(pe.attr);
 
   // ---------------------------------------------------------- size
-  let W = $state(0), H = $state(0);
+  let W = $state(0), H = $state(0), PH = $state(0);
   const mode = $derived(sizeClass(W, H));
   const showPool = $derived(settings.pool !== false && mode === 'large' && W >= 1080);
-
-  // ---------------------------------------------------------- curve
-  let cw = $state(0), ch = $state(0);
-  const PAD = 12;
-  const X = (x: number) => PAD + x * Math.max(1, cw - 2 * PAD);
-  const Y = (u: number) => PAD + (1 - u) * Math.max(1, ch - 2 * PAD);
-  const curve = $derived.by(() => {
-    if (!p || !cw) return '';
-    const flat = { ...p, size: 1 } as Phaser;
-    const N = Math.max(100, Math.min(400, Math.round(cw)));
-    let d = '';
-    const rel = pe.relative;
-    for (let k = 0; k <= N; k++) d += `${k ? 'L' : 'M'}${X(k / N).toFixed(1)} ${Y(pe.norm(layerValue(flat, attr, k / N, rel) ?? 0)).toFixed(1)}`;
-    return d;
-  });
-  let svg = $state<SVGSVGElement>();
-  // x0 = where the pointer went down; the step only moves in time once it has gone sideways far enough.
-  let drag: { i: number; end: boolean; x0: number; timed: boolean; off: number } | null = null;
-  function grab(e: PointerEvent, i: number, end = false) {
-    e.stopPropagation();
-    if (drag || e.button !== 0 || !svg) return;
-    pe.step = i;
-    pe.frozenRange = pe.range;
-    const r = svg.getBoundingClientRect();
-    drag = { i, end, x0: e.clientX, timed: false, off: X(pe.shown[i] ?? 0) - (e.clientX - r.left) };
-    startDrag(svg, e, { move, end: release });
-  }
-  function move(e: PointerEvent) {
-    if (!drag || !svg) return;
-    const r = svg.getBoundingClientRect();
-    if (Math.abs(e.clientX - drag.x0) > 10) drag.timed = true;
-    const timed = drag.timed;
-    const x = (e.clientX - r.left + drag.off - PAD) / Math.max(1, r.width - 2 * PAD);
-    const u = 1 - (e.clientY - r.top - PAD) / Math.max(1, r.height - 2 * PAD);
-    const v = Math.round(pe.denorm(Math.max(0, Math.min(1, u))) * 100) / 100;
-    const { i, end } = drag;
-    pe.update((q) => {
-      pe.put(q, i, attr, v);
-      if (!end && i > 0 && timed) {
-        const st = stepStarts(q);
-        st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? motionEnd(q)) - 0.01, Math.round(pe.unshown(x) * 200) / 200));
-        setStarts(q, st);
-      }
-    });
-  }
-  function release() {
-    if (!drag) return;
-    drag = null;
-    pe.frozenRange = null;
-    pe.flush();
-  }
 
   // ---------------------------------------------------------- live preview
   let now = $state(performance.now() / 1000);
@@ -165,10 +118,11 @@
   const twoD = $derived(!!p && pe.view === '2d' && pe.panTilt);
   // The pad is square: as big as the window allows, the rest goes to the side column.
   // The tool rows under it take the height they need (they wrap), measured.
-  let wrapH = $state(0), toolsH = $state(0);
+  let wrapH = $state(0);
   const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40)
-    : Math.min(W * (mode === 'large' ? 0.52 : 0.55), (wrapH || H - 40) - 12 - (toolsH || 64) - 4)));
+    : Math.min(W * (mode === 'large' ? 0.52 : 0.55), (wrapH || H - 40) - 8)));
   let forms = $state(false);
+  let transpose = $state(false);
   let shapeMenu = $state(false);
   // ‹grey› = from the linked shape, not set here.
   const inh = (i: number, f: StepField) => !!p && inherited(p, i, f);
@@ -242,18 +196,33 @@
 
 {#snippet toolRow()}
   <div class="tools">
-    <button type="button" class="chip" class:on={!twoD} onclick={() => (pe.view = 'curve')}>Curve</button>
-    {#if pe.panTilt}<button type="button" class="chip" class:on={twoD} onclick={() => (pe.view = '2d')}>2D</button>{/if}
+    <!-- MA3 view modes: 2D (Pan/Tilt pad), 1D (a grid per attribute), Sheet (steps x layers). -->
+    <span class="seg">
+      {#if pe.panTilt}<button type="button" class="chip" class:on={twoD} onclick={() => (pe.view = '2d')}>2D</button>{/if}
+      <button type="button" class="chip" class:on={!twoD && pe.view !== 'sheet'} onclick={() => (pe.view = 'curve')}>1D</button>
+      <button type="button" class="chip" class:on={pe.view === 'sheet'} onclick={() => (pe.view = 'sheet')}>Sheet</button>
+    </span>
+    {#if pe.view === 'sheet'}<button type="button" class="chip" class:on={transpose} onclick={() => (transpose = !transpose)}>Transpose</button>{/if}
     {#if twoD}
+      <!-- MA3 2D Values: Absolute, Relative, or both layers together. -->
+      <span class="seg">
+        <button type="button" class="chip" class:on={!pe.both && !pe.relative} onclick={() => { pe.both = false; pe.layer = 'abs'; }}>Abs</button>
+        <button type="button" class="chip" class:on={!pe.both && pe.relative} onclick={() => { pe.both = false; pe.layer = 'rel'; }}>Rel</button>
+        <button type="button" class="chip" class:on={pe.both} onclick={() => (pe.both = !pe.both)}>Abs+Rel</button>
+      </span>
+      <!-- MA3 Select / Move Point / Move Handles tools. -->
+      <span class="seg">
+        <button type="button" class="chip" class:on={pe.tool === 'select'} title="Tap points to pick them, drag on the pad to lasso" onclick={() => (pe.tool = 'select')}>Select</button>
+        <button type="button" class="chip" class:on={pe.tool === 'point'} title="Drag a point; picked points move together" onclick={() => (pe.tool = 'point')}>Move</button>
+        <button type="button" class="chip" class:on={pe.tool === 'handles'} title="Drag a point to move both its handles" onclick={() => (pe.tool = 'handles')}>Handles</button>
+      </span>
       <button type="button" class="chip" onclick={() => { pe.addPoint(false); pe.flush(); }}>+ Abs point</button>
       <button type="button" class="chip" onclick={() => { pe.addPoint(true); pe.flush(); }}>+ Rel point</button>
       {#if mode === 'large'}<button type="button" class="chip" disabled={(p?.steps.length ?? 0) <= 1 || pe.selStep === null} onclick={() => { pe.deleteStep(); pe.flush(); }}>Delete point</button>{/if}
     {/if}
     <button type="button" class="chip" class:on={forms} onclick={() => (forms = !forms)}>Form ▾</button>
     {#if twoD}
-      <!-- MA3 Move Point / Move Handles tools, and the calculator's Spline mode (Proportional / Free). -->
-      <button type="button" class="chip" class:on={pe.tool === 'handles'} title="Drag a point to move both its handles"
-        onclick={() => (pe.tool = pe.tool === 'handles' ? 'point' : 'handles')}>Move handles</button>
+      <!-- The calculator's Spline mode (Proportional / Free). -->
       <button type="button" class="chip" title="Spline: P = handles scale with the step change, F = free (bends any axis)"
         onclick={() => (pe.spline = pe.spline === 'p' ? 'f' : 'p')}>Spline <b>{pe.spline === 'p' ? 'P' : 'F'}</b></button>
       <button type="button" class="chip" class:on={more} onclick={() => (more = !more)}>Tools ▾</button>
@@ -290,6 +259,8 @@
   {/if}
 {/snippet}
 
+<div class="pew" bind:clientHeight={PH}>
+{#if p && mode !== 'small'}<div class="toolbar">{@render toolRow()}</div>{/if}
 <div class="pe {mode}" class:pool={showPool} bind:clientWidth={W} bind:clientHeight={H}
   style:grid-template-columns={twoD && mode !== 'small' ? `${showPool ? '200px ' : ''}${padSize + 14}px minmax(0, 1fr)` : null}>
   {#if showPool}
@@ -308,9 +279,16 @@
       {#if p && mode !== 'small'}<button type="button" class="chip" class:on={shapeMenu} class:ph={!!pe.shape} onclick={() => (shapeMenu = !shapeMenu)}>{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} ▾</button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
       <span style="flex:1"></span>
-      {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
+      {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : pe.view === 'sheet' ? 'tap a cell to type a value' : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
       {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}>⤢</button>{/if}
     </div>
+    {#if p && mode !== 'small'}
+      <!-- MA3: a button per phaser attribute (the editor's At Filter): yellow = edits change it, grey = left alone. -->
+      <div class="attrs" role="toolbar" aria-label="Attributes edits change">
+        {#each pe.attrs as a (a)}<button type="button" class="ab" class:on={pe.on(a)} aria-pressed={pe.on(a)} onclick={() => pe.toggleOn(a)}>{SHORT[a] ?? a}</button>{/each}
+        <button type="button" class="ab all" onclick={() => pe.toggleAllOn()} title="All on / all off">{pe.attrs.every((a) => pe.on(a)) ? 'None' : 'All'}</button>
+      </div>
+    {/if}
     {#if p && shapeMenu && mode !== 'small'}
       <!-- MA3 2.4 Shapes: link the phaser to a shape; shape values show ‹grey›, values set here win. -->
       <div class="tools shapes">
@@ -332,30 +310,14 @@
     {:else if twoD}
       <div class="padwrap" bind:clientHeight={wrapH}>
         <PanTiltPad size={padSize} {now} small={mode === 'small'} />
-        {#if mode !== 'small'}<div class="toolrows" bind:clientHeight={toolsH}>{@render toolRow()}</div>{/if}
       </div>
     {:else}
-      <div class="plot" bind:clientWidth={cw} bind:clientHeight={ch}>
-        <svg bind:this={svg} width={cw} height={ch} role="img" aria-label="Phaser curve with {p.steps.length} steps">
-          {#each [0.25, 0.5, 0.75] as g}
-            <line x1={X(0)} x2={X(1)} y1={Y(g)} y2={Y(g)} class="grid" />
-            <line x1={X(g)} x2={X(g)} y1={Y(0)} y2={Y(1)} class="grid" />
-          {/each}
-          <path d={curve} class="line" />
-          {#each pe.shown as s, i}
-            <circle cx={X(s)} cy={Y(pe.norm(pe.stepValues[i]))} r="16" class="hit" role="slider" tabindex="-1" aria-label="Step {i + 1}"
-              aria-valuenow={Math.round(pe.stepValues[i] * 100)} onpointerdown={(e) => grab(e, i)} />
-            <circle cx={X(s)} cy={Y(pe.norm(pe.stepValues[i]))} r="6" class="pt" class:on={pe.selStep === i || pe.selStep === null} pointer-events="none" />
-          {/each}
-          {#if pe.stepValues.length}
-            <circle cx={X(pe.end)} cy={Y(pe.norm(pe.stepValues[0]))} r="16" class="hit" role="slider" tabindex="-1" aria-label="Step 1 (cycle end)"
-              aria-valuenow={Math.round(pe.stepValues[0] * 100)} onpointerdown={(e) => grab(e, 0, true)} />
-            <circle cx={X(pe.end)} cy={Y(pe.norm(pe.stepValues[0]))} r="6" class="pt" pointer-events="none" />
-          {/if}
-        </svg>
-      </div>
-      {#if mode !== 'small' && pe.panTilt}{@render toolRow()}{/if}
-      {#if bars.length}
+      {#if pe.view === 'sheet'}
+        <PhaserSheet {transpose} compact={mode !== 'large'} />
+      {:else}
+        <PhaserCurves small={mode === 'small'} />
+      {/if}
+      {#if bars.length && pe.view !== 'sheet'}
         <div class="bars" style="grid-template-columns:repeat({bars.length},minmax(0,1fr))" aria-label="Across the group, live">
           {#each bars as b (b.id)}
             <div class="bar"><div class="well"><span style="height:{b.h * 100}%"></span></div>{#if mode !== 'small'}<span class="m dim">{b.id}</span>{/if}</div>
@@ -367,7 +329,7 @@
 
   {#if p && mode !== 'small'}
     <div class="side" use:scrollbar>
-      <section aria-label="Steps">
+      {#if pe.view !== 'sheet'}<section aria-label="Steps">
         <div class="sub"><b>Steps</b><span>{p.steps.length}</span><span style="flex:1"></span>
           <button type="button" class="chip" onclick={() => pe.addStep()}>+ Step</button>
           <button type="button" class="chip" disabled={p.steps.length <= 1 || pe.selStep === null} onclick={() => pe.deleteStep()}>− Step</button>
@@ -379,7 +341,7 @@
             <tbody>
               {#each p.steps as _, i}
                 {@const pt = [pe.valuesOf('Pan'), pe.valuesOf('Tilt')] as const}
-                <tr class:lrn={pe.selStep === i} onclick={() => (pe.step = i)}>
+                <tr class:lrn={pe.selStep !== null && pe.picked(i)} onclick={() => (pe.step = i)}>
                   <td class="m">{i + 1}</td>
                   <td>{pe.layerName(i)}</td>
                   {#each [['Pan', pt[0]], ['Tilt', pt[1]]] as const as [a, vals]}
@@ -406,7 +368,7 @@
             <thead><tr><th>Step</th><th>Value</th><th>At</th>{#if mode === 'large' || p.shape != null}<th>Width</th>{/if}{#if mode === 'large'}<th>Accel</th><th>Decel</th>{/if}</tr></thead>
             <tbody>
               {#each p.steps as s, i}
-                <tr class:lrn={pe.selStep === i} onclick={() => (pe.step = i)}>
+                <tr class:lrn={pe.selStep !== null && pe.picked(i)} onclick={() => (pe.step = i)}>
                   <td class="m">{i + 1}</td>
                   <td class="m">
                     {#if pe.selStep === i}
@@ -438,7 +400,7 @@
             </tbody>
           </table>
         {/if}
-      </section>
+      </section>{/if}
 
       {#if mode === 'large'}
         <section aria-label="Per attribute">
@@ -518,15 +480,24 @@
     </div>
   {/if}
 </div>
+{#if p && mode !== 'small'}<PhaserStepBar size={mode === 'large' ? 'L' : 'M'} />{:else if p && PH >= 200}<PhaserStepBar size="S" />{/if}
+</div>
 
 <style>
-  .pe { height: 100%; position: relative; display: grid; gap: 2px; background: #000; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main'; }
+  .toolbar { background: var(--win); border-bottom: 1px solid #262626; padding: 4px 0 0; flex: none; }
+  .pew { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+  .pe { flex: 1; min-height: 0; position: relative; display: grid; gap: 2px; background: #000; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main'; }
   .pe.medium { grid-template-columns: minmax(0, 1fr) 250px; grid-template-areas: 'main side'; }
   .pe.large { grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: 'main side'; }
   .pe.large.pool { grid-template-columns: 200px minmax(0, 1fr) 320px; grid-template-areas: 'pool main side'; }
   section, .side { background: var(--win); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .poolcol { grid-area: pool; }
   .main { grid-area: main; }
+  .attrs { display: flex; gap: 3px; padding: 0 6px 4px; flex-wrap: wrap; }
+  .ab { height: 24px; padding: 0 10px; border: 1px solid #3a3a3a; border-radius: 3px; background: #1e1e1e; color: #777; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .ab.on { color: var(--sel); border-color: #6b5a10; background: #26220f; }
+  .ab.all { color: #bbb; font-weight: 500; }
+  .seg { display: inline-flex; gap: 2px; padding-right: 6px; margin-right: 2px; border-right: 1px solid #2a2a2a; }
   .side { grid-area: side; overflow: auto; overscroll-behavior: contain; gap: 2px; background: #000; }
   .side > section { flex: none; }
   .side > .set { flex: 1; }
@@ -539,8 +510,6 @@
   .hint { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
   .empty .start { display: block; margin-top: 10px; height: 32px; }
   .empty { padding: 12px; }
-  .plot { flex: 1; min-height: 40px; margin: 6px 6px 4px; background: #0d0d0d; border: 1px solid #262626; touch-action: none; position: relative; }
-  .plot svg { position: absolute; inset: 0; display: block; }
   .grid { stroke: #1f1f1f; }
   .line { fill: none; stroke: var(--prog); stroke-width: 2; }
   .pt { fill: #0d0d0d; stroke: var(--sel); stroke-width: 2; }

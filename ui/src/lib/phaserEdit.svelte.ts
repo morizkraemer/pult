@@ -32,13 +32,32 @@ class PhaserEdit {
   /** Selected step index; null = All steps. Setting it picks that step alone. */
   #step = $state<number | null>(0);
   get step(): number | null { return this.#step; }
-  set step(v: number | null) { this.#step = v; this.#extra = []; }
+  set step(v: number | null) { this.#step = v; this.#extra = []; this.#syncStep(); }
+  /** MA3 links the editor's step bar and the encoder bar's: a step picked here is the programmer's step (BUGS 108). */
+  #syncStep() {
+    const r = this.ref, pr = engine.snap?.state.programmer;
+    if (!r || !('prog' in r) || !pr) return;
+    const all = this.#step === null;
+    if (all) { if (!pr.all_steps) engine.fire({ cmd: 'phaser_step', move: 'all' }); }
+    else if (pr.all_steps || (pr.phaser_step ?? 0) !== this.#step) engine.fire({ cmd: 'phaser_step', move: { goto: (this.#step ?? 0) + 1 } });
+    this.#seen = all ? 'all' : String(this.#step);
+  }
+  /** Last programmer step seen ("all" or the index), so only a change made elsewhere moves the editor. */
+  #seen: string | null = null;
+  /** MA3 2D view Values: the absolute and the relative layer drawn together. */
+  both = $state(false);
+  /** MA3 At Filter in the editor: attributes greyed out here are left alone by edits. */
+  #off = $state<string[]>([]);
+  on(a: string): boolean { return !this.#off.includes(a); }
+  toggleOn(a: string) { this.#off = this.on(a) ? [...this.#off, a] : this.#off.filter((x) => x !== a); }
+  /** All attributes on, or (when all are on) all off. */
+  toggleAllOn() { this.#off = this.attrs.every((a) => this.on(a)) ? [...this.attrs] : []; }
   /** More steps picked with the current one (MA3 step bar: tapping toggles a step). */
   #extra = $state<number[]>([]);
   /** MA3 Spline mode for handle drags: Proportional (scales with the step change) or Free (absolute). */
   spline = $state<'p' | 'f'>('p');
   /** 2D tool: drag a point to move it, or to move both its handles (MA3 Move Point / Move Handles). */
-  tool = $state<'point' | 'handles'>('point');
+  tool = $state<'point' | 'handles' | 'select'>('point');
   /** Fixtures in the group preview: 'auto' = selection, else the group the phaser runs on. */
   source = $state<'auto' | 'selection' | number>('auto');
   /** Fixed value range while a step is dragged (relative phasers rescale otherwise). */
@@ -47,7 +66,7 @@ class PhaserEdit {
   featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
 
   /** Curve or 2D (Pan/Tilt pad); null = 2D when the phaser moves Pan and Tilt. */
-  #view = $state<'curve' | '2d' | null>(null);
+  #view = $state<'curve' | '2d' | 'sheet' | null>(null);
   /** Layer the step values edit (MA3 Absolute / Relative); null = follow the phaser. */
   #layer = $state<'abs' | 'rel' | null>(null);
 
@@ -118,6 +137,16 @@ class PhaserEdit {
         if (empty && !this.#wasEmpty) { this.chosen = null; this.step = 0; }
         this.#wasEmpty = empty;
       });
+      // The encoder bar's step bar moved (‹ › All, Step n): the editor follows.
+      $effect(() => {
+        const pr = engine.snap?.state.programmer, r = this.ref;
+        if (!pr || !r || !('prog' in r)) return;
+        const now = pr.all_steps ? 'all' : String(pr.phaser_step ?? 0);
+        if (now === this.#seen) return;
+        this.#seen = now;
+        this.#step = pr.all_steps ? null : (pr.phaser_step ?? 0);
+        this.#extra = [];
+      });
     });
   }
 
@@ -178,8 +207,8 @@ class PhaserEdit {
   /** True if the phaser moves Pan and Tilt (2D is possible). */
   /** True if the phaser moves Pan or Tilt: the 2D pad shows it (one axis = a line). */
   readonly panTilt: boolean = $derived.by(() => { const a = this.attrs; return a.includes('Pan') || a.includes('Tilt'); });
-  get view(): 'curve' | '2d' { return this.#view ?? (this.panTilt ? '2d' : 'curve'); }
-  set view(v: 'curve' | '2d') { this.#view = v; }
+  get view(): 'curve' | '2d' | 'sheet' { return this.#view ?? (this.panTilt ? '2d' : 'curve'); }
+  set view(v: 'curve' | '2d' | 'sheet') { this.#view = v; }
   /** True if step values edit the relative layer (MA3 Relative), else the absolute one. */
   readonly relative: boolean = $derived.by(() => {
     const p = this.phaser;
@@ -270,6 +299,127 @@ class PhaserEdit {
     }
     this.#extra = this.#extra.includes(i) ? this.#extra.filter((x) => x !== i) : [...this.#extra, i];
   }
+  /** MA3 Select (lasso): exactly these steps, the first one current. Empty = nothing changes. */
+  pickOnly(list: number[]) {
+    if (!list.length) return;
+    const [first, ...rest] = [...new Set(list)].sort((a, b) => a - b);
+    this.step = first;
+    this.#extra = rest;
+  }
+  /** Adds steps to the pick (lasso with a step already picked). */
+  pickAdd(list: number[]) {
+    if (this.selStep === null) return;
+    this.#extra = [...new Set([...this.#extra, ...list])].filter((i) => i !== this.selStep);
+  }
+
+  // ------------------------------------------------------------ 2D tools (MA3 2D Bar)
+  /** Pan / Tilt the 2D tools may change (At Filter, and only what the phaser moves or a point can start). */
+  #axes(): ('Pan' | 'Tilt')[] { return (['Pan', 'Tilt'] as const).filter((a) => this.on(a)); }
+  /**
+   * Changes the picked points' Pan / Tilt through `fn` (positions in the
+   * edited layer; Free handle offsets go through the linear part `lin`).
+   */
+  #transform(fn: (x: number, y: number) => [number, number], lin: (x: number, y: number) => [number, number], around = true) {
+    const pick = this.pickedSteps, rel = this.relative, axes = this.#axes();
+    if (!pick.length || !axes.length) return;
+    const pan = this.valuesOf('Pan'), tilt = this.valuesOf('Tilt');
+    const cx = around ? pick.reduce((s, i) => s + pan[i], 0) / pick.length : 0;
+    const cy = around ? pick.reduce((s, i) => s + tilt[i], 0) / pick.length : 0;
+    const have = this.attrs;
+    this.update((q) => {
+      for (const i of pick) {
+        const [x, y] = fn(pan[i] - cx, tilt[i] - cy);
+        const next = { Pan: x + cx, Tilt: y + cy };
+        for (const a of axes) if (have.includes(a) || Math.abs(next[a] - (a === 'Pan' ? pan[i] : tilt[i])) > 0.005) putLayer(q, i, a, rel, this.clampV(Math.round(next[a] * 1000) / 1000));
+        const s = q.steps[i], fp = freeOf(q, s, 'Pan', rel), ft = freeOf(q, s, 'Tilt', rel);
+        if (fp || ft) {
+          const map = relLayer(q, rel) ? (s.free_rel ??= {}) : (s.free ??= {});
+          const o = lin(fp?.[0] ?? 0, ft?.[0] ?? 0), n = lin(fp?.[1] ?? 0, ft?.[1] ?? 0);
+          if (fp && axes.includes('Pan')) map.Pan = [o[0], n[0]];
+          if (ft && axes.includes('Tilt')) map.Tilt = [o[1], n[1]];
+        }
+      }
+    });
+  }
+  /** MoveX / MoveY: the picked points move by (dx, dy). */
+  moveBy(dx: number, dy: number) { this.#transform((x, y) => [x + dx, y + dy], (x, y) => [x, y], false); }
+  /** Size: the picked points scale from their middle (MA held: one axis only). */
+  scaleBy(f: number, axis?: 'Pan' | 'Tilt') {
+    const fx = axis === 'Tilt' ? 1 : f, fy = axis === 'Pan' ? 1 : f;
+    this.#transform((x, y) => [x * fx, y * fy], (x, y) => [x * fx, y * fy]);
+  }
+  /** Rotate: the picked points turn around their middle (degrees, counter-clockwise). */
+  turnBy(deg: number) {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+    const r = (x: number, y: number): [number, number] => [x * c - y * s, x * s + y * c];
+    this.#transform(r, r);
+  }
+  /** Aspect: wider and flatter (or narrower and taller), points and handles together. */
+  aspectBy(f: number) { this.#transform((x, y) => [x * f, y / f], (x, y) => [x * f, y / f]); }
+  /** Handle: the picked points' Accel and Decel together, both axes (longer handles = rounder). */
+  handleBy(d: number) {
+    const axes = this.#axes().filter((a) => this.attrs.includes(a));
+    this.update((q) => q.steps.forEach((s, i) => {
+      if (!this.picked(i)) return;
+      for (const a of axes) for (const k of ['accel', 'decel'] as const) {
+        s.ease ??= {};
+        s.ease[a] ??= [s.accel ?? -1, s.decel ?? -1];
+        s.ease[a][k === 'accel' ? 0 : 1] = Math.max(-1, Math.min(2, Math.round((s.ease[a][k === 'accel' ? 0 : 1] + d) * 100) / 100));
+      }
+    }));
+  }
+  /** Size of the picked points (half their spread) for the encoder readout. */
+  readonly spanText: string = $derived.by(() => {
+    const pick = this.pickedSteps, pan = this.valuesOf('Pan'), tilt = this.valuesOf('Tilt');
+    if (pick.length < 2) return '–';
+    const w = Math.max(...pick.map((i) => pan[i])) - Math.min(...pick.map((i) => pan[i]));
+    const h = Math.max(...pick.map((i) => tilt[i])) - Math.min(...pick.map((i) => tilt[i]));
+    return `${Math.round(w * 100)} × ${Math.round(h * 100)}`;
+  });
+
+  // ------------------------------------------------------------ 1D rows and Sheet (per attribute)
+  /** True if `a` is edited in the relative layer when it is shown on its own row. */
+  relOf(a: string): boolean {
+    const p = this.phaser;
+    if (!p) return false;
+    if (p.mode === 'relative') return this.#layer !== 'abs';
+    if (this.#layer) return this.#layer === 'rel';
+    const hasAbs = p.steps.some((s) => s.values[a] !== undefined);
+    const hasRel = p.steps.some((s) => s.relative?.[a] !== undefined);
+    return hasRel && !hasAbs;
+  }
+  /** Values of `a` per step in one layer (gaps hold the step before; none = 0 relative, else the base). */
+  valuesIn(a: string, rel: boolean): number[] {
+    const p = this.phaser;
+    if (!p) return [];
+    let last = p.steps.map((s) => shownOf(p, s, a, rel)).find((v) => v !== undefined) ?? (rel ? 0 : this.baseAbs(a));
+    return p.steps.map((s) => (last = shownOf(p, s, a, rel) ?? last));
+  }
+  /** Where the fixtures point on `a` (programmer value of the first target fixture, else the middle). */
+  baseAbs(a: string): number {
+    const vals = engine.snap?.state.programmer.values ?? {};
+    for (const id of this.target.fixtures) {
+      const v = vals[String(id)]?.[a] ?? vals[String(mainOf(id))]?.[a];
+      if (v !== undefined) return v;
+    }
+    return isIntensity(a) ? 0 : 0.5;
+  }
+  /** Writes `a` at step `i` in a given layer (inside pe.update). */
+  putAt(q: Phaser, i: number, a: string, rel: boolean, v: number) {
+    putLayer(q, i, a, rel, rel ? Math.max(-1, Math.min(1, v)) : Math.max(0, Math.min(1, v)));
+  }
+  /** Moves the 2D point of step `i` in one layer (Abs+Rel view: each square edits its own layer). */
+  setPointIn(i: number, rel: boolean, pan: number, tilt: number) {
+    const cur = { Pan: this.valuesIn('Pan', rel)[i], Tilt: this.valuesIn('Tilt', rel)[i] }, have = this.attrs;
+    this.#layer = rel ? 'rel' : 'abs';
+    this.update((q) => {
+      for (const [a, v] of [['Pan', pan], ['Tilt', tilt]] as const) {
+        if (!this.on(a)) continue;
+        if (have.includes(a) || Math.abs(v - cur[a]) > 0.005) this.putAt(q, i, a, rel, Math.round(v * 1000) / 1000);
+      }
+    });
+  }
+
   /** MA3 step bar arrows: the previous / next step alone. */
   stepBy(d: number) {
     const n = this.phaser?.steps.length ?? 0;
@@ -437,7 +587,7 @@ class PhaserEdit {
   setPoint(i: number, pan: number, tilt: number) {
     const rel = this.relative, have = this.attrs, cur = { Pan: this.valuesOf('Pan')[i], Tilt: this.valuesOf('Tilt')[i] };
     // An axis the phaser does not move yet joins only once the point really moves along it.
-    const put = (q: Phaser, a: 'Pan' | 'Tilt', v: number) => { if (have.includes(a) || Math.abs(v - cur[a]) > 0.005) putLayer(q, i, a, rel, this.clampV(v)); };
+    const put = (q: Phaser, a: 'Pan' | 'Tilt', v: number) => { if (!this.on(a)) return; if (have.includes(a) || Math.abs(v - cur[a]) > 0.005) putLayer(q, i, a, rel, this.clampV(v)); };
     this.update((q) => { put(q, 'Pan', pan); put(q, 'Tilt', tilt); });
   }
   /** Encoder turn on the step value: the selected step, or every step with All. */
@@ -449,7 +599,8 @@ class PhaserEdit {
   addPoint(rel: boolean) { this.#layer = rel ? 'rel' : 'abs'; this.addStep(); }
   /** MA3 Forms: new steps for the edited attributes in the edited layer. */
   form(f: Form) {
-    const attrs = this.view === '2d' ? ['Pan', 'Tilt'] : [this.attr], rel = this.relative;
+    const attrs = (this.view === '2d' ? ['Pan', 'Tilt'] : this.view === 'curve' ? this.attrs : [this.attr]).filter((a) => this.on(a)), rel = this.relative;
+    if (!attrs.length) return;
     // New steps with their own curves: a linked shape would write over them.
     this.update((q) => { if (!rel && q.mode === 'relative') toLayered(q); unlinkShape(q); applyForm(q, f, attrs, rel); });
     this.step = 0;
@@ -554,6 +705,7 @@ class PhaserEdit {
   }
   /** MA3 Mirror X / Y: the picked points mirrored across their middle on `a` (Pan = X, Tilt = Y). */
   mirror(a: 'Pan' | 'Tilt') {
+    if (!this.on(a)) return;
     const rel = this.relative, v = this.valuesOf(a), pick = this.pickedSteps;
     if (!pick.length) return;
     const lo = Math.min(...pick.map((i) => v[i])), hi = Math.max(...pick.map((i) => v[i])), mid = (lo + hi) / 2;

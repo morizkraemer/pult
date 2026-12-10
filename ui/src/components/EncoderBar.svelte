@@ -23,6 +23,7 @@
   import { ALIGNS } from '../lib/matricks';
   import { NO_MATRICKS, presetAddress, type ChannelDef, type FixtureId, type Preset } from '../lib/types';
   import { calc, type CalcKey } from '../lib/calc.svelte';
+  import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { focus, stepper, type FocusTarget } from '../lib/focus.svelte';
   import {
     LAYERS, LAYER_GROUPS, layerGroupOf, type LayerGroup, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, LAYER_CALC, layerValue, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
@@ -503,11 +504,39 @@
   };
   const alignSym = $derived(ALIGNS.find((x) => x.id === align)?.sym ?? 'Off');
   const gm = $derived(snap?.state.grand_master ?? 1);
+  // ---- MA3 2D Bar: the phaser editor's 2D tools on the encoders. They act
+  // on the picked steps of the phaser the editor shows (its step bar).
+  type TwoD = { id: string; name: string; fn: string; text: string; nudge: (d: number) => void };
+  const twoD = $derived(layer === 'twod');
+  const pctOf = (v: number) => `${v > 0 && pe.relative ? '+' : ''}${Math.round(v * 100)}`;
+  const twoDEncs = $derived.by<TwoD[]>(() => {
+    if (!pe.phaser || !pe.panTilt) return [];
+    const k = pe.pickedSteps, fine = ui.resolution === 'fine' ? 0.1 : 1, span = pe.relative ? pe.range : 1;
+    const avg = (a: string) => { const v = pe.valuesOf(a); return k.length ? k.reduce((s, i) => s + v[i], 0) / k.length : 0; };
+    const after = () => pe.flush();
+    const on = (fn: () => void) => { fn(); after(); };
+    return [
+      { id: 'mx', name: 'MoveX', fn: '2D · Pan of the picked steps', text: pctOf(avg('Pan')), nudge: (d) => on(() => pe.moveBy(d * span * fine, 0)) },
+      { id: 'my', name: 'MoveY', fn: '2D · Tilt of the picked steps', text: pctOf(avg('Tilt')), nudge: (d) => on(() => pe.moveBy(0, d * span * fine)) },
+      { id: 'size', name: 'Size', fn: '2D · scale from their middle', text: pe.spanText, nudge: (d) => on(() => pe.scaleBy(Math.exp(d * fine))) },
+      { id: 'rot', name: 'Rotate', fn: '2D · turn around their middle', text: '↻', nudge: (d) => on(() => pe.turnBy(-d * 360 * fine)) },
+      { id: 'step', name: 'Select Step', fn: '2D · one step at a time', text: pe.selStep === null ? `All / ${pe.phaser!.steps.length}` : `${pe.pickedSteps.map((i) => i + 1).join('+')} / ${pe.phaser!.steps.length}`, nudge: stepTurn },
+      { id: 'hdl', name: 'Handle', fn: '2D · Accel + Decel together', text: `${Math.round(pe.ease('accel') * 100)} %`, nudge: (d) => on(() => pe.handleBy(d * 3 * fine)) },
+      { id: 'asp', name: 'Aspect', fn: '2D · wider / taller', text: pe.spanText, nudge: (d) => on(() => pe.aspectBy(Math.exp(d * fine))) },
+    ];
+  });
+  // Select Step: one notch per 1/12 turn.
+  const stepNotch = stepper(1 / 12);
+  function stepTurn(d: number) { const n = stepNotch(d); if (n) pe.stepBy(n); }
+  const twoDPages = $derived(Math.max(1, Math.ceil(twoDEncs.length / PER_PAGE)));
+  const twoDPage = $derived(encPage % twoDPages);
+  const twoDShown = $derived(twoDEncs.slice(twoDPage * PER_PAGE, (twoDPage + 1) * PER_PAGE));
+
   const pickLayer = (l: Layer) => { ui.encoderLayer = l; lastLayer[layerGroupOf(l).id] = l; menu = null; };
   // MA3 layer toolbar: the picked group's layers follow the group buttons;
   // each group comes back to the layer it was on.
   const lgroup = $derived(layerGroupOf(layer));
-  const lastLayer: Record<LayerGroup['id'], Layer> = { values: 'absolute', overall: 'speed', steps: 'accel' };
+  const lastLayer: Record<LayerGroup['id'], Layer> = { values: 'absolute', overall: 'speed', steps: 'accel', twod: 'twod' };
   const pickLayerGroup = (g: LayerGroup) => { if (g !== lgroup) ui.encoderLayer = lastLayer[g.id]; };
   const openPhaser = () => { screens.popup = { kind: 'phaser' }; menu = null; };
   const openMatricks = () => { screens.popup = { kind: 'matricks' }; menu = null; };
@@ -527,6 +556,7 @@
     const fns = timeLayer
       ? [timeNudge(false), timeNudge(true)]
       : layer === 'gridpos' ? [gridNudge('x'), gridNudge('y')]
+      : twoD ? twoDShown.map((t) => t.nudge)
         : shownAttrs.map((a) => nudge(a));
     if (inWindow && screens.screen.bars.encoderBar) return;
     controller.encoders = fns;
@@ -606,6 +636,15 @@
         Individual {timeLayer} per fixture: phasers ripple in by it, Store writes it into the cue.
       </div>
     {/if}
+  {:else if twoD}
+    {#if !twoDEncs.length}
+      <div class="hint dim">2D Bar: open a Pan / Tilt phaser in the phaser editor (Position, Phaser) to shape it here.</div>
+    {:else}
+      {#each twoDShown as t, i (t.id)}
+        <Encoder turned={turned(i)} focused={focus.is(`2d:${t.id}`)} onTap={() => focus.set(plainFocus(`2d:${t.id}`, t.name, () => twoDEncs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color={lcolor} onNudge={t.nudge} fine={ui.resolution === 'fine'} />
+      {/each}
+      {#each Array(Math.max(0, PER_PAGE - twoDShown.length)) as _, i (i)}<div class="encx" aria-hidden="true"></div>{/each}
+    {/if}
   {:else if layer === 'gridpos'}
     {#if !selection.length}
       <div class="hint dim">Select fixtures to see their selection grid positions.</div>
@@ -639,11 +678,11 @@
         <button type="button" class="tile c tool" onclick={openMatricks}>MAtricks</button>
       </div>
       <div class="r2">
-        <button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>
+        {#if twoD}<button type="button" class="set c pgb" onclick={() => (encPage = (twoDPage + 1) % twoDPages)}>2D Bar {twoDPage + 1} of {twoDPages}</button>{:else}<button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>{/if}
         <button type="button" class="set pgb" onclick={() => (ui.linkValues = ui.linkValues === 'single' ? 'feature' : 'single')}><span class="n">LINK VALUES</span>{ui.linkValues === 'single' ? 'Single' : 'Feature'}</button>
         <div class="grps">{@render groupButtons()}</div>
         <span class="arw" aria-hidden="true">▸</span>
-        <div class="lays">{@render layerButtons()}</div>
+        <div class="lays">{#if lgroup.id !== 'twod'}{@render layerButtons()}{:else}<span class="hint dim">MA3 2D Bar: the phaser editor's picked steps</span>{/if}</div>
         {@render stepBlock(true)}
       </div>
       <div class="r3">

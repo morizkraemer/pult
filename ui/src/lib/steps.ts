@@ -11,11 +11,11 @@ import { lineFixtures } from './attributes';
 import { expandUnits, mainOf } from './fixtureId';
 import { linePhaser, lineSlot, movesAbsolute, phaseRange, stepWidth, unitSteps, attributes } from './phaser';
 
-export type Layer = 'absolute' | 'relative' | 'fade' | 'delay' | 'speed' | 'phase' | 'measure' | 'accel' | 'decel' | 'transition' | 'width' | 'gridpos';
+export type Layer = 'absolute' | 'relative' | 'fade' | 'delay' | 'speed' | 'phase' | 'measure' | 'accel' | 'decel' | 'transition' | 'width' | 'gridpos' | 'twod';
 
 /** Which part of MA3's layer toolbar a layer is in: values, timing, the
  * whole phaser (purple) or each step (cyan). */
-export type LayerKind = 'value' | 'fade' | 'delay' | 'phaser' | 'step' | 'grid';
+export type LayerKind = 'value' | 'fade' | 'delay' | 'phaser' | 'step' | 'grid' | 'twod';
 export const LAYERS: { id: Layer; label: string; short: string; kind: LayerKind }[] = [
   { id: 'absolute', label: 'Absolute', short: 'Abs', kind: 'value' },
   { id: 'relative', label: 'Relative', short: 'Rel', kind: 'value' },
@@ -29,20 +29,23 @@ export const LAYERS: { id: Layer; label: string; short: string; kind: LayerKind 
   { id: 'transition', label: 'Transition', short: 'Trans', kind: 'step' },
   { id: 'width', label: 'Width', short: 'Width', kind: 'step' },
   { id: 'gridpos', label: 'GridPos', short: 'Grid', kind: 'grid' },
+  // MA3 2D Bar: the phaser editor's 2D tools on the encoders (MoveX, MoveY, Size, Rotate, Select Step, Handle, Aspect).
+  { id: 'twod', label: '2D Bar', short: '2D', kind: 'twod' },
 ];
 /** Colour of each layer kind (board A2): red values, green fade, orange
  * delay, purple whole phaser, cyan per step, grey grid. */
 export const LAYER_COLOR: Record<LayerKind, string> = {
-  value: '#e58b7f', fade: '#7fb383', delay: '#e0a050', phaser: '#b79be8', step: '#5fc4d8', grid: '#8f8f8f',
+  value: '#e58b7f', fade: '#7fb383', delay: '#e0a050', phaser: '#b79be8', step: '#5fc4d8', grid: '#8f8f8f', twod: '#7fa6e8',
 };
 export const LAYER_TINT: Partial<Record<LayerKind, string>> = { phaser: '#1a1622', step: '#122024' };
 /** MA3 layer toolbar groups: Values and Timings, Phaser Overall, Phaser
  * Steps; the picked group's layers follow after an arrow. GridPos sits
  * with Values (Pult; MA3 has it in the selection grid). */
-export const LAYER_GROUPS: { id: 'values' | 'overall' | 'steps'; label: string; short: string; kind: LayerKind; layers: Layer[] }[] = [
+export const LAYER_GROUPS: { id: 'values' | 'overall' | 'steps' | 'twod'; label: string; short: string; kind: LayerKind; layers: Layer[] }[] = [
   { id: 'values', label: 'Values and Timings', short: 'Values', kind: 'value', layers: ['absolute', 'relative', 'fade', 'delay', 'gridpos'] },
   { id: 'overall', label: 'Phaser Overall', short: 'Overall', kind: 'phaser', layers: ['speed', 'phase', 'measure'] },
   { id: 'steps', label: 'Phaser Steps', short: 'Steps', kind: 'step', layers: ['accel', 'decel', 'transition', 'width'] },
+  { id: 'twod', label: '2D Bar', short: '2D', kind: 'twod', layers: ['twod'] },
 ];
 export type LayerGroup = (typeof LAYER_GROUPS)[number];
 export const layerGroupOf = (l: Layer) => LAYER_GROUPS.find((g) => g.layers.includes(l)) ?? LAYER_GROUPS[0];
