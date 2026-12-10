@@ -110,6 +110,8 @@ describe('store', () => {
     expect(run('Store Cue', { editing: { sequence: 1, number: 3.5 } }).storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 3.5 });
   });
   it('stores presets with a scope, asking when they exist', () => {
+    expect(run('Store Preset 4.7', { storeDefaults: { ifNotEmpty: 'ask', cueOnly: false, shield: 'off', skipTracked: false, presetMode: 'global' } }).commands).toEqual([{ cmd: 'store_preset', preset: '4.7', scope: 'global' }]);
+    expect(run('Store Preset 4.7 /universal', { storeDefaults: { ifNotEmpty: 'ask', cueOnly: false, shield: 'off', skipTracked: false, presetMode: 'global' } }).commands).toEqual([{ cmd: 'store_preset', preset: '4.7', scope: 'universal' }]);
     expect(run('Store Preset 4.7 /universal').commands).toEqual([{ cmd: 'store_preset', preset: '4.7', scope: 'universal' }]);
     expect(run('Store Preset 4.4 /global').storeAsk).toEqual({ kind: 'preset', preset: '4.4', scope: 'global' });
     expect(run('Store Preset 4.4 /overwrite').commands).toEqual([{ cmd: 'store_preset', preset: '4.4', mode: 'overwrite' }]);

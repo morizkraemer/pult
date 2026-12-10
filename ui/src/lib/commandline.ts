@@ -416,12 +416,14 @@ export interface Context {
 }
 
 export type Shield = 'off' | 'up_from_zero' | 'above_zero';
-/** MA3 Store Settings: If not empty, Cue Only, Shield tracked values, plus Pult's Skip tracked values. */
+/** MA3 Store Settings: If not empty, Cue Only, Shield tracked values, Preset Mode, plus Pult's Skip tracked values. */
 export interface StoreDefaults {
   ifNotEmpty: 'ask' | 'merge' | 'overwrite' | 'remove' | 'release';
   cueOnly: boolean;
   shield: Shield;
   skipTracked: boolean;
+  /** MA3 Preset Mode: the mode a preset Store uses without /selective, /global or /universal. */
+  presetMode?: PresetScope;
 }
 
 /** Store into something that exists without an option: the Store options pop-up asks. */
@@ -760,10 +762,13 @@ export function plan(p: Parsed, ctx: Context): Plan {
           // /color, /position … or else of the current feature group.
           const kind = (p.options.find((o) => (PRESET_KINDS as string[]).includes(o)) as PresetKind | undefined) ?? ctx.presetKind;
           const preset = poolRef(presetRef(first), kind);
-          const scope = p.options.find((o) => (SCOPES as string[]).includes(o)) as PresetScope | undefined;
+          const typedScope = p.options.find((o) => (SCOPES as string[]).includes(o)) as PresetScope | undefined;
+          // Typed /global … wins; else the Store settings' Preset Mode (selective is the engine's default).
+          const dm = d?.presetMode && d.presetMode !== 'selective' ? d.presetMode : undefined;
+          const scope = typedScope ?? dm;
           const exists = ctx.show.presets.some((x) => presetAddress(x) === preset);
           const pm = mode ?? (exists && d && d.ifNotEmpty !== 'ask' && d.ifNotEmpty !== 'release' ? d.ifNotEmpty : undefined);
-          if (exists && !pm) return { commands: [], storeAsk: { kind: 'preset', preset, ...(p.label ? { name: p.label } : {}), ...(scope ? { scope } : {}) } };
+          if (exists && !pm) return { commands: [], storeAsk: { kind: 'preset', preset, ...(p.label ? { name: p.label } : {}), ...(typedScope ? { scope: typedScope } : {}) } };
           return { commands: [{ cmd: 'store_preset', preset, ...(scope ? { scope } : {}), ...(pm ? { mode: pm } : {}), ...(p.label ? { name: p.label } : {}) }] };
         }
         default: throw new Error(`can't store a ${first.kind}`);

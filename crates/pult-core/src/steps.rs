@@ -799,7 +799,9 @@ impl EngineState {
         let delta = if delta.is_finite() { delta } else { 0.0 };
         if layer == PhaserLayer::Phase {
             if set {
-                return Err(StateError::Invalid("set the phase with Phase x Thru y".into()));
+                return Err(StateError::Invalid(
+                    "set the phase with Phase x Thru y".into(),
+                ));
             }
             if !units.iter().any(|u| self.moved(show, *u, attr)) {
                 return Err(StateError::NoPhaser(attr.to_string()));
@@ -894,8 +896,7 @@ impl EngineState {
                     let base = p.transition;
                     for s in which {
                         let st = &mut p.steps[s];
-                        st.transition =
-                            Some(to(st.transition.unwrap_or(base)).clamp(0.0, 1.0));
+                        st.transition = Some(to(st.transition.unwrap_or(base)).clamp(0.0, 1.0));
                         st.own.insert(crate::model::StepField::Transition);
                     }
                 }
@@ -911,8 +912,7 @@ impl EngineState {
                     for s in which {
                         let st = &mut p.steps[s];
                         let v = st.relative.get(attr).copied().unwrap_or(0.0);
-                        st.relative
-                            .insert(attr.clone(), to(v).clamp(-1.0, 1.0));
+                        st.relative.insert(attr.clone(), to(v).clamp(-1.0, 1.0));
                     }
                 }
             }

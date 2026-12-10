@@ -6,8 +6,9 @@
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
   import type { PoolHead, WindowSettings } from '../lib/layout';
-  import { PRESET_POOLS, presetNumber, type Preset, type PresetKind, type Tile } from '../lib/types';
+  import { PRESET_POOLS, presetModes, presetNumber, type Preset, type PresetKind, type Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
+  import { storePrefs } from '../lib/storePrefs.svelte';
   import type { SwipeTarget } from '../lib/swipey.svelte';
 
   let { id, settings = {}, head }: { id: string; settings?: WindowSettings; head?: PoolHead } = $props();
@@ -21,7 +22,9 @@
   const used = $derived(new Set((prog?.lines ?? []).flatMap((l) => ('preset' in l.content ? [l.content.preset] : []))));
 
   // A preset holding a phaser is marked (MA3 shows its phaser symbol).
-  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, state: used.has(p.id) ? 'sel' : '', swatch: show ? presetColor(show, p) : undefined, phaser: !!p.phaser })));
+  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, state: used.has(p.id) ? 'sel' : '', swatch: show ? presetColor(show, p) : undefined, phaser: !!p.phaser, modes: presetModes(p) })));
+  // MA3 shows the pool's default preset mode as one letter in the title's top right.
+  const modeLetter = $derived((storePrefs.get().presetMode ?? 'selective')[0].toUpperCase());
   const count = (k: string) => show?.presets.filter((p) => p.kind === k).length ?? 0;
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 
@@ -44,7 +47,7 @@
   {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={kind === p.kind} onclick={() => pick(p.kind)}>{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
 </div>
 {/if}
-<Pool title="Presets" bare head={head && { ...head, title: `${pool?.pool} ${pool?.name}`, mark: dynamic ? 'Dyn' : '' }} {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
+<Pool title="Presets" bare head={head && { ...head, title: `${pool?.pool} ${pool?.name}`, mark: `${dynamic ? 'Dyn ' : ''}${modeLetter}` }} {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
 
 <style>
   .kinds { display: flex; gap: 2px; padding: 3px 3px 0; align-items: center; flex-wrap: wrap; font-size: 10px; }

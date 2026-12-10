@@ -28,7 +28,7 @@
     cueOnly = ask.kind === 'cue' ? ask.cueOnly ?? d.cueOnly : false;
     skipTracked = ask.kind === 'cue' ? ask.skipTracked ?? d.skipTracked : false;
     filter = ask.kind === 'cue' ? [...(ask.filter ?? [])] : [];
-    scope = ask.kind === 'preset' ? ask.scope ?? 'selective' : 'selective';
+    scope = ask.kind === 'preset' ? ask.scope ?? d.presetMode ?? 'selective' : 'selective';
   });
   const seq = $derived(ask?.kind === 'cue' ? show?.sequences.find((s) => s.id === ask.sequence) : undefined);
   const cue = $derived(ask?.kind === 'cue' ? seq?.cues.find((c) => c.number === ask.number) : undefined);
