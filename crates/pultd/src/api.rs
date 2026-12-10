@@ -471,6 +471,10 @@ pub enum Command {
     /// key label; keys bound to a controller show them.
     KeyLights {
         lights: std::collections::BTreeMap<String, pult_core::input::Light>,
+        /// A command is typed: executor keys and ring pads name their
+        /// executor for it instead of pressing it.
+        #[serde(default)]
+        typing: bool,
     },
 }
 

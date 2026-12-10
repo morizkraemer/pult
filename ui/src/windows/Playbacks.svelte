@@ -4,6 +4,9 @@
   import { pageExecutors } from '../lib/executors';
   import ExecutorStrip from '../components/ExecutorStrip.svelte';
   import Fader from '../components/Fader.svelte';
+  import { tick } from 'svelte';
+  import { rights } from '../lib/rights.svelte';
+  import { dragRing, gridWidth, ringDrag, rings, type ShownRing } from '../lib/ring.svelte';
 
   const snap = $derived(engine.snap);
   const page = $derived(snap?.state.page ?? 1);
@@ -26,9 +29,39 @@
   const shown = $derived(execs.slice(start, start + fit));
   const per = $derived(shown.length ? (avail - 2 * (shown.length - 1)) / shown.length : 0);
   const keysShown = $derived(per >= 160 ? 4 : per >= 120 ? 3 : per >= 84 ? 2 : per >= 48 ? 1 : 0);
+
+  // Controller rings on the faders (dragged here from a Button executors
+  // window): a box around the executors their pads and faders play.
+  const ringsF = $derived(rings(engine.show).filter((r) => r.area === 'faders'));
+  // Keep the first ring in view (◀ ▶ shift), not while it is dragged.
+  $effect(() => {
+    const r = ringsF[0];
+    if (!r || ringDrag.active || fit >= execs.length) return;
+    const i = r.origin - 1, last = Math.min(execs.length, i + r.cols) - 1;
+    if (i < start) first = i;
+    else if (last >= start + fit) first = Math.max(0, last - fit + 1);
+  });
+  let stripsEl = $state<HTMLDivElement>();
+  let boxes = $state<{ r: ShownRing; left: number; width: number; handle: boolean }[]>([]);
+  $effect(() => {
+    // Measured after the strips are drawn for this size and range.
+    void [shown, W, H];
+    const list = ringsF;
+    tick().then(() => {
+      if (!stripsEl) return;
+      const base = stripsEl.getBoundingClientRect();
+      const at = (slot: number) => stripsEl!.querySelector<HTMLElement>(`[data-fslot="${slot}"]`)?.getBoundingClientRect();
+      boxes = list.flatMap((r) => {
+        const slots = Array.from({ length: r.cols }, (_, i) => r.origin + i).filter((sl) => at(sl));
+        if (!slots.length) return [];
+        const a = at(slots[0])!, b = at(slots[slots.length - 1])!;
+        return [{ r, left: a.left - base.left, width: b.right - a.left, handle: slots.includes(r.origin + r.cols - 1) }];
+      });
+    });
+  });
 </script>
 
-<div class="strips" bind:clientWidth={W} bind:clientHeight={H}>
+<div class="strips" bind:this={stripsEl} bind:clientWidth={W} bind:clientHeight={H}>
   {#each shown as x (x.slot)}<ExecutorStrip {x} {page} {keysShown} />{/each}
   <div class="gm" class:short style="width:{gmW}px">
     {#if fit < execs.length}
@@ -42,10 +75,26 @@
     {#if short}<span class="m dim gml">Grand</span>{:else}<div class="lcd"><span class="m dim" style="font-size:9px">MASTER</span><span>Grand</span></div>{/if}
     <Fader value={snap?.state.grand_master ?? 1} onChange={(v) => engine.fire({ cmd: 'grand_master', value: v })} label="Grand master" />
   </div>
+  {#each boxes as b (b.r.device)}
+    <div class="ring" class:idle={!(snap?.input?.ring_on ?? []).includes(b.r.device)} class:drag={ringDrag.active && ringDrag.device === b.r.device}
+      style="left:{b.left - 2}px;width:{b.width + 4}px;--rc:{b.r.color}">
+      {#if b.handle}
+        <span class="tag" role="slider" tabindex="-1" aria-label="Move the {b.r.tag} ring" aria-valuenow={b.r.origin} title="{b.r.device}: drag onto buttons or faders"
+          onpointerdown={(e) => { if (rights.canProgram) dragRing(e, b.r, gridWidth(engine.show?.input)); }}>{b.r.tag} <span class="gr">⠿</span></span>
+      {/if}
+    </div>
+  {/each}
 </div>
 
 <style>
-  .strips { height: 100%; display: flex; gap: 2px; padding: 3px; }
+  .strips { height: 100%; display: flex; gap: 2px; padding: 3px; position: relative; overflow: hidden; }
+  .ring { position: absolute; top: 1px; bottom: 1px; border: 2px solid var(--rc); border-radius: 3px; pointer-events: none; box-sizing: border-box; }
+  .ring.idle { border-style: dashed; }
+  .ring.drag { box-shadow: 0 0 0 1px var(--rc), 0 0 12px color-mix(in srgb, var(--rc) 45%, transparent); }
+  .tag { position: absolute; top: -1px; right: -1px; padding: 0 4px; font: 700 9px/13px 'JetBrains Mono', ui-monospace, monospace; color: #111; background: var(--rc);
+    border-radius: 0 2px 0 2px; white-space: nowrap; pointer-events: auto; cursor: grab; touch-action: none; }
+  .tag::before { content: ''; position: absolute; inset: -8px 0 -10px -12px; }
+  .gr { opacity: .7; }
   .shift { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
   .shift .tile { height: 34px; }
   .shift .tile:disabled { opacity: .3; }

@@ -47,9 +47,12 @@ class Controller {
   }
 
   /** `{type: "input", target: "key"|"encoder", …}` from the engine. */
-  handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number }) {
+  handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number; text?: string }) {
     if (!this.takesInput) return;
-    if (msg.target === 'key' && msg.key) {
+    if (msg.target === 'object' && msg.text) {
+      // An executor key or pad pressed with a command typed: as a tap on it.
+      void ui.object(msg.text, () => {});
+    } else if (msg.target === 'key' && msg.key) {
       const k = commandKey(msg.key);
       if (msg.pressed) {
         this.held.add(msg.key); k?.act();
@@ -97,10 +100,12 @@ class Controller {
         const labels = new Set<string>();
         for (const b of engine.show?.input?.bindings ?? []) if (b.target.kind === 'key') labels.add(b.target.key);
         const lights = keyLights(labels, this.lightState);
-        const j = JSON.stringify(lights);
+        // A typed command: executor keys and pads complete it instead of pressing.
+        const typing = !!ui.line.trim() || !!ui.pick;
+        const j = JSON.stringify([lights, typing]);
         if (j === last) return;
         last = j;
-        engine.fire({ cmd: 'key_lights', lights });
+        engine.fire({ cmd: 'key_lights', lights, typing });
       });
     });
   }

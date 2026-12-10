@@ -49,42 +49,117 @@ pub const BUTTON_GRID: u16 = 8;
 /// Highest slot a ring reaches.
 const RING_LAST: u16 = 9999;
 
-/// One device's ring: `cols` x `rows` button executors starting at
-/// `origin` (top left) on the button grid. Pad n (0-based, row by row)
-/// plays `origin + (n / cols) * grid + n % cols` on the current page.
+/// Where a ring sits.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RingArea {
+    /// On the button grid (101 and up).
+    #[default]
+    Buttons,
+    /// On the fader executors: a column per executor, a row per key.
+    Faders,
+}
+
+/// One device's ring. On the buttons: `cols` x `rows` button executors
+/// starting at `origin` (top left) on the button grid; pad n (0-based,
+/// row by row) plays `origin + (n / cols) * grid + n % cols`. On the
+/// faders: `cols` fader executors from slot `origin`; pad n plays key
+/// `n / cols` of executor `origin + n % cols`. Always on the current page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Ring {
     pub device: String,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub area: RingArea,
     pub origin: u16,
     pub cols: u16,
     pub rows: u16,
+    /// First fader executor the device's ring faders play: the ring's
+    /// slot while it is on the faders, where it was last on them while it
+    /// is on the buttons (1 if never).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faders: Option<u16>,
     /// "#rrggbb"; the UI picks one by order when it is left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
 }
 
+/// Fader executor slots a ring can cover (slots below the buttons).
+pub const FADER_LAST: u16 = RING_FIRST - 1;
+/// Keys an executor has at most (rows of a ring on the faders).
+pub const EXEC_KEYS: u16 = 4;
+
 impl Ring {
     pub fn new(device: &str) -> Ring {
         Ring {
             device: device.to_string(),
+            area: RingArea::Buttons,
             origin: RING_FIRST,
             cols: 4,
             rows: 4,
+            faders: None,
             color: None,
         }
     }
     /// The slot pad `index` plays, if the pad is inside the ring.
     pub fn slot(&self, index: u16, grid: u16) -> Option<u16> {
+        self.pad(index, grid).map(|(slot, _)| slot)
+    }
+    /// Slot and executor key pad `index` plays, if inside the ring (on
+    /// the faders, rows past the executor's keys play nothing).
+    pub fn pad(&self, index: u16, grid: u16) -> Option<(u16, usize)> {
         let cols = self.cols.max(1);
         if index >= cols * self.rows.max(1) {
             return None;
         }
-        let s = self.origin as u32 + (index / cols) as u32 * grid as u32 + (index % cols) as u32;
-        u16::try_from(s).ok()
+        let (row, col) = (index / cols, index % cols);
+        match self.area {
+            RingArea::Faders => {
+                let slot = self.origin + col;
+                (row < EXEC_KEYS && slot <= FADER_LAST).then_some((slot, row as usize))
+            }
+            RingArea::Buttons => {
+                let s = self.origin as u32 + row as u32 * grid as u32 + col as u32;
+                u16::try_from(s).ok().map(|s| (s, 0))
+            }
+        }
+    }
+    /// The fader executor the ring's fader `index` plays.
+    pub fn fader_slot(&self, index: u16) -> Option<u16> {
+        let first = match self.area {
+            RingArea::Faders => self.origin,
+            RingArea::Buttons => self.faders.unwrap_or(1),
+        };
+        let slot = first + index;
+        (slot <= FADER_LAST).then_some(slot)
+    }
+    /// Fader origin kept on the faders: 1 to the last slot that fits it.
+    pub fn place_faders(slot: i32, cols: u16) -> u16 {
+        slot.clamp(1, (FADER_LAST as i32 - cols as i32 + 1).max(1)) as u16
+    }
+    /// Normalised: origin on its area, `faders` follows a ring on the faders.
+    pub fn tidy(mut self, grid: u16) -> Ring {
+        self.cols = self.cols.clamp(1, 16);
+        self.rows = self.rows.clamp(1, 16);
+        match self.area {
+            RingArea::Faders => {
+                self.origin = Ring::place_faders(self.origin as i32, self.cols);
+                self.faders = Some(self.origin);
+            }
+            RingArea::Buttons => {
+                self.cols = self.cols.min(grid);
+                let i = self.origin.max(RING_FIRST) as i32 - RING_FIRST as i32;
+                let g = grid.max(1) as i32;
+                self.origin = Ring::place(i / g, i % g, self.cols, grid);
+            }
+        }
+        self
     }
     /// The ring moved by `dx` columns and `dy` rows, kept on the grid:
     /// at or after 101, whole width inside a grid row.
     pub fn moved(&self, dx: i32, dy: i32, grid: u16) -> u16 {
+        if self.area == RingArea::Faders {
+            return Ring::place_faders(self.origin as i32 + dx, self.cols);
+        }
         let g = grid.max(1) as i32;
         let i = self.origin as i32 - RING_FIRST as i32;
         let (row, col) = (i.div_euclid(g), i.rem_euclid(g));
@@ -195,6 +270,12 @@ pub enum InputTarget {
     /// Pad `index` (0-based, row by row) of this device's ring: the key
     /// of the button executor under it on the current page.
     RingPad {
+        index: u16,
+    },
+    /// Fader `index` (0-based) of this device's ring: the fader executor
+    /// under the ring's column `index` while it is on the faders, else
+    /// where it was last on them.
+    RingFader {
         index: u16,
     },
     /// Moves this device's ring by `cols` columns and `rows` rows.
@@ -339,6 +420,12 @@ pub enum ScreenEvent {
         index: u8,
         delta: f32,
     },
+    /// An executor key or ring pad pressed while a command is typed:
+    /// the screen completes the command with these words ("Executor
+    /// 1.105"), as a tap on the executor would.
+    Object {
+        text: String,
+    },
 }
 
 /// A message to send back to a device.
@@ -381,6 +468,10 @@ struct BindState {
     /// Index of the binding that took the last press, so the release
     /// reaches it even if pads mode changed in between.
     held_by: Option<usize>,
+    /// Executor key the held ring pad pressed.
+    held_key: usize,
+    /// The press went to the command line: its release does nothing.
+    named: bool,
 }
 
 /// Pads mode of one device.
@@ -435,6 +526,10 @@ pub struct InputRuntime {
     displays: BTreeMap<String, Vec<u8>>,
     /// Pads mode per device.
     pub pads: BTreeMap<String, PadsState>,
+    /// A command is typed on the screen with controller input on (Store,
+    /// Move, Label …): executor keys and ring pads name their executor
+    /// for it instead of pressing it.
+    pub typing: bool,
     /// Ring moves asked for by controls (device, columns, rows); the
     /// engine applies them to the show and clears this.
     pub ring_moves: Vec<(String, i16, i16)>,
@@ -582,7 +677,7 @@ impl InputRuntime {
                     let s = self.states.entry(key.clone()).or_default();
                     let had = s.held_by;
                     let was_down = s.last_hw.is_some_and(|v| v >= 0.5);
-                    if let Some(e) = drive(show, st, b, s, ev, now) {
+                    if let Some(e) = drive(show, st, b, s, ev, now, self.typing) {
                         out.push(e);
                     }
                     if pressed(ev) && !was_down {
@@ -696,12 +791,20 @@ impl InputRuntime {
             let look = match &b.target {
                 InputTarget::PadsMode => Some(Look::on_off(ring_on, Light::Dim)),
                 InputTarget::RingPad { index } => {
-                    let slot = show.input.ring(&b.device).slot(*index, show.input.grid());
-                    Some(match slot {
-                        Some(slot) => exec_key_look(show, st, slot, None, 0),
+                    let pad = show.input.ring(&b.device).pad(*index, show.input.grid());
+                    Some(match pad {
+                        Some((slot, key)) => exec_key_look(show, st, slot, None, key),
                         None => Look::light(Light::Off),
                     })
                 }
+                InputTarget::RingFader { index } => Some(Look::Level(
+                    show.input
+                        .ring(&b.device)
+                        .fader_slot(*index)
+                        .and_then(|slot| exec_for(show, st, slot, None))
+                        .map(|id| fader_level(show, st, id))
+                        .unwrap_or(0.0),
+                )),
                 t => target_look(show, st, t, b.mode, s, &self.key_lights),
             };
             let Some(look) = look else {
@@ -836,9 +939,20 @@ fn drive(
     s: &mut BindState,
     ev: &InputEvent,
     now: f64,
+    typing: bool,
 ) -> Option<ScreenEvent> {
     let level = ev.value.clamp(0.0, 1.0);
     match &b.target {
+        InputTarget::RingFader { index } => {
+            let slot = show.input.ring(&b.device).fader_slot(*index)?;
+            let id = exec_for(show, st, slot, None)?;
+            let console = fader_level(show, st, id);
+            if pick_up(b, s, Some(id), console, level) {
+                let _ = st.set_fader(show, id, level, now);
+                s.sent = Some((Some(id), fader_level(show, st, id)));
+            }
+            None
+        }
         InputTarget::ExecutorFader { slot, page } => {
             let id = exec_for(show, st, *slot, *page)?;
             let console = fader_level(show, st, id);
@@ -897,12 +1011,34 @@ fn drive(
                 s.toggled = !s.toggled;
                 down = s.toggled;
             }
-            let ring_slot = match key_target {
+            let ring_pad = match key_target {
                 InputTarget::RingPad { index } => {
-                    show.input.ring(&b.device).slot(*index, show.input.grid())
+                    show.input.ring(&b.device).pad(*index, show.input.grid())
                 }
                 _ => None,
             };
+            // A command is typed: the executor completes it (Store, Move,
+            // Label …), as a tap on screen does; its release does nothing.
+            let exec_slot = match key_target {
+                InputTarget::ExecutorKey { slot, page, .. } => Some((*slot, *page)),
+                InputTarget::RingPad { .. } => ring_pad.map(|(slot, _)| (slot, None)),
+                _ => None,
+            };
+            if let Some((slot, page)) = exec_slot {
+                if down && typing {
+                    s.named = true;
+                    let shown = exec_for(show, st, slot, page)
+                        .and_then(|id| show.executor(id))
+                        .map(|e| e.page)
+                        .unwrap_or(page.unwrap_or(st.page));
+                    return Some(ScreenEvent::Object {
+                        text: format!("Executor {shown}.{slot}"),
+                    });
+                }
+                if !down && std::mem::take(&mut s.named) {
+                    return None;
+                }
+            }
             match key_target {
                 InputTarget::ExecutorKey { slot, key, page } => {
                     let id = if down {
@@ -916,14 +1052,16 @@ fn drive(
                     None
                 }
                 InputTarget::RingPad { .. } => {
-                    let id = if down {
-                        let id = exec_for(show, st, ring_slot?, None)?;
+                    let (id, key) = if down {
+                        let (slot, key) = ring_pad?;
+                        let id = exec_for(show, st, slot, None)?;
                         s.held = Some(id);
-                        id
+                        s.held_key = key;
+                        (id, key)
                     } else {
-                        s.held.take()?
+                        (s.held.take()?, s.held_key)
                     };
-                    let _ = st.executor_key(show, id, 0, down, now);
+                    let _ = st.executor_key(show, id, key, down, now);
                     None
                 }
                 InputTarget::PageNext if down => {
@@ -1059,7 +1197,7 @@ fn target_look(
         InputTarget::Encoder { .. } => return None,
         InputTarget::PadsMode | InputTarget::RingMove { .. } => Look::light(Light::Dim),
         // Worked out in `tick` (needs the device's ring).
-        InputTarget::RingPad { .. } => return None,
+        InputTarget::RingPad { .. } | InputTarget::RingFader { .. } => return None,
     })
 }
 
@@ -1234,9 +1372,11 @@ impl Profile {
                         InputMode::Auto,
                     ));
                 }
+                // Faders follow the ring's columns (or where it was last
+                // on the faders: executors 1-4 until it has been there).
                 out.push(b(
                     Control::PitchBend { channel: col + 5 },
-                    InputTarget::ExecutorFader { slot, page: None },
+                    InputTarget::RingFader { index: col as u16 },
                     InputMode::Auto,
                 ));
                 out.push(b(
@@ -1310,6 +1450,34 @@ impl Profile {
         } else {
             vec![]
         }
+    }
+
+    /// Shows from before ring faders: the device's faders still bound to
+    /// executors 1, 2 … as in the old default layout move to the ring's
+    /// faders. Returns how many changed.
+    pub fn upgrade_ring_faders(&self, device: &str, have: &mut [Binding]) -> usize {
+        let defaults = self.default_bindings(device);
+        let mut n = 0;
+        for d in defaults.iter() {
+            let InputTarget::RingFader { index } = d.target else {
+                continue;
+            };
+            for b in have
+                .iter_mut()
+                .filter(|b| b.device == device && b.control == d.control)
+            {
+                if b.target
+                    == (InputTarget::ExecutorFader {
+                        slot: index + 1,
+                        page: None,
+                    })
+                {
+                    b.target = d.target.clone();
+                    n += 1;
+                }
+            }
+        }
+        n
     }
 
     /// Characters the device's display shows (0: no display).
@@ -2008,6 +2176,85 @@ mod tests {
             crate::model::KeyFunction::Empty;
         let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
         assert_eq!(fb[0].midi, vec![0x90, 0, 0], "Empty key: dark");
+    }
+
+    #[test]
+    fn ring_on_the_faders_plays_executor_keys_and_moves_the_faders() {
+        let (mut show, b) = ring_show();
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        let mut r = show.input.ring("Traktor Kontrol F1");
+        r.area = RingArea::Faders;
+        r.origin = 2;
+        show.input.put_ring(r.tidy(8));
+        assert_eq!(show.input.ring("Traktor Kontrol F1").faders, Some(2));
+        let ring = show.input.ring("Traktor Kontrol F1");
+        // Pad 6 = row 2, column 2: executor 3, key 2.
+        assert_eq!(ring.pad(5, 8), Some((3, 1)));
+        assert_eq!(ring.pad(12, 8), Some((2, 3)), "4th row: 4th key");
+        assert_eq!(ring.fader_slot(0), Some(2));
+        // F1 fader 1 now moves executor 2.
+        let id2 = show
+            .executors
+            .iter()
+            .find(|e| e.page == 1 && e.slot == 2)
+            .unwrap()
+            .id;
+        let f1 = |v: u16| {
+            InputEvent::from_midi(
+                "Traktor Kontrol F1",
+                &[0xe4, (v & 0x7f) as u8, (v >> 7) as u8],
+            )
+            .unwrap()
+        };
+        let before = st.fader(id2);
+        // Pick up: start at the console level, then move.
+        let lv = (before * 16383.0) as u16;
+        rt.event(&show, &b, &mut st, &f1(lv), 0.0);
+        rt.event(&show, &b, &mut st, &f1(lv / 2), 0.1);
+        assert!(
+            (st.fader(id2) - before / 2.0).abs() < 0.01,
+            "{} vs {}",
+            st.fader(id2),
+            before
+        );
+        // Back on the buttons: the faders stay on 2-5.
+        let mut r = show.input.ring("Traktor Kontrol F1");
+        r.area = RingArea::Buttons;
+        r.origin = 101;
+        let r = r.tidy(8);
+        assert_eq!(r.fader_slot(0), Some(2));
+    }
+
+    #[test]
+    fn pads_name_their_executor_while_a_command_is_typed() {
+        let (show, b) = ring_show();
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        rt.typing = true;
+        // Pads mode off: pad 2 is executor 2's first key.
+        let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.0);
+        assert_eq!(
+            out,
+            vec![ScreenEvent::Object {
+                text: "Executor 1.2".into()
+            }]
+        );
+        assert!(rt
+            .event(&show, &b, &mut st, &f1_note(1, false), 0.1)
+            .is_empty());
+        // Ring pad 1 = 101.
+        rt.event(&show, &b, &mut st, &f1_note(19, true), 0.2);
+        rt.event(&show, &b, &mut st, &f1_note(19, false), 0.3);
+        let out = rt.event(&show, &b, &mut st, &f1_note(0, true), 0.4);
+        assert_eq!(
+            out,
+            vec![ScreenEvent::Object {
+                text: "Executor 1.101".into()
+            }]
+        );
+        rt.event(&show, &b, &mut st, &f1_note(0, false), 0.5);
+        assert!(!running(&st, 500), "named, not pressed");
     }
 
     #[test]

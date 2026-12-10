@@ -16,8 +16,7 @@
   import { BUTTON_SLOT, buttonExecutors, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
   import { openExecutor } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
-  import { startDrag } from '../lib/drag';
-  import { gridWidth, place, RING_FIRST, ringCol, ringRow, rings, type ShownRing } from '../lib/ring.svelte';
+  import { dragRing, gridWidth, RING_FIRST, ringCol, ringDrag, ringRow, rings, type ShownRing } from '../lib/ring.svelte';
   import type { WindowSettings } from '../lib/layout';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
@@ -36,9 +35,8 @@
   const showEmpty = $derived(settings.empty !== false);
 
   const grid = $derived(gridWidth(engine.show?.input));
-  // While a ring is dragged it moves here at once; the engine catches up.
-  let dragOrigin = $state<{ device: string; origin: number } | null>(null);
-  const all = $derived.by<ShownRing[]>(() => rings(engine.show).map((r) => (dragOrigin?.device === r.device ? { ...r, origin: dragOrigin.origin } : r)));
+  // Rings on the button grid (a ring on the faders shows in Playbacks).
+  const all = $derived.by<ShownRing[]>(() => rings(engine.show).filter((r) => r.area === 'buttons'));
   // Rings are drawn when the window shows the current page (they follow it).
   const ringsHere = $derived(page === current ? all : []);
   // The ring a narrow window shows: the one set in its settings, else the first.
@@ -46,7 +44,10 @@
   const ringsOn = $derived(engine.snap?.input?.ring_on ?? []);
 
   // grid: a view onto the button grid; ring: just one ring's buttons; plain: as before rings.
-  const mode = $derived(ringsHere.length && fitCols >= grid ? 'grid' : own ? 'ring' : 'plain');
+  // Any ring (also one on the faders) keeps wide windows on the grid, so
+  // the layout does not change when a ring moves on or off the buttons.
+  const anyRing = $derived(rings(engine.show).length > 0);
+  const mode = $derived(anyRing && fitCols >= grid ? 'grid' : own ? 'ring' : 'plain');
   const cols = $derived(mode === 'grid' ? grid : mode === 'ring' ? own!.cols : fitCols);
   const rows = $derived(mode === 'ring' ? Math.min(own!.rows, fitRows) : fitRows);
 
@@ -54,7 +55,7 @@
   // setting's row and scrolls only as far as needed to keep `own` in view.
   const firstRow = $derived(Math.max(0, Math.floor((first - RING_FIRST) / grid)));
   let topRow = $state(0);
-  let dragging = $state(false);
+  const dragging = $derived(ringDrag.active);
   $effect(() => { topRow = firstRow; });
   $effect(() => {
     if (mode !== 'grid' || !own || dragging) return;
@@ -88,33 +89,9 @@
     });
   });
 
-  let gridEl = $state<HTMLDivElement>();
-  // Drag a ring by its tag: it snaps to whole buttons and stays in view.
   function grab(e: PointerEvent, r: ShownRing) {
-    if (mode !== 'grid' || !gridEl || !rights.canProgram) return;
-    e.preventDefault(); e.stopPropagation();
-    const rect = gridEl.getBoundingClientRect();
-    const cw = (rect.width - 6 + 2) / cols, ch = (rect.height - 6 + 2) / rows;
-    const at = (ev: PointerEvent) => ({ c: Math.floor((ev.clientX - rect.left - 3) / cw), r: Math.floor((ev.clientY - rect.top - 3) / ch) });
-    const start = at(e);
-    const o = { r: ringRow(r, grid) - topRow, c: ringCol(r, grid) };
-    dragging = true;
-    dragOrigin = { device: r.device, origin: r.origin };
-    let sent = r.origin;
-    startDrag(e.currentTarget as HTMLElement, e, {
-      move: (ev) => {
-        const p = at(ev);
-        const row = Math.max(0, Math.min(rows - Math.min(r.rows, rows), o.r + p.r - start.r));
-        const origin = place(topRow + row, o.c + p.c - start.c, r.cols, grid);
-        dragOrigin = { device: r.device, origin };
-        if (origin !== sent) { sent = origin; send(r, origin); }
-      },
-      end: () => { dragging = false; setTimeout(() => { if (!dragging) dragOrigin = null; }, 300); },
-    });
-  }
-  function send(r: ShownRing, origin: number) {
-    engine.send({ cmd: 'input_ring', ring: { device: r.device, origin, cols: r.cols, rows: r.rows, ...(r.color && engine.show?.input?.rings?.find((x) => x.device === r.device)?.color ? { color: r.color } : {}) } })
-      .catch((err) => console.warn('input_ring', err.message));
+    if (!rights.canProgram) return;
+    dragRing(e, r, grid);
   }
 
   const words = (v: ExecView) => `Executor ${v.exec?.fixed ? v.exec.page : page}.${v.slot}`;
@@ -142,10 +119,10 @@
 </script>
 
 <div class="be" bind:clientWidth={W} bind:clientHeight={H}>
-  <div class="grid" bind:this={gridEl} style={tpl}>
+  <div class="grid" style={tpl}>
     {#each views as v (v.slot)}
       <button type="button" class="bx" class:on={v.running} class:held={held === v.slot} class:e={!v.exec} class:fix={v.exec?.fixed} class:sel={v.exec != null && ui.selectedExecutor === v.exec.id}
-        class:no={nameOnly}
+        class:no={nameOnly} data-bslot={mode === 'ring' ? undefined : v.slot}
         onpointerdown={() => down(v)} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => menu(ev, v)}
         aria-label="{words(v)}{v.name ? ' ' + v.name : ''}">
         {#if nameOnly}
@@ -162,10 +139,10 @@
     <div class="grid over" style={tpl}>
       {#each boxes as b (b.r.device)}
         <!-- Dashed while the device's pads play something else (pads mode off). -->
-        <div class="ring" class:drag={dragging && dragOrigin?.device === b.r.device} class:idle={!ringsOn.includes(b.r.device)}
+        <div class="ring" class:drag={dragging && ringDrag.device === b.r.device} class:idle={!ringsOn.includes(b.r.device)}
           style="grid-row:{b.row} / span {b.h};grid-column:{b.col} / span {b.w};--rc:{b.r.color}">
           {#if b.handle && mode === 'grid'}
-            <span class="tag h" role="slider" tabindex="-1" aria-label="Move the {b.r.tag} ring" aria-valuenow={b.r.origin} title="{b.r.device}: drag to move"
+            <span class="tag h" role="slider" tabindex="-1" aria-label="Move the {b.r.tag} ring" aria-valuenow={b.r.origin} title="{b.r.device}: drag onto buttons or faders"
               onpointerdown={(e) => grab(e, b.r)}>{b.r.tag} <span class="gr">⠿</span></span>
           {:else if b.handle || mode === 'ring'}
             <span class="tag">{b.r.tag}</span>
@@ -177,7 +154,7 @@
 </div>
 
 <style>
-  .be { height: 100%; position: relative; }
+  .be { height: 100%; position: relative; overflow: hidden; }
   .grid { height: 100%; display: grid; gap: 2px; padding: 3px; box-sizing: border-box; }
   .over { position: absolute; inset: 0; pointer-events: none; }
   .ring { margin: -2px; border: 2px solid var(--rc); border-radius: 3px; position: relative; }
@@ -186,7 +163,7 @@
   .tag { position: absolute; top: -2px; right: -2px; padding: 0 4px; font: 700 9px/13px 'JetBrains Mono', ui-monospace, monospace; color: #111; background: var(--rc); border-radius: 0 2px 0 2px; white-space: nowrap; }
   .tag.h { pointer-events: auto; cursor: grab; touch-action: none; }
   /* Bigger touch target than the tag itself. */
-  .tag.h::before { content: ''; position: absolute; inset: -10px -6px -10px -10px; }
+  .tag.h::before { content: ''; position: absolute; inset: -10px 0 -10px -12px; }
   .drag .tag.h { cursor: grabbing; }
   .gr { opacity: .7; }
   .bx { min-width: 0; min-height: 0; border-radius: 2px; padding: 4px 6px; display: flex; flex-direction: column; justify-content: space-between; text-align: left;

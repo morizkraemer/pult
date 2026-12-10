@@ -44,7 +44,7 @@
   const usable = (k: string) => !!e && k !== 'empty' && (x.isSequence || (e.assignment === 'fx_speed' && k === 'learn'));
 </script>
 
-<div class="col">
+<div class="col" data-fslot={x.slot}>
   <button type="button" class="lcd" class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} onclick={label}
     use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
     <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}</span>

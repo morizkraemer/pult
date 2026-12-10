@@ -358,6 +358,19 @@ impl Engine {
                     self.show_changed();
                 }
             }
+            // Once: faders bound to executors 1-4 as in the old layout
+            // follow the ring (marked done by the ring's `faders`).
+            let mut ring = self.show.input.ring(device);
+            if ring.faders.is_none() {
+                if let Some(p) = pult_core::input::profile_for(device) {
+                    if p.upgrade_ring_faders(device, &mut self.show.input.bindings) > 0 {
+                        tracing::info!("{device}: faders follow the ring");
+                        ring.faders = Some(1);
+                        self.show.input.put_ring(ring);
+                        self.show_changed();
+                    }
+                }
+            }
             return;
         }
         let Some(p) = pult_core::input::profile_for(device) else {
@@ -411,7 +424,7 @@ impl Engine {
         for (device, cols, rows) in moves {
             let mut r = self.show.input.ring(&device);
             r.origin = r.moved(cols as i32, rows as i32, grid);
-            self.show.input.put_ring(r);
+            self.show.input.put_ring(r.tidy(grid));
         }
         // A console setting, not an edit: saved, no Oops.
         self.dirty = true;
@@ -1037,13 +1050,11 @@ impl Engine {
                 self.apply_ring_moves();
             }
             Command::InputRing { mut ring } => {
-                let grid = self.show.input.grid();
-                ring.cols = ring.cols.clamp(1, grid);
-                ring.rows = ring.rows.clamp(1, 16);
-                let i = ring.origin.max(pult_core::input::RING_FIRST) as i32
-                    - pult_core::input::RING_FIRST as i32;
-                let g = grid as i32;
-                ring.origin = pult_core::input::Ring::place(i / g, i % g, ring.cols, grid);
+                // Moved onto the buttons: the faders stay where it was last.
+                if ring.faders.is_none() {
+                    ring.faders = self.show.input.ring(&ring.device).faders;
+                }
+                let ring = ring.tidy(self.show.input.grid());
                 self.show.input.put_ring(ring);
                 self.dirty = true;
                 self.show_rev += 1;
@@ -1053,7 +1064,11 @@ impl Engine {
                 let input = &mut self.show.input;
                 input.button_grid = (w != pult_core::input::BUTTON_GRID).then_some(w);
                 // Rings keep their row and column where they fit.
-                for r in &mut input.rings {
+                for r in input
+                    .rings
+                    .iter_mut()
+                    .filter(|r| r.area == pult_core::input::RingArea::Buttons)
+                {
                     r.cols = r.cols.min(w);
                     let i = r.origin as i32 - pult_core::input::RING_FIRST as i32;
                     r.origin = pult_core::input::Ring::place(i / w as i32, i % w as i32, r.cols, w);
@@ -1062,7 +1077,10 @@ impl Engine {
                 self.show_rev += 1;
             }
             Command::InputLearn { on } => self.input.learn(on),
-            Command::KeyLights { lights } => self.input.key_lights = lights,
+            Command::KeyLights { lights, typing } => {
+                self.input.key_lights = lights;
+                self.input.typing = typing;
+            }
             Command::SetInput { input } => {
                 self.input_error = None;
                 self.show.input = input;

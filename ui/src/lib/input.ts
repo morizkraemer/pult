@@ -32,6 +32,7 @@ export function targetLabel(t: InputTarget, show?: Show | null, page = 1): strin
     case 'page': return `Page ${t.page}`;
     case 'blackout': return 'Blackout';
     case 'ring_pad': return `Ring pad ${t.index + 1}`;
+    case 'ring_fader': return `Ring fader ${t.index + 1}`;
     case 'ring_move': return `Ring ${moveLabel(t.cols ?? 0, t.rows ?? 0)}`;
     case 'pads_mode': return 'Pads mode (ring)';
   }
@@ -53,7 +54,7 @@ export const MODES: { id: InputMode; label: string; for: ('fader' | 'key' | 'enc
 ];
 
 export function targetClass(t: InputTarget): 'fader' | 'key' | 'encoder' {
-  if (t.kind === 'executor_fader' || t.kind === 'grand_master') return 'fader';
+  if (t.kind === 'executor_fader' || t.kind === 'grand_master' || t.kind === 'ring_fader') return 'fader';
   if (t.kind === 'encoder') return 'encoder';
   return 'key';
 }
@@ -76,7 +77,7 @@ export function behaviourLabel(b: Binding, feedback: boolean): string {
 export function feedbackLabel(b: Binding, feedback: boolean): string {
   if (!feedback) return 'none';
   switch (b.target.kind) {
-    case 'executor_fader': case 'grand_master': return 'Fader follows';
+    case 'executor_fader': case 'grand_master': case 'ring_fader': return 'Fader follows';
     case 'executor_key': return 'LED = running';
     case 'blackout': return 'LED = on';
     case 'ring_pad': return 'LED = running';

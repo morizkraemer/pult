@@ -9,7 +9,7 @@
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   import { BUTTON_SLOT, execKeys, execName, keyLabel, visibleExecutor } from '../lib/executors';
   import { behaviourLabel, controlLabel, feedbackLabel, moveLabel, MODES, sameControl, targetClass, targetLabel } from '../lib/input';
-  import { gridWidth, padSlot, RING_COLORS, rings as ringList } from '../lib/ring.svelte';
+  import { gridWidth, padSlot, padText, RING_COLORS, rings as ringList } from '../lib/ring.svelte';
   import type { Binding, InputConfig, InputControl, InputMode, InputTarget } from '../lib/types';
 
   const show = $derived(engine.show);
@@ -186,7 +186,7 @@
     if (!devRing) return;
     // A colour picked by order (none set) stays unset until one is chosen.
     const own = show?.input?.rings?.find((x) => x.device === devRing.device)?.color;
-    const ring = { device: devRing.device, origin: devRing.origin, cols: devRing.cols, rows: devRing.rows, ...(own ? { color: own } : {}), ...patch };
+    const ring = { device: devRing.device, area: devRing.area, origin: devRing.origin, cols: devRing.cols, rows: devRing.rows, ...(devRing.faders ? { faders: devRing.faders } : {}), ...(own ? { color: own } : {}), ...patch };
     try { await engine.send({ cmd: 'input_ring', ring }); err = ''; }
     catch (e) { err = (e as Error).message; }
   }
@@ -243,7 +243,7 @@
         <div class="sl ringh"><span>Ring</span> <span class="dim">the button executors its pads play</span></div>
         <div class="opts ringo">
           <span class="dim">Now on</span>
-          <span class="m">{devRing.origin}–{padSlot(devRing, devRing.cols * devRing.rows - 1, grid)} <span class="dim">· follows the page</span></span>
+          <span class="m">{devRing.area === 'faders' ? `Faders ${devRing.origin}–${devRing.origin + devRing.cols - 1}` : `${devRing.origin}–${padSlot(devRing, devRing.cols * devRing.rows - 1, grid)}`} <span class="dim">· follows the page</span></span>
           <span class="dim">Size</span>
           <select value="{devRing.cols}x{devRing.rows}" onchange={(e) => { const [c, r] = (e.currentTarget as HTMLSelectElement).value.split('x').map(Number); putRing({ cols: c, rows: r }); }}>
             {#each SIZES as [c, r]}<option value="{c}x{r}">{c} × {r} pads</option>{/each}
@@ -256,7 +256,7 @@
             {#each [4, 5, 6, 8, 10, 12, 16] as n}<option value={n}>{n} buttons per row</option>{/each}
           </select>
         </div>
-        <div class="hint dim">Drag the ring by its tag in a Button executors window. {#if bindings.some((b) => b.device === devRing.device && b.target.kind === 'pads_mode')}Its pads mode key switches the pads between the ring and their other bindings.{:else}No pads mode key: the ring pads always play the ring.{/if}</div>
+        <div class="hint dim">Drag the ring by its tag, onto button executors or the faders in Playbacks. {#if bindings.some((b) => b.device === devRing.device && b.target.kind === 'pads_mode')}Its pads mode key switches the pads between the ring and their other bindings.{:else}No pads mode key: the ring pads always play the ring.{/if}</div>
       {/if}
       <div class="opts">
         <span class="dim">Art-Net in</span>
@@ -337,7 +337,7 @@
           <div class="gr" style="grid-template-columns:repeat({Math.min(learnRing.cols, 8)},minmax(0,1fr))">
             {#each Array.from({ length: Math.min(64, learnRing.cols * learnRing.rows) }, (_, i) => i) as i}
               <button type="button" class="tile t bt" class:sel={isRingPad(i)} onclick={() => pick({ kind: 'ring_pad', index: i })}>
-                <span class="n">Pad {i + 1}</span><span class="l dim">now {padSlot(learnRing, i, grid)}</span>
+                <span class="n">Pad {i + 1}</span><span class="l dim">now {padText(learnRing, i, grid)}</span>
               </button>
             {/each}
           </div>
@@ -345,6 +345,12 @@
             {#each MOVES as m}
               <button type="button" class="tile c t" class:sel={target?.kind === 'ring_move' && (target.cols ?? 0) === m.c && (target.rows ?? 0) === m.r}
                 onclick={() => pick({ kind: 'ring_move', cols: m.c, rows: m.r })} title="Move the ring {moveLabel(m.c, m.r)}">{m.a}<span class="rn">{m.l}</span></button>
+            {/each}
+          </div>
+          <div class="g4">
+            {#each Array.from({ length: Math.min(8, learnRing.cols) }, (_, i) => i) as i}
+              <button type="button" class="tile c t" class:sel={target?.kind === 'ring_fader' && target.index === i} onclick={() => pick({ kind: 'ring_fader', index: i })}
+                title="The fader executor under the ring's column {i + 1} (where the ring was last on the faders while it is on the buttons)">Fader {i + 1}<span class="rn">ring column {i + 1}</span></button>
             {/each}
           </div>
           <button type="button" class="tile c t foc" class:sel={target?.kind === 'pads_mode'} onclick={() => pick({ kind: 'pads_mode' })}>Pads mode<span class="n">tap: pads play the ring until tapped again · hold: while held</span></button>
