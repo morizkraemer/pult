@@ -698,6 +698,11 @@ function objectFixtures(ctx: Context, o: ObjRef): FixtureId[] {
 }
 
 export function plan(p: Parsed, ctx: Context): Plan {
+  // MA3 "Sequence 2 Cue 3" names a cue of that sequence, the same as
+  // "Cue 3 Sequence 2" (the Cue sheet's tap sends it this way). Without this,
+  // Delete Sequence 2 Cue 3 deleted the whole sequence. Label reads it at parse.
+  if (p.verb !== 'label' && p.objects[0]?.kind === 'sequence' && p.objects[1]?.kind === 'cue')
+    p = { ...p, objects: [p.objects[1], p.objects[0], ...p.objects.slice(2)] };
   const cmds: Command[] = [];
   const first = p.objects[0];
   const obj = (k: ObjectKind) => p.objects.find((o) => o.kind === k);

@@ -178,6 +178,10 @@ describe('playback and edits', () => {
     expect(run('Store Sequence 2').commands).toEqual([{ cmd: 'store_cue', sequence: 2 }]);
   });
   it('deletes cues with point numbers and ranges', () => {
+    // Sequence first (the Cue sheet's Delete + tap) is still the cue, never the sequence.
+    expect(run('Delete Sequence 1 Cue 3.5').commands).toEqual([{ cmd: 'edit', op: 'delete_cue', sequence: 1, number: 3.5 }]);
+    expect(run('Update Sequence 1 Cue 2').commands).toEqual([{ cmd: 'update', sequence: 1, cue: 2 }]);
+    expect(run('Edit Sequence 1 Cue 2').editCue).toEqual({ sequence: 1, number: 2 });
     expect(run('Delete Cue 3.5 Sequence 1').commands).toEqual([{ cmd: 'edit', op: 'delete_cue', sequence: 1, number: 3.5 }]);
     expect(run('Delete Cue 2 Thru 4 Sequence 1').commands.map((c) => c.number)).toEqual([2, 3.5]);
   });
