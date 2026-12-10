@@ -11,6 +11,7 @@
   import { parts, unitAttributes } from '../lib/fixtureId';
   import type { Rgb } from '../lib/color';
   import type { FixtureId } from '../lib/types';
+  import { startDrag, type Drag } from '../lib/drag';
 
   let { mode = 'hsb', onMode }: { mode?: PickerMode; onMode?: (m: PickerMode) => void } = $props();
 
@@ -42,13 +43,18 @@
     const y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
     return [x * 360, 1 - y, cur[2] || 1];
   }
+  // Every drag here goes through startDrag: it ends on release anywhere,
+  // on lost capture, on window blur, or on a mouse move with no button held,
+  // so the picker never stays glued to the cursor.
   let start: Hsb | null = null;
+  let held: Drag | null = null;
   function down(e: PointerEvent) {
-    if (!units.length) return;
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    if (!units.length || e.button !== 0) return;
+    held?.stop(); // a leftover gesture (its element re-rendered away) never blocks a new one
     dragging = true;
     start = at(e);
     picker.send(start);
+    held = startDrag(e.currentTarget as HTMLElement, e, { move, end: up });
   }
   function move(e: PointerEvent) {
     if (!dragging || !start) return;
@@ -56,6 +62,7 @@
     picker.send(p, align !== 'off' ? start : null);
   }
   function up() {
+    held = null;
     if (!dragging) return;
     dragging = false;
     start = null;
@@ -64,21 +71,19 @@
 
   // ---- vertical / horizontal faders
   function drag(e: PointerEvent, vertical: boolean, set: (t: number) => void) {
-    if (!units.length) return;
+    if (!units.length || e.button !== 0) return;
+    held?.stop(); // a leftover gesture (its element re-rendered away) never blocks a new one
     const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
     const val = (ev: PointerEvent) => {
       const r = el.getBoundingClientRect();
       return Math.max(0, Math.min(1, vertical ? 1 - (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width));
     };
     dragging = true;
     set(val(e));
-    const mv = (ev: PointerEvent) => set(val(ev));
-    const end = () => { dragging = false; el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); };
-    el.addEventListener('pointermove', mv);
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    held = startDrag(el, e, { move: (ev) => set(val(ev)), end: () => { held = null; dragging = false; } });
   }
+  // Window closed or picker re-rendered mid-drag: drop the gesture.
+  $effect(() => () => { held?.stop(); held = null; dragging = false; });
   const setB = (t: number) => picker.send([cur[0], cur[1], t]);
   const setQ = (t: number) => { picker.quality = t; picker.send(cur); };
 
@@ -199,7 +204,7 @@
     <div class="row grow">
       <div class="fld" class:off={!units.length} bind:this={field} role="slider" tabindex="0" aria-label="Hue (across) and saturation (down)" aria-valuenow={Math.round(cur[0])}
         style="--hue-grad:linear-gradient(to right,#f00,#ff0 16.67%,#0f0 33.33%,#0ff 50%,#00f 66.67%,#f0f 83.33%,#f00)"
-        onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+        onpointerdown={down}>
         {#if size !== 'S'}<span class="ax l">0°</span><span class="ax r">360°</span><span class="ax s0">S 0</span>{/if}
         {#each slotMarks as s (s.w.type + s.w.attr + s.index)}
           <span class="sl" class:hit={nearest === s} style="left:{pctX(s.hsb[0])};top:{pctY(s.hsb[1])}"></span>
