@@ -6,7 +6,7 @@
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
   import { holdAction } from '../lib/swipey.svelte';
-  import { openExecutor } from '../lib/executorPopup';
+  import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
 
   // keysShown: how many of the executor's keys fit (the Playbacks window drops keys when executors get narrow).
@@ -15,8 +15,10 @@
   const selected = $derived(e != null && ui.selectedExecutor === e.id);
   const ref = $derived({ page, slot: x.slot });
 
+  const words = $derived(`Executor ${e?.fixed ? e.page : page}.${x.slot}`);
+  const typing = () => !!ui.line.trim() || !!ui.pick;
   function label() {
-    ui.object(`Executor ${e?.fixed ? e.page : page}.${x.slot}`, () => { if (e) ui.selectedExecutor = selected ? null : e.id; });
+    ui.object(words, () => { if (e) ui.selectedExecutor = selected ? null : e.id; });
   }
   function fader(v: number) {
     if (!e) return;
@@ -29,8 +31,12 @@
   // The release goes to the executor that was pressed, even if the page
   // changed in between (a held Flash must let go).
   let heldExec: number | null = null;
-  function press(i: number) {
-    if (!e) return;
+  function press(ev: PointerEvent, i: number) {
+    if (!e || isMenuPress(ev)) return; // right-click opens the settings, never fires
+    // MA3: with a command typed (Edit, Store, Assign …) an executor key
+    // completes it with this executor instead of pressing (same as the
+    // controller keys and pads).
+    if (typing()) { ui.object(words); return; }
     held = i; heldExec = e.id;
     engine.fire({ cmd: 'executor_key', executor: e.id, key: i, pressed: true });
   }
@@ -44,7 +50,8 @@
   const usable = (k: string) => !!e && k !== 'empty' && (x.isSequence || (e.assignment === 'fx_speed' && k === 'learn'));
 </script>
 
-<div class="col" data-fslot={x.slot}>
+<!-- Right-click anywhere on the executor (label, keys, fader) opens its settings. -->
+<div class="col" data-fslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   <button type="button" class="lcd" class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} onclick={label}
     use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
     <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}</span>
@@ -55,7 +62,7 @@
     {#if keys.length}<div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
       {#each keys as k, i}
         <button type="button" class="tile c {k === 'go' && x.running ? 'run' : ''} {held === i ? 'sel' : ''}" disabled={!usable(k)}
-          onpointerdown={() => press(i)} onpointerup={() => release(i)} onpointerleave={() => release(i)} onpointercancel={() => release(i)}>{keyLabel(k)}</button>
+          onpointerdown={(ev) => press(ev, i)} onpointerup={() => release(i)} onpointerleave={() => release(i)} onpointercancel={() => release(i)}>{keyLabel(k)}</button>
       {/each}
     </div>{/if}
     {#if e && e.assignment !== 'empty'}

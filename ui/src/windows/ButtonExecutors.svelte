@@ -14,7 +14,7 @@
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { BUTTON_SLOT, buttonExecutors, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
-  import { openExecutor } from '../lib/executorPopup';
+  import { executorMenu, isMenuPress } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
   import { dragRing, gridWidth, RING_FIRST, ringCol, ringDrag, ringRow, rings, type ShownRing } from '../lib/ring.svelte';
   import type { WindowSettings } from '../lib/layout';
@@ -100,7 +100,8 @@
   let held = $state<number | null>(null);
   // The release goes to the executor that was pressed, even if the page changed.
   let heldExec: number | null = null;
-  function down(v: ExecView) {
+  function down(ev: PointerEvent, v: ExecView) {
+    if (isMenuPress(ev)) return; // right-click opens the settings, never fires
     if (typing() || !v.exec) { ui.object(words(v), () => {}); return; }
     held = v.slot; heldExec = v.exec.id;
     engine.fire({ cmd: 'executor_key', executor: v.exec.id, key: 0, pressed: true });
@@ -109,10 +110,6 @@
     if (heldExec == null) return;
     engine.fire({ cmd: 'executor_key', executor: heldExec, key: 0, pressed: false });
     held = null; heldExec = null;
-  }
-  function menu(ev: MouseEvent, v: ExecView) {
-    ev.preventDefault();
-    if (v.exec && rights.canProgram) openExecutor(v.exec.id);
   }
   const keyOf = (v: ExecView) => keyLabel(execKeys(v.exec)[0] ?? 'empty');
   const tpl = $derived(`grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))`);
@@ -123,7 +120,7 @@
     {#each views as v (v.slot)}
       <button type="button" class="bx" class:on={v.running} class:held={held === v.slot} class:e={!v.exec} class:fix={v.exec?.fixed} class:sel={v.exec != null && ui.selectedExecutor === v.exec.id}
         class:no={nameOnly} data-bslot={mode === 'ring' ? undefined : v.slot}
-        onpointerdown={() => down(v)} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => menu(ev, v)}
+        onpointerdown={(ev) => down(ev, v)} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => executorMenu(ev, rights.canProgram ? v.exec?.id : null)}
         aria-label="{words(v)}{v.name ? ' ' + v.name : ''}">
         {#if nameOnly}
           <span class="l">{v.name || (v.exec ? '' : v.slot)}</span>
