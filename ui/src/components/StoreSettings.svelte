@@ -8,11 +8,13 @@
   const d = $derived(storePrefs.open ? storePrefs.get() : null);
   const close = () => (storePrefs.open = false);
   type Row<K extends keyof StoreDefaults> = { k: K; label: string; note?: string; opts: { v: StoreDefaults[K]; l: string }[] };
-  const ROWS: [Row<'ifNotEmpty'>, Row<'cueOnly'>, Row<'shield'>, Row<'skipTracked'>] = [
+  const ROWS: [Row<'ifNotEmpty'>, Row<'cueOnly'>, Row<'shield'>, Row<'skipTracked'>, Row<'presetMode'>] = [
     { k: 'ifNotEmpty', label: 'If not empty', opts: [{ v: 'ask', l: 'Ask' }, { v: 'merge', l: 'Merge' }, { v: 'overwrite', l: 'Overwrite' }, { v: 'remove', l: 'Remove' }, { v: 'release', l: 'Release' }] },
     { k: 'cueOnly', label: 'Cue', opts: [{ v: false, l: 'Tracking' }, { v: true, l: 'Cue Only' }] },
     { k: 'shield', label: 'Shield tracked values', opts: [{ v: 'off', l: 'Off' }, { v: 'up_from_zero', l: '↑0' }, { v: 'above_zero', l: '>0' }] },
     { k: 'skipTracked', label: 'Skip tracked values', note: 'Pult, not in MA3', opts: [{ v: false, l: 'Off' }, { v: true, l: 'On' }] },
+    // MA3 Preset Mode: S per fixture, G per fixture type, U every fixture with the attribute.
+    { k: 'presetMode', label: 'Preset Mode', opts: [{ v: 'selective', l: 'Selective' }, { v: 'global', l: 'Global' }, { v: 'universal', l: 'Universal' }] },
   ];
   function onKey(e: KeyboardEvent) { if (storePrefs.open && e.key === 'Escape') close(); }
 </script>
@@ -28,7 +30,7 @@
       <button type="button" class="btn" onclick={() => storePrefs.save()}>Save prefs</button>
       <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
     {#each ROWS as r, i}
-      {#if i === 1}<div class="sep"></div>{/if}
+      {#if i === 1 || i === 4}<div class="sep"></div>{/if}
       <div class="row">
         <span class="lab">{r.label}{#if r.note}<small>{r.note}</small>{/if}</span>
         <div class="seg">
@@ -38,7 +40,7 @@
         </div>
       </div>
     {/each}
-    <div class="dim foot">Each Store starts from these. A typed option (/cueonly, /skiptracked, /noskiptracked, /merge …) wins for that one Store. Save prefs keeps them for this screen. Skip tracked: values that already track in from the same source (same value or same preset) are not stored, so they keep tracking.</div>
+    <div class="dim foot">Each Store starts from these. A typed option (/cueonly, /skiptracked, /noskiptracked, /merge, /global …) wins for that one Store. Save prefs keeps them for this screen. Preset Mode: Selective stores per fixture (S), Global per fixture type (G), Universal for every fixture with the attribute (U); the letters show on preset tiles. Skip tracked: values that already track in from the same source (same value or same preset) are not stored, so they keep tracking.</div>
   </div>
 {/if}
 

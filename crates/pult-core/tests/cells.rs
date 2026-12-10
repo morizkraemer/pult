@@ -258,3 +258,31 @@ fn changing_the_type_drops_cells_it_no_longer_has() {
     apply_all(&mut show, vec![Edit::PutFixture { fixture: f }]).unwrap();
     assert_eq!(show.group(50).unwrap().fixtures, fids([31]));
 }
+
+#[test]
+fn global_preset_from_cells_goes_into_the_fixture_type() {
+    use pult_core::edit::PresetScope;
+    use pult_core::state::store_preset;
+    let mut show = show();
+    let mut st = EngineState::default();
+    st.select(fids([301]));
+    st.set_attribute(&show, Attribute::Dimmer, 0.6).unwrap();
+    let id = store_preset(
+        &mut show,
+        &st,
+        &PresetRef::Address("1.40".into()),
+        None,
+        None,
+        PresetScope::Global,
+        None,
+    )
+    .unwrap();
+    let p = show.preset(id).unwrap();
+    let ty = sunstrip_type().id;
+    assert_eq!(
+        p.per_type[&ty][&Attribute::Dimmer],
+        0.6,
+        "cells have their fixture's type"
+    );
+    assert!(p.per_fixture.is_empty() && p.global.is_empty());
+}

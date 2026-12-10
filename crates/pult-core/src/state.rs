@@ -3686,7 +3686,8 @@ pub fn store_preset(
     for (fid, vals) in &state.programmer.values {
         let key = match scope {
             PresetScope::Selective => Some(fid.to_string()),
-            PresetScope::Global => match types.get(fid) {
+            // A cell (1.3) has its fixture's type.
+            PresetScope::Global => match types.get(&fid.main()) {
                 Some(t) => Some(t.clone()),
                 None => continue,
             },

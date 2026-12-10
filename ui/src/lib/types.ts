@@ -266,7 +266,7 @@ export interface Snapshot {
 export type Command = { cmd: string; [field: string]: unknown };
 
 /** A pool tile on screen. */
-export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** Extra CSS class. */ cls?: string }
+export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letters for the data it holds (U, G, S). */ modes?: string; /** Extra CSS class. */ cls?: string }
 
 /** MA3 preset pool numbers (Preset 4.11 = pool 4 Color, number 11). */
 export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short: string }[] = [
@@ -275,6 +275,11 @@ export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short
   { kind: 'beam', pool: 5, name: 'Beam', short: 'Beam' }, { kind: 'focus', pool: 6, name: 'Focus', short: 'Foc' },
   { kind: 'control', pool: 7, name: 'Control', short: 'Ctrl' }, { kind: 'all', pool: 21, name: 'All', short: 'All' },
 ];
+/** MA3 pool letters: U = universal data, G = global (per type), S = selective (per fixture). */
+export const presetModes = (p: Preset) => {
+  const has = (o?: object | null) => !!o && Object.values(o).some((v) => v && typeof v === 'object' ? Object.keys(v).length > 0 : true);
+  return (Object.keys(p.global ?? {}).length ? 'U' : '') + (has(p.per_type) ? 'G' : '') + (has(p.per_fixture) ? 'S' : '');
+};
 export const presetNumber = (p: Preset) => p.number ?? p.id;
 export const presetAddress = (p: Preset) => `${PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 21}.${presetNumber(p)}`;
 

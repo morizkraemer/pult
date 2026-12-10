@@ -46,7 +46,7 @@
       {#if oneRow && i > 0 && i % (cols - 1) === 0}<span aria-hidden="true"></span>{/if}
       <button type="button" class="tile {t.state ?? ''} {t.cls ?? ''} {t.label ? '' : 'emp'}" style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
         onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
-        <span class="n">{t.id}</span>{#if t.phaser}<span class="ph" title="Holds a phaser">∿</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
+        <span class="n">{t.id}</span>{#if t.phaser || t.modes}<span class="ph">{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset data: U universal, G global, S selective">{t.modes}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
       </button>
     {/each}
   </div>
@@ -82,5 +82,6 @@
   .title .l { color: #fff; font-weight: 700; letter-spacing: -.2px; text-overflow: clip;
     font-size: clamp(7px, calc((100cqw / var(--cols) - 17px) / (var(--ch) * .57)), 13px); }
   .ex { position: absolute; top: 3px; right: 4px; line-height: 0; }
-  .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; }
+  .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; display: flex; gap: 3px; align-items: center; }
+  .ph i { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .55); letter-spacing: .5px; }
 </style>

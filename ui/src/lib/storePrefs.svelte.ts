@@ -6,7 +6,7 @@
 import { screens } from './screen.svelte';
 import type { StoreDefaults } from './commandline';
 
-export const FACTORY: StoreDefaults = { ifNotEmpty: 'ask', cueOnly: false, shield: 'off', skipTracked: false };
+export const FACTORY: StoreDefaults = { ifNotEmpty: 'ask', cueOnly: false, shield: 'off', skipTracked: false, presetMode: 'selective' };
 
 const key = () => `pult.storePrefs.${screens?.number ?? 1}`;
 
