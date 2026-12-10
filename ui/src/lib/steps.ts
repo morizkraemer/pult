@@ -36,6 +36,16 @@ export const LAYER_COLOR: Record<LayerKind, string> = {
   value: '#e58b7f', fade: '#7fb383', delay: '#e0a050', phaser: '#b79be8', step: '#5fc4d8', grid: '#8f8f8f',
 };
 export const LAYER_TINT: Partial<Record<LayerKind, string>> = { phaser: '#1a1622', step: '#122024' };
+/** MA3 layer toolbar groups: Values and Timings, Phaser Overall, Phaser
+ * Steps; the picked group's layers follow after an arrow. GridPos sits
+ * with Values (Pult; MA3 has it in the selection grid). */
+export const LAYER_GROUPS: { id: 'values' | 'overall' | 'steps'; label: string; short: string; kind: LayerKind; layers: Layer[] }[] = [
+  { id: 'values', label: 'Values and Timings', short: 'Values', kind: 'value', layers: ['absolute', 'relative', 'fade', 'delay', 'gridpos'] },
+  { id: 'overall', label: 'Phaser Overall', short: 'Overall', kind: 'phaser', layers: ['speed', 'phase', 'measure'] },
+  { id: 'steps', label: 'Phaser Steps', short: 'Steps', kind: 'step', layers: ['accel', 'decel', 'transition', 'width'] },
+];
+export type LayerGroup = (typeof LAYER_GROUPS)[number];
+export const layerGroupOf = (l: Layer) => LAYER_GROUPS.find((g) => g.layers.includes(l)) ?? LAYER_GROUPS[0];
 export const layerInfo = (l: Layer) => LAYERS.find((x) => x.id === l)!;
 /** Layers that act on programmer phasers (the engine's nudge_layer). */
 export const isPhaserLayer = (l: Layer) => ['relative', 'speed', 'phase', 'measure', 'accel', 'decel', 'transition', 'width'].includes(l);
