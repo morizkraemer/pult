@@ -9,6 +9,7 @@
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   import { BUTTON_SLOT, execKeys, execName, keyLabel, visibleExecutor } from '../lib/executors';
   import { behaviourLabel, controlLabel, feedbackLabel, MODES, sameControl, targetClass, targetLabel } from '../lib/input';
+  import { ring } from '../lib/ring.svelte';
   import type { Binding, InputConfig, InputControl, InputMode, InputTarget } from '../lib/types';
 
   const show = $derived(engine.show);
@@ -25,6 +26,8 @@
     for (const g of controller.gamepads) {
       if (!list.some((d) => d.name === g)) list.push({ name: g, kind: 'gamepad', online: true, output: false, profile: null, bindings: 0, last_seen: null });
     }
+    // PROTOTYPE: ring devices show even when unplugged (for the proposal shots).
+    for (const r of ring.rings) if (!list.some((d) => d.name === r.device)) list.push({ name: r.device, kind: 'hid', online: false, output: false, profile: null, bindings: 0, last_seen: null });
     return list;
   });
   let device = $state<string | null>(null);
@@ -63,7 +66,9 @@
   }
 
   // ---- learn -------------------------------------------------------------
-  type Kind = 'executor' | 'button' | 'encoder' | 'key' | 'master';
+  type Kind = 'executor' | 'button' | 'ring' | 'encoder' | 'key' | 'master';
+  // PROTOTYPE ring targets (proposal only, not bound to the engine yet).
+  let ringPick = $state<string>('pad 1');
   let kind = $state<Kind>('executor');
   let target = $state<InputTarget | null>(null);
   /** Binding being changed (index), or null for a new one. */
@@ -209,6 +214,20 @@
           {resetArmed === selDevice.name ? `Tap again: replace ${selDevice.bindings} binding${selDevice.bindings === 1 ? '' : 's'}` : `Reset to ${selDevice.profile.name} defaults`}
         </button>
       {/if}
+      {#if selDevice && ring.rings.some((r) => r.device === selDevice.name)}
+        {@const rg = ring.rings.find((r) => r.device === selDevice.name)!}
+        <div class="sl ringh">Ring <span class="dim">the box its pads play</span></div>
+        <div class="opts ringo">
+          <span class="dim">Size</span>
+          <button type="button" class="tile c sm">{rg.cols} × {rg.rows} pads</button>
+          <span class="dim">Now on</span>
+          <span class="m">{rg.origin}–{rg.origin + (rg.rows - 1) * ring.grid + rg.cols - 1} <span class="dim">follows page</span></span>
+          <span class="dim">Colour</span>
+          <span class="sw">{#each ['#ff4a3d', '#3da5ff', '#c46bff', '#ff9f1a'] as c}<button type="button" class="swc" class:on={rg.color === c} style="background:{c}" aria-label="colour {c}"></button>{/each}</span>
+          <span class="dim">Grid width</span>
+          <button type="button" class="tile c sm">{ring.grid} buttons per row</button>
+        </div>
+      {/if}
       <div class="opts">
         <span class="dim">Art-Net in</span>
         <button type="button" class="tile c sm" class:sel={config.artnet_in} onclick={() => setConfig({ artnet_in: !config.artnet_in })}>{config.artnet_in ? 'On · UDP 6454' : 'Off'}</button>
@@ -249,8 +268,8 @@
     <div class="learn">
       <div class="step">
         <div class="sl">1 · Console target</div>
-        <div class="g5">
-          {#each [['executor', 'Fader exec'], ['button', 'Button exec'], ['encoder', 'Encoder'], ['key', 'Key'], ['master', 'Master']] as [k, l]}
+        <div class="g6">
+          {#each [['executor', 'Fader exec'], ['button', 'Button exec'], ['ring', 'Ring'], ['encoder', 'Encoder'], ['key', 'Key'], ['master', 'Master']] as [k, l]}
             <button type="button" class="tile c t" class:sel={kind === k} onclick={() => (kind = k as Kind)}>{l}</button>
           {/each}
         </div>
@@ -282,6 +301,26 @@
           </div>
           <div class="g4">
             {#each [0, 1, 2, 3] as b}<button type="button" class="tile c t" class:sel={bank === b} onclick={() => (bank = b)}>{BUTTON_SLOT + b * 32}–{BUTTON_SLOT + b * 32 + 31}</button>{/each}
+          </div>
+        {:else if kind === 'ring'}
+          {@const rg = ring.rings[0]}
+          <div class="g4">
+            {#each Array.from({ length: rg.cols * rg.rows }, (_, i) => i) as i}
+              {@const s = rg.origin + Math.floor(i / rg.cols) * ring.grid + (i % rg.cols)}
+              <button type="button" class="tile t bt" class:sel={ringPick === `pad ${i + 1}`} onclick={() => (ringPick = `pad ${i + 1}`)}>
+                <span class="n">Pad {i + 1}</span><span class="l dim">now {s}</span>
+              </button>
+            {/each}
+          </div>
+          <div class="sl">Move the ring</div>
+          <div class="g4">
+            {#each [['◀', 'left'], ['▲', 'up'], ['▼', 'down'], ['▶', 'right']] as [a, l]}
+              <button type="button" class="tile c t" class:sel={ringPick === l} onclick={() => (ringPick = l)}>{a}<span class="rn">one {l === 'up' || l === 'down' ? 'row' : 'column'}</span></button>
+            {/each}
+            <button type="button" class="tile c t" class:sel={ringPick === 'bank up'} onclick={() => (ringPick = 'bank up')}>▲ {rg.rows}<span class="rn">ring up</span></button>
+            <button type="button" class="tile c t" class:sel={ringPick === 'bank down'} onclick={() => (ringPick = 'bank down')}>▼ {rg.rows}<span class="rn">ring down</span></button>
+            <button type="button" class="tile c t" class:sel={ringPick === 'scroll'} onclick={() => (ringPick = 'scroll')}>Scroll<span class="rn">encoder: rows</span></button>
+            <button type="button" class="tile c t" class:sel={ringPick === 'pads'} onclick={() => (ringPick = 'pads')}>Pads mode<span class="rn">faders ⇄ ring</span></button>
           </div>
         {:else if kind === 'encoder'}
           <div class="g6">
@@ -405,4 +444,10 @@
   .tile.warn { border-color: var(--red, #e5484d); color: var(--red, #e5484d); }
   button:disabled { opacity: .4; cursor: default; }
   .foc { margin-top: 2px; width: 100%; }
+  .ringh { padding: 8px 8px 0; font-size: 11px; }
+  .ringo { padding-top: 4px; }
+  .sw { display: flex; gap: 4px; }
+  .swc { width: 26px; height: 26px; border-radius: 2px; border: 2px solid transparent; }
+  .swc.on { border-color: #e6e6e6; }
+  .rn { display: block; font-size: 9px; color: #8f8f8f; }
 </style>
