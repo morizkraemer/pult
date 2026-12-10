@@ -27,7 +27,7 @@
       /** Fine resolution (the finger preview moves a tenth). */
       fine?: boolean;
       /** Quick values (board F). */
-      keys?: { label: string; run: () => void; on?: boolean }[];
+      keys?: { label: string; run: () => void; on?: boolean; wide?: boolean; title?: string }[];
       keyMode?: 'side' | 'row' | 'none';
       steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[];
       /** Ring colour (the layer's), else programmer red. */
@@ -111,11 +111,11 @@
       {/if}
     </div>
     {#if keys.length && keyMode === 'side'}
-      <div class="qk side" style="grid-template-columns:repeat({keys.length === 3 ? 3 : 2}, minmax(0, 1fr));width:{keys.length === 3 ? 102 : 76}px">{#each keys as k (k.label)}<button type="button" class:on={k.on} onclick={k.run}>{k.label}</button>{/each}</div>
+      <div class="qk side" class:three={keys.length === 3 && !keys.some((k) => k.wide)}>{#each keys as k (k.label)}<button type="button" class:on={k.on} class:wide={k.wide} title={k.title ?? k.label} onclick={k.run}>{k.label}</button>{/each}</div>
     {/if}
   </div>
   {#if keys.length && keyMode === 'row'}
-    <div class="qk rowk">{#each keys.slice(0, 3) as k (k.label)}<button type="button" class:on={k.on} onclick={k.run}>{k.label}</button>{/each}</div>
+    <div class="qk rowk">{#each keys.slice(0, 3) as k (k.label)}<button type="button" class:on={k.on} title={k.title ?? k.label} onclick={k.run}>{k.label}</button>{/each}</div>
   {/if}
 </div>
 
@@ -153,10 +153,13 @@
   .body.side .ring { width: 44px; height: 44px; }
   .body.side .ring > span { width: 34px; height: 34px; }
   .qk button { min-width: 0; height: 100%; background: #1f1f1f; border: 1px solid #363636; border-radius: 2px; color: #d6d6d6; font-size: 10.5px;
-    padding: 0 2px; white-space: nowrap; overflow: hidden; cursor: pointer; }
+    padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   .qk button:active { filter: brightness(1.5); }
   .qk button.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
-  .qk.side { flex: none; width: 96px; align-self: stretch; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 3px; padding: 5px 0; max-height: 72px; align-content: center; }
+  /* Grows with the tile (40 %), 2 columns; 3 plain keys sit in a row. */
+  .qk.side { flex: none; width: clamp(76px, 40%, 160px); align-self: center; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 30px; gap: 3px; padding: 5px 0; }
+  .qk.side.three { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 40px; }
+  .qk.side .wide { grid-column: 1 / -1; }
   .qk.rowk { flex: none; display: flex; gap: 3px; height: 26px; padding: 0 5px 5px; }
   .qk.rowk button { flex: 1; }
   .sd span.more { flex: 0 0 auto; border-color: transparent; color: #6f6f6f; }

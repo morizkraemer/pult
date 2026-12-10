@@ -372,7 +372,7 @@
     }
   }
   // ---- Quick values in the tiles (board F, Moriz 10 Dec) ----
-  type QK = { label: string; run: () => void; on?: boolean };
+  type QK = { label: string; run: () => void; on?: boolean; wide?: boolean; title?: string };
   const keyMode = $derived<'side' | 'row' | 'none'>(size === 'L' ? 'side' : size === 'M' ? 'row' : 'none');
   const atPct = (a: string, v: number) => () => void ui.run(`Attribute "${a}" At ${r3(v)}`);
   const setL = (a: string, l: Layer, v: number) => () => {
@@ -411,7 +411,7 @@
         const i = Math.max(0, rs.findIndex((r) => v >= r.from - 1e-6 && v <= r.to + 1e-6));
         const go = (j: number) => () => { const r = rs[(j + rs.length) % rs.length]; engine.fire({ cmd: 'set_attribute', attribute: a, value: (r.from + r.to) / 2 }); };
         const open = rs.findIndex((r) => /open|white|off|no /i.test(r.name));
-        return [{ label: open >= 0 ? rs[open].name : rs[0].name, run: go(open >= 0 ? open : 0), on: i === (open >= 0 ? open : 0) }, { label: '‹ Prev', run: go(i - 1) }, { label: 'Next ›', run: go(i + 1) }];
+        return [{ label: open >= 0 ? rs[open].name : rs[0].name, run: go(open >= 0 ? open : 0), on: i === (open >= 0 ? open : 0), wide: true }, { label: '‹', title: `Previous: ${rs[(i - 1 + rs.length) % rs.length].name}`, run: go(i - 1) }, { label: '›', title: `Next: ${rs[(i + 1) % rs.length].name}`, run: go(i + 1) }];
       }
       if (/^(Zoom|Focus|Iris|Frost)/i.test(a)) return [{ label: 'Min', run: atPct(a, 0), on: near(0) }, { label: 'Mid', run: atPct(a, 50), on: near(0.5) }, { label: 'Max', run: atPct(a, 100), on: near(1) }];
       return [{ label: '0', run: atPct(a, 0), on: near(0) }, { label: '50', run: atPct(a, 50), on: near(0.5) }, { label: '100', run: atPct(a, 100), on: near(1) }];
