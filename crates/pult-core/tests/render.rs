@@ -179,6 +179,7 @@ fn ltp_latest_trigger_wins() {
             ..Default::default()
         }],
         off_when_overridden: false,
+        exclusive_group: None,
         speed_master: None,
         rate_master: None,
     });

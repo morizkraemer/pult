@@ -133,6 +133,9 @@ pub enum Edit {
         /// MA3 Rate Master setting: 1-16, 0 = None (individual rate).
         #[serde(default)]
         rate_master: Option<SpeedMasterId>,
+        /// Exclusive group: 1-16, 0 = none.
+        #[serde(default)]
+        exclusive_group: Option<u8>,
     },
     DeleteSequence {
         id: SequenceId,
@@ -736,7 +739,15 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             off_when_overridden,
             speed_master,
             rate_master,
+            exclusive_group,
         } => {
+            if exclusive_group.is_some_and(|g| g > crate::model::EXCLUSIVE_GROUPS) {
+                return Err(EditError::Invalid(format!(
+                    "exclusive group {} does not exist (1-{}, 0 = none)",
+                    exclusive_group.unwrap_or(0),
+                    crate::model::EXCLUSIVE_GROUPS
+                )));
+            }
             for m in [speed_master, rate_master].into_iter().flatten() {
                 if m > SPEED_MASTERS {
                     return Err(EditError::Invalid(format!(
@@ -750,6 +761,9 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             }
             if let Some(m) = rate_master {
                 s.rate_master = (m > 0).then_some(m);
+            }
+            if let Some(g) = exclusive_group {
+                s.exclusive_group = (g > 0).then_some(g);
             }
             set(&mut s.off_when_overridden, off_when_overridden);
             set(&mut s.name, name);
@@ -1040,14 +1054,18 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 && !existing.is_some_and(|e| matches!(e.assignment, Assignment::SpeedMaster(_)));
             let keys = button_keys(
                 slot,
-                keys.or_else(|| (!new_speed).then(|| existing.map(|e| e.keys.clone())).flatten())
-                    .unwrap_or_else(|| {
-                        if new_speed {
-                            vec![KeyFunction::Learn]
-                        } else {
-                            default_keys_for(slot)
-                        }
-                    }),
+                keys.or_else(|| {
+                    (!new_speed)
+                        .then(|| existing.map(|e| e.keys.clone()))
+                        .flatten()
+                })
+                .unwrap_or_else(|| {
+                    if new_speed {
+                        vec![KeyFunction::Learn]
+                    } else {
+                        default_keys_for(slot)
+                    }
+                }),
             );
             upsert(
                 &mut show.executors,

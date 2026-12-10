@@ -24,7 +24,9 @@ fn exec(id: ExecutorId, a: Assignment, fader: FaderFunction) -> Executor {
 
 /// Output of sequence 3 over one second, sampled.
 fn wave(show: &Show, st: &EngineState) -> Vec<u8> {
-    (0..10).map(|i| dmx(show, st, 0.05 + i as f64 * 0.1, RGB1)).collect()
+    (0..10)
+        .map(|i| dmx(show, st, 0.05 + i as f64 * 0.1, RGB1))
+        .collect()
 }
 
 fn running() -> EngineState {
@@ -157,8 +159,14 @@ fn old_fx_speed_executors_become_numbered_masters() {
     st.follow_speed_masters(&map);
     old.sanitize();
     assert!(old.validate().is_empty(), "{:?}", old.validate());
-    assert_eq!(old.executor(11).unwrap().assignment, Assignment::SpeedMaster(1));
-    assert_eq!(old.executor(99).unwrap().assignment, Assignment::SpeedMaster(2));
+    assert_eq!(
+        old.executor(11).unwrap().assignment,
+        Assignment::SpeedMaster(1)
+    );
+    assert_eq!(
+        old.executor(99).unwrap().assignment,
+        Assignment::SpeedMaster(2)
+    );
     assert_eq!(old.preset_phaser_mut(p).unwrap().speed_master, Some(2));
     // Auto used the first master: sequences now name it; set ones stay.
     assert_eq!(old.sequence(1).unwrap().speed_master, Some(1));
@@ -178,11 +186,23 @@ fn sequence_settings_edit() {
         let e: pult_core::edit::Edit = serde_json::from_str(j).unwrap();
         pult_core::edit::apply(show, e)
     };
-    ed(&mut show, r#"{"op":"update_sequence","id":1,"speed_master":3,"rate_master":4}"#).unwrap();
+    ed(
+        &mut show,
+        r#"{"op":"update_sequence","id":1,"speed_master":3,"rate_master":4}"#,
+    )
+    .unwrap();
     let s = show.sequence(1).unwrap();
     assert_eq!((s.speed_master, s.rate_master), (Some(3), Some(4)));
-    ed(&mut show, r#"{"op":"update_sequence","id":1,"speed_master":0}"#).unwrap();
+    ed(
+        &mut show,
+        r#"{"op":"update_sequence","id":1,"speed_master":0}"#,
+    )
+    .unwrap();
     let s = show.sequence(1).unwrap();
     assert_eq!((s.speed_master, s.rate_master), (None, Some(4)));
-    assert!(ed(&mut show, r#"{"op":"update_sequence","id":1,"rate_master":17}"#).is_err());
+    assert!(ed(
+        &mut show,
+        r#"{"op":"update_sequence","id":1,"rate_master":17}"#
+    )
+    .is_err());
 }

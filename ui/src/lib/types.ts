@@ -134,6 +134,8 @@ export interface Sequence {
   speed_master?: number;
   /** MA3 Rate Master setting (1-16); missing = individual rate. */
   rate_master?: number;
+  /** Exclusive group (1-16): a Go here turns the others in the group off. Missing = none. */
+  exclusive_group?: number;
 }
 export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =

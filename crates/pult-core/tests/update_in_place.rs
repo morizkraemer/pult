@@ -42,6 +42,7 @@ fn show_with(lines: Vec<CueLine>) -> Show {
         priority: Priority::Normal,
         mib: false,
         off_when_overridden: false,
+        exclusive_group: None,
         speed_master: None,
         rate_master: None,
     });

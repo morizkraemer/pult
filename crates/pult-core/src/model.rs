@@ -668,7 +668,9 @@ impl Show {
         }
         if let Some(m) = p.speed_master {
             if !(1..=SPEED_MASTERS).contains(&m) {
-                errs.push(format!("{what}: speed master {m} does not exist (1-{SPEED_MASTERS})"));
+                errs.push(format!(
+                    "{what}: speed master {m} does not exist (1-{SPEED_MASTERS})"
+                ));
             }
         }
     }
@@ -1729,7 +1731,16 @@ pub struct Sequence {
     /// normal). `None` = only its individual rate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_master: Option<SpeedMasterId>,
+    /// Exclusive group (1-16, Pult addition; MA3 only has Kill / Kill
+    /// Protect): starting a cue in this sequence turns off every other
+    /// running sequence in the same group, each with its own off fade.
+    /// `None` = in no group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclusive_group: Option<u8>,
 }
+
+/// Number of exclusive groups a sequence can join (1-16).
+pub const EXCLUSIVE_GROUPS: u8 = 16;
 
 /// MA3-style sequence priority (Swap/HTP/Super are not modelled).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]

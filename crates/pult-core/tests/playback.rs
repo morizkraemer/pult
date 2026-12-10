@@ -54,6 +54,7 @@ fn seq(id: SequenceId, priority: Priority, cues: Vec<Cue>) -> Sequence {
         priority,
         mib: false,
         off_when_overridden: false,
+        exclusive_group: None,
         speed_master: None,
         rate_master: None,
     }
@@ -462,4 +463,60 @@ fn static_dimmer_merges_htp_with_another_sequences_phaser() {
     for t in times {
         assert!((value(&show, &st, t, 11, Attribute::Dimmer) - phaser_only(&show, t)).abs() < 1e-4);
     }
+}
+
+#[test]
+fn exclusive_group_turns_the_others_in_the_group_off() {
+    let mut show = sample_show();
+    let ids: Vec<SequenceId> = show.sequences.iter().map(|s| s.id).take(3).collect();
+    let (a, b, c) = (ids[0], ids[1], ids[2]);
+    for s in show.sequences.iter_mut() {
+        if s.id == a || s.id == b {
+            s.exclusive_group = Some(2);
+            s.off_fade = 3.0;
+        }
+    }
+    let mut st = EngineState::default();
+    let live = |st: &EngineState| {
+        let mut v: Vec<_> = st
+            .playbacks
+            .iter()
+            .filter(|(_, p)| p.release.is_none())
+            .map(|(id, _)| *id)
+            .collect();
+        v.sort();
+        v
+    };
+    st.go(&show, a, 0.0).unwrap();
+    st.go(&show, c, 0.0).unwrap();
+    st.go(&show, b, 1.0).unwrap();
+    let mut want = vec![b, c];
+    want.sort();
+    assert_eq!(live(&st), want, "a goes off, c is in no group");
+    // a fades out with its own off fade, not a cut.
+    assert_eq!(st.playbacks[&a].release.as_ref().map(|r| r.fade), Some(3.0));
+    // A flash on a counts too.
+    st.flash(&show, a, true, 2.0).unwrap();
+    let mut want = vec![a, c];
+    want.sort();
+    assert_eq!(live(&st), want);
+}
+
+#[test]
+fn exclusive_group_edit_and_old_shows() {
+    let mut show = sample_show();
+    let id = show.sequences[0].id;
+    let json = format!(r#"{{"op":"update_sequence","id":{id},"exclusive_group":3}}"#);
+    pult_core::edit::apply(&mut show, serde_json::from_str(&json).unwrap()).unwrap();
+    assert_eq!(show.sequences[0].exclusive_group, Some(3));
+    let s = serde_json::to_string(&show.sequences[0]).unwrap();
+    assert!(s.contains(r#""exclusive_group":3"#));
+    let json = format!(r#"{{"op":"update_sequence","id":{id},"exclusive_group":17}}"#);
+    assert!(pult_core::edit::apply(&mut show, serde_json::from_str(&json).unwrap()).is_err());
+    let json = format!(r#"{{"op":"update_sequence","id":{id},"exclusive_group":0}}"#);
+    pult_core::edit::apply(&mut show, serde_json::from_str(&json).unwrap()).unwrap();
+    assert_eq!(show.sequences[0].exclusive_group, None);
+    // Old shows have no field and load with no group; none is not written.
+    let s = serde_json::to_string(&show.sequences[0]).unwrap();
+    assert!(!s.contains("exclusive_group"));
 }

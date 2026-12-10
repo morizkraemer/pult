@@ -1074,7 +1074,29 @@ impl EngineState {
                 key_order,
             },
         );
+        self.off_exclusive(show, seq, now);
         self.off_overridden(show, seq, now);
+    }
+
+    /// Exclusive groups: a cue starting in `by` turns off every other
+    /// running sequence in its group, with their own off fades.
+    fn off_exclusive(&mut self, show: &Show, by: SequenceId, now: f64) {
+        let Some(group) = show.sequence(by).and_then(|s| s.exclusive_group) else {
+            return;
+        };
+        let victims: Vec<SequenceId> = self
+            .playbacks
+            .iter()
+            .filter(|(id, p)| **id != by && p.release.is_none())
+            .filter(|(id, _)| {
+                show.sequence(**id)
+                    .is_some_and(|s| s.exclusive_group == Some(group))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for v in victims {
+            self.off(show, v, now);
+        }
     }
 
     /// LTP orders a cue change keeps (see `Playback::key_order`): tracked
@@ -3513,6 +3535,7 @@ pub fn store_cue_with(
             priority: Priority::Normal,
             mib: false,
             off_when_overridden: false,
+            exclusive_group: None,
             speed_master: None,
             rate_master: None,
         });

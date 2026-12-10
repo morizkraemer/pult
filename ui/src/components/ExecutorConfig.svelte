@@ -44,7 +44,7 @@
   ];
   // Which MA3 "Select … Master" grid is open: the sequence's Speed or Rate
   // master, or the master this executor is assigned to.
-  let picking = $state<'speed' | 'rate' | 'assign' | null>(null);
+  let picking = $state<'speed' | 'rate' | 'assign' | 'exclusive' | null>(null);
   $effect(() => { void ui.selectedExecutor; picking = null; });
   const sm = $derived(speedMasterOf(e?.assignment));
   function assign(a: Assignment) {
@@ -58,6 +58,10 @@
   function seqOption(field: string, value: unknown) {
     if (seq) send({ cmd: 'edit', op: 'update_sequence', id: seq.id, [field]: value });
   }
+  // Exclusive groups: a Go on one sequence turns the others in its group off.
+  const GROUPS = Array.from({ length: 16 }, (_, i) => i + 1);
+  const members = (n: number) => (show?.sequences ?? []).filter((s) => s.exclusive_group === n);
+  const others = $derived(seq?.exclusive_group ? members(seq.exclusive_group).filter((s) => s.id !== seq.id) : []);
   const bpm = $derived(sm != null ? engine.snap?.state.speed_bpm?.[String(sm)] ?? null : null);
   let bpmText = $state('');
 </script>
@@ -84,6 +88,26 @@
         <div class="row">
           <button type="button" class="tile c" class:sel={!!seq.mib} title="dark fixtures move to the next cue's look before they fade up" onclick={() => seqOption('mib', !seq.mib)}>Move in black {seq.mib ? 'on' : 'off'}</button>
         </div>
+        <div class="lbl dim">Exclusive group</div>
+        <div class="row">
+          <button type="button" class="tile" class:sel={picking === 'exclusive'} aria-expanded={picking === 'exclusive'} title="a Go, Toggle or Flash here turns the other sequences in the group off, with their own off fade" onclick={() => (picking = picking === 'exclusive' ? null : 'exclusive')}>
+            <span class="n">{seq.exclusive_group ? `Group ${seq.exclusive_group}` : 'None'}</span>
+            <span class="l">{!seq.exclusive_group ? 'runs alongside anything' : others.length ? `turns off ${others.map((s) => s.name || `Sequence ${s.id}`).join(', ')}` : 'no other sequence in it yet'}</span>
+          </button>
+        </div>
+        {#if picking === 'exclusive'}
+          <div class="pick" role="listbox" aria-label="Exclusive group">
+            <button type="button" role="option" class="tile" class:sel={!seq.exclusive_group} aria-selected={!seq.exclusive_group} onclick={() => { seqOption('exclusive_group', 0); picking = null; }}>
+              <span class="l">None</span><span class="n">no group</span>
+            </button>
+            {#each GROUPS as n}
+              {@const m = members(n).filter((s) => s.id !== seq.id)}
+              <button type="button" role="option" class="tile" class:sel={seq.exclusive_group === n} class:idle={!m.length} aria-selected={seq.exclusive_group === n} onclick={() => { seqOption('exclusive_group', n); picking = null; }}>
+                <span class="l">Group {n}</span><span class="n">{m.length ? m.map((s) => s.name || `Seq ${s.id}`).join(', ') : 'empty'}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
       {:else if sm != null}
         <div class="lbl dim">Speed master 3.{sm} · {speedMasterText(engine.snap, sm)}{bpm ? ` (${Math.round(bpm)} BPM at 50%)` : ''}</div>
         <div class="row">
@@ -155,6 +179,10 @@
   .mini { height: var(--chip-h); width: calc(var(--chip-h) + 6px); border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; padding: 0; }
   .mini.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .foot { margin-top: auto; }
+  .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 2px; }
+  .pick .tile { height: 44px; }
+  .pick .n { font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
+  .pick .idle .l { color: #8a8a8a; }
   .bpm { flex: 1; min-width: 0; height: 44px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--bright); text-align: center; border-radius: 2px; }
   p { margin: 4px; line-height: 1.5; }
 </style>

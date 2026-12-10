@@ -287,6 +287,7 @@ pub fn sample_show() -> Show {
                 },
             ],
             off_when_overridden: false,
+            exclusive_group: None,
             speed_master: None,
             rate_master: None,
         },
@@ -326,6 +327,7 @@ pub fn sample_show() -> Show {
                 },
             ],
             off_when_overridden: false,
+            exclusive_group: None,
             speed_master: None,
             rate_master: None,
         },
@@ -406,6 +408,7 @@ pub fn sample_show() -> Show {
             ..Default::default()
         }],
         off_when_overridden: false,
+        exclusive_group: None,
         speed_master: None,
         rate_master: None,
     });
@@ -661,6 +664,7 @@ pub fn default_show() -> Show {
         priority: Priority::Normal,
         mib: false,
         off_when_overridden: false,
+        exclusive_group: None,
         speed_master: None,
         rate_master: None,
     };
@@ -724,7 +728,14 @@ pub fn default_show() -> Show {
         ),
         master(9, 9, Assignment::GroupMaster(1)),
         master(10, 10, Assignment::GrandMaster),
-        exec(11, 1, 11, Assignment::SpeedMaster(1), FaderFunction::Master, vec![K::Learn]),
+        exec(
+            11,
+            1,
+            11,
+            Assignment::SpeedMaster(1),
+            FaderFunction::Master,
+            vec![K::Learn],
+        ),
     ];
     // Phasers are preset content (MA3): Dimmer wave, Lamp chase and Wings
     // wave become Dimmer presets 1.5-1.7.
