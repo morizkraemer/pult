@@ -487,9 +487,9 @@
   .toolbar { background: var(--win); border-bottom: 1px solid #262626; padding: 4px 0 0; flex: none; }
   .pew { height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .pe { flex: 1; min-height: 0; position: relative; display: grid; gap: 2px; background: #000; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main'; }
-  .pe.medium { grid-template-columns: minmax(0, 1fr) 250px; grid-template-areas: 'main side'; }
-  .pe.large { grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: 'main side'; }
-  .pe.large.pool { grid-template-columns: 200px minmax(0, 1fr) 320px; grid-template-areas: 'pool main side'; }
+  .pe.medium { grid-template-columns: minmax(0, 1fr) minmax(250px, 46%); grid-template-areas: 'main side'; }
+  .pe.large { grid-template-columns: minmax(0, 1fr) minmax(360px, 46%); grid-template-areas: 'main side'; }
+  .pe.large.pool { grid-template-columns: 200px minmax(0, 1fr) minmax(360px, 42%); grid-template-areas: 'pool main side'; }
   section, .side { background: var(--win); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .poolcol { grid-area: pool; }
   .main { grid-area: main; }
