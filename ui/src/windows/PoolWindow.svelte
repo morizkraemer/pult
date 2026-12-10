@@ -20,7 +20,7 @@
   const tiles = $derived.by<Tile[]>(() => {
     switch (kind) {
       case 'groups': return (show?.groups ?? []).map((g) => ({ id: g.id, label: g.name, state: prog?.sources?.some((s) => 'group' in s && s.group === g.id) ? 'sel' : '' }));
-      case 'sequences': return (show?.sequences ?? []).map((s) => ({ id: s.id, label: s.name, state: running.has(s.id) ? 'run' : '' }));
+      case 'sequences': return (show?.sequences ?? []).map((s) => ({ id: s.id, label: s.name, state: ui.selectedSequence === s.id ? 'sel' : running.has(s.id) ? 'run' : '', cls: ui.selectedSequence === s.id && running.has(s.id) ? 'run' : '' }));
       case 'views': return screens.views.map((v) => ({ id: v.id, label: v.name || `View ${v.id}`, state: screens.screen.view === v.id ? 'sel' : '' }));
     }
   });
@@ -41,8 +41,8 @@
         const page = engine.snap?.state.page ?? 1;
         const e = execs.find((x) => x.page === page) ?? execs[0];
         return { ...base, assignable: true, noMove: running.has(t.id) ? 'it is running' : undefined,
-          // Edit: the cue sheet and tracking sheet follow the selected executor.
-          edit: e ? () => { ui.selectedExecutor = e.id; ui.echo = { text: `Executor ${e.page}.${e.slot} selected: the cue sheet shows ${words}`, error: false }; } : undefined,
+          // Edit: select it; the cue sheet and tracking sheet follow the selected sequence.
+          edit: () => { ui.selectSequence(t.id); ui.echo = { text: `${words} selected: the cue sheet shows it`, error: false }; },
           settings: e ? () => openExecutor(e.id) : undefined };
       }
       case 'views':

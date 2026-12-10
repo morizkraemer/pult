@@ -89,7 +89,23 @@ describe('store', () => {
   it('falls back to executor 1.1 as MA3 always has one selected', () => {
     expect(run('Store Cue 4').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 4 }]);
     const bare = { ...show, executors: show.executors.filter((e) => e.id !== 7) };
-    expect(() => run('Store Cue 4', { show: bare })).toThrow('select an executor');
+    expect(() => run('Store Cue 4', { show: bare })).toThrow('select a sequence');
+  });
+  it('stores into the selected sequence, with or without an executor (MA3)', () => {
+    expect(run('Store Cue 4', { selectedExecutor: 7, selectedSequence: 5 }).commands).toEqual([{ cmd: 'store_cue', sequence: 5, number: 4 }]);
+    const bare = { ...show, executors: [] };
+    expect(run('Store Cue 4', { show: bare, selectedSequence: 1 }).commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 4 }]);
+  });
+  it('selects a sequence with Select Sequence n or Sequence n, executor or not', () => {
+    const bare = { ...show, executors: [] };
+    expect(run('Select Sequence 1', { show: bare })).toEqual({ commands: [], selectSequence: 1 });
+    expect(run('Sequence 1', { show: bare })).toEqual({ commands: [], selectSequence: 1 });
+    expect(run('Sel Executor 1', {}).selectExecutor).toBeDefined();
+    expect(() => run('Sequence 99')).toThrow('no sequence 99');
+    expect(() => run('Select')).toThrow('Select needs');
+  });
+  it('Go with nothing typed plays a selected sequence on no executor', () => {
+    expect(run('Go', { selectedSequence: 1 }).commands).toEqual([{ cmd: 'go', sequence: 1 }]);
   });
   it('asks with the Store options pop-up when the cue exists', () => {
     expect(run('Store Cue 2')).toEqual({ commands: [], storeAsk: { kind: 'cue', sequence: 1, number: 2 } });

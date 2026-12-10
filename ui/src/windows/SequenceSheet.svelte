@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The cues of one sequence: the selected executor's (MA3 link "Selected"),
-  // else the first running one; or a fixed sequence from the window settings.
+  // The cues of one sequence: the selected sequence (MA3 link "Selected"),
+  // or a fixed sequence from the window settings.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import type { WindowSettings } from '../lib/layout';
@@ -11,12 +11,8 @@
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
-  const seqId = $derived.by(() => {
-    if (typeof settings.sequence === 'number') return settings.sequence;
-    const e = show?.executors.find((x) => x.id === ui.selectedExecutor);
-    if (e && typeof e.assignment === 'object' && 'sequence' in e.assignment) return e.assignment.sequence;
-    return snap?.playbacks[0]?.sequence ?? show?.sequences[0]?.id ?? null;
-  });
+  // Fixed sequence from the settings, else MA3's selected sequence (link "Selected").
+  const seqId = $derived(typeof settings.sequence === 'number' ? settings.sequence : ui.selectedSequence);
   const seq = $derived(show?.sequences.find((s) => s.id === seqId) ?? null);
   const pb = $derived(snap?.playbacks.find((p) => p.sequence === seqId) ?? null);
   const nextIndex = $derived(pb ? (pb.cue_index + 1 < (seq?.cues.length ?? 0) ? pb.cue_index + 1 : seq?.wrap ? 0 : -1) : 0);

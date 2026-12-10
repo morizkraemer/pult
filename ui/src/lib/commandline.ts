@@ -81,6 +81,8 @@ const add = (names: string[], v: { obj?: ObjectKind; verb?: Verb; word?: string 
   names.forEach((n) => (WORDS[n] = v));
 // MA3: Fix is its own keyword (latch executors on every page); Fixture is Fi / F.
 add(['fixture', 'fi', 'f'], { obj: 'fixture' });
+// MA3 Select: Select Sequence 3, Select Executor 1.5 (same as the object on its own).
+add(['select', 'sel'], { word: 'select' });
 add(['fix'], { verb: 'fix' });
 add(['group', 'gro', 'gr', 'g'], { obj: 'group' });
 add(['preset', 'pre', 'pr', 'p'], { obj: 'preset' });
@@ -186,6 +188,10 @@ export function parse(text: string): Parsed {
       p.label = toks.slice(i).join(' '); break;
     }
     const w = WORDS[t];
+    if (w?.word === 'select' && i === 0) {
+      if (!WORDS[toks[1]?.toLowerCase()]?.obj && !num(toks[1])) throw new Error('Select needs an object, such as Select Sequence 3');
+      i++; continue;
+    }
     // At Release: the selection's attributes go back to default.
     if (afterAt && !p.at && w?.verb === 'release') { p.at = { release: true }; i++; continue; }
     // MA3 At Default: the selection's own default values into the programmer.
@@ -425,6 +431,8 @@ export interface Context {
   page: number;
   /** Executor the operator selected on screen (target for Store Cue / Go). */
   selectedExecutor: number | null;
+  /** MA3 selected sequence (target for Store Cue, Goto Cue …); ui resolves its fallbacks. */
+  selectedSequence?: number | null;
   /** Preset kind for Store Preset when no /option says otherwise. */
   presetKind: PresetKind;
   /** Programmer modes now on, for the toggling keywords. */
@@ -462,6 +470,8 @@ export interface Plan {
   commands: Command[];
   /** UI-only effects, such as selecting an executor. */
   selectExecutor?: number;
+  /** Select Sequence n: the selected sequence, with or without an executor. */
+  selectSequence?: number;
   /** Edit Executor: open its settings pop-up. */
   editExecutor?: number;
   /** A view command, carried out by the screen, not the engine. */
@@ -543,11 +553,12 @@ function cueSequence(ctx: Context, p: Parsed): number {
     if (id == null) throw new Error(`executor ${ex.spans[0].from} has no sequence`);
     return id;
   }
-  // MA3 always has a selected executor; without one, executor 1.1.
+  // MA3: the selected sequence. Without one, the selected executor's, else executor 1.1's.
+  if (ctx.selectedSequence != null) return ctx.selectedSequence;
   const sel = ctx.show.executors.find((e) => e.id === ctx.selectedExecutor)
     ?? ctx.show.executors.find((e) => e.page === 1 && e.slot === 1);
   const id = execSequence(ctx, sel);
-  if (id == null) throw new Error('select an executor first, or add Sequence <n>');
+  if (id == null) throw new Error('select a sequence first, or add Sequence <n>');
   return id;
 }
 
@@ -932,8 +943,10 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'go': case 'goback': case 'off': case 'pause': {
       const name = { go: 'go', goback: 'back', off: 'off', pause: 'pause' }[p.verb];
       if (!first) {
-        if (ctx.selectedExecutor == null) throw new Error('select an executor first');
-        return { commands: [{ cmd: `executor_${name}`, executor: ctx.selectedExecutor }] };
+        // The selected executor; a selected sequence on no executor plays as itself.
+        if (ctx.selectedExecutor != null) return { commands: [{ cmd: `executor_${name}`, executor: ctx.selectedExecutor }] };
+        if (ctx.selectedSequence != null) return { commands: [{ cmd: name, sequence: ctx.selectedSequence }] };
+        throw new Error('select a sequence first');
       }
       if (first.kind === 'executor') return { commands: [{ cmd: `executor_${name}`, ...execRef(ctx, first.spans[0].from) }] };
       if (first.kind === 'sequence') return { commands: [{ cmd: name, sequence: single(first) }] };
@@ -1207,10 +1220,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
       // MA3: calling a shape links the edited phaser to it.
       return { commands: [], shape: { op: 'link', id: single(first) } };
     case 'sequence': {
+      // MA3: Sequence 3 (or Select Sequence 3) makes it the selected sequence,
+      // whether or not it sits on an executor.
       const id = single(first);
-      const e = ctx.show.executors.find((x) => execSequence(ctx, x) === id);
-      if (!e) throw new Error(`sequence ${id} is on no executor`);
-      return { commands: [], selectExecutor: e.id };
+      if (!ctx.show.sequences.some((x) => x.id === id)) throw new Error(`no sequence ${id}`);
+      return { commands: [], selectSequence: id };
     }
     default:
       throw new Error(`${first.kind} needs a verb, such as Store or Goto`);
