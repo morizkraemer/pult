@@ -143,6 +143,29 @@ add(['zero'], { word: 'zero' });
 add(['+'], { word: '+' });
 add(['-'], { word: '-' });
 
+/** Keys that put a function keyword (MA3: the verbs) on the command line. */
+const KEY_FUNCTIONS = new Set<Verb>(['store', 'update', 'delete', 'label', 'assign', 'goto', 'edit', 'copy', 'move', 'release', 'invert', 'align', 'block', 'unblock', 'stomp', 'progtime', 'preview', 'go', 'goback', 'off', 'pause', 'fix', 'cook']);
+/** MA3 double presses that Pult has a keyword for: Assign Assign = Label.
+ * (MA3 also has Delete Delete = Remove, Copy Copy = Paste, Move Move =
+ * Exchange, Edit Edit = EditSetting; Pult has none of those yet, so a
+ * second press leaves the keyword as it is.) */
+const DOUBLE_PRESS: Partial<Record<Verb, string>> = { assign: 'Label' };
+
+/**
+ * A function key pressed with `line` on the command line. As on MA3 / dot2, a
+ * function keyword is there only once: when the line is nothing but one
+ * function keyword, another function key replaces it, and the same key
+ * again gives its double-press keyword (or leaves it). Otherwise the word is
+ * appended (Fixture 1 Release, Store Cue 1 Fade). Returns the new line.
+ */
+export function pressFunction(line: string, word: string): string {
+  const toks = tokenize(line);
+  const cur = toks.length === 1 ? WORDS[toks[0].toLowerCase()]?.verb : undefined;
+  const next = WORDS[word.toLowerCase()]?.verb;
+  if (cur && next && KEY_FUNCTIONS.has(cur) && KEY_FUNCTIONS.has(next)) return cur === next ? DOUBLE_PRESS[cur] ?? toks[0] : word;
+  return line.trim() ? `${line.trimEnd()} ${word}` : word;
+}
+
 export function tokenize(text: string): string[] {
   const out: string[] = [];
   const re = /"([^"]*)"|(\S+)/g;

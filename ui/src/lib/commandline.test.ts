@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentName, numberedNames, parse, plan, shiftMoves, tokenize, type Context } from './commandline';
+import { currentName, numberedNames, parse, pressFunction, plan, shiftMoves, tokenize, type Context } from './commandline';
 import type { Show } from './types';
 
 const show: Show = {
@@ -562,5 +562,28 @@ describe('MA3 split cue timing (CueFade in/out)', () => {
   it('explains a missing time and leaves programmer Fade alone', () => {
     expect(() => run('Cue 2 CueFade')).toThrow('needs a time');
     expect(run('Fixture 1 Fade 2').commands).toContainEqual({ cmd: 'programmer_timing', from: 2 });
+  });
+});
+
+describe('function keys (MA3 / dot2: one function keyword at a time)', () => {
+  it('a second press of the same key does not stack', () => {
+    expect(pressFunction('Delete', 'Delete')).toBe('Delete');
+    expect(pressFunction('Store', 'Store')).toBe('Store');
+    expect(pressFunction('Copy', 'Copy')).toBe('Copy');
+  });
+  it('another function key replaces the pending one', () => {
+    expect(pressFunction('Delete', 'Store')).toBe('Store');
+    expect(pressFunction('Store', 'Move')).toBe('Move');
+    expect(pressFunction('Edit', 'Release')).toBe('Release');
+    expect(pressFunction('del', 'Copy')).toBe('Copy');
+  });
+  it('Assign Assign gives Label (MA3)', () => {
+    expect(pressFunction('Assign', 'Assign')).toBe('Label');
+  });
+  it('appends after objects or on an empty line', () => {
+    expect(pressFunction('', 'Delete')).toBe('Delete');
+    expect(pressFunction('Fixture 1', 'Release')).toBe('Fixture 1 Release');
+    expect(pressFunction('Store Cue 1', 'Delete')).toBe('Store Cue 1 Delete');
+    expect(pressFunction('Fixture', 'Store')).toBe('Fixture Store');
   });
 });

@@ -4,7 +4,7 @@
 import { storePrefs } from './storePrefs.svelte';
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
-import { currentName, parse, plan, shiftMoves, tokenize, type Context, type CopyAsk, type CopyOption, type StoreAsk, type PresetScope } from './commandline';
+import { currentName, parse, pressFunction, plan, shiftMoves, tokenize, type Context, type CopyAsk, type CopyOption, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { Executor, PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
@@ -363,6 +363,12 @@ class Ui {
   type(word: string) {
     const glue = /^[\d.]$/.test(word) && /[\d.]$/.test(this.line) ? '' : ' ';
     this.line = (this.line ? this.line + glue : '') + word;
+  }
+
+  /** A function key (Store, Delete, Copy …): replaces a lone pending
+   * function keyword instead of stacking it (MA3 / dot2). */
+  fn(word: string) {
+    this.line = pressFunction(this.line, word);
   }
 
   /** Removes the last word (Oops on a non-empty line). */

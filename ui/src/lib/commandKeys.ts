@@ -18,6 +18,8 @@ export type CommandKey = { l: string; kind?: 'obj' | 'num' | 'go'; mode?: Mode; 
 export const HOLD_MS = 800;
 
 const w = (word: string) => () => ui.type(word);
+/** A function key: one function keyword at a time (MA3 / dot2). */
+const f = (word: string) => () => ui.fn(word);
 const fire = (cmd: string) => () => engine.fire({ cmd });
 
 /** What the next Clear does (MA3: selection, then active values, then all). */
@@ -48,32 +50,32 @@ export const COMMAND_KEYS: CommandKey[] = [
   { l: 'Macro', kind: 'obj', act: w('Macro') }, { l: 'Sequ', kind: 'obj', act: w('Sequence') },
   { l: 'Cue', kind: 'obj', act: w('Cue') }, { l: 'Exec', kind: 'obj', act: w('Executor') }, { l: 'Page', kind: 'obj', act: w('Page') },
   // Hold Store: the Store settings pop-up (MA3), and the typed Store goes again.
-  { l: 'Store', act: w('Store'), hold: () => { ui.line = ui.line.replace(/\s*Store\s*$/i, ''); storePrefs.open = true; } }, { l: 'Update', act: w('Update') },
-  { l: 'Delete', act: w('Delete') }, { l: 'Label', act: w('Label') }, { l: 'Assign', act: w('Assign') }, { l: 'Goto', act: w('Goto') },
+  { l: 'Store', act: f('Store'), hold: () => { ui.line = ui.line.replace(/\s*Store\s*$/i, ''); storePrefs.open = true; } }, { l: 'Update', act: f('Update') },
+  { l: 'Delete', act: f('Delete') }, { l: 'Label', act: f('Label') }, { l: 'Assign', act: f('Assign') }, { l: 'Goto', act: f('Goto') },
   // MA3 Stomp: phasers on the selection stop and hold their static value.
   // (Esc made way: Clear already empties a typed line first, as on MA3.)
-  { l: 'Stomp', act: () => (ui.line.trim() ? ui.type('Stomp') : ui.run('Stomp')) },
+  { l: 'Stomp', act: () => (ui.line.trim() ? ui.fn('Stomp') : ui.run('Stomp')) },
   // Cue editing and the programmer modes; Time with a number typed sets programmer time.
-  { l: 'Edit', act: w('Edit') }, { l: 'Copy', act: w('Copy') }, { l: 'Move', act: w('Move') },
-  { l: 'Time', act: () => (/^[\d.]+$/.test(ui.line.trim()) ? ui.run(`ProgTime ${ui.line.trim()}`) : ui.type('ProgTime')) },
+  { l: 'Edit', act: f('Edit') }, { l: 'Copy', act: f('Copy') }, { l: 'Move', act: f('Move') },
+  { l: 'Time', act: () => (/^[\d.]+$/.test(ui.line.trim()) ? ui.run(`ProgTime ${ui.line.trim()}`) : ui.fn('ProgTime')) },
   { l: 'Blind', mode: 'blind', act: () => ui.run('Blind') },
-  { l: 'Prvw', mode: 'preview', act: () => (engine.snap?.state.preview ? ui.run('Preview') : ui.type('Preview')) },
+  { l: 'Prvw', mode: 'preview', act: () => (engine.snap?.state.preview ? ui.run('Preview') : ui.fn('Preview')) },
   { l: 'Highlt', mode: 'highlight', act: () => ui.run('Highlight') }, { l: 'Freeze', mode: 'freeze', act: () => ui.run('Freeze') },
   { l: '/Remove', act: w('/remove') }, { l: '/CueOnly', act: w('/cueonly') },
   // Programming depth: Release, Invert, Align (cycles), If, Attribute, timing,
   // Block / Unblock and /Filter (store only the current feature group).
-  { l: 'Release', act: () => (ui.line.trim() ? ui.type('Release') : ui.run('Release')) },
-  { l: 'Invert', act: () => (ui.line.trim() ? ui.type('Invert') : ui.run('Invert')) },
-  { l: 'Align', act: () => (ui.line.trim() ? ui.type('Align') : ui.run('Align')) },
+  { l: 'Release', act: () => (ui.line.trim() ? ui.fn('Release') : ui.run('Release')) },
+  { l: 'Invert', act: () => (ui.line.trim() ? ui.fn('Invert') : ui.run('Invert')) },
+  { l: 'Align', act: () => (ui.line.trim() ? ui.fn('Align') : ui.run('Align')) },
   { l: 'If', act: w('If') }, { l: 'Attr', act: w('Attribute') },
-  { l: 'Fade', act: w('Fade') }, { l: 'Delay', act: w('Delay') }, { l: 'Block', act: w('Block') }, { l: 'Unblock', act: w('Unblock') },
+  { l: 'Fade', act: w('Fade') }, { l: 'Delay', act: w('Delay') }, { l: 'Block', act: f('Block') }, { l: 'Unblock', act: f('Unblock') },
   { l: '/Filter', act: () => ui.type(`/${ui.featureGroup.kind}`) },
   { l: '7', kind: 'num', act: w('7') }, { l: '8', kind: 'num', act: w('8') }, { l: '9', kind: 'num', act: w('9') }, { l: '+', act: w('+') }, { l: 'Thru', act: w('Thru') },
   { l: '4', kind: 'num', act: w('4') }, { l: '5', kind: 'num', act: w('5') }, { l: '6', kind: 'num', act: w('6') }, { l: '-', act: w('-') }, { l: 'At', act: w('At') },
   { l: '1', kind: 'num', act: w('1') }, { l: '2', kind: 'num', act: w('2') }, { l: '3', kind: 'num', act: w('3') }, { l: '.', kind: 'num', act: w('.') }, { l: 'Full', act: () => { ui.type('Full'); ui.run(); } },
   { l: '0', kind: 'num', act: w('0') }, { l: 'Prev', act: fire('select_prev') }, { l: 'Next', act: fire('select_next') }, { l: 'All', act: fire('select_all') },
   { l: 'Oops', act: () => (ui.line.trim() ? ui.backspace() : ui.run('Oops')) },
-  { l: 'Go-', act: w('Go-') }, { l: 'Off', act: w('Off') }, { l: 'Pause', act: w('Pause') }, { l: 'Go+', act: w('Go+') },
+  { l: 'Go-', act: f('Go-') }, { l: 'Off', act: f('Off') }, { l: 'Pause', act: f('Pause') }, { l: 'Go+', act: f('Go+') },
   // MA3: Clear empties a typed command line first, then the programmer.
   { l: 'Clear', act: () => (ui.line.trim() ? (ui.line = '') : clear()) },
   { l: 'Please', kind: 'go', act: () => (calc.req && !ui.line.trim() ? calc.please?.() : ui.run()) },
