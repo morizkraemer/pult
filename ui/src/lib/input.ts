@@ -31,7 +31,16 @@ export function targetLabel(t: InputTarget, show?: Show | null, page = 1): strin
     case 'page_prev': return 'Page −';
     case 'page': return `Page ${t.page}`;
     case 'blackout': return 'Blackout';
+    case 'ring_pad': return `Ring pad ${t.index + 1}`;
+    case 'ring_move': return `Ring ${moveLabel(t.cols ?? 0, t.rows ?? 0)}`;
+    case 'pads_mode': return 'Pads mode (ring)';
   }
+}
+
+/** "▼ 4 rows", "◀ 1 column" … */
+export function moveLabel(cols: number, rows: number): string {
+  const part = (n: number, a: string, b: string, w: string) => (n ? `${n < 0 ? a : b} ${Math.abs(n)} ${w}${Math.abs(n) === 1 ? '' : 's'}` : '');
+  return [part(rows, '▲', '▼', 'row'), part(cols, '◀', '▶', 'column')].filter(Boolean).join(' ') || 'stays';
 }
 
 export const MODES: { id: InputMode; label: string; for: ('fader' | 'key' | 'encoder')[] }[] = [
@@ -59,7 +68,8 @@ export function behaviourLabel(b: Binding, feedback: boolean): string {
   }
   if (mode === 'toggle') return 'Toggle';
   const t = b.target;
-  const held = t.kind === 'blackout' || (t.kind === 'executor_key');
+  if (t.kind === 'pads_mode') return 'Tap latches, hold is momentary';
+  const held = t.kind === 'blackout' || t.kind === 'executor_key' || t.kind === 'ring_pad';
   return held ? 'Press and release' : 'Press';
 }
 
@@ -69,6 +79,8 @@ export function feedbackLabel(b: Binding, feedback: boolean): string {
     case 'executor_fader': case 'grand_master': return 'Fader follows';
     case 'executor_key': return 'LED = running';
     case 'blackout': return 'LED = on';
+    case 'ring_pad': return 'LED = running';
+    case 'pads_mode': return 'LED = pads mode on';
     case 'key': return b.mode === 'toggle' ? 'LED = on' : 'none';
     default: return 'none';
   }

@@ -8,8 +8,8 @@
   import { controller } from '../lib/controller.svelte';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   import { BUTTON_SLOT, execKeys, execName, keyLabel, visibleExecutor } from '../lib/executors';
-  import { behaviourLabel, controlLabel, feedbackLabel, MODES, sameControl, targetClass, targetLabel } from '../lib/input';
-  import { ring } from '../lib/ring.svelte';
+  import { behaviourLabel, controlLabel, feedbackLabel, moveLabel, MODES, sameControl, targetClass, targetLabel } from '../lib/input';
+  import { gridWidth, padSlot, RING_COLORS, rings as ringList } from '../lib/ring.svelte';
   import type { Binding, InputConfig, InputControl, InputMode, InputTarget } from '../lib/types';
 
   const show = $derived(engine.show);
@@ -26,8 +26,6 @@
     for (const g of controller.gamepads) {
       if (!list.some((d) => d.name === g)) list.push({ name: g, kind: 'gamepad', online: true, output: false, profile: null, bindings: 0, last_seen: null });
     }
-    // PROTOTYPE: ring devices show even when unplugged (for the proposal shots).
-    for (const r of ring.rings) if (!list.some((d) => d.name === r.device)) list.push({ name: r.device, kind: 'hid', online: false, output: false, profile: null, bindings: 0, last_seen: null });
     return list;
   });
   let device = $state<string | null>(null);
@@ -67,8 +65,6 @@
 
   // ---- learn -------------------------------------------------------------
   type Kind = 'executor' | 'button' | 'ring' | 'encoder' | 'key' | 'master';
-  // PROTOTYPE ring targets (proposal only, not bound to the engine yet).
-  let ringPick = $state<string>('pad 1');
   let kind = $state<Kind>('executor');
   let target = $state<InputTarget | null>(null);
   /** Binding being changed (index), or null for a new one. */
@@ -124,7 +120,8 @@
     modeTouched = true;
     feedback = b.feedback;
     fixedPage = b.target.kind.startsWith('executor') && 'page' in b.target && b.target.page != null;
-    kind = b.target.kind === 'executor_key' && b.target.slot >= BUTTON_SLOT ? 'button' : b.target.kind.startsWith('executor') ? 'executor' : b.target.kind === 'encoder' ? 'encoder' : b.target.kind === 'key' ? 'key' : 'master';
+    kind = b.target.kind === 'executor_key' && b.target.slot >= BUTTON_SLOT ? 'button' : b.target.kind.startsWith('executor') ? 'executor' : b.target.kind === 'encoder' ? 'encoder' : b.target.kind === 'key' ? 'key'
+      : b.target.kind === 'ring_pad' || b.target.kind === 'ring_move' || b.target.kind === 'pads_mode' ? 'ring' : 'master';
     if (b.target.kind === 'executor_fader') { slot = b.target.slot; part = 'fader'; }
     if (b.target.kind === 'executor_key') { slot = b.target.slot; part = b.target.key; }
     err = '';
@@ -144,15 +141,17 @@
     try {
       // Learned a new control for an existing binding: it moves there.
       if (old && (old.device !== hw.device || !sameControl(old.control, hw.control))) {
-        await engine.send({ cmd: 'input_unbind', device: old.device, control: old.control });
+        await engine.send({ cmd: 'input_unbind', device: old.device, control: old.control, ring: old.target.kind === 'ring_pad' });
       }
       await engine.send({ cmd: 'input_bind', binding });
       // A run of pads: the next controls (note / CC / button numbers) go to the next button executors.
-      if (run > 0 && target.kind === 'executor_key' && target.slot >= BUTTON_SLOT) {
+      if (run > 0 && ((target.kind === 'executor_key' && target.slot >= BUTTON_SLOT) || target.kind === 'ring_pad')) {
+        const t = target;
         for (let i = 1; i <= run; i++) {
           const control = shiftControl(hw.control, i);
           if (!control) break;
-          await engine.send({ cmd: 'input_bind', binding: { ...binding, control, target: { ...target, slot: target.slot + i }, name: undefined } });
+          const next: InputTarget = t.kind === 'ring_pad' ? { kind: 'ring_pad', index: t.index + i } : t.kind === 'executor_key' ? { ...t, slot: t.slot + i } : t;
+          await engine.send({ cmd: 'input_bind', binding: { ...binding, control, target: next, name: undefined } });
         }
       }
       reset();
@@ -161,7 +160,7 @@
   async function unbind() {
     if (editing === null) return;
     const b = bindings[editing];
-    try { await engine.send({ cmd: 'input_unbind', device: b.device, control: b.control }); reset(); }
+    try { await engine.send({ cmd: 'input_unbind', device: b.device, control: b.control, ring: b.target.kind === 'ring_pad' }); reset(); }
     catch (e) { err = (e as Error).message; }
   }
   /** Bind a run: 0 = just this control, else this many more after it. */
@@ -175,6 +174,32 @@
   let bank = $state(0);
   const BUTTONS = $derived(Array.from({ length: 32 }, (_, i) => BUTTON_SLOT + bank * 32 + i));
   function relearn() { if (!inp?.learning) learn(true); }
+
+  // ---- rings -------------------------------------------------------------
+  const allRings = $derived(ringList(show));
+  const grid = $derived(gridWidth(show?.input));
+  // The ring Learn shows pads for: the learned device's, else the selected one's, else a 4 x 4.
+  const learnRing = $derived(allRings.find((r) => r.device === (hw?.device ?? device)) ?? { device: '', origin: 101, cols: 4, rows: 4, tag: '', color: RING_COLORS[0] });
+  const devRing = $derived(selDevice ? allRings.find((r) => r.device === selDevice.name) : undefined);
+  const SIZES: [number, number][] = [[4, 4], [8, 8], [8, 2], [4, 2], [2, 2], [8, 1], [4, 1]];
+  async function putRing(patch: Partial<{ origin: number; cols: number; rows: number; color: string }>) {
+    if (!devRing) return;
+    // A colour picked by order (none set) stays unset until one is chosen.
+    const own = show?.input?.rings?.find((x) => x.device === devRing.device)?.color;
+    const ring = { device: devRing.device, origin: devRing.origin, cols: devRing.cols, rows: devRing.rows, ...(own ? { color: own } : {}), ...patch };
+    try { await engine.send({ cmd: 'input_ring', ring }); err = ''; }
+    catch (e) { err = (e as Error).message; }
+  }
+  async function setGrid(width: number) {
+    try { await engine.send({ cmd: 'button_grid', width }); err = ''; }
+    catch (e) { err = (e as Error).message; }
+  }
+  // Ring bindings: any pad and move target compares whole (no page).
+  const isRingPad = (i: number) => target?.kind === 'ring_pad' && target.index === i;
+  const MOVES: { c: number; r: number; a: string; l: string }[] = $derived([
+    { c: -1, r: 0, a: '◀', l: 'one column' }, { c: 0, r: -1, a: '▲', l: 'one row' }, { c: 0, r: 1, a: '▼', l: 'one row' }, { c: 1, r: 0, a: '▶', l: 'one column' },
+    { c: 0, r: -learnRing.rows, a: `▲ ${learnRing.rows}`, l: 'whole ring' }, { c: 0, r: learnRing.rows, a: `▼ ${learnRing.rows}`, l: 'whole ring' },
+  ]);
 
   const exec = (s: number) => (show ? visibleExecutor(show, page, s) : null);
   const SLOTS = Array.from({ length: 15 }, (_, i) => i + 1);
@@ -214,19 +239,24 @@
           {resetArmed === selDevice.name ? `Tap again: replace ${selDevice.bindings} binding${selDevice.bindings === 1 ? '' : 's'}` : `Reset to ${selDevice.profile.name} defaults`}
         </button>
       {/if}
-      {#if selDevice && ring.rings.some((r) => r.device === selDevice.name)}
-        {@const rg = ring.rings.find((r) => r.device === selDevice.name)!}
-        <div class="sl ringh">Ring <span class="dim">the box its pads play</span></div>
+      {#if devRing}
+        <div class="sl ringh"><span>Ring</span> <span class="dim">the button executors its pads play</span></div>
         <div class="opts ringo">
-          <span class="dim">Size</span>
-          <button type="button" class="tile c sm">{rg.cols} × {rg.rows} pads</button>
           <span class="dim">Now on</span>
-          <span class="m">{rg.origin}–{rg.origin + (rg.rows - 1) * ring.grid + rg.cols - 1} <span class="dim">follows page</span></span>
+          <span class="m">{devRing.origin}–{padSlot(devRing, devRing.cols * devRing.rows - 1, grid)} <span class="dim">· follows the page</span></span>
+          <span class="dim">Size</span>
+          <select value="{devRing.cols}x{devRing.rows}" onchange={(e) => { const [c, r] = (e.currentTarget as HTMLSelectElement).value.split('x').map(Number); putRing({ cols: c, rows: r }); }}>
+            {#each SIZES as [c, r]}<option value="{c}x{r}">{c} × {r} pads</option>{/each}
+            {#if !SIZES.some(([c, r]) => c === devRing.cols && r === devRing.rows)}<option value="{devRing.cols}x{devRing.rows}">{devRing.cols} × {devRing.rows} pads</option>{/if}
+          </select>
           <span class="dim">Colour</span>
-          <span class="sw">{#each ['#ff4a3d', '#3da5ff', '#c46bff', '#ff9f1a'] as c}<button type="button" class="swc" class:on={rg.color === c} style="background:{c}" aria-label="colour {c}"></button>{/each}</span>
+          <span class="sw">{#each RING_COLORS as c}<button type="button" class="swc" class:on={devRing.color === c} style="background:{c}" aria-label="Ring colour {c}" onclick={() => putRing({ color: c })}></button>{/each}</span>
           <span class="dim">Grid width</span>
-          <button type="button" class="tile c sm">{ring.grid} buttons per row</button>
+          <select value={grid} onchange={(e) => setGrid(Number((e.currentTarget as HTMLSelectElement).value))} title="Button executors per row, for every ring and Button executors window">
+            {#each [4, 5, 6, 8, 10, 12, 16] as n}<option value={n}>{n} buttons per row</option>{/each}
+          </select>
         </div>
+        <div class="hint dim">Drag the ring by its tag in a Button executors window. {#if bindings.some((b) => b.device === devRing.device && b.target.kind === 'pads_mode')}Its pads mode key switches the pads between the ring and their other bindings.{:else}No pads mode key: the ring pads always play the ring.{/if}</div>
       {/if}
       <div class="opts">
         <span class="dim">Art-Net in</span>
@@ -303,25 +333,21 @@
             {#each [0, 1, 2, 3] as b}<button type="button" class="tile c t" class:sel={bank === b} onclick={() => (bank = b)}>{BUTTON_SLOT + b * 32}–{BUTTON_SLOT + b * 32 + 31}</button>{/each}
           </div>
         {:else if kind === 'ring'}
-          {@const rg = ring.rings[0]}
-          <div class="g4">
-            {#each Array.from({ length: rg.cols * rg.rows }, (_, i) => i) as i}
-              {@const s = rg.origin + Math.floor(i / rg.cols) * ring.grid + (i % rg.cols)}
-              <button type="button" class="tile t bt" class:sel={ringPick === `pad ${i + 1}`} onclick={() => (ringPick = `pad ${i + 1}`)}>
-                <span class="n">Pad {i + 1}</span><span class="l dim">now {s}</span>
+          <!-- The pads of the device's ring, with the button each plays now. -->
+          <div class="gr" style="grid-template-columns:repeat({Math.min(learnRing.cols, 8)},minmax(0,1fr))">
+            {#each Array.from({ length: Math.min(64, learnRing.cols * learnRing.rows) }, (_, i) => i) as i}
+              <button type="button" class="tile t bt" class:sel={isRingPad(i)} onclick={() => pick({ kind: 'ring_pad', index: i })}>
+                <span class="n">Pad {i + 1}</span><span class="l dim">now {padSlot(learnRing, i, grid)}</span>
               </button>
             {/each}
           </div>
-          <div class="sl">Move the ring</div>
-          <div class="g4">
-            {#each [['◀', 'left'], ['▲', 'up'], ['▼', 'down'], ['▶', 'right']] as [a, l]}
-              <button type="button" class="tile c t" class:sel={ringPick === l} onclick={() => (ringPick = l)}>{a}<span class="rn">one {l === 'up' || l === 'down' ? 'row' : 'column'}</span></button>
+          <div class="g6">
+            {#each MOVES as m}
+              <button type="button" class="tile c t" class:sel={target?.kind === 'ring_move' && (target.cols ?? 0) === m.c && (target.rows ?? 0) === m.r}
+                onclick={() => pick({ kind: 'ring_move', cols: m.c, rows: m.r })} title="Move the ring {moveLabel(m.c, m.r)}">{m.a}<span class="rn">{m.l}</span></button>
             {/each}
-            <button type="button" class="tile c t" class:sel={ringPick === 'bank up'} onclick={() => (ringPick = 'bank up')}>▲ {rg.rows}<span class="rn">ring up</span></button>
-            <button type="button" class="tile c t" class:sel={ringPick === 'bank down'} onclick={() => (ringPick = 'bank down')}>▼ {rg.rows}<span class="rn">ring down</span></button>
-            <button type="button" class="tile c t" class:sel={ringPick === 'scroll'} onclick={() => (ringPick = 'scroll')}>Scroll<span class="rn">encoder: rows</span></button>
-            <button type="button" class="tile c t" class:sel={ringPick === 'pads'} onclick={() => (ringPick = 'pads')}>Pads mode<span class="rn">faders ⇄ ring</span></button>
           </div>
+          <button type="button" class="tile c t foc" class:sel={target?.kind === 'pads_mode'} onclick={() => pick({ kind: 'pads_mode' })}>Pads mode<span class="n">tap: pads play the ring until tapped again · hold: while held</span></button>
         {:else if kind === 'encoder'}
           <div class="g6">
             {#each [1, 2, 3, 4, 5, 6] as n}
@@ -369,10 +395,10 @@
             <span class="dim">Executor page</span>
             <button type="button" class="tile c sm" onclick={toggleFixed}>{fixedPage ? `Page ${target.page ?? page} only` : 'Follows current page'}</button>
           {/if}
-          {#if kind === 'button' && editing === null && target?.kind === 'executor_key'}
+          {#if editing === null && ((kind === 'button' && target?.kind === 'executor_key') || target?.kind === 'ring_pad')}
             <span class="dim">Bind a run</span>
             <select bind:value={run} title="the next pads (note, CC or button numbers counting up) go to the next button executors">
-              {#each [0, 7, 15, 31, 63] as n}<option value={n}>{n ? `${n + 1} pads: ${target.slot} to ${target.slot + n}` : 'Just this one'}</option>{/each}
+              {#each [0, 3, 7, 15, 31, 63] as n}<option value={n}>{n ? (target.kind === 'ring_pad' ? `${n + 1} pads: ring pad ${target.index + 1} to ${target.index + n + 1}` : target.kind === 'executor_key' ? `${n + 1} pads: ${target.slot} to ${target.slot + n}` : '') : 'Just this one'}</option>{/each}
             </select>
           {/if}
           {#if cls}
@@ -444,10 +470,12 @@
   .tile.warn { border-color: var(--red, #e5484d); color: var(--red, #e5484d); }
   button:disabled { opacity: .4; cursor: default; }
   .foc { margin-top: 2px; width: 100%; }
-  .ringh { padding: 8px 8px 0; font-size: 11px; }
+  .gr { display: grid; gap: 2px; }
+  .ringh { padding: 8px 8px 0; font-size: 11px; display: flex; gap: 6px; }
+  .ringh span:first-child { color: #a8a8a8; }
   .ringo { padding-top: 4px; }
   .sw { display: flex; gap: 4px; }
-  .swc { width: 26px; height: 26px; border-radius: 2px; border: 2px solid transparent; }
+  .swc { width: 28px; height: 28px; border-radius: 2px; border: 2px solid transparent; }
   .swc.on { border-color: #e6e6e6; }
   .rn { display: block; font-size: 9px; color: #8f8f8f; }
 </style>

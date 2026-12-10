@@ -343,6 +343,21 @@ impl Engine {
     /// bindings for it gets its profile's default layout, if it has one.
     pub fn device_connected(&mut self, device: &str) {
         if self.show.input.bindings.iter().any(|b| b.device == device) {
+            // A show from before rings: add the ring pads and pads mode key.
+            // Once only: the device then has a ring, so ring bindings
+            // removed on purpose stay removed.
+            let has_ring = self.show.input.rings.iter().any(|r| r.device == device);
+            if let (Some(p), false) = (pult_core::input::profile_for(device), has_ring) {
+                let add = p.missing_ring_bindings(device, &self.show.input.bindings);
+                if !add.is_empty() {
+                    tracing::info!("{device}: added pads mode and ring pads");
+                    self.show.input.bindings.extend(add);
+                    self.show
+                        .input
+                        .put_ring(pult_core::input::Ring::new(device));
+                    self.show_changed();
+                }
+            }
             return;
         }
         let Some(p) = pult_core::input::profile_for(device) else {
@@ -373,7 +388,8 @@ impl Engine {
         match result {
             Ok(evs) => {
                 self.state.rebase_phaser_clocks(&rates, &self.show, now);
-                self.screen_events.extend(evs)
+                self.screen_events.extend(evs);
+                self.apply_ring_moves();
             }
             Err(panic) => {
                 tracing::error!(
@@ -383,6 +399,23 @@ impl Engine {
                 self.state = state_backup;
             }
         }
+    }
+
+    /// Ring moves asked for by controller keys.
+    fn apply_ring_moves(&mut self) {
+        let moves = std::mem::take(&mut self.input.ring_moves);
+        if moves.is_empty() {
+            return;
+        }
+        let grid = self.show.input.grid();
+        for (device, cols, rows) in moves {
+            let mut r = self.show.input.ring(&device);
+            r.origin = r.moved(cols as i32, rows as i32, grid);
+            self.show.input.put_ring(r);
+        }
+        // A console setting, not an edit: saved, no Oops.
+        self.dirty = true;
+        self.show_rev += 1;
     }
 
     /// Stick encoders and controller feedback; `outputs` says which
@@ -457,6 +490,8 @@ impl Engine {
             "devices": devices,
             // Per binding (same order as show.input.bindings): feedback on.
             "feedback": self.show.input.bindings.iter().map(|b| b.feedback_on()).collect::<Vec<_>>(),
+            // Devices whose ring pads play now (pads mode on, or no pads mode key).
+            "ring_on": self.show.input.rings.iter().filter(|r| self.input.ring_on(&self.show.input.bindings, &r.device)).map(|r| r.device.clone()).collect::<Vec<_>>(),
             "error": self.input_error,
         })
     }
@@ -999,6 +1034,32 @@ impl Engine {
                     now,
                 );
                 self.screen_events.extend(evs);
+                self.apply_ring_moves();
+            }
+            Command::InputRing { mut ring } => {
+                let grid = self.show.input.grid();
+                ring.cols = ring.cols.clamp(1, grid);
+                ring.rows = ring.rows.clamp(1, 16);
+                let i = ring.origin.max(pult_core::input::RING_FIRST) as i32
+                    - pult_core::input::RING_FIRST as i32;
+                let g = grid as i32;
+                ring.origin = pult_core::input::Ring::place(i / g, i % g, ring.cols, grid);
+                self.show.input.put_ring(ring);
+                self.dirty = true;
+                self.show_rev += 1;
+            }
+            Command::ButtonGrid { width } => {
+                let w = width.clamp(1, 32);
+                let input = &mut self.show.input;
+                input.button_grid = (w != pult_core::input::BUTTON_GRID).then_some(w);
+                // Rings keep their row and column where they fit.
+                for r in &mut input.rings {
+                    r.cols = r.cols.min(w);
+                    let i = r.origin as i32 - pult_core::input::RING_FIRST as i32;
+                    r.origin = pult_core::input::Ring::place(i / w as i32, i % w as i32, r.cols, w);
+                }
+                self.dirty = true;
+                self.show_rev += 1;
             }
             Command::InputLearn { on } => self.input.learn(on),
             Command::KeyLights { lights } => self.input.key_lights = lights,
@@ -1010,20 +1071,31 @@ impl Engine {
             Command::InputBind { binding } => {
                 let b = &mut self.show.input.bindings;
                 // One target per hardware control: binding it again moves it.
-                match b
-                    .iter_mut()
-                    .find(|x| x.device == binding.device && x.control == binding.control)
-                {
+                // A pad can have a ring pad binding (pads mode on) and one
+                // other binding (pads mode off).
+                match b.iter_mut().find(|x| {
+                    x.device == binding.device
+                        && x.control == binding.control
+                        && x.target.is_ring_pad() == binding.target.is_ring_pad()
+                }) {
                     Some(x) => *x = binding,
                     None => b.push(binding),
                 }
                 self.input.learn(false);
                 self.show_changed();
             }
-            Command::InputUnbind { device, control } => {
+            Command::InputUnbind {
+                device,
+                control,
+                ring,
+            } => {
                 let b = &mut self.show.input.bindings;
                 let n = b.len();
-                b.retain(|x| !(x.device == device && x.control == control));
+                b.retain(|x| {
+                    !(x.device == device
+                        && x.control == control
+                        && ring.is_none_or(|r| x.target.is_ring_pad() == r))
+                });
                 if b.len() == n {
                     return Err("no such binding".into());
                 }
@@ -1348,6 +1420,10 @@ mod tests {
         let n = e.show.input.bindings.len();
         assert!(n > 20);
         // Plugged in again: the show's own (edited) mapping stays.
+        e.show
+            .input
+            .rings
+            .push(pult_core::input::Ring::new("Traktor Kontrol F1"));
         e.show.input.bindings.truncate(1);
         e.device_connected("Traktor Kontrol F1");
         assert_eq!(e.show.input.bindings.len(), 1);

@@ -450,10 +450,22 @@ pub enum Command {
     InputUnbind {
         device: String,
         control: pult_core::input::Control,
+        /// Only the ring pad binding (true) or only the other one (false).
+        #[serde(default)]
+        ring: Option<bool>,
     },
     /// Replace every binding of one device with its profile's default layout.
     InputResetDevice {
         device: String,
+    },
+    /// Sets one device's ring (its position, size, colour); adds it if
+    /// the device has none.
+    InputRing {
+        ring: pult_core::input::Ring,
+    },
+    /// Button executors per row of the button grid.
+    ButtonGrid {
+        width: u16,
     },
     /// Command key lights from the screen with controller input on, by
     /// key label; keys bound to a controller show them.

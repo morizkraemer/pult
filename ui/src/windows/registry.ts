@@ -30,6 +30,7 @@ import PagesPool from './PagesPool.svelte';
 import RunningPlaybacks from './RunningPlaybacks.svelte';
 import PageSelector from '../components/PageSelector.svelte';
 import ButtonExecutors from './ButtonExecutors.svelte';
+import { rings } from '../lib/ring.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
 import ColorPickerBar from './ColorPickerBar.svelte';
 
@@ -140,8 +141,10 @@ export const WINDOWS: WindowDef[] = [
       // Two windows can show different rows of buttons.
       { key: 'first', label: 'First executor', default: 101,
         choices: () => [101, 117, 125, 133, 149, 165].map((n) => ({ value: n, label: String(n) })) },
-      { key: 'columns', label: 'Columns', default: 'auto',
-        choices: () => [{ value: 'auto', label: 'Auto' }, ...[3, 4, 6, 8, 10, 12].map((n) => ({ value: n, label: String(n) }))] },
+      // Wide enough for a row of the button grid, the window draws every ring;
+      // narrower, it shows this ring's buttons (laid out like the pads).
+      { key: 'ring', label: 'Controller ring', default: 'first',
+        choices: (show) => [{ value: 'first', label: 'First ring' }, ...rings(show).map((r) => ({ value: r.device, label: `${r.tag} · ${r.device}` })), { value: 'none', label: 'None' }] },
       EMPTY,
       { key: 'label', label: 'Label', default: 'full', choices: () => [{ value: 'full', label: 'Number, name and key' }, { value: 'name', label: 'Name only' }] },
     ],

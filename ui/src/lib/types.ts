@@ -169,16 +169,19 @@ export type InputControl =
 export type InputTarget =
   | { kind: 'executor_fader'; slot: number; page?: number } | { kind: 'executor_key'; slot: number; key: number; page?: number }
   | { kind: 'encoder'; index: number } | { kind: 'key'; key: string }
-  | { kind: 'grand_master' } | { kind: 'page_next' } | { kind: 'page_prev' } | { kind: 'page'; page: number } | { kind: 'blackout' };
+  | { kind: 'grand_master' } | { kind: 'page_next' } | { kind: 'page_prev' } | { kind: 'page'; page: number } | { kind: 'blackout' }
+  | { kind: 'ring_pad'; index: number } | { kind: 'ring_move'; cols?: number; rows?: number } | { kind: 'pads_mode' };
 export type InputMode = 'auto' | 'relative_twos' | 'relative_signed' | 'relative_offset' | 'rate' | 'toggle';
 export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string }
-export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[] }
+/** A device's ring: the box of button executors its pads play. */
+export interface Ring { device: string; origin: number; cols: number; rows: number; color?: string }
+export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[]; rings?: Ring[]; button_grid?: number }
 export interface Learned { device: string; control: InputControl; label: string; name: string | null; detected: 'button' | 'fader' | 'encoder' | 'stick'; mode: InputMode; min: number; max: number }
 export interface InputDevice {
   name: string; kind: 'midi' | 'hid' | 'dmx' | 'gamepad'; online: boolean; output: boolean;
   profile: { id: string; name: string; adds: string } | null; bindings: number; last_seen: number | null;
 }
-export interface InputState { learning: boolean; learned: Learned | null; devices: InputDevice[]; feedback: boolean[]; error: string | null }
+export interface InputState { learning: boolean; learned: Learned | null; devices: InputDevice[]; feedback: boolean[]; error: string | null; ring_on?: string[] }
 
 export type SelectionSource = { group: number } | { fixture: FixtureId };
 export interface Programmer {

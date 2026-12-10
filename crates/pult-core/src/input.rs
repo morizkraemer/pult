@@ -31,11 +31,96 @@ pub struct InputConfig {
     pub sacn_in: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sacn_in_universes: Vec<u16>,
+    /// Controller rings: per device, the box of button executors its pads
+    /// play (like Ableton's session ring).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rings: Vec<Ring>,
+    /// Button executors per row of the button grid (default
+    /// [`BUTTON_GRID`]): rings move over it and Button executors windows
+    /// wide enough show it row by row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button_grid: Option<u16>,
+}
+
+/// First button executor slot (as `pult_core::BUTTON_SLOT`).
+pub const RING_FIRST: u16 = 101;
+/// Default button grid width.
+pub const BUTTON_GRID: u16 = 8;
+/// Highest slot a ring reaches.
+const RING_LAST: u16 = 9999;
+
+/// One device's ring: `cols` x `rows` button executors starting at
+/// `origin` (top left) on the button grid. Pad n (0-based, row by row)
+/// plays `origin + (n / cols) * grid + n % cols` on the current page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Ring {
+    pub device: String,
+    pub origin: u16,
+    pub cols: u16,
+    pub rows: u16,
+    /// "#rrggbb"; the UI picks one by order when it is left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+impl Ring {
+    pub fn new(device: &str) -> Ring {
+        Ring {
+            device: device.to_string(),
+            origin: RING_FIRST,
+            cols: 4,
+            rows: 4,
+            color: None,
+        }
+    }
+    /// The slot pad `index` plays, if the pad is inside the ring.
+    pub fn slot(&self, index: u16, grid: u16) -> Option<u16> {
+        let cols = self.cols.max(1);
+        if index >= cols * self.rows.max(1) {
+            return None;
+        }
+        let s = self.origin as u32 + (index / cols) as u32 * grid as u32 + (index % cols) as u32;
+        u16::try_from(s).ok()
+    }
+    /// The ring moved by `dx` columns and `dy` rows, kept on the grid:
+    /// at or after 101, whole width inside a grid row.
+    pub fn moved(&self, dx: i32, dy: i32, grid: u16) -> u16 {
+        let g = grid.max(1) as i32;
+        let i = self.origin as i32 - RING_FIRST as i32;
+        let (row, col) = (i.div_euclid(g), i.rem_euclid(g));
+        Ring::place(row + dy, col + dx, self.cols, grid)
+    }
+    /// Origin for top left `row`, `col` (0-based from 101), clamped.
+    pub fn place(row: i32, col: i32, cols: u16, grid: u16) -> u16 {
+        let g = grid.max(1) as i32;
+        let col = col.clamp(0, (g - cols.min(grid) as i32).max(0));
+        let max_row = (RING_LAST as i32 - RING_FIRST as i32) / g;
+        let row = row.clamp(0, max_row);
+        (RING_FIRST as i32 + row * g + col) as u16
+    }
 }
 
 impl InputConfig {
     pub fn is_empty(&self) -> bool {
         self == &InputConfig::default()
+    }
+    pub fn grid(&self) -> u16 {
+        self.button_grid.unwrap_or(BUTTON_GRID).clamp(1, 32)
+    }
+    /// `device`'s ring (a 4 x 4 one at 101 if none is set up yet).
+    pub fn ring(&self, device: &str) -> Ring {
+        self.rings
+            .iter()
+            .find(|r| r.device == device)
+            .cloned()
+            .unwrap_or_else(|| Ring::new(device))
+    }
+    /// Sets `device`'s ring, adding it if it has none.
+    pub fn put_ring(&mut self, ring: Ring) {
+        match self.rings.iter_mut().find(|r| r.device == ring.device) {
+            Some(r) => *r = ring,
+            None => self.rings.push(ring),
+        }
     }
 }
 
@@ -107,12 +192,31 @@ pub enum InputTarget {
         page: u16,
     },
     Blackout,
+    /// Pad `index` (0-based, row by row) of this device's ring: the key
+    /// of the button executor under it on the current page.
+    RingPad {
+        index: u16,
+    },
+    /// Moves this device's ring by `cols` columns and `rows` rows.
+    RingMove {
+        #[serde(default)]
+        cols: i16,
+        #[serde(default)]
+        rows: i16,
+    },
+    /// Pads mode: switches this device's pads between their ring
+    /// bindings and their other bindings. A tap latches, a hold is
+    /// momentary (on while held).
+    PadsMode,
 }
 
 impl InputTarget {
     /// Targets the screen handles (command line, encoder bar).
     pub fn is_screen(&self) -> bool {
         matches!(self, InputTarget::Encoder { .. } | InputTarget::Key { .. })
+    }
+    pub fn is_ring_pad(&self) -> bool {
+        matches!(self, InputTarget::RingPad { .. })
     }
 }
 
@@ -274,7 +378,33 @@ struct BindState {
     /// Executor key held down: the executor it went to, so the release
     /// reaches the same executor after a page change (MA3 behaviour).
     held: Option<ExecutorId>,
+    /// Index of the binding that took the last press, so the release
+    /// reaches it even if pads mode changed in between.
+    held_by: Option<usize>,
 }
+
+/// Pads mode of one device.
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct PadsState {
+    /// Tapped on: stays on.
+    pub latched: bool,
+    /// Pads mode key held down.
+    pub held: bool,
+    #[serde(skip)]
+    pressed_at: f64,
+    /// A ring pad was played while the key was held: a hold, not a tap.
+    #[serde(skip)]
+    used: bool,
+}
+
+impl PadsState {
+    pub fn on(&self) -> bool {
+        self.latched || self.held
+    }
+}
+
+/// Shorter than this is a tap of the pads mode key (latches).
+const TAP_SECONDS: f64 = 0.35;
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DeviceSeen {
@@ -303,6 +433,11 @@ pub struct InputRuntime {
     clock: f64,
     /// Display message last sent per device, so only changes go out.
     displays: BTreeMap<String, Vec<u8>>,
+    /// Pads mode per device.
+    pub pads: BTreeMap<String, PadsState>,
+    /// Ring moves asked for by controls (device, columns, rows); the
+    /// engine applies them to the show and clears this.
+    pub ring_moves: Vec<(String, i16, i16)>,
 }
 
 /// Encoder step per tick of a relative encoder (the same as a wheel notch).
@@ -387,20 +522,97 @@ impl InputRuntime {
             return vec![];
         }
         let mut out = Vec::new();
-        for b in bindings
-            .iter()
-            .filter(|b| b.device == ev.device && b.control == ev.control)
-        {
-            let s = self
-                .states
-                .entry((b.device.clone(), b.control.clone()))
-                .or_default();
-            if let Some(e) = drive(show, st, b, s, ev, now) {
-                out.push(e);
+        let key = (ev.device.clone(), ev.control.clone());
+        let held_by = self.states.get(&key).and_then(|s| s.held_by);
+        let releasing = !pressed(ev);
+        let ring_on = self.ring_on(bindings, &ev.device);
+        let mut list: Vec<usize> = Vec::new();
+        for (i, b) in bindings.iter().enumerate() {
+            if b.device != ev.device || b.control != ev.control {
+                continue;
             }
-            s.last_hw = Some(ev.value);
+            // A release goes to the binding that took the press.
+            if releasing && held_by.is_some() {
+                if held_by == Some(i) {
+                    list.push(i);
+                }
+                continue;
+            }
+            if active(bindings, b, ring_on) {
+                list.push(i);
+            }
         }
+        if releasing && held_by.is_some() && list.is_empty() {
+            // The bindings changed since the press: release whatever is active.
+            list = (0..bindings.len())
+                .filter(|&i| {
+                    let b = &bindings[i];
+                    b.device == ev.device && b.control == ev.control && active(bindings, b, ring_on)
+                })
+                .collect();
+        }
+        let n = list.len();
+        for (k, i) in list.into_iter().enumerate() {
+            let b = &bindings[i];
+            let last = k + 1 == n;
+            match &b.target {
+                InputTarget::PadsMode => {
+                    let was = self.states.get(&key).and_then(|s| s.last_hw);
+                    if let Some(down) = edge(ev, was) {
+                        let p = self.pads.entry(ev.device.clone()).or_default();
+                        if down {
+                            p.held = true;
+                            p.used = false;
+                            p.pressed_at = now;
+                        } else {
+                            p.held = false;
+                            if !p.used && now - p.pressed_at < TAP_SECONDS {
+                                p.latched = !p.latched;
+                            }
+                        }
+                    }
+                }
+                InputTarget::RingMove { cols, rows } => {
+                    let was = self.states.get(&key).and_then(|s| s.last_hw);
+                    if edge(ev, was) == Some(true) {
+                        self.ring_moves.push((ev.device.clone(), *cols, *rows));
+                    }
+                }
+                _ => {
+                    let s = self.states.entry(key.clone()).or_default();
+                    let had = s.held_by;
+                    let was_down = s.last_hw.is_some_and(|v| v >= 0.5);
+                    if let Some(e) = drive(show, st, b, s, ev, now) {
+                        out.push(e);
+                    }
+                    if pressed(ev) && !was_down {
+                        s.held_by = Some(i);
+                    } else if releasing && had.is_some() {
+                        s.held_by = None;
+                    }
+                    if b.target.is_ring_pad() && pressed(ev) {
+                        if let Some(p) = self.pads.get_mut(&ev.device) {
+                            p.used |= p.held;
+                        }
+                    }
+                }
+            }
+            if last {
+                self.states.entry(key.clone()).or_default().last_hw = Some(ev.value);
+            }
+        }
+        // Nothing active took it: still track where the control is.
+        self.states.entry(key).or_default().last_hw = Some(ev.value);
         out
+    }
+
+    /// Pads mode of `device`: on while latched or held; always on for a
+    /// device with no pads mode key (its ring pads always play).
+    pub fn ring_on(&self, bindings: &[Binding], device: &str) -> bool {
+        let has_key = bindings
+            .iter()
+            .any(|b| b.device == device && b.target == InputTarget::PadsMode);
+        !has_key || self.pads.get(device).is_some_and(|p| p.on())
     }
 
     fn learn_event(&mut self, ev: &InputEvent) {
@@ -476,8 +688,23 @@ impl InputRuntime {
             if !b.feedback_on() || !outputs(&b.device) {
                 continue;
             }
+            let ring_on = self.ring_on(bindings, &b.device);
+            if !active(bindings, b, ring_on) {
+                continue;
+            }
             let s = self.states.entry(key).or_default();
-            let Some(look) = target_look(show, st, &b.target, b.mode, s, &self.key_lights) else {
+            let look = match &b.target {
+                InputTarget::PadsMode => Some(Look::on_off(ring_on, Light::Dim)),
+                InputTarget::RingPad { index } => {
+                    let slot = show.input.ring(&b.device).slot(*index, show.input.grid());
+                    Some(match slot {
+                        Some(slot) => exec_key_look(show, st, slot, None, 0),
+                        None => Look::light(Light::Off),
+                    })
+                }
+                t => target_look(show, st, t, b.mode, s, &self.key_lights),
+            };
+            let Some(look) = look else {
                 continue;
             };
             let Some(msg) = feedback_message(b, look, blink_on) else {
@@ -500,7 +727,17 @@ impl InputRuntime {
             if !outputs(d) {
                 continue;
             }
-            let Some(msg) = p.display_message(&page_text(st.page, p.display_chars())) else {
+            // Ring on: its first button without the hundreds (11 = 111).
+            let text = if bindings
+                .iter()
+                .any(|b| b.device == d && b.target.is_ring_pad())
+                && self.ring_on(bindings, d)
+            {
+                page_text(show.input.ring(d).origin % 100, p.display_chars())
+            } else {
+                page_text(st.page, p.display_chars())
+            };
+            let Some(msg) = p.display_message(&text) else {
                 continue;
             };
             if self.displays.get(d) != Some(&msg) {
@@ -544,6 +781,31 @@ fn detect(c: &Control, values: &[i32]) -> (&'static str, InputMode) {
             }
         }
     }
+}
+
+/// Whether a binding acts now. Ring pads play while pads mode is on;
+/// other bindings on a control that also has a ring pad binding act
+/// while it is off; everything else always.
+fn active(bindings: &[Binding], b: &Binding, ring_on: bool) -> bool {
+    if b.target.is_ring_pad() {
+        return ring_on;
+    }
+    let layered = bindings
+        .iter()
+        .any(|x| x.device == b.device && x.control == b.control && x.target.is_ring_pad());
+    !layered || !ring_on
+}
+
+/// Press (true) or release (false), or None if the key did not change.
+fn edge(ev: &InputEvent, last: Option<f32>) -> Option<bool> {
+    let down = pressed(ev);
+    let was = last.is_some_and(|v| {
+        pressed(&InputEvent {
+            value: v,
+            ..ev.clone()
+        })
+    });
+    (down != was).then_some(down)
 }
 
 fn exec_for(show: &Show, st: &EngineState, slot: u16, page: Option<u16>) -> Option<ExecutorId> {
@@ -635,6 +897,12 @@ fn drive(
                 s.toggled = !s.toggled;
                 down = s.toggled;
             }
+            let ring_slot = match key_target {
+                InputTarget::RingPad { index } => {
+                    show.input.ring(&b.device).slot(*index, show.input.grid())
+                }
+                _ => None,
+            };
             match key_target {
                 InputTarget::ExecutorKey { slot, key, page } => {
                     let id = if down {
@@ -645,6 +913,17 @@ fn drive(
                         s.held.take().or_else(|| exec_for(show, st, *slot, *page))?
                     };
                     let _ = st.executor_key(show, id, *key, down, now);
+                    None
+                }
+                InputTarget::RingPad { .. } => {
+                    let id = if down {
+                        let id = exec_for(show, st, ring_slot?, None)?;
+                        s.held = Some(id);
+                        id
+                    } else {
+                        s.held.take()?
+                    };
+                    let _ = st.executor_key(show, id, 0, down, now);
                     None
                 }
                 InputTarget::PageNext if down => {
@@ -769,18 +1048,7 @@ fn target_look(
                 .unwrap_or(0.0),
         ),
         InputTarget::GrandMaster => Look::Level(st.grand_master),
-        // MA3: dark with nothing on it, dim with a sequence, on running.
-        InputTarget::ExecutorKey { slot, page, .. } => {
-            let seq = exec_for(show, st, *slot, *page)
-                .and_then(|id| EngineState::executor_sequence(show, id).ok());
-            match seq {
-                None => Look::light(Light::Off),
-                Some(seq) => Look::on_off(
-                    st.playbacks.get(&seq).is_some_and(|p| p.release.is_none()),
-                    Light::Dim,
-                ),
-            }
-        }
+        InputTarget::ExecutorKey { slot, page, key } => exec_key_look(show, st, *slot, *page, *key),
         InputTarget::Blackout => Look::on_off(st.blackout, Light::Dim),
         InputTarget::Page { page } => Look::on_off(st.page == *page, Light::Dim),
         InputTarget::PageNext | InputTarget::PagePrev => Look::light(Light::Dim),
@@ -789,7 +1057,33 @@ fn target_look(
         // dim until a screen has said anything.
         InputTarget::Key { key } => Look::light(keys.get(key).copied().unwrap_or(Light::Dim)),
         InputTarget::Encoder { .. } => return None,
+        InputTarget::PadsMode | InputTarget::RingMove { .. } => Look::light(Light::Dim),
+        // Worked out in `tick` (needs the device's ring).
+        InputTarget::RingPad { .. } => return None,
     })
+}
+
+/// MA3: dark with nothing on it, dim with a sequence, on running. A key
+/// with no function (Empty) stays dark.
+fn exec_key_look(show: &Show, st: &EngineState, slot: u16, page: Option<u16>, key: usize) -> Look {
+    let id = exec_for(show, st, slot, page);
+    let empty = id.and_then(|id| show.executor(id)).is_some_and(|e| {
+        matches!(
+            e.keys.get(key),
+            None | Some(crate::model::KeyFunction::Empty)
+        )
+    });
+    if empty {
+        return Look::light(Light::Off);
+    }
+    let seq = id.and_then(|id| EngineState::executor_sequence(show, id).ok());
+    match seq {
+        None => Look::light(Light::Off),
+        Some(seq) => Look::on_off(
+            st.playbacks.get(&seq).is_some_and(|p| p.release.is_none()),
+            Light::Dim,
+        ),
+    }
 }
 
 /// The message that shows `look` on a control, from its profile.
@@ -951,7 +1245,17 @@ impl Profile {
                     InputMode::Auto,
                 ));
             }
-            // Bottom pad row stays free.
+            // Pads mode (Shift: tap latches, hold is momentary): all 16
+            // pads play the ring of button executors instead.
+            for n in 0..16u8 {
+                out.push(b(
+                    note(n),
+                    InputTarget::RingPad { index: n as u16 },
+                    InputMode::Auto,
+                ));
+            }
+            out.push(b(note(19), InputTarget::PadsMode, InputMode::Auto));
+            // Bottom pad row stays free outside pads mode.
             out.push(b(
                 Control::Cc {
                     channel: 1,
@@ -977,6 +1281,35 @@ impl Profile {
             }
         }
         out
+    }
+
+    /// Default ring bindings (ring pads, pads mode key) a show made
+    /// before rings is missing for `device`: added when the device comes
+    /// online, as long as it has no ring bindings and the controls they
+    /// need for pads mode are free.
+    pub fn missing_ring_bindings(&self, device: &str, have: &[Binding]) -> Vec<Binding> {
+        let mine: Vec<&Binding> = have.iter().filter(|b| b.device == device).collect();
+        if mine.is_empty()
+            || mine
+                .iter()
+                .any(|b| b.target.is_ring_pad() || b.target == InputTarget::PadsMode)
+        {
+            return vec![];
+        }
+        let defaults: Vec<Binding> = self
+            .default_bindings(device)
+            .into_iter()
+            .filter(|b| b.target.is_ring_pad() || b.target == InputTarget::PadsMode)
+            .collect();
+        let key_free = defaults
+            .iter()
+            .filter(|d| d.target == InputTarget::PadsMode)
+            .all(|d| !mine.iter().any(|b| b.control == d.control));
+        if key_free {
+            defaults
+        } else {
+            vec![]
+        }
     }
 
     /// Characters the device's display shows (0: no display).
@@ -1552,15 +1885,157 @@ mod tests {
         }
     }
 
+    /// A show with Flash button executors at 101-116 playing the first
+    /// sequence's copies, and the F1 default layout.
+    fn ring_show() -> (Show, Vec<Binding>) {
+        let mut show = sample_show();
+        let seq = show.sequences[0].clone();
+        for i in 0..16u16 {
+            let mut s = seq.clone();
+            s.id = 500 + i as u32;
+            show.sequences.push(s);
+            show.executors.push(crate::model::Executor {
+                id: 500 + i as u32,
+                page: 1,
+                slot: 101 + i,
+                assignment: crate::Assignment::Sequence(500 + i as u32),
+                fader: Default::default(),
+                keys: vec![crate::model::KeyFunction::Flash],
+                fixed: false,
+            });
+        }
+        let b = profile_for("Traktor Kontrol F1")
+            .unwrap()
+            .default_bindings("Traktor Kontrol F1");
+        show.input.bindings = b.clone();
+        (show, b)
+    }
+
+    fn f1_note(n: u8, on: bool) -> InputEvent {
+        InputEvent::from_midi("Traktor Kontrol F1", &[0x90, n, if on { 127 } else { 0 }]).unwrap()
+    }
+
+    fn running(st: &EngineState, seq: u32) -> bool {
+        st.playbacks.get(&seq).is_some_and(|p| p.release.is_none())
+    }
+
+    #[test]
+    fn ring_pads_follow_pads_mode_and_ring_position() {
+        let (mut show, b) = ring_show();
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        let ev = |rt: &mut InputRuntime, show: &Show, st: &mut EngineState, n, on, t| {
+            rt.event(show, &b, st, &f1_note(n, on), t);
+        };
+        // Pads mode off: pad 1 is not a button executor.
+        ev(&mut rt, &show, &mut st, 0, true, 0.0);
+        assert!(!running(&st, 500));
+        ev(&mut rt, &show, &mut st, 0, false, 0.1);
+        // Tap Shift: latched; pad 1 flashes 101.
+        ev(&mut rt, &show, &mut st, 19, true, 1.0);
+        ev(&mut rt, &show, &mut st, 19, false, 1.1);
+        assert!(rt.ring_on(&b, "Traktor Kontrol F1"));
+        ev(&mut rt, &show, &mut st, 0, true, 1.2);
+        assert!(running(&st, 500));
+        ev(&mut rt, &show, &mut st, 0, false, 1.3);
+        assert!(!running(&st, 500));
+        // Pad 6 = second row, second column: 101 + 8 + 1 = 110.
+        ev(&mut rt, &show, &mut st, 5, true, 1.4);
+        assert!(running(&st, 509));
+        ev(&mut rt, &show, &mut st, 5, false, 1.5);
+        // Ring moved to 103: pad 1 is 103.
+        let mut r = show.input.ring("Traktor Kontrol F1");
+        r.origin = r.moved(2, 0, show.input.grid());
+        assert_eq!(r.origin, 103);
+        show.input.put_ring(r);
+        ev(&mut rt, &show, &mut st, 0, true, 1.6);
+        assert!(running(&st, 502));
+        ev(&mut rt, &show, &mut st, 0, false, 1.7);
+        // Tap again: off.
+        ev(&mut rt, &show, &mut st, 19, true, 2.0);
+        ev(&mut rt, &show, &mut st, 19, false, 2.1);
+        assert!(!rt.ring_on(&b, "Traktor Kontrol F1"));
+    }
+
+    #[test]
+    fn holding_pads_mode_is_momentary_and_releases_reach_the_pressed_pad() {
+        let (show, b) = ring_show();
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        let mut ev = |st: &mut EngineState, n, on, t| {
+            rt.event(&show, &b, st, &f1_note(n, on), t);
+        };
+        ev(&mut st, 19, true, 0.0); // hold Shift
+        ev(&mut st, 0, true, 0.5); // pad 1 = 101
+        assert!(running(&st, 500));
+        ev(&mut st, 19, false, 1.0); // let go of Shift, pad still held
+        ev(&mut st, 0, false, 1.2); // the release still reaches 101
+        assert!(!running(&st, 500));
+        // Long hold without pads, released: not latched.
+        ev(&mut st, 19, true, 2.0);
+        ev(&mut st, 19, false, 3.0);
+        assert!(!rt.ring_on(&b, "Traktor Kontrol F1"));
+    }
+
+    #[test]
+    fn empty_key_function_leaves_the_led_dark() {
+        let (mut show, _) = ring_show();
+        let id = show
+            .executors
+            .iter()
+            .find(|e| e.slot == 1 && e.page == 1)
+            .unwrap()
+            .id;
+        let b = vec![Binding {
+            device: "Traktor Kontrol F1".into(),
+            ..bind(
+                Control::Note {
+                    channel: 1,
+                    number: 0,
+                },
+                InputTarget::ExecutorKey {
+                    slot: 1,
+                    key: 0,
+                    page: None,
+                },
+            )
+        }];
+        let st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, vec![0x90, 0, 8], "Go key on a sequence: dim");
+        show.executors.iter_mut().find(|e| e.id == id).unwrap().keys[0] =
+            crate::model::KeyFunction::Empty;
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, vec![0x90, 0, 0], "Empty key: dark");
+    }
+
+    #[test]
+    fn ring_moves_stay_on_the_grid() {
+        let r = Ring::new("d");
+        assert_eq!(r.moved(-1, -1, 8), 101);
+        assert_eq!(
+            r.moved(9, 0, 8),
+            105,
+            "4 wide on an 8 wide grid: last start column 5"
+        );
+        assert_eq!(r.moved(0, 2, 8), 117);
+        assert_eq!(r.slot(15, 8), Some(101 + 3 * 8 + 3));
+        assert_eq!(r.slot(16, 8), None);
+    }
+
     #[test]
     fn kontrol_f1_default_layout() {
         let p = profile_for("Traktor Kontrol F1").unwrap();
         let b = p.default_bindings("Traktor Kontrol F1");
-        assert_eq!(b.len(), 4 * 5 + 1 + 7);
-        // One binding per hardware control.
+        assert_eq!(b.len(), 4 * 5 + 1 + 7 + 16 + 1);
+        // One binding per hardware control and layer (ring pad or not).
         for (i, x) in b.iter().enumerate() {
             assert!(
-                !b[..i].iter().any(|y| y.control == x.control),
+                !b[..i]
+                    .iter()
+                    .any(|y| y.control == x.control
+                        && y.target.is_ring_pad() == x.target.is_ring_pad()),
                 "{:?}",
                 x.control
             );
