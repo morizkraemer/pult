@@ -29,6 +29,16 @@
   installKeyboardInputs();
   // Tell the engine which screen this is, again whenever the number changes.
   $effect(() => { void screens.number; rights.identify(); });
+  // A latched Step (presets fill one step each) lets go on Clear and on a new
+  // selection: MA3's Step is held, so it never outlives what it was for.
+  let stepSel = '';
+  $effect(() => {
+    const pr = engine.snap?.state.programmer;
+    const sel = (pr?.selection ?? []).join(',');
+    const empty = !pr || (!pr.selection.length && !pr.lines.length);
+    if (ui.stepHeld && (empty || (stepSel && sel !== stepSel))) ui.stepHeld = false;
+    stepSel = sel;
+  });
 
   // One browser window is one screen (MA3 screens 1, 2, 3 …): its windows,
   // view buttons and bars come from the show (see lib/screen.svelte.ts).
