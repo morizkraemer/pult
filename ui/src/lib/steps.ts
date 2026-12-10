@@ -114,6 +114,40 @@ const range = (vs: number[], f: (v: number) => string) => {
   return lo === hi ? f(lo) : `${f(lo)}…${f(hi)}`;
 };
 
+/** Calculator on a phaser layer (MA3: the calculator edits the layer the
+ * encoder is on). `to`/`from` convert between the engine's units
+ * (nudge_layer / set_layer) and what is typed. */
+export const LAYER_CALC: Partial<Record<Layer, { unit: string; min: number; max: number; to: (v: number) => number; from: (t: number) => number }>> = {
+  speed: { unit: 'BPM', min: 0, max: 6000, to: (v) => v, from: (t) => t },
+  phase: { unit: '°', min: -3600, max: 3600, to: (v) => v, from: (t) => t },
+  measure: { unit: 'beats', min: 0.125, max: 64, to: (v) => v, from: (t) => t },
+  accel: { unit: '%', min: -100, max: 200, to: (v) => v * 100, from: (t) => t / 100 },
+  decel: { unit: '%', min: -100, max: 200, to: (v) => v * 100, from: (t) => t / 100 },
+  transition: { unit: '%', min: 0, max: 100, to: (v) => v * 100, from: (t) => t / 100 },
+  width: { unit: '%', min: 0, max: 1600, to: (v) => v * 100, from: (t) => t / 100 },
+  relative: { unit: '%', min: -100, max: 100, to: (v) => v * 100, from: (t) => t / 100 },
+};
+
+/** The number a layer's calculator opens with (engine units), for the
+ * first unit; null when no phaser moves `attr`. */
+export function layerValue(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string, layer: Layer): number | null {
+  const hit = phaserOf(show, prog, unit, attr);
+  if (!hit) return null;
+  const { p, line } = hit;
+  const s = stepsOf(p, prog?.phaser_step ?? 0, !!prog?.all_steps).map((i) => p.steps[i]);
+  const st = s[0];
+  switch (layer) {
+    case 'speed': return attrBpm(p, attr);
+    case 'phase': return Math.round(unitPhase(p, line, unit, hit.index, hit.count, attr));
+    case 'measure': return p.measure ?? p.steps.reduce((t, _, i) => t + stepWidth(p, i), 0);
+    case 'accel': case 'decel': { const k = layer === 'accel' ? 0 : 1; return st ? st.ease?.[attr]?.[k] ?? (k ? st.decel : st.accel) ?? 0 : 0; }
+    case 'transition': return st?.transition ?? p.transition ?? 1;
+    case 'width': { const i = stepsOf(p, prog?.phaser_step ?? 0, !!prog?.all_steps)[0]; return i === undefined ? 1 : stepWidth(p, i); }
+    case 'relative': return (p.mode === 'relative' ? st?.values[attr] : st?.relative?.[attr]) ?? 0;
+    default: return null;
+  }
+}
+
 /** What a phaser layer encoder shows for `attr` on `unit`: ring fill 0..1
  * and text. null = no phaser moves it (the encoder sits idle). */
 export function layerReadout(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string, layer: Layer, units?: FixtureId[]): { value: number; text: string } | null {

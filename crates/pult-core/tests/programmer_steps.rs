@@ -273,6 +273,15 @@ fn layers_edit_speed_width_and_ease() {
     assert_eq!(p.steps[1].ease[&d], [0.5, 0.0]);
     assert!(p.steps[1].own.contains(&StepField::Accel));
     assert_eq!(p.steps[1].transition, Some(0.5));
+    // The calculator sets a layer instead of adding to it.
+    st.set_layer(&show, PhaserLayer::Speed, &d, 120.0).unwrap();
+    st.set_layer(&show, PhaserLayer::Width, &d, 0.5).unwrap();
+    st.set_layer(&show, PhaserLayer::Measure, &d, 3.1).unwrap();
+    assert!(st.set_layer(&show, PhaserLayer::Phase, &d, 90.0).is_err());
+    let p = own(&st)[0];
+    assert_eq!(p.layers[&d].bpm, Some(120.0));
+    assert_eq!(p.steps[1].width, Some(0.5));
+    assert_eq!(p.measure, Some(3.125));
     // Phase fans out over the selection; a single fixture (or the Next
     // step) takes the whole turn (MA3: Next, Phase, Next, Phase).
     st.nudge_layer(&show, PhaserLayer::Phase, &d, 90.0).unwrap();

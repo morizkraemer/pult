@@ -716,6 +716,11 @@ impl Engine {
                 attribute,
                 delta,
             } => st.nudge_layer(show, layer, &attribute, delta).map_err(e)?,
+            Command::SetLayer {
+                layer,
+                attribute,
+                value,
+            } => st.set_layer(show, layer, &attribute, value).map_err(e)?,
             Command::ProgrammerSync { on } => st.set_programmer_sync(on),
             Command::ProgrammerSingleStep { on } => st.programmer.single_step = on,
             Command::RemoveValues { attributes } => st.remove_values(show, &attributes),

@@ -25,7 +25,7 @@
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { focus, stepper, type FocusTarget } from '../lib/focus.svelte';
   import {
-    LAYERS, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
+    LAYERS, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, LAYER_CALC, layerValue, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
   } from '../lib/steps';
   import { MARK_COLOR, MARK_LABEL, marksOver, programmerMarks, sortKinds, type MarkKind } from '../lib/marks';
 
@@ -280,10 +280,7 @@
   /** MA3 calculator for an attribute: % / natural / DMX readouts, Specials, Presets, Channel sets. */
   function attrCalc(a: string, at?: Element) {
     if (!show) return;
-    if (layer !== 'absolute') {
-      ui.echo = { text: 'The calculator types Absolute values: switch the layer to Absolute (turn the encoder for the other layers)', error: false };
-      return;
-    }
+    if (layer !== 'absolute') { layerCalc(a, at); return; }
     const ch = chOf(a), id = unitOf(a), name = SHORT[a] ?? a;
     const e = encs.find((x) => x.a === a);
     const v = e ? e.value : liveOf(a);
@@ -317,6 +314,38 @@
       apply: (x, thru) => run(thru === undefined ? r3(x) : `${r3(x)} Thru ${r3(thru)}`),
     });
   }
+  /** MA3: the calculator edits the layer the encoder is on. Phase takes
+   * Thru (first to last fixture, as `Phase 0 Thru 270`); the others set
+   * the value on every phaser that moves the attribute (Link Values
+   * Feature: every attribute on the bar). */
+  function layerCalc(a: string, at?: Element) {
+    if (!show) return;
+    const spec = LAYER_CALC[layer], info = layerInfo(layer), name = SHORT[a] ?? a;
+    const id = unitOf(a);
+    const raw = spec && id !== undefined ? layerValue(show, prog, id, a, layer) : null;
+    if (!spec || raw === null) {
+      ui.echo = { text: spec ? `${name}: no phaser moves it, so ${info.label} has nothing to set` : `${info.label}: turn the encoder`, error: false };
+      return;
+    }
+    const n = selection.length;
+    const phase = layer === 'phase';
+    calc.open({
+      title: name, layer: `${info.label}${!phase && layer !== 'speed' && layer !== 'measure' && sb.cur > 0 && !sb.all ? ` · step ${sb.cur + 1}` : sb.all ? ' · all steps' : ''}`,
+      context: `${n} fixture${n === 1 ? '' : 's'}`,
+      value: r3n(spec.to(raw)), min: spec.min, max: spec.max, unit: spec.unit, thru: phase && n > 1,
+      specials: phase ? [
+        { label: '360', sub: 'even 0…360', run: () => engine.fire({ cmd: 'phaser_phase', op: 'even' }) },
+        { label: 'Reset', sub: 'own spread', run: () => engine.fire({ cmd: 'phaser_phase', op: 'reset' }) },
+      ] : undefined,
+      anchor: at?.getBoundingClientRect(),
+      apply: (x, thru) => {
+        if (phase) { engine.fire({ cmd: 'phaser_phase', op: { spread: { from: x, to: thru ?? x } } }); return; }
+        const attrs = ui.linkValues === 'feature' ? shownAttrs : [a];
+        for (const t of attrs) engine.fire({ cmd: 'set_layer', layer, attribute: t, value: spec.from(x) });
+      },
+    });
+  }
+  const r3n = (v: number) => Math.round(v * 1000) / 1000;
   const tapEnc = (a: string) => focus.set(encFocus(a));
   const doubleEnc = (a: string, el?: Element) => { focus.set(encFocus(a)); attrCalc(a, el); };
   // Fade / Delay and GridPos tiles take focus too (turn only).
@@ -337,6 +366,18 @@
     return vs.length ? { lo: Math.min(...vs), hi: Math.max(...vs), first: vs[0], last: vs[vs.length - 1] } : null;
   });
   const secs = (v: number) => `${+v.toFixed(2)} s`;
+  /** Fade / Delay calculator (MA3 time calculator): one time for every
+   * fixture, or x Thru y fanned over the selection (`Fade 0 Thru 2`). */
+  function timeCalc(fan: boolean, at?: Element) {
+    if (!timeLayer) return;
+    const delay = timeLayer === 'delay', n = selection.length;
+    calc.open({
+      title: delay ? 'Delay' : 'Fade', layer: delay ? 'Delay' : 'Fade', context: `${n} fixture${n === 1 ? '' : 's'}`, kind: 'time',
+      value: fan ? timeRange?.first ?? 0 : timeRange?.lo ?? 0, min: 0, unit: 's', thru: n > 1,
+      anchor: at?.getBoundingClientRect(),
+      apply: (x, thru) => engine.fire({ cmd: 'programmer_timing', delay, from: x, to: thru ?? x }),
+    });
+  }
   const SECONDS = 5; // a full encoder turn (250 px) = 5 s
   const timeNudge = (fan: boolean) => (d: number) =>
     engine.fire({ cmd: 'nudge_timing', delay: timeLayer === 'delay', delta: d * SECONDS * res, fan });
@@ -439,8 +480,8 @@
     {:else}
       {@const r = timeRange}
       {@const name = timeLayer === 'fade' ? 'Fade' : 'Delay'}
-       <Encoder focused={focus.is(`time:${timeLayer}`)} onTap={() => focus.set(plainFocus(`time:${timeLayer}`, name, () => secs(timeRange?.lo ?? 0), timeNudge(false)))} name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
-      <Encoder focused={focus.is(`fan:${timeLayer}`)} onTap={() => focus.set(plainFocus(`fan:${timeLayer}`, `${name} fan`, () => `${secs(timeRange?.first ?? 0)} → ${secs(timeRange?.last ?? 0)}`, timeNudge(true)))} name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
+       <Encoder focused={focus.is(`time:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`time:${timeLayer}`, name, () => secs(timeRange?.lo ?? 0), timeNudge(false)), calc: () => timeCalc(false) })} onDouble={(el) => timeCalc(false, el)} name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
+      <Encoder focused={focus.is(`fan:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`fan:${timeLayer}`, `${name} fan`, () => `${secs(timeRange?.first ?? 0)} → ${secs(timeRange?.last ?? 0)}`, timeNudge(true)), calc: () => timeCalc(true) })} onDouble={(el) => timeCalc(true, el)} name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} letter={ui.resolution === 'fine' ? 'F' : 'C'} onLetter={toggleRes} />
       <div class="hint dim tl">
         <button type="button" class="chip" onclick={() => engine.fire({ cmd: 'clear_timing', delay: timeLayer === 'delay' })}>Reset</button>
         Individual {timeLayer} per fixture: phasers ripple in by it, Store writes it into the cue.

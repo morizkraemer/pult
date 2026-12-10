@@ -763,12 +763,44 @@ impl EngineState {
         attr: &Attribute,
         delta: f32,
     ) -> Result<(), StateError> {
+        self.layer_edit(show, layer, attr, delta, false)
+    }
+
+    /// Calculator on a phaser layer: sets the value (same units as
+    /// `nudge_layer`) instead of adding to it. Phase is set with
+    /// `phaser_phase` (Spread), as it fans over the selection.
+    pub fn set_layer(
+        &mut self,
+        show: &Show,
+        layer: PhaserLayer,
+        attr: &Attribute,
+        value: f32,
+    ) -> Result<(), StateError> {
+        if !value.is_finite() {
+            return Err(StateError::Invalid("not a number".into()));
+        }
+        self.layer_edit(show, layer, attr, value, true)
+    }
+
+    fn layer_edit(
+        &mut self,
+        show: &Show,
+        layer: PhaserLayer,
+        attr: &Attribute,
+        delta: f32,
+        set: bool,
+    ) -> Result<(), StateError> {
+        // `set`: `delta` is the new value, not a change.
+        let to = |cur: f32| if set { delta } else { cur + delta };
         let units = self.step_units(show);
         if units.is_empty() {
             return Err(StateError::NoSelection);
         }
         let delta = if delta.is_finite() { delta } else { 0.0 };
         if layer == PhaserLayer::Phase {
+            if set {
+                return Err(StateError::Invalid("set the phase with Phase x Thru y".into()));
+            }
             if !units.iter().any(|u| self.moved(show, *u, attr)) {
                 return Err(StateError::NoPhaser(attr.to_string()));
             }
@@ -822,13 +854,17 @@ impl EngineState {
                     let base = p.bpm;
                     let l = p.layers.entry(attr.clone()).or_default();
                     let cur = l.bpm.unwrap_or(base);
-                    l.bpm = Some((cur + delta).clamp(0.0, 6000.0));
+                    l.bpm = Some(to(cur).clamp(0.0, 6000.0));
                 }
                 PhaserLayer::Phase => {}
                 PhaserLayer::Measure => {
                     // Musical values (Moriz, 9 Dec): a turn of a quarter
                     // beat or more lands on quarter beats, a smaller one
                     // on eighths (from 2.7, +0.25 makes 2.75, -0.25 2.5).
+                    if set {
+                        p.measure = Some(((delta / 0.125).round() * 0.125).clamp(0.125, 64.0));
+                        continue;
+                    }
                     let grid = if delta.abs() >= 0.25 { 0.25 } else { 0.125 };
                     let cur = p.cycle_beats() / grid;
                     let base = if delta >= 0.0 {
@@ -845,7 +881,7 @@ impl EngineState {
                     for s in which {
                         let st = &mut p.steps[s];
                         let mut e = st.ease.get(attr).copied().unwrap_or([st.accel, st.decel]);
-                        e[at] = (e[at] + delta).clamp(-1.0, 2.0);
+                        e[at] = to(e[at]).clamp(-1.0, 2.0);
                         st.ease.insert(attr.clone(), e);
                         st.own.insert(if at == 0 {
                             crate::model::StepField::Accel
@@ -859,7 +895,7 @@ impl EngineState {
                     for s in which {
                         let st = &mut p.steps[s];
                         st.transition =
-                            Some((st.transition.unwrap_or(base) + delta).clamp(0.0, 1.0));
+                            Some(to(st.transition.unwrap_or(base)).clamp(0.0, 1.0));
                         st.own.insert(crate::model::StepField::Transition);
                     }
                 }
@@ -867,7 +903,7 @@ impl EngineState {
                     let base = p.width;
                     for s in which {
                         let st = &mut p.steps[s];
-                        st.width = Some((st.width.unwrap_or(base) + delta).clamp(0.0, 16.0));
+                        st.width = Some(to(st.width.unwrap_or(base)).clamp(0.0, 16.0));
                         st.own.insert(crate::model::StepField::Width);
                     }
                 }
@@ -876,7 +912,7 @@ impl EngineState {
                         let st = &mut p.steps[s];
                         let v = st.relative.get(attr).copied().unwrap_or(0.0);
                         st.relative
-                            .insert(attr.clone(), (v + delta).clamp(-1.0, 1.0));
+                            .insert(attr.clone(), to(v).clamp(-1.0, 1.0));
                     }
                 }
             }

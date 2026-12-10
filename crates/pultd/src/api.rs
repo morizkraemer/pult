@@ -212,6 +212,12 @@ pub enum Command {
         attribute: Attribute,
         delta: f32,
     },
+    /// Calculator on a phaser layer: set the value (nudge_layer's units).
+    SetLayer {
+        layer: pult_core::steps::PhaserLayer,
+        attribute: Attribute,
+        value: f32,
+    },
     /// MA3 Sync for programmer phasers.
     ProgrammerSync {
         on: bool,
