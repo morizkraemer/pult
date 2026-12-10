@@ -51,8 +51,8 @@
   function down(e: PointerEvent) {
     if (!units.length || e.button !== 0) return;
     held?.stop(); // a leftover gesture (its element re-rendered away) never blocks a new one
+    start = at(e); // before `dragging`: brightness comes from the fixtures, not the last pick
     dragging = true;
-    start = at(e);
     picker.send(start);
     held = startDrag(e.currentTarget as HTMLElement, e, { move, end: up });
   }
@@ -70,7 +70,12 @@
   }
 
   // ---- vertical / horizontal faders
-  function drag(e: PointerEvent, vertical: boolean, set: (t: number) => void) {
+  // `picks`: the fader writes through the picker colour (H S B, R G B, C M Y),
+  // so while it is held the marker and the other faders follow picker.hsb.
+  // Emitters (W A UV) and Q write fixture values directly: they keep showing
+  // the fixtures' live colour, or the other faders would freeze (and read a
+  // stale picker colour) until release.
+  function drag(e: PointerEvent, vertical: boolean, set: (t: number) => void, picks = true) {
     if (!units.length || e.button !== 0) return;
     held?.stop(); // a leftover gesture (its element re-rendered away) never blocks a new one
     const el = e.currentTarget as HTMLElement;
@@ -78,7 +83,7 @@
       const r = el.getBoundingClientRect();
       return Math.max(0, Math.min(1, vertical ? 1 - (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width));
     };
-    dragging = true;
+    if (picks) { picker.hsb = cur; dragging = true; } // start from what the fixtures show, not the last pick
     set(val(e));
     held = startDrag(el, e, { move: (ev) => set(val(ev)), end: () => { held = null; dragging = false; } });
   }
@@ -122,7 +127,7 @@
   });
 
   // ---- faders
-  type Row = { n: string; v: number; grad: string; set: (t: number) => void; txt?: string };
+  type Row = { n: string; v: number; grad: string; set: (t: number) => void; txt?: string; raw?: boolean };
   const rgbRows = $derived<Row[]>([0, 1, 2].map((i) => ({
     n: 'RGB'[i], v: curRgb[i], grad: `linear-gradient(to right,#000,${['#f00', '#0f0', '#00f'][i]})`,
     set: (t: number) => { const c = [...curRgb] as Rgb; c[i] = t; picker.send(rgbHsb(c)); },
@@ -142,9 +147,9 @@
     for (const [a, n, c] of [['ColorW', 'W', '#fff'], ['ColorA', 'A', '#ffb000'], ['ColorUV', 'UV', '#7a2cff']] as const) {
       const u = units.find((x) => unitAttributes(show, x).includes(a));
       if (u === undefined) continue;
-      rows.push({ n, v: live[String(u)]?.[a] ?? 0, grad: `linear-gradient(to right,#000,${c})`, set: (t: number) => setAttr(a, t) });
+      rows.push({ n, v: live[String(u)]?.[a] ?? 0, grad: `linear-gradient(to right,#000,${c})`, set: (t: number) => setAttr(a, t), raw: true });
     }
-    if (hasW) rows.push({ n: 'Q', v: picker.quality, grad: 'linear-gradient(to right,#1a1a1a,#5a5a5a)', set: setQ });
+    if (hasW) rows.push({ n: 'Q', v: picker.quality, grad: 'linear-gradient(to right,#1a1a1a,#5a5a5a)', set: setQ, raw: true });
     return rows;
   });
   const faderGroups = $derived(size === 'L'
@@ -233,7 +238,7 @@
         <div class="vf">
           <span class="nm" title="MA3 Quality: 100 = R G B only, lower = more white emitter">Q</span>
           <div class="tr" role="slider" tabindex="0" aria-label="Quality" aria-valuenow={fmt(picker.quality)} style="background:linear-gradient(#5a5a5a,#1a1a1a)"
-            onpointerdown={(e) => drag(e, true, setQ)}><span class="kn" style="top:{pctY(picker.quality)}"></span></div>
+            onpointerdown={(e) => drag(e, true, setQ, false)}><span class="kn" style="top:{pctY(picker.quality)}"></span></div>
           <span class="v m">{fmt(picker.quality)}</span>
         </div>
       {/if}
@@ -247,7 +252,7 @@
             {#each rows as r (r.n)}
               <div class="fr">
                 <span class="n">{r.n}</span>
-                <div class="tk" role="slider" tabindex="0" aria-label={r.n} aria-valuenow={fmt(r.v)} style="background:{r.grad}" onpointerdown={(e) => drag(e, false, r.set)}>
+                <div class="tk" role="slider" tabindex="0" aria-label={r.n} aria-valuenow={fmt(r.v)} style="background:{r.grad}" onpointerdown={(e) => drag(e, false, r.set, !r.raw)}>
                   <span class="kn" style="left:{r.v * 100}%"></span>
                 </div>
                 <span class="v m">{r.txt ?? fmt(r.v)}</span>
