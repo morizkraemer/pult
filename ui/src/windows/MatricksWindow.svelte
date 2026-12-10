@@ -42,6 +42,13 @@
   // Preview: the selection in MAtricks order (grid lines, Shuffle), the
   // step each fixture is in, and its fan weight among the active ones.
   const cells = $derived<[number, number][]>(engine.snap?.selection?.grid?.map(([, x, y]) => [x, y] as [number, number]) ?? sel.map((_, k) => [k, 0] as [number, number]));
+  // MAtricks count grid lines, not fixtures: say so when that differs (a
+  // 2-column grid gives Blocks only 2 things to group).
+  const lines = $derived.by(() => {
+    const c = ([x, y]: [number, number]) => (m.axis === 'y' ? y : m.axis === 'xy' ? x + y : x);
+    return new Set(cells.map(c)).size;
+  });
+  const lineName = $derived(m.axis === 'y' ? 'rows (Y)' : m.axis === 'xy' ? 'diagonals (X+Y)' : 'columns (X)');
   const preview = $derived.by(() => {
     const us = units(m, cells);
     const all = activeOf(m, us, null);
@@ -74,6 +81,9 @@
   {/if}
   <div class="ctl">
     {#if shows('mx')}
+    {#if sel.length > 1 && lines < sel.length && size !== 'medium'}
+      <div class="hint" title="MAtricks count lines of the selection grid. Change the direction in Grid.">Counting {lines} {lineName}, not {sel.length} fixtures{size === 'small' ? '' : ' · change in Grid'}</div>
+    {/if}
     {#each ROWS as r}
       <div class="row">
         <div class="tile lab">{#if size === 'large'}<span class="n">{r.name.toUpperCase()}</span><span class="l">{r.info}</span>{:else}<span class="l">{r.name}</span>{/if}</div>
@@ -89,7 +99,7 @@
     </div>
     {/if}
     {#if shows('grid')}
-    <div class="lbl">Count along the selection grid</div>
+    <div class="lbl">Count along the selection grid{#if size === 'medium' && sel.length > 1 && lines < sel.length}<span class="hint-in"> · counting {lines} {lineName}, not {sel.length} fixtures</span>{/if}</div>
     <div class="row3">
       {#each AXES as a}
         <button type="button" class="tile c" class:sel={m.axis === a.id} onclick={() => set({ axis: a.id as Axis })}>{a.name}</button>
@@ -145,6 +155,8 @@
   .al { height: 52px; flex-direction: column; justify-content: center; gap: 2px; }
   .sym { font-size: 15px; }
   .an { font-size: 10px; }
+  .hint-in { color: var(--sel); text-transform: none; letter-spacing: 0; }
+  .hint { font-size: 11px; color: var(--sel); padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
   .lbl { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; padding: 8px 4px 2px; }
   .pv { flex: 1 1 220px; min-width: 0; padding: 3px 8px; }
   .bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; }
