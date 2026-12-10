@@ -56,7 +56,7 @@ export type ViewAction =
   | { op: 'delete'; ids: number[] }
   | { op: 'label'; id: number; name: string }
   | { op: 'assign'; id: number; screen?: number; button: number }
-  | { op: 'copy' | 'move'; id: number; to: number };
+  | { op: 'copy' | 'move'; id: number; to: number; overwrite?: boolean };
 
 export const DEFAULT_GRID: Grid = { cols: 20, rows: 11 };
 export const VIEW_BUTTONS = 10;

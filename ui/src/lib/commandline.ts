@@ -5,7 +5,7 @@
 import type { ViewAction } from './layout';
 import { parseSplitTime, type SplitTime } from './calcParse';
 export { parseSplitTime, type SplitTime };
-import { NO_MATRICKS, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Sequence, type Show } from './types';
+import { NO_MATRICKS, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
 import { BUTTON_SLOT, MAX_PAGE, visibleExecutor } from './executors';
 import { readLayouts } from './layouts';
 import { FEATURE_GROUPS } from './attributes';
@@ -437,6 +437,9 @@ export interface Context {
   stepped?: boolean;
   /** Store settings (MA3 Store Settings pop-up): what Store does without options. */
   storeDefaults?: StoreDefaults;
+  /** Views and macros in their pools (kept by the screen, not the show), for Copy / Move onto a taken slot. */
+  views?: number[];
+  macros?: number[];
 }
 
 export type Shield = 'off' | 'up_from_zero' | 'above_zero';
@@ -478,6 +481,8 @@ export interface Plan {
   layout?: LayoutAction;
   /** Ask with the Store options pop-up instead of storing. */
   storeAsk?: StoreAsk;
+  /** Copy / Move onto an occupied slot: ask which option to run it with (MA3 pop-up). */
+  copyAsk?: CopyAsk;
   /** Edit Cue: load the cue into the programmer and work in Blind. */
   editCue?: { sequence: number; number: number };
 }
@@ -494,15 +499,41 @@ export type LayoutAction =
   | { op: 'delete'; ids: number[] }
   | { op: 'label'; id: number; name: string };
 
+/** Copy or Move onto a slot that holds something: the pop-up re-runs the
+ * line with one of these options. */
+export interface CopyAsk { target: string; options: CopyOption[] }
+export type CopyOption = 'merge' | 'overwrite' | 'swap';
+const COPY_OPTIONS: CopyOption[] = ['merge', 'overwrite', 'swap'];
+
+/**
+ * MA3 Move onto an occupied slot: the object takes the slot and what was
+ * there moves one slot on, and so on until an empty slot (the object's own
+ * old slot counts as empty). Returns single moves into empty slots, in order;
+ * `temp` is a free slot for when the chain runs into the old slot.
+ */
+export function shiftMoves(used: Iterable<number>, from: number, to: number, temp: number): [number, number][] {
+  const taken = new Set(used);
+  taken.delete(from);
+  const chain: number[] = [];
+  let n = to;
+  while (taken.has(n)) chain.push(n++);
+  const out: [number, number][] = [];
+  const ring = chain.length > 0 && n === from;
+  if (ring) out.push([from, temp]);
+  for (const c of [...chain].reverse()) out.push([c, c + 1]);
+  out.push([ring ? temp : from, to]);
+  return out;
+}
+
 export type MacroAction =
   | { op: 'run'; id: number }
   | { op: 'edit'; id: number }
   | { op: 'delete'; ids: number[] }
   | { op: 'label'; id: number; name: string }
-  | { op: 'copy' | 'move'; id: number; to: number };
+  | { op: 'copy' | 'move'; id: number; to: number; overwrite?: boolean };
 
 /** Pool object kinds that Copy / Move take, as Swipey offers them. */
-const POOL_KINDS: ObjectKind[] = ['group', 'preset', 'sequence', 'view', 'macro'];
+const POOL_KINDS: ObjectKind[] = ['group', 'preset', 'sequence', 'view', 'macro', 'shape'];
 
 /** Executor 3 (on the current page, where a fixed executor covers its slot) or Executor 2.3. */
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
@@ -966,11 +997,30 @@ export function plan(p: Parsed, ctx: Context): Plan {
     }
 
     case 'copy': case 'move': {
-      // Copy Page 1 At 3, Move Page 1 At 3: onto an empty page.
+      // MA3 asks when the target holds something; the pop-up runs the line again with an option.
+      const opt = p.options.find((o) => (COPY_OPTIONS as string[]).includes(o)) as CopyOption | undefined;
+      const ask = (target: string, options: CopyOption[]): Plan => {
+        if (opt && !options.includes(opt)) throw new Error(`/${opt} does not work here; use ${options.map((o) => `/${o}`).join(' or ')}`);
+        return { commands: [], copyAsk: { target, options } };
+      };
+      // Copy Page 1 At 3, Move Page 1 At 3. Onto a page that holds
+      // executors: Copy asks to overwrite, Move shifts the pages on (MA3).
       if (first?.kind === 'page') {
         const to = p.at && 'level' in p.at ? p.at.level : p.atObject?.kind === 'page' ? single(p.atObject) : undefined;
         if (to === undefined) throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Page <n> At <n>`);
-        return { commands: [{ cmd: 'edit', op: p.verb === 'copy' ? 'copy_page' : 'move_page', from: pageOf(ctx, first), to }] };
+        const from = pageOf(ctx, first);
+        const used = new Set([...ctx.show.executors.map((e) => e.page), ...(ctx.show.pages ?? []).filter((x) => x.name).map((x) => x.number)]);
+        if (from !== to && used.has(to)) {
+          if (p.verb === 'copy') {
+            if (opt !== 'overwrite') return ask(`Page ${to}`, ['overwrite']);
+            return { commands: [{ cmd: 'edit_batch', edits: [{ op: 'delete_page', page: to }, { op: 'copy_page', from, to }] }] };
+          }
+          const temp = Math.max(...used) + 1;
+          const moves = shiftMoves(used, from, to, temp);
+          if (moves.some(([, b]) => b > MAX_PAGE)) throw new Error(`no room to shift pages past ${MAX_PAGE}`);
+          return { commands: [{ cmd: 'edit_batch', edits: moves.map(([a, b]) => ({ op: 'move_page', from: a, to: b })) }] };
+        }
+        return { commands: [{ cmd: 'edit', op: p.verb === 'copy' ? 'copy_page' : 'move_page', from, to }] };
       }
       // Copy / Move Executor 1.101 At Executor 1.1 (or At 1.1, or without At):
       // onto an empty executor; between button (101+) and fader executors too.
@@ -986,10 +1036,19 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (!Number.isInteger(to.page) || !Number.isInteger(to.slot) || to.page < 1 || to.slot < 1) throw new Error(`no executor ${toRef}`);
         if (to.page === src.page && to.slot === src.slot) throw new Error('that is the same executor');
         const taken = ctx.show.executors.find((e) => e.page === to.page && e.slot === to.slot);
-        if (taken) throw new Error(`executor ${to.page}.${to.slot} is not empty; Delete Executor ${to.page}.${to.slot} first`);
         // Between a fader and a button executor the keys start fresh (3 keys vs one).
         const sameKind = (src.slot >= BUTTON_SLOT) === (to.slot >= BUTTON_SLOT);
         const edits: Record<string, unknown>[] = [{ op: 'assign', page: to.page, slot: to.slot, assignment: src.assignment, fader: src.fader ?? 'master', ...(sameKind && src.keys ? { keys: src.keys } : {}) }];
+        if (taken) {
+          // Copy asks to overwrite; Move asks to swap the two (executors sit
+          // in a fixed row, so nothing shifts on).
+          const want: CopyOption = p.verb === 'copy' ? 'overwrite' : 'swap';
+          if (opt !== want) return ask(`Executor ${to.page}.${to.slot}`, [want]);
+          if (p.verb === 'move') {
+            edits.push({ op: 'assign', page: src.page, slot: src.slot, assignment: taken.assignment, fader: taken.fader ?? 'master', ...(sameKind && taken.keys ? { keys: taken.keys } : {}) });
+            return { commands: [{ cmd: 'edit_batch', edits }] };
+          }
+        }
         if (p.verb === 'move') {
           if (src.fixed) edits.push({ op: 'fix_executor', page: to.page, slot: to.slot, on: true });
           edits.push({ op: 'clear_slot', page: src.page, slot: src.slot });
@@ -1019,14 +1078,43 @@ export function plan(p: Parsed, ctx: Context): Plan {
             to = Number(tn);
           } else if (p.at && 'level' in p.at) to = p.at.level;
           if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} Preset ${ref} At <n>`);
+          const inPool = ctx.show.presets.filter((x) => presetAddress(x).split('.')[0] === pool);
+          const num = (x: Preset) => Number(presetAddress(x).split('.')[1]);
+          const there = inPool.find((x) => num(x) === to && x.id !== src.id);
+          if (there && p.verb === 'copy') {
+            if (opt !== 'merge' && opt !== 'overwrite') return ask(`Preset ${pool}.${to}`, ['merge', 'overwrite']);
+            return { commands: [{ cmd: 'edit', op: 'copy_pool_item', pool: 'preset', from: src.id, to, mode: opt }] };
+          }
+          if (there) {
+            const byNum = new Map(inPool.map((x) => [num(x), x.id]));
+            const moves = shiftMoves(byNum.keys(), num(src), to, Math.max(...byNum.keys()) + 1);
+            // Preset moves name the preset by id and the target by number.
+            const idAt = new Map(byNum);
+            const edits = moves.map(([a, b]) => { const id = idAt.get(a)!; idAt.delete(a); idAt.set(b, id); return { op: 'move_pool_item', pool: 'preset', from: id, to: b }; });
+            return { commands: [{ cmd: 'edit_batch', edits }] };
+          }
           return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: 'preset', from: src.id, to }] };
         }
         const to = atSame ?? (p.at && 'level' in p.at ? p.at.level : undefined);
         const name = k[0].toUpperCase() + k.slice(1);
         if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} ${name} <n> At <n>`);
         const id = single(first);
-        if (k === 'view') return { commands: [], view: { op: p.verb as 'copy' | 'move', id, to } };
-        if (k === 'macro') return { commands: [], macro: { op: p.verb as 'copy' | 'move', id, to } };
+        if (k === 'view' || k === 'macro') {
+          const taken = k === 'view' ? ctx.views?.includes(to) : ctx.macros?.includes(to);
+          if (taken && to !== id && p.verb === 'copy' && opt !== 'overwrite') return ask(`${name} ${to}`, ['overwrite']);
+          const a = { op: p.verb as 'copy' | 'move', id, to, ...(opt === 'overwrite' ? { overwrite: true } : {}) };
+          return k === 'view' ? { commands: [], view: a } : { commands: [], macro: a };
+        }
+        const used = (k === 'group' ? ctx.show.groups : k === 'sequence' ? ctx.show.sequences : ctx.show.shapes ?? []).map((x) => x.id);
+        if (to !== id && used.includes(to)) {
+          if (p.verb === 'copy') {
+            const options: CopyOption[] = k === 'shape' ? ['overwrite'] : ['merge', 'overwrite'];
+            if (!opt || !options.includes(opt)) return ask(`${name} ${to}`, options);
+            return { commands: [{ cmd: 'edit', op: 'copy_pool_item', pool: k, from: id, to, mode: opt }] };
+          }
+          const moves = shiftMoves(used, id, to, Math.max(...used) + 1);
+          return { commands: [{ cmd: 'edit_batch', edits: moves.map(([a, b]) => ({ op: 'move_pool_item', pool: k, from: a, to: b })) }] };
+        }
         return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: k, from: id, to }] };
       }
       // Copy Cue 2 At 5, Move Cue 2 At 5 (Move renumbers).

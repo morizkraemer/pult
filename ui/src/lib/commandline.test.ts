@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentName, numberedNames, parse, plan, tokenize, type Context } from './commandline';
+import { currentName, numberedNames, parse, plan, shiftMoves, tokenize, type Context } from './commandline';
 import type { Show } from './types';
 
 const show: Show = {
@@ -274,7 +274,7 @@ describe('fans and macros', () => {
     // Same kind keeps the keys; Copy leaves the source.
     expect(run('Copy Executor 1.101 At 2.110', { show: btn }).commands[0]).toEqual({ cmd: 'edit_batch', edits: [
       { op: 'assign', page: 2, slot: 110, assignment: { sequence: 1 }, fader: 'master', keys: ['temp'] }] });
-    expect(() => run('Move Executor 1.101 At 1.1', { show: btn })).toThrow(/not empty/);
+    expect(run('Move Executor 1.101 At 1.1', { show: btn }).copyAsk).toEqual({ target: 'Executor 1.1', options: ['swap'] });
     expect(() => run('Move Executor 1.101', { show: btn })).toThrow(/At Executor/);
   });
 
@@ -438,6 +438,35 @@ describe('Copy and Move of pool objects (Swipey Copy / Move)', () => {
   it('views and macros stay on the screen side', () => {
     expect(run('Move View 2 At View 6').view).toEqual({ op: 'move', id: 2, to: 6 });
     expect(run('Copy Macro 1 At 3').macro).toEqual({ op: 'copy', id: 1, to: 3 });
+  });
+});
+
+describe('Copy / Move onto a taken slot (MA3)', () => {
+  it('Copy asks Merge or Overwrite, and runs with the option', () => {
+    expect(run('Copy Group 1 At Group 2')).toEqual({ commands: [], copyAsk: { target: 'Group 2', options: ['merge', 'overwrite'] } });
+    expect(run('Copy Group 1 At Group 2 /Merge').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'group', from: 1, to: 2, mode: 'merge' }]);
+    const two = { ...show, presets: [...show.presets, { id: 10, name: 'Blue', kind: 'color', number: 1 }] } as never;
+    expect(run('Copy Preset 4.1 At 4.4', { show: two }).copyAsk?.target).toBe('Preset 4.4');
+    expect(run('Move Preset 4.1 At 4.4', { show: two }).commands).toEqual([{ cmd: 'edit_batch', edits: [
+      { op: 'move_pool_item', pool: 'preset', from: 4, to: 5 }, { op: 'move_pool_item', pool: 'preset', from: 10, to: 4 }] }]);
+    expect(run('Copy Preset 5.2 At Preset 5.2').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'preset', from: 9, to: 2 }]);
+    expect(run('Copy View 1 At 2', { views: [1, 2] }).copyAsk).toEqual({ target: 'View 2', options: ['overwrite'] });
+    expect(run('Copy View 1 At 2 /overwrite', { views: [1, 2] }).view).toEqual({ op: 'copy', id: 1, to: 2, overwrite: true });
+    expect(() => run('Copy Group 1 At 2 /swap')).toThrow(/use \/merge or \/overwrite/);
+  });
+  it('Move shifts what is there one slot on', () => {
+    expect(shiftMoves([1, 2, 3], 1, 2, 4)).toEqual([[3, 4], [2, 3], [1, 2]]);
+    expect(shiftMoves([1, 2, 3, 5], 5, 2, 6)).toEqual([[3, 4], [2, 3], [5, 2]]);
+    expect(shiftMoves([2, 3, 4, 5], 5, 2, 6)).toEqual([[5, 6], [4, 5], [3, 4], [2, 3], [6, 2]]);
+    expect(shiftMoves([1, 4], 1, 2, 5)).toEqual([[1, 2]]);
+    const mv = (from: number, to: number) => ({ op: 'move_pool_item', pool: 'group', from, to });
+    expect(run('Move Group 2 At Group 1').commands).toEqual([{ cmd: 'edit_batch', edits: [mv(2, 3), mv(1, 2), mv(3, 1)] }]);
+  });
+  it('executors: Copy overwrites, Move swaps', () => {
+    expect(run('Copy Executor 1.1 At Executor 2.3').copyAsk).toEqual({ target: 'Executor 2.3', options: ['overwrite'] });
+    expect(run('Move Executor 1.1 At Executor 2.3').copyAsk).toEqual({ target: 'Executor 2.3', options: ['swap'] });
+    const sw = run('Move Executor 1.1 At Executor 2.3 /swap').commands[0] as unknown as { edits: { page: number; slot: number; assignment: unknown }[] };
+    expect(sw.edits.map((e) => [e.page, e.slot, e.assignment])).toEqual([[2, 3, { sequence: 1 }], [1, 1, 'grand_master']]);
   });
 });
 

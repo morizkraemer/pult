@@ -4,7 +4,7 @@
 import { storePrefs } from './storePrefs.svelte';
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
-import { currentName, parse, plan, tokenize, type Context, type StoreAsk, type PresetScope } from './commandline';
+import { currentName, parse, plan, shiftMoves, tokenize, type Context, type CopyAsk, type CopyOption, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
@@ -27,6 +27,8 @@ class Ui {
   selectedExecutor = $state<number | null>(null);
   /** Store options pop-up: storing into something that exists. */
   storeAsk = $state<StoreAsk | null>(null);
+  /** Copy / Move onto a taken slot: the line and what the pop-up offers. */
+  copyAsk = $state<(CopyAsk & { text: string; verb: string }) | null>(null);
   /** Preset whose settings pop-up is open (Swipey Settings on a preset tile). */
   presetSettings = $state<number | null>(null);
   /** Cue being edited in Blind (Edit Cue). */
@@ -69,6 +71,8 @@ class Ui {
       matricks: st?.programmer.matricks,
       stepped: this.stepHeld,
       storeDefaults: storePrefs.get(),
+      views: screens.views.map((v) => v.id),
+      macros: this.macros.map((m) => m.id),
     };
   }
 
@@ -95,6 +99,12 @@ class Ui {
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.editExecutor !== undefined) screens.popup = { kind: 'executor' };
       if (p.storeAsk) this.storeAsk = p.storeAsk;
+      if (p.copyAsk) {
+        this.copyAsk = { ...p.copyAsk, text: text.replace(/\s+\/(merge|overwrite|swap)\b/gi, ''), verb: tokenize(text)[0]?.toLowerCase().startsWith('mo') ? 'Move' : 'Copy' };
+        this.echo = { text: `${text}: ${p.copyAsk.target} is not empty`, error: false };
+        if (!quiet && this.line.trim() === text) this.line = '';
+        return true;
+      }
       if (p.editCue) await this.editCue(p.editCue.sequence, p.editCue.number);
       if (p.editPhaser !== undefined) {
         // MA3: Edit on a phaser preset opens it in the Phaser layer; the editor window,
@@ -220,7 +230,20 @@ class Ui {
         const m = this.macros.find((x) => x.id === a.id);
         if (!m) throw new Error(`no macro ${a.id}`);
         if (a.id === a.to) return;
-        if (this.macros.some((x) => x.id === a.to)) throw new Error(`macro ${a.to} is not empty: delete it first`);
+        if (this.macros.some((x) => x.id === a.to)) {
+          if (a.op === 'copy') {
+            if (!a.overwrite) throw new Error(`macro ${a.to} is not empty: Copy Macro ${a.id} At ${a.to} /Overwrite`);
+            return void (await this.saveMacros(putMacro(this.macros, { ...m, id: a.to })));
+          }
+          // MA3 Move onto a taken slot: the macros there shift on one slot.
+          const ids = this.macros.map((x) => x.id);
+          let list = this.macros;
+          for (const [f, t] of shiftMoves(ids, a.id, a.to, Math.max(...ids) + 1)) {
+            const x = list.find((y) => y.id === f)!;
+            list = putMacro(list.filter((y) => y.id !== f), { ...x, id: t });
+          }
+          return void (await this.saveMacros(list));
+        }
         const rest = a.op === 'move' ? this.macros.filter((x) => x.id !== a.id) : this.macros;
         return void (await this.saveMacros(putMacro(rest, { ...m, id: a.to })));
       }
@@ -292,6 +315,13 @@ class Ui {
     }
   }
 
+  /** Carries out the Copy / Move pop-up's choice. */
+  async copyWith(option: CopyOption | null) {
+    const a = this.copyAsk;
+    this.copyAsk = null;
+    if (a && option) await this.run(`${a.text} /${option}`);
+  }
+
   private fail(msg: string) {
     this.echo = { text: msg, error: true };
   }
@@ -339,9 +369,16 @@ class Ui {
       this.askLabel(words, local ?? (ctx && currentName(ctx, words)) ?? '');
       return;
     }
+    // MA3 Copy / Move: the first tap is the source, the second the target
+    // (it fills in At and runs).
+    const verb0 = toks[0]?.toLowerCase() ?? '';
+    const copying = ['copy', 'cop', 'co', 'move', 'mov', 'mo'].includes(verb0);
+    const hasAt = toks.some((t) => /^(at|@)$/i.test(t));
+    if (copying && toks.length > 1 && !hasAt) this.type('At');
     this.type(words);
     const verb = tokenize(this.line)[0]?.toLowerCase() ?? '';
-    const waitForMore = verb.startsWith('lab') || (verb.startsWith('ass') && !/exec|exe|ex|\be\b/i.test(words));
+    const waitForMore = verb.startsWith('lab') || (verb.startsWith('ass') && !/exec|exe|ex|\be\b/i.test(words)) || (copying && toks.length === 1);
+    if (copying && toks.length === 1) this.echo = { text: `${this.line}: now tap where it goes`, error: false };
     if (!waitForMore) await this.run();
   }
 }

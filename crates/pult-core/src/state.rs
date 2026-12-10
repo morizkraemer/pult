@@ -1470,6 +1470,15 @@ impl EngineState {
                     }
                 }
             }
+            Pool::Shape => {
+                for l in lines {
+                    if let LineContent::Phaser(ph) = &mut l.content {
+                        if ph.shape == Some(from) {
+                            ph.shape = Some(to);
+                        }
+                    }
+                }
+            }
             Pool::Preset => {}
         }
     }

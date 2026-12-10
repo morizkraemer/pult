@@ -299,13 +299,18 @@ pub enum Edit {
         from: u16,
         to: u16,
     },
-    /// Copy Group 3 At 7 and the like: a copy of a pool object in an empty
+    /// Copy Group 3 At 7 and the like: a copy of a pool object in another
     /// slot of the same pool. For presets, `from` is the preset's id and
-    /// `to` its number in the same preset pool (Preset 4.3 At 4.9).
+    /// `to` its number in the same preset pool (Preset 4.3 At 4.9). An
+    /// occupied slot needs `mode` (MA3 Copy /Overwrite or /Merge); the
+    /// target keeps its slot, so everything that uses it gets the new
+    /// content.
     CopyPoolItem {
         pool: Pool,
         from: u32,
         to: u32,
+        #[serde(default)]
+        mode: CopyMode,
     },
     /// Move Group 3 At 7: the object moves to an empty slot and every cue,
     /// executor and preset that used it follows. A preset keeps its id and
@@ -323,6 +328,22 @@ pub enum Pool {
     Group,
     Preset,
     Sequence,
+    Shape,
+}
+
+/// What Copy does with an occupied target slot (MA3 asks in a pop-up).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CopyMode {
+    /// Refuse: the target must be empty.
+    #[default]
+    Empty,
+    /// The target's content is replaced; it keeps its name only when the
+    /// source has none.
+    Overwrite,
+    /// The source is added to the target: a group's fixtures, a preset's
+    /// values, a sequence's cues (same-numbered cues get its lines).
+    Merge,
 }
 
 fn one() -> u32 {
@@ -680,6 +701,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     .map(|x| &mut x.name),
                 Pool::Sequence => show
                     .sequences
+                    .iter_mut()
+                    .find(|x| x.id == id)
+                    .map(|x| &mut x.name),
+                Pool::Shape => show
+                    .shapes
                     .iter_mut()
                     .find(|x| x.id == id)
                     .map(|x| &mut x.name),
@@ -1073,8 +1099,15 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         }
         Edit::CopyPage { from, to } => copy_page(show, from, to, false)?,
         Edit::MovePage { from, to } => copy_page(show, from, to, true)?,
-        Edit::CopyPoolItem { pool, from, to } => copy_pool_item(show, pool, from, to, false)?,
-        Edit::MovePoolItem { pool, from, to } => copy_pool_item(show, pool, from, to, true)?,
+        Edit::CopyPoolItem {
+            pool,
+            from,
+            to,
+            mode,
+        } => copy_pool_item(show, pool, from, to, false, mode)?,
+        Edit::MovePoolItem { pool, from, to } => {
+            copy_pool_item(show, pool, from, to, true, CopyMode::Empty)?
+        }
     }
     Ok(Value::Null)
 }
@@ -1086,9 +1119,12 @@ fn copy_pool_item(
     from: u32,
     to: u32,
     moving: bool,
+    mode: CopyMode,
 ) -> Result<(), EditError> {
     let taken =
         |what: &str| EditError::Invalid(format!("{what} {to} is not empty: delete it first"));
+    // Copy onto an occupied slot with /Overwrite or /Merge.
+    let into = !moving && mode != CopyMode::Empty;
     if to == 0 {
         return Err(EditError::Invalid("pool slots start at 1".into()));
     }
@@ -1101,8 +1137,31 @@ fn copy_pool_item(
             if from == to {
                 return Ok(());
             }
-            if show.group(to).is_some() {
-                return Err(taken("group"));
+            if let Some(t) = show.groups.iter_mut().find(|x| x.id == to) {
+                if !into {
+                    return Err(taken("group"));
+                }
+                if mode == CopyMode::Merge {
+                    let grid = t.grid.len() == t.fixtures.len() && g.grid.len() == g.fixtures.len();
+                    for (i, f) in g.fixtures.iter().enumerate() {
+                        if !t.fixtures.contains(f) {
+                            t.fixtures.push(*f);
+                            if grid && !t.grid.is_empty() {
+                                t.grid.push(g.grid[i]);
+                            }
+                        }
+                    }
+                    if t.grid.len() != t.fixtures.len() {
+                        t.grid.clear();
+                    }
+                } else {
+                    t.fixtures = g.fixtures;
+                    t.grid = g.grid;
+                    if !g.name.is_empty() {
+                        t.name = g.name;
+                    }
+                }
+                return Ok(());
             }
             g.id = to;
             if moving {
@@ -1129,8 +1188,21 @@ fn copy_pool_item(
             if from == to {
                 return Ok(());
             }
-            if show.sequence(to).is_some() {
-                return Err(taken("sequence"));
+            if let Some(t) = show.sequences.iter_mut().find(|x| x.id == to) {
+                if !into {
+                    return Err(taken("sequence"));
+                }
+                if mode == CopyMode::Merge {
+                    merge_cues(t, s.cues);
+                } else {
+                    let name = if s.name.is_empty() {
+                        t.name.clone()
+                    } else {
+                        s.name.clone()
+                    };
+                    *t = Sequence { id: to, name, ..s };
+                }
+                return Ok(());
             }
             s.id = to;
             if moving {
@@ -1154,12 +1226,39 @@ fn copy_pool_item(
             if src.pool_number() == to {
                 return Ok(());
             }
-            if show
+            if let Some(t) = show
                 .presets
-                .iter()
-                .any(|p| p.kind == src.kind && p.pool_number() == to)
+                .iter_mut()
+                .find(|p| p.kind == src.kind && p.pool_number() == to)
             {
-                return Err(taken("preset"));
+                if moving || !into {
+                    return Err(taken("preset"));
+                }
+                if mode == CopyMode::Merge {
+                    t.global.extend(src.global);
+                    for (k, v) in src.per_type {
+                        t.per_type.entry(k).or_default().extend(v);
+                    }
+                    for (k, v) in src.per_fixture {
+                        t.per_fixture.entry(k).or_default().extend(v);
+                    }
+                    if src.phaser.is_some() {
+                        t.phaser = src.phaser;
+                    }
+                } else {
+                    let name = if src.name.is_empty() {
+                        t.name.clone()
+                    } else {
+                        src.name
+                    };
+                    *t = Preset {
+                        id: t.id,
+                        number: t.number,
+                        name,
+                        ..src
+                    };
+                }
+                return Ok(());
             }
             if moving {
                 let p = show
@@ -1177,8 +1276,88 @@ fn copy_pool_item(
                 });
             }
         }
+        Pool::Shape => {
+            let mut sh = show
+                .shape(from)
+                .ok_or_else(|| unknown("shape", from))?
+                .clone();
+            if from == to {
+                return Ok(());
+            }
+            if let Some(t) = show.shapes.iter_mut().find(|x| x.id == to) {
+                if !into {
+                    return Err(taken("shape"));
+                }
+                // A shape is one curve: Merge has nothing to add, so it overwrites.
+                let name = if sh.name.is_empty() {
+                    t.name.clone()
+                } else {
+                    sh.name
+                };
+                *t = crate::shape::Shape { id: to, name, ..sh };
+                return Ok(());
+            }
+            sh.id = to;
+            if moving {
+                remove(&mut show.shapes, |x| x.id == from);
+                let follow = |p: &mut Phaser| {
+                    if p.shape == Some(from) {
+                        p.shape = Some(to);
+                    }
+                };
+                for p in &mut show.presets {
+                    if let Some(ph) = &mut p.phaser {
+                        follow(ph);
+                    }
+                }
+                for_lines(show, |l| {
+                    if let LineContent::Phaser(ph) = &mut l.content {
+                        follow(ph);
+                    }
+                });
+            }
+            show.shapes.push(sh);
+            show.shapes.sort_by_key(|x| x.id);
+        }
     }
     Ok(())
+}
+
+/// Copy Sequence a At b /Merge: cues of `b` with a number `a` also has get
+/// `a`'s lines (a values line on the same target takes `a`'s values into
+/// it); `a`'s other cues are added in number order.
+fn merge_cues(t: &mut Sequence, cues: Vec<Cue>) {
+    for c in cues {
+        match t.cues.iter_mut().find(|x| x.number == c.number) {
+            Some(tc) => {
+                for l in c.lines {
+                    let same = tc.lines.iter_mut().find(|x| {
+                        x.target == l.target
+                            && matches!(
+                                (&x.content, &l.content),
+                                (LineContent::Values(_), LineContent::Values(_))
+                            )
+                    });
+                    match (same, l.content) {
+                        (Some(x), LineContent::Values(v)) => {
+                            if let LineContent::Values(xv) = &mut x.content {
+                                xv.extend(v);
+                            }
+                        }
+                        (_, content) => tc.lines.push(CueLine { content, ..l }),
+                    }
+                }
+            }
+            None => {
+                let at = t
+                    .cues
+                    .iter()
+                    .position(|x| x.number > c.number)
+                    .unwrap_or(t.cues.len());
+                t.cues.insert(at, c);
+            }
+        }
+    }
 }
 
 /// Every cue line of every sequence, for edits that rewrite references.
@@ -1649,6 +1828,51 @@ mod tests {
             r#"{"op":"delete_fixture_type","id":"generic/dimmer"}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn copy_onto_taken_slot_overwrites_or_merges() {
+        let mut show = sample_show();
+        let a = show.groups[0].id;
+        let b = show.groups.iter().map(|x| x.id).max().unwrap() + 1;
+        let x = show.fixtures.last().unwrap().id;
+        show.groups.push(Group {
+            id: b,
+            name: "B".into(),
+            fixtures: vec![x],
+            grid: vec![],
+        });
+        let cmd =
+            |m: &str| format!(r#"{{"op":"copy_pool_item","pool":"group","from":{a},"to":{b}{m}}}"#);
+        assert!(edit(&mut show, &cmd("")).is_err());
+        edit(&mut show, &cmd(r#","mode":"merge""#)).unwrap();
+        let src = show.group(a).unwrap().fixtures.clone();
+        let mut want = vec![x];
+        want.extend(src.iter().copied().filter(|f| *f != x));
+        assert_eq!(show.group(b).unwrap().fixtures, want);
+        edit(&mut show, &cmd(r#","mode":"overwrite""#)).unwrap();
+        assert_eq!(show.group(b).unwrap().fixtures, src);
+        // Sequence merge: same cue numbers gain lines, others are added.
+        let s = show.sequences[0].id;
+        let t = show.sequences.iter().map(|x| x.id).max().unwrap() + 1;
+        let mut other = show.sequences[0].clone();
+        other.id = t;
+        other.cues.truncate(1);
+        other.cues[0].lines.clear();
+        show.sequences.push(other);
+        let n = show.sequence(s).unwrap().cues.len();
+        edit(
+            &mut show,
+            &format!(
+                r#"{{"op":"copy_pool_item","pool":"sequence","from":{s},"to":{t},"mode":"merge"}}"#
+            ),
+        )
+        .unwrap();
+        assert_eq!(show.sequence(t).unwrap().cues.len(), n);
+        assert_eq!(
+            show.sequence(t).unwrap().cues[0].lines,
+            show.sequence(s).unwrap().cues[0].lines
+        );
     }
 
     #[test]

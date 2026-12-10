@@ -143,7 +143,7 @@ class Swipey {
         // Assign takes the next object as its target (an executor, a view
         // button) without At, as the executor and view bar taps expect.
         ui.line = `${KEY_LABEL[k]} ${t.words}${k === 'assign' ? '' : ' At'}`;
-        ui.echo = { text: k === 'assign' ? 'tap the executor to assign it to' : 'tap the empty slot where it goes', error: false };
+        ui.echo = { text: k === 'assign' ? 'tap the executor to assign it to' : 'tap the slot where it goes', error: false };
         return;
     }
   }

@@ -2,6 +2,7 @@
 // and the View pool. Everything is kept in the show (set_ui), so it is saved
 // with the show and shared: two devices on the same screen number mirror.
 
+import { shiftMoves } from './commandline';
 import { engine } from './engine.svelte';
 import {
   firstFreeView, readScreen, readViews, scaleWindows, screenFromQuery, screenKey, storeView, newWindowId,
@@ -155,13 +156,23 @@ class Screens {
     this.saveViews(this.views.map((v) => (v.id === id ? { ...v, name } : v)));
   }
 
-  /** Copy View 2 At 5 / Move View 2 At 5: onto an empty view slot. A
-   * move takes every screen's view buttons with it. */
-  copyView(id: number, to: number, moving: boolean) {
+  /** Copy View 2 At 5 / Move View 2 At 5. A move takes every screen's
+   * view buttons with it; onto a taken slot it shifts the views there on
+   * (MA3). Copy onto a taken slot needs `overwrite`. */
+  copyView(id: number, to: number, moving: boolean, overwrite = false) {
     const v = this.views.find((x) => x.id === id);
     if (!v) throw new Error(`no view ${id}`);
     if (id === to) return;
-    if (this.views.some((x) => x.id === to)) throw new Error(`view ${to} is not empty: delete it first`);
+    if (this.views.some((x) => x.id === to)) {
+      if (moving) {
+        const ids = this.views.map((x) => x.id);
+        for (const [a, b] of shiftMoves(ids, id, to, Math.max(...ids) + 1)) this.copyView(a, b, true);
+        return;
+      }
+      if (!overwrite) throw new Error(`view ${to} is not empty: Copy View ${id} At ${to} /Overwrite`);
+      this.saveViews(this.views.map((x) => (x.id === to ? { ...v, id: to } : x)));
+      return;
+    }
     const rest = moving ? this.views.filter((x) => x.id !== id) : this.views;
     this.saveViews([...rest, { ...v, id: to }].sort((a, b) => a.id - b.id));
     if (!moving) return;
@@ -199,7 +210,7 @@ class Screens {
       case 'delete': return this.deleteViews(a.ids);
       case 'label': return this.label(a.id, a.name);
       case 'assign': return this.assignButton(a.id, a.button - 1, a.screen ?? this.number);
-      case 'copy': case 'move': return this.copyView(a.id, a.to, a.op === 'move');
+      case 'copy': case 'move': return this.copyView(a.id, a.to, a.op === 'move', a.overwrite);
     }
   }
 }
