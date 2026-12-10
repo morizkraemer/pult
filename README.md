@@ -90,7 +90,7 @@ exactly these DMX values" lives.
 
 ## How a frame is made
 
-Two OS threads run at 44 Hz. The render thread locks the engine, renders and
+Two OS threads run at 30 Hz (MA3's default DMX refresh rate; `--fps` up to 60). The render thread locks the engine, renders and
 publishes a copy of the frame; the send thread only ever reads the latest
 copy, so it never waits on the engine. A slow command or a stuck lock makes
 the stage hold its last look; output never stops. Show safety:

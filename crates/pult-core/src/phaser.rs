@@ -386,8 +386,8 @@ pub fn unit_layer_value(
 
 /// The cycle position a frame should show for `attr`, given where the
 /// cycle was at the previous frame (`before`) and is now (`now`), `span`
-/// cycles apart. Point-sampling a fast phaser at the output rate (44 Hz,
-/// the DMX limit) catches its peaks at a different place each cycle: a
+/// cycles apart. Point-sampling a fast phaser at the output rate (30 Hz
+/// default, 44 at most for full DMX universes) catches its peaks at a different place each cycle: a
 /// peak narrower than a frame comes out at 100 % in one cycle and 70 % in
 /// the next. So if the curve turned (reached a step's value as a peak or
 /// dip, or dropped into the rest) since the last frame, this frame shows

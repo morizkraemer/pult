@@ -1,7 +1,7 @@
 //! Render timing on a big show: `cargo run --release -p pult-core --example
 //! render_bench -- 1500 200`. Vipers (33 ch), one tracking sequence of N cues
 //! with hand values and presets on groups, plus a phaser, at the last cue
-//! and mid-fade. Prints the time per frame; 44 Hz needs < 22.7 ms.
+//! and mid-fade. Prints the time per frame; 30 Hz needs < 33 ms, 44 Hz < 22.7 ms.
 
 use pult_core::sample::{viper_type, VIPER, VIPER_MODE};
 use pult_core::*;

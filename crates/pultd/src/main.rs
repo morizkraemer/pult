@@ -69,8 +69,10 @@ struct Args {
     /// Address for HTTPS when --tls-cert and --tls-key are given.
     #[arg(long, default_value = "0.0.0.0:7443")]
     https_listen: SocketAddr,
-    /// Output frames per second.
-    #[arg(long, default_value_t = 44.0)]
+    /// Output frames per second. 30 like MA3's default DMX refresh rate:
+    /// many fixtures misbehave at 44 Hz, and nodes set to 30 Hz pass every
+    /// frame on instead of dropping one in three.
+    #[arg(long, default_value_t = 30.0)]
     fps: f64,
 }
 
