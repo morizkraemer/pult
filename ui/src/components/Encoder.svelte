@@ -15,20 +15,16 @@
   // double tap opens the calculator (`onDouble`), a drag turns it.
   // (MA3: a tap opens the calculator, hold + circle turns.)
   // Board F (calculator canvas, Moriz 10 Dec): only the ring turns on a
-  // drag; the rest of the tile is tap / double tap, and `keys` (quick
-  // values) sit in the free space: beside the value (`keyMode` side, L),
-  // in a row under it (row, M), or not at all (S). Coarse / Fine is the
-  // RES key in the settings column now (`fine` scales the preview).
-  let { onTap, onDouble, focused = false, name, value, active, inactive = false, text, format, onNudge, fn, onFn, fine = false, keys = [], keyMode = 'side', steps, color, phased = false, idle = false, turned = false, marks = [] }:
+  // drag; the rest of the tile is tap / double tap. Coarse / Fine is the
+  // RES key in the settings column (`fine` scales the preview). The quick
+  // value keys of board F were removed again (Moriz: disruptive).
+  let { onTap, onDouble, focused = false, name, value, active, inactive = false, text, format, onNudge, fn, onFn, fine = false, steps, color, phased = false, idle = false, turned = false, marks = [] }:
     { onTap?: () => void; onDouble?: (el: HTMLElement) => void; focused?: boolean; name: string; value: number | undefined; active: boolean; inactive?: boolean; text?: string;
       format?: (v: number) => string; onNudge: (delta: number) => void;
       /** Function strip ("Dimmer · Dim ▾"); `onFn` opens its list. */
       fn?: string; onFn?: (e: MouseEvent) => void;
       /** Fine resolution (the finger preview moves a tenth). */
       fine?: boolean;
-      /** Quick values (board F). */
-      keys?: { label: string; run: () => void; on?: boolean; wide?: boolean; title?: string }[];
-      keyMode?: 'side' | 'row' | 'none';
       steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[];
       /** Ring colour (the layer's), else programmer red. */
       color?: string;
@@ -54,7 +50,7 @@
   function down(e: PointerEvent) {
     if (drag || e.button !== 0) return;
     const t = e.target as HTMLElement;
-    if (t.closest('.fn, .qk')) return;
+    if (t.closest('.fn')) return;
     const ring = !!t.closest('.ring');
     last = { x: e.clientX, y: e.clientY };
     start = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, ring };
@@ -93,9 +89,6 @@
     onNudge(-Math.sign(e.deltaY) * (e.shiftKey ? 0.1 : 0.01));
   }
   const p = $derived(Math.round(Math.max(0, Math.min(1, shown ?? 0)) * 100));
-  // Three short keys (0 50 100) sit in a row; longer ones (Center −90° +90°)
-  // put the first on its own row.
-  const sideThree = $derived(keys.length === 3 && !keys.some((k) => k.wide) && keys.every((k) => k.label.length <= 3));
   // Long values (gobo names) get a smaller font and up to two lines.
   const shownText = $derived(text ?? (shown === undefined ? '–' : format ? format(shown) : String(p)));
   const ring = $derived(idle ? '#3a3a3a' : active ? color ?? 'var(--prog)' : inactive ? '#9b6a63' : '#555');
@@ -106,7 +99,7 @@
   {#if fn !== undefined}
     <button type="button" class="fn" style="border-top:2px solid {active && !idle ? color ?? 'var(--prog)' : '#2a2a2a'}" disabled={!onFn} onclick={(e) => onFn?.(e)}>{fn}</button>
   {/if}
-  <div class="body" class:row={keyMode === 'row' && keys.length} class:side={keyMode === 'side' && keys.length}>
+  <div class="body">
     <span class="ring" title="Drag to turn" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)"><span class="grip">⇕</span></span>
     <div class="txt">
       <div class="nm dim">{name}{#each marks as c, i (i)}<i class="mk" style="background:{c}"></i>{/each}</div>
@@ -115,13 +108,7 @@
         <div class="sd">{#each steps as s, i (i)}<span class:on={s.on} class:ghost={s.ghost} class:more={s.more}>{s.text}</span>{/each}</div>
       {/if}
     </div>
-    {#if keys.length && keyMode === 'side'}
-      <div class="qk side" class:three={sideThree}>{#each keys as k, i (k.label)}<button type="button" class:on={k.on} class:wide={k.wide || (keys.length === 3 && !sideThree && i === 0)} title={k.title ?? k.label} tabindex={-1} onclick={(e) => { k.run(); (e.currentTarget as HTMLElement).blur(); }}>{k.label}</button>{/each}</div>
-    {/if}
   </div>
-  {#if keys.length && keyMode === 'row'}
-    <div class="qk rowk">{#each keys.slice(0, 3) as k (k.label)}<button type="button" class:on={k.on} title={k.title ?? k.label} tabindex={-1} onclick={(e) => { k.run(); (e.currentTarget as HTMLElement).blur(); }}>{k.label}</button>{/each}</div>
-  {/if}
 </div>
 
 <style>
@@ -154,20 +141,5 @@
   .sd span.ghost { border-style: dashed; color: #6f6f6f; }
   .sd span.on.ghost { color: var(--sel); }
   /* "+k": steps outside the window. */
-  /* With keys beside it the ring is a bit smaller, so the value keeps room. */
-  .body.side { gap: 6px; padding-right: 4px; }
-  .body.side .ring { width: 44px; height: 44px; }
-  .body.side .ring > span { width: 34px; height: 34px; }
-  .qk button { min-width: 0; height: 100%; background: #1f1f1f; border: 1px solid #363636; border-radius: 2px; color: #d6d6d6; font-size: 10.5px;
-    padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-  .qk button:active { filter: brightness(1.5); }
-  .qk button:focus, .qk button:focus-visible { outline: none; }
-  .qk button.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
-  /* Grows with the tile (40 %), 2 columns; 3 plain keys sit in a row. */
-  .qk.side { flex: none; width: clamp(76px, 40%, 160px); align-self: center; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 30px; gap: 3px; padding: 5px 0; }
-  .qk.side.three { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 40px; }
-  .qk.side .wide { grid-column: 1 / -1; }
-  .qk.rowk { flex: none; display: flex; gap: 3px; height: 26px; padding: 0 5px 5px; }
-  .qk.rowk button { flex: 1; }
   .sd span.more { flex: 0 0 auto; border-color: transparent; color: #6f6f6f; }
 </style>
