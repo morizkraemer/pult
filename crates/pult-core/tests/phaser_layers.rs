@@ -234,3 +234,17 @@ fn phase_360_and_fan_follow_blocks() {
     st.phaser_phase(&show, PhaseOp::Fan(90.0), None).unwrap();
     assert_eq!(phases(&st), vec![0.0, 0.0, 225.0, 225.0]);
 }
+
+#[test]
+fn phase_spread_0_thru_360_follows_blocks() {
+    let (show, mut st) = setup(&[1, 2, 11, 12, 13, 14, 21, 22]);
+    let m = pult_core::matricks::Matricks { blocks: 2, ..Default::default() };
+    st.set_matricks(&show, m);
+    let mut p = Phaser::wave(0, "", Attribute::Dimmer, 0.0, 1.0);
+    p.transition = 0.0;
+    st.apply_phaser(&show, p, 0.0).unwrap();
+    st.phaser_phase(&show, PhaseOp::Spread { from: 0.0, to: 360.0 }, None).unwrap();
+    let line = st.programmer.lines.iter().find(|l| l.phaser(&show).is_some()).unwrap();
+    let ph: Vec<f32> = [1, 2, 11, 12, 13, 14, 21, 22].iter().map(|f| line.phase[&fid(*f)].round()).collect();
+    assert_eq!(ph, vec![0.0, 0.0, 120.0, 120.0, 240.0, 240.0, 0.0, 0.0]);
+}
