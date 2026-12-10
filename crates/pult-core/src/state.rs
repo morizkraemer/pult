@@ -3174,6 +3174,32 @@ fn flatten(show: &Show, sources: &[SelectionSource]) -> Vec<FixtureId> {
 /// fixtures turns into its remaining fixtures (it is no longer the group).
 /// Taking out a cell of a selected fixture turns that fixture into its
 /// other cells.
+/// Every (fixture or cell, attribute) the programmer holds, from hand values
+/// and from preset/recipe lines (phasers are matched by remove_from_lines).
+fn programmer_keys(
+    show: &Show,
+    lines: &[CueLine],
+    values: &BTreeMap<FixtureId, AttributeValues>,
+) -> BTreeSet<(FixtureId, Attribute)> {
+    let mut keys = BTreeSet::new();
+    for (f, v) in values {
+        for a in v.keys() {
+            for u in show.with_cells(*f) {
+                keys.insert((u, a.clone()));
+            }
+        }
+    }
+    for l in lines {
+        if l.phaser(show).is_some() || matches!(l.content, LineContent::Release(_)) {
+            continue;
+        }
+        for (f, a, _) in crate::render::line_values(show, l) {
+            keys.insert((f, a));
+        }
+    }
+    keys
+}
+
 fn remove_fixtures(show: &Show, sources: &mut Vec<SelectionSource>, remove: &[FixtureId]) {
     let cells_gone =
         |f: FixtureId| !f.is_cell() && remove.iter().any(|r| r.is_cell() && r.main() == f);
@@ -3425,6 +3451,8 @@ pub fn store_cue_with(
                         &prog_lines,
                         &prog_values,
                     );
+                    let keys = programmer_keys(&snapshot, &prog_lines, &prog_values);
+                    crate::tracking::strip_keys(&snapshot, &mut c.lines, &keys);
                     crate::edit::merge_lines(&snapshot, &mut c.lines, lines);
                 }
                 StoreMode::Remove => {
@@ -3434,6 +3462,11 @@ pub fn store_cue_with(
                         &prog_lines,
                         &prog_values,
                     );
+                    // MA3 Store /Remove takes the programmer's attributes out
+                    // whatever stored them: a preset or recipe line delivering
+                    // them goes too (the rest of it stays as plain values).
+                    let keys = programmer_keys(&snapshot, &prog_lines, &prog_values);
+                    crate::tracking::strip_keys(&snapshot, &mut c.lines, &keys);
                 }
                 _ => crate::edit::merge_lines(&snapshot, &mut c.lines, lines),
             }

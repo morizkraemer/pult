@@ -1283,7 +1283,10 @@ fn apply_phaser(
             match &mut merge {
                 Merge::Htp(layers, phased, seq, prio) if intensity => {
                     let k = (id, attr.clone());
-                    layers.entry(k.clone()).or_default().insert(*seq, (*prio, v));
+                    layers
+                        .entry(k.clone())
+                        .or_default()
+                        .insert(*seq, (*prio, v));
                     phased.insert(k);
                 }
                 Merge::Fading if intensity => {

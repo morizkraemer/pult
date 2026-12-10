@@ -502,3 +502,80 @@ fn edit_cue_loads_its_lines() {
     assert!(st.programmer.values.is_empty());
     assert!(st.load_cue(&show, 1, 8.0).is_err());
 }
+
+#[test]
+fn store_remove_on_multi_instance_fixtures_keeps_the_others() {
+    // Default show: Sunstrips with cells. Store 1 Thru 3 At 70, then
+    // Store /Remove with only fixture 2 in the programmer.
+    let mut show = pult_core::sample::default_show();
+    let mut st = EngineState::default();
+    st.select(fids([1, 2, 3]));
+    st.set_attribute(&show, Attribute::Dimmer, 0.7).unwrap();
+    let store = |show: &mut Show, st: &EngineState, mode| {
+        store_cue(
+            show,
+            st,
+            1,
+            Some(9.0),
+            None,
+            None,
+            mode,
+            false,
+            &[],
+            pult_core::tracking::Shield::Off,
+        )
+        .unwrap()
+    };
+    store(&mut show, &st, StoreMode::Create);
+    st.clear_all();
+    st.select(fids([2]));
+    st.set_attribute(&show, Attribute::Dimmer, 0.0).unwrap();
+    store(&mut show, &st, StoreMode::Remove);
+    let cue = show.sequences[0].cues.last().unwrap();
+    assert!(!cue.lines.is_empty());
+}
+
+#[test]
+fn store_remove_with_hand_colour_takes_a_colour_preset_line_out() {
+    // Cue 2 holds Group 1 + Preset 3 (colour). Colour set by hand on the
+    // group's fixtures (not via the preset) must still take that line out.
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    let n = show.sequences[0].cues[1].lines.len();
+    st.select(fids([11, 12, 13, 14]));
+    st.set_attribute(&show, Attribute::ColorR, 0.1).unwrap();
+    st.set_attribute(&show, Attribute::ColorG, 0.1).unwrap();
+    st.set_attribute(&show, Attribute::ColorB, 0.1).unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        1,
+        Some(2.0),
+        None,
+        None,
+        StoreMode::Remove,
+        false,
+        &[],
+        pult_core::tracking::Shield::Off,
+    )
+    .unwrap();
+    let cue = &show.sequences[0].cues[1];
+    assert!(
+        !cue.lines
+            .iter()
+            .any(|l| l.target == Target::Group(1) && l.content == LineContent::Preset(3)),
+        "{:?}",
+        cue.lines
+    );
+    assert!(cue.lines.len() <= n - 1 + 4, "{:?}", cue.lines);
+    // Nothing colour is left for those fixtures.
+    for l in &cue.lines {
+        for (f, a, _) in pult_core::render::line_values(&show, l) {
+            assert!(
+                !(fids([11, 12, 13, 14]).contains(&f)
+                    && matches!(a, Attribute::ColorR | Attribute::ColorG | Attribute::ColorB)),
+                "{f:?} {a:?}"
+            );
+        }
+    }
+}

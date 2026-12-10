@@ -260,8 +260,10 @@
     tap: (k, m, target) => {
       const c = seq?.cues.find((x) => String(x.number) === k);
       if (!c) return;
-      // Label, then a cue: name it (MA3), here in this sheet's sequence.
-      if (seq && /^(label|lab|la)$/i.test(ui.line.trim())) { void ui.object(`Sequence ${seq.id} Cue ${c.number}`); return; }
+      // A command waiting on the line (Store, Label, Delete, Goto, Copy …),
+      // then a cue: the cue completes it (MA3), here in this sheet's sequence.
+      // Store on an existing cue opens the Store options pop-up.
+      if (seq && ui.line.trim()) { pick(c); void ui.object(`Sequence ${seq.id} Cue ${c.number}`); return; }
       const r = tapSel(cueSel.order(), { keys: picked.map(String), anchor }, k, m);
       if (r.edit) { selNo = c.number; editCell(c, target); return; }
       selNos = r.sel.keys.map(Number); anchor = r.sel.anchor;
