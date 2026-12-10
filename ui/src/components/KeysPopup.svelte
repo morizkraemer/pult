@@ -1,15 +1,28 @@
 <script lang="ts">
-  // The Command keys pop-up (canvas https://claude.ai/artifact/HwRGxo5oyZnLMoZ1c1ypQt): the same keys as the Command keys window, laid out like a
-  // console command section. Opens from Keys on the command line. Not modal.
-  import CommandKeys from './CommandKeys.svelte';
-  import { keysPopup as kp } from '../lib/keysPopup.svelte';
+  // The Command keys pop-up (canvas https://claude.ai/artifact/HwRGxo5oyZnLMoZ1c1ypQt,
+  // boards K1-K3). Opens from Keys on the command line. Not modal.
+  // Number pad fixed on the right; left side = Keys or Options page, keys in
+  // sections (objects, functions, modes) so they are found by place.
+  import CmdKey from './CmdKey.svelte';
+  import { keysPopup as kp, POPUP_PAGES, POPUP_PAD, LONG, type Section } from '../lib/keysPopup.svelte';
 
   let vw = $state(1440), vh = $state(900);
-  // L: commands 7 wide + number pad; M: 6 wide; S (phone): pages, full width.
+  // L: full names; M: shorter keys; S (phone): Numbers / Keys / Options pages.
   const size = $derived(vw >= 1100 && vh >= 700 ? 'L' : vw >= 640 ? 'M' : 'S');
   const DIM = { L: { w: 760, h: 340 }, M: { w: 580, h: 300 }, S: { w: 0, h: 320 } } as const;
-  const w = $derived(size === 'S' ? vw - 8 : DIM[size].w);
+  const w = $derived(size === 'S' ? vw - 8 : Math.min(DIM[size].w, vw - 12));
   const h = $derived(DIM[size].h);
+  // A phone shows the pad as a page, opening on it; elsewhere it's always there.
+  $effect(() => {
+    if (size === 'S' && kp.page === 'keys' && !seenS) { kp.page = 'num'; seenS = true; }
+    if (size !== 'S' && kp.page === 'num') kp.page = 'keys';
+  });
+  let seenS = false;
+  const tabs = $derived(size === 'S'
+    ? [['num', 'Numbers'], ['keys', 'Keys'], ['options', 'Options']] as const
+    : [['keys', 'Keys'], ['options', 'Options']] as const);
+  const sections = $derived<Section[]>(kp.page === 'options' ? POPUP_PAGES.options : POPUP_PAGES.keys);
+  const name = (l: string) => (size !== 'M' ? LONG[l] ?? l : l); // M keys are too narrow for long names
 
   // Docked: right edge, just above the command line (or the bottom bars).
   let anchor = $state(0);
@@ -43,16 +56,36 @@
 
 <svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />
 
+{#snippet pad()}
+  <div class="grid pad">{#each POPUP_PAD as l}<CmdKey {l} cls={l === 'Please' ? 'wide' : ''} />{/each}</div>
+{/snippet}
+{#snippet left()}
+  <div class="left">
+    {#each sections as s (s.name)}
+      <div class="grid" aria-label={s.name}>{#each s.keys as l}<CmdKey {l} text={name(l)} cls={s.name === 'Objects' ? 'obj' : ''} />{/each}</div>
+    {/each}
+  </div>
+{/snippet}
+
 {#if kp.open}
   <div class="kpop {size}" bind:this={el} style="{pos} width: {w}px; height: {h}px;" role="dialog" aria-label="Command keys">
     <div class="tb" role="toolbar" tabindex="-1" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
-      <span class="t">Command keys</span>
+      {#if size !== 'S'}<span class="t">Command keys</span>{/if}
+      <div class="tabs" role="tablist">
+        {#each tabs as [id, label]}
+          <button type="button" role="tab" class="tab" class:on={kp.page === id} aria-selected={kp.page === id} onclick={() => (kp.page = id)}>{label}</button>
+        {/each}
+      </div>
       <span style="flex:1"></span>
       {#if kp.x !== null && size !== 'S'}<button type="button" class="b" title="Back above the command line" onclick={() => kp.dock()}>Dock</button>{/if}
       <button type="button" class="b x" aria-label="Close" onclick={() => kp.close()}>✕</button>
     </div>
     <div class="body">
-      {#if size === 'S'}<CommandKeys fill start="num" />{:else}<CommandKeys fill blocks cmdCols={size === 'L' ? 7 : 6} />{/if}
+      {#if size === 'S'}
+        {#if kp.page === 'num'}{@render pad()}{:else}{@render left()}{/if}
+      {:else}
+        {@render left()}{@render pad()}
+      {/if}
     </div>
   </div>
 {/if}
@@ -60,11 +93,22 @@
 <style>
   .kpop { position: fixed; z-index: 38; display: flex; flex-direction: column; background: #0d0d0d; border: 1px solid #3a3a3a; border-radius: 4px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, .7); overflow: hidden; }
-  .tb { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 3px 0 10px; background: #1a1a1a; border-bottom: 1px solid #2c2c2c;
+  .tb { height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 3px 0 10px; background: #1a1a1a; border-bottom: 1px solid #2c2c2c;
     cursor: grab; touch-action: none; user-select: none; }
-  .S .tb { cursor: default; }
+  .S .tb { cursor: default; padding-left: 3px; }
   .t { font-size: 13px; font-weight: 700; color: #fff; }
-  .b { height: 24px; padding: 0 10px; background: #222; border: 1px solid #3a3a3a; border-radius: 2px; color: #bbb; font-size: 11px; }
-  .x { width: 30px; padding: 0; font-size: 12px; }
-  .body { flex: 1; min-height: 0; }
+  .tabs { display: flex; gap: 2px; }
+  .tab { height: 28px; min-width: 76px; padding: 0 12px; background: #151515; border: 1px solid #2e2e2e; border-radius: 2px; color: var(--dim); font-size: 12px; }
+  .tab.on { color: var(--sel); border-color: #4a4a4a; background: #222; }
+  .b { height: 28px; padding: 0 10px; background: #222; border: 1px solid #3a3a3a; border-radius: 2px; color: #bbb; font-size: 11px; }
+  .x { width: 34px; padding: 0; font-size: 12px; }
+  /* Every key is one sixth of the body's height (the pad's six rows), so
+     both sides line up and sections are told apart by the 10 px gap. */
+  .body { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 4px; container-type: size; --kh: calc((100cqh - 8px - 10px) / 6); }
+  .left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: var(--kh); gap: 2px; }
+  .pad { flex: 1; min-width: 0; }
+  .S .pad, .S .left { flex: 1; }
+  .pad :global(.wide) { grid-column: span 5; }
+  .M :global(.k:not(.num)) { font-size: 11px; padding: 0; }
 </style>

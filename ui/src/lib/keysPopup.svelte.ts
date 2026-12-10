@@ -17,6 +17,8 @@ class KeysPopup {
   /** Top-left corner after a drag; null = docked above the command line, right side. */
   x = $state<number | null>(null);
   y = $state<number | null>(null);
+  /** Left-side page; 'num' only on a phone, where the pad has a page of its own. */
+  page = $state<'keys' | 'options' | 'num'>('keys');
   constructor() {
     if (typeof localStorage === 'undefined') return;
     const s = load();
@@ -33,3 +35,26 @@ class KeysPopup {
 }
 
 export const keysPopup = new KeysPopup();
+
+// ---- Layout (canvas board K3): the number pad stays put on the right; the
+// left side has two pages, Keys (what you use every cue) and Options. Each
+// page is sections of 5-wide rows, split by a gap, so a key is found by
+// where it sits, not by reading 35 abbreviations.
+export type Section = { name: string; keys: string[] };
+export const POPUP_PAGES: Record<'keys' | 'options', Section[]> = {
+  keys: [
+    { name: 'Objects', keys: ['Fixture', 'Group', 'Preset', 'Sequ', 'Cue', 'Exec', 'Macro', 'Page', 'Attr'] },
+    { name: 'Functions', keys: ['Store', 'Update', 'Delete', 'Edit', 'Label', 'Copy', 'Move', 'Assign', 'Goto', 'Time'] },
+    { name: 'Modes', keys: ['Blind', 'Prvw', 'Highlt', 'Freeze', 'Stomp'] },
+  ],
+  options: [
+    { name: 'Store options', keys: ['/Remove', '/CueOnly', '/Filter', 'Block', 'Unblock'] },
+    { name: 'Values', keys: ['Release', 'Invert', 'Align', 'Fade', 'Delay'] },
+    { name: 'Condition', keys: ['If'] },
+  ],
+};
+/** Number pad, 5 wide, Please across the bottom. */
+export const POPUP_PAD = ['7', '8', '9', '+', 'Thru', '4', '5', '6', '-', 'At', '1', '2', '3', '.', 'Full',
+  '0', 'Prev', 'Next', 'All', 'Oops', 'Go-', 'Off', 'Pause', 'Go+', 'Clear', 'Please'];
+/** Names spelled out where the key is wide enough (L). */
+export const LONG: Record<string, string> = { Sequ: 'Sequence', Exec: 'Executor', Prvw: 'Preview', Highlt: 'Highlight', Attr: 'Attribute' };
