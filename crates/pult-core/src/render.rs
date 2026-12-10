@@ -1175,11 +1175,11 @@ fn apply_phaser(
             let Some(mut x) = held.or_else(|| phaser::place(p, cycles, phase, shot)) else {
                 continue;
             };
-            // Every step starts on a frame, so each cycle goes out as the
+            // Sharp edges land on a frame, so each cycle goes out as the
             // same frames (fast phasers: same peak, same decay every cycle).
             let span = rate * state.frame_span;
             if held.is_none() && span > 0.0 {
-                x = phaser::frame_lock(p, x, span);
+                x = phaser::frame_lock(p, attr, Some(id), x, span);
             }
             let abs = phaser::unit_layer_value(p, attr, x, false, Some(id));
             let rel = phaser::layer_value(p, attr, x, true);

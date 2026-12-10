@@ -384,18 +384,26 @@ pub fn unit_layer_value(
     Some(sized(p, attr, &vals, v, rel))
 }
 
-/// The cycle position a frame should show: every step starts on a frame.
-/// Output runs at a fixed frame rate (30 Hz), so point-sampling a fast
-/// phaser catches each cycle at different places: a 10 ms snap to full
-/// shows as 255 in one cycle, 234 then 255 in the next, and a narrow peak
-/// can be missed. Instead the frame that first passes a step start shows
-/// that step start exactly, and the frames after it show the curve at
-/// whole frames after it. Every cycle is then drawn with the same frames:
-/// the same peak, the same decay. What a frame shows lags the clock by
-/// less than one frame; no frame is late. `now` is the true position,
-/// `span` the cycles one frame lasts. Returns `now` for Alternate and
-/// when a frame lasts a whole cycle or more.
-pub fn frame_lock(p: &Phaser, now: f32, span: f64) -> f32 {
+/// The cycle position a frame should show for `attr`. Output runs at a
+/// fixed frame rate (30 Hz), so point-sampling a fast phaser catches each
+/// cycle at different places: a 10 ms snap to full shows as 255 in one
+/// cycle and 234 then 255 in the next, and a narrow peak can be missed.
+/// So at a sharp edge (a step value reached faster than one frame, or the
+/// drop into a rest) the frame that first passes the edge shows the edge
+/// exactly, and the frames after it show the curve at whole frames after
+/// it, until the next sharp edge. Every cycle then goes out as the same
+/// frames. What a frame shows lags the clock by less than one frame; no
+/// frame is late. Smooth curves keep plain sampling, so a slow wave fanned
+/// over many fixtures stays smooth. `now` is the true position, `span` the
+/// cycles one frame lasts. Returns `now` for Alternate and when a frame
+/// lasts a whole cycle or more.
+pub fn frame_lock(
+    p: &Phaser,
+    attr: &Attribute,
+    unit: Option<FixtureId>,
+    now: f32,
+    span: f64,
+) -> f32 {
     if !(span > 0.0 && span < 1.0) || p.steps.is_empty() {
         return now;
     }
@@ -404,30 +412,19 @@ pub fn frame_lock(p: &Phaser, now: f32, span: f64) -> f32 {
         PhaserDirection::Backward => true,
         PhaserDirection::Alternate => return now,
     };
-    let (starts, durs) = timeline(p);
-    let n = starts.len();
-    let end = starts[n - 1] + durs[n - 1];
-    let mut points: Vec<f32> = (0..n)
-        .filter(|&i| durs[i] > 0.0)
-        .map(|i| starts[i])
-        .collect();
-    if end < 1.0 - 1e-4 {
-        points.push(end); // a rest begins
-    }
-    // Backward, the curve meets a step at its start too (the value there
-    // is the step's own); only the travel direction flips.
+    let edges = sharp_edges(p, attr, unit, span);
     let back_of = |s: f32| -> f64 {
         let d = if backward { s - now } else { now - s };
         (d as f64).rem_euclid(1.0)
     };
-    let Some((d, s)) = points
+    let Some((d, s)) = edges
         .iter()
         .map(|&s| (back_of(s), s))
         .min_by(|a, b| a.0.total_cmp(&b.0))
     else {
         return now;
     };
-    // Whole frames since the step start (a hair of slack for float noise).
+    // Whole frames since the edge (a hair of slack for float noise).
     let whole = ((d + 1e-9) / span).floor() * span;
     let shown = if backward {
         s as f64 - whole
@@ -435,6 +432,86 @@ pub fn frame_lock(p: &Phaser, now: f32, span: f64) -> f32 {
         s as f64 + whole
     };
     shown.rem_euclid(1.0) as f32
+}
+
+/// Cycle positions (0..1) where `attr` changes faster than one frame
+/// (`span` cycles): where such a change begins and where it arrives (a
+/// step reached by a transition shorter than a frame, or a snap), and the
+/// start of a rest whose value differs from the cycle's end. Uses the absolute layer when
+/// the phaser has one for the attribute, else the relative layer.
+fn sharp_edges(p: &Phaser, attr: &Attribute, unit: Option<FixtureId>, span: f64) -> Vec<f32> {
+    let rel = !p
+        .steps
+        .iter()
+        .any(|s| layer_of_unit(p, s, attr, false, unit).is_some());
+    let Some(first) = p
+        .steps
+        .iter()
+        .find_map(|s| layer_of_unit(p, s, attr, rel, unit))
+    else {
+        return Vec::new();
+    };
+    let mut vals = Vec::with_capacity(p.steps.len());
+    let mut last = first;
+    for s in &p.steps {
+        if let Some(v) = layer_of_unit(p, s, attr, rel, unit) {
+            last = v;
+        }
+        vals.push(last);
+    }
+    let n = vals.len();
+    let (starts, durs) = timeline(p);
+    let end = starts[n - 1] + durs[n - 1];
+    let rest = (end < 1.0 - 1e-4).then(|| {
+        if attr.is_intensity() && !rel {
+            0.0
+        } else {
+            vals[0]
+        }
+    });
+    let mut out = Vec::new();
+    for i in 0..n {
+        if durs[i] <= 0.0 {
+            continue;
+        }
+        // How step i is reached: from the rest (a jump), else by the
+        // previous step's transition.
+        let (from, arrive) = match (i, rest) {
+            (0, Some(r)) => (r, 0.0),
+            _ => {
+                let j = (i + n - 1) % n;
+                let tr = p.steps[j]
+                    .transition
+                    .unwrap_or(p.transition)
+                    .clamp(0.0, 1.0);
+                (vals[j], durs[j] * tr)
+            }
+        };
+        if (vals[i] - from).abs() > 1e-6 && (arrive as f64) < span {
+            out.push(starts[i]);
+        }
+        // Where a change faster than a frame begins: the frame before a
+        // snap shows the value it leaves, never a point halfway up.
+        let tr = p.steps[i]
+            .transition
+            .unwrap_or(p.transition)
+            .clamp(0.0, 1.0);
+        let next = if i + 1 == n && rest.is_some() {
+            vals[0]
+        } else {
+            vals[(i + 1) % n]
+        };
+        if tr > 0.0 && ((durs[i] * tr) as f64) < span && (next - vals[i]).abs() > 1e-6 {
+            out.push(starts[i] + durs[i] * (1.0 - tr));
+        }
+    }
+    if let Some(r) = rest {
+        // The last step heads for step 1's value, then the rest jumps.
+        if (r - vals[0]).abs() > 1e-6 {
+            out.push(end);
+        }
+    }
+    out
 }
 
 /// Step 1's value of `attr` in the absolute layer: what MA3 Stomp keeps.

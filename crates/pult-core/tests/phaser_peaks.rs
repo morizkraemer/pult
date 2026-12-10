@@ -118,10 +118,9 @@ fn every_cycle_is_the_same_frames() {
 }
 
 #[test]
-fn slow_phasers_move_by_less_than_a_frame() {
-    // A one-second wave: what a frame shows lags the clock by less than a
-    // frame, so values differ from point sampling by at most one frame's
-    // change.
+fn smooth_phasers_are_sampled_as_before() {
+    // A smooth wave has no sharp edges: frames show it exactly as plain
+    // sampling does.
     let show = sample_show();
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1]), SelectMode::Replace);
@@ -131,23 +130,27 @@ fn slow_phasers_move_by_less_than_a_frame() {
         let t = 5.0 + k as f64 / FPS;
         st.frame_span = 0.0;
         let a = pult_core::render::resolve(&show, &st, t)[&fid(1)][&Attribute::Dimmer];
-        let b0 = pult_core::render::resolve(&show, &st, t - 1.0 / FPS)[&fid(1)][&Attribute::Dimmer];
         st.frame_span = 1.0 / FPS;
         let b = pult_core::render::resolve(&show, &st, t)[&fid(1)][&Attribute::Dimmer];
-        assert!((a - b).abs() <= (a - b0).abs() + 1e-4, "t {t}: {a} vs {b}");
+        assert_eq!(a, b, "t {t}");
     }
 }
 
 #[test]
-fn frame_lock_follows_direction() {
+fn frame_lock_only_at_sharp_edges() {
+    let d = Attribute::Dimmer;
     let mut p = snap_decay(400.0);
-    // Steps start at 0 and 0.01 of the cycle, the rest at 0.51.
-    assert_eq!(phaser::frame_lock(&p, 0.05, 0.05), 0.01);
-    assert!((phaser::frame_lock(&p, 0.13, 0.05) - 0.11).abs() < 1e-6);
-    assert!((phaser::frame_lock(&p, 0.52, 0.05) - 0.51).abs() < 1e-6);
+    // Edges: the peak at 0.01 (reached in 3 ms) and the rest at 0.51.
+    assert_eq!(phaser::frame_lock(&p, &d, None, 0.05, 0.05), 0.01);
+    assert!((phaser::frame_lock(&p, &d, None, 0.13, 0.05) - 0.11).abs() < 1e-6);
+    assert!((phaser::frame_lock(&p, &d, None, 0.52, 0.05) - 0.51).abs() < 1e-6);
     // A whole cycle per frame: leave it alone.
-    assert_eq!(phaser::frame_lock(&p, 0.05, 1.5), 0.05);
+    assert_eq!(phaser::frame_lock(&p, &d, None, 0.05, 1.5), 0.05);
+    // With short frames the 3 ms rise is slower than a frame: no edge.
+    assert_eq!(phaser::frame_lock(&p, &d, None, 0.05, 0.005), 0.05);
     p.direction = pult_core::model::PhaserDirection::Backward;
-    // Going backward from 0.03, the last step start passed is 0.01 ahead.
-    assert!((phaser::frame_lock(&p, 0.005, 0.05) - 0.01).abs() < 1e-6);
+    assert!((phaser::frame_lock(&p, &d, None, 0.005, 0.05) - 0.01).abs() < 1e-6);
+    // A smooth wave has no sharp edges: plain sampling.
+    let w = Phaser::wave(0, "", d.clone(), 0.0, 1.0);
+    assert_eq!(phaser::frame_lock(&w, &d, None, 0.3, 0.05), 0.3);
 }
