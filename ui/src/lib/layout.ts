@@ -133,14 +133,21 @@ export function placeMoved(r: Rect, g: Grid, others: Rect[]): Rect | null {
 }
 
 /** A resize from the bottom-right corner, stopped by the grid and other windows. */
-export function placeResized(win: Rect, w: number, h: number, g: Grid, others: Rect[], min: { w: number; h: number } = { w: 1, h: 1 }): Rect {
-  let r = { x: win.x, y: win.y, w: Math.max(min.w, Math.min(w, g.cols - win.x)), h: Math.max(min.h, Math.min(h, g.rows - win.y)) };
+export function placeResized(win: Rect, w: number, h: number, g: Grid, others: Rect[], min: { w: number; h: number; cells?: number } = { w: 1, h: 1 }): Rect {
+  const r = { x: win.x, y: win.y, w: Math.max(min.w, Math.min(w, g.cols - win.x)), h: Math.max(min.h, Math.min(h, g.rows - win.y)) };
+  const cells = min.cells ?? 1;
+  // Too small an area (a 1 x 1 pool is only its title): grow down, or right when the grid ends.
+  if (r.w * r.h < cells) {
+    if (r.y + Math.ceil(cells / r.w) <= g.rows) r.h = Math.ceil(cells / r.w);
+    else r.w = Math.min(g.cols - r.x, Math.ceil(cells / r.h));
+  }
   if (fits(r, g, others)) return r;
   // The fitting size closest to the one asked for; the old size if none.
   let best: Rect = { ...win }, cost = Infinity;
   for (let ww = Math.min(min.w, r.w); ww <= r.w; ww++) {
     for (let hh = Math.min(min.h, r.h); hh <= r.h; hh++) {
       const t = { ...r, w: ww, h: hh };
+      if (ww * hh < cells) continue;
       const c = (r.w - ww) + (r.h - hh);
       if (c < cost && fits(t, g, others)) { best = t; cost = c; }
     }
