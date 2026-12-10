@@ -534,3 +534,48 @@ fn store_remove_on_multi_instance_fixtures_keeps_the_others() {
     let cue = show.sequences[0].cues.last().unwrap();
     assert!(!cue.lines.is_empty());
 }
+
+#[test]
+fn store_remove_with_hand_colour_takes_a_colour_preset_line_out() {
+    // Cue 2 holds Group 1 + Preset 3 (colour). Colour set by hand on the
+    // group's fixtures (not via the preset) must still take that line out.
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    let n = show.sequences[0].cues[1].lines.len();
+    st.select(fids([11, 12, 13, 14]));
+    st.set_attribute(&show, Attribute::ColorR, 0.1).unwrap();
+    st.set_attribute(&show, Attribute::ColorG, 0.1).unwrap();
+    st.set_attribute(&show, Attribute::ColorB, 0.1).unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        1,
+        Some(2.0),
+        None,
+        None,
+        StoreMode::Remove,
+        false,
+        &[],
+        pult_core::tracking::Shield::Off,
+    )
+    .unwrap();
+    let cue = &show.sequences[0].cues[1];
+    assert!(
+        !cue.lines
+            .iter()
+            .any(|l| l.target == Target::Group(1) && l.content == LineContent::Preset(3)),
+        "{:?}",
+        cue.lines
+    );
+    assert!(cue.lines.len() <= n - 1 + 4, "{:?}", cue.lines);
+    // Nothing colour is left for those fixtures.
+    for l in &cue.lines {
+        for (f, a, _) in pult_core::render::line_values(&show, l) {
+            assert!(
+                !(fids([11, 12, 13, 14]).contains(&f)
+                    && matches!(a, Attribute::ColorR | Attribute::ColorG | Attribute::ColorB)),
+                "{f:?} {a:?}"
+            );
+        }
+    }
+}
