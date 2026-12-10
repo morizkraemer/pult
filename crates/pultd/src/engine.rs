@@ -107,6 +107,10 @@ pub struct Engine {
     clock_offset: f64,
     /// Engine time of the last rendered output frame.
     last_frame_at: Option<f64>,
+    /// How late the render thread woke for this frame (seconds): the frame
+    /// is rendered for its scheduled time, so OS timer jitter never shows
+    /// in the values (every frame is exactly one period after the last).
+    pub render_lag: f64,
     /// What the last autosave held (show_rev, version, dirty, state
     /// JSON): unchanged state is not written again.
     autosaved: Option<(u64, Option<u32>, bool, Vec<u8>)>,
@@ -187,6 +191,7 @@ impl Engine {
             start: Instant::now(),
             clock_offset: 0.0,
             last_frame_at: None,
+            render_lag: 0.0,
             autosaved: None,
             input: Default::default(),
             midi_ports: Vec::new(),
@@ -294,7 +299,7 @@ impl Engine {
         if self.crash == Some("frame") {
             panic!("test crash in render");
         }
-        let now = self.now();
+        let now = self.now() - self.render_lag;
         let blind = self.state.blind || self.state.preview.is_some();
         if self.state.freeze {
             if let Some(f) = &self.last_frame {
@@ -306,10 +311,10 @@ impl Engine {
             }
         }
         self.attach_cache();
-        // Time since the last frame: phasers show a peak they passed in it.
+        // How long a frame lasts: phasers start every step on a frame.
         self.state.frame_span = self
             .last_frame_at
-            .map(|t| (now - t).clamp(0.0, 0.1))
+            .map(|t| (now - t).clamp(0.0, 1.0))
             .unwrap_or(0.0);
         self.last_frame_at = Some(now);
         let phasers = self.state.running_phasers(&self.show, now);

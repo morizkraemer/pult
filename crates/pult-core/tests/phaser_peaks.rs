@@ -1,7 +1,7 @@
-//! Fast phasers at the 44 Hz output rate: a peak narrower than a frame
-//! must still go out at full every cycle (Moriz, 10 Dec: a 0 → 100 snap
-//! with a decay at 400 BPM peaked at 67-98 %, a different height each
-//! cycle).
+//! Fast phasers at a fixed output rate: every cycle must go out as the
+//! same frames (Moriz, 10 Dec: a 0 → 100 snap with a decay at 400-500 BPM
+//! peaked at 67-98 %, and later flashed brighter every few cycles when a
+//! frame landed on the 10 ms rise).
 
 use pult_core::model::{AttrLayer, PhaserStep};
 use pult_core::sample::sample_show;
@@ -81,9 +81,47 @@ fn every_cycle_peaks_at_full() {
 }
 
 #[test]
-fn slow_phasers_look_the_same() {
-    // A slow wave: catching its turning points changes values by at most
-    // what one frame of travel near a peak can change (tiny).
+fn every_cycle_is_the_same_frames() {
+    // 400 BPM, 2 beats: 300 ms = 13.2 frames at 44 Hz, 9 at 30 Hz.
+    for fps in [44.0, 30.0, 37.0] {
+        let (show, mut st) = setup();
+        st.frame_span = 1.0 / fps;
+        let frames: Vec<u8> = (0..(fps * 4.0) as usize)
+            .map(|k| {
+                let t = 10.0 + k as f64 / fps;
+                let v = pult_core::render::resolve(&show, &st, t)[&fid(1)][&Attribute::Dimmer];
+                (v * 255.0).round() as u8
+            })
+            .collect();
+        // Each flash: from a 255 to the next zero.
+        let mut flashes: Vec<Vec<u8>> = Vec::new();
+        for v in frames {
+            if v == 255 {
+                flashes.push(vec![]);
+            }
+            if let Some(f) = flashes.last_mut() {
+                if v > 0 && (f.is_empty() || *f.last().unwrap() > 0) {
+                    f.push(v);
+                }
+            }
+        }
+        flashes.pop(); // may be cut short
+        assert!(flashes.len() >= 8, "{fps}: {flashes:?}");
+        // The same frames every time, apart from the very last one of the
+        // tail (whether a frame lands before the rest begins).
+        for f in &flashes {
+            let a = &flashes[0];
+            let k = a.len().min(f.len()) - 1;
+            assert_eq!(f[..k], a[..k], "{fps}: {flashes:?}");
+        }
+    }
+}
+
+#[test]
+fn slow_phasers_move_by_less_than_a_frame() {
+    // A one-second wave: what a frame shows lags the clock by less than a
+    // frame, so values differ from point sampling by at most one frame's
+    // change.
     let show = sample_show();
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1]), SelectMode::Replace);
@@ -93,40 +131,23 @@ fn slow_phasers_look_the_same() {
         let t = 5.0 + k as f64 / FPS;
         st.frame_span = 0.0;
         let a = pult_core::render::resolve(&show, &st, t)[&fid(1)][&Attribute::Dimmer];
+        let b0 = pult_core::render::resolve(&show, &st, t - 1.0 / FPS)[&fid(1)][&Attribute::Dimmer];
         st.frame_span = 1.0 / FPS;
         let b = pult_core::render::resolve(&show, &st, t)[&fid(1)][&Attribute::Dimmer];
-        assert!((a - b).abs() < 0.01, "t {t}: {a} vs {b}");
+        assert!((a - b).abs() <= (a - b0).abs() + 1e-4, "t {t}: {a} vs {b}");
     }
 }
 
 #[test]
-fn turning_points_follow_direction_and_skip_monotonic_steps() {
-    let p = snap_decay(400.0);
-    let d = Attribute::Dimmer;
-    // Passed the peak at 0.01 between 0.0 and 0.05: show the peak.
-    assert_eq!(phaser::catch_extreme(&p, &d, None, 0.0, 0.05, 0.05), 0.01);
-    // Nothing turned between 0.1 and 0.15.
-    assert_eq!(phaser::catch_extreme(&p, &d, None, 0.1, 0.15, 0.05), 0.15);
-    // Across the wrap: rest start (0.51) is a turning point, not passed here.
-    assert_eq!(phaser::catch_extreme(&p, &d, None, 0.98, 0.03, 0.05), 0.01);
-    // A whole cycle in one frame: leave it alone.
-    assert_eq!(phaser::catch_extreme(&p, &d, None, 0.0, 0.05, 1.5), 0.05);
-    // Three steps going up then down: the middle step of a ramp is no peak.
-    let mut r = Phaser::wave(0, "", d.clone(), 0.0, 1.0);
-    r.steps = [0.0, 0.5, 1.0]
-        .iter()
-        .map(|v| PhaserStep::new([(d.clone(), *v)].into_iter().collect()))
-        .collect();
-    r.measure = None;
-    let third = 1.0 / 3.0;
-    assert_eq!(
-        phaser::catch_extreme(&r, &d, None, third - 0.01, third + 0.01, 0.02),
-        third + 0.01
-    );
-    assert!(
-        (phaser::catch_extreme(&r, &d, None, 2.0 * third - 0.01, 2.0 * third + 0.01, 0.02)
-            - 2.0 * third)
-            .abs()
-            < 1e-6
-    );
+fn frame_lock_follows_direction() {
+    let mut p = snap_decay(400.0);
+    // Steps start at 0 and 0.01 of the cycle, the rest at 0.51.
+    assert_eq!(phaser::frame_lock(&p, 0.05, 0.05), 0.01);
+    assert!((phaser::frame_lock(&p, 0.13, 0.05) - 0.11).abs() < 1e-6);
+    assert!((phaser::frame_lock(&p, 0.52, 0.05) - 0.51).abs() < 1e-6);
+    // A whole cycle per frame: leave it alone.
+    assert_eq!(phaser::frame_lock(&p, 0.05, 1.5), 0.05);
+    p.direction = pult_core::model::PhaserDirection::Backward;
+    // Going backward from 0.03, the last step start passed is 0.01 ahead.
+    assert!((phaser::frame_lock(&p, 0.005, 0.05) - 0.01).abs() < 1e-6);
 }

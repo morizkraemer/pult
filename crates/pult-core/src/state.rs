@@ -74,9 +74,9 @@ pub struct EngineState {
     /// edit needs to know what the stage shows without a time of its own.
     #[serde(skip)]
     pub last_now: f64,
-    /// Seconds since the previous output frame (pultd sets it each frame;
-    /// 0 = unknown). Phasers use it so a peak or dip that falls between two
-    /// frames still goes out: see [`crate::phaser::catch_extreme`].
+    /// Seconds one output frame lasts (pultd sets it each frame; 0 =
+    /// unknown). Phasers use it to start every step on a frame: see
+    /// [`crate::phaser::frame_lock`].
     #[serde(skip)]
     pub frame_span: f64,
 }

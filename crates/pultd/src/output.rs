@@ -185,7 +185,18 @@ fn render_loop(engine: Shared, slot: Slot, period: Duration) {
     loop {
         let published = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut e = crate::engine::lock(&engine);
+            // Render for the scheduled time, not when the thread woke (or
+            // got the lock): frames stay exactly one period apart in time.
+            let lag = Instant::now().saturating_duration_since(next);
+            // Badly behind (machine suspended?): render for now; the loop
+            // resyncs below.
+            e.render_lag = if lag > period * 4 {
+                0.0
+            } else {
+                lag.as_secs_f64()
+            };
             let frame = e.frame();
+            e.render_lag = 0.0;
             let p = Published {
                 universes: frame.universes.clone(),
                 output: e.show.output.clone(),

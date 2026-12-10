@@ -1175,15 +1175,11 @@ fn apply_phaser(
             let Some(mut x) = held.or_else(|| phaser::place(p, cycles, phase, shot)) else {
                 continue;
             };
-            // A peak or dip the cycle passed since the last frame goes out
-            // now: at fast speeds a short peak falls between frames and
-            // every cycle would show a different part of it.
+            // Every step starts on a frame, so each cycle goes out as the
+            // same frames (fast phasers: same peak, same decay every cycle).
             let span = rate * state.frame_span;
             if held.is_none() && span > 0.0 {
-                if let Some(before) = phaser::place(p, cycles - span, phase, shot.map(|s| s - span))
-                {
-                    x = phaser::catch_extreme(p, attr, Some(id), before, x, span);
-                }
+                x = phaser::frame_lock(p, x, span);
             }
             let abs = phaser::unit_layer_value(p, attr, x, false, Some(id));
             let rel = phaser::layer_value(p, attr, x, true);
