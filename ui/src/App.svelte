@@ -39,6 +39,18 @@
     if (ui.stepHeld && (empty || (stepSel && sel !== stepSel))) ui.stepHeld = false;
     stepSel = sel;
   });
+  // MA3 (encoder toolbar): clearing the programmer sends the layer toolbar
+  // back to Values and Timings / Absolute; Phaser Overall and Phaser Steps
+  // keep the layer they were on for next time (EncoderBar's lastLayer).
+  // The step bar goes back to step 1 in the engine (clear_active / clear_all).
+  let hadActive = false;
+  $effect(() => {
+    const pr = engine.snap?.state.programmer;
+    if (!pr) return;
+    const active = pr.lines.length > 0 || Object.keys(pr.values).length > 0;
+    if (hadActive && !active) ui.encoderLayer = 'absolute';
+    hadActive = active;
+  });
 
   // One browser window is one screen (MA3 screens 1, 2, 3 …): its windows,
   // view buttons and bars come from the show (see lib/screen.svelte.ts).
