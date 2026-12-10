@@ -213,3 +213,24 @@ fn a_static_value_leaves_a_relative_phaser_running() {
     let b = val(&show, &st, 4.0, 31, Attribute::Pan);
     assert!((a - b).abs() > 0.01, "circle stopped: {a} {b}");
 }
+
+#[test]
+fn phase_360_and_fan_follow_blocks() {
+    // Four fixtures, Blocks 2: two places, so 0° and 180° (not 0/90/180/270).
+    let (show, mut st) = setup(&[1, 2, 21, 22]);
+    let m = pult_core::matricks::Matricks { blocks: 2, ..Default::default() };
+    st.set_matricks(&show, m);
+    let mut p = Phaser::wave(0, "", Attribute::Dimmer, 0.0, 1.0);
+    p.transition = 0.0;
+    st.apply_phaser(&show, p, 0.0).unwrap();
+    let phases = |st: &EngineState| -> Vec<f32> {
+        let line = st.programmer.lines.iter().find(|l| l.phaser(&show).is_some()).unwrap();
+        [1, 2, 21, 22].iter().map(|f| line.phase[&fid(*f)].round()).collect()
+    };
+    st.phaser_phase(&show, PhaseOp::Even, None).unwrap();
+    assert_eq!(phases(&st), vec![0.0, 0.0, 180.0, 180.0]);
+    // A 90° turn of the Phase encoder: the second block moves half of it
+    // (two places), the first stays.
+    st.phaser_phase(&show, PhaseOp::Fan(90.0), None).unwrap();
+    assert_eq!(phases(&st), vec![0.0, 0.0, 225.0, 225.0]);
+}

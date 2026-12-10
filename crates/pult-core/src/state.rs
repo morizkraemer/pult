@@ -2272,9 +2272,15 @@ impl EngineState {
             return Err(StateError::NoSelection);
         }
         let n = fan.len();
-        // Even spread 0..360 by MAtricks order; the last one stops short
+        // Distinct fan positions: fixtures in one MAtricks block share one,
+        // so Blocks 2 over 8 fixtures spreads over 4 places, not 8.
+        let mut ts: Vec<f32> = fan.iter().map(|f| f.1).collect();
+        ts.sort_by(|a, b| a.total_cmp(b));
+        ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        let m = ts.len().max(1);
+        // Even spread 0..360 by MAtricks position; the last one stops short
         // of 360 so it does not land on the first.
-        let even = |k: usize| 360.0 * k as f32 / n as f32;
+        let even = |t: f32| 360.0 * t * (m - 1) as f32 / m as f32;
         let mut ordered: Vec<(FixtureId, f32)> = fan.clone();
         ordered.sort_by(|a, b| a.1.total_cmp(&b.1));
         let mut count = 0;
@@ -2283,7 +2289,7 @@ impl EngineState {
         // way to set phases one by one) takes the whole turn.
         let place = |t: f32| match align {
             _ if n <= 1 => 1.0,
-            crate::matricks::Align::Off => t * (n - 1) as f32 / n as f32,
+            crate::matricks::Align::Off => t * (m - 1) as f32 / m as f32,
             a => a.weight(t),
         };
         let p = &mut self.programmer;
@@ -2307,7 +2313,7 @@ impl EngineState {
                 .map(|(k, (f, t))| (k, *f, *t))
                 .collect();
             let held_list = show.resolve_target(&line.target);
-            for (k, f, t) in mine {
+            for (_k, f, t) in mine {
                 // The phase it runs at now: its own, else its place in
                 // the line's spread.
                 let cur = line.phase.get(&f).copied();
@@ -2325,10 +2331,10 @@ impl EngineState {
                     (crate::phaser::phase_turns((ph.phase_from, ph.phase_to), i, n) * 360.0) as f32
                 };
                 let v = match op {
-                    PhaseOp::Even => Some(even(k)),
+                    PhaseOp::Even => Some(even(t)),
                     PhaseOp::Spread { from, to } => Some(from + (to - from) * t),
                     PhaseOp::Reset => None,
-                    PhaseOp::Invert => Some(360.0 - cur.unwrap_or_else(|| even(k))),
+                    PhaseOp::Invert => Some(360.0 - cur.unwrap_or_else(|| even(t))),
                     PhaseOp::Nudge(d) => Some(cur.unwrap_or_else(spread) + d),
                     PhaseOp::Fan(d) => Some(cur.unwrap_or_else(spread) + d * place(t)),
                 };
