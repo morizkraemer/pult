@@ -837,7 +837,10 @@ fn split_fade_out_takes_intensity_down() {
     // Released colour stays while the fixture dims out, then goes.
     assert_eq!(dmx(&show, &st, 12.0, WASH1 + 4), 255);
     assert_eq!(dmx(&show, &st, 14.0, WASH1 + 4), 0);
-    assert_eq!(pult_core::state::cue_duration(&show.sequences[0].cues[2]), 4.0);
+    assert_eq!(
+        pult_core::state::cue_duration(&show.sequences[0].cues[2]),
+        4.0
+    );
 }
 
 #[test]
@@ -862,11 +865,15 @@ fn update_cue_sets_and_links_out_times() {
     ed(r#"{"op":"update_cue","sequence":1,"number":1,"fade":0,"out_fade":5,"out_delay":2}"#);
     ed(r#"{"op":"update_cue","sequence":1,"number":1,"fade":3}"#);
     let c = show.sequences[0].cues[0].clone();
-    assert_eq!((c.fade, c.out_fade, c.out_delay), (3.0, Some(5.0), Some(2.0)));
+    assert_eq!(
+        (c.fade, c.out_fade, c.out_delay),
+        (3.0, Some(5.0), Some(2.0))
+    );
     assert_eq!(c.out_timing(), (5.0, 2.0));
     let mut show2 = show.clone();
     let e: pult_core::edit::Edit =
-        serde_json::from_str(r#"{"op":"update_cue","sequence":1,"number":1,"out_fade":null}"#).unwrap();
+        serde_json::from_str(r#"{"op":"update_cue","sequence":1,"number":1,"out_fade":null}"#)
+            .unwrap();
     pult_core::edit::apply(&mut show2, e).unwrap();
     assert_eq!(show2.sequences[0].cues[0].out_fade, None);
     assert_eq!(show2.sequences[0].cues[0].out_timing(), (3.0, 2.0));
