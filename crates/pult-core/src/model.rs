@@ -386,6 +386,12 @@ impl Show {
                 let w = |f: &str| format!("sequence {id} cue {n} {f}");
                 time(&mut c.fade, || w("fade"), &mut out);
                 time(&mut c.delay, || w("delay"), &mut out);
+                if let Some(f) = &mut c.out_fade {
+                    time(f, || w("out fade"), &mut out);
+                }
+                if let Some(d) = &mut c.out_delay {
+                    time(d, || w("out delay"), &mut out);
+                }
                 if let Trigger::Wait { seconds } = &mut c.trigger {
                     time(seconds, || w("wait"), &mut out);
                 }
@@ -1701,6 +1707,15 @@ pub struct Cue {
     pub fade: f32,
     #[serde(default)]
     pub delay: f32,
+    /// MA3 Out Fade: intensity going down fades with this, everything else
+    /// (intensity going up and all other attributes) with `fade`. `None` =
+    /// same as `fade` (MA3 shows it linked). Entered as `fade/out`, e.g.
+    /// `0/5` = snap up, fade down over 5 s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_fade: Option<f32>,
+    /// MA3 Out Delay: delay for intensity going down; `None` = same as `delay`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_delay: Option<f32>,
     #[serde(default)]
     pub trigger: Trigger,
     pub lines: Vec<CueLine>,
@@ -1724,6 +1739,20 @@ pub struct Cue {
     /// written into this cue instead. `None` = no break.
     #[serde(default, rename = "break", skip_serializing_if = "Option::is_none")]
     pub break_on: Option<Vec<crate::attribute::PresetKind>>,
+}
+
+impl Cue {
+    /// (fade, delay) for intensity going up and every other attribute.
+    pub fn in_timing(&self) -> (f32, f32) {
+        (self.fade, self.delay)
+    }
+    /// (fade, delay) for intensity going down (MA3 Out Fade / Out Delay).
+    pub fn out_timing(&self) -> (f32, f32) {
+        (
+            self.out_fade.unwrap_or(self.fade),
+            self.out_delay.unwrap_or(self.delay),
+        )
+    }
 }
 
 /// MA3 cue Assert mode.

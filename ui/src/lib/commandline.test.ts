@@ -494,3 +494,24 @@ describe('MA3 Store Default / At Default', () => {
     expect(parse('At Default').at).toEqual({ default: true });
   });
 });
+
+describe('MA3 split cue timing (CueFade in/out)', () => {
+  const upd = (o: Record<string, unknown>) => ({ cmd: 'edit', op: 'update_cue', sequence: 1, ...o });
+  it('reads in/out, in only, out only and a linked single time', () => {
+    expect(run('Cue 2 CueFade 0/5').commands).toEqual([upd({ number: 2, fade: 0, out_fade: 5 })]);
+    expect(run('Cue 2 CueFade 3/').commands).toEqual([upd({ number: 2, fade: 3 })]);
+    expect(run('Cue 2 CueFade /3').commands).toEqual([upd({ number: 2, out_fade: 3 })]);
+    expect(run('Cue 2 CueFade 7').commands).toEqual([upd({ number: 2, fade: 7, out_fade: null })]);
+    expect(run('Cue 2 CueFade 6 / 12').commands).toEqual([upd({ number: 2, fade: 6, out_fade: 12 })]);
+  });
+  it('takes Fade / Delay / Time after a cue, and cue ranges', () => {
+    expect(run('Cue 2 Fade 0/5').commands).toEqual([upd({ number: 2, fade: 0, out_fade: 5 })]);
+    expect(run('Cue 1 Thru 2 Time 2/4').commands).toEqual([upd({ number: 1, fade: 2, out_fade: 4 }), upd({ number: 2, fade: 2, out_fade: 4 })]);
+    expect(run('Cue 3.5 CueDelay 1/').commands).toEqual([upd({ number: 3.5, delay: 1 })]);
+    expect(run('Cue 2 Fade 0/5 Delay 0/1').commands).toEqual([upd({ number: 2, fade: 0, out_fade: 5, delay: 0, out_delay: 1 })]);
+  });
+  it('explains a missing time and leaves programmer Fade alone', () => {
+    expect(() => run('Cue 2 CueFade')).toThrow('needs a time');
+    expect(run('Fixture 1 Fade 2').commands).toContainEqual({ cmd: 'programmer_timing', from: 2 });
+  });
+});

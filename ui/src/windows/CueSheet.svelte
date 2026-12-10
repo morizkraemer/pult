@@ -104,6 +104,10 @@
   };
   const trig = (t: Trigger) => (t.kind === 'wait' ? `Wait ${t.seconds}` : t.kind === 'follow' ? 'Follow' : 'Go');
   const num = (v: number) => String(Math.round(v * 100) / 100);
+  // MA3 split time: "0/5" = in 0 s, out 5 s (intensity going down); a
+  // plain "2" when the out time follows the in time.
+  const outOf = (c: Cue, k: 'fade' | 'delay') => (k === 'fade' ? c.out_fade : c.out_delay);
+  const tsplit = (c: Cue, k: 'fade' | 'delay') => { const o = outOf(c, k); return o == null ? num(c[k]) : `${num(c[k])}/${num(o)}`; };
 
   // ---- sending
   const run = async (c: Record<string, unknown>) => {
@@ -231,10 +235,32 @@
     if (TIME_KEYS.has(key)) valueFocus.set({ id: `cue:${seq?.id}:${num0}:${key}`, label: title, text: () => `${num(cur())} s`,
       turn: (d) => { const n = steps(d); if (n && (key === 'off_fade' || cue?.number === num0)) commit(key, String(Math.max(0, Math.round((cur() + n * 0.1) * 100) / 100))); },
       calc: () => openCalc(key, title, cur()) });
+    const split = (key === 'fade' || key === 'delay') && cue ? key : null;
     calc.open({
       title, kind: TIME_KEYS.has(key) ? 'time' : 'number', value, min: 0, unit: 's',
       anchor: at?.getBoundingClientRect(),
       apply: (v) => commit(key, String(v)),
+      // MA3 in/out: 0/5, 2/ (in only), /5 (out only); a plain time links out to in.
+      ...(split && cue ? {
+        text: outOf(cue, split) == null ? undefined : tsplit(cue, split),
+        split: (inV: number | undefined, out: number | null | undefined) => {
+          const f: Record<string, unknown> = {};
+          if (inV !== undefined) f[split] = inV;
+          if (out !== undefined) f[split === 'fade' ? 'out_fade' : 'out_delay'] = out;
+          updPicked(f);
+        },
+      } : {}),
+    });
+  }
+  // Out Fade / Out Delay alone: a time sets it, Link (or "Same as In") makes
+  // it follow the in time again (MA3 "None").
+  function openOut(k: 'out_fade' | 'out_delay', c: Cue, many: string, at: Element) {
+    const inK = k === 'out_fade' ? 'fade' : 'delay';
+    calc.open({
+      title: `Cue ${c.number} Out ${inK === 'fade' ? 'Fade' : 'Delay'}${many}`, kind: 'time', value: c[k] ?? c[inK], min: 0, unit: 's',
+      anchor: at.getBoundingClientRect(),
+      apply: (v) => updPicked({ [k]: v }),
+      specials: [{ label: 'Same as In', sub: 'link', run: () => updPicked({ [k]: null }) }],
     });
   }
   // Tap a selected cue again (or right-click it): Fade / Delay open the
@@ -244,6 +270,7 @@
     const k = target.closest<HTMLElement>('td[data-k]')?.dataset.k;
     const many = picked.length > 1 ? ` (${picked.length} cues)` : '';
     if (k === 'fade' || k === 'delay') openCalc(k, `Cue ${c.number} ${k === 'fade' ? 'Fade' : 'Delay'}${many}`, c[k], target);
+    else if (k === 'out_fade' || k === 'out_delay') openOut(k, c, many, target);
     else if (k === 'name') { field = 'name'; tab = 'cue'; if (size === 'small') pop = true; }
     else if (size === 'small') pop = true;
   }
@@ -282,8 +309,8 @@
   type Tile = { k: string; v: string; key?: string; raw?: string; numeric?: boolean; tap?: () => void; on?: boolean };
   const cueTiles = $derived<Tile[]>(cue ? [
     { k: 'TRIGGER', v: trig(cue.trigger), tap: cycleTrigger },
-    { k: 'FADE', v: `${num(cue.fade)} s`, key: 'fade', raw: String(cue.fade), numeric: true },
-    { k: 'DELAY', v: `${num(cue.delay)} s`, key: 'delay', raw: String(cue.delay), numeric: true },
+    { k: 'FADE', v: `${tsplit(cue, 'fade')} s`, key: 'fade', raw: String(cue.fade), numeric: true },
+    { k: 'DELAY', v: `${tsplit(cue, 'delay')} s`, key: 'delay', raw: String(cue.delay), numeric: true },
     { k: 'LABEL', v: cue.name || '–', key: 'name', raw: cue.name },
     { k: 'TRIG TIME', v: cue.trigger.kind === 'wait' ? `${cue.trigger.seconds} s` : 'none', key: 'wait', raw: cue.trigger.kind === 'wait' ? String(cue.trigger.seconds) : '2', numeric: true },
     { k: 'NOTE', v: cue.note || '–', key: 'note', raw: cue.note ?? '' },
@@ -321,12 +348,15 @@
 
   // Columns drop by priority (first = most important) when they do not fit;
   // the header's +N shows them all again (the table then scrolls sideways).
-  type CueCol = 'no' | 'name' | 'trig' | 'fade' | 'delay' | 'lines' | 'note';
-  const CUE_ORDER: CueCol[] = ['no', 'name', 'trig', 'fade', 'delay', 'lines', 'note'];
+  // In / Out fade and delay as their own columns (MA3 Sequence sheet with
+  // condensed timing off, dot2 cue list). Out shows dim while it follows In.
+  type CueCol = 'no' | 'name' | 'trig' | 'fade' | 'out_fade' | 'delay' | 'out_delay' | 'lines' | 'note';
+  const CUE_ORDER: CueCol[] = ['no', 'name', 'trig', 'fade', 'out_fade', 'delay', 'out_delay', 'lines', 'note'];
   const CUE_PRIO: { k: CueCol; need: number }[] = [
-    { k: 'no', need: 46 }, { k: 'name', need: 110 }, { k: 'fade', need: 50 }, { k: 'trig', need: 58 },
-    { k: 'delay', need: 54 }, { k: 'lines', need: 50 }, { k: 'note', need: 110 }];
-  const CUE_HEAD: Record<CueCol, string> = { no: 'Cue', name: 'Name', trig: 'Trig', fade: 'Fade', delay: 'Delay', lines: 'Lines', note: 'Note' };
+    { k: 'no', need: 46 }, { k: 'name', need: 110 }, { k: 'fade', need: 50 }, { k: 'out_fade', need: 50 }, { k: 'trig', need: 58 },
+    { k: 'delay', need: 54 }, { k: 'out_delay', need: 54 }, { k: 'lines', need: 50 }, { k: 'note', need: 110 }];
+  const CUE_HEAD: Record<CueCol, string> = { no: 'Cue', name: 'Name', trig: 'Trig', fade: 'In Fade', out_fade: 'Out Fade', delay: 'In Delay',
+    out_delay: 'Out Delay', lines: 'Lines', note: 'Note' };
   // MA3 recipe columns: Selection, Values, MAtricks, Fade, Delay.
   type LineCol = 'no' | 'target' | 'content' | 'mx' | 'fade' | 'delay';
   const LINE_ORDER: LineCol[] = ['no', 'target', 'content', 'mx', 'fade', 'delay'];
@@ -361,8 +391,8 @@
             {#if k === 'no'}<td class="m">{c.number}</td>
             {:else if k === 'name'}<td class="nm" data-k="name">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
             {:else if k === 'trig'}<td>{trig(c.trigger)}</td>
-            {:else if k === 'fade'}<td class="m ed" data-k="fade" class:edt={picked.includes(c.number)}>{num(c.fade)}</td>
-            {:else if k === 'delay'}<td class="m ed" data-k="delay" class:edt={picked.includes(c.number)}>{num(c.delay)}</td>
+            {:else if k === 'fade' || k === 'delay'}<td class="m ed" data-k={k} class:edt={picked.includes(c.number)}>{cueCols.includes(k === 'fade' ? 'out_fade' : 'out_delay') ? num(c[k]) : tsplit(c, k)}</td>
+            {:else if k === 'out_fade' || k === 'out_delay'}{@const o = c[k]}{@const linked = o == null}<td class="m ed" class:dim={linked} data-k={k} class:edt={picked.includes(c.number)} title={linked ? 'Same as In' : ''}>{num(o ?? c[k === 'out_fade' ? 'fade' : 'delay'])}</td>
             {:else if k === 'lines'}<td class="m">{c.lines.length}</td>
             {:else}<td class="note">{c.note ?? ''}</td>{/if}
           {/each}

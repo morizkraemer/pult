@@ -145,6 +145,12 @@ pub enum Edit {
         name: Option<String>,
         fade: Option<f32>,
         delay: Option<f32>,
+        /// MA3 Out Fade (intensity going down); `null` = same as the fade.
+        #[serde(default, deserialize_with = "some")]
+        out_fade: Option<Option<f32>>,
+        /// MA3 Out Delay; `null` = same as the delay.
+        #[serde(default, deserialize_with = "some")]
+        out_delay: Option<Option<f32>>,
         trigger: Option<Trigger>,
         note: Option<String>,
         /// MA3 Assert mode.
@@ -733,6 +739,8 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             name,
             fade,
             delay,
+            out_fade,
+            out_delay,
             trigger,
             note,
             assert,
@@ -757,6 +765,8 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             set(&mut c.name, name);
             set(&mut c.fade, fade.map(|v| v.max(0.0)));
             set(&mut c.delay, delay.map(|v| v.max(0.0)));
+            set(&mut c.out_fade, out_fade.map(|o| o.map(|v| v.max(0.0))));
+            set(&mut c.out_delay, out_delay.map(|o| o.map(|v| v.max(0.0))));
             set(&mut c.trigger, trigger);
         }
         Edit::RenumberCue {

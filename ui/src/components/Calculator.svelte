@@ -42,7 +42,7 @@
     untrack(() => {
       ro = 0; timeRo = 's'; more = false;
       tab = tabs[0]?.[0] ?? 'specials';
-      text = shown(q.value);
+      text = q.text ?? shown(q.value);
     });
     queueMicrotask(() => { input?.focus(); input?.select(); });
   });
@@ -167,7 +167,7 @@
             {:else}<button type="button" class="k th" disabled={!r.thru} onclick={thru} title={r.thru ? 'Spread over the selection' : 'No spread here'}>Thru</button>{/if}
           </div>
           {#if r.kind === 'time'}
-            <div class="units">{#each ['D', 'H', 'M', 'S', 'F'] as u}<button type="button" class="k f" onclick={() => put(u)}>{u}</button>{/each}</div>
+            <div class="units" class:split={!!r.split}>{#each ['D', 'H', 'M', 'S', 'F'] as u}<button type="button" class="k f" onclick={() => put(u)}>{u}</button>{/each}{#if r.split}<button type="button" class="k sl" onclick={() => put('/')} title="In/out split: 0/5 = in 0 s, out 5 s">/</button>{/if}</div>
           {/if}
         </div>
       {/if}
@@ -232,6 +232,8 @@
   .np { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 50px; gap: 3px; }
   .small .np { grid-auto-rows: 46px; }
   .units { display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: 38px; gap: 3px; }
+  .units.split { grid-template-columns: repeat(6, 1fr); }
+  .k.sl { color: #9fc3ff; font-size: 16px; }
   /* Rows stretch with the pad so Please ends level with 0 . Thru (it used
      to be a 46 px key in a 36 px row and stuck out of the pop-up). */
   .fk { width: 150px; flex: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, minmax(32px, 1fr)) minmax(42px, 1.3fr); gap: 3px; }

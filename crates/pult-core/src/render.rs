@@ -633,6 +633,8 @@ pub(crate) struct CueValue {
     pub own: bool,
     /// (fade, delay) of the line that stored it, in the cue that stored it.
     pub timing: (f32, f32),
+    /// The same for intensity going down (MA3 Out Fade / Out Delay).
+    pub out: (f32, f32),
     /// Index of the cue that stored it.
     pub src: usize,
 }
@@ -682,13 +684,15 @@ fn add_cue_lines(show: &Show, cue: &Cue, ci: usize, own: bool, out: &mut CueValu
             continue;
         }
         for (fid, attr, v) in line_values(show, line) {
-            let timing = line.timing_of(fid, (cue.fade, cue.delay));
+            let timing = line.timing_of(fid, cue.in_timing());
+            let out_t = line.timing_of(fid, cue.out_timing());
             out.insert(
                 (fid, attr),
                 CueValue {
                     v,
                     own,
                     timing,
+                    out: out_t,
                     src: ci,
                 },
             );
@@ -839,14 +843,18 @@ fn sequence_output(
             Some(((elapsed - delay) / fade).min(1.0))
         }
     };
-    let default_timing = (cue.fade, cue.delay);
+    let default_timing = cue.in_timing();
+    let default_out = cue.out_timing();
     // Assert sends tracked values with the timing of the cue that stored
-    // them, X-Assert and a normal Go with this cue's.
-    let timing_of = |c: &CueValue| {
-        if c.own || cue.assert == Assert::Assert {
-            c.timing
-        } else {
-            default_timing
+    // them, X-Assert and a normal Go with this cue's. `down` = intensity
+    // going down, which takes the out timing (MA3 split fade).
+    let timing_of = |c: &CueValue, down: bool| {
+        let stored = c.own || cue.assert == Assert::Assert;
+        match (stored, down) {
+            (true, false) => c.timing,
+            (true, true) => c.out,
+            (false, false) => default_timing,
+            (false, true) => default_out,
         }
     };
 
@@ -862,9 +870,19 @@ fn sequence_output(
             Some(live) => live.get(key).copied(),
             None => from.get(key).map(|c| c.v),
         };
-        let timing = target.map(timing_of).unwrap_or(default_timing);
+        let intensity = key.1.is_intensity();
+        let down = intensity
+            && target.map(|c| c.v).unwrap_or(0.0) < source.unwrap_or(0.0);
+        let timing = match target {
+            Some(c) => timing_of(c, down),
+            None if down => default_out,
+            None => default_timing,
+        };
         let p = progress(timing);
-        let v = if key.1.is_intensity() {
+        let held_out = target.is_none()
+            && !intensity
+            && progress(default_out).is_none_or(|p| p < 1.0);
+        let v = if intensity {
             let a = source.unwrap_or(0.0);
             let b = target.map(|c| c.v).unwrap_or(0.0);
             Some(a + (b - a) * p.unwrap_or(0.0))
@@ -874,9 +892,10 @@ fn sequence_output(
                 // New LTP value: snaps in once its delay is over.
                 (None, Some(b), Some(_)) => Some(b),
                 (None, Some(_), None) => None,
-                // Value released by this cue: held until the fade ends.
-                (Some(a), None, Some(p)) if p < 1.0 => Some(a),
-                (Some(a), None, None) => Some(a),
+                // Value released by this cue: held until the fade ends,
+                // and the out fade too, so a fixture fading out with a
+                // split fade (0/5) keeps its colour while it dims.
+                (Some(a), None, p) if p.is_none_or(|p| p < 1.0) || held_out => Some(a),
                 _ => None,
             }
         };

@@ -45,3 +45,17 @@ describe('formatTime', () => {
     expect(parseCalc(formatTime(65.5, 'm:s'), { kind: 'time' })).toEqual({ ok: true, value: 65.5 });
   });
 });
+
+describe('split time in/out (MA3 0/5)', () => {
+  it('parses both, either side and units', async () => {
+    const { parseCalcSplit, parseSplitTime } = await import('./calcParse');
+    expect(parseCalcSplit('0/5', { kind: 'time' })).toEqual({ ok: true, in: 0, out: 5 });
+    expect(parseCalcSplit('2/', { kind: 'time' })).toEqual({ ok: true, in: 2, out: undefined });
+    expect(parseCalcSplit('/1M30', { kind: 'time' })).toEqual({ ok: true, in: undefined, out: 90 });
+    expect(parseCalcSplit('/', { kind: 'time' }).ok).toBe(false);
+    expect(parseCalcSplit('1/2/3', { kind: 'time' }).ok).toBe(false);
+    expect(parseSplitTime('7')).toEqual({ in: 7, out: null });
+    expect(parseSplitTime('/3')).toEqual({ out: 3 });
+    expect(parseSplitTime('x/3')).toBeNull();
+  });
+});

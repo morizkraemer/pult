@@ -118,7 +118,11 @@ export interface CueLine {
 /** Line MAtricks: Blocks/Groups/Wings/Shuffle plus fade / delay fans [from, to]. */
 export type LineMatricks = Partial<Matricks> & { fade?: [number, number]; delay?: [number, number] };
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
-export interface Cue { number: number; name: string; fade: number; delay: number; trigger: Trigger; lines: CueLine[]; note?: string }
+export interface Cue {
+  number: number; name: string; fade: number; delay: number;
+  /** MA3 Out Fade / Out Delay (intensity going down); missing = same as fade / delay. */
+  out_fade?: number | null; out_delay?: number | null;
+  trigger: Trigger; lines: CueLine[]; note?: string }
 export interface Sequence {
   id: number; name: string; cues: Cue[]; tracking: boolean; wrap: boolean;
   off_fade: number; auto_start: boolean; auto_stop: boolean;
