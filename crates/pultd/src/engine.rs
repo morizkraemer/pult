@@ -105,6 +105,8 @@ pub struct Engine {
     start: Instant,
     /// Added to the clock: the engine time a restored autosave was at.
     clock_offset: f64,
+    /// Engine time of the last rendered output frame.
+    last_frame_at: Option<f64>,
     /// What the last autosave held (show_rev, version, dirty, state
     /// JSON): unchanged state is not written again.
     autosaved: Option<(u64, Option<u32>, bool, Vec<u8>)>,
@@ -184,6 +186,7 @@ impl Engine {
             last_phaser_put: None,
             start: Instant::now(),
             clock_offset: 0.0,
+            last_frame_at: None,
             autosaved: None,
             input: Default::default(),
             midi_ports: Vec::new(),
@@ -303,6 +306,12 @@ impl Engine {
             }
         }
         self.attach_cache();
+        // Time since the last frame: phasers show a peak they passed in it.
+        self.state.frame_span = self
+            .last_frame_at
+            .map(|t| (now - t).clamp(0.0, 0.1))
+            .unwrap_or(0.0);
+        self.last_frame_at = Some(now);
         let phasers = self.state.running_phasers(&self.show, now);
         self.state.tick(&self.show, now);
         if !self.state.playbacks.is_empty() || !phasers.is_empty() {

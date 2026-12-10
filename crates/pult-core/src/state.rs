@@ -74,6 +74,11 @@ pub struct EngineState {
     /// edit needs to know what the stage shows without a time of its own.
     #[serde(skip)]
     pub last_now: f64,
+    /// Seconds since the previous output frame (pultd sets it each frame;
+    /// 0 = unknown). Phasers use it so a peak or dip that falls between two
+    /// frames still goes out: see [`crate::phaser::catch_extreme`].
+    #[serde(skip)]
+    pub frame_span: f64,
 }
 
 /// A phaser line that has stopped but still shows: fading out or running
@@ -140,6 +145,7 @@ impl Default for EngineState {
             ending_phasers: Vec::new(),
             phaser_clocks: BTreeMap::new(),
             last_now: 0.0,
+            frame_span: 0.0,
         }
     }
 }
