@@ -5,6 +5,7 @@
   import { keyboard } from '../lib/keyboard.svelte';
   import { focus } from '../lib/focus.svelte';
   import { keysPopup } from '../lib/keysPopup.svelte';
+  import CmdKey from './CmdKey.svelte';
   let input = $state<HTMLInputElement>()!;
   let hist = -1;
   // On a touchscreen the on-screen command keys do the typing, so tapping the
@@ -56,6 +57,8 @@
     <!-- What a browse encoder turns (calculator canvas, board D); tap to let go. -->
     <button type="button" class="foc m" title="The browse encoder turns this. Tap to let go." onclick={() => focus.clear()}>◎ {focus.cur.label} · {focus.cur.text()}</button>
   {/if}
+  <!-- Clear shortcut (Moriz, 10 Dec): the Clear key itself, MA3's three steps, lit when there is something to clear. -->
+  <span class="clr"><CmdKey l="Clear" /></span>
   <!-- The command section as a pop-up (Command keys window's keys). -->
   <button type="button" class="abc" class:on={keysPopup.open} onpointerdown={(e) => e.preventDefault()} onclick={() => keysPopup.toggle()}
     aria-label="Show the command keys" title="Command keys pop-up">Keys</button>
@@ -71,6 +74,8 @@
   input::placeholder { color: #444; }
   label { font-size: 11px; }
   .abc { height: 32px; padding: 0 12px; flex: none; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
+  .clr { height: 32px; width: 64px; flex: none; display: flex; }
+  .clr :global(.k) { width: 100%; font-size: 11px; }
   .abc.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .foc { height: 30px; flex: none; max-width: 32%; padding: 0 10px; background: var(--sel-bg); border: 1px solid var(--sel); border-radius: 2px;
     color: var(--sel); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
