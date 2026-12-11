@@ -148,7 +148,8 @@
   .pop.add.right { left: auto; right: 1%; transform: none; }
   .pop.add.left { left: 1%; transform: none; }
   .pop.store { width: min(520px, 94vw); }
-  .pop.ex { width: min(820px, 96vw); }
+  /* One fixed size: opening a key list or a master grid never resizes it. */
+  .pop.ex { width: min(820px, 96vw); height: min(560px, 88vh); max-height: none; overflow: hidden; }
   .pop.big { width: min(1180px, 96vw); height: min(720px, 84vh); max-height: none; overflow: hidden; top: 6%; }
   .pop.big .body { flex: 1; min-height: 0; }
   .pop.cpk { width: min(760px, 94vw); height: min(440px, 72vh); max-height: none; overflow: hidden; }

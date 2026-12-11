@@ -291,7 +291,7 @@
 {/snippet}
 
 <style>
-  .ec { min-height: 100%; display: flex; flex-direction: column; font-size: 12px; }
+  .ec { height: 100%; flex: 1; min-height: 0; display: flex; flex-direction: column; font-size: 12px; }
   .top { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; }
   .title { font-weight: 700; font-size: 13px; color: #fff; white-space: nowrap; }
   .name { color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -318,7 +318,9 @@
   .cols { flex: 1; display: flex; min-height: 0; }
   .left, .right { padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .wide .left { width: 200px; flex: none; border-right: 1px solid #2a2a2a; }
-  .right { flex: 1; }
+  .right { flex: 1; min-height: 0; overflow: auto; }
+  .left { overflow: auto; }
+  .ec > .right { flex: 1; }
   .ch1 { font-weight: 700; color: #e6e6e6; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
   .ch1 span { font-weight: 400; font-size: 11px; color: #8a8a8a; }
   .sec { display: flex; flex-direction: column; gap: 4px; }
