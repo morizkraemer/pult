@@ -927,12 +927,32 @@ pub struct Fixture {
     /// MA3 Store Default: this fixture's own default values per unit (0 =
     /// main unit, else a cell), over the fixture type's. What the fixture
     /// rests at when nothing drives it and what `At Default` goes to.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "cell_keys"
+    )]
     pub defaults: BTreeMap<u16, AttributeValues>,
     /// MA3 Parameter List "DMX Curve": this fixture's own curve per
     /// attribute (all its units), over the fixture type's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dmx_curves: BTreeMap<Attribute, crate::dmx_curve::DmxCurveId>,
+}
+
+/// Cell-keyed maps read through string keys: JSON keys are strings, and
+/// inside an edit (an internally tagged enum, buffered by serde) a plain
+/// `u16` key refuses "0".
+fn cell_keys<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<u16, AttributeValues>, D::Error> {
+    let raw = BTreeMap::<String, AttributeValues>::deserialize(d)?;
+    raw.into_iter()
+        .map(|(k, v)| {
+            k.parse::<u16>()
+                .map(|k| (k, v))
+                .map_err(|_| serde::de::Error::custom(format!("bad cell key {k:?}")))
+        })
+        .collect()
 }
 
 /// One controllable unit: a fixture's main unit or one of its cells.
@@ -1711,7 +1731,8 @@ pub struct Sequence {
     pub name: String,
     pub cues: Vec<Cue>,
     /// Tracking: a cue inherits every value from earlier cues it does not
-    /// change itself.
+    /// change itself. Sequences created by Store start with it on (MA3);
+    /// a show file without the field keeps the old default, off.
     #[serde(default)]
     pub tracking: bool,
     /// Go after the last cue wraps to the first.

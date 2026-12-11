@@ -14,7 +14,11 @@ export interface ChannelDef {
   /** Pan/Tilt span in degrees: value 0 → [0], 1 → [1]. */
   physical?: [number, number];
 }
-export interface Mode { name: string; footprint: number; channels: ChannelDef[]; virtual_dimmer?: boolean }
+export interface Mode {
+  name: string; footprint: number; channels: ChannelDef[]; virtual_dimmer?: boolean;
+  /** MA3 DMXModes "DMX Curve": curve id per attribute for every fixture of this mode. */
+  dmx_curves?: Record<string, number>;
+}
 export interface FixtureType { id: string; manufacturer: string; name: string; modes: Mode[] }
 export interface DmxAddress { universe: number; address: number }
 export interface Fixture {
@@ -22,6 +26,8 @@ export interface Fixture {
   id: number; name: string; fixture_type: string; mode: string;
   patch: DmxAddress | null; position?: [number, number, number];
   invert_pan?: boolean; invert_tilt?: boolean;
+  /** MA3 Parameter List "DMX Curve": own curve id per attribute, over the type's. */
+  dmx_curves?: Record<string, number>;
   /** MA3 Store Default: own default values per unit (key = cell, 0 = main unit). */
   defaults?: Record<string, Record<string, number>>;
 }
@@ -122,7 +128,15 @@ export interface Cue {
   number: number; name: string; fade: number; delay: number;
   /** MA3 Out Fade / Out Delay (intensity going down); missing = same as fade / delay. */
   out_fade?: number | null; out_delay?: number | null;
-  trigger: Trigger; lines: CueLine[]; note?: string }
+  trigger: Trigger; lines: CueLine[]; note?: string;
+  /** MA3 Assert: tracked values are sent again on a Go into the cue; missing = none. */
+  assert?: 'none' | 'assert' | 'x_assert';
+  /** MA3 cue Release: nothing tracks into the cue. */
+  release?: boolean;
+  /** MA3 Tracking Distance: last cue number its values track to. */
+  track_until?: number | null;
+  /** MA3 Break: feature groups that changes stored earlier can't reach ([] = all); missing = no break. */
+  break?: PresetKind[] | null }
 export interface Sequence {
   id: number; name: string; cues: Cue[]; tracking: boolean; wrap: boolean;
   off_fade: number; auto_start: boolean; auto_stop: boolean;
@@ -136,6 +150,8 @@ export interface Sequence {
   rate_master?: number;
   /** Exclusive group (1-16): a Go here turns the others in the group off. Missing = none. */
   exclusive_group?: number;
+  /** MA3 Off when Overridden: turns itself off once others have taken everything it controls. */
+  off_when_overridden?: boolean;
 }
 export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =
@@ -152,6 +168,8 @@ export interface Show {
   fixture_types: FixtureType[]; fixtures: Fixture[]; groups: Group[]; presets: Preset[];
   /** MA3 Shapes pool. */
   shapes?: Shape[];
+  /** MA3 Patch > DMX Curves (see lib/dmxCurve.ts). */
+  dmx_curves?: DmxCurve[];
   sequences: Sequence[]; executors: Executor[];
   /** Page names; a page also exists when executors sit on it. */
   pages?: Page[];
@@ -327,3 +345,9 @@ export interface LibrarySettings { gdtf_share: { user: string; password_set: boo
 // Connected screens and their rights (pultd identify / list_clients).
 export type Rights = 'full' | 'program' | 'playback';
 export interface ClientInfo { id: number; addr: string; local: boolean; screen: number | null; device: string; rights: Rights }
+
+/** MA3 DMX curve (pult-core dmx_curve.rs). */
+export type CurveShape =
+  | { kind: 'linear' } | { kind: 'square' } | { kind: 'inverse_square' } | { kind: 's_curve' }
+  | { kind: 'points'; points: [number, number][] };
+export interface DmxCurve { id: number; name: string; shape: CurveShape; min: number; max: number; zero_off: boolean }

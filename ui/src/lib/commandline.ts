@@ -15,7 +15,7 @@ export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | '
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
-  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn';
+  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'set';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -62,6 +62,8 @@ export interface Parsed {
   bpm?: number;
   /** Selection grid lines (MA3): `Down`, `Up`, `Grid 0 / 2`, `Grid "New Line"`. */
   grid?: { down?: true; up?: true; x?: number; y?: number; mode?: 'append_x' | 'new_line' | 'none' };
+  /** MA3 `Set Cue 3 Property "Assert" "X-Assert"`: one property and its value. */
+  property?: { name: string; value: string };
 }
 
 /** The selection grid's own short lines, which are whole lines on their own. */
@@ -128,6 +130,8 @@ add(['align', 'ali'], { verb: 'align' });
 add(['block', 'blo'], { verb: 'block' });
 add(['unblock', 'unb'], { verb: 'unblock' });
 add(['cook'], { verb: 'cook' });
+add(['set'], { verb: 'set' });
+add(['property', 'prop'], { word: 'property' });
 add(['stomp', 'stom'], { verb: 'stomp' });
 add(['featuregroup', 'feature', 'fg'], { word: 'feature' });
 add(['attribute', 'attr', 'att'], { word: 'attribute' });
@@ -202,6 +206,14 @@ export function parse(text: string): Parsed {
   while (i < toks.length) {
     const raw = toks[i];
     const t = raw.toLowerCase();
+    // Set <object> Property "Name" Value (MA3; the word Property may be left out).
+    if (p.verb === 'set' && p.objects.length && (WORDS[t]?.word === 'property' || raw.startsWith('"'))) {
+      const j = WORDS[t]?.word === 'property' ? i + 1 : i;
+      const unq = (x: string) => (x.startsWith('"') ? x.slice(1) : x);
+      if (toks[j] === undefined) throw new Error('Property needs a name, such as Set Cue 3 Property "Assert" "Assert"');
+      p.property = { name: unq(toks[j]), value: toks.slice(j + 1).map(unq).join(' ') };
+      break;
+    }
     if (raw.startsWith('"')) { p.label = raw.slice(1); i++; continue; }
     if (t.startsWith('/')) { p.options.push(t.slice(1)); i++; continue; }
     // Label Group 3 MA wash: once the object has its number, the rest is the
@@ -1210,6 +1222,66 @@ export function plan(p: Parsed, ctx: Context): Plan {
       }
       const fixtures = p.objects.length ? [...new Set(p.objects.flatMap((o) => objectFixtures(ctx, o)))] : undefined;
       return { commands: [{ cmd: 'stomp', ...(fixtures ? { fixtures } : {}), attributes }] };
+    }
+
+    case 'set': {
+      // MA3 Set … Property: cue tracking settings and sequence settings.
+      if (!p.property) throw new Error('Set Cue <n> Property "Assert" "Assert", or Set Sequence <n> Property "Tracking" "On"');
+      const name = p.property.name.toLowerCase().replace(/[\s_-]/g, '');
+      const raw = p.property.value.trim();
+      const v = raw.toLowerCase().replace(/[\s_-]/g, '');
+      const yes = (cur: boolean | undefined) => {
+        if (!v) return !cur;
+        if (['on', 'yes', 'true', '1', 'enabled'].includes(v)) return true;
+        if (['off', 'no', 'false', '0', 'disabled'].includes(v)) return false;
+        throw new Error(`${p.property!.name} is On or Off`);
+      };
+      if (obj('cue')) {
+        const sequence = cueSequence(ctx, p);
+        const seq = ctx.show.sequences.find((q) => q.id === sequence);
+        if (!seq) throw new Error(`no sequence ${sequence}`);
+        const numbers = cueNumbers(obj('cue')!, seq);
+        const cues = numbers.map((n) => seq.cues.find((c) => c.number === n));
+        if (!cues.length || cues.some((c) => !c)) throw new Error(`no such cue in sequence ${sequence}`);
+        const fields = (c: (typeof seq.cues)[number]): Record<string, unknown> => {
+          switch (name) {
+            case 'assert': {
+              const a = !v || v === 'none' || v === 'off' || v === 'no' ? 'none' : v === 'assert' || v === 'on' || v === 'yes' ? 'assert' : v === 'xassert' ? 'x_assert' : null;
+              if (!a) throw new Error('Assert is None, Assert or X-Assert');
+              return { assert: a };
+            }
+            case 'release': return { release: yes(c.release) };
+            case 'break': {
+              if (!v || ['none', 'off', 'no'].includes(v)) return { break: null };
+              if (['all', 'on', 'yes'].includes(v)) return { break: [] };
+              const kinds = raw.split(/[\s+,]+/).filter(Boolean).map((w) => {
+                const g = FEATURE_GROUPS.find((f) => f.name.toLowerCase() === w.toLowerCase() || f.kind === w.toLowerCase());
+                if (!g) throw new Error(`unknown feature group "${w}" (${FEATURE_GROUPS.map((f) => f.name).join(', ')})`);
+                return g.kind;
+              });
+              return { break: [...new Set(kinds)] };
+            }
+            default: throw new Error(`Set Cue knows the properties Assert, Release and Break, not "${p.property!.name}"`);
+          }
+        };
+        if (!seq.tracking) throw new Error(`sequence ${sequence} does not track; ${p.property.name} only changes what tracks`);
+        return { commands: cues.map((c) => ({ cmd: 'edit', op: 'update_cue', sequence, number: c!.number, ...fields(c!) }) as Command) };
+      }
+      const sq = obj('sequence');
+      if (!sq) throw new Error('Set needs a cue or a sequence, such as Set Sequence 1 Property "Tracking" "On"');
+      const id = single(sq);
+      const seq = ctx.show.sequences.find((q) => q.id === id);
+      if (!seq) throw new Error(`no sequence ${id}`);
+      const BOOL: Record<string, keyof Sequence> = { tracking: 'tracking', offwhenoverridden: 'off_when_overridden', wraparound: 'wrap', wrap: 'wrap',
+        mib: 'mib', autostart: 'auto_start', autostop: 'auto_stop' };
+      let f: Record<string, unknown>;
+      if (BOOL[name]) f = { [BOOL[name]]: yes(seq[BOOL[name]] as boolean | undefined) };
+      else if (name === 'priority') {
+        const P = ['lowest', 'low', 'normal', 'high', 'highest'];
+        if (!P.includes(v)) throw new Error('Priority is Lowest, Low, Normal, High or Highest');
+        f = { priority: v };
+      } else throw new Error(`Set Sequence knows Tracking, OffWhenOverridden, WrapAround, Priority, MIB, AutoStart and AutoStop, not "${p.property.name}"`);
+      return { commands: [{ cmd: 'edit', op: 'update_sequence', id, ...f } as Command] };
     }
 
     case 'block': case 'unblock': {

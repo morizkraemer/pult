@@ -3527,7 +3527,8 @@ pub fn store_cue_with(
             id: seq,
             name: format!("Sequence {seq}"),
             cues: vec![],
-            tracking: false,
+            // MA3: new sequences track.
+            tracking: true,
             wrap: true,
             off_fade: 0.0,
             auto_start: true,
