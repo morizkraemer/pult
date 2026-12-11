@@ -11,6 +11,7 @@
 
   const l = $derived(swipey.labelling!);
   let input = $state<HTMLInputElement>();
+  let form = $state<HTMLFormElement>();
   let vw = $state(typeof innerWidth === 'number' ? innerWidth : 1440);
 
   const mode = $derived(keyboard.mode);
@@ -31,6 +32,20 @@
   tick().then(() => { input?.focus(); input?.select(); keyboard.autoShift(); });
   onDestroy(() => keyboard.detach(input));
 
+  // The name field keeps the cursor while the pop-up is open. A pop-up
+  // opened on a press (Label, then an executor key or pad) is followed by
+  // that press's own mousedown, which would move the focus to the key.
+  function keep() {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (!input?.isConnected || a === input || (a && a !== document.body && form?.contains(a))) return;
+      input.focus();
+    }, 0);
+  }
+  // The veil closes the pop-up only on a tap that started on it: the release
+  // of the press that opened the pop-up lands on the veil too (touch).
+  let veilDown = false;
+
   function toggle() {
     keyboard.mode = mode === 'hidden' ? keyboard.shown : 'hidden';
     input?.focus();
@@ -41,13 +56,14 @@
 <svelte:window bind:innerWidth={vw} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="veil" onclick={cancel}></div>
-<form class="pop" class:top={dock} style="width: min({width}px, 96vw)" aria-label="Label {l.target.words}"
+<div class="veil" onpointerdown={() => (veilDown = true)} onmousedown={(e) => e.preventDefault()}
+  onclick={() => { if (veilDown) cancel(); veilDown = false; }}></div>
+<form bind:this={form} class="pop" class:top={dock} style="width: min({width}px, 96vw)" aria-label="Label {l.target.words}"
   onsubmit={(e) => { e.preventDefault(); ok(); }}>
   <div class="pt"><b>Label {l.target.words}</b>
     <button type="button" class="x" aria-label="Cancel" onclick={cancel}>✕</button></div>
   <div class="body">
-    <input bind:this={input} type="text" bind:value={l.name} aria-label="Name" data-osk="off" autocomplete="off" spellcheck="false"
+    <input bind:this={input} type="text" bind:value={l.name} aria-label="Name" data-osk="off" autocomplete="off" spellcheck="false" onblur={keep}
       inputmode={device.touch && mode !== 'hidden' ? 'none' : 'text'}
       onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } }} />
     <button type="submit" class="btn ok">OK</button>
