@@ -12,13 +12,12 @@ controller fader (Input mapping > Grand master). **B.O.** in the playback bar
 (or a mapped key) is blackout. Both act on intensity only. The header shows
 "Grand nn" while it is below full.
 
-> Executors holding the grand master or the global rate master come from
-> older shows (the standard show has one); the executor settings' **Holds**
-> list only offers sequences and speed masters so far.
+To put the grand master on an executor: executor settings, **Holds** >
+Masters > Grand master.
 
 ## Group masters
 
-`Assign Group 2 At Executor 1.9`: the fader scales the intensity of that
+`Assign Group 2 At Executor 1.9`, or Holds > Group masters: the fader scales the intensity of that
 group's fixtures (and their cells), whatever plays them.
 
 ## Speed masters 3.1 - 3.16
@@ -49,7 +48,8 @@ its fader scales it (50 % = the tempo, 100 % = twice as fast).
 **Sequence setting Rate master** makes the sequence's fades, delays and waits
 follow a speed master too (60 BPM with the fader at 50 % = normal time). None =
 only the sequence's own **Rate** fader. A global rate master executor, where
-the show has one, scales every cue fade, delay and wait.
+the show has one, scales every cue fade, delay and wait (Holds > Masters >
+Rate master; one executor at a time).
 
 > **Differs from MA3:** values are BPM only (no Hz or seconds entry); Speed
 > Scale, Rate Scale, Speed from Rate, master names and master 16 as the sound

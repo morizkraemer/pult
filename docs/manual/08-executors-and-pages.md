@@ -18,8 +18,9 @@ numbered **page.slot** as on MA3: `Executor 1.5` is slot 5 on page 1;
 | Same, by tapping | Hold the sequence tile, slide to **Assign**, tap the executor |
 | Same, in settings | Open the executor's settings, **Holds**, pick the sequence |
 | Store a new sequence on an empty executor | **Store**, tap the empty executor (or `Store Executor 5`) |
-| Group master | `Assign Group 2 At Executor 1.9` |
-| Speed master | `Assign Master 3.1 At Executor 1.11` |
+| Group master | `Assign Group 2 At Executor 1.9`, or **Holds** > Group masters |
+| Grand master, rate master | Executor settings **Holds** > Masters |
+| Speed master | `Assign Master 3.1 At Executor 1.11`, or **Holds** > Speed masters |
 | Empty it | `Delete Executor 1.5`, or **Clear** in its settings |
 
 The same sequence can sit on several executors; they share one master level.
@@ -33,12 +34,14 @@ never fires the executor.
 The pop-up follows MA3's Assign menu:
 
 - **Title**: executor number and name, **Fix**, **Clear**.
-- **Holds**: what is on it (a sequence, a speed master, nothing).
+- **Holds**: what is on it. The list has Sequences, Masters (Grand master,
+  Rate master; only one executor can hold the rate master), Group masters
+  and Speed masters.
 - **This executor** (left): the executor drawn with its keys and fader. Tap a
   key or the fader to choose its function. **−/+** sets 1-4 keys.
 - **Sequence n** (right): the sequence's settings, in groups **Playback**
   (Priority), **Speed** (Speed master, Rate master), **Protect** (Exclusive
-  group) and **MIB** (Move in black).
+  group, Off when overridden) and **MIB** (Move in black).
 
 Lists open in the right pane; **Done** goes back. The *Executor config*
 window shows the same for the selected executor.

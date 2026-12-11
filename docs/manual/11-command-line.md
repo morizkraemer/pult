@@ -65,6 +65,7 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Highlight | `Hi`, `High` | Toggle Highlight | `Highlight` |
 | Freeze | `Frz` | Toggle Freeze | `Freeze` |
 | Preview | `Prvw` | Show a cue blind | `Preview Cue 3`, `Preview` (end) |
+| Set | | Change a cue or sequence property (MA3) | `Set Cue 3 Property "Assert" "X-Assert"`, `Set Cue 1 Thru 4 Release Yes`, `Set Cue 5 Break "Position + Color"`, `Set Sequence 2 Property Tracking Off`, `Set Sequence 8 "Priority" High` |
 | ProgTime | `PTime`, **Time** key | Programmer fade time | `ProgTime 2`, `ProgTime 0` |
 
 ## Values and timing
@@ -135,5 +136,5 @@ A macro is a list of command lines run one after another.
 Macros run on the screen, through the command line.
 
 > **Not built yet (MA3 has):** Remove (Delete Delete), Paste, Exchange,
-> EditSetting, Kill, Park, Knockout, SelFix, Call, Set, Lua plug-ins, MA3's
+> EditSetting, Kill, Park, Knockout, SelFix, Call, Lua plug-ins, MA3's
 > variables and `@` placeholders in macros, editable PC keyboard shortcuts.

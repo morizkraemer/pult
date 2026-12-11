@@ -137,8 +137,9 @@ over the cue's in and out times.
 A sequence with **Tracking** on is an MA3 tracking list: a cue only stores
 what changes, and everything else tracks in from earlier cues.
 
-> **Differs from MA3:** new sequences start with Tracking **off** (each cue
-> holds its whole look). Turn it on in the Cue sheet's Sequence settings.
+New sequences start with Tracking on, as on MA3. Turn it off in the Cue
+sheet's Sequence settings (or `Set Sequence 2 Property Tracking Off`) for a
+list where each cue holds its whole look.
 
 - LTP is per attribute: a Go sends only what the cue stores or changes, so
   tracked values don't take fixtures back from a sequence started since.
@@ -152,8 +153,24 @@ what changes, and everything else tracks in from earlier cues.
 The *Tracking sheet* shows, per fixture and attribute, each cue's value and
 where it comes from: set here, tracked, or released.
 
-Engine-only, no button or keyword yet: cue **Assert**, cue **Release** (nothing
-tracks in), **Tracking distance**, **Break**, sequence **Off when overridden**.
+### Cue tracking settings
+
+In tracking sequences the Cue sheet's **Cue settings** have three more tiles,
+and the cue list has matching columns (tap a selected cue's cell again to
+change it). Settings apply to every selected cue.
+
+| Setting | Values | Meaning |
+|---------|--------|---------|
+| **Assert** | None, Assert, X-Assert | On a Go into this cue, tracked values are sent again, so they take back fixtures another sequence has taken. Assert uses the timing of the cue that stored them, X-Assert this cue's timing. |
+| **Release** | No, Yes | Nothing tracks into this cue; it starts clean. |
+| **Break** | None, All, or feature groups | Storing into an earlier cue never changes what this cue shows for those feature groups. |
+
+From the command line (MA3 Set): `Set Cue 3 Property "Assert" "X-Assert"`,
+`Set Cue 1 Thru 4 Property Release Yes`, `Set Cue 5 Property Break "Position
++ Color"` (or `All`, `None`). The word Property may be left out. These are
+refused on a sequence that doesn't track.
+
+Not built: Tracking distance has no button or keyword yet.
 
 ## Cue sheet
 
@@ -164,9 +181,9 @@ The *Cue sheet* window edits the selected sequence:
   line**, **Delete line**, **Add line** (merge the programmer as a new line),
   **Cook**.
 - **Cue settings** tab: Trigger, Fade, Delay, Label, Trig time, Note, and in
-  tracking sequences Block / Unblock.
+  tracking sequences Assert, Release, Break, Block / Unblock.
 - **Sequence** tab: Name, Tracking, Wrap around, Priority, Auto start, Off at
-  zero, Off fade, MIB, Speed master, Rate master.
+  zero, Off fade, MIB, Off when overridden, Speed master, Rate master.
 - Buttons: **Store**, **Update**, **Blind edit**, **Insert cue**, **Copy**,
   **Move**, **Delete**, **Label**.
 
@@ -196,8 +213,13 @@ settings](08-executors-and-pages.md#executor-settings):
 | Off at zero | Pulling the fader to 0 turns it off. |
 | Off fade | How long **Off** takes to fade the sequence out. A second Off during the fade cuts it. |
 | MIB | Move in black, below. |
+| Off when overridden | The sequence turns itself off once other sequences have taken every attribute it controlled. |
 | Speed master / Rate master | [Chapter 9](09-masters.md). |
 | Exclusive group | [Chapter 8](08-executors-and-pages.md#exclusive-groups). |
+
+From the command line: `Set Sequence 2 Property Tracking Off`,
+`Set Sequence 8 "Priority" High`. Properties: Tracking, OffWhenOverridden,
+WrapAround, Priority, MIB, AutoStart, AutoStop; On/Off, or no value to toggle.
 
 ### Off fade vs out fade
 
