@@ -87,6 +87,7 @@ fn preset(global: &[(Attribute, f32)]) -> Preset {
         per_fixture: Default::default(),
         phaser: None,
         mode: None,
+        spread: None,
     }
 }
 

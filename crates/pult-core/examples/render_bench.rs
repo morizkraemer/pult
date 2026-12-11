@@ -84,6 +84,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
         per_fixture: Default::default(),
         phaser: None,
         mode: None,
+        spread: None,
     };
     show.presets = vec![
         preset(1, PresetKind::Dimmer, vals(&[(Attribute::Dimmer, 1.0)])),

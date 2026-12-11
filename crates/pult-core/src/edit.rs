@@ -445,6 +445,22 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
                 (id, v)
             })
             .collect();
+        if let Some(sp) = &mut p.spread {
+            sp.slots = std::mem::take(&mut sp.slots)
+                .into_iter()
+                .map(|(mut id, v)| {
+                    re(&mut id);
+                    (id, v)
+                })
+                .collect();
+            sp.phase = std::mem::take(&mut sp.phase)
+                .into_iter()
+                .map(|(mut id, v)| {
+                    re(&mut id);
+                    (id, v)
+                })
+                .collect();
+        }
     }
     for s in &mut show.sequences {
         for c in &mut s.cues {
@@ -483,6 +499,10 @@ fn drop_missing_cells(show: &mut Show, fixture: FixtureId) {
     }
     for p in &mut show.presets {
         p.per_fixture.retain(|f, _| !gone(f));
+        if let Some(sp) = &mut p.spread {
+            sp.slots.retain(|f, _| !gone(f));
+            sp.phase.retain(|f, _| !gone(f));
+        }
     }
     for s in &mut show.sequences {
         for c in &mut s.cues {
@@ -742,6 +762,10 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             }
             for p in &mut show.presets {
                 p.per_fixture.retain(|f, _| !gone(f));
+                if let Some(sp) = &mut p.spread {
+                    sp.slots.retain(|f, _| !gone(f));
+                    sp.phase.retain(|f, _| !gone(f));
+                }
             }
             for s in &mut show.sequences {
                 for c in &mut s.cues {
@@ -1399,6 +1423,7 @@ fn copy_pool_item(
                     }
                     if src.phaser.is_some() {
                         t.phaser = src.phaser;
+                        t.spread = src.spread;
                     }
                 } else {
                     let name = if src.name.is_empty() {

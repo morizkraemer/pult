@@ -105,7 +105,10 @@ impl Show {
     pub fn group(&self, id: GroupId) -> Option<&Group> {
         self.groups.iter().find(|g| g.id == id)
     }
-    pub fn dmx_curve(&self, id: crate::dmx_curve::DmxCurveId) -> Option<&crate::dmx_curve::DmxCurve> {
+    pub fn dmx_curve(
+        &self,
+        id: crate::dmx_curve::DmxCurveId,
+    ) -> Option<&crate::dmx_curve::DmxCurve> {
         self.dmx_curves.iter().find(|c| c.id == id)
     }
     pub fn preset(&self, id: PresetId) -> Option<&Preset> {
@@ -243,6 +246,7 @@ impl Show {
                 per_fixture: Default::default(),
                 phaser: Some(Box::new(p)),
                 mode: None,
+                spread: None,
             };
             out.push(format!(
                 "phaser {old_id} is now preset {}",
@@ -1028,6 +1032,70 @@ pub struct Preset {
     /// shows) = selective.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<crate::edit::PresetScope>,
+    /// Phaser presets: the phase spread the phaser had at Store (MA3 keeps
+    /// the per-fixture result of MAtricks and Change Phase in the preset).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spread: Option<PresetSpread>,
+}
+
+/// How a phaser preset's phaser spreads over the fixtures, kept from the
+/// programmer at Store. MA3 stores the result per fixture (each fixture's
+/// phase), so calling the preset on those fixtures gives the same spread
+/// however many of them are selected. Pult also keeps the MAtricks
+/// themselves, so a selection the preset does not know (other fixtures, more
+/// of them) is spread the same way (MA3 Store setting MAtricks).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PresetSpread {
+    /// (slot, slots) of each stored fixture (MAtricks and selection grid).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub slots: BTreeMap<FixtureId, (u32, u32)>,
+    /// MA3 Change Phase: a fixture's own phase in degrees.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub phase: BTreeMap<FixtureId, f32>,
+    /// Blocks, Groups, Wings, Shuffle at Store.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matricks: Option<crate::matricks::Matricks>,
+}
+
+impl PresetSpread {
+    pub fn is_empty(&self) -> bool {
+        self.slots.is_empty() && self.phase.is_empty() && self.matricks.map_or(true, |m| m.is_off())
+    }
+
+    /// Spread and own phase for a phaser line on `ids` (in target order):
+    /// the stored per-fixture result when it knows every fixture, else the
+    /// stored MAtricks over `ids`, else what it knows (the rest take the
+    /// phaser's own spread).
+    pub fn for_fixtures(
+        &self,
+        ids: &[FixtureId],
+    ) -> (BTreeMap<FixtureId, (u32, u32)>, BTreeMap<FixtureId, f32>) {
+        let find = |f: &FixtureId| self.slots.get(f).or_else(|| self.slots.get(&f.main()));
+        let known = !ids.is_empty() && ids.iter().all(|f| find(f).is_some());
+        let phase = || -> BTreeMap<FixtureId, f32> {
+            ids.iter()
+                .filter_map(|f| {
+                    self.phase
+                        .get(f)
+                        .or_else(|| self.phase.get(&f.main()))
+                        .map(|d| (*f, *d))
+                })
+                .collect()
+        };
+        if let (false, Some(m)) = (known, self.matricks.filter(|m| !m.is_off())) {
+            let lm = crate::recipe::LineMatricks {
+                matricks: m,
+                ..Default::default()
+            };
+            let slots = lm.slots(ids).into_iter().map(|(f, s, _)| (f, s)).collect();
+            return (slots, BTreeMap::new());
+        }
+        let slots = ids
+            .iter()
+            .filter_map(|f| find(f).map(|s| (*f, *s)))
+            .collect();
+        (slots, phase())
+    }
 }
 
 impl Preset {

@@ -2475,6 +2475,10 @@ impl EngineState {
             .unwrap_or_default();
         let key = phaser_key(&probe);
         let slots = self.programmer.phaser_slots();
+        let stored = match &content {
+            LineContent::Preset(id) => show.preset(*id).and_then(|p| p.spread.clone()),
+            _ => None,
+        };
         self.programmer.fresh = true;
         if let Some(k) = &key {
             self.programmer.phaser_started.insert(k.clone(), now);
@@ -2505,16 +2509,26 @@ impl EngineState {
             let same = |l: &CueLine| l.target == target && phaser_key(l) == key;
             self.programmer.lines.retain(|l| !same(l));
             self.programmer.inactive_lines.retain(|l| !same(l));
-            let fixtures: BTreeSet<FixtureId> = show.resolve_target(&target).into_iter().collect();
-            let spread = slots
+            let ids = show.resolve_target(&target);
+            let fixtures: BTreeSet<FixtureId> = ids.iter().copied().collect();
+            let mut spread: BTreeMap<FixtureId, (u32, u32)> = slots
                 .iter()
                 .filter(|(f, _)| fixtures.contains(f))
                 .map(|(f, s)| (*f, *s))
                 .collect();
+            let mut phase = BTreeMap::new();
+            // No MAtricks or grid set now: a phaser preset brings the spread
+            // it was stored with (MA3: the phase per fixture is in the preset).
+            if slots.is_empty() {
+                if let Some(st) = stored.as_ref() {
+                    (spread, phase) = st.for_fixtures(&ids);
+                }
+            }
             self.programmer.lines.push(CueLine {
                 target,
                 content: content.clone(),
                 spread,
+                phase,
                 ..Default::default()
             });
         }
@@ -3761,6 +3775,35 @@ pub fn store_group(
     Ok(())
 }
 
+/// The spread the programmer gives the phaser with this key: each
+/// fixture's place from MAtricks and the selection grid, its own phase
+/// (Change Phase), and the MAtricks (every line that runs the phaser).
+fn programmer_spread(
+    show: &Show,
+    state: &EngineState,
+    key: &Option<String>,
+) -> crate::model::PresetSpread {
+    let mut s = crate::model::PresetSpread::default();
+    for l in state
+        .programmer
+        .lines
+        .iter()
+        .filter(|l| l.phaser(show).is_some() && phaser_key(l) == *key)
+    {
+        let live = l.live(show);
+        s.slots.extend(live.spread.iter().map(|(f, x)| (*f, *x)));
+        s.phase.extend(live.phase.iter().map(|(f, d)| (*f, *d)));
+        if s.matricks.is_none() {
+            s.matricks = l.matricks.map(|m| m.matricks).filter(|m| !m.is_off());
+        }
+    }
+    let m = state.programmer.matricks;
+    if !m.is_off() && !s.slots.is_empty() {
+        s.matricks = Some(m);
+    }
+    s
+}
+
 /// Stores the programmer's hand-set values into a preset. The preset is
 /// named by id or by MA3 address ("4.11") and created if it does not exist
 /// (an address gives the kind and pool number). `scope` picks the layer
@@ -3787,13 +3830,17 @@ pub fn store_preset(
     }
     // A phaser in the programmer (its own, or a phaser preset it runs)
     // goes into the preset too, MA3 style. The last one applied wins.
-    let prog_phaser: Option<Phaser> = state
+    let prog_line = state
         .programmer
         .lines
         .iter()
         .rev()
-        .find_map(|l| l.phaser(show))
-        .cloned();
+        .find(|l| l.phaser(show).is_some());
+    let prog_phaser: Option<Phaser> = prog_line.and_then(|l| l.phaser(show)).cloned();
+    // MA3: the phaser's spread goes in with it, as the per-fixture result
+    // of MAtricks, selection grid and Change Phase (every line that runs
+    // this phaser), plus the MAtricks themselves.
+    let prog_spread = prog_line.map(|line| programmer_spread(show, state, &phaser_key(line)));
     if state.programmer.values.is_empty() && prog_phaser.is_none() {
         return Err(StateError::EmptyProgrammer);
     }
@@ -3874,6 +3921,7 @@ pub fn store_preset(
                 phaser: None,
                 // MA3: a new preset takes the mode it is stored in.
                 mode: Some(scope.unwrap_or_default()),
+                spread: None,
             };
             p.name = name
                 .clone()
@@ -3900,6 +3948,7 @@ pub fn store_preset(
         p.per_type.clear();
         p.per_fixture.clear();
         p.phaser = None;
+        p.spread = None;
     }
     let remove = mode == Some(StoreMode::Remove);
     if let Some(mut ph) = prog_phaser {
@@ -3910,12 +3959,25 @@ pub fn store_preset(
         if ph.steps.iter().any(|st| !st.values.is_empty()) {
             if remove {
                 p.phaser = None;
+                p.spread = None;
             } else {
                 ph.id = 0;
                 if ph.name.is_empty() {
                     ph.name = p.name.clone();
                 }
                 p.phaser = Some(Box::new(ph));
+                // Selective and Global keep each fixture's place (MA3 Global
+                // adds selective data where fixtures of a type differ);
+                // Universal has no per-fixture data, only the MAtricks.
+                p.spread = prog_spread
+                    .map(|mut s| {
+                        if scope == PresetScope::Universal {
+                            s.slots.clear();
+                            s.phase.clear();
+                        }
+                        s
+                    })
+                    .filter(|s| !s.is_empty());
             }
         }
     }
@@ -4166,6 +4228,36 @@ pub fn update_preset(
                 layer.insert(a.clone(), *v);
                 changed += 1;
             }
+        }
+    }
+    // A phaser preset running in the programmer with a new spread (MAtricks
+    // or Change Phase changed after it was called): the preset takes it for
+    // those fixtures (MA3: Update writes the fixtures' phase).
+    let key = Some(format!("s{id}"));
+    if p.phaser.is_some() && state.programmer.lines.iter().any(|l| phaser_key(l) == key) {
+        let mut new = programmer_spread(&snapshot, state, &key);
+        let old = p.spread.clone().unwrap_or_default();
+        let mut sp = old.clone();
+        if mode == crate::edit::PresetScope::Universal {
+            new.slots.clear();
+            new.phase.clear();
+        } else {
+            let fixtures: BTreeSet<FixtureId> = state
+                .programmer
+                .lines
+                .iter()
+                .filter(|l| phaser_key(l) == key)
+                .flat_map(|l| snapshot.resolve_target(&l.target))
+                .collect();
+            sp.slots.retain(|f, _| !fixtures.contains(f));
+            sp.phase.retain(|f, _| !fixtures.contains(f));
+            sp.slots.extend(new.slots);
+            sp.phase.extend(new.phase);
+        }
+        sp.matricks = new.matricks.or(sp.matricks);
+        if sp != old {
+            p.spread = Some(sp).filter(|s| !s.is_empty());
+            changed += 1;
         }
     }
     if changed == 0 {

@@ -65,6 +65,7 @@ fn editing_a_shape_moves_linked_phasers_in_presets() {
         per_fixture: Default::default(),
         phaser: Some(Box::new(p)),
         mode: None,
+        spread: None,
     };
     apply_all(&mut show, vec![Edit::PutPreset { preset: pr }]).unwrap();
     let mut sine = show.shape(2).unwrap().clone();
