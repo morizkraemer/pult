@@ -5,13 +5,12 @@
 // "S 5 Enter" stores cue 5 style lines without spelling words out.
 // Like MA3 the shortcuts stand aside (and ShCuts turns red) while another
 // text field has focus or a pop-up that takes typing is open: a name
-// pop-up, the calculator, Store settings, Swipey. Per browser, like MA3's
+// pop-up, the calculator, Store settings. Per browser, like MA3's
 // per-station setting.
 
 import { commandKey, HOLD_MS } from './commandKeys';
 import { calc } from './calc.svelte';
 import { storePrefs } from './storePrefs.svelte';
-import { swipey } from './swipey.svelte';
 import { ui } from './ui.svelte';
 
 const KEY = 'pult.shortcuts';
@@ -50,7 +49,7 @@ class Shortcuts {
   }
   /** On, but standing aside for something that takes typing (red ShCuts). */
   get suspended(): boolean {
-    return this.on && (this.textFocus || !!calc.req || storePrefs.open || !!swipey.open);
+    return this.on && (this.textFocus || !!calc.req || storePrefs.open);
   }
   toggle() {
     this.on = !this.on;
