@@ -138,14 +138,15 @@ appear as you need them (up to 9999).
 Every Button executors window has the same number of buttons per row: the
 button grid width (8 unless changed in Input mapping, the same grid the
 controller rings move on). So an executor is always in the same place, at any
-window size: with 8 per row, 109 starts row 2. A bigger window makes the
-buttons bigger and shows more rows; it never adds columns (like MA3's fixed
-executor layout). Narrower buttons drop the key mode, then show the name only.
-A window too narrow for a whole row shows part of each row (columns 1–4 or
-5–8) with **◂ ▸** at the bottom.
+window size: with 8 per row, 109 starts row 2. Each window shows a fixed
+bank, 8 × 4 by default (101–132), and a bigger window only makes the buttons
+bigger (like MA3's fixed executor layout). Narrower buttons drop the key mode,
+then show the name only. A window too small for the whole bank shows part of
+it, with **◂ ▸** (columns 1–4, 5–8) and **▲ ▼** (rows) at the bottom.
 
-Settings: **Page** (follow the current page, or fixed), **First executor**
-(the row it starts at: 101, 109, 117…; two windows can show different rows),
+Settings: **Page** (follow the current page, or fixed), **Rows** (rows in
+the bank, 4 by default; columns are the grid width), **First executor**
+(the row the bank starts at: 101, 109, 117…; two windows can show different rows),
 **Controller ring** (a narrow window shows that ring's buttons), **Empty**
 (off leaves empty places blank, so the others keep their places),
 **Label** (number, name and key, or name only). The header bar of each button

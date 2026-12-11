@@ -151,6 +151,9 @@ export const WINDOWS: WindowDef[] = [
           const g = gridWidth(show?.input);
           return Array.from({ length: 16 }, (_, i) => 101 + i * g).map((n) => ({ value: n, label: `${n} (row ${Math.round((n - 101) / g) + 1})` }));
         } },
+      // Rows in the window's bank (columns = the button grid width), MA3 fixed layout.
+      { key: 'rows', label: 'Rows', default: 4,
+        choices: () => [1, 2, 3, 4, 5, 6, 8, 10, 12, 16].map((n) => ({ value: n, label: String(n) })) },
       // Wide enough for a row of the button grid, the window draws every ring;
       // narrower, it shows this ring's buttons (laid out like the pads).
       { key: 'ring', label: 'Controller ring', default: 'first',

@@ -12,8 +12,9 @@
   // Controller rings (canvas "Pult · Controller ring"): a window wide
   // enough for a whole row of the button grid shows the grid row by row
   // and draws every controller's ring on it; drag a ring by its tag. It
-  // scrolls by rows to keep its ring in view. Narrower, a window with a
+  // follows its ring by whole banks. Narrower, a window with a
   // ring shows just the ring's buttons, laid out like the pads.
+  import { untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { BUTTON_SLOT, exclusiveGroup, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
@@ -36,7 +37,7 @@
   // (Mapping > grid width, default 8, the same grid the controller rings
   // move on), so an executor sits in the same place at every window size;
   // the buttons stretch or shrink instead of wrapping. Rows start at the
-  // `first` setting's row; a taller window shows more rows.
+  // `first` setting's row.
   const grid = $derived(gridWidth(engine.show?.input));
   // Width of one button with all grid columns shown.
   const cellW = $derived(W > 0 ? (W - 6) / grid - 2 : 999);
@@ -67,23 +68,37 @@
   const mode = $derived(parts > 1 && own ? 'ring' : 'grid');
   const col0 = $derived(mode === 'grid' ? partNow * partW : 0);
   const cols = $derived(mode === 'ring' ? own!.cols : Math.min(partW, grid - col0));
-  const pagerH = $derived(mode === 'grid' && parts > 1 ? 20 : 0);
-  const fitRows = $derived(Math.max(1, Math.floor((H - 6 - pagerH) / (minH + 2))));
-  const rows = $derived(mode === 'ring' ? Math.min(own!.rows, fitRows) : fitRows);
+  // Fixed bank like MA3: the window shows `rows` rows of the grid (8 × 4 by
+  // default) starting at the First executor row, and the buttons stretch to
+  // fill it. Too short for the whole bank: part of its rows, with ▲ ▼.
+  const bankRows = $derived(typeof settings.rows === 'number' ? Math.max(1, Math.min(16, settings.rows)) : 4);
+  const fitIn = (h: number) => Math.max(1, Math.floor((h - 6) / (minH + 2)));
+  const pager = $derived(mode === 'grid' && (parts > 1 || fitIn(H) < bankRows));
+  const fitRows = $derived(fitIn(H - (pager ? 20 : 0)));
+  const partRows = $derived(Math.min(bankRows, fitRows));
+  const rowParts = $derived(Math.ceil(bankRows / partRows));
+  let rowPart = $state(0);
+  const rowNow = $derived(Math.min(rowPart, rowParts - 1));
+  const rows = $derived(mode === 'ring' ? Math.min(own!.rows, fitRows) : Math.min(partRows, bankRows - rowNow * partRows));
 
-  // First grid row shown (rows counted from 101): starts at the `first`
-  // setting's row and scrolls only as far as needed to keep `own` in view.
+  // First grid row of the bank (rows counted from 101): the `first`
+  // setting's row; when the window's ring moves out of it, the window
+  // follows by whole banks so columns and rows stay where they were.
   const firstRow = $derived(Math.max(0, Math.floor((first - RING_FIRST) / grid)));
-  let topRow = $state(0);
+  let bank = $state(0);
   const dragging = $derived(ringDrag.active);
-  $effect(() => { topRow = firstRow; });
+  $effect(() => { firstRow; bank = 0; });
+  const ringAt = $derived(mode === 'grid' && own && !dragging ? ringRow(own, grid) : null);
   $effect(() => {
-    if (mode !== 'grid' || !own || dragging) return;
-    const r = ringRow(own, grid);
-    const lo = Math.max(0, r + Math.min(own.rows, rows) - rows);
-    const t = Math.max(lo, Math.min(topRow, r));
-    if (t !== topRow) topRow = t;
+    const r = ringAt;
+    if (r == null) return;
+    untrack(() => {
+      const b = Math.max(0, Math.floor((r - firstRow) / bankRows));
+      bank = b;
+      rowPart = Math.max(0, Math.floor((r - firstRow - b * bankRows) / partRows));
+    });
   });
+  const topRow = $derived(firstRow + bank * bankRows + rowNow * partRows);
   const top = $derived(RING_FIRST + topRow * grid);
 
   // Slot shown in window cell i (row by row).
@@ -193,12 +208,22 @@
     </div>
   {/if}
   </div>
-  {#if mode === 'grid' && parts > 1}
-    <!-- Too narrow for a whole row: one part of each row; the buttons keep their columns. -->
+  {#if pager}
+    <!-- Too small for the whole bank: part of it; the buttons keep their places. -->
     <div class="pager">
-      <button type="button" disabled={partNow === 0} onclick={() => (part = partNow - 1)} aria-label="Columns to the left">◂</button>
-      <span>{col0 + 1}–{col0 + cols} of {grid}</span>
-      <button type="button" disabled={partNow >= parts - 1} onclick={() => (part = partNow + 1)} aria-label="Columns to the right">▸</button>
+      {#if parts > 1}
+        <button type="button" disabled={partNow === 0} onclick={() => (part = partNow - 1)} aria-label="Columns to the left">◂</button>
+      {/if}
+      {#if rowParts > 1}
+        <button type="button" disabled={rowNow === 0} onclick={() => (rowPart = rowNow - 1)} aria-label="Rows above">▲</button>
+      {/if}
+      <span>{top + col0}–{top + (rows - 1) * grid + col0 + cols - 1}</span>
+      {#if rowParts > 1}
+        <button type="button" disabled={rowNow >= rowParts - 1} onclick={() => (rowPart = rowNow + 1)} aria-label="Rows below">▼</button>
+      {/if}
+      {#if parts > 1}
+        <button type="button" disabled={partNow >= parts - 1} onclick={() => (part = partNow + 1)} aria-label="Columns to the right">▸</button>
+      {/if}
     </div>
   {/if}
 </div>
