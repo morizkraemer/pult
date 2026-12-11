@@ -16,7 +16,7 @@
   // ring shows just the ring's buttons, laid out like the pads.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { BUTTON_SLOT, buttonExecutors, exclusiveGroup, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
+  import { BUTTON_SLOT, exclusiveGroup, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
   import { holdAction } from '../lib/swipey.svelte';
   import { rights } from '../lib/rights.svelte';
@@ -30,15 +30,29 @@
   const current = $derived(engine.snap?.state.page ?? 1);
   const page = $derived(typeof settings.page === 'number' ? settings.page : current);
   const first = $derived(typeof settings.first === 'number' ? settings.first : BUTTON_SLOT);
-  const nameOnly = $derived(settings.label === 'name' || (W > 0 && (W < 260 || H < 110)));
-  // Buttons need about 84 × 52 px with header bar and key, 60 × 36 with the name only.
-  const minW = $derived(nameOnly ? 60 : 84);
-  const minH = $derived(nameOnly ? 36 : 52);
-  const fitCols = $derived(Math.max(1, Math.min(32, Math.floor((W - 4) / (minW + 2)))));
-  const fitRows = $derived(Math.max(1, Math.floor((H - 4) / (minH + 2))));
   const showEmpty = $derived(settings.empty !== false);
 
+  // Fixed columns like MA3: every window shows the button grid's width
+  // (Mapping > grid width, default 8, the same grid the controller rings
+  // move on), so an executor sits in the same place at every window size;
+  // the buttons stretch or shrink instead of wrapping. Rows start at the
+  // `first` setting's row; a taller window shows more rows.
   const grid = $derived(gridWidth(engine.show?.input));
+  // Width of one button with all grid columns shown.
+  const cellW = $derived(W > 0 ? (W - 6) / grid - 2 : 999);
+  // Buttons need about 64 × 52 px with header bar and key (the key mode
+  // shows from 84 px), 40 × 30 with the name only.
+  const nameOnly = $derived(settings.label === 'name' || cellW < 64 || (H > 0 && H < 110));
+  const slim = $derived(cellW < 84);
+  const minH = $derived(nameOnly ? 30 : 52);
+  // Too narrow for the whole row even with names only: show a part of the
+  // row (columns 1-4, 5-8 …) with arrows; the buttons keep their columns.
+  const MIN_W = 40;
+  const parts = $derived(cellW >= MIN_W ? 1 : Math.min(grid, Math.ceil(grid / Math.max(1, Math.floor((W - 6) / (MIN_W + 2))))));
+  const partW = $derived(Math.ceil(grid / parts));
+  let part = $state(0);
+  const partNow = $derived(Math.min(part, parts - 1));
+
   // Rings on the button grid (a ring on the faders shows in Playbacks).
   const all = $derived.by<ShownRing[]>(() => rings(engine.show).filter((r) => r.area === 'buttons'));
   // Rings are drawn when the window shows the current page (they follow it).
@@ -47,12 +61,14 @@
   const own = $derived(ringsHere.find((r) => r.device === settings.ring) ?? (settings.ring === 'none' ? undefined : ringsHere[0]));
   const ringsOn = $derived(engine.snap?.input?.ring_on ?? []);
 
-  // grid: a view onto the button grid; ring: just one ring's buttons; plain: as before rings.
-  // Any ring (also one on the faders) keeps wide windows on the grid, so
-  // the layout does not change when a ring moves on or off the buttons.
-  const anyRing = $derived(rings(engine.show).length > 0);
-  const mode = $derived(anyRing && fitCols >= grid ? 'grid' : own ? 'ring' : 'plain');
-  const cols = $derived(mode === 'grid' ? grid : mode === 'ring' ? own!.cols : fitCols);
+  // grid: the button grid at its fixed width (or a part of each row when
+  // too narrow); ring: too narrow for the row, a window with a ring shows
+  // just that ring's buttons, laid out like the pads.
+  const mode = $derived(parts > 1 && own ? 'ring' : 'grid');
+  const col0 = $derived(mode === 'grid' ? partNow * partW : 0);
+  const cols = $derived(mode === 'ring' ? own!.cols : Math.min(partW, grid - col0));
+  const pagerH = $derived(mode === 'grid' && parts > 1 ? 20 : 0);
+  const fitRows = $derived(Math.max(1, Math.floor((H - 6 - pagerH) / (minH + 2))));
   const rows = $derived(mode === 'ring' ? Math.min(own!.rows, fitRows) : fitRows);
 
   // First grid row shown (rows counted from 101): starts at the `first`
@@ -70,15 +86,14 @@
   });
   const top = $derived(RING_FIRST + topRow * grid);
 
+  // Slot shown in window cell i (row by row).
+  const slotAt = (i: number) => mode === 'ring' && own
+    ? own.origin + Math.floor(i / cols) * grid + (i % cols)
+    : top + Math.floor(i / cols) * grid + col0 + (i % cols);
   const views = $derived.by<ExecView[]>(() => {
     const show = engine.show;
     if (!show) return [];
-    if (mode === 'grid') return buttonExecutors(show, engine.snap, page, top, cols * rows);
-    if (mode === 'ring' && own) return Array.from({ length: cols * rows }, (_, i) => execView(show, engine.snap, page, own.origin + Math.floor(i / cols) * grid + (i % cols)));
-    const fit = cols * rows;
-    if (showEmpty) return buttonExecutors(show, engine.snap, page, first, fit);
-    const last = Math.max(first, ...show.executors.filter((e) => (e.page === page || e.fixed) && e.slot >= first).map((e) => e.slot));
-    return buttonExecutors(show, engine.snap, page, first, last - first + 1).filter((v) => v.exec).slice(0, fit);
+    return Array.from({ length: cols * rows }, (_, i) => execView(show, engine.snap, page, slotAt(i)));
   });
 
   // Boxes to draw, in window cells (rows and columns from 1), cut to what is in view.
@@ -89,7 +104,11 @@
       const y = ringRow(r, grid) - topRow;
       const y0 = Math.max(0, y), y1 = Math.min(rows, y + r.rows);
       if (y1 <= y0) return [];
-      return [{ r, row: y0 + 1, col: ringCol(r, grid) + 1, h: y1 - y0, w: Math.min(r.cols, grid), handle: y >= 0 }];
+      // Cut to the columns in view (a part of the row when narrow).
+      const c0 = ringCol(r, grid), c1 = c0 + Math.min(r.cols, grid);
+      const x0 = Math.max(col0, c0), x1 = Math.min(col0 + cols, c1);
+      if (x1 <= x0) return [];
+      return [{ r, row: y0 + 1, col: x0 - col0 + 1, h: y1 - y0, w: x1 - x0, handle: y >= 0 && x1 === c1 }];
     });
   });
 
@@ -125,12 +144,13 @@
   const tpl = $derived(`grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))`);
 </script>
 
-<div class="be" bind:clientWidth={W} bind:clientHeight={H}>
+<div class="be" class:slim bind:clientWidth={W} bind:clientHeight={H}>
+  <div class="area">
   <div class="grid" style={tpl}>
     {#each views as v (v.slot)}
       {#if nameOnly}
         <!-- Small: the whole button is the key (settings: Edit + tap, or right-click). -->
-        <button type="button" class="bx no" class:on={v.running} class:held={held === v.slot} class:e={!v.exec} class:fix={v.exec?.fixed} class:sel={isSel(v)}
+        <button type="button" class="bx no" class:on={v.running} class:held={held === v.slot} class:e={!v.exec} class:gap={!v.exec && !showEmpty} class:fix={v.exec?.fixed} class:sel={isSel(v)}
           data-bslot={mode === 'ring' ? undefined : v.slot}
           onpointerdown={(ev) => down(ev, v)} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => menuOf(ev, v)}
           aria-label="{words(v)}{v.name ? ' ' + v.name : ''}">
@@ -140,7 +160,7 @@
         <!-- Header bar = the executor's label (MA3 playback bar label): tap
              selects or completes a typed command, hold or right-click opens
              the settings, never fires. Below it the key; name at the bottom. -->
-        <div class="bx" class:on={v.running} class:held={held === v.slot} class:e={!v.exec} class:fix={v.exec?.fixed} class:sel={isSel(v)}
+        <div class="bx" class:on={v.running} class:held={held === v.slot} class:e={!v.exec} class:gap={!v.exec && !showEmpty} class:fix={v.exec?.fixed} class:sel={isSel(v)}
           data-bslot={mode === 'ring' ? undefined : v.slot} role="group" oncontextmenu={(ev) => menuOf(ev, v)}>
           <button type="button" class="hd" onclick={() => label(v)} use:holdAction={v.exec && rights.canProgram ? () => openExecutor(v.exec!.id) : null}
             aria-label="{words(v)} label">
@@ -172,10 +192,24 @@
       {/each}
     </div>
   {/if}
+  </div>
+  {#if mode === 'grid' && parts > 1}
+    <!-- Too narrow for a whole row: one part of each row; the buttons keep their columns. -->
+    <div class="pager">
+      <button type="button" disabled={partNow === 0} onclick={() => (part = partNow - 1)} aria-label="Columns to the left">◂</button>
+      <span>{col0 + 1}–{col0 + cols} of {grid}</span>
+      <button type="button" disabled={partNow >= parts - 1} onclick={() => (part = partNow + 1)} aria-label="Columns to the right">▸</button>
+    </div>
+  {/if}
 </div>
 
 <style>
-  .be { height: 100%; position: relative; overflow: hidden; }
+  .be { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .area { flex: 1; min-height: 0; position: relative; }
+  .pager { flex: none; height: 20px; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 3px 3px;
+    font: 10px/1 'JetBrains Mono', ui-monospace, monospace; color: #8f8f8f; }
+  .pager button { height: 17px; min-width: 28px; padding: 0 6px; background: #222; border: 1px solid #2e2e2e; border-radius: 2px; color: #cfcfcf; }
+  .pager button:disabled { opacity: .3; }
   .grid { height: 100%; display: grid; gap: 2px; padding: 3px; box-sizing: border-box; }
   .over { position: absolute; inset: 0; pointer-events: none; }
   .ring { margin: -2px; border: 2px solid var(--rc); border-radius: 3px; position: relative; }
@@ -206,6 +240,11 @@
   .bx.sel { outline: 1px solid var(--sel-line); }
   .bx.sel .hd { background: var(--sel-bg); color: var(--sel); }
   .bx.e { opacity: .35; border-style: dashed; }
+  /* Empty buttons off: the place stays (so the others keep theirs), nothing drawn. */
+  .bx.gap { opacity: 0; }
+  .slim .md { display: none; }
+  .slim .k .l { font-size: 13px; }
+  .slim .k { padding: 3px 5px 5px; }
   .bx.fix { border-style: dashed; border-color: #6a6a6a; }
   .xg { margin-left: 3px; padding: 0 3px; font-size: 8px; color: #9fc4e8; border: 1px solid #4a6a8a; border-radius: 1px; }
   .fx { padding: 0 3px; font-size: 8px; color: #111; background: #9a9a9a; border-radius: 1px; }

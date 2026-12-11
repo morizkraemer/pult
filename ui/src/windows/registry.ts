@@ -32,7 +32,7 @@ import PagesPool from './PagesPool.svelte';
 import RunningPlaybacks from './RunningPlaybacks.svelte';
 import PageSelector from '../components/PageSelector.svelte';
 import ButtonExecutors from './ButtonExecutors.svelte';
-import { rings } from '../lib/ring.svelte';
+import { gridWidth, rings } from '../lib/ring.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
 import ColorPickerBar from './ColorPickerBar.svelte';
 import Help from '../components/Help.svelte';
@@ -144,9 +144,13 @@ export const WINDOWS: WindowDef[] = [
           return [{ value: 'follow', label: 'Follows current page' },
             ...Array.from({ length: top }, (_, i) => ({ value: i + 1, label: `Page ${i + 1}${show?.pages?.find((p) => p.number === i + 1)?.name ? ' ' + show!.pages!.find((p) => p.number === i + 1)!.name : ''}` }))];
         } },
-      // Two windows can show different rows of buttons.
+      // The row the window starts at (rows of the button grid, so columns
+      // stay fixed); two windows can show different rows of buttons.
       { key: 'first', label: 'First executor', default: 101,
-        choices: () => [101, 117, 125, 133, 149, 165].map((n) => ({ value: n, label: String(n) })) },
+        choices: (show) => {
+          const g = gridWidth(show?.input);
+          return Array.from({ length: 16 }, (_, i) => 101 + i * g).map((n) => ({ value: n, label: `${n} (row ${Math.round((n - 101) / g) + 1})` }));
+        } },
       // Wide enough for a row of the button grid, the window draws every ring;
       // narrower, it shows this ring's buttons (laid out like the pads).
       { key: 'ring', label: 'Controller ring', default: 'first',
