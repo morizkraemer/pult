@@ -1467,7 +1467,7 @@ impl EngineState {
         }
         let mut out = BTreeMap::new();
         for (l, seq) in lines {
-            let (Some(ph), Some(key)) = (l.phaser(show), phaser_key(l)) else {
+            let (Some(ph), Some(key)) = (l.phaser(show), phaser_line_clock(l, seq)) else {
                 continue;
             };
             let speed = crate::render::phaser_speed(show, self, ph, seq);
@@ -3374,6 +3374,28 @@ pub fn phaser_clock_key(line_key: &str, p: &Phaser, attr: &Attribute) -> String 
     } else {
         line_key.to_string()
     }
+}
+
+/// Clock key of a phaser line: a sequence's line is its own (sequence,
+/// target, phaser), so phasers with the same programmer-local id in other
+/// sequences or on other targets don't share a clock. Before, Storm's
+/// "p1" took over the clock of Kikoki's Rush circle "p1": a speed rebase
+/// with the wrong rate made the Rushes jump when Storm went on or off.
+pub fn phaser_line_clock(l: &CueLine, seq: Option<SequenceId>) -> Option<String> {
+    let key = phaser_key(l)?;
+    Some(match seq {
+        None => key,
+        Some(s) => {
+            let t = match &l.target {
+                Target::Group(g) => format!("g{g}"),
+                Target::Fixtures(f) => {
+                    let ids: Vec<String> = f.iter().map(|x| x.to_string()).collect();
+                    format!("f{}", ids.join(","))
+                }
+            };
+            format!("q{s}:{t}:{key}")
+        }
+    })
 }
 
 pub fn phaser_key(l: &CueLine) -> Option<String> {

@@ -197,7 +197,11 @@ fn snap_phasers_leave_at_the_cue_change() {
     )
     .unwrap();
     // Without tracking, so the phaser is not in cue 2.
-    show.sequences.iter_mut().find(|q| q.id == 50).unwrap().tracking = false;
+    show.sequences
+        .iter_mut()
+        .find(|q| q.id == 50)
+        .unwrap()
+        .tracking = false;
     st.clear_all();
     st.select_fixtures(&show, fids([31]), SelectMode::Replace);
     st.set_attribute(&show, Attribute::Pan, 0.5).unwrap();
@@ -312,7 +316,11 @@ fn sequence_off_takes_its_phaser_out_with_the_off_fade() {
         assert!(!lit(&show, &play, t), "still lit at {t}");
     }
     // Off fade 1 s: the release fade, and nothing after it.
-    show.sequences.iter_mut().find(|q| q.id == 50).unwrap().off_fade = 1.0;
+    show.sequences
+        .iter_mut()
+        .find(|q| q.id == 50)
+        .unwrap()
+        .off_fade = 1.0;
     let mut play = EngineState::default();
     play.go(&show, 50, 0.0).unwrap();
     play.off(&show, 50, 1.75);
@@ -326,4 +334,61 @@ fn sequence_off_takes_its_phaser_out_with_the_off_fade() {
 
 fn lit(show: &Show, st: &EngineState, t: f64) -> bool {
     FOUR.iter().any(|&f| dim(show, st, t, f) > 0.0)
+}
+
+/// Moriz, 11 Dec: Storm (Pars dimmer wave) made the Rush circle of
+/// Kikoki jump. Both lines held an inline phaser with id 1, so they shared
+/// one clock "p1"; starting Storm rebased it with the wrong phaser's rate.
+#[test]
+fn same_phaser_id_in_two_sequences_keeps_its_own_clock() {
+    let mut show = sample_show();
+    let w = wave(&show);
+    let mut ph = show.preset_phaser_mut(w).unwrap().clone();
+    ph.id = 1;
+    let seq_with = |show: &mut Show, id: u32, fixtures: &[u32], bpm: f32| {
+        let mut st = EngineState::default();
+        st.select_fixtures(show, fids(fixtures.iter().copied()), SelectMode::Replace);
+        st.apply_preset_at(show, w, 0.0).unwrap();
+        store_cue(
+            show,
+            &st,
+            id,
+            Some(1.0),
+            None,
+            None,
+            Default::default(),
+            false,
+            &[],
+            pult_core::tracking::Shield::Off,
+        )
+        .unwrap();
+        let seq = show.sequences.iter_mut().find(|q| q.id == id).unwrap();
+        let mut p = ph.clone();
+        p.bpm = bpm;
+        seq.cues[0].lines[0].content = LineContent::Phaser(Box::new(p));
+    };
+    seq_with(&mut show, 50, &[1, 2], 20.0);
+    seq_with(&mut show, 51, &[21, 22], 240.0);
+    let mut st = EngineState::default();
+    st.go(&show, 50, 0.0).unwrap();
+    let t = 13.37;
+    let a = dim(&show, &st, t, 1);
+    let rates = st.phaser_rates(&show);
+    st.go(&show, 51, t).unwrap();
+    st.rebase_phaser_clocks(&rates, &show, t);
+    let b = dim(&show, &st, t, 1);
+    assert!(
+        (a - b).abs() < 1e-4,
+        "sequence 51 on: jumped from {a} to {b}"
+    );
+    let t2 = 21.7;
+    let a = dim(&show, &st, t2, 1);
+    let rates = st.phaser_rates(&show);
+    st.off(&show, 51, t2);
+    st.rebase_phaser_clocks(&rates, &show, t2);
+    let b = dim(&show, &st, t2, 1);
+    assert!(
+        (a - b).abs() < 1e-4,
+        "sequence 51 off: jumped from {a} to {b}"
+    );
 }

@@ -1237,7 +1237,7 @@ fn apply_phaser(
         Merge::Stage => None,
     };
     let speed = phaser_speed(show, state, p, seq);
-    let key = crate::state::phaser_key(line).unwrap_or_default();
+    let key = crate::state::phaser_line_clock(line, seq).unwrap_or_default();
     let targets = show.resolve_target(&line.target);
     let live = line.live(show);
     let line = &*live;
