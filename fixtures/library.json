@@ -82,6 +82,37 @@
       "changes": [
         "1 (2026-12-09): first version, all five modes"
       ]
+    },
+    {
+      "id": "involight/profx60",
+      "manufacturer": "Involight",
+      "name": "ProFX60",
+      "file": "involight/Involight@ProFX60.gdtf",
+      "generator": "involight/make_profx60_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-11",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "Involight ProFX60 Bedienungsanleitung, status 09/2017 (Destilan Deutschland, order no. A-000000-05916), part 4 DMX table: M1 18CH and M2 16CH. 60 W RGBW COB spot/beam/flower, zoom 2.5-35 deg, pan 540 deg or endless, tilt 255 deg or endless.",
+      "why": "No ProFX60 on GDTF Share that we could find (not checked with a GDTF Share login), none in OFL (no Involight fixtures) and none in QLC+.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "Imports in Pult and in pygdtf (BlenderDMX's parser)",
+          "Both modes channel by channel against the manual's DMX table (text read from the PDF)"
+        ],
+        "open": [
+          "Not tested on a real fixture yet",
+          "Shutter default is 32 (open): the manual says 0-31 is 'shutter closed', so a fixture at 0 stays dark",
+          "Kaleidoscope (ch 15/13): the manual has no 'out' range, only 0-127 'fixed position 0-360 deg'; check whether it is always in the beam",
+          "Zoom direction: the manual line is cut off after 'small'; we read 0 = narrow, 255 = wide",
+          "Tilt range 255 deg as printed (maybe 270); pan/tilt directions",
+          "P/T speed: manual prints 0-225 fast to slow, 226-255 no function",
+          "Endless pan/tilt (ch 5/6, 3/4) only work above 127; below that pan/tilt follow the position channels"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-11): first version, modes 18CH and 16CH"
+      ]
     }
   ]
 }
