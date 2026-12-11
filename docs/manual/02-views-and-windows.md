@@ -10,7 +10,7 @@ views, recalled from view buttons.
 │                                               │ ...  │
 │                                               │ Menu │
 ├───────────────────────────────────────────────┴──────┤
-│ command line                         Clear  Keys  ABC │
+│ command line                 ShCuts  Clear  Keys  ABC │
 ├──────────────────────────────────────────────────────┤
 │ encoder bar                                          │
 ├──────────────────────────────────────────────────────┤
@@ -90,6 +90,8 @@ Type MA3 syntax (see [chapter 11](11-command-line.md)) and press Enter or
 **Please**. Keys and taps on screen objects add words to the line, exactly as
 on MA3: **Store**, then a tap on a pool tile, stores into it.
 
+- **ShCuts** (left of Clear, or **F10**) switches keyboard shortcuts on and
+  off. See [Keyboard shortcuts](#keyboard-shortcuts).
 - **Clear** (left of Keys) is the real Clear key: one press clears the
   selection, the next the active values, the next everything. It stays lit
   while there is something to clear.
@@ -102,6 +104,36 @@ on MA3: **Store**, then a tap on a pool tile, stores into it.
 - Only one function keyword sits on the line at a time: pressing **Copy**
   after **Store** replaces it. **Assign** twice gives **Label** (MA3).
 - Hold **Store** to open the Store settings.
+
+## Keyboard shortcuts
+
+With a PC keyboard, **ShCuts** on the command line (or **F10**) switches what
+the letter keys do, like MA3 onPC:
+
+- **Off** (white): the keyboard types on the command line, `Store Cue 5`.
+- **On** (yellow): letters press command keys. The empty command line lists them.
+
+| Key | Does |
+|-----|------|
+| **S** | Store (hold about a second: Store settings) |
+| **C** | Clear (empties a typed line first, then the three Clear steps) |
+| **D** | Delete |
+| **L** | Label (then tap an object to name it) |
+| Numbers, `.` `+` `-` Space | Type on the command line as before: **S** **5** Enter = `Store 5` |
+| Enter, Backspace, Esc, ↑ ↓ | Please, delete a character, empty the line, history |
+| Other letters | Nothing |
+| Shift + letter | Types the letter anyway |
+| Ctrl / ⌘ combos | Left to the browser |
+
+While a name pop-up, the calculator, Store settings or any other text field
+has the typing, shortcuts pause and **ShCuts** turns red; typing goes into
+that field. The setting is kept per browser and starts off. On a phone the
+button is hidden (F10 still works with a keyboard plugged in). A controller
+button can toggle it too: Input mapping target **Key · Shortcuts**.
+
+**Differs from MA3:** MA3's shortcut list is editable (Keyboard Shortcuts
+menu, Load Defaults) and Shift is the MA key. Pult has the four keys above,
+fixed for now, and Shift types the letter.
 
 ## Encoder bar
 

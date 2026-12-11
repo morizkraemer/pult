@@ -179,6 +179,12 @@ on the speed master's executor on the beat, or `Master 3.1 At BPM 128`. →
 
 ## Show and setup
 
+### …store and clear with single keys on my laptop keyboard?
+
+Press **F10** or tap **ShCuts** on the command line. Then **S** is Store,
+**C** Clear, **D** Delete, **L** Label, and numbers still type: **S** **5**
+Enter stores cue 5. → [Keyboard shortcuts](02-views-and-windows.md#keyboard-shortcuts)
+
 ### …start a new show but keep my patch?
 
 Menu > Backup > **New Show**, set **Patch** to Keep (Views, screen rights,
