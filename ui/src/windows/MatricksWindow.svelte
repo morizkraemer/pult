@@ -1,189 +1,269 @@
 <script lang="ts">
-  // MA3 MAtricks on the selection (board "10 MAtricks and Align"): Blocks,
-  // Groups, Wings, Interleave, Shuffle, Align, Prev/All/Next, and a preview
-  // of the selection with each fixture's Next step and fan weight.
-  import { engine } from '../lib/engine.svelte';
-  import { ALIGNS, AXES, activeOf, positionsOf, stepOfUnit, units, weight } from '../lib/matricks';
+  // MA3 MAtricks window (prototype, thread "Bring MAtricks up to MA3"):
+  // controls only, the result shows in the Selection grid's MAtricks view.
+  // Sections Grid / Layers / Shuffle as on MA3's title bar, one column per
+  // axis (X red, Y blue, Z green), Active keeps the settings while off.
   import { calc } from '../lib/calc.svelte';
-  import { focus, stepper } from '../lib/focus.svelte';
-  import { NO_MATRICKS, type Align, type Axis, type Matricks } from '../lib/types';
+  import { engine } from '../lib/engine.svelte';
+  import { mxp } from '../lib/mxProto.svelte';
+  import { AXIS_COLOUR, AXIS_IDS, LAYERS, place, type AxisId, type LayerId, type MxAxis } from '../lib/mx';
+  import { ALIGNS } from '../lib/matricks';
+  import { NO_MATRICKS, type Align } from '../lib/types';
 
+  const m = $derived(mxp.mx);
   const prog = $derived(engine.snap?.state.programmer);
-  const m = $derived<Matricks>({ ...NO_MATRICKS, ...(prog?.matricks ?? {}) });
   const sel = $derived(prog?.selection ?? []);
-  const step = $derived(prog?.step ?? null);
-  const steps = $derived(engine.snap?.selection?.steps ?? sel.length);
+  const align = $derived<Align>(({ ...NO_MATRICKS, ...(prog?.matricks ?? {}) }).align);
+  const cells = $derived<[number, number, number][]>(engine.snap?.selection?.grid?.map(([, x, y]) => [x, y, 0] as [number, number, number]) ?? sel.map((_, k) => [k, 0, 0] as [number, number, number]));
+  const places = $derived(place(m, cells));
+  const unitsOf = (a: AxisId) => (places[0]?.[a].units ?? 0);
 
-  type Key = 'blocks' | 'groups' | 'wings' | 'interleave';
-  const ROWS: { key: Key; name: string; info: string }[] = [
-    { key: 'blocks', name: 'Blocks', info: 'neighbours that act as one' },
-    { key: 'groups', name: 'Groups', info: 'the fan restarts every n' },
-    { key: 'wings', name: 'Wings', info: 'mirror the fan n times' },
-    { key: 'interleave', name: 'Interleave', info: 'Next takes every n-th' },
-  ];
-  const set = (patch: Partial<Matricks>) => engine.fire({ cmd: 'set_matricks', matricks: { ...m, ...patch } });
-  const bump = (k: Key, d: number) => { const v = Math.max(0, Math.min(99, (m[k] <= 1 ? 1 : m[k]) + d)); set({ [k]: v <= 1 ? 0 : v }); };
-  // Tap the number: type it (MA3 calculator); None / Off = 0.
-  const typeIn = (r: { key: Key; name: string }, e: MouseEvent) => {
-    const steps = stepper(0.02);
-    focus.set({ id: `mx:${r.key}`, label: r.name, text: () => (m[r.key] > 1 ? String(m[r.key]) : 'Off'),
-      turn: (d) => { const n = steps(d); if (n) bump(r.key, n); }, calc: () => openMx(r, at) });
-    const at = (e.currentTarget as Element).getBoundingClientRect();
-    openMx(r, at);
-  };
-  const openMx = (r: { key: Key; name: string }, at: DOMRect) => calc.open({
-    title: `MAtricks ${r.name}`, value: m[r.key] > 1 ? m[r.key] : 0, min: 0, max: 99, integer: true,
-    anchor: at,
-    specials: [{ label: 'None', sub: 'off', run: () => set({ [r.key]: 0 }) }],
-    apply: (v) => set({ [r.key]: v <= 1 ? 0 : v }),
-  });
-  const seed = () => 1 + Math.floor(Math.random() * 0x7ffffffe);
+  type Sec = 'grid' | 'layers' | 'shuffle';
+  const SECS: { id: Sec; name: string }[] = [{ id: 'grid', name: 'Grid' }, { id: 'layers', name: 'Layers' }, { id: 'shuffle', name: 'Shuffle' }];
+  let open = $state<Record<Sec, boolean>>({ grid: true, layers: true, shuffle: false });
+  // Large shows two sections at once, three when the window is tall; opening one more closes the oldest.
+  let order = $state<Sec[]>(['grid', 'layers']);
+  let tab = $state<Sec>('grid');
+  let shown = $state<Record<AxisId, boolean>>({ x: true, y: true, z: false });
+  let axisTab = $state<AxisId>('x');
 
-  // Preview: the selection in MAtricks order (grid lines, Shuffle), the
-  // step each fixture is in, and its fan weight among the active ones.
-  const cells = $derived<[number, number][]>(engine.snap?.selection?.grid?.map(([, x, y]) => [x, y] as [number, number]) ?? sel.map((_, k) => [k, 0] as [number, number]));
-  // MAtricks count grid lines, not fixtures: say so when that differs (a
-  // 2-column grid gives Blocks only 2 things to group).
-  const lines = $derived.by(() => {
-    const c = ([x, y]: [number, number]) => (m.axis === 'y' ? y : m.axis === 'xy' ? x + y : x);
-    return new Set(cells.map(c)).size;
-  });
-  const lineName = $derived(m.axis === 'y' ? 'rows (Y)' : m.axis === 'xy' ? 'diagonals (X+Y)' : 'columns (X)');
-  const preview = $derived.by(() => {
-    const us = units(m, cells);
-    const all = activeOf(m, us, null);
-    const act = activeOf(m, us, step);
-    const pos = positionsOf(m, act.map((i) => us[i]));
-    const t = new Map(act.map((i, j) => [i, pos[j]]));
-    return all.map((i) => ({ id: sel[i], step: stepOfUnit(m, us[i]), on: t.has(i), w: t.has(i) ? (m.align === 'off' ? t.get(i)! : weight(m.align, t.get(i)!)) : 0 }));
-  });
-
-  // Sizes (boards 15A-C rules): large as board 10; medium has lower rows and
-  // no descriptions; small shows one section at a time behind tabs and drops
-  // the preview (the fixture sheet and stage show the result).
   let W = $state(0), H = $state(0);
-  // Controls must fit without scrolling (MA3 scrolls lists, not control
-  // windows), so the size classes here go by the height the layouts need.
-  const size = $derived(W >= 760 && H >= 560 ? 'large' : W >= 470 && H >= 420 ? 'medium' : 'small');
-  type Sec = 'mx' | 'grid' | 'align' | 'step';
-  let sec = $state<Sec>('mx');
-  const SECS: { id: Sec; name: string }[] = [{ id: 'mx', name: 'MAtricks' }, { id: 'grid', name: 'Grid' }, { id: 'align', name: 'Align' }, { id: 'step', name: 'Step' }];
-  const shows = (x: Sec) => size !== 'small' || sec === x;
+  // Large: every open section stacked; medium: one section at a time (the
+  // section keys act as tabs); small: one section and one axis at a time.
+  const size = $derived(W >= 640 && H >= 420 ? 'large' : W >= 440 && H >= 240 ? 'medium' : 'small');
+  const maxOpen = $derived(H >= 560 ? 3 : 2);
+  const secOn = (s: Sec) => (size === 'large' ? open[s] : tab === s);
+  const axes = $derived(size === 'small' ? [axisTab] : AXIS_IDS.filter((a) => shown[a]));
+  function secKey(s: Sec) {
+    if (size !== 'large') { tab = s; return; }
+    if (open[s]) { open[s] = false; order = order.filter((x) => x !== s); return; }
+    order = [...order, s];
+    while (order.length > maxOpen) { open[order[0]] = false; order = order.slice(1); }
+    open[s] = true;
+  }
+
+  const ROWS: { key: 'block' | 'group' | 'wings' | 'width'; name: string; info: string }[] = [
+    { key: 'block', name: 'Block', info: 'neighbours act as one' },
+    { key: 'group', name: 'Group', info: 'fan restarts every n' },
+    { key: 'wings', name: 'Wings', info: 'fan mirrors n times' },
+    { key: 'width', name: 'Width', info: 'fold into rows of n' },
+  ];
+  const setAxis = (a: AxisId, p: Partial<MxAxis>) => { mxp.mx.axes[a] = { ...mxp.mx.axes[a], ...p }; mxp.from = null; };
+  const num = (v: number) => (v > 1 ? String(v) : '–');
+  function bump(a: AxisId, k: 'block' | 'group' | 'wings' | 'width', d: number) {
+    const v = Math.max(1, Math.min(99, (m.axes[a][k] <= 1 ? 1 : m.axes[a][k]) + d));
+    setAxis(a, { [k]: v <= 1 ? 0 : v });
+  }
+  function typeIn(e: MouseEvent, title: string, value: number, apply: (v: number) => void, opts: { min?: number; max?: number; integer?: boolean; none?: () => void } = {}) {
+    calc.open({ title, value, min: opts.min ?? 0, max: opts.max ?? 99, integer: opts.integer ?? true, anchor: (e.currentTarget as Element).getBoundingClientRect(),
+      specials: opts.none ? [{ label: 'None', sub: 'off', run: opts.none }] : [], apply });
+  }
+  // Next / Prev along one axis: none = all, then 1..n, then all again.
+  function stepBy(a: AxisId, d: number) {
+    const n = unitsOf(a), s = m.axes[a].step;
+    if (!n) return;
+    const next = s === null ? (d > 0 ? 0 : n - 1) : s + d;
+    setAxis(a, { step: next < 0 || next >= n ? null : next });
+  }
+  const anyStep = $derived(AXIS_IDS.some((a) => m.axes[a].step !== null));
+
+  function setLayer(a: AxisId, l: LayerId, r: [number, number] | null) { mxp.mx.layers[a] = { ...mxp.mx.layers[a], [l]: r }; mxp.from = null; }
+  function layerIn(e: MouseEvent, a: AxisId, l: (typeof LAYERS)[number], end: 0 | 1) {
+    const r = m.layers[a][l.id];
+    typeIn(e, `${l.name} ${end ? 'To' : 'From'} ${a.toUpperCase()}`, r?.[end] ?? 0, (v) => {
+      const n: [number, number] = r ? [...r] : [0, 0];
+      n[end] = v;
+      setLayer(a, l.id, n);
+    }, { max: l.max, integer: false, none: () => setLayer(a, l.id, null) });
+  }
+  const fmt = (v: number, l: LayerId) => (l === 'phase' ? `${Math.round(v)}°` : l === 'speed' ? String(Math.round(v)) : `${+v.toFixed(2)}`);
+  const seed = () => 1 + Math.floor(Math.random() * 32766);
+  const reshuffle = () => { for (const a of AXIS_IDS) if (cells.length) setAxis(a, { shuffle: seed() }); };
+  const setAlign = (a: Align) => engine.fire({ cmd: 'set_matricks', matricks: { ...NO_MATRICKS, ...(prog?.matricks ?? {}), align: a } });
+  let alignOpen = $state(false);
 </script>
 
-<div class="mx {size}" bind:clientWidth={W} bind:clientHeight={H}>
-  {#if size === 'small'}
-    <div class="tabs" role="tablist">
-      {#each SECS as t}
-        <button type="button" role="tab" class="tab" class:on={sec === t.id} aria-selected={sec === t.id} onclick={() => (sec = t.id)}>{t.name}</button>
+<div class="mx {size}" class:off={!m.active} bind:clientWidth={W} bind:clientHeight={H}>
+  <div class="bar">
+    <button type="button" class="tile c act" class:on={m.active} onclick={() => (mxp.mx.active = !m.active)} aria-pressed={m.active}>{m.active ? 'Active' : 'Inactive'}</button>
+    {#if size === 'small'}
+      <button type="button" class="tile c sk sel" onclick={() => (tab = SECS[(SECS.findIndex((x) => x.id === tab) + 1) % SECS.length].id)} aria-label="Next section">{SECS.find((x) => x.id === tab)?.name} ▸</button>
+      <span class="sp"></span>
+      {#each AXIS_IDS as a}
+        <button type="button" class="tile c ax" class:on={axisTab === a} style="--ac:{AXIS_COLOUR[a]}" onclick={() => (axisTab = a)}>{a.toUpperCase()}</button>
       {/each}
-    </div>
-  {/if}
-  <div class="ctl">
-    {#if shows('mx')}
-    {#if sel.length > 1 && lines < sel.length && size !== 'medium'}
-      <div class="hint" title="MAtricks count lines of the selection grid. Change the direction in Grid.">Counting {lines} {lineName}, not {sel.length} fixtures{size === 'small' ? '' : ' · change in Grid'}</div>
-    {/if}
-    {#each ROWS as r}
-      <div class="row">
-        <div class="tile lab">{#if size === 'large'}<span class="n">{r.name.toUpperCase()}</span><span class="l">{r.info}</span>{:else}<span class="l">{r.name}</span>{/if}</div>
-        <button type="button" class="k" onclick={() => bump(r.key, -1)} aria-label="Less {r.name}">−</button>
-        <button type="button" class="tile c m val" class:sel={m[r.key] > 1} onclick={(e) => typeIn(r, e)} aria-label="Type {r.name}">{m[r.key] > 1 ? m[r.key] : 'Off'}</button>
-        <button type="button" class="k" onclick={() => bump(r.key, 1)} aria-label="More {r.name}">+</button>
-      </div>
+    {:else}
+    {#each SECS as s}
+      <button type="button" class="tile c sk" class:sel={secOn(s.id)} onclick={() => secKey(s.id)}>{s.name}</button>
     {/each}
-    <div class="row3">
-      <button type="button" class="tile c" class:sel={m.shuffle !== 0} onclick={() => set({ shuffle: m.shuffle ? 0 : seed() })}>{m.shuffle ? 'Shuffle on' : 'Shuffle'}</button>
-      <button type="button" class="tile c" disabled={!m.shuffle} onclick={() => set({ shuffle: seed() })}>Reshuffle</button>
-      <button type="button" class="tile c" onclick={() => set({ ...NO_MATRICKS })}>Reset</button>
-    </div>
+    <span class="sp"></span>
     {/if}
-    {#if shows('grid')}
-    <div class="lbl">Count along the selection grid{#if size === 'medium' && sel.length > 1 && lines < sel.length}<span class="hint-in"> · counting {lines} {lineName}, not {sel.length} fixtures</span>{/if}</div>
-    <div class="row3">
-      {#each AXES as a}
-        <button type="button" class="tile c" class:sel={m.axis === a.id} onclick={() => set({ axis: a.id as Axis })}>{a.name}</button>
+    {#if size !== 'small'}
+      {#each AXIS_IDS as a}
+        <button type="button" class="tile c ax" class:on={shown[a]} style="--ac:{AXIS_COLOUR[a]}" onclick={() => (shown[a] = !shown[a])} aria-pressed={shown[a]}>{a.toUpperCase()}</button>
       {/each}
-    </div>
     {/if}
-    {#if shows('align')}
-    <div class="lbl">{size === 'large' ? 'Align: how far each fixture moves when you turn an encoder' : 'Align'}</div>
-    <div class="row6">
-      {#each ALIGNS as a}
-        <button type="button" class="tile c al" class:sel={m.align === a.id} onclick={() => set({ align: a.id as Align })}><span class="m sym">{a.sym}</span><span class="an">{a.name}</span></button>
-      {/each}
-    </div>
-    {/if}
-    {#if shows('step')}
-    <div class="lbl">Step through {#if steps}<span class="dim">· {step === null ? 'all' : `step ${step + 1} of ${steps}`}</span>{/if}</div>
-    <div class="row3">
-      <button type="button" class="k" onclick={() => engine.fire({ cmd: 'select_prev' })}>Prev</button>
-      <button type="button" class="k" class:go={step === null} onclick={() => engine.fire({ cmd: 'select_all' })}>All</button>
-      <button type="button" class="k" onclick={() => engine.fire({ cmd: 'select_next' })}>Next</button>
-    </div>
-    {/if}
+    {#if size !== 'small'}<button type="button" class="tile c rs" onclick={() => mxp.reset()}>Reset</button>{/if}
   </div>
-  {#if size !== 'small'}
-  <div class="pv">
-    <div class="lbl">Selection preview · bar = fan weight{m.align === 'off' ? ' (At x Thru y)' : ' (Align)'}, number below = Next step</div>
-    {#if !sel.length}<div class="dim empty">Select fixtures to see how MAtricks split them.</div>{/if}
-    <div class="bars">
-      {#each preview as f, k (k)}
-        <div class="fx" class:off={!f.on}>
-          <div class="bar"><div class="fill" class:neg={f.w < 0} style="height:{Math.round(Math.abs(f.w) * 100)}%"></div></div>
-          <div class="m id">{f.id}</div>
-          <div class="m dim st">{f.step + 1}</div>
+
+  <div class="tbl" style="--n:{axes.length}">
+    <div class="hd"><span></span>{#each axes as a}<span class="ah" style="--ac:{AXIS_COLOUR[a]}">{a.toUpperCase()}{#if size === 'large'}<i>{unitsOf(a)} {unitsOf(a) === 1 ? 'line' : 'lines'}</i>{/if}</span>{/each}</div>
+    {#if secOn('grid')}
+      {#if size !== 'small'}
+      <div class="r step">
+        <span class="lab">Step<i>Next / Prev</i></span>
+        {#each axes as a}
+          <span class="cell">
+            <button type="button" class="k" onclick={() => stepBy(a, -1)} aria-label="Prev {a}">−</button>
+            <button type="button" class="tile c v" class:sel={m.axes[a].step !== null} onclick={(e) => typeIn(e, `Step ${a.toUpperCase()}`, (m.axes[a].step ?? -1) + 1, (v) => setAxis(a, { step: v < 1 ? null : Math.min(v, unitsOf(a)) - 1 }), { max: 99, none: () => setAxis(a, { step: null }) })}>{m.axes[a].step === null ? 'All' : `${m.axes[a].step + 1}/${unitsOf(a)}`}</button>
+            <button type="button" class="k" onclick={() => stepBy(a, 1)} aria-label="Next {a}">+</button>
+          </span>
+        {/each}
+      </div>
+      {/if}
+      {#each ROWS as r}
+        <div class="r">
+          <span class="lab">{r.name}<i>{r.info}</i></span>
+          {#each axes as a}
+            <span class="cell">
+              <button type="button" class="k" onclick={() => bump(a, r.key, -1)} aria-label="Less {r.name} {a}">−</button>
+              <button type="button" class="tile c v" class:sel={m.axes[a][r.key] > 1} onclick={(e) => typeIn(e, `${a.toUpperCase()}${r.name}`, m.axes[a][r.key], (v) => setAxis(a, { [r.key]: v <= 1 ? 0 : v }), { none: () => setAxis(a, { [r.key]: 0 }) })}>{num(m.axes[a][r.key])}</button>
+              <button type="button" class="k" onclick={() => bump(a, r.key, 1)} aria-label="More {r.name} {a}">+</button>
+            </span>
+          {/each}
         </div>
       {/each}
-    </div>
+    {/if}
+    {#if secOn('layers')}
+      {#if size === 'large' && secOn('grid')}<div class="sub">Layers · spread From → To along the axis</div>{/if}
+      {#each LAYERS as l}
+        <div class="r">
+          <span class="lab">{l.name}<i>{l.unit === '°' ? 'degrees' : l.unit === 's' ? 'seconds' : l.unit}</i></span>
+          {#each axes as a}
+            {@const r = m.layers[a][l.id]}
+            <span class="cell ly">
+              <button type="button" class="tile c v" class:sel={!!r} onclick={(e) => layerIn(e, a, l, 0)}>{r ? fmt(r[0], l.id) : '–'}</button>
+              <button type="button" class="sw" disabled={!r} onclick={() => r && setLayer(a, l.id, [r[1], r[0]])} aria-label="Swap From and To">⇄</button>
+              <button type="button" class="tile c v" class:sel={!!r} onclick={(e) => layerIn(e, a, l, 1)}>{r ? fmt(r[1], l.id) : '–'}</button>
+            </span>
+          {/each}
+        </div>
+      {/each}
+    {/if}
+    {#if secOn('shuffle')}
+      {#if size === 'large' && (secOn('grid') || secOn('layers'))}<div class="sub">Shuffle, Shift, Invert</div>{/if}
+      <div class="r">
+        <span class="lab">Shuffle<i>seed, same order every time</i></span>
+        {#each axes as a}
+          <span class="cell">
+            <button type="button" class="tile c v wide" class:sel={m.axes[a].shuffle > 0} onclick={(e) => typeIn(e, `${a.toUpperCase()}Shuffle`, m.axes[a].shuffle, (v) => setAxis(a, { shuffle: v }), { max: 32767, none: () => setAxis(a, { shuffle: 0 }) })}>{m.axes[a].shuffle || '–'}</button>
+            <button type="button" class="k" onclick={() => setAxis(a, { shuffle: seed() })} aria-label="New seed {a}">⟳</button>
+          </span>
+        {/each}
+      </div>
+      <div class="r">
+        <span class="lab">Shift<i>move along the axis</i></span>
+        {#each axes as a}
+          <span class="cell">
+            <button type="button" class="k" onclick={() => setAxis(a, { shift: m.axes[a].shift - 1 })} aria-label="Shift {a} back">−</button>
+            <button type="button" class="tile c v" class:sel={m.axes[a].shift !== 0} onclick={(e) => typeIn(e, `${a.toUpperCase()}Shift`, m.axes[a].shift, (v) => setAxis(a, { shift: v }), { min: -99, none: () => setAxis(a, { shift: 0 }) })}>{m.axes[a].shift || '–'}</button>
+            <button type="button" class="k" onclick={() => setAxis(a, { shift: m.axes[a].shift + 1 })} aria-label="Shift {a} on">+</button>
+          </span>
+        {/each}
+      </div>
+      <div class="r">
+        <span class="lab">Invert<i>{m.invertStyle === 'pantilt' ? 'Pan + Tilt' : m.invertStyle === 'all' ? 'all attributes' : m.invertStyle === 'pan' ? 'Pan' : 'Tilt'}</i></span>
+        {#each axes as a}
+          <span class="cell"><button type="button" class="tile c v wide2" class:sel={m.axes[a].invert} onclick={() => setAxis(a, { invert: !m.axes[a].invert })}>{m.axes[a].invert ? `Invert ${a.toUpperCase()}` : 'Off'}</button></span>
+        {/each}
+      </div>
+      {#if size !== 'small'}
+        <div class="opts">
+          <span class="ol">Shuffle mode</span>
+          {#each ['auto', 'linked', 'unlinked'] as const as s}<button type="button" class="tile c o" class:sel={m.shuffleMode === s} onclick={() => (mxp.mx.shuffleMode = s)}>{s[0].toUpperCase() + s.slice(1)}</button>{/each}
+          <span class="ol">Invert style</span>
+          {#each [['pan', 'Pan'], ['tilt', 'Tilt'], ['pantilt', 'P+T'], ['all', 'All']] as const as [s, n]}<button type="button" class="tile c o" class:sel={m.invertStyle === s} onclick={() => (mxp.mx.invertStyle = s)}>{n}</button>{/each}
+          <span class="ol">Transform</span>
+          <button type="button" class="tile c o" class:sel={m.transform === 'mirror'} onclick={() => (mxp.mx.transform = m.transform === 'mirror' ? 'none' : 'mirror')}>Mirror</button>
+        </div>
+      {/if}
+    {/if}
   </div>
-  {/if}
+
+  <div class="foot">
+    <button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', -1)}>Prev</button>
+    <button type="button" class="k f" class:go={!anyStep} onclick={() => { for (const a of AXIS_IDS) setAxis(a, { step: null }); }}>All</button>
+    <button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', 1)}>Next</button>
+    <span class="sp"></span>
+    {#if size !== 'small'}<button type="button" class="tile c shf" onclick={reshuffle}>Shuffle</button>
+    <span class="alw">
+      <button type="button" class="tile c al" class:sel={align !== 'off'} onclick={() => (alignOpen = !alignOpen)}>Align <b class="m">{ALIGNS.find((x) => x.id === align)?.sym}</b></button>
+      {#if alignOpen}
+        <span class="alpop">
+          {#each ALIGNS as x}<button type="button" class="tile c" class:sel={align === x.id} onclick={() => { setAlign(x.id); alignOpen = false; }}><b class="m">{x.sym}</b><i>{x.name}</i></button>{/each}
+        </span>
+      {/if}
+    </span>{:else}<button type="button" class="tile c rs" onclick={() => mxp.reset()}>Reset</button>{/if}
+  </div>
 </div>
 
 <style>
-  .mx { height: 100%; display: flex; gap: 2px; min-height: 0; overflow: auto; flex-wrap: wrap; align-content: flex-start; }
-  .ctl { flex: 1 1 330px; max-width: 460px; display: flex; flex-direction: column; gap: 2px; padding: 3px; }
-  .row { display: flex; gap: 2px; }
-  .lab { flex: 1; height: 50px; min-width: 0; }
-  .val { width: 56px; height: 50px; font-size: 16px; }
-  .k { width: 50px; height: 50px; background: #1b1b1b; border: 1px solid #333; color: #d6d6d6; border-radius: 2px; font-size: 16px; }
+  .mx { height: 100%; display: flex; flex-direction: column; gap: 3px; padding: 3px; min-height: 0; overflow: hidden; }
+  .mx.off .tbl { opacity: .45; }
+  .bar, .foot, .axtabs { display: flex; gap: 2px; flex: none; }
+  .bar > .tile, .axtabs > .tile { height: 34px; padding: 0 10px; font-size: 12px; }
+  .sp { flex: 1; }
+  .act.on { border-color: var(--run-line); color: var(--run); }
+  .act:not(.on) { color: var(--warn); }
+  .sk { min-width: 62px; }
+  .ax { width: 34px; padding: 0 !important; color: var(--dim); font-weight: 700; }
+  .ax.on { background: color-mix(in srgb, var(--ac) 30%, #1a1a1a); border-color: var(--ac); color: #fff; }
+  .axtabs .ax { flex: 1; }
+  .tbl { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+  .hd, .r { display: grid; grid-template-columns: minmax(64px, 1.1fr) repeat(var(--n), minmax(0, 1fr)); gap: 2px; }
+  .hd { flex: none; }
+  .ah { background: color-mix(in srgb, var(--ac) 35%, #141414); border-top: 2px solid var(--ac); color: #fff; font-weight: 700; font-size: 12px; text-align: center; padding: 3px 0; display: flex; justify-content: center; gap: 8px; align-items: baseline; }
+  .ah i { font-style: normal; font-weight: 400; font-size: 10px; color: #d0d0d0; }
+  .r { flex: 1 1 0; min-height: 28px; max-height: 40px; }
+  .lab { display: flex; flex-direction: column; justify-content: center; padding: 0 6px; font-size: 12px; color: var(--text); background: #161616; border: 1px solid #262626; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .lab i { font-style: normal; font-size: 10px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+  .cell { display: flex; gap: 2px; min-width: 0; }
+  .cell > * { height: auto; }
+  .v { flex: 1; min-width: 0; font-size: 14px; font-family: var(--mono); padding: 0 2px; }
+  .v.wide2 { font-family: inherit; font-size: 12px; }
+  .k { width: 34px; flex: none; background: #1b1b1b; border: 1px solid #333; color: #d6d6d6; border-radius: 2px; font-size: 15px; padding: 0; }
   .k.go { border-color: var(--sel-line); color: var(--sel); }
-  .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
-  .row3 > * { height: 50px; width: auto; }
-  .row5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
-  .row6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
-  .al { height: 52px; flex-direction: column; justify-content: center; gap: 2px; }
-  .sym { font-size: 15px; }
-  .an { font-size: 10px; }
-  .hint-in { color: var(--sel); text-transform: none; letter-spacing: 0; }
-  .hint { font-size: 11px; color: var(--sel); padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
-  .lbl { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; padding: 8px 4px 2px; }
-  .pv { flex: 1 1 220px; min-width: 0; padding: 3px 8px; }
-  .bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; }
-  .fx { display: flex; flex-direction: column; gap: 2px; }
-  .bar { height: 64px; background: #161616; border: 1px solid #2a2a2a; position: relative; }
-  .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #e58b7f; }
-  /* Align / : this fixture moves the other way. */
-  .fill.neg { background: #7fa8e5; }
-  .id { font-size: 11px; text-align: center; color: var(--sel); }
-  .st { font-size: 10px; text-align: center; }
-  .fx.off .id { color: #5a5a5a; }
-  .fx.off .fill { background: #333; }
-  .empty { padding: 10px 4px; }
-  .tabs { flex: 1 0 100%; display: flex; gap: 2px; padding: 3px 3px 0; }
-  .tab { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--tile-line); border-bottom: 0; background: #151515; color: var(--dim);
-    font-size: 11px; border-radius: 2px 2px 0 0; white-space: nowrap; }
-  .tab.on { background: #1c1c1c; color: var(--sel); border-color: #4a4a4a; }
-  .mx:not(.large) .lab, .mx:not(.large) .val, .mx:not(.large) .k, .mx:not(.large) .row3 > * { height: 38px; }
-  .mx:not(.large) .lab { justify-content: center; }
-  .mx:not(.large) .al { height: 44px; }
-  .mx:not(.large) .lbl { padding-top: 5px; }
-  /* Small: one section fills the window; its rows share the height. */
-  .small { flex-wrap: nowrap; flex-direction: column; overflow: hidden; }
-  .small .tabs { flex: none; }
-  .small .ctl { max-width: none; flex: 1; min-height: 0; }
-  .small .row, .small .row3, .small .row6 { flex: 1 1 0; min-height: 26px; max-height: 54px; }
-  .small .row > *, .small .row3 > *, .small .row6 > * { height: auto; }
-  .small .lbl { display: none; }
-  .small .k { width: 44px; }
+  .sw { width: 22px; flex: none; background: none; border: 0; color: var(--dim); font-size: 13px; padding: 0; }
+  .sw:disabled { opacity: .3; }
+  .sub { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; padding: 5px 4px 1px; flex: none; }
+  .opts { display: flex; gap: 2px; flex: none; align-items: stretch; height: 32px; }
+  .ol { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; align-self: center; padding: 0 4px 0 8px; white-space: nowrap; }
+  .ol:first-child { padding-left: 4px; }
+  .o { padding: 0 8px; font-size: 12px; }
+  .foot { height: 40px; }
+  .f { width: auto; min-width: 58px; padding: 0 10px; font-size: 13px; }
+  .shf, .al { padding: 0 12px; font-size: 12px; height: 100%; }
+  .al b { margin-left: 6px; font-size: 14px; }
+  .alw { position: relative; display: flex; }
+  .alpop { position: absolute; right: 0; bottom: 42px; display: grid; grid-template-columns: repeat(3, 84px); gap: 2px; background: #0d0d0d; border: 1px solid #3a3a3a; padding: 3px; z-index: 5; }
+  .alpop .tile { height: 46px; flex-direction: column; gap: 2px; }
+  .alpop i { font-style: normal; font-size: 10px; color: var(--dim); }
+  /* Medium: no descriptions, slimmer keys. */
+  .mx:not(.large) .lab i { display: none; }
+  .mx:not(.large) .k { width: 28px; }
+  .mx:not(.large) .opts .ol { display: none; }
+  /* Small: one axis, section labels shortened. */
+  .small .bar > .tile { padding: 0 6px; }
+  .small .sk { min-width: 0; flex: 1; }
+  .small .hd { display: none; }
+  .small .foot { height: 32px; }
+  .small .bar > .tile { height: 30px; }
+  .small .ax { width: 30px; }
+  .small .r { min-height: 20px; }
+  .small .k { width: 26px; }
+  .small .v { font-size: 13px; }
+  .small .lab { font-size: 11px; padding: 0 4px; }
+  .small .f { min-width: 0; flex: 1; padding: 0 4px; }
+  .small .sk { flex: none; padding: 0 10px; }
+  .small .foot .rs { padding: 0 8px; font-size: 12px; }
 </style>

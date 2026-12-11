@@ -24,6 +24,7 @@ import ShapesPool from './ShapesPool.svelte';
 import ShapeEditor from './ShapeEditor.svelte';
 import LayoutView from './LayoutView.svelte';
 import MatricksWindow from './MatricksWindow.svelte';
+import MatricksPool from './MatricksPool.svelte';
 import SelectionGrid from './SelectionGrid.svelte';
 import MacrosWindow from './MacrosWindow.svelte';
 import { layoutTitle, readLayouts } from '../lib/layouts';
@@ -69,7 +70,7 @@ const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
 
 // MA3: a pool window can be one cell wide; its objects wrap to one per row and scroll vertically.
 const POOL_MIN = { w: 1, h: 1, cells: 2 };
-const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a' };
+const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c' };
 const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR, tabs: Tab[] = ['Pools']): WindowDef =>
   ({ type, name, tabs, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 
@@ -86,6 +87,8 @@ export const WINDOWS: WindowDef[] = [
         choices: () => [{ value: true, label: 'On (wing / group colour, fan number)' }, { value: false, label: 'Off' }] }],
     title: (w, show) => { const ls = readLayouts(show?.ui); const l = ls.find((x) => x.id === w.settings?.layout) ?? ls[0]; return l ? layoutTitle(l) : 'Layout view'; } },
   { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
+  { type: 'matricks-pool', name: 'MAtricks pool', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.matricks, body: MatricksPool,
+    props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY], title: () => 'MAtricks' },
   { type: 'selection-grid', name: 'Selection grid', tabs: ['Common', 'Tools'], min: { w: 4, h: 2 }, body: SelectionGrid,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // MA3 Selection Grid setting "MAtricks Transformation".

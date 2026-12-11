@@ -8,6 +8,8 @@
   import { lineOf, readLayouts } from '../lib/layouts';
   import { activeOf, positionsOf, ROW_COLOURS, stepOfUnit, transformCells, transforms, units, weight } from '../lib/matricks';
   import { NO_MATRICKS, type FixtureId, type Matricks } from '../lib/types';
+  import { mxp } from '../lib/mxProto.svelte';
+  import { AXIS_IDS, LAYERS, fold, inStep, layerValue, mxUsed, place } from '../lib/mx';
   import { screens } from '../lib/screen.svelte';
   import { ui } from '../lib/ui.svelte';
   import { cellAt, cellBounds, fit, moveCell, PH, PW, zoomAt, type View } from '../lib/selGrid';
@@ -65,9 +67,28 @@
   // MAtricks put them: x = fan position, one row per group / wing, fixtures
   // that share a position share a box.
   const mxOn = $derived(settings.matricks !== false);
-  const mxView = $derived(mxOn && transforms(m));
-  type Box = { key: string; ids: FixtureId[]; x: number; y: number; step: number; on: boolean; w: number; row: number | null };
+  const protoOn = $derived(mxOn && mxp.mx.active && mxUsed(mxp.mx));
+  const mxView = $derived(mxOn && (transforms(m) || protoOn));
+  type Box = { key: string; ids: FixtureId[]; x: number; y: number; step: number; on: boolean; w: number; row: number | null; val?: string; wing?: number };
+  // Prototype (MA3 X/Y/Z MAtricks): cells after Width, Shuffle and Shift,
+  // dimmed outside the X/Y step, labelled with the first Layer that is set.
+  const protoBoxes = $derived.by((): Box[] => {
+    const pm = mxp.mx;
+    const c3 = grid.map(([, x, y]) => [x, y, 0] as [number, number, number]);
+    const f = fold(pm, c3), pl = place(pm, c3);
+    const set = LAYERS.filter((l) => AXIS_IDS.some((a) => pm.layers[a][l.id]));
+    return grid.map(([fx], i) => {
+      const xs = pl[i].x, ys = pl[i].y;
+      const fmt = (id: string, v: number) => (id === 'phase' ? `${Math.round(v)}°` : id === 'speed' ? `${Math.round(v)}bpm` : `${+v.toFixed(1)}s`);
+      const val = set.length ? set.map((l) => fmt(l.id, layerValue(pm, pl[i], l.id)!)).join(' ') : undefined;
+      // Shuffle / Shift move a cell to its new place on each axis.
+      const x = pm.axes.x.shuffle || pm.axes.x.shift || pm.axes.x.block > 1 ? xs.unit * Math.max(1, pm.axes.x.block) + (f[i][0] % Math.max(1, pm.axes.x.block)) : f[i][0];
+      const y = pm.axes.y.shuffle || pm.axes.y.shift ? ys.unit : f[i][1];
+      return { key: String(fx), ids: [fx], x, y, step: xs.unit, on: inStep(pm, pl[i]), w: 0, row: null, val, wing: pm.axes.x.wings > 1 ? xs.wing : pm.axes.x.group > 1 ? xs.group : undefined };
+    });
+  });
   const boxes = $derived.by((): Box[] => {
+    if (protoOn) return protoBoxes;
     if (!mxView) return info.map((c) => ({ key: String(c.f), ids: [c.f], x: c.x, y: c.y, step: c.step, on: c.on, w: c.w, row: null }));
     const us = units(m, grid.map(([, x, y]) => [x, y]));
     const at = transformCells(m, us);
@@ -292,10 +313,10 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="cell" class:off={!c.on} class:multi={c.ids.length > 1} class:dragging={g?.kind === 'box' && g.box.key === c.key}
             onpointerdown={(e) => down(e, c)}
-            style="left:{c.x * PW}px;top:{c.y * PH}px;transform:{box0(c)}{c.row !== null && (m.groups > 1 || m.wings > 1) ? `;border-bottom:3px solid ${ROW_COLOURS[c.row % ROW_COLOURS.length]}` : ''}">
+            style="left:{c.x * PW}px;top:{c.y * PH}px;transform:{box0(c)}{c.row !== null && (m.groups > 1 || m.wings > 1) ? `;border-bottom:3px solid ${ROW_COLOURS[c.row % ROW_COLOURS.length]}` : ''}{c.wing !== undefined ? `;border-bottom:3px solid ${ROW_COLOURS[c.wing % ROW_COLOURS.length]}` : ''}">
             <div class="fill" class:neg={c.w < 0} style="height:{Math.round(Math.abs(c.w) * 100)}%"></div>
             <span class="m id">{c.ids.join(' ')}</span>
-            {#if !small}<span class="m st">{c.step + 1}</span>{/if}
+            {#if c.val !== undefined}<span class="m vl">{c.val}</span>{:else if !small}<span class="m st">{c.step + 1}</span>{/if}
           </div>
         {/each}
       </div>
@@ -307,6 +328,7 @@
 </div>
 
 <style>
+  .vl { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 11px; color: #e58b7f; white-space: nowrap; overflow: hidden; }
   .sg { position: relative; height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .pop { position: absolute; z-index: 5; left: 0; right: 0; background: var(--win); box-shadow: 0 6px 16px #0009; }
   .pop.s .t, .pop.s .b { height: 32px; } .pop.s .t { padding: 0 8px; } .pop.s .b { width: 36px; }
