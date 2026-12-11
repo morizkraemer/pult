@@ -268,3 +268,62 @@ fn a_speed_change_carries_on_from_the_current_phase() {
         }
     }
 }
+
+/// Moriz, 11 Dec: a Temp key on a phaser sequence (no Off fade) faded out
+/// over a second on release, as if it had an Off fade. MA3: Off takes the
+/// phaser out with the sequence's Off time; 0 = at once.
+#[test]
+fn sequence_off_takes_its_phaser_out_with_the_off_fade() {
+    let mut show = sample_show();
+    let mut st = four(&show);
+    st.apply_preset_at(&show, wave(&show), 0.0).unwrap();
+    store_cue(
+        &mut show,
+        &st,
+        50,
+        Some(1.0),
+        None,
+        None,
+        Default::default(),
+        false,
+        &[],
+        pult_core::tracking::Shield::Off,
+    )
+    .unwrap();
+    show.executors.push(Executor {
+        id: 50,
+        page: 1,
+        slot: 50,
+        assignment: Assignment::Sequence(50),
+        fader: FaderFunction::Master,
+        keys: vec![KeyFunction::Temp],
+        fixed: false,
+    });
+    // Off fade 0: gone the moment the Temp key is let go.
+    let mut play = EngineState::default();
+    play.set_fader(&show, 50, 1.0, 0.0).unwrap();
+    play.executor_key(&show, 50, 0, true, 0.0).unwrap();
+    assert!(lit(&show, &play, 1.75));
+    let before = play.running_phasers(&show, 2.0);
+    play.executor_key(&show, 50, 0, false, 2.0).unwrap();
+    play.end_phasers(&show, before, 2.0);
+    for k in 0..10 {
+        let t = 2.0 + k as f64 * 0.1;
+        assert!(!lit(&show, &play, t), "still lit at {t}");
+    }
+    // Off fade 1 s: the release fade, and nothing after it.
+    show.sequences.iter_mut().find(|q| q.id == 50).unwrap().off_fade = 1.0;
+    let mut play = EngineState::default();
+    play.go(&show, 50, 0.0).unwrap();
+    play.off(&show, 50, 1.75);
+    assert!(lit(&show, &play, 2.0), "fading out");
+    let before = play.running_phasers(&show, 2.8);
+    play.tick(&show, 2.8);
+    play.end_phasers(&show, before, 2.8);
+    assert!(play.playbacks.is_empty());
+    assert!(!lit(&show, &play, 2.9), "a second fade after the release");
+}
+
+fn lit(show: &Show, st: &EngineState, t: f64) -> bool {
+    FOUR.iter().any(|&f| dim(show, st, t, f) > 0.0)
+}

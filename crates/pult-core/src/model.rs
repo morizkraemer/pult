@@ -1267,7 +1267,8 @@ pub struct Phaser {
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub blocks: u32,
     /// What the phaser does when its line stops (cue change, sequence off,
-    /// programmer cleared).
+    /// programmer cleared). On sequence off, Fade follows the sequence's
+    /// Off fade (0 = cut), like MA3.
     #[serde(default, skip_serializing_if = "is_default")]
     pub on_stop: OnStop,
     /// Fade-out time for `OnStop::Fade` where nothing else gives one (a

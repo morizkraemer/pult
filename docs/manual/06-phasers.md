@@ -62,6 +62,11 @@ preset (`Edit Preset 2.5`). At large sizes it has:
 - Settings: Speed, Speed master, Phase, Width, Transition, Base, Size,
   On stop (fade, snap, finish) with stop fade, NShot, Direction.
 
+When a sequence goes off (Off, Temp or Flash released, Solo, exclusive group),
+its phasers leave with the sequence's **Off fade**, like MA3: Off fade 0 cuts
+them. **Stop fade** is used when a phaser leaves the programmer or a cue
+change without a fade time.
+
 Medium windows show the curve and steps; small ones the curve and a preview.
 
 The **2D Bar** layer on the encoder bar moves, scales, rotates and stretches a

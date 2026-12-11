@@ -2590,6 +2590,13 @@ impl EngineState {
             if p.on_stop == OnStop::Snap {
                 continue;
             }
+            // Sequence off (Off, Temp or Flash release, Solo, exclusive
+            // group): MA3 takes phasers out with the sequence's Off time,
+            // which the release fade already gave them. A second fade over
+            // Stop fade looked like an off fade nobody had set.
+            if matches!(src, PhaserSource::Sequence(_)) && p.on_stop == OnStop::Fade {
+                continue;
+            }
             // Replaced in the programmer by a phaser on the same attributes.
             if src == PhaserSource::Programmer {
                 let taken = prog_attrs(&line.target);
