@@ -140,7 +140,8 @@ button grid width (8 unless changed in Input mapping, the same grid the
 controller rings move on). So an executor is always in the same place, at any
 window size: with 8 per row, 109 starts row 2. Each window shows a fixed
 bank, 8 × 4 by default (101–132), and a bigger window only makes the buttons
-bigger (like MA3's fixed executor layout). Narrower buttons drop the key mode,
+bigger. (MA3's executor windows are fixed blocks too, but their size is set
+by the hardware; the Rows setting is Pult's own.) Narrower buttons drop the key mode,
 then show the name only. A window too small for the whole bank shows part of
 it, with **◂ ▸** (columns 1–4, 5–8) and **▲ ▼** (rows) at the bottom.
 
