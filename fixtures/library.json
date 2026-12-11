@@ -113,6 +113,32 @@
       "changes": [
         "1 (2026-12-11): first version, modes 18CH and 16CH"
       ]
+    },
+    {
+      "id": "generic/mirror-ball-motor-1ch",
+      "manufacturer": "Generic",
+      "name": "Mirror Ball Motor 1ch",
+      "file": "generic/Generic@Mirror_Ball_Motor_1ch.gdtf",
+      "generator": "generic/make_mirror_ball_motor_1ch_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-11",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "How common 1-channel DMX mirror ball motors work (e.g. Stairville MBM40D, Eurolite MD-3030): 128 = stop, below one direction, above the other, faster away from 128. Not from one manual.",
+      "why": "No generic mirror ball motor type in Pult or OFL that we could find; a generic dimmer would default to 0 and spin the ball at full speed when patched.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "Imports in Pult with default 128 (stop) and the channel sets"
+        ],
+        "open": [
+          "Not tested on Moriz's motor yet (model unknown)",
+          "Which way is CW/CCW, and whether stop is exactly 128 or a small band around it",
+          "Whether speed grows away from 128 (assumed) or the other way round"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-11): first version, one channel"
+      ]
     }
   ]
 }

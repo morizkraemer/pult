@@ -12,6 +12,7 @@ to the machine's local library, Open Fixture Library and GDTF Share.
 | Involight LED MH368ZW | `involight/Involight@LED_MH368ZW.gdtf` | 1 | no |
 | Cameo LED Mini Quad PAR Can 8 W (CLPSTMINIQ8W) | `cameo/Cameo@LED_Mini_Quad_PAR_Can_8W.gdtf` | 1 | no |
 | Involight ProFX60 | `involight/Involight@ProFX60.gdtf` | 1 | no |
+| Generic mirror ball motor, 1 channel (128 = stop) | `generic/Generic@Mirror_Ball_Motor_1ch.gdtf` | 1 | no |
 
 `library.json` is the manifest and the source of truth; this table is only an
 overview.
