@@ -66,6 +66,8 @@ export interface Parsed {
   property?: { name: string; value: string };
   /** MA3 Help: the words after it (a search). */
   help?: string;
+  /** `Output On` / `Output Off`: Pult's DMX output switch (no MA3 keyword; MA3 has Enable Output in its DMX protocol menus). */
+  output?: boolean;
 }
 
 /** The selection grid's own short lines, which are whole lines on their own. */
@@ -196,6 +198,8 @@ export function parse(text: string): Parsed {
   // MA3 Help, Help Store, Help Move in black: the rest of the line is a search.
   const hm = /^\s*help\b\s*(.*)$/i.exec(text);
   if (hm) return { objects: [], options: [], help: hm[1].replace(/"/g, '').trim() };
+  const om = /^\s*(?:dmx\s*)?output\s+(on|off)\s*$/i.exec(text);
+  if (om) return { objects: [], options: [], output: om[1].toLowerCase() === 'on' };
   const g = gridLine(text);
   if (g) return { objects: [], options: [], grid: g };
   const toks = tokenize(text);
@@ -808,6 +812,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     return { commands: [...sel, { cmd: 'phaser_step', move: 'goto' in ps ? { goto: ps.goto } : ps.move }] };
   }
   if (p.help !== undefined) return { commands: [], help: { query: p.help } };
+  if (p.output !== undefined) return { commands: [{ cmd: 'output', on: p.output }] };
   if (p.grid) {
     const g = p.grid;
     if (g.down) return { commands: [{ cmd: 'select_down' }] };

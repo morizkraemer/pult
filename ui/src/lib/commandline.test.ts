@@ -626,3 +626,11 @@ describe('speed masters (MA3 Master 3.x)', () => {
     expect(() => run('Master 3 At 50')).toThrow(/Master 3.1/);
   });
 });
+
+describe('Output On / Off', () => {
+  it('switches the DMX output', () => {
+    expect(run('Output Off').commands).toEqual([{ cmd: 'output', on: false }]);
+    expect(run('output on').commands).toEqual([{ cmd: 'output', on: true }]);
+    expect(run('DMX Output On').commands).toEqual([{ cmd: 'output', on: true }]);
+  });
+});

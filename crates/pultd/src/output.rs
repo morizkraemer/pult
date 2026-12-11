@@ -137,6 +137,8 @@ pub fn interfaces() -> Vec<serde_json::Value> {
 struct Published {
     universes: std::collections::BTreeMap<u16, pult_core::Universe>,
     output: pult_core::OutputConfig,
+    /// The output switch: false sends nothing.
+    enabled: bool,
     at: Instant,
 }
 
@@ -189,6 +191,7 @@ fn render_loop(engine: Shared, slot: Slot, period: Duration) {
             let p = Published {
                 universes: frame.universes.clone(),
                 output: e.show.output.clone(),
+                enabled: e.output_on,
                 at: Instant::now(),
             };
             e.last_frame = Some(frame);
@@ -254,7 +257,7 @@ fn output_loop(engine: Shared, slot: Slot, cfg: OutputConfig) {
         let (packets, source_name, iface, artpoll, ports) = {
             let o = &frame.output;
             let mut out = Vec::new();
-            if o.artnet_enabled {
+            if o.artnet_enabled && frame.enabled {
                 for route in o.artnet.iter().filter(|r| r.enabled) {
                     let dest = cfg
                         .destination_override
@@ -277,7 +280,7 @@ fn output_loop(engine: Shared, slot: Slot, cfg: OutputConfig) {
                 }
             }
             let mut live = HashMap::new();
-            if o.sacn_enabled && !cfg.sacn_off {
+            if o.sacn_enabled && !cfg.sacn_off && frame.enabled {
                 for route in o.sacn.iter().filter(|r| r.enabled) {
                     let addr = match &route.destination {
                         None => Some(SocketAddr::new(
@@ -637,6 +640,39 @@ mod tests {
             n >= 15,
             "only {n} packets in 0.5 s while the engine was locked"
         );
+    }
+
+    #[test]
+    fn output_switch_off_sends_nothing() {
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+        let mut show = sample_show();
+        show.output.artnet[0].destination = rx.local_addr().unwrap().to_string();
+        let engine: Shared = Arc::new(Mutex::new(Engine::new(
+            show,
+            ShowStore::new("/nonexistent"),
+            None,
+        )));
+        spawn_output(
+            engine.clone(),
+            OutputConfig {
+                fps: 44.0,
+                destination_override: None,
+                interface_override: Some(Ipv4Addr::LOCALHOST),
+                poll_port: 0,
+                sacn_off: true,
+                sacn_cid: [0; 16],
+            },
+        );
+        let mut buf = [0u8; 600];
+        rx.recv(&mut buf).unwrap();
+        // Off: not zeros, no packets at all.
+        crate::engine::lock(&engine).output_on = false;
+        std::thread::sleep(Duration::from_millis(150));
+        while rx.recv(&mut buf).is_ok() {}
+        assert!(rx.recv(&mut buf).is_err(), "nothing sent while output is off");
+        crate::engine::lock(&engine).output_on = true;
+        rx.recv(&mut buf).unwrap();
     }
 
     #[test]

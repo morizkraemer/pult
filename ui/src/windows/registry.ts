@@ -18,6 +18,7 @@ import Playbacks from './Playbacks.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
 import History from './History.svelte';
 import Clock from './Clock.svelte';
+import OutputWindow from './OutputWindow.svelte';
 import PhaserEditor from './PhaserEditor.svelte';
 import PhaserForms from './PhaserForms.svelte';
 import ShapesPool from './ShapesPool.svelte';
@@ -186,6 +187,8 @@ export const WINDOWS: WindowDef[] = [
       choices: () => [{ value: 'hsb', label: 'HSB' }, { value: 'fader', label: 'Fader' }, { value: 'gels', label: 'Gels' }, { value: 'wheels', label: 'Wheels' }] }] },
   // MA3 Help window (Add Window > More > Help): the user manual.
   { type: 'help', name: 'Help (manual)', tabs: ['Tools'], min: { w: 4, h: 3 }, body: Help, title: () => 'Help' },
+  // DMX output switch as a big key, for a staff view (Pult's own; MA3 has Enable Output in each DMX protocol menu).
+  { type: 'output', name: 'DMX output', tabs: ['Common', 'Playback', 'Tools'], min: { w: 1, h: 1 }, body: OutputWindow, title: () => 'DMX output' },
   { type: 'clock', name: 'Clock', tabs: ['Tools'], min: { w: 2, h: 1 }, body: Clock },
 ];
 

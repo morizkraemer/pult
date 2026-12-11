@@ -95,6 +95,8 @@ const PLAYBACK_CMDS: &[&str] = &[
     "page",
     "grand_master",
     "blackout",
+    // Staff on a playback screen hand the stage between Pult and another desk.
+    "output",
     "learn",
     "speed_bpm",
     "speed_level",

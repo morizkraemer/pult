@@ -66,6 +66,52 @@ pub fn spawn_autosave(engine: Shared, store: ShowStore) {
         .expect("autosave thread");
 }
 
+/// Settings of this pultd machine that belong to no show (the network it
+/// is on, not the show it plays). `station.json` in the shows folder.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Station {
+    /// DMX output on. A first start (no file) has output on.
+    #[serde(default = "yes")]
+    pub output_enabled: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Station {
+    fn default() -> Self {
+        Station {
+            output_enabled: true,
+        }
+    }
+}
+
+const STATION: &str = "station.json";
+
+pub fn read_station(store: &ShowStore) -> Station {
+    let path = store.root().join(STATION);
+    match std::fs::read_to_string(&path) {
+        Ok(s) => serde_json::from_str(&s).unwrap_or_else(|err| {
+            // Unreadable: output stays OFF, the safe side when another
+            // console may be on the network.
+            tracing::error!("{}: {err}; DMX output stays off", path.display());
+            Station {
+                output_enabled: false,
+            }
+        }),
+        Err(_) => Station::default(),
+    }
+}
+
+fn write_station(store: &ShowStore, st: &Station) -> std::io::Result<()> {
+    std::fs::create_dir_all(store.root())?;
+    let path = store.root().join(STATION);
+    let tmp = store.root().join(format!("{STATION}.tmp"));
+    std::fs::write(&tmp, serde_json::to_vec_pretty(st).map_err(std::io::Error::other)?)?;
+    std::fs::rename(tmp, path)
+}
+
 pub struct Engine {
     pub show: Show,
     pub state: EngineState,
@@ -83,6 +129,9 @@ pub struct Engine {
     /// [`pult_core::Frame::programming`] of the blind frame.
     pub blind_programming: Option<pult_core::FixtureValues>,
     pub stats: OutputStats,
+    /// DMX output on (station setting, not part of any show): off sends no
+    /// Art-Net or sACN at all. Kept in `station.json` in the shows folder.
+    pub output_on: bool,
     /// Renders in a row that panicked (watchdog, see `frame`).
     render_failures: u32,
     /// Tests: make the next command ("apply") or every render ("frame")
@@ -130,6 +179,8 @@ const HISTORY: usize = 100;
 
 #[derive(Debug, Default, Clone, serde::Serialize)]
 pub struct OutputStats {
+    /// Mirror of [`Engine::output_on`] for the UI.
+    pub enabled: bool,
     pub frames: u64,
     pub packets_sent: u64,
     pub send_errors: u64,
@@ -166,6 +217,7 @@ pub struct OutputOverrides {
 
 impl Engine {
     pub fn new(show: Show, store: ShowStore, version: Option<u32>) -> Engine {
+        let output_on = read_station(&store).output_enabled;
         Engine {
             show,
             state: EngineState::default(),
@@ -176,7 +228,11 @@ impl Engine {
             last_frame: None,
             blind_fixtures: None,
             blind_programming: None,
-            stats: OutputStats::default(),
+            stats: OutputStats {
+                enabled: output_on,
+                ..Default::default()
+            },
+            output_on,
             render_failures: 0,
             #[cfg(test)]
             crash: None,
@@ -230,6 +286,18 @@ impl Engine {
     /// Comes back to where an autosave left off: show, programmer, running
     /// cues (their fades carry on), masters, Blind and so on. Oops history
     /// is not kept.
+    /// Turns DMX output on or off and remembers it for the next start.
+    pub fn set_output(&mut self, on: bool) {
+        if self.output_on != on {
+            tracing::warn!("DMX output turned {}", if on { "ON" } else { "OFF" });
+        }
+        self.output_on = on;
+        self.stats.enabled = on;
+        if let Err(err) = write_station(&self.store, &Station { output_enabled: on }) {
+            tracing::error!("cannot save the output switch: {err}");
+        }
+    }
+
     pub fn restore(&mut self, a: pult_core::showfile::Autosave) {
         self.show = a.show;
         self.state = a.state;
@@ -1195,6 +1263,7 @@ impl Engine {
             }
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
+            Command::Output { on } => self.set_output(on),
 
             Command::GetState => return Ok(self.snapshot()),
             Command::Ping => {}
@@ -1797,6 +1866,23 @@ mod tests {
         assert_eq!(e.frame().universes[&1][0], 128);
         cmd(&mut e, r#"{"cmd":"blackout","on":true}"#).unwrap();
         assert_eq!(e.frame().universes[&1][0], 0);
+    }
+
+    #[test]
+    fn output_switch_is_kept_across_restarts() {
+        let mut e = engine();
+        assert!(e.output_on, "a first start has output on");
+        cmd(&mut e, r#"{"cmd":"output","on":false}"#).unwrap();
+        assert!(!e.output_on && !e.stats.enabled);
+        // Not part of the show: a show load or restart keeps it.
+        let back = Engine::new(sample_show(), ShowStore::new(e.store.root()), None);
+        assert!(!back.output_on);
+        assert_eq!(back.snapshot()["output"]["enabled"], false);
+        cmd(&mut e, r#"{"cmd":"output","on":true}"#).unwrap();
+        assert!(Engine::new(sample_show(), ShowStore::new(e.store.root()), None).output_on);
+        // A broken file keeps output off.
+        std::fs::write(e.store.root().join("station.json"), "{oops").unwrap();
+        assert!(!Engine::new(sample_show(), ShowStore::new(e.store.root()), None).output_on);
     }
 
     #[test]

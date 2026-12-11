@@ -21,6 +21,8 @@
   import { installKeyboardInputs } from './lib/keyboard.svelte';
   import KeyboardDock from './components/KeyboardDock.svelte';
   import KeysPopup from './components/KeysPopup.svelte';
+  import OutputConfirm from './components/OutputConfirm.svelte';
+  import { output } from './lib/output.svelte';
 
   engine.connect();
   engine.onInput = (m) => controller.handle(m);
@@ -78,6 +80,9 @@
 <div class="app">
   <header>
     <span class="brand">Pult</span>
+    <!-- DMX output switch: always in sight, tap asks first (lib/output). -->
+    <button type="button" class="outp" class:off={!output.on} class:unknown={!output.known} onclick={() => output.ask()}
+      title="DMX output: tap to switch">{output.on ? 'OUTPUT ON' : 'OUTPUT OFF'}</button>
     <button type="button" class="hl" onclick={() => (screens.menu = 'backup')}>Show <span class="m bright">{snap?.show.name ?? '…'}{snap?.show.version ? `.v${String(snap.show.version).padStart(4, '0')}` : ''}{snap?.show.dirty ? ' *' : ''}</span></button>
     <span>Screen <span class="m bright">{screens.number}</span>{#if !rights.full} <span class="yl">· {RIGHTS.find((r) => r.id === rights.rights)?.name}</span>{/if}</span>
     <span>View <span class={view ? 'yl' : 'bright'}>{view ? `${view.id} ${view.name}${scr.changed ? ' *' : ''}` : '–'}</span></span>
@@ -122,6 +127,7 @@
 <Calculator />
 <KeyboardDock />
 <KeysPopup />
+<OutputConfirm />
 
 <style>
   /* The docked screen keyboard takes the bottom of the screen; the desk shrinks above it. */
@@ -136,5 +142,9 @@
   .wait { margin: auto; }
   .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel-line); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
   .mode.err { border-color: var(--warn); color: var(--warn); background: #241414; }
+  .outp { height: 26px; padding: 0 10px; border-radius: 2px; font-size: 11px; font-weight: 700; letter-spacing: .04em;
+    border: 1px solid var(--run-line); background: #13261a; color: var(--run); }
+  .outp.off { height: 28px; padding: 0 14px; font-size: 13px; border-color: #c44; background: #8a1d1d; color: #fff; }
+  .outp.unknown { opacity: .5; }
   .hl { background: none; border: 0; padding: 0; color: var(--dim); font-size: 11px; }
 </style>

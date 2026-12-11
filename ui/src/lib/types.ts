@@ -291,6 +291,8 @@ export interface Snapshot {
   blind_fixtures?: Record<string, AttributeValues> | null;
   dmx: Record<string, number[]>;
   output: {
+    /** DMX output switch (this pultd, not the show): false = no Art-Net or sACN sent at all. */
+    enabled: boolean;
     frames: number; packets_sent: number; send_errors: number; max_late_ms: number; fps: number;
     interface?: string; interface_error?: string | null; artnet_source_port?: number; sacn_cid?: string;
     artpoll_listening?: boolean; artpoll_error?: string | null;

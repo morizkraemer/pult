@@ -440,6 +440,12 @@ pub enum Command {
     Blackout {
         on: bool,
     },
+    /// Turns all DMX output (Art-Net and sACN) of this pultd on or off.
+    /// Off sends nothing at all (sACN streams are terminated), so another
+    /// console on the network can have the stage. Kept across restarts.
+    Output {
+        on: bool,
+    },
     GetState,
     // controller input
     /// A value from a controller the browser reads (gamepad).
