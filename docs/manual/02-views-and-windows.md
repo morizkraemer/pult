@@ -111,7 +111,9 @@ With a PC keyboard, **ShCuts** on the command line (or **F10**) switches what
 the letter keys do, like MA3 onPC:
 
 - **Off** (white): the keyboard types on the command line, `Store Cue 5`.
-- **On** (yellow): letters press command keys. The empty command line lists them.
+- **On** (yellow): shortcut keys press command keys or run commands. The empty command line lists them.
+
+The defaults:
 
 | Key | Does |
 |-----|------|
@@ -121,8 +123,8 @@ the letter keys do, like MA3 onPC:
 | **L** | Label (then tap an object to name it) |
 | Numbers, `.` `+` `-` Space | Type on the command line as before: **S** **5** Enter = `Store 5` |
 | Enter, Backspace, Esc, ↑ ↓ | Please, delete a character, empty the line, history |
-| Other letters | Nothing |
-| Shift + letter | Types the letter anyway |
+| Other letters | Nothing (unless you bind them) |
+| Shift + letter | Types the letter anyway (unless you bind it) |
 | Ctrl / ⌘ combos | Left to the browser |
 
 While a name pop-up, the calculator, Store settings or any other text field
@@ -131,9 +133,26 @@ that field. The setting is kept per browser and starts off. On a phone the
 button is hidden (F10 still works with a keyboard plugged in). A controller
 button can toggle it too: Input mapping target **Key · Shortcuts**.
 
-**Differs from MA3:** MA3's shortcut list is editable (Keyboard Shortcuts
-menu, Load Defaults) and Shift is the MA key. Pult has the four keys above,
-fixed for now, and Shift types the letter.
+### Your own shortcuts
+
+Menu > **Keyboard shortcuts** (or hold / right-click **ShCuts**) lists every
+shortcut. Tap a row to change it, or **New shortcut**:
+
+1. **Key:** tap the box and press the key: a letter, Shift + letter, a
+   number, F1–F12, Enter, arrows… (not F10 or Esc). If the key is already
+   used, a red line says what it does now; Save replaces it.
+2. **Does:** a **Command key** (every key of the Keys pop-up, sorted the same
+   way, plus controller keys like Help, Calc, Next Step) or a **Command**:
+   text such as `Go+ Executor 1.1` that either **runs at once** or is **put on
+   the line** for you to finish (`Group 1 At` …).
+3. **Save.** **Delete** and **Load defaults** (back to S C D L) take two taps.
+
+Binding a number, Enter or Backspace means it no longer types while
+shortcuts are on. The list is saved with the show; on/off is per browser.
+
+**Differs from MA3:** MA3 keeps shortcuts in the user profile, under Menu >
+Preferences and Timings, has Import/Export, and Shift is the MA key. Pult
+keeps one list per show and Shift + an unbound letter types the letter.
 
 ## Encoder bar
 

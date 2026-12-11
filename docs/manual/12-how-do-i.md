@@ -185,6 +185,11 @@ Press **F10** or tap **ShCuts** on the command line. Then **S** is Store,
 **C** Clear, **D** Delete, **L** Label, and numbers still type: **S** **5**
 Enter stores cue 5. → [Keyboard shortcuts](02-views-and-windows.md#keyboard-shortcuts)
 
+### …put my own command on a key (e.g. F1 = Go+ on executor 1.1)?
+
+Menu > **Keyboard shortcuts** > **New shortcut**, press F1, pick **Command**,
+type `Go+ Executor 1.1`, **Run at once**, **Save**. → [Your own shortcuts](02-views-and-windows.md#your-own-shortcuts)
+
 ### …start a new show but keep my patch?
 
 Menu > Backup > **New Show**, set **Patch** to Keep (Views, screen rights,
