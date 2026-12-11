@@ -5,9 +5,11 @@
   import { keyboard } from '../lib/keyboard.svelte';
   import { focus } from '../lib/focus.svelte';
   import { keysPopup } from '../lib/keysPopup.svelte';
+  import { shortcuts, SHORTCUTS } from '../lib/shortcuts.svelte';
   import CmdKey from './CmdKey.svelte';
   let input = $state<HTMLInputElement>()!;
   let hist = -1;
+  let vw = $state(1440);
   // On a touchscreen the on-screen command keys do the typing, so tapping the
   // line must not bring up the OS keyboard over half the desk. A hardware
   // keyboard still types. ABC docks Pult's screen keyboard under the desk
@@ -36,6 +38,8 @@
     e.preventDefault();
   }
 
+  const hint = Object.entries(SHORTCUTS).map(([k, l]) => `${k.toUpperCase()} ${l}`).join(' · ');
+
   // Typing anywhere goes to the command line, like a console keyboard.
   $effect(() => {
     const grab = (e: KeyboardEvent) => {
@@ -48,14 +52,23 @@
   });
 </script>
 
+<!-- A phone has no PC keyboard to make shortcuts of and no room: ShCuts hides (F10 still works). -->
+<svelte:window bind:innerWidth={vw} />
 <div class="cl" data-cmdline-bar>
   <label for="cmdline" class="m dim">Pult&gt;</label>
   <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} onblur={() => (osKeyboard = false)} inputmode={mode} data-osk="off" autocomplete="off" spellcheck="false"
-    placeholder="Fixture 1 Thru 4 At 50, Group 2 At Preset 3, Store Cue 5 …" />
+    placeholder={shortcuts.on ? `Shortcuts: ${hint} · numbers, Enter, Backspace type · Shift+letter types` : 'Fixture 1 Thru 4 At 50, Group 2 At Preset 3, Store Cue 5 …'} />
   <span class="m echo {ui.echo.error ? 'err' : 'dim'}">{ui.echo.text}</span>
   {#if focus.cur}
     <!-- What a browse encoder turns (calculator canvas, board D); tap to let go. -->
     <button type="button" class="foc m" title="The browse encoder turns this. Tap to let go." onclick={() => focus.clear()}>◎ {focus.cur.label} · {focus.cur.text()}</button>
+  {/if}
+  <!-- MA3 ShCuts (F10): the PC keyboard's letters press command keys. Yellow = on,
+       red = on but standing aside while a name pop-up / calculator / other field takes typing. -->
+  {#if !(device.touch && vw < 700)}
+  <button type="button" class="abc sc" class:on={shortcuts.on && !shortcuts.suspended} class:sus={shortcuts.suspended}
+    onpointerdown={(e) => e.preventDefault()} onclick={() => shortcuts.toggle()} aria-pressed={shortcuts.on}
+    title={shortcuts.suspended ? 'Keyboard shortcuts paused while typing elsewhere (F10)' : shortcuts.on ? `Keyboard shortcuts on: ${hint} (F10)` : 'Keyboard shortcuts off: the keyboard types commands (F10)'}>ShCuts</button>
   {/if}
   <!-- Clear shortcut (Moriz, 10 Dec): the Clear key itself, MA3's three steps, lit when there is something to clear. -->
   <span class="clr"><CmdKey l="Clear" /></span>
@@ -76,6 +89,7 @@
   .abc { height: 32px; padding: 0 12px; flex: none; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
   .clr { height: 32px; width: 64px; flex: none; display: flex; }
   .clr :global(.k) { width: 100%; font-size: 11px; }
+  .abc.sus { border-color: #6b2f2f; color: var(--warn); background: #2a1616; }
   .abc.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .foc { height: 30px; flex: none; max-width: 32%; padding: 0 10px; background: var(--sel-bg); border: 1px solid var(--sel); border-radius: 2px;
     color: var(--sel); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

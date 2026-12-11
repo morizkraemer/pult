@@ -8,6 +8,7 @@ import { calc } from './calc.svelte';
 import { focus } from './focus.svelte';
 import { storePrefs } from './storePrefs.svelte';
 import { keysPopup } from './keysPopup.svelte';
+import { shortcuts } from './shortcuts.svelte';
 
 export type Mode = 'blind' | 'preview' | 'highlight' | 'freeze';
 /** `mode`: a programmer mode the key lights up for while it is on.
@@ -102,6 +103,8 @@ export const CONTROLLER_KEYS: CommandKey[] = [
   { l: 'Fine', act: () => (ui.resolution = ui.resolution === 'fine' ? 'coarse' : 'fine') },
   // The command section as a pop-up (same as Keys on the command line).
   { l: 'Keys pop-up', act: () => keysPopup.toggle() },
+  // Keyboard shortcuts on/off (ShCuts on the command line, F10).
+  { l: 'Shortcuts', act: () => shortcuts.toggle() },
 ];
 
 export const commandKey = (label: string) => [...COMMAND_KEYS, ...CONTROLLER_KEYS].find((k) => k.l === label);
