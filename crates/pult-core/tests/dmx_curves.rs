@@ -25,14 +25,22 @@ fn set(fixtures: Vec<FixtureId>, ty: Option<&str>, curve: Option<u32>) -> Edit {
 
 #[test]
 fn new_show_has_the_presets() {
-    let names: Vec<_> = Show::empty("x").dmx_curves.into_iter().map(|c| c.name).collect();
+    let names: Vec<_> = Show::empty("x")
+        .dmx_curves
+        .into_iter()
+        .map(|c| c.name)
+        .collect();
     assert_eq!(names, ["Linear", "Square", "Inverse square", "S-curve"]);
 }
 
 #[test]
 fn type_curve_applies_to_every_fixture_of_the_type() {
     let mut show = sample_show();
-    apply_all(&mut show, vec![set(vec![], Some("generic/dimmer"), Some(SQUARE))]).unwrap();
+    apply_all(
+        &mut show,
+        vec![set(vec![], Some("generic/dimmer"), Some(SQUARE))],
+    )
+    .unwrap();
     // 50 % → 25 % → 64; fixture 2 (address 2) the same.
     assert_eq!(dim(&show, 1, 0.5)[0], 64);
     assert_eq!(dim(&show, 2, 0.5)[1], 64);
@@ -93,8 +101,22 @@ fn min_lifts_the_low_end_but_zero_stays_dark() {
 fn deleting_a_used_curve_needs_force() {
     let mut show = sample_show();
     apply_all(&mut show, vec![set(fids([1]), None, Some(SQUARE))]).unwrap();
-    assert!(apply_all(&mut show, vec![Edit::DeleteDmxCurve { id: SQUARE, force: false }]).is_err());
-    apply_all(&mut show, vec![Edit::DeleteDmxCurve { id: SQUARE, force: true }]).unwrap();
+    assert!(apply_all(
+        &mut show,
+        vec![Edit::DeleteDmxCurve {
+            id: SQUARE,
+            force: false
+        }]
+    )
+    .is_err());
+    apply_all(
+        &mut show,
+        vec![Edit::DeleteDmxCurve {
+            id: SQUARE,
+            force: true,
+        }],
+    )
+    .unwrap();
     assert!(show.fixture(1).unwrap().dmx_curves.is_empty());
     assert_eq!(dim(&show, 1, 0.5)[0], 128);
 }
@@ -102,7 +124,11 @@ fn deleting_a_used_curve_needs_force() {
 #[test]
 fn reimported_type_keeps_its_curves() {
     let mut show = sample_show();
-    apply_all(&mut show, vec![set(vec![], Some("generic/dimmer"), Some(SQUARE))]).unwrap();
+    apply_all(
+        &mut show,
+        vec![set(vec![], Some("generic/dimmer"), Some(SQUARE))],
+    )
+    .unwrap();
     let mut t = show.fixture_type("generic/dimmer").unwrap().clone();
     t.modes[0].dmx_curves.clear();
     apply_all(&mut show, vec![Edit::PutFixtureType { fixture_type: t }]).unwrap();

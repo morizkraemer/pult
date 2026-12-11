@@ -131,7 +131,13 @@ impl DmxCurve {
 
     /// Keeps values in range and points sorted.
     pub fn sanitize(&mut self) {
-        let fix = |v: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+        let fix = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
         self.min = fix(self.min);
         self.max = if self.max.is_finite() {
             self.max.clamp(0.0, 1.0)

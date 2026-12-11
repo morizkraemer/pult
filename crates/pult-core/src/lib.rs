@@ -22,8 +22,8 @@ pub mod steps;
 pub mod tidy;
 pub mod tracking;
 
-pub use dmx_curve::{CurveShape, DmxCurve, DmxCurveId};
 pub use attribute::{Attribute, PresetKind};
+pub use dmx_curve::{CurveShape, DmxCurve, DmxCurveId};
 pub use fixture_id::{fid, fids, FixtureId};
 pub use matricks::{Align, Matricks};
 pub use model::*;

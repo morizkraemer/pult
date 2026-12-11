@@ -1202,6 +1202,12 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const to = p.at && 'level' in p.at ? p.at.level : p.atObject?.kind === 'cue' ? single(p.atObject) : undefined;
       if (to === undefined) throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Cue <n> At <n>`);
       const number = single(first);
+      // Onto an existing cue (MA3): /Merge adds its lines, /Overwrite replaces them.
+      const there = to !== number && ctx.show.sequences.find((q) => q.id === sequence)?.cues.some((c) => c.number === to);
+      if (there && p.verb === 'copy') {
+        if (opt !== 'merge' && opt !== 'overwrite') return ask(`Cue ${to}`, ['merge', 'overwrite']);
+        return { commands: [{ cmd: 'edit', op: 'copy_cue', sequence, number, to, mode: opt }] };
+      }
       return { commands: [p.verb === 'copy'
         ? { cmd: 'edit', op: 'copy_cue', sequence, number, to }
         : { cmd: 'edit', op: 'renumber_cue', sequence, number, to }] };

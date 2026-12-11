@@ -317,6 +317,10 @@ describe('cue editing and programmer modes', () => {
     expect(run('Edit Cue 2').editCue).toEqual({ sequence: 1, number: 2 });
     expect(() => run('Edit Cue 9')).toThrow('no cue 9');
     expect(run('Copy Cue 2 At 5').commands).toEqual([{ cmd: 'edit', op: 'copy_cue', sequence: 1, number: 2, to: 5 }]);
+    // Onto an existing cue: ask, or merge/overwrite with the option (MA3).
+    expect(run('Copy Cue 2 At 1')).toEqual({ commands: [], copyAsk: { target: 'Cue 1', options: ['merge', 'overwrite'] } });
+    expect(run('Copy Cue 2 At 1 /Merge').commands).toEqual([{ cmd: 'edit', op: 'copy_cue', sequence: 1, number: 2, to: 1, mode: 'merge' }]);
+    expect(run('Copy Cue 2 At Cue 1 /overwrite').commands).toEqual([{ cmd: 'edit', op: 'copy_cue', sequence: 1, number: 2, to: 1, mode: 'overwrite' }]);
     expect(run('Move Cue 3.5 At 4').commands).toEqual([{ cmd: 'edit', op: 'renumber_cue', sequence: 1, number: 3.5, to: 4 }]);
     expect(run('Update Cue 2').commands).toEqual([{ cmd: 'update', sequence: 1, cue: 2 }]);
   });

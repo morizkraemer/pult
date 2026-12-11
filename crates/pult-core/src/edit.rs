@@ -213,12 +213,19 @@ pub enum Edit {
         number: f32,
     },
     /// Copies a cue to a new number (in the same or another sequence).
+    /// Onto an existing cue it needs `mode` (MA3 Copy Cue 2 At 1 /Merge or
+    /// /Overwrite): Merge adds the source's lines to the target cue (a
+    /// preset replaces one of the same kind on the same target, hand-set
+    /// values join), Overwrite replaces the target's lines. The target cue
+    /// keeps its number, timing and trigger.
     CopyCue {
         sequence: SequenceId,
         number: f32,
         to: f32,
         #[serde(default)]
         to_sequence: Option<SequenceId>,
+        #[serde(default)]
+        mode: CopyMode,
     },
     /// Replaces line `index` of a cue, or adds the line at the end.
     PutCueLine {
@@ -999,15 +1006,42 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             number,
             to,
             to_sequence,
+            mode,
         } => {
             if !(to.is_finite() && to > 0.0) {
                 return Err(EditError::Invalid("cue numbers start above 0".into()));
             }
             let mut cue = cue_mut(show, sequence, number)?.clone();
-            let dest = sequence_mut(show, to_sequence.unwrap_or(sequence))?;
-            if dest.cues.iter().any(|c| c.number == to) {
-                return Err(EditError::Invalid(format!("cue {to} already exists")));
+            let dest_id = to_sequence.unwrap_or(sequence);
+            if dest_id == sequence && to == number {
+                return Ok(Value::Null);
             }
+            let exists = sequence_mut(show, dest_id)?
+                .cues
+                .iter()
+                .any(|c| c.number == to);
+            if exists {
+                let lines = match mode {
+                    CopyMode::Empty => {
+                        return Err(EditError::Invalid(format!(
+                            "cue {to} already exists: use /merge or /overwrite"
+                        )))
+                    }
+                    CopyMode::Overwrite => cue.lines,
+                    CopyMode::Merge => {
+                        let mut lines = cue_mut(show, dest_id, to)?.lines.clone();
+                        merge_lines(show, &mut lines, cue.lines);
+                        lines
+                    }
+                };
+                let t = cue_mut(show, dest_id, to)?;
+                t.lines = lines;
+                if mode == CopyMode::Overwrite && t.name.is_empty() {
+                    t.name = cue.name;
+                }
+                return Ok(Value::Null);
+            }
+            let dest = sequence_mut(show, dest_id)?;
             cue.number = to;
             dest.cues.push(cue);
             sort_cues(dest);

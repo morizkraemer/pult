@@ -579,3 +579,36 @@ fn store_remove_with_hand_colour_takes_a_colour_preset_line_out() {
         }
     }
 }
+
+/// Moriz, 11 Dec: two cues of one sequence into one. MA3: Copy Cue 2 At 1
+/// /Merge adds cue 2's lines to cue 1; /Overwrite replaces them.
+#[test]
+fn copy_cue_onto_a_cue_merges_or_overwrites() {
+    let mut show = sample_show();
+    let seq = show.sequences[0].id;
+    let n: Vec<f32> = show.sequences[0].cues.iter().map(|c| c.number).collect();
+    let (a, b) = (n[0], n[1]);
+    let la = show.sequences[0].cues[0].lines.clone();
+    let lb = show.sequences[0].cues[1].lines.clone();
+    let cmd =
+        |mode: &str| format!(r#"{{"op":"copy_cue","sequence":{seq},"number":{b},"to":{a}{mode}}}"#);
+    // No option: refused, nothing changes.
+    let before = show.clone();
+    assert!(edit(&mut show, &cmd("")).is_err());
+    assert_eq!(show, before);
+    // Merge: cue a has its own lines and cue b's (as merge_lines combines them).
+    edit(&mut show, &cmd(r#","mode":"merge""#)).unwrap();
+    let mut want = la.clone();
+    pult_core::edit::merge_lines(&before, &mut want, lb.clone());
+    let got = &show.sequences[0].cues[0];
+    assert_eq!(got.number, a);
+    assert_eq!(got.lines, want);
+    assert_eq!(show.sequences[0].cues.len(), before.sequences[0].cues.len());
+    // Overwrite: cue a now holds exactly cue b's lines, keeps its name.
+    let name = got.name.clone();
+    edit(&mut show, &cmd(r#","mode":"overwrite""#)).unwrap();
+    assert_eq!(show.sequences[0].cues[0].lines, lb);
+    if !name.is_empty() {
+        assert_eq!(show.sequences[0].cues[0].name, name);
+    }
+}

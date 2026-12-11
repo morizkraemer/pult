@@ -253,6 +253,7 @@ don't visibly move while fading up. MIB runs as soon as the cue's fade ends.
 | To | Type |
 |----|------|
 | Copy a cue | `Copy Cue 2 At 7` |
+| Merge two cues | `Copy Cue 2 At 1 /Merge` adds cue 2's lines to cue 1 (a preset replaces one of the same kind on the same group). `/Overwrite` replaces cue 1's lines. Without an option Pult asks. Delete cue 2 afterwards if you no longer need it. |
 | Renumber a cue | `Move Cue 2 At 2.5` |
 | Delete cues | `Delete Cue 3 Thru 5` |
 | Name a cue | `Label Cue 3 "Chorus"` |
