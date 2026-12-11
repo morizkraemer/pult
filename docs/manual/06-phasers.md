@@ -1,0 +1,87 @@
+# 6. Phasers
+
+Pult's moving effects are MA3 phasers: a few **steps** of values the fixtures
+move between, spread in time across the selection. There is no separate
+effects engine and no "make an effect" key.
+
+## Make a phaser from the programmer (steps)
+
+The encoder bar's step bar reads `‹ 1/1 ›  All`.
+
+1. Select fixtures and give them a value (step 1).
+2. Press **›** (or `Next Step`): the bar shows `2/1`, an empty step 2.
+3. Give a value. Now there are two steps: the fixtures move between them.
+4. More steps the same way. **All** (`Step All`) edits every step at once.
+
+With **Step** held (tap the step number to latch it), each preset you tap
+goes into its own step: tap Red, Blue, Green for a three-colour chase. A
+latched Step lets go on Clear and on a new selection.
+
+| Typed | Result |
+|-------|--------|
+| `Next Step`, `Prev Step` | Move through the steps |
+| `Step 3` | Go to step 3 |
+| `Step All` | Edit all steps |
+| `Delete Step 2` | Remove step 2 (one step left = a static value again) |
+
+A new step phaser runs at 60 BPM, one beat per step.
+
+## Speed, phase and the other layers
+
+Switch the encoder bar to a phaser layer group:
+
+| Layer | Meaning |
+|-------|---------|
+| **Speed** | BPM of the phaser (or linked to a speed master, see [chapter 9](09-masters.md)) |
+| **Phase** | Where each fixture is in the cycle. Turning fans it: fixture k of n gets k/n of the turn, so a turn from 0 makes a chase. |
+| **Measure** | Beats per cycle. Unset, the cycle is the step widths added together. Quarter beats, eighths in Fine. |
+| **Width** | A step's length in beats. A wider step makes the whole phaser slower unless Measure is set (same as MA3). |
+| **Accel / Decel** | How the move into a step eases (MA3's proportional accel/decel). |
+| **Transition** | How much of the step is moving versus holding. |
+
+`Phase 0 Thru 270` sets a spread; `Phase Reset` puts all fixtures in phase.
+MAtricks (Blocks, Groups, Wings) decide which fixtures share a phase.
+
+## Store a phaser
+
+Phasers live in presets (MA3): `Store Preset 2.5 "Circle"`. Apply it like any
+preset. Store the programmer into a cue to put the phaser in the cue.
+
+## Phaser editor
+
+The *Phaser editor* window edits the selected programmer phaser or a phaser
+preset (`Edit Preset 2.5`). At large sizes it has:
+
+- **Step bar** with step selection.
+- **2D view** for Pan/Tilt: drag points, **Move handles** for the curve
+  handles, **Select / lasso**, Mirror X/Y/Time, Swap XY, Flip, Reset spline.
+- **1D view** stacked per attribute, with a row of attribute ticks (MA3 At
+  Filter): dragging one moves the other ticked attributes too.
+- **Abs** and **Rel** layers together (absolute values plus a relative move).
+- **Sheet** view: steps × attributes as numbers.
+- Settings: Speed, Speed master, Phase, Width, Transition, Base, Size,
+  On stop (fade, snap, finish) with stop fade, NShot, Direction.
+
+Medium windows show the curve and steps; small ones the curve and a preview.
+
+The **2D Bar** layer on the encoder bar moves, scales, rotates and stretches a
+Pan/Tilt shape.
+
+## Phaser forms and shapes
+
+- *Phaser forms*: tap a form and the edited attributes get new steps that
+  draw it (MA3 Forms).
+- *Shapes* pool: MA3 shapes, the timing curve of a phaser's steps (12 built
+  in: Linear, Sine, Ease in, Ease out, Snap, Swing, Saw up, Saw down…). `Shape 3` links the edited
+  phaser's timing and curves to shape 3; `Store Shape 13 "Kick"` stores them;
+  `Edit Shape 3` opens the *Shape editor*. Changing a shape changes every
+  phaser linked to it.
+
+## Stomp
+
+**Stomp** stops running phasers on the selection and holds the value they
+were at. `Stomp FeatureGroup "Position"` or `Stomp Attribute "Pan"` limits it.
+
+> **Differs from MA3:** Pult adds **Size** and **On stop** to phasers. MA3's
+> Auto view in the editor and handles in the Abs+Rel view are not built.
+> Speed Scale per sequence is not built.

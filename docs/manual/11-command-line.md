@@ -1,0 +1,139 @@
+# 11. Command line reference
+
+The command line takes MA3 syntax. Keywords are not case sensitive and take
+MA3's short forms (`St` for Store, `Seq` for Sequence, `G` for Group…).
+Names go in quotes, or without quotes at the end of a Label command.
+
+**Syntax:** `[Function] [Object] [numbers] [At value] [/options]`
+
+- A bare number is a fixture: `5 At 50`.
+- `Thru`, `+`, `-` build lists: `1 Thru 10 - 4 + 12`.
+- `At` gives a value or a target: `At 50`, `At Preset 4.2`, `At Executor 1.5`.
+- An object with a dot is pool.number or page.slot: `Preset 4.2`, `Executor 2.5`.
+- Tapping a pool tile, executor, view button or cue row types that object.
+
+## Objects
+
+| Keyword | Short | Example |
+|---------|-------|---------|
+| Fixture | `F`, `Fi` | `Fixture 1 Thru 10`, `301.3` (cell) |
+| Group | `G`, `Gr` | `Group 2` |
+| Preset | `P`, `Pr` | `Preset 4.3` (bare `Preset 3` = current feature group's pool) |
+| Sequence | `Seq`, `Sq` | `Sequence 3` (also selects it) |
+| Cue | `C`, `Cu` | `Cue 5`, `Sequence 2 Cue 5` |
+| Executor | `E`, `Exec` | `Executor 1.5`, `Executor 5` (current page) |
+| Page | `Pa` | `Page 2`, `Page +`, `Page "Band"` |
+| View | `Vi` | `View 3` |
+| ViewButton | `VB` | `ViewButton 1.4` (screen.button) |
+| Macro | `Ma`, `Mac` | `Macro 2` (runs it) |
+| Shape | `Sha` | `Shape 3` |
+| Layout | `Lay` | `Layout 2` |
+| Master | `Mas` | `Master 3.1` (speed masters only) |
+| Attribute | `Att`, `Attr` | `Attribute "Pan" At 30` |
+| FeatureGroup | `FG`, `Feature` | `Stomp FeatureGroup "Position"` |
+| Select | `Sel` | `Select Sequence 3`, `Select Executor 1.5` |
+
+## Functions
+
+| Keyword | Short | Does | Examples |
+|---------|-------|------|----------|
+| Store | `St`, `Sto` | Store programmer into an object | `Store Cue 5`, `Store Preset 4.2 "Red"`, `Store Group 3`, `Store View 7`, `Store Page 3 "Encore"`, `Store Executor 5` |
+| Store Default | | Programmer values become the selected fixtures' defaults | `Store Default`, `Store Default /remove` |
+| Update | `Up`, `Upd` | Write programmer changes where they are stored | `Update`, `Update Cue 3`, `Update Preset 4.2`, `Update Executor 5` |
+| Delete | `De`, `Del` | Delete | `Delete Cue 3 Thru 5`, `Delete Group 4`, `Delete Executor 1.5` (empties it), `Delete Step 2` |
+| Label | `La`, `Lab` | Name | `Label Group 3 Front wash`, `Label Fixture 1 Thru 4 "Spot 1"` (numbers count up), `Label Executor 1.5 "Band"` (names its sequence) |
+| Assign | `As`, `Ass` | Put an object somewhere | `Assign Sequence 3 At Executor 1.5`, `Assign Group 2 At Executor 9`, `Assign Master 3.1 At Executor 11`, `Assign View 4 At ViewButton 1.4` |
+| Copy | `Co`, `Cop` | Copy | `Copy Cue 2 At 7`, `Copy Sequence 1 At 5`, `Copy Preset 4.2 At 4.9`, `Copy Group 1 At 8`, `Copy Executor 1.5 At 1.8`, `Copy Page 1 At 3` |
+| Move | `Mo`, `Mov` | Move (objects in the way shift one on) | `Move Cue 2 At 2.5`, `Move Preset 4.2 At 4.9`, `Move Executor 1.101 At 1.1` |
+| Edit | `Ed` | Open for editing | `Edit Cue 3` (blind edit), `Edit Executor 1.5` (settings), `Edit Preset 2.3` (its phaser), `Edit Macro 2`, `Edit Shape 3` |
+| Go | `Go+` | Next cue | `Go`, `Go Executor 1.5`, `Go Sequence 3` |
+| Go- | `GoBack`, `Back` | Previous cue | `Go- Executor 1.5` |
+| Goto | | Jump to a cue | `Goto Cue 5`, `Goto Cue 5 Sequence 2` |
+| Off | | Turn off (or take a fixture out of the selection) | `Off`, `Off Executor 1.5`, `Off Fixture 3` |
+| Pause | | Pause fades and triggers | `Pause Executor 1.5` |
+| Fix | | Show an executor on every page (toggles) | `Fix Executor 1.5`, `Fix Executor 1.1 Thru 1.5 /on` |
+| Learn | `Lea` | Tap tempo | `Learn Master 3.1`, `Learn Executor 1.11` |
+| Clear | `Clr` | Clear the programmer (selection, active, all) | `Clear` |
+| Oops | | Undo the last show change | `Oops` |
+| Release | `Rel` | Release value | `Release`, `Fixture 3 Release`, `Attribute "Pan" At Release` |
+| Invert | `Inv` | Select the other fixtures of the selected groups | `Invert` |
+| Align | `Ali` | Align mode, or cycle | `Align /`, `Align <`, `Align >`, `Align ><`, `Align <>`, `Align Off` |
+| Block / Unblock | `Blo` / `Unb` | Restate tracked values / drop repeats (tracking sequences) | `Block Cue 5` |
+| Cook | | Freeze recipe lines into fixed values | `Cook Cue 3`, `Cook Sequence 2` |
+| Stomp | `Stom` | Stop phasers, hold their value | `Stomp`, `Group 2 Stomp`, `Stomp Attribute "Pan"` |
+| Blind | `Bli` | Toggle Blind | `Blind` |
+| Highlight | `Hi`, `High` | Toggle Highlight | `Highlight` |
+| Freeze | `Frz` | Toggle Freeze | `Freeze` |
+| Preview | `Prvw` | Show a cue blind | `Preview Cue 3`, `Preview` (end) |
+| ProgTime | `PTime`, **Time** key | Programmer fade time | `ProgTime 2`, `ProgTime 0` |
+
+## Values and timing
+
+| Typed | Meaning |
+|-------|---------|
+| `At 50`, `Full`, `Zero`, `At Full` | Dimmer level |
+| `At 0 Thru 100` | Fan over the selection |
+| `Attribute "Tilt" At 50` | Another attribute |
+| `At Default` | The fixtures' defaults |
+| `At Preset 4.2`, `Preset 4.2` after a selection | Apply a preset |
+| `Fade 3`, `Fade 0 Thru 2`, `Delay 1` | Individual times for the selection |
+| `Cue 3 CueFade 0/5`, `Cue 3 Fade 0/5`, `Cue 3 Time 0/5` | Cue in/out fade |
+| `Cue 3 CueDelay 0/2` | Cue in/out delay |
+| `Phase 0 Thru 270`, `Phase Reset` | Phaser phase spread |
+| `Master 3.1 At 50`, `Master 3.1 At BPM 120` | Speed master |
+| `If Group 2` | Keep only fixtures also in group 2 |
+
+## Selection grid and steps
+
+| Typed | Meaning |
+|-------|---------|
+| `Down`, `Up` | Next / previous grid row |
+| `Grid 0 / 2` | Move the grid cursor |
+| `Grid "New Line"`, `Grid "Append X"`, `Grid "None"` | How new fixtures are placed |
+| `Next Step`, `Prev Step`, `Step 3`, `Step All` | Programmer steps |
+| `Delete Step 2` | Remove a step |
+
+## Options
+
+| Option | With | Meaning |
+|--------|------|---------|
+| `/merge` | Store, Copy | Add to what is there |
+| `/overwrite` | Store, Copy | Replace what is there |
+| `/remove` | Store, Store Default | Take the programmer's attributes out |
+| `/release` | Store Cue | Store release values for them |
+| `/create` | Store | Only into a new object |
+| `/cueonly` | Store Cue | Don't track into the next cue |
+| `/skiptracked`, `/noskiptracked` | Store Cue | Skip values that already track in |
+| `/dimmer` `/position` `/gobo` `/color` `/beam` `/focus` `/control` | Store Cue, Store Preset | Only that feature group (cue) or that pool (preset) |
+| `/selective`, `/global`, `/universal` | Store Preset | Preset mode for this store |
+| `/force` | Delete | Delete even if it is used |
+| `/on`, `/off` | Fix | Force on or off |
+| `/swap` | Move Executor | Swap with the executor there |
+
+## Keys
+
+- Only one function keyword at a time: **Copy** after **Store** replaces it.
+- **Assign** twice = **Label**.
+- **Store** held = Store settings.
+- **Oops** with something typed is backspace.
+- **Clear** with something typed clears the line, otherwise clears the
+  programmer.
+- **Please** (Enter) runs the line.
+
+## Macros
+
+A macro is a list of command lines run one after another.
+
+| To | Do |
+|----|----|
+| Make or edit | `Edit Macro 2` or `Store Macro 2`, then type lines in the editor |
+| Run | `Macro 2` or tap its tile in the *Macros* pool |
+| Wait inside a macro | a line `Wait 2` |
+| Rename, delete | `Label Macro 2 "Reset"`, `Delete Macro 2` |
+| Stop a running macro | **Off** in *Running playbacks* |
+
+Macros run on the screen, through the command line.
+
+> **Not built yet (MA3 has):** Remove (Delete Delete), Paste, Exchange,
+> EditSetting, Kill, Park, Knockout, SelFix, Call, Set, Lua plug-ins, MA3's
+> variables and `@` placeholders in macros, editable PC keyboard shortcuts.

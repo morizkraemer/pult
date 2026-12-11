@@ -8,6 +8,8 @@ change freely without touching the engine.
 The web UI lives in `ui/` (Svelte + TypeScript, built with Vite). `pultd` serves
 the built UI at `/`; the bare debug page stays at `/debug`.
 
+**Using Pult:** see the [user manual](docs/manual/README.md).
+
 ## Layout
 
 | Crate | What it is |

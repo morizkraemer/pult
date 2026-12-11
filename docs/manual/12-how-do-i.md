@@ -1,0 +1,195 @@
+# 12. How do I…
+
+Short recipes for common jobs. Each links to the chapter with the details.
+
+## Cues
+
+### …remove a colour from a cue?
+
+What you want decides the method:
+
+**A. The cue should no longer store colour for those fixtures** (in a
+tracking sequence, the colour from an earlier cue then tracks in):
+
+1. Select the fixtures: `Group 2`.
+2. Put their colour attributes in the programmer, any value: tap any colour
+   preset, or touch the colour in the Color picker.
+3. `Store Cue 3 /remove`, or **Store**, tap cue 3, choose **Remove**.
+
+Only *which* fixtures and attributes the programmer holds matters, not the
+values. Pult also cuts them out of group and preset lines and keeps the rest
+of those lines.
+
+**B. The colour should stop in cue 3** (nothing tracks in; the fixtures go
+back to what other playbacks or their defaults give): same steps, but
+`Store Cue 3 /release`.
+
+**C. The colour is its own line** (for example "Group 2: Preset 4.3"): in the
+*Cue sheet*, select cue 3, tap the line under **Lines**, **Delete line**.
+
+To remove a fixture from a cue completely: select it, `At Default` (puts all
+its attributes in the programmer), `Store Cue 3 /remove`.
+
+→ [Store options](07-cues-and-sequences.md#store-into-a-cue-that-exists-store-options)
+
+### …change a cue without touching the stage?
+
+`Edit Cue 3` (or **Blind edit** in the Cue sheet). The cue loads into the
+programmer in Blind; change it, `Store`, choose **Overwrite**. →
+[Edit Cue](07-cues-and-sequences.md#edit-cue-blind-edit)
+
+### …tweak what's on stage and keep it?
+
+Change values while the cue runs, then `Update`. Values are changed where
+they are stored (in the cue they track from). → [Update](07-cues-and-sequences.md#update)
+
+### …snap lights up but fade them out slowly?
+
+`Cue 3 CueFade 0/5`: intensity up and everything else in 0 s, intensity down
+over 5 s. Or type `0/5` in the Fade cell of the Cue sheet. →
+[Split fade](07-cues-and-sequences.md#split-inout-fade-ma3-05)
+
+### …insert a cue between two cues?
+
+`Store Cue 2.5`, or **Insert cue** in the Cue sheet.
+
+### …make a cue run by itself after the previous one?
+
+Cue sheet > Cue settings > **Trigger**: tap to cycle Go → Follow (starts when
+the previous fade ends) → Wait (n seconds after the previous cue started).
+
+### …make a change in one cue only (not track on)?
+
+`Store Cue 5 /cueonly`, or **Cue only** in the Store options pop-up. Cue 6
+keeps what it had.
+
+## Sequences and executors
+
+### …select which sequence Store Cue goes into?
+
+Tap the sequence in the *Sequences* pool, tap an executor's label, or type
+`Sequence 3`. The Cue sheet follows. → [Selected sequence](07-cues-and-sequences.md#the-selected-sequence)
+
+### …put a sequence on an executor?
+
+`Assign Sequence 3 At Executor 1.5`. Or hold the sequence's tile, slide to
+**Assign**, tap the executor. Or open the executor's settings (hold its
+label), **Holds**, pick the sequence. → [Assign](08-executors-and-pages.md#assign-something-to-an-executor)
+
+### …copy a sequence?
+
+`Copy Sequence 1 At 5`. Onto a number that is taken, Pult asks Merge or
+Overwrite. Or **Copy**, tap the sequence tile, tap an empty tile. The copy is
+not on an executor yet; assign it.
+
+### …make a new sequence on an empty fader?
+
+Build the look, **Store**, tap the empty executor. Pult makes a new sequence
+with cue 1 and puts it there.
+
+### …stop a sequence fading out slowly, or cut it?
+
+The **Off fade** (sequence setting, Cue sheet > Sequence) is how long **Off**
+takes. Press Off twice to cut it.
+
+### …understand off fade vs out fade?
+
+- **Out fade** is per *cue*: how fast intensity goes down when that cue
+  plays (the 5 in `0/5`).
+- **Off fade** is per *sequence*: how fast everything fades when you turn the
+  sequence off.
+
+### …keep moving lights from moving while they fade in (MIB)?
+
+Turn on **MIB** for the sequence (executor settings > MIB, or Cue sheet >
+Sequence). After each cue finishes, fixtures that are dark in it and lit in
+the next cue move to the next cue's position, colour and beam in the dark. →
+[MIB](07-cues-and-sequences.md#mib-move-in-black)
+
+### …have an executor on every page?
+
+`Fix Executor 1.10`, or **Fix** in its settings. It shows a FIX tag and covers
+that slot on every page. `Fix Executor 1.10` again releases it. →
+[Fix](08-executors-and-pages.md#off-off-fade-and-fix)
+
+### …make one sequence win over another?
+
+Give it a higher **Priority** (executor settings > Playback, or Cue sheet >
+Sequence). Higher always wins, intensity too. At equal priority intensity is
+HTP and everything else is LTP (latest Go). →
+[Priority](08-executors-and-pages.md#priority)
+
+### …make colour buttons that replace each other?
+
+Put each colour on a button executor, then give their sequences the same
+**Exclusive group** (executor settings > Protect). Pressing one turns the
+others off with their off fade. → [Exclusive groups](08-executors-and-pages.md#exclusive-groups)
+
+### …name a page and jump to it?
+
+`Store Page 2 "Band"`, then `Page "Band"` or tap it in the *Pages* pool.
+
+## Programmer and presets
+
+### …change what fixtures rest at (Store Default)?
+
+Select the fixtures, give them the values they should rest at, `Store
+Default`. Release, `At Default` and idle fixtures now go there. `Store
+Default /remove` goes back to the fixture type's defaults. →
+[Store Default](05-presets.md#store-default)
+
+Example: Stairville Remus QuadZoom, whose curve channel defaults to S-curve
+and shifts mixed colours. Select the Remus, set their curve channel to
+Linear on the encoder bar (Control feature group, or `Attribute "<name>" At
+<value>` with the channel's name from the type), then `Store Default`.
+
+### …make a colour preset that works on every fixture type?
+
+Store it **Universal**: `Store Preset 4.7 /universal`, or set Preset Mode to
+Universal in the Store settings first. → [Preset modes](05-presets.md#preset-modes-selective-global-universal)
+
+### …fan values across fixtures?
+
+`At 0 Thru 100`, or **Align** then turn the encoder. → [MAtricks](04-selection-and-programmer.md#matricks)
+
+### …set fixtures one at a time?
+
+Select them, then **Next** / **Prev** step through them; the encoder edits only
+the current one. **All** goes back to all.
+
+## Phasers and speed
+
+### …make a chase?
+
+Select fixtures, `At 100`, **›** (next step), `At 0`. Turn the **Phase**
+encoder for the chase spread, **Speed** for the tempo. Store into a preset or
+cue. → [Phasers](06-phasers.md)
+
+### …make a colour chase from presets?
+
+Select fixtures, hold **Step** (or tap the step number to latch it) and tap
+Red, Blue, Green presets. Each becomes a step.
+
+### …make phasers follow a tap tempo?
+
+Put speed master 1 on a fader: `Assign Master 3.1 At Executor 1.11`. Set the
+sequence's **Speed master** to 3.1 (executor settings > Speed). Tap **Learn**
+on the speed master's executor on the beat, or `Master 3.1 At BPM 128`. →
+[Speed masters](09-masters.md#speed-masters-31---316)
+
+## Show and setup
+
+### …start a new show but keep my patch?
+
+Menu > Backup > **New Show**, set **Patch** to Keep (Views, screen rights,
+controllers and DMX protocols are kept by default), give it a name. → [Shows](01-getting-started.md#shows-saving-and-autosave)
+
+### …go back to an older version?
+
+Menu > Backup > Versions > **Load** (tap twice).
+
+### …play the F1's pads on my button executors?
+
+They follow the controller ring: drag its tag in the *Button executors*
+window over the buttons you want, and press **Shift** on the F1 to put the
+pads on the ring. → [Controller ring](10-controllers.md#controller-ring-pad-controllers)

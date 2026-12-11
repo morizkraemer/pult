@@ -1,0 +1,246 @@
+# 7. Cues and sequences
+
+A **sequence** is a cue list. Each **cue** holds lines: a target (fixtures
+or a group) with content (values, a preset, a phaser, or a release). Lines
+that use a group or a preset stay linked: add a fixture to the group or edit
+the preset, and the cue follows.
+
+## The selected sequence
+
+As on MA3, one sequence is **selected**. Store Cue, Goto, Delete Cue and the
+other cue commands without a sequence number act on it. The *Cue sheet*,
+*Sequence sheet* and *Tracking sheet* follow it (unless pinned in their
+window settings).
+
+Select a sequence by:
+
+- tapping its tile in the *Sequences* pool,
+- selecting an executor that holds it (tap its label, or `Executor 1.3`),
+- typing `Select Sequence 3` or just `Sequence 3`.
+
+Before you pick one, the sequence on executor 1.1 is selected.
+
+## Store a cue
+
+1. Build the look in the programmer.
+2. Press **Store** and tap the target, or type it:
+
+| Typed | Result |
+|-------|--------|
+| `Store Cue` | Next whole cue number in the selected sequence |
+| `Store Cue 5` | Cue 5 of the selected sequence |
+| `Store Cue 5 "Verse"` | With a name |
+| `Store Cue 2.5` | A cue between 2 and 3 |
+| `Store Sequence 4 Cue 1` | Into sequence 4 (made if new) |
+| **Store**, tap an executor | Next cue in the sequence on that executor. On an empty executor: a new sequence, assigned there |
+| **Store**, tap a row in the *Cue sheet* | Into that cue |
+| `Store Cue 5 /color /position` | Only those feature groups (filter) |
+| `Store Cue 5 /cueonly` | The change doesn't track into cue 6 |
+
+A new cue has fade 0, trigger Go.
+
+### Store into a cue that exists: Store options
+
+Without an option, storing into an existing cue opens the **Store options**
+pop-up:
+
+| Option | Typed | What it does |
+|--------|-------|--------------|
+| **Merge** | `/merge` | Adds the programmer to the cue. Values already in the cue are changed in place. |
+| **Overwrite** | `/overwrite` | The cue holds only the programmer from now on. |
+| **Remove** | `/remove` | Takes every attribute the programmer holds *out of* the cue (the values themselves don't matter, only which fixtures and attributes). Also cuts them out of preset and group lines; the rest of a line stays. |
+| **Cancel** | | Stores nothing. |
+| Release | `/release` | Not in the pop-up: typed, or set as the Store settings default. Strips what the programmer holds from the cue like Remove, and stores release values instead, so those attributes stop tracking in. |
+
+The pop-up also has **Cue only**, **Skip tracked** (tracking sequences only)
+and the feature **Filter** chips.
+
+### Store settings
+
+Hold **Store** (or Menu > Store settings) to set what every Store does
+without options, per screen:
+
+| Setting | Choices |
+|---------|---------|
+| If not empty | Ask (the pop-up), Merge, Overwrite, Remove, Release |
+| Cue | Tracking, Cue Only |
+| Shield tracked values | Off, ↑0, >0 (MA3 Tracking Shield: storing into an earlier cue doesn't change later cues' intensity from or above zero) |
+| Skip tracked values | Off, On (Pult, from dot2: values that already track in unchanged are not stored again) |
+| Preset Mode | Selective, Global, Universal ([chapter 5](05-presets.md)) |
+
+**Save prefs / Load prefs** keep them.
+
+## Update
+
+`Update` writes the programmer into the current cue of running sequences.
+`Update Cue 3` updates cue 3 of the selected sequence; `Update Sequence 2`
+its current cue. A value is changed where it is stored: a tracked value is
+updated in the cue it comes from, a value inside a group line stays in the
+group line. Values the cue doesn't hold yet are not added (use Store /merge
+for that).
+
+## Edit Cue (blind edit)
+
+`Edit Cue 3`, or **Blind edit** in the *Cue sheet*:
+
+1. Cue 3's lines are loaded into the programmer.
+2. **Blind** goes on and **Preview** shows cue 3, so the stage keeps what it
+   was doing.
+3. Change values; `Store` (nothing else typed) stores back into cue 3. Choose
+   **Overwrite** in the pop-up to make the cue exactly the programmer,
+   **Merge** to add.
+4. Storing through the pop-up, or **End edit** in the Cue sheet, leaves the
+   edit: programmer cleared, Blind and Preview off. (If your Store settings
+   answer the pop-up for you, press **End edit** yourself.)
+
+Edit Cue keeps your fixture selection.
+
+## Cue timing
+
+Each cue has **Fade**, **Delay** and a **Trigger**:
+
+- **Go**: waits for Go.
+- **Follow**: starts when the previous cue's fade ends.
+- **Wait n**: starts n seconds after the previous cue started.
+
+### Split in/out fade (MA3 0/5)
+
+A cue can fade intensity going *down* differently from everything else:
+
+- **In fade**: intensity going up, and every other attribute.
+- **Out fade**: intensity going down.
+
+Type them with a slash:
+
+| Typed | In | Out |
+|-------|----|-----|
+| `Cue 3 CueFade 0/5` | 0 s (snap up) | 5 s down |
+| `Cue 3 CueFade 2/` | 2 s | unchanged |
+| `Cue 3 CueFade /5` | unchanged | 5 s |
+| `Cue 3 CueFade 7` | 7 s | 7 s (linked) |
+| `Cue 3 CueDelay 0/2` | delay 0 | delay 2 s for intensity going down |
+
+`Cue 3 Fade 0/5` and `Cue 3 Time 0/5` work too. In the *Cue sheet* the
+calculator has a `/` key, and the sheet shows **In Fade, Out Fade, In Delay,
+Out Delay** columns (Out is dim while linked to In; in a narrow window In
+shows `0/5`). Fixtures fading out keep their colour until the out fade ends.
+
+### Individual fades per fixture
+
+The encoder bar's **Fade** and **Delay** layers, or `Fade 0 Thru 3`, give the
+selected fixtures their own times; Store writes them into the cue line. A
+delay fanned across fixtures makes the cue ripple in. A line's own time wins
+over the cue's in and out times.
+
+## Tracking
+
+A sequence with **Tracking** on is an MA3 tracking list: a cue only stores
+what changes, and everything else tracks in from earlier cues.
+
+> **Differs from MA3:** new sequences start with Tracking **off** (each cue
+> holds its whole look). Turn it on in the Cue sheet's Sequence settings.
+
+- LTP is per attribute: a Go sends only what the cue stores or changes, so
+  tracked values don't take fixtures back from a sequence started since.
+  Goto, starting a sequence, and cues with Assert send everything.
+- **Cue only** (`/cueonly`): the next cue gets back what it had before, so
+  the change doesn't track on.
+- **Block** (`Block Cue 5`): the cue restates every tracked value as its own.
+  **Unblock** removes values that only repeat what tracks in.
+- **Release** values stop a value tracking.
+
+The *Tracking sheet* shows, per fixture and attribute, each cue's value and
+where it comes from: set here, tracked, or released.
+
+Engine-only, no button or keyword yet: cue **Assert**, cue **Release** (nothing
+tracks in), **Tracking distance**, **Break**, sequence **Off when overridden**.
+
+## Cue sheet
+
+The *Cue sheet* window edits the selected sequence:
+
+- The cue list with In/Out fade and delay, trigger, name.
+- **Lines** of the selected cue (recipes): target, content, own timing. **Edit
+  line**, **Delete line**, **Add line** (merge the programmer as a new line),
+  **Cook**.
+- **Cue settings** tab: Trigger, Fade, Delay, Label, Trig time, Note, and in
+  tracking sequences Block / Unblock.
+- **Sequence** tab: Name, Tracking, Wrap around, Priority, Auto start, Off at
+  zero, Off fade, MIB, Speed master, Rate master.
+- Buttons: **Store**, **Update**, **Blind edit**, **Insert cue**, **Copy**,
+  **Move**, **Delete**, **Label**.
+
+Any waiting command takes a tapped row: **Delete** then tap row 4 deletes cue 4.
+
+## Recipes and Cook
+
+Every cue line is a live recipe: target + content + MAtricks + timing,
+worked out every frame. A group line picks up fixtures added to the group; a
+preset line picks up preset changes. `Cook Cue 3` (or `Cook Sequence 2`)
+freezes recipe lines into fixed per-fixture values.
+
+> **Differs from MA3:** MA3 must cook recipes before they play; in Pult they
+> play live and Cook is only a freeze.
+
+## Sequence settings
+
+Set in the *Cue sheet*'s Sequence tab or in [executor
+settings](08-executors-and-pages.md#executor-settings):
+
+| Setting | Meaning |
+|---------|---------|
+| Tracking | See above. |
+| Wrap around | Go after the last cue goes to the first. |
+| Priority | Lowest, Low, Normal, High, Highest. See [priority](08-executors-and-pages.md#priority). |
+| Auto start | Raising the fader from 0 starts the sequence. |
+| Off at zero | Pulling the fader to 0 turns it off. |
+| Off fade | How long **Off** takes to fade the sequence out. A second Off during the fade cuts it. |
+| MIB | Move in black, below. |
+| Speed master / Rate master | [Chapter 9](09-masters.md). |
+| Exclusive group | [Chapter 8](08-executors-and-pages.md#exclusive-groups). |
+
+### Off fade vs out fade
+
+- **Out fade** belongs to a *cue*: how fast intensity goes down when that cue
+  plays (the 5 in `0/5`).
+- **Off fade** belongs to the *sequence*: how fast everything fades when you
+  turn the sequence **Off**.
+
+### MIB (move in black)
+
+With MIB on, once a cue has finished, fixtures that are dark in it but lit in
+the next cue already move to the next cue's position, colour and beam. They
+don't visibly move while fading up. MIB runs as soon as the cue's fade ends.
+
+> **Differs from MA3:** no MIB delay or MIB fade setting, no per-cue MIB
+> mode, no "MIB Never" on cues.
+
+## Playing sequences
+
+| Typed / key | Result |
+|-------------|--------|
+| `Go`, **Go+** | Next cue of the selected executor (or selected sequence) |
+| `Go-` | Previous cue |
+| `Goto Cue 5` | Jump to cue 5 (sends everything) |
+| `Off` | Turn off, over the off fade |
+| `Pause` | Freeze fades and triggers; Go+ resumes |
+| `Go Sequence 3`, `Go Executor 1.5` | A specific one |
+
+## Cue and sequence housekeeping
+
+| To | Type |
+|----|------|
+| Copy a cue | `Copy Cue 2 At 7` |
+| Renumber a cue | `Move Cue 2 At 2.5` |
+| Delete cues | `Delete Cue 3 Thru 5` |
+| Name a cue | `Label Cue 3 "Chorus"` |
+| Copy a sequence | `Copy Sequence 1 At 5` (onto a used number: Merge or Overwrite) |
+| Move a sequence | `Move Sequence 1 At 5` (sequences in the way shift one on) |
+| Delete a sequence | `Delete Sequence 5` (`/force` if it sits on an executor) |
+| Name a sequence | `Label Sequence 5 "Band"` |
+
+`Sequence 2 Cue 3` names cue 3 of sequence 2 for every command.
+
+> **Not built yet (MA3 has):** cue parts, Restart mode, Release First Cue
+> switch, Allow duplicates, the Kill keyword, cue commands (macros in cues),
+> timecode.

@@ -1,0 +1,118 @@
+# 1. Getting started
+
+## What Pult is made of
+
+| Part | What it does |
+|------|--------------|
+| `pultd` | The engine. Holds the show, plays cues, sends DMX 30 times a second over Art-Net and sACN, reads MIDI and HID controllers. Runs headless, for example on a server. |
+| The UI | A web page served by `pultd`. Every browser that opens it is a **screen**. Several screens can run at once (touchscreen, laptop, tablet). |
+
+Only the engine ever sends DMX. If a screen crashes or loses its network, the
+stage keeps its look.
+
+## Start Pult
+
+From the repository folder:
+
+```sh
+./dev.sh                 # builds what changed and starts pultd
+```
+
+Then open <http://localhost:7400>. From another device use the machine's IP
+address, for example `http://192.168.178.20:7400`.
+
+Useful variants:
+
+```sh
+./dev.sh --hot                               # UI with hot reload on :5173 (for UI work)
+./dev.sh -- --artnet-dest 192.168.178.50     # anything after -- goes to pultd
+./dev.sh -- --fresh                          # ignore the autosave, start from the saved show
+./dev.sh -- --show "BHF"                     # open the show called BHF
+```
+
+`pultd --help` lists every option. The most used ones:
+
+| Option | Meaning |
+|--------|---------|
+| `--show <name>` | Show to open (default "Pult"). |
+| `--shows <dir>` | Folder with the show files (default `shows`). |
+| `--fresh` | Start from the latest saved version, not the autosave. |
+| `--fps <n>` | Output rate, default 30 Hz like MA3 (up to 60). |
+| `--artnet-dest <ip>` | Send Art-Net to this node, overriding the show's routes. |
+| `--no-sacn` | Don't send sACN. |
+| `--tls-cert`, `--tls-key` | Also serve HTTPS on port 7443 (needed for tablets, see below). |
+
+On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing extra.
+
+### On a touchscreen or tablet
+
+- **Touchscreen PC:** `scripts/kiosk.sh` (Linux, macOS) or `scripts\kiosk.ps1`
+  (Windows) opens Pult full screen in Chrome kiosk mode, with pinch zoom and
+  swipe-back turned off. Leave with Alt+F4.
+- **Tablet:** browsers only allow wake lock and "Add to Home Screen" on HTTPS.
+  Run `scripts/make-cert.sh <ip>`, start pultd with
+  `--tls-cert certs/pult.pem --tls-key certs/pult-key.pem` and open
+  `https://<ip>:7443`.
+- **Menu > Network > This screen** shows touch support, wake lock and the
+  round trip to the engine.
+
+## The standard show
+
+With no saved show, Pult starts a demo show: ten Showtec Sunstrip Active
+(10-channel mode, each lamp a cell) on universe 1, a few groups, dimmer
+presets, phasers and four sequences on executors 1-4. It is there to play
+with. Start your own with **New Show** (below).
+
+## Output: Art-Net and sACN
+
+**Menu > Output configuration** sets where DMX goes:
+
+- **Interface**: which network card to send from (leave on automatic unless the
+  machine has several).
+- **Routes**: for each Pult universe, Art-Net (node IP and port address) and/or
+  sACN (sACN universe, multicast or a unicast IP, priority 0-200).
+- **ArtPoll reply**: off by default. Leave it off when Capture or another
+  Art-Net program runs on the same computer; it then receives on 6454 and Pult
+  sends to `127.0.0.1`.
+- The status column shows packets sent and errors per route.
+
+Tip: many Art-Net nodes call their first output "Universe 1" but listen on port
+address 0. If a node shows nothing, try port address 0.
+
+The frame rate in the header opens this page; tap the show name for Backup and
+the engine dot for Network.
+
+## Shows, saving and autosave
+
+**Menu > Backup** is the MA3 Backup menu:
+
+- **Save** writes a new version of the show (`shows/<name>/<name>.v0007.json`).
+  Versions are never overwritten.
+- **Oops** undoes the last show change (also the **Oops** key and `Oops`).
+- **New Show** opens the New Show pop-up: a name, and what to keep. As on MA3,
+  show data (patch, groups, presets, cues) is cleared by default; you can keep
+  the patch, views, local settings, controller mappings and DMX protocol
+  settings.
+- **Shows** lists saved shows (**Load latest**, tap twice).
+- **Versions** lists every saved version of this show (**Load**, tap twice).
+  Loading resets playback and the programmer.
+
+**Autosave:** every change is written to `shows/autosave.json` within a second.
+After a crash or restart Pult comes back exactly where it was, including what
+was playing, unless you start with `--fresh` or a saved version is newer than
+the autosave.
+
+> **Differs from MA3:** MA3 saves the show file over itself; Pult keeps every
+> saved version. There is no Save As, rename or delete of shows in the UI yet.
+
+## Screens and rights
+
+Each browser has a **screen number** (Menu > Configure display, or
+`?screen=2` in the URL). Two browsers with the same number show the same
+screen and mirror each other. **Menu > Network** lists connected screens and
+sets their rights: **Full** (everything), **Program** (programmer, Store and
+editing; no Patch, output or show loading) or **Playback only** (executors,
+faders, Go and views; nothing stored).
+
+> **Differs from MA3:** MA3 has users and user profiles. Pult has screen
+> numbers with rights instead; views and screen layouts live in the show.

@@ -1,0 +1,147 @@
+# 2. Views and windows
+
+Pult's screen works like MA3's: a grid you fill with windows, stored as
+views, recalled from view buttons.
+
+```
+┌───────────────────────────────────────────────┬──────┐
+│                                               │ 1.1  │
+│      user area: 20 × 11 grid of windows       │ 1.2  │  view bar
+│                                               │ ...  │
+│                                               │ Menu │
+├───────────────────────────────────────────────┴──────┤
+│ command line                         Clear  Keys  ABC │
+├──────────────────────────────────────────────────────┤
+│ encoder bar                                          │
+├──────────────────────────────────────────────────────┤
+│ playback bar (executor faders and keys)              │
+└──────────────────────────────────────────────────────┘
+```
+
+> **Differs from MA3:** the command line sits *above* the encoder bar, not
+> below it.
+
+## Windows
+
+- **Add a window:** tap an empty grid cell (or drag across empty cells to
+  draw its size). The Add window pop-up lists window types by tab (Common,
+  Pools, Presets, Playback, Tools, All).
+- **Move:** drag the title bar. **Resize:** drag the bottom-right corner.
+  Windows never overlap; a window only grows into free space.
+- **Settings:** tap the window's title tile. Each window type has its own
+  settings (pool kind, columns, which sequence a sheet follows…) and
+  **Delete window**.
+- **Lock windows:** Menu > Configure display > **Lock windows** stops stray
+  touches moving anything during a show.
+
+Every window adapts to its size. Large windows show everything, medium ones
+drop secondary columns, small ones keep only the essentials. Pools can be one
+cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
+
+### Window types
+
+| Group | Windows |
+|-------|---------|
+| Programming | Fixture sheet, Layout view, Selection grid, MAtricks, Color picker, Encoder bar (as a window) |
+| Pools | Groups, Presets (one pool or *dynamic*, which follows the feature group), Sequences, Pages, Views, Macros, Shapes, Phaser forms |
+| Cues | Sequence sheet, Cue sheet (edit cues), Tracking sheet |
+| Playback | Playbacks (fader executors), Button executors, Running playbacks, Masters, Executor config |
+| Phasers | Phaser editor, Shape editor |
+| Tools | Command keys, Command line history, Clock |
+
+Pool tiles are colour-coded by a title block in the pool's colour.
+
+## Views
+
+A view is the arrangement of windows on one screen, with every window's
+settings.
+
+| To | Do |
+|----|----|
+| Store a view | Hold a view button, or **Store** then tap a view button, or `Store View 7 "Busk"` |
+| Recall a view | Tap its view button, or `View 7` |
+| Put a view on a button | `Assign View 7 At ViewButton 1.3`, or type `Assign View 7` and tap the button |
+| Rename | **Label** then tap the view button, or `Label View 7 "Busk"` |
+| Clear a button | **Delete** then tap the view button |
+| Clear the screen | Tap an empty view button |
+
+A `*` after the view name on its button means the screen was changed since
+the view was recalled.
+
+New shows start with views 1 Program, 2 Playback, 3 Phaser, 4 Cues,
+5 Tracking and 6 Shapes.
+
+**Menu > Configure display** (per screen): screen number, grid size, which bars
+are shown (view bar, command line, encoder bar, playback bar), lock.
+
+> **Differs from MA3:** a view covers one screen; multi-screen views and views
+> on executors are not built. Views live in the show, not in a user profile.
+
+## Menu
+
+The **Menu** key under the view bar opens full-screen setup pages in MA3
+order: **Backup**, **Patch**, **Output configuration**, **Input mapping**,
+**Network**, **Configure display**, **Store settings**. The encoder bar and
+playback bar hide while the Menu is open; the command line stays.
+
+## Command line
+
+Type MA3 syntax (see [chapter 11](11-command-line.md)) and press Enter or
+**Please**. Keys and taps on screen objects add words to the line, exactly as
+on MA3: **Store**, then a tap on a pool tile, stores into it.
+
+- **Clear** (left of Keys) is the real Clear key: one press clears the
+  selection, the next the active values, the next everything. It stays lit
+  while there is something to clear.
+- **Keys** opens the command keys pop-up: a numpad on the right and, on the
+  left, the **Keys** page (objects, functions, modes) and the **Options** page
+  (`/Remove`, `/CueOnly`, filters, Block, Unblock, Release, Invert, Align,
+  Fade, Delay, If). It floats above the command line and stays open.
+- **ABC** opens the on-screen keyboard for typing names.
+- The *Command keys* window is the same keys as a window you can place.
+- Only one function keyword sits on the line at a time: pressing **Copy**
+  after **Store** replaces it. **Assign** twice gives **Label** (MA3).
+- Hold **Store** to open the Store settings.
+
+## Encoder bar
+
+The bar under the command line edits the selected fixtures. See
+[chapter 4](04-selection-and-programmer.md#encoder-bar). Each tile:
+
+- **Drag the ring** to turn it on screen.
+- **Tap** the tile to make it the *focused value*, the one a hardware browse
+  encoder turns.
+- **Double tap** for the calculator.
+- **RES** switches coarse and fine; **Readout** switches Natural, percent and DMX.
+
+> **Differs from MA3:** on MA3 a tap opens the calculator. In Pult a tap
+> focuses the value (for the hardware encoder) and a double tap opens the
+> calculator.
+
+## Calculator
+
+Every number field opens a calculator pop-up when tapped: cue times, fader
+values, MAtricks, encoder tiles. It has the numpad, Thru, `+/-`, `%`, Full,
+Half, Zero and ready values for the attribute (specials, presets that hold it,
+channel sets such as gobo names). Cue fade fields have a `/` key for split
+times like `0/5`.
+
+## On-screen keyboard
+
+Name fields and the command line's **ABC** open Pult's QWERTY keyboard. It can
+be full width (docked, the desk moves up), compact inside the pop-up, or
+hidden when a real keyboard is attached. ÄÖÜ and symbols are on layer keys.
+
+## Swipey: press and hold on a tile
+
+Hold a pool tile (group, preset, sequence, view, macro, shape) and slide onto
+one of the keys that appear around your finger, then let go: **Assign, Store,
+Edit, Copy, Label, Move, Delete, Settings**. Right-click with a mouse does
+**Edit**. Copy, Move and Assign then wait for a tap on the target.
+
+Executors have no Swipey: hold the executor's label (or right-click) to open
+its settings.
+
+## Colours
+
+Yellow = selected, red = programmer values, green = running.

@@ -1,0 +1,158 @@
+# 4. Selection and the programmer
+
+The programmer is where you build a look before storing it. It works like
+MA3's: select fixtures, give them values, store.
+
+## Select fixtures
+
+| Typed | Result |
+|-------|--------|
+| `1` or `Fixture 1` | Fixture 1 (a bare number means Fixture, as on MA3) |
+| `1 Thru 10` | Fixtures 1 to 10 |
+| `1 + 3 + 5` | Several |
+| `1 Thru 10 - 4` | 1 to 10 without 4 |
+| `301.3`, `301.1 Thru 5` | Cells of fixture 301 |
+| `Group 2`, `Group 1 + Group 3` | Groups |
+| `Group 1 - Fixture 3` | Mix groups and fixtures |
+| `Group 1 If Group 2` | Only the fixtures in both |
+| `If Group 2` | Narrow the current selection |
+| `Off Fixture 3` | Take fixture 3 out of the selection |
+
+Selecting adds to the selection, as on MA3. Tap fixtures in the *Fixture
+sheet* or *Layout view*, or group tiles in the *Groups* pool, to do the same.
+
+**Next / Prev / All** step through the selection one fixture at a time (MA3
+Next, Previous, Set). The encoder bar then edits only the stepped fixture.
+
+**Invert** selects the other fixtures of the selected groups.
+
+A group in the selection stays a group: a preset applied to it is stored as
+"group + preset", so fixtures added to the group later pick it up.
+
+### Store a group
+
+`Store Group 5 "Front"`, or **Store** then tap an empty tile in the *Groups*
+pool. A group keeps the selection order and, if set, the selection grid.
+
+## Give values
+
+| Typed | Result |
+|-------|--------|
+| `At 50` | Dimmer 50 % |
+| `Full`, `At Full`, `At 0` | Dimmer full / zero |
+| `At 0 Thru 100` | Dimmer fanned from 0 on the first to 100 on the last fixture |
+| `Attribute "Pan" At 30` | Another attribute |
+| `Group 1 Preset 4.3` or `Group 1 At Preset 4.3` | Apply a preset |
+| `At Default` | The fixtures' default values |
+| `Release`, `At Release` | A release value. In the programmer the attribute goes to its default; stored in a cue it stops values tracking in from earlier cues, so other playbacks or the default take over |
+| `Fade 3`, `Delay 0 Thru 2` | Individual fade/delay for the selected fixtures |
+
+Or turn the encoders, use the *Color picker*, or tap a preset tile.
+
+Values in the programmer are **active** (red, will be stored) or **inactive**
+(stay on stage but are not stored).
+
+## Clear
+
+**Clear** works in three steps, as on MA3:
+
+1. **ClearSelection**: the selection goes; values stay active.
+2. **ClearActive**: values go inactive but stay on stage, phasers keep running.
+3. **ClearAll**: the programmer is empty; the stage goes back to playback.
+
+The command line echoes which step happened. Clear stays lit while something
+is left. A Clear also sends the encoder bar back to the Absolute layer.
+
+## Encoder bar
+
+The bar's top row picks the **feature group** (Dimmer, Position, Gobo,
+Color, Beam, Focus, Control; **Feature +/-** on controllers). The tiles show
+that group's attributes for the selection.
+
+**Layer groups** (MA3 encoder toolbar):
+
+| Group | Layers |
+|-------|--------|
+| Values and Timings | Absolute, Relative, Fade, Delay, GridPos |
+| Phaser Overall | Speed, Phase, Measure |
+| Phaser Steps | Accel, Decel, Transition, Width |
+| 2D Bar | position phaser shape: Move X/Y, Size, Rotate, Aspect |
+
+Fade and Delay layers set individual times per fixture; turning fans them
+across the selection.
+
+The **step bar** (`‹ 1/1 ›  All`) is MA3's programmer steps: a value given in
+step 2 or later makes a phaser. See [chapter 6](06-phasers.md).
+
+**Readout** switches values between Natural (degrees, slot names), percent
+and DMX. **RES** switches coarse and fine. **Align** cycles the align modes
+(see MAtricks below).
+
+**Picker** (top right while Color is the feature group) opens the colour
+picker as a pop-up.
+
+## MAtricks
+
+The *MAtricks* window, or Align, sets how values and phasers spread across
+the selection: **Blocks, Groups, Wings, Interleave, Shuffle** and **Align**.
+
+Align modes: Off, `/` (fan out from the middle: first one way, last the
+other), `<` (most change on the last fixture), `>` (most on the first), `><`
+(both ends), `<>` (the middle). Type `Align /`, `Align <`… or press
+**Align** to cycle.
+
+MAtricks reset on the first Clear and on a new selection.
+
+> **Note:** on a 2D selection grid MAtricks count grid columns, not fixtures;
+> the window says so.
+
+## Selection grid
+
+The *Selection grid* window shows the selection's order in two dimensions,
+which MAtricks and phasers spread over. Lasso in the *Layout view* sets rows
+and columns from the stage layout. On the command line: `Down` / `Up` start a
+new row, `Grid 0 / 2` moves the cursor, `Grid "New Line"` sets how the next
+fixture is placed.
+
+## Layout view
+
+The *Layout view* draws fixtures where they hang. Tap or lasso to select.
+Pinch or mouse wheel zooms, two fingers or right-drag pans, **Fit** fits the
+plan. **Edit** to move fixtures (snap to 0.5), arrange in a line or circle.
+Several layouts: `Layout 2` shows layout 2, `Store Layout 2` stores the
+selection into it.
+
+## Colour picker
+
+*Color picker* window, or **Picker** on the encoder bar. Modes:
+
+- **HSB**: colour field and brightness/saturation.
+- **Fader**: RGB, CMY, HSB faders and Quality (how much white is added on
+  fixtures with more than three emitters).
+- **Gels**: Pult's own book (Kelvin 1800-10000 K and 28 stage colours); import
+  your own gels as CSV or JSON, **Copy to Presets**.
+- **Wheels**: colour wheel slots of the selected fixtures, with mixing.
+
+Align works in the picker: the fan goes across the selection in HSB.
+
+> **Differs from MA3:** no CIE mode (Pult has no emitter data), no Lee/Rosco
+> books (copyright).
+
+## Programmer modes
+
+| Key / keyword | What it does |
+|---------------|--------------|
+| **Highlight** | The selection (or the stepped fixture) at full and open white. Not stored. |
+| **Blind** | The programmer stops going to stage. Windows show what it would look like. |
+| **Preview** `Preview Cue 3` | Show a cue in the blind view, stage untouched. `Preview` again ends it. |
+| **Freeze** | Output holds the current frame. |
+| **Time** `ProgTime 2` | Programmer changes fade over 2 s. `ProgTime 0` turns it off. |
+| **Stomp** | Running phasers on the selection stop and hold their value. |
+
+## Fixture defaults
+
+`At Default` loads the fixtures' default values. To change the defaults
+themselves, see [Store Default](05-presets.md#store-default).
+
+> **Not built yet (MA3 has):** Lowlight, Solo selection, Off/Knockout,
+> programmer parts, Align transitions, MA3 Freeze priority, Park.

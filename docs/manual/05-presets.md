@@ -1,0 +1,111 @@
+# 5. Presets
+
+A preset is a named set of values (or a phaser) you apply to fixtures. Cues
+that use a preset keep a link to it: change the preset and every cue using it
+changes.
+
+## Preset pools
+
+Numbered as on MA3: **Preset pool.number**.
+
+| Pool | Feature group |
+|------|---------------|
+| 1 | Dimmer |
+| 2 | Position |
+| 3 | Gobo |
+| 4 | Color |
+| 5 | Beam |
+| 6 | Focus |
+| 7 | Control |
+| 21 | All (any attributes) |
+
+The *Presets* window shows one pool, or **dynamic**: it follows the feature
+group picked on the encoder bar. With Color picked, `Preset 3` means 4.3, as
+tapping tile 3 in the dynamic pool does.
+
+Tiles show the preset's mode letter (S, G or U, see below) and ∿ when the
+preset holds a phaser. The pool title shows the Store settings' default mode
+("Dyn G").
+
+## Store a preset
+
+1. Select fixtures and give them values.
+2. `Store Preset 4.5 "Red"`, or **Store** and tap an empty tile.
+
+A feature pool only takes values of its feature group: storing colour values
+into the Position pool stores nothing and says so. Pool 21 All takes
+everything.
+
+Storing into a preset that already holds something asks (Store options
+pop-up): **Merge** (add the programmer), **Overwrite** (replace),
+**Remove** (take the programmer's attributes out), **Cancel**. Type the
+option to skip the question: `Store Preset 4.5 /merge`.
+
+## Apply a preset
+
+Select fixtures, then tap the tile, or `Preset 4.5`, or `Group 2 Preset 4.5`,
+or `At Preset 4.5`.
+
+Hold **Step** (or tap the step number on the encoder bar to latch it) and tap
+several presets: each goes into its own phaser step. See
+[chapter 6](06-phasers.md).
+
+## Preset modes: Selective, Global, Universal
+
+As on MA3, a preset stores values at one of three levels:
+
+| Mode | Letter | Stores | Applies to |
+|------|--------|--------|------------|
+| Selective | S | values per fixture | only the fixtures it was stored with |
+| Global | G | values per fixture type | any fixture of the same type |
+| Universal | U | one value per attribute | any fixture with that attribute (colours are converted between RGB, CMY and wheels) |
+
+- **Store settings > Preset Mode** (hold **Store**) is the default for new
+  presets.
+- A preset keeps its own mode: Store and Update into it later write in that
+  mode.
+- Type `/selective`, `/global` or `/universal` to use another mode for one
+  Store.
+- Change a preset's mode: hold its tile, **Settings**.
+
+## Update
+
+`Update Preset 4.5` writes the programmer's values into the preset, in the
+preset's mode. (A bare `Update` updates the current cues of running
+sequences, see [chapter 7](07-cues-and-sequences.md#update).)
+
+## Edit, copy, move, delete, label
+
+| To | Type | Or |
+|----|------|----|
+| Rename | `Label Preset 4.5 "Deep red"` | **Label**, tap tile |
+| Copy | `Copy Preset 4.5 At 4.9` | **Copy**, tap tile, tap target |
+| Move | `Move Preset 4.5 At 4.9` | **Move**, tap, tap (objects in the way shift one on) |
+| Delete | `Delete Preset 4.5` (`/force` if cues use it) | **Delete**, tap |
+| Edit its phaser | `Edit Preset 2.3` | hold tile, **Edit** |
+
+A preset stays in its pool: `Copy Preset 4.5 At 2.1` is refused.
+
+## Store Default
+
+MA3's Store Default changes what a fixture rests at when nothing controls it
+(its default value), for the selected fixtures only.
+
+1. Select the fixtures.
+2. Give them the values that should become their defaults (encoder, preset,
+   `At`).
+3. `Store Default`.
+
+From then on those values are what Release, `At Default` and an idle fixture
+go to. `Store Default /Remove` puts the selected fixtures back on their
+type's defaults.
+
+Typical uses: moving heads homing at Tilt 50 % so circles don't draw a
+figure 8; a fixture's internal curve or mode channel that should not sit at
+the type's default.
+
+> Command line only; no window shows fixture defaults yet.
+
+> **Not built yet (MA3 has):** Auto and Force Global preset modes, the short
+> options `/S /G /U`, the Preset Mode Conflict pop-up, embedded presets
+> (preset referencing a preset), preset filters.
