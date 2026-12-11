@@ -3,7 +3,7 @@
   // selects it, or completes the command line (Store, Assign, Delete …).
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { execKeys, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
+  import { exclusiveGroup, execKeys, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
   import { holdAction } from '../lib/swipey.svelte';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
@@ -14,6 +14,7 @@
   const e = $derived(x.exec);
   const selected = $derived(e != null && ui.selectedExecutor === e.id);
   const ref = $derived({ page, slot: x.slot });
+  const xg = $derived(exclusiveGroup(engine.show, e));
 
   const words = $derived(`Executor ${e?.fixed ? e.page : page}.${x.slot}`);
   const typing = () => !!ui.line.trim() || !!ui.pick;
@@ -54,7 +55,7 @@
 <div class="col" data-fslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   <button type="button" class="lcd" class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} onclick={label}
     use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
-    <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}</span>
+    <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}{#if xg}<span class="xg" title="Exclusive group {xg}: a Go here turns the others in the group off">X{xg}</span>{/if}</span>
     <span class="name">{x.name || ' '}</span>
     <span class="info">{x.info}</span>
   </button>
@@ -82,6 +83,7 @@
   .lcd.empty { opacity: .4; }
   /* Fixed executors show on every page (board 13: dashed frame, FIX tag). */
   .lcd.fix { border-style: dashed; border-color: #6a6a6a; }
+  .xg { margin-left: 4px; padding: 0 3px; font-size: 8px; color: #9fc4e8; border: 1px solid #4a6a8a; border-radius: 1px; }
   .fx { margin-left: 4px; padding: 0 3px; font-size: 8px; color: #111; background: #9a9a9a; border-radius: 1px; }
   .num { font-size: 9px; color: var(--dim); }
   .name, .info { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

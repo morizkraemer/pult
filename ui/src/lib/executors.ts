@@ -189,3 +189,10 @@ export function runningRows(show: Show | null, snap: Snapshot | null): RunningRo
     };
   }).sort((a, b) => (a.page ?? 1e9) - (b.page ?? 1e9) || (a.exec ?? '').localeCompare(b.exec ?? '', undefined, { numeric: true }));
 }
+
+/** Exclusive group (1-16) of the sequence on an executor, or null. */
+export function exclusiveGroup(show: Show | null | undefined, e: Executor | null | undefined): number | null {
+  const a = e?.assignment;
+  if (!a || typeof a !== 'object' || !('sequence' in a)) return null;
+  return show?.sequences.find((s) => s.id === a.sequence)?.exclusive_group ?? null;
+}

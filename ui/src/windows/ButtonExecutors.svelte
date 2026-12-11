@@ -16,7 +16,7 @@
   // ring shows just the ring's buttons, laid out like the pads.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { BUTTON_SLOT, buttonExecutors, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
+  import { BUTTON_SLOT, buttonExecutors, exclusiveGroup, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
   import { holdAction } from '../lib/swipey.svelte';
   import { rights } from '../lib/rights.svelte';
@@ -144,7 +144,7 @@
           data-bslot={mode === 'ring' ? undefined : v.slot} role="group" oncontextmenu={(ev) => menuOf(ev, v)}>
           <button type="button" class="hd" onclick={() => label(v)} use:holdAction={v.exec && rights.canProgram ? () => openExecutor(v.exec!.id) : null}
             aria-label="{words(v)} label">
-            <span class="num">{v.exec?.fixed ? v.exec.page : page}.{v.slot}</span>{#if v.exec?.fixed}<span class="fx">FIX</span>{/if}
+            <span class="num">{v.exec?.fixed ? v.exec.page : page}.{v.slot}</span>{#if v.exec?.fixed}<span class="fx">FIX</span>{/if}{#if exclusiveGroup(engine.show, v.exec)}{@const g = exclusiveGroup(engine.show, v.exec)}<span class="xg" title="Exclusive group {g}">X{g}</span>{/if}
             <span class="md">{v.exec ? keyOf(v) : ''}</span>
           </button>
           <button type="button" class="k" onpointerdown={(ev) => down(ev, v)} onpointerup={up} onpointerleave={up} onpointercancel={up}
@@ -207,5 +207,6 @@
   .bx.sel .hd { background: var(--sel-bg); color: var(--sel); }
   .bx.e { opacity: .35; border-style: dashed; }
   .bx.fix { border-style: dashed; border-color: #6a6a6a; }
+  .xg { margin-left: 3px; padding: 0 3px; font-size: 8px; color: #9fc4e8; border: 1px solid #4a6a8a; border-radius: 1px; }
   .fx { padding: 0 3px; font-size: 8px; color: #111; background: #9a9a9a; border-radius: 1px; }
 </style>
