@@ -35,5 +35,4 @@ not have.
 
 The manual describes what is on `main`. A change that adds or alters a
 feature updates its chapter in the same commit, and a new MA3 difference gets
-a **Differs from MA3** note. Open bugs live in [`docs/BUGS.md`](../BUGS.md),
-not here.
+a **Differs from MA3** note. Open bugs live in `docs/BUGS.md`, not here.

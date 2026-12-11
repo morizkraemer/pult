@@ -9,6 +9,7 @@ import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { Executor, PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
 import { patchDraft } from './patchDraft.svelte';
+import { help } from './help.svelte';
 import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
 import type { LayoutAction, MacroAction, ShapeAction } from './commandline';
 import { arrange, freeRow, place, readLayouts, type Layout } from './layouts';
@@ -139,6 +140,7 @@ class Ui {
         return true;
       }
       if (p.editCue) await this.editCue(p.editCue.sequence, p.editCue.number);
+      if (p.help) { if (p.help.query) help.find(p.help.query); else help.tab = 'search'; screens.popup = { kind: 'help' }; }
       if (p.editPhaser !== undefined) {
         // MA3: Edit on a phaser preset opens it in the Phaser layer; the editor window,
         // where placed, follows it.

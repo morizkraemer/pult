@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [svelte()],
   server: {
     host: true,
+    // The Help window reads the manual from ../docs/manual.
+    fs: { allow: ['..'] },
     proxy: { '/ws': { target: 'ws://127.0.0.1:7400', ws: true } },
   },
   test: { include: ['src/**/*.test.ts'] },

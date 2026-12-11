@@ -64,6 +64,8 @@ export interface Parsed {
   grid?: { down?: true; up?: true; x?: number; y?: number; mode?: 'append_x' | 'new_line' | 'none' };
   /** MA3 `Set Cue 3 Property "Assert" "X-Assert"`: one property and its value. */
   property?: { name: string; value: string };
+  /** MA3 Help: the words after it (a search). */
+  help?: string;
 }
 
 /** The selection grid's own short lines, which are whole lines on their own. */
@@ -191,6 +193,9 @@ export function tokenize(text: string): string[] {
 }
 
 export function parse(text: string): Parsed {
+  // MA3 Help, Help Store, Help Move in black: the rest of the line is a search.
+  const hm = /^\s*help\b\s*(.*)$/i.exec(text);
+  if (hm) return { objects: [], options: [], help: hm[1].replace(/"/g, '').trim() };
   const g = gridLine(text);
   if (g) return { objects: [], options: [], grid: g };
   const toks = tokenize(text);
@@ -540,6 +545,8 @@ export interface Plan {
   copyAsk?: CopyAsk;
   /** Edit Cue: load the cue into the programmer and work in Blind. */
   editCue?: { sequence: number; number: number };
+  /** MA3 Help: open the manual (with a search for the rest of the line). */
+  help?: { query: string };
 }
 
 export type ShapeAction =
@@ -800,6 +807,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     const sel = p.objects.length ? plan({ ...p, phaserStep: undefined }, ctx).commands : [];
     return { commands: [...sel, { cmd: 'phaser_step', move: 'goto' in ps ? { goto: ps.goto } : ps.move }] };
   }
+  if (p.help !== undefined) return { commands: [], help: { query: p.help } };
   if (p.grid) {
     const g = p.grid;
     if (g.down) return { commands: [{ cmd: 'select_down' }] };

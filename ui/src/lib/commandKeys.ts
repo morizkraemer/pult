@@ -83,6 +83,8 @@ export const COMMAND_KEYS: CommandKey[] = [
 
 /** Keys only a controller has (the screen has its own buttons for these). */
 export const CONTROLLER_KEYS: CommandKey[] = [
+  // MA3 Help key: the manual's search (Help + typed word searches for it).
+  { l: 'Help', act: () => { const t = ui.line.trim(); ui.line = ''; ui.run(t ? `Help ${t}` : 'Help'); } },
   { l: 'Feature +', act: () => ui.stepFeatureGroup(1) },
   { l: 'Feature -', act: () => ui.stepFeatureGroup(-1) },
   // MA3 programmer steps (encoder bar step bar, board A2).

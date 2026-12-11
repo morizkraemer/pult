@@ -35,6 +35,7 @@ import ButtonExecutors from './ButtonExecutors.svelte';
 import { rings } from '../lib/ring.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
 import ColorPickerBar from './ColorPickerBar.svelte';
+import Help from '../components/Help.svelte';
 
 export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
 export const TABS: (Tab | 'All')[] = ['Common', 'Pools', 'Presets', 'Playback', 'Tools', 'All'];
@@ -176,6 +177,8 @@ export const WINDOWS: WindowDef[] = [
     props: (w) => ({ mode: w.settings?.mode ?? 'hsb' }),
     settings: [{ key: 'mode', label: 'Mode', default: 'hsb',
       choices: () => [{ value: 'hsb', label: 'HSB' }, { value: 'fader', label: 'Fader' }, { value: 'gels', label: 'Gels' }, { value: 'wheels', label: 'Wheels' }] }] },
+  // MA3 Help window (Add Window > More > Help): the user manual.
+  { type: 'help', name: 'Help (manual)', tabs: ['Tools'], min: { w: 4, h: 3 }, body: Help, title: () => 'Help' },
   { type: 'clock', name: 'Clock', tabs: ['Tools'], min: { w: 2, h: 1 }, body: Clock },
 ];
 
