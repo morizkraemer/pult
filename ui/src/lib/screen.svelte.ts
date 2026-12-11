@@ -37,7 +37,7 @@ export type Popup =
   /** The manual (MA3 Help pop-up: Help Please, Help Store). */
   | { kind: 'help' }
   | null;
-export type Menu = 'backup' | 'patch' | 'output' | 'mapping' | 'network' | 'display' | 'help' | null;
+export type Menu = 'backup' | 'patch' | 'output' | 'mapping' | 'shortcuts' | 'network' | 'display' | 'help' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */
 type Pending = { json: string; value: unknown; until: number };

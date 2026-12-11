@@ -7,6 +7,7 @@
   import Output from '../views/Output.svelte';
   import Network from '../views/Network.svelte';
   import Mapping from '../views/Mapping.svelte';
+  import Shortcuts from '../views/Shortcuts.svelte';
   import DisplayConfig from './DisplayConfig.svelte';
   import { storePrefs } from '../lib/storePrefs.svelte';
   import Help from './Help.svelte';
@@ -14,7 +15,7 @@
   const TABS: { id: Exclude<Menu, null>; name: string }[] = [
     // Order and names follow MA3's Menu: Backup (show files), Patch, Output configuration (DMX protocols), Network (session).
     { id: 'backup', name: 'Backup' }, { id: 'patch', name: 'Patch' }, { id: 'output', name: 'Output configuration' },
-    { id: 'mapping', name: 'Input mapping' }, { id: 'network', name: 'Network' }, { id: 'display', name: 'Configure display' },
+    { id: 'mapping', name: 'Input mapping' }, { id: 'shortcuts', name: 'Keyboard shortcuts' }, { id: 'network', name: 'Network' }, { id: 'display', name: 'Configure display' },
     // Pult addition: the manual as a Menu page too (MA3 has Help key, Help window and pop-up).
     { id: 'help', name: 'Help' },
   ];
@@ -35,6 +36,7 @@
     {:else if screens.menu === 'output'}<Output />
     {:else if screens.menu === 'network'}<Network />
     {:else if screens.menu === 'mapping'}<Mapping />
+    {:else if screens.menu === 'shortcuts'}<Shortcuts />
     {:else if screens.menu === 'help'}<section class="win"><Help /></section>
     {:else}<section class="win"><div class="wt"><b>Configure display</b><span>Screen {screens.number}</span></div><div class="wb" use:scrollbar><DisplayConfig /></div></section>{/if}
   </div>

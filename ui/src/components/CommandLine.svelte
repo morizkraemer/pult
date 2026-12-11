@@ -5,7 +5,9 @@
   import { keyboard } from '../lib/keyboard.svelte';
   import { focus } from '../lib/focus.svelte';
   import { keysPopup } from '../lib/keysPopup.svelte';
-  import { shortcuts, SHORTCUTS } from '../lib/shortcuts.svelte';
+  import { shortcuts, keyText, doesText } from '../lib/shortcuts.svelte';
+  import { screens } from '../lib/screen.svelte';
+  import { holdAction } from '../lib/swipey.svelte';
   import CmdKey from './CmdKey.svelte';
   let input = $state<HTMLInputElement>()!;
   let hist = -1;
@@ -38,7 +40,7 @@
     e.preventDefault();
   }
 
-  const hint = Object.entries(SHORTCUTS).map(([k, l]) => `${k.toUpperCase()} ${l}`).join(' · ');
+  const hint = $derived(shortcuts.list.map((s) => `${keyText(s.key)} ${doesText(s.does)}`).join(' · '));
 
   // Typing anywhere goes to the command line, like a console keyboard.
   $effect(() => {
@@ -67,8 +69,8 @@
        red = on but standing aside while a name pop-up / calculator / other field takes typing. -->
   {#if !(device.touch && vw < 700)}
   <button type="button" class="abc sc" class:on={shortcuts.on && !shortcuts.suspended} class:sus={shortcuts.suspended}
-    onpointerdown={(e) => e.preventDefault()} onclick={() => shortcuts.toggle()} aria-pressed={shortcuts.on}
-    title={shortcuts.suspended ? 'Keyboard shortcuts paused while typing elsewhere (F10)' : shortcuts.on ? `Keyboard shortcuts on: ${hint} (F10)` : 'Keyboard shortcuts off: the keyboard types commands (F10)'}>ShCuts</button>
+    onpointerdown={(e) => e.preventDefault()} onclick={() => shortcuts.toggle()} use:holdAction={() => (screens.menu = 'shortcuts')} aria-pressed={shortcuts.on}
+    title={shortcuts.suspended ? 'Keyboard shortcuts paused while typing elsewhere (F10)' : shortcuts.on ? `Keyboard shortcuts on: ${hint} (F10, right-click or hold to edit)` : 'Keyboard shortcuts off: the keyboard types commands (F10, right-click or hold to edit)'}>ShCuts</button>
   {/if}
   <!-- Clear shortcut (Moriz, 10 Dec): the Clear key itself, MA3's three steps, lit when there is something to clear. -->
   <span class="clr"><CmdKey l="Clear" /></span>
