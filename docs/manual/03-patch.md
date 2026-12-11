@@ -58,14 +58,38 @@ cells. Group masters on 301 scale its cells.
 
 ## DMX curves
 
-> **In progress (engine built 11 Dec, no window yet).** MA3 Patch > DMX
-> Curves.
+> MA3 Patch > DMX Curves.
 
-A DMX curve reshapes an attribute's output on the way to DMX: Linear,
-Square, Inverse square, S-curve, or custom points, with a min/max range and
-"zero stays off" so a dimmer at 0 stays dark. Curves are assigned per
-attribute on a fixture type's mode, or per fixture (the fixture's wins). They
-change output only; the programmer and cues keep their values.
+A DMX curve reshapes an attribute's output on the way to DMX. Curves change
+output only; the programmer, presets and cues keep their values.
+
+Open them with **DMX curves** in the Patch window's toolbar, or tap a
+fixture's **Dimmer curve** tile. The panel shows:
+
+- the **curve pool**: Linear, Square, Inverse square and S-curve come with
+  every show; **+ New** adds your own. Each tile shows its shape and how many
+  fixtures or fixture types use it. A curve that goes down somewhere
+  (not monotonic) is flagged.
+- the **graph** with a probe slider: "Fader 50 % → DMX 64 (linear 128)".
+- tiles for **Name**, **Shape** (Linear, Square, Inverse square, S-curve,
+  Custom points), **0 stays dark** (a dimmer at 0 sends DMX 0 even with a
+  Min set), **Min · DMX**, **Max · DMX**, and **Delete curve**.
+
+To use a curve, select fixtures in the Patch table, pick the attribute
+(Dimmer by default) and tap one of:
+
+- **Fixture n / n fixtures**: these fixtures only. Staged with the rest of the
+  patch, so it takes effect on **Apply**.
+- **All *type* · *mode***: every fixture of that type and mode, at once.
+- **Linear**: clears both, back to straight output.
+
+A fixture's own curve wins over its type's. The Patch table's **Dimmer curve**
+column shows which curve each fixture uses; "(type)" in grey means it comes
+from the fixture type. Pool and type changes are instant and Oops undoes
+them.
+
+> **Differs from MA3:** no command line keyword for curves yet; assign them
+> in the Patch window.
 
 ## Fixture defaults (Store Default)
 

@@ -36,3 +36,5 @@ not have.
 The manual describes what is on `main`. A change that adds or alters a
 feature updates its chapter in the same commit, and a new MA3 difference gets
 a **Differs from MA3** note. Open bugs live in `docs/BUGS.md`, not here.
+A nightly check also reads the commits on `main` since the one named in
+`docs/manual/LAST_CHECKED` and fills in anything that was missed.

@@ -184,6 +184,13 @@ on the speed master's executor on the beat, or `Master 3.1 At BPM 128`. →
 Menu > Backup > **New Show**, set **Patch** to Keep (Views, screen rights,
 controllers and DMX protocols are kept by default), give it a name. → [Shows](01-getting-started.md#shows-saving-and-autosave)
 
+### …make cheap dimmers fade smoothly or stay dark at the bottom?
+
+Patch > **DMX curves**. Select the fixtures, pick **Square** (smoother low
+end) or a custom curve with a **Min · DMX** where the lamp starts to glow,
+then tap **All *type*** for every fixture of that type, or **n fixtures** and
+Apply for just these. → [DMX curves](03-patch.md#dmx-curves)
+
 ### …go back to an older version?
 
 Menu > Backup > Versions > **Load** (tap twice).
