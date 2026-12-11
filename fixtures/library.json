@@ -139,6 +139,60 @@
       "changes": [
         "1 (2026-12-11): first version, one channel"
       ]
+    },
+    {
+      "id": "generic/led-tube-1-5m-rgb-x2",
+      "manufacturer": "Generic",
+      "name": "LED Tube 1.5m RGB x2",
+      "file": "generic/Generic@LED_Tube_1.5m_RGB_x2.gdtf",
+      "generator": "generic/make_led_tube_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-11",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "No manual: Moriz's description (11 Dec 2026): 1.5 m housing with two RGB LED tubes, 3 channels.",
+      "why": "Generic tube pair with no specific product; nothing matching on GDTF Share/OFL.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "Imports in Pult and in pygdtf (BlenderDMX's parser)",
+          "Renders in Pult Vis"
+        ],
+        "open": [
+          "Channel order RGB assumed; check the real tubes",
+          "Whether the real head is 3 ch for both tubes (mode '3 CH') or 6 ch per tube (mode '6 CH')",
+          "Light output (600 lm per tube) is a guess"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-11): first version, modes 3 CH and 6 CH"
+      ]
+    },
+    {
+      "id": "generic/led-tube-1-5m-rgba-x2",
+      "manufacturer": "Generic",
+      "name": "LED Tube 1.5m RGBA x2",
+      "file": "generic/Generic@LED_Tube_1.5m_RGBA_x2.gdtf",
+      "generator": "generic/make_led_tube_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-11",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "No manual: Moriz's description (11 Dec 2026): 1.5 m housing with two RGBA LED tubes, 4 channels.",
+      "why": "Generic tube pair with no specific product; nothing matching on GDTF Share/OFL.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "Imports in Pult and in pygdtf (BlenderDMX's parser)",
+          "Renders in Pult Vis"
+        ],
+        "open": [
+          "Channel order RGBA assumed; check the real tubes",
+          "Whether the real head is 4 ch for both tubes (mode '4 CH') or 8 ch per tube (mode '8 CH')",
+          "Light output (600 lm per tube) is a guess"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-11): first version, modes 4 CH and 8 CH"
+      ]
     }
   ]
 }
