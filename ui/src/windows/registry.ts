@@ -6,6 +6,8 @@ import type { WindowSettings, WindowSpec, WindowType } from '../lib/layout';
 import { PRESET_POOLS, type Show } from '../lib/types';
 import FixtureSheet from '../components/FixtureSheet.svelte';
 import ExecutorConfig from '../components/ExecutorConfig.svelte';
+import { ui } from '../lib/ui.svelte';
+import { execName } from '../lib/executors';
 import EncoderBar from '../components/EncoderBar.svelte';
 import PoolWindow from './PoolWindow.svelte';
 import PresetsWindow from './PresetsWindow.svelte';
@@ -160,7 +162,11 @@ export const WINDOWS: WindowDef[] = [
   { type: 'pages', name: 'Pages', tabs: ['Pools', 'Playback'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.pages, body: PagesPool },
   { type: 'running-playbacks', name: 'Running playbacks', tabs: ['Playback'], min: { w: 3, h: 2 }, body: RunningPlaybacks },
   { type: 'masters', name: 'Masters', tabs: ['Common', 'Playback'], min: { w: 3, h: 3 }, body: Masters },
-  { type: 'executor-config', name: 'Executor config', tabs: ['Playback'], min: { w: 3, h: 3 }, body: ExecutorConfig },
+  { type: 'executor-config', name: 'Executor config', tabs: ['Playback'], min: { w: 3, h: 3 }, body: ExecutorConfig,
+    title: (_w, show) => {
+      const e = show?.executors.find((x) => x.id === ui.selectedExecutor);
+      return e && show ? `Executor ${e.page}.${e.slot} ${execName(show, e)}` : 'Executor config';
+    } },
   { type: 'encoder-bar', name: 'Encoder bar', tabs: ['Common', 'Tools'], min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },
   { type: 'command-keys', name: 'Command keys', tabs: ['Common', 'Tools'], min: { w: 3, h: 4 }, body: CommandKeysWindow },
   { type: 'history', name: 'Command line history', tabs: ['Tools'], min: { w: 2, h: 2 }, body: History },

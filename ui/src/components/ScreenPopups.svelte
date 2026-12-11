@@ -102,9 +102,8 @@
     <div class="foot dim">Settings belong to this window and are stored with the view.</div>
   </div>
 {:else if p?.kind === 'executor'}
-  <div class="pop" role="dialog" aria-label="Executor settings">
-    <div class="ph">Executor settings<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
-    <ExecutorConfig />
+  <div class="pop ex" role="dialog" aria-label="Executor settings">
+    <ExecutorConfig onClose={close} />
   </div>
 {:else if p?.kind === 'phaser'}
   <div class="pop big" role="dialog" aria-label="Phaser editor">
@@ -149,6 +148,7 @@
   .pop.add.right { left: auto; right: 1%; transform: none; }
   .pop.add.left { left: 1%; transform: none; }
   .pop.store { width: min(520px, 94vw); }
+  .pop.ex { width: min(820px, 96vw); }
   .pop.big { width: min(1180px, 96vw); height: min(720px, 84vh); max-height: none; overflow: hidden; top: 6%; }
   .pop.big .body { flex: 1; min-height: 0; }
   .pop.cpk { width: min(760px, 94vw); height: min(440px, 72vh); max-height: none; overflow: hidden; }

@@ -1,60 +1,90 @@
 <script lang="ts">
-  // Settings of the selected executor: what it holds, fader function, and
-  // what each key does. Changes are show edits, so Oops undoes them.
+  // Settings of the selected executor, laid out like MA3's Assign menu and
+  // Sequence Settings: what the executor holds (Object), its keys and fader
+  // (Handle), and the settings of the sequence it holds, in MA3's groups
+  // (Playback, Speed, Protect, MIB). Executor settings belong to this
+  // executor; sequence settings are shared by every executor holding it.
+  // Lists (key functions, masters, groups) open in the right-hand pane, like
+  // MA3's function list. Changes are show edits, so Oops undoes them.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { execKeys, execName, isButton, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
   import type { Assignment, FaderFunction, KeyFunction, Priority } from '../lib/types';
   import SpeedMasterPick from './SpeedMasterPick.svelte';
 
+  let { onClose }: { onClose?: () => void } = $props();
+
   const show = $derived(engine.show);
   const e = $derived(show?.executors.find((x) => x.id === ui.selectedExecutor) ?? null);
   const keys = $derived(execKeys(e));
-  let editing = $state<number | null>(null);
   let err = $state('');
 
   async function send(cmd: Record<string, unknown>) {
     err = '';
     try { await engine.send(cmd as never); } catch (x) { err = (x as Error).message; }
   }
+
+  // What the right-hand pane shows: the settings, or one list to pick from.
+  type Pane = 'settings' | 'object' | 'fader' | 'speed' | 'rate' | 'exclusive' | { key: number };
+  let pane = $state<Pane>('settings');
+  // Medium and small: one column, one tab per MA3 group.
+  type Tab = 'exec' | 'playback' | 'speed' | 'protect' | 'mib' | 'master';
+  let tab = $state<Tab>('playback');
+  $effect(() => { void ui.selectedExecutor; pane = 'settings'; });
+  const back = () => (pane = 'settings');
+  const isKey = (p: Pane): p is { key: number } => typeof p === 'object';
+
+  let width = $state(800);
+  let height = $state(600);
+  // The pop-up grows to fit; a window has to fit its cells (no scrolling).
+  const wide = $derived(width >= 640 && (!!onClose || height >= 470));
+  const narrow = $derived(width < 420);
+
   function setKey(i: number, k: KeyFunction) {
     if (!e) return;
     const next = [...keys];
     next[i] = k;
-    editing = null;
+    back();
     send({ cmd: 'edit', op: 'executor_keys', page: e.page, slot: e.slot, keys: next });
   }
   function keyCount(n: number) {
-    if (!e) return;
+    if (!e || n < 1 || n > 4) return;
     const next = [...keys];
     while (next.length < n) next.push('empty');
     next.length = n;
+    if (isKey(pane) && pane.key >= n) back();
     send({ cmd: 'edit', op: 'executor_keys', page: e.page, slot: e.slot, keys: next });
   }
   function setFader(f: FaderFunction) {
     if (!e) return;
+    back();
     send({ cmd: 'edit', op: 'assign', page: e.page, slot: e.slot, assignment: e.assignment, fader: f, keys });
   }
   const FADERS: { id: FaderFunction; label: string; help: string }[] = [
     { id: 'master', label: 'Master', help: 'intensity of the sequence' },
     { id: 'temp', label: 'Temp', help: 'on while up' },
-    { id: 'crossfade', label: 'X-Fade', help: 'moving it end to end is a Go; the fader is the fade' },
+    { id: 'crossfade', label: 'X-Fade', help: 'end to end is a Go; the fader is the fade' },
     { id: 'rate', label: 'Rate', help: 'fade speed of this sequence, 50% = normal' },
-    { id: 'speed', label: 'Speed', help: 'phaser speed of this sequence, 50% = normal (when Speed master is None)' },
+    { id: 'speed', label: 'Speed', help: 'phaser speed of this sequence, 50% = normal' },
   ];
-  // Which MA3 "Select … Master" grid is open: the sequence's Speed or Rate
-  // master, or the master this executor is assigned to.
-  let picking = $state<'speed' | 'rate' | 'assign' | 'exclusive' | null>(null);
-  $effect(() => { void ui.selectedExecutor; picking = null; });
+  const faderLabel = (f: FaderFunction) => FADERS.find((x) => x.id === f)?.label ?? f;
+
   const sm = $derived(speedMasterOf(e?.assignment));
   function assign(a: Assignment) {
     if (!e) return;
-    picking = null;
+    back();
     send({ cmd: 'edit', op: 'assign', page: e.page, slot: e.slot, assignment: a, fader: 'master' });
+  }
+  function clearSlot() {
+    if (!e) return;
+    send({ cmd: 'edit', op: 'clear_slot', page: e.page, slot: e.slot }).then(() => (ui.selectedExecutor = null));
   }
   const seqId = $derived(e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null);
   const seq = $derived(seqId != null ? show?.sequences.find((s) => s.id === seqId) ?? null : null);
+  const holds = $derived(!e || e.assignment === 'empty' ? 'Nothing'
+    : seq ? `Sequence ${seq.id}` : sm != null ? `Speed master 3.${sm}` : show ? execName(show, e) : '');
   const PRIORITIES: Priority[] = ['lowest', 'low', 'normal', 'high', 'highest'];
+  const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
   function seqOption(field: string, value: unknown) {
     if (seq) send({ cmd: 'edit', op: 'update_sequence', id: seq.id, [field]: value });
   }
@@ -64,125 +94,268 @@
   const others = $derived(seq?.exclusive_group ? members(seq.exclusive_group).filter((s) => s.id !== seq.id) : []);
   const bpm = $derived(sm != null ? engine.snap?.state.speed_bpm?.[String(sm)] ?? null : null);
   let bpmText = $state('');
+  const masterText = (n: number | undefined, own: string) => (n ? `Speed 3.${n} · ${speedMasterText(engine.snap, n)}` : `None · ${own}`);
+  // Which side shows in one-column layouts; pickers belong to their side.
+  const paneTab = (p: Pane): Tab | null => p === 'settings' || p === 'object' ? null : p === 'fader' || isKey(p) ? 'exec'
+    : p === 'exclusive' ? 'protect' : 'speed';
+  $effect(() => { const t = paneTab(pane); if (t && !wide) tab = t; });
+  const tabs = $derived<{ id: Tab; label: string }[]>(!e ? [] : [
+    { id: 'exec', label: narrow ? 'Keys' : 'Keys, fader' },
+    ...(seq ? [{ id: 'playback', label: narrow ? 'Play' : 'Playback' }, { id: 'speed', label: 'Speed' }, { id: 'protect', label: narrow ? 'Prot.' : 'Protect' }, { id: 'mib', label: 'MIB' }] as { id: Tab; label: string }[]
+      : sm != null ? [{ id: 'master' as Tab, label: `Speed 3.${sm}` }] : []),
+  ]);
+  $effect(() => { if (e && !wide && !tabs.some((t) => t.id === tab)) tab = tabs.length > 1 ? tabs[1].id : 'exec'; });
+  // Which groups the sequence side shows: all of them, or the tab's.
+  const showGroup = (g: Tab) => wide || tab === g;
 </script>
 
-<div class="body">
-    <div class="head">{e ? `${e.page}.${e.slot} ${show ? execName(show, e) : ''}` : 'No executor selected'}</div>
-    {#if !e}
-      <p class="dim">Tap an executor's label to select it. Then set its keys and fader here, or type Assign Sequence 3 At Executor 1.4.</p>
-    {:else}
-      {#if seq && isButton(e)}
-        <div class="lbl dim">Button executor: one key, no fader</div>
-      {/if}
-      {#if seq && !isButton(e)}
-        <div class="lbl dim">Fader</div>
-        <div class="row">
-          {#each FADERS as f}<button type="button" class="tile c" class:sel={e.fader === f.id} title={f.help} onclick={() => setFader(f.id)}>{f.label}</button>{/each}
-        </div>
-      {/if}
-      {#if seq}
-        <div class="lbl dim">Priority</div>
-        <div class="row">
-          {#each PRIORITIES as p}<button type="button" class="tile c" class:sel={(seq.priority ?? 'normal') === p} onclick={() => seqOption('priority', p)}>{p[0].toUpperCase() + p.slice(1)}</button>{/each}
-        </div>
-        <div class="row">
-          <button type="button" class="tile c" class:sel={!!seq.mib} title="dark fixtures move to the next cue's look before they fade up" onclick={() => seqOption('mib', !seq.mib)}>Move in black {seq.mib ? 'on' : 'off'}</button>
-        </div>
-        <div class="lbl dim">Exclusive group</div>
-        <div class="row">
-          <button type="button" class="tile" class:sel={picking === 'exclusive'} aria-expanded={picking === 'exclusive'} title="a Go, Toggle or Flash here turns the other sequences in the group off, with their own off fade" onclick={() => (picking = picking === 'exclusive' ? null : 'exclusive')}>
-            <span class="n">{seq.exclusive_group ? `Group ${seq.exclusive_group}` : 'None'}</span>
-            <span class="l">{!seq.exclusive_group ? 'runs alongside anything' : others.length ? `turns off ${others.map((s) => s.name || `Sequence ${s.id}`).join(', ')}` : 'no other sequence in it yet'}</span>
+{#snippet handle()}
+  {#if e}
+    <div class="sec">
+      <div class="sh hk">Keys{#if !isButton(e)}<span class="cnt">
+        <button type="button" class="mini" disabled={keys.length <= 1} aria-label="Fewer keys" onclick={() => keyCount(keys.length - 1)}>−</button>
+        <button type="button" class="mini" disabled={keys.length >= 4} aria-label="More keys" onclick={() => keyCount(keys.length + 1)}>+</button>
+      </span>{/if}</div>
+      <div class="exec">
+        {#each keys as k, i}
+          <button type="button" class="tile part" class:sel={isKey(pane) && pane.key === i} onclick={() => (pane = isKey(pane) && pane.key === i ? 'settings' : { key: i })}>
+            <span class="n">Key {i + 1}</span><span class="v">{keyLabel(k) || 'Empty'}</span>
           </button>
-        </div>
-        {#if picking === 'exclusive'}
-          <div class="pick" role="listbox" aria-label="Exclusive group">
-            <button type="button" role="option" class="tile" class:sel={!seq.exclusive_group} aria-selected={!seq.exclusive_group} onclick={() => { seqOption('exclusive_group', 0); picking = null; }}>
-              <span class="l">None</span><span class="n">no group</span>
-            </button>
-            {#each GROUPS as n}
-              {@const m = members(n).filter((s) => s.id !== seq.id)}
-              <button type="button" role="option" class="tile" class:sel={seq.exclusive_group === n} class:idle={!m.length} aria-selected={seq.exclusive_group === n} onclick={() => { seqOption('exclusive_group', n); picking = null; }}>
-                <span class="l">Group {n}</span><span class="n">{m.length ? m.map((s) => s.name || `Seq ${s.id}`).join(', ') : 'empty'}</span>
-              </button>
-            {/each}
-          </div>
+        {/each}
+        {#if !isButton(e)}
+          <button type="button" class="tile part fader" class:sel={pane === 'fader'} disabled={!seq} onclick={() => (pane = pane === 'fader' ? 'settings' : 'fader')}>
+            <span class="n">Fader</span><span class="v">{seq ? faderLabel(e.fader) : sm != null ? 'Speed' : 'Master'}</span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+        {:else}
+          <div class="dim note">Button executor: one key, no fader</div>
         {/if}
-      {:else if sm != null}
-        <div class="lbl dim">Speed master 3.{sm} · {speedMasterText(engine.snap, sm)}{bpm ? ` (${Math.round(bpm)} BPM at 50%)` : ''}</div>
-        <div class="row">
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet row(label: string, help: string)}
+  <span class="k">{label}{#if help && !narrow}<span class="h">{help}</span>{/if}</span>
+{/snippet}
+
+{#snippet settings()}
+  {#if seq}
+    {#if showGroup('playback')}<div class="sec">
+      <div class="sh">Playback</div>
+      <div class="r">{@render row('Priority', 'wins over lower ones (LTP)')}
+        <div class="seg">{#each PRIORITIES as p}<button type="button" class="tile c" class:sel={(seq.priority ?? 'normal') === p} onclick={() => seqOption('priority', p)}>{cap(p)}</button>{/each}</div>
+      </div>
+    </div>{/if}
+    {#if showGroup('speed')}<div class="sec">
+      <div class="sh">Speed</div>
+      <div class="r">{@render row('Speed master', 'phasers follow it')}
+        <button type="button" class="tile val" class:sel={pane === 'speed'} onclick={() => (pane = 'speed')}>{masterText(seq.speed_master, 'own Speed fader')}<span class="ch">›</span></button>
+      </div>
+      <div class="r">{@render row('Rate master', 'cue fades follow it')}
+        <button type="button" class="tile val" class:sel={pane === 'rate'} onclick={() => (pane = 'rate')}>{masterText(seq.rate_master, 'own Rate fader')}<span class="ch">›</span></button>
+      </div>
+    </div>{/if}
+    {#if showGroup('protect')}<div class="sec">
+      <div class="sh">Protect</div>
+      <div class="r">{@render row('Exclusive group', 'a Go turns the others off')}
+        <button type="button" class="tile val" class:sel={pane === 'exclusive'} onclick={() => (pane = 'exclusive')}>
+          {seq.exclusive_group ? `Group ${seq.exclusive_group}` : 'None'}<span class="sub">{!seq.exclusive_group ? 'runs alongside anything' : others.length ? `with ${others.map((s) => s.name || `Sequence ${s.id}`).join(', ')}` : 'alone in it so far'}</span><span class="ch">›</span>
+        </button>
+      </div>
+    </div>{/if}
+    {#if showGroup('mib')}<div class="sec">
+      <div class="sh">MIB</div>
+      <div class="r">{@render row('Move in black', 'dark fixtures preset early')}
+        <div class="seg two">
+          <button type="button" class="tile c" class:sel={!seq.mib} onclick={() => seqOption('mib', false)}>Off</button>
+          <button type="button" class="tile c" class:sel={!!seq.mib} onclick={() => seqOption('mib', true)}>On</button>
+        </div>
+      </div>
+    </div>{/if}
+  {:else if sm != null}
+    <div class="sec">
+      <div class="r">{@render row('Speed', '')}<span class="ro">{speedMasterText(engine.snap, sm)}{bpm ? ` · ${Math.round(bpm)} BPM at 50%` : ''}</span></div>
+      <div class="r">{@render row('Tempo', 'tap Learn on the beat, or type it')}
+        <div class="seg">
           <button type="button" class="tile c" onclick={() => send({ cmd: 'learn', master: sm })}>Learn (tap)</button>
-          <input class="bpm m" inputmode="decimal" placeholder="BPM" bind:value={bpmText} data-calc-title="Speed master 3.{sm} BPM" min="0" data-calc-unit="BPM"
+          <input class="bpm" inputmode="decimal" placeholder="BPM" bind:value={bpmText} data-calc-title="Speed master 3.{sm} BPM" min="0" data-calc-unit="BPM"
             onchange={() => { if (Number(bpmText) > 0) { send({ cmd: 'speed_bpm', master: sm, bpm: Number(bpmText) }); bpmText = ''; } }}
             onkeydown={(ev) => { if (ev.key === 'Enter' && Number(bpmText) > 0) { send({ cmd: 'speed_bpm', master: sm, bpm: Number(bpmText) }); bpmText = ''; } }} />
           <button type="button" class="tile c" disabled={!bpm} onclick={() => send({ cmd: 'speed_bpm', master: sm, bpm: null })}>Clear BPM</button>
         </div>
-      {/if}
-      {#if seq}
-        <div class="lbl dim">Sequence {seq.id} speed (MA3 Sequence Settings)</div>
-        <div class="row">
-          <button type="button" class="tile" class:sel={picking === 'speed'} aria-expanded={picking === 'speed'} onclick={() => (picking = picking === 'speed' ? null : 'speed')}>
-            <span class="n">Speed master</span><span class="l">{seq.speed_master ? `Speed 3.${seq.speed_master} · ${speedMasterText(engine.snap, seq.speed_master)}` : 'None · own Speed fader'}</span>
-          </button>
-          <button type="button" class="tile" class:sel={picking === 'rate'} aria-expanded={picking === 'rate'} onclick={() => (picking = picking === 'rate' ? null : 'rate')}>
-            <span class="n">Rate master</span><span class="l">{seq.rate_master ? `Speed 3.${seq.rate_master} · ${speedMasterText(engine.snap, seq.rate_master)}` : 'None · own Rate fader'}</span>
-          </button>
-        </div>
-        {#if picking === 'speed' || picking === 'rate'}
-          {@const which = picking}
-          <SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master}
-            none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
-            onPick={(n) => { seqOption(which === 'speed' ? 'speed_master' : 'rate_master', n ?? 0); picking = null; }} />
-        {/if}
-      {/if}
-      <div class="lbl dim">{isButton(e) ? 'Key' : 'Keys'} {#if !isButton(e)}<span class="cnt">
-        {#each [1, 2, 3, 4] as n}<button type="button" class="mini" class:on={keys.length === n} onclick={() => keyCount(n)}>{n}</button>{/each}
-      </span>{/if}</div>
-      <div class="row">
-        {#each keys as k, i}
-          <button type="button" class="tile" class:sel={editing === i} onclick={() => (editing = editing === i ? null : i)}>
-            <span class="n">Key {i + 1}</span><span class="l">{keyLabel(k) || 'empty'}</span>
+      </div>
+    </div>
+  {:else}
+    <p class="dim">{holds === 'Nothing' ? 'Nothing assigned. Tap Holds to pick a sequence or speed master, or type Assign Sequence 3 At Executor ' + (e ? `${e.page}.${e.slot}` : '1.1') + '.' : 'No settings for this object yet.'}</p>
+  {/if}
+{/snippet}
+
+{#snippet picker()}
+  {#if e}
+    <div class="ph2">
+      <span class="pt">{#if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'fader'}Fader does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{:else if pane === 'speed'}Speed master of Sequence {seq?.id}{:else if pane === 'rate'}Rate master of Sequence {seq?.id}{:else}Exclusive group of Sequence {seq?.id}{/if}</span>
+      <button type="button" class="tile c bk" onclick={back}>Done</button>
+    </div>
+    {#if isKey(pane)}
+      {@const i = pane.key}
+      <div class="list">
+        {#each KEY_FUNCTIONS as f}
+          <button type="button" class="tile" class:sel={keys[i] === f.id} onclick={() => setKey(i, f.id)}><span class="l">{f.label || 'Empty'}</span><span class="n">{f.help}</span></button>
+        {/each}
+      </div>
+    {:else if pane === 'fader'}
+      <div class="list">
+        {#each FADERS as f}
+          <button type="button" class="tile" class:sel={e.fader === f.id} onclick={() => setFader(f.id)}><span class="l">{f.label}</span><span class="n">{f.help}</span></button>
+        {/each}
+      </div>
+    {:else if pane === 'object'}
+      <div class="sh">Sequences</div>
+      <div class="list">
+        {#each show?.sequences ?? [] as s}
+          <button type="button" class="tile" class:sel={seq?.id === s.id} onclick={() => assign({ sequence: s.id })}><span class="l">{s.id} {s.name}</span><span class="n">{s.cues.length} cues</span></button>
+        {/each}
+      </div>
+      <div class="sh">Speed masters</div>
+      <SpeedMasterPick value={sm} none="keep what it holds" onPick={(n) => (n == null ? back() : assign({ speed_master: n }))} />
+    {:else if (pane === 'speed' || pane === 'rate') && seq}
+      {@const which = pane}
+      <SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master}
+        none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
+        onPick={(n) => { seqOption(which === 'speed' ? 'speed_master' : 'rate_master', n ?? 0); back(); }} />
+    {:else if pane === 'exclusive' && seq}
+      <div class="list grid">
+        <button type="button" class="tile" class:sel={!seq.exclusive_group} onclick={() => { seqOption('exclusive_group', 0); back(); }}><span class="l">None</span><span class="n">no group</span></button>
+        {#each GROUPS as n}
+          {@const m = members(n).filter((s) => s.id !== seq.id)}
+          <button type="button" class="tile" class:sel={seq.exclusive_group === n} class:idle={!m.length} onclick={() => { seqOption('exclusive_group', n); back(); }}>
+            <span class="l">Group {n}</span><span class="n">{m.length ? m.map((s) => s.name || `Seq ${s.id}`).join(', ') : 'empty'}</span>
           </button>
         {/each}
       </div>
-      {#if editing !== null}
-        <div class="lbl dim">Key {editing + 1} does</div>
-        <div class="fns">
-          {#each KEY_FUNCTIONS as f}
-            <button type="button" class="tile" class:sel={keys[editing] === f.id} onclick={() => setKey(editing!, f.id)}>
-              <span class="l">{f.label || 'Empty'}</span><span class="n">{f.help}</span>
-            </button>
-          {/each}
-        </div>
-      {/if}
-      {#if picking === 'assign'}
-        <div class="lbl dim">Assign Master 3.x At Executor {e.page}.{e.slot}</div>
-        <SpeedMasterPick value={sm} none="keep what it holds" onPick={(n) => (n == null ? (picking = null) : assign({ speed_master: n }))} />
-      {/if}
-      <div class="row foot">
-        <button type="button" class="tile c" class:sel={picking === 'assign'} aria-expanded={picking === 'assign'} onclick={() => (picking = picking === 'assign' ? null : 'assign')}>{sm != null ? 'Other speed master' : 'Assign speed master'}</button>
-        <button type="button" class="tile c" onclick={() => send({ cmd: 'edit', op: 'clear_slot', page: e.page, slot: e.slot }).then(() => (ui.selectedExecutor = null))}>Clear slot</button>
-      </div>
-      {#if err}<p class="err">{err}</p>{/if}
     {/if}
+  {/if}
+{/snippet}
+
+<div class="ec" class:narrow class:win={!onClose} bind:clientWidth={width} bind:clientHeight={height}>
+  {#if onClose}
+    <div class="top">
+      <span class="title">{e ? `Executor ${e.page}.${e.slot}` : 'Executor settings'}</span>
+      {#if e && show}<span class="name">{execName(show, e)}</span>{/if}
+      <span class="sp"></span>
+      {@render actions()}
+      <button type="button" class="tile c fx" onclick={onClose} aria-label="Close">✕</button>
+    </div>
+  {/if}
+  {#if !e}
+    <p class="dim">Tap an executor's label to select it. Then set its keys and fader here, or type Assign Sequence 3 At Executor 1.4.</p>
+  {:else}
+    <div class="obj">
+      {#if !narrow}<span class="k">Holds</span>{/if}
+      <button type="button" class="tile val" class:sel={pane === 'object'} onclick={() => (pane = pane === 'object' ? 'settings' : 'object')}>
+        {holds}{#if seq}<span class="sub">{seq.name}</span>{/if}<span class="ch">›</span>
+      </button>
+      {#if !onClose}{@render actions()}{/if}
+    </div>
+    {#if pane === 'object'}
+      <div class="right">{@render picker()}</div>
+    {:else if wide}
+      <div class="cols wide">
+        <div class="left">
+          <div class="ch1">This executor<span>{e.page}.{e.slot} only</span></div>
+          {@render handle()}
+        </div>
+        <div class="right">
+          <div class="ch1">{seq ? `Sequence ${seq.id} ${seq.name}` : sm != null ? `Speed master 3.${sm}` : 'Object'}<span>{seq ? 'shared by every executor holding it' : ''}</span></div>
+          {#if pane !== 'settings'}{@render picker()}{:else}{@render settings()}{/if}
+        </div>
+      </div>
+    {:else}
+      <div class="tabs" role="tablist">
+        {#each tabs as t}<button type="button" role="tab" class="tab" class:on={tab === t.id} aria-selected={tab === t.id} onclick={() => { tab = t.id; back(); }}>{t.label}</button>{/each}
+      </div>
+      <div class="right one">
+        {#if pane !== 'settings'}{@render picker()}{:else if tab === 'exec'}{@render handle()}{:else}{@render settings()}{/if}
+      </div>
+    {/if}
+    {#if err}<p class="err">{err}</p>{/if}
+  {/if}
 </div>
 
+{#snippet actions()}
+  {#if e}
+    <button type="button" class="tile c fx" class:sel={!!e.fixed} title="MA3 Fix: stays at its slot on every page" onclick={() => send({ cmd: 'edit', op: 'fix_executor', page: e.page, slot: e.slot, on: !e.fixed })}>Fix</button>
+    <button type="button" class="tile c fx red" onclick={clearSlot}>Clear</button>
+  {/if}
+{/snippet}
+
 <style>
-  .head { color: #d6d6d6; font-weight: 600; font-size: 11px; }
-  .body { min-height: 100%; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-  .lbl { font-size: 11px; display: flex; align-items: center; gap: 8px; }
-  .row { display: flex; gap: 2px; }
-  .row .tile { flex: 1; height: 44px; }
-  .fns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
-  .fns .tile { height: 44px; }
-  .fns .n { font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mini { height: var(--chip-h); width: calc(var(--chip-h) + 6px); border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 10px; color: #a8a8a8; padding: 0; }
-  .mini.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
-  .foot { margin-top: auto; }
-  .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 2px; }
-  .pick .tile { height: 44px; }
-  .pick .n { font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
-  .pick .idle .l { color: #8a8a8a; }
-  .bpm { flex: 1; min-width: 0; height: 44px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--bright); text-align: center; border-radius: 2px; }
-  p { margin: 4px; line-height: 1.5; }
+  .ec { min-height: 100%; display: flex; flex-direction: column; font-size: 12px; }
+  .top { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; }
+  .title { font-weight: 700; font-size: 13px; color: #fff; white-space: nowrap; }
+  .name { color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sp { flex: 1; }
+  .fx { height: 32px; min-width: 44px; padding: 0 12px; }
+  .fx.red { color: #f0a49a; border-color: #5a2a2a; }
+  .obj { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #2a2a2a; }
+  .obj .k { width: 52px; color: #9a9a9a; }
+  .obj .val { flex: 1; }
+  .tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid #333; }
+  .tab { flex: 1; min-width: 0; height: 36px; background: #1b1b1b; border: 1px solid #2e2e2e; border-bottom: none; color: #a8a8a8; font-weight: 600; font-size: 12px; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab.on { background: #262626; color: #fff; border-color: #444; box-shadow: inset 0 2px 0 var(--sel); }
+  .win .obj { padding: 4px 6px; gap: 4px; }
+  .win .tabs { padding: 4px 6px 0; }
+  .win .one { padding: 6px; }
+  .win .fx { height: 40px; }
+  .one { padding: 8px; }
+  .narrow .seg .tile { font-size: 11px; padding: 0 1px; }
+  .one .sh:not(.hk) { display: none; }
+  .one .exec { flex-direction: row; }
+  .one .part { flex: 1; min-width: 0; }
+  .one .fader { height: 44px; }
+  .one .track { display: none; }
+  .cols { flex: 1; display: flex; min-height: 0; }
+  .left, .right { padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .wide .left { width: 200px; flex: none; border-right: 1px solid #2a2a2a; }
+  .right { flex: 1; }
+  .ch1 { font-weight: 700; color: #e6e6e6; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+  .ch1 span { font-weight: 400; font-size: 11px; color: #8a8a8a; }
+  .sec { display: flex; flex-direction: column; gap: 4px; }
+  .sh { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #8f8f8f; font-weight: 700; display: flex; align-items: center; gap: 8px; padding-bottom: 3px; border-bottom: 1px solid #2a2a2a; }
+  .cnt { margin-left: auto; display: flex; gap: 2px; }
+  .mini { height: 24px; width: 32px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 13px; color: #c8c8c8; padding: 0; }
+  .mini:disabled { opacity: .35; }
+  .r { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .k { width: 150px; flex: none; color: #d0d0d0; display: flex; flex-direction: column; gap: 2px; }
+  .k .h { font-size: 10px; color: #808080; }
+  .seg { flex: 1; display: flex; gap: 2px; }
+  .seg .tile { flex: 1; height: 40px; font-size: 12px; }
+  .seg.two { max-width: 220px; }
+  .val { height: 40px; flex: 1; flex-direction: row !important; align-items: center !important; justify-content: flex-start; gap: 8px; font-size: 13px; padding: 0 10px !important; color: #f0f0f0; min-width: 0; white-space: nowrap; }
+  .val .sub { color: #8f8f8f; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+  .val .ch { margin-left: auto; color: #8a8a8a; font-size: 16px; }
+  .ro { color: #f0f0f0; font-size: 13px; }
+  .exec { display: flex; flex-direction: column; gap: 2px; }
+  .part { height: 44px; justify-content: center; }
+  .part .v { font-size: 13px; color: #f0f0f0; }
+  .part.sel .v { color: var(--sel); }
+  .fader { height: 96px; position: relative; justify-content: flex-start; }
+  .fader:disabled .v { color: #777; }
+  .track { position: absolute; right: 14px; top: 10px; bottom: 10px; width: 4px; background: #333; border-radius: 2px; }
+  .track::after { content: ''; position: absolute; left: -7px; right: -7px; bottom: 30%; height: 10px; background: #5a5a5a; border-radius: 1px; }
+  .note { font-size: 11px; padding: 4px 0; }
+  .ph2 { display: flex; align-items: center; gap: 8px; }
+  .pt { flex: 1; font-weight: 700; color: var(--sel); font-size: 13px; }
+  .bk { height: 32px; padding: 0 14px; }
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px; }
+  .list.grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  .list .tile { height: 44px; }
+  .list .n { font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
+  .list .idle .l { color: #8a8a8a; }
+  .bpm { flex: 1; min-width: 0; height: 40px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--bright); text-align: center; border-radius: 2px; }
+  p { margin: 12px; line-height: 1.5; }
+  /* Small: labels above their values. */
+  .narrow .r { flex-direction: column; align-items: stretch; gap: 4px; }
+  .narrow .k { width: auto; }
 </style>
