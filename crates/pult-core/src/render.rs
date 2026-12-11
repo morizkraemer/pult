@@ -570,6 +570,12 @@ pub fn encode(show: &Show, values: &FixtureValues) -> BTreeMap<u16, Universe> {
         };
         let buf = universes.entry(patch.universe).or_insert([0; 512]);
         let base = patch.address as usize - 1;
+        let curve = |a: &Attribute, v: f32| match crate::dmx_curve::curve_for(f, mode, a)
+            .and_then(|id| show.dmx_curve(id))
+        {
+            Some(c) => c.apply(v),
+            None => v,
+        };
         for ch in &mode.channels {
             let vals = values.get(&f.id.with_cell(ch.cell)).unwrap_or(&empty);
             let mut v = vals.get(&ch.attribute).copied().unwrap_or_else(|| {
@@ -580,8 +586,12 @@ pub fn encode(show: &Show, values: &FixtureValues) -> BTreeMap<u16, Universe> {
                     .unwrap_or(ch.default)
             });
             if ch.attribute.is_color_mix() && mode.unit_virtual_dimmer(ch.cell) {
-                v *= vals.get(&Attribute::Dimmer).copied().unwrap_or(0.0);
+                // The virtual dimmer's curve shapes the scale, not the
+                // colour channels (curves on Red etc. still apply below).
+                let d = vals.get(&Attribute::Dimmer).copied().unwrap_or(0.0);
+                v *= curve(&Attribute::Dimmer, d);
             }
+            let v = curve(&ch.attribute, v);
             let invert = match ch.attribute {
                 Attribute::Pan => f.invert_pan,
                 Attribute::Tilt => f.invert_tilt,

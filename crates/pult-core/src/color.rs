@@ -301,6 +301,7 @@ mod tests {
             footprint: channels.len() as u16,
             channels,
             virtual_dimmer: false,
+            dmx_curves: Default::default(),
         }
     }
 

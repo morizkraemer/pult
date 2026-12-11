@@ -4,6 +4,7 @@
 
 pub mod attribute;
 pub mod color;
+pub mod dmx_curve;
 pub mod edit;
 pub mod fixture_id;
 pub mod input;
@@ -21,6 +22,7 @@ pub mod steps;
 pub mod tidy;
 pub mod tracking;
 
+pub use dmx_curve::{CurveShape, DmxCurve, DmxCurveId};
 pub use attribute::{Attribute, PresetKind};
 pub use fixture_id::{fid, fids, FixtureId};
 pub use matricks::{Align, Matricks};

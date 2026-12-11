@@ -6,7 +6,7 @@
 //! of the users, unless `force` is set, which removes those references too
 //! (MA3 asks the same question).
 
-use crate::attribute::PresetKind;
+use crate::attribute::{Attribute, PresetKind};
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -92,6 +92,31 @@ pub enum Edit {
     /// Deletes a shape; phasers linked to it keep their values, unlinked.
     DeleteShape {
         id: crate::shape::ShapeId,
+    },
+    /// Adds or replaces a DMX curve (MA3 Patch > DMX Curves).
+    PutDmxCurve {
+        curve: crate::dmx_curve::DmxCurve,
+    },
+    /// Deletes a DMX curve. In use by a fixture or fixture type: refused
+    /// unless `force`, which drops those assignments (they go linear).
+    DeleteDmxCurve {
+        id: crate::dmx_curve::DmxCurveId,
+        #[serde(default)]
+        force: bool,
+    },
+    /// Assigns a DMX curve to an attribute (`None` clears it). With
+    /// `fixtures`, on those fixtures (MA3 Parameter List; a cell id means
+    /// its fixture); with `fixture_type`, on that type's `mode` (all modes
+    /// when `None`), for every fixture of it (MA3 DMXModes).
+    SetDmxCurve {
+        #[serde(default)]
+        fixtures: Vec<FixtureId>,
+        #[serde(default)]
+        fixture_type: Option<FixtureTypeId>,
+        #[serde(default)]
+        mode: Option<String>,
+        attribute: Attribute,
+        curve: Option<crate::dmx_curve::DmxCurveId>,
     },
     /// MA3 Store Default: these values become the units' own defaults
     /// (merged into what they had).
@@ -502,8 +527,98 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         Edit::RenameShow { name } => show.name = name,
         Edit::SetOutput { output } => show.output = output,
 
-        Edit::PutFixtureType { fixture_type } => {
+        Edit::PutFixtureType { mut fixture_type } => {
+            // A re-imported type keeps the curves assigned to its modes.
+            if let Some(old) = show.fixture_type(&fixture_type.id) {
+                for m in &mut fixture_type.modes {
+                    if m.dmx_curves.is_empty() {
+                        if let Some(o) = old.modes.iter().find(|o| o.name == m.name) {
+                            m.dmx_curves = o.dmx_curves.clone();
+                        }
+                    }
+                }
+            }
             upsert(&mut show.fixture_types, fixture_type, |t| t.id.clone())
+        }
+        Edit::PutDmxCurve { mut curve } => {
+            curve.sanitize();
+            upsert(&mut show.dmx_curves, curve, |c| c.id)
+        }
+        Edit::DeleteDmxCurve { id, force } => {
+            show.dmx_curve(id).ok_or_else(|| unknown("DMX curve", id))?;
+            let mut users = vec![];
+            for f in &show.fixtures {
+                if f.dmx_curves.values().any(|c| *c == id) {
+                    users.push(format!("fixture {}", f.id));
+                }
+            }
+            for t in &show.fixture_types {
+                for m in &t.modes {
+                    if m.dmx_curves.values().any(|c| *c == id) {
+                        users.push(format!("fixture type {} {}", t.name, m.name));
+                    }
+                }
+            }
+            if !users.is_empty() && !force {
+                return Err(EditError::InUse {
+                    what: format!("DMX curve {id}"),
+                    users,
+                });
+            }
+            for f in &mut show.fixtures {
+                f.dmx_curves.retain(|_, c| *c != id);
+            }
+            for t in &mut show.fixture_types {
+                for m in &mut t.modes {
+                    m.dmx_curves.retain(|_, c| *c != id);
+                }
+            }
+            remove(&mut show.dmx_curves, |c| c.id == id);
+        }
+        Edit::SetDmxCurve {
+            fixtures,
+            fixture_type,
+            mode,
+            attribute,
+            curve,
+        } => {
+            if let Some(c) = curve {
+                show.dmx_curve(c).ok_or_else(|| unknown("DMX curve", c))?;
+            }
+            let set = |m: &mut BTreeMap<Attribute, crate::dmx_curve::DmxCurveId>| match curve {
+                Some(c) => {
+                    m.insert(attribute.clone(), c);
+                }
+                None => {
+                    m.remove(&attribute);
+                }
+            };
+            if let Some(tid) = &fixture_type {
+                let t = show
+                    .fixture_types
+                    .iter_mut()
+                    .find(|t| &t.id == tid)
+                    .ok_or_else(|| unknown("fixture type", tid))?;
+                let mut hit = false;
+                for m in &mut t.modes {
+                    if mode.as_ref().is_none_or(|n| *n == m.name) {
+                        set(&mut m.dmx_curves);
+                        hit = true;
+                    }
+                }
+                if !hit {
+                    return Err(unknown("mode", mode.unwrap_or_default()));
+                }
+            }
+            for id in &fixtures {
+                show.fixture(id.main())
+                    .ok_or_else(|| unknown("fixture", id.main()))?;
+            }
+            for f in &mut show.fixtures {
+                if fixtures.iter().any(|id| id.main() == f.id) {
+                    set(&mut f.dmx_curves);
+                }
+            }
         }
         Edit::DeleteFixtureType { id } => {
             let users: Vec<String> = show
@@ -593,6 +708,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     position: None,
                     invert_pan: false,
                     invert_tilt: false,
+                    dmx_curves: Default::default(),
                     defaults: Default::default(),
                 });
                 ids.push(id);

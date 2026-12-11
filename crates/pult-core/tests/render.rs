@@ -291,6 +291,7 @@ fn recipes_resolve_live() {
         position: None,
         invert_pan: false,
         invert_tilt: false,
+        dmx_curves: Default::default(),
         defaults: Default::default(),
     });
     show.groups[0].fixtures.push(pult_core::fid(15));

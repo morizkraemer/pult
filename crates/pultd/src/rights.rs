@@ -63,6 +63,9 @@ const PATCH_OPS: &[&str] = &[
     "delete_fixtures",
     "renumber_fixture",
     "renumber_fixtures",
+    "put_dmx_curve",
+    "delete_dmx_curve",
+    "set_dmx_curve",
     "rename_show",
 ];
 

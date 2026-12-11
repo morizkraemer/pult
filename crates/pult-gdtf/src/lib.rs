@@ -159,6 +159,7 @@ pub fn parse_description(xml: &str) -> Result<FixtureType, GdtfError> {
             footprint,
             channels,
             virtual_dimmer: !has_dimmer && has_color,
+            dmx_curves: Default::default(),
         });
     }
     if modes.is_empty() {
@@ -626,6 +627,7 @@ mod tests {
             position: None,
             invert_pan: false,
             invert_tilt: false,
+            dmx_curves: Default::default(),
             defaults: Default::default(),
         });
         assert!(show.validate().is_empty(), "{:?}", show.validate());

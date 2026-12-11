@@ -35,6 +35,7 @@ fn fixture(id: u32, name: &str, ty: &str, mode: &str, address: u16) -> Fixture {
         position: None,
         invert_pan: false,
         invert_tilt: false,
+        dmx_curves: Default::default(),
         defaults: Default::default(),
     }
 }
@@ -74,6 +75,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                 footprint: 1,
                 channels: vec![ch(Dimmer, 0)],
                 virtual_dimmer: false,
+                dmx_curves: Default::default(),
             }],
         },
         FixtureType {
@@ -85,6 +87,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                 footprint: 3,
                 channels: vec![ch(ColorR, 0), ch(ColorG, 1), ch(ColorB, 2)],
                 virtual_dimmer: true,
+                dmx_curves: Default::default(),
             }],
         },
         FixtureType {
@@ -102,6 +105,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                     ch(ColorW, 4),
                 ],
                 virtual_dimmer: false,
+                dmx_curves: Default::default(),
             }],
         },
         FixtureType {
@@ -154,6 +158,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                     },
                 ],
                 virtual_dimmer: false,
+                dmx_curves: Default::default(),
             }],
         },
     ]

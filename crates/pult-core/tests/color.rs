@@ -13,6 +13,7 @@ fn ty(id: &str, channels: Vec<ChannelDef>) -> FixtureType {
             footprint: channels.len() as u16,
             channels,
             virtual_dimmer: false,
+            dmx_curves: Default::default(),
         }],
     }
 }
@@ -30,6 +31,7 @@ fn fixture(id: u32, t: &str, address: u16) -> Fixture {
         position: None,
         invert_pan: false,
         invert_tilt: false,
+        dmx_curves: Default::default(),
         defaults: Default::default(),
     }
 }

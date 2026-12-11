@@ -26,6 +26,7 @@ fn show() -> Show {
         position: None,
         invert_pan: false,
         invert_tilt: false,
+        dmx_curves: Default::default(),
         defaults: Default::default(),
     });
     show.fixture_types.push(ft);

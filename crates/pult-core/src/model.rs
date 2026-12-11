@@ -46,6 +46,10 @@ pub struct Show {
     /// MA3 Shapes pool. A show file without it starts with the built-in shapes.
     #[serde(default = "crate::shape::builtin_shapes")]
     pub shapes: Vec<crate::shape::Shape>,
+    /// MA3 Patch > DMX Curves. A show file without it starts with the
+    /// built-in curves (Linear, Square, Inverse square, S-curve).
+    #[serde(default = "crate::dmx_curve::builtin_dmx_curves")]
+    pub dmx_curves: Vec<crate::dmx_curve::DmxCurve>,
     #[serde(default)]
     pub sequences: Vec<Sequence>,
     #[serde(default)]
@@ -76,6 +80,7 @@ impl Show {
             presets: vec![],
             legacy_phasers: vec![],
             shapes: crate::shape::builtin_shapes(),
+            dmx_curves: crate::dmx_curve::builtin_dmx_curves(),
             sequences: vec![],
             executors: vec![],
             pages: vec![],
@@ -99,6 +104,9 @@ impl Show {
     }
     pub fn group(&self, id: GroupId) -> Option<&Group> {
         self.groups.iter().find(|g| g.id == id)
+    }
+    pub fn dmx_curve(&self, id: crate::dmx_curve::DmxCurveId) -> Option<&crate::dmx_curve::DmxCurve> {
+        self.dmx_curves.iter().find(|c| c.id == id)
     }
     pub fn preset(&self, id: PresetId) -> Option<&Preset> {
         self.presets.iter().find(|p| p.id == id)
@@ -402,6 +410,9 @@ impl Show {
             }
         }
         self.reshape_all();
+        for c in &mut self.dmx_curves {
+            c.sanitize();
+        }
         fn time(v: &mut f32, what: impl FnOnce() -> String, out: &mut Vec<String>) {
             if !v.is_finite() || *v < 0.0 {
                 out.push(format!("{} was {v}, now 0", what()));
@@ -746,6 +757,11 @@ pub struct Mode {
     /// Dimmer attribute and scales the colour channels by it.
     #[serde(default)]
     pub virtual_dimmer: bool,
+    /// MA3 Fixture Type > DMXModes "DMX Curve": the curve every fixture of
+    /// this type and mode uses for an attribute on output (all its units,
+    /// a virtual dimmer included). A fixture's own assignment wins.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dmx_curves: BTreeMap<Attribute, crate::dmx_curve::DmxCurveId>,
 }
 
 impl Mode {
@@ -913,6 +929,10 @@ pub struct Fixture {
     /// rests at when nothing drives it and what `At Default` goes to.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub defaults: BTreeMap<u16, AttributeValues>,
+    /// MA3 Parameter List "DMX Curve": this fixture's own curve per
+    /// attribute (all its units), over the fixture type's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dmx_curves: BTreeMap<Attribute, crate::dmx_curve::DmxCurveId>,
 }
 
 /// One controllable unit: a fixture's main unit or one of its cells.

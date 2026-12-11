@@ -313,6 +313,7 @@ impl<'a> Converter<'a> {
             footprint,
             channels,
             virtual_dimmer: !has_dimmer && has_color,
+            dmx_curves: Default::default(),
         }
     }
 }
@@ -878,6 +879,7 @@ mod tests {
             position: None,
             invert_pan: false,
             invert_tilt: false,
+            dmx_curves: Default::default(),
             defaults: Default::default(),
         });
         assert!(show.validate().is_empty(), "{:?}", show.validate());
