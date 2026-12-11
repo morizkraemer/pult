@@ -122,7 +122,15 @@ export interface Cue {
   number: number; name: string; fade: number; delay: number;
   /** MA3 Out Fade / Out Delay (intensity going down); missing = same as fade / delay. */
   out_fade?: number | null; out_delay?: number | null;
-  trigger: Trigger; lines: CueLine[]; note?: string }
+  trigger: Trigger; lines: CueLine[]; note?: string;
+  /** MA3 Assert: tracked values are sent again on a Go into the cue; missing = none. */
+  assert?: 'none' | 'assert' | 'x_assert';
+  /** MA3 cue Release: nothing tracks into the cue. */
+  release?: boolean;
+  /** MA3 Tracking Distance: last cue number its values track to. */
+  track_until?: number | null;
+  /** MA3 Break: feature groups that changes stored earlier can't reach ([] = all); missing = no break. */
+  break?: PresetKind[] | null }
 export interface Sequence {
   id: number; name: string; cues: Cue[]; tracking: boolean; wrap: boolean;
   off_fade: number; auto_start: boolean; auto_stop: boolean;
@@ -136,6 +144,8 @@ export interface Sequence {
   rate_master?: number;
   /** Exclusive group (1-16): a Go here turns the others in the group off. Missing = none. */
   exclusive_group?: number;
+  /** MA3 Off when Overridden: turns itself off once others have taken everything it controls. */
+  off_when_overridden?: boolean;
 }
 export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =

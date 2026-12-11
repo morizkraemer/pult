@@ -1711,7 +1711,8 @@ pub struct Sequence {
     pub name: String,
     pub cues: Vec<Cue>,
     /// Tracking: a cue inherits every value from earlier cues it does not
-    /// change itself.
+    /// change itself. Sequences created by Store start with it on (MA3);
+    /// a show file without the field keeps the old default, off.
     #[serde(default)]
     pub tracking: bool,
     /// Go after the last cue wraps to the first.

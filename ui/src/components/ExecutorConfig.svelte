@@ -81,8 +81,15 @@
   }
   const seqId = $derived(e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null);
   const seq = $derived(seqId != null ? show?.sequences.find((s) => s.id === seqId) ?? null : null);
+  // MA3 Assign menu, Object > Master / Group: grand, rate and group masters.
+  const gm = $derived(e && typeof e.assignment === 'object' && 'group_master' in e.assignment ? e.assignment.group_master : null);
   const holds = $derived(!e || e.assignment === 'empty' ? 'Nothing'
-    : seq ? `Sequence ${seq.id}` : sm != null ? `Speed master 3.${sm}` : show ? execName(show, e) : '');
+    : seq ? `Sequence ${seq.id}` : sm != null ? `Speed master 3.${sm}` : gm != null ? `Group ${gm}` : show ? execName(show, e) : '');
+  const hasRate = $derived((show?.executors ?? []).some((x) => x.assignment === 'rate_master' && x.id !== e?.id));
+  const MASTER_HELP: Record<string, string> = {
+    grand_master: 'The fader scales the intensity of everything on stage, programmer included.',
+    rate_master: 'The fader scales every cue fade, delay and wait: 50% is normal, 100% twice as fast, 0 nearly stopped.',
+  };
   const PRIORITIES: Priority[] = ['lowest', 'low', 'normal', 'high', 'highest'];
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
   function seqOption(field: string, value: unknown) {
@@ -102,7 +109,8 @@
   const tabs = $derived<{ id: Tab; label: string }[]>(!e ? [] : [
     { id: 'exec', label: narrow ? 'Keys' : 'Keys, fader' },
     ...(seq ? [{ id: 'playback', label: narrow ? 'Play' : 'Playback' }, { id: 'speed', label: 'Speed' }, { id: 'protect', label: narrow ? 'Prot.' : 'Protect' }, { id: 'mib', label: 'MIB' }] as { id: Tab; label: string }[]
-      : sm != null ? [{ id: 'master' as Tab, label: `Speed 3.${sm}` }] : []),
+      : sm != null ? [{ id: 'master' as Tab, label: `Speed 3.${sm}` }]
+      : gm != null || e.assignment === 'grand_master' || e.assignment === 'rate_master' ? [{ id: 'master' as Tab, label: 'Master' }] : []),
   ]);
   $effect(() => { if (e && !wide && !tabs.some((t) => t.id === tab)) tab = tabs.length > 1 ? tabs[1].id : 'exec'; });
   // Which groups the sequence side shows: all of them, or the tab's.
@@ -163,6 +171,12 @@
           {seq.exclusive_group ? `Group ${seq.exclusive_group}` : 'None'}<span class="sub">{!seq.exclusive_group ? 'runs alongside anything' : others.length ? `with ${others.map((s) => s.name || `Sequence ${s.id}`).join(', ')}` : 'alone in it so far'}</span><span class="ch">›</span>
         </button>
       </div>
+      <div class="r">{@render row('Off when overridden', 'turns off when fully taken over')}
+        <div class="seg two">
+          <button type="button" class="tile c" class:sel={!seq.off_when_overridden} onclick={() => seqOption('off_when_overridden', false)}>Off</button>
+          <button type="button" class="tile c" class:sel={!!seq.off_when_overridden} onclick={() => seqOption('off_when_overridden', true)}>On</button>
+        </div>
+      </div>
     </div>{/if}
     {#if showGroup('mib')}<div class="sec">
       <div class="sh">MIB</div>
@@ -186,8 +200,12 @@
         </div>
       </div>
     </div>
+  {:else if e && (e.assignment === 'grand_master' || e.assignment === 'rate_master')}
+    <p class="dim">{MASTER_HELP[e.assignment]}</p>
+  {:else if gm != null}
+    <p class="dim">Group master: the fader scales the intensity of the fixtures in {show?.groups.find((g) => g.id === gm)?.name || `Group ${gm}`}, wherever their intensity comes from.</p>
   {:else}
-    <p class="dim">{holds === 'Nothing' ? 'Nothing assigned. Tap Holds to pick a sequence or speed master, or type Assign Sequence 3 At Executor ' + (e ? `${e.page}.${e.slot}` : '1.1') + '.' : 'No settings for this object yet.'}</p>
+    <p class="dim">{holds === 'Nothing' ? 'Nothing assigned. Tap Holds to pick a sequence, master or group, or type Assign Sequence 3 At Executor ' + (e ? `${e.page}.${e.slot}` : '1.1') + '.' : 'No settings for this object yet.'}</p>
   {/if}
 {/snippet}
 
@@ -215,6 +233,19 @@
       <div class="list">
         {#each show?.sequences ?? [] as s}
           <button type="button" class="tile" class:sel={seq?.id === s.id} onclick={() => assign({ sequence: s.id })}><span class="l">{s.id} {s.name}</span><span class="n">{s.cues.length} cues</span></button>
+        {/each}
+      </div>
+      <div class="sh">Masters</div>
+      <div class="list">
+        <button type="button" class="tile" class:sel={e.assignment === 'grand_master'} onclick={() => assign('grand_master')}><span class="l">Grand master</span><span class="n">everything on stage</span></button>
+        <button type="button" class="tile" class:sel={e.assignment === 'rate_master'} disabled={hasRate} onclick={() => assign('rate_master')}><span class="l">Rate master</span><span class="n">{hasRate ? 'already on another executor' : 'every cue fade and wait'}</span></button>
+      </div>
+      <div class="sh">Group masters</div>
+      <div class="list">
+        {#each show?.groups ?? [] as g}
+          <button type="button" class="tile" class:sel={gm === g.id} onclick={() => assign({ group_master: g.id })}><span class="l">{g.id} {g.name}</span><span class="n">{g.fixtures.length} fixtures</span></button>
+        {:else}
+          <span class="dim note">No groups yet. Store one first.</span>
         {/each}
       </div>
       <div class="sh">Speed masters</div>
@@ -254,7 +285,7 @@
     <div class="obj">
       {#if !narrow}<span class="k">Holds</span>{/if}
       <button type="button" class="tile val" class:sel={pane === 'object'} onclick={() => (pane = pane === 'object' ? 'settings' : 'object')}>
-        {holds}{#if seq}<span class="sub">{seq.name}</span>{/if}<span class="ch">›</span>
+        {holds}{#if seq}<span class="sub">{seq.name}</span>{:else if gm != null}<span class="sub">{show?.groups.find((g) => g.id === gm)?.name ?? ''} · group master</span>{/if}<span class="ch">›</span>
       </button>
       {#if !onClose}{@render actions()}{/if}
     </div>
@@ -267,7 +298,7 @@
           {@render handle()}
         </div>
         <div class="right">
-          <div class="ch1">{seq ? `Sequence ${seq.id} ${seq.name}` : sm != null ? `Speed master 3.${sm}` : 'Object'}<span>{seq ? 'shared by every executor holding it' : ''}</span></div>
+          <div class="ch1">{seq ? `Sequence ${seq.id} ${seq.name}` : sm != null ? `Speed master 3.${sm}` : gm != null ? 'Group master' : e.assignment === 'grand_master' ? 'Grand master' : e.assignment === 'rate_master' ? 'Rate master' : 'Object'}<span>{seq ? 'shared by every executor holding it' : ''}</span></div>
           {#if pane !== 'settings'}{@render picker()}{:else}{@render settings()}{/if}
         </div>
       </div>

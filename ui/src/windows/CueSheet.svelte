@@ -13,7 +13,8 @@
   import { ui } from '../lib/ui.svelte';
   import { linePhaser } from '../lib/phaser';
   import type { WindowSettings } from '../lib/layout';
-  import { presetAddress, type Cue, type CueLine, type FixtureId, type Priority, type Sequence, type Show, type Trigger } from '../lib/types';
+  import { presetAddress, type Cue, type CueLine, type FixtureId, type PresetKind, type Priority, type Sequence, type Show, type Trigger } from '../lib/types';
+  import { FEATURE_GROUPS } from '../lib/attributes';
   import { cmpFid, parts } from '../lib/fixtureId';
   import { fitColumns, sizeClass } from '../lib/winSize';
   import { isRecipe, matricksText } from '../lib/recipe';
@@ -215,6 +216,18 @@
   const PRIOS: Priority[] = ['lowest', 'low', 'normal', 'high', 'highest'];
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
   const nextPrio = (s: Sequence) => PRIOS[(PRIOS.indexOf(s.priority ?? 'normal') + 1) % PRIOS.length];
+  // MA3 Assert: None, Assert (tracked values with their own timing), X-Assert (with this cue's timing).
+  const ASSERT_TEXT: Record<NonNullable<Cue['assert']>, string> = { none: 'None', assert: 'Assert', x_assert: 'X-Assert' };
+  const ASSERTS = ['none', 'assert', 'x_assert'] as const;
+  const nextAssert = (c: Cue) => ASSERTS[(ASSERTS.indexOf(c.assert ?? 'none') + 1) % ASSERTS.length];
+  // MA3 Break: null = none, [] = every attribute, else these feature groups.
+  const breakText = (c: Cue) => c.break == null ? '' : c.break.length ? c.break.map((k) => FEATURE_GROUPS.find((g) => g.kind === k)?.name ?? k).join(', ') : 'All';
+  function setBreak(v: PresetKind[] | null) { updPicked({ break: v }); }
+  function toggleBreak(c: Cue, k: PresetKind) {
+    const cur = c.break?.length ? c.break : [];
+    const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+    setBreak(next.length ? next : null);
+  }
   const keys = (e: KeyboardEvent, key: string) => {
     if (e.key === 'Enter') commit(key, (e.currentTarget as HTMLInputElement).value);
     if (e.key === 'Escape') field = null;
@@ -269,6 +282,9 @@
     if (k === 'fade' || k === 'delay') openCalc(k, `Cue ${c.number} ${k === 'fade' ? 'Fade' : 'Delay'}${many}`, c[k], target);
     else if (k === 'out_fade' || k === 'out_delay') openOut(k, c, many, target);
     else if (k === 'name') { field = 'name'; tab = 'cue'; if (size === 'small') pop = true; }
+    else if (k === 'assert') updPicked({ assert: nextAssert(c) });
+    else if (k === 'release') updPicked({ release: !c.release });
+    else if (k === 'brk') { cuePick = 'break'; tab = 'cue'; if (size === 'small') pop = true; }
     else if (size === 'small') pop = true;
   }
   // Lines: one at a time (Up / Down / Edit line act on one); tap it again,
@@ -304,6 +320,8 @@
 
   const calcTitle = (key: string) => (key === 'off_fade' ? `Sequence ${seq?.id ?? ''}` : `Cue ${cue?.number ?? ''}`);
   type Tile = { k: string; v: string; key?: string; raw?: string; numeric?: boolean; tap?: () => void; on?: boolean };
+  let cuePick = $state<'break' | null>(null);
+  $effect(() => { if (!seq?.tracking) cuePick = null; });
   const cueTiles = $derived<Tile[]>(cue ? [
     { k: 'TRIGGER', v: trig(cue.trigger), tap: cycleTrigger },
     { k: 'FADE', v: `${tsplit(cue, 'fade')} s`, key: 'fade', raw: String(cue.fade), numeric: true },
@@ -313,7 +331,11 @@
     { k: 'NOTE', v: cue.note || '–', key: 'note', raw: cue.note ?? '' },
     // MA3 Block / Unblock (tracking only): restate tracked values, or drop
     // values that only repeat what tracks in.
+    // MA3 cue tracking settings (Sequence sheet columns Assert, Release, Break).
     ...(seq?.tracking ? [
+      { k: 'ASSERT', v: ASSERT_TEXT[cue.assert ?? 'none'], on: (cue.assert ?? 'none') !== 'none', tap: () => updPicked({ assert: nextAssert(cue) }) },
+      { k: 'RELEASE', v: cue.release ? 'Yes · starts clean' : 'No', on: !!cue.release, tap: () => updPicked({ release: !cue.release }) },
+      { k: 'BREAK', v: breakText(cue) || 'None', on: cuePick === 'break' || cue.break != null, tap: () => (cuePick = cuePick === 'break' ? null : 'break') },
       { k: 'BLOCK', v: 'Restate', tap: () => run({ op: 'block_cue', sequence: seq.id, number: cue.number }) },
       { k: 'UNBLOCK', v: 'Drop repeats', tap: () => run({ op: 'unblock_cue', sequence: seq.id, number: cue.number }) },
     ] : []),
@@ -328,6 +350,7 @@
     { k: 'OFF AT ZERO', v: seq.auto_stop ? 'Yes' : 'No', on: seq.auto_stop, tap: () => updSeq({ auto_stop: !seq.auto_stop }) },
     { k: 'OFF FADE', v: `${num(seq.off_fade)} s`, key: 'off_fade', raw: String(seq.off_fade), numeric: true },
     { k: 'MIB', v: seq.mib ? 'On' : 'Off', on: !!seq.mib, tap: () => updSeq({ mib: !seq.mib }) },
+    { k: 'OFF WHEN OVERR.', v: seq.off_when_overridden ? 'On' : 'Off', on: !!seq.off_when_overridden, tap: () => updSeq({ off_when_overridden: !seq.off_when_overridden }) },
     // MA3 Sequence Settings: Speed Master (phasers) and Rate Master (cue times).
     { k: 'SPEED MASTER', v: seq.speed_master ? `Speed 3.${seq.speed_master} · ${speedMasterText(engine.snap, seq.speed_master)}` : 'None · own Speed fader', on: seqPick === 'speed', tap: () => (seqPick = seqPick === 'speed' ? null : 'speed') },
     { k: 'RATE MASTER', v: seq.rate_master ? `Speed 3.${seq.rate_master} · ${speedMasterText(engine.snap, seq.rate_master)}` : 'None · own Rate fader', on: seqPick === 'rate', tap: () => (seqPick = seqPick === 'rate' ? null : 'rate') },
@@ -351,13 +374,17 @@
   // the header's +N shows them all again (the table then scrolls sideways).
   // In / Out fade and delay as their own columns (MA3 Sequence sheet with
   // condensed timing off, dot2 cue list). Out shows dim while it follows In.
-  type CueCol = 'no' | 'name' | 'trig' | 'fade' | 'out_fade' | 'delay' | 'out_delay' | 'lines' | 'note';
-  const CUE_ORDER: CueCol[] = ['no', 'name', 'trig', 'fade', 'out_fade', 'delay', 'out_delay', 'lines', 'note'];
+  type CueCol = 'no' | 'name' | 'trig' | 'fade' | 'out_fade' | 'delay' | 'out_delay' | 'lines' | 'assert' | 'release' | 'brk' | 'note';
+  // Assert, Release and Break only with tracking (they change what tracks).
+  const CUE_ALL: CueCol[] = ['no', 'name', 'trig', 'fade', 'out_fade', 'delay', 'out_delay', 'lines', 'assert', 'release', 'brk', 'note'];
+  const TRACK_COLS = new Set<CueCol>(['assert', 'release', 'brk']);
+  const CUE_ORDER = $derived(CUE_ALL.filter((k) => seq?.tracking || !TRACK_COLS.has(k)));
   const CUE_PRIO: { k: CueCol; need: number }[] = [
     { k: 'no', need: 46 }, { k: 'name', need: 110 }, { k: 'fade', need: 50 }, { k: 'out_fade', need: 50 }, { k: 'trig', need: 58 },
-    { k: 'delay', need: 54 }, { k: 'out_delay', need: 54 }, { k: 'lines', need: 50 }, { k: 'note', need: 110 }];
+    { k: 'delay', need: 54 }, { k: 'out_delay', need: 54 }, { k: 'lines', need: 50 }, { k: 'note', need: 110 },
+    { k: 'assert', need: 66 }, { k: 'release', need: 62 }, { k: 'brk', need: 70 }];
   const CUE_HEAD: Record<CueCol, string> = { no: 'Cue', name: 'Name', trig: 'Trig', fade: 'In Fade', out_fade: 'Out Fade', delay: 'In Delay',
-    out_delay: 'Out Delay', lines: 'Lines', note: 'Note' };
+    out_delay: 'Out Delay', lines: 'Lines', assert: 'Assert', release: 'Release', brk: 'Break', note: 'Note' };
   // MA3 recipe columns: Selection, Values, MAtricks, Fade, Delay.
   type LineCol = 'no' | 'target' | 'content' | 'mx' | 'fade' | 'delay';
   const LINE_ORDER: LineCol[] = ['no', 'target', 'content', 'mx', 'fade', 'delay'];
@@ -367,7 +394,7 @@
   const LINE_HEAD: Record<LineCol, string> = { no: '#', target: 'Selection', content: 'Values', mx: 'MAtricks', fade: 'Fade', delay: 'Delay' };
   const pickCols = <K extends string>(order: K[], prio: { k: K; need: number }[], width: number, all: boolean) => {
     if (all) return order;
-    const keep = new Set(fitColumns(prio, width - 34, 2).map((c) => c.k));
+    const keep = new Set(fitColumns(prio.filter((c) => order.includes(c.k)), width - 34, 2).map((c) => c.k));
     return order.filter((k) => keep.has(k));
   };
   // Width each table gets: half the window when large (side by side), the window otherwise; the pop-up is about 640 px.
@@ -395,6 +422,9 @@
             {:else if k === 'fade' || k === 'delay'}<td class="m ed" data-k={k} class:edt={picked.includes(c.number)}>{cueCols.includes(k === 'fade' ? 'out_fade' : 'out_delay') ? num(c[k]) : tsplit(c, k)}</td>
             {:else if k === 'out_fade' || k === 'out_delay'}{@const o = c[k]}{@const linked = o == null}<td class="m ed" class:dim={linked} data-k={k} class:edt={picked.includes(c.number)} title={linked ? 'Same as In' : ''}>{num(o ?? c[k === 'out_fade' ? 'fade' : 'delay'])}</td>
             {:else if k === 'lines'}<td class="m">{c.lines.length}</td>
+            {:else if k === 'assert'}<td class="ed" data-k="assert" class:edt={picked.includes(c.number)}>{(c.assert ?? 'none') === 'none' ? '' : ASSERT_TEXT[c.assert!]}</td>
+            {:else if k === 'release'}<td class="ed" data-k="release" class:edt={picked.includes(c.number)}>{c.release ? 'Yes' : ''}</td>
+            {:else if k === 'brk'}<td class="ed nm" data-k="brk" class:edt={picked.includes(c.number)}>{breakText(c)}</td>
             {:else}<td class="note">{c.note ?? ''}</td>{/if}
           {/each}
           {#if CUE_ORDER.length > cueCols.length || allCues}<td></td>{/if}
@@ -486,6 +516,23 @@
   </div>
 {/snippet}
 
+{#snippet breakPick()}
+  {#if cuePick === 'break' && cue}
+    {@const c = cue}
+    <div class="mpick bpick">
+      <div class="sub"><b>Break{picked.length > 1 ? ` · ${picked.length} cues` : ` · cue ${c.number}`}</b><span class="dim">storing into earlier cues can't change what this cue shows for</span></div>
+      <div class="grid4" style="grid-template-columns:repeat(auto-fill,minmax(92px,1fr))">
+        <button type="button" class="tile" class:on={c.break == null} onclick={() => setBreak(null)}><span class="l">None</span></button>
+        <button type="button" class="tile" class:on={c.break != null && !c.break.length} onclick={() => setBreak([])}><span class="l">All</span></button>
+        {#each FEATURE_GROUPS as g (g.kind)}
+          <button type="button" class="tile" class:on={!!c.break?.includes(g.kind)} onclick={() => toggleBreak(c, g.kind)}><span class="l">{g.name}</span></button>
+        {/each}
+        <button type="button" class="tile" onclick={() => (cuePick = null)}><span class="l">Done</span></button>
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet cueHead(q: Sequence)}
   <div class="sub"><b>{q.id} {q.name}</b><span class="dim">{q.cues.length} cue{q.cues.length === 1 ? '' : 's'}</span><span style="flex:1"></span>
     {#if size !== 'small'}<span class="pb">■</span><span class="dim">current</span><span class="yl">■</span><span class="dim">{editing ? 'being edited' : 'selected'}</span>{/if}</div>
@@ -503,7 +550,7 @@
       {@render linesTable(s)}
       {@render lineButtons()}
     {:else if tab === 'cue'}
-      <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, cols)}</div>
+      <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, cols)}{@render breakPick()}</div>
     {:else}
       <div class="tscroll" use:scrollbar>{@render tiles(seqTiles, cols)}{#if seqPick}{@const which = seqPick}<div class="mpick"><SpeedMasterPick value={which === 'speed' ? seq?.speed_master : seq?.rate_master} none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
           onPick={(n) => { updSeq(which === 'speed' ? { speed_master: n ?? 0 } : { rate_master: n ?? 0 }); seqPick = null; }} /></div>{/if}</div>
@@ -532,6 +579,7 @@
       <section>
         <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `cue ${cue.number}` : ''}</span></div>
         {@render tiles(cueTiles)}
+        {@render breakPick()}
       </section>
       <section>
         <div class="sub"><b>Sequence settings</b><span class="dim">{seq.id} {seq.name}</span></div>

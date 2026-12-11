@@ -196,6 +196,8 @@ fn snap_phasers_leave_at_the_cue_change() {
         pult_core::tracking::Shield::Off,
     )
     .unwrap();
+    // Without tracking, so the phaser is not in cue 2.
+    show.sequences.iter_mut().find(|q| q.id == 50).unwrap().tracking = false;
     st.clear_all();
     st.select_fixtures(&show, fids([31]), SelectMode::Replace);
     st.set_attribute(&show, Attribute::Pan, 0.5).unwrap();

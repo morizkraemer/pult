@@ -398,6 +398,22 @@ describe('programming depth', () => {
       { cmd: 'edit', op: 'unblock_cue', sequence: 1, number: 1 }, { cmd: 'edit', op: 'unblock_cue', sequence: 1, number: 2 }]);
     expect(() => run('Block Cue 2')).toThrow(/does not track/);
   });
+  it('Set Cue … Property: Assert, Release, Break (MA3)', () => {
+    expect(r('Set Cue 2 Property "Assert" "X-Assert"').commands).toEqual([{ cmd: 'edit', op: 'update_cue', sequence: 1, number: 2, assert: 'x_assert' }]);
+    expect(r('Set Cue 1 Thru 2 Property Release Yes').commands).toEqual([
+      { cmd: 'edit', op: 'update_cue', sequence: 1, number: 1, release: true }, { cmd: 'edit', op: 'update_cue', sequence: 1, number: 2, release: true }]);
+    expect(r('Set Sequence 1 Cue 2 "Break" "Position + Color"').commands).toEqual([{ cmd: 'edit', op: 'update_cue', sequence: 1, number: 2, break: ['position', 'color'] }]);
+    expect(r('Set Cue 2 Property Break All').commands[0]).toMatchObject({ break: [] });
+    expect(r('Set Cue 2 Property Break None').commands[0]).toMatchObject({ break: null });
+    expect(() => r('Set Cue 2 Property Assert Maybe')).toThrow(/None, Assert or X-Assert/);
+    expect(() => run('Set Cue 2 Property Assert Assert')).toThrow(/does not track/);
+  });
+  it('Set Sequence … Property', () => {
+    expect(run('Set Sequence 1 Property "OffWhenOverridden" "On"').commands).toEqual([{ cmd: 'edit', op: 'update_sequence', id: 1, off_when_overridden: true }]);
+    expect(run('Set Sequence 1 Property Tracking').commands).toEqual([{ cmd: 'edit', op: 'update_sequence', id: 1, tracking: true }]);
+    expect(run('Set Sequence 1 "Priority" High').commands).toEqual([{ cmd: 'edit', op: 'update_sequence', id: 1, priority: 'high' }]);
+    expect(() => run('Set Sequence 1 Property Colour Red')).toThrow(/knows/);
+  });
   it('store filters', () => {
     expect(r('Store Cue 9 /color /position').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 9, filter: ['color', 'position'] }]);
     expect(r('Store Cue 2 /dimmer').storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 2, filter: ['dimmer'] });
