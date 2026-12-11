@@ -14,6 +14,8 @@
   import { backToBack, changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, type DraftFixture } from '../lib/patch';
   import { patchDraft } from '../lib/patchDraft.svelte';
   import { cellCount, mainOf } from '../lib/fixtureId';
+  import { applyCurve, curveOf, curvePath, isMonotonic, SHAPES } from '../lib/dmxCurve';
+  import type { CurveShape, DmxCurve } from '../lib/types';
 
   const show = $derived(engine.show);
   const types = $derived(show?.fixture_types ?? []);
@@ -27,7 +29,7 @@
   let sel = $state<number[]>([]);
   let universe = $state(1);
   let typeSel = $state('');
-  let panel = $state<'fixture' | 'add' | 'library'>('fixture');
+  let panel = $state<'fixture' | 'add' | 'library' | 'curves'>('fixture');
   let editing = $state<string | null>(null);
   let note = $state<{ text: string; error: boolean } | null>(null);
   const fail = (text: string) => (note = { text, error: true });
@@ -84,10 +86,10 @@
     tap: (k, m, target) => {
       const r = tapSel(rowSel.order(), { keys: sel.map(String), anchor }, k, m);
       if (r.edit) { editCol(target); return; }
-      editing = null; panel = 'fixture';
+      editing = null; if (panel !== 'curves') panel = 'fixture';
       sel = r.sel.keys.map(Number); anchor = r.sel.anchor;
     },
-    drag: (range, _a, start) => { editing = null; panel = 'fixture'; sel = range.map(Number); anchor = start; },
+    drag: (range, _a, start) => { editing = null; if (panel !== 'curves') panel = 'fixture'; sel = range.map(Number); anchor = start; },
     edit: (k, target) => {
       if (!sel.includes(Number(k))) { sel = [Number(k)]; anchor = k; }
       editCol(target);
@@ -263,6 +265,75 @@
     if (id !== null) { sel = [id]; panel = 'fixture'; editing = null; }
     else if (selected.length) { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
   }
+
+  // ── DMX curves (MA3 Patch > DMX Curves) ──
+  // The pool and type assignments change at once (Oops undoes them); a
+  // fixture's own curve is part of the fixture, so it is staged like the
+  // rest of the patch.
+  const curves = $derived(show?.dmx_curves ?? []);
+  const curveById = (id: number) => curves.find((c) => c.id === id);
+  let curveSel = $state(2);
+  let curveAttr = $state('Dimmer');
+  const curve = $derived(curveById(curveSel) ?? curves[0]);
+  const modeOf = (f: Fixture) => modesOf(f.fixture_type).find((m) => m.name === f.mode);
+  const curveLabel = (f: Fixture, attr = 'Dimmer') => {
+    const c = curveOf(f, modeOf(f), attr);
+    if (!c) return '';
+    const name = curveById(c.id)?.name ?? `#${c.id}`;
+    return c.from === 'type' ? `${name} (type)` : name;
+  };
+  const selCurve = $derived(mixed(selected.map((f) => curveLabel(f, curveAttr) || 'Linear')));
+  // Attributes the selection's modes have (a virtual dimmer counts).
+  const selAttrs = $derived.by(() => {
+    const out = new Set<string>();
+    for (const f of selected) {
+      const m = modeOf(f);
+      if (m?.virtual_dimmer) out.add('Dimmer');
+      for (const ch of m?.channels ?? []) out.add(ch.attribute);
+    }
+    return [...out];
+  });
+  $effect(() => { if (selAttrs.length && !selAttrs.includes(curveAttr)) curveAttr = selAttrs.includes('Dimmer') ? 'Dimmer' : selAttrs[0]; });
+  const curveUsers = (id: number) => live.filter((f) => Object.values(f.dmx_curves ?? {}).includes(id)).length
+    + types.reduce((n, t) => n + t.modes.filter((m) => Object.values(m.dmx_curves ?? {}).includes(id)).length, 0);
+  const putCurve = (c: DmxCurve) => engine.send({ cmd: 'edit', op: 'put_dmx_curve', curve: c }).catch((e) => fail(e.message));
+  function editCurve(patch: Partial<DmxCurve>) { if (curve) putCurve({ ...$state.snapshot(curve) as DmxCurve, ...patch }); }
+  function setShape(kind: CurveShape['kind']) {
+    if (!curve) return;
+    const shape: CurveShape = kind === 'points'
+      ? { kind, points: Array.from({ length: 5 }, (_, i) => [i / 4, applyCurve({ ...curve, min: 0, max: 1 }, i / 4)] as [number, number]) }
+      : { kind } as CurveShape;
+    editCurve({ shape });
+  }
+  function newCurve() {
+    const id = Math.max(0, ...curves.map((c) => c.id)) + 1;
+    putCurve({ id, name: `Curve ${id}`, shape: { kind: 'linear' }, min: 0, max: 1, zero_off: true });
+    curveSel = id;
+  }
+  async function deleteCurve() {
+    if (!curve) return;
+    try { await engine.send({ cmd: 'edit', op: 'delete_dmx_curve', id: curve.id, force: true }); curveSel = curves[0]?.id ?? 1; }
+    catch (e) { fail((e as Error).message); }
+  }
+  /** Per fixture: staged with the patch. `null` = back to the type's curve. */
+  function assignFixtures(id: number | null) {
+    if (!selected.length) return fail('Select fixtures first');
+    touch();
+    for (const f of selected) {
+      const m = { ...(f.dmx_curves ?? {}) };
+      if (id === null) delete m[curveAttr]; else m[curveAttr] = id;
+      if (Object.keys(m).length) f.dmx_curves = m; else delete f.dmx_curves;
+    }
+  }
+  /** For every fixture of the selection's type and mode: at once. */
+  function assignType(id: number | null) {
+    if (!selType || !selMode) return fail('Select fixtures of one type and mode');
+    engine.send({ cmd: 'edit', op: 'set_dmx_curve', fixture_type: selType, mode: selMode, attribute: curveAttr, curve: id }).catch((e) => fail(e.message));
+  }
+  const pct = (v: number) => Math.round(v * 100);
+  const dmx = (v: number) => Math.round(v * 255);
+  let probe = $state(0.1);
+  const GW = 430, GH = 120;
 </script>
 
 <div class="patch">
@@ -278,6 +349,7 @@
       <button type="button" class="tile c tb" class:sel={panel === 'library'} onclick={() => (panel = panel === 'library' ? 'fixture' : 'library')}>Import from library</button>
       <button type="button" class="tile c tb" onclick={() => fileInput.click()}>Import GDTF</button>
       <button type="button" class="tile c tb emp" disabled title="Not built yet">New type by hand</button>
+      <button type="button" class="tile c tb" class:sel={panel === 'curves'} onclick={() => (panel = panel === 'curves' ? 'fixture' : 'curves')}>DMX curves</button>
     </div>
   </Window>
 
@@ -286,21 +358,21 @@
     <div class="pt">
       <div class="scroll" use:scrollbar>
         <table>
-          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Groups</th><th></th></tr></thead>
+          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Groups</th><th></th></tr></thead>
           <tbody use:listSelect={rowSel}>
             {#each sorted as f (f)}
               {@const st = rowState(f)}
               {@const bad = problems.get(f.id)}
               <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
                 <td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
-                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td>{groupsOf(f.id)}</td>
+                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td>{groupsOf(f.id)}</td>
                 <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
               </tr>
             {/each}
             {#each deleted as f (f.id)}
-              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td class="st err">deleted</td></tr>
+              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
             {/each}
-            {#if !pd.draft.length && !deleted.length}<tr><td colspan="8" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="9" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
           </tbody>
         </table>
       </div>
@@ -337,6 +409,60 @@
       <Window title="Import fixture type" info="local library, Pult library, Open Fixture Library, GDTF Share" style="flex:1">
         {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
         <FixtureLibrary onAdded={(id) => { typeSel = id; openAdd(); }} />
+      </Window>
+    {:else if panel === 'curves'}
+      <Window title="DMX curves" info="applied on output only" style="flex:1">
+        {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
+        <div class="cpool">
+          {#each curves as c (c.id)}
+            <button type="button" class="tile cv" class:sel={c.id === curve?.id} class:bad={!isMonotonic(c)} onclick={() => (curveSel = c.id)}>
+              <svg viewBox="0 0 60 26" preserveAspectRatio="none"><path d={curvePath(c, 60, 26, 30)} /></svg>
+              <span class="l">{c.name}</span><span class="n">{c.id}{curveUsers(c.id) ? ` · ${curveUsers(c.id)}×` : ''}</span>
+            </button>
+          {/each}
+          <button type="button" class="tile cv c" onclick={newCurve}>+ New</button>
+        </div>
+        {#if curve}
+          <div class="graph">
+            <svg viewBox="-28 -6 {GW + 34} {GH + 24}" role="img" aria-label="Curve {curve.name}">
+              {#each [0, 0.25, 0.5, 0.75, 1] as t}
+                <line class="gl" x1={t * GW} y1="0" x2={t * GW} y2={GH} /><line class="gl" x1="0" y1={GH - t * GH} x2={GW} y2={GH - t * GH} />
+                <text class="ax" x={t * GW} y={GH + 14} text-anchor="middle">{pct(t)}%</text>
+                <text class="ax" x="-4" y={GH - t * GH + 3} text-anchor="end">{dmx(t)}</text>
+              {/each}
+              <path class="lin" d="M0,{GH}L{GW},0" />
+              <path class="cur" d={curvePath(curve, GW, GH)} />
+              <line class="pr" x1={probe * GW} y1={GH} x2={probe * GW} y2={GH - applyCurve(curve, probe) * GH} />
+              <circle class="pr" cx={probe * GW} cy={GH - applyCurve(curve, probe) * GH} r="3.5" />
+              {#if curve.shape.kind === 'points'}{#each curve.shape.points as [x, y]}<rect class="pt" x={x * GW - 4} y={GH - (curve.min + (curve.max - curve.min) * y) * GH - 4} width="8" height="8" />{/each}{/if}
+            </svg>
+            <label class="probe"><span>Fader {pct(probe)} % → DMX {dmx(applyCurve(curve, probe))}{curve.shape.kind === 'linear' && !curve.min && curve.max === 1 ? '' : ` (linear ${dmx(probe)})`}</span>
+              <input type="range" min="0" max="1" step="0.01" bind:value={probe} /></label>
+          </div>
+          <div class="tiles">
+            <label class="tile ed"><span class="n">NAME</span><input value={curve.name} onchange={(e) => editCurve({ name: e.currentTarget.value })} spellcheck="false" /></label>
+            <label class="tile ed"><span class="n">SHAPE</span>
+              <select value={curve.shape.kind} onchange={(e) => setShape(e.currentTarget.value as CurveShape['kind'])}>{#each SHAPES as s}<option value={s.kind}>{s.label}</option>{/each}</select></label>
+            <button type="button" class="tile" class:sel={curve.zero_off} onclick={() => editCurve({ zero_off: !curve.zero_off })}><span class="n">0 STAYS DARK</span><span class="l">{curve.zero_off ? 'Yes' : 'No'}</span></button>
+            <label class="tile ed"><span class="n">MIN · DMX</span><input class="m" type="number" min="0" max="255" value={dmx(curve.min)} onchange={(e) => editCurve({ min: +e.currentTarget.value / 255 })} /></label>
+            <label class="tile ed"><span class="n">MAX · DMX</span><input class="m" type="number" min="0" max="255" value={dmx(curve.max)} onchange={(e) => editCurve({ max: +e.currentTarget.value / 255 })} /></label>
+            <button type="button" class="tile c" onclick={deleteCurve}>Delete curve</button>
+          </div>
+          {#if selected.length}
+            <div class="assign">
+              <span class="h">Use <b>{curve.name}</b> for</span>
+              <select class="attr" bind:value={curveAttr} aria-label="Attribute">{#each selAttrs as a}<option value={a}>{a}</option>{/each}</select>
+              <span class="h">now: {selCurve ?? 'mixed'}</span>
+            </div>
+            <div class="acts">
+              <button type="button" class="tile c" onclick={() => assignFixtures(curve.id)}>{one ? `Fixture ${one.id}` : `${selected.length} fixtures`}<small>staged, Apply</small></button>
+              <button type="button" class="tile c" disabled={!selType || !selMode} onclick={() => assignType(curve.id)}>All {selType ? typeOf(selType)?.name : 'mixed'} · {selMode ?? 'mixed'}<small>fixture type, at once</small></button>
+              <button type="button" class="tile c" onclick={() => { assignFixtures(null); assignType(null); }}>Linear<small>clear both</small></button>
+            </div>
+          {:else}
+            <div class="help">Select fixtures in the table to give them this curve, one by one or for their whole fixture type.</div>
+          {/if}
+        {/if}
       </Window>
     {:else if panel === 'add'}
       <Window title="Add fixtures" info={typeName(typeSel)} style="flex:1">
@@ -385,6 +511,8 @@
               {@const v = inv(k)}
               <button type="button" class="tile" class:sel={v === true} onclick={() => toggleInvert(k)}><span class="n">{label}</span><span class="l">{v === null ? 'mixed' : v ? 'Yes' : 'No'}</span></button>
             {/each}
+            <button type="button" class="tile" onclick={() => { curveAttr = 'Dimmer'; const c = one ? curveOf(one, modeOf(one), 'Dimmer') : null; if (c) curveSel = c.id; panel = 'curves'; }}>
+              <span class="n">DIMMER CURVE</span><span class="l">{selCurve ?? 'mixed'}</span></button>
             {#if one && cellsOf(one)}
               <div class="tile ro"><span class="n">CELLS</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
             {/if}
@@ -451,5 +579,29 @@
   .tile.ed input:focus, .tile.ed select:focus { border-color: var(--sel-edge); outline: none; }
   .acts { display: flex; gap: 2px; padding: 0 3px 3px; }
   .acts .tile { height: 46px; flex: 1; }
+  .cpool { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 3px; }
+  .cpool .cv { height: 58px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 1px; padding: 4px 5px; min-width: 0; }
+  .cv .l, .cv .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  .cv .l { font-size: 11px; }
+  .cv svg { width: 100%; height: 20px; flex: 1; min-height: 0; }
+  .cv svg path { fill: none; stroke: #8fa8c8; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .cv.sel svg path { stroke: var(--sel); }
+  .cv.bad .l { color: var(--warn); }
+  .graph { padding: 4px 6px 0; }
+  .graph svg { width: 100%; display: block; }
+  .graph .gl { stroke: #262626; stroke-width: 1; }
+  .graph .ax { fill: #6d6d6d; font-size: 9px; }
+  .graph .lin { stroke: #3a3a3a; stroke-dasharray: 3 3; fill: none; }
+  .graph .cur { stroke: var(--sel); stroke-width: 2; fill: none; }
+  .graph .pr { stroke: #a8a8a8; fill: #a8a8a8; }
+  .graph .pt { fill: #0d0d0d; stroke: var(--sel); }
+  .probe { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #a8a8a8; padding: 2px 4px 4px; }
+  .probe span { flex: none; min-width: 190px; font-variant-numeric: tabular-nums; }
+  .probe input { flex: 1; }
+  .assign { display: flex; align-items: center; gap: 8px; padding: 6px 8px 4px; font-size: 12px; color: #a8a8a8; }
+  .assign b { color: var(--bright); }
+  .assign .attr { height: 24px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; font-size: 12px; }
+  .acts .tile small { display: block; font-size: 10px; color: #8a8a8a; font-weight: 400; }
+  td.dim { color: #7a7a7a; }
   .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }
 </style>
