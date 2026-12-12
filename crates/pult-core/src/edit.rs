@@ -811,7 +811,21 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             show.preset(id).ok_or_else(|| unknown("preset", id))?;
             let is = |l: &CueLine| l.content == LineContent::Preset(id);
             check_users(format!("preset {id}"), line_users(show, is), force)?;
-            remove_lines(show, is);
+            // MA3: cues that used the preset keep its values as hard values
+            // (they used to lose the lines, and the stage changed).
+            let snapshot = show.clone();
+            for s in &mut show.sequences {
+                for c in &mut s.cues {
+                    if !c.lines.iter().any(is) {
+                        continue;
+                    }
+                    let lines = std::mem::take(&mut c.lines);
+                    c.lines = lines
+                        .into_iter()
+                        .flat_map(|l| if is(&l) { unlink_preset_line(&snapshot, &l) } else { vec![l] })
+                        .collect();
+                }
+            }
             remove(&mut show.presets, |p| p.id == id);
         }
         Edit::PutShape { shape } => upsert(&mut show.shapes, shape, |s| s.id),
@@ -1746,6 +1760,67 @@ fn line_users(show: &Show, pred: impl Fn(&CueLine) -> bool) -> Vec<String> {
     users
 }
 
+/// A cue line that uses a preset, without the preset: what it shows now as
+/// hard values (MA3 Delete Preset). The line keeps its target, timing and
+/// MAtricks when every fixture gets the same values (a global or universal
+/// preset); otherwise it splits into one line per set of identical values.
+/// A phaser preset becomes the line's own phaser, with the preset's stored
+/// spread where the line has none.
+pub fn unlink_preset_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
+    let LineContent::Preset(pid) = line.content else {
+        return vec![line.clone()];
+    };
+    let Some(preset) = show.preset(pid) else {
+        return vec![line.clone()];
+    };
+    let mut out = Vec::new();
+    // Static values (a phaser preset's static values sit under its phaser).
+    let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+    for (f, a, v) in crate::render::line_values(show, line) {
+        per.entry(f).or_default().insert(a, v);
+    }
+    let mut groups: Vec<(AttributeValues, Vec<FixtureId>)> = Vec::new();
+    for (f, v) in per {
+        match groups.iter_mut().find(|(x, _)| *x == v) {
+            Some((_, fs)) => fs.push(f),
+            None => groups.push((v, vec![f])),
+        }
+    }
+    let ids = show.resolve_target(&line.target);
+    let covers_all = |fs: &[FixtureId]| ids.iter().all(|t| fs.iter().any(|f| f == t || f.main() == *t));
+    if groups.len() == 1 && covers_all(&groups[0].1) {
+        // One set of values for the whole target: keep the line as it is.
+        out.push(CueLine { content: LineContent::Values(groups.remove(0).0), spread: BTreeMap::new(), phase: BTreeMap::new(), ..line.clone() });
+    } else if !groups.is_empty() {
+        let live = line.live(show).into_owned();
+        for (v, fs) in groups {
+            let mains: Vec<FixtureId> = fs.iter().map(|f| f.main()).collect();
+            out.push(CueLine {
+                target: Target::Fixtures(fs.clone()),
+                content: LineContent::Values(v),
+                timing: live.timing.iter().filter(|(f, _)| fs.contains(f) || mains.contains(&f.main())).map(|(f, t)| (*f, *t)).collect(),
+                spread: BTreeMap::new(),
+                phase: BTreeMap::new(),
+                matricks: None,
+                ..line.clone()
+            });
+        }
+    }
+    if let Some(ph) = &preset.phaser {
+        let mut l = CueLine { content: LineContent::Phaser(ph.clone()), ..line.clone() };
+        if let Some(sp) = &preset.spread {
+            if l.spread.is_empty() && l.matricks.is_none() {
+                l.spread = sp.slots.iter().filter(|(f, _)| ids.contains(f) || ids.contains(&f.main())).map(|(f, s)| (*f, *s)).collect();
+            }
+            if l.phase.is_empty() {
+                l.phase = sp.phase.iter().filter(|(f, _)| ids.contains(f) || ids.contains(&f.main())).map(|(f, p)| (*f, *p)).collect();
+            }
+        }
+        out.push(l);
+    }
+    out
+}
+
 fn remove_lines(show: &mut Show, pred: impl Fn(&CueLine) -> bool) {
     for s in &mut show.sequences {
         for c in &mut s.cues {
@@ -2015,6 +2090,34 @@ mod tests {
             .lines
             .iter()
             .any(|l| l.target == Target::Fixtures(vec![])));
+    }
+
+    #[test]
+    fn deleting_a_used_preset_keeps_its_values_in_the_cues() {
+        // MA3: the preset's values go into the cues as hard values.
+        let mut show = sample_show();
+        let looks = |show: &Show| -> Vec<Vec<(String, String, u32)>> {
+            show.sequences
+                .iter()
+                .flat_map(|s| &s.cues)
+                .map(|c| {
+                    let mut m: BTreeMap<(FixtureId, crate::Attribute), f32> = BTreeMap::new();
+                    for l in &c.lines {
+                        for (f, a, v) in crate::render::line_values(show, l) {
+                            m.insert((f, a), v);
+                        }
+                    }
+                    m.into_iter().map(|((f, a), v)| (format!("{f:?}"), format!("{a:?}"), (v * 1000.0) as u32)).collect()
+                })
+                .collect()
+        };
+        let before = looks(&show);
+        let used = show.sequences.iter().flat_map(|s| &s.cues).flat_map(|c| &c.lines).filter(|l| l.content == LineContent::Preset(2)).count();
+        assert!(used > 0);
+        edit(&mut show, r#"{"op":"delete_preset","id":2,"force":true}"#).unwrap();
+        assert!(show.preset(2).is_none());
+        assert_eq!(looks(&show), before);
+        assert!(show.validate().is_empty());
     }
 
     #[test]

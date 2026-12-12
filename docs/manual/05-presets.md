@@ -81,7 +81,7 @@ sequences, see [chapter 7](07-cues-and-sequences.md#update).)
 | Rename | `Label Preset 4.5 "Deep red"` | **Label**, tap tile |
 | Copy | `Copy Preset 4.5 At 4.9` | **Copy**, tap tile, tap target |
 | Move | `Move Preset 4.5 At 4.9` | **Move**, tap, tap (objects in the way shift one on) |
-| Delete | `Delete Preset 4.5` (`/force` if cues use it) | **Delete**, tap |
+| Delete | `Delete Preset 4.5` (`/force` if cues use it: they keep its values as hard values, as on MA3) | **Delete**, tap |
 | Edit its phaser | `Edit Preset 2.3` | hold tile, **Edit** |
 
 A preset stays in its pool: `Copy Preset 4.5 At 2.1` is refused.
