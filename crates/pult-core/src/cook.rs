@@ -86,6 +86,11 @@ pub struct StaleCue {
     pub groups: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presets: Vec<PresetId>,
+    /// Fingerprint of what the stale lines would cook into now: changes
+    /// when another ingredient change hits the same cue, so a console
+    /// that was told "Keep" knows to ask again.
+    #[serde(default)]
+    pub change: String,
 }
 
 impl CueLine {
@@ -271,12 +276,21 @@ impl Show {
                     reasons: vec![],
                     groups: vec![],
                     presets: vec![],
+                    change: String::new(),
                 };
+                let mut fp = std::collections::hash_map::DefaultHasher::new();
                 for (i, l) in c.lines.iter_mut().enumerate() {
                     let f = fresh.next().flatten();
                     let why = refresh_line(self, l, f.as_deref());
                     if why.is_empty() {
                         continue;
+                    }
+                    if let Some(f) = f.as_deref() {
+                        use std::hash::Hash;
+                        (i, &f.fixtures).hash(&mut fp);
+                        for (id, vs) in f.values.iter().flatten() {
+                            (id, vs.keys().collect::<Vec<_>>()).hash(&mut fp);
+                        }
                     }
                     sc.lines.push(i);
                     for r in why {
@@ -299,6 +313,8 @@ impl Show {
                     }
                 }
                 if !sc.lines.is_empty() {
+                    use std::hash::Hasher;
+                    sc.change = format!("{:016x}", fp.finish());
                     sc.reasons.sort();
                     stale.push(sc);
                 }

@@ -463,7 +463,7 @@
 {/snippet}
 
 {#snippet pot()}
-  <svg class="pot" viewBox="0 0 12 11" role="img" aria-label="recipe"><title>Recipe: follows its group, preset or MAtricks live</title><path d="M1 3h10M2 3v5a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V3M0 4.5h1M11 4.5h1M4 1.5c0-1 1-1 1 0M7 1.5c0-1 1-1 1 0" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+  <svg class="pot" viewBox="0 0 12 11" role="img" aria-label="recipe"><title>Recipe: cooked at Store (group fixtures, preset attributes); preset values stay linked</title><path d="M1 3h10M2 3v5a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V3M0 4.5h1M11 4.5h1M4 1.5c0-1 1-1 1 0M7 1.5c0-1 1-1 1 0" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
 {/snippet}
 
 {#snippet lineButtons()}

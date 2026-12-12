@@ -198,11 +198,18 @@ then and, for a preset line, which attributes the preset gave. Preset
 
 When you change an ingredient so that a cooked line no longer matches its
 recipe (fixtures added to or removed from a group, attributes added to or
-removed from a preset, a fixture re-patched to another type), Pult knows
-which cues are affected. Today it updates them all at once, as before. The
-console question ("update these cues?" with Update all / Choose / Keep) and
-out-of-date markers in the Cue sheet are being designed. Deleted fixtures drop
-out of cues without asking.
+removed from a preset, a fixture re-patched to another type), the screen that
+made the change asks **Update cues?**:
+
+- **Update all**: every listed cue follows the change.
+- **Choose…**: tick the cues that follow; **Update n**.
+- **Keep** (or Escape): the cues stay as stored.
+
+Kept cues are marked out of date with an amber **!** in the Cue sheet (cue
+number, the line, and the sequence header with **Update all**) and an amber
+corner on the sequence's tile in the Sequences pool. Other screens show only
+the markers, never the question. Deleted fixtures drop out of cues without
+asking; preset value edits never ask (the link is live).
 
 Taking one value out of a preset line (Store /Remove, a Store filter, a
 phaser step taking it over) takes out only that fixture and attribute; the
@@ -211,8 +218,8 @@ rest of the line keeps its preset link, as in MA3.
 `Cook Cue 3` (or `Cook Sequence 2`) still freezes recipe lines into fixed
 per-fixture values.
 
-> **Differs from MA3:** MA3 leaves cues out of date silently until you Cook;
-> Pult tells you which cues a change affects.
+> **Differs from MA3:** MA3 leaves recipe cues out of date silently until you
+> Cook; Pult asks on the screen that made the change and marks what you keep.
 
 ## Sequence settings
 

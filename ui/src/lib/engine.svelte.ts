@@ -91,10 +91,14 @@ class Engine {
   }
 
   /** Sends one command; resolves with its data or rejects with the engine's error. */
+  /** Browser ms of this screen's last command that can change the show (not pings or queries). */
+  lastChange = 0;
   send(cmd: Command): Promise<any> {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error('not connected to the engine'));
     }
+    const c = (cmd as { cmd: string }).cmd;
+    if (c !== 'ping' && !c.startsWith('get_') && !c.startsWith('list_')) this.lastChange = performance.now();
     const id = this.nextId++;
     // `id` is the request id, but edits such as delete_group or rename carry
     // their own `id` field at the same level. Send them nested in a batch so

@@ -8,7 +8,7 @@ import { engine } from './engine.svelte';
 import type { Show, StaleCue } from './types';
 
 export const cueKey = (s: number, n: number) => `${s}:${n}`;
-const sig = (c: StaleCue) => `${cueKey(c.sequence, c.number)}|${c.lines.join(',')}|${c.reasons.join(',')}`;
+const sig = (c: StaleCue) => `${cueKey(c.sequence, c.number)}|${c.change ?? ''}|${c.lines.join(',')}`;
 
 class Recook {
   /** Signatures the user already answered (Keep): not asked again. */
@@ -23,14 +23,19 @@ class Recook {
   staleSeq(seq: number) { return this.stale.some((c) => c.sequence === seq); }
   of(seq: number, num: number) { return this.stale.find((c) => c.sequence === seq && c.number === num) ?? null; }
 
-  /** Called on every snapshot: new out-of-date cues open the pop-up. */
+  /** Called on every snapshot: new out-of-date cues open the pop-up, but
+   * only on the screen that made the change (it sent a command just
+   * before). Other screens only show the markers (Moriz, 12 Dec). */
   check() {
     const fresh = this.stale.filter((c) => !this.answered.has(sig(c)));
-    if (fresh.length && !this.ask) {
-      this.ask = fresh;
-      this.choosing = false;
-      this.chosen = fresh.map((c) => cueKey(c.sequence, c.number));
+    if (!fresh.length || this.ask) return;
+    if (performance.now() - engine.lastChange > 2000) {
+      for (const c of fresh) this.answered.add(sig(c));
+      return;
     }
+    this.ask = fresh;
+    this.choosing = false;
+    this.chosen = fresh.map((c) => cueKey(c.sequence, c.number));
   }
 
   async update(cues: StaleCue[] | null) {

@@ -403,4 +403,6 @@ export interface StaleCue {
   lines: number[];
   reasons: ('fixtures' | 'preset_keys')[];
   groups?: number[]; presets?: number[];
+  /** Fingerprint of the change: new when another change hits the same cue. */
+  change?: string;
 }
