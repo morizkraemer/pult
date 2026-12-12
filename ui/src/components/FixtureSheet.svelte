@@ -8,6 +8,11 @@
   import { isCell, mainOf, unitAttributes, unitDefault, withCells } from '../lib/fixtureId';
   import type { FixtureId } from '../lib/types';
   import { listSelect, rangeOf, type ListSelectOptions } from '../lib/listSelect';
+  import { isOpen, readOpen, summary, toggle, writeOpen } from '../lib/fold';
+  import { screens } from '../lib/screen.svelte';
+  import type { WindowSettings } from '../lib/layout';
+
+  let { id: winId, settings = {} }: { id?: string; settings?: WindowSettings } = $props();
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
@@ -19,20 +24,47 @@
   const active = $derived(new Set<FixtureId>(snap?.selection?.active ?? pr?.selection ?? []));
 
   // One row per unit, MA3 style: the fixture, then its cells (301.1 …)
-  // indented under it. A fixture with cells but no channels of its own still
-  // gets a row, to select the whole fixture.
+  // indented under it while it is unfolded (arrow left of the name, MA3;
+  // folded by default, lib/fold). A fixture with cells but no channels of
+  // its own still gets a row, to select the whole fixture. Window setting
+  // Sub-fixtures: Fold (arrows) or Hide (MA3 Mask > Hide Subfixtures).
+  const hide = $derived(settings.cells === 'hide');
+  const open = $derived(readOpen(settings.open));
+  type Row = { id: FixtureId; name: string; cell: boolean; attrs: Set<string>; kids: FixtureId[]; open: boolean; sum: Set<string> };
   const rows = $derived.by(() => {
     if (!show) return [];
-    const out: { id: FixtureId; name: string; cell: boolean; attrs: Set<string> }[] = [];
+    const out: Row[] = [];
     for (const f of [...show.fixtures].sort((a, b) => a.id - b.id)) {
-      for (const id of withCells(show, f.id)) {
-        const cell = isCell(id);
-        out.push({ id, name: cell ? `${f.name} ${String(id).split('.')[1]}` : f.name, cell, attrs: new Set(unitAttributes(show, id)) });
-      }
+      const [main, ...kids] = withCells(show, f.id);
+      const o = !hide && isOpen(open, f.id);
+      const attrs = new Set(unitAttributes(show, main));
+      const sum = new Set<string>();
+      if (!o) for (const k of kids) for (const a of unitAttributes(show, k)) if (!attrs.has(a)) sum.add(a);
+      out.push({ id: main, name: f.name, cell: false, attrs, kids, open: o, sum });
+      if (o) for (const id of kids) out.push({ id, name: `${f.name} ${String(id).split('.')[1]}`, cell: true, attrs: new Set(unitAttributes(show, id)), kids: [], open: false, sum: new Set() });
     }
     return out;
   });
-  const columns = $derived(orderAttributes(rows.flatMap((r) => [...r.attrs])));
+  const withKids = $derived(show ? show.fixtures.filter((f) => withCells(show, f.id).length > 1).map((f) => f.id) : []);
+  function flip(f: number) {
+    if (winId) screens.setWindowSettings(winId, { open: writeOpen(toggle(open, f, withKids)) });
+  }
+  // Folded fixture: how many of its cells are selected (when it isn't itself).
+  const selKids = (r: Row) => (r.open || selection.has(r.id) ? 0 : r.kids.filter((k) => selection.has(k)).length);
+  // Folded fixture, column only its cells have: one value or lowest–highest.
+  function sumText(r: Row, a: string) {
+    if (!show) return '';
+    const kids = r.kids.filter((k) => unitAttributes(show, k).includes(a));
+    if (!kids.length) return '';
+    return summary(kids.map((k) => engine.seen?.[String(k)]?.[a] ?? unitDefault(show, k, a)), (v) => valueText(channelOf(show, kids[0], a), v));
+  }
+  function sumCls(r: Row, a: string) {
+    const kids = r.kids;
+    if (kids.some((k) => prog.get(k)?.has(a))) return 'pg';
+    if (kids.some((k) => inactive.get(k)?.has(a))) return 'pgi';
+    return kids.some((k) => (engine.seen?.[String(k)]?.[a] ?? 0) > 0) ? 'pb' : 'df';
+  }
+  const columns = $derived(orderAttributes(rows.flatMap((r) => [...r.attrs, ...r.sum])));
   // A cell counts as selected when it or its fixture is.
   const isSel = (id: FixtureId) => selection.has(id) || (isCell(id) && selection.has(mainOf(id)));
   const isOff = (id: FixtureId) => !active.has(id) && !(isCell(id) && active.has(mainOf(id)));
@@ -104,16 +136,17 @@
 </script>
 
 <!-- Fixed column widths: live values (a running phaser) must never reflow the table. -->
-<table class="m" style="min-width:{56 + 150 + (tmOn ? 128 : 0) + (phOn ? 228 : 0) + columns.length * 72}px">
-  <colgroup><col style="width:56px" /><col style="width:150px" />{#if tmOn}<col style="width:64px" /><col style="width:64px" />{/if}{#if phOn}<col style="width:120px" /><col style="width:52px" /><col style="width:56px" />{/if}{#each columns as a (a)}<col style="width:72px" />{/each}</colgroup>
+<table class="m" style="min-width:{66 + 150 + (tmOn ? 128 : 0) + (phOn ? 228 : 0) + columns.length * 72}px">
+  <colgroup><col style="width:66px" /><col style="width:150px" />{#if tmOn}<col style="width:64px" /><col style="width:64px" />{/if}{#if phOn}<col style="width:120px" /><col style="width:52px" /><col style="width:56px" />{/if}{#each columns as a (a)}<col style="width:72px" />{/each}</colgroup>
   <thead><tr><th>FID</th><th class="sans">Name</th>{#if tmOn}<th class="pg">Fade</th><th class="pg">Delay</th>{/if}{#if phOn}<th class="phc">{SHORT[stepAttr!] ?? stepAttr} steps · {sb.text}</th><th class="phc">BPM</th><th class="phc">Phase</th>{/if}{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
   <tbody use:listSelect={sheetSel}>
     {#each rows as r (r.id)}
       {@const sel = isSel(r.id)}
       {@const off = sel && isOff(r.id)}
+      {@const part = selKids(r)}
       <tr class={sel && !off ? 'hl' : ''} class:cell={r.cell} data-sel={String(r.id)}>
-        <td class={sel ? (off ? 'yl-dim' : 'yl') : 'dim'}>{r.id}</td>
-        <td class="sans {sel ? (off ? 'yl-dim' : 'yl') : ''}">{r.name}</td>
+        <td class={sel ? (off ? 'yl-dim' : 'yl') : part ? 'yl-dim' : 'dim'}>{r.id}</td>
+        <td class="sans nm {sel ? (off ? 'yl-dim' : 'yl') : ''}">{#if r.kids.length && !hide}<button type="button" class="fold" class:open={r.open} onclick={() => flip(Number(r.id))} aria-expanded={r.open} aria-label="{r.open ? 'Fold' : 'Unfold'} {r.kids.length} cells of {r.name}"></button>{/if}{r.name}{#if r.kids.length && !r.open}<span class="kids" class:yl={part > 0}>{part ? `${part}/` : ''}{r.kids.length}</span>{/if}</td>
         {#if tmOn}
           {@const tm = timing[String(r.id)] ?? (r.cell ? timing[String(mainOf(r.id))] : undefined)}
           <td class="pg">{sec(tm?.fade)}</td><td class="pg">{sec(tm?.delay)}</td>
@@ -125,7 +158,8 @@
         {/if}
         {#each columns as a}
           {@const v = engine.seen?.[String(r.id)]?.[a]}
-          <td class={v === undefined && r.attrs.has(a) ? 'df' : cls(r, a)}>{r.attrs.has(a) && show ? valueText(channelOf(show, r.id, a), v ?? unitDefault(show, r.id, a)) : ''}</td>
+          {#if r.sum.has(a)}<td class="sum {sumCls(r, a)}">{sumText(r, a)}</td>
+          {:else}<td class={v === undefined && r.attrs.has(a) ? 'df' : cls(r, a)}>{r.attrs.has(a) && show ? valueText(channelOf(show, r.id, a), v ?? unitDefault(show, r.id, a)) : ''}</td>{/if}
         {/each}
       </tr>
     {/each}
@@ -140,6 +174,17 @@
   table { table-layout: fixed; font-variant-numeric: tabular-nums; }
   th { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   td { padding: 7px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  tr.cell td:nth-child(-n+2) { padding-left: 16px; }
+  tr.cell td:first-child { padding-left: 14px; text-overflow: clip; }
+  tr.cell td.nm { padding-left: 40px; }
+  /* Fold arrow, MA3: left of the name. The button is the row's full height
+     so a finger hits it; the row around it still selects. */
+  td.nm { position: relative; padding-left: 28px; }
+  .fold { position: absolute; left: 0; top: 0; bottom: 0; width: 26px; min-height: 0; padding: 0; border: 0; background: none; color: #8a8a8a; cursor: pointer; }
+  .fold::before { content: ''; position: absolute; left: 9px; top: 50%; margin-top: -5px; border-left: 7px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform .12s; }
+  .fold.open::before { transform: rotate(90deg); }
+  .fold:hover { color: #d0d0d0; }
+  .kids { margin-left: 6px; font-size: 11px; color: #6a6a6a; font-variant-numeric: tabular-nums; }
+  .kids.yl { color: #c9a227; }
+  td.sum { font-style: italic; }
   td.st { background: #1a1622; }
 </style>
