@@ -506,8 +506,12 @@ class PhaserEdit {
   /** Per-fixture phases (MA3 Change Phase) on the edited phaser's programmer lines. */
   readonly ownPhase: Record<string, number> = $derived.by(() => {
     const out: Record<string, number> = {};
+    const layers = engine.snap?.selection?.layers ?? {};
     for (const l of engine.snap?.state.programmer.lines ?? []) {
-      if (this.runs(l)) Object.assign(out, l.phase ?? {});
+      if (!this.runs(l)) continue;
+      Object.assign(out, l.phase ?? {});
+      // The MAtricks Phase layer wins, as in the engine (lines_with_layers).
+      for (const [f, v] of Object.entries(layers)) if (v.phase != null) out[f] = ((v.phase % 360) + 360) % 360;
     }
     return out;
   });
