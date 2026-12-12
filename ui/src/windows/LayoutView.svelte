@@ -22,7 +22,7 @@
   import { toMatricks } from '../lib/types';
   import { readMacros } from '../lib/macros';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
-  import { arrange, arrangeItems, bounds, buskingGrid, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
+  import { arrange, arrangeItems, bounds, buskingGrid, cueRef, cueRow, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
     type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -299,8 +299,14 @@
   }
 
   // ---- pool objects on the plan
-  const POOL_COL: Record<ElemObjKind, string> = { group: '#2b5278', preset: '#55407a', sequence: '#1f6464', macro: '#7a3560', view: '#4a5568' };
-  const SHORT: Record<ElemObjKind, string> = { group: 'G', preset: 'P', sequence: 'S', macro: 'M', view: 'V' };
+  const POOL_COL: Record<ElemObjKind, string> = { group: '#2b5278', preset: '#55407a', sequence: '#1f6464', cue: '#1f6464', macro: '#7a3560', view: '#4a5568' };
+  const SHORT: Record<ElemObjKind, string> = { group: 'G', preset: 'P', sequence: 'S', cue: 'Q', macro: 'M', view: 'V' };
+  const cueOf = (id: number | string) => { const r = cueRef(id); const sq = show?.sequences.find((q) => q.id === r.seq); const i = sq?.cues.findIndex((c) => c.number === r.cue) ?? -1; return { ...r, sq, i, c: i >= 0 ? sq!.cues[i] : undefined }; };
+  /** A cue's colour: the first colour preset its lines call (MA3 cue appearance comes later). */
+  function cueColor(lines: CueLine[] | undefined): string | undefined {
+    for (const l of lines ?? []) if ('preset' in l.content) { const id = l.content.preset; const p = show?.presets.find((x) => x.id === id); const c = p && show ? presetColor(show, p) : undefined; if (c) return c; }
+    return undefined;
+  }
   const macros = $derived(readMacros(show?.ui));
   function presetOf(ref: string | number) {
     const [pool, n] = String(ref).split('.').map(Number);
@@ -312,6 +318,7 @@
       case 'group': return show?.groups.find((g) => g.id === o.id)?.name;
       case 'preset': return presetOf(o.id)?.name;
       case 'sequence': return show?.sequences.find((s) => s.id === o.id)?.name;
+      case 'cue': return cueOf(o.id).c?.name;
       case 'macro': return macros.find((m) => m.id === o.id)?.name;
       case 'view': return screens.views.find((v) => v.id === o.id)?.name;
     }
@@ -322,6 +329,7 @@
       case 'group': return (show?.groups ?? []).map((g) => ({ id: g.id, name: g.name }));
       case 'preset': return (show?.presets ?? []).map((p) => ({ id: `${PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 0}.${p.number ?? p.id}`, name: p.name }));
       case 'sequence': return (show?.sequences ?? []).map((s) => ({ id: s.id, name: s.name }));
+      case 'cue': return (show?.sequences ?? []).flatMap((s) => s.cues.map((c) => ({ id: `${s.id}.${c.number}`, name: c.name || `${s.name} ${c.number}` })));
       case 'macro': return macros.map((m) => ({ id: m.id, name: m.name }));
       case 'view': return screens.views.map((v) => ({ id: v.id, name: v.name || `View ${v.id}` }));
     }
@@ -346,6 +354,13 @@
     engine.fire({ cmd: 'select_group', group: g, mode: 'replace' });
     engine.fire({ cmd: 'apply_preset', preset: ref });
     ui.echo = { text: `Group ${g} At Preset ${ref}`, error: false };
+  }
+  /** Goto Sequence s Cue c (MA3 Goto: the cue's own fade). */
+  function gotoCue(id: number | string) {
+    const q = cueOf(id);
+    if (q.i < 0) { msg = `Sequence ${q.seq} has no cue ${q.cue}`; return; }
+    engine.fire({ cmd: 'goto', sequence: q.seq, cue: q.i });
+    ui.echo = { text: `Goto Sequence ${q.seq} Cue ${q.cue}`, error: false };
   }
   /** ✕: the row's pool (its `release` kind, e.g. colour) goes back to default: the attributes of
    * that pool's busking presets of the group on this layout (the dimmer stays up). */
@@ -400,6 +415,17 @@
     const all = [...(show?.presets ?? [])].sort((a, b) => pool(a) - pool(b) || presetNumber(a) - presetNumber(b));
     return [...all.filter((p) => p.kind === buskKind && !p.phaser).map(ref), ...(buskFx ? all.filter((p) => p.phaser).map(ref) : [])];
   });
+  let buskMode = $state<'presets' | 'cues'>('presets');
+  let buskSeq = $state<number | null>(null);
+  function makeCues() {
+    if (!stored) return;
+    const sq = show?.sequences.find((q) => q.id === (buskSeq ?? show?.sequences[0]?.id));
+    if (!sq?.cues.length) { msg = 'Pick a sequence with cues'; return; }
+    const at = freeRow(stored);
+    const made = cueRow(stored, sq.id, sq.cues.map((c) => c.number), 0, at.y - 0.5);
+    saveOne({ ...stored, items: [...stored.items, ...made] });
+    picked = made.map(itemKey); menu = null; refit();
+  }
   function makeBusk() {
     if (!stored) return;
     const gs = buskGroups.length ? buskGroups : (show?.groups ?? []).map((g) => g.id);
@@ -415,8 +441,8 @@
   // ---- tap actions (MA3 element Action)
   const ACTIONS: Record<ElemObjKind | 'fixture' | 'box', ElemAction[]> = {
     fixture: ['default', 'none'], group: ['default', 'add', 'release', 'none'], preset: ['default', 'none'],
-    sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], macro: ['default', 'none'], view: ['default', 'none'], box: ['none'] };
-  const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', macro: 'run macro', view: 'call view', box: 'nothing' };
+    sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], cue: ['default', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], box: ['none'] };
+  const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', cue: 'goto cue', macro: 'run macro', view: 'call view', box: 'nothing' };
   const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing' };
   const kindOf = (i: LayoutItem): ElemObjKind | 'fixture' | 'box' => (isFixture(i) ? 'fixture' : i.obj?.kind ?? 'box');
   function press(i: LayoutItem) {
@@ -429,11 +455,14 @@
     switch (a) {
       case 'default':
         if (o.kind === 'preset' && o.group !== undefined) { busk(o.group, String(o.id)); break; }
+        if (o.kind === 'cue') { gotoCue(o.id); break; }
         ui.object(objWords(o)); break;
       case 'release': releaseRow(seq, i.release); break;
       case 'add': engine.fire({ cmd: 'select_group', group: seq, mode: 'add' }); break;
       case 'go': engine.fire({ cmd: 'go', sequence: seq }); break;
-      case 'toggle': engine.fire({ cmd: playOf(seq) ? 'off' : 'go', sequence: seq }); break;
+      case 'toggle':
+        if (o.kind === 'cue') { const r = cueRef(o.id); if (playOf(r.seq)?.cue_number === r.cue) engine.fire({ cmd: 'off', sequence: r.seq }); else gotoCue(o.id); break; }
+        engine.fire({ cmd: playOf(seq) ? 'off' : 'go', sequence: seq }); break;
       case 'flash': engine.fire({ cmd: 'go', sequence: seq }); break;
       case 'off': engine.fire({ cmd: 'off', sequence: seq }); break;
     }
@@ -664,7 +693,7 @@
       <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
     {/snippet}
     <div class="bar">
-      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'macro', 'view'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>{small ? '+ Add' : '+ Element ▾'}</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>{small ? '+ Add' : '+ Element ▾'}</button>
       <button type="button" class="tile c tool" disabled={!picked.length} class:sel={editor} onclick={() => (editor = !editor)}>Edit{picked.length > 1 ? ` ${picked.length}` : ''}</button>
       <button type="button" class="tile c tool" onclick={removePicked}>Remove</button>
       {#if small}<button type="button" class="tile c tool" class:sel={menu === 'more'} aria-expanded={menu === 'more'} aria-label="More tools" onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>{:else}{@render rest()}{/if}
@@ -673,14 +702,14 @@
     {#if menu === 'add'}
       <div class="bar sub">
         <button type="button" class="tile c tool" onclick={() => { addSelection(); menu = null; }}>Selection</button>
-        {#each ['group', 'preset', 'sequence', 'macro', 'view'] as const as k (k)}
+        {#each ['group', 'preset', 'sequence', 'cue', 'macro', 'view'] as const as k (k)}
           <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={() => (menu = k)}>{k[0].toUpperCase() + k.slice(1)}</button>
         {/each}
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}>Text</button>
         <span class="hint dim">or type Assign Group 3 and tap the plan</span>
       </div>
-    {:else if menu === 'group' || menu === 'preset' || menu === 'sequence' || menu === 'macro' || menu === 'view'}
+    {:else if menu === 'group' || menu === 'preset' || menu === 'sequence' || menu === 'cue' || menu === 'macro' || menu === 'view'}
       {@const k = menu}
       <div class="bar sub">
         <button type="button" class="tile c tool" onclick={() => (menu = 'add')}>‹</button>
@@ -705,6 +734,21 @@
     {:else if menu === 'busk'}
       <!-- Busking grid: rows = groups, columns = a pool's presets (+ effects), ✕ releases the row. -->
       <div class="bar sub">
+        <span class="hint">Make</span>
+        {@render chip('Groups × presets', buskMode === 'presets', () => (buskMode = 'presets'))}
+        {@render chip('Cues of a sequence', buskMode === 'cues', () => (buskMode = 'cues'))}
+      </div>
+      {#if buskMode === 'cues'}
+      <div class="bar sub">
+        <span class="hint">Sequence</span>
+        {#each show?.sequences ?? [] as q (q.id)}
+          {@render chip(`${q.id} ${q.name}`, (buskSeq ?? show?.sequences[0]?.id) === q.id, () => (buskSeq = q.id))}
+        {/each}
+        <span style="flex:1"></span>
+        <button type="button" class="tile c tool sel" onclick={makeCues}>Make row</button>
+      </div>
+      {:else}
+      <div class="bar sub">
         <span class="hint">Rows</span>
         {#each show?.groups ?? [] as g (g.id)}
           {@render chip(`${g.id} ${g.name}`, buskGroups.includes(g.id), () => (buskGroups = buskGroups.includes(g.id) ? buskGroups.filter((x) => x !== g.id) : [...buskGroups, g.id]))}
@@ -722,6 +766,7 @@
         <span style="flex:1"></span>
         <button type="button" class="tile c tool sel" onclick={makeBusk}>Make grid</button>
       </div>
+      {/if}
     {:else if menu === 'layout'}
       <div class="bar sub">
         {#if renaming !== null}
@@ -733,7 +778,7 @@
         {:else}
           <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
         {/if}
-        <button type="button" class="tile c tool" onclick={() => (menu = 'busk')}>Busking grid…</button>
+        <button type="button" class="tile c tool" onclick={() => (menu = 'busk')}>Grid of elements…</button>
         <button type="button" class="tile c tool" class:sel={!!stored.canvas} title="MA3 Dimension W / H: the stage area Fit can fit to" onclick={toggleCanvas}>{stored.canvas ? `Canvas ${stored.canvas.w} × ${stored.canvas.h}` : 'Set canvas'}</button>
         <span style="flex:1"></span>
         <button type="button" class="tile c tool red" class:sel={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again' : 'Delete layout'}</button>
@@ -822,10 +867,12 @@
             <path d="M {-r * 0.4} {-r * 0.4} L {r * 0.4} {r * 0.4} M {r * 0.4} {-r * 0.4} L {-r * 0.4} {r * 0.4}" stroke={on ? '#e3c04d' : '#9a9a9a'} stroke-width="0.07" stroke-linecap="round" />
           {:else}
             {@const p = o.kind === 'preset' ? presetOf(o.id) : undefined}
-            {@const sw = p && show ? presetColor(show, p) : undefined}
-            {@const st = p && o.group !== undefined ? buskState(o.group, p.kind) : null}
-            {@const on = !!p && st?.id === p.id}
-            <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p ? 1 : 0.35} />
+            {@const q = o.kind === 'cue' ? cueOf(o.id) : undefined}
+            {@const sw = p && show ? presetColor(show, p) : q ? cueColor(q.c?.lines) : undefined}
+            {@const st = p && o.group !== undefined ? buskState(o.group, p.kind) : q && playOf(q.seq)?.cue_number === q.cue ? { id: 0, from: 'prog' as const } : null}
+            {@const on = (!!p && st?.id === p.id) || (!!q && !!st)}
+            <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p || q?.c ? 1 : 0.35} />
+            {#if q && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
             {#if p?.phaser}
               {@const ic = fxIcon(p)}
               <g transform="scale({r / 0.46})" fill="none" stroke="#e6e6e6" stroke-width="0.06" stroke-linecap="round">
@@ -845,6 +892,24 @@
             {/if}
             {#if flag('name', it) && ppu * r > 12}<text y={r + 0.26} text-anchor="middle" class="oid">{fit(it.text || p?.name, sz.w + 0.3, 0.2)}</text>{/if}
           {/if}
+        {:else if it.obj?.kind === 'cue'}
+          <!-- Cue element (MA3 cue on a layout): number, name, its colour; lit = current cue, dashed = next. -->
+          {@const q = cueOf(it.obj.id)}
+          {@const pb = playOf(q.seq)}
+          {@const cur = pb?.cue_number === q.cue}
+          {@const nxt = !cur && pb?.next_cue_number === q.cue}
+          {@const col = cueColor(q.c?.lines)}
+          <g opacity={q.c ? 1 : 0.35}>
+            <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill={cur ? '#1d3324' : '#1c1c1c'}
+              stroke={cur ? '#7fb383' : nxt ? '#7fb383' : '#3a3a3a'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />
+            {#if col}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height="0.16" rx="0.04" fill={col} />{/if}
+            {#if ppu * sz.h > 22}
+              <text x={-sz.w / 2 + 0.16} y={-sz.h / 2 + 0.5} class="cnum" fill={cur ? '#b9e0bb' : '#e6e6e6'}>{q.cue}</text>
+              <text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.44} text-anchor="end" class="oid">S{q.seq}{(it.action ?? 'default') !== 'default' ? ` · ${ACTION_LABEL[it.action ?? 'default']}` : ''}</text>
+              <text x={-sz.w / 2 + 0.16} y={sz.h / 2 - 0.2} class="oname" fill={cur ? '#b9e0bb' : '#cfcfcf'}>{fit(it.text || q.c?.name || '(no cue)', sz.w - 0.3, 0.3)}</text>
+            {/if}
+            {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
+          </g>
         {:else if it.obj}
           {@const o = it.obj}
           {@const name = it.text || objName(o) || '(missing)'}
@@ -900,10 +965,20 @@
               <div class="sec">Action on tap</div>
               <div class="chips">
                 {#each ACTIONS[kinds[0]] as a (a)}
-                  {@render chip(a === 'default' ? `Default · ${DEFAULT_DOES[kinds[0]]}` : ACTION_LABEL[a], allSame((i) => i.action ?? 'default') === a, () => change((i) => ({ ...i, action: a === 'default' ? undefined : a })))}
+                  {@render chip(a === 'default' ? `Default · ${kinds[0] === 'preset' && pickedItems.every((i) => i.obj?.group !== undefined) ? 'select group, call preset' : DEFAULT_DOES[kinds[0]]}` : ACTION_LABEL[a], allSame((i) => i.action ?? 'default') === a, () => change((i) => ({ ...i, action: a === 'default' ? undefined : a })))}
                 {/each}
               </div>
             {:else}<div class="sec dim">Action: pick elements of one kind to set it.</div>{/if}
+            {#if kinds.length === 1 && kinds[0] === 'preset'}
+              <!-- Preset on a group: a tap selects the group and calls the preset; the element lights while the group wears it. -->
+              <div class="sec">On group</div>
+              <div class="chips">
+                {@render chip('Selection', allSame((i) => i.obj?.group) === undefined && pickedItems.every((i) => i.obj?.group === undefined), () => change((i) => ({ ...i, obj: { ...i.obj!, group: undefined } })))}
+                {#each show?.groups ?? [] as g (g.id)}
+                  {@render chip(`${g.id} ${g.name}`, allSame((i) => i.obj?.group) === g.id, () => change((i) => ({ ...i, obj: { ...i.obj!, group: g.id } })))}
+                {/each}
+              </div>
+            {/if}
             <div class="sec">Appearance</div>
             <div class="chips">
               {#each SWATCHES as c (c)}
@@ -917,6 +992,13 @@
             {@render stepper2('Width', allSame((i) => sizeOf(i).w), (d) => change((i) => ({ ...i, w: Math.max(0.25, r2(sizeOf(i).w + d)) })))}
             {@render stepper2('Height', allSame((i) => sizeOf(i).h), (d) => change((i) => ({ ...i, h: Math.max(0.25, r2(sizeOf(i).h + d)) })))}
             {@render stepper2('Rotate °', allSame((i) => i.rot ?? 0), (d) => change((i) => ({ ...i, rot: ((i.rot ?? 0) + d + 360) % 360 })), 15)}
+            {#if pickedItems.every((i) => !isFixture(i) && i.obj)}
+              <div class="sec">Shape</div>
+              <div class="chips">
+                {@render chip('Square', pickedItems.every((i) => i.shape !== 'round'), () => change((i) => ({ ...i, shape: undefined, w: undefined, h: undefined })))}
+                {@render chip('Round', pickedItems.every((i) => i.shape === 'round'), () => change((i) => ({ ...i, shape: 'round', w: undefined, h: undefined })))}
+              </div>
+            {/if}
             <div class="sec">Show</div>
             <div class="chips">
               {#each [['name', 'Name'], ['id', 'ID'], ['value', 'Value'], ['bar', 'Bar'], ['border', 'Border']] as [f, l] (f)}
@@ -974,6 +1056,7 @@
   .val { font-size: 0.22px; font-family: var(--mono); fill: #cfcfcf; paint-order: stroke; stroke: #000; stroke-width: 0.05px; pointer-events: none; }
   .xn { font-size: 0.2px; font-family: var(--mono); fill: #0b0b0b; font-weight: 600; pointer-events: none; }
   .oid { font-size: 0.2px; font-family: var(--mono); fill: #8f8f8f; pointer-events: none; }
+  .cnum { font-size: 0.4px; font-weight: 700; font-family: var(--mono); pointer-events: none; }
   .oname { font-size: 0.3px; font-weight: 600; pointer-events: none; }
   .ocue { font-size: 0.24px; font-family: var(--mono); pointer-events: none; }
   .onext { font-size: 0.2px; font-family: var(--mono); fill: #6f6f6f; pointer-events: none; }

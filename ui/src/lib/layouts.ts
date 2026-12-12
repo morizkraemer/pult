@@ -5,7 +5,9 @@
 import type { FixtureId } from './types';
 
 /** Pool objects a layout element can show (MA3: any pool object). Preset id "4.11". */
-export type ElemObjKind = 'group' | 'preset' | 'sequence' | 'macro' | 'view';
+/** Cue id = "5.3" (Sequence 5 Cue 3, MA3 Sequence.Cue), split by cueRef. */
+export type ElemObjKind = 'group' | 'preset' | 'sequence' | 'cue' | 'macro' | 'view';
+export const cueRef = (id: number | string) => { const [a, ...b] = String(id).split('.'); return { seq: Number(a), cue: Number(b.join('.')) }; };
 /** What a tap on an element does (MA3 element Action). */
 export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'release' | 'none';
 /**
@@ -43,6 +45,7 @@ export const nextElem = (l: Layout) => Math.max(0, ...l.items.map((i) => i.e ?? 
 /** Size in plan units (fixtures default 1 x 1, pool objects 2 x 1, drawings 3 x 1). */
 export function sizeOf(i: LayoutItem): { w: number; h: number } {
   if (i.shape === 'round') return { w: i.w ?? 1, h: i.h ?? 1 };
+  if (i.obj?.kind === 'cue') return { w: i.w ?? 2, h: i.h ?? 1.25 };
   const d = i.fixture !== undefined ? 1 : i.obj ? (i.obj.kind === 'sequence' ? 3 : 2) : 3;
   return { w: i.w ?? d, h: i.h ?? (i.fixture !== undefined ? 1 : i.obj?.kind === 'sequence' ? 1.5 : 1) };
 }
@@ -108,8 +111,8 @@ export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 
 }
 
 /** Pool words for an element's object: "Group 3", "Preset 4.11". */
-export const objWords = (o: { kind: ElemObjKind; id: number | string; group?: number }) =>
-  `${o.group !== undefined ? `Group ${o.group} At ` : ''}${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
+export const objWords = (o: { kind: ElemObjKind; id: number | string; group?: number }): string =>
+  o.kind === 'cue' ? `Sequence ${cueRef(o.id).seq} Cue ${cueRef(o.id).cue}` : `${o.group !== undefined ? `Group ${o.group} At ` : ''}${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
 
 /**
  * Busking grid (MA3 colour / effect grid built from layout elements): one
@@ -127,6 +130,13 @@ export function buskingGrid(l: Layout, groups: number[], presets: string[], rele
     if (release) out.push({ e: e++, obj: { kind: 'group', id: g }, action: 'release', release, shape: 'round', x: x0 + 2.75 + presets.length * 1.25, y });
   });
   return out;
+}
+
+/** A row of cue elements (MA3 cue buttons): tap = Goto, lit = the sequence's current cue. */
+export function cueRow(l: Layout, seq: number, cues: number[], x0 = 0, y0 = 0): LayoutItem[] {
+  let e = nextElem(l);
+  return [{ e: e++, obj: { kind: 'sequence', id: seq }, x: x0 + 1.5, y: y0 + 0.625, w: 3, h: 1.25 },
+    ...cues.map((c, k) => ({ e: e++, obj: { kind: 'cue' as const, id: `${seq}.${c}` }, x: x0 + 4.25 + k * 2.25, y: y0 + 0.625 }))];
 }
 
 /** Puts `placed` into the layout, replacing those fixtures' old spots. */
