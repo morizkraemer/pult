@@ -26,7 +26,7 @@
   const beats = $derived(p ? cycleBeats(p) : 1);
   const beatLines = $derived(Array.from({ length: Math.max(0, Math.min(64, Math.round(beats * 4)) - 1) }, (_, k) => ({ x: (k + 1) / (beats * 4), bold: (k + 1) % 4 === 0 })));
 
-  type Row = { key: string; a: string; rel: boolean; vals: number[]; lo: number; hi: number; path: string };
+  type Row = { key: string; a: string; rel: boolean; vals: number[]; lo: number; hi: number; path: string; out?: string };
   const rows = $derived.by<Row[]>(() => {
     if (!p || !W) return [];
     const flat = { ...p, size: 1 } as Phaser;
@@ -40,12 +40,16 @@
         lo = -m; hi = m;
       }
       const N = Math.max(80, Math.min(320, Math.round(W / 2)));
-      let d = '';
+      let d = '', out = '';
+      // MA3: the absolute grid also shows the output, the relative layer
+      // added on top (Rel -50 % pulls the curve down).
+      const both = !rel && pe.hasBoth([a]);
       for (let k = 0; k <= N; k++) {
         const v = layerValue(flat, a, k / N, rel) ?? (rel ? 0 : pe.baseAbs(a));
         d += `${k ? 'L' : 'M'}${X(k / N).toFixed(1)} ${yIn(v, lo, hi).toFixed(1)}`;
+        if (both) out += `${k ? 'L' : 'M'}${X(k / N).toFixed(1)} ${yIn(Math.max(0, Math.min(1, v + (layerValue(flat, a, k / N, true) ?? 0))), lo, hi).toFixed(1)}`;
       }
-      return { key: `${a}:${rel}`, a, rel, vals, lo, hi, path: d };
+      return { key: `${a}:${rel}`, a, rel, vals, lo, hi, path: d, out: both ? out : undefined };
     });
   });
   function yIn(v: number, lo: number, hi: number) { return HEAD + PADY + (1 - (v - lo) / (hi - lo)) * Math.max(1, plotH - 2 * PADY); }
@@ -92,7 +96,8 @@
         <rect x={PADX} y={HEAD + PADY} width={Math.max(0, W - 2 * PADX)} height={Math.max(0, plotH - 2 * PADY)} class="well" />
         {#each beatLines as b}<line x1={X(b.x)} x2={X(b.x)} y1={HEAD + PADY} y2={plotH - PADY + HEAD} class:bold={b.bold} class="beat" />{/each}
         {#if r.rel}<line x1={PADX} x2={W - PADX} y1={yIn(0, r.lo, r.hi)} y2={yIn(0, r.lo, r.hi)} class="zero" />{/if}
-        <path d={r.path} class="line" />
+        <path d={r.path} class="line" class:under={!!r.out} />
+        {#if r.out}<path d={r.out} class="out" />{/if}
         {#each pe.shown as s, i}
           <circle cx={X(s)} cy={yIn(r.vals[i], r.lo, r.hi)} r="14" class="hit" role="slider" tabindex="-1" aria-label="{r.a} {r.rel ? 'Rel' : 'Abs'} step {i + 1}"
             aria-valuenow={Math.round(r.vals[i] * 100)} onpointerdown={(e) => grab(e, r, i)} />
@@ -101,7 +106,7 @@
         {/each}
       </svg>
       <button type="button" class="head" onclick={() => pe.toggleOn(r.a)} title="Tick: edits change {r.a}. Grey: {r.a} is left alone">
-        <span class="cb" class:on>{on ? '✓' : ''}</span><b>{SHORT[r.a] ?? r.a}</b><span class="dim">{r.rel ? 'Rel' : 'Abs'} · {r.rel ? `±${Math.round(r.hi * 100)} %` : '0 … 100 %'}</span>
+        <span class="cb" class:on>{on ? '✓' : ''}</span><b>{SHORT[r.a] ?? r.a}</b><span class="dim">{r.rel ? 'Rel' : 'Abs'} · {r.rel ? `±${Math.round(r.hi * 100)} %` : '0 … 100 %'}</span>{#if r.out}<span class="okey"></span><span class="dim">Abs + Rel</span>{/if}
       </button>
     </div>
   {/each}
@@ -122,6 +127,9 @@
   .beat.bold { stroke: #2d4373; stroke-width: 1.5; }
   .zero { stroke: #2c2c2c; stroke-dasharray: 3 3; }
   .line { fill: none; stroke: var(--prog); stroke-width: 2; }
+  .line.under { stroke-width: 1.5; stroke-dasharray: 4 3; opacity: .6; }
+  .out { fill: none; stroke: #f0f0f0; stroke-width: 2; pointer-events: none; }
+  .okey { width: 14px; height: 2px; background: #f0f0f0; margin-left: 6px; }
   .sq { fill: var(--sel); stroke: var(--sel); stroke-width: 1.5; opacity: .55; }
   .sq.rel { fill: #0d0d0d; }
   .sq.on { opacity: 1; }
