@@ -204,8 +204,9 @@
   let picked = $state<string[]>([]);
   const pickedSet = $derived(new Set(picked));
   const pickedItems = $derived(picked.map((k) => items.find((i) => itemKey(i) === k)).filter((i): i is LayoutItem => !!i));
-  $effect(() => { if (!edit) { picked = []; editor = false; } });
-  let editor = $state(false);
+  $effect(() => { if (!edit) picked = []; });
+  // The editor shows whatever is picked (no Edit key): ✕ unpicks.
+  const editor = $derived(picked.length > 0);
   let edTab = $state<'general' | 'arrangement' | 'text'>('general');
 
   /** Changes the picked elements (or `only`) and saves. */
@@ -240,7 +241,7 @@
   }
   function removePicked() {
     if (!stored) return;
-    if (picked.length) { saveOne({ ...stored, items: stored.items.filter((i) => !pickedSet.has(itemKey(i))) }); picked = []; editor = false; }
+    if (picked.length) { saveOne({ ...stored, items: stored.items.filter((i) => !pickedSet.has(itemKey(i))) }); picked = []; }
     else saveOne({ ...stored, items: stored.items.filter((i) => !(isFixture(i) && selected.has(i.fixture))) });
     refit();
   }
@@ -440,10 +441,10 @@
 
   // ---- tap actions (MA3 element Action)
   const ACTIONS: Record<ElemObjKind | 'fixture' | 'box', ElemAction[]> = {
-    fixture: ['default', 'none'], group: ['default', 'add', 'release', 'none'], preset: ['default', 'none'],
+    fixture: ['default', 'none'], group: ['default', 'add', 'store', 'release', 'none'], preset: ['default', 'into', 'none'],
     sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], cue: ['default', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], box: ['none'] };
   const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', cue: 'goto cue', macro: 'run macro', view: 'call view', box: 'nothing' };
-  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing' };
+  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', store: 'Store selection here', into: 'Copy into preset…' };
   const kindOf = (i: LayoutItem): ElemObjKind | 'fixture' | 'box' => (isFixture(i) ? 'fixture' : i.obj?.kind ?? 'box');
   function press(i: LayoutItem) {
     const o = i.obj;
@@ -465,8 +466,35 @@
         engine.fire({ cmd: playOf(seq) ? 'off' : 'go', sequence: seq }); break;
       case 'flash': engine.fire({ cmd: 'go', sequence: seq }); break;
       case 'off': engine.fire({ cmd: 'off', sequence: seq }); break;
+      case 'store': storeInto(seq); break;
+      case 'into': if (o.kind === 'preset' && i.into) copyInto(String(o.id), i.into); break;
     }
   }
+  // ---- "set what a cue does" (thread "Drive cues from Layout variables"): elements fill a group or
+  // preset that cue lines use, so a Flash key on that sequence plays the new selection / colour.
+  /** Store Group g /Overwrite: the selection becomes the group; cues using it follow without asking. */
+  async function storeInto(g: number) {
+    if (!pr?.selection.length) { msg = 'Select fixtures first'; return; }
+    try {
+      await engine.send({ cmd: 'store_group', group: g });
+      const cues = (show?.sequences ?? []).flatMap((s) => s.cues.filter((c) => c.lines.some((l) => 'group' in l.target && l.target.group === g)).map((c) => ({ sequence: s.id, number: c.number })));
+      if (cues.length) await engine.send({ cmd: 'edit', op: 'update_cooked', cues });
+      ui.echo = { text: `Store Group ${g} /Overwrite`, error: false };
+    } catch (e) { msg = (e as Error).message; }
+  }
+  /** Copy Preset src At dst /Overwrite, keeping dst's name: cues that use dst play the new values. */
+  function copyInto(src: string, dst: string) {
+    const a = presetOf(src), b = presetOf(dst);
+    if (!a || !b) { msg = `No preset ${!a ? src : dst}`; return; }
+    if (a.id === b.id) return;
+    const { id: _i, number: _n, name: _m, ...vals } = $state.snapshot(a) as Preset;
+    engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...vals, id: b.id, number: b.number, name: b.name } }).catch((e) => (msg = e.message));
+    ui.echo = { text: `Copy Preset ${src} At ${dst} /Overwrite`, error: false };
+  }
+  /** Same values (the target holds what this element would copy). */
+  const sameValues = (a?: Preset, b?: Preset) => !!a && !!b && JSON.stringify([a.global, a.per_type, a.per_fixture, a.phaser ?? null]) === JSON.stringify([b.global, b.per_type, b.per_fixture, b.phaser ?? null]);
+  /** Group g is exactly the selection. */
+  const groupIsSel = (g: number) => { const f = show?.groups.find((x) => x.id === g)?.fixtures ?? []; return f.length > 0 && f.length === selected.size && f.every((x) => selected.has(x)); };
   const release = (i: LayoutItem) => { if (i.obj?.kind === 'sequence' && i.action === 'flash') engine.fire({ cmd: 'off', sequence: Number(i.obj.id) }); };
 
   // ---- values on elements (MA3 Layer + Value / Bar)
@@ -667,46 +695,16 @@
 {/snippet}
 
 <div class="lv s{size[0]}" class:small bind:clientWidth={W} bind:clientHeight={H}>
-  <div class="bar">
-    {#if small}
-      <!-- Small: one key names the layout and opens the list (the Layouts pool does the same). -->
-      <button type="button" class="tile c tab" class:sel={menu === 'pick'} onclick={() => (menu = menu === 'pick' ? null : 'pick')}>{#if stored}<span class="m n">{stored.id}</span> {stored.name}{:else}Layouts{/if} ▾</button>
-    {:else}
-      {#each layouts as l (l.id)}
-        <button type="button" class="tile c tab" class:sel={l.id === chosen} onclick={() => ui.object(`Layout ${l.id}`, () => choose(l.id))}><span class="m n">{l.id}</span> {l.name}</button>
-      {/each}
-      {#if rights.canProgram}<button type="button" class="tile c tab emp" onclick={newLayout} aria-label="New layout">+ New</button>{/if}
-    {/if}
-    <span style="flex:1"></span>
-    {#if stored && !small}<button type="button" class="tile c tool" title="MA3 Layer: what the elements' values show" onclick={() => screens.setWindowSettings(id, { layer: { off: 'output', output: 'programmer', programmer: 'dmx', dmx: 'off' }[layer] })}><span class="sm">VALUES</span>{{ off: 'Off', output: 'Output', programmer: 'Prog', dmx: 'DMX' }[layer]}</button>{/if}
-    {#if stored}<button type="button" class="tile c tool" class:sel={!manual} aria-pressed={!manual} title={manual ? 'Fit the layout to the window (Auto Fit)' : 'Auto Fit: pinch, wheel or right-drag to zoom and move'} onclick={fitView}>Fit</button>{/if}
-    {#if stored && size === 'large'}<button type="button" class="tile c tool" class:sel={settings.matricks !== false} aria-pressed={settings.matricks !== false} onclick={() => screens.setWindowSettings(id, { matricks: settings.matricks === false })}>MAtricks</button>{/if}
-    {#if stored && rights.canProgram}
-      <button type="button" class="tile c tool" class:sel={edit} title={locked ? 'Lock Position is on (window settings): elements can be picked and edited, not moved' : 'MA3 Setup: pick, move, size and edit elements'} onclick={() => { edit = !edit; confirmDelete = false; menu = null; }}>{locked ? 'Setup 🔒' : 'Setup'}</button>
-    {/if}
-  </div>
-  {#if menu === 'pick'}
-    <div class="bar sub">
-      {#each layouts as l (l.id)}
-        <button type="button" class="tile c tab" class:sel={l.id === chosen} onclick={() => { menu = null; ui.object(`Layout ${l.id}`, () => choose(l.id)); }}><span class="m n">{l.id}</span> {l.name}</button>
-      {/each}
-      {#if rights.canProgram}<button type="button" class="tile c tab emp narrow" onclick={() => { menu = null; newLayout(); }} aria-label="New layout">+</button>{/if}
-    </div>
-  {/if}
   {#if edit && stored}
-    {#snippet rest()}
-      <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
-      <button type="button" class="tile c tool" class:sel={menu === 'align'} onclick={() => (menu = menu === 'align' ? null : 'align')}>Align ▾</button>
-      <span style="flex:1"></span>
-      <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
-    {/snippet}
+    <!-- Setup: one row. Tapping an element picks it and opens its editor on the right. -->
     <div class="bar">
-      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>{small ? '+ Add' : '+ Element ▾'}</button>
-      <button type="button" class="tile c tool" disabled={!picked.length} class:sel={editor} onclick={() => (editor = !editor)}>Edit{picked.length > 1 ? ` ${picked.length}` : ''}</button>
-      <button type="button" class="tile c tool" onclick={removePicked}>Remove</button>
-      {#if small}<button type="button" class="tile c tool" class:sel={menu === 'more'} aria-expanded={menu === 'more'} aria-label="More tools" onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>{:else}{@render rest()}{/if}
+      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>+ Add ▾</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
+      <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
+      <span style="flex:1"></span>
+      <button type="button" class="tile c tool" class:sel={menu === 'layout' || menu === 'busk'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
+      <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; }}>Done</button>
     </div>
-    {#if small && menu === 'more'}<div class="bar">{@render rest()}</div>{/if}
     {#if menu === 'add'}
       <div class="bar sub">
         <button type="button" class="tile c tool" onclick={() => { addSelection(); menu = null; }}>Selection</button>
@@ -733,8 +731,8 @@
         <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'Top view of the patch\'s 3D positions' : 'No 3D positions in the patch yet'}>From stage (3D)</button>
         <span class="hint dim">{picked.length ? `${picked.length} picked, in pick order` : 'the selected fixtures, in selection order'}</span>
       </div>
-    {:else if menu === 'align'}
       <div class="bar sub">
+        <span class="hint">Align</span>
         {#each [['left', '⇤ Left'], ['hcentre', '↔ Centre'], ['right', 'Right ⇥'], ['top', '⤒ Top'], ['vcentre', '↕ Middle'], ['bottom', 'Bottom ⤓'], ['spreadx', 'Spread X'], ['spready', 'Spread Y']] as [a, l] (a)}
           <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a as Align)}>{l}</button>
         {/each}
@@ -787,6 +785,8 @@
           <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
         {/if}
         <button type="button" class="tile c tool" onclick={() => (menu = 'busk')}>Grid of elements…</button>
+        <button type="button" class="tile c tool" title="MA3 Layer: what the elements' values show" onclick={() => screens.setWindowSettings(id, { layer: { off: 'output', output: 'programmer', programmer: 'dmx', dmx: 'off' }[layer] })}><span class="sm">VALUES</span>{{ off: 'Off', output: 'Output', programmer: 'Prog', dmx: 'DMX' }[layer]}</button>
+        {@render chip('MAtricks', settings.matricks !== false, () => screens.setWindowSettings(id, { matricks: settings.matricks === false }))}
         <button type="button" class="tile c tool" class:sel={!!stored.canvas} title="MA3 Dimension W / H: the stage area Fit can fit to" onclick={toggleCanvas}>{stored.canvas ? `Canvas ${stored.canvas.w} × ${stored.canvas.h}` : 'Set canvas'}</button>
         <span style="flex:1"></span>
         <button type="button" class="tile c tool red" class:sel={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again' : 'Delete layout'}</button>
@@ -796,11 +796,19 @@
   {#if msg}<div class="msg err">{msg}</div>{/if}
   {#if !stored}
     <div class="empty dim">
-      {#if rights.canProgram}<b>No layout yet.</b> <span>+ New places the selection (or every fixture) on a plan. Setup then lets you drag them into place and add groups, presets, sequences and macros.</span>
+      {#if rights.canProgram}<b>No layout yet.</b> <span>Pick one in the Layouts pool, or make one: it starts with the selection (or every fixture).</span>
+        <button type="button" class="tile c tool" style="align-self:center" onclick={newLayout}>New layout</button>
       {:else}<b>No layout yet.</b>{/if}
     </div>
   {:else}
     <div class="planwrap" bind:clientWidth={pw} bind:clientHeight={ph}>
+    {#if !edit}
+      <!-- Live: no bars, the plan gets the whole window. Which layout = the Layouts pool / Layout n. -->
+      <div class="float">
+        {#if manual}<button type="button" class="tile c fk" title="Fit the layout to the window" onclick={fitView}>Fit</button>{/if}
+        {#if rights.canProgram}<button type="button" class="tile c fk" title={locked ? 'Lock Position is on: elements can be picked and edited, not moved' : 'MA3 Setup: add, move and edit elements'} onclick={() => { edit = true; confirmDelete = false; menu = null; }}>{locked ? 'Setup 🔒' : 'Setup'}</button>{/if}
+      </div>
+    {/if}
     <svg bind:this={svg} class="plan" class:editing={edit} viewBox="{box.x} {box.y} {box.w} {box.h}" preserveAspectRatio="xMidYMid meet"
       onpointerdown={(e) => down(e)}
       onpointerdowncapture={touchDown} onpointermove={touchMove} onpointerup={touchUp} onpointercancel={touchUp}
@@ -878,7 +886,8 @@
             {@const q = o.kind === 'cue' ? cueOf(o.id) : undefined}
             {@const sw = p && show ? presetColor(show, p) : q ? cueColor(q.c?.lines) : undefined}
             {@const st = p && o.group !== undefined ? buskState(o.group, p.kind) : q && playOf(q.seq)?.cue_number === q.cue ? { id: 0, from: 'prog' as const } : null}
-            {@const on = (!!p && st?.id === p.id) || (!!q && !!st)}
+            {@const tgt = it.action === 'into' && it.into ? presetOf(it.into) : undefined}
+            {@const on = it.action === 'into' ? sameValues(p, tgt) : (!!p && st?.id === p.id) || (!!q && !!st)}
             <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p || q?.c ? 1 : 0.35} />
             {#if q && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
             {#if p?.phaser}
@@ -891,10 +900,11 @@
               </g>
             {/if}
             {#if on}
-              <!-- Bulb: lit = in the programmer, outlined = from a running cue. -->
+              {@const lit = it.action === 'into' || st?.from === 'prog'}
+              <!-- Bulb: lit = in the programmer (or held by the target preset), outlined = from a running cue. -->
               <g transform="translate({r * 0.72} {-r * 0.72})">
-                {#if st?.from === 'prog'}<circle r="0.2" fill="#ffd94a" opacity="0.3" />{/if}
-                <circle r="0.13" fill={st?.from === 'prog' ? '#ffd94a' : '#161616'} stroke={st?.from === 'prog' ? '#000' : '#ffd94a'} stroke-width="0.035" />
+                {#if lit}<circle r="0.2" fill="#ffd94a" opacity="0.3" />{/if}
+                <circle r="0.13" fill={lit ? '#ffd94a' : '#161616'} stroke={lit ? '#000' : '#ffd94a'} stroke-width="0.035" />
                 <rect x="-0.05" y="0.11" width="0.1" height="0.07" rx="0.02" fill="#9a9a9a" />
               </g>
             {/if}
@@ -921,7 +931,8 @@
         {:else if it.obj}
           {@const o = it.obj}
           {@const name = it.text || objName(o) || '(missing)'}
-          {@const rel = showSel ? relevance(o) : null}
+          {@const storing = o.kind === 'group' && it.action === 'store'}
+          {@const rel = storing ? (groupIsSel(Number(o.id)) ? 'all' : null) : showSel ? relevance(o) : null}
           {@const pb = o.kind === 'sequence' ? playOf(Number(o.id)) : undefined}
           {@const showText = ppu * sz.h > 22}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" class="pool"
@@ -940,6 +951,7 @@
             {:else}
               {#if flag('name', it)}<text x={-sz.w / 2 + 0.22} y={sz.h / 2 - 0.2} class="oname" fill={rel === 'all' ? '#e3c04d' : '#e6e6e6'}>{fit(name, sz.w - 0.3, 0.3)}</text>{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
+              {#if storing}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">⤓ selection</text>{/if}
             {/if}
           {/if}
         {:else}
@@ -956,11 +968,11 @@
     </svg>
     {#if edit && editor && one1}
       <!-- MA3 Edit Layout Element: General / Arrangement / Custom Text. Multi-edit: differing values show "–". -->
-      <div class="ed" class:full={size !== 'large'}>
+      <div class="ed" class:full={W < 760}>
         <div class="edh">
           <b>{pickedItems.length === 1 ? (isFixture(one1) ? `Fixture ${one1.fixture}` : one1.obj ? `${objWords(one1.obj)} ${objName(one1.obj) ?? ''}` : `Element ${one1.e}`) : `${pickedItems.length} elements`}</b>
           <span style="flex:1"></span>
-          <button type="button" class="tile c pm" aria-label="Close" onclick={() => (editor = false)}>✕</button>
+          <button type="button" class="tile c pm" aria-label="Close" onclick={() => (picked = [])}>✕</button>
         </div>
         <div class="tabs">
           {#each [['general', 'General'], ['arrangement', 'Arrangement'], ['text', 'Text']] as [t, l] (t)}
@@ -977,7 +989,20 @@
                 {/each}
               </div>
             {:else}<div class="sec dim">Action: pick elements of one kind to set it.</div>{/if}
-            {#if kinds.length === 1 && kinds[0] === 'preset'}
+            {#if kinds.length === 1 && kinds[0] === 'group' && allSame((i) => i.action) === 'store'}
+              <div class="sec dim">A tap stores the selection into {objWords(one1.obj!)} (Store /Overwrite). Cues using the group play the new fixtures straight away.</div>
+            {/if}
+            {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) === 'into'}
+              {@const pk0 = presetOf(String(one1.obj!.id))}
+              <div class="sec">Into preset</div>
+              <div class="chips">
+                {#each objList('preset').sort((a, b) => Number(String(a.id).split('.')[1]) - Number(String(b.id).split('.')[1])).filter((o) => presetOf(o.id)?.kind === pk0?.kind && !pickedItems.some((i) => String(i.obj?.id) === String(o.id))) as o (o.id)}
+                  {@render chip(`${o.id} ${o.name}`, allSame((i) => i.into) === String(o.id), () => change((i) => ({ ...i, into: String(o.id) })))}
+                {/each}
+              </div>
+              <div class="sec dim">A tap copies the picked colour into it (Copy /Overwrite, the name stays). Cues using that preset play it straight away; the element is lit while the preset holds its values.</div>
+            {/if}
+            {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) !== 'into'}
               <!-- Preset on a group: a tap selects the group and calls the preset; the element lights while the group wears it. -->
               <div class="sec">On group</div>
               <div class="chips">
@@ -1055,6 +1080,9 @@
   .ren { display: flex; gap: 2px; }
   .ren input { height: 36px; width: 160px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }
   .msg { padding: 4px 8px; font-size: 11px; }
+  .float { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; z-index: 2; }
+  .fk { height: 34px; width: auto; min-width: 60px; padding: 0 12px; opacity: .85; }
+  .done { color: var(--sel); }
   .planwrap { flex: 1; min-height: 0; position: relative; display: flex; }
   .plan { flex: 1; min-height: 0; width: 100%; background: #0b0b0b; touch-action: none; user-select: none; }
   .plan.editing { background: #0d0d0b; }

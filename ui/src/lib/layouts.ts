@@ -9,7 +9,11 @@ import type { FixtureId } from './types';
 export type ElemObjKind = 'group' | 'preset' | 'sequence' | 'cue' | 'macro' | 'view';
 export const cueRef = (id: number | string) => { const [a, ...b] = String(id).split('.'); return { seq: Number(a), cue: Number(b.join('.')) }; };
 /** What a tap on an element does (MA3 element Action). */
-export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'release' | 'none';
+export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'release' | 'none'
+  /** Group element: the selection is stored into this group (Store Group n /Overwrite). */
+  | 'store'
+  /** Preset element: its values are copied into the preset `into` (Copy Preset /Overwrite, keeps the name). */
+  | 'into';
 /**
  * One layout element (MA3 layout element). A fixture element has `fixture`;
  * every other element has its own number `e` and maybe a pool object; one
@@ -33,6 +37,8 @@ export interface LayoutItem {
   /** MA3 Arrangement toggles (Name, ID, Value, Bar, Border); missing = element default. */
   show?: { name?: boolean; id?: boolean; value?: boolean; bar?: boolean; border?: boolean };
   action?: ElemAction;
+  /** Action 'into': the target preset ("4.20"). */
+  into?: string;
 }
 export interface Layout { id: number; name: string; items: LayoutItem[];
   /** MA3 DimensionW / H: the drawn stage area (Fit Type Canvas). */
