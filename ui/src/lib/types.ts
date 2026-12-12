@@ -345,7 +345,7 @@ export interface Snapshot {
 export type Command = { cmd: string; [field: string]: unknown };
 
 /** A pool tile on screen. */
-export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** Extra CSS class. */ cls?: string }
+export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** Extra CSS class. */ cls?: string; /** Pool list display: values for the pool's extra columns (Pool colNames). */ cols?: string[] }
 
 /** MA3 preset pool numbers (Preset 4.11 = pool 4 Color, number 11). */
 export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short: string }[] = [

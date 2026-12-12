@@ -209,6 +209,11 @@ export const WINDOWS: WindowDef[] = [
   { type: 'clock', name: 'Clock', tabs: ['Tools'], min: { w: 2, h: 1 }, body: Clock },
 ];
 
+// Pult addition (Moriz, 12 Dec): any pool can show its objects as a list, one per row, with columns.
+const DISPLAY: SettingDef = { key: 'display', label: 'Display', default: 'tiles',
+  choices: () => [{ value: 'tiles', label: 'Tiles' }, { value: 'list', label: 'List' }] };
+for (const d of WINDOWS) if (d.header === 'tile') d.settings = [DISPLAY, ...(d.settings ?? [])];
+
 export const windowDef = (t: WindowType): WindowDef | undefined => WINDOWS.find((w) => w.type === t);
 
 /** Settings every window has, before its own. */

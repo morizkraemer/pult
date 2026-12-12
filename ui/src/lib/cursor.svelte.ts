@@ -1,0 +1,158 @@
+// List cursor (Moriz, 12 Dec): every list (pools, sheets) has a cursor
+// item. The mouse wheel over a list moves its cursor one item per notch
+// instead of scrolling pixels, and the list scrolls to keep the cursor in
+// view. A controller encoder bound to "List cursor" moves the cursor of
+// the list used last; the "Cursor tap" key taps the item under it.
+// Tapping an item puts the cursor there. Only the list used last shows its
+// cursor (a white frame: yellow, green and red already mean selected,
+// running and programmer). Touch swipes still scroll freely.
+//
+// Not MA3: MA3's manual documents no list cursor; this is Pult's way to
+// browse long lists with one knob (the F1 browse encoder) or a mouse.
+
+/** Input mapping encoder index of the "List cursor" target (1-6 are the encoder bar, 0 the focused value). */
+export const LIST_CURSOR = 9;
+
+/** Wheel distance (px) that counts as one notch; a mouse notch is ~100 px, trackpads send many small deltas. */
+const NOTCH = 50;
+
+/** Next cursor index after `steps` from `i` in a list of `n` items (clamped, no wrap). Pure, for tests. */
+export function stepIndex(i: number, steps: number, n: number): number {
+  if (n <= 0) return -1;
+  if (i < 0) return steps >= 0 ? 0 : n - 1;
+  return Math.max(0, Math.min(n - 1, i + steps));
+}
+
+/** Whole notches in an accumulated wheel distance, and what is left over. Pure, for tests. */
+export function notches(acc: number, dy: number): { steps: number; rest: number } {
+  // One event of a notch or more (a mouse wheel) is always one step per notch, at least one.
+  if (Math.abs(dy) >= NOTCH) return { steps: Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 100)), rest: 0 };
+  const t = acc + dy;
+  const steps = Math.trunc(t / NOTCH);
+  return { steps, rest: t - steps * NOTCH };
+}
+
+interface Ctl { move: (steps: number) => void; press: () => void; show: (on: boolean) => void }
+
+class Cursor {
+  active: Ctl | null = null;
+  activate(c: Ctl) {
+    if (this.active === c) return;
+    this.active?.show(false);
+    this.active = c;
+    c.show(true);
+  }
+  /** A controller encoder (List cursor): one step per tick, whatever the encoder's delta size. */
+  turn(delta: number): boolean {
+    if (!this.active) return false;
+    this.active.move(delta > 0 ? 1 : -1);
+    return true;
+  }
+  press(): boolean {
+    if (!this.active) return false;
+    this.active.press();
+    return true;
+  }
+}
+export const cursor = new Cursor();
+
+export interface ListCursorOptions {
+  /** Items in order, inside the node. */
+  items: string;
+  /** The item's key (survives re-renders). */
+  key: (el: HTMLElement) => string | undefined;
+  /** What a press does on the item (default: click it). */
+  press?: (el: HTMLElement) => void;
+}
+
+function scroller(node: HTMLElement): HTMLElement {
+  for (let p: HTMLElement | null = node; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if (o === 'auto' || o === 'scroll') return p;
+  }
+  return node;
+}
+
+/** Keeps `el` in view in `box`, below sticky headers / pool title blocks that would cover it. */
+function reveal(box: HTMLElement, el: HTMLElement) {
+  const b = box.getBoundingClientRect();
+  let r = el.getBoundingClientRect();
+  if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+  else if (r.top < b.top) box.scrollTop -= b.top - r.top;
+  r = el.getBoundingClientRect();
+  for (const s of box.querySelectorAll<HTMLElement>('thead th, .tile.title, .lhead')) {
+    const q = s.getBoundingClientRect();
+    if (q.bottom > r.top && q.top < r.bottom && q.right > r.left && q.left < r.right) box.scrollTop -= q.bottom - r.top;
+  }
+}
+
+/** `use:listCursor={{ items, key }}` on a list. */
+export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
+  let o = opts;
+  let cur: string | undefined;
+  let shown = false;
+  let acc = 0;
+  const box = () => scroller(node);
+  const all = () => [...node.querySelectorAll<HTMLElement>(o.items)];
+  const find = () => all().find((e) => o.key(e) === cur);
+
+  function paint() {
+    for (const e of node.querySelectorAll<HTMLElement>('[data-cursor]')) if (!shown || o.key(e) !== cur) delete e.dataset.cursor;
+    const el = shown && cur !== undefined ? find() : undefined;
+    if (el) el.dataset.cursor = '';
+  }
+  const ctl: Ctl = {
+    move(steps) {
+      const items = all();
+      const i = items.findIndex((e) => o.key(e) === cur);
+      // The first move starts at the first item in view.
+      const start = i >= 0 ? i : firstInView(items);
+      const j = i >= 0 ? stepIndex(i, steps, items.length) : start;
+      if (j < 0) return;
+      cur = o.key(items[j]);
+      paint();
+      reveal(box(), items[j]);
+    },
+    press() {
+      const el = find();
+      if (el) (o.press ?? ((e: HTMLElement) => e.click()))(el);
+    },
+    show(on) { shown = on; paint(); },
+  };
+  function firstInView(items: HTMLElement[]) {
+    const b = box().getBoundingClientRect();
+    const i = items.findIndex((e) => e.getBoundingClientRect().bottom > b.top + 4);
+    return i >= 0 ? i : items.length ? 0 : -1;
+  }
+
+  function wheel(e: WheelEvent) {
+    if (e.ctrlKey) return; // pinch zoom stays the browser's
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    if (!dy) return;
+    e.preventDefault();
+    cursor.activate(ctl);
+    const n = notches(acc, dy);
+    acc = n.rest;
+    if (n.steps) ctl.move(e.shiftKey ? n.steps * 10 : n.steps);
+  }
+  function down(e: PointerEvent) {
+    cursor.activate(ctl);
+    const it = (e.target as Element).closest<HTMLElement>(o.items);
+    if (it && node.contains(it)) { cur = o.key(it); paint(); }
+  }
+  // Rows re-render (a pool grows, a sheet refreshes): put the frame back on the same key.
+  const mo = new MutationObserver(() => { if (shown) { mo.disconnect(); paint(); mo.observe(node, { childList: true, subtree: true }); } });
+  mo.observe(node, { childList: true, subtree: true });
+  const host = box();
+  host.addEventListener('wheel', wheel, { passive: false });
+  node.addEventListener('pointerdown', down, true);
+  return {
+    update(n: ListCursorOptions) { o = n; },
+    destroy() {
+      mo.disconnect();
+      host.removeEventListener('wheel', wheel);
+      node.removeEventListener('pointerdown', down, true);
+      if (cursor.active === ctl) cursor.active = null;
+    },
+  };
+}

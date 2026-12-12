@@ -9,7 +9,7 @@
   import type { SwipeTarget } from '../lib/swipey.svelte';
 
   let { settings = {}, head }: { settings?: WindowSettings; head?: PoolHead } = $props();
-  const tiles = $derived<Tile[]>(ui.macros.map((m) => ({ id: m.id, label: m.name || `Macro ${m.id}`, state: ui.runningMacros.includes(m.id) ? 'run' : '' })));
+  const tiles = $derived<Tile[]>(ui.macros.map((m) => ({ id: m.id, label: m.name || `Macro ${m.id}`, cols: [String(m.lines.length), m.lines[0] ?? ''], state: ui.runningMacros.includes(m.id) ? 'run' : '' })));
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 
   const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Macro ${t.id}`, name: t.label, empty,
@@ -21,7 +21,7 @@
   }
 </script>
 
-<Pool title="Macros" bare {head} {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
+<Pool title="Macros" bare {head} {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} {swipe} colNames={['Lines', 'First line']} />
 {#if !tiles.length && !head}<p class="dim hint">Tap an empty tile to write a macro: one command line per row. Edit Macro 3 changes one.</p>{/if}
 
 <style>

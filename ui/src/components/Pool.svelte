@@ -1,5 +1,6 @@
 <script lang="ts">
   import { scrollbar } from '../lib/scrollbar';
+  import { listCursor } from '../lib/cursor.svelte';
   // A pool window: numbered tiles, empty slots up to the next full row.
   import type { Tile } from '../lib/types';
   import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
@@ -8,11 +9,13 @@
   const MAX_ID = 9999;
   // columns 0 = as many as fit; showEmpty false = only stored objects.
   // swipe: the tile's object for Swipey commands (hold or drag out); none = no Swipey.
-  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, swipe, style = '', bare = false, showEmpty = true, fixed = false, head, extra, picture }:
+  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, swipe, style = '', bare = false, showEmpty = true, fixed = false, head, extra, picture, colNames = [] }:
     { title: string; info?: string; tiles: Tile[]; columns?: number; minSlots?: number; onTap: (id: number, empty: boolean) => void;
       swipe?: (t: Tile, empty: boolean) => SwipeTarget | null; style?: string; bare?: boolean; showEmpty?: boolean;
       /** A built-in set nobody stores into (Forms): no extra empty rows to scroll into. */
       fixed?: boolean;
+      /** List display: names of the extra columns (values in Tile.cols); wider windows show more of them. */
+      colNames?: string[];
       /** Title tile in the first cell (MA3 pool title field): the window has no title bar and its objects are one screen grid cell each. */
       head?: PoolHead;
       /** Drawn in a stored tile's top right corner (a shape's curve, a page's running dot). */
@@ -23,7 +26,14 @@
   // With a title tile the pool follows the screen grid: as many columns as the window has cells.
   // A fixed Columns setting is a maximum: objects never get narrower than one cell (a 1 wide pool is one column).
   const cols = $derived(head ? (columns > 0 ? Math.min(columns, head.w) : head.w) : columns);
-  const oneRow = $derived(!!head && head.h === 1 && cols > 1);
+  const asList = $derived(!!head?.list);
+  // A list has one object per row, so the one-row rule (keep a cell free per row) does not apply.
+  const oneRow = $derived(!!head && !asList && head.h === 1 && cols > 1);
+  // List columns: number (one cell, with the picture), name (2 parts), then as many extra columns as fit at one cell each.
+  const listCols = $derived(head ? Math.max(0, Math.min(colNames.length, head.w - 3)) : 0);
+  const listSide = $derived(!!head && head.h === 1 && head.w > 1);
+  const gtc = $derived(head?.w === 1 ? '2.6em minmax(0,1fr)'
+    : `${listSide ? '3em' : 'var(--cw)'} minmax(0,2fr)${' minmax(0,1fr)'.repeat(listCols)}`);
   // Pools always scroll (MA3 pools run to 9999): with empty slots shown there is always at least one
   // more window of empty rows below the last stored object, and another is added as you scroll near the end.
   // With empty slots hidden the pool scrolls only when its stored objects do not fit.
@@ -32,6 +42,13 @@
     if (!showEmpty) return [...tiles].sort((a, b) => a.id - b.id);
     if (head) {
       // One row high: the pinned title would hide the first slot of every later row, so each row keeps that cell free.
+      if (asList) {
+        // Two rows per grid cell; a window of empty rows below the last object (title row = first cell).
+        const page = head.h * 2;
+        const max = Math.min(MAX_ID, Math.max(page - 2, ...tiles.map((t) => t.id)) + (fixed ? 0 : page * more));
+        const byId = new Map(tiles.map((t) => [t.id, t]));
+        return Array.from({ length: max }, (_, i) => byId.get(i + 1) ?? { id: i + 1, label: '' });
+      }
       const per = oneRow ? cols - 1 : cols;
       const max = Math.min(MAX_ID, Math.max(cols * head.h - 1, ...tiles.map((t) => t.id)) + (fixed ? 0 : per * head.h * more));
       const count = oneRow ? Math.ceil(max / per) * per : Math.ceil((max + 1) / cols) * cols - 1;
@@ -44,6 +61,8 @@
     return Array.from({ length: count }, (_, i) => byId.get(i + 1) ?? { id: i + 1, label: '' });
   });
 
+  const CURSOR = { items: '[data-key]', key: (el: HTMLElement) => el.dataset.key };
+
   // Adds another window of empty rows once the scrolling window comes within one window of the end.
   function grow(node: HTMLElement) {
     const box = node.closest('.wb') as HTMLElement | null;
@@ -55,15 +74,11 @@
 </script>
 
 {#snippet grid()}
-  <div use:grow class="grid" class:cells={!!head} style="grid-template-columns:{cols > 0 ? `repeat(${cols},minmax(0,1fr))` : 'repeat(auto-fill,minmax(78px,1fr))'};--rows:{head?.h ?? 1};--cols:{cols || 1}">
-    {#if head}
-      <button type="button" class="tile title" aria-label="{head.title}: tap for settings, drag to move" onpointerdown={head.move}>
-        <span class="n">≡{#if head.mark}<i>{head.mark}</i>{/if}</span><span class="l" style="--ch:{Math.max(4, head.title.length)}">{head.title}</span>
-      </button>
-    {/if}
+  <div use:grow use:listCursor={CURSOR} class="grid" class:cells={!!head} style="grid-template-columns:{cols > 0 ? `repeat(${cols},minmax(0,1fr))` : 'repeat(auto-fill,minmax(78px,1fr))'};--rows:{head?.h ?? 1};--cols:{cols || 1}">
+    {#if head}{@render titleBlock(head)}{/if}
     {#each slots as t, i (t.id)}
       {#if oneRow && i > 0 && i % (cols - 1) === 0}<span aria-hidden="true"></span>{/if}
-      <button type="button" class="tile {t.state ?? ''} {t.cls ?? ''} {t.label ? '' : 'emp'}" style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
+      <button type="button" data-key={t.id} class="tile {t.state ?? ''} {t.cls ?? ''} {t.label ? '' : 'emp'}" style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
         onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
         {#if picture && t.label}{@render picture(t)}{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes}<span class="ph">{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
       </button>
@@ -71,7 +86,33 @@
   </div>
 {/snippet}
 
-{#if bare}
+{#snippet titleBlock(h: PoolHead)}
+  <button type="button" class="tile title" aria-label="{h.title}: tap for settings, drag to move" onpointerdown={h.move}>
+    <span class="n">≡{#if h.mark}<i>{h.mark}</i>{/if}</span><span class="l" style="--ch:{Math.max(4, h.title.length)}">{h.title}</span>
+  </button>
+{/snippet}
+
+{#snippet list(h: PoolHead)}
+  <div use:grow use:listCursor={CURSOR} class="plist" class:side={listSide} class:narrow={h.w === 1}
+    style="--rows:{h.h};--cols:{h.w};--gtc:{gtc}">
+    <div class="lhead">
+      {@render titleBlock({ ...h })}
+      {#if !listSide && h.w > 1}<span class="lab">Name</span>{#each colNames.slice(0, listCols) as c}<span class="lab">{c}</span>{/each}{/if}
+    </div>
+    {#each slots as t (t.id)}
+      <button type="button" data-key={t.id} class="lrow {t.state ?? ''} {t.cls ?? ''}" class:emp={!t.label}
+        onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
+        <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if picture}<span class="lpic">{@render picture(t)}</span>{:else if extra}<span class="lpic">{@render extra(t)}</span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser">∿</span>{/if}{/if}</span>
+        <span class="l">{t.label}{#if t.modes && t.label}<i class="md">{t.modes.mode}{t.modes.data}</i>{/if}</span>
+        {#if t.label}{#each (t.cols ?? []).slice(0, listCols) as v}<span class="c">{v}</span>{/each}{/if}
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
+{#if bare && head?.list}
+  {@render list(head)}
+{:else if bare}
   {@render grid()}
 {:else}
 <section class="win" {style} aria-label={title}>
@@ -96,7 +137,7 @@
   .grid.cells .tile:not(.title) .l { white-space: normal; overflow-wrap: anywhere; line-height: 1.15;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   /* The title is the pool's first cell, in the pool's colour, pinned while the pool scrolls. */
-  .grid .tile.title { position: sticky; top: 0; z-index: 1; border: 0;
+  .tile.title { position: sticky; top: 0; z-index: 1; border: 0;
     background: var(--pool-c, #2b5278); padding: 6px 6px 5px 8px; cursor: grab; touch-action: none; }
   .title .n { font-family: inherit; font-size: 12px; line-height: 1; color: rgba(255, 255, 255, .7); display: flex; justify-content: space-between; }
   .title .n i { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .7); }
@@ -113,6 +154,43 @@
   @container (height < 56px) {
     .grid.cells .tile:not(.title):has(> :global(.pic)) .l { margin: auto -3px 0; -webkit-line-clamp: 1; line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; font-size: 9.5px; }
   }
+  /* List display: the title block keeps its cell; rows are half a grid cell, columns: number (one cell), name, extras. */
+  .plist { --ch-h: calc(100cqh / var(--rows)); --cw: calc(100cqw / var(--cols)); --rh: calc(var(--ch-h) / 2); }
+  .plist .lhead { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--gtc); height: var(--ch-h);
+    background: #000; border-bottom: 1px solid #2a2a2a; }
+  .plist .lhead .title { height: var(--ch-h); }
+  .plist .lab { align-self: end; padding: 0 8px 4px; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow { display: grid; grid-template-columns: var(--gtc); align-items: center; width: 100%; height: var(--rh); min-height: 22px;
+    padding: 0; border: 0; border-bottom: 1px solid #1c1c1c; background: #141414; color: var(--bright, #eee); text-align: left; font: inherit; }
+  .lrow:not(.emp) { background: #262626; }
+  .lrow:active { filter: brightness(1.4); }
+  .lrow > span { min-width: 0; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow .l { font-size: 12px; display: flex; gap: 6px; align-items: baseline; }
+  .lrow .c { font-size: 11px; color: #a8a8a8; font-variant-numeric: tabular-nums; }
+  .lrow .no { display: flex; align-items: center; gap: 6px; height: 100%; }
+  .lrow .n { font: 10px var(--mono); color: var(--dim); min-width: 2.4em; }
+  .lrow.emp .n { color: #4d4d4d; }
+  .lrow .lpic { position: relative; width: calc(var(--rh) - 6px); height: calc(var(--rh) - 6px); flex: none; overflow: hidden; line-height: 0; }
+  .lrow .lpic :global(.pic) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .lrow .lpic :global(svg) { width: 100%; height: 100%; }
+  .lrow .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .lrow .phz { color: var(--phaser); font-size: 12px; }
+  .lrow .md { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .5); }
+  .lrow.sel { background: var(--sel-bg); color: var(--sel); }
+  .lrow.sel .c { color: var(--sel); }
+  .lrow.run { background: #1b261d; color: var(--run); }
+  .lrow.run .c { color: var(--run); }
+  .lrow.ood { position: relative; }
+  .lrow.ood::after { content: '!'; position: absolute; right: 0; top: 0; bottom: 0; width: 14px; background: #e0a030; color: #111;
+    font: 700 10px/1 var(--mono, monospace); display: grid; place-items: center; }
+  /* One cell wide: number + name only, the title block is the whole header. */
+  .plist.narrow .lhead { display: block; }
+  .plist.narrow .lrow .lpic, .plist.narrow .lrow .sw { display: none; }
+  .plist.narrow .lrow .no { padding-right: 0; }
+  /* One cell high: the title block stays on the left, the rows scroll beside it. */
+  .plist.side .lhead { float: left; width: var(--cw); height: 100cqh; border: 0; display: block; }
+  .plist.side .lhead .title { height: 100cqh; width: 100%; }
+  .plist.side .lrow { width: calc(100% - var(--cw)); margin-left: var(--cw); }
   .ex { position: absolute; top: 3px; right: 4px; line-height: 0; }
   .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; display: flex; gap: 3px; align-items: center; }
   .ph i { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .45); letter-spacing: .5px; }

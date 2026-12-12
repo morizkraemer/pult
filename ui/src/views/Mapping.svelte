@@ -362,6 +362,8 @@
           </div>
           <!-- The value tapped last (an encoder tile, a cue time, a fader value …): one browse knob reaches every value. -->
           <button type="button" class="tile c t foc" class:sel={isT({ kind: 'encoder', index: 0 })} onclick={() => pick({ kind: 'encoder', index: 0 })}>Focused value<span class="n">the value tapped last</span></button>
+          <!-- Moves the cursor of the list or pool used last (push: map a key to "Cursor tap"). -->
+          <button type="button" class="tile c t foc" class:sel={isT({ kind: 'encoder', index: 9 })} onclick={() => pick({ kind: 'encoder', index: 9 })}>List cursor<span class="n">the list or pool used last · push = Cursor tap key</span></button>
         {:else if kind === 'key'}
           <div class="g5 keys">
             {#each KEYS as k}

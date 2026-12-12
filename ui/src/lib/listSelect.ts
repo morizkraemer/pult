@@ -16,6 +16,7 @@
 // below only turns pointer events into calls to them.
 
 import { startDrag, type Drag } from './drag';
+import { listCursor } from './cursor.svelte';
 
 export interface Sel { keys: string[]; anchor: string | null }
 export interface Mods { toggle: boolean; range: boolean }
@@ -181,9 +182,13 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
   node.addEventListener('contextmenu', menu);
+  // The list cursor (wheel / List cursor encoder); a press taps the row like a finger would.
+  const lc = listCursor(node, { items: '[data-sel]', key: (el) => el.dataset.sel,
+    press: (el) => { if (!o.disabled && el.dataset.sel) o.tap(el.dataset.sel, NO_MODS, el.firstElementChild ?? el, new PointerEvent('pointerup')); } });
   return {
     update(n: ListSelectOptions) { o = n; },
     destroy() {
+      lc.destroy();
       cur?.drag.stop(); stopAuto();
       node.removeEventListener('pointerdown', down);
       window.removeEventListener('pointermove', move);

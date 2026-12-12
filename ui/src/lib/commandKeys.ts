@@ -2,6 +2,7 @@
 // `Key · <label>` in Input mapping. One list so both do the same thing.
 // Prev / Next / All step through the selection; Clear is MA3's three steps.
 
+import { cursor } from './cursor.svelte';
 import { engine } from './engine.svelte';
 import { ui } from './ui.svelte';
 import { calc } from './calc.svelte';
@@ -104,6 +105,10 @@ export const CONTROLLER_KEYS: CommandKey[] = [
   // a typed command line runs first; the open calculator takes Please;
   // else the calculator opens for the focused value.
   { l: 'Calc', act: () => (ui.line.trim() ? ui.run() : calc.req ? calc.please?.() : focus.cur ? focus.calc() : ui.run()) },
+  // List cursor (lib/cursor.svelte.ts): taps the item under the cursor of the list used last (encoder push).
+  { l: 'Cursor tap', act: () => { if (!cursor.press()) ui.echo = { text: 'Scroll or tap a list first: the list cursor works in the list used last', error: false }; } },
+  { l: 'Cursor down', act: () => { cursor.turn(1); } },
+  { l: 'Cursor up', act: () => { cursor.turn(-1); } },
   { l: 'Focus next', act: () => focus.step(1) },
   { l: 'Focus prev', act: () => focus.step(-1) },
   { l: 'Fine', act: () => (ui.resolution = ui.resolution === 'fine' ? 'coarse' : 'fine') },

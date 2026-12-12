@@ -12,6 +12,7 @@
   import type { SwipeTarget } from '../lib/swipey.svelte';
   import { openExecutor } from '../lib/executorPopup';
   import { recook } from '../lib/recook.svelte';
+  import { windowDef } from './registry';
 
   let { kind, settings = {}, head }: { kind: 'groups' | 'sequences' | 'views' | 'layouts'; settings?: WindowSettings; head?: PoolHead } = $props();
 
@@ -21,16 +22,37 @@
 
   const tiles = $derived.by<Tile[]>(() => {
     switch (kind) {
-      case 'groups': return (show?.groups ?? []).map((g) => ({ id: g.id, label: g.name, state: prog?.sources?.some((s) => 'group' in s && s.group === g.id) ? 'sel' : '' }));
-      case 'sequences': return (show?.sequences ?? []).map((s) => ({ id: s.id, label: s.name, state: ui.selectedSequence === s.id ? 'sel' : running.has(s.id) ? 'run' : '', cls: (ui.selectedSequence === s.id && running.has(s.id) ? 'run ' : '') + (recook.staleSeq(s.id) ? 'ood' : '') }));
+      case 'groups': return (show?.groups ?? []).map((g) => ({ id: g.id, label: g.name, cols: [String(g.fixtures.length), fxRange(g.fixtures)], state: prog?.sources?.some((s) => 'group' in s && s.group === g.id) ? 'sel' : '' }));
+      case 'sequences': return (show?.sequences ?? []).map((s) => ({ id: s.id, label: s.name, cols: seqCols(s.id, s.cues.length), state: ui.selectedSequence === s.id ? 'sel' : running.has(s.id) ? 'run' : '', cls: (ui.selectedSequence === s.id && running.has(s.id) ? 'run ' : '') + (recook.staleSeq(s.id) ? 'ood' : '') }));
       case 'layouts': {
         const shown = new Set(screens.screen.windows.filter((w) => w.type === 'layout').map((w) => w.settings?.layout));
         const ls = readLayouts(show?.ui);
-        return ls.map((l) => ({ id: l.id, label: l.name, state: shown.has(l.id) || (shown.has('first') && ls[0]?.id === l.id) || (shown.has(undefined) && ls[0]?.id === l.id) ? 'sel' : '' }));
+        return ls.map((l) => ({ id: l.id, label: l.name, cols: [String(l.items.length)], state: shown.has(l.id) || (shown.has('first') && ls[0]?.id === l.id) || (shown.has(undefined) && ls[0]?.id === l.id) ? 'sel' : '' }));
       }
-      case 'views': return screens.views.map((v) => ({ id: v.id, label: v.name || `View ${v.id}`, state: screens.screen.view === v.id ? 'sel' : '' }));
+      case 'views': return screens.views.map((v) => ({ id: v.id, label: v.name || `View ${v.id}`, cols: [String(v.windows.length), v.windows.map((w) => windowDef(w.type)?.name ?? w.type).join(', ')], state: screens.screen.view === v.id ? 'sel' : '' }));
     }
   });
+  // List display columns (window setting Display = List).
+  const colNames = $derived({ groups: ['Fixtures', 'Which'], sequences: ['Cues', 'Running', 'Executor'], views: ['Windows', 'Which'], layouts: ['Elements'] }[kind]);
+  function seqCols(id: number, cues: number): string[] {
+    const pb = engine.snap?.playbacks.find((p) => p.sequence === id && !p.releasing);
+    const page = engine.snap?.state.page ?? 1;
+    const execs = (show?.executors ?? []).filter((e) => typeof e.assignment === 'object' && 'sequence' in e.assignment && e.assignment.sequence === id);
+    const e = execs.find((x) => x.page === page) ?? execs[0];
+    return [String(cues), pb ? `Cue ${pb.cue_number}${pb.cue_name ? ' ' + pb.cue_name : ''}` : '', e ? `${e.page}.${e.slot}` : ''];
+  }
+  /** "1 Thru 4 + 7" style fixture list, short. */
+  function fxRange(ids: (number | string)[]): string {
+    const parts: string[] = [];
+    let i = 0;
+    while (i < ids.length) {
+      let j = i;
+      while (j + 1 < ids.length && typeof ids[j] === 'number' && ids[j + 1] === (ids[j] as number) + 1) j++;
+      parts.push(j > i ? `${ids[i]} Thru ${ids[j]}` : String(ids[i]));
+      i = j + 1;
+    }
+    return parts.join(' + ');
+  }
   const word = $derived({ groups: 'Group', sequences: 'Sequence', views: 'View', layouts: 'Layout' }[kind]);
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 
@@ -64,4 +86,4 @@
   }
 </script>
 
-<Pool title={word} bare {head} {tiles} {columns} minSlots={16} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
+<Pool title={word} bare {head} {tiles} {columns} minSlots={16} showEmpty={settings.empty !== false} onTap={tap} {swipe} {colNames} />

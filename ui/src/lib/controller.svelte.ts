@@ -6,6 +6,7 @@
 // forwards gamepads, so two open screens never run a key twice. It is a
 // setting of this browser; on by default on screen 1.
 
+import { cursor, LIST_CURSOR } from './cursor.svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
@@ -69,6 +70,9 @@ class Controller {
       if (calc.req) calc.nudge?.(msg.delta);
       else if (focus.cur) focus.turn(msg.delta);
       else ui.echo = { text: 'Tap a value first: the browse encoder turns the value you tapped last', error: false };
+    } else if (msg.target === 'encoder' && msg.index === LIST_CURSOR && msg.delta) {
+      // The list cursor (lib/cursor.svelte.ts): moves in the list used last.
+      if (!cursor.turn(msg.delta)) ui.echo = { text: 'Scroll or tap a list first: the list cursor moves in the list used last', error: false };
     } else if (msg.target === 'encoder' && msg.index && msg.delta) {
       this.encoders[msg.index - 1]?.(msg.delta);
       this.turned = msg.index;
