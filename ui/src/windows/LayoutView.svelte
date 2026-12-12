@@ -574,6 +574,14 @@
   }
   /** MA3 Assign Group 3 + a tap on the layout: the element goes there. */
   function assignAt(p: { x: number; y: number }): boolean {
+    const c = /^\s*(?:assign|ass|as)\s+(?:sequence|seq|s)\s+(\d+)\s+(?:cue|cu|q)\s+([\d.]+)\s*$/i.exec(ui.line);
+    if (c && stored && rights.canProgram) {
+      const e = nextElem(stored), id = `${c[1]}.${c[2]}`;
+      saveOne({ ...stored, items: [...stored.items, { e, obj: { kind: 'cue', id }, x: snap(p.x), y: snap(p.y) }] });
+      ui.line = '';
+      ui.echo = { text: `Assign Sequence ${c[1]} Cue ${c[2]} At Layout ${stored.id}`, error: false };
+      return true;
+    }
     const m = /^\s*(?:assign|ass|as)\s+(group|preset|sequence|macro|view|g|p|seq|m|v)\s+([\d.]+)\s*$/i.exec(ui.line);
     if (!m || !stored || !rights.canProgram) return false;
     const w = m[1].toLowerCase();

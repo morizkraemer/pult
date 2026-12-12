@@ -142,11 +142,49 @@ fixture is placed.
 
 ## Layout view
 
-The *Layout view* draws fixtures where they hang. Tap or lasso to select.
-Pinch or mouse wheel zooms, two fingers or right-drag pans, **Fit** fits the
-plan. **Edit** to move fixtures (snap to 0.5), arrange in a line or circle.
-Several layouts: `Layout 2` shows layout 2, `Store Layout 2` stores the
-selection into it.
+The *Layout view* draws fixtures where they hang, and buttons for anything
+else you want on the plan. Tap or lasso to select fixtures. Pinch or mouse
+wheel zooms, two fingers or right-drag pans, **Fit** fits the plan. Tabs (or
+the **Layout n ▾** key in a small window) switch layouts; the *Layouts* pool
+does the same.
+
+**Elements.** Every element is an object, a tap action and a state it lights
+for:
+
+| Object | Tap (Default) | Other actions | Lights when |
+|---|---|---|---|
+| Fixture | select | Nothing | selected (gold) |
+| Group | select | Add to selection, Release (✕), Nothing | all selected (gold), some (dashed) |
+| Preset | call on the selection | Nothing | with **On group**: that group wears it |
+| Preset on group | select the group, call the preset | Nothing | bulb lit = programmer, outlined = a running cue |
+| Sequence | select | Go+, Toggle, Flash, Off, Nothing | running (cue, next cue, fade bar) |
+| Cue | Goto | Toggle (Goto / Off), Nothing | current cue (green); next cue dashed |
+| Macro | run | Nothing | |
+| View | call | Nothing | |
+
+Elements without an object are drawings (boxes, text). Preset and cue
+elements take their colour from the preset (a cue: its first colour preset).
+
+**Setup** (MA3 Setup): tap or lasso picks elements, drag moves them, the
+encoder bar moves, sizes and rotates them. **+ Element** adds the selection,
+a pool object, a cue, a box or text; or type `Assign Group 3` (or
+`Assign Sequence 6 Cue 2`) and tap the plan. **Edit** opens the element
+editor: action, On group, colour, Square / Round, size, Name / ID / Value /
+Bar / Border, custom text. **Arrange** (Line, Grid, Circle), **Align**, and
+**Layout ▾** (Rename, Set canvas, Delete, **Grid of elements…**).
+
+**Grid of elements** builds a busking grid: rows = groups, columns = the
+presets of one pool (plus effect presets and a ✕ that releases that pool for
+the row), or a row of one sequence's cues. The result is ordinary elements.
+
+Window settings: Values (Output / Programmer / DMX / Off), Lasso filter,
+Lock position, Show selection, snap and grid, Fit to elements or canvas.
+`Layout 2` shows layout 2, `Store Layout 2` stores the selection into it,
+`Assign Group 3 At Layout 1` adds an element.
+
+> **Differs from MA3:** "Preset on group" elements and the grid generator are
+> Pult additions (on MA3 you build busking grids from macros). No images and
+> no From stage (3D) arrangement yet.
 
 ## Colour picker
 
