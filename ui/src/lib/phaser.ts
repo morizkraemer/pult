@@ -242,7 +242,8 @@ export function layerValue(p: Phaser, attr: string, x: number, rel: boolean, uni
   let last: number | undefined;
   for (const s of p.steps) { last = layerOf(p, s, attr, rel, unit); if (last !== undefined) break; }
   if (last === undefined) return undefined;
-  const vals = p.steps.map((s) => (last = layerOf(p, s, attr, rel, unit) ?? last!));
+  // Gaps: absolute holds the step before; relative adds nothing (offset 0, phaser.rs).
+  const vals = p.steps.map((s) => (last = layerOf(p, s, attr, rel, unit) ?? (rel ? 0 : last!)));
 
   x = mod1(x);
   const [starts, durs] = timeline(p);

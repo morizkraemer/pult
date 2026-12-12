@@ -252,7 +252,7 @@ class PhaserEdit {
   set layer(l: 'abs' | 'rel') { this.#layer = l; }
   /** Attributes the 2D pad or the curve edits. */
   readonly edited: string[] = $derived.by(() => { return this.view === '2d' ? ['Pan', 'Tilt'] : [this.attr]; });
-  /** Values of `a` per step in the edited layer (gaps hold the step before; none = 0). */
+  /** Values of `a` per step in the edited layer (absolute gaps hold the step before, relative gaps are 0). */
   valuesOf(a: string): number[] {
     const hit = this.#valCache.get(a);
     if (hit) return hit;
@@ -266,7 +266,7 @@ class PhaserEdit {
     const p = this.phaser, rel = this.relative;
     if (!p) return [];
     let last = p.steps.map((s) => shownOf(p, s, a, rel)).find((v) => v !== undefined) ?? this.baseOf(a);
-    return p.steps.map((s) => (last = shownOf(p, s, a, rel) ?? last));
+    return p.steps.map((s) => (last = shownOf(p, s, a, rel) ?? (rel ? 0 : last)));
   }
   /** Where an axis the phaser does not move sits: 0 relative, else the target's programmer value (or the middle). */
   baseOf(a: string): number {
@@ -417,12 +417,12 @@ class PhaserEdit {
     const hasRel = p.steps.some((s) => s.relative?.[a] !== undefined);
     return hasRel && !hasAbs;
   }
-  /** Values of `a` per step in one layer (gaps hold the step before; none = 0 relative, else the base). */
+  /** Values of `a` per step in one layer (absolute gaps hold the step before, relative gaps are 0; none = 0 relative, else the base). */
   valuesIn(a: string, rel: boolean): number[] {
     const p = this.phaser;
     if (!p) return [];
     let last = p.steps.map((s) => shownOf(p, s, a, rel)).find((v) => v !== undefined) ?? (rel ? 0 : this.baseAbs(a));
-    return p.steps.map((s) => (last = shownOf(p, s, a, rel) ?? last));
+    return p.steps.map((s) => (last = shownOf(p, s, a, rel) ?? (rel ? 0 : last)));
   }
   /** Where the fixtures point on `a` (programmer value of the first target fixture, else the middle). */
   baseAbs(a: string): number {

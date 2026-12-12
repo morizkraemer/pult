@@ -284,3 +284,18 @@ fn phase_spread_0_thru_360_follows_blocks() {
         .collect();
     assert_eq!(ph, vec![0.0, 0.0, 120.0, 120.0, 240.0, 240.0, 0.0, 0.0]);
 }
+
+#[test]
+fn a_step_without_a_relative_value_adds_nothing() {
+    // Moriz 12 Dec: Dim 0 / 100 with Rel -50 % on step 1 only. Step 2
+    // has no relative value, so its peak stays at 100 % (it used to keep
+    // step 1's -50 % and peak at 50 %).
+    let mut p = Phaser::wave(0, "", Attribute::Dimmer, 0.0, 1.0);
+    p.transition = 0.0;
+    p.steps[0].relative.insert(Attribute::Dimmer, -0.5);
+    let rel = |x: f32| pult_core::phaser::layer_value(&p, &Attribute::Dimmer, x, true).unwrap();
+    assert!((rel(0.1) + 0.5).abs() < 1e-4);
+    assert!(rel(0.6).abs() < 1e-4);
+    let abs = pult_core::phaser::layer_value(&p, &Attribute::Dimmer, 0.6, false).unwrap();
+    assert!((abs - 1.0).abs() < 1e-4);
+}

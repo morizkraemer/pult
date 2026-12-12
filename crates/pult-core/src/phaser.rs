@@ -318,12 +318,17 @@ pub fn unit_layer_value(
         .steps
         .iter()
         .find_map(|s| layer_of_unit(p, s, attr, rel, unit))?;
-    // Fill gaps: a step without the attribute keeps the previous step's value.
+    // Fill gaps: a step without an absolute value keeps the previous
+    // step's value; a step without a relative value adds nothing (a
+    // relative value is an offset, so none = 0, like MA3's relative layer:
+    // Rel -50 % on step 1 must not pull step 2 down too).
     let mut vals = Vec::with_capacity(n);
     let mut last = first;
     for s in &p.steps {
-        if let Some(v) = layer_of_unit(p, s, attr, rel, unit) {
-            last = v;
+        match layer_of_unit(p, s, attr, rel, unit) {
+            Some(v) => last = v,
+            None if rel => last = 0.0,
+            None => {}
         }
         vals.push(last);
     }
