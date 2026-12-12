@@ -424,10 +424,7 @@ fn matricks_layers_spread_phase_speed_and_delay_and_store() {
     for f in [1, 2, 21, 22] {
         with_own.programmer.lines[0].phase.insert(fid(f), 0.0);
     }
-    assert_eq!(
-        with_own.programmer.lines_with_layers(&show)[0].phase[&fid(2)],
-        90.0
-    );
+    assert_eq!(with_own.programmer.lines_with_layers(&show)[0].phase[&fid(2)], 90.0);
     store_cue(
         &mut show,
         &st,

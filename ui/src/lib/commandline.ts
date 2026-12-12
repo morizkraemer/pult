@@ -567,6 +567,7 @@ export type MatricksAction =
 
 export type LayoutAction =
   | { op: 'select'; id: number }
+  | { op: 'assign'; id: number; obj: { kind: 'group' | 'preset' | 'sequence' | 'macro' | 'view'; id: number | string } }
   | { op: 'store'; id: number; name?: string }
   | { op: 'delete'; ids: number[] }
   | { op: 'label'; id: number; name: string };
@@ -1029,6 +1030,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
 
     case 'assign': {
       const target = p.atObject ?? p.objects[1];
+      // MA3 Assign Group 1 At Layout 2: the object becomes a layout element.
+      if (target?.kind === 'layout' && first && ['group', 'preset', 'sequence', 'macro', 'view'].includes(first.kind)) {
+        const id = first.kind === 'preset' ? first.spans[0].from : single(first);
+        return { commands: [], layout: { op: 'assign', id: single(target), obj: { kind: first.kind as 'group', id } } };
+      }
       if (first?.kind === 'view') {
         if (target?.kind !== 'viewbutton' || target.spans.length !== 1) throw new Error('Assign View <n> At ViewButton <screen>.<button>');
         const [a, b] = target.spans[0].from.split('.');

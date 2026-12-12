@@ -70,7 +70,7 @@ const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
 
 // MA3: a pool window can be one cell wide; its objects wrap to one per row and scroll vertically.
 const POOL_MIN = { w: 1, h: 1, cells: 2 };
-const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c' };
+const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c', layouts: '#6a4050' };
 const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR, tabs: Tab[] = ['Pools']): WindowDef =>
   ({ type, name, tabs, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 
@@ -84,7 +84,22 @@ export const WINDOWS: WindowDef[] = [
       { key: 'selection', label: 'Lasso into selection grid', default: '2d',
         choices: () => [{ value: '2d', label: '2D grid (rows and columns)' }, { value: 'linear', label: 'Linearize (one row)' }] },
       { key: 'matricks', label: 'Show MAtricks', default: true,
-        choices: () => [{ value: true, label: 'On (wing / group colour, fan number)' }, { value: false, label: 'Off' }] }],
+        choices: () => [{ value: true, label: 'On (wing / group colour, fan number)' }, { value: false, label: 'Off' }] },
+      // MA3 Layout View Settings (Layer, Lasso Filter, Lock Position, Show Selection, Snap Grid, Grid Style, Fit Type).
+      { key: 'layer', label: 'Values (Layer)', default: 'output',
+        choices: () => [{ value: 'output', label: 'Output' }, { value: 'programmer', label: 'Programmer' }, { value: 'dmx', label: 'DMX' }, { value: 'off', label: 'Off' }] },
+      { key: 'lassofilter', label: 'Lasso filter (Setup)', default: 'all',
+        choices: () => [{ value: 'all', label: 'All elements' }, { value: 'fixtures', label: 'Fixtures only' }, { value: 'others', label: 'Others (not fixtures)' }] },
+      { key: 'lock', label: 'Lock position', default: false,
+        choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On (Setup can edit, not move)' }] },
+      { key: 'showsel', label: 'Show selection', default: true,
+        choices: () => [{ value: true, label: 'On' }, { value: false, label: 'Off' }] },
+      { key: 'snap', label: 'Snap grid', default: 0.5,
+        choices: () => [{ value: 0.25, label: '¼ unit' }, { value: 0.5, label: '½ unit' }, { value: 1, label: '1 unit' }] },
+      { key: 'grid', label: 'Grid style', default: 'dots',
+        choices: () => [{ value: 'dots', label: 'Dots' }, { value: 'lines', label: 'Lines' }, { value: 'off', label: 'Off' }] },
+      { key: 'fit', label: 'Fit type', default: 'elements',
+        choices: () => [{ value: 'elements', label: 'Elements' }, { value: 'canvas', label: 'Canvas' }, { value: 'both', label: 'Both' }] }],
     title: (w, show) => { const ls = readLayouts(show?.ui); const l = ls.find((x) => x.id === w.settings?.layout) ?? ls[0]; return l ? layoutTitle(l) : 'Layout view'; } },
   { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
   { type: 'matricks-pool', name: 'MAtricks pool', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.matricks, body: MatricksPool,
@@ -135,6 +150,8 @@ export const WINDOWS: WindowDef[] = [
   { type: 'phaser-forms', name: 'Phaser forms', tabs: ['Presets', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PhaserForms, title: () => 'Forms' },
   pool('sequences', 'Sequences', 'sequences', ['Common', 'Pools', 'Playback']),
   pool('views', 'Views', 'views', ['Pools']),
+  // MA3 Layouts pool: tap = show that layout in this screen's Layout views.
+  pool('layouts', 'Layouts', 'layouts', ['Pools']),
   { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
   { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector },

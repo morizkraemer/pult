@@ -13,7 +13,7 @@ import { help } from './help.svelte';
 import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
 import type { LayoutAction, MacroAction, MatricksAction, ShapeAction } from './commandline';
 import { matricks } from './matricksState.svelte';
-import { arrange, freeRow, place, readLayouts, type Layout } from './layouts';
+import { arrange, freeRow, nextElem, place, readLayouts, type Layout } from './layouts';
 import { shapeEdit } from './shapeEdit.svelte';
 import { shapeOf } from './shapes';
 import type { Layer } from './steps';
@@ -190,6 +190,12 @@ class Ui {
         const wins = screens.screen.windows.filter((w) => w.type === 'layout');
         if (!wins.length) throw new Error('no Layout view window on this screen');
         for (const w of wins) screens.setWindowSettings(w.id, { layout: a.id });
+        return;
+      }
+      case 'assign': {
+        if (!one) throw new Error(`no layout ${a.id}`);
+        const at = freeRow(one), e = nextElem(one);
+        await save(ls.map((x) => (x.id === a.id ? { ...one, items: [...one.items, { e, obj: a.obj, x: at.x + 1, y: at.y }] } : x)));
         return;
       }
       case 'store': {
