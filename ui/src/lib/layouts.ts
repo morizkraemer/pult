@@ -7,7 +7,7 @@ import type { FixtureId } from './types';
 /** Pool objects a layout element can show (MA3: any pool object). Preset id "4.11". */
 export type ElemObjKind = 'group' | 'preset' | 'sequence' | 'macro' | 'view';
 /** What a tap on an element does (MA3 element Action). */
-export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'none';
+export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'release' | 'none';
 /**
  * One layout element (MA3 layout element). A fixture element has `fixture`;
  * every other element has its own number `e` and maybe a pool object; one
@@ -15,8 +15,16 @@ export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash
  * x / y are the element's centre in plan units; a fixture is 1 x 1 by default.
  */
 export interface LayoutItem {
-  fixture?: FixtureId; e?: number; obj?: { kind: ElemObjKind; id: number | string };
+  fixture?: FixtureId; e?: number;
+  /** Pool object. A preset with `group` is a busking element: a tap runs
+   * `Group g At Preset p` (MA3 layout busking grids do this with macros). */
+  obj?: { kind: ElemObjKind; id: number | string; group?: number };
   x: number; y: number;
+  /** Round element (MA3 appearance circle); busking elements are round. */
+  shape?: 'round';
+  /** Release element (action 'release' on a group): which preset pool's
+   * attributes go back to default, e.g. 'color' (✕ at a busking row's end). */
+  release?: string;
   w?: number; h?: number; rot?: number;
   text?: string; textPos?: 'center' | 'above' | 'below' | 'left' | 'right'; textSize?: number;
   color?: string; border?: string;
@@ -34,6 +42,7 @@ export const isFixture = (i: LayoutItem): i is LayoutItem & { fixture: FixtureId
 export const nextElem = (l: Layout) => Math.max(0, ...l.items.map((i) => i.e ?? 0)) + 1;
 /** Size in plan units (fixtures default 1 x 1, pool objects 2 x 1, drawings 3 x 1). */
 export function sizeOf(i: LayoutItem): { w: number; h: number } {
+  if (i.shape === 'round') return { w: i.w ?? 1, h: i.h ?? 1 };
   const d = i.fixture !== undefined ? 1 : i.obj ? (i.obj.kind === 'sequence' ? 3 : 2) : 3;
   return { w: i.w ?? d, h: i.h ?? (i.fixture !== undefined ? 1 : i.obj?.kind === 'sequence' ? 1.5 : 1) };
 }
@@ -99,7 +108,26 @@ export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 
 }
 
 /** Pool words for an element's object: "Group 3", "Preset 4.11". */
-export const objWords = (o: { kind: ElemObjKind; id: number | string }) => `${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
+export const objWords = (o: { kind: ElemObjKind; id: number | string; group?: number }) =>
+  `${o.group !== undefined ? `Group ${o.group} At ` : ''}${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
+
+/**
+ * Busking grid (MA3 colour / effect grid built from layout elements): one
+ * row per group, a name element at the left, then one round element per
+ * preset (tap = Group g At Preset p) and a ✕ that releases the row's
+ * `release` pool. Rows start at (x0, y0), one unit apart plus a gap.
+ */
+export function buskingGrid(l: Layout, groups: number[], presets: string[], release: string | null, x0 = 0, y0 = 0): LayoutItem[] {
+  let e = nextElem(l);
+  const out: LayoutItem[] = [];
+  groups.forEach((g, r) => {
+    const y = y0 + 0.5 + r * 1.25;
+    out.push({ e: e++, obj: { kind: 'group', id: g }, x: x0 + 1, y, w: 2, h: 1 });
+    presets.forEach((p, c) => out.push({ e: e++, obj: { kind: 'preset', id: p, group: g }, shape: 'round', x: x0 + 2.75 + c * 1.25, y }));
+    if (release) out.push({ e: e++, obj: { kind: 'group', id: g }, action: 'release', release, shape: 'round', x: x0 + 2.75 + presets.length * 1.25, y });
+  });
+  return out;
+}
 
 /** Puts `placed` into the layout, replacing those fixtures' old spots. */
 export function place(l: Layout, placed: LayoutItem[]): Layout {

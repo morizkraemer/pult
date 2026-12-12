@@ -14,14 +14,15 @@
   import { rights } from '../lib/rights.svelte';
   import { fixtureAttributes, programmerAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
-  import { PRESET_POOLS, type FixtureId } from '../lib/types';
+  import { PRESET_POOLS, presetNumber, type CueLine, type FixtureId, type Preset } from '../lib/types';
+  import { presetColor } from '../lib/color';
   import { unitExists } from '../lib/fixtureId';
   import { sizeClass } from '../lib/winSize';
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
   import { readMacros } from '../lib/macros';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
-  import { arrange, arrangeItems, bounds, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
+  import { arrange, arrangeItems, bounds, buskingGrid, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
     type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -51,7 +52,7 @@
   let W = $state(0), H = $state(0);
   const size = $derived(W > 0 ? sizeClass(W, H) : 'large');
   const small = $derived(size === 'small');
-  let menu = $state<null | 'pick' | 'more' | 'add' | 'arrange' | 'align' | 'layout' | ElemObjKind>(null);
+  let menu = $state<null | 'pick' | 'more' | 'add' | 'arrange' | 'align' | 'layout' | 'busk' | ElemObjKind>(null);
 
   // ---- window settings (MA3 Layout View Settings)
   /** Layer: what value elements show (MA3 Layer DMX / Value / Output). */
@@ -335,22 +336,101 @@
   }
   const playOf = (seq: number) => snapState?.playbacks.find((p) => p.sequence === seq && !p.releasing);
 
+  // ---- busking elements (MA3 colour / effect grid)
+  /** Attributes a preset writes (static layers, else its phaser's steps). */
+  const presetAttrs = (p: Preset): string[] => [...new Set([
+    ...Object.keys(p.global ?? {}), ...Object.values(p.per_type ?? {}).flatMap(Object.keys), ...Object.values(p.per_fixture ?? {}).flatMap(Object.keys),
+    ...(p.phaser?.steps ?? []).flatMap((st) => [...Object.keys(st.values ?? {}), ...Object.keys(st.relative ?? {})])])];
+  /** Group g At Preset p: the group becomes the selection and gets the preset (as a link). */
+  function busk(g: number, ref: string) {
+    engine.fire({ cmd: 'select_group', group: g, mode: 'replace' });
+    engine.fire({ cmd: 'apply_preset', preset: ref });
+    ui.echo = { text: `Group ${g} At Preset ${ref}`, error: false };
+  }
+  /** ✕: the row's pool (its `release` kind, e.g. colour) goes back to default: the attributes of
+   * that pool's busking presets of the group on this layout (the dimmer stays up). */
+  function releaseRow(g: number, kind?: string) {
+    const refs = items.filter((i) => i.obj?.kind === 'preset' && i.obj.group === g).map((i) => presetOf(i.obj!.id))
+      .filter((p): p is Preset => !!p && (!kind || p.kind === kind));
+    const ps = refs.length ? refs : (show?.presets ?? []).filter((p) => p.kind === kind);
+    const attributes = [...new Set(ps.flatMap(presetAttrs))];
+    if (!attributes.length) { msg = 'Nothing to release: the row has no presets'; return; }
+    engine.fire({ cmd: 'select_group', group: g, mode: 'replace' });
+    engine.fire({ cmd: 'release', attributes });
+    ui.echo = { text: `Group ${g} At Release`, error: false };
+  }
+  /** What group g wears in a preset pool: the preset (Preset.id) last applied on it, 'release', or
+   * nothing. The programmer wins; else the running cues (their current cue's lines). */
+  function buskState(g: number, kind: string): { id: number | 'release'; from: 'prog' | 'cue' } | null {
+    const scan = (lines: CueLine[] | undefined) => {
+      for (const l of [...(lines ?? [])].reverse()) {
+        if (!('group' in l.target) || l.target.group !== g) continue;
+        const c = l.content;
+        if ('preset' in c) { const p = show?.presets.find((x) => x.id === c.preset); if (p?.kind === kind) return p.id; }
+        else if ('release' in c) {
+          const ks = (show?.presets ?? []).filter((p) => p.kind === kind).flatMap(presetAttrs);
+          if (!c.release.length || c.release.some((a) => ks.includes(a))) return 'release' as const;
+        }
+      }
+      return null;
+    };
+    const p = scan(pr?.lines);
+    if (p !== null) return { id: p, from: 'prog' };
+    for (const pb of snapState?.playbacks ?? []) {
+      if (pb.releasing) continue;
+      const c = scan(show?.sequences.find((q) => q.id === pb.sequence)?.cues[pb.cue_index]?.lines);
+      if (c !== null) return { id: c, from: 'cue' };
+    }
+    return null;
+  }
+  /** Phaser icon from what the phaser moves (MA3 busking grids use icons for effects). */
+  const fxIcon = (p: Preset): 'wave' | 'circle' | 'rainbow' | 'star' => {
+    const a = presetAttrs(p);
+    return a.some((x) => x === 'Pan' || x === 'Tilt') ? 'circle' : a.some((x) => /^Color/.test(x)) ? 'rainbow' : a.includes('Dimmer') ? 'wave' : 'star';
+  };
+
+  // ---- busking grid generator (Layout ▾ → Busking grid)
+  let buskGroups = $state<number[]>([]);
+  let buskKind = $state('color');
+  let buskFx = $state(true);
+  let buskX = $state(true);
+  const buskCols = $derived.by(() => {
+    const pool = (p: Preset) => PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 0;
+    const ref = (p: Preset) => `${pool(p)}.${presetNumber(p)}`;
+    const all = [...(show?.presets ?? [])].sort((a, b) => pool(a) - pool(b) || presetNumber(a) - presetNumber(b));
+    return [...all.filter((p) => p.kind === buskKind && !p.phaser).map(ref), ...(buskFx ? all.filter((p) => p.phaser).map(ref) : [])];
+  });
+  function makeBusk() {
+    if (!stored) return;
+    const gs = buskGroups.length ? buskGroups : (show?.groups ?? []).map((g) => g.id);
+    if (!gs.length || !buskCols.length) { msg = 'Needs groups and presets'; return; }
+    const at = freeRow(stored);
+    const made = buskingGrid(stored, gs, buskCols, buskX ? buskKind : null, 0, at.y - 0.5);
+    saveOne({ ...stored, items: [...stored.items, ...made] });
+    picked = made.map(itemKey);
+    menu = null;
+    refit();
+  }
+
   // ---- tap actions (MA3 element Action)
   const ACTIONS: Record<ElemObjKind | 'fixture' | 'box', ElemAction[]> = {
-    fixture: ['default', 'none'], group: ['default', 'add', 'none'], preset: ['default', 'none'],
+    fixture: ['default', 'none'], group: ['default', 'add', 'release', 'none'], preset: ['default', 'none'],
     sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], macro: ['default', 'none'], view: ['default', 'none'], box: ['none'] };
   const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', macro: 'run macro', view: 'call view', box: 'nothing' };
-  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', none: 'Nothing' };
+  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing' };
   const kindOf = (i: LayoutItem): ElemObjKind | 'fixture' | 'box' => (isFixture(i) ? 'fixture' : i.obj?.kind ?? 'box');
   function press(i: LayoutItem) {
     const o = i.obj;
     if (!o) return;
     const a = i.action ?? 'default';
     if (a === 'none') return;
-    if (ui.line.trim()) { ui.object(objWords(o)); return; } // Store / Delete / Edit … completes with it
+    if (ui.line.trim()) { ui.object(objWords({ kind: o.kind, id: o.id })); return; } // Store / Delete / Edit … completes with it
     const seq = Number(o.id);
     switch (a) {
-      case 'default': ui.object(objWords(o)); break;
+      case 'default':
+        if (o.kind === 'preset' && o.group !== undefined) { busk(o.group, String(o.id)); break; }
+        ui.object(objWords(o)); break;
+      case 'release': releaseRow(seq, i.release); break;
       case 'add': engine.fire({ cmd: 'select_group', group: seq, mode: 'add' }); break;
       case 'go': engine.fire({ cmd: 'go', sequence: seq }); break;
       case 'toggle': engine.fire({ cmd: playOf(seq) ? 'off' : 'go', sequence: seq }); break;
@@ -536,7 +616,7 @@
   // Element editor helpers (multi-edit: a field that differs shows "–").
   const one1 = $derived(pickedItems[0]);
   const allSame = <T,>(f: (i: LayoutItem) => T) => { const v = pickedItems.map(f); return v.every((x) => x === v[0]) ? v[0] : undefined; };
-  const flag = (k: 'name' | 'id' | 'value' | 'bar' | 'border', i: LayoutItem) => i.show?.[k] ?? (k === 'value' || k === 'bar' ? isFixture(i) || i.obj?.kind === 'sequence' : k === 'border' ? !!i.obj || isFixture(i) : true);
+  const flag = (k: 'name' | 'id' | 'value' | 'bar' | 'border', i: LayoutItem) => i.show?.[k] ?? (i.shape === 'round' && !isFixture(i) ? false :k === 'value' || k === 'bar' ? isFixture(i) || i.obj?.kind === 'sequence' : k === 'border' ? !!i.obj || isFixture(i) : true);
   const SWATCHES = ['', '#1d2a33', '#2a2433', '#332a1d', '#1d3324', '#3a1f1f', '#2b2b2b'];
   const kinds = $derived([...new Set(pickedItems.map(kindOf))]);
 </script>
@@ -622,6 +702,26 @@
           <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a as Align)}>{l}</button>
         {/each}
       </div>
+    {:else if menu === 'busk'}
+      <!-- Busking grid: rows = groups, columns = a pool's presets (+ effects), ✕ releases the row. -->
+      <div class="bar sub">
+        <span class="hint">Rows</span>
+        {#each show?.groups ?? [] as g (g.id)}
+          {@render chip(`${g.id} ${g.name}`, buskGroups.includes(g.id), () => (buskGroups = buskGroups.includes(g.id) ? buskGroups.filter((x) => x !== g.id) : [...buskGroups, g.id]))}
+        {/each}
+        <span class="hint dim">{buskGroups.length ? `${buskGroups.length} groups, in tap order` : 'none tapped = every group'}</span>
+      </div>
+      <div class="bar sub">
+        <span class="hint">Columns</span>
+        {#each PRESET_POOLS.filter((x) => x.kind !== 'dimmer' && (show?.presets ?? []).some((p) => p.kind === x.kind && !p.phaser)) as k (k.kind)}
+          {@render chip(k.name, buskKind === k.kind, () => (buskKind = k.kind))}
+        {/each}
+        {@render chip('+ Effects', buskFx, () => (buskFx = !buskFx))}
+        {@render chip('✕ Release', buskX, () => (buskX = !buskX))}
+        <span class="hint dim">{buskCols.length} presets per row</span>
+        <span style="flex:1"></span>
+        <button type="button" class="tile c tool sel" onclick={makeBusk}>Make grid</button>
+      </div>
     {:else if menu === 'layout'}
       <div class="bar sub">
         {#if renaming !== null}
@@ -633,6 +733,7 @@
         {:else}
           <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
         {/if}
+        <button type="button" class="tile c tool" onclick={() => (menu = 'busk')}>Busking grid…</button>
         <button type="button" class="tile c tool" class:sel={!!stored.canvas} title="MA3 Dimension W / H: the stage area Fit can fit to" onclick={toggleCanvas}>{stored.canvas ? `Canvas ${stored.canvas.w} × ${stored.canvas.h}` : 'Set canvas'}</button>
         <span style="flex:1"></span>
         <button type="button" class="tile c tool red" class:sel={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again' : 'Delete layout'}</button>
@@ -710,6 +811,40 @@
             {/if}
             {#if it.text}<text y={sz.h / 2 + 0.42} text-anchor="middle" class="ctext" style="font-size:{0.28 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
           </g>
+        {:else if it.obj && it.shape === 'round'}
+          <!-- Busking element: round, filled with the preset's colour (MA3 grid). Bulb = what the group wears now. -->
+          {@const o = it.obj}
+          {@const r = Math.min(sz.w, sz.h) / 2 - 0.04}
+          {#if it.action === 'release'}
+            {@const st = buskState(Number(o.id), it.release ?? 'color')}
+            {@const on = st?.id === 'release'}
+            <circle {r} fill="#161616" stroke={on ? '#e3c04d' : '#3a3a3a'} stroke-width={on ? 0.07 : 0.04} />
+            <path d="M {-r * 0.4} {-r * 0.4} L {r * 0.4} {r * 0.4} M {r * 0.4} {-r * 0.4} L {-r * 0.4} {r * 0.4}" stroke={on ? '#e3c04d' : '#9a9a9a'} stroke-width="0.07" stroke-linecap="round" />
+          {:else}
+            {@const p = o.kind === 'preset' ? presetOf(o.id) : undefined}
+            {@const sw = p && show ? presetColor(show, p) : undefined}
+            {@const st = p && o.group !== undefined ? buskState(o.group, p.kind) : null}
+            {@const on = !!p && st?.id === p.id}
+            <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p ? 1 : 0.35} />
+            {#if p?.phaser}
+              {@const ic = fxIcon(p)}
+              <g transform="scale({r / 0.46})" fill="none" stroke="#e6e6e6" stroke-width="0.06" stroke-linecap="round">
+                {#if ic === 'wave'}<path d="M -0.26 0.05 Q -0.13 -0.25 0 0.05 T 0.26 0.05" />
+                {:else if ic === 'circle'}<circle r="0.17" /><circle cx="0.17" r="0.05" fill="#e6e6e6" />
+                {:else if ic === 'rainbow'}<circle cx="-0.12" cy="0.07" r="0.08" fill="#e0453a" stroke="none" /><circle cx="0.12" cy="0.07" r="0.08" fill="#3a6fe0" stroke="none" /><circle cy="-0.13" r="0.08" fill="#3ac25a" stroke="none" />
+                {:else}<path d="M 0 -0.22 L 0.06 -0.07 L 0.22 -0.07 L 0.09 0.03 L 0.14 0.19 L 0 0.09 L -0.14 0.19 L -0.09 0.03 L -0.22 -0.07 L -0.06 -0.07 Z" />{/if}
+              </g>
+            {/if}
+            {#if on}
+              <!-- Bulb: lit = in the programmer, outlined = from a running cue. -->
+              <g transform="translate({r * 0.72} {-r * 0.72})">
+                {#if st?.from === 'prog'}<circle r="0.2" fill="#ffd94a" opacity="0.3" />{/if}
+                <circle r="0.13" fill={st?.from === 'prog' ? '#ffd94a' : '#161616'} stroke={st?.from === 'prog' ? '#000' : '#ffd94a'} stroke-width="0.035" />
+                <rect x="-0.05" y="0.11" width="0.1" height="0.07" rx="0.02" fill="#9a9a9a" />
+              </g>
+            {/if}
+            {#if flag('name', it) && ppu * r > 12}<text y={r + 0.26} text-anchor="middle" class="oid">{fit(it.text || p?.name, sz.w + 0.3, 0.2)}</text>{/if}
+          {/if}
         {:else if it.obj}
           {@const o = it.obj}
           {@const name = it.text || objName(o) || '(missing)'}
