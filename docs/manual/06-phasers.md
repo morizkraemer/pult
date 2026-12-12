@@ -47,6 +47,12 @@ MAtricks (Blocks, Groups, Wings) decide which fixtures share a phase.
 Phasers live in presets (MA3): `Store Preset 2.5 "Circle"`. Apply it like any
 preset. Store the programmer into a cue to put the phaser in the cue.
 
+A phaser preset keeps the spread it was stored with (MA3: per-fixture phase
+in the preset). A dimmer wave stored with Wings, Blocks or Groups comes back
+the same way on the same fixtures; on other fixtures the stored MAtricks are
+laid over the selection. MAtricks you set before recalling still win, and
+the MAtricks **Phase** layer wins over the preset's own phases.
+
 ## Phaser editor
 
 The *Phaser editor* window edits the selected programmer phaser or a phaser
@@ -69,6 +75,12 @@ When a sequence goes off (Off, Temp or Flash released, Solo, exclusive group),
 its phasers leave with the sequence's **Off fade**, like MA3: Off fade 0 cuts
 them. **Stop fade** is used when a phaser leaves the programmer or a cue
 change without a fade time.
+
+The bars, the 1D curves and the 2D preview show the **output**: the absolute
+value plus the relative move, as the engine sends it (in the 1D view the
+output is the white line, the Abs layer dashed under it). The preview runs on
+the engine's phaser clock, so it moves in step with the stage, and it follows
+the MAtricks Phase layer ("from MAtricks Phase" under Phase).
 
 Medium windows show the curve and steps; small ones the curve and a preview.
 

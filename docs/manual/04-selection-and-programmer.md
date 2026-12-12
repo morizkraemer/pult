@@ -120,6 +120,11 @@ other), `<` (most change on the last fixture), `>` (most on the first), `><`
 current settings; tap the tile or type `MAtricks 3` to call them back.
 `Label MAtricks 3 "Wings"` and `Delete MAtricks 3` work as on other pools.
 
+Tap a MAtricks value to open the calculator. Its Specials offer ready values
+for that field: Block/Group/Wings/Width counts, Phase spreads (0 Thru 360,
+180, 90, reversed, 720), Speed and Fade/Delay fans, Step All/1/Last, Shift,
+New seed. A Thru value sets From and To at once.
+
 MAtricks reset on the first Clear and on a new selection.
 
 > **Not yet:** MA3's Invert X/Y/Z, InvertStyle, Transform Mirror and
