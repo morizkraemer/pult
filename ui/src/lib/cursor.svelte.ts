@@ -23,9 +23,17 @@ export function stepIndex(i: number, steps: number, n: number): number {
   return Math.max(0, Math.min(n - 1, i + steps));
 }
 
-/** Whole notches in an accumulated wheel distance, and what is left over. Pure, for tests. */
-export function notches(acc: number, dy: number): { steps: number; rest: number } {
-  // One event of a notch or more (a mouse wheel) is always one step per notch, at least one.
+/** A wheel event after this pause (ms) starts a new gesture. */
+const GAP = 120;
+
+/** Whole notches in an accumulated wheel distance, and what is left over. Pure, for tests.
+ *  `gap` = ms since the previous wheel event; `click` = the event is one mouse wheel click. */
+export function notches(acc: number, dy: number, gap = 0, click = false): { steps: number; rest: number } {
+  // A mouse wheel click is one step whatever its size: macOS sends a slow click as only a few px
+  // (its scroll acceleration), so adding those up needed two or three clicks per row.
+  // The first event after a pause is a click or the start of a trackpad swipe: one step at once.
+  if (click || gap >= GAP) return { steps: Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 100)), rest: 0 };
+  // One event of a notch or more (Windows / Linux wheel) is one step per notch, at least one.
   if (Math.abs(dy) >= NOTCH) return { steps: Math.sign(dy) * Math.max(1, Math.round(Math.abs(dy) / 100)), rest: 0 };
   const t = acc + dy;
   const steps = Math.trunc(t / NOTCH);
@@ -92,6 +100,7 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
   let cur: string | undefined;
   let shown = false;
   let acc = 0;
+  let lastWheel = 0;
   const box = () => scroller(node);
   const all = () => [...node.querySelectorAll<HTMLElement>(o.items)];
   const find = () => all().find((e) => o.key(e) === cur);
@@ -131,7 +140,12 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
     if (!dy) return;
     e.preventDefault();
     cursor.activate(ctl);
-    const n = notches(acc, dy);
+    const now = performance.now();
+    // Chrome / Safari: a mouse wheel click reports wheelDeltaY in steps of 120; a trackpad does not.
+    const wd = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0;
+    const click = wd !== 0 && wd % 120 === 0;
+    const n = notches(acc, dy, now - lastWheel, click);
+    lastWheel = now;
     acc = n.rest;
     if (n.steps) ctl.move(e.shiftKey ? n.steps * 10 : n.steps);
   }

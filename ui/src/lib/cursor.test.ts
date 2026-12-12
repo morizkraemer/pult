@@ -11,6 +11,12 @@ describe('list cursor', () => {
     expect(stepIndex(-1, -1, 10)).toBe(9);
     expect(stepIndex(0, 1, 0)).toBe(-1);
   });
+  it('a macOS wheel click (few px) is one step, alone or fast', () => {
+    expect(notches(0, 4, 500)).toEqual({ steps: 1, rest: 0 });
+    expect(notches(0, -4, 500)).toEqual({ steps: -1, rest: 0 });
+    expect(notches(0, 4, 20, true)).toEqual({ steps: 1, rest: 0 });
+    expect(notches(0, 4, 20, false).steps).toBe(0);
+  });
   it('one mouse notch is one step, trackpad deltas add up', () => {
     expect(notches(0, 100)).toEqual({ steps: 1, rest: 0 });
     expect(notches(0, -100)).toEqual({ steps: -1, rest: 0 });
