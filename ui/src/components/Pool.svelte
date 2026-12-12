@@ -7,13 +7,15 @@
   import type { Snippet } from 'svelte';
   // columns 0 = as many as fit; showEmpty false = only stored objects.
   // swipe: the tile's object for Swipey commands (hold or drag out); none = no Swipey.
-  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, swipe, style = '', bare = false, showEmpty = true, head, extra }:
+  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, swipe, style = '', bare = false, showEmpty = true, head, extra, picture }:
     { title: string; info?: string; tiles: Tile[]; columns?: number; minSlots?: number; onTap: (id: number, empty: boolean) => void;
       swipe?: (t: Tile, empty: boolean) => SwipeTarget | null; style?: string; bare?: boolean; showEmpty?: boolean;
       /** Title tile in the first cell (MA3 pool title field): the window has no title bar and its objects are one screen grid cell each. */
       head?: PoolHead;
       /** Drawn in a stored tile's top right corner (a shape's curve, a page's running dot). */
-      extra?: Snippet<[Tile]> } = $props();
+      extra?: Snippet<[Tile]>;
+      /** Drawn in the middle of a stored tile, behind its name (a preset's picture, MA3 pool object symbol). */
+      picture?: Snippet<[Tile]> } = $props();
 
   // With a title tile the pool follows the screen grid: as many columns as the window has cells.
   // A fixed Columns setting is a maximum: objects never get narrower than one cell (a 1 wide pool is one column).
@@ -47,7 +49,7 @@
       {#if oneRow && i > 0 && i % (cols - 1) === 0}<span aria-hidden="true"></span>{/if}
       <button type="button" class="tile {t.state ?? ''} {t.cls ?? ''} {t.label ? '' : 'emp'}" style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
         onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
-        <span class="n">{t.id}</span>{#if t.phaser || t.modes}<span class="ph">{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
+        {#if picture && t.label}{@render picture(t)}{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes}<span class="ph">{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
       </button>
     {/each}
   </div>
@@ -85,6 +87,16 @@
   /* The name is as large as its cell allows (13 px at most), so long names shrink instead of being cut. */
   .title .l { color: #fff; font-weight: 700; letter-spacing: -.2px; text-overflow: clip;
     font-size: clamp(7px, calc((100cqw / var(--cols) - 17px) / (var(--ch) * .57)), 13px); }
+  /* A tile with a picture (preset tiles): the name sits over the disc like MA3, wrapping only at spaces.
+     The tile is its own size container so a small cell moves the name under the disc. */
+  .tile:has(> :global(.pic)) { container-type: size; }
+  .tile:has(> :global(.pic)) .n { position: relative; }
+  .grid.cells .tile:not(.title):has(> :global(.pic)) .l { position: relative; text-align: center; font-weight: 600; color: #fff;
+    text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; align-self: stretch; margin: auto 0;
+    font-size: clamp(9px, 20cqh, 13px); line-height: 1.05; overflow-wrap: normal; word-break: normal; overflow: hidden; }
+  @container (height < 56px) {
+    .grid.cells .tile:not(.title):has(> :global(.pic)) .l { margin: auto -3px 0; -webkit-line-clamp: 1; line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; font-size: 9.5px; }
+  }
   .ex { position: absolute; top: 3px; right: 4px; line-height: 0; }
   .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; display: flex; gap: 3px; align-items: center; }
   .ph i { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .45); letter-spacing: .5px; }

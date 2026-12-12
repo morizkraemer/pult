@@ -8,6 +8,8 @@
   import type { PoolHead, WindowSettings } from '../lib/layout';
   import { PRESET_POOLS, presetModes, presetNumber, type Preset, type PresetKind, type Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
+  import PresetPicture from '../components/PresetPicture.svelte';
+  import { presetPicture } from '../lib/presetPicture';
   import { storePrefs } from '../lib/storePrefs.svelte';
   import type { SwipeTarget } from '../lib/swipey.svelte';
 
@@ -22,7 +24,9 @@
   const used = $derived(new Set((prog?.lines ?? []).flatMap((l) => ('preset' in l.content ? [l.content.preset] : []))));
 
   // A preset holding a phaser is marked (MA3 shows its phaser symbol).
-  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, state: used.has(p.id) ? 'sel' : '', swatch: show ? presetColor(show, p) : undefined, phaser: !!p.phaser, modes: presetModes(p) })));
+  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, state: used.has(p.id) ? 'sel' : '', swatch: show && !p.phaser && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!p.phaser, modes: presetModes(p) })));
+  // The picture in each tile's middle (MA3 draws one on every preset).
+  const pics = $derived(new Map((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => [presetNumber(p), show ? presetPicture(show, p) : undefined])));
   // MA3 shows the pool's default preset mode as one letter in the title's top right.
   const modeLetter = $derived((storePrefs.get().presetMode ?? 'selective')[0].toUpperCase());
   const count = (k: string) => show?.presets.filter((p) => p.kind === k).length ?? 0;
@@ -49,7 +53,12 @@
   {#each PRESET_POOLS as p}<button type="button" class="kind" class:on={kind === p.kind} onclick={() => pick(p.kind)}>{p.pool} {p.short}{#if count(p.kind)}<span class="cnt">{count(p.kind)}</span>{/if}</button>{/each}
 </div>
 {/if}
-<Pool title="Presets" bare head={head && { ...head, title: `${pool?.pool} ${pool?.name}`, mark: `${dynamic ? 'Dyn ' : ''}${modeLetter}` }} {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} />
+{#snippet picture(t: Tile)}
+  {@const pic = pics.get(t.id)}
+  {#if pic}<PresetPicture {pic} uid="{id}-{t.id}" />{/if}
+{/snippet}
+
+<Pool title="Presets" bare head={head && { ...head, title: `${pool?.pool} ${pool?.name}`, mark: `${dynamic ? 'Dyn ' : ''}${modeLetter}` }} {tiles} {columns} minSlots={18} showEmpty={settings.empty !== false} onTap={tap} {swipe} {picture} />
 
 <style>
   .kinds { display: flex; gap: 2px; padding: 3px 3px 0; align-items: center; flex-wrap: wrap; font-size: 10px; }
