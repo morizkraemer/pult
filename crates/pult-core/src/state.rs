@@ -573,8 +573,8 @@ impl Programmer {
     }
 
     /// The programmer's lines with the MAtricks Phase and Speed layers put
-    /// on its phaser lines for the fixtures that have no phase of their
-    /// own. Borrowed when no layer is set.
+    /// on its phaser lines (they win over a line's own phase / speed, e.g.
+    /// the phases a recalled phaser preset brings). Borrowed when none is set.
     pub fn lines_with_layers(&self, show: &Show) -> std::borrow::Cow<'_, [CueLine]> {
         let layers = self.layer_values();
         if !layers
@@ -592,11 +592,13 @@ impl Programmer {
                 let Some(v) = layers.get(&f).or_else(|| layers.get(&f.main())) else {
                     continue;
                 };
+                // The MAtricks layer wins over the line's own phase / speed
+                // (a recalled phaser preset brings its stored phases).
                 if let Some(ph) = v.phase {
-                    l.phase.entry(f).or_insert(ph.rem_euclid(360.0));
+                    l.phase.insert(f, ph.rem_euclid(360.0));
                 }
                 if let Some(sp) = v.speed {
-                    l.speed.entry(f).or_insert(sp.max(0.0));
+                    l.speed.insert(f, sp.max(0.0));
                 }
             }
         }

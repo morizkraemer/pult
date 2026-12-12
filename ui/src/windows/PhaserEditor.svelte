@@ -423,7 +423,7 @@
         </section>
       {/if}
       <section aria-label="Phase per fixture">
-        <div class="sub"><b>Phase per fixture</b><span>MA3 Change Phase</span><span style="flex:1"></span>
+        <div class="sub"><b>Phase per fixture</b><span>{pe.phaseFromMatricks ? 'from MAtricks Phase' : 'MA3 Change Phase'}</span><span style="flex:1"></span>
           <button type="button" class="chip" onclick={() => phase('even')}>360</button>
           <button type="button" class="chip" onclick={() => phase('reset')}>Reset</button>
           <button type="button" class="chip" onclick={() => phase('invert')}>Invert</button>

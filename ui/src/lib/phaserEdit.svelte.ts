@@ -502,16 +502,22 @@ class PhaserEdit {
     return out;
   });
 
+  /** Phases come from the MAtricks Phase layer (window MAtricks). */
+  readonly phaseFromMatricks: boolean = $derived(Object.values(engine.snap?.selection?.layers ?? {}).some((v) => v.phase != null));
   readonly phases: Map<FixtureId, number> = $derived.by(() => {
     const out = new Map<FixtureId, number>();
     const p = this.phaser, show = engine.show;
     if (!p || !show) return out;
+    const layers = engine.snap?.selection?.layers;
     for (const l of engine.snap?.state.programmer.lines ?? []) {
       if (!this.runs(l)) continue;
       // Spread across the units the edited attribute lands on (cells of a
       // fixture with cells), as the engine does.
       const fx = expandUnits(show, lineFixtures(show, l), this.attr);
       fx.forEach((id, k) => {
+        // The MAtricks Phase layer wins, as in the engine (lines_with_layers).
+        const lay = layers?.[String(id)]?.phase ?? layers?.[String(mainOf(id))]?.phase;
+        if (lay != null) { out.set(id, ((lay % 360) + 360) % 360); return; }
         const own = l.phase?.[String(id)] ?? l.phase?.[String(mainOf(id))];
         if (own !== undefined) { out.set(id, own); return; }
         const [i, n] = lineSlot(p, l.spread, id, k, fx.length);

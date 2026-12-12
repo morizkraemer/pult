@@ -419,6 +419,12 @@ fn matricks_layers_spread_phase_speed_and_delay_and_store() {
     assert_eq!(lines[0].speed[&fid(22)], 120.0);
     // The programmer's own lines stay as they were.
     assert!(st.programmer.lines[0].phase.is_empty());
+    // The layer wins over phases the line brought (a recalled preset's).
+    let mut with_own = st.clone();
+    for f in [1, 2, 21, 22] {
+        with_own.programmer.lines[0].phase.insert(fid(f), 0.0);
+    }
+    assert_eq!(with_own.programmer.lines_with_layers(&show)[0].phase[&fid(2)], 90.0);
     store_cue(
         &mut show,
         &st,

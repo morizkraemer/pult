@@ -4,7 +4,7 @@
   // Layers / Shuffle as on MA3's title bar, one column per axis (X red, Y
   // blue, Z green). Active off keeps the settings but the selection acts
   // plain. The X step is the programmer's Next / Prev.
-  import { calc } from '../lib/calc.svelte';
+  import { calc, type CalcKey } from '../lib/calc.svelte';
   import { engine } from '../lib/engine.svelte';
   import { matricks } from '../lib/matricksState.svelte';
   import { ALIGNS, AXIS_COLOUR, AXIS_IDS, LAYERS, places, type AxisId } from '../lib/matricks';
@@ -56,9 +56,33 @@
     const v = Math.max(1, Math.min(99, (m[a][k] <= 1 ? 1 : m[a][k]) + d));
     setAxis(a, { [k]: v <= 1 ? 0 : v });
   }
-  function typeIn(e: MouseEvent, title: string, value: number, apply: (v: number) => void, opts: { min?: number; max?: number; integer?: boolean; none?: () => void } = {}) {
-    calc.open({ title, value, min: opts.min ?? 0, max: opts.max ?? 99, integer: opts.integer ?? true, anchor: (e.currentTarget as Element).getBoundingClientRect(),
-      specials: opts.none ? [{ label: 'None', sub: 'off', run: opts.none }] : [], apply });
+  type TypeOpts = { min?: number; max?: number; integer?: boolean; none?: () => void; ready?: CalcKey[]; thru?: boolean; thruApply?: (v: number, thru?: number) => void; unit?: string };
+  function typeIn(e: MouseEvent, title: string, value: number, apply: (v: number) => void, opts: TypeOpts = {}) {
+    calc.open({ title, value, min: opts.min ?? 0, max: opts.max ?? 99, integer: opts.integer ?? true, unit: opts.unit, thru: opts.thru, anchor: (e.currentTarget as Element).getBoundingClientRect(),
+      specials: [...(opts.ready ?? []), ...(opts.none ? [{ label: 'None', sub: 'off', run: opts.none }] : [])],
+      apply: (v, thru) => (opts.thruApply ? opts.thruApply(v, thru) : apply(v)) });
+  }
+  // Ready values beside the pad (MA3 Specials), per field.
+  const keys = (vs: [string, () => void, string?][]): CalcKey[] => vs.map(([label, run, sub]) => ({ label, sub, run }));
+  const GRID_READY: Record<'block' | 'group' | 'wings' | 'width', [number, string?][]> = {
+    block: [[2, 'pairs'], [3], [4], [6]],
+    group: [[2], [3], [4], [5], [6], [8]],
+    wings: [[2, 'mirror once'], [3], [4], [6]],
+    width: [[2, 'odd / even'], [3], [4], [5], [6], [8]],
+  };
+  const gridReady = (a: AxisId, k: keyof typeof GRID_READY) => keys(GRID_READY[k].map(([v, sub]) => [String(v), () => setAxis(a, { [k]: v }), sub]));
+  /** A whole wave stops one line short (MA3's 360: the last line does not land on the first one's phase). */
+  const short = (a: AxisId, span: number) => { const n = Math.max(1, unitsOf(a)); return (span * (n - 1)) / n; };
+  function layerReady(a: AxisId, l: MatricksLayer): CalcKey[] {
+    const set = (from: number, to: number) => () => setLayer(a, l, [from, to]);
+    switch (l) {
+      case 'phase': return keys([
+        ['0 Thru 360', set(0, short(a, 360)), 'even, a full wave'], ['0 Thru 180', set(0, 180), 'half wave'], ['0 Thru 90', set(0, 90), 'quarter'],
+        ['360 Thru 0', set(360, 360 - short(a, 360)), 'reversed'], ['0 Thru 720', set(0, short(a, 720)), 'two waves'], ['180', set(180, 180), 'all, half off'],
+      ]);
+      case 'speed': return keys([['60 Thru 120', set(60, 120), 'faster along'], ['120 Thru 60', set(120, 60)], ['60 BPM', set(60, 60)], ['120 BPM', set(120, 120)], ['30 Thru 240', set(30, 240)]]);
+      default: return keys([['0 Thru 1', set(0, 1)], ['0 Thru 2', set(0, 2)], ['0 Thru 5', set(0, 5)], ['2 Thru 0', set(2, 0), 'reversed'], ['0 Thru 2 Thru 0', () => setAxis(a, { wings: 2, [l]: [0, 2] }), 'Wings 2: out from the middle']]);
+    }
   }
   // Next / Prev along one axis: none = all, then 1..n, then all again.
   // X is the programmer's step (Next / Prev keys), Y and Z live here.
@@ -85,7 +109,8 @@
       const n: [number, number] = r ? [r[0], r[1]] : [0, 0];
       n[end] = v;
       setLayer(a, l.id, n);
-    }, { max: l.max, integer: false, none: () => setLayer(a, l.id, null) });
+    }, { max: l.max, integer: false, unit: l.unit, none: () => setLayer(a, l.id, null), ready: layerReady(a, l.id), thru: true,
+      thruApply: (v, thru) => { if (thru !== undefined) { setLayer(a, l.id, [v, thru]); return; } const n: [number, number] = r ? [r[0], r[1]] : [0, 0]; n[end] = v; setLayer(a, l.id, n); } });
   }
   const fmt = (v: number, l: MatricksLayer) => (l === 'phase' ? `${Math.round(v)}°` : l === 'speed' ? String(Math.round(v)) : `${+v.toFixed(2)}`);
   const seed = () => 1 + Math.floor(Math.random() * 32766);
@@ -127,7 +152,7 @@
         {#each axes as a}
           <span class="cell">
             <button type="button" class="k" onclick={() => stepBy(a, -1)} aria-label="Prev {a}">−</button>
-            <button type="button" class="tile c v" class:sel={stepOf(a) !== null} onclick={(e) => typeIn(e, `Step ${a.toUpperCase()}`, (stepOf(a) ?? -1) + 1, (v) => setStep(a, v < 1 ? null : Math.min(v, unitsOf(a)) - 1), { max: 99, none: () => setStep(a, null) })}>{stepOf(a) === null ? 'All' : `${stepOf(a)! + 1}/${unitsOf(a)}`}</button>
+            <button type="button" class="tile c v" class:sel={stepOf(a) !== null} onclick={(e) => typeIn(e, `Step ${a.toUpperCase()}`, (stepOf(a) ?? -1) + 1, (v) => setStep(a, v < 1 ? null : Math.min(v, unitsOf(a)) - 1), { max: 99, ready: keys([['All', () => setStep(a, null), 'every line'], ['1', () => setStep(a, 0), 'first'], ['Last', () => setStep(a, Math.max(0, unitsOf(a) - 1))]]) })}>{stepOf(a) === null ? 'All' : `${stepOf(a)! + 1}/${unitsOf(a)}`}</button>
             <button type="button" class="k" onclick={() => stepBy(a, 1)} aria-label="Next {a}">+</button>
           </span>
         {/each}
@@ -139,7 +164,7 @@
           {#each axes as a}
             <span class="cell">
               <button type="button" class="k" onclick={() => bump(a, r.key, -1)} aria-label="Less {r.name} {a}">−</button>
-              <button type="button" class="tile c v" class:sel={m[a][r.key] > 1} onclick={(e) => typeIn(e, `${a.toUpperCase()}${r.name}`, m[a][r.key], (v) => setAxis(a, { [r.key]: v <= 1 ? 0 : v }), { none: () => setAxis(a, { [r.key]: 0 }) })}>{num(m[a][r.key])}</button>
+              <button type="button" class="tile c v" class:sel={m[a][r.key] > 1} onclick={(e) => typeIn(e, `${a.toUpperCase()}${r.name}`, m[a][r.key], (v) => setAxis(a, { [r.key]: v <= 1 ? 0 : v }), { none: () => setAxis(a, { [r.key]: 0 }), ready: gridReady(a, r.key) })}>{num(m[a][r.key])}</button>
               <button type="button" class="k" onclick={() => bump(a, r.key, 1)} aria-label="More {r.name} {a}">+</button>
             </span>
           {/each}
@@ -168,7 +193,7 @@
         <span class="lab">Shuffle<i>seed, same order every time</i></span>
         {#each axes as a}
           <span class="cell">
-            <button type="button" class="tile c v wide" class:sel={m[a].shuffle > 0} onclick={(e) => typeIn(e, `${a.toUpperCase()}Shuffle`, m[a].shuffle, (v) => setAxis(a, { shuffle: v }), { max: 32767, none: () => setAxis(a, { shuffle: 0 }) })}>{m[a].shuffle || '–'}</button>
+            <button type="button" class="tile c v wide" class:sel={m[a].shuffle > 0} onclick={(e) => typeIn(e, `${a.toUpperCase()}Shuffle`, m[a].shuffle, (v) => setAxis(a, { shuffle: v }), { max: 32767, none: () => setAxis(a, { shuffle: 0 }), ready: keys([['New seed', () => setAxis(a, { shuffle: seed() }), 'another order']]) })}>{m[a].shuffle || '–'}</button>
             <button type="button" class="k" onclick={() => setAxis(a, { shuffle: seed() })} aria-label="New seed {a}">⟳</button>
           </span>
         {/each}
@@ -178,7 +203,7 @@
         {#each axes as a}
           <span class="cell">
             <button type="button" class="k" onclick={() => setAxis(a, { shift: m[a].shift - 1 })} aria-label="Shift {a} back">−</button>
-            <button type="button" class="tile c v" class:sel={m[a].shift !== 0} onclick={(e) => typeIn(e, `${a.toUpperCase()}Shift`, m[a].shift, (v) => setAxis(a, { shift: v }), { min: -99, none: () => setAxis(a, { shift: 0 }) })}>{m[a].shift || '–'}</button>
+            <button type="button" class="tile c v" class:sel={m[a].shift !== 0} onclick={(e) => typeIn(e, `${a.toUpperCase()}Shift`, m[a].shift, (v) => setAxis(a, { shift: v }), { min: -99, none: () => setAxis(a, { shift: 0 }), ready: keys([['+1', () => setAxis(a, { shift: 1 })], ['-1', () => setAxis(a, { shift: -1 })], ['+2', () => setAxis(a, { shift: 2 })], ['Half', () => setAxis(a, { shift: Math.floor(unitsOf(a) / 2) }), 'start in the middle']]) })}>{m[a].shift || '–'}</button>
             <button type="button" class="k" onclick={() => setAxis(a, { shift: m[a].shift + 1 })} aria-label="Shift {a} on">+</button>
           </span>
         {/each}
