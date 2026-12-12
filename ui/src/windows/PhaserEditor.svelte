@@ -58,8 +58,10 @@
     // pulls the bar down.
     const vals = engine.snap?.state.programmer.values ?? {};
     const under = (id: FixtureId) => vals[String(id)]?.[attr] ?? vals[String(mainOf(id))]?.[attr] ?? (isIntensity(attr) ? 0 : 0.5);
+    // In step with the output: the engine's clock, not the browser's.
+    const t = pe.previewTime(attr, now, speed);
     return fx.map((id, k) => {
-      const x = unitPosition(p, line, id, k, fx.length, now, speed, attr);
+      const x = unitPosition(p, line, id, k, fx.length, t, speed, attr);
       const abs = layerValue(p, attr, x, false, id), rel = layerValue(p, attr, x, true, id);
       const offsets = p.mode === 'relative';
       const v = (offsets ? under(id) + (abs ?? 0) : (abs ?? under(id))) + (rel ?? 0);

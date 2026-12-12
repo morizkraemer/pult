@@ -9,7 +9,7 @@
 
 import { engine } from './engine.svelte';
 import { speedLevel } from './executors';
-import { attributes, circle, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
+import { attributes, circle, rate, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
 import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
 import { applyForm, rotate, type Form } from './phaserForms';
@@ -132,6 +132,24 @@ class PhaserEdit {
     return p.name || 'new · not stored';
   });
   /** True if `l` runs the edited phaser. */
+  /**
+   * Time for the live preview of `attr` so it runs in step with the output:
+   * the engine's clock of the edited phaser (cycles now, from the snapshot)
+   * turned into seconds at the preview's own rate. Falls back to `local`
+   * (the browser clock) when the phaser does not run in the programmer.
+   */
+  previewTime(attr: string, local: number, speed: number): number {
+    const p = this.phaser, r = this.ref, now = engine.engineNow();
+    const clocks = (engine.snap as unknown as { clocks?: Record<string, [number, number]> } | null)?.clocks;
+    if (!p || !r || now === null || !clocks) return local;
+    const line = 'prog' in r ? `p${r.prog}` : `s${r.preset}`;
+    const c = clocks[p.layers?.[attr]?.bpm != null ? `${line}/${attr}` : line];
+    const own = rate(p, speed, attr);
+    if (!c || own <= 0) return local;
+    const [cycles, perSec] = c;
+    return (cycles + (now - engine.snap!.time) * perSec) / own;
+  }
+
   runs(l: CueLine, r: PhaserRef | null = this.ref): boolean {
     if (!r) return false;
     return 'prog' in r ? 'phaser' in l.content && l.content.phaser.id === r.prog : 'preset' in l.content && l.content.preset === r.preset;

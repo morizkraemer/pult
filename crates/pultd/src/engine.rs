@@ -1242,8 +1242,22 @@ impl Engine {
             .flat_map(|f| f.universes.iter())
             .map(|(u, buf)| (u.to_string(), json!(buf.to_vec())))
             .collect();
+        // Every running phaser's clock: key -> [cycles now, cycles per
+        // second], so previews (phaser editor) run in step with the output
+        // instead of on the browser's own clock.
+        let now = self.now();
+        let clocks: serde_json::Map<String, Value> = self
+            .state
+            .phaser_rates(&self.show)
+            .into_iter()
+            .map(|(k, r)| {
+                let c = self.state.phaser_cycles(&k, now, r);
+                (k, json!([c, r]))
+            })
+            .collect();
         json!({
-            "time": self.now(),
+            "time": now,
+            "clocks": clocks,
             "show": { "name": self.show.name, "version": self.version, "dirty": self.dirty, "rev": self.show_rev },
             "state": self.state,
             "playbacks": playbacks,

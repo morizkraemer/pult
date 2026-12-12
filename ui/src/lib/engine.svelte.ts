@@ -11,6 +11,13 @@ class Engine {
   // the snapshot) and never changed in place, so a deep proxy only costs.
   show = $state.raw<Show | null>(null);
   snap = $state.raw<Snapshot | null>(null);
+  /** Browser seconds when the last snapshot arrived (for engineNow). */
+  snapAt = 0;
+  /** Engine seconds now, from the last snapshot's time (null before one). */
+  engineNow(): number | null {
+    const t = this.snap?.time;
+    return typeof t === 'number' ? t + (performance.now() / 1000 - this.snapAt) : null;
+  }
   /** Values the operator works with: the blind frame in Blind or Preview, else the stage. */
   get seen() { return this.snap?.blind_fixtures ?? this.snap?.fixtures ?? null; }
   version = $state('');
@@ -49,6 +56,7 @@ class Engine {
         this.show = msg.show;
         break;
       case 'state':
+        this.snapAt = performance.now() / 1000;
         this.snap = this.keepUnchanged(msg);
         break;
       case 'input':

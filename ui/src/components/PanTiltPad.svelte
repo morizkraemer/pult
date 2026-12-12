@@ -128,8 +128,9 @@
     if (!p || !show) return [];
     const fx = expandUnits(show, pe.target.fixtures, 'Pan'), line = { spread: pe.spread, phase: pe.ownPhase }, speed = pe.speed;
     return fx.map((id, k) => {
-      const xp = unitPosition(p, line, id, k, fx.length, now, speed, 'Pan');
-      const xt = unitPosition(p, line, id, k, fx.length, now, speed, 'Tilt');
+      // In step with the output: the engine's clock, not the browser's.
+      const xp = unitPosition(p, line, id, k, fx.length, pe.previewTime('Pan', now, speed), speed, 'Pan');
+      const xt = unitPosition(p, line, id, k, fx.length, pe.previewTime('Tilt', now, speed), speed, 'Tilt');
       if (both) {
         const bp = pe.baseAbs('Pan'), bt = pe.baseAbs('Tilt');
         return { id, x: X((layerValue(p, 'Pan', xp, false, id) ?? bp) + (layerValue(p, 'Pan', xp, true, id) ?? 0)), y: Y((layerValue(p, 'Tilt', xt, false, id) ?? bt) + (layerValue(p, 'Tilt', xt, true, id) ?? 0)) };
