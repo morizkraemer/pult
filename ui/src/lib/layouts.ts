@@ -4,8 +4,39 @@
 
 import type { FixtureId } from './types';
 
-export interface LayoutItem { fixture: FixtureId; x: number; y: number }
-export interface Layout { id: number; name: string; items: LayoutItem[] }
+/** Pool objects a layout element can show (MA3: any pool object). Preset id "4.11". */
+export type ElemObjKind = 'group' | 'preset' | 'sequence' | 'macro' | 'view';
+/** What a tap on an element does (MA3 element Action). */
+export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'none';
+/**
+ * One layout element (MA3 layout element). A fixture element has `fixture`;
+ * every other element has its own number `e` and maybe a pool object; one
+ * with neither is a drawing (MA3 empty element: a box with colour and text).
+ * x / y are the element's centre in plan units; a fixture is 1 x 1 by default.
+ */
+export interface LayoutItem {
+  fixture?: FixtureId; e?: number; obj?: { kind: ElemObjKind; id: number | string };
+  x: number; y: number;
+  w?: number; h?: number; rot?: number;
+  text?: string; textPos?: 'center' | 'above' | 'below' | 'left' | 'right'; textSize?: number;
+  color?: string; border?: string;
+  /** MA3 Arrangement toggles (Name, ID, Value, Bar, Border); missing = element default. */
+  show?: { name?: boolean; id?: boolean; value?: boolean; bar?: boolean; border?: boolean };
+  action?: ElemAction;
+}
+export interface Layout { id: number; name: string; items: LayoutItem[];
+  /** MA3 DimensionW / H: the drawn stage area (Fit Type Canvas). */
+  canvas?: { w: number; h: number } }
+
+/** Stable key of an element: "f3" for fixture 3, "e2" for element 2. */
+export const itemKey = (i: LayoutItem) => (i.fixture !== undefined ? `f${i.fixture}` : `e${i.e}`);
+export const isFixture = (i: LayoutItem): i is LayoutItem & { fixture: FixtureId } => i.fixture !== undefined;
+export const nextElem = (l: Layout) => Math.max(0, ...l.items.map((i) => i.e ?? 0)) + 1;
+/** Size in plan units (fixtures default 1 x 1, pool objects 2 x 1, drawings 3 x 1). */
+export function sizeOf(i: LayoutItem): { w: number; h: number } {
+  const d = i.fixture !== undefined ? 1 : i.obj ? (i.obj.kind === 'sequence' ? 3 : 2) : 3;
+  return { w: i.w ?? d, h: i.h ?? (i.fixture !== undefined ? 1 : i.obj?.kind === 'sequence' ? 1.5 : 1) };
+}
 
 /** Snap step in plan units (one fixture is about one unit wide). */
 export const SNAP = 0.5;
@@ -16,10 +47,11 @@ export function readLayouts(ui: Record<string, unknown> | undefined): Layout[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((l): Layout[] => {
     if (!l || typeof l !== 'object' || typeof (l as Layout).id !== 'number') return [];
-    const items = Array.isArray((l as Layout).items) ? (l as Layout).items.filter((i) => i && (typeof i.fixture === 'number' || typeof i.fixture === 'string') && Number.isFinite(i.x) && Number.isFinite(i.y)) : [];
+    const items = Array.isArray((l as Layout).items) ? (l as Layout).items.filter((i) => i && (typeof i.fixture === 'number' || typeof i.fixture === 'string' || typeof i.e === 'number') && Number.isFinite(i.x) && Number.isFinite(i.y)) : [];
     // One spot per fixture (the last one wins).
-    const seen = new Map(items.map((i) => [String(i.fixture), i]));
-    return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items: [...seen.values()] }];
+    const seen = new Map(items.map((i) => [itemKey(i), i]));
+    const c = (l as Layout).canvas;
+    return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items: [...seen.values()], ...(c && c.w > 0 && c.h > 0 ? { canvas: { w: c.w, h: c.h } } : {}) }];
   }).sort((a, b) => a.id - b.id);
 }
 
@@ -32,8 +64,9 @@ export const firstFreeLayout = (ls: Layout[]) => { let n = 1; while (ls.some((l)
 export function bounds(items: LayoutItem[]): { x: number; y: number; w: number; h: number } {
   if (!items.length) return { x: 0, y: 0, w: 8, h: 5 };
   const xs = items.map((i) => i.x), ys = items.map((i) => i.y);
-  const x0 = Math.min(0, Math.min(...xs) - 1), y0 = Math.min(0, Math.min(...ys) - 1);
-  const x1 = Math.max(...xs) + 1, y1 = Math.max(...ys) + 1;
+  const hw = items.map((i) => Math.max(1, sizeOf(i).w / 2 + 0.5)), hh = items.map((i) => Math.max(1, sizeOf(i).h / 2 + 0.5));
+  const x0 = Math.min(0, Math.min(...xs.map((x, k) => x - hw[k]))), y0 = Math.min(0, Math.min(...ys.map((y, k) => y - hh[k])));
+  const x1 = Math.max(...xs.map((x, k) => x + hw[k])), y1 = Math.max(...ys.map((y, k) => y + hh[k]));
   return { x: x0, y: y0, w: Math.max(8, x1 - x0), h: Math.max(5, y1 - y0) };
 }
 
@@ -57,10 +90,21 @@ export function arrange(kind: Arrangement, ids: FixtureId[], x = 1, y = 1): Layo
   });
 }
 
+/** Moves elements (in the order given) into a row, grid or circle from (x, y). */
+export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 1): LayoutItem[] {
+  const spots = arrange(kind, items.map((_, k) => k), x, y);
+  // Wider elements get room: spread by their own width on rows and grids.
+  const step = Math.max(1, ...items.map((i) => sizeOf(i).w)) / 1;
+  return items.map((i, k) => ({ ...i, x: kind === 'circle' ? spots[k].x : x + (spots[k].x - x) * (step / 1), y: spots[k].y }));
+}
+
+/** Pool words for an element's object: "Group 3", "Preset 4.11". */
+export const objWords = (o: { kind: ElemObjKind; id: number | string }) => `${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
+
 /** Puts `placed` into the layout, replacing those fixtures' old spots. */
 export function place(l: Layout, placed: LayoutItem[]): Layout {
-  const ids = new Set(placed.map((p) => p.fixture));
-  return { ...l, items: [...l.items.filter((i) => !ids.has(i.fixture)), ...placed] };
+  const ids = new Set(placed.map(itemKey));
+  return { ...l, items: [...l.items.filter((i) => !ids.has(itemKey(i))), ...placed] };
 }
 
 /** Where new fixtures go: one row below everything already placed. */
@@ -93,7 +137,8 @@ export interface LassoCell { fixture: FixtureId; x: number; y: number }
  * 0.75 units of a row (column) count as on it. Cells are mirrored with the
  * drag, so the first fixture picked is always column 0 / row 0.
  */
-export function lassoCells(items: LayoutItem[], x0: number, y0: number, x1: number, y1: number): LassoCell[] {
+export function lassoCells(all: LayoutItem[], x0: number, y0: number, x1: number, y1: number): LassoCell[] {
+  const items = all.filter(isFixture);
   const [lx, hx] = [Math.min(x0, x1), Math.max(x0, x1)], [ly, hy] = [Math.min(y0, y1), Math.max(y0, y1)];
   const dx = x1 - x0, dy = y1 - y0;
   const horiz = Math.abs(dx) >= Math.abs(dy);
@@ -146,7 +191,7 @@ export function look(v: Record<string, number> | undefined, hasDimmer: boolean):
 
 /** Same layouts (ids, names, every fixture's spot), whatever the key order. */
 export function sameLayouts(a: Layout[], b: Layout[]): boolean {
-  const k = (ls: Layout[]) => JSON.stringify(ls.map((l) => [l.id, l.name, [...l.items].map((i) => [String(i.fixture), i.x, i.y]).sort()]).sort());
+  const k = (ls: Layout[]) => JSON.stringify(ls.map((l) => [l.id, l.name, l.canvas ?? null, [...l.items].map((i) => JSON.stringify(Object.entries(i).sort())).sort()]).sort());
   return k(a) === k(b);
 }
 

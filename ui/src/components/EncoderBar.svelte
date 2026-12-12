@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { scrollbar } from '../lib/scrollbar';
   // MA3 encoder bar (board A2 on this thread's canvas; sizes on board B).
   // Large: settings column (Sync, Align, Readout), feature groups with
@@ -564,7 +565,11 @@
   {#if isColor}<button type="button" class="pkr" onclick={openPicker} title="Color picker for the selection"><i></i>Picker</button>{/if}
 {/snippet}
 {#snippet encoderRow()}
-  {#if timeLayer}
+  {#if layoutEnc.title}
+    {#each layoutEnc.encs as t, i (t.id)}
+      <Encoder turned={turned(i)} focused={focus.is(`lay:${t.id}`)} onTap={() => focus.set(plainFocus(`lay:${t.id}`, t.name, () => layoutEnc.encs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color="#c9a227" onNudge={t.nudge} fine={ui.resolution === 'fine'} />
+    {/each}
+  {:else if timeLayer}
     {#if !selection.length}
       <div class="hint dim">Select fixtures to give them their own {timeLayer}.</div>
     {:else}

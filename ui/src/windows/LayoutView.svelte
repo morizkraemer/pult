@@ -1,8 +1,11 @@
 <script lang="ts">
-  // MA3 Layout view (board "9 Layout view"): fixtures on a stage plan, live
-  // colour and level. Tap selects (toggle), dragging on empty space lassoes
-  // (selection order = drag direction). Edit: drag fixtures to move them,
-  // add or remove the selection, arrange it as a row, grid or circle.
+  // MA3 Layout view (board "9 Layout view", gap proposal canvas of the thread
+  // "Compare Layout view with MA3"): fixtures and pool objects on a stage
+  // plan, live colour, level and values. Tap selects a fixture or runs an
+  // element's action, dragging on empty space lassoes (selection order =
+  // drag direction). Setup (MA3 Setup): tap / lasso picks elements, drag
+  // moves them, the encoder bar moves / sizes / rotates them, Edit opens
+  // the element editor (General, Arrangement, Text).
   import { untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { startDrag } from '../lib/drag';
@@ -11,12 +14,15 @@
   import { rights } from '../lib/rights.svelte';
   import { fixtureAttributes, programmerAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
-  import type { FixtureId } from '../lib/types';
+  import { PRESET_POOLS, type FixtureId } from '../lib/types';
   import { unitExists } from '../lib/fixtureId';
   import { sizeClass } from '../lib/winSize';
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
-  import { arrange, bounds, firstFreeLayout, freeRow, gridAfterLasso, lassoCells, look, place, readLayouts, sameLayouts, containsBox, snap, type Arrangement, type Layout, type LayoutItem } from '../lib/layouts';
+  import { readMacros } from '../lib/macros';
+  import { layoutEnc } from '../lib/layoutEnc.svelte';
+  import { arrange, arrangeItems, bounds, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
+    type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
 
@@ -33,18 +39,30 @@
   // The window's layout; the first one when it is unset or was deleted.
   const chosen = $derived(typeof settings.layout === 'number' && layouts.some((l) => l.id === settings.layout) ? settings.layout : layouts[0]?.id ?? null);
   const stored = $derived(layouts.find((l) => l.id === chosen) ?? null);
-  /** While dragging fixtures: their new spots, written on release. */
+  /** While dragging elements: their new spots, written on release. */
   let moving = $state<LayoutItem[] | null>(null);
   const items = $derived(stored ? (moving ? place(stored, moving).items : stored.items) : []);
   let edit = $state(false);
   let renaming = $state<string | null>(null);
   let confirmDelete = $state(false);
   let msg = $state('');
-  // Small window (board 15C rule): the edit row keeps Add, Remove, Row and
+  // Small window (board 15C rule): the edit row keeps the most used keys and
   // folds the rest into ⋯ instead of squeezing every label.
   let W = $state(0), H = $state(0);
-  const small = $derived(W > 0 && sizeClass(W, H) === 'small');
-  let more = $state(false);
+  const size = $derived(W > 0 ? sizeClass(W, H) : 'large');
+  const small = $derived(size === 'small');
+  let menu = $state<null | 'pick' | 'more' | 'add' | 'arrange' | 'align' | 'layout' | ElemObjKind>(null);
+
+  // ---- window settings (MA3 Layout View Settings)
+  /** Layer: what value elements show (MA3 Layer DMX / Value / Output). */
+  const layer = $derived((['off', 'output', 'programmer', 'dmx'] as const).find((x) => x === settings.layer) ?? 'output');
+  const lassoFilter = $derived(settings.lassofilter === 'fixtures' || settings.lassofilter === 'others' ? settings.lassofilter : 'all');
+  const locked = $derived(settings.lock === true);
+  const showSel = $derived(settings.showsel !== false);
+  const snapStep = $derived([0.25, 0.5, 1].includes(Number(settings.snap)) ? Number(settings.snap) : 0.5);
+  const gridStyle = $derived(settings.grid === 'lines' || settings.grid === 'off' ? settings.grid : 'dots');
+  const fitType = $derived(settings.fit === 'canvas' || settings.fit === 'both' ? settings.fit : 'elements');
+  const snap = (v: number) => (snapStep === 0.5 ? snapHalf(v) : Math.round(v / snapStep) * snapStep);
 
   const pr = $derived(snapState?.state.programmer);
   const selected = $derived(new Set(pr?.selection ?? []));
@@ -64,6 +82,9 @@
   // Items can be fixtures or cells (301.3).
   const dimmer = { get: (id: FixtureId) => (show ? fixtureAttributes(show, id).includes('Dimmer') : false) };
   const known = { has: (id: FixtureId) => (show ? unitExists(show, id) : false) };
+  const fitItems = $derived(fitType === 'elements' || !stored?.canvas ? items
+    : fitType === 'canvas' ? [{ e: -1, x: stored.canvas.w / 2, y: stored.canvas.h / 2, w: stored.canvas.w - 1, h: stored.canvas.h - 1 }]
+    : [...items, { e: -1, x: stored.canvas.w / 2, y: stored.canvas.h / 2, w: stored.canvas.w - 1, h: stored.canvas.h - 1 }]);
   // The plan keeps its zoom while a fixture is dragged: refitting under the
   // finger made the fixture run away from the pointer and the plan jump.
   // After a drop the plan keeps its view too, and only grows when a fixture
@@ -72,7 +93,7 @@
   let frozen = $state<Box | null>(null);
   let held = $state<{ layout: number | null; box: Box } | null>(null);
   $effect(() => {
-    const b = bounds(items), h = untrack(() => held);
+    const b = bounds(fitItems), h = untrack(() => held);
     if (frozen) return;
     if (!h || h.layout !== chosen) { held = { layout: chosen, box: b }; return; }
     if (!containsBox(h.box, b)) {
@@ -90,7 +111,7 @@
   });
   let live = $state<Box | null>(null); // while a zoom / pan gesture runs
   const manual = $derived(live ?? savedView);
-  const box = $derived(frozen ?? manual ?? held?.box ?? bounds(items));
+  const box = $derived(frozen ?? manual ?? held?.box ?? bounds(fitItems));
   let saveT: ReturnType<typeof setTimeout> | undefined;
   function setView(v: Box) {
     live = v;
@@ -167,7 +188,7 @@
       .catch((e) => { msg = e.message; if (local === ls) local = null; });
   }
   const saveOne = (l: Layout) => save(layouts.some((x) => x.id === l.id) ? layouts.map((x) => (x.id === l.id ? l : x)) : [...layouts, l]);
-  const choose = (n: number) => { screens.setWindowSettings(id, { layout: n }); confirmDelete = false; renaming = null; };
+  const choose = (n: number) => { screens.setWindowSettings(id, { layout: n }); confirmDelete = false; renaming = null; picked = []; };
 
   function newLayout() {
     const n = firstFreeLayout(layouts);
@@ -177,6 +198,22 @@
     choose(n);
     edit = true;
   }
+
+  // ---- Setup: picked elements (MA3 Setup selection; not the programmer's)
+  let picked = $state<string[]>([]);
+  const pickedSet = $derived(new Set(picked));
+  const pickedItems = $derived(picked.map((k) => items.find((i) => itemKey(i) === k)).filter((i): i is LayoutItem => !!i));
+  $effect(() => { if (!edit) { picked = []; editor = false; } });
+  let editor = $state(false);
+  let edTab = $state<'general' | 'arrangement' | 'text'>('general');
+
+  /** Changes the picked elements (or `only`) and saves. */
+  function change(fn: (i: LayoutItem, k: number) => LayoutItem, only: LayoutItem[] = pickedItems) {
+    if (!stored || !only.length) return;
+    saveOne(place(stored, only.map(fn)));
+  }
+  const centre = (list: LayoutItem[]) => ({ x: list.reduce((a, i) => a + i.x, 0) / list.length, y: list.reduce((a, i) => a + i.y, 0) / list.length });
+  const r2 = (v: number) => Math.round(v * 100) / 100;
 
   // Selection order, all of it: Add and Arrange ignore a Next/Prev step
   // (it used to arrange only the fixtures of the current step).
@@ -189,19 +226,56 @@
     saveOne(place(stored, arrange('row', ids, at.x, at.y)));
     refit();
   }
-  function removeSelection() {
+  /** Adds an element (pool object, box or text) in the free row and picks it. */
+  function addElement(el: Omit<LayoutItem, 'x' | 'y' | 'e'>) {
     if (!stored) return;
-    saveOne({ ...stored, items: stored.items.filter((i) => !selected.has(i.fixture)) });
+    const e = nextElem(stored), at = freeRow(stored), sz = sizeOf({ ...el, e, x: 0, y: 0 });
+    const others = stored.items.filter((i) => Math.abs(i.y - at.y) < 1);
+    const x = others.length ? Math.max(...others.map((i) => i.x + sizeOf(i).w / 2)) + 0.5 + sz.w / 2 : 1 + sz.w / 2 - 0.5;
+    saveOne({ ...stored, items: [...stored.items, { ...el, e, x: snap(x), y: at.y }] });
+    picked = [`e${e}`];
+    menu = null;
+    refit();
+  }
+  function removePicked() {
+    if (!stored) return;
+    if (picked.length) { saveOne({ ...stored, items: stored.items.filter((i) => !pickedSet.has(itemKey(i))) }); picked = []; editor = false; }
+    else saveOne({ ...stored, items: stored.items.filter((i) => !(isFixture(i) && selected.has(i.fixture))) });
     refit();
   }
   function arrangeSel(kind: Arrangement) {
     if (!stored) return;
-    const ids = order();
-    if (!ids.length) { msg = 'Select fixtures to arrange'; return; }
-    // Starts where the first of them sits now, else in the free row.
-    const first = stored.items.find((i) => i.fixture === ids[0]) ?? { ...freeRow(stored) };
-    saveOne(place(stored, arrange(kind, ids, first.x, first.y)));
+    // Picked elements in pick order; else the selected fixtures in selection order.
+    const list = pickedItems.length ? pickedItems : order().map((f) => stored.items.find((i) => i.fixture === f)).filter((i): i is LayoutItem => !!i);
+    if (!list.length) { msg = 'Pick elements (or select fixtures) to arrange'; return; }
+    saveOne(place(stored, arrangeItems(kind, list, list[0].x, list[0].y)));
+    menu = null;
     refit();
+  }
+  /** From stage (MA3 Camera arrangement): top view of the patch's 3D positions. */
+  const has3d = $derived((show?.fixtures ?? []).some((f) => Array.isArray((f as { position?: unknown }).position)));
+  type Align = 'left' | 'hcentre' | 'right' | 'top' | 'vcentre' | 'bottom' | 'spreadx' | 'spready';
+  function align(a: Align) {
+    const list = pickedItems;
+    if (list.length < 2) { msg = 'Pick two or more elements to align'; return; }
+    const L = (i: LayoutItem) => i.x - sizeOf(i).w / 2, R = (i: LayoutItem) => i.x + sizeOf(i).w / 2;
+    const T = (i: LayoutItem) => i.y - sizeOf(i).h / 2, B = (i: LayoutItem) => i.y + sizeOf(i).h / 2;
+    const c = centre(list), n = list.length;
+    const f = list[0], l = list[n - 1];
+    change((i, k) => {
+      switch (a) {
+        case 'left': return { ...i, x: r2(Math.min(...list.map(L)) + sizeOf(i).w / 2) };
+        case 'right': return { ...i, x: r2(Math.max(...list.map(R)) - sizeOf(i).w / 2) };
+        case 'hcentre': return { ...i, x: r2(c.x) };
+        case 'top': return { ...i, y: r2(Math.min(...list.map(T)) + sizeOf(i).h / 2) };
+        case 'bottom': return { ...i, y: r2(Math.max(...list.map(B)) - sizeOf(i).h / 2) };
+        case 'vcentre': return { ...i, y: r2(c.y) };
+        // Spread evenly between the first and the last picked (pick order, MA3).
+        case 'spreadx': return { ...i, x: r2(f.x + ((l.x - f.x) * k) / (n - 1)) };
+        case 'spready': return { ...i, y: r2(f.y + ((l.y - f.y) * k) / (n - 1)) };
+      }
+    });
+    menu = null;
   }
   function rename() {
     if (!stored || renaming === null) return;
@@ -215,12 +289,134 @@
     save(layouts.filter((l) => l.id !== stored.id));
     screens.setWindowSettings(id, { layout: 'first' });
   }
+  /** MA3 DimensionW / H: canvas = the elements' area rounded up; tap again to clear. */
+  function toggleCanvas() {
+    if (!stored) return;
+    if (stored.canvas) { const { canvas: _c, ...rest } = stored; saveOne(rest); return; }
+    const b = bounds(stored.items);
+    saveOne({ ...stored, canvas: { w: Math.ceil(b.x + b.w), h: Math.ceil(b.y + b.h) } });
+  }
+
+  // ---- pool objects on the plan
+  const POOL_COL: Record<ElemObjKind, string> = { group: '#2b5278', preset: '#55407a', sequence: '#1f6464', macro: '#7a3560', view: '#4a5568' };
+  const SHORT: Record<ElemObjKind, string> = { group: 'G', preset: 'P', sequence: 'S', macro: 'M', view: 'V' };
+  const macros = $derived(readMacros(show?.ui));
+  function presetOf(ref: string | number) {
+    const [pool, n] = String(ref).split('.').map(Number);
+    const kind = PRESET_POOLS.find((p) => p.pool === pool)?.kind;
+    return show?.presets.find((p) => p.kind === kind && (p.number ?? p.id) === n);
+  }
+  function objName(o: { kind: ElemObjKind; id: number | string }): string | undefined {
+    switch (o.kind) {
+      case 'group': return show?.groups.find((g) => g.id === o.id)?.name;
+      case 'preset': return presetOf(o.id)?.name;
+      case 'sequence': return show?.sequences.find((s) => s.id === o.id)?.name;
+      case 'macro': return macros.find((m) => m.id === o.id)?.name;
+      case 'view': return screens.views.find((v) => v.id === o.id)?.name;
+    }
+  }
+  /** Objects of a kind, for the + Element list. */
+  function objList(kind: ElemObjKind): { id: number | string; name: string }[] {
+    switch (kind) {
+      case 'group': return (show?.groups ?? []).map((g) => ({ id: g.id, name: g.name }));
+      case 'preset': return (show?.presets ?? []).map((p) => ({ id: `${PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 0}.${p.number ?? p.id}`, name: p.name }));
+      case 'sequence': return (show?.sequences ?? []).map((s) => ({ id: s.id, name: s.name }));
+      case 'macro': return macros.map((m) => ({ id: m.id, name: m.name }));
+      case 'view': return screens.views.map((v) => ({ id: v.id, name: v.name || `View ${v.id}` }));
+    }
+  }
+  /** MA3 Selection Relevance: a group's fixtures all / some selected. */
+  function relevance(o: { kind: ElemObjKind; id: number | string }): 'all' | 'some' | null {
+    if (o.kind !== 'group') return null;
+    const g = show?.groups.find((x) => x.id === o.id);
+    if (!g?.fixtures.length) return null;
+    const n = g.fixtures.filter((f) => selected.has(f)).length;
+    return n === g.fixtures.length ? 'all' : n ? 'some' : null;
+  }
+  const playOf = (seq: number) => snapState?.playbacks.find((p) => p.sequence === seq && !p.releasing);
+
+  // ---- tap actions (MA3 element Action)
+  const ACTIONS: Record<ElemObjKind | 'fixture' | 'box', ElemAction[]> = {
+    fixture: ['default', 'none'], group: ['default', 'add', 'none'], preset: ['default', 'none'],
+    sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], macro: ['default', 'none'], view: ['default', 'none'], box: ['none'] };
+  const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', macro: 'run macro', view: 'call view', box: 'nothing' };
+  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', none: 'Nothing' };
+  const kindOf = (i: LayoutItem): ElemObjKind | 'fixture' | 'box' => (isFixture(i) ? 'fixture' : i.obj?.kind ?? 'box');
+  function press(i: LayoutItem) {
+    const o = i.obj;
+    if (!o) return;
+    const a = i.action ?? 'default';
+    if (a === 'none') return;
+    if (ui.line.trim()) { ui.object(objWords(o)); return; } // Store / Delete / Edit … completes with it
+    const seq = Number(o.id);
+    switch (a) {
+      case 'default': ui.object(objWords(o)); break;
+      case 'add': engine.fire({ cmd: 'select_group', group: seq, mode: 'add' }); break;
+      case 'go': engine.fire({ cmd: 'go', sequence: seq }); break;
+      case 'toggle': engine.fire({ cmd: playOf(seq) ? 'off' : 'go', sequence: seq }); break;
+      case 'flash': engine.fire({ cmd: 'go', sequence: seq }); break;
+      case 'off': engine.fire({ cmd: 'off', sequence: seq }); break;
+    }
+  }
+  const release = (i: LayoutItem) => { if (i.obj?.kind === 'sequence' && i.action === 'flash') engine.fire({ cmd: 'off', sequence: Number(i.obj.id) }); };
+
+  // ---- values on elements (MA3 Layer + Value / Bar)
+  /** A multi-instance fixture's cells as the snapshot has them ("1.1" … "1.10"). */
+  const cellsOf = (f: FixtureId): string[] => (String(f).includes('.') || snapState?.fixtures?.[f] ? [] :
+    Object.keys(snapState?.fixtures ?? {}).filter((k) => k.startsWith(`${f}.`)).sort((a, b) => Number(a.split('.')[1]) - Number(b.split('.')[1])));
+  function fxValue(f: FixtureId): number | null {
+    if (layer === 'off') return null;
+    const cells = cellsOf(f);
+    if (!dimmer.get(f) && !cells.length) return null;
+    const progV = pr?.values as Record<string, Record<string, number>> | undefined;
+    // A fixture with cells shows its brightest cell.
+    if (layer === 'programmer') { const vs = [String(f), ...cells].map((k) => progV?.[k]?.Dimmer).filter((v): v is number => v !== undefined); return vs.length ? Math.max(...vs) : null; }
+    return Math.max(snapState?.fixtures?.[f]?.Dimmer ?? 0, ...cells.map((k) => snapState?.fixtures?.[k]?.Dimmer ?? 0));
+  }
+  const valText = (v: number) => (layer === 'dmx' ? String(Math.round(v * 255)) : String(Math.round(v * 100)));
+  let pw = $state(0), ph = $state(0);
+  /** Screen pixels per plan unit: text hides when an element gets too small to read. */
+  const ppu = $derived(box.w > 0 && box.h > 0 ? Math.min(pw / box.w, ph / box.h) : 50);
+
+  // ---- Layout encoder bar (MA3): Pos X / Y, Width, Height, Scale, Rotate
+  const turn: Record<string, number> = {};
+  const stepper = (k: string, fn: (dir: number) => void) => (d: number) => {
+    turn[k] = (turn[k] ?? 0) + d;
+    if (Math.abs(turn[k]) < 0.04) return;
+    const dir = Math.sign(turn[k]); turn[k] = 0; fn(dir);
+  };
+  const fmt = (v: number | undefined) => (v === undefined ? '–' : String(r2(v)));
+  const same = (vals: number[]) => (vals.length && vals.every((v) => v === vals[0]) ? vals[0] : undefined);
+  let ownsEnc = false;
+  $effect(() => {
+    const list = pickedItems;
+    if (!(edit && list.length && stored && !locked)) { if (ownsEnc) { untrack(() => layoutEnc.clear()); ownsEnc = false; } return; }
+    ownsEnc = true;
+    const c = centre(list), n = list.length;
+    layoutEnc.title = `Layout ${stored.id} · ${n} element${n === 1 ? '' : 's'}`;
+    const X = { id: 'x', name: 'Pos X', fn: 'Layout · Position', text: n === 1 ? fmt(list[0].x) : `${fmt(c.x)} ⌀`, nudge: stepper('x', (d) => change((i) => ({ ...i, x: r2(i.x + d * snapStep) }))) };
+    const Y = { id: 'y', name: 'Pos Y', fn: 'Layout · Position', text: n === 1 ? fmt(list[0].y) : `${fmt(c.y)} ⌀`, nudge: stepper('y', (d) => change((i) => ({ ...i, y: r2(i.y + d * snapStep) }))) };
+    // One element: its size and turn. Several: the arrangement (MA3 Scale, Ratio, Rotate).
+    layoutEnc.encs = n === 1 ? [X, Y,
+      { id: 'w', name: 'Width', fn: 'Layout · Size', text: fmt(sizeOf(list[0]).w), nudge: stepper('w', (d) => change((i) => ({ ...i, w: Math.max(0.25, r2(sizeOf(i).w + d * 0.25)) }))) },
+      { id: 'h', name: 'Height', fn: 'Layout · Size', text: fmt(sizeOf(list[0]).h), nudge: stepper('h', (d) => change((i) => ({ ...i, h: Math.max(0.25, r2(sizeOf(i).h + d * 0.25)) }))) },
+      { id: 'r', name: 'Rotate', fn: 'Layout · Element', text: `${list[0].rot ?? 0}°`, nudge: stepper('r', (d) => change((i) => ({ ...i, rot: ((i.rot ?? 0) + d * 15 + 360) % 360 }))) },
+    ] : [X, Y,
+      { id: 's', name: 'Scale', fn: 'Layout · Arrangement', text: 'spacing X Y', nudge: stepper('s', (d) => { const k = 1 + d * 0.1; change((i) => ({ ...i, x: r2(c.x + (i.x - c.x) * k), y: r2(c.y + (i.y - c.y) * k) })); }) },
+      { id: 'q', name: 'Ratio', fn: 'Layout · Arrangement', text: 'spacing X', nudge: stepper('q', (d) => { const k = 1 + d * 0.1; change((i) => ({ ...i, x: r2(c.x + (i.x - c.x) * k) })); }) },
+      { id: 'r', name: 'Rotate', fn: 'Layout · Arrangement', text: '15° steps', nudge: stepper('r', (d) => {
+          const a = (d * 15 * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
+          change((i) => ({ ...i, x: r2(c.x + (i.x - c.x) * cs - (i.y - c.y) * sn), y: r2(c.y + (i.x - c.x) * sn + (i.y - c.y) * cs) }));
+        }) },
+    ];
+  });
+  $effect(() => () => { if (ownsEnc) layoutEnc.clear(); });
 
   // ---- pointer: tap, lasso, move
   let svg = $state<SVGSVGElement | null>(null);
   type Drag =
     | { kind: 'lasso'; pointer: number; x0: number; y0: number; x1: number; y1: number }
-    | { kind: 'fixture'; pointer: number; fixture: FixtureId; x0: number; y0: number; moved: boolean; start: LayoutItem[] };
+    | { kind: 'item'; pointer: number; key: string; x0: number; y0: number; moved: boolean; start: LayoutItem[] };
   let drag = $state<Drag | null>(null);
 
   function pt(e: PointerEvent) {
@@ -229,17 +425,22 @@
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     return { x: p.x, y: p.y };
   }
-  function down(e: PointerEvent, fixture?: FixtureId) {
+  const itemOf = (k: string) => items.find((i) => itemKey(i) === k);
+  function down(e: PointerEvent, key?: string) {
     if ((e.button === 1 || e.button === 2) && stored) { e.stopPropagation(); e.preventDefault(); panDown(e); return; }
     if (e.button !== 0 || drag || !svg || pinch) return;
     e.stopPropagation();
     const p = pt(e);
     one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
     msg = '';
-    if (fixture === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
-    // In Edit, dragging a selected fixture moves every selected one with it.
-    const group = selected.has(fixture) ? items.filter((i) => selected.has(i.fixture)) : items.filter((i) => i.fixture === fixture);
-    drag = { kind: 'fixture', pointer: e.pointerId, fixture, x0: p.x, y0: p.y, moved: false, start: group };
+    if (key === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
+    const it = itemOf(key)!;
+    // Outside Setup a pool element acts on press (Flash needs the release).
+    if (!edit && !isFixture(it)) press(it);
+    // In Setup, dragging a picked element moves every picked one with it;
+    // outside Setup, dragging a selected fixture moves nothing (it lassoes).
+    const group = edit ? (pickedSet.has(key) ? items.filter((i) => pickedSet.has(itemKey(i))) : [it]) : [it];
+    drag = { kind: 'item', pointer: e.pointerId, key, x0: p.x, y0: p.y, moved: false, start: group };
     frozen = { ...box };
   }
   function move(e: PointerEvent) {
@@ -249,16 +450,30 @@
     const dx = p.x - drag.x0, dy = p.y - drag.y0;
     if (!drag.moved && Math.hypot(dx, dy) < 0.3) return;
     drag.moved = true;
-    // Outside Edit a drag that starts on a fixture lassoes, as on empty space
-    // (on a packed plan there may be no empty space to start from).
-    if (!(edit && rights.canProgram)) {
-      // From the fixture's own spot, so it is inside the lasso.
-      const f = drag.fixture, at = items.find((i) => i.fixture === f) ?? { x: drag.x0, y: drag.y0 };
+    // Outside Setup (or locked) a drag that starts on a fixture lassoes, as on
+    // empty space (on a packed plan there may be no empty space to start from).
+    if (!(edit && rights.canProgram) || locked) {
+      const it = itemOf(drag.key);
+      if (it && !isFixture(it)) return;
+      const at = it ?? { x: drag.x0, y: drag.y0 };
       drag = { kind: 'lasso', pointer: drag.pointer, x0: at.x, y0: at.y, x1: p.x, y1: p.y };
       return;
     }
-    // Follows the pointer smoothly; the spot snaps (0.5) on release.
+    if (!pickedSet.has(drag.key)) picked = [drag.key];
+    // Follows the pointer smoothly; the spot snaps on release.
     moving = drag.start.map((i) => ({ ...i, x: i.x + dx, y: i.y + dy }));
+  }
+  /** MA3 Assign Group 3 + a tap on the layout: the element goes there. */
+  function assignAt(p: { x: number; y: number }): boolean {
+    const m = /^\s*(?:assign|ass|as)\s+(group|preset|sequence|macro|view|g|p|seq|m|v)\s+([\d.]+)\s*$/i.exec(ui.line);
+    if (!m || !stored || !rights.canProgram) return false;
+    const w = m[1].toLowerCase();
+    const kind: ElemObjKind = w.startsWith('g') ? 'group' : w.startsWith('p') ? 'preset' : w.startsWith('s') ? 'sequence' : w.startsWith('m') ? 'macro' : 'view';
+    const e = nextElem(stored);
+    saveOne({ ...stored, items: [...stored.items, { e, obj: { kind, id: kind === 'preset' ? m[2] : Number(m[2]) }, x: snap(p.x), y: snap(p.y) }] });
+    ui.line = '';
+    ui.echo = { text: `Assign ${objWords({ kind, id: m[2] })} At Layout ${stored.id}`, error: false };
+    return true;
   }
   function up() {
     const d = drag;
@@ -266,7 +481,20 @@
     frozen = null;
     if (!d) return;
     if (d.kind === 'lasso') {
-      if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 0.3) return;
+      if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 0.3) {
+        if (assignAt({ x: d.x0, y: d.y0 })) return;
+        if (edit) picked = []; // tap on empty plan: nothing picked
+        return;
+      }
+      if (edit) {
+        // Setup lasso picks elements (MA3 Lasso Filter: All / Fixtures / Others), rows top to bottom.
+        const [lx, hx] = [Math.min(d.x0, d.x1), Math.max(d.x0, d.x1)], [ly, hy] = [Math.min(d.y0, d.y1), Math.max(d.y0, d.y1)];
+        const inside = items.filter((i) => i.x >= lx && i.x <= hx && i.y >= ly && i.y <= hy)
+          .filter((i) => lassoFilter === 'all' || (lassoFilter === 'fixtures') === isFixture(i))
+          .sort((a, b) => a.y - b.y || a.x - b.x).map(itemKey);
+        picked = [...picked, ...inside.filter((k) => !pickedSet.has(k))];
+        return;
+      }
       const cells = lassoCells(items, d.x0, d.y0, d.x1, d.y1);
       const ids = cells.map((c) => c.fixture);
       if (!ids.length) return;
@@ -280,118 +508,362 @@
       ui.echo = { text: `Lasso: + Fixture ${ids.join(' + ')}`, error: false };
       return;
     }
+    const it = itemOf(d.key);
     if (!d.moved) {
-      // A tap with something typed completes the command, as on MA3.
-      ui.object(`Fixture ${d.fixture}`, () => engine.fire({ cmd: 'select', fixtures: [d.fixture], mode: 'toggle' }));
+      if (edit) { picked = pickedSet.has(d.key) ? picked.filter((k) => k !== d.key) : [...picked, d.key]; return; }
+      if (it && isFixture(it) && (it.action ?? 'default') !== 'none') {
+        // A tap with something typed completes the command, as on MA3.
+        const f = it.fixture;
+        ui.object(`Fixture ${f}`, () => engine.fire({ cmd: 'select', fixtures: [f], mode: 'toggle' }));
+      }
+      if (it && !isFixture(it)) release(it);
       return;
     }
+    if (it && !isFixture(it) && !edit) release(it);
     if (moving && stored) {
-      // The grabbed fixture snaps to the grid; the others keep their offsets
+      // The grabbed element snaps to the grid; the others keep their offsets
       // to it (a dragged circle stays a circle).
-      const g0 = d.start.find((i) => i.fixture === d.fixture), g1 = moving.find((i) => i.fixture === d.fixture);
-      const sx = g0 && g1 ? snap(g1.x) - g1.x : 0, sy = g0 && g1 ? snap(g1.y) - g1.y : 0;
-      saveOne(place(stored, moving.map((i) => ({ ...i, x: Math.round((i.x + sx) * 100) / 100, y: Math.round((i.y + sy) * 100) / 100 }))));
+      const g1 = moving.find((i) => itemKey(i) === d.key);
+      const sx = g1 ? snap(g1.x) - g1.x : 0, sy = g1 ? snap(g1.y) - g1.y : 0;
+      saveOne(place(stored, moving.map((i) => ({ ...i, x: r2(i.x + sx), y: r2(i.y + sy) }))));
     }
     moving = null;
   }
   // Cancelled, capture lost or window blurred without a pointerup: drop the gesture.
   function cancel() { drag = null; moving = null; frozen = null; }
   const lassoRect = $derived(drag?.kind === 'lasso' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
+  const fit = (s: string | undefined, w: number, size: number) => { const max = Math.max(3, Math.floor(w / (size * 0.6))); return !s ? '' : s.length > max ? s.slice(0, max - 1) + '…' : s; };
+  // Element editor helpers (multi-edit: a field that differs shows "–").
+  const one1 = $derived(pickedItems[0]);
+  const allSame = <T,>(f: (i: LayoutItem) => T) => { const v = pickedItems.map(f); return v.every((x) => x === v[0]) ? v[0] : undefined; };
+  const flag = (k: 'name' | 'id' | 'value' | 'bar' | 'border', i: LayoutItem) => i.show?.[k] ?? (k === 'value' || k === 'bar' ? isFixture(i) || i.obj?.kind === 'sequence' : k === 'border' ? !!i.obj || isFixture(i) : true);
+  const SWATCHES = ['', '#1d2a33', '#2a2433', '#332a1d', '#1d3324', '#3a1f1f', '#2b2b2b'];
+  const kinds = $derived([...new Set(pickedItems.map(kindOf))]);
 </script>
 
-<div class="lv" class:small bind:clientWidth={W} bind:clientHeight={H}>
+{#snippet chip(label: string, on: boolean, fn: () => void, title = '')}
+  <button type="button" class="tile c tool" class:sel={on} aria-pressed={on} {title} onclick={fn}>{label}</button>
+{/snippet}
+{#snippet stepper2(label: string, val: number | undefined, fn: (d: number) => void, step = 0.25)}
+  <div class="fld"><span class="fl">{label}</span>
+    <button type="button" class="tile c pm" onclick={() => fn(-step)}>−</button><span class="fv m">{val === undefined ? '–' : r2(val)}</span><button type="button" class="tile c pm" onclick={() => fn(step)}>+</button></div>
+{/snippet}
+
+<div class="lv s{size[0]}" class:small bind:clientWidth={W} bind:clientHeight={H}>
   <div class="bar">
-    {#each layouts as l (l.id)}
-      <button type="button" class="tile c tab" class:sel={l.id === chosen} onclick={() => ui.object(`Layout ${l.id}`, () => choose(l.id))}><span class="m n">{l.id}</span> {l.name}</button>
-    {/each}
-    {#if rights.canProgram}<button type="button" class="tile c tab emp" class:narrow={small} onclick={newLayout} aria-label="New layout">{small ? '+' : '+ New'}</button>{/if}
+    {#if small}
+      <!-- Small: one key names the layout and opens the list (the Layouts pool does the same). -->
+      <button type="button" class="tile c tab" class:sel={menu === 'pick'} onclick={() => (menu = menu === 'pick' ? null : 'pick')}>{#if stored}<span class="m n">{stored.id}</span> {stored.name}{:else}Layouts{/if} ▾</button>
+    {:else}
+      {#each layouts as l (l.id)}
+        <button type="button" class="tile c tab" class:sel={l.id === chosen} onclick={() => ui.object(`Layout ${l.id}`, () => choose(l.id))}><span class="m n">{l.id}</span> {l.name}</button>
+      {/each}
+      {#if rights.canProgram}<button type="button" class="tile c tab emp" onclick={newLayout} aria-label="New layout">+ New</button>{/if}
+    {/if}
     <span style="flex:1"></span>
+    {#if stored && !small}<button type="button" class="tile c tool" title="MA3 Layer: what the elements' values show" onclick={() => screens.setWindowSettings(id, { layer: { off: 'output', output: 'programmer', programmer: 'dmx', dmx: 'off' }[layer] })}><span class="sm">VALUES</span>{{ off: 'Off', output: 'Output', programmer: 'Prog', dmx: 'DMX' }[layer]}</button>{/if}
     {#if stored}<button type="button" class="tile c tool" class:sel={!manual} aria-pressed={!manual} title={manual ? 'Fit the layout to the window (Auto Fit)' : 'Auto Fit: pinch, wheel or right-drag to zoom and move'} onclick={fitView}>Fit</button>{/if}
-    {#if stored && !small}<button type="button" class="tile c tool" class:sel={settings.matricks !== false} aria-pressed={settings.matricks !== false} onclick={() => screens.setWindowSettings(id, { matricks: settings.matricks === false })}>MAtricks</button>{/if}
+    {#if stored && size === 'large'}<button type="button" class="tile c tool" class:sel={settings.matricks !== false} aria-pressed={settings.matricks !== false} onclick={() => screens.setWindowSettings(id, { matricks: settings.matricks === false })}>MAtricks</button>{/if}
     {#if stored && rights.canProgram}
-      <button type="button" class="tile c tool" class:sel={edit} onclick={() => { edit = !edit; confirmDelete = false; }}>Edit</button>
+      <button type="button" class="tile c tool" class:sel={edit} title={locked ? 'Lock Position is on (window settings): elements can be picked and edited, not moved' : 'MA3 Setup: pick, move, size and edit elements'} onclick={() => { edit = !edit; confirmDelete = false; menu = null; }}>{locked ? 'Setup 🔒' : 'Setup'}</button>
     {/if}
   </div>
+  {#if menu === 'pick'}
+    <div class="bar sub">
+      {#each layouts as l (l.id)}
+        <button type="button" class="tile c tab" class:sel={l.id === chosen} onclick={() => { menu = null; ui.object(`Layout ${l.id}`, () => choose(l.id)); }}><span class="m n">{l.id}</span> {l.name}</button>
+      {/each}
+      {#if rights.canProgram}<button type="button" class="tile c tab emp narrow" onclick={() => { menu = null; newLayout(); }} aria-label="New layout">+</button>{/if}
+    </div>
+  {/if}
   {#if edit && stored}
     {#snippet rest()}
-      <button type="button" class="tile c tool" onclick={() => arrangeSel('grid')}>Grid</button>
-      <button type="button" class="tile c tool" onclick={() => arrangeSel('circle')}>Circle</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'align'} onclick={() => (menu = menu === 'align' ? null : 'align')}>Align ▾</button>
       <span style="flex:1"></span>
-      {#if renaming !== null}
-        <form class="ren" onsubmit={(e) => { e.preventDefault(); rename(); }}>
-          <!-- svelte-ignore a11y_autofocus -->
-          <input type="text" bind:value={renaming} autofocus aria-label="Layout name" />
-          <button type="submit" class="tile c tool sel">OK</button>
-        </form>
-      {:else}
-        <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
-      {/if}
-      <button type="button" class="tile c tool red" class:sel={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again' : 'Delete'}</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
     {/snippet}
     <div class="bar">
-      <button type="button" class="tile c tool" onclick={addSelection}>{small ? 'Add' : 'Add selection'}</button>
-      <button type="button" class="tile c tool" onclick={removeSelection}>Remove</button>
-      <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}>Row</button>
-      {#if small}<button type="button" class="tile c tool" class:sel={more} aria-expanded={more} aria-label="More tools" onclick={() => (more = !more)}>⋯</button>{:else}{@render rest()}{/if}
+      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'macro', 'view'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>{small ? '+ Add' : '+ Element ▾'}</button>
+      <button type="button" class="tile c tool" disabled={!picked.length} class:sel={editor} onclick={() => (editor = !editor)}>Edit{picked.length > 1 ? ` ${picked.length}` : ''}</button>
+      <button type="button" class="tile c tool" onclick={removePicked}>Remove</button>
+      {#if small}<button type="button" class="tile c tool" class:sel={menu === 'more'} aria-expanded={menu === 'more'} aria-label="More tools" onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>{:else}{@render rest()}{/if}
     </div>
-    {#if small && more}<div class="bar">{@render rest()}</div>{/if}
+    {#if small && menu === 'more'}<div class="bar">{@render rest()}</div>{/if}
+    {#if menu === 'add'}
+      <div class="bar sub">
+        <button type="button" class="tile c tool" onclick={() => { addSelection(); menu = null; }}>Selection</button>
+        {#each ['group', 'preset', 'sequence', 'macro', 'view'] as const as k (k)}
+          <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={() => (menu = k)}>{k[0].toUpperCase() + k.slice(1)}</button>
+        {/each}
+        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
+        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}>Text</button>
+        <span class="hint dim">or type Assign Group 3 and tap the plan</span>
+      </div>
+    {:else if menu === 'group' || menu === 'preset' || menu === 'sequence' || menu === 'macro' || menu === 'view'}
+      {@const k = menu}
+      <div class="bar sub">
+        <button type="button" class="tile c tool" onclick={() => (menu = 'add')}>‹</button>
+        {#each objList(k) as o (o.id)}
+          <button type="button" class="tile c tool obj" style="--pc:{POOL_COL[k]}" onclick={() => addElement({ obj: { kind: k, id: o.id } })}><span class="m n">{o.id}</span> {o.name}</button>
+        {:else}<span class="hint dim">No {k}s stored yet.</span>{/each}
+      </div>
+    {:else if menu === 'arrange'}
+      <div class="bar sub">
+        <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}>Line</button>
+        <button type="button" class="tile c tool" onclick={() => arrangeSel('grid')}>Grid</button>
+        <button type="button" class="tile c tool" onclick={() => arrangeSel('circle')}>Circle</button>
+        <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'Top view of the patch\'s 3D positions' : 'No 3D positions in the patch yet'}>From stage (3D)</button>
+        <span class="hint dim">{picked.length ? `${picked.length} picked, in pick order` : 'the selected fixtures, in selection order'}</span>
+      </div>
+    {:else if menu === 'align'}
+      <div class="bar sub">
+        {#each [['left', '⇤ Left'], ['hcentre', '↔ Centre'], ['right', 'Right ⇥'], ['top', '⤒ Top'], ['vcentre', '↕ Middle'], ['bottom', 'Bottom ⤓'], ['spreadx', 'Spread X'], ['spready', 'Spread Y']] as [a, l] (a)}
+          <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a as Align)}>{l}</button>
+        {/each}
+      </div>
+    {:else if menu === 'layout'}
+      <div class="bar sub">
+        {#if renaming !== null}
+          <form class="ren" onsubmit={(e) => { e.preventDefault(); rename(); }}>
+            <!-- svelte-ignore a11y_autofocus -->
+            <input type="text" bind:value={renaming} autofocus aria-label="Layout name" />
+            <button type="submit" class="tile c tool sel">OK</button>
+          </form>
+        {:else}
+          <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
+        {/if}
+        <button type="button" class="tile c tool" class:sel={!!stored.canvas} title="MA3 Dimension W / H: the stage area Fit can fit to" onclick={toggleCanvas}>{stored.canvas ? `Canvas ${stored.canvas.w} × ${stored.canvas.h}` : 'Set canvas'}</button>
+        <span style="flex:1"></span>
+        <button type="button" class="tile c tool red" class:sel={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again' : 'Delete layout'}</button>
+      </div>
+    {/if}
   {/if}
   {#if msg}<div class="msg err">{msg}</div>{/if}
   {#if !stored}
     <div class="empty dim">
-      {#if rights.canProgram}<b>No layout yet.</b> <span>+ New places the selection (or every fixture) on a plan. Edit then lets you drag them into place.</span>
+      {#if rights.canProgram}<b>No layout yet.</b> <span>+ New places the selection (or every fixture) on a plan. Setup then lets you drag them into place and add groups, presets, sequences and macros.</span>
       {:else}<b>No layout yet.</b>{/if}
     </div>
   {:else}
+    <div class="planwrap" bind:clientWidth={pw} bind:clientHeight={ph}>
     <svg bind:this={svg} class="plan" class:editing={edit} viewBox="{box.x} {box.y} {box.w} {box.h}" preserveAspectRatio="xMidYMid meet"
       onpointerdown={(e) => down(e)}
       onpointerdowncapture={touchDown} onpointermove={touchMove} onpointerup={touchUp} onpointercancel={touchUp}
       onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}
       role="application" aria-label="Layout {stored.id} {stored.name}">
-      <defs><pattern id="dots-{id}" width="1" height="1" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.04" fill="#2e2e2e" /></pattern></defs>
-      <rect x={box.x} y={box.y} width={box.w} height={box.h} fill="url(#dots-{id})" />
-      {#each items as it (String(it.fixture))}
-        {@const v = snapState?.fixtures?.[it.fixture]}
-        {@const lk = look(v, dimmer.get(it.fixture) ?? false)}
-        {@const sel = selected.has(it.fixture)}
-        {@const off = sel && !active.has(it.fixture)}
+      <defs>
+        <pattern id="dots-{id}" width={snapStep * 2} height={snapStep * 2} patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.04" fill="#2e2e2e" /></pattern>
+        <pattern id="lines-{id}" width={snapStep * 2} height={snapStep * 2} patternUnits="userSpaceOnUse"><path d="M {snapStep * 2} 0 L 0 0 0 {snapStep * 2}" fill="none" stroke="#1c1c1c" stroke-width="0.03" /></pattern>
+      </defs>
+      {#if gridStyle !== 'off'}<rect x={box.x} y={box.y} width={box.w} height={box.h} fill="url(#{gridStyle}-{id})" />{/if}
+      {#if stored.canvas}<rect class="canvas" x="0" y="0" width={stored.canvas.w} height={stored.canvas.h} />{/if}
+      {#each items as it (itemKey(it))}
+        {@const k = itemKey(it)}
+        {@const sz = sizeOf(it)}
+        {@const pk = edit && pickedSet.has(k)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class="fx" transform="translate({it.x} {it.y})" onpointerdown={(e) => down(e, it.fixture)} opacity={known.has(it.fixture) ? 1 : 0.35}>
-          <circle r="0.48" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : '#3a3a3a'} stroke-width={sel ? 0.07 : 0.04} />
-          <circle r="0.4" fill={lk.rgb} opacity={0.08 + 0.92 * lk.level} />
-          {#if prog.get(it.fixture)?.size}<circle cx="0.36" cy="-0.36" r="0.09" fill="#e58b7f" />{/if}
-          {#if sel && mx?.get(String(it.fixture))}
-            {@const t = mx.get(String(it.fixture))!}
-            {#if t.colour}<path d="M -0.4 0.3 A 0.5 0.5 0 0 0 0.4 0.3" fill="none" stroke={t.colour} stroke-width="0.09" />{/if}
-            {#if !small}<g transform="translate(0 0.72)"><rect x="-0.16" y="-0.14" width="0.32" height="0.28" rx="0.04" fill={t.colour ?? '#8f8f8f'} /><text y="0.08" text-anchor="middle" class="xn">{t.x + 1}</text></g>{/if}
+        <g class="el" transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
+        {#if isFixture(it)}
+          {@const v = snapState?.fixtures?.[it.fixture]}
+          {@const lk = look(v, dimmer.get(it.fixture) ?? false)}
+          {@const sel = showSel && selected.has(it.fixture)}
+          {@const off = sel && !active.has(it.fixture)}
+          {@const val = flag('value', it) || flag('bar', it) ? fxValue(it.fixture) : null}
+          {@const round = it.w === undefined && it.h === undefined}
+          {@const s = Math.min(sz.w, sz.h)}
+          <g opacity={known.has(it.fixture) ? 1 : 0.35}>
+            {#if round}
+              <circle r="0.48" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : '#3a3a3a'} stroke-width={sel ? 0.07 : 0.04} />
+              <circle r="0.4" fill={lk.rgb} opacity={0.08 + 0.92 * lk.level} />
+            {:else}
+              <rect x={-sz.w / 2 + 0.02} y={-sz.h / 2 + 0.02} width={sz.w - 0.04} height={sz.h - 0.04} rx="0.12" fill="#141414" stroke={sel ? (off ? '#8a7530' : '#e3c04d') : '#3a3a3a'} stroke-width={sel ? 0.07 : 0.04} />
+              {@const cells = cellsOf(it.fixture)}
+              {#if cells.length}
+                <!-- Cells (multi-instance) as segments along the element. -->
+                {@const cw = (sz.w - 0.2) / cells.length}
+                {#each cells as c, n (c)}
+                  {@const cl = look(snapState?.fixtures?.[c], true)}
+                  <rect x={-sz.w / 2 + 0.1 + n * cw + 0.015} y={-sz.h / 2 + 0.1} width={cw - 0.03} height={sz.h - 0.2} rx="0.03" fill={cl.rgb} opacity={0.08 + 0.92 * cl.level} />
+                {/each}
+              {:else}
+                <rect x={-sz.w / 2 + 0.1} y={-sz.h / 2 + 0.1} width={sz.w - 0.2} height={sz.h - 0.2} rx="0.08" fill={lk.rgb} opacity={0.08 + 0.92 * lk.level} />
+              {/if}
+            {/if}
+            {#if prog.get(it.fixture)?.size}<circle cx={round ? 0.36 : sz.w / 2 - 0.14} cy={round ? -0.36 : -sz.h / 2 + 0.14} r="0.09" fill="#e58b7f" />{/if}
+            {#if showSel && sel && mx?.get(String(it.fixture))}
+              {@const t = mx.get(String(it.fixture))!}
+              {#if t.colour && round}<path d="M -0.4 0.3 A 0.5 0.5 0 0 0 0.4 0.3" fill="none" stroke={t.colour} stroke-width="0.09" />{/if}
+              {#if size === 'large' && ppu > 30}<g transform="translate({sz.w / 2 + 0.05} {-sz.h / 2 + 0.05})"><rect x="-0.16" y="-0.14" width="0.32" height="0.28" rx="0.04" fill={t.colour ?? '#8f8f8f'} /><text y="0.08" text-anchor="middle" class="xn">{t.x + 1}</text></g>{/if}
+            {/if}
+            {#if round}
+              {#if flag('id', it) && ppu * s > 14}<text y={val !== null && flag('value', it) && ppu > 34 ? -0.02 : 0.12} text-anchor="middle" class="lbl" fill={sel ? '#e3c04d' : '#e6e6e6'} transform="rotate({-(it.rot ?? 0)})">{it.fixture}</text>{/if}
+              {#if val !== null && flag('value', it) && ppu > 34}<text y="0.3" text-anchor="middle" class="val" transform="rotate({-(it.rot ?? 0)})">{valText(val)}</text>{/if}
+            {:else}
+              <!-- Bars: ID above the left end, value above the right end, so the cells stay visible. -->
+              {#if flag('id', it) && ppu > 14}<text x={-sz.w / 2 + 0.02} y={-sz.h / 2 - 0.1} class="lbl" fill={sel ? '#e3c04d' : '#e6e6e6'}>{it.fixture}</text>{/if}
+              {#if val !== null && flag('value', it) && ppu > 28}<text x={sz.w / 2 - 0.02} y={-sz.h / 2 - 0.1} text-anchor="end" class="val">{valText(val)}</text>{/if}
+            {/if}
+            {#if val !== null && flag('bar', it)}
+              <rect x={-sz.w / 2 + 0.06} y={sz.h / 2 + 0.03} width={sz.w - 0.12} height="0.09" fill="#202020" />
+              <rect x={-sz.w / 2 + 0.06} y={sz.h / 2 + 0.03} width={(sz.w - 0.12) * val} height="0.09" fill={layer === 'programmer' ? '#e58b7f' : '#cfcfcf'} />
+            {/if}
+            {#if it.text}<text y={sz.h / 2 + 0.42} text-anchor="middle" class="ctext" style="font-size:{0.28 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
+          </g>
+        {:else if it.obj}
+          {@const o = it.obj}
+          {@const name = it.text || objName(o) || '(missing)'}
+          {@const rel = showSel ? relevance(o) : null}
+          {@const pb = o.kind === 'sequence' ? playOf(Number(o.id)) : undefined}
+          {@const showText = ppu * sz.h > 22}
+          <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" class="pool"
+            fill={rel === 'all' ? '#3b3317' : '#1c1c1c'}
+            stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#3f5f42' : flag('border', it) ? '#3a3a3a' : 'none'}
+            stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width={rel || pb ? 0.06 : 0.03} />
+          <rect x={-sz.w / 2} y={-sz.h / 2} width="0.12" height={sz.h} fill={POOL_COL[o.kind]} />
+          {#if showText}
+            {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
+            {#if o.kind === 'sequence'}
+              <text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.56} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'}>{fit(name, sz.w - 0.3, 0.3)}</text>
+              {#if sz.h >= 1.2}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.9} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${pb.cue_number} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
+                {#if pb?.next_cue_number != null && sz.h >= 1.4}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${pb.next_cue_number} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
+              {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
+              {#if (it.action ?? 'default') !== 'default'}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
+            {:else}
+              {#if flag('name', it)}<text x={-sz.w / 2 + 0.22} y={sz.h / 2 - 0.2} class="oname" fill={rel === 'all' ? '#e3c04d' : '#e6e6e6'}>{fit(name, sz.w - 0.3, 0.3)}</text>{/if}
+              {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
+            {/if}
           {/if}
-          <text y="0.12" text-anchor="middle" class="lbl" fill={sel ? '#e3c04d' : '#e6e6e6'}>{it.fixture}</text>
+        {:else}
+          <!-- Drawing (MA3 empty element): box with colour and text. -->
+          {@const bord = flag('border', it)}
+          <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} stroke={bord ? (it.border ?? '#3a3a3a') : 'none'} stroke-width="0.03" />
+          {#if it.text && ppu * Math.min(sz.h, 1) > 12}<text x={it.textPos === 'left' ? -sz.w / 2 + 0.15 : 0} y={0.1 * (it.textSize ?? 1)} text-anchor={it.textPos === 'left' ? 'start' : 'middle'} class="ctext" style="font-size:{0.32 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
+        {/if}
+        {#if pk}<rect class="pick" x={-sz.w / 2 - 0.08} y={-sz.h / 2 - 0.08} width={sz.w + 0.16} height={sz.h + 0.16} />
+          <text x={-sz.w / 2 - 0.16} y="0.07" text-anchor="end" class="pnum">{picked.indexOf(k) + 1}</text>{/if}
         </g>
       {/each}
-      {#if lassoRect}<rect class="lasso" x={lassoRect.x} y={lassoRect.y} width={lassoRect.w} height={lassoRect.h} />{/if}
+      {#if lassoRect}<rect class="lasso" class:setup={edit} x={lassoRect.x} y={lassoRect.y} width={lassoRect.w} height={lassoRect.h} />{/if}
     </svg>
+    {#if edit && editor && one1}
+      <!-- MA3 Edit Layout Element: General / Arrangement / Custom Text. Multi-edit: differing values show "–". -->
+      <div class="ed" class:full={size !== 'large'}>
+        <div class="edh">
+          <b>{pickedItems.length === 1 ? (isFixture(one1) ? `Fixture ${one1.fixture}` : one1.obj ? `${objWords(one1.obj)} ${objName(one1.obj) ?? ''}` : `Element ${one1.e}`) : `${pickedItems.length} elements`}</b>
+          <span style="flex:1"></span>
+          <button type="button" class="tile c pm" aria-label="Close" onclick={() => (editor = false)}>✕</button>
+        </div>
+        <div class="tabs">
+          {#each [['general', 'General'], ['arrangement', 'Arrangement'], ['text', 'Text']] as [t, l] (t)}
+            <button type="button" class="tile c tool" class:sel={edTab === t} onclick={() => (edTab = t as typeof edTab)}>{l}</button>
+          {/each}
+        </div>
+        <div class="edb">
+          {#if edTab === 'general'}
+            {#if kinds.length === 1}
+              <div class="sec">Action on tap</div>
+              <div class="chips">
+                {#each ACTIONS[kinds[0]] as a (a)}
+                  {@render chip(a === 'default' ? `Default · ${DEFAULT_DOES[kinds[0]]}` : ACTION_LABEL[a], allSame((i) => i.action ?? 'default') === a, () => change((i) => ({ ...i, action: a === 'default' ? undefined : a })))}
+                {/each}
+              </div>
+            {:else}<div class="sec dim">Action: pick elements of one kind to set it.</div>{/if}
+            <div class="sec">Appearance</div>
+            <div class="chips">
+              {#each SWATCHES as c (c)}
+                <button type="button" class="sw" class:on={allSame((i) => i.color ?? '') === c} style="background:{c || '#0b0b0b'}" aria-label={c || 'None'} onclick={() => change((i) => ({ ...i, color: c || undefined }))}>{c ? '' : '∅'}</button>
+              {/each}
+            </div>
+            <div class="sec dim">Images (MA3 appearances) come later: Pult has no image pool yet.</div>
+          {:else if edTab === 'arrangement'}
+            {@render stepper2('Pos X', allSame((i) => i.x), (d) => change((i) => ({ ...i, x: r2(i.x + d * 2) })), snapStep / 2)}
+            {@render stepper2('Pos Y', allSame((i) => i.y), (d) => change((i) => ({ ...i, y: r2(i.y + d * 2) })), snapStep / 2)}
+            {@render stepper2('Width', allSame((i) => sizeOf(i).w), (d) => change((i) => ({ ...i, w: Math.max(0.25, r2(sizeOf(i).w + d)) })))}
+            {@render stepper2('Height', allSame((i) => sizeOf(i).h), (d) => change((i) => ({ ...i, h: Math.max(0.25, r2(sizeOf(i).h + d)) })))}
+            {@render stepper2('Rotate °', allSame((i) => i.rot ?? 0), (d) => change((i) => ({ ...i, rot: ((i.rot ?? 0) + d + 360) % 360 })), 15)}
+            <div class="sec">Show</div>
+            <div class="chips">
+              {#each [['name', 'Name'], ['id', 'ID'], ['value', 'Value'], ['bar', 'Bar'], ['border', 'Border']] as [f, l] (f)}
+                {@const on = pickedItems.every((i) => flag(f as 'name', i))}
+                {@render chip(l, on, () => change((i) => ({ ...i, show: { ...i.show, [f]: !on } })))}
+              {/each}
+            </div>
+          {:else}
+            <div class="sec">Custom text</div>
+            <input class="txt" type="text" value={allSame((i) => i.text ?? '') ?? ''} placeholder={pickedItems.length > 1 ? '(differs)' : 'e.g. Truss 1, Downstage'} oninput={(e) => change((i) => ({ ...i, text: (e.currentTarget as HTMLInputElement).value || undefined }))} />
+            <div class="sec">Position</div>
+            <div class="chips">
+              {#each ['center', 'above', 'below', 'left', 'right'] as p (p)}
+                {@render chip(p[0].toUpperCase() + p.slice(1), (allSame((i) => i.textPos ?? 'center')) === p, () => change((i) => ({ ...i, textPos: p as 'center' })))}
+              {/each}
+            </div>
+            <div class="sec">Size</div>
+            <div class="chips">
+              {#each [[0.75, 'S'], [1, 'M'], [1.5, 'L'], [2, 'XL']] as [v, l] (l)}
+                {@render chip(String(l), allSame((i) => i.textSize ?? 1) === v, () => change((i) => ({ ...i, textSize: Number(v) })))}
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </div>
+    {/if}
+    </div>
   {/if}
 </div>
 
 <style>
   .lv { height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .bar { flex: none; display: flex; gap: 2px; padding: 3px; border-bottom: 1px solid var(--line); overflow-x: auto; align-items: center; }
+  .bar.sub { background: #101010; }
   .tab { flex: none; height: 38px; min-width: 88px; width: auto; padding: 0 10px; white-space: nowrap; }
-  .tab .n { color: var(--dim); font-size: 10px; margin-right: 4px; }
-  .tool { flex: none; height: 38px; width: auto; min-width: 64px; padding: 0 12px; white-space: nowrap; }
+  .tab .n, .obj .n { color: var(--dim); font-size: 10px; margin-right: 4px; }
+  .tool { flex: none; height: 38px; width: auto; min-width: 64px; padding: 0 12px; white-space: nowrap; display: flex; flex-direction: column; justify-content: center; line-height: 1.1; }
+  .tool .sm { font-size: 9px; color: var(--dim); letter-spacing: .04em; }
+  .pk, .obj { border-left: 4px solid var(--pc) !important; }
   .small .tool { padding: 0 8px; }
   .tab.narrow { min-width: 40px; padding: 0 6px; }
   .small .tab { min-width: 64px; padding: 0 6px; }
   .small .tab.narrow { min-width: 36px; }
   .tool.red { color: #f0a49a; }
+  .hint { font-size: 11px; padding: 0 8px; white-space: nowrap; }
   .ren { display: flex; gap: 2px; }
   .ren input { height: 36px; width: 160px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }
   .msg { padding: 4px 8px; font-size: 11px; }
+  .planwrap { flex: 1; min-height: 0; position: relative; display: flex; }
   .plan { flex: 1; min-height: 0; width: 100%; background: #0b0b0b; touch-action: none; user-select: none; }
   .plan.editing { background: #0d0d0b; }
-  .fx { cursor: pointer; }
+  .canvas { fill: #101010; stroke: #2e2e2e; stroke-width: 0.04; pointer-events: none; }
+  .el { cursor: pointer; }
   .lbl { font-size: 0.34px; font-family: var(--mono); paint-order: stroke; stroke: #000; stroke-width: 0.06px; pointer-events: none; }
+  .val { font-size: 0.22px; font-family: var(--mono); fill: #cfcfcf; paint-order: stroke; stroke: #000; stroke-width: 0.05px; pointer-events: none; }
   .xn { font-size: 0.2px; font-family: var(--mono); fill: #0b0b0b; font-weight: 600; pointer-events: none; }
+  .oid { font-size: 0.2px; font-family: var(--mono); fill: #8f8f8f; pointer-events: none; }
+  .oname { font-size: 0.3px; font-weight: 600; pointer-events: none; }
+  .ocue { font-size: 0.24px; font-family: var(--mono); pointer-events: none; }
+  .onext { font-size: 0.2px; font-family: var(--mono); fill: #6f6f6f; pointer-events: none; }
+  .oact { font-size: 0.2px; fill: #c9a227; pointer-events: none; }
+  .ctext { fill: #bdbdbd; pointer-events: none; }
+  .pick { fill: none; stroke: #f2f2f2; stroke-width: 0.04; stroke-dasharray: 0.12 0.08; pointer-events: none; }
+  .pnum { font-size: 0.2px; font-family: var(--mono); fill: #f2f2f2; pointer-events: none; }
   .lasso { fill: rgba(227, 192, 77, 0.08); stroke: #e3c04d; stroke-width: 0.04; stroke-dasharray: 0.15 0.1; pointer-events: none; }
+  .lasso.setup { fill: rgba(255, 255, 255, 0.05); stroke: #f2f2f2; }
   .empty { margin: auto; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
+  .ed { flex: none; width: 300px; background: #151515; border-left: 1px solid #2e2e2e; display: flex; flex-direction: column; }
+  .ed.full { position: absolute; right: 0; top: 0; bottom: 0; left: 0; width: auto; border-left: 0; }
+  .edh { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; font-size: 13px; color: var(--bright); }
+  .tabs { display: flex; gap: 2px; padding: 0 3px 3px; border-bottom: 1px solid var(--line); }
+  .tabs .tool { flex: 1; min-width: 0; }
+  .edb { flex: 1; overflow: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+  .sec { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); margin-top: 6px; }
+  .sec.dim { text-transform: none; letter-spacing: 0; font-size: 11px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 2px; }
+  .chips .tool { height: 34px; min-width: 48px; }
+  .fld { display: flex; align-items: center; gap: 2px; }
+  .fl { width: 72px; font-size: 12px; color: var(--dim); }
+  .fv { flex: 1; text-align: center; font-size: 13px; color: var(--bright); }
+  .pm { width: 38px; height: 34px; flex: none; }
+  .sw { width: 34px; height: 34px; border: 1px solid #3a3a3a; border-radius: 3px; color: #777; }
+  .sw.on { outline: 2px solid var(--sel); outline-offset: -2px; }
+  .txt { height: 36px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }
 </style>

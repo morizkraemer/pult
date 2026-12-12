@@ -50,7 +50,7 @@
     const lx = lineOf(here.map((i) => i.x)), ly = lineOf(here.map((i) => i.y));
     set(sel.flatMap((f): [FixtureId, number, number][] => { const p = pos.get(String(f)); return p ? [[f, lx.get(p.x)!, ly.get(p.y)!]] : []; }));
   }
-  const count = (l: { items: { fixture: FixtureId }[] }) => l.items.filter((i) => sel.some((f) => String(f) === String(i.fixture))).length;
+  const count = (l: { items: { fixture?: FixtureId }[] }) => l.items.filter((i) => sel.some((f) => String(f) === String(i.fixture))).length;
 
   // MAtricks place of each fixture (its X unit = its Next step on a tap).
   const ps = $derived(places(m, grid.map(([, x, y]) => [x, y, 0])));
