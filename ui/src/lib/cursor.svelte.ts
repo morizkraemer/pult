@@ -1,4 +1,4 @@
-// List cursor (Moriz, 12 Dec): every list (pools, sheets) has a cursor
+// List cursor (Moriz, 12 Dec): every list (list pools, sheets) has a cursor; tile pools scroll normally
 // item. The mouse wheel over a list moves its cursor one item per notch
 // instead of scrolling pixels, and the list scrolls to keep the cursor in
 // view. A controller encoder bound to "List cursor" moves the cursor of
