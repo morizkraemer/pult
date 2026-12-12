@@ -30,4 +30,4 @@
   }
 </script>
 
-<Pool title="Forms" bare {head} {tiles} columns={0} minSlots={FORMS.length} onTap={tap} />
+<Pool title="Forms" bare {head} {tiles} columns={0} minSlots={FORMS.length} fixed onTap={tap} />

@@ -5,11 +5,14 @@
   import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
   import type { PoolHead } from '../lib/layout';
   import type { Snippet } from 'svelte';
+  const MAX_ID = 9999;
   // columns 0 = as many as fit; showEmpty false = only stored objects.
   // swipe: the tile's object for Swipey commands (hold or drag out); none = no Swipey.
-  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, swipe, style = '', bare = false, showEmpty = true, head, extra, picture }:
+  let { title, info = '', tiles, columns = 5, minSlots = 10, onTap, swipe, style = '', bare = false, showEmpty = true, fixed = false, head, extra, picture }:
     { title: string; info?: string; tiles: Tile[]; columns?: number; minSlots?: number; onTap: (id: number, empty: boolean) => void;
       swipe?: (t: Tile, empty: boolean) => SwipeTarget | null; style?: string; bare?: boolean; showEmpty?: boolean;
+      /** A built-in set nobody stores into (Forms): no extra empty rows to scroll into. */
+      fixed?: boolean;
       /** Title tile in the first cell (MA3 pool title field): the window has no title bar and its objects are one screen grid cell each. */
       head?: PoolHead;
       /** Drawn in a stored tile's top right corner (a shape's curve, a page's running dot). */
@@ -21,12 +24,16 @@
   // A fixed Columns setting is a maximum: objects never get narrower than one cell (a 1 wide pool is one column).
   const cols = $derived(head ? (columns > 0 ? Math.min(columns, head.w) : head.w) : columns);
   const oneRow = $derived(!!head && head.h === 1 && cols > 1);
+  // Pools always scroll (MA3 pools run to 9999): with empty slots shown there is always at least one
+  // more window of empty rows below the last stored object, and another is added as you scroll near the end.
+  // With empty slots hidden the pool scrolls only when its stored objects do not fit.
+  let more = $state(1);
   const slots = $derived.by(() => {
     if (!showEmpty) return [...tiles].sort((a, b) => a.id - b.id);
     if (head) {
       // One row high: the pinned title would hide the first slot of every later row, so each row keeps that cell free.
       const per = oneRow ? cols - 1 : cols;
-      const max = Math.max(cols * head.h - 1, ...tiles.map((t) => t.id));
+      const max = Math.min(MAX_ID, Math.max(cols * head.h - 1, ...tiles.map((t) => t.id)) + (fixed ? 0 : per * head.h * more));
       const count = oneRow ? Math.ceil(max / per) * per : Math.ceil((max + 1) / cols) * cols - 1;
       const byId = new Map(tiles.map((t) => [t.id, t]));
       return Array.from({ length: count }, (_, i) => byId.get(i + 1) ?? { id: i + 1, label: '' });
@@ -36,10 +43,19 @@
     const byId = new Map(tiles.map((t) => [t.id, t]));
     return Array.from({ length: count }, (_, i) => byId.get(i + 1) ?? { id: i + 1, label: '' });
   });
+
+  // Adds another window of empty rows once the scrolling window comes within one window of the end.
+  function grow(node: HTMLElement) {
+    const box = node.closest('.wb') as HTMLElement | null;
+    if (!box) return;
+    const check = () => { if (head && showEmpty && !fixed && box.scrollHeight - box.scrollTop - box.clientHeight < box.clientHeight) more += 1; };
+    box.addEventListener('scroll', check, { passive: true });
+    return { destroy: () => box.removeEventListener('scroll', check) };
+  }
 </script>
 
 {#snippet grid()}
-  <div class="grid" class:cells={!!head} style="grid-template-columns:{cols > 0 ? `repeat(${cols},minmax(0,1fr))` : 'repeat(auto-fill,minmax(78px,1fr))'};--rows:{head?.h ?? 1};--cols:{cols || 1}">
+  <div use:grow class="grid" class:cells={!!head} style="grid-template-columns:{cols > 0 ? `repeat(${cols},minmax(0,1fr))` : 'repeat(auto-fill,minmax(78px,1fr))'};--rows:{head?.h ?? 1};--cols:{cols || 1}">
     {#if head}
       <button type="button" class="tile title" aria-label="{head.title}: tap for settings, drag to move" onpointerdown={head.move}>
         <span class="n">≡{#if head.mark}<i>{head.mark}</i>{/if}</span><span class="l" style="--ch:{Math.max(4, head.title.length)}">{head.title}</span>
