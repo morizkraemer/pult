@@ -123,8 +123,8 @@ export interface CueLine {
   /** MA3 recipe MAtricks, applied live over the target (pult-core recipe.rs). */
   matricks?: LineMatricks;
 }
-/** Line MAtricks: Blocks/Groups/Wings/Shuffle plus fade / delay fans [from, to]. */
-export type LineMatricks = Partial<Matricks> & { fade?: [number, number]; delay?: [number, number] };
+/** Line MAtricks: the MAtricks (X Block/Group/Wings/Shuffle) plus fade / delay fans [from, to]. */
+export type LineMatricks = Partial<Matricks> & { fade?: [number, number] | null; delay?: [number, number] | null };
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
 export interface Cue {
   number: number; name: string; fade: number; delay: number;
@@ -244,11 +244,46 @@ export interface Programmer {
 }
 /** `<` rise, `>` fall, `><` edges, `<>` centre. */
 export type Align = 'off' | 'fan' | 'rise' | 'fall' | 'edges' | 'centre';
-/** MA3 MAtricks on the selection; 0 or 1 = off. `shuffle` is a seed, 0 = off. */
-/** Selection-grid axis MAtricks count along: columns, rows or diagonals. */
-export type Axis = 'x' | 'y' | 'xy';
-export interface Matricks { blocks: number; groups: number; wings: number; interleave: number; shuffle: number; align: Align; axis: Axis }
-export const NO_MATRICKS: Matricks = { blocks: 0, groups: 0, wings: 0, interleave: 0, shuffle: 0, align: 'off', axis: 'x' };
+/** MA3 MAtricks, one axis (XBlock, XGroup, ... and the X layers). 0 or 1 = off; `shuffle` is a seed, 0 = off. */
+export interface MatricksAxis {
+  block: number; group: number; wings: number;
+  /** Fold the axis into lines of this many (MA3 XWidth; old Interleave). */
+  width: number;
+  shuffle: number; shift: number;
+  /** Stored, no effect yet. */
+  invert: boolean;
+  /** Y / Z Next-Prev step (X steps are the programmer's). */
+  step?: number | null;
+  /** Layers [from, to] spread along the axis: seconds, seconds, BPM, degrees. */
+  fade?: [number, number] | null; delay?: [number, number] | null; speed?: [number, number] | null; phase?: [number, number] | null;
+}
+export type MatricksLayer = 'fade' | 'delay' | 'speed' | 'phase';
+export interface Matricks {
+  /** MA3 Active: off keeps the settings, the selection acts plain. */
+  active: boolean;
+  x: MatricksAxis; y: MatricksAxis; z: MatricksAxis;
+  shuffle_mode: 'auto' | 'linked' | 'unlinked';
+  invert_style: 'pan' | 'tilt' | 'pan_tilt' | 'all';
+  transform: 'none' | 'mirror';
+  align: Align;
+}
+export const NO_AXIS: MatricksAxis = { block: 0, group: 0, wings: 0, width: 0, shuffle: 0, shift: 0, invert: false };
+export const NO_MATRICKS: Matricks = { active: true, x: { ...NO_AXIS }, y: { ...NO_AXIS }, z: { ...NO_AXIS }, shuffle_mode: 'auto', invert_style: 'pan', transform: 'none', align: 'off' };
+/** Any MAtricks JSON (engine, line, older shows with blocks / groups / wings / interleave / axis) as a full Matricks. */
+export function toMatricks(v: unknown): Matricks {
+  const o = (v ?? {}) as Record<string, any>;
+  const ax = (a: unknown): MatricksAxis => ({ ...NO_AXIS, ...((a ?? {}) as Partial<MatricksAxis>) });
+  const m: Matricks = {
+    active: o.active ?? true, x: ax(o.x), y: ax(o.y), z: ax(o.z),
+    shuffle_mode: o.shuffle_mode ?? 'auto', invert_style: o.invert_style ?? 'pan', transform: o.transform ?? 'none', align: o.align ?? 'off',
+  };
+  if ((o.blocks ?? 0) > 1 || (o.groups ?? 0) > 1 || (o.wings ?? 0) > 1 || (o.shuffle ?? 0) || (o.interleave ?? 0) > 1) {
+    const a = o.axis === 'y' ? m.y : m.x;
+    Object.assign(a, { block: o.blocks ?? 0, group: o.groups ?? 0, wings: o.wings ?? 0, shuffle: o.shuffle ?? 0 });
+    if ((o.interleave ?? 0) > 1) m.x.width = o.interleave;
+  }
+  return m;
+}
 
 export interface EngineState {
   programmer: Programmer;
@@ -284,7 +319,11 @@ export interface Snapshot {
   state: EngineState;
   playbacks: PlaybackView[];
   /** MAtricks result: active fixtures in order, fan position 0..1, Next/Prev steps. */
-  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number; grid?: [FixtureId, number, number][]; /** Step bar "n / m": programmer phaser steps of the selection. */ phaser_steps?: number;
+  selection?: { active: FixtureId[]; fan: [FixtureId, number][]; steps: number; grid?: [FixtureId, number, number, number?][];
+    /** MAtricks per selected fixture (selection order), per axis X/Y/Z: [unit, units, fan position, wing, group]. */
+    places?: [number, number, number, number, number][][];
+    /** MAtricks layer values per fixture (fade, delay s; speed BPM; phase °). */
+    layers?: Record<string, { fade?: number | null; delay?: number | null; speed?: number | null; phase?: number | null }>; /** Step bar "n / m": programmer phaser steps of the selection. */ phaser_steps?: number;
     /** The active selection's values before Highlight, masters and programmer fades (what encoders show). */ live?: Record<string, Record<string, number>> | null };
   fixtures: Record<string, AttributeValues> | null;
   /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */

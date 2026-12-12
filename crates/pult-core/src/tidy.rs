@@ -64,6 +64,7 @@ fn regroup(
             l.timing.retain(|f, _| keep(f));
             l.spread.retain(|f, _| keep(f));
             l.phase.retain(|f, _| keep(f));
+            l.speed.retain(|f, _| keep(f));
             l.target = Target::Fixtures(ids);
             l.content = LineContent::Values(v);
             l
@@ -213,6 +214,7 @@ pub fn tidy_lines(show: &Show, lines: &mut Vec<CueLine>) -> usize {
             && l.matricks.is_none()
             && l.spread.is_empty()
             && l.phase.is_empty()
+            && l.speed.is_empty()
     };
     let mut j = 1;
     while j < lines.len() {

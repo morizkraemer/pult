@@ -160,7 +160,7 @@ pub fn attr_rate(p: &Phaser, attr: &Attribute, speed: f32) -> f64 {
     rate_bpm(p, bpm, speed)
 }
 
-fn rate_bpm(p: &Phaser, bpm: f32, speed: f32) -> f64 {
+pub fn rate_bpm(p: &Phaser, bpm: f32, speed: f32) -> f64 {
     let beats = p.cycle_beats();
     if beats <= 0.0 {
         return 0.0;

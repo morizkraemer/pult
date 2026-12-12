@@ -34,7 +34,10 @@ fn matricks_wings_spread_the_phaser() {
     st.set_matricks(
         &show,
         Matricks {
-            wings: 2,
+            x: pult_core::matricks::AxisMatricks {
+                wings: 2,
+                ..Default::default()
+            },
             ..Default::default()
         },
     );
@@ -57,6 +60,7 @@ fn selection_grid_columns_share_a_phase() {
         fixture: fid(f),
         x,
         y,
+        z: 0,
     };
     st.set_grid(vec![
         cell(1, 0, 0),
@@ -391,4 +395,52 @@ fn same_phaser_id_in_two_sequences_keeps_its_own_clock() {
         (a - b).abs() < 1e-4,
         "sequence 51 off: jumped from {a} to {b}"
     );
+}
+
+#[test]
+fn matricks_layers_spread_phase_speed_and_delay_and_store() {
+    use pult_core::matricks::AxisMatricks;
+    let mut show = sample_show();
+    let mut st = four(&show);
+    st.apply_preset_at(&show, wave(&show), 0.0).unwrap();
+    st.set_matricks(
+        &show,
+        Matricks::with_x(AxisMatricks {
+            phase: Some([0.0, 270.0]),
+            delay: Some([0.0, 3.0]),
+            speed: Some([60.0, 120.0]),
+            ..Default::default()
+        }),
+    );
+    let lines = st.programmer.lines_with_layers(&show);
+    assert_eq!(lines[0].phase[&fid(1)], 0.0);
+    assert_eq!(lines[0].phase[&fid(2)], 90.0);
+    assert_eq!(lines[0].phase[&fid(22)], 270.0);
+    assert_eq!(lines[0].speed[&fid(22)], 120.0);
+    // The programmer's own lines stay as they were.
+    assert!(st.programmer.lines[0].phase.is_empty());
+    store_cue(
+        &mut show,
+        &st,
+        50,
+        Some(1.0),
+        None,
+        None,
+        Default::default(),
+        false,
+        &[],
+        pult_core::tracking::Shield::Off,
+    )
+    .unwrap();
+    let cue = &show.sequence(50).unwrap().cues[0];
+    let l = cue.lines.iter().find(|l| !l.phase.is_empty()).unwrap();
+    assert_eq!(l.phase[&fid(21)], 180.0);
+    assert_eq!(l.speed[&fid(1)], 60.0);
+    assert_eq!(l.timing[&fid(22)].delay, Some(3.0));
+    // Inactive MAtricks keep the settings but spread nothing.
+    let mut m = st.programmer.matricks;
+    m.active = false;
+    st.set_matricks(&show, m);
+    assert!(st.programmer.lines_with_layers(&show)[0].phase.is_empty());
+    assert!(st.programmer.matricks.x.phase.is_some());
 }

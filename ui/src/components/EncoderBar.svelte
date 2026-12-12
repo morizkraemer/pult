@@ -21,7 +21,7 @@
   import { screens } from '../lib/screen.svelte';
   import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
   import { ALIGNS } from '../lib/matricks';
-  import { NO_MATRICKS, presetAddress, type ChannelDef, type FixtureId, type Preset } from '../lib/types';
+  import { toMatricks, presetAddress, type ChannelDef, type FixtureId, type Preset } from '../lib/types';
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { focus, stepper, type FocusTarget } from '../lib/focus.svelte';
@@ -441,7 +441,7 @@
   const align = $derived(prog?.matricks?.align ?? 'off');
   const cycleAlign = () => {
     const i = ALIGNS.findIndex((x) => x.id === align);
-    engine.fire({ cmd: 'set_matricks', matricks: { ...NO_MATRICKS, ...(prog?.matricks ?? {}), align: ALIGNS[(i + 1) % ALIGNS.length].id } });
+    engine.fire({ cmd: 'set_matricks', matricks: { ...toMatricks(prog?.matricks), align: ALIGNS[(i + 1) % ALIGNS.length].id } });
   };
   const alignSym = $derived(ALIGNS.find((x) => x.id === align)?.sym ?? 'Off');
   const gm = $derived(snap?.state.grand_master ?? 1);

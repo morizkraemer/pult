@@ -219,7 +219,10 @@ fn phase_360_and_fan_follow_blocks() {
     // Four fixtures, Blocks 2: two places, so 0° and 180° (not 0/90/180/270).
     let (show, mut st) = setup(&[1, 2, 21, 22]);
     let m = pult_core::matricks::Matricks {
-        blocks: 2,
+        x: pult_core::matricks::AxisMatricks {
+            block: 2,
+            ..Default::default()
+        },
         ..Default::default()
     };
     st.set_matricks(&show, m);
@@ -250,7 +253,10 @@ fn phase_360_and_fan_follow_blocks() {
 fn phase_spread_0_thru_360_follows_blocks() {
     let (show, mut st) = setup(&[1, 2, 11, 12, 13, 14, 21, 22]);
     let m = pult_core::matricks::Matricks {
-        blocks: 2,
+        x: pult_core::matricks::AxisMatricks {
+            block: 2,
+            ..Default::default()
+        },
         ..Default::default()
     };
     st.set_matricks(&show, m);

@@ -43,7 +43,7 @@ pub struct LineMatricks {
 impl LineMatricks {
     /// (slot, slots) and fan position 0..1 of each fixture, in order.
     pub fn slots(&self, ids: &[FixtureId]) -> Vec<(FixtureId, (u32, u32), f32)> {
-        let cells: Vec<(i32, i32)> = (0..ids.len()).map(|k| (k as i32, 0)).collect();
+        let cells = Matricks::row(ids.len());
         let units = self.matricks.units(&cells);
         let slots = self.matricks.slots_of(&units);
         ids.iter()

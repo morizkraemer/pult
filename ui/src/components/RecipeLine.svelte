@@ -14,7 +14,7 @@
   import { ui } from '../lib/ui.svelte';
   import { isOff, isRecipe, lineFan, targetFixtures } from '../lib/recipe';
   import { linePhaser } from '../lib/phaser';
-  import { presetAddress, type CueLine, type FixtureId, type LineMatricks, type Show } from '../lib/types';
+  import { presetAddress, toMatricks, type CueLine, type FixtureId, type LineMatricks, type MatricksAxis, type Show } from '../lib/types';
 
   let { show, sequence, number, index, line, count, compact = false, label, onclose, onnav }: {
     show: Show; sequence: number; number: number; index: number; line: CueLine; count: number;
@@ -106,13 +106,16 @@
 
   // ---- MAtricks and fans
   const mx = $derived<LineMatricks>(line.matricks ?? {});
-  const level = (k: 'blocks' | 'groups' | 'wings') => (mx[k] ?? 0) > 1 ? mx[k]! : 0;
-  function step(k: 'blocks' | 'groups' | 'wings', d: 1 | -1) {
+  // The line's MAtricks run along X (its target in order).
+  const ax = $derived(toMatricks(mx).x);
+  const withX = (a: Partial<MatricksAxis>): LineMatricks => { const m = toMatricks(mx); return { ...m, align: 'off', x: { ...m.x, ...a }, fade: mx.fade, delay: mx.delay }; };
+  const level = (k: 'block' | 'group' | 'wings') => (ax[k] > 1 ? ax[k] : 0);
+  function step(k: 'block' | 'group' | 'wings', d: 1 | -1) {
     const v = level(k);
     const n = d > 0 ? (v < 2 ? 2 : v + 1) : v <= 2 ? 0 : v - 1;
-    put(withMx({ ...mx, [k]: n }));
+    put(withMx(withX({ [k]: n })));
   }
-  const shuffle = () => put(withMx({ ...mx, shuffle: mx.shuffle ? 0 : 1 + Math.floor(Math.random() * 9999) }));
+  const shuffle = () => put(withMx(withX({ shuffle: ax.shuffle ? 0 : 1 + Math.floor(Math.random() * 9999) })));
   const tm = (v: number) => Math.round(Math.max(0, Math.min(600, v)) * 100) / 100;
   function fan(k: 'fade' | 'delay', end: 0 | 1, d: number | null, set?: number) {
     const r: [number, number] = [...(mx[k] ?? [0, 0])] as [number, number];
@@ -167,10 +170,10 @@
 {#snippet matricks(cols: number)}
   <div class="sec">MAtricks on this line</div>
   <div class="g" style="grid-template-columns:repeat({cols},minmax(0,1fr))">
-    {@render stepper('Blocks', level('blocks') ? String(level('blocks')) : 'off', !!level('blocks'), () => step('blocks', -1), () => step('blocks', 1))}
-    {@render stepper('Groups', level('groups') ? String(level('groups')) : 'off', !!level('groups'), () => step('groups', -1), () => step('groups', 1))}
+    {@render stepper('Blocks', level('block') ? String(level('block')) : 'off', !!level('block'), () => step('block', -1), () => step('block', 1))}
+    {@render stepper('Groups', level('group') ? String(level('group')) : 'off', !!level('group'), () => step('group', -1), () => step('group', 1))}
     {@render stepper('Wings', level('wings') ? String(level('wings')) : 'off', !!level('wings'), () => step('wings', -1), () => step('wings', 1))}
-    {@render stepper('Shuffle', mx.shuffle ? 'on' : 'off', !!mx.shuffle, shuffle, shuffle)}
+    {@render stepper('Shuffle', ax.shuffle ? 'on' : 'off', !!ax.shuffle, shuffle, shuffle)}
   </div>
 {/snippet}
 

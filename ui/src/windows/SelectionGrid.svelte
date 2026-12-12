@@ -6,10 +6,8 @@
   // Transpose, or From layout (the fixtures' places on a layout).
   import { engine } from '../lib/engine.svelte';
   import { lineOf, readLayouts } from '../lib/layouts';
-  import { activeOf, positionsOf, ROW_COLOURS, stepOfUnit, transformCells, transforms, units, weight } from '../lib/matricks';
-  import { NO_MATRICKS, type FixtureId, type Matricks } from '../lib/types';
-  import { mxp } from '../lib/mxProto.svelte';
-  import { AXIS_IDS, LAYERS, fold, inStep, layerValue, mxUsed, place } from '../lib/mx';
+  import { activeOf, hasLayers, layer, layerText, LAYERS, places, positionsOf, ROW_COLOURS, transformCells, transforms, weight } from '../lib/matricks';
+  import { toMatricks, type FixtureId, type Matricks } from '../lib/types';
   import { screens } from '../lib/screen.svelte';
   import { ui } from '../lib/ui.svelte';
   import { cellAt, cellBounds, fit, moveCell, PH, PW, zoomAt, type View } from '../lib/selGrid';
@@ -19,9 +17,9 @@
 
   const snap = $derived(engine.snap);
   const prog = $derived(snap?.state.programmer);
-  const m = $derived<Matricks>({ ...NO_MATRICKS, ...(prog?.matricks ?? {}) });
+  const m = $derived<Matricks>(toMatricks(prog?.matricks));
   const sel = $derived(prog?.selection ?? []);
-  const engGrid = $derived<[FixtureId, number, number][]>(snap?.selection?.grid ?? sel.map((f, k) => [f, k, 0]));
+  const engGrid = $derived<[FixtureId, number, number][]>(snap?.selection?.grid?.map(([f, x, y]) => [f, x, y] as [FixtureId, number, number]) ?? sel.map((f, k) => [f, k, 0]));
   // A Setup drop shows its result at once, until the engine's grid arrives
   // (else the box flashes back to its old cell for a frame).
   let pending = $state<[FixtureId, number, number][] | null>(null);
@@ -54,50 +52,35 @@
   }
   const count = (l: { items: { fixture: FixtureId }[] }) => l.items.filter((i) => sel.some((f) => String(f) === String(i.fixture))).length;
 
-  // Unit of each fixture (for its Next step on a tap).
+  // MAtricks place of each fixture (its X unit = its Next step on a tap).
+  const ps = $derived(places(m, grid.map(([, x, y]) => [x, y, 0])));
   const info = $derived.by(() => {
-    const us = units(m, grid.map(([, x, y]) => [x, y]));
-    const act = activeOf(m, us, prog?.step ?? null);
-    const pos = positionsOf(m, act.map((i) => us[i]));
+    const act = activeOf(m, ps, prog?.step ?? null);
+    const pos = positionsOf(m, act.map((i) => ps[i][0].unit));
     const t = new Map(act.map((i, j) => [i, pos[j]]));
-    return grid.map(([f, x, y], i) => ({ f, x, y, step: stepOfUnit(m, us[i]), on: t.has(i), w: t.has(i) ? (m.align === 'off' ? t.get(i)! : weight(m.align, t.get(i)!)) : 0 }));
+    return grid.map(([f, x, y], i) => ({ f, x, y, step: ps[i][0].unit, on: t.has(i), w: t.has(i) ? (m.align === 'off' ? t.get(i)! : weight(m.align, t.get(i)!)) : 0 }));
   });
   // MA3 "MAtricks Transformation" (window setting, on by default): while
-  // Blocks, Groups, Wings or Shuffle change the shape, cells are drawn where
-  // MAtricks put them: x = fan position, one row per group / wing, fixtures
-  // that share a position share a box.
+  // Block, Group, Wings, Width, Shuffle or Shift change the shape, cells are
+  // drawn where MAtricks put them: x = X fan slot, one row per X group /
+  // wing (and Y line), fixtures that share a slot share a box. Layers
+  // (Fade, Delay, Speed, Phase) show each fixture's value in its box.
   const mxOn = $derived(settings.matricks !== false);
-  const protoOn = $derived(mxOn && mxp.mx.active && mxUsed(mxp.mx));
-  const mxView = $derived(mxOn && (transforms(m) || protoOn));
-  type Box = { key: string; ids: FixtureId[]; x: number; y: number; step: number; on: boolean; w: number; row: number | null; val?: string; wing?: number };
-  // Prototype (MA3 X/Y/Z MAtricks): cells after Width, Shuffle and Shift,
-  // dimmed outside the X/Y step, labelled with the first Layer that is set.
-  const protoBoxes = $derived.by((): Box[] => {
-    const pm = mxp.mx;
-    const c3 = grid.map(([, x, y]) => [x, y, 0] as [number, number, number]);
-    const f = fold(pm, c3), pl = place(pm, c3);
-    const set = LAYERS.filter((l) => AXIS_IDS.some((a) => pm.layers[a][l.id]));
-    return grid.map(([fx], i) => {
-      const xs = pl[i].x, ys = pl[i].y;
-      const fmt = (id: string, v: number) => (id === 'phase' ? `${Math.round(v)}°` : id === 'speed' ? `${Math.round(v)}bpm` : `${+v.toFixed(1)}s`);
-      const val = set.length ? set.map((l) => fmt(l.id, layerValue(pm, pl[i], l.id)!)).join(' ') : undefined;
-      // Shuffle / Shift move a cell to its new place on each axis.
-      const x = pm.axes.x.shuffle || pm.axes.x.shift || pm.axes.x.block > 1 ? xs.unit * Math.max(1, pm.axes.x.block) + (f[i][0] % Math.max(1, pm.axes.x.block)) : f[i][0];
-      const y = pm.axes.y.shuffle || pm.axes.y.shift ? ys.unit : f[i][1];
-      return { key: String(fx), ids: [fx], x, y, step: xs.unit, on: inStep(pm, pl[i]), w: 0, row: null, val, wing: pm.axes.x.wings > 1 ? xs.wing : pm.axes.x.group > 1 ? xs.group : undefined };
-    });
-  });
+  const shaped = $derived(mxOn && transforms(m));
+  const mxView = $derived(mxOn && (shaped || hasLayers(m)));
+  const setLayers = $derived(LAYERS.filter((l) => m.active && [m.x, m.y, m.z].some((a) => a[l.id])));
+  const valOf = (i: number) => (setLayers.length ? setLayers.map((l) => layerText(l.id, layer(m, ps[i], l.id) ?? 0)).join(' ') : undefined);
+  const xRows = $derived(m.x.group > 1 || m.x.wings > 1);
+  type Box = { key: string; ids: FixtureId[]; x: number; y: number; step: number; on: boolean; w: number; row: number | null; val?: string };
   const boxes = $derived.by((): Box[] => {
-    if (protoOn) return protoBoxes;
-    if (!mxView) return info.map((c) => ({ key: String(c.f), ids: [c.f], x: c.x, y: c.y, step: c.step, on: c.on, w: c.w, row: null }));
-    const us = units(m, grid.map(([, x, y]) => [x, y]));
-    const at = transformCells(m, us);
+    if (!shaped) return info.map((c, i) => ({ key: String(c.f), ids: [c.f], x: c.x, y: c.y, step: c.step, on: c.on, w: c.w, row: null, val: mxView ? valOf(i) : undefined }));
+    const at = transformCells(m, ps);
     const by = new Map<string, Box>();
     info.forEach((c, i) => {
       const { x, y } = at[i], k = `${x},${y}`;
       const b = by.get(k);
       if (b) { b.ids.push(c.f); b.on ||= c.on; b.w = Math.max(b.w, c.w); }
-      else by.set(k, { key: k, ids: [c.f], x, y, step: c.step, on: c.on, w: c.w, row: y });
+      else by.set(k, { key: k, ids: [c.f], x, y, step: c.step, on: c.on, w: c.w, row: xRows ? ps[i][0].group * Math.max(1, m.x.wings) + ps[i][0].wing : null, val: valOf(i) });
     });
     return [...by.values()];
   });
@@ -105,7 +88,8 @@
   const minY = $derived(Math.min(0, ...boxes.map((c) => c.y)));
   const w = $derived(Math.max(1, ...boxes.map((c) => c.x - minX + 1)));
   const rows = $derived(Math.max(1, ...boxes.map((c) => c.y - minY + 1)));
-  const rowName = $derived(m.wings > 1 ? 'W' : 'G');
+  const rowName = $derived(m.x.wings > 1 ? 'W' : 'G');
+  const rowLabels = $derived(xRows && rows === Math.max(1, ...ps.map((p) => p[0].group * Math.max(1, m.x.wings) + p[0].wing + 1)));
   // Sizes (boards 22A/22B): L = all tools, centre lines, outline, legend;
   // M = Columns, Up/Down, Fit, Setup, rest in ⋯; S = boxes and cursor, all in ⋯.
   let W = $state(0), H = $state(0);
@@ -283,7 +267,6 @@
         {@render modeKeys()}{@render downUp()}
       {/if}
       {#if !wide}{@render rest()}{/if}
-      {#if size !== 'small'}<span class="dim lb">MAtricks along {m.axis === 'y' ? 'rows (Y)' : m.axis === 'xy' ? 'diagonals (X+Y)' : 'columns (X)'}</span>{/if}
     </div>
   {/if}
   {#if msg}<div class="dim msg">{msg}</div>{/if}
@@ -297,7 +280,7 @@
       <div class="world" style="transform:translate({view.x}px,{view.y}px) scale({view.z})">
         {#if mxView && size === 'large'}
           {#each Array(w) as _, i (i)}<span class="ax m" style="left:{(minX + i) * PW}px;top:{(minY) * PH - 18}px;width:{PW - 4}px">X{i + 1}</span>{/each}
-          {#if m.groups > 1 || m.wings > 1}{#each Array(rows) as _, i (i)}<span class="ax m" style="left:{minX * PW - ROWLAB}px;top:{(minY + i) * PH}px;height:{PH - 4}px;width:{ROWLAB - 4}px;color:{ROW_COLOURS[i % ROW_COLOURS.length]}">{rowName}{i + 1}</span>{/each}{/if}
+          {#if rowLabels}{#each Array(rows) as _, i (i)}<span class="ax m" style="left:{minX * PW - ROWLAB}px;top:{(minY + i) * PH}px;height:{PH - 4}px;width:{ROWLAB - 4}px;color:{ROW_COLOURS[i % ROW_COLOURS.length]}">{rowName}{i + 1}</span>{/each}{/if}
         {/if}
         {#if size !== 'small' && boxes.length > 1}
           {@const cx = ((ob.x0 + ob.x1) / 2) * PW - 2}
@@ -313,7 +296,7 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="cell" class:off={!c.on} class:multi={c.ids.length > 1} class:dragging={g?.kind === 'box' && g.box.key === c.key}
             onpointerdown={(e) => down(e, c)}
-            style="left:{c.x * PW}px;top:{c.y * PH}px;transform:{box0(c)}{c.row !== null && (m.groups > 1 || m.wings > 1) ? `;border-bottom:3px solid ${ROW_COLOURS[c.row % ROW_COLOURS.length]}` : ''}{c.wing !== undefined ? `;border-bottom:3px solid ${ROW_COLOURS[c.wing % ROW_COLOURS.length]}` : ''}">
+            style="left:{c.x * PW}px;top:{c.y * PH}px;transform:{box0(c)}{c.row !== null ? `;border-bottom:3px solid ${ROW_COLOURS[c.row % ROW_COLOURS.length]}` : ''}">
             <div class="fill" class:neg={c.w < 0} style="height:{Math.round(Math.abs(c.w) * 100)}%"></div>
             <span class="m id">{c.ids.join(' ')}</span>
             {#if c.val !== undefined}<span class="m vl">{c.val}</span>{:else if !small}<span class="m st">{c.step + 1}</span>{/if}

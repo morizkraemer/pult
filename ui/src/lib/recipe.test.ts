@@ -9,14 +9,16 @@ const line = (m: CueLine['matricks'], timing?: CueLine['timing']): CueLine =>
 describe('recipe lines', () => {
   it('fans delay over the group (same as Rust CueLine::live)', () => {
     expect(lineFan(show, line({ delay: [0, 3] })).map((r) => r.delay)).toEqual([0, 1, 2, 3]);
-    expect(lineFan(show, line({ wings: 2, delay: [0, 2] })).map((r) => r.delay)).toEqual([0, 2, 2, 0]);
+    expect(lineFan(show, line({ wings: 2, delay: [0, 2] } as never)).map((r) => r.delay)).toEqual([0, 2, 2, 0]);
   });
   it('own fixture timing wins', () => {
     expect(lineFan(show, line({ fade: [0, 3] }, { '14': { fade: 9 } })).map((r) => r.fade)).toEqual([0, 1, 2, 9]);
   });
   it('text and off', () => {
-    expect(matricksText({ wings: 2, delay: [0, 2] })).toBe('Wings 2 · Delay 0 → 2');
-    expect(isOff({ wings: 1 })).toBe(true);
-    expect(isOff({ blocks: 2 })).toBe(false);
+    expect(matricksText({ wings: 2, delay: [0, 2] } as never)).toBe('Wings 2 · Delay 0 → 2');
+    expect(isOff({ wings: 1 } as never)).toBe(true);
+    expect(isOff({ blocks: 2 } as never)).toBe(false);
+    expect(matricksText({ x: { block: 2, group: 0, wings: 3, width: 0, shuffle: 0, shift: 0, invert: false } })).toBe('Blocks 2 · Wings 3');
+    expect(lineFan(show, line({ x: { block: 0, group: 0, wings: 2, width: 0, shuffle: 0, shift: 0, invert: false }, delay: [0, 2] })).map((r) => r.delay)).toEqual([0, 2, 2, 0]);
   });
 });

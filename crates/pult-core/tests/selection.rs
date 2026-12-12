@@ -66,7 +66,10 @@ fn blocks_set_after_a_phaser_respread_it() {
     st.set_matricks(
         &show,
         pult_core::matricks::Matricks {
-            blocks: 4,
+            x: pult_core::matricks::AxisMatricks {
+                block: 4,
+                ..Default::default()
+            },
             ..Default::default()
         },
     );

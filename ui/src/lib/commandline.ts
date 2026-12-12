@@ -5,13 +5,13 @@
 import type { ViewAction } from './layout';
 import { parseSplitTime, type SplitTime } from './calcParse';
 export { parseSplitTime, type SplitTime };
-import { NO_MATRICKS, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
+import { toMatricks, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
 import { BUTTON_SLOT, MAX_PAGE, visibleExecutor } from './executors';
 import { readLayouts } from './layouts';
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
-export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout' | 'master';
+export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout' | 'master' | 'matricks';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
@@ -101,6 +101,8 @@ add(['viewbutton', 'viewbut', 'viewb', 'vb'], { obj: 'viewbutton' });
 add(['macro', 'mac', 'ma'], { obj: 'macro' });
 add(['shape', 'shap', 'sha'], { obj: 'shape' });
 add(['layout', 'layo', 'lay'], { obj: 'layout' });
+// MA3 MAtricks pool: MAtricks 3 calls, Store / Delete / Label MAtricks 3.
+add(['matricks', 'matrick', 'matr', 'mtx'], { obj: 'matricks' });
 // MA3 Master 3.n = speed master n (only speed masters so far).
 add(['master', 'mast', 'mas'], { obj: 'master' });
 add(['learn', 'lea'], { verb: 'learn' });
@@ -539,6 +541,8 @@ export interface Plan {
   shape?: ShapeAction;
   /** A layout command (MA3 Layouts pool), carried out by the screen. */
   layout?: LayoutAction;
+  /** A MAtricks pool command (MA3 Data Pools > MAtricks), carried out by the screen. */
+  matricks?: MatricksAction;
   /** Ask with the Store options pop-up instead of storing. */
   storeAsk?: StoreAsk;
   /** Copy / Move onto an occupied slot: ask which option to run it with (MA3 pop-up). */
@@ -553,6 +557,12 @@ export type ShapeAction =
   | { op: 'link'; id: number }
   | { op: 'edit'; id: number }
   | { op: 'store'; id: number; name?: string }
+  | { op: 'label'; id: number; name: string };
+
+export type MatricksAction =
+  | { op: 'call'; id: number }
+  | { op: 'store'; id: number; name?: string }
+  | { op: 'delete'; ids: number[] }
   | { op: 'label'; id: number; name: string };
 
 export type LayoutAction =
@@ -849,6 +859,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'shape') return { commands: [], shape: { op: 'store', id: single(first), ...(p.label !== undefined ? { name: p.label } : {}) } };
       // Store Layout 2: the selection into that layout (new or added to).
       if (first.kind === 'layout') return { commands: [], layout: { op: 'store', id: single(first), ...(p.label !== undefined ? { name: p.label } : {}) } };
+      if (first.kind === 'matricks') return { commands: [], matricks: { op: 'store', id: single(first), ...(p.label !== undefined ? { name: p.label } : {}) } };
       // Store Page 3 "Encore": a page in the pool (with a name).
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label ?? '' }] };
       const typedMode = p.options.find((o) => STORE_MODES.includes(o));
@@ -941,6 +952,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'view') return { commands: [], view: { op: 'delete', ids: expand(first) } };
       if (first.kind === 'macro') return { commands: [], macro: { op: 'delete', ids: expand(first) } };
       if (first.kind === 'layout') return { commands: [], layout: { op: 'delete', ids: expand(first) } };
+      if (first.kind === 'matricks') return { commands: [], matricks: { op: 'delete', ids: expand(first) } };
       if (first.kind === 'shape') return { commands: expand(first).map((id) => ({ cmd: 'edit', op: 'delete_shape', id })) };
       switch (first.kind) {
         case 'group': case 'sequence':
@@ -983,6 +995,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'macro') return { commands: [], macro: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'layout') return { commands: [], layout: { op: 'label', id: single(first), name: p.label } };
+      if (first.kind === 'matricks') return { commands: [], matricks: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'shape') return { commands: [], shape: { op: 'label', id: single(first), name: p.label } };
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label }] };
       // MA3: Label Executor names the sequence on it.
@@ -1218,7 +1231,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const sel = first || p.ifObject ? plan({ ...p, verb: undefined, at: undefined, fade: undefined, delay: undefined, attribute: undefined }, ctx).commands : [];
       if (p.verb === 'release') return { commands: [...sel, { cmd: 'release', attributes: attribute ? [attribute] : [] }] };
       if (p.verb === 'invert') return { commands: [...sel, { cmd: 'invert' }] };
-      const m = ctx.matricks ?? NO_MATRICKS;
+      const m = toMatricks(ctx.matricks);
       const align = p.align !== undefined ? ALIGN_SYM[p.align]
         : ALIGN_ORDER[(ALIGN_ORDER.indexOf(m.align) + 1) % ALIGN_ORDER.length];
       return { commands: [...sel, { cmd: 'set_matricks', matricks: { ...m, align } }] };
@@ -1436,6 +1449,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       return { commands: [], macro: { op: 'run', id: single(first) } };
     case 'layout':
       return { commands: [], layout: { op: 'select', id: single(first) } };
+    case 'matricks':
+      return { commands: [], matricks: { op: 'call', id: single(first) } };
     case 'shape':
       // MA3: calling a shape links the edited phaser to it.
       return { commands: [], shape: { op: 'link', id: single(first) } };

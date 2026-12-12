@@ -3,10 +3,10 @@
 //! and tests all drive the console the same way.
 
 use crate::api::{Command, ExecRef};
+use pult_core::model::{Assignment, SpeedMasterId, SPEED_MASTERS};
 use pult_core::showfile::{ShowStore, VersionInfo};
 use pult_core::state::{self, EngineState};
 use pult_core::{ExecutorId, FixtureId, Frame, SequenceId, Show};
-use pult_core::model::{Assignment, SpeedMasterId, SPEED_MASTERS};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -1184,7 +1184,11 @@ impl Engine {
             }
             Command::SpeedLevel { master, value } => {
                 let m = speed_master(show, st, Some(master), &ExecRef::default())?;
-                let v = if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.5 };
+                let v = if value.is_finite() {
+                    value.clamp(0.0, 1.0)
+                } else {
+                    0.5
+                };
                 st.speed_levels.insert(m, v);
                 for e in &show.executors {
                     if e.assignment == Assignment::SpeedMaster(m) {
@@ -1255,7 +1259,12 @@ impl Engine {
                 // The selection's values before Highlight, masters and
                 // programmer fades: what its encoders show.
                 "live": self.blind_programming.as_ref().or(self.last_frame.as_ref().map(|f| &f.programming)),
-                "grid": self.state.programmer.selection.iter().zip(self.state.programmer.grid_cells()).map(|(f, (x, y))| json!([f, x, y])).collect::<Vec<_>>(),
+                "grid": self.state.programmer.selection.iter().zip(self.state.programmer.grid_cells()).map(|(f, (x, y, z))| json!([f, x, y, z])).collect::<Vec<_>>(),
+                // MAtricks per selected fixture (selection order): [unit,
+                // units, fan position, wing, group] for X, Y, Z, and the
+                // layer values it gets (fade, delay, speed, phase).
+                "places": self.state.programmer.places().iter().map(|p| p.iter().map(|a| json!([a.unit, a.units, a.t, a.wing, a.group])).collect::<Vec<_>>()).collect::<Vec<_>>(),
+                "layers": self.state.programmer.layer_values(),
             },
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
             "blind_fixtures": self.blind_fixtures,
@@ -1328,7 +1337,9 @@ fn speed_master(
         return if (1..=SPEED_MASTERS).contains(&m) {
             Ok(m)
         } else {
-            Err(format!("speed master {m} does not exist (1-{SPEED_MASTERS})"))
+            Err(format!(
+                "speed master {m} does not exist (1-{SPEED_MASTERS})"
+            ))
         };
     }
     let id = exec_id(show, st, at)?;

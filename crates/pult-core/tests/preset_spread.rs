@@ -62,7 +62,10 @@ fn same(show: &Show, a: &EngineState, b: &EngineState, on: &[u32]) {
 
 fn wings2() -> Matricks {
     Matricks {
-        wings: 2,
+        x: pult_core::matricks::AxisMatricks {
+            wings: 2,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
@@ -142,7 +145,10 @@ fn matricks_set_now_win_over_the_stored_spread() {
     let mut play = EngineState::default();
     play.select_fixtures(&show, fids(ALL), SelectMode::Replace);
     let b = Matricks {
-        blocks: 4,
+        x: pult_core::matricks::AxisMatricks {
+            block: 4,
+            ..Default::default()
+        },
         ..Default::default()
     };
     play.set_matricks(&show, b);
@@ -167,7 +173,10 @@ fn update_takes_a_new_spread() {
     let (mut show, _, id) = stored(wings2(), PresetScope::Selective);
     let mut st = recall(&show, id, &ALL);
     let b = Matricks {
-        blocks: 4,
+        x: pult_core::matricks::AxisMatricks {
+            block: 4,
+            ..Default::default()
+        },
         ..Default::default()
     };
     st.set_matricks(&show, b);

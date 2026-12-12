@@ -1998,6 +1998,10 @@ pub struct CueLine {
     /// (over the spread from Phase and MAtricks).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub phase: BTreeMap<FixtureId, f32>,
+    /// Phaser lines: a fixture's own speed in BPM (MAtricks Speed layer),
+    /// instead of the phaser's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub speed: BTreeMap<FixtureId, f32>,
 }
 
 impl CueLine {
@@ -2028,6 +2032,7 @@ impl CueLine {
         keys(&mut self.timing, re);
         keys(&mut self.spread, re);
         keys(&mut self.phase, re);
+        keys(&mut self.speed, re);
         if let LineContent::Phaser(p) = &mut self.content {
             for st in &mut p.steps {
                 keys(&mut st.fixtures, re);

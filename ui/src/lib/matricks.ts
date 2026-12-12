@@ -1,15 +1,42 @@
-// TS port of pult-core matricks.rs, for previews. Keep the two in step.
+// TS port of pult-core matricks.rs (MA3 MAtricks with X / Y / Z axes and
+// Layers). Keep the two in step: the shuffle order test pins both.
 
-import type { Align, Matricks } from './types';
+import type { Align, Matricks, MatricksAxis, MatricksLayer } from './types';
+import { NO_AXIS } from './types';
 
-const block = (m: Matricks) => Math.max(1, m.blocks);
+export type AxisId = 'x' | 'y' | 'z';
+export const AXIS_IDS: AxisId[] = ['x', 'y', 'z'];
+export const AXIS_COLOUR: Record<AxisId, string> = { x: '#b8454a', y: '#3f6fb8', z: '#3f8f5a' };
+export const LAYERS: { id: MatricksLayer; name: string; unit: string; max: number }[] = [
+  { id: 'fade', name: 'Fade', unit: 's', max: 600 },
+  { id: 'delay', name: 'Delay', unit: 's', max: 600 },
+  { id: 'speed', name: 'Speed', unit: 'BPM', max: 600 },
+  { id: 'phase', name: 'Phase', unit: '°', max: 3600 },
+];
 
-/** Selection indexes in MAtricks order (Shuffle). Same xorshift as the engine (u64). */
-export function order(m: Matricks, n: number): number[] {
+export type Cell = [number, number, number];
+/** Where MAtricks put a fixture on one axis. */
+export interface Place { unit: number; units: number; slot: [number, number]; t: number; group: number; wing: number }
+
+const gridOff = (a: MatricksAxis) => a.block <= 1 && a.group <= 1 && a.wings <= 1 && a.width <= 1 && !a.shuffle && !a.shift && a.step == null;
+const hasLayersOf = (a: MatricksAxis) => !!(a.fade || a.delay || a.speed || a.phase);
+const axes = (m: Matricks) => [m.x, m.y, m.z];
+/** The axis as it acts (Active off = plain). */
+const eff = (m: Matricks, a: MatricksAxis) => (m.active ? a : NO_AXIS);
+
+/** Plain: nothing splits or spreads the selection (Active off counts). */
+export const isOff = (m: Matricks) => !m.active || axes(m).every((a) => gridOff(a) && !hasLayersOf(a));
+export const hasLayers = (m: Matricks) => m.active && axes(m).some(hasLayersOf);
+export const axisUsed = (a: MatricksAxis) => !gridOff(a) || a.invert || hasLayersOf(a);
+/** Any setting at all, also with Active off (the window's Reset / pool). */
+export const anyUsed = (m: Matricks) => axes(m).some(axisUsed) || m.align !== 'off';
+
+/** Fisher-Yates with the engine's xorshift (u64): same seed, same order. */
+export function shuffled(seed: number, n: number): number[] {
   const out = Array.from({ length: n }, (_, i) => i);
-  if (!m.shuffle) return out;
+  if (!seed) return out;
   const M = (1n << 64n) - 1n;
-  let s = BigInt(m.shuffle) & M;
+  let s = BigInt(seed) & M;
   for (let i = n - 1; i >= 1; i--) {
     s ^= (s << 13n) & M;
     s ^= s >> 7n;
@@ -20,49 +47,95 @@ export function order(m: Matricks, n: number): number[] {
   return out;
 }
 
-/** Unit of each fixture from its selection-grid cell (same as Matricks::units). */
-export function units(m: Matricks, cells: [number, number][]): number[] {
-  const coord = ([x, y]: [number, number]) => (m.axis === 'y' ? y : m.axis === 'xy' ? x + y : x);
-  const lines = [...new Set(cells.map(coord))].sort((a, b) => a - b);
-  const ord = order(m, lines.length);
-  const posOf: number[] = [];
-  ord.forEach((r, pos) => (posOf[r] = pos));
-  return cells.map((c) => Math.floor(posOf[lines.indexOf(coord(c))] / block(m)));
+/** Fan slot of unit u among `units` after Groups and Wings: [i, count, group, wing]. */
+function slot(a: MatricksAxis, u: number, units: number): [number, number, number, number] {
+  let i = u, cnt = units, group = 0, wing = 0;
+  if (a.group > 1) { group = Math.floor(i / a.group); i %= a.group; cnt = Math.min(cnt, a.group); }
+  if (a.wings > 1 && cnt > 0) {
+    const part = Math.ceil(cnt / a.wings);
+    wing = Math.floor(i / part);
+    const start = wing * part, end = Math.min(start + part, cnt) - 1;
+    i = wing % 2 === 1 ? end - i : i - start;
+    cnt = part;
+  }
+  return [i, cnt, group, wing];
 }
 
-export function stepsOf(m: Matricks, us: number[]): number {
-  const n = us.length ? Math.max(...us) + 1 : 0;
-  return m.interleave > 1 ? Math.min(n, m.interleave) : n;
+const mod = (a: number, n: number) => ((a % n) + n) % n;
+
+/** Cells after Width (an axis folds into the next one). */
+export function fold(m: Matricks, cells: Cell[]): Cell[] {
+  let out = cells.map((c) => [...c] as Cell);
+  if (!m.active) return out;
+  const span = (k: number) => { const v = out.map((c) => c[k]); return v.length ? Math.max(...v) - Math.min(...v) + 1 : 1; };
+  for (const [k, a] of [[0, m.x], [1, m.y]] as const) {
+    if (a.width <= 1) continue;
+    const w = a.width, next = span(k + 1);
+    out = out.map((c) => { const n = [...c] as Cell; n[k] = mod(c[k], w); n[k + 1] = c[k + 1] + Math.floor(c[k] / w) * next; return n; });
+  }
+  return out;
 }
 
-export const stepOfUnit = (m: Matricks, u: number) => (m.interleave > 1 ? u % m.interleave : u);
-
-/** Active indexes sorted by unit (stable). */
-export function activeOf(m: Matricks, us: number[], step: number | null): number[] {
-  return us.map((_, i) => i).filter((i) => step === null || stepOfUnit(m, us[i]) === step).sort((a, b) => us[a] - us[b]);
-}
-
-/** Fan position 0..1 per unit of the active fixtures (Groups, Wings). */
-export function positionsOf(m: Matricks, us: number[]): number[] {
-  const distinct = [...new Set(us)].sort((a, b) => a - b);
-  return us.map((u) => {
-    let i = distinct.indexOf(u);
-    let cnt = distinct.length;
-    if (m.groups > 1) { i %= m.groups; cnt = Math.min(cnt, m.groups); }
-    if (m.wings > 1 && cnt > 0) {
-      const part = Math.ceil(cnt / m.wings);
-      const wing = Math.floor(i / part), start = wing * part, end = Math.min(start + part, cnt) - 1;
-      i = wing % 2 === 1 ? end - i : i - start;
-      cnt = part;
-    }
-    return cnt <= 1 ? 0 : i / (cnt - 1);
+/** Where MAtricks put every fixture, per axis [X, Y, Z]. */
+export function places(m: Matricks, cells: Cell[]): [Place, Place, Place][] {
+  const f = fold(m, cells);
+  const per = [0, 1, 2].map((k) => {
+    const a = eff(m, axes(m)[k]);
+    const lines = [...new Set(f.map((c) => c[k]))].sort((p, q) => p - q);
+    const n = lines.length;
+    const posOf: number[] = [];
+    shuffled(a.shuffle, n).forEach((r, pos) => (posOf[r] = pos));
+    const b = Math.max(1, a.block);
+    const units = Math.ceil(n / b);
+    return f.map((c): Place => {
+      let pos = posOf[lines.indexOf(c[k])];
+      if (a.shift && n > 0) pos = mod(pos + a.shift, n);
+      const unit = Math.floor(pos / b);
+      const [i, cnt, group, wing] = slot(a, unit, units);
+      return { unit, units, slot: [i, cnt], t: cnt <= 1 ? 0 : i / (cnt - 1), group, wing };
+    });
   });
+  return f.map((_, i) => [per[0][i], per[1][i], per[2][i]]);
 }
 
-const row = (n: number): [number, number][] => Array.from({ length: n }, (_, k) => [k, 0]);
-export const stepCount = (m: Matricks, n: number) => stepsOf(m, units(m, row(n)));
-/** Fan positions of n fixtures in a row, in order. */
-export const positions = (m: Matricks, n: number) => positionsOf(m, Array.from({ length: n }, (_, k) => Math.floor(k / block(m))));
+/** In the Y and Z steps (X: the programmer's step)? */
+export const inYZStep = (m: Matricks, p: Place[]) => !m.active || ([[m.y, p[1]], [m.z, p[2]]] as const).every(([a, pl]) => a.step == null || pl.unit === a.step);
+
+/** A layer's value: each axis that sets it adds From + (To - From) * position. Null when none does. */
+export function layer(m: Matricks, p: Place[], l: MatricksLayer): number | null {
+  if (!m.active) return null;
+  let v: number | null = null;
+  axes(m).forEach((a, k) => { const r = a[l]; if (r) v = (v ?? 0) + r[0] + (r[1] - r[0]) * p[k].t; });
+  return v;
+}
+
+// ---- along X (fans, Align, Next / Prev) ----
+
+/** X unit (Next / Prev step) of each fixture. */
+export const units = (m: Matricks, cells: Cell[]) => places(m, cells).map((p) => p[0].unit);
+export const stepsOf = (us: number[]) => (us.length ? Math.max(...us) + 1 : 0);
+
+/** Fixtures in the X step (all for null) that are also in the Y / Z steps, sorted by X unit. */
+export function activeOf(m: Matricks, ps: Place[][], step: number | null): number[] {
+  return ps.map((_, i) => i).filter((i) => (step === null || ps[i][0].unit === step) && inYZStep(m, ps[i])).sort((a, b) => ps[a][0].unit - ps[b][0].unit);
+}
+
+/** Fan slot [i, n] of each of these X units: counted among themselves, then X Groups / Wings. */
+export function slotsOf(m: Matricks, us: number[]): [number, number][] {
+  const distinct = [...new Set(us)].sort((a, b) => a - b);
+  const a = eff(m, m.x);
+  return us.map((u) => { const [i, n] = slot(a, distinct.indexOf(u), distinct.length); return [i, n]; });
+}
+export const positionsOf = (m: Matricks, us: number[]) => slotsOf(m, us).map(([i, n]) => (n <= 1 ? 0 : i / (n - 1)));
+
+export const row = (n: number): Cell[] => Array.from({ length: n }, (_, k) => [k, 0, 0]);
+export const stepCount = (m: Matricks, n: number) => stepsOf(units(m, row(n)));
+export const active = (m: Matricks, n: number, step: number | null) => activeOf(m, places(m, row(n)), step);
+/** Fan positions of n fixtures in a row, in that order (no Shuffle). */
+export function positions(m: Matricks, n: number): number[] {
+  const b = m.active ? Math.max(1, m.x.block) : 1;
+  return positionsOf(m, Array.from({ length: n }, (_, k) => Math.floor(k / b)));
+}
 
 export function weight(a: Align, t: number): number {
   switch (a) {
@@ -80,32 +153,27 @@ export const ALIGNS: { id: Align; sym: string; name: string }[] = [
   { id: 'edges', sym: '><', name: 'edges most' }, { id: 'centre', sym: '<>', name: 'centre most' },
 ];
 
-export const AXES: { id: 'x' | 'y' | 'xy'; name: string }[] = [
-  { id: 'x', name: 'X: columns' }, { id: 'y', name: 'Y: rows' }, { id: 'xy', name: 'X+Y: diagonals' },
-];
-
 /** True when MAtricks change the grid's shape (MA3 MAtricks Transformation). */
-export const transforms = (m: Matricks) => m.blocks > 1 || m.groups > 1 || m.wings > 1 || m.shuffle > 0;
+export const transforms = (m: Matricks) => m.active && axes(m).some((a) => a.block > 1 || a.group > 1 || a.wings > 1 || a.width > 1 || !!a.shuffle || !!a.shift);
 
 /**
  * Where each fixture sits after MAtricks (MA3 "MAtricks Transformation"):
- * x = its fan position (fixtures in one block or grid line share it),
- * y = its group / wing (Groups and Wings each get their own rows, a mirrored
- * wing reads right to left under the first). `us` from `units`.
+ * x = its X fan slot (fixtures in one block or grid column share it),
+ * y = its X group / wing (each its own row, a mirrored wing reads right to
+ * left under the first), plus its Y line when Y is in play.
  */
-export function transformCells(m: Matricks, us: number[]): { x: number; y: number }[] {
-  const distinct = [...new Set(us)].sort((a, b) => a - b);
-  return us.map((u) => {
-    let i = distinct.indexOf(u), cnt = distinct.length, y = 0;
-    if (m.groups > 1) { y = Math.floor(i / m.groups); i %= m.groups; cnt = Math.min(cnt, m.groups); }
-    if (m.wings > 1 && cnt > 0) {
-      const part = Math.ceil(cnt / m.wings);
-      const wing = Math.floor(i / part), start = wing * part, end = Math.min(start + part, cnt) - 1;
-      i = wing % 2 === 1 ? end - i : i - start;
-      y = y * m.wings + wing;
-    }
-    return { x: i, y };
+export function transformCells(m: Matricks, ps: Place[][]): { x: number; y: number }[] {
+  const yLines = m.active && (m.x.width > 1 || axisUsed(m.y));
+  const ys = Math.max(1, ...ps.map((p) => p[1].units));
+  return ps.map(([px, py]) => {
+    const rowX = px.group * Math.max(1, m.x.wings) + px.wing;
+    return { x: px.slot[0], y: yLines ? rowX * ys + py.unit : rowX };
   });
+}
+
+/** Short text of a layer value: "2s", "90°", "120bpm". */
+export function layerText(l: MatricksLayer, v: number): string {
+  return l === 'phase' ? `${Math.round(v)}°` : l === 'speed' ? `${Math.round(v)}bpm` : `${+v.toFixed(1)}s`;
 }
 
 /** Colours for MAtricks rows (wings / groups), shared by the Layout view and Selection grid. */

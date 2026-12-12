@@ -390,6 +390,10 @@ fn resolve_inner(
         }
     }
     let hold = (p.single_step).then(|| if p.all_steps { 0 } else { p.phaser_step });
+    // MAtricks layers: Phase / Speed on the phaser lines, Fade / Delay as
+    // each fixture's timing.
+    let layered = p.lines_with_layers(show);
+    let timing = p.timing_with_layers();
     for line in p.inactive_lines.iter().filter(|_| phasers) {
         let since = crate::state::phaser_key(line).and_then(|k| p.phaser_started.get(&k).copied());
         apply_phaser(
@@ -405,17 +409,16 @@ fn resolve_inner(
             Merge::Stage,
         );
     }
-    for line in p.lines.iter().filter(|_| phasers) {
+    for line in layered.iter().filter(|_| phasers) {
         // A phaser just applied ripples in by the programmer's per-fixture
         // fade and delay (Fade / Delay layers).
         let since = crate::state::phaser_key(line).and_then(|k| p.phaser_started.get(&k).copied());
         let w = |id: FixtureId, _: f32, _: f64| match since {
             None => 1.0,
             Some(t0) => {
-                let own = p
-                    .timing
+                let own = timing
                     .get(&id)
-                    .or_else(|| p.timing.get(&id.main()))
+                    .or_else(|| timing.get(&id.main()))
                     .copied()
                     .unwrap_or_default();
                 progress(
@@ -1258,6 +1261,28 @@ fn apply_phaser(
         let count = units.len();
         for (k, id) in units.into_iter().enumerate() {
             let Some(u) = show.unit(id) else { continue };
+            // MAtricks Speed layer: this fixture runs at its own BPM, on a
+            // clock of its own.
+            let own_bpm = line
+                .speed
+                .get(&id)
+                .or_else(|| line.speed.get(&id.main()))
+                .copied();
+            let (rate, cycles, shot) = match own_bpm {
+                None => (rate, cycles, shot),
+                Some(bpm) => {
+                    let r = phaser::rate_bpm(p, bpm, speed);
+                    let c = match (p.sync, start) {
+                        (false, Some(t0)) => (t - t0).max(0.0) * r,
+                        _ => state.phaser_cycles(
+                            &format!("{}/u{id}", crate::state::phaser_clock_key(&key, p, attr)),
+                            t,
+                            r,
+                        ),
+                    };
+                    (r, c, start.map(|t0| (t - t0).max(0.0) * r))
+                }
+            };
             let own = line.phase.get(&id).or_else(|| line.phase.get(&id.main()));
             let phase = match own {
                 // MA3 Change Phase: this fixture's own phase.

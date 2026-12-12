@@ -32,7 +32,10 @@ fn wings_mirror_the_fan_and_follow_group_changes() {
     let mut show = sample_show();
     let l = rgb_line(LineMatricks {
         matricks: Matricks {
-            wings: 2,
+            x: pult_core::matricks::AxisMatricks {
+                wings: 2,
+                ..Default::default()
+            },
             ..Default::default()
         },
         delay: Some([0.0, 2.0]),
@@ -74,14 +77,17 @@ fn own_fixture_timing_wins_over_the_fan() {
 fn line_matricks_round_trip_through_json() {
     let l = rgb_line(LineMatricks {
         matricks: Matricks {
-            blocks: 2,
+            x: pult_core::matricks::AxisMatricks {
+                block: 2,
+                ..Default::default()
+            },
             ..Default::default()
         },
         fade: Some([1.0, 2.0]),
         delay: None,
     });
     let j = serde_json::to_value(&l).unwrap();
-    assert_eq!(j["matricks"]["blocks"], 2);
+    assert_eq!(j["matricks"]["x"]["block"], 2);
     assert_eq!(j["matricks"]["fade"], serde_json::json!([1.0, 2.0]));
     let back: CueLine = serde_json::from_value(j).unwrap();
     assert_eq!(back, l);
@@ -170,7 +176,10 @@ fn store_keeps_matricks_on_a_group_phaser_line() {
     st.set_matricks(
         &show,
         Matricks {
-            wings: 2,
+            x: pult_core::matricks::AxisMatricks {
+                wings: 2,
+                ..Default::default()
+            },
             ..Default::default()
         },
     );
@@ -178,7 +187,7 @@ fn store_keeps_matricks_on_a_group_phaser_line() {
     let lines = st.programmer_as_lines(&show);
     let l = lines.iter().find(|l| l.phaser(&show).is_some()).unwrap();
     assert_eq!(l.target, Target::Group(1));
-    assert_eq!(l.matricks.unwrap().matricks.wings, 2);
+    assert_eq!(l.matricks.unwrap().matricks.x.wings, 2);
     assert!(l.spread.is_empty());
     assert_eq!(l.live(&show).spread[&fid(14)], (0, 2));
 }

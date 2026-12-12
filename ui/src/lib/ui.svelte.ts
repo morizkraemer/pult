@@ -11,7 +11,8 @@ import { phaserEdit } from './phaserEdit.svelte';
 import { patchDraft } from './patchDraft.svelte';
 import { help } from './help.svelte';
 import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
-import type { LayoutAction, MacroAction, ShapeAction } from './commandline';
+import type { LayoutAction, MacroAction, MatricksAction, ShapeAction } from './commandline';
+import { matricks } from './matricksState.svelte';
 import { arrange, freeRow, place, readLayouts, type Layout } from './layouts';
 import { shapeEdit } from './shapeEdit.svelte';
 import { shapeOf } from './shapes';
@@ -129,6 +130,7 @@ class Ui {
       if (p.macro) await this.macro(p.macro, depth);
       if (p.shape) await this.shape(p.shape);
       if (p.layout) await this.layout(p.layout);
+      if (p.matricks) await this.matricksPool(p.matricks);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.selectSequence !== undefined) this.selectSequence(p.selectSequence);
       if (p.editExecutor !== undefined) screens.popup = { kind: 'executor' };
@@ -169,6 +171,15 @@ class Ui {
   // ------------------------------------------------------------ shapes ----
 
   /** Layout n / Store / Delete / Label Layout (MA3 Layouts pool). */
+  async matricksPool(a: MatricksAction) {
+    switch (a.op) {
+      case 'call': return matricks.call(a.id);
+      case 'store': return matricks.store(a.id, a.name);
+      case 'delete': return matricks.remove(a.ids);
+      case 'label': return matricks.label(a.id, a.name);
+    }
+  }
+
   async layout(a: LayoutAction) {
     const ls = readLayouts(engine.show?.ui);
     const save = (next: Layout[]) => engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null });

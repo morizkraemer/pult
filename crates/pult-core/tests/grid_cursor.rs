@@ -11,7 +11,7 @@ fn cells(st: &EngineState) -> Vec<(FixtureId, i32, i32)> {
         .iter()
         .copied()
         .zip(p.grid_cells())
-        .map(|(f, (x, y))| (f, x, y))
+        .map(|(f, (x, y, _))| (f, x, y))
         .collect()
 }
 
@@ -75,6 +75,7 @@ fn a_group_keeps_its_grid() {
                 fixture: fid(f),
                 x,
                 y,
+                z: 0,
             })
             .to_vec(),
     );
@@ -123,6 +124,7 @@ fn down_spreads_cells_inside_each_fixture_and_up_goes_back() {
                 fixture: fid(f),
                 x,
                 y,
+                z: 0,
             })
             .to_vec(),
     );

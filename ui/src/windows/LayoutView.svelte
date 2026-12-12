@@ -14,8 +14,8 @@
   import type { FixtureId } from '../lib/types';
   import { unitExists } from '../lib/fixtureId';
   import { sizeClass } from '../lib/winSize';
-  import { ROW_COLOURS, transformCells, transforms, units } from '../lib/matricks';
-  import { NO_MATRICKS } from '../lib/types';
+  import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
+  import { toMatricks } from '../lib/types';
   import { arrange, bounds, firstFreeLayout, freeRow, gridAfterLasso, lassoCells, look, place, readLayouts, sameLayouts, containsBox, snap, type Arrangement, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -53,11 +53,11 @@
   // Blocks, Groups, Wings or Shuffle are set, each selected fixture gets its
   // group / wing colour and, at large size, its fan position (X) number.
   const mx = $derived.by(() => {
-    const m = { ...NO_MATRICKS, ...(pr?.matricks ?? {}) };
+    const m = toMatricks(pr?.matricks);
     if (settings.matricks === false || !transforms(m)) return null;
-    const grid = snapState?.selection?.grid ?? (pr?.selection ?? []).map((f, k): [FixtureId, number, number] => [f, k, 0]);
-    const at = transformCells(m, units(m, grid.map(([, x, y]) => [x, y])));
-    const rowsUsed = m.groups > 1 || m.wings > 1;
+    const grid = snapState?.selection?.grid ?? (pr?.selection ?? []).map((f, k): [FixtureId, number, number, number] => [f, k, 0, 0]);
+    const at = transformCells(m, places(m, grid.map(([, x, y, z]) => [x, y, z ?? 0])));
+    const rowsUsed = at.some((c) => c.y > 0);
     return new Map(grid.map(([f], i) => [String(f), { x: at[i].x, colour: rowsUsed ? ROW_COLOURS[at[i].y % ROW_COLOURS.length] : null }]));
   });
   const prog = $derived(show && pr ? programmerAttributes(show, pr.lines, pr.values) : new Map());
@@ -271,7 +271,7 @@
       const ids = cells.map((c) => c.fixture);
       if (!ids.length) return;
       // Cells the selection has now (none when the next selection starts fresh).
-      const old = pr?.fresh || !pr?.selection.length ? [] : (snapState?.selection?.grid ?? pr.selection.map((f, k): [FixtureId, number, number] => [f, k, 0]));
+      const old = pr?.fresh || !pr?.selection.length ? [] : (snapState?.selection?.grid?.map(([f, x, y]): [FixtureId, number, number] => [f, x, y]) ?? pr.selection.map((f, k): [FixtureId, number, number] => [f, k, 0]));
       engine.fire({ cmd: 'select', fixtures: ids, mode: 'add' });
       if (selMode === '2d') {
         const g = gridAfterLasso(old, cells);

@@ -3,7 +3,6 @@
 //! state without changing it.
 
 use crate::attribute::{Attribute, PresetKind};
-pub use crate::matricks::Axis;
 use crate::matricks::Matricks;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -407,6 +406,13 @@ pub struct GridCell {
     pub fixture: FixtureId,
     pub x: i32,
     pub y: i32,
+    /// MA3 3D selection grid; 0 for a flat grid.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub z: i32,
+}
+
+fn is_zero(v: &i32) -> bool {
+    *v == 0
 }
 
 /// MA3 Move Grid Cursor: where the grid cursor goes after a selection.
@@ -477,27 +483,34 @@ impl Programmer {
 
     /// Selection-grid cell of every selected fixture, in selection order.
     /// Fixtures without a cell set go in a new row below the set ones.
-    pub fn grid_cells(&self) -> Vec<(i32, i32)> {
+    pub fn grid_cells(&self) -> Vec<(i32, i32, i32)> {
         if self.grid.is_empty() {
-            return (0..self.selection.len()).map(|k| (k as i32, 0)).collect();
+            return (0..self.selection.len())
+                .map(|k| (k as i32, 0, 0))
+                .collect();
         }
         let row = self.grid.iter().map(|c| c.y).max().unwrap_or(0) + 1;
         let mut x = 0;
         self.selection
             .iter()
             .map(|f| match self.grid.iter().find(|c| c.fixture == *f) {
-                Some(c) => (c.x, c.y),
+                Some(c) => (c.x, c.y, c.z),
                 None => {
                     x += 1;
-                    (x - 1, row)
+                    (x - 1, row, 0)
                 }
             })
             .collect()
     }
 
-    /// MAtricks unit of every selected fixture (selection order).
+    /// Where MAtricks put every selected fixture (selection order).
+    pub fn places(&self) -> Vec<[crate::matricks::Place; 3]> {
+        self.matricks.places(&self.grid_cells())
+    }
+
+    /// MAtricks X unit of every selected fixture (selection order).
     fn units(&self) -> Vec<usize> {
-        self.matricks.units(&self.grid_cells())
+        self.places().iter().map(|p| p[0].unit).collect()
     }
 
     /// Next/Prev steps the selection has.
@@ -505,14 +518,89 @@ impl Programmer {
         self.matricks.steps_of(&self.units())
     }
 
-    /// The fixtures commands act on: the current Next/Prev step, else the
-    /// whole selection. In MAtricks order (grid lines, Shuffle).
+    /// The fixtures commands act on: the current Next/Prev step (and the
+    /// MAtricks Y / Z steps), else the whole selection. In MAtricks order.
     pub fn active_selection(&self) -> Vec<FixtureId> {
         self.matricks
-            .active_of(&self.units(), self.step)
+            .active_of(&self.places(), self.step)
             .into_iter()
             .map(|i| self.selection[i])
             .collect()
+    }
+
+    /// MAtricks layers (Fade, Delay, Speed, Phase) of every selected
+    /// fixture that one of them reaches. Empty while no layer is set.
+    pub fn layer_values(&self) -> BTreeMap<FixtureId, crate::matricks::LayerValues> {
+        use crate::matricks::Layer;
+        let m = &self.matricks;
+        if !m.has_layers() {
+            return BTreeMap::new();
+        }
+        self.selection
+            .iter()
+            .zip(self.places())
+            .map(|(f, p)| {
+                (
+                    *f,
+                    crate::matricks::LayerValues {
+                        fade: m.layer(&p, Layer::Fade),
+                        delay: m.layer(&p, Layer::Delay),
+                        speed: m.layer(&p, Layer::Speed),
+                        phase: m.layer(&p, Layer::Phase),
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// The fixture's fade / delay: its own (Fade / Delay encoder layers),
+    /// else the MAtricks layers.
+    pub fn timing_with_layers(&self) -> BTreeMap<FixtureId, crate::model::FixtureTiming> {
+        let mut out = self.timing.clone();
+        for (f, l) in self.layer_values() {
+            if l.fade.is_none() && l.delay.is_none() {
+                continue;
+            }
+            let e = out.entry(f).or_default();
+            if e.fade.is_none() {
+                e.fade = l.fade.map(|v| v.max(0.0));
+            }
+            if e.delay.is_none() {
+                e.delay = l.delay.map(|v| v.max(0.0));
+            }
+        }
+        out
+    }
+
+    /// The programmer's lines with the MAtricks Phase and Speed layers put
+    /// on its phaser lines for the fixtures that have no phase of their
+    /// own. Borrowed when no layer is set.
+    pub fn lines_with_layers(&self, show: &Show) -> std::borrow::Cow<'_, [CueLine]> {
+        let layers = self.layer_values();
+        if !layers
+            .values()
+            .any(|l| l.phase.is_some() || l.speed.is_some())
+        {
+            return std::borrow::Cow::Borrowed(&self.lines);
+        }
+        let mut lines = self.lines.clone();
+        for l in &mut lines {
+            if l.phaser(show).is_none() {
+                continue;
+            }
+            for f in show.resolve_target(&l.target) {
+                let Some(v) = layers.get(&f).or_else(|| layers.get(&f.main())) else {
+                    continue;
+                };
+                if let Some(ph) = v.phase {
+                    l.phase.entry(f).or_insert(ph.rem_euclid(360.0));
+                }
+                if let Some(sp) = v.speed {
+                    l.speed.entry(f).or_insert(sp.max(0.0));
+                }
+            }
+        }
+        std::borrow::Cow::Owned(lines)
     }
 
     /// Next free id for a phaser of the programmer's own.
@@ -547,8 +635,9 @@ impl Programmer {
     /// Fan position 0..1 of each active fixture (MAtricks Blocks, Groups,
     /// Wings over the selection grid), in active-selection order.
     pub fn fan_positions(&self) -> Vec<(FixtureId, f32)> {
-        let units = self.units();
-        let idx = self.matricks.active_of(&units, self.step);
+        let places = self.places();
+        let units: Vec<usize> = places.iter().map(|p| p[0].unit).collect();
+        let idx = self.matricks.active_of(&places, self.step);
         let pos = self
             .matricks
             .positions_of(&idx.iter().map(|&i| units[i]).collect::<Vec<_>>());
@@ -1327,7 +1416,7 @@ impl EngineState {
     fn rebuild_selection(&mut self, show: Option<&Show>) {
         let p = &mut self.programmer;
         let was_plain = p.grid.is_empty();
-        let old: Vec<(FixtureId, (i32, i32))> =
+        let old: Vec<(FixtureId, (i32, i32, i32))> =
             p.selection.iter().copied().zip(p.grid_cells()).collect();
         p.selection = match show {
             Some(show) => flatten(show, &p.sources),
@@ -1355,14 +1444,20 @@ impl EngineState {
                 fixture: *f,
                 x: k as i32,
                 y: 0,
+                z: 0,
             }));
             if at_end {
                 p.cursor = (kept.len() as i32, 0);
             }
         } else {
             cells.extend(kept.iter().map(|f| {
-                let (x, y) = old.iter().find(|(o, _)| o == f).unwrap().1;
-                GridCell { fixture: *f, x, y }
+                let (x, y, z) = old.iter().find(|(o, _)| o == f).unwrap().1;
+                GridCell {
+                    fixture: *f,
+                    x,
+                    y,
+                    z,
+                }
             }));
         }
         let new: Vec<FixtureId> = sel.iter().copied().filter(|f| !kept.contains(f)).collect();
@@ -1683,6 +1778,17 @@ impl EngineState {
         if p.step.is_some_and(|s| s >= n) {
             p.step = None;
         }
+        // Y / Z steps past the end show all again.
+        let places = p.places();
+        for (k, a) in [&mut p.matricks.y, &mut p.matricks.z]
+            .into_iter()
+            .enumerate()
+        {
+            let units = places.first().map_or(0, |pl| pl[k + 1].units);
+            if a.step.is_some_and(|s| s >= units) {
+                a.step = None;
+            }
+        }
     }
 
     /// MA3 grid cursor: where the next selected fixture goes, and how the
@@ -1717,11 +1823,12 @@ impl EngineState {
         let grid: Vec<GridCell> = subs
             .iter()
             .zip(p.grid_cells())
-            .flat_map(|(s, (x, y))| {
+            .flat_map(|(s, (x, y, z))| {
                 s.iter().enumerate().map(move |(k, f)| GridCell {
                     fixture: *f,
                     x: x * n + k as i32,
                     y,
+                    z,
                 })
             })
             .collect();
@@ -1771,6 +1878,17 @@ impl EngineState {
         let n = p.step_count();
         if p.step.is_some_and(|s| s >= n) {
             p.step = None;
+        }
+        // Y / Z steps past the end show all again.
+        let places = p.places();
+        for (k, a) in [&mut p.matricks.y, &mut p.matricks.z]
+            .into_iter()
+            .enumerate()
+        {
+            let units = places.first().map_or(0, |pl| pl[k + 1].units);
+            if a.step.is_some_and(|s| s >= units) {
+                a.step = None;
+            }
         }
         // Phasers already running on this selection take the new spread
         // (Blocks 4 after the phaser was applied still makes blocks of 4).
@@ -2708,7 +2826,8 @@ impl EngineState {
     /// Turns the active programmer into cue lines: recipe lines first, then
     /// values lines (one per set of fixtures with the same values).
     pub fn programmer_as_lines(&self, show: &Show) -> Vec<CueLine> {
-        let mut lines = self.programmer.lines.clone();
+        // MAtricks layers go in as each fixture's phase, speed and timing.
+        let mut lines = self.programmer.lines_with_layers(show).into_owned();
         // A phaser on a group keeps the MAtricks it was spread with as line
         // MAtricks (MA3 recipe), so the spread follows later group changes.
         // Only when the group was the whole selection and had no selection
@@ -2749,7 +2868,7 @@ impl EngineState {
         }
         // Individual fade / delay go into the lines of the fixtures they
         // belong to (a fixture's timing also covers its cells).
-        let timing = &self.programmer.timing;
+        let timing = &self.programmer.timing_with_layers();
         if !timing.is_empty() {
             for l in &mut lines {
                 let ids: BTreeSet<FixtureId> = show
@@ -3222,6 +3341,7 @@ fn place_at_cursor(
             fixture: f,
             x: *lx,
             y: ly,
+            z: 0,
         });
         *lx += 1;
     };
@@ -3262,6 +3382,7 @@ fn place_at_cursor(
                         fixture: *f,
                         x: lx + x,
                         y: ly + y,
+                        z: 0,
                     });
                     max_y = max_y.max(ly + y);
                 }
@@ -3760,7 +3881,7 @@ pub fn store_group(
     let grid = if p.grid.is_empty() {
         Vec::new()
     } else {
-        p.grid_cells()
+        p.grid_cells().into_iter().map(|(x, y, _)| (x, y)).collect()
     };
     let g = Group {
         id,
@@ -3784,9 +3905,8 @@ fn programmer_spread(
     key: &Option<String>,
 ) -> crate::model::PresetSpread {
     let mut s = crate::model::PresetSpread::default();
-    for l in state
-        .programmer
-        .lines
+    let layered = state.programmer.lines_with_layers(show);
+    for l in layered
         .iter()
         .filter(|l| l.phaser(show).is_some() && phaser_key(l) == *key)
     {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { currentName, numberedNames, parse, pressFunction, plan, shiftMoves, tokenize, type Context } from './commandline';
-import type { Show } from './types';
+import { NO_MATRICKS, type Show } from './types';
 
 const show: Show = {
   format_version: 1, name: 'T', fixture_types: [],
@@ -361,7 +361,7 @@ describe('programming depth', () => {
   it('Invert and Align', () => {
     expect(r('Invert').commands).toEqual([{ cmd: 'invert' }]);
     expect(r('Group 1 Invert').commands).toEqual([{ cmd: 'select_group', group: 1, mode: 'add' }, { cmd: 'invert' }]);
-    const m = { blocks: 0, groups: 0, wings: 0, interleave: 0, shuffle: 0, align: 'rise' as const, axis: 'x' as const };
+    const m = { ...NO_MATRICKS, align: 'rise' as const };
     expect(r('Align', { matricks: m }).commands).toEqual([{ cmd: 'set_matricks', matricks: { ...m, align: 'fall' } }]);
     expect(r('Align ><', { matricks: m }).commands).toEqual([{ cmd: 'set_matricks', matricks: { ...m, align: 'edges' } }]);
     expect(r('Align off', { matricks: m }).commands[0]).toMatchObject({ matricks: { align: 'off' } });
@@ -624,5 +624,16 @@ describe('speed masters (MA3 Master 3.x)', () => {
     expect(() => run('Master 2.1 At 50')).toThrow(/speed masters/);
     expect(() => run('Master 3.17 At 50')).toThrow(/3.1 to 3.16/);
     expect(() => run('Master 3 At 50')).toThrow(/Master 3.1/);
+  });
+});
+
+describe('MAtricks pool (MA3 Store MAtricks n, MAtricks n)', () => {
+  const show = { fixtures: [], groups: [], presets: [], sequences: [], executors: [] } as unknown as Show;
+  const ctx = { show, page: 1 } as unknown as Context;
+  it('calls, stores, labels and deletes', () => {
+    expect(plan(parse('MAtricks 3'), ctx).matricks).toEqual({ op: 'call', id: 3 });
+    expect(plan(parse('Store MAtricks 2'), ctx).matricks).toEqual({ op: 'store', id: 2 });
+    expect(plan(parse('Label MAtricks 2 "Wings"'), ctx).matricks).toEqual({ op: 'label', id: 2, name: 'Wings' });
+    expect(plan(parse('Delete MAtricks 1 Thru 3'), ctx).matricks).toEqual({ op: 'delete', ids: [1, 2, 3] });
   });
 });

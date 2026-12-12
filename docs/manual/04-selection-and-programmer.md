@@ -93,18 +93,37 @@ picker as a pop-up.
 
 ## MAtricks
 
-The *MAtricks* window, or Align, sets how values and phasers spread across
-the selection: **Blocks, Groups, Wings, Interleave, Shuffle** and **Align**.
+The *MAtricks* window (Encoder bar **MAtricks**, or the window pool) sets how
+the selection is split up and how values, times and phasers spread across it.
+As on MA3, each grid axis **X**, **Y** and **Z** has its own settings; the
+**X / Y / Z** keys choose which axis columns the window shows. The result
+shows in the *Selection grid* (MAtricks view).
+
+- **Grid**: Step (Next / Prev per axis), **Block** (neighbours act as one),
+  **Group** (the fan restarts every n), **Wings** (the fan mirrors n times),
+  **Width** (fold the axis into rows of n; XWidth 2 = the old Interleave,
+  odd / even).
+- **Layers**: **Fade**, **Delay**, **Speed** (BPM) and **Phase** (degrees)
+  spread From → To along an axis. Axes add up: Phase on X and Delay on Y
+  work together. Phase and Speed act on running phasers; Store writes each
+  fixture's value into the cue.
+- **Shuffle** (a seed: same seed, same order) and **Shift** per axis.
+- **Active** turns MAtricks off and on again without losing the settings.
+  **Reset** clears them.
 
 Align modes: Off, `/` (fan out from the middle: first one way, last the
 other), `<` (most change on the last fixture), `>` (most on the first), `><`
 (both ends), `<>` (the middle). Type `Align /`, `Align <`… or press
-**Align** to cycle.
+**Align** to cycle. Fans and Align count along X.
+
+**MAtricks pool**: tap an empty tile or type `Store MAtricks 3` to keep the
+current settings; tap the tile or type `MAtricks 3` to call them back.
+`Label MAtricks 3 "Wings"` and `Delete MAtricks 3` work as on other pools.
 
 MAtricks reset on the first Clear and on a new selection.
 
-> **Note:** on a 2D selection grid MAtricks count grid columns, not fixtures;
-> the window says so.
+> **Not yet:** MA3's Invert X/Y/Z, InvertStyle, Transform Mirror and
+> ShuffleMode.
 
 ## Selection grid
 

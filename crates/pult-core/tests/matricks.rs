@@ -21,7 +21,10 @@ fn fan_spreads_across_the_selection() {
     st.set_matricks(
         &show,
         Matricks {
-            wings: 2,
+            x: pult_core::matricks::AxisMatricks {
+                wings: 2,
+                ..Default::default()
+            },
             ..Default::default()
         },
     );
@@ -41,7 +44,10 @@ fn interleave_steps_and_align_weights_encoders() {
     st.set_matricks(
         &show,
         Matricks {
-            interleave: 2,
+            x: pult_core::matricks::AxisMatricks {
+                width: 2,
+                ..Default::default()
+            },
             ..Default::default()
         },
     );
@@ -81,6 +87,7 @@ fn selection_grid_columns_fan_together() {
         fixture: fid(f),
         x,
         y,
+        z: 0,
     };
     st.set_grid(vec![
         cell(11, 0, 0),
@@ -126,6 +133,7 @@ fn a_new_selection_starts_a_new_grid() {
         fixture: fid(f),
         x,
         y,
+        z: 0,
     };
     st.set_grid(vec![
         cell(11, 0, 0),
