@@ -16,7 +16,7 @@ fn same(a: f32, b: f32) -> bool {
 
 /// Ids of a line's target, as a set of main fixtures and cells.
 fn ids_of(show: &Show, l: &CueLine) -> BTreeSet<FixtureId> {
-    show.resolve_target(&l.target).into_iter().collect()
+    show.line_targets(l).into_iter().collect()
 }
 
 /// Do two id sets share a fixture (a cell counts as its fixture)?
@@ -98,7 +98,7 @@ pub fn write_in_place(
         let vals = vals.clone();
         let mut hit = false;
         let mut per = Vec::new();
-        for f in show.resolve_target(&lines[i].target) {
+        for f in show.line_targets(&lines[i]) {
             let mut v = vals.clone();
             for (a, old) in v.iter_mut() {
                 if !done.insert((f, a.clone())) {
@@ -190,7 +190,7 @@ pub fn tidy_lines(show: &Show, lines: &mut Vec<CueLine>) -> usize {
         let keys: Vec<(FixtureId, Attribute, f32)> = crate::render::line_values(show, &lines[i]);
         let mut dead = false;
         let mut per = Vec::new();
-        for f in show.resolve_target(&lines[i].target) {
+        for f in show.line_targets(&lines[i]) {
             let mut v = vals.clone();
             v.retain(|a, _| {
                 let units = show.expand(&[f], a);

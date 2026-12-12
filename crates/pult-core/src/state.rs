@@ -588,7 +588,7 @@ impl Programmer {
             if l.phaser(show).is_none() {
                 continue;
             }
-            for f in show.resolve_target(&l.target) {
+            for f in show.line_targets(l) {
                 let Some(v) = layers.get(&f).or_else(|| layers.get(&f.main())) else {
                     continue;
                 };
@@ -1900,8 +1900,7 @@ impl EngineState {
             if l.phaser(show).is_none() || !targets.contains(&l.target) {
                 continue;
             }
-            let fixtures: BTreeSet<FixtureId> =
-                show.resolve_target(&l.target).into_iter().collect();
+            let fixtures: BTreeSet<FixtureId> = show.line_targets(l).into_iter().collect();
             l.spread = slots
                 .iter()
                 .filter(|(f, _)| fixtures.contains(f))
@@ -2317,7 +2316,7 @@ impl EngineState {
                                         || s.fixtures.values().any(|v| v.contains_key(a))
                                 })))
                 });
-                let targets = show.resolve_target(&line.target);
+                let targets = show.line_targets(&line);
                 let (on, off): (Vec<FixtureId>, Vec<FixtureId>) =
                     targets.iter().copied().partition(|f| hit(*f));
                 if on.is_empty() || !touches {
@@ -2425,7 +2424,7 @@ impl EngineState {
         let mut stomped: BTreeMap<(FixtureId, Attribute), Option<f32>> = BTreeMap::new();
         for (_, line, _, _) in self.running_phasers(show, now) {
             let Some(p) = line.phaser(show) else { continue };
-            let targets = show.resolve_target(&line.target);
+            let targets = show.line_targets(&line);
             for a in crate::phaser::attributes(p).into_iter().filter(|a| keep(a)) {
                 for id in show.expand(&targets, &a) {
                     if hit(id) {
@@ -2529,14 +2528,14 @@ impl EngineState {
             }) {
                 continue;
             }
-            let held: BTreeSet<FixtureId> = show.resolve_target(&line.target).into_iter().collect();
+            let held: BTreeSet<FixtureId> = show.line_targets(line).into_iter().collect();
             let mine: Vec<(usize, FixtureId, f32)> = ordered
                 .iter()
                 .enumerate()
                 .filter(|(_, (f, _))| held.contains(f) || held.contains(&f.main()))
                 .map(|(k, (f, t))| (k, *f, *t))
                 .collect();
-            let held_list = show.resolve_target(&line.target);
+            let held_list = show.line_targets(line);
             for (_k, f, t) in mine {
                 // The phase it runs at now: its own, else its place in
                 // the line's spread.
@@ -2840,7 +2839,7 @@ impl EngineState {
                 if matches!(l.target, Target::Group(_))
                     && l.phaser(show).is_some()
                     && l.matricks.is_none()
-                    && show.resolve_target(&l.target) == p.selection
+                    && show.line_targets(l) == p.selection
                 {
                     l.matricks = Some(crate::recipe::LineMatricks {
                         matricks: p.matricks,
@@ -3303,7 +3302,7 @@ impl EngineState {
                 let mut ids: Vec<FixtureId> = Vec::new();
                 for c in &s.cues {
                     for l in &c.lines {
-                        for id in show.resolve_target(&l.target) {
+                        for id in show.line_targets(l) {
                             if !ids.contains(&id) {
                                 ids.push(id);
                             }
@@ -3641,7 +3640,7 @@ pub fn store_cue_with(
                         .phaser(show)
                         .map(|p| crate::phaser::attributes(p).into_iter().collect())
                         .unwrap_or_default();
-                    show.resolve_target(&l.target)
+                    show.line_targets(l)
                         .into_iter()
                         .flat_map(|f| attrs.iter().map(move |a| (f, a.clone())))
                         .collect()
@@ -3792,8 +3791,8 @@ pub fn store_cue_with(
 
 /// Store filter (MA3 filter on Store): keeps only attributes whose family is
 /// in `filter` (empty = everything). Presets and phasers that are entirely
-/// inside the filter stay linked; a preset that is only partly inside becomes
-/// plain values; a mixed phaser is kept whole (it cannot be split).
+/// inside the filter stay linked; a preset that is only partly inside keeps
+/// its link for the attributes inside; a mixed phaser is kept whole (it cannot be split).
 pub fn filter_lines(show: &Show, lines: Vec<CueLine>, filter: &[PresetKind]) -> Vec<CueLine> {
     if filter.is_empty() {
         return lines;
@@ -3820,18 +3819,19 @@ pub fn filter_lines(show: &Show, lines: Vec<CueLine>, filter: &[PresetKind]) -> 
                 if attrs.iter().all(ok) {
                     out.push(line);
                 } else if attrs.iter().any(ok) {
-                    let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
-                    for (f, a, v) in crate::render::line_values(show, &line) {
-                        if ok(&a) {
-                            per.entry(f).or_default().insert(a, v);
+                    // Only the attributes outside the filter leave the
+                    // line; the rest keep the preset link (MA3 links per
+                    // fixture and attribute).
+                    for (f, a, _) in crate::render::line_values(show, &line) {
+                        if !ok(&a) {
+                            let e = line.except.entry(f).or_default();
+                            if !e.contains(&a) {
+                                e.push(a);
+                                e.sort();
+                            }
                         }
                     }
-                    for (f, v) in per {
-                        let mut l = line.clone();
-                        l.target = Target::Fixtures(vec![f]);
-                        l.content = LineContent::Values(v);
-                        out.push(l);
-                    }
+                    out.push(line);
                 }
             }
             LineContent::Phaser(ph) => {
@@ -3843,7 +3843,7 @@ pub fn filter_lines(show: &Show, lines: Vec<CueLine>, filter: &[PresetKind]) -> 
             LineContent::Release(attrs) => {
                 let attrs: Vec<Attribute> = if attrs.is_empty() {
                     let mut all = BTreeSet::new();
-                    for f in show.resolve_target(&line.target) {
+                    for f in show.line_targets(&line) {
                         for u in show.with_cells(f) {
                             if let Some(unit) = show.unit(u) {
                                 all.extend(unit.attributes().into_iter().filter(|a| ok(a)));
@@ -4369,7 +4369,7 @@ pub fn update_preset(
                 .lines
                 .iter()
                 .filter(|l| phaser_key(l) == key)
-                .flat_map(|l| snapshot.resolve_target(&l.target))
+                .flat_map(|l| snapshot.line_targets(l))
                 .collect();
             sp.slots.retain(|f, _| !fixtures.contains(f));
             sp.phase.retain(|f, _| !fixtures.contains(f));

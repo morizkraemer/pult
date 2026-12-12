@@ -226,6 +226,8 @@ impl ShowStore {
         a.show.sanitize();
         // Older Pult left duplicate value lines from Update: tidy them.
         a.show.tidy_cues();
+        // Shows from before cooked cues: cook them as they play now.
+        a.show.refresh_cooked();
         let errs = a.show.validate();
         if !errs.is_empty() {
             return Err(ShowFileError::Invalid(errs));
@@ -267,6 +269,8 @@ impl ShowStore {
         show.sanitize();
         // Older Pult left duplicate value lines from Update: tidy them.
         show.tidy_cues();
+        // Shows from before cooked cues: cook them as they play now.
+        show.refresh_cooked();
         let errs = show.validate();
         if !errs.is_empty() {
             return Err(ShowFileError::Invalid(errs));
@@ -315,7 +319,9 @@ mod tests {
     fn autosave_round_trip_and_staleness() {
         let store = ShowStore::new(tmp().join("nested"));
         assert!(store.read_autosave().unwrap().is_none());
-        let show = sample_show();
+        let mut show = sample_show();
+        // Loading cooks the cues; a cooked show loads as it was saved.
+        show.refresh_cooked();
         let mut state = EngineState::default();
         state.go(&show, 1, 3.0).unwrap();
         let json = serde_json::to_vec(&AutosaveRef {
@@ -359,6 +365,7 @@ mod tests {
     fn every_save_is_a_new_version_and_old_ones_stay() {
         let store = ShowStore::new(tmp());
         let mut show = sample_show();
+        show.refresh_cooked();
         let v1 = store.save(&show).unwrap();
         let before = fs::read(&v1.path).unwrap();
         show.groups[0].name = "Changed".into();

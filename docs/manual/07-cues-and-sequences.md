@@ -191,13 +191,28 @@ Any waiting command takes a tapped row: **Delete** then tap row 4 deletes cue 4.
 
 ## Recipes and Cook
 
-Every cue line is a live recipe: target + content + MAtricks + timing,
-worked out every frame. A group line picks up fixtures added to the group; a
-preset line picks up preset changes. `Cook Cue 3` (or `Cook Sequence 2`)
-freezes recipe lines into fixed per-fixture values.
+Every cue line is a recipe (target + content + MAtricks + timing) and, like
+MA3, it is **cooked** when stored: the cue keeps the fixtures the group had
+then and, for a preset line, which attributes the preset gave. Preset
+*values* stay linked: edit a preset and every cue using it follows.
 
-> **Differs from MA3:** MA3 must cook recipes before they play; in Pult they
-> play live and Cook is only a freeze.
+When you change an ingredient so that a cooked line no longer matches its
+recipe (fixtures added to or removed from a group, attributes added to or
+removed from a preset, a fixture re-patched to another type), Pult knows
+which cues are affected. Today it updates them all at once, as before. The
+console question ("update these cues?" with Update all / Choose / Keep) and
+out-of-date markers in the Cue sheet are being designed. Deleted fixtures drop
+out of cues without asking.
+
+Taking one value out of a preset line (Store /Remove, a Store filter, a
+phaser step taking it over) takes out only that fixture and attribute; the
+rest of the line keeps its preset link, as in MA3.
+
+`Cook Cue 3` (or `Cook Sequence 2`) still freezes recipe lines into fixed
+per-fixture values.
+
+> **Differs from MA3:** MA3 leaves cues out of date silently until you Cook;
+> Pult tells you which cues a change affects.
 
 ## Sequence settings
 

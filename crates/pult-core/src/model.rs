@@ -1965,10 +1965,10 @@ pub enum Trigger {
     Wait { seconds: f32 },
 }
 
-/// One line of a cue. Stored values and recipes are the same structure: a
-/// target plus content, both resolved live every frame. A line that targets a
-/// group picks up fixtures added to that group later; a line that uses a
-/// preset picks up later edits to that preset.
+/// One line of a cue: a recipe (target plus content) and, for lines that
+/// follow a group or a preset, what it was cooked into (MA3). Playback
+/// plays the cooked fixtures and preset keys; preset values stay linked
+/// live. See [`crate::cook`].
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct CueLine {
     pub target: Target,
@@ -2002,6 +2002,15 @@ pub struct CueLine {
     /// instead of the phaser's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub speed: BTreeMap<FixtureId, f32>,
+    /// Preset lines: (fixture, attributes) taken out of the line, because
+    /// they were edited on their own (MA3 links per fixture and
+    /// attribute; the rest of the line keeps its preset link).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub except: BTreeMap<FixtureId, Vec<Attribute>>,
+    /// What the recipe was cooked into; playback plays this (see
+    /// [`crate::cook`]). None = not cooked yet (plays the recipe live).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cooked: Option<crate::cook::Cooked>,
 }
 
 impl CueLine {
@@ -2033,6 +2042,17 @@ impl CueLine {
         keys(&mut self.spread, re);
         keys(&mut self.phase, re);
         keys(&mut self.speed, re);
+        keys(&mut self.except, re);
+        if let Some(c) = &mut self.cooked {
+            c.fixtures.iter_mut().for_each(re);
+            if let Some(v) = &mut c.values {
+                keys(v, re);
+            }
+            if let Target::Fixtures(fs) = &mut c.from.target {
+                fs.iter_mut().for_each(re);
+            }
+            keys(&mut c.from.except, re);
+        }
         if let LineContent::Phaser(p) = &mut self.content {
             for st in &mut p.steps {
                 keys(&mut st.fixtures, re);
@@ -2081,7 +2101,7 @@ impl CueLine {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Target {
     Group(GroupId),

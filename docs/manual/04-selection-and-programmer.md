@@ -27,7 +27,9 @@ Next, Previous, Set). The encoder bar then edits only the stepped fixture.
 **Invert** selects the other fixtures of the selected groups.
 
 A group in the selection stays a group: a preset applied to it is stored as
-"group + preset", so fixtures added to the group later pick it up.
+"group + preset". The cue is cooked with the group's fixtures at Store; when
+the group changes later, Pult knows which cues use it (see [Recipes and
+Cook](07-cues-and-sequences.md#recipes-and-cook)).
 
 ### Store a group
 

@@ -11,7 +11,19 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let n: u32 = args.next().and_then(|a| a.parse().ok()).unwrap_or(300);
     let cues: usize = args.next().and_then(|a| a.parse().ok()).unwrap_or(200);
-    let show = big_show(n, cues);
+    let mut show = big_show(n, cues);
+    let t0 = Instant::now();
+    show.refresh_cooked();
+    println!(
+        "cook every cue line: {:.2} ms",
+        t0.elapsed().as_secs_f64() * 1000.0
+    );
+    let t0 = Instant::now();
+    show.refresh_cooked();
+    println!(
+        "refresh cooked (after a show change): {:.2} ms",
+        t0.elapsed().as_secs_f64() * 1000.0
+    );
     assert!(
         show.validate().is_empty(),
         "{:?}",

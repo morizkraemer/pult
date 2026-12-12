@@ -258,6 +258,14 @@ pub enum Edit {
         #[serde(default)]
         line: Option<usize>,
     },
+    /// Cooks lines again from their recipes after an ingredient changed
+    /// (group members, preset attributes; see [`crate::cook`]): the
+    /// console's answer to "update these cues?". `cues` = these cues,
+    /// left out = every cue that is out of date.
+    UpdateCooked {
+        #[serde(default)]
+        cues: Option<Vec<CueRef>>,
+    },
 
     /// MA3 Block: the cue restates every value it tracks from earlier cues,
     /// so later changes to those cues no longer reach it.
@@ -389,6 +397,13 @@ pub enum CopyMode {
 
 fn one() -> u32 {
     1
+}
+
+/// A cue by sequence and number.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CueRef {
+    pub sequence: SequenceId,
+    pub number: f32,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq)]
@@ -551,6 +566,12 @@ pub fn apply_all(show: &mut Show, edits: Vec<Edit>) -> Result<Vec<Value>, EditEr
 /// Applies one edit without validating the whole show; use [`apply_all`].
 pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
     match edit {
+        Edit::UpdateCooked { cues } => {
+            let only: Option<Vec<(SequenceId, f32)>> =
+                cues.map(|c| c.iter().map(|c| (c.sequence, c.number)).collect());
+            let n = show.update_cooked(only.as_deref());
+            return Ok(serde_json::json!({ "lines": n }));
+        }
         Edit::RenameShow { name } => show.name = name,
         Edit::SetOutput { output } => show.output = output,
 
@@ -822,7 +843,13 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     let lines = std::mem::take(&mut c.lines);
                     c.lines = lines
                         .into_iter()
-                        .flat_map(|l| if is(&l) { unlink_preset_line(&snapshot, &l) } else { vec![l] })
+                        .flat_map(|l| {
+                            if is(&l) {
+                                unlink_preset_line(&snapshot, &l)
+                            } else {
+                                vec![l]
+                            }
+                        })
                         .collect();
                 }
             }
@@ -1786,11 +1813,19 @@ pub fn unlink_preset_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
             None => groups.push((v, vec![f])),
         }
     }
-    let ids = show.resolve_target(&line.target);
-    let covers_all = |fs: &[FixtureId]| ids.iter().all(|t| fs.iter().any(|f| f == t || f.main() == *t));
+    let ids = show.line_targets(line);
+    let covers_all = |fs: &[FixtureId]| {
+        ids.iter()
+            .all(|t| fs.iter().any(|f| f == t || f.main() == *t))
+    };
     if groups.len() == 1 && covers_all(&groups[0].1) {
         // One set of values for the whole target: keep the line as it is.
-        out.push(CueLine { content: LineContent::Values(groups.remove(0).0), spread: BTreeMap::new(), phase: BTreeMap::new(), ..line.clone() });
+        out.push(CueLine {
+            content: LineContent::Values(groups.remove(0).0),
+            spread: BTreeMap::new(),
+            phase: BTreeMap::new(),
+            ..line.clone()
+        });
     } else if !groups.is_empty() {
         let live = line.live(show).into_owned();
         for (v, fs) in groups {
@@ -1798,7 +1833,12 @@ pub fn unlink_preset_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
             out.push(CueLine {
                 target: Target::Fixtures(fs.clone()),
                 content: LineContent::Values(v),
-                timing: live.timing.iter().filter(|(f, _)| fs.contains(f) || mains.contains(&f.main())).map(|(f, t)| (*f, *t)).collect(),
+                timing: live
+                    .timing
+                    .iter()
+                    .filter(|(f, _)| fs.contains(f) || mains.contains(&f.main()))
+                    .map(|(f, t)| (*f, *t))
+                    .collect(),
                 spread: BTreeMap::new(),
                 phase: BTreeMap::new(),
                 matricks: None,
@@ -1807,13 +1847,26 @@ pub fn unlink_preset_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
         }
     }
     if let Some(ph) = &preset.phaser {
-        let mut l = CueLine { content: LineContent::Phaser(ph.clone()), ..line.clone() };
+        let mut l = CueLine {
+            content: LineContent::Phaser(ph.clone()),
+            ..line.clone()
+        };
         if let Some(sp) = &preset.spread {
             if l.spread.is_empty() && l.matricks.is_none() {
-                l.spread = sp.slots.iter().filter(|(f, _)| ids.contains(f) || ids.contains(&f.main())).map(|(f, s)| (*f, *s)).collect();
+                l.spread = sp
+                    .slots
+                    .iter()
+                    .filter(|(f, _)| ids.contains(f) || ids.contains(&f.main()))
+                    .map(|(f, s)| (*f, *s))
+                    .collect();
             }
             if l.phase.is_empty() {
-                l.phase = sp.phase.iter().filter(|(f, _)| ids.contains(f) || ids.contains(&f.main())).map(|(f, p)| (*f, *p)).collect();
+                l.phase = sp
+                    .phase
+                    .iter()
+                    .filter(|(f, _)| ids.contains(f) || ids.contains(&f.main()))
+                    .map(|(f, p)| (*f, *p))
+                    .collect();
             }
         }
         out.push(l);
@@ -1910,7 +1963,7 @@ pub fn remove_from_lines(
             out.push(l);
             continue;
         };
-        let fixtures = show.resolve_target(&l.target);
+        let fixtures = show.line_targets(&l);
         let drop_for = |f: &FixtureId| -> Vec<crate::Attribute> {
             prog_values
                 .get(f)
@@ -2107,12 +2160,22 @@ mod tests {
                             m.insert((f, a), v);
                         }
                     }
-                    m.into_iter().map(|((f, a), v)| (format!("{f:?}"), format!("{a:?}"), (v * 1000.0) as u32)).collect()
+                    m.into_iter()
+                        .map(|((f, a), v)| {
+                            (format!("{f:?}"), format!("{a:?}"), (v * 1000.0) as u32)
+                        })
+                        .collect()
                 })
                 .collect()
         };
         let before = looks(&show);
-        let used = show.sequences.iter().flat_map(|s| &s.cues).flat_map(|c| &c.lines).filter(|l| l.content == LineContent::Preset(2)).count();
+        let used = show
+            .sequences
+            .iter()
+            .flat_map(|s| &s.cues)
+            .flat_map(|c| &c.lines)
+            .filter(|l| l.content == LineContent::Preset(2))
+            .count();
         assert!(used > 0);
         edit(&mut show, r#"{"op":"delete_preset","id":2,"force":true}"#).unwrap();
         assert!(show.preset(2).is_none());

@@ -96,7 +96,7 @@ fn clamp01(v: f32) -> f32 {
 
 /// Units of a line's target that `unit` belongs to.
 fn holds(show: &Show, line: &CueLine, unit: FixtureId) -> bool {
-    show.resolve_target(&line.target)
+    show.line_targets(line)
         .iter()
         .any(|f| *f == unit || *f == unit.main())
 }
@@ -141,7 +141,7 @@ fn empty_step() -> PhaserStep {
 /// Moves values that every unit of the line has alike into the step's
 /// shared values, and drops per-unit values equal to them.
 fn tidy(show: &Show, line: &mut CueLine, attrs: &BTreeSet<Attribute>) {
-    let targets = show.resolve_target(&line.target);
+    let targets = show.line_targets(line);
     let LineContent::Phaser(p) = &mut line.content else {
         return;
     };
@@ -399,7 +399,7 @@ impl EngineState {
                 let i = li.unwrap();
                 let line_units: Vec<FixtureId> = {
                     let l = &self.programmer.lines[i];
-                    show.expand(&show.resolve_target(&l.target), attr)
+                    show.expand(&show.line_targets(l), attr)
                 };
                 for u in line_units {
                     // A unit another line already runs this attribute on
@@ -471,9 +471,9 @@ impl EngineState {
     }
 
     /// Static preset lines in the programmer that give one of `attrs` to
-    /// one of `units` turn into plain programmer values, so step 1 of a
-    /// phaser can take them over (the preset link goes, as when the
-    /// value is edited).
+    /// one of `units` hand those keys over to plain programmer values, so
+    /// step 1 of a phaser can take them over. Only those keys leave the
+    /// line (MA3 per-attribute link); the rest keep the preset link.
     fn flatten_static_presets(
         &mut self,
         show: &Show,
@@ -481,18 +481,29 @@ impl EngineState {
         attrs: &BTreeSet<Attribute>,
     ) {
         let mut vals = Vec::new();
-        self.programmer.lines.retain(|l| {
+        self.programmer.lines.retain_mut(|l| {
             if !matches!(l.content, LineContent::Preset(_)) || l.phaser(show).is_some() {
                 return true;
             }
             let got = crate::render::line_values(show, l);
-            let hit = got.iter().any(|(f, a, _)| {
+            let hit = |f: &FixtureId, a: &Attribute| {
                 attrs.contains(a) && (units.contains(f) || units.contains(&f.main()))
-            });
-            if hit {
-                vals.extend(got);
+            };
+            let n = got.len();
+            let taken: Vec<_> = got.into_iter().filter(|(f, a, _)| hit(f, a)).collect();
+            if taken.is_empty() {
+                return true;
             }
-            !hit
+            let all = taken.len() == n;
+            for (f, a, _) in &taken {
+                let e = l.except.entry(*f).or_default();
+                if !e.contains(a) {
+                    e.push(a.clone());
+                    e.sort();
+                }
+            }
+            vals.extend(taken);
+            !all
         });
         for (id, a, v) in vals {
             self.programmer
@@ -722,7 +733,7 @@ impl EngineState {
             let LineContent::Phaser(p) = &l.content else {
                 unreachable!()
             };
-            let targets = show.resolve_target(&l.target);
+            let targets = show.line_targets(&l);
             for a in crate::phaser::attributes(p) {
                 for u in show.expand(&targets, &a) {
                     if let Some(v) = crate::phaser::unit_first_absolute(p, &a, u) {
