@@ -15,7 +15,7 @@ block it.
 
 | Source | What it is |
 |--------|-----------|
-| **Pult library** | Pult's own hand-made GDTFs, shipped with Pult (`fixtures/` in the repo), for fixtures that have none online. Now: Martin Rush MH 1 Profile Plus, Involight LED MH368ZW and ProFX60 (18 and 16 ch), Cameo LED Mini Quad PAR Can 8 W, generic LED Tube 1.5 m RGB x2 and RGBA x2 (two tubes per housing), generic 1-channel mirror ball motor (128 = stop). |
+| **Pult library** | Pult's own hand-made GDTFs, shipped with Pult (`fixtures/` in the repo), for fixtures that have none online. Now: Martin Rush MH 1 Profile Plus, Involight LED MH368ZW and ProFX60 (18 and 16 ch), Cameo LED Mini Quad PAR Can 8 W, generic LED Tube 1.5 m RGB x2 and RGBA x2 (two tubes per housing), generic 1-channel mirror ball motor (128 = stop), Eurolite LED PIX-16 QCL Bar (3, 4, 11, 21-1, 21-2 and 64 ch; 4 or 16 cells). |
 | **Open Fixture Library** | Downloaded on demand and converted by Pult. |
 | **GDTF Share** | Needs your own GDTF Share login (stored on the engine machine only). |
 

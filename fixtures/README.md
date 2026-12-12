@@ -15,6 +15,7 @@ to the machine's local library, Open Fixture Library and GDTF Share.
 | Generic LED Tube 1.5m RGBA x2 (two tubes per housing) | `generic/Generic@LED_Tube_1.5m_RGBA_x2.gdtf` | 1 | no |
 | Involight ProFX60 | `involight/Involight@ProFX60.gdtf` | 1 | no |
 | Generic mirror ball motor, 1 channel (128 = stop) | `generic/Generic@Mirror_Ball_Motor_1ch.gdtf` | 1 | no |
+| Eurolite LED PIX-16 QCL Bar (51930356, 16 x 4 W RGBW) | `eurolite/Eurolite@LED_PIX-16_QCL_Bar.gdtf` | 1 | no |
 
 `library.json` is the manifest and the source of truth; this table is only an
 overview.
