@@ -382,6 +382,30 @@ impl Show {
         out
     }
 
+    /// [`Show::expand`] with each unit's place in the phase spread: the
+    /// index of the target it came from, and the number of targets that
+    /// landed on anything. MA3: a selected fixture is one element of the
+    /// selection grid, so its cells share its phase (both heads of a tube
+    /// pair flash together); select the cells themselves (Down) to spread
+    /// the phaser across them.
+    pub fn expand_slots(&self, ids: &[FixtureId], attr: &Attribute) -> (Vec<(FixtureId, usize)>, usize) {
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut slots = 0;
+        for &id in ids {
+            let before = out.len();
+            for u in self.expand(&[id], attr) {
+                if seen.insert(u) {
+                    out.push((u, slots));
+                }
+            }
+            if out.len() > before {
+                slots += 1;
+            }
+        }
+        (out, slots)
+    }
+
     /// Fixtures a cue line or programmer action targets, in order.
     pub fn resolve_target(&self, target: &Target) -> Vec<FixtureId> {
         match target {

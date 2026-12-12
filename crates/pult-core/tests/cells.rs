@@ -123,7 +123,10 @@ fn htp_per_cell_across_sequences() {
 }
 
 #[test]
-fn phaser_on_the_parent_spreads_across_cells() {
+fn phaser_on_the_parent_keeps_its_cells_together() {
+    // MA3: the selected fixture is one element of the selection grid, so
+    // its cells run on its phase (Moriz, 12 Dec: the two heads of a tube
+    // pair chased each other inside the fixture's on time).
     let show = show();
     let mut st = EngineState::default();
     st.select(fids([301]));
@@ -133,9 +136,51 @@ fn phaser_on_the_parent_spreads_across_cells() {
         0.0,
     )
     .unwrap();
+    for t in [0.1, 0.3, 0.6] {
+        let l = lamps(&show, &st, t);
+        assert!(l.iter().all(|v| *v == l[0]), "cells together: {l:?}");
+    }
+}
+
+#[test]
+fn phaser_on_the_cells_spreads_across_them() {
+    // Down (or 301.1 thru 301.10): the cells are the selection, each its
+    // own place in the spread.
+    let show = show();
+    let mut st = EngineState::default();
+    st.select((1..=10).map(c).collect());
+    st.apply_phaser(
+        &show,
+        Phaser::wave(0, "Wave", Attribute::Dimmer, 0.0, 1.0),
+        0.0,
+    )
+    .unwrap();
     let l = lamps(&show, &st, 0.0);
     let distinct: std::collections::BTreeSet<u8> = l.iter().copied().collect();
     assert!(distinct.len() >= 5, "phase spread over the lamps: {l:?}");
+}
+
+#[test]
+fn phaser_over_fixtures_with_cells_spreads_by_fixture() {
+    // Two strips: strip 1's cells all on phase 0, strip 2's on 180°.
+    let mut show = show();
+    let mut f2 = show.fixtures.last().unwrap().clone();
+    f2.id = 302.into();
+    f2.patch = Some(DmxAddress { universe: 1, address: (STRIP + 20) as u16 });
+    show.fixtures.push(f2);
+    let mut st = EngineState::default();
+    st.select(fids([301, 302]));
+    st.apply_phaser(
+        &show,
+        Phaser::wave(0, "Wave", Attribute::Dimmer, 0.0, 1.0),
+        0.0,
+    )
+    .unwrap();
+    let u = &render(&show, &st, 0.0).universes[&1];
+    let a = &u[STRIP - 1..STRIP + 9];
+    let b = &u[STRIP + 19..STRIP + 29];
+    assert!(a.iter().all(|v| *v == 0), "{a:?}");
+    assert!(b.iter().all(|v| *v == 255), "{b:?}");
 }
 
 #[test]

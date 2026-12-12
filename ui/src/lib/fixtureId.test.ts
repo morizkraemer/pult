@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cmpFid, expandUnits, parseFid, rangeText, reachableAttributes, withCells } from './fixtureId';
+import { cmpFid, expandSlots, expandUnits, parseFid, rangeText, reachableAttributes, withCells } from './fixtureId';
 import type { Show } from './types';
 
 const show = {
@@ -29,5 +29,9 @@ describe('fixture ids', () => {
     expect(expandUnits(show, ['5.2', 5], 'Dimmer')).toEqual(['5.2', '5.1', '5.3']);
     expect(expandUnits(show, ['5.2'], 'Shutter')).toEqual([]);
     expect(reachableAttributes(show, 5).sort()).toEqual(['ColorR', 'Dimmer', 'Shutter']);
+  });
+  it('cells share their fixture\'s place in a phase spread (MA3)', () => {
+    expect(expandSlots(show, [5], 'Dimmer')).toEqual({ units: [['5.1', 0], ['5.2', 0], ['5.3', 0]], count: 1 });
+    expect(expandSlots(show, ['5.1', '5.2', '5.3'], 'Dimmer')).toEqual({ units: [['5.1', 0], ['5.2', 1], ['5.3', 2]], count: 3 });
   });
 });

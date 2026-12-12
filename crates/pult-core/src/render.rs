@@ -1244,9 +1244,9 @@ fn apply_phaser(
     let targets = show.line_targets(line);
     let live = line.live(show);
     let line = &*live;
-    // Per attribute, the units it lands on (a fixture with cells spreads
-    // the phaser across its cells) and the phase spread across them:
-    // the line's own (MAtricks when it was applied), else the phaser's.
+    // Per attribute, the units it lands on (a fixture's cells share the
+    // fixture's place, MA3) and the phase spread across them: the line's
+    // own (MAtricks when it was applied), else the phaser's.
     for attr in &phaser::attributes(p) {
         let rate = phaser::attr_rate(p, attr, speed);
         let cycles = match (p.sync, start) {
@@ -1257,9 +1257,8 @@ fn apply_phaser(
         // NShot counts cycles from the line's start.
         let shot = start.map(|t0| (t - t0).max(0.0) * rate);
         let range = phaser::phase_range(p, attr);
-        let units = show.expand(&targets, attr);
-        let count = units.len();
-        for (k, id) in units.into_iter().enumerate() {
+        let (units, count) = show.expand_slots(&targets, attr);
+        for (id, k) in units {
             let Some(u) = show.unit(id) else { continue };
             // MAtricks Speed layer: this fixture runs at its own BPM, on a
             // clock of its own.

@@ -12,7 +12,7 @@
   import { startDrag } from '../lib/drag';
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
-  import { expandUnits, mainOf } from '../lib/fixtureId';
+  import { expandSlots, mainOf } from '../lib/fixtureId';
   import { cycleBeats, isIntensity, layerValue, motionEnd, phaserPresets, setStarts, speedText, stepStarts, unitPosition } from '../lib/phaser';
   import { inherited } from '../lib/shapes';
   import type { StepField } from '../lib/types';
@@ -52,7 +52,7 @@
   });
   const bars = $derived.by(() => {
     if (!p) return [];
-    const fx = show ? expandUnits(show, pe.target.fixtures, attr) : [], speed = pe.speed, line = { spread: pe.spread, phase: pe.ownPhase };
+    const { units: fx, count } = show ? expandSlots(show, pe.target.fixtures, attr) : { units: [], count: 0 }, speed = pe.speed, line = { spread: pe.spread, phase: pe.ownPhase };
     // The output, as the engine sends it (MA3): the absolute value (or the
     // value under the phaser) with the relative offset on top, so Rel -50 %
     // pulls the bar down.
@@ -60,8 +60,8 @@
     const under = (id: FixtureId) => vals[String(id)]?.[attr] ?? vals[String(mainOf(id))]?.[attr] ?? (isIntensity(attr) ? 0 : 0.5);
     // In step with the output: the engine's clock, not the browser's.
     const t = pe.previewTime(attr, now, speed);
-    return fx.map((id, k) => {
-      const x = unitPosition(p, line, id, k, fx.length, t, speed, attr);
+    return fx.map(([id, k]) => {
+      const x = unitPosition(p, line, id, k, count, t, speed, attr);
       const abs = layerValue(p, attr, x, false, id), rel = layerValue(p, attr, x, true, id);
       const offsets = p.mode === 'relative';
       const v = (offsets ? under(id) + (abs ?? 0) : (abs ?? under(id))) + (rel ?? 0);

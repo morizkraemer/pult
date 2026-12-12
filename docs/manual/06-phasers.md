@@ -42,6 +42,10 @@ Switch the encoder bar to a phaser layer group:
 `Phase 0 Thru 270` sets a spread; `Phase Reset` puts all fixtures in phase.
 MAtricks (Blocks, Groups, Wings) decide which fixtures share a phase.
 
+A fixture with cells (an LED bar, a tube pair) is one place in the spread,
+like in MA3: all its cells run on the fixture's phase. To chase across the
+cells, select them (`Down`, or `301.1 Thru 301.10`) before applying the phaser.
+
 ## Store a phaser
 
 Phasers live in presets (MA3): `Store Preset 2.5 "Circle"`. Apply it like any

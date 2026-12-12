@@ -10,7 +10,7 @@
   import { startDrag } from '../lib/drag';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { layerValue, unitPosition } from '../lib/phaser';
-  import { expandUnits } from '../lib/fixtureId';
+  import { expandSlots } from '../lib/fixtureId';
   import { engine } from '../lib/engine.svelte';
   import type { Phaser } from '../lib/types';
 
@@ -126,11 +126,11 @@
   const dots = $derived.by(() => {
     const show = engine.show;
     if (!p || !show) return [];
-    const fx = expandUnits(show, pe.target.fixtures, 'Pan'), line = { spread: pe.spread, phase: pe.ownPhase }, speed = pe.speed;
-    return fx.map((id, k) => {
+    const { units: fx, count } = expandSlots(show, pe.target.fixtures, 'Pan'), line = { spread: pe.spread, phase: pe.ownPhase }, speed = pe.speed;
+    return fx.map(([id, k]) => {
       // In step with the output: the engine's clock, not the browser's.
-      const xp = unitPosition(p, line, id, k, fx.length, pe.previewTime('Pan', now, speed), speed, 'Pan');
-      const xt = unitPosition(p, line, id, k, fx.length, pe.previewTime('Tilt', now, speed), speed, 'Tilt');
+      const xp = unitPosition(p, line, id, k, count, pe.previewTime('Pan', now, speed), speed, 'Pan');
+      const xt = unitPosition(p, line, id, k, count, pe.previewTime('Tilt', now, speed), speed, 'Tilt');
       if (both) {
         const bp = pe.baseAbs('Pan'), bt = pe.baseAbs('Tilt');
         return { id, x: X((layerValue(p, 'Pan', xp, false, id) ?? bp) + (layerValue(p, 'Pan', xp, true, id) ?? 0)), y: Y((layerValue(p, 'Tilt', xt, false, id) ?? bt) + (layerValue(p, 'Tilt', xt, true, id) ?? 0)) };

@@ -16,7 +16,7 @@ import { applyForm, rotate, type Form } from './phaserForms';
 import { FEATURE_GROUPS, groupOf, lineFixtures, type FeatureGroup } from './attributes';
 import { untrack } from 'svelte';
 import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep } from './types';
-import { expandUnits, mainOf } from './fixtureId';
+import { expandSlots, mainOf } from './fixtureId';
 
 const SEND_MS = 80;
 const HOLD_MS = 700;
@@ -580,16 +580,16 @@ class PhaserEdit {
     const layers = engine.snap?.selection?.layers;
     for (const l of engine.snap?.state.programmer.lines ?? []) {
       if (!this.runs(l)) continue;
-      // Spread across the units the edited attribute lands on (cells of a
-      // fixture with cells), as the engine does.
-      const fx = expandUnits(show, lineFixtures(show, l), this.attr);
-      fx.forEach((id, k) => {
+      // Spread across the line's fixtures; cells share their fixture's
+      // place (MA3), as the engine does.
+      const { units: fx, count } = expandSlots(show, lineFixtures(show, l), this.attr);
+      fx.forEach(([id, k]) => {
         // The MAtricks Phase layer wins, as in the engine (lines_with_layers).
         const lay = layers?.[String(id)]?.phase ?? layers?.[String(mainOf(id))]?.phase;
         if (lay != null) { out.set(id, ((lay % 360) + 360) % 360); return; }
         const own = l.phase?.[String(id)] ?? l.phase?.[String(mainOf(id))];
         if (own !== undefined) { out.set(id, own); return; }
-        const [i, n] = lineSlot(p, l.spread, id, k, fx.length);
+        const [i, n] = lineSlot(p, l.spread, id, k, count);
         const from = p.phase_from ?? 0, to = p.phase_to ?? 0;
         out.set(id, from + (n ? ((to - from) * i) / n : 0));
       });

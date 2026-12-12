@@ -136,6 +136,24 @@ export function expandUnits(show: Show, ids: FixtureId[], attr: string): Fixture
   return out;
 }
 
+/**
+ * expandUnits with each unit's place in the phase spread, as the engine
+ * (Show::expand_slots): the index of the target it came from, and how many
+ * targets landed on anything. MA3: a selected fixture is one grid element,
+ * so its cells share its phase; select the cells (Down) to spread them.
+ */
+export function expandSlots(show: Show, ids: FixtureId[], attr: string): { units: [FixtureId, number][]; count: number } {
+  const units: [FixtureId, number][] = [];
+  const seen = new Set<FixtureId>();
+  let count = 0;
+  for (const id of ids) {
+    const before = units.length;
+    for (const u of expandUnits(show, [id], attr)) if (!seen.has(u)) { seen.add(u); units.push([u, count]); }
+    if (units.length > before) count++;
+  }
+  return { units, count };
+}
+
 /** Attributes reachable through an id: its own, and for a fixture also its cells'. */
 export function reachableAttributes(show: Show, id: FixtureId): string[] {
   const out = new Set<string>();
