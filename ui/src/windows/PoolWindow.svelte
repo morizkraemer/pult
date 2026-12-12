@@ -10,6 +10,7 @@
   import Pool from '../components/Pool.svelte';
   import type { SwipeTarget } from '../lib/swipey.svelte';
   import { openExecutor } from '../lib/executorPopup';
+  import { recook } from '../lib/recook.svelte';
 
   let { kind, settings = {}, head }: { kind: 'groups' | 'sequences' | 'views'; settings?: WindowSettings; head?: PoolHead } = $props();
 
@@ -20,7 +21,7 @@
   const tiles = $derived.by<Tile[]>(() => {
     switch (kind) {
       case 'groups': return (show?.groups ?? []).map((g) => ({ id: g.id, label: g.name, state: prog?.sources?.some((s) => 'group' in s && s.group === g.id) ? 'sel' : '' }));
-      case 'sequences': return (show?.sequences ?? []).map((s) => ({ id: s.id, label: s.name, state: ui.selectedSequence === s.id ? 'sel' : running.has(s.id) ? 'run' : '', cls: ui.selectedSequence === s.id && running.has(s.id) ? 'run' : '' }));
+      case 'sequences': return (show?.sequences ?? []).map((s) => ({ id: s.id, label: s.name, state: ui.selectedSequence === s.id ? 'sel' : running.has(s.id) ? 'run' : '', cls: (ui.selectedSequence === s.id && running.has(s.id) ? 'run ' : '') + (recook.staleSeq(s.id) ? 'ood' : '') }));
       case 'views': return screens.views.map((v) => ({ id: v.id, label: v.name || `View ${v.id}`, state: screens.screen.view === v.id ? 'sel' : '' }));
     }
   });

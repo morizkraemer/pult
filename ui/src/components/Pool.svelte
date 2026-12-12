@@ -89,4 +89,8 @@
   .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; display: flex; gap: 3px; align-items: center; }
   .ph i { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .45); letter-spacing: .5px; }
   .ph i b { font-weight: 400; color: rgba(255, 255, 255, .85); }
+  /* A sequence with cues left out of date by a group or preset change. */
+  .tile.ood::after { content: '!'; position: absolute; right: 0; bottom: 0; width: 0; height: 0;
+    border-style: solid; border-width: 0 0 16px 16px; border-color: transparent transparent #e0a030 transparent;
+    font: 700 9px/1 var(--mono, monospace); color: #111; text-indent: -7px; line-height: 26px; }
 </style>

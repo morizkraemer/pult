@@ -328,6 +328,9 @@ export interface Snapshot {
   fixtures: Record<string, AttributeValues> | null;
   /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */
   blind_fixtures?: Record<string, AttributeValues> | null;
+  /** Cues whose cooked lines no longer match their recipes (a group or preset changed), kept as stored. */
+  stale_cues?: StaleCue[];
+  ask_recook?: boolean;
   dmx: Record<string, number[]>;
   output: {
     frames: number; packets_sent: number; send_errors: number; max_late_ms: number; fps: number;
@@ -392,3 +395,12 @@ export type CurveShape =
   | { kind: 'linear' } | { kind: 'square' } | { kind: 'inverse_square' } | { kind: 's_curve' }
   | { kind: 'points'; points: [number, number][] };
 export interface DmxCurve { id: number; name: string; shape: CurveShape; min: number; max: number; zero_off: boolean }
+
+/** A cue left out of date by a group or preset change (pult-core cook.rs). */
+export interface StaleCue {
+  sequence: number; number: number;
+  /** Line indexes (0-based). */
+  lines: number[];
+  reasons: ('fixtures' | 'preset_keys')[];
+  groups?: number[]; presets?: number[];
+}

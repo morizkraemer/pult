@@ -12,6 +12,7 @@
   import { rights, RIGHTS } from './lib/rights.svelte';
   import StoreOptions from './components/StoreOptions.svelte';
   import CopyOptions from './components/CopyOptions.svelte';
+  import RecookPopup from './components/RecookPopup.svelte';
   import StoreSettings from './components/StoreSettings.svelte';
   import PresetSettings from './components/PresetSettings.svelte';
   import { ui } from './lib/ui.svelte';
@@ -117,6 +118,7 @@
 <Swipey />
 <StoreOptions />
 <CopyOptions />
+<RecookPopup />
 <StoreSettings />
 <PresetSettings />
 <Calculator />

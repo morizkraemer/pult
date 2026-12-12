@@ -19,6 +19,7 @@
   import { fitColumns, sizeClass } from '../lib/winSize';
   import { isRecipe, matricksText } from '../lib/recipe';
   import RecipeLine from '../components/RecipeLine.svelte';
+  import { recook, why } from '../lib/recook.svelte';
   import SpeedMasterPick from '../components/SpeedMasterPick.svelte';
   import { speedMasterText } from '../lib/executors';
   import { calc } from '../lib/calc.svelte';
@@ -416,7 +417,7 @@
       {#each q.cues as c, i (c.number)}
         <tr class:cur={pb?.cue_index === i} class:lrn={picked.includes(c.number)} data-sel={String(c.number)}>
           {#each cueCols as k (k)}
-            {#if k === 'no'}<td class="m">{c.number}</td>
+            {#if k === 'no'}<td class="m">{#if recook.isStale(q.id, c.number)}<span class="ood" title="Out of date: {why(s, [recook.of(q.id, c.number)!])}">!</span>{/if}{c.number}</td>
             {:else if k === 'name'}<td class="nm" data-k="name">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
             {:else if k === 'trig'}<td>{trig(c.trigger)}</td>
             {:else if k === 'fade' || k === 'delay'}<td class="m ed" data-k={k} class:edt={picked.includes(c.number)}>{cueCols.includes(k === 'fade' ? 'out_fade' : 'out_delay') ? num(c[k]) : tsplit(c, k)}</td>
@@ -443,7 +444,7 @@
           <tr class="ln" class:lrn={selLine === i} data-sel={String(i)}>
             {#each lineCols as k (k)}
               {#if k === 'no'}<td class="m">{i + 1}</td>
-              {:else if k === 'target'}<td class="nm">{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
+              {:else if k === 'target'}{@const st = seq && cue ? recook.of(seq.id, cue.number) : null}<td class="nm" class:oodc={!!st?.lines.includes(i)}>{#if st?.lines.includes(i)}<span class="ood" title="Out of date">!</span>{/if}{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
               {:else if k === 'content'}<td class="nm" class:phz={!!linePhaser(s, l)}>{content(s, l)}</td>
               {:else if k === 'mx'}<td class="nm">{#if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
               {:else if selLine === i}
@@ -534,7 +535,8 @@
 {/snippet}
 
 {#snippet cueHead(q: Sequence)}
-  <div class="sub"><b>{q.id} {q.name}</b><span class="dim">{q.cues.length} cue{q.cues.length === 1 ? '' : 's'}</span><span style="flex:1"></span>
+  {@const ood = recook.stale.filter((c) => c.sequence === q.id)}
+  <div class="sub"><b>{q.id} {q.name}</b><span class="dim">{q.cues.length} cue{q.cues.length === 1 ? '' : 's'}</span>{#if ood.length}<span class="oodbar"><span class="ood">!</span>{ood.length} out of date<button type="button" class="tb" onclick={() => recook.update(ood)}>Update all</button></span>{/if}<span style="flex:1"></span>
     {#if size !== 'small'}<span class="pb">■</span><span class="dim">current</span><span class="yl">■</span><span class="dim">{editing ? 'being edited' : 'selected'}</span>{/if}</div>
 {/snippet}
 
@@ -571,7 +573,7 @@
 
     <div class="col side" use:scrollbar>
       <section class="lines">
-        <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{cue?.lines.length ?? 0} lines</span><span class="dim rec">{@render pot()} recipe: follows group, preset, MAtricks live</span><span style="flex:1"></span>
+        <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{cue?.lines.length ?? 0} lines</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{:else}<span class="dim rec">{@render pot()} recipe: cooked at Store, presets stay linked</span>{/if}<span style="flex:1"></span>
           {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
         {@render linesTable(show)}
         {@render lineButtons()}
@@ -703,4 +705,10 @@
   input.t { width: 60px; height: 22px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font: inherit; }
   .empty { margin: 20px; }
   .mpick { margin-top: 2px; }
+  /* Out of date: a group or preset changed since the cue was cooked (kept on purpose). */
+  .ood { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-right: 5px; border-radius: 2px;
+    background: #e0a030; color: #111; font: 700 10px/1 var(--mono, monospace); vertical-align: 1px; }
+  .oodc { color: #e8c070; }
+  .oodbar { display: inline-flex; align-items: center; gap: 6px; color: #e8c070; font-size: 11px; }
+  .oodbar .tb { height: 22px; padding: 0 8px; font-size: 11px; }
 </style>
