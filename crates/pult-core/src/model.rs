@@ -2258,7 +2258,13 @@ pub enum KeyFunction {
     Top,
     Pause,
     Off,
-    /// Selects the fixtures the sequence uses.
+    /// MA3 SelectFixtures: selects the fixtures the sequence uses.
+    /// (Stored as "select": shows from before MA3's Select was added.)
+    #[serde(rename = "select")]
+    SelectFixtures,
+    /// MA3 Select: selects the executor, so its sequence becomes the
+    /// selected sequence. Screen-side: the engine only tells the screen.
+    #[serde(rename = "select_executor")]
     Select,
     /// Go on this sequence and Off on every other running sequence.
     Solo,

@@ -426,6 +426,11 @@ pub enum ScreenEvent {
     Object {
         text: String,
     },
+    /// An executor key with MA3's Select function: the screen selects that
+    /// executor (and so its sequence).
+    Select {
+        executor: crate::model::ExecutorId,
+    },
 }
 
 /// A message to send back to a device.
@@ -1034,6 +1039,22 @@ fn drive(
                     return Some(ScreenEvent::Object {
                         text: format!("Executor {shown}.{slot}"),
                     });
+                }
+                // MA3 Select key function: the screen selects the executor.
+                if down {
+                    let key = match key_target {
+                        InputTarget::ExecutorKey { key, .. } => Some(*key),
+                        _ => ring_pad.map(|(_, key)| key),
+                    };
+                    let id = exec_for(show, st, slot, page);
+                    let func = id
+                        .and_then(|id| show.executor(id))
+                        .zip(key)
+                        .and_then(|(e, k)| e.keys.get(k).copied());
+                    if let (Some(id), Some(crate::model::KeyFunction::Select)) = (id, func) {
+                        s.named = true;
+                        return Some(ScreenEvent::Select { executor: id });
+                    }
                 }
                 if !down && std::mem::take(&mut s.named) {
                     return None;
@@ -2224,6 +2245,30 @@ mod tests {
         r.origin = 101;
         let r = r.tidy(8);
         assert_eq!(r.fader_slot(0), Some(2));
+    }
+
+    #[test]
+    fn select_key_function_tells_the_screen_to_select_the_executor() {
+        let (mut show, b) = ring_show();
+        let e = show
+            .executors
+            .iter_mut()
+            .find(|e| e.page == 1 && e.slot == 2)
+            .unwrap();
+        e.keys = vec![crate::model::KeyFunction::Select];
+        let id = e.id;
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        // Pads mode off: pad 2 is executor 1.2's first key.
+        let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.0);
+        assert_eq!(out, vec![ScreenEvent::Select { executor: id }]);
+        assert!(rt
+            .event(&show, &b, &mut st, &f1_note(1, false), 0.1)
+            .is_empty());
+        assert!(st.playbacks.is_empty(), "Select starts nothing");
+        // Old shows: "select" is still SelectFixtures.
+        let k: crate::model::KeyFunction = serde_json::from_str("\"select\"").unwrap();
+        assert_eq!(k, crate::model::KeyFunction::SelectFixtures);
     }
 
     #[test]

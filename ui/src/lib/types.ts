@@ -159,7 +159,7 @@ export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =
   | { sequence: number } | { group_master: number } | { speed_master: number } | 'grand_master' | 'rate_master' | 'empty';
 export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate' | 'speed';
-export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'solo' | 'learn' | 'empty';
+export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'select_executor' | 'solo' | 'learn' | 'empty';
 export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[]; /** MA3 Fix: shown at its slot on every page. */ fixed?: boolean }
 /** A named executor page (MA3 Page pool). */
 export interface Page { number: number; name: string }

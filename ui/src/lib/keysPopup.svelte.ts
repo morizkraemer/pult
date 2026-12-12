@@ -43,14 +43,14 @@ export const keysPopup = new KeysPopup();
 export type Section = { name: string; keys: string[] };
 export const POPUP_PAGES: Record<'keys' | 'options', Section[]> = {
   keys: [
-    { name: 'Objects', keys: ['Fixture', 'Group', 'Preset', 'Sequ', 'Cue', 'Exec', 'Macro', 'Page', 'Attr'] },
+    { name: 'Objects', keys: ['Fixture', 'Group', 'Preset', 'Sequ', 'Cue', 'Exec', 'Macro', 'Page', 'Attr', 'Select'] },
     { name: 'Functions', keys: ['Store', 'Update', 'Delete', 'Edit', 'Label', 'Copy', 'Move', 'Assign', 'Goto', 'Time'] },
     { name: 'Modes', keys: ['Blind', 'Prvw', 'Highlt', 'Freeze', 'Stomp'] },
   ],
   options: [
     { name: 'Store options', keys: ['/Remove', '/CueOnly', '/Filter', 'Block', 'Unblock'] },
     { name: 'Values', keys: ['Release', 'Invert', 'Align', 'Fade', 'Delay'] },
-    { name: 'Condition', keys: ['If'] },
+    { name: 'Selection', keys: ['If', 'Up', 'Down'] },
   ],
 };
 /** Number pad, 5 wide, Please across the bottom. */

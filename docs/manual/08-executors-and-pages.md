@@ -59,7 +59,8 @@ window shows the same for the selected executor.
 | Top | Back to the first cue |
 | Pause | Freeze fades and triggers |
 | Off | Fade out over the off fade |
-| Select | Select the fixtures the sequence uses |
+| Select | Select this executor: its sequence becomes the selected sequence (MA3 Select) |
+| SelFix | Select the fixtures the sequence uses (MA3 SelectFixtures) |
 | Solo | Go here, Off on every other sequence |
 | Learn | Tap tempo on a speed master; Go on a sequence |
 | Empty | Nothing (a controller LED for it stays dark) |

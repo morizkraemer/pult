@@ -47,7 +47,7 @@
 {/if}
 <div class="keys">
   {#each shown as k}
-    <button type="button" class="k {k.kind ?? ''}" class:lit={light(k.l) === 'on'} class:blink={light(k.l) === 'blink'} class:held={controller.held.has(k.l)} class:wide={k.l === 'Please'}
+    <button type="button" class="k {k.kind ?? ''}" class:lit={light(k.l) === 'on'} class:blink={light(k.l) === 'blink'} class:held={controller.held.has(k.l)} class:wide={k.l === 'Please'} class:row={k.l === '7'}
       onpointerdown={(e) => press(e, k)} onpointerup={release} onpointerleave={release} onpointercancel={release} onclick={(e) => { if (e.detail === 0) k.act(); }}><span class="lg">{k.l}</span><span class="sh">{SHORT[k.l] ?? k.l}</span></button>
   {/each}
 </div></div>
@@ -63,6 +63,8 @@
   .blink { animation: blink 0.5s steps(1) infinite alternate; }
   @keyframes blink { from { background: var(--sel-bg); color: var(--sel); } to { background: #1b1b1b; } }
   .wide { grid-column: span 5; }
+  /* The number pad always starts a row of its own. */
+  .row { grid-column-start: 1; }
   .box { container-type: inline-size; }
   .box.fill { height: 100%; }
   .box.split { display: flex; flex-direction: column; }

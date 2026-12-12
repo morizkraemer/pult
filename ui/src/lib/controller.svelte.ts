@@ -47,11 +47,14 @@ class Controller {
   }
 
   /** `{type: "input", target: "key"|"encoder", …}` from the engine. */
-  handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number; text?: string }) {
+  handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number; text?: string; executor?: number }) {
     if (!this.takesInput) return;
     if (msg.target === 'object' && msg.text) {
       // An executor key or pad pressed with a command typed: as a tap on it.
       void ui.object(msg.text, () => {});
+    } else if (msg.target === 'select' && msg.executor != null) {
+      // An executor key with MA3's Select function.
+      ui.selectedExecutor = msg.executor;
     } else if (msg.target === 'key' && msg.key) {
       const k = commandKey(msg.key);
       if (msg.pressed) {

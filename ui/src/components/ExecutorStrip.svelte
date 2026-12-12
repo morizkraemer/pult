@@ -38,6 +38,8 @@
     // completes it with this executor instead of pressing (same as the
     // controller keys and pads).
     if (typing()) { ui.object(words); return; }
+    // MA3 Select: this executor (and its sequence) becomes the selected one.
+    if (keys[i] === 'select_executor') { ui.selectedExecutor = e.id; return; }
     held = i; heldExec = e.id;
     engine.fire({ cmd: 'executor_key', executor: e.id, key: i, pressed: true });
   }
@@ -62,7 +64,7 @@
   {#if !compact}
     {#if keys.length}<div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
       {#each keys as k, i}
-        <button type="button" class="tile c {k === 'go' && x.running ? 'run' : ''} {held === i ? 'sel' : ''}" disabled={!usable(k)}
+        <button type="button" class="tile c {(k === 'go' && x.running) || (k === 'select_executor' && selected) ? 'run' : ''} {held === i ? 'sel' : ''}" disabled={!usable(k)}
           onpointerdown={(ev) => press(ev, i)} onpointerup={() => release(i)} onpointerleave={() => release(i)} onpointercancel={() => release(i)}>{keyLabel(k)}</button>
       {/each}
     </div>{/if}

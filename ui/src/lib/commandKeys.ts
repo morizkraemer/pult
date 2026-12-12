@@ -71,6 +71,12 @@ export const COMMAND_KEYS: CommandKey[] = [
   { l: 'If', act: w('If') }, { l: 'Attr', act: w('Attribute') },
   { l: 'Fade', act: w('Fade') }, { l: 'Delay', act: w('Delay') }, { l: 'Block', act: f('Block') }, { l: 'Unblock', act: f('Unblock') },
   { l: '/Filter', act: () => ui.type(`/${ui.featureGroup.kind}`) },
+  // MA3 Select (Select Executor 1.5, Select Sequence 3), and Up / Down:
+  // one level out of / into the fixture structure (sub-fixtures, the
+  // selection grid's cells), at once, leaving a typed line as it is.
+  { l: 'Select', act: w('Select') },
+  { l: 'Up', act: () => ui.run('Up') },
+  { l: 'Down', act: () => ui.run('Down') },
   { l: '7', kind: 'num', act: w('7') }, { l: '8', kind: 'num', act: w('8') }, { l: '9', kind: 'num', act: w('9') }, { l: '+', act: w('+') }, { l: 'Thru', act: w('Thru') },
   { l: '4', kind: 'num', act: w('4') }, { l: '5', kind: 'num', act: w('5') }, { l: '6', kind: 'num', act: w('6') }, { l: '-', act: w('-') }, { l: 'At', act: w('At') },
   { l: '1', kind: 'num', act: w('1') }, { l: '2', kind: 'num', act: w('2') }, { l: '3', kind: 'num', act: w('3') }, { l: '.', kind: 'num', act: w('.') }, { l: 'Full', act: () => { ui.type('Full'); ui.run(); } },

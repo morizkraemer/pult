@@ -115,7 +115,10 @@ export const KEY_FUNCTIONS: { id: KeyFunction; label: string; help: string }[] =
   { id: 'top', label: 'Top', help: 'back to the first cue' },
   { id: 'pause', label: 'Pause', help: 'freeze fades and triggers' },
   { id: 'off', label: 'Off', help: 'fade out over the off fade' },
-  { id: 'select', label: 'Select', help: 'select the fixtures the sequence uses' },
+  // MA3 has both: Select (the executor, so its sequence is the selected
+  // one) and SelectFixtures. 'select' stays the fixtures one for old shows.
+  { id: 'select_executor', label: 'Select', help: 'select this executor, so its sequence is the selected sequence' },
+  { id: 'select', label: 'SelFix', help: 'select the fixtures the sequence uses (MA3 SelectFixtures)' },
   { id: 'solo', label: 'Solo', help: 'Go here, Off on every other sequence' },
   { id: 'learn', label: 'Learn', help: 'tap tempo on a speed master; Go on a sequence' },
   { id: 'empty', label: '', help: 'does nothing' },

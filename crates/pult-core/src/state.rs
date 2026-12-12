@@ -3298,7 +3298,7 @@ impl EngineState {
             }
             (KeyFunction::Pause, true) => self.pause(seq, now),
             (KeyFunction::Off, true) => self.off(show, seq, now),
-            (KeyFunction::Select, true) => {
+            (KeyFunction::SelectFixtures, true) => {
                 let mut ids: Vec<FixtureId> = Vec::new();
                 for c in &s.cues {
                     for l in &c.lines {
@@ -3311,7 +3311,9 @@ impl EngineState {
                 }
                 self.select(ids);
             }
-            (KeyFunction::Empty, true) => {}
+            // Select is the screen's (selected executor); the input runtime
+            // and the screen's own key handle it.
+            (KeyFunction::Empty | KeyFunction::Select, true) => {}
         }
         Ok(())
     }

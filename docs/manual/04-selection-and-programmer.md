@@ -24,6 +24,11 @@ sheet* or *Layout view*, or group tiles in the *Groups* pool, to do the same.
 **Next / Prev / All** step through the selection one fixture at a time (MA3
 Next, Previous, Set). The encoder bar then edits only the stepped fixture.
 
+**Up / Down** (command keys, as on MA3) go one level out of or into the
+fixture structure: Down steps into sub-fixtures and selection grid rows, Up
+goes back. **Select** types the Select keyword: `Select Executor 1.5` or
+`Select Sequence 3` makes that sequence the selected one.
+
 **Invert** selects the other fixtures of the selected groups.
 
 A group in the selection stays a group: a preset applied to it is stored as
