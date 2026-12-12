@@ -45,8 +45,18 @@ class PhaserEdit {
   }
   /** Last programmer step seen ("all" or the index), so only a change made elsewhere moves the editor. */
   #seen: string | null = null;
-  /** MA3 2D view Values: the absolute and the relative layer drawn together. */
-  both = $state(false);
+  /** MA3 2D view Values: the absolute and the relative layer drawn together; null = follow the phaser. */
+  #both = $state<boolean | null>(null);
+  /** Abs+Rel on the 2D pad: as chosen, else on when Pan / Tilt hold both layers (so neither is hidden). */
+  get both(): boolean { return this.#both ?? this.hasBoth(['Pan', 'Tilt']); }
+  set both(v: boolean) { this.#both = v; }
+  /** True if the phaser holds an absolute and a relative layer on any of `attrs`. */
+  hasBoth(attrs: string[]): boolean {
+    const p = this.phaser;
+    if (!p || p.mode === 'relative') return false;
+    const abs = p.steps.some((s) => attrs.some((a) => s.values[a] !== undefined || Object.values(s.fixtures ?? {}).some((x) => x[a] !== undefined)));
+    return abs && p.steps.some((s) => attrs.some((a) => s.relative?.[a] !== undefined));
+  }
   /** MA3 At Filter in the editor: attributes greyed out here are left alone by edits. */
   #off = $state<string[]>([]);
   on(a: string): boolean { return !this.#off.includes(a); }
@@ -184,7 +194,7 @@ class PhaserEdit {
     const r = await engine.send({ cmd: 'apply_phaser', phaser });
     const id = Number(r?.id ?? 0);
     this.chosen = { prog: id };
-    this.#layer = null; this.#view = null;
+    this.#layer = null; this.#view = null; this.#both = null;
     this.chosenAttr = a;
     this.step = 0;
     return id;
@@ -566,7 +576,7 @@ class PhaserEdit {
   }
 
   /** Picks a phaser to edit. */
-  choose(r: PhaserRef) { this.chosen = r; this.step = 0; this.#layer = null; this.#view = null; }
+  choose(r: PhaserRef) { this.chosen = r; this.step = 0; this.#layer = null; this.#view = null; this.#both = null; }
   /** Previous / next phaser preset; picks it and returns its preset id. */
   cycle(dir: number): number | null {
     const list = phaserPresets(engine.show ?? ({ presets: [] } as never)).map((p) => p.id);
