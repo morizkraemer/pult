@@ -415,7 +415,44 @@
     const all = [...(show?.presets ?? [])].sort((a, b) => pool(a) - pool(b) || presetNumber(a) - presetNumber(b));
     return [...all.filter((p) => p.kind === buskKind && !p.phaser).map(ref), ...(buskFx ? all.filter((p) => p.phaser).map(ref) : [])];
   });
-  let buskMode = $state<'presets' | 'cues'>('presets');
+  let buskMode = $state<'presets' | 'seqs' | 'cues'>('presets');
+  // Rows as sequences: cue fade, delay fan (line MAtricks delay 0 → n s) and wings for every cue.
+  let rowFade = $state(1);
+  let rowDelay = $state(0);
+  let rowWings = $state(0);
+  /** Rate master (MA3 Sequence Rate Master): one fader scales every row's fades. 0 = none. */
+  let rowRate = $state(0);
+  /** MA3-style busking: one sequence per row, one cue per preset, cells = cue elements, ✕ = sequence Off. */
+  async function makeSeqRows() {
+    if (!stored || !show) return;
+    const gs = buskGroups.length ? buskGroups : show.groups.map((g) => g.id);
+    if (!gs.length || !buskCols.length) { msg = 'Needs groups and presets'; return; }
+    let id = Math.max(0, ...show.sequences.map((q) => q.id));
+    const seqs = gs.map((g) => {
+      id += 1;
+      const gname = show.groups.find((x) => x.id === g)?.name ?? `Group ${g}`;
+      const matricks = rowDelay || rowWings ? { ...(rowDelay ? { delay: [0, rowDelay] } : {}), ...(rowWings ? { x: { wings: rowWings } } : {}) } : undefined;
+      return { id, name: `${gname} busk`, tracking: true, wrap: true, off_fade: rowFade, auto_start: true, auto_stop: true, ...(rowRate ? { rate_master: rowRate } : {}),
+        cues: buskCols.map((ref, k) => {
+          const pr = presetOf(ref)!;
+          return { number: k + 1, name: pr.name, fade: rowFade, delay: 0, trigger: { kind: 'go' }, lines: [{ target: { group: g }, content: { preset: pr.id }, ...(matricks ? { matricks } : {}) }] };
+        }) };
+    });
+    try { await engine.send({ cmd: 'edit_batch', edits: seqs.map((sequence) => ({ op: 'put_sequence', sequence })) }); }
+    catch (e) { msg = (e as Error).message; return; }
+    let e = nextElem(stored);
+    const at = freeRow(stored), y0 = at.y - 0.5;
+    const made: LayoutItem[] = [];
+    seqs.forEach((q, r) => {
+      const y = y0 + 0.5 + r * 1.25;
+      made.push({ e: e++, obj: { kind: 'sequence', id: q.id }, x: 1.5, y, w: 3, h: 1 });
+      q.cues.forEach((c, k) => made.push({ e: e++, obj: { kind: 'cue', id: `${q.id}.${c.number}` }, shape: 'round', x: 3.75 + k * 1.25, y }));
+      if (buskX) made.push({ e: e++, obj: { kind: 'sequence', id: q.id }, action: 'off', shape: 'round', x: 3.75 + q.cues.length * 1.25, y });
+    });
+    saveOne({ ...stored, items: [...stored.items, ...made] });
+    picked = made.map(itemKey); menu = null; refit();
+    ui.echo = { text: `Made Sequence ${seqs[0].id} Thru ${id} (one per row)`, error: false };
+  }
   let buskSeq = $state<number | null>(null);
   function makeCues() {
     if (!stored) return;
@@ -744,6 +781,7 @@
       <div class="bar sub">
         <span class="hint">Make</span>
         {@render chip('Groups × presets', buskMode === 'presets', () => (buskMode = 'presets'))}
+        {@render chip('Rows as sequences', buskMode === 'seqs', () => (buskMode = 'seqs'))}
         {@render chip('Cues of a sequence', buskMode === 'cues', () => (buskMode = 'cues'))}
       </div>
       {#if buskMode === 'cues'}
@@ -772,8 +810,21 @@
         {@render chip('✕ Release', buskX, () => (buskX = !buskX))}
         <span class="hint dim">{buskCols.length} presets per row</span>
         <span style="flex:1"></span>
-        <button type="button" class="tile c tool sel" onclick={makeBusk}>Make grid</button>
+        <button type="button" class="tile c tool sel" onclick={() => (buskMode === 'seqs' ? makeSeqRows() : makeBusk())}>Make grid</button>
       </div>
+      {#if buskMode === 'seqs'}
+        <div class="bar sub">
+          <span class="hint">Fade</span>
+          {#each [0, 0.5, 1, 2, 3] as v (v)}{@render chip(`${v}s`, rowFade === v, () => (rowFade = v))}{/each}
+          <span class="hint">Delay fan</span>
+          {#each [0, 1, 2, 3] as v (v)}{@render chip(v ? `0→${v}s` : 'None', rowDelay === v, () => (rowDelay = v))}{/each}
+          <span class="hint">Wings</span>
+          {#each [0, 2, 3] as v (v)}{@render chip(v ? String(v) : 'None', rowWings === v, () => (rowWings = v))}{/each}
+          <span class="hint">Rate master</span>
+          {#each [0, 1, 2, 3] as v (v)}{@render chip(v ? `3.${v}` : 'None', rowRate === v, () => (rowRate = v))}{/each}
+          <span class="hint dim">one sequence per row, one cue per preset; ✕ = Off</span>
+        </div>
+      {/if}
       {/if}
     {:else if menu === 'layout'}
       <div class="bar sub">
@@ -868,19 +919,21 @@
           <!-- Busking element: round, filled with the preset's colour (MA3 grid). Bulb = what the group wears now. -->
           {@const o = it.obj}
           {@const r = Math.min(sz.w, sz.h) / 2 - 0.04}
-          {#if it.action === 'release'}
-            {@const st = buskState(Number(o.id), it.release ?? 'color')}
+          {#if it.action === 'release' || it.action === 'off'}
+            {@const st = it.action === 'release' ? buskState(Number(o.id), it.release ?? 'color') : null}
             {@const on = st?.id === 'release'}
             <circle {r} fill="#161616" stroke={on ? '#e3c04d' : '#3a3a3a'} stroke-width={on ? 0.07 : 0.04} />
             <path d="M {-r * 0.4} {-r * 0.4} L {r * 0.4} {r * 0.4} M {r * 0.4} {-r * 0.4} L {-r * 0.4} {r * 0.4}" stroke={on ? '#e3c04d' : '#9a9a9a'} stroke-width="0.07" stroke-linecap="round" />
           {:else}
-            {@const p = o.kind === 'preset' ? presetOf(o.id) : undefined}
             {@const q = o.kind === 'cue' ? cueOf(o.id) : undefined}
+            <!-- A cue of one preset line looks like that preset (busking rows as sequences). -->
+            {@const qp = q?.c?.lines.length === 1 && 'preset' in q.c.lines[0].content ? show?.presets.find((x) => x.id === (q.c!.lines[0].content as { preset: number }).preset) : undefined}
+            {@const p = o.kind === 'preset' ? presetOf(o.id) : qp}
             {@const sw = p && show ? presetColor(show, p) : q ? cueColor(q.c?.lines) : undefined}
             {@const st = p && o.group !== undefined ? buskState(o.group, p.kind) : q && playOf(q.seq)?.cue_number === q.cue ? { id: 0, from: 'prog' as const } : null}
-            {@const on = (!!p && st?.id === p.id) || (!!q && !!st)}
+            {@const on = q ? !!st : !!p && st?.id === p.id}
             <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p || q?.c ? 1 : 0.35} />
-            {#if q && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
+            {#if q && !qp && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
             {#if p?.phaser}
               {@const ic = fxIcon(p)}
               <g transform="scale({r / 0.46})" fill="none" stroke="#e6e6e6" stroke-width="0.06" stroke-linecap="round">
