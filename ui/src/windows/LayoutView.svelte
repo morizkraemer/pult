@@ -441,10 +441,10 @@
 
   // ---- tap actions (MA3 element Action)
   const ACTIONS: Record<ElemObjKind | 'fixture' | 'box', ElemAction[]> = {
-    fixture: ['default', 'none'], group: ['default', 'add', 'store', 'release', 'none'], preset: ['default', 'into', 'none'],
+    fixture: ['default', 'none'], group: ['default', 'add', 'store', 'into', 'release', 'none'], preset: ['default', 'into', 'none'],
     sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], cue: ['default', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], box: ['none'] };
   const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', cue: 'goto cue', macro: 'run macro', view: 'call view', box: 'nothing' };
-  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', store: 'Store selection here', into: 'Copy into preset…' };
+  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', store: 'Store selection here', into: 'Copy into…' };
   const kindOf = (i: LayoutItem): ElemObjKind | 'fixture' | 'box' => (isFixture(i) ? 'fixture' : i.obj?.kind ?? 'box');
   function press(i: LayoutItem) {
     const o = i.obj;
@@ -467,7 +467,7 @@
       case 'flash': engine.fire({ cmd: 'go', sequence: seq }); break;
       case 'off': engine.fire({ cmd: 'off', sequence: seq }); break;
       case 'store': storeInto(seq); break;
-      case 'into': if (o.kind === 'preset' && i.into) copyInto(String(o.id), i.into); break;
+      case 'into': if (o.kind === 'preset' && i.into) copyInto(String(o.id), i.into); else if (o.kind === 'group' && i.into) copyGroup(seq, Number(i.into)); break;
     }
   }
   // ---- "set what a cue does" (thread "Drive cues from Layout variables"): elements fill a group or
@@ -490,6 +490,17 @@
     const { id: _i, number: _n, name: _m, ...vals } = $state.snapshot(a) as Preset;
     engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...vals, id: b.id, number: b.number, name: b.name } }).catch((e) => (msg = e.message));
     ui.echo = { text: `Copy Preset ${src} At ${dst} /Overwrite`, error: false };
+  }
+  /** Copy Group a At b /Overwrite, keeping b's name; cues using b follow without asking. */
+  async function copyGroup(a: number, b: number) {
+    const src = show?.groups.find((g) => g.id === a), dst = show?.groups.find((g) => g.id === b);
+    if (!src || !dst) { msg = `No group ${!src ? a : b}`; return; }
+    try {
+      await engine.send({ cmd: 'edit', op: 'put_group', group: { ...$state.snapshot(src), id: b, name: dst.name } });
+      const cues = (show?.sequences ?? []).flatMap((s) => s.cues.filter((c) => c.lines.some((l) => 'group' in l.target && l.target.group === b)).map((c) => ({ sequence: s.id, number: c.number })));
+      if (cues.length) await engine.send({ cmd: 'edit', op: 'update_cooked', cues });
+      ui.echo = { text: `Copy Group ${a} At ${b} /Overwrite`, error: false };
+    } catch (e) { msg = (e as Error).message; }
   }
   /** Same values (the target holds what this element would copy). */
   const sameValues = (a?: Preset, b?: Preset) => !!a && !!b && JSON.stringify([a.global, a.per_type, a.per_fixture, a.phaser ?? null]) === JSON.stringify([b.global, b.per_type, b.per_fixture, b.phaser ?? null]);
@@ -932,7 +943,9 @@
           {@const o = it.obj}
           {@const name = it.text || objName(o) || '(missing)'}
           {@const storing = o.kind === 'group' && it.action === 'store'}
-          {@const rel = storing ? (groupIsSel(Number(o.id)) ? 'all' : null) : showSel ? relevance(o) : null}
+          {@const intoG = o.kind === 'group' && it.action === 'into' && it.into ? show?.groups.find((g) => g.id === Number(it.into)) : undefined}
+          {@const srcG = intoG ? show?.groups.find((g) => g.id === Number(o.id)) : undefined}
+          {@const rel = storing ? (groupIsSel(Number(o.id)) ? 'all' : null) : intoG ? (srcG && JSON.stringify(srcG.fixtures) === JSON.stringify(intoG.fixtures) ? 'all' : null) : showSel ? relevance(o) : null}
           {@const pb = o.kind === 'sequence' ? playOf(Number(o.id)) : undefined}
           {@const showText = ppu * sz.h > 22}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" class="pool"
@@ -951,6 +964,7 @@
             {:else}
               {#if flag('name', it)}<text x={-sz.w / 2 + 0.22} y={sz.h / 2 - 0.2} class="oname" fill={rel === 'all' ? '#e3c04d' : '#e6e6e6'}>{fit(name, sz.w - 0.3, 0.3)}</text>{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
+              {#if intoG}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">→ G {intoG.id}</text>{/if}
               {#if storing}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">⤓ selection</text>{/if}
             {/if}
           {/if}
@@ -992,6 +1006,15 @@
             {#if kinds.length === 1 && kinds[0] === 'group' && allSame((i) => i.action) === 'store'}
               <div class="sec dim">A tap stores the selection into {objWords(one1.obj!)} (Store /Overwrite). Cues using the group play the new fixtures straight away.</div>
             {/if}
+            {#if kinds.length === 1 && kinds[0] === 'group' && allSame((i) => i.action) === 'into'}
+              <div class="sec">Into group</div>
+              <div class="chips">
+                {#each (show?.groups ?? []).filter((g) => !pickedItems.some((i) => Number(i.obj?.id) === g.id)) as g (g.id)}
+                  {@render chip(`${g.id} ${g.name}`, allSame((i) => i.into) === String(g.id), () => change((i) => ({ ...i, into: String(g.id) })))}
+                {/each}
+              </div>
+              <div class="sec dim">A tap copies this group's fixtures into it (Copy /Overwrite, the name stays). Cues using it play them straight away; lit while it holds the same fixtures.</div>
+            {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) === 'into'}
               {@const pk0 = presetOf(String(one1.obj!.id))}
               <div class="sec">Into preset</div>
@@ -1000,7 +1023,7 @@
                   {@render chip(`${o.id} ${o.name}`, allSame((i) => i.into) === String(o.id), () => change((i) => ({ ...i, into: String(o.id) })))}
                 {/each}
               </div>
-              <div class="sec dim">A tap copies the picked colour into it (Copy /Overwrite, the name stays). Cues using that preset play it straight away; the element is lit while the preset holds its values.</div>
+              <div class="sec dim">A tap copies this preset's values into it (Copy /Overwrite, the name stays). Cues using that preset play it straight away; the element is lit while the preset holds its values.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) !== 'into'}
               <!-- Preset on a group: a tap selects the group and calls the preset; the element lights while the group wears it. -->
