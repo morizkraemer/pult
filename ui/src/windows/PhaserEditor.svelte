@@ -12,13 +12,13 @@
   import { startDrag } from '../lib/drag';
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
-  import { expandUnits } from '../lib/fixtureId';
-  import { cycleBeats, layerValue, motionEnd, phaserPresets, setStarts, speedText, stepStarts, unitPosition } from '../lib/phaser';
+  import { expandUnits, mainOf } from '../lib/fixtureId';
+  import { cycleBeats, isIntensity, layerValue, motionEnd, phaserPresets, setStarts, speedText, stepStarts, unitPosition } from '../lib/phaser';
   import { inherited } from '../lib/shapes';
   import type { StepField } from '../lib/types';
   import { fixtureAttributes, orderAttributes } from '../lib/attributes';
   import type { WindowSettings } from '../lib/layout';
-  import { presetAddress, type Phaser, type Tile } from '../lib/types';
+  import { presetAddress, type FixtureId, type Phaser, type Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
   import PanTiltPad from '../components/PanTiltPad.svelte';
   import PhaserCurves from '../components/PhaserCurves.svelte';
@@ -53,9 +53,17 @@
   const bars = $derived.by(() => {
     if (!p) return [];
     const fx = show ? expandUnits(show, pe.target.fixtures, attr) : [], speed = pe.speed, line = { spread: pe.spread, phase: pe.ownPhase };
+    // The output, as the engine sends it (MA3): the absolute value (or the
+    // value under the phaser) with the relative offset on top, so Rel -50 %
+    // pulls the bar down.
+    const vals = engine.snap?.state.programmer.values ?? {};
+    const under = (id: FixtureId) => vals[String(id)]?.[attr] ?? vals[String(mainOf(id))]?.[attr] ?? (isIntensity(attr) ? 0 : 0.5);
     return fx.map((id, k) => {
       const x = unitPosition(p, line, id, k, fx.length, now, speed, attr);
-      return { id, h: Math.max(0, Math.min(1, pe.norm(layerValue(p, attr, x, pe.relative, id) ?? 0))) };
+      const abs = layerValue(p, attr, x, false, id), rel = layerValue(p, attr, x, true, id);
+      const offsets = p.mode === 'relative';
+      const v = (offsets ? under(id) + (abs ?? 0) : (abs ?? under(id))) + (rel ?? 0);
+      return { id, h: Math.max(0, Math.min(1, v)) };
     });
   });
 
