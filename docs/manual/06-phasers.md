@@ -56,8 +56,11 @@ preset (`Edit Preset 2.5`). At large sizes it has:
 - **2D view** for Pan/Tilt: drag points, **Move handles** for the curve
   handles, **Select / lasso**, Mirror X/Y/Time, Swap XY, Flip, Reset spline.
 - **1D view** stacked per attribute, with a row of attribute ticks (MA3 At
-  Filter): dragging one moves the other ticked attributes too.
+  Filter): dragging one moves the other ticked attributes too (in the same
+  layer). An attribute with both layers gets an **Abs** and a **Rel** row.
 - **Abs** and **Rel** layers together (absolute values plus a relative move).
+  When a phaser has both on Pan/Tilt, the 2D view opens on **Abs+Rel**, so
+  neither layer is hidden; tap **Abs** or **Rel** to edit one alone.
 - **Sheet** view: steps × attributes as numbers.
 - Settings: Speed, Speed master, Phase, Width, Transition, Base, Size,
   On stop (fade, snap, finish) with stop fade, NShot, Direction.

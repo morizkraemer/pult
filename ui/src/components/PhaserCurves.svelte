@@ -1,5 +1,5 @@
 <script lang="ts">
-  // MA3 Phaser Editor 1D view: one grid per attribute, stacked, bold lines
+  // MA3 Phaser Editor 1D view: one grid per attribute (and layer), stacked, bold lines
   // on the beats, a check box per attribute (the editor's At Filter: a
   // greyed attribute is left alone). Drag a step up / down to change its
   // value; the other ticked attributes of that step move by the same
@@ -15,21 +15,23 @@
   const p = $derived(pe.phaser);
   let W = $state(0), H = $state(0);
   const attrs = $derived(pe.attrs);
-  // Rows share the height; each at least 56 px (more rows scroll).
   const HEAD = 18;
-  const rowH = $derived(Math.max(56, Math.floor((H - 2) / Math.max(1, attrs.length))));
+  // An attribute with an absolute and a relative layer gets a row for each (like the Sheet).
+  const layers = $derived(attrs.flatMap((a) => (pe.hasBoth([a]) ? [[a, false], [a, true]] : [[a, pe.relOf(a)]]) as [string, boolean][]));
+  // Rows share the height; each at least 56 px (more rows scroll).
+  const rowH = $derived(Math.max(56, Math.floor((H - 2) / Math.max(1, layers.length))));
   const PADX = 12, PADY = 7;
   const plotH = $derived(rowH - HEAD - 2);
   const X = (x: number) => PADX + x * Math.max(1, W - 2 * PADX);
   const beats = $derived(p ? cycleBeats(p) : 1);
   const beatLines = $derived(Array.from({ length: Math.max(0, Math.min(64, Math.round(beats * 4)) - 1) }, (_, k) => ({ x: (k + 1) / (beats * 4), bold: (k + 1) % 4 === 0 })));
 
-  type Row = { a: string; rel: boolean; vals: number[]; lo: number; hi: number; path: string };
+  type Row = { key: string; a: string; rel: boolean; vals: number[]; lo: number; hi: number; path: string };
   const rows = $derived.by<Row[]>(() => {
     if (!p || !W) return [];
     const flat = { ...p, size: 1 } as Phaser;
-    return attrs.map((a) => {
-      const rel = pe.relOf(a), vals = pe.valuesIn(a, rel);
+    return layers.map(([a, rel]) => {
+      const vals = pe.valuesIn(a, rel);
       let lo = 0, hi = 1;
       if (rel) {
         const far = [...vals.map(Math.abs)];
@@ -43,19 +45,19 @@
         const v = layerValue(flat, a, k / N, rel) ?? (rel ? 0 : pe.baseAbs(a));
         d += `${k ? 'L' : 'M'}${X(k / N).toFixed(1)} ${yIn(v, lo, hi).toFixed(1)}`;
       }
-      return { a, rel, vals, lo, hi, path: d };
+      return { key: `${a}:${rel}`, a, rel, vals, lo, hi, path: d };
     });
   });
   function yIn(v: number, lo: number, hi: number) { return HEAD + PADY + (1 - (v - lo) / (hi - lo)) * Math.max(1, plotH - 2 * PADY); }
 
   // ---- dragging
-  let drag: { row: Row; i: number; x0: number; y0: number; v0: number; timed: boolean; others: Map<string, number[]>; el: Element } | null = null;
+  let drag: { row: Row; i: number; x0: number; y0: number; v0: number; timed: boolean; others: Row[]; el: Element } | null = null;
   function grab(e: PointerEvent, row: Row, i: number) {
     e.stopPropagation();
     if (drag || e.button !== 0) return;
     pe.step = i;
-    const others = new Map<string, number[]>();
-    if (pe.on(row.a)) for (const r of rows) if (r.a !== row.a && pe.on(r.a)) others.set(r.a, r.vals.slice());
+    // The other ticked attributes move with it, in the same layer.
+    const others = pe.on(row.a) ? rows.filter((r) => r.a !== row.a && r.rel === row.rel && pe.on(r.a)).map((r) => ({ ...r, vals: r.vals.slice() })) : [];
     const el = e.currentTarget as Element;
     drag = { row, i, x0: e.clientX, y0: e.clientY, v0: row.vals[i], timed: false, others, el };
     startDrag(el, e, { move, end: () => { drag = null; pe.flush(); } });
@@ -71,7 +73,7 @@
     const timed = drag.timed, others = drag.others;
     pe.update((q) => {
       pe.putAt(q, i, row.a, row.rel, v);
-      for (const [a, vals] of others) pe.putAt(q, i, a, pe.relOf(a), Math.round((vals[i] + (v - drag!.v0)) * 100) / 100);
+      for (const o of others) pe.putAt(q, i, o.a, o.rel, Math.round((o.vals[i] + (v - drag!.v0)) * 100) / 100);
       if (timed && i > 0) {
         const st = stepStarts(q);
         st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? motionEnd(q)) - 0.01, Math.round(x * 200) / 200));
@@ -83,16 +85,16 @@
 </script>
 
 <div class="curves" bind:clientWidth={W} bind:clientHeight={H} role="group" aria-label="1D view, one grid per attribute">
-  {#each rows as r (r.a)}
+  {#each rows as r (r.key)}
     {@const on = pe.on(r.a)}
     <div class="row" class:off={!on} style="height:{rowH}px">
-      <svg width={W} height={rowH - 2} role="img" aria-label="{r.a} curve">
+      <svg width={W} height={rowH - 2} role="img" aria-label="{r.a} {r.rel ? 'relative' : 'absolute'} curve">
         <rect x={PADX} y={HEAD + PADY} width={Math.max(0, W - 2 * PADX)} height={Math.max(0, plotH - 2 * PADY)} class="well" />
         {#each beatLines as b}<line x1={X(b.x)} x2={X(b.x)} y1={HEAD + PADY} y2={plotH - PADY + HEAD} class:bold={b.bold} class="beat" />{/each}
         {#if r.rel}<line x1={PADX} x2={W - PADX} y1={yIn(0, r.lo, r.hi)} y2={yIn(0, r.lo, r.hi)} class="zero" />{/if}
         <path d={r.path} class="line" />
         {#each pe.shown as s, i}
-          <circle cx={X(s)} cy={yIn(r.vals[i], r.lo, r.hi)} r="14" class="hit" role="slider" tabindex="-1" aria-label="{r.a} step {i + 1}"
+          <circle cx={X(s)} cy={yIn(r.vals[i], r.lo, r.hi)} r="14" class="hit" role="slider" tabindex="-1" aria-label="{r.a} {r.rel ? 'Rel' : 'Abs'} step {i + 1}"
             aria-valuenow={Math.round(r.vals[i] * 100)} onpointerdown={(e) => grab(e, r, i)} />
           <rect x={X(s) - 4} y={yIn(r.vals[i], r.lo, r.hi) - 4} width="8" height="8" class="sq" class:rel={r.rel} class:on={pe.picked(i)} pointer-events="none" />
           {#if !small && pe.picked(i) && pe.selStep !== null}<text x={X(s) + 8} y={yIn(r.vals[i], r.lo, r.hi) - 6} class="t">{fmt(r, r.vals[i])}</text>{/if}
