@@ -200,7 +200,7 @@
       "name": "LED PIX-16 QCL Bar",
       "file": "eurolite/Eurolite@LED_PIX-16_QCL_Bar.gdtf",
       "generator": "eurolite/make_led_pix_16_qcl_bar_gdtf.py",
-      "revision": 1,
+      "revision": 2,
       "date": "2026-12-12",
       "author": "Pult (Claude, for Moriz)",
       "based_on": "Eurolite LED PIX-16 QCL Bar user manual 00147781 version 1.0 (DE/EN, item no. 51930356): 16 x 4 W RGBW COB, modes 3, 4, 11, 21-1, 21-2, 64 CH, 1.08 m, 2.3 kg, beam 15 deg / field 30 deg. Cross-checked with QLC+'s 'Eurolite LED PIX-16 QCL Bar' definition. Not the older 51930414 (16 x 8 W, 7 kg, modes 4/6/7/11/19/64/67).",
@@ -218,11 +218,12 @@
           "Strobe rate 1-18 Hz is from the older model's spec; the manual gives no Hz",
           "21-x ch 21: manual lists 001-127 auto, 128-255 sound, nothing for 0; QLC+ reads 0-127 as auto, so do we",
           "21-x ch 19 internal programs: manual says 'see 11CH ch 7', so we copied those 20 effect ranges",
-          "Light output (200 lm per LED) and LED pitch (62.5 mm) are guesses"
+          "Light output (90 lm per LED, ~1450 lm total) and LED pitch (62.5 mm) are guesses"
         ]
       },
       "changes": [
-        "1 (2026-12-12): first version, modes 3, 4, 11, 21-1, 21-2, 64 CH"
+        "1 (2026-12-12): first version, modes 3, 4, 11, 21-1, 21-2, 64 CH",
+        "2 (2026-12-12): light output 90 lm per LED (was 200; Moriz: far too bright in Pult Vis)"
       ]
     }
   ]

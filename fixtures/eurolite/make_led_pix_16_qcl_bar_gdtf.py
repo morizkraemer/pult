@@ -22,7 +22,7 @@ from xml.sax.saxutils import quoteattr as q
 
 OUT = sys.argv[1]
 FT_ID = "93A88E77-526D-41A8-B89D-A0ACF39DC7EE"
-DATE = (2026, 12, 12, 18, 0, 0)
+DATE = (2026, 12, 12, 18, 50, 0)
 
 # Size (m), GDTF frame: X = length, Y = depth, Z = up. Hangs from Z = 0, light goes down (-Z).
 BODY = (1.08, 0.065, 0.085)
@@ -38,7 +38,7 @@ def pos(x=0.0, y=0.0, z=0.0):
 
 def beam(name, i, z):
     return (f'<Beam BeamAngle="15.000000" BeamRadius="0.020000" BeamType="Wash" ColorRenderingIndex="80" '
-            f'ColorTemperature="6500.000000" FieldAngle="30.000000" LampType="LED" LuminousFlux="200.000000" '
+            f'ColorTemperature="6500.000000" FieldAngle="30.000000" LampType="LED" LuminousFlux="90.000000" '
             f'Model="Pixel" Name={q(name)} PowerConsumption="4.000000" Position="{pos(led_x(i), 0, z)}" '
             f'RectangleRatio="1.777700" ThrowRatio="1.000000"/>')
 
@@ -195,6 +195,7 @@ for mname, root, mdesc, chans in MODES:
 w('    </DMXModes>')
 w('    <Revisions>')
 w('      <Revision Date="2026-12-12T18:00:00" ModifiedBy="Pult" Text="Built from the Eurolite manual 00147781 v1.0 (item 51930356)" UserID="0"/>')
+w('      <Revision Date="2026-12-12T18:50:00" ModifiedBy="Pult" Text="Rev 2: light output 90 lm per LED (was 200, far too bright)" UserID="0"/>')
 w('    </Revisions>')
 w('    <FTPresets/>')
 w('    <Protocols/>')
