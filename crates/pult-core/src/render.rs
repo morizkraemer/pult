@@ -1241,7 +1241,7 @@ fn apply_phaser(
     };
     let speed = phaser_speed(show, state, p, seq);
     let key = crate::state::phaser_line_clock(line, seq).unwrap_or_default();
-    let targets = show.resolve_target(&line.target);
+    let targets = show.line_targets(line);
     let live = line.live(show);
     let line = &*live;
     // Per attribute, the units it lands on (a fixture with cells spreads
@@ -1366,7 +1366,7 @@ fn apply_phaser(
 /// live. Values given to a fixture with cells land on the cells that have
 /// the attribute when the fixture itself does not (see [`Show::expand`]).
 pub fn line_values(show: &Show, line: &CueLine) -> Vec<(FixtureId, Attribute, f32)> {
-    let targets = show.resolve_target(&line.target);
+    let targets = show.line_targets(line);
     match &line.content {
         LineContent::Values(vals) => {
             let mut out = Vec::new();
@@ -1377,10 +1377,30 @@ pub fn line_values(show: &Show, line: &CueLine) -> Vec<(FixtureId, Attribute, f3
             }
             out
         }
-        LineContent::Preset(pid) => show
-            .preset(*pid)
-            .map(|p| p.resolve(show, &targets))
-            .unwrap_or_default(),
+        LineContent::Preset(pid) => {
+            let live = show
+                .preset(*pid)
+                .map(|p| p.resolve(show, &targets))
+                .unwrap_or_default();
+            match line.cooked_now().and_then(|c| c.values.as_ref()) {
+                // Cooked: the keys the preset gave then, its value now
+                // while it still gives the key, else the value from then.
+                Some(cooked) => {
+                    let now: BTreeMap<(FixtureId, &Attribute), f32> =
+                        live.iter().map(|(f, a, v)| ((*f, a), *v)).collect();
+                    cooked
+                        .iter()
+                        .flat_map(|(f, vs)| vs.iter().map(move |(a, v)| (*f, a, *v)))
+                        .filter(|(f, a, _)| !line.excepts(*f, a))
+                        .map(|(f, a, v)| (f, a.clone(), now.get(&(f, a)).copied().unwrap_or(v)))
+                        .collect()
+                }
+                None => live
+                    .into_iter()
+                    .filter(|(f, a, _)| !line.excepts(*f, a))
+                    .collect(),
+            }
+        }
         LineContent::Phaser(_) | LineContent::Release(_) => vec![],
     }
 }
@@ -1394,7 +1414,7 @@ pub fn release_keys<'a>(
         return None;
     };
     let ids = show
-        .resolve_target(&line.target)
+        .line_targets(line)
         .into_iter()
         .flat_map(|f| show.with_cells(f))
         .collect();

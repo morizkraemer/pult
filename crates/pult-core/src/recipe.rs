@@ -78,7 +78,7 @@ impl CueLine {
         let Some(m) = self.matricks.filter(|m| !m.is_off()) else {
             return Cow::Borrowed(self);
         };
-        let ids = show.resolve_target(&self.target);
+        let ids = show.line_targets(self);
         let mut l = self.clone();
         let slots = m.slots(&ids);
         if !m.matricks.is_off() {
@@ -118,10 +118,11 @@ pub fn cook_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
         return vec![line.clone()];
     }
     let live = line.live(show).into_owned();
-    let ids = show.resolve_target(&line.target);
+    let ids = show.line_targets(line);
     let base = CueLine {
         target: Target::Fixtures(ids.clone()),
         matricks: None,
+        cooked: None,
         ..live.clone()
     };
     if !matches!(line.content, LineContent::Preset(_)) || line.phaser(show).is_some() {

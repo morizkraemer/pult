@@ -415,24 +415,29 @@ pub fn strip_keys(show: &Show, lines: &mut Vec<CueLine>, keys: &BTreeSet<Key>) -
         match &l.content {
             LineContent::Preset(_) => {
                 let vals = line_values(show, &l);
-                if !vals.iter().any(|(f, a, _)| keys.contains(&(*f, a.clone()))) {
+                let hit: Vec<_> = vals
+                    .iter()
+                    .filter(|(f, a, _)| keys.contains(&(*f, a.clone())))
+                    .collect();
+                if hit.is_empty() {
                     out.push(l);
                     continue;
                 }
                 changed += 1;
-                let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
-                for (f, a, v) in vals {
-                    if !keys.contains(&(f, a.clone())) {
-                        per.entry(f).or_default().insert(a, v);
+                // MA3 links per fixture and attribute: only the hit keys
+                // leave the line, the rest keep their preset link.
+                if hit.len() == vals.len() {
+                    continue;
+                }
+                let mut l = l;
+                for (f, a, _) in hit {
+                    let e = l.except.entry(*f).or_default();
+                    if !e.contains(a) {
+                        e.push(a.clone());
+                        e.sort();
                     }
                 }
-                for (f, v) in per {
-                    let mut nl = CueLine::new(Target::Fixtures(vec![f]), LineContent::Values(v));
-                    nl.fade = l.fade;
-                    nl.delay = l.delay;
-                    nl.timing = l.timing.clone();
-                    out.push(nl);
-                }
+                out.push(l);
             }
             LineContent::Release(_) => {
                 let Some((ids, attrs)) = release_keys(show, &l) else {
@@ -447,7 +452,7 @@ pub fn strip_keys(show: &Show, lines: &mut Vec<CueLine>, keys: &BTreeSet<Key>) -
                     continue;
                 }
                 changed += 1;
-                for f in show.resolve_target(&l.target) {
+                for f in show.line_targets(&l) {
                     let all: Vec<Attribute> = if attrs.is_empty() {
                         show.with_cells(f)
                             .into_iter()

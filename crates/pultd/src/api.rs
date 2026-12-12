@@ -48,6 +48,12 @@ pub enum Command {
     ListShows,
     /// This machine's IPv4 interfaces, for picking the output interface.
     ListInterfaces,
+    /// What happens when a group or preset change leaves cooked cues out
+    /// of date: `ask: true` keeps them (listed in `stale_cues` of the
+    /// state) so the console can ask; false updates them at once.
+    SetRecook {
+        ask: bool,
+    },
     /// Console/UI setting stored in the show (`null` deletes it).
     SetUi {
         key: String,

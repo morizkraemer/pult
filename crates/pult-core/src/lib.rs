@@ -4,6 +4,7 @@
 
 pub mod attribute;
 pub mod color;
+pub mod cook;
 pub mod dmx_curve;
 pub mod edit;
 pub mod fixture_id;

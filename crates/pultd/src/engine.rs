@@ -68,6 +68,14 @@ pub fn spawn_autosave(engine: Shared, store: ShowStore) {
 
 pub struct Engine {
     pub show: Show,
+    /// Cues whose cooked lines no longer match their recipes, kept out of
+    /// date on purpose (the user chose Keep). Runtime only: worked out
+    /// again from the show after every change.
+    pub stale_cues: Vec<pult_core::cook::StaleCue>,
+    /// When an ingredient change leaves cues out of date: true = keep them
+    /// so the console can ask (Update all / Choose / Keep), false = update
+    /// them all at once, the way Pult behaved before cooked cues.
+    pub ask_recook: bool,
     pub state: EngineState,
     pub store: ShowStore,
     /// Version the current show was loaded from or last saved as.
@@ -166,8 +174,10 @@ pub struct OutputOverrides {
 
 impl Engine {
     pub fn new(show: Show, store: ShowStore, version: Option<u32>) -> Engine {
-        Engine {
+        let mut e = Engine {
             show,
+            stale_cues: Vec::new(),
+            ask_recook: false,
             state: EngineState::default(),
             store,
             version,
@@ -194,7 +204,22 @@ impl Engine {
             hid_ports: Vec::new(),
             screen_events: Vec::new(),
             input_error: None,
+        };
+        e.recook();
+        e
+    }
+
+    /// After a show change: cooks new and edited cue lines, and works out
+    /// which cues an ingredient change left out of date (see
+    /// [`pult_core::cook`]). Without `ask_recook` those are updated at once.
+    fn recook(&mut self) {
+        let mut stale = self.show.refresh_cooked();
+        if !self.ask_recook && !stale.is_empty() {
+            self.show.update_cooked(None);
+            stale.clear();
         }
+        self.stale_cues = stale;
+        self.render_cache.invalidate();
     }
 
     /// Engine time in seconds; the only clock the render ever sees.
@@ -240,7 +265,7 @@ impl Engine {
         self.clock_offset = 0.0;
         self.clock_offset = (a.clock - self.now()).max(0.0);
         self.show_rev += 1;
-        self.render_cache.invalidate();
+        self.recook();
         self.state.render_cache = Some(self.render_cache.clone());
     }
 
@@ -526,6 +551,7 @@ impl Engine {
         self.attach_cache();
         let backup = self.show.clone();
         let state_backup = self.state.clone();
+        let rev_before = self.show_rev;
         // A speed change carries phasers on from where they are.
         let rates = self.state.phaser_rates(&self.show);
         let t = self.now();
@@ -534,6 +560,9 @@ impl Engine {
         }));
         let result = match result {
             Ok(r) => {
+                if self.show_rev != rev_before {
+                    self.recook();
+                }
                 self.state.rebase_phaser_clocks(&rates, &self.show, t);
                 r
             }
@@ -1026,6 +1055,13 @@ impl Engine {
                 let shows = self.store.list_shows().map_err(|e| e.to_string())?;
                 return Ok(json!(shows));
             }
+            Command::SetRecook { ask } => {
+                self.ask_recook = ask;
+                if !ask {
+                    self.recook();
+                }
+                return Ok(Value::Null);
+            }
             Command::SetUi { key, value } => {
                 if value.is_null() {
                     self.show.ui.remove(&key);
@@ -1282,6 +1318,9 @@ impl Engine {
             },
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
             "blind_fixtures": self.blind_fixtures,
+            // Cues kept out of date after an ingredient change (cooked cues).
+            "stale_cues": self.stale_cues,
+            "ask_recook": self.ask_recook,
             "dmx": dmx,
             "output": self.stats,
             "input": self.input_snapshot(),
@@ -2233,6 +2272,40 @@ mod tests {
     }
 
     #[test]
+    fn group_changes_update_cues_or_wait_for_an_answer() {
+        let mut e = engine();
+        let rgb4 = |e: &mut Engine| {
+            let l = &e.show.sequences[0].cues[0].lines[1];
+            e.show.line_targets(l).contains(&pult_core::fid(14))
+        };
+        let mut g = e.show.group(1).unwrap().clone();
+        g.fixtures.retain(|f| f.fixture != 14);
+        let put = |g: &pult_core::Group| {
+            format!(
+                r#"{{"cmd":"edit","op":"put_group","group":{}}}"#,
+                serde_json::to_string(g).unwrap()
+            )
+        };
+        // Default: cues follow at once (as before cooked cues).
+        cmd(&mut e, &put(&g)).unwrap();
+        assert!(e.stale_cues.is_empty());
+        assert!(!rgb4(&mut e));
+        // Ask: cues are kept and listed until the console answers.
+        cmd(&mut e, r#"{"cmd":"set_recook","ask":true}"#).unwrap();
+        g.fixtures.push(pult_core::fid(14));
+        cmd(&mut e, &put(&g)).unwrap();
+        assert_eq!(e.stale_cues.len(), 3);
+        assert_eq!(e.snapshot()["stale_cues"][0]["groups"][0], 1);
+        assert!(!rgb4(&mut e), "kept as cooked");
+        cmd(&mut e, r#"{"cmd":"edit","op":"update_cooked"}"#).unwrap();
+        assert!(e.stale_cues.is_empty());
+        assert!(rgb4(&mut e));
+        // Oops brings the kept state back.
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.stale_cues.len(), 3);
+    }
+
+    #[test]
     fn put_show_rejects_invalid() {
         let mut e = engine();
         let mut bad = sample_show();
@@ -2241,7 +2314,9 @@ mod tests {
             show: Box::new(bad),
         };
         assert!(e.apply(c).is_err());
-        assert_eq!(e.show, sample_show());
+        let mut cooked = sample_show();
+        cooked.refresh_cooked();
+        assert_eq!(e.show, cooked);
     }
 
     #[test]
