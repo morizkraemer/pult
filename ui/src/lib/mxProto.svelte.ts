@@ -23,3 +23,13 @@ class MxProto {
 
 export const mxp = new MxProto();
 if (typeof window !== 'undefined') (window as any).__mxp = mxp;
+
+/** What a MAtricks window shows (MA3 title bar Grid / Layers / Shuffle, left toolbar X / Y / Z), per window. */
+export interface MxView { grid: boolean; layers: boolean; shuffle: boolean; x: boolean; y: boolean; z: boolean }
+class MxViews {
+  all = $state<Record<string, MxView>>({});
+  of(id: string): MxView { return this.all[id] ?? { grid: true, layers: true, shuffle: true, x: true, y: true, z: false }; }
+  set(id: string, p: Partial<MxView>) { this.all[id] = { ...this.of(id), ...p }; }
+}
+export const mxViews = new MxViews();
+if (typeof window !== 'undefined') (window as any).__mxv = mxViews;

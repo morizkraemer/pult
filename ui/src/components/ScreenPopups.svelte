@@ -10,6 +10,7 @@
   import MacroEditor from './MacroEditor.svelte';
   import PhaserEditor from '../windows/PhaserEditor.svelte';
   import MatricksWindow from '../windows/MatricksWindow.svelte';
+  import MatricksBar from '../windows/MatricksBar.svelte';
   import PagesPool from '../windows/PagesPool.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import Help from './Help.svelte';
@@ -113,8 +114,8 @@
   </div>
 {:else if p?.kind === 'matricks'}
   <div class="pop mx" role="dialog" aria-label="MAtricks">
-    <div class="ph">MAtricks<span class="dim">on the selection</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
-    <div class="body"><MatricksWindow /></div>
+    <div class="ph">MAtricks<MatricksBar win={{ id: 'pop' }} /><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="body"><MatricksWindow id="pop" /></div>
   </div>
 {:else if p?.kind === 'help'}
   <div class="pop hlp" role="dialog" aria-label="Help">

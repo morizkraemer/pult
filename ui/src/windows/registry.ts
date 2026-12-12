@@ -25,6 +25,7 @@ import ShapeEditor from './ShapeEditor.svelte';
 import LayoutView from './LayoutView.svelte';
 import MatricksWindow from './MatricksWindow.svelte';
 import MatricksPool from './MatricksPool.svelte';
+import MatricksBar from './MatricksBar.svelte';
 import SelectionGrid from './SelectionGrid.svelte';
 import MacrosWindow from './MacrosWindow.svelte';
 import { layoutTitle, readLayouts } from '../lib/layouts';
@@ -86,7 +87,7 @@ export const WINDOWS: WindowDef[] = [
       { key: 'matricks', label: 'Show MAtricks', default: true,
         choices: () => [{ value: true, label: 'On (wing / group colour, fan number)' }, { value: false, label: 'Off' }] }],
     title: (w, show) => { const ls = readLayouts(show?.ui); const l = ls.find((x) => x.id === w.settings?.layout) ?? ls[0]; return l ? layoutTitle(l) : 'Layout view'; } },
-  { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
+  { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow, bar: MatricksBar, props: (w) => ({ id: w.id }) },
   { type: 'matricks-pool', name: 'MAtricks pool', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.matricks, body: MatricksPool,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY], title: () => 'MAtricks' },
   { type: 'selection-grid', name: 'Selection grid', tabs: ['Common', 'Tools'], min: { w: 4, h: 2 }, body: SelectionGrid,
