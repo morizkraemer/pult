@@ -5,6 +5,7 @@
   // target) or a command, run at once or put on the line. The list is kept
   // in the show; Load defaults brings back S C D L.
   import Window from '../components/Window.svelte';
+  import { scrollbar } from '../lib/scrollbar';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   import { POPUP_PAGES, POPUP_PAD, LONG } from '../lib/keysPopup.svelte';
   import { shortcuts, keyText, doesText, put, DEFAULTS, type Shortcut } from '../lib/shortcuts.svelte';
@@ -19,6 +20,10 @@
   const placed = new Set(SECTIONS.flatMap((x) => x.keys));
   const rest = COMMAND_KEYS.map((k) => k.l).filter((l) => !placed.has(l));
   if (rest.length) SECTIONS.push({ name: 'Other', keys: rest });
+  const EXAMPLES = [
+    { cmd: 'Go+ Executor 1.1', run: true }, { cmd: 'Off Executor 1.1', run: true },
+    { cmd: 'Group 1 At', run: false }, { cmd: 'Store Cue', run: false },
+  ];
 
   const list = $derived([...shortcuts.list].sort((a, b) => a.key.localeCompare(b.key)));
   /** The row being edited (its key), or null for a new shortcut. */
@@ -29,6 +34,9 @@
   let cmd = $state('');
   let run = $state(true);
   let msg = $state('');
+  // Full key names (Sequence, Executor …) where the grid is wide enough, short ones (Sequ, Exec) as on the M pop-up.
+  let keysW = $state(600);
+  const long = $derived(keysW >= 520);
   let armed = $state<'defaults' | 'delete' | null>(null);
 
   function edit(s: Shortcut | null) {
@@ -72,7 +80,7 @@
 </script>
 
 <div class="page">
-  <Window title="Keyboard shortcuts" info="{list.length} key{list.length === 1 ? '' : 's'} · saved with the show" style="flex:1">
+  <Window title="Keyboard shortcuts" info="{list.length} key{list.length === 1 ? '' : 's'}" style="width:var(--list-w);flex:none">
     {#snippet right()}
       <button type="button" class="tile c hb" class:sel={shortcuts.on} onclick={() => shortcuts.toggle()} title="Same as ShCuts on the command line and F10">ShCuts {shortcuts.on ? 'on' : 'off'}</button>
     {/snippet}
@@ -92,39 +100,52 @@
       <button type="button" class="tile c t" class:sel={editing == null && !key} onclick={() => edit(null)}>New shortcut</button>
       <button type="button" class="tile c t" class:warn={armed === 'defaults'} onclick={() => arm('defaults', defaults)}>{armed === 'defaults' ? 'Tap again to load defaults' : 'Load defaults'}</button>
     </div>
-    <p class="hint dim">Unbound letters do nothing while shortcuts are on; numbers, Enter and Backspace type unless you bind them. Shift+letter types the letter. F10 and Esc can't be bound.</p>
+    <p class="hint dim">Unbound letters do nothing while shortcuts are on; numbers, Enter and Backspace type unless you bind them. Shift+letter types the letter. F10 and Esc can't be bound. The list is saved with the show.</p>
   </Window>
 
-  <Window title={editing ? `Edit ${keyText(editing)}` : 'New shortcut'} info="press a key, pick what it does" style="width:400px;flex:none">
+  <Window title={editing ? `Edit ${keyText(editing)}` : 'New shortcut'} info="press a key, pick what it does" style="flex:1">
     <div class="ed">
-      <div class="step">
-        <div class="sl">1 · Key</div>
-        <button type="button" class="hwbox" class:wait={!!shortcuts.learning} onclick={learn}>
-          {#if shortcuts.learning}<span class="big">Press a key…</span><div class="small dim">Esc cancels</div>
-          {:else if key}<span class="big kc">{keyText(key)}</span><div class="small dim">tap to press another key</div>
-          {:else}<span class="big">Tap, then press a key</span>{/if}
-        </button>
-        {#if other}<div class="small err">{keyText(other.key)} is {doesText(other.does)} now. Save replaces it.</div>{/if}
-      </div>
-      <div class="step">
-        <div class="sl">2 · Does</div>
-        <div class="g2">
-          <button type="button" class="tile c t" class:sel={kind === 'key'} onclick={() => (kind = 'key')}>Command key</button>
-          <button type="button" class="tile c t" class:sel={kind === 'cmd'} onclick={() => (kind = 'cmd')}>Command</button>
+      <div class="side">
+        <div class="step">
+          <div class="sl">1 · Key</div>
+          <button type="button" class="hwbox" class:wait={!!shortcuts.learning} onclick={learn}>
+            {#if shortcuts.learning}<span class="big">Press a key…</span><div class="small dim">Esc cancels</div>
+            {:else if key}<span class="big kc">{keyText(key)}</span><div class="small dim">tap to press another key</div>
+            {:else}<span class="big">Tap, then press a key</span>{/if}
+          </button>
+          {#if other}<div class="small err">{keyText(other.key)} is {doesText(other.does)} now. Save replaces it.</div>{/if}
         </div>
+        <div class="step">
+          <div class="sl">2 · Does</div>
+          <div class="g2">
+            <button type="button" class="tile c t" class:sel={kind === 'key'} onclick={() => (kind = 'key')}>Command key</button>
+            <button type="button" class="tile c t" class:sel={kind === 'cmd'} onclick={() => (kind = 'cmd')}>Command</button>
+          </div>
+          {#if kind === 'key'}
+            <div class="small dim">{target ? `Presses ${LONG[target] ?? target}` : 'Pick a key on the right'}</div>
+          {:else}
+            <input class="m" bind:value={cmd} placeholder="Go+ Executor 1.1" autocomplete="off" spellcheck="false" aria-label="Command" />
+            <div class="g2">
+              <button type="button" class="tile c t" class:sel={run} onclick={() => (run = true)}>Run at once<span class="n">like Please</span></button>
+              <button type="button" class="tile c t" class:sel={!run} onclick={() => (run = false)}>Put on line<span class="n">you finish it</span></button>
+            </div>
+          {/if}
+        </div>
+      </div>
+      <div class="keys" use:scrollbar bind:clientWidth={keysW}>
         {#if kind === 'key'}
           {#each SECTIONS as sec}
             <div class="sec dim">{sec.name}</div>
             <div class={sec.name === 'Controller keys' ? 'g3' : 'g5'}>
-              {#each sec.keys as k}<button type="button" class="tile c k" class:sel={target === k} onclick={() => (target = k)} title={LONG[k] ?? k}>{LONG[k] ?? k}</button>{/each}
+              {#each sec.keys as k}<button type="button" class="tile c k" class:sel={target === k} onclick={() => (target = k)} title={LONG[k] ?? k}>{long ? (LONG[k] ?? k) : k}</button>{/each}
             </div>
           {/each}
         {:else}
-          <input class="m" bind:value={cmd} placeholder="Group 1 At 100, Go+ Executor 1.1, Fixture …" autocomplete="off" spellcheck="false" aria-label="Command" />
-          <div class="g2">
-            <button type="button" class="tile c t" class:sel={run} onclick={() => (run = true)}>Run at once<span class="n">like Please</span></button>
-            <button type="button" class="tile c t" class:sel={!run} onclick={() => (run = false)}>Put on line<span class="n">you finish it</span></button>
+          <div class="sec dim">Examples, tap to use</div>
+          <div class="ex">
+            {#each EXAMPLES as x}<button type="button" class="tile t exb" onclick={() => { cmd = x.cmd; run = x.run; }}><span class="m">{x.cmd}</span><span class="n">{x.run ? 'runs' : 'on the line'}</span></button>{/each}
           </div>
+          <p class="small dim">Any command line text. Run at once is like typing it and pressing Please. Put on line leaves it for you to finish with a number or a tap.</p>
         {/if}
       </div>
       <div class="foot">
@@ -139,8 +160,26 @@
 </div>
 
 <style>
-  .page { flex: 1; min-height: 0; display: flex; gap: 2px; }
-  @media (max-width: 900px) { .page { flex-direction: column; overflow: auto; } .page > :global(.win) { width: auto !important; flex: none !important; } }
+  .page { flex: 1; min-height: 0; display: flex; gap: 2px; --list-w: 460px; }
+  @media (max-width: 1250px) { .page { --list-w: 300px; } .kd { display: none; } .ed { grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); } }
+  /* Editor: key and what it does on the left with Save under them, the key grid on the right; only the grid scrolls, so Save never leaves the screen. */
+  .ed { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "side keys" "foot keys";
+    gap: 12px 14px; padding: 10px; height: 100%; box-sizing: border-box; }
+  .side { grid-area: side; display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; }
+  .keys { grid-area: keys; min-height: 0; overflow: auto; padding-right: 4px; }
+  .keys .sec:first-child { margin-top: 0; }
+  .foot { grid-area: foot; display: flex; flex-direction: column; gap: 6px; }
+  .ex { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; margin-bottom: 8px; }
+  .exb { height: 52px; text-align: left; padding: 6px 10px; }
+  .exb .m { font-size: 13px; color: var(--bright); }
+  @media (max-width: 900px) {
+    .page { flex-direction: column; overflow: auto; } .page > :global(.win) { width: auto !important; flex: none !important; }
+    /* The page scrolls as one, so Save can stick to the bottom of the screen. */
+    .page > :global(.win > .wb) { overflow: visible; }
+    .ed { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "side" "keys" "foot"; height: auto; }
+    .side, .keys { overflow: visible; }
+    .foot { position: sticky; bottom: 0; background: var(--win); padding: 6px 0; }
+  }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th { text-align: left; font-weight: 400; color: #a8a8a8; font-size: 11px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
   td { padding: 0 10px; height: 36px; border-bottom: 1px solid #1d1d1d; }
@@ -149,14 +188,12 @@
   .kc { display: inline-block; min-width: 28px; padding: 2px 8px; text-align: center; border: 1px solid #3a3a3a; border-radius: 3px; background: #1b1b1b; font-family: var(--mono); font-size: 12px; color: var(--bright); }
   .hint { padding: 10px; font-size: 11px; line-height: 1.5; margin: 0; }
   .hb { height: 30px; padding: 0 12px; font-size: 11px; }
-  .ed { display: flex; flex-direction: column; gap: 14px; padding: 10px; min-height: 100%; }
   .step { display: flex; flex-direction: column; gap: 4px; }
   .sl { font-size: 11px; color: #a8a8a8; margin-bottom: 2px; }
   .g2, .g3, .g5 { display: grid; gap: 2px; }
   .g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .sec { font-size: 10px; margin: 6px 0 1px; }
   .lf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 8px 10px 0; max-width: 480px; }
-  @media (max-width: 600px) { .kd { display: none; } }
   .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .t { height: 44px; font-size: 12px; }
@@ -169,7 +206,6 @@
   .hwbox .kc { font-size: 18px; padding: 4px 14px; }
   .small { font-size: 11px; line-height: 1.5; margin-top: 2px; }
   input { height: 40px; background: #101010; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 8px; font-size: 14px; }
-  .foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
   .foot .t { height: 48px; }
   .warn { border-color: #e5484d; color: #e5484d; }
   button:disabled { opacity: .4; cursor: default; }
