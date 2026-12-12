@@ -6,13 +6,12 @@ import type { FixtureId } from './types';
 
 /** Pool objects a layout element can show (MA3: any pool object). Preset id "4.11". */
 /** Cue id = "5.3" (Sequence 5 Cue 3, MA3 Sequence.Cue), split by cueRef. */
-export type ElemObjKind = 'group' | 'preset' | 'sequence' | 'cue' | 'macro' | 'view';
+export type ElemObjKind = 'group' | 'preset' | 'sequence' | 'cue' | 'macro' | 'view' | 'matricks';
 export const cueRef = (id: number | string) => { const [a, ...b] = String(id).split('.'); return { seq: Number(a), cue: Number(b.join('.')) }; };
 /** What a tap on an element does (MA3 element Action). */
 export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'release' | 'none'
-  /** Group element: the selection is stored into this group (Store Group n /Overwrite). */
-  | 'store'
-  /** Preset element: its values are copied into the preset `into` (Copy Preset /Overwrite, keeps the name). */
+  /** Copy into the pool object `into` of the same kind: a group toggles its fixtures in / out of it,
+   * a preset replaces its values (name kept), a MAtricks merges what it sets. Lit while the target holds it. */
   | 'into';
 /**
  * One layout element (MA3 layout element). A fixture element has `fixture`;
@@ -37,7 +36,7 @@ export interface LayoutItem {
   /** MA3 Arrangement toggles (Name, ID, Value, Bar, Border); missing = element default. */
   show?: { name?: boolean; id?: boolean; value?: boolean; bar?: boolean; border?: boolean };
   action?: ElemAction;
-  /** Action 'into': the target preset ("4.20"). */
+  /** Action 'into': the target ("20" group / MAtricks, "4.20" preset). */
   into?: string;
 }
 export interface Layout { id: number; name: string; items: LayoutItem[];
@@ -118,7 +117,7 @@ export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 
 
 /** Pool words for an element's object: "Group 3", "Preset 4.11". */
 export const objWords = (o: { kind: ElemObjKind; id: number | string; group?: number }): string =>
-  o.kind === 'cue' ? `Sequence ${cueRef(o.id).seq} Cue ${cueRef(o.id).cue}` : `${o.group !== undefined ? `Group ${o.group} At ` : ''}${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
+  o.kind === 'matricks' ? `MAtricks ${o.id}` : o.kind === 'cue' ? `Sequence ${cueRef(o.id).seq} Cue ${cueRef(o.id).cue}` : `${o.group !== undefined ? `Group ${o.group} At ` : ''}${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
 
 /**
  * Busking grid (MA3 colour / effect grid built from layout elements): one

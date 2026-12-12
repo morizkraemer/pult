@@ -21,6 +21,8 @@
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
   import { readMacros } from '../lib/macros';
+  import { readPool, type StoredMatricks } from '../lib/matricksState.svelte';
+  import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { arrange, arrangeItems, bounds, buskingGrid, cueRef, cueRow, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
     type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem } from '../lib/layouts';
@@ -300,8 +302,9 @@
   }
 
   // ---- pool objects on the plan
-  const POOL_COL: Record<ElemObjKind, string> = { group: '#2b5278', preset: '#55407a', sequence: '#1f6464', cue: '#1f6464', macro: '#7a3560', view: '#4a5568' };
-  const SHORT: Record<ElemObjKind, string> = { group: 'G', preset: 'P', sequence: 'S', cue: 'Q', macro: 'M', view: 'V' };
+  const POOL_COL: Record<ElemObjKind, string> = { group: '#2b5278', preset: '#55407a', sequence: '#1f6464', cue: '#1f6464', macro: '#7a3560', view: '#4a5568', matricks: '#6a5a2c' };
+  const SHORT: Record<ElemObjKind, string> = { group: 'G', preset: 'P', sequence: 'S', cue: 'Q', macro: 'M', view: 'V', matricks: 'MX' };
+  const mxPool = $derived(readPool(show?.ui));
   const cueOf = (id: number | string) => { const r = cueRef(id); const sq = show?.sequences.find((q) => q.id === r.seq); const i = sq?.cues.findIndex((c) => c.number === r.cue) ?? -1; return { ...r, sq, i, c: i >= 0 ? sq!.cues[i] : undefined }; };
   /** A cue's colour: the first colour preset its lines call (MA3 cue appearance comes later). */
   function cueColor(lines: CueLine[] | undefined): string | undefined {
@@ -322,6 +325,7 @@
       case 'cue': return cueOf(o.id).c?.name;
       case 'macro': return macros.find((m) => m.id === o.id)?.name;
       case 'view': return screens.views.find((v) => v.id === o.id)?.name;
+      case 'matricks': return mxPool.find((m) => m.id === Number(o.id))?.name;
     }
   }
   /** Objects of a kind, for the + Element list. */
@@ -333,6 +337,7 @@
       case 'cue': return (show?.sequences ?? []).flatMap((s) => s.cues.map((c) => ({ id: `${s.id}.${c.number}`, name: c.name || `${s.name} ${c.number}` })));
       case 'macro': return macros.map((m) => ({ id: m.id, name: m.name }));
       case 'view': return screens.views.map((v) => ({ id: v.id, name: v.name || `View ${v.id}` }));
+      case 'matricks': return mxPool.map((m) => ({ id: m.id, name: m.name }));
     }
   }
   /** MA3 Selection Relevance: a group's fixtures all / some selected. */
@@ -441,10 +446,10 @@
 
   // ---- tap actions (MA3 element Action)
   const ACTIONS: Record<ElemObjKind | 'fixture' | 'box', ElemAction[]> = {
-    fixture: ['default', 'none'], group: ['default', 'add', 'store', 'into', 'release', 'none'], preset: ['default', 'into', 'none'],
-    sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], cue: ['default', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], box: ['none'] };
-  const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', cue: 'goto cue', macro: 'run macro', view: 'call view', box: 'nothing' };
-  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', store: 'Store selection here', into: 'Copy into…' };
+    fixture: ['default', 'none'], group: ['default', 'add', 'into', 'release', 'none'], preset: ['default', 'into', 'none'],
+    sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], cue: ['default', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], matricks: ['default', 'into', 'none'], box: ['none'] };
+  const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', cue: 'goto cue', macro: 'run macro', view: 'call view', matricks: 'call MAtricks', box: 'nothing' };
+  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', into: 'Copy into…' };
   const kindOf = (i: LayoutItem): ElemObjKind | 'fixture' | 'box' => (isFixture(i) ? 'fixture' : i.obj?.kind ?? 'box');
   function press(i: LayoutItem) {
     const o = i.obj;
@@ -466,46 +471,69 @@
         engine.fire({ cmd: playOf(seq) ? 'off' : 'go', sequence: seq }); break;
       case 'flash': engine.fire({ cmd: 'go', sequence: seq }); break;
       case 'off': engine.fire({ cmd: 'off', sequence: seq }); break;
-      case 'store': storeInto(seq); break;
-      case 'into': if (o.kind === 'preset' && i.into) copyInto(String(o.id), i.into); else if (o.kind === 'group' && i.into) copyGroup(seq, Number(i.into)); break;
+      case 'into': if (o.kind === 'preset' && i.into) copyInto(String(o.id), i.into); else if (o.kind === 'group' && i.into) toggleGroup(seq, Number(i.into)); else if (o.kind === 'matricks' && i.into) mergeMatricks(seq, Number(i.into)); break;
     }
   }
   // ---- "set what a cue does" (thread "Drive cues from Layout variables"): elements fill a group or
   // preset that cue lines use, so a Flash key on that sequence plays the new selection / colour.
-  /** Store Group g /Overwrite: the selection becomes the group; cues using it follow without asking. */
-  async function storeInto(g: number) {
-    if (!pr?.selection.length) { msg = 'Select fixtures first'; return; }
-    try {
-      await engine.send({ cmd: 'store_group', group: g });
-      const cues = (show?.sequences ?? []).flatMap((s) => s.cues.filter((c) => c.lines.some((l) => 'group' in l.target && l.target.group === g)).map((c) => ({ sequence: s.id, number: c.number })));
-      if (cues.length) await engine.send({ cmd: 'edit', op: 'update_cooked', cues });
-      ui.echo = { text: `Store Group ${g} /Overwrite`, error: false };
-    } catch (e) { msg = (e as Error).message; }
+  // ---- Copy into (one rule for every kind): merge what the element holds into the target;
+  // a tap while the target already holds it takes it out again.
+  type Vals = Record<string, number>;
+  /** One edit plus Update for the cues it touches, in one batch: no "Update cues?" for these on purpose. */
+  function editFollowing(edit: Record<string, unknown>, uses: (l: CueLine) => boolean) {
+    const cues = (show?.sequences ?? []).flatMap((s) => s.cues.filter((c) => c.lines.some(uses)).map((c) => ({ sequence: s.id, number: c.number })));
+    return engine.send({ cmd: 'edit_batch', edits: [edit, ...(cues.length ? [{ op: 'update_cooked', cues }] : [])] } as never);
   }
-  /** Copy Preset src At dst /Overwrite, keeping dst's name: cues that use dst play the new values. */
+  const holdsVals = (a: Vals | undefined, b: Vals | undefined) => Object.entries(a ?? {}).every(([k, v]) => b?.[k] === v);
+  const holdsMap = (a: Record<string, Vals> | undefined, b: Record<string, Vals> | undefined) => Object.entries(a ?? {}).every(([k, v]) => holdsVals(v, b?.[k]));
+  const emptyPreset = (a: Preset) => !Object.keys(a.global ?? {}).length && !Object.keys(a.per_type ?? {}).length && !Object.keys(a.per_fixture ?? {}).length && !a.phaser;
+  /** Preset b holds everything preset a has. */
+  const presetHolds = (a?: Preset, b?: Preset) => !!a && !!b && !emptyPreset(a) && holdsVals(a.global, b.global) && holdsMap(a.per_type, b.per_type) && holdsMap(a.per_fixture, b.per_fixture)
+    && (!a.phaser || JSON.stringify(a.phaser) === JSON.stringify(b.phaser));
   function copyInto(src: string, dst: string) {
-    const a = presetOf(src), b = presetOf(dst);
-    if (!a || !b) { msg = `No preset ${!a ? src : dst}`; return; }
-    if (a.id === b.id) return;
-    const { id: _i, number: _n, name: _m, ...vals } = $state.snapshot(a) as Preset;
-    engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...vals, id: b.id, number: b.number, name: b.name } }).catch((e) => (msg = e.message));
-    ui.echo = { text: `Copy Preset ${src} At ${dst} /Overwrite`, error: false };
+    const a = presetOf(src), b0 = presetOf(dst);
+    if (!a || !b0) { msg = `No preset ${!a ? src : dst}`; return; }
+    if (a.id === b0.id) return;
+    const out = presetHolds(a, b0);
+    const b = structuredClone($state.snapshot(b0)) as Preset;
+    const put = (from: Vals | undefined, to: Vals) => { for (const [k, v] of Object.entries(from ?? {})) { if (out) delete to[k]; else to[k] = v; } return to; };
+    b.global = put(a.global, { ...(b.global ?? {}) });
+    for (const key of ['per_type', 'per_fixture'] as const) {
+      const m: Record<string, Vals> = { ...(b[key] ?? {}) };
+      for (const [k, v] of Object.entries(a[key] ?? {})) { m[k] = put(v, { ...(m[k] ?? {}) }); if (!Object.keys(m[k]).length) delete m[k]; }
+      b[key] = m;
+    }
+    if (a.phaser) b.phaser = out ? undefined : a.phaser;
+    editFollowing({ op: 'put_preset', preset: b }, (l) => 'preset' in l.content && l.content.preset === b.id).catch((e) => (msg = e.message));
+    ui.echo = { text: out ? `Remove Preset ${src} from ${dst}` : `Copy Preset ${src} At ${dst} /Merge`, error: false };
   }
-  /** Copy Group a At b /Overwrite, keeping b's name; cues using b follow without asking. */
-  async function copyGroup(a: number, b: number) {
+  /** What a MAtricks object sets: the fields that differ from plain (layers that are set). */
+  const mxSet = (m: StoredMatricks['matricks']) => (['x', 'y', 'z'] as const).flatMap((ax) => Object.entries(m[ax]).filter(([k, v]) => v !== null && v !== undefined && JSON.stringify(v) !== JSON.stringify((NO_AXIS as unknown as Record<string, unknown>)[k])).map(([k, v]) => ({ ax, k, v })));
+  /** Copy MAtricks a At b /Merge: only what a sets goes into b (fade and direction stay independent). */
+  function mergeMatricks(a: number, b: number) {
+    const src = mxPool.find((m) => m.id === a), dst = mxPool.find((m) => m.id === b);
+    if (!src || !dst) { msg = `No MAtricks ${!src ? a : b}`; return; }
+    const m = structuredClone($state.snapshot(dst.matricks));
+    const out = mxHolds(a, b);
+    for (const { ax, k, v } of mxSet(src.matricks)) (m[ax] as unknown as Record<string, unknown>)[k] = out ? ((NO_AXIS as unknown as Record<string, unknown>)[k] ?? null) : v;
+    const list = mxPool.map((x) => (x.id === b ? { ...x, matricks: m } : x));
+    engine.send({ cmd: 'set_ui', key: 'matricks', value: list }).catch((e) => (msg = e.message));
+    ui.echo = { text: out ? `Remove MAtricks ${a} from ${b}` : `Copy MAtricks ${a} At ${b} /Merge`, error: false };
+  }
+  const mxHolds = (a: number, b: number) => { const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b); return !!s && !!d && mxSet(s.matricks).length > 0 && mxSet(s.matricks).every(({ ax, k, v }) => JSON.stringify((d.matricks[ax] as unknown as Record<string, unknown>)[k]) === JSON.stringify(v)); };
+  /** Group a in or out of group b (MA3 busking grid: tap groups to build the target). */
+  async function toggleGroup(a: number, b: number) {
     const src = show?.groups.find((g) => g.id === a), dst = show?.groups.find((g) => g.id === b);
     if (!src || !dst) { msg = `No group ${!src ? a : b}`; return; }
+    const isIn = src.fixtures.length > 0 && src.fixtures.every((f) => dst.fixtures.includes(f));
+    const fixtures = isIn ? dst.fixtures.filter((f) => !src.fixtures.includes(f)) : [...dst.fixtures, ...src.fixtures.filter((f) => !dst.fixtures.includes(f))];
     try {
-      await engine.send({ cmd: 'edit', op: 'put_group', group: { ...$state.snapshot(src), id: b, name: dst.name } });
-      const cues = (show?.sequences ?? []).flatMap((s) => s.cues.filter((c) => c.lines.some((l) => 'group' in l.target && l.target.group === b)).map((c) => ({ sequence: s.id, number: c.number })));
-      if (cues.length) await engine.send({ cmd: 'edit', op: 'update_cooked', cues });
-      ui.echo = { text: `Copy Group ${a} At ${b} /Overwrite`, error: false };
+      await editFollowing({ op: 'put_group', group: { ...$state.snapshot(dst), fixtures, grid: [] } }, (l) => 'group' in l.target && l.target.group === b);
+      ui.echo = { text: `${isIn ? 'Remove' : 'Add'} Group ${a} ${isIn ? 'from' : 'to'} Group ${b}`, error: false };
     } catch (e) { msg = (e as Error).message; }
   }
   /** Same values (the target holds what this element would copy). */
-  const sameValues = (a?: Preset, b?: Preset) => !!a && !!b && JSON.stringify([a.global, a.per_type, a.per_fixture, a.phaser ?? null]) === JSON.stringify([b.global, b.per_type, b.per_fixture, b.phaser ?? null]);
   /** Group g is exactly the selection. */
-  const groupIsSel = (g: number) => { const f = show?.groups.find((x) => x.id === g)?.fixtures ?? []; return f.length > 0 && f.length === selected.size && f.every((x) => selected.has(x)); };
   const release = (i: LayoutItem) => { if (i.obj?.kind === 'sequence' && i.action === 'flash') engine.fire({ cmd: 'off', sequence: Number(i.obj.id) }); };
 
   // ---- values on elements (MA3 Layer + Value / Bar)
@@ -709,7 +737,7 @@
   {#if edit && stored}
     <!-- Setup: one row. Tapping an element picks it and opens its editor on the right. -->
     <div class="bar">
-      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>+ Add ▾</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>+ Add ▾</button>
       <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
       <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
       <span style="flex:1"></span>
@@ -719,14 +747,14 @@
     {#if menu === 'add'}
       <div class="bar sub">
         <button type="button" class="tile c tool" onclick={() => { addSelection(); menu = null; }}>Selection</button>
-        {#each ['group', 'preset', 'sequence', 'cue', 'macro', 'view'] as const as k (k)}
+        {#each ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'] as const as k (k)}
           <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={() => (menu = k)}>{k[0].toUpperCase() + k.slice(1)}</button>
         {/each}
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}>Text</button>
         <span class="hint dim">or type Assign Group 3 and tap the plan</span>
       </div>
-    {:else if menu === 'group' || menu === 'preset' || menu === 'sequence' || menu === 'cue' || menu === 'macro' || menu === 'view'}
+    {:else if menu === 'group' || menu === 'preset' || menu === 'sequence' || menu === 'cue' || menu === 'macro' || menu === 'view' || menu === 'matricks'}
       {@const k = menu}
       <div class="bar sub">
         <button type="button" class="tile c tool" onclick={() => (menu = 'add')}>‹</button>
@@ -898,7 +926,7 @@
             {@const sw = p && show ? presetColor(show, p) : q ? cueColor(q.c?.lines) : undefined}
             {@const st = p && o.group !== undefined ? buskState(o.group, p.kind) : q && playOf(q.seq)?.cue_number === q.cue ? { id: 0, from: 'prog' as const } : null}
             {@const tgt = it.action === 'into' && it.into ? presetOf(it.into) : undefined}
-            {@const on = it.action === 'into' ? sameValues(p, tgt) : (!!p && st?.id === p.id) || (!!q && !!st)}
+            {@const on = it.action === 'into' ? presetHolds(p, tgt) : (!!p && st?.id === p.id) || (!!q && !!st)}
             <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p || q?.c ? 1 : 0.35} />
             {#if q && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
             {#if p?.phaser}
@@ -942,10 +970,10 @@
         {:else if it.obj}
           {@const o = it.obj}
           {@const name = it.text || objName(o) || '(missing)'}
-          {@const storing = o.kind === 'group' && it.action === 'store'}
           {@const intoG = o.kind === 'group' && it.action === 'into' && it.into ? show?.groups.find((g) => g.id === Number(it.into)) : undefined}
           {@const srcG = intoG ? show?.groups.find((g) => g.id === Number(o.id)) : undefined}
-          {@const rel = storing ? (groupIsSel(Number(o.id)) ? 'all' : null) : intoG ? (srcG && JSON.stringify(srcG.fixtures) === JSON.stringify(intoG.fixtures) ? 'all' : null) : showSel ? relevance(o) : null}
+          {@const mxOn = o.kind === 'matricks' && it.action === 'into' && it.into ? mxHolds(Number(o.id), Number(it.into)) : false}
+          {@const rel = mxOn ? 'all' : intoG ? (srcG && srcG.fixtures.length && srcG.fixtures.every((f) => intoG.fixtures.includes(f)) ? 'all' : null) : showSel ? relevance(o) : null}
           {@const pb = o.kind === 'sequence' ? playOf(Number(o.id)) : undefined}
           {@const showText = ppu * sz.h > 22}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" class="pool"
@@ -964,8 +992,8 @@
             {:else}
               {#if flag('name', it)}<text x={-sz.w / 2 + 0.22} y={sz.h / 2 - 0.2} class="oname" fill={rel === 'all' ? '#e3c04d' : '#e6e6e6'}>{fit(name, sz.w - 0.3, 0.3)}</text>{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
+              {#if o.kind === 'matricks' && it.action === 'into' && it.into}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">→ MX {it.into}</text>{/if}
               {#if intoG}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">→ G {intoG.id}</text>{/if}
-              {#if storing}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">⤓ selection</text>{/if}
             {/if}
           {/if}
         {:else}
@@ -1003,27 +1031,33 @@
                 {/each}
               </div>
             {:else}<div class="sec dim">Action: pick elements of one kind to set it.</div>{/if}
-            {#if kinds.length === 1 && kinds[0] === 'group' && allSame((i) => i.action) === 'store'}
-              <div class="sec dim">A tap stores the selection into {objWords(one1.obj!)} (Store /Overwrite). Cues using the group play the new fixtures straight away.</div>
-            {/if}
             {#if kinds.length === 1 && kinds[0] === 'group' && allSame((i) => i.action) === 'into'}
-              <div class="sec">Into group</div>
+              <div class="sec">Toggle in group</div>
               <div class="chips">
                 {#each (show?.groups ?? []).filter((g) => !pickedItems.some((i) => Number(i.obj?.id) === g.id)) as g (g.id)}
                   {@render chip(`${g.id} ${g.name}`, allSame((i) => i.into) === String(g.id), () => change((i) => ({ ...i, into: String(g.id) })))}
                 {/each}
               </div>
-              <div class="sec dim">A tap copies this group's fixtures into it (Copy /Overwrite, the name stays). Cues using it play them straight away; lit while it holds the same fixtures.</div>
+              <div class="sec dim">A tap adds this group's fixtures to it, or takes them out again. Tap several to build it up. Cues using it play the new fixtures straight away; lit while they're in it.</div>
+            {/if}
+            {#if kinds.length === 1 && kinds[0] === 'matricks' && allSame((i) => i.action) === 'into'}
+              <div class="sec">Into MAtricks</div>
+              <div class="chips">
+                {#each mxPool.filter((m) => !pickedItems.some((i) => Number(i.obj?.id) === m.id)) as m (m.id)}
+                  {@render chip(`${m.id} ${m.name}`, allSame((i) => i.into) === String(m.id), () => change((i) => ({ ...i, into: String(m.id) })))}
+                {/each}
+              </div>
+              <div class="sec dim">A tap merges what this MAtricks sets (e.g. only its Fade, or only its Delay direction) into the target. Tap a lit one to take it out again. Lines using the target play it straight away.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) === 'into'}
               {@const pk0 = presetOf(String(one1.obj!.id))}
               <div class="sec">Into preset</div>
               <div class="chips">
-                {#each objList('preset').sort((a, b) => Number(String(a.id).split('.')[1]) - Number(String(b.id).split('.')[1])).filter((o) => presetOf(o.id)?.kind === pk0?.kind && !pickedItems.some((i) => String(i.obj?.id) === String(o.id))) as o (o.id)}
+                {#each objList('preset').sort((a, b) => Number(String(a.id).split('.')[1]) - Number(String(b.id).split('.')[1])).filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !pickedItems.some((i) => String(i.obj?.id) === String(o.id))) as o (o.id)}
                   {@render chip(`${o.id} ${o.name}`, allSame((i) => i.into) === String(o.id), () => change((i) => ({ ...i, into: String(o.id) })))}
                 {/each}
               </div>
-              <div class="sec dim">A tap copies this preset's values into it (Copy /Overwrite, the name stays). Cues using that preset play it straight away; the element is lit while the preset holds its values.</div>
+              <div class="sec dim">A tap merges this preset's values into it (Copy /Merge): presets of the same attributes replace each other. Tap a lit one to take its values out again. Lines using the target play it straight away.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) !== 'into'}
               <!-- Preset on a group: a tap selects the group and calls the preset; the element lights while the group wears it. -->

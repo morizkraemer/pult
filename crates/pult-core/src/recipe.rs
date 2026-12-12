@@ -75,7 +75,8 @@ impl CueLine {
     /// A fixture's own timing (Fade / Delay layer at Store) still wins over
     /// the fan. Without line MAtricks, the line itself.
     pub fn live(&self, show: &Show) -> Cow<'_, CueLine> {
-        let Some(m) = self.matricks.filter(|m| !m.is_off()) else {
+        let pooled = self.matricks_pool.and_then(|n| pool_matricks(show, n));
+        let Some(m) = pooled.or(self.matricks).filter(|m| !m.is_off()) else {
             return Cow::Borrowed(self);
         };
         let ids = show.line_targets(self);
@@ -104,7 +105,19 @@ impl CueLine {
         matches!(self.target, Target::Group(_))
             || matches!(self.content, LineContent::Preset(_))
             || self.matricks.is_some()
+            || self.matricks_pool.is_some()
     }
+}
+
+/// MAtricks pool object `n` as line MAtricks: its X Fade and Delay layers
+/// become the line's fade and delay spread. The pool is kept by the UI in
+/// `show.ui["matricks"]` ([{id, name, matricks}]); prototype shortcut until
+/// the pool moves into the show model.
+pub fn pool_matricks(show: &Show, n: u32) -> Option<LineMatricks> {
+    let list = show.ui.get("matricks")?.as_array()?;
+    let e = list.iter().find(|e| e.get("id").and_then(|v| v.as_u64()) == Some(n as u64))?;
+    let m: Matricks = serde_json::from_value(e.get("matricks")?.clone()).ok()?;
+    Some(LineMatricks { fade: m.x.fade, delay: m.x.delay, matricks: m })
 }
 
 /// MA3 Cook for one line: fixed lines that show what the recipe line shows

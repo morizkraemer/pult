@@ -2018,6 +2018,10 @@ pub struct CueLine {
     /// They fill `spread` and `timing` as the line plays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matricks: Option<crate::recipe::LineMatricks>,
+    /// A MAtricks pool object the line follows live instead of its own
+    /// `matricks` (prototype: the pool still lives in `show.ui["matricks"]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matricks_pool: Option<u32>,
     /// Phaser lines: MA3 Change Phase, a fixture's own phase in degrees
     /// (over the spread from Phase and MAtricks).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
