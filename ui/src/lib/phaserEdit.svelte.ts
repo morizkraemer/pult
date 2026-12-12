@@ -13,7 +13,8 @@ import { attributes, circle, rate, freeOf, isIntensity, layerOf, layerValue, sho
 import { channelOf } from './channels';
 import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
 import { applyForm, rotate, type Form } from './phaserForms';
-import { FEATURE_GROUPS, lineFixtures, type FeatureGroup } from './attributes';
+import { FEATURE_GROUPS, groupOf, lineFixtures, type FeatureGroup } from './attributes';
+import { untrack } from 'svelte';
 import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep } from './types';
 import { expandUnits, mainOf } from './fixtureId';
 
@@ -75,6 +76,8 @@ class PhaserEdit {
   frozenRange = $state<number | null>(null);
   /** Encoder bar feature group, kept in step by ui (no import cycle). */
   featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
+  /** Sets the encoder bar's feature group (ui hooks it in; no import cycle). */
+  onFeature: ((g: FeatureGroup) => void) | null = null;
 
   /** Curve or 2D (Pan/Tilt pad); null = 2D when the phaser moves Pan and Tilt. */
   #view = $state<'curve' | '2d' | 'sheet' | null>(null);
@@ -86,35 +89,45 @@ class PhaserEdit {
   #holdTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
-   * What the editor edits: a chosen preset; else the programmer phaser that
-   * drives the encoder bar's feature group (latest first); else a chosen
-   * programmer phaser; else the last one in the programmer. null = nothing,
-   * and the Phaser layer starts a new phaser instead.
+   * What the editor edits: a chosen preset; else the newest programmer
+   * phaser (its own, or a called phaser preset) on the encoder bar's feature
+   * group; else a chosen programmer phaser; else the newest one in the
+   * programmer. null = nothing, and the Phaser layer starts a new phaser instead.
    */
   readonly ref: PhaserRef | null = $derived.by(() => {
     const show = engine.show;
     if (!show) return null;
     const c = this.chosen;
     if (c && 'preset' in c && show.presets.some((p) => p.id === c.preset && p.phaser)) return c;
-    const own = this.programmerPhasers;
+    const all = this.programmerLines;
     const feat = this.featureGroup.attributes;
-    const forFeature = [...own].reverse().find((p) => attributes(p).some((a) => feat.includes(a)));
-    if (forFeature) return { prog: forFeature.id };
-    if (c && 'prog' in c && own.some((p) => p.id === c.prog)) return c;
-    return own.length ? { prog: own[own.length - 1].id } : null;
+    const forFeature = [...all].reverse().find((x) => attributes(x.phaser).some((a) => feat.includes(a)));
+    if (forFeature) return forFeature.ref;
+    if (c && 'prog' in c && all.some((x) => sameRef(x.ref, c))) return c;
+    return all.length ? all[all.length - 1].ref : null;
   });
-  /** Phasers the programmer holds itself (not preset calls), in line order. */
-  readonly programmerPhasers: Phaser[] = $derived.by(() => {
-    const out: Phaser[] = [];
+  /**
+   * Phasers running in the programmer, in line order: its own ({prog}) and
+   * called phaser presets ({preset}, MA3: the programmer refers to the preset
+   * until a value is changed).
+   */
+  readonly programmerLines: { ref: PhaserRef; phaser: Phaser }[] = $derived.by(() => {
+    const out: { ref: PhaserRef; phaser: Phaser }[] = [];
+    const show = engine.show;
     for (const l of engine.snap?.state.programmer.lines ?? []) {
-      if ('phaser' in l.content && !out.some((p) => p.id === (l.content as { phaser: Phaser }).phaser.id)) out.push(l.content.phaser);
+      const c = l.content;
+      let ref: PhaserRef, phaser: Phaser | null | undefined;
+      if ('phaser' in c) { ref = { prog: c.phaser.id }; phaser = c.phaser; }
+      else if ('preset' in c) { ref = { preset: c.preset }; phaser = show?.presets.find((p) => p.id === c.preset)?.phaser; }
+      else continue;
+      if (phaser && !out.some((x) => sameRef(x.ref, ref))) out.push({ ref, phaser });
     }
     return out;
   });
   /** True if the programmer has a phaser on the feature group's attributes. */
   readonly hasFeaturePhaser: boolean = $derived.by(() => {
     const feat = this.featureGroup.attributes;
-    return this.programmerPhasers.some((p) => attributes(p).some((a) => feat.includes(a)));
+    return this.programmerLines.map((x) => x.phaser).some((p) => attributes(p).some((a) => feat.includes(a)));
   });
   /** Short name of what is edited: "Prog" or the preset address. */
   readonly label: string = $derived.by(() => {
@@ -156,6 +169,8 @@ class PhaserEdit {
   }
 
   #wasEmpty = true;
+  /** Phaser lines seen in the programmer (keys), so a new one is noticed; null = not looked yet. */
+  #seenLines: Set<string> | null = null;
   constructor() {
     // A full Clear (programmer empty, nothing selected) forgets the chosen
     // phaser, so the Phaser layer starts a new one next time.
@@ -165,6 +180,28 @@ class PhaserEdit {
         const empty = !!pr && !pr.lines.length && !pr.inactive_lines?.length && !Object.keys(pr.values).length && !pr.selection.length;
         if (empty && !this.#wasEmpty) { this.chosen = null; this.step = 0; }
         this.#wasEmpty = empty;
+      });
+      // A phaser just came into the programmer (preset called, phaser
+      // started): the editor shows it, and the feature group goes to what it
+      // moves (MA3: calling a preset brings its feature to the encoder bar).
+      $effect(() => {
+        const lines = this.programmerLines;
+        if (!engine.snap) return;
+        const key = (r: PhaserRef) => ('prog' in r ? `p${r.prog}` : `s${r.preset}`);
+        const keys = new Set(lines.map((x) => key(x.ref)));
+        const before = this.#seenLines;
+        this.#seenLines = keys;
+        if (!before) return;
+        const fresh = [...lines].reverse().find((x) => !before.has(key(x.ref)));
+        if (!fresh) return;
+        untrack(() => {
+          // A preset picked on purpose stays (the editor's own pool calls it too).
+          const c = this.chosen;
+          if (c && !sameRef(c, fresh.ref)) { this.chosen = null; this.#step = 0; this.#extra = []; this.#layer = null; this.#view = null; this.#both = null; }
+          const attrs = attributes(fresh.phaser);
+          if (!attrs.some((a) => this.featureGroup.attributes.includes(a)) && attrs.length) this.onFeature?.(groupOf(attrs[0]));
+          if (this.chosenAttr && !attrs.includes(this.chosenAttr)) this.chosenAttr = null;
+        });
       });
       // The encoder bar's step bar moved (‹ › All, Step n): the editor follows.
       $effect(() => {
@@ -224,7 +261,7 @@ class PhaserEdit {
     if (!r) return null;
     if (this.#local && sameRef(this.#local.ref, r)) return this.#local.phaser;
     if ('preset' in r) return engine.show?.presets.find((p) => p.id === r.preset)?.phaser ?? null;
-    return this.programmerPhasers.find((p) => p.id === r.prog) ?? null;
+    return this.programmerLines.find((x) => sameRef(x.ref, r))?.phaser ?? null;
   });
 
   readonly attrs: string[] = $derived.by(() => { const p = this.phaser; return p ? attributes(p) : []; });

@@ -442,3 +442,5 @@ class Ui {
 }
 
 export const ui = new Ui();
+// A phaser called into the programmer brings its feature group to the encoder bar.
+phaserEdit.onFeature = (g) => { ui.featureGroup = g; };
