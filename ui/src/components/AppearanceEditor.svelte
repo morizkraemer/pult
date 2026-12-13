@@ -59,9 +59,10 @@
   <div class="body">
     <div class="left">
       <div class="prev">
-        <div class="pt big"><Look look={a} inset={3} below={14} /><span class="n">{id}</span><span class="l">{a.name || 'Name'}</span></div>
+        <!-- On an object the tile keeps the object's own name (MA3); the appearance name only labels it in the Appearances pool. -->
+        <div class="pt big" title="How it looks on a group, preset, cue or layout element"><Look look={a} inset={3} below={14} /><span class="n">G 1</span><span class="l dim">Object name</span></div>
         <div class="pts">
-          <div class="pt"><Look look={a} inset={3} below={14} /><span class="n">{id}</span><span class="l">{a.name || 'Name'}</span></div>
+          <div class="pt" title="Its tile in the Appearances pool"><Look look={a} inset={3} below={14} /><span class="n">{id}</span><span class="l">{a.name || 'Name'}</span></div>
           <div class="pt sel"><Look look={a} inset={3} below={14} /><span class="n">{id}</span><span class="l">Selected</span></div>
           <div class="pt run"><Look look={a} inset={3} below={14} /><span class="n">{id}</span><span class="l">Running</span></div>
         </div>
@@ -71,7 +72,7 @@
           <label class="f on"><span class="k">Name</span><input use:focus value={a.name} onkeydown={(e) => { if (e.key === 'Enter') { naming = false; set({ name: e.currentTarget.value }); } if (e.key === 'Escape') naming = false; }}
             onblur={(e) => { if (naming) { naming = false; set({ name: e.currentTarget.value }); } }} /></label>
         {:else}
-          <button type="button" class="f" onclick={() => (naming = true)}><span class="k">Name</span><span class="v">{a.name || '—'}</span></button>
+          <button type="button" class="f" onclick={() => (naming = true)}><span class="k">Name</span><span class="v">{a.name || '—'}</span><span class="dim hint" style="margin-left:auto">in the Appearances pool; objects keep their own name</span></button>
         {/if}
         <button type="button" class="f" class:on={side === 'symbols'} onclick={openSymbols}><span class="k">Image</span>
           <span class="v">{#if sym}<i class="sym" style="mask-image:{symbolUrl(sym.svg)};-webkit-mask-image:{symbolUrl(sym.svg)}"></i>{sym.name}{:else}None{/if}</span></button>
