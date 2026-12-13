@@ -21,7 +21,7 @@
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
   import { readMacros } from '../lib/macros';
-  import { listCursor } from '../lib/cursor.svelte';
+  import Dropdown from '../components/Dropdown.svelte';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
@@ -306,6 +306,11 @@
   const POOL_COL: Record<ElemObjKind, string> = { group: '#2b5278', preset: '#55407a', sequence: '#1f6464', cue: '#1f6464', macro: '#7a3560', view: '#4a5568', matricks: '#6a5a2c' };
   const SHORT: Record<ElemObjKind, string> = { group: 'G', preset: 'P', sequence: 'S', cue: 'Q', macro: 'M', view: 'V', matricks: 'MX' };
   const mxPool = $derived(matricks.pool);
+  /** The open dropdown (see the `pick` snippet). */
+  let dd = $state<{ title: string; at: DOMRect; rows: () => { id: string | number; name: string }[]; isOn: (id: string | number) => boolean;
+    fn: (id: string | number) => void; multi: boolean; empty: string } | null>(null);
+  let ddFilter = $state('');
+  $effect(() => { if (!dd) ddFilter = ''; });
   const cueOf = (id: number | string) => { const r = cueRef(id); const sq = show?.sequences.find((q) => q.id === r.seq); const i = sq?.cues.findIndex((c) => c.number === r.cue) ?? -1; return { ...r, sq, i, c: i >= 0 ? sq!.cues[i] : undefined }; };
   /** A cue's colour: the first colour preset its lines call (MA3 cue appearance comes later). */
   function cueColor(lines: CueLine[] | undefined): string | undefined {
@@ -698,13 +703,13 @@
 {#snippet chip(label: string, on: boolean, fn: () => void, title = '')}
   <button type="button" class="tile c tool" class:sel={on} aria-pressed={on} {title} onclick={fn}>{label}</button>
 {/snippet}
-{#snippet pick(rows: { id: string | number; name: string }[], isOn: (id: string | number) => boolean, fn: (id: string | number) => void, empty = 'Nothing stored yet.', col = '')}
-  <!-- A pick list (Moriz 13 Dec: lists, not wrapped chips): number + name rows, scrolls, list cursor. -->
-  <div class="plist" style={col ? `--pc:${col}` : ''} use:listCursor={{ items: '.prow', key: (e: HTMLElement) => e.dataset.k ?? '' }}>
-    {#each rows as r (r.id)}
-      <button type="button" class="prow" class:sel={isOn(r.id)} class:pc={!!col} aria-pressed={isOn(r.id)} data-k={String(r.id)} onclick={() => fn(r.id)}><span class="m n">{r.id}</span><span class="nm">{r.name || '—'}</span></button>
-    {:else}<div class="hint dim">{empty}</div>{/each}
-  </div>
+{#snippet pick(rows: { id: string | number; name: string }[], isOn: (id: string | number) => boolean, fn: (id: string | number) => void, empty = 'Nothing stored yet.', col = '', title = 'Choose', multi = false)}
+  <!-- A dropdown (Moriz 13 Dec): the button shows what is chosen; tap it for the list (typing filters). -->
+  {@const on = rows.filter((r) => isOn(r.id))}
+  <button type="button" class="ddb" class:pc={!!col} style={col ? `--pc:${col}` : ''}
+    onclick={(e) => (dd = { title, at: e.currentTarget.getBoundingClientRect(), rows: () => rows, isOn, fn, multi, empty })}>
+    <span class="v">{#if on.length}{on.map((r) => (String(r.id) === '–' ? r.name : `${r.id} ${r.name}`)).join(', ')}{:else}<span class="dim">{rows.length ? `${title}…` : empty}</span>{/if}</span><span class="car">▾</span>
+  </button>
 {/snippet}
 {#snippet stepper2(label: string, val: number | undefined, fn: (d: number) => void, step = 0.25)}
   <div class="fld"><span class="fl">{label}</span>
@@ -726,20 +731,11 @@
       <div class="bar sub">
         <button type="button" class="tile c tool" onclick={() => { addSelection(); menu = null; }}>Selection</button>
         {#each ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'] as const as k (k)}
-          <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={() => (menu = k)}>{k[0].toUpperCase() + k.slice(1)}</button>
+          <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.` })}>{k[0].toUpperCase() + k.slice(1)} ▾</button>
         {/each}
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}>Text</button>
         <span class="hint dim">or type Assign Group 3 and tap the plan</span>
-      </div>
-    {:else if menu === 'group' || menu === 'preset' || menu === 'sequence' || menu === 'cue' || menu === 'macro' || menu === 'view' || menu === 'matricks'}
-      {@const k = menu}
-      <div class="subwrap">
-        <div class="bar sub">
-          <button type="button" class="tile c tool" onclick={() => (menu = 'add')}>‹</button>
-          <span class="hint">Tap one to add it to the plan</span>
-        </div>
-        <div class="sublist">{@render pick(objList(k), () => false, (id) => addElement({ obj: { kind: k, id } }), `No ${k}s stored yet.`, POOL_COL[k])}</div>
       </div>
     {:else if menu === 'arrange'}
       <div class="bar sub">
@@ -768,13 +764,13 @@
         <span style="flex:1"></span>
         <button type="button" class="tile c tool sel" onclick={makeCues}>Make row</button>
       </div>
-      <div class="inlist">{@render pick(show?.sequences ?? [], (id) => (buskSeq ?? show?.sequences[0]?.id) === id, (id) => (buskSeq = Number(id)), 'No sequences stored yet.', POOL_COL.sequence)}</div>
+      <div class="dd">{@render pick(show?.sequences ?? [], (id) => (buskSeq ?? show?.sequences[0]?.id) === id, (id) => (buskSeq = Number(id)), 'No sequences stored yet.', POOL_COL.sequence, 'Sequence')}</div>
       {:else}
       <div class="bar sub">
         <span class="hint">Rows</span>
         <span class="hint dim">{buskGroups.length ? `${buskGroups.length} groups, in tap order` : 'none tapped = every group'}</span>
       </div>
-      <div class="inlist">{@render pick(show?.groups ?? [], (id) => buskGroups.includes(Number(id)), (id) => { const g = Number(id); buskGroups = buskGroups.includes(g) ? buskGroups.filter((x) => x !== g) : [...buskGroups, g]; }, 'No groups stored yet.', POOL_COL.group)}</div>
+      <div class="dd">{@render pick(show?.groups ?? [], (id) => buskGroups.includes(Number(id)), (id) => { const g = Number(id); buskGroups = buskGroups.includes(g) ? buskGroups.filter((x) => x !== g) : [...buskGroups, g]; }, 'No groups stored yet.', POOL_COL.group, 'Row groups', true)}</div>
       <div class="bar sub">
         <span class="hint">Columns</span>
         {#each PRESET_POOLS.filter((x) => x.kind !== 'dimmer' && (show?.presets ?? []).some((p) => p.kind === x.kind && !p.phaser)) as k (k.kind)}
@@ -1008,24 +1004,24 @@
             {:else}<div class="sec dim">Action: pick elements of one kind to set it.</div>{/if}
             {#if kinds.length === 1 && kinds[0] === 'group' && allSame((i) => i.action) === 'into'}
               <div class="sec">Toggle in group</div>
-              {@render pick((show?.groups ?? []).filter((g) => !pickedItems.some((i) => Number(i.obj?.id) === g.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No groups stored yet.', POOL_COL.group)}
+              {@render pick((show?.groups ?? []).filter((g) => !pickedItems.some((i) => Number(i.obj?.id) === g.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No groups stored yet.', POOL_COL.group, 'Toggle in group')}
               <div class="sec dim">A tap adds this group's fixtures to it, or takes them out again. Tap several to build it up. Cues using it play the new fixtures straight away; lit while they're in it.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'matricks' && allSame((i) => i.action) === 'into'}
               <div class="sec">Into MAtricks</div>
-              {@render pick(mxPool.filter((m) => !pickedItems.some((i) => Number(i.obj?.id) === m.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No MAtricks stored yet.', POOL_COL.matricks)}
+              {@render pick(mxPool.filter((m) => !pickedItems.some((i) => Number(i.obj?.id) === m.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No MAtricks stored yet.', POOL_COL.matricks, 'Into MAtricks')}
               <div class="sec dim">A tap merges what this MAtricks sets (e.g. only its Fade, or only its Delay direction) into the target. Tap a lit one to take it out again. Lines using the target play it straight away.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) === 'into'}
               {@const pk0 = presetOf(String(one1.obj!.id))}
               <div class="sec">Into preset</div>
-              {@render pick(objList('preset').filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !pickedItems.some((i) => String(i.obj?.id) === String(o.id))).sort((a, b) => { const [ap, an] = String(a.id).split('.').map(Number), [bp, bn] = String(b.id).split('.').map(Number); return ap - bp || an - bn; }), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No presets of this kind or in the All pool.', POOL_COL.preset)}
+              {@render pick(objList('preset').filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !pickedItems.some((i) => String(i.obj?.id) === String(o.id))).sort((a, b) => { const [ap, an] = String(a.id).split('.').map(Number), [bp, bn] = String(b.id).split('.').map(Number); return ap - bp || an - bn; }), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No presets of this kind or in the All pool.', POOL_COL.preset, 'Into preset')}
               <div class="sec dim">A tap merges this preset's values into it (Copy /Merge): presets of the same attributes replace each other. Tap a lit one to take its values out again. Lines using the target play it straight away.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) !== 'into'}
               <!-- Preset on a group: a tap selects the group and calls the preset; the element lights while the group wears it. -->
               <div class="sec">On group</div>
-              {@render pick([{ id: '–', name: 'The selection' }, ...(show?.groups ?? [])], (id) => id === '–' ? pickedItems.every((i) => i.obj?.group === undefined) : allSame((i) => i.obj?.group) === id, (id) => change((i) => ({ ...i, obj: { ...i.obj!, group: id === '–' ? undefined : Number(id) } })), '', POOL_COL.group)}
+              {@render pick([{ id: '–', name: 'The selection' }, ...(show?.groups ?? [])], (id) => id === '–' ? pickedItems.every((i) => i.obj?.group === undefined) : allSame((i) => i.obj?.group) === id, (id) => change((i) => ({ ...i, obj: { ...i.obj!, group: id === '–' ? undefined : Number(id) } })), '', POOL_COL.group, 'On group')}
             {/if}
             <div class="sec">Appearance</div>
             <div class="chips">
@@ -1077,11 +1073,18 @@
   {/if}
 </div>
 
+{#if dd}
+  {@const d = dd}
+  <Dropdown at={d.at} title={d.title} bind:filter={ddFilter}
+    choices={d.rows().map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: d.isOn(r.id) })).filter((c) => !ddFilter.trim() || c.no.startsWith(ddFilter.trim()) || c.name.toLowerCase().includes(ddFilter.trim().toLowerCase()))}
+    onpick={(w) => { const r = d.rows().find((x) => String(x.id) === w); if (r) d.fn(r.id); if (!d.multi) dd = null; }}
+    onclose={() => (dd = null)} />
+{/if}
+
 <style>
   .lv { height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .bar { flex: none; display: flex; gap: 2px; padding: 3px; border-bottom: 1px solid var(--line); overflow-x: auto; align-items: center; }
   .bar.sub { background: #101010; }
-  .obj .n { color: var(--dim); font-size: 10px; margin-right: 4px; }
   .tool { flex: none; height: 38px; width: auto; min-width: 64px; padding: 0 12px; white-space: nowrap; display: flex; flex-direction: column; justify-content: center; line-height: 1.1; }
   .tool .sm { font-size: 9px; color: var(--dim); letter-spacing: .04em; }
   .pk, .obj { border-left: 4px solid var(--pc) !important; }
@@ -1123,22 +1126,13 @@
   .sec { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); margin-top: 6px; }
   .sec.dim { text-transform: none; letter-spacing: 0; font-size: 11px; }
   .chips { display: flex; flex-wrap: wrap; gap: 2px; }
-  .plist { flex: none; max-height: calc(7 * 34px + 2px); overflow-y: auto; border: 1px solid var(--line); background: #0d0d0d; }
-  .prow { display: grid; grid-template-columns: 52px 1fr; align-items: center; width: 100%; height: 34px; padding: 0 8px; text-align: left;
-    background: none; border: 0; border-bottom: 1px solid #1c1c1c; color: var(--text); font: inherit; cursor: pointer; }
-  .prow.pc { border-left: 4px solid var(--pc); }
-  .prow:hover { background: #171717; }
-  .prow.sel { background: var(--sel-bg); color: var(--sel); }
-  .prow .n { color: var(--dim); font-size: 12px; }
-  .prow.sel .n { color: var(--sel); }
-  .prow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Pick lists under the Setup bar float over the plan (absolute, no top: they keep their place). */
-  .subwrap { position: relative; flex: none; }
-  .inlist { flex: none; padding: 3px; max-width: 380px; }
-  .inlist .plist { max-height: calc(5 * 34px + 2px); }
-  .sublist { position: absolute; top: 100%; left: 0; z-index: 6; width: min(380px, calc(100% - 6px)); margin: 0 3px; padding: 3px; background: var(--win);
-    border: 1px solid var(--line); box-shadow: 0 8px 24px #000a; }
-  .sublist .plist { max-height: calc(8 * 34px + 2px); }
+  .dd { flex: none; padding: 3px; }
+  .ddb { flex: none; display: flex; align-items: center; gap: 6px; width: 100%; max-width: 380px; height: 36px; padding: 0 8px; text-align: left;
+    background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--text); font: inherit; cursor: pointer; }
+  .ddb.pc { border-left: 4px solid var(--pc); }
+  .ddb:hover { border-color: #4a4a4a; }
+  .ddb .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ddb .car { color: var(--dim); }
   .chips .tool { height: 34px; min-width: 48px; }
   .fld { display: flex; align-items: center; gap: 2px; }
   .fl { width: 72px; font-size: 12px; color: var(--dim); }

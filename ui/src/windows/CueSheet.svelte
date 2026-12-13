@@ -18,7 +18,10 @@
   import { cmpFid, parts } from '../lib/fixtureId';
   import { fitColumns, sizeClass } from '../lib/winSize';
   import { isRecipe, matricksText } from '../lib/recipe';
+  import { tick } from 'svelte';
   import RecipeLine from '../components/RecipeLine.svelte';
+  import Dropdown from '../components/Dropdown.svelte';
+  import { cellChoices, clearCell, withCell, type LineCell } from '../lib/lineCells';
   import { recook, why } from '../lib/recook.svelte';
   import SpeedMasterPick from '../components/SpeedMasterPick.svelte';
   import { speedMasterText } from '../lib/executors';
@@ -186,7 +189,7 @@
   let openNew = $state<number | null>(null);
   /** The line editor is showing a line Add line just made. */
   let freshLine = $state<number | null>(null);
-  $effect(() => { if (openNew !== null && cue && cue.lines.length > openNew) { selLine = openNew; freshLine = openNew; lineEdit = true; openNew = null; } });
+  $effect(() => { if (openNew !== null && cue && cue.lines.length > openNew) { const at = openNew; freshLine = at; openNew = null; tick().then(() => openCell(at, 'sel')); } });
   $effect(() => { if (openNew === null && (selLine === null || !line)) lineEdit = false; });
   async function cook() {
     if (!cue || !seq) return;
@@ -306,11 +309,46 @@
   }
   // Lines: one at a time (Up / Down / Edit line act on one); tap it again,
   // or right-click, to edit it.
+  // MA3 recipe sheet: tap a selected line's Selection / Values / MAtricks cell again
+  // (or right-click it) and pick from a dropdown right there; other cells open the line editor.
+  const CELL_OF: Record<string, LineCell> = { target: 'sel', content: 'val', mx: 'mx' };
+  const CELL_TITLE: Record<LineCell, string> = { sel: 'Selection', val: 'Values', mx: 'MAtricks' };
+  let cellPick = $state<{ i: number; cell: LineCell; at: DOMRect } | null>(null);
+  let cellFilter = $state('');
+  function editLineCell(i: number, target: Element | null | undefined) {
+    const td = target?.closest<HTMLElement>('td[data-k]');
+    const cell = td ? CELL_OF[td.dataset.k ?? ''] : undefined;
+    selLine = i;
+    if (cell && td) { cellFilter = ''; cellPick = { i, cell, at: td.getBoundingClientRect() }; }
+    else lineEdit = true;
+  }
+  function openCell(i: number, cell: LineCell) {
+    const k = Object.keys(CELL_OF).find((x) => CELL_OF[x] === cell);
+    const td = document.querySelector<HTMLElement>(`tr.ln[data-sel="${i}"] td[data-k="${k}"]`)
+      ?? document.querySelector<HTMLElement>(`tr.ln[data-sel="${i}"]`);
+    if (!td) return;
+    selLine = i; cellFilter = ''; cellPick = { i, cell, at: td.getBoundingClientRect() };
+  }
+  async function pickCell(words: string | null) {
+    const cp = cellPick;
+    if (!cp || !cue || !seq || !engine.show) return;
+    const l0 = cue.lines[cp.i];
+    if (!l0) { cellPick = null; return; }
+    const l = words === null ? clearCell(l0, cp.cell) : withCell(engine.show, l0, cp.cell, words);
+    if (!l) return;
+    cellPick = null;
+    await run({ op: 'put_cue_line', sequence: seq.id, number: cue.number, index: cp.i, line: l });
+    // A new line goes on to Values once its Selection is set.
+    if (freshLine === cp.i && cp.cell === 'sel' && 'values' in l.content && !Object.keys(l.content.values).length) {
+      await tick();
+      openCell(cp.i, 'val');
+    } else if (cp.cell !== 'sel') freshLine = null;
+  }
   const lineSel: ListSelectOptions = {
     order: () => cue?.lines.map((_, i) => String(i)) ?? [],
-    tap: (k) => { const i = Number(k); if (selLine === i) lineEdit = true; else selLine = i; },
+    tap: (k, _m, target) => { const i = Number(k); if (selLine === i) editLineCell(i, target); else selLine = i; },
     drag: (range) => { selLine = Number(range.at(-1)); },
-    edit: (k) => { selLine = Number(k); lineEdit = true; },
+    edit: (k, target) => editLineCell(Number(k), target),
   };
   const cueSel: ListSelectOptions = {
     order: () => seq?.cues.map((c) => String(c.number)) ?? [],
@@ -460,9 +498,9 @@
           <tr class="ln" class:lrn={selLine === i} data-sel={String(i)}>
             {#each lineCols as k (k)}
               {#if k === 'no'}<td class="m">{i + 1}</td>
-              {:else if k === 'target'}{@const st = seq && cue ? recook.of(seq.id, cue.number) : null}<td class="nm" class:oodc={!!st?.lines.includes(i)}>{#if st?.lines.includes(i)}<span class="ood" title="Out of date">!</span>{/if}{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
-              {:else if k === 'content'}<td class="nm" class:phz={!!linePhaser(s, l)}>{content(s, l)}</td>
-              {:else if k === 'mx'}<td class="nm">{#if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
+              {:else if k === 'target'}{@const st = seq && cue ? recook.of(seq.id, cue.number) : null}<td class="nm pk" data-k="target" class:oodc={!!st?.lines.includes(i)}>{#if st?.lines.includes(i)}<span class="ood" title="Out of date">!</span>{/if}{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
+              {:else if k === 'content'}<td class="nm pk" data-k="content" class:phz={!!linePhaser(s, l)}>{content(s, l)}</td>
+              {:else if k === 'mx'}<td class="nm pk" data-k="mx">{#if l.matricks_pool !== undefined}<span class="yl">MAtricks {l.matricks_pool} {(s.matricks ?? []).find((x) => x.id === l.matricks_pool)?.name ?? ''}</span>{:else if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
               {:else if selLine === i}
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
                 <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" data-calc-kind="time" data-calc-title="Line {i + 1} {k === 'fade' ? 'Fade' : 'Delay'}" min="0" placeholder={num(k === 'fade' ? cue.fade : cue.delay)} value={l[k] ?? ''} onchange={(e) => lineTime(k, e.currentTarget.value)} /></td>
@@ -657,8 +695,13 @@
 {/if}
 </div>
 
+{#if cellPick && cue && engine.show && cue.lines[cellPick.i]}
+  <Dropdown at={cellPick.at} title="Line {cellPick.i + 1} · {CELL_TITLE[cellPick.cell]}" bind:filter={cellFilter}
+    choices={cellChoices(engine.show, cue.lines[cellPick.i], cellPick.cell, cellFilter)} none={cellPick.cell === 'mx' && cue.lines[cellPick.i].matricks_pool !== undefined}
+    onpick={pickCell} onclose={() => { cellPick = null; freshLine = null; }} />
+{/if}
 {#if lineEdit && line && cue && seq && show && selLine !== null}
-  <RecipeLine fresh={freshLine === selLine} {show} sequence={seq.id} number={cue.number} index={selLine} {line} count={cue.lines.length} compact={size !== 'large'}
+  <RecipeLine {show} sequence={seq.id} number={cue.number} index={selLine} {line} count={cue.lines.length} compact={size !== 'large'}
     label={(l, part) => (part === 'target' ? target(show, l) : content(show, l))}
     onclose={() => (lineEdit = false)} onnav={(i) => (selLine = i)} />
 {/if}
@@ -711,6 +754,7 @@
   .pot { width: 12px; height: 11px; vertical-align: -1px; margin-right: 4px; color: var(--run); flex: none; }
   td.phz { color: var(--phaser); }
   .yl { color: var(--sel); }
+  tr.lrn td.pk::after { content: ' ▾'; color: var(--dim); }
   .rec { display: inline-flex; align-items: center; gap: 2px; }
   .btns .tile { height: 46px; font-size: 11px; }
   .btns .tile:disabled { opacity: .35; }

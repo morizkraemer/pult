@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from '../components/Select.svelte';
   // Input mapping (v4 board "Input mapping"): devices, bindings, learn.
   // Hardware binds to console controls (executor fader or key on the
   // current page, encoder, command key, master), never to show objects.
@@ -245,16 +246,13 @@
           <span class="dim">Now on</span>
           <span class="m">{devRing.area === 'faders' ? `Faders ${devRing.origin}–${devRing.origin + devRing.cols - 1}` : `${devRing.origin}–${padSlot(devRing, devRing.cols * devRing.rows - 1, grid)}`} <span class="dim">· follows the page</span></span>
           <span class="dim">Size</span>
-          <select value="{devRing.cols}x{devRing.rows}" onchange={(e) => { const [c, r] = (e.currentTarget as HTMLSelectElement).value.split('x').map(Number); putRing({ cols: c, rows: r }); }}>
-            {#each SIZES as [c, r]}<option value="{c}x{r}">{c} × {r} pads</option>{/each}
-            {#if !SIZES.some(([c, r]) => c === devRing.cols && r === devRing.rows)}<option value="{devRing.cols}x{devRing.rows}">{devRing.cols} × {devRing.rows} pads</option>{/if}
-          </select>
+          <Select label="Ring size" value="{devRing.cols}x{devRing.rows}" onchange={(v) => { const [c, r] = v.split('x').map(Number); putRing({ cols: c, rows: r }); }}
+            options={[...SIZES, ...(SIZES.some(([c, r]) => c === devRing.cols && r === devRing.rows) ? [] : [[devRing.cols, devRing.rows]])].map(([c, r]) => ({ value: `${c}x${r}`, label: `${c} × ${r} pads` }))} />
           <span class="dim">Colour</span>
           <span class="sw">{#each RING_COLORS as c}<button type="button" class="swc" class:on={devRing.color === c} style="background:{c}" aria-label="Ring colour {c}" onclick={() => putRing({ color: c })}></button>{/each}</span>
           <span class="dim">Grid width</span>
-          <select value={grid} onchange={(e) => setGrid(Number((e.currentTarget as HTMLSelectElement).value))} title="Button executors per row, for every ring and Button executors window">
-            {#each [4, 5, 6, 8, 10, 12, 16] as n}<option value={n}>{n} buttons per row</option>{/each}
-          </select>
+          <Select label="Grid width" value={grid} onchange={(v) => setGrid(v)} title="Button executors per row, for every ring and Button executors window"
+            options={[4, 5, 6, 8, 10, 12, 16].map((n) => ({ value: n, label: `${n} buttons per row` }))} />
         </div>
         <div class="hint dim">Drag the ring by its tag, onto button executors or the faders in Playbacks. {#if bindings.some((b) => b.device === devRing.device && b.target.kind === 'pads_mode')}Its pads mode key switches the pads between the ring and their other bindings.{:else}No pads mode key: the ring pads always play the ring.{/if}</div>
       {/if}
@@ -405,15 +403,15 @@
           {/if}
           {#if editing === null && ((kind === 'button' && target?.kind === 'executor_key') || target?.kind === 'ring_pad')}
             <span class="dim">Bind a run</span>
-            <select bind:value={run} title="the next pads (note, CC or button numbers counting up) go to the next button executors">
-              {#each [0, 3, 7, 15, 31, 63] as n}<option value={n}>{n ? (target.kind === 'ring_pad' ? `${n + 1} pads: ring pad ${target.index + 1} to ${target.index + n + 1}` : target.kind === 'executor_key' ? `${n + 1} pads: ${target.slot} to ${target.slot + n}` : '') : 'Just this one'}</option>{/each}
-            </select>
+            {@const t = target}
+            <Select label="Bind a run" bind:value={run} title="the next pads (note, CC or button numbers counting up) go to the next button executors"
+              options={[0, 3, 7, 15, 31, 63].map((n) => ({ value: n, label: n ? (t.kind === 'ring_pad' ? `${n + 1} pads: ring pad ${t.index + 1} to ${t.index + n + 1}` : t.kind === 'executor_key' ? `${n + 1} pads: ${t.slot} to ${t.slot + n}` : '') : 'Just this one' }))} />
           {/if}
           {#if cls}
             <span class="dim">Behaviour</span>
-            <select bind:value={mode} onchange={() => (modeTouched = true)}>
-              {#each MODES.filter((m) => m.for.includes(cls)) as m}<option value={m.id}>{m.id === 'auto' ? (cls === 'fader' ? 'Absolute' : cls === 'encoder' ? 'Absolute to relative' : 'Press') : m.label}</option>{/each}
-            </select>
+            {@const c = cls}
+            <Select label="Behaviour" bind:value={mode} onchange={() => (modeTouched = true)}
+              options={MODES.filter((m) => m.for.includes(c)).map((m) => ({ value: m.id, label: m.id === 'auto' ? (c === 'fader' ? 'Absolute' : c === 'encoder' ? 'Absolute to relative' : 'Press') : m.label }))} />
           {/if}
           {#if cls === 'fader'}
             <span class="dim">Without motor</span><span>{fbEffective ? 'Motor follows the console' : 'Pick up at the console level'}</span>
@@ -451,7 +449,7 @@
   .hint { padding: 8px; font-size: 11px; line-height: 1.5; }
   .opts { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 8px; font-size: 12px; }
   .sm { height: 30px; font-size: 11px; }
-  input, select { height: 30px; background: #101010; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font: inherit; min-width: 0; }
+  input { height: 30px; background: #101010; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font: inherit; min-width: 0; }
   tbody tr { cursor: pointer; }
   .learn { display: flex; flex-direction: column; gap: 12px; padding: 10px; min-height: 100%; }
   .step { display: flex; flex-direction: column; gap: 4px; }

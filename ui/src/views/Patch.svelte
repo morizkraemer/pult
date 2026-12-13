@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from '../components/Select.svelte';
   import { scrollbar } from '../lib/scrollbar';
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
   // Patch, built from the v4 "Patch" board on the mockups canvas: fixture
@@ -442,7 +443,7 @@
           <div class="tiles">
             <label class="tile ed"><span class="n">NAME</span><input value={curve.name} onchange={(e) => editCurve({ name: e.currentTarget.value })} spellcheck="false" /></label>
             <label class="tile ed"><span class="n">SHAPE</span>
-              <select value={curve.shape.kind} onchange={(e) => setShape(e.currentTarget.value as CurveShape['kind'])}>{#each SHAPES as s}<option value={s.kind}>{s.label}</option>{/each}</select></label>
+              <Select label="Shape" value={curve.shape.kind} onchange={(v) => setShape(v as CurveShape['kind'])} options={SHAPES.map((x) => ({ value: x.kind, label: x.label }))} /></label>
             <button type="button" class="tile" class:sel={curve.zero_off} onclick={() => editCurve({ zero_off: !curve.zero_off })}><span class="n">0 STAYS DARK</span><span class="l">{curve.zero_off ? 'Yes' : 'No'}</span></button>
             <label class="tile ed"><span class="n">MIN · DMX</span><input class="m" type="number" min="0" max="255" value={dmx(curve.min)} onchange={(e) => editCurve({ min: +e.currentTarget.value / 255 })} /></label>
             <label class="tile ed"><span class="n">MAX · DMX</span><input class="m" type="number" min="0" max="255" value={dmx(curve.max)} onchange={(e) => editCurve({ max: +e.currentTarget.value / 255 })} /></label>
@@ -451,7 +452,7 @@
           {#if selected.length}
             <div class="assign">
               <span class="h">Use <b>{curve.name}</b> for</span>
-              <select class="attr" bind:value={curveAttr} aria-label="Attribute">{#each selAttrs as a}<option value={a}>{a}</option>{/each}</select>
+              <Select class="attr" label="Attribute" bind:value={curveAttr} options={selAttrs.map((a) => ({ value: a, label: a }))} />
               <span class="h">now: {selCurve ?? 'mixed'}</span>
             </div>
             <div class="acts">
@@ -469,7 +470,7 @@
         <div class="tiles">
           <div class="tile ed"><span class="n">TYPE</span><span class="l">{typeOf(typeSel)?.name ?? 'pick one on the left'}</span></div>
           <label class="tile ed"><span class="n">MODE</span>
-            <select bind:value={addMode}>{#each modesOf(typeSel) as m}<option value={m.name}>{m.name} · {m.footprint} ch</option>{/each}</select></label>
+            <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
           <label class="tile ed"><span class="n">COUNT</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
           <label class="tile ed"><span class="n">FIRST FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
           <label class="tile ed"><span class="n">NAME</span><input bind:value={addName} oninput={() => (nameTouched = true)} spellcheck="false" /></label>
@@ -490,19 +491,15 @@
             {@render field('patch', 'PATCH', patchText)}
             {#if editing === 'type'}
               <label class="tile ed on"><span class="n">TYPE</span>
-                <select value={selType ?? ''} onchange={(e) => setType(e.currentTarget.value)} onblur={() => (editing = null)}>
-                  {#if !selType}<option value="" disabled>mixed</option>{/if}
-                  {#each types as t}<option value={t.id}>{t.manufacturer} {t.name}</option>{/each}
-                </select></label>
+                <Select label="Fixture type" autoOpen value={selType ?? undefined} placeholder="mixed" onchange={(v) => setType(v)} onclose={() => (editing = null)}
+                  options={types.map((t) => ({ value: t.id, label: `${t.manufacturer} ${t.name}` }))} /></label>
             {:else}
               <button type="button" class="tile" onclick={() => (editing = 'type')}><span class="n">TYPE</span><span class="l">{selType ? typeOf(selType)?.name ?? selType : 'mixed'}</span></button>
             {/if}
             {#if editing === 'mode' && selType}
               <label class="tile ed on"><span class="n">MODE</span>
-                <select value={selMode ?? ''} onchange={(e) => setMode(e.currentTarget.value)} onblur={() => (editing = null)}>
-                  {#if !selMode}<option value="" disabled>mixed</option>{/if}
-                  {#each modesOf(selType) as m}<option value={m.name}>{m.name} · {m.footprint} ch</option>{/each}
-                </select></label>
+                <Select label="Mode" autoOpen value={selMode ?? undefined} placeholder="mixed" onchange={(v) => setMode(v)} onclose={() => (editing = null)}
+                  options={modesOf(selType).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
             {:else}
               <button type="button" class="tile" disabled={!selType} onclick={() => (editing = 'mode')}><span class="n">MODE</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
             {/if}
@@ -575,8 +572,8 @@
   .tile.ro { opacity: .8; }
   .tile.ed { cursor: text; }
   .tile.on { border-color: var(--sel-line); background: var(--sel-bg); }
-  .tile.ed input, .tile.ed select { width: 100%; min-width: 0; height: 24px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 4px; font-size: 12px; box-sizing: border-box; }
-  .tile.ed input:focus, .tile.ed select:focus { border-color: var(--sel-edge); outline: none; }
+  .tile.ed input { width: 100%; min-width: 0; height: 24px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 4px; font-size: 12px; box-sizing: border-box; }
+  .tile.ed input:focus { border-color: var(--sel-edge); outline: none; }
   .acts { display: flex; gap: 2px; padding: 0 3px 3px; }
   .acts .tile { height: 46px; flex: 1; }
   .cpool { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 3px; }
@@ -600,7 +597,6 @@
   .probe input { flex: 1; }
   .assign { display: flex; align-items: center; gap: 8px; padding: 6px 8px 4px; font-size: 12px; color: #a8a8a8; }
   .assign b { color: var(--bright); }
-  .assign .attr { height: 24px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; font-size: 12px; }
   .acts .tile small { display: block; font-size: 10px; color: #8a8a8a; font-weight: 400; }
   td.dim { color: #7a7a7a; }
   .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }

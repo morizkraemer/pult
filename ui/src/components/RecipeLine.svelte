@@ -14,7 +14,9 @@
   import { ui } from '../lib/ui.svelte';
   import { isOff, isRecipe, lineFan, targetFixtures } from '../lib/recipe';
   import { linePhaser } from '../lib/phaser';
-  import { presetAddress, toMatricks, type CueLine, type FixtureId, type LineMatricks, type MatricksAxis, type Show } from '../lib/types';
+  import { cellChoices, withCell } from '../lib/lineCells';
+  import Dropdown from './Dropdown.svelte';
+  import { toMatricks, type CueLine, type FixtureId, type LineMatricks, type MatricksAxis, type Show } from '../lib/types';
 
   let { show, sequence, number, index, line, count, compact = false, fresh = false, label, onclose, onnav }: {
     show: Show; sequence: number; number: number; index: number; line: CueLine; count: number;
@@ -58,27 +60,14 @@
   };
 
   // ---- ingredients
-  function takeWords(box: Box, words: string): CueLine | null {
-    const w = words.trim();
-    if (box === 'sel') {
-      let m = /^(?:group\s+)?(\d+)$/i.exec(w);
-      if (m && show.groups.some((g) => g.id === +m![1])) return { ...line, target: { group: +m[1] } };
-      m = /^fixture\s+(\d+(?:\.\d+)?)$/i.exec(w);
-      if (m) return { ...line, target: { fixtures: [m[1].includes('.') ? m[1] : +m[1]] } };
-      return null;
-    }
-    if (box === 'mx') {
-      const k = /^(?:matricks\s+)?(\d+)$/i.exec(w);
-      if (k && (show.matricks ?? []).some((x) => x.id === +k[1])) return { ...line, matricks_pool: +k[1] };
-      return null;
-    }
-    let m = /^(?:preset\s+)?(\d+\.\d+)$/i.exec(w);
-    const p = m && show.presets.find((x) => presetAddress(x) === m![1]);
-    if (p) return { ...line, content: { preset: p.id } };
-    return null;
-  }
-  function arm(box: Box) {
+  const takeWords = (box: Box, words: string): CueLine | null => withCell(show, line, box, words);
+  /** Where the armed box's dropdown hangs (Moriz 13 Dec: pick from a dropdown; pool tiles still work). */
+  let ddAt = $state<DOMRect | null>(null);
+  let ddFilter = $state('');
+  function arm(box: Box, el?: HTMLElement) {
     if (armed === box) return disarm();
+    ddFilter = '';
+    ddAt = el?.getBoundingClientRect() ?? document.querySelector<HTMLElement>(`.pop button.ing[data-box="${box}"]`)?.getBoundingClientRect() ?? null;
     armed = box;
     typed = '';
     const what = { sel: 'Selection', val: 'Values', mx: 'MAtricks' }[box];
@@ -96,7 +85,18 @@
       },
     };
   }
-  function disarm() { armed = null; if (ui.pick) ui.pick = null; }
+  /** What the armed box can take, filtered by what is typed. */
+  const choices = $derived(armed ? cellChoices(show, line, armed, ddFilter) : []);
+  function choose(words: string) {
+    if (!armed) return;
+    const box = armed;
+    const l = takeWords(box, words);
+    if (!l) return;
+    put(l);
+    disarm();
+    if (isFresh && box === 'sel' && 'values' in line.content && !Object.keys(line.content.values).length) arm('val');
+  }
+  function disarm() { armed = null; ddAt = null; if (ui.pick) ui.pick = null; }
   function enter() {
     if (!armed) return;
     const l = takeWords(armed, typed);
@@ -168,9 +168,9 @@
 {#snippet ingredients()}
   <div class="sec">Ingredients · tap a box, then a pool tile, or type</div>
   <div class="ings">
-    <button type="button" class="ing" class:ed={armed === 'sel'} onclick={() => arm('sel')}><span class="n">Selection</span><span class="nm">{label(line, 'target')}{'group' in line.target ? ` · ${fixtures}` : ''}</span></button>
-    <button type="button" class="ing" class:ed={armed === 'val'} class:phz={!!linePhaser(show, line)} onclick={() => arm('val')}><span class="n">Values</span><span class="nm">{label(line, 'content')}</span></button>
-    <button type="button" class="ing" class:ed={armed === 'mx'} onclick={() => arm('mx')}><span class="n">MAtricks</span><span class="nm">{line.matricks_pool !== undefined ? `MAtricks ${line.matricks_pool} ${(show.matricks ?? []).find((x) => x.id === line.matricks_pool)?.name ?? ''}` : '–'}</span></button>
+    <button type="button" class="ing" data-box="sel" class:ed={armed === 'sel'} onclick={(e) => arm('sel', e.currentTarget)}><span class="n">Selection</span><span class="nm">{label(line, 'target')}{'group' in line.target ? ` · ${fixtures}` : ''}</span></button>
+    <button type="button" class="ing" data-box="val" class:ed={armed === 'val'} class:phz={!!linePhaser(show, line)} onclick={(e) => arm('val', e.currentTarget)}><span class="n">Values</span><span class="nm">{label(line, 'content')}</span></button>
+    <button type="button" class="ing" data-box="mx" class:ed={armed === 'mx'} onclick={(e) => arm('mx', e.currentTarget)}><span class="n">MAtricks</span><span class="nm">{line.matricks_pool !== undefined ? `MAtricks ${line.matricks_pool} ${(show.matricks ?? []).find((x) => x.id === line.matricks_pool)?.name ?? ''}` : '–'}</span></button>
   </div>
   {#if armed}
     <div class="typed">
@@ -250,6 +250,13 @@
 </div>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !editing) { if (armed) disarm(); else onclose(); } }} />
+
+{#if armed && ddAt}
+  <Dropdown at={ddAt} title={{ sel: 'Selection', val: 'Values', mx: 'MAtricks' }[armed]} bind:filter={ddFilter} {choices}
+    none={armed === 'mx' && line.matricks_pool !== undefined}
+    onpick={(w) => { if (w === null) { const l = { ...line }; delete l.matricks_pool; put(l); disarm(); } else choose(w); }}
+    onclose={() => (ddAt = null)} />
+{/if}
 
 <style>
   .pop { position: fixed; left: 50%; top: 44px; transform: translateX(-50%); z-index: 60; width: min(640px, 96vw); max-height: calc(100vh - 160px);
