@@ -174,8 +174,8 @@ export const WINDOWS: WindowDef[] = [
     props: (w) => ({ settings: w.settings ?? {} }),
     // PROTOTYPE knob executors (mockups A/B).
     settings: [
-      { key: 'knobs', label: 'Knobs', default: 'none', choices: () => [{ value: 'none', label: 'None' }, { value: 'dials', label: 'Dials (A)' }, { value: 'tiles', label: 'Tiles (B)' }] },
-      { key: 'knobRows', label: 'Knob rows', default: 2, choices: () => [1, 2].map((n) => ({ value: n, label: String(n) })) },
+      { key: 'strip', label: 'Strip', default: 'pult', choices: () => [{ value: 'pult', label: 'Pult (3 keys + fader)' }, { value: 'f1', label: 'Traktor F1' }, { value: 'xtouch', label: 'X-Touch' }, { value: 'nano', label: 'nanoKONTROL2' }, { value: 'lcxl', label: 'Launch Control XL' }] },
+      { key: 'knobMode', label: 'Knobs play', default: 'fn', choices: () => [{ value: 'fn', label: 'The strip executor (second function)' }, { value: 'own', label: 'Their own executor' }] },
     ] },
   // PROTOTYPE console builder: a console layout (usually shaped like a controller).
   { type: 'console', name: 'Console', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ConsoleWindow, bar: PageSelector,

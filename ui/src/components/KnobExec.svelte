@@ -10,28 +10,34 @@
   import { startDrag, type Drag } from '../lib/drag';
   import { latest } from '../lib/frame';
 
-  let { x, page, look = 'dial', size = 'L' }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S' } = $props();
+  // second: the knob is a second function of the same executor (strip
+  // model, knob option 1): no key, the function name instead of the
+  // executor's number and name. PROTOTYPE: the turn stays local.
+  let { x, page, look = 'dial', size = 'L', second }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S';
+    second?: { fn: string; value: number; text: (v: number) => string } } = $props();
+  let local = $state<number | null>(null);
   const e = $derived(x.exec);
-  const on = $derived(!!e && e.assignment !== 'empty');
+  const on = $derived(!!e && e.assignment !== 'empty' && (!second || x.isSequence));
   const FN: Record<string, string> = { master: 'MST', crossfade: 'XF', rate: 'RATE', speed: 'SPD', temp: 'TMP' };
   const fn = $derived(!e ? '' : typeof e.assignment === 'object' && 'speed_master' in e.assignment ? 'SPEED' : FN[e.fader] ?? 'MST');
   const key = $derived(on ? keyLabel(execKeys(e)[0]) : '');
   let held = $state<number | null>(null);
-  const v = $derived(held ?? x.level);
+  const v = $derived(held ?? (second ? local ?? second.value : x.level));
   const out = latest((val: number) => engine.fire({ cmd: 'fader', page, slot: x.slot, value: val }));
   let drag: Drag | null = null;
   let start = { y: 0, v: 0 };
   function down(ev: PointerEvent) {
     if (!on || drag || ev.button !== 0) return;
-    start = { y: ev.clientY, v: x.level }; held = x.level;
+    start = { y: ev.clientY, v }; held = v;
     drag = startDrag(ev.currentTarget as Element, ev, {
-      move: (m) => { held = Math.max(0, Math.min(1, start.v + (start.y - m.clientY) / 160)); out.push(held); },
+      move: (m) => { held = Math.max(0, Math.min(1, start.v + (start.y - m.clientY) / 160)); if (second) local = held; else out.push(held); },
       end: () => { out.flush(); held = null; drag = null; },
     });
   }
   function wheel(ev: WheelEvent) {
     if (!on) return;
     ev.preventDefault();
+    if (second) { local = Math.max(0, Math.min(1, v - Math.sign(ev.deltaY) * 0.02)); return; }
     engine.fire({ cmd: 'fader', page, slot: x.slot, value: Math.max(0, Math.min(1, x.level - Math.sign(ev.deltaY) * 0.02)) });
   }
   let pressed = $state(false);
@@ -44,13 +50,14 @@
     const p = (a: number) => `${50 + r * Math.cos(a)} ${50 - r * Math.sin(a)}`;
     return `M ${p(a0)} A ${r} ${r} 0 ${frac > 2 / 3 ? 1 : 0} 1 ${p(a1)}`;
   }
-  const pct = $derived(`${Math.round(v * 100)}%`);
+  const pct = $derived(second ? second.text(v) : `${Math.round(v * 100)}%`);
   const col = $derived(x.running ? 'var(--run)' : '#e2b93b');
 </script>
 
 {#if look === 'dial'}
   <div class="kd" class:s={size === 'S'} class:off={!on} data-kslot={x.slot}>
-    <div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}</div>
+    {#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
+    {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}</div>{/if}
     <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
       <svg viewBox="0 0 100 100">
         <path d={arc(40, 1)} class="track" />
@@ -58,10 +65,10 @@
         <circle cx="50" cy="50" r="29" class="cap" />
         {#if on}<line x1="50" y1="50" x2={50 + 26 * Math.cos((225 - v * 270) * Math.PI / 180)} y2={50 - 26 * Math.sin((225 - v * 270) * Math.PI / 180)} class="ptr" />{/if}
       </svg>
-      {#if on && size === 'L'}<span class="m rd">{fn} {pct}</span>{/if}
+      {#if on && size === 'L' && !second}<span class="m rd">{fn} {pct}</span>{/if}
     </div>
-    <button type="button" class="tile c key" class:sel={pressed} class:run={x.running && key === 'Go+'} disabled={!on}
-      onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>
+    {#if !second}<button type="button" class="tile c key" class:sel={pressed} class:run={x.running && key === 'Go+'} disabled={!on}
+      onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
   </div>
 {:else}
   <div class="kt" class:off={!on} class:run={x.running} data-kslot={x.slot}>
@@ -92,6 +99,8 @@
   .kd .dial { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; justify-content: center; align-items: center; touch-action: none; cursor: ns-resize; }
   .kd svg { height: 100%; max-height: 92px; max-width: 100%; aspect-ratio: 1; }
   .kd .key { flex: none; }
+  .pc2 { font-size: 10px; color: #e2b93b; margin-left: auto; }
+  .fn2 { font-size: 10px; color: #c9b36a; letter-spacing: .02em; }
   .kd .cap { fill: #262626; stroke: #333; stroke-width: 1.5; }
   .kd .ptr { stroke: #ddd; stroke-width: 4; stroke-linecap: round; }
   .kd .rd { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 9px; color: #c9b36a; pointer-events: none; }

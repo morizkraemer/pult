@@ -12,13 +12,26 @@
   import type { WindowSettings } from '../lib/layout';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
-  // PROTOTYPE knob executors: rows of knobs (4xx, 3xx) above each fader column.
-  const knobLook = $derived(settings.knobs === 'tiles' ? 'tile' : settings.knobs === 'dials' ? 'dial' : null);
-  const knobRowsWanted = $derived(typeof settings.knobRows === 'number' ? settings.knobRows : 2);
+  // PROTOTYPE strip model: the console's strip (built in Menu > Console
+  // builder, here presets) sets each column's shape: knobs, keys, fader.
+  // Knob option 'fn': the knob is a second function of the column's
+  // executor; 'own': the knob is its own executor (MA3 301/401 style).
+  const STRIPS: Record<string, { cols: number; knobs: number; keys: number }> = {
+    pult: { cols: 10, knobs: 0, keys: 3 }, f1: { cols: 4, knobs: 1, keys: 1 }, xtouch: { cols: 8, knobs: 1, keys: 2 },
+    nano: { cols: 8, knobs: 1, keys: 3 }, lcxl: { cols: 8, knobs: 3, keys: 2 } };
+  const strip = $derived(STRIPS[String(settings.strip ?? 'pult')] ?? STRIPS.pult);
+  const knobMode = $derived(settings.knobMode === 'own' ? 'own' : 'fn');
+  const knobLook = $derived(strip.knobs ? 'dial' : null);
+  const knobRowsWanted = $derived(strip.knobs);
+  const SECOND = [
+    { fn: 'SPEED', value: 0.5, text: (v: number) => `x${(v * 2).toFixed(2)}` },
+    { fn: 'RATE', value: 0.5, text: (v: number) => `x${(v * 2).toFixed(2)}` },
+    { fn: 'X-FADE', value: 0, text: (v: number) => `${Math.round(v * 100)}%` },
+  ];
 
   const snap = $derived(engine.snap);
   const page = $derived(snap?.state.page ?? 1);
-  const execs = $derived(engine.show ? pageExecutors(engine.show, snap, page, 10) : []);
+  const execs = $derived(engine.show ? pageExecutors(engine.show, snap, page, strip.cols).slice(0, strip.knobs || strip.cols !== 10 ? strip.cols : undefined) : []);
 
   // Size rules (board 15C): keys need about 40 px each, so narrow executors
   // keep fewer (the first ones, Go first); below 48 px an executor shows
@@ -37,8 +50,8 @@
   const shown = $derived(execs.slice(start, start + fit));
   const per = $derived(shown.length ? (avail - 2 * (shown.length - 1)) / shown.length : 0);
   // Knob rows: dials 64-120 px, tiles 50-62 px; fewer rows when short.
-  const knobH = $derived(knobLook === 'dial' ? Math.max(64, Math.min(124, (H - 250) / knobRowsWanted)) : Math.max(50, Math.min(62, (H - 250) / knobRowsWanted)));
-  const knobRows = $derived(!knobLook ? 0 : H - knobRowsWanted * knobH >= 230 ? knobRowsWanted : H - knobH >= 200 ? 1 : 0);
+  const knobH = $derived(Math.max(64, Math.min(knobMode === 'fn' ? 96 : 124, (H - 250) / Math.max(1, knobRowsWanted))));
+  const knobRows = $derived(!knobLook ? 0 : Math.max(0, Math.min(knobRowsWanted, Math.floor((H - 200) / knobH))));
   const knobSize = $derived(per < 70 ? 'S' : per < 110 ? 'M' : 'L');
   const keysShown = $derived(per >= 160 ? 4 : per >= 120 ? 3 : per >= 84 ? 2 : per >= 48 ? 1 : 0);
 
@@ -77,12 +90,15 @@
   {#each shown as x (x.slot)}
     {#if knobRows && engine.show}
       <div class="kcol">
-        {#each [400, 300].slice(2 - knobRows) as row}
-          <div class="krow" style="height:{knobH}px"><KnobExec x={execView(engine.show, snap, page, row + x.slot)} {page} look={knobLook ?? 'dial'} size={knobSize} /></div>
+        {#each [300, 400, 500].slice(0, knobRows) as row, i}
+          <div class="krow" style="height:{knobH}px">
+            {#if knobMode === 'fn'}<KnobExec {x} {page} look="dial" size={knobSize} second={SECOND[i]} />
+            {:else}<KnobExec x={execView(engine.show, snap, page, row + x.slot)} {page} look="dial" size={knobSize} />{/if}
+          </div>
         {/each}
-        <ExecutorStrip {x} {page} {keysShown} />
+        <ExecutorStrip {x} {page} keysShown={Math.min(keysShown, strip.keys)} />
       </div>
-    {:else}<ExecutorStrip {x} {page} {keysShown} />{/if}
+    {:else}<ExecutorStrip {x} {page} keysShown={Math.min(keysShown, strip.keys)} />{/if}
   {/each}
   <div class="gm" class:short style="width:{gmW}px">
     {#if fit < execs.length}
