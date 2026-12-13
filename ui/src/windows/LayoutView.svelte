@@ -1014,6 +1014,7 @@
         <div class="edh">
           <b>{pickedItems.length === 1 ? (isFixture(one1) ? `Fixture ${one1.fixture}` : one1.obj ? `${objWords(one1.obj)} ${objName(one1.obj) ?? ''}` : `Element ${one1.e}`) : `${pickedItems.length} elements`}</b>
           <span style="flex:1"></span>
+          {#if pickedItems.length === 1 && one1.e != null && stored}<span class="eaddr" title="Its address for commands, e.g. Assign Appearance 2 At Layout {stored.id}.{one1.e}">Layout {stored.id}.{one1.e}</span>{/if}
           <button type="button" class="tile c pm" aria-label="Close" onclick={() => (picked = [])}>✕</button>
         </div>
         <div class="tabs">
@@ -1135,6 +1136,7 @@
 {/if}
 
 <style>
+  .eaddr { font-family: var(--mono, monospace); font-size: 12px; color: var(--dim); margin-right: 8px; white-space: nowrap; }
   .lv { height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .bar { flex: none; display: flex; gap: 2px; padding: 3px; border-bottom: 1px solid var(--line); overflow-x: auto; align-items: center; }
   .bar.sub { background: #101010; }

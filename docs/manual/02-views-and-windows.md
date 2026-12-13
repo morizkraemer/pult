@@ -227,8 +227,12 @@ view or layout:
 - `Assign Appearance 2 At Group 1` (short form `Ap`), or `Assign Appearance 2`
   and tap the object. `Assign Appearance 0 At …` takes it off.
 - The **Appearance** field in Sequence settings, the *Appearance* column and
-  cue tile in the *Sequence sheet*, and General › Appearance on a Layout
+  cue tile in the *Sequence sheet*, and Look › Appearance on a Layout
   element.
+- A single Layout element by its address, shown in the element editor's
+  header: `Assign Appearance 7 At Layout 1.5` (element 5 of layout 1), also
+  `Layout 1.5 Thru 1.8`. Put two such lines in macros to swap an element
+  between an "off" and a "lit" look.
 
 Executors show their sequence's appearance. Selected and running stay
 readable over a look: a 2 px yellow or green outline and coloured text.

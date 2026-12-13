@@ -261,7 +261,21 @@ class Ui {
     if (JSON.stringify(macros) !== JSON.stringify(this.macros)) await this.saveMacros(macros);
     screens.setLooks(uiIds('view'), a.look, gone);
     const ls = readLayouts(engine.show?.ui);
-    const next = withLook(drop(ls), uiIds('layout'), a.look);
+    let next = withLook(drop(ls), uiIds('layout'), a.look);
+    // Single elements (Layout 1.5), and deleted appearances leave elements too.
+    const els = a.elements ?? [];
+    for (const { layout } of els) if (!next.some((l) => l.id === layout)) throw new Error(`no layout ${layout}`);
+    next = next.map((l) => {
+      const hit = els.filter((x) => x.layout === l.id).flatMap((x) => x.e);
+      if (!hit.length && !gone?.length) return l;
+      return { ...l, items: l.items.map((it) => {
+        const lose = it.appearance != null && gone?.includes(it.appearance);
+        const on = it.e != null && hit.includes(it.e);
+        if (!on && !lose) return it;
+        const { appearance: _, ...rest } = it;
+        return on && a.look ? { ...rest, appearance: a.look } : rest;
+      }) };
+    });
     if (JSON.stringify(next) !== JSON.stringify(ls)) await engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null });
   }
 

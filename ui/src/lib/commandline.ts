@@ -419,6 +419,21 @@ export function parse(text: string): Parsed {
 }
 
 /** Expands spans to a list of integers (fixture ids, group ids …). */
+/** `Layout 1.5` or `Layout 1.5 Thru 1.8` (or `Thru 8`): elements of one layout. */
+export function layoutElements(from: string, to?: string): { layout: number; e: number[] } {
+  const [l, a] = from.split('.').map(Number);
+  if (!l || !a) throw new Error(`Layout ${from}: use layout.element, e.g. Layout 1.5`);
+  let b = a;
+  if (to) {
+    const t = to.split('.').map(Number);
+    if (t.length > 1 && t[0] !== l) throw new Error('Thru stays within one layout');
+    b = t[t.length - 1];
+  }
+  const e: number[] = [];
+  for (let n = Math.min(a, b); n <= Math.max(a, b); n++) e.push(n);
+  return { layout: l, e };
+}
+
 export function expand(o: ObjRef): number[] {
   const out: number[] = [];
   for (const s of o.spans) {
@@ -616,7 +631,7 @@ export function shiftMoves(used: Iterable<number>, from: number, to: number, tem
 export type AppearanceAction =
   | { op: 'edit'; id: number }
   | { op: 'label'; id: number; name: string }
-  | { op: 'assign'; look: number | null; ui: { kind: 'macro' | 'view' | 'layout'; ids: number[] }[] };
+  | { op: 'assign'; look: number | null; ui: { kind: 'macro' | 'view' | 'layout'; ids: number[] }[]; elements?: { layout: number; e: number[] }[] };
 
 export type MacroAction =
   | { op: 'run'; id: number }
@@ -804,6 +819,7 @@ function planAppearance(p: Parsed, ctx: Context): Plan | null {
       if (look !== 0 && !has(look)) throw new Error(`no appearance ${look}`);
       const targets: Record<string, unknown>[] = [];
       const uiT: { kind: 'macro' | 'view' | 'layout'; ids: number[] }[] = [];
+      const els: { layout: number; e: number[] }[] = [];
       const objs = [...p.objects.slice(1), ...(p.atObject ? [p.atObject] : [])];
       if (!objs.length) throw new Error('Assign Appearance <n> At <object>');
       for (const o of objs) {
@@ -830,11 +846,15 @@ function planAppearance(p: Parsed, ctx: Context): Plan | null {
             targets.push({ kind: 'sequence', id });
             break;
           }
-          case 'macro': case 'view': case 'layout': uiT.push({ kind: o.kind, ids: expand(o) }); break;
+          // MA3 element address: Layout 1.5 = element 5 of layout 1 (Thru within one layout).
+          case 'layout':
+            if (o.spans.some((s) => s.from.includes('.'))) { for (const s of o.spans) els.push(layoutElements(s.from, s.to)); break; }
+            uiT.push({ kind: o.kind, ids: expand(o) }); break;
+          case 'macro': case 'view': uiT.push({ kind: o.kind, ids: expand(o) }); break;
           default: throw new Error(`a ${o.kind} can't take an appearance`);
         }
       }
-      return { commands: targets.length ? [{ cmd: 'edit', op: 'set_appearance', targets, appearance: look || null }] : [], appearance: { op: 'assign', look: look || null, ui: uiT } };
+      return { commands: targets.length ? [{ cmd: 'edit', op: 'set_appearance', targets, appearance: look || null }] : [], appearance: { op: 'assign', look: look || null, ui: uiT, ...(els.length ? { elements: els } : {}) } };
     }
     default: throw new Error(`can't ${p.verb} an appearance`);
   }

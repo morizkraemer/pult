@@ -175,7 +175,7 @@ Elements without an object are drawings (boxes, text). Preset and cue
 elements take their colour from the preset (a cue: its first colour preset).
 An element wears its object's appearance (see
 [Appearances](02-views-and-windows.md#appearances)), or one of its own picked in
-the editor under **General › Appearance**.
+the editor under **Look › Appearance**.
 
 **Copy into** (Pult addition) turns elements into switches for what a cue
 plays. A tap merges the element's object into a target of the same kind, and
@@ -188,8 +188,12 @@ update at once. Typed: `Copy Group 6 At 20 /Into`, and the same for `Preset`
 and `MAtricks`. See [How do I bump any fixtures in any colour?](12-how-do-i.md#bump-any-fixtures-in-any-colour-from-the-layout).
 
 **Setup** (MA3 Setup): tap or lasso picks elements and opens the element
-editor beside the plan (action, target, On group, appearance, colour, Shape
-Rectangle / Square / Round, Size S / M / L, Name / ID / Value / Bar / Border, custom text); ✕ closes it. Drag moves
+editor beside the plan, in four tabs: **Function** (action, target, On
+group), **Look** (Shape Rectangle / Square / Round, Size S / M / L,
+appearance, fill for drawings, and Show: Border, Colour edge, Function label,
+ID, Value, Bar), **Text** (Show name, custom text, its position and size) and
+**Position** (place, size, rotation). The header shows the element's address
+(`Layout 1.5`); ✕ closes it. Drag moves
 elements, and the encoder bar moves, sizes and rotates them. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type
 `Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan), **Arrange ▾**

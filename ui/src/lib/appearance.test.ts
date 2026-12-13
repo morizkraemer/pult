@@ -53,3 +53,13 @@ describe('appearance helpers', () => {
     expect(withLook([{ id: 1 }], [1], 4)).toEqual([{ id: 1, appearance: 4 }]);
   });
 });
+
+import { layoutElements } from './commandline';
+describe('layout element addresses', () => {
+  it('reads Layout 1.5 and Thru', () => {
+    expect(layoutElements('1.5')).toEqual({ layout: 1, e: [5] });
+    expect(layoutElements('2.3', '2.5')).toEqual({ layout: 2, e: [3, 4, 5] });
+    expect(layoutElements('2.3', '5')).toEqual({ layout: 2, e: [3, 4, 5] });
+    expect(() => layoutElements('1.2', '3.4')).toThrow();
+  });
+});
