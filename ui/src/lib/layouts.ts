@@ -120,21 +120,15 @@ export const objWords = (o: { kind: ElemObjKind; id: number | string; group?: nu
   o.kind === 'matricks' ? `MAtricks ${o.id}` : o.kind === 'cue' ? `Sequence ${cueRef(o.id).seq} Cue ${cueRef(o.id).cue}` : `${o.group !== undefined ? `Group ${o.group} At ` : ''}${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
 
 /**
- * Busking grid (MA3 colour / effect grid built from layout elements): one
- * row per group, a name element at the left, then one round element per
- * preset (tap = Group g At Preset p) and a ✕ that releases the row's
- * `release` pool. Rows start at (x0, y0), one unit apart plus a gap.
+ * A row of Copy into elements (Layout ▾ → Create elements): one element per
+ * object, in the order given, each with the action Copy into `into` (a group
+ * / MAtricks number or a preset address "4.20"). Starts at (x0, y0).
  */
-export function buskingGrid(l: Layout, groups: number[], presets: string[], release: string | null, x0 = 0, y0 = 0): LayoutItem[] {
+export function intoRow(l: Layout, kind: 'group' | 'preset' | 'matricks', ids: (number | string)[], into: string, round = false, x0 = 0, y0 = 0): LayoutItem[] {
   let e = nextElem(l);
-  const out: LayoutItem[] = [];
-  groups.forEach((g, r) => {
-    const y = y0 + 0.5 + r * 1.25;
-    out.push({ e: e++, obj: { kind: 'group', id: g }, x: x0 + 1, y, w: 2, h: 1 });
-    presets.forEach((p, c) => out.push({ e: e++, obj: { kind: 'preset', id: p, group: g }, shape: 'round', x: x0 + 2.75 + c * 1.25, y }));
-    if (release) out.push({ e: e++, obj: { kind: 'group', id: g }, action: 'release', release, shape: 'round', x: x0 + 2.75 + presets.length * 1.25, y });
-  });
-  return out;
+  const step = round ? 1.25 : 2.25;
+  return ids.map((id, k) => ({ e: e++, obj: { kind, id }, action: 'into' as const, into, ...(round ? { shape: 'round' as const } : {}),
+    x: x0 + (round ? 1 : 1.5) + k * step, y: y0 + 0.75 }));
 }
 
 /** A row of cue elements (MA3 cue buttons): tap = Goto, lit = the sequence's current cue. */

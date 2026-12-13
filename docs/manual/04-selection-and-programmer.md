@@ -190,19 +190,21 @@ size, Name / ID / Value / Bar / Border, custom text); ✕ closes it. Drag moves
 elements, and the encoder bar moves, sizes and rotates them. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type
 `Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan), **Arrange ▾**
-(Line, Grid, Circle, Align), **Remove**, **Layout ▾** (Rename, Grid of
+(Line, Grid, Circle, Align), **Remove**, **Layout ▾** (Rename, Create
 elements…, Values, MAtricks, Canvas, Delete) and **Done**.
 
-**Grid of elements** builds a busking grid: rows = groups, columns = the
-presets of one pool (plus effect presets and a ✕ that releases that pool for
-the row), or a row of one sequence's cues. The result is ordinary elements.
+**Create elements…** opens a small creator. **Copy into row**: pick a kind
+(Group, Preset, MAtricks), the target (Into) and the objects in the order you
+want, Square or Round, then Create: one row of elements whose tap copies the
+object into the target. **Cues of a sequence**: the sequence and one element
+per cue. The result is ordinary elements you can move and edit.
 
 Window settings: Values (Output / Programmer / DMX / Off), Lasso filter,
 Lock position, Show selection, snap and grid, Fit to elements or canvas.
 `Layout 2` shows layout 2, `Store Layout 2` stores the selection into it,
 `Assign Group 3 At Layout 1` adds an element.
 
-> **Differs from MA3:** "Preset on group" elements and the grid generator are
+> **Differs from MA3:** "Preset on group" elements and the element creator are
 > Pult additions (on MA3 you build busking grids from macros). No images and
 > no From stage (3D) arrangement yet.
 

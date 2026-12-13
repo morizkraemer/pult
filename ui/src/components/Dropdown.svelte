@@ -25,12 +25,13 @@
   $effect(() => { input?.focus(); });
 </script>
 
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onclose(); } }} />
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="veil" onpointerdown={onclose}></div>
 <div class="cp" style="left:{left}px;{below ? `top:${at.bottom + 2}px` : `bottom:${innerHeight - at.top + 2}px`};width:{W}px" role="dialog" aria-label={title}>
   <div class="hd"><b>{title}</b>
     <input bind:this={input} class="m" placeholder="type to filter" bind:value={filter}
-      onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
+      onkeydown={(e) => { if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
   </div>
   <div class="ls" class:plain={!numbers} style="--nw:{nw}ch" role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '' }}>
     {#each actions as a (a.label)}<button type="button" role="option" aria-selected="false" class="opt act" data-k={'@' + a.label} onclick={a.run}><span class="m n">›</span><span class="nm">{a.label}</span></button>{/each}

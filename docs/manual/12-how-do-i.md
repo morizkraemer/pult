@@ -129,8 +129,9 @@ others off with their off fade. → [Exclusive groups](08-executors-and-pages.md
 
 Set it up once. Make empty Group 20, Preset 21.20 and MAtricks 20. Make a
 sequence whose cue 1 has one line: Group 20 · Preset 21.20 · MAtricks 20. Put
-it on a button executor with a **Flash** key. On a layout, give group, colour,
-dimmer and MAtricks elements the action **Copy into…** with those targets.
+it on a button executor with a **Flash** key. On a layout, Layout ▾ > **Create
+elements…** > Copy into row makes each row in one go (groups into Group 20,
+colours into Preset 21.20, MAtricks into MAtricks 20).
 Live, tap the groups, a colour, a fade and a direction, then hold the key. Tap
 an element again to take it out. The same works for a two-cue sequence on an
 **X-Fade** fader, with position presets copied into each cue's preset.

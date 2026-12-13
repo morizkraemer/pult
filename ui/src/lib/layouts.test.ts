@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrange, gridAfterLasso, lasso, lassoCells, layoutTitle, look, place, readLayouts } from './layouts';
-import { buskingGrid, cueRef, cueRow, objWords } from './layouts';
+import { cueRef, cueRow, intoRow, objWords } from './layouts';
 
 describe('layouts', () => {
   it('reads only well-formed layouts', () => {
@@ -78,17 +78,15 @@ describe('circle', () => {
   });
 });
 
-describe('buskingGrid', () => {
-  it('makes a row per group: name, round preset elements, release', () => {
+describe('intoRow', () => {
+  it('makes one Copy into element per object, in order', () => {
     const l = { id: 1, name: 'B', items: [{ e: 4, x: 0, y: 0 }] };
-    const g = buskingGrid(l, [2, 3], ['4.1', '4.2'], 'color');
-    expect(g).toHaveLength(8);
-    expect(g[0]).toMatchObject({ e: 5, obj: { kind: 'group', id: 2 } });
-    expect(g[1]).toMatchObject({ obj: { kind: 'preset', id: '4.1', group: 2 }, shape: 'round' });
-    expect(g[3]).toMatchObject({ obj: { kind: 'group', id: 2 }, action: 'release', release: 'color' });
-    expect(g[5].y).toBeGreaterThan(g[1].y);
-    expect(objWords(g[1].obj!)).toBe('Group 2 At Preset 4.1');
-    expect(buskingGrid(l, [2], ['4.1'], null)).toHaveLength(2);
+    const r = intoRow(l, 'group', [6, 2, 9], '20');
+    expect(r.map((i) => [i.e, i.obj?.id, i.action, i.into])).toEqual([[5, 6, 'into', '20'], [6, 2, 'into', '20'], [7, 9, 'into', '20']]);
+    expect(r[1].x - r[0].x).toBe(2.25);
+    const p = intoRow(l, 'preset', ['4.1', '4.2'], '21.20', true);
+    expect(p[0]).toMatchObject({ obj: { kind: 'preset', id: '4.1' }, shape: 'round', into: '21.20' });
+    expect(p[1].x - p[0].x).toBe(1.25);
   });
 });
 

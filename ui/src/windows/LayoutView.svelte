@@ -25,7 +25,7 @@
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
-  import { arrange, arrangeItems, bounds, buskingGrid, cueRef, cueRow, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
+  import { arrange, arrangeItems, bounds, cueRef, cueRow, intoRow, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
     type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -55,7 +55,7 @@
   let W = $state(0), H = $state(0);
   const size = $derived(W > 0 ? sizeClass(W, H) : 'large');
   const small = $derived(size === 'small');
-  let menu = $state<null | 'pick' | 'more' | 'add' | 'arrange' | 'align' | 'layout' | 'busk' | ElemObjKind>(null);
+  let menu = $state<null | 'pick' | 'more' | 'add' | 'arrange' | 'align' | 'layout' | ElemObjKind>(null);
 
   // ---- window settings (MA3 Layout View Settings)
   /** Layer: what value elements show (MA3 Layer DMX / Value / Output). */
@@ -417,38 +417,42 @@
     return a.some((x) => x === 'Pan' || x === 'Tilt') ? 'circle' : a.some((x) => /^Color/.test(x)) ? 'rainbow' : a.includes('Dimmer') ? 'wave' : 'star';
   };
 
-  // ---- busking grid generator (Layout ▾ → Busking grid)
-  let buskGroups = $state<number[]>([]);
-  let buskKind = $state('color');
-  let buskFx = $state(true);
-  let buskX = $state(true);
-  const buskCols = $derived.by(() => {
-    const pool = (p: Preset) => PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 0;
-    const ref = (p: Preset) => `${pool(p)}.${presetNumber(p)}`;
-    const all = [...(show?.presets ?? [])].sort((a, b) => pool(a) - pool(b) || presetNumber(a) - presetNumber(b));
-    return [...all.filter((p) => p.kind === buskKind && !p.phaser).map(ref), ...(buskFx ? all.filter((p) => p.phaser).map(ref) : [])];
+  // ---- Create elements pop-up (Layout ▾ → Create elements…): a row of Copy into
+  // elements (any objects into one target), or a sequence's cues.
+  type MakeKind = 'group' | 'preset' | 'matricks';
+  let creator = $state(false);
+  let mkMode = $state<'into' | 'cues'>('into');
+  let mkKind = $state<MakeKind>('group');
+  let mkInto = $state<string | null>(null);
+  let mkObjs = $state<(number | string)[]>([]);
+  let mkRound = $state(false);
+  let mkSeq = $state<number | null>(null);
+  const MK_NAME: Record<MakeKind, string> = { group: 'Group', preset: 'Preset', matricks: 'MAtricks' };
+  function openCreator() { creator = true; menu = null; mkObjs = []; }
+  function mkSetKind(k: MakeKind) { if (k === mkKind) return; mkKind = k; mkInto = null; mkObjs = []; mkRound = k === 'preset'; }
+  /** Objects that can go into the target: presets of its kind (any kind into the All pool). */
+  const mkSources = $derived.by(() => {
+    const all = objList(mkKind).filter((o) => String(o.id) !== mkInto);
+    if (mkKind !== 'preset' || !mkInto) return all;
+    const t = presetOf(mkInto);
+    return t?.kind === 'all' ? all.filter((o) => presetOf(o.id)?.kind !== 'all') : all.filter((o) => presetOf(o.id)?.kind === t?.kind);
   });
-  let buskMode = $state<'presets' | 'cues'>('presets');
-  let buskSeq = $state<number | null>(null);
+  function makeInto() {
+    if (!stored || !mkInto || !mkObjs.length) return;
+    const at = freeRow(stored);
+    const made = intoRow(stored, mkKind, mkObjs, mkInto, mkRound, 0, at.y - 0.5);
+    saveOne({ ...stored, items: [...stored.items, ...made] });
+    picked = made.map(itemKey); creator = false; refit();
+    ui.echo = { text: `${made.length} elements: Copy into ${MK_NAME[mkKind]} ${mkInto}`, error: false };
+  }
   function makeCues() {
     if (!stored) return;
-    const sq = show?.sequences.find((q) => q.id === (buskSeq ?? show?.sequences[0]?.id));
+    const sq = show?.sequences.find((q) => q.id === (mkSeq ?? show?.sequences[0]?.id));
     if (!sq?.cues.length) { msg = 'Pick a sequence with cues'; return; }
     const at = freeRow(stored);
     const made = cueRow(stored, sq.id, sq.cues.map((c) => c.number), 0, at.y - 0.5);
     saveOne({ ...stored, items: [...stored.items, ...made] });
-    picked = made.map(itemKey); menu = null; refit();
-  }
-  function makeBusk() {
-    if (!stored) return;
-    const gs = buskGroups.length ? buskGroups : (show?.groups ?? []).map((g) => g.id);
-    if (!gs.length || !buskCols.length) { msg = 'Needs groups and presets'; return; }
-    const at = freeRow(stored);
-    const made = buskingGrid(stored, gs, buskCols, buskX ? buskKind : null, 0, at.y - 0.5);
-    saveOne({ ...stored, items: [...stored.items, ...made] });
-    picked = made.map(itemKey);
-    menu = null;
-    refit();
+    picked = made.map(itemKey); creator = false; refit();
   }
 
   // ---- tap actions (MA3 element Action)
@@ -724,7 +728,7 @@
       <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
       <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
       <span style="flex:1"></span>
-      <button type="button" class="tile c tool" class:sel={menu === 'layout' || menu === 'busk'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
       <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; }}>Done</button>
     </div>
     {#if menu === 'add'}
@@ -751,38 +755,6 @@
           <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a as Align)}>{l}</button>
         {/each}
       </div>
-    {:else if menu === 'busk'}
-      <!-- Busking grid: rows = groups, columns = a pool's presets (+ effects), ✕ releases the row. -->
-      <div class="bar sub">
-        <span class="hint">Make</span>
-        {@render chip('Groups × presets', buskMode === 'presets', () => (buskMode = 'presets'))}
-        {@render chip('Cues of a sequence', buskMode === 'cues', () => (buskMode = 'cues'))}
-      </div>
-      {#if buskMode === 'cues'}
-      <div class="bar sub">
-        <span class="hint">Sequence</span>
-        <span style="flex:1"></span>
-        <button type="button" class="tile c tool sel" onclick={makeCues}>Make row</button>
-      </div>
-      <div class="dd">{@render pick(show?.sequences ?? [], (id) => (buskSeq ?? show?.sequences[0]?.id) === id, (id) => (buskSeq = Number(id)), 'No sequences stored yet.', POOL_COL.sequence, 'Sequence')}</div>
-      {:else}
-      <div class="bar sub">
-        <span class="hint">Rows</span>
-        <span class="hint dim">{buskGroups.length ? `${buskGroups.length} groups, in tap order` : 'none tapped = every group'}</span>
-      </div>
-      <div class="dd">{@render pick(show?.groups ?? [], (id) => buskGroups.includes(Number(id)), (id) => { const g = Number(id); buskGroups = buskGroups.includes(g) ? buskGroups.filter((x) => x !== g) : [...buskGroups, g]; }, 'No groups stored yet.', POOL_COL.group, 'Row groups', true)}</div>
-      <div class="bar sub">
-        <span class="hint">Columns</span>
-        {#each PRESET_POOLS.filter((x) => x.kind !== 'dimmer' && (show?.presets ?? []).some((p) => p.kind === x.kind && !p.phaser)) as k (k.kind)}
-          {@render chip(k.name, buskKind === k.kind, () => (buskKind = k.kind))}
-        {/each}
-        {@render chip('+ Effects', buskFx, () => (buskFx = !buskFx))}
-        {@render chip('✕ Release', buskX, () => (buskX = !buskX))}
-        <span class="hint dim">{buskCols.length} presets per row</span>
-        <span style="flex:1"></span>
-        <button type="button" class="tile c tool sel" onclick={makeBusk}>Make grid</button>
-      </div>
-      {/if}
     {:else if menu === 'layout'}
       <div class="bar sub">
         {#if renaming !== null}
@@ -794,7 +766,7 @@
         {:else}
           <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
         {/if}
-        <button type="button" class="tile c tool" onclick={() => (menu = 'busk')}>Grid of elements…</button>
+        <button type="button" class="tile c tool" onclick={openCreator}>Create elements…</button>
         <button type="button" class="tile c tool" title="MA3 Layer: what the elements' values show" onclick={() => screens.setWindowSettings(id, { layer: { off: 'output', output: 'programmer', programmer: 'dmx', dmx: 'off' }[layer] })}><span class="sm">VALUES</span>{{ off: 'Off', output: 'Output', programmer: 'Prog', dmx: 'DMX' }[layer]}</button>
         {@render chip('MAtricks', settings.matricks !== false, () => screens.setWindowSettings(id, { matricks: settings.matricks === false }))}
         <button type="button" class="tile c tool" class:sel={!!stored.canvas} title="MA3 Dimension W / H: the stage area Fit can fit to" onclick={toggleCanvas}>{stored.canvas ? `Canvas ${stored.canvas.w} × ${stored.canvas.h}` : 'Set canvas'}</button>
@@ -1073,6 +1045,34 @@
   {/if}
 </div>
 
+{#if creator && stored}
+  <!-- Create elements (Moriz 13 Dec): a little creator pop-up over the Layout window. -->
+  <div class="mk" role="dialog" aria-label="Create elements">
+    <div class="mkh"><b>Create elements</b><span class="dim">on {stored.name || `Layout ${stored.id}`}</span><span style="flex:1"></span>
+      <button type="button" class="tile c x" aria-label="Close" onclick={() => (creator = false)}>✕</button></div>
+    <div class="mkt">
+      {@render chip('Copy into row', mkMode === 'into', () => (mkMode = 'into'))}
+      {@render chip('Cues of a sequence', mkMode === 'cues', () => (mkMode = 'cues'))}
+    </div>
+    {#if mkMode === 'into'}
+      <div class="mkr"><span class="fl">Kind</span>
+        {#each ['group', 'preset', 'matricks'] as const as k (k)}{@render chip(MK_NAME[k], mkKind === k, () => mkSetKind(k))}{/each}</div>
+      <div class="mkr"><span class="fl">Into</span>
+        <div class="dd">{@render pick(objList(mkKind), (id) => String(id) === mkInto, (id) => { mkInto = String(id); mkObjs = mkObjs.filter((x) => String(x) !== mkInto); }, `No ${MK_NAME[mkKind].toLowerCase()}s stored yet.`, POOL_COL[mkKind], `Into ${MK_NAME[mkKind]}`)}</div></div>
+      <div class="mkr"><span class="fl">Objects</span>
+        <div class="dd">{@render pick(mkSources, (id) => mkObjs.some((x) => String(x) === String(id)), (id) => { mkObjs = mkObjs.some((x) => String(x) === String(id)) ? mkObjs.filter((x) => String(x) !== String(id)) : [...mkObjs, id]; }, mkInto ? 'Nothing fits this target.' : 'Pick the target first.', POOL_COL[mkKind], 'Objects, in order', true)}</div></div>
+      <div class="mkr"><span class="fl">Shape</span>
+        {@render chip('Square', !mkRound, () => (mkRound = false))}{@render chip('Round', mkRound, () => (mkRound = true))}</div>
+      <div class="mkp dim">{mkInto && mkObjs.length ? `${mkObjs.length} elements in this order: ${mkObjs.join(', ')}. A tap copies the object into ${MK_NAME[mkKind]} ${mkInto}, a second tap takes it out.` : 'Pick a target, then the objects in the order you want them.'}</div>
+      <div class="mkf"><button type="button" class="tile c tool sel" disabled={!mkInto || !mkObjs.length} onclick={makeInto}>Create {mkObjs.length || ''}</button></div>
+    {:else}
+      <div class="mkr"><span class="fl">Sequence</span>
+        <div class="dd">{@render pick(show?.sequences ?? [], (id) => (mkSeq ?? show?.sequences[0]?.id) === id, (id) => (mkSeq = Number(id)), 'No sequences stored yet.', POOL_COL.sequence, 'Sequence')}</div></div>
+      <div class="mkp dim">The sequence and one element per cue. A tap goes to that cue; the current cue is lit.</div>
+      <div class="mkf"><button type="button" class="tile c tool sel" onclick={makeCues}>Create</button></div>
+    {/if}
+  </div>
+{/if}
 {#if dd}
   {@const d = dd}
   <Dropdown at={d.at} title={d.title} bind:filter={ddFilter}
@@ -1117,6 +1117,16 @@
   .lasso { fill: rgba(227, 192, 77, 0.08); stroke: #e3c04d; stroke-width: 0.04; stroke-dasharray: 0.15 0.1; pointer-events: none; }
   .lasso.setup { fill: rgba(255, 255, 255, 0.05); stroke: #f2f2f2; }
   .empty { margin: auto; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
+  .mk { position: fixed; left: 50%; top: 80px; transform: translateX(-50%); z-index: 55; width: min(440px, 96vw); background: var(--win); border: 1px solid #4a4a4a;
+    box-shadow: 0 12px 40px #000c; display: flex; flex-direction: column; gap: 6px; padding: 0 0 8px; }
+  .mkh { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border-bottom: 1px solid var(--line); background: #1a1a1a; }
+  .mkh b { color: var(--bright); }
+  .mkh .x { width: 36px; height: 32px; }
+  .mkt, .mkr { display: flex; gap: 2px; align-items: center; padding: 0 8px; }
+  .mkr .fl { flex: none; width: 70px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+  .mkr .dd { flex: 1; min-width: 0; }
+  .mkp { padding: 2px 10px; font-size: 12px; min-height: 32px; }
+  .mkf { display: flex; justify-content: flex-end; padding: 0 8px; }
   .ed { flex: none; width: 300px; background: #151515; border-left: 1px solid #2e2e2e; display: flex; flex-direction: column; }
   .ed.full { position: absolute; right: 0; top: 0; bottom: 0; left: 0; width: auto; border-left: 0; }
   .edh { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; font-size: 13px; color: var(--bright); }
