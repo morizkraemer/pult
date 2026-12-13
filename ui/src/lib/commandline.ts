@@ -15,7 +15,7 @@ export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | '
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
-  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'set';
+  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'set' | 'lock' | 'unlock';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -136,6 +136,9 @@ add(['align', 'ali'], { verb: 'align' });
 add(['block', 'blo'], { verb: 'block' });
 add(['unblock', 'unb'], { verb: 'unblock' });
 add(['cook'], { verb: 'cook' });
+// MA3 Lock / Unlock (pool objects); Pult locks views so far.
+add(['lock', 'loc'], { verb: 'lock' });
+add(['unlock', 'unl'], { verb: 'unlock' });
 add(['set'], { verb: 'set' });
 add(['property', 'prop'], { word: 'property' });
 add(['stomp', 'stom'], { verb: 'stomp' });
@@ -942,6 +945,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'oops': return { commands: [{ cmd: 'oops' }] };
     case 'edit': {
       if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
+      if (first?.kind === 'view') return { commands: [], view: { op: 'edit', id: single(first) } };
       if (first?.kind === 'shape') return { commands: [], shape: { op: 'edit', id: single(first) } };
       if (first?.kind === 'executor') {
         const e = findExecutor(ctx, first.spans[0].from);
@@ -1447,6 +1451,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
         f = { off_fade: n };
       } else throw new Error(`Set Sequence knows Tracking, OffWhenOverridden, WrapAround, Priority, MIB, AutoStart, AutoStop and OffFade, not "${p.property.name}"`);
       return { commands: [{ cmd: 'edit', op: 'update_sequence', id, ...f } as Command] };
+    }
+
+    case 'lock': case 'unlock': {
+      if (first?.kind !== 'view') throw new Error(`${p.verb === 'lock' ? 'Lock' : 'Unlock'} View <n> (Pult locks views so far)`);
+      return { commands: [], view: { op: 'lock', ids: expand(first), lock: p.verb === 'lock' } };
     }
 
     case 'block': case 'unblock': {

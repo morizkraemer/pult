@@ -17,6 +17,7 @@
   import SequenceSettings from './SequenceSettings.svelte';
   import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
   import { calc } from '../lib/calc.svelte';
+  import { ui } from '../lib/ui.svelte';
 
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
@@ -71,8 +72,17 @@
     }
   });
   const overwriting = $derived(p?.kind === 'store' && screens.views.some((v) => v.id === storeId));
+  const storeLocked = $derived(p?.kind === 'store' && screens.isLocked(storeId));
+
+  // ---- View settings (Edit View n, Settings swipe on the Views pool, Settings in Store view)
+  const vw = $derived(p?.kind === 'view' ? screens.views.find((v) => v.id === p.id) : undefined);
+  let vName = $state('');
+  $effect(() => { if (p?.kind === 'view') vName = screens.views.find((v) => v.id === p.id)?.name ?? ''; });
+  function saveName() { if (vw && vName.trim() && vName !== vw.name) screens.label(vw.id, vName.trim()); }
+  function viewTry(f: () => void) { try { f(); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; } }
+
   function doStore() {
-    if (p?.kind !== 'store') return;
+    if (p?.kind !== 'store' || storeLocked) return;
     screens.store(Math.max(1, Math.round(storeId)), name || `View ${storeId}`, p.button);
   }
 </script>
@@ -167,14 +177,34 @@
   {#key p.id}<AppearanceEditor id={p.id} onClose={close} />{/key}
 {:else if p?.kind === 'store'}
   <form class="pop store" aria-label="Store view" onsubmit={(e) => { e.preventDefault(); doStore(); }}>
-    <div class="ph">Store view<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="ph">Store view<span style="flex:1"></span>
+      {#if overwriting}<button type="button" class="btn" onclick={() => (screens.popup = { kind: 'view', id: storeId })}>View {storeId} settings</button>{/if}
+      <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
     <label class="row"><span class="k">View number</span><input class="m num" type="number" min="1" bind:value={storeId} /></label>
     <label class="row"><span class="k">Name</span><!-- svelte-ignore a11y_autofocus --><input type="text" bind:value={name} placeholder="View {storeId}" autofocus /></label>
     <div class="row"><span class="k">From</span><span>Screen {screens.number}, {screens.screen.windows.length} window{screens.screen.windows.length === 1 ? '' : 's'}</span></div>
     {#if p.button !== undefined}<div class="row"><span class="k">View button</span><span class="m">{screens.number}.{p.button + 1}</span></div>{/if}
-    {#if overwriting}<div class="row warn"><span class="k"></span><span>View {storeId} exists and will be overwritten.</span></div>{/if}
-    <div class="acts"><button type="button" class="btn" onclick={close}>Cancel</button><button type="submit" class="btn on">{overwriting ? 'Overwrite' : 'Store'}</button></div>
+    {#if storeLocked}<div class="row warn"><span class="k">🔒</span><span>View {storeId} is locked and can't be overwritten.</span><button type="button" class="btn" onclick={() => screens.lockViews([storeId], false)}>Unlock</button></div>
+    {:else if overwriting}<div class="row warn"><span class="k"></span><span>View {storeId} exists and will be overwritten.</span></div>{/if}
+    <div class="acts"><button type="button" class="btn" onclick={close}>Cancel</button><button type="submit" class="btn on" disabled={storeLocked}>{overwriting ? 'Overwrite' : 'Store'}</button></div>
   </form>
+{:else if p?.kind === 'view' && vw}
+  <div class="pop store" role="dialog" aria-label="View settings">
+    <div class="ph">View {vw.id} settings<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <label class="row"><span class="k">Name</span><input type="text" bind:value={vName} placeholder="View {vw.id}" onchange={saveName} onkeydown={(e) => { if (e.key === 'Enter') saveName(); }} /></label>
+    <div class="row"><span class="k">Lock<small>MA3 Lock: no Delete, Store over it or Move. Delete + tap on its view button just switches to it.</small></span>
+      <div class="opts">
+        <button type="button" class="btn" class:on={!vw.lock} onclick={() => screens.lockViews([vw.id], false)}>Unlocked</button>
+        <button type="button" class="btn" class:on={!!vw.lock} onclick={() => screens.lockViews([vw.id], true)}>🔒 Locked</button>
+      </div></div>
+    <div class="row"><span class="k">Windows</span><span>{vw.windows.length} on a {vw.grid.cols} × {vw.grid.rows} grid</span></div>
+    <div class="acts">
+      <button type="button" class="btn red" disabled={!!vw.lock} title={vw.lock ? 'Unlock it first' : ''} onclick={() => viewTry(() => { screens.deleteViews([vw.id]); close(); })}>Delete view</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn" disabled={!!vw.lock} title={vw.lock ? 'Unlock it first' : ''} onclick={() => viewTry(() => screens.store(vw.id))}>Store this screen here</button>
+      <button type="button" class="btn on" onclick={close}>Done</button>
+    </div>
+  </div>
 {/if}
 
 <style>
@@ -220,5 +250,6 @@
   input.num { flex: none; width: 100px; }
   .acts { display: flex; gap: 6px; justify-content: flex-end; padding: 10px 12px; }
   .acts .btn { height: 44px; }
+  .acts .btn:disabled { opacity: .35; cursor: default; }
   .foot { padding: 8px 12px; font-size: 11px; }
 </style>

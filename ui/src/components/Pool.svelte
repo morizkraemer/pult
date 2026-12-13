@@ -102,7 +102,7 @@
       {#if oneRow && i > 0 && i % (cols - 1) === 0}<span aria-hidden="true"></span>{/if}
       <button type="button" data-key={t.id} class="tile {t.state ?? ''} {t.cls ?? ''} {t.label || t.look ? '' : 'emp'}" class:lk={!!t.look} class:dk={darkText(t.look)} style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
         onclick={() => onTap(t.id, !t.label && !t.look)} use:swipeTile={() => swipe?.(t, !t.label && !t.look) ?? null}>
-        {#if t.look}<Look look={t.look} inset={3} below={15} />{/if}{#if picture && t.label && !t.look?.image}{@render picture(t)}{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes}<span class="ph">{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
+        {#if t.look}<Look look={t.look} inset={3} below={15} />{/if}{#if picture && t.label && !t.look?.image}{@render picture(t)}{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes || t.locked}<span class="ph">{#if t.locked}<span class="pad" title="Locked">🔒</span>{/if}{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
       </button>
     {/each}
   </div>
@@ -133,7 +133,7 @@
       <button type="button" data-key={t.id} class="lrow {t.state ?? ''} {t.cls ?? ''}" class:emp={!t.label}
         onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
         <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if t.look}<span class="lpic lk"><Look look={t.look} /></span>{:else if picture}<span class="lpic">{@render picture(t)}</span>{:else if extra}<span class="lpic">{@render extra(t)}</span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser">∿</span>{/if}{/if}</span>
-        <span class="l">{t.label}{#if t.modes && t.label}<i class="md">{t.modes.mode}{t.modes.data}</i>{/if}</span>
+        <span class="l">{t.label}{#if t.locked} <span class="pad" title="Locked">🔒</span>{/if}{#if t.modes && t.label}<i class="md">{t.modes.mode}{t.modes.data}</i>{/if}</span>
         {#if t.label}{#each (t.cols ?? []).slice(0, listCols) as v}<span class="c">{v}</span>{/each}{/if}
       </button>
     {/each}
@@ -233,6 +233,7 @@
   .plist.side .lhead .title { height: 100cqh; width: 100%; }
   .plist.side .lrow { width: calc(100% - var(--cw)); margin-left: var(--cw); }
   .ex { position: absolute; top: 3px; right: 4px; line-height: 0; }
+  .pad { font-size: 9px; }
   .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; display: flex; gap: 3px; align-items: center; }
   .ph i { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .45); letter-spacing: .5px; }
   .ph i b { font-weight: 400; color: rgba(255, 255, 255, .85); }

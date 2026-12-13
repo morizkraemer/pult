@@ -32,7 +32,7 @@
         const shown = new Set(screens.screen.windows.filter((w) => w.type === 'layout').map((w) => (typeof w.settings?.layout === 'number' ? w.settings.layout : sel)));
         return ls.map((l) => ({ id: l.id, label: l.name, look: findLook(show, l.appearance), cols: [String(l.items.length)], state: shown.has(l.id) ? 'sel' : '' }));
       }
-      case 'views': return screens.views.map((v) => ({ id: v.id, label: v.name || `View ${v.id}`, look: findLook(show, v.appearance), cols: [String(v.windows.length), v.windows.map((w) => windowDef(w.type)?.name ?? w.type).join(', ')], state: screens.screen.view === v.id ? 'sel' : '' }));
+      case 'views': return screens.views.map((v) => ({ id: v.id, label: v.name || `View ${v.id}`, look: findLook(show, v.appearance), cols: [String(v.windows.length), v.windows.map((w) => windowDef(w.type)?.name ?? w.type).join(', ')], state: screens.screen.view === v.id ? 'sel' : '', ...(v.lock ? { locked: true } : {}) }));
     }
   });
   // List display columns (window setting Display = List).
@@ -77,7 +77,11 @@
           edit: () => { ui.selectSequence(t.id); ui.echo = { text: `${words} selected: the Sequence sheet shows it`, error: false }; },
           settings: e ? () => openExecutor(e.id) : undefined };
       }
-      case 'views': case 'layouts':
+      case 'views': {
+        const view = () => { screens.popup = { kind: 'view', id: t.id }; };
+        return { ...base, assignable: true, edit: view, settings: view, noMove: screens.isLocked(t.id) ? 'it is locked' : undefined };
+      }
+      case 'layouts':
         return { ...base, assignable: true };
     }
   }
@@ -85,6 +89,13 @@
   function tap(id: number, empty: boolean) {
     // An empty View slot with nothing typed stores this screen there, as Store + tap would.
     if (kind === 'views' && empty && !ui.line.trim()) { screens.popup = { kind: 'store', id }; return; }
+    // A locked view (MA3 Lock) ignores a Delete left armed: the tap just recalls it.
+    if (kind === 'views' && screens.isLocked(id) && /^del/i.test(ui.line.trim()) && !/\d/.test(ui.line)) {
+      ui.line = '';
+      try { screens.recall(id); ui.echo = { text: `View ${id} is locked: Delete dropped, switched to it`, error: false }; }
+      catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+      return;
+    }
     ui.object(`${word} ${id}`, empty ? () => {} : undefined);
   }
 </script>

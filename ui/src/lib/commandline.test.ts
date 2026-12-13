@@ -262,6 +262,12 @@ describe('views', () => {
     expect(v('Assign View 2 At ViewButton 1.4')).toEqual({ op: 'assign', id: 2, screen: 1, button: 4 });
     expect(v('Assign View 2 At ViewButton 6')).toEqual({ op: 'assign', id: 2, button: 6 });
   });
+  it('MA3 Lock / Unlock / Edit View', () => {
+    expect(v('Lock View 3')).toEqual({ op: 'lock', ids: [3], lock: true });
+    expect(v('Unlock View 2 Thru 3')).toEqual({ op: 'lock', ids: [2, 3], lock: false });
+    expect(v('Edit View 4')).toEqual({ op: 'edit', id: 4 });
+    expect(() => plan(parse('Lock Group 1'), ctx)).toThrow(/views/);
+  });
 });
 
 describe('cells and patch', () => {

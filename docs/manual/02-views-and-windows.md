@@ -85,11 +85,14 @@ settings.
 | Recall a view | Tap its view button, or `View 7` |
 | Put a view on a button | `Assign View 7 At ViewButton 1.3`, or type `Assign View 7` and tap the button |
 | Rename | **Label** then tap the view button, or `Label View 7 "Busk"` |
-| Clear a button | **Delete** then tap the view button |
+| Clear a button | **Delete** then tap the view button (a locked view's button stays and just switches to the view) |
+| Lock a view | View settings (`Edit View 7`, or Settings in the Views pool's long-press menu, or **View 7 settings** in Store view) > Lock, or `Lock View 7` / `Unlock View 7` |
 | Clear the screen | Tap an empty view button |
 
 A `*` after the view name on its button means the screen was changed since
-the view was recalled.
+the view was recalled. A padlock after the button number means the view is
+locked (MA3 Lock): it can't be deleted, stored over or moved until it is
+unlocked.
 
 New shows start with views 1 Program, 2 Playback, 3 Phaser, 4 Cues,
 5 Tracking and 6 Shapes.

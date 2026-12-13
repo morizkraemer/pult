@@ -41,6 +41,8 @@ export type Popup =
   | { kind: 'help' }
   /** Sequence settings (MA3: Settings in the Sequence sheet's title bar, or Edit Sequence n). */
   | { kind: 'sequence'; id: number }
+  /** A view's settings: name, Lock (Edit View n, Settings swipe on the Views pool). */
+  | { kind: 'view'; id: number }
   | null;
 export type Menu = 'backup' | 'patch' | 'output' | 'mapping' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
 
@@ -137,8 +139,21 @@ class Screens {
     this.menu = null;
   }
 
+  /** MA3 Lock: a locked view refuses Delete, Store over it and Move. */
+  isLocked(id: number | null | undefined) { return id != null && this.views.some((v) => v.id === id && v.lock); }
+  private refuseLocked(ids: number[], what: string) {
+    const l = ids.filter((id) => this.isLocked(id));
+    if (l.length) throw new Error(`View ${l.join(', ')} is locked: Unlock View ${l.join(' + ')} to ${what} it`);
+  }
+
+  lockViews(ids: number[], lock: boolean) {
+    if (!ids.some((id) => this.views.some((v) => v.id === id))) throw new Error(`no view ${ids.join(', ')}`);
+    this.saveViews(this.views.map((v) => (ids.includes(v.id) ? (lock ? { ...v, lock: true } : (({ lock: _, ...r }) => r)(v)) : v)));
+  }
+
   /** Stores this screen as view `id`; puts it on a view button when given (0-based). */
   store(id: number, name?: string, button?: number) {
+    this.refuseLocked([id], 'store over');
     this.saveViews(storeView(this.views, id, name?.trim() || undefined, this.screen));
     const s = this.screen;
     const buttons = [...s.buttons];
@@ -159,6 +174,7 @@ class Screens {
   deleteViews(ids: number[]) {
     const missing = ids.filter((id) => !this.views.some((v) => v.id === id));
     if (missing.length === ids.length) throw new Error(`no view ${missing.join(', ')}`);
+    this.refuseLocked(ids, 'delete');
     this.saveViews(this.views.filter((v) => !ids.includes(v.id)));
     // Every screen's buttons, not just this one's: another screen's button
     // on a deleted view would show it and fail on tap.
@@ -181,18 +197,24 @@ class Screens {
     const v = this.views.find((x) => x.id === id);
     if (!v) throw new Error(`no view ${id}`);
     if (id === to) return;
+    if (moving) this.refuseLocked([id], 'move');
     if (this.views.some((x) => x.id === to)) {
       if (moving) {
         const ids = this.views.map((x) => x.id);
-        for (const [a, b] of shiftMoves(ids, id, to, Math.max(...ids) + 1)) this.copyView(a, b, true);
+        const moves = shiftMoves(ids, id, to, Math.max(...ids) + 1);
+        this.refuseLocked(moves.map(([a]) => a), 'move'); // all or nothing
+        for (const [a, b] of moves) this.copyView(a, b, true);
         return;
       }
       if (!overwrite) throw new Error(`view ${to} is not empty: Copy View ${id} At ${to} /Overwrite`);
-      this.saveViews(this.views.map((x) => (x.id === to ? { ...v, id: to } : x)));
+      this.refuseLocked([to], 'overwrite');
+      const { lock: _, ...copy } = v; // a copy starts unlocked
+      this.saveViews(this.views.map((x) => (x.id === to ? { ...copy, id: to } : x)));
       return;
     }
     const rest = moving ? this.views.filter((x) => x.id !== id) : this.views;
-    this.saveViews([...rest, { ...v, id: to }].sort((a, b) => a.id - b.id));
+    const { lock: _, ...copy } = v;
+    this.saveViews([...rest, moving ? { ...v, id: to } : { ...copy, id: to }].sort((a, b) => a.id - b.id));
     if (!moving) return;
     for (const n of this.screenNumbers()) {
       const s = this.screenOf(n);
@@ -229,6 +251,11 @@ class Screens {
       case 'label': return this.label(a.id, a.name);
       case 'assign': return this.assignButton(a.id, a.button - 1, a.screen ?? this.number);
       case 'copy': case 'move': return this.copyView(a.id, a.to, a.op === 'move', a.overwrite);
+      case 'lock': return this.lockViews(a.ids, a.lock);
+      case 'edit':
+        if (!this.views.some((v) => v.id === a.id)) throw new Error(`no view ${a.id}`);
+        this.popup = { kind: 'view', id: a.id };
+        return;
     }
   }
 }

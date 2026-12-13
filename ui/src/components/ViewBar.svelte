@@ -2,7 +2,9 @@
   // The screen's view buttons (N.1 … N.10), as on MA3: tap recalls the view
   // on this screen, an empty button clears the screen, a long press (or
   // Store, then tap) stores this screen there. With Assign View n typed, a
-  // tap puts that view on the button; Delete + tap empties the button.
+  // tap puts that view on the button; Delete + tap empties the button,
+  // unless its view is locked (MA3 Lock): then Delete is dropped and the
+  // tap just switches to the view.
   import Look from './Look.svelte';
   import { darkText, findLook } from '../lib/appearance';
   import { engine } from '../lib/engine.svelte';
@@ -33,7 +35,13 @@
     const verb = toks[0] ?? '';
     try {
       if (verb.startsWith('sto')) { ui.line = ''; store(i); return; }
-      if (verb.startsWith('del')) { ui.line = ''; screens.assignButton(null, i); return; }
+      if (verb.startsWith('del')) {
+        ui.line = '';
+        if (!screens.isLocked(id)) { screens.assignButton(null, i); return; }
+        screens.recall(id!);
+        ui.echo = { text: `View ${id} is locked: Delete dropped, switched to it`, error: false };
+        return;
+      }
       if (verb.startsWith('ass')) { ui.type(`At ViewButton ${screens.number}.${i + 1}`); ui.run(); return; }
       if (verb.startsWith('lab') && id != null) { ui.line = ''; ui.askLabel?.(`View ${id}`, screens.views.find((v) => v.id === id)?.name ?? ''); return; }
       if (id == null) { screens.clearScreen(); return; }
@@ -54,7 +62,7 @@
       onpointerdown={() => down(i)} onpointerup={up} onpointerleave={up} onpointercancel={up} onclick={() => tap(i)}
       oncontextmenu={(e) => e.preventDefault()}>
       {#if look}<Look {look} inset={3} below={14} />{/if}
-      <span class="n" class:lkt={!!look}>{screens.number}.{i + 1}</span><span class="l" class:lkt={!!look} class:dk={darkText(look)}>{label(id)}{on && s.changed ? ' *' : ''}</span>
+      <span class="n" class:lkt={!!look}>{screens.number}.{i + 1}{#if screens.isLocked(id)}<span class="pad" title="Locked: Delete and Store leave it alone"> 🔒</span>{/if}</span><span class="l" class:lkt={!!look} class:dk={darkText(look)}>{label(id)}{on && s.changed ? ' *' : ''}</span>
     </button>
   {/each}
   </div>
@@ -67,6 +75,7 @@
   .vb { height: 56px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left;
     border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; padding: 4px 5px; -webkit-touch-callout: none; }
   .vb .n { font-family: var(--mono); font-size: 9px; color: var(--dim); }
+  .vb .pad { font-size: 8px; }
   .vb .l { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vb.emp { border-style: dashed; color: #6f6f6f; }
   .vb.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
