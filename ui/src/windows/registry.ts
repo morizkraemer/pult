@@ -43,7 +43,11 @@ export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
 export const TABS: (Tab | 'All')[] = ['Common', 'Pools', 'Presets', 'Playback', 'Tools', 'All'];
 
 export interface Choice { value: string | number | boolean; label: string }
-export interface SettingDef { key: string; label: string; choices: (show: Show | null) => Choice[]; default: string | number | boolean }
+export interface SettingDef { key: string; label: string; choices: (show: Show | null) => Choice[]; default: string | number | boolean;
+  /** Heading the setting is listed under in the window settings pop-up (in order of first use). */
+  section?: string;
+  /** One short line under the setting. */
+  hint?: string }
 
 export interface WindowDef {
   type: WindowType;
@@ -79,27 +83,27 @@ export const WINDOWS: WindowDef[] = [
   { type: 'fixture-sheet', name: 'Fixture sheet', tabs: ['Common'], min: { w: 3, h: 2 }, body: FixtureSheet },
   { type: 'layout', name: 'Layout view', tabs: ['Common'], min: { w: 4, h: 3 }, body: LayoutView,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
-    settings: [{ key: 'layout', label: 'Layout', default: 'first',
+    // MA3 Layout View Settings, grouped by what you do with them.
+    settings: [{ section: 'Layout', key: 'layout', label: 'Shows', default: 'first',
       choices: (show) => [{ value: 'first', label: 'First' }, ...readLayouts(show?.ui).map((l) => ({ value: l.id, label: `${l.id} ${l.name}` }))] },
-      // MA3 Layout view setting "Selection Mode".
-      { key: 'selection', label: 'Lasso into selection grid', default: '2d',
-        choices: () => [{ value: '2d', label: '2D grid (rows and columns)' }, { value: 'linear', label: 'Linearize (one row)' }] },
-      { key: 'matricks', label: 'Show MAtricks', default: true,
-        choices: () => [{ value: true, label: 'On (wing / group colour, fan number)' }, { value: false, label: 'Off' }] },
-      // MA3 Layout View Settings (Layer, Lasso Filter, Lock Position, Show Selection, Snap Grid, Grid Style, Fit Type).
-      { key: 'layer', label: 'Values (Layer)', default: 'output',
-        choices: () => [{ value: 'output', label: 'Output' }, { value: 'programmer', label: 'Programmer' }, { value: 'dmx', label: 'DMX' }, { value: 'off', label: 'Off' }] },
-      { key: 'lassofilter', label: 'Lasso filter (Setup)', default: 'all',
-        choices: () => [{ value: 'all', label: 'All elements' }, { value: 'fixtures', label: 'Fixtures only' }, { value: 'others', label: 'Others (not fixtures)' }] },
-      { key: 'lock', label: 'Lock position', default: false,
-        choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On (Setup can edit, not move)' }] },
-      { key: 'showsel', label: 'Show selection', default: true,
+      { section: 'Live', key: 'lock', label: 'Lock', default: false, hint: 'Play only: no Setup key, nothing moves, no zoom.',
+        choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On' }] },
+      { section: 'Live', key: 'showsel', label: 'Show selection', default: true,
         choices: () => [{ value: true, label: 'On' }, { value: false, label: 'Off' }] },
-      { key: 'snap', label: 'Snap grid', default: 0.5,
-        choices: () => [{ value: 0.25, label: '¼ unit' }, { value: 0.5, label: '½ unit' }, { value: 1, label: '1 unit' }] },
-      { key: 'grid', label: 'Grid style', default: 'dots',
+      { section: 'Live', key: 'layer', label: 'Fixture values', default: 'output',
+        choices: () => [{ value: 'output', label: 'Output' }, { value: 'programmer', label: 'Programmer' }, { value: 'dmx', label: 'DMX' }, { value: 'off', label: 'Off' }] },
+      { section: 'Live', key: 'matricks', label: 'Show MAtricks', default: true, hint: 'Wing / group colour and fan number on selected fixtures.',
+        choices: () => [{ value: true, label: 'On' }, { value: false, label: 'Off' }] },
+      // MA3 Selection Mode.
+      { section: 'Lasso', key: 'selection', label: 'Into selection grid', default: '2d',
+        choices: () => [{ value: '2d', label: '2D grid (rows and columns)' }, { value: 'linear', label: 'One row' }] },
+      { section: 'Lasso', key: 'lassofilter', label: 'In Setup picks', default: 'all',
+        choices: () => [{ value: 'all', label: 'All elements' }, { value: 'fixtures', label: 'Fixtures only' }, { value: 'others', label: 'Not fixtures' }] },
+      { section: 'Plan', key: 'grid', label: 'Grid', default: 'dots',
         choices: () => [{ value: 'dots', label: 'Dots' }, { value: 'lines', label: 'Lines' }, { value: 'off', label: 'Off' }] },
-      { key: 'fit', label: 'Fit type', default: 'elements',
+      { section: 'Plan', key: 'snap', label: 'Snap', default: 0.5,
+        choices: () => [{ value: 0.25, label: '¼ unit' }, { value: 0.5, label: '½ unit' }, { value: 1, label: '1 unit' }] },
+      { section: 'Plan', key: 'fit', label: 'Fit to', default: 'elements',
         choices: () => [{ value: 'elements', label: 'Elements' }, { value: 'canvas', label: 'Canvas' }, { value: 'both', label: 'Both' }] }],
     title: (w, show) => { const ls = readLayouts(show?.ui); const l = ls.find((x) => x.id === w.settings?.layout) ?? ls[0]; return l ? layoutTitle(l) : 'Layout view'; } },
   { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
@@ -226,8 +230,8 @@ export const windowDef = (t: WindowType): WindowDef | undefined => WINDOWS.find(
 
 /** Settings every window has, before its own. */
 export const COMMON_SETTINGS: SettingDef[] = [
-  { key: 'titleBar', label: 'Title bar', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] },
-  { key: 'font', label: 'Font size', default: 'default',
+  { section: 'Window', key: 'titleBar', label: 'Title bar', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] },
+  { section: 'Window', key: 'font', label: 'Font size', default: 'default',
     choices: () => [{ value: 'small', label: 'Small' }, { value: 'default', label: 'Default' }, { value: 'large', label: 'Large' }] },
 ];
 

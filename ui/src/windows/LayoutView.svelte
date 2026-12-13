@@ -64,7 +64,9 @@
   /** Layer: what value elements show (MA3 Layer DMX / Value / Output). */
   const layer = $derived((['off', 'output', 'programmer', 'dmx'] as const).find((x) => x === settings.layer) ?? 'output');
   const lassoFilter = $derived(settings.lassofilter === 'fixtures' || settings.lassofilter === 'others' ? settings.lassofilter : 'all');
+  // Lock (window setting): no Setup, no element moves, no zoom / pan. Leaves Setup if it was open.
   const locked = $derived(settings.lock === true);
+  $effect(() => { if (locked) untrack(() => { edit = false; }); });
   const showSel = $derived(settings.showsel !== false);
   const snapStep = $derived([0.25, 0.5, 1].includes(Number(settings.snap)) ? Number(settings.snap) : 0.5);
   const gridStyle = $derived(settings.grid === 'lines' || settings.grid === 'off' ? settings.grid : 'dots');
@@ -121,6 +123,7 @@
   const box = $derived(frozen ?? manual ?? held?.box ?? bounds(fitItems));
   let saveT: ReturnType<typeof setTimeout> | undefined;
   function setView(v: Box) {
+    if (locked) return; // Lock: the plan stays where it is
     live = v;
     clearTimeout(saveT);
     saveT = setTimeout(() => { screens.setWindowSettings(id, { view: [chosen, v.x, v.y, v.w, v.h].map((n) => Math.round((n ?? 0) * 1000) / 1000).join('|') }); }, 300);
@@ -135,7 +138,7 @@
     setView({ x: p.x - (p.x - b.x) * k, y: p.y - (p.y - b.y) * k, w, h: b.h * k });
   }
   function wheel(e: WheelEvent) {
-    if (!stored) return;
+    if (!stored || locked) return;
     e.preventDefault();
     // Trackpad: two-finger scroll pans, pinch (ctrlKey) zooms. Mouse wheel zooms.
     const pan = !e.ctrlKey && e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 40);
@@ -837,8 +840,8 @@
     {#if !edit}
       <!-- Live: no bars, the plan gets the whole window. Which layout = the Layouts pool / Layout n. -->
       <div class="float">
-        {#if manual}<button type="button" class="tile c fk" title="Fit the layout to the window" onclick={fitView}>Fit</button>{/if}
-        {#if rights.canProgram}<button type="button" class="tile c fk" title={locked ? 'Lock Position is on: elements can be picked and edited, not moved' : 'MA3 Setup: add, move and edit elements'} onclick={() => { edit = true; confirmDelete = false; menu = null; }}>{locked ? 'Setup 🔒' : 'Setup'}</button>{/if}
+        {#if manual && !locked}<button type="button" class="tile c fk" title="Fit the layout to the window" onclick={fitView}>Fit</button>{/if}
+        {#if rights.canProgram && !locked}<button type="button" class="tile c fk" title={locked ? 'Lock Position is on: elements can be picked and edited, not moved' : 'MA3 Setup: add, move and edit elements'} onclick={() => { edit = true; confirmDelete = false; menu = null; }}>{locked ? 'Setup 🔒' : 'Setup'}</button>{/if}
       </div>
     {/if}
     <svg bind:this={svg} class="plan" class:editing={edit} viewBox="{box.x} {box.y} {box.w} {box.h}" preserveAspectRatio="xMidYMid meet"
@@ -850,7 +853,8 @@
         <pattern id="dots-{id}" width={snapStep * 2} height={snapStep * 2} patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.04" fill="#2e2e2e" /></pattern>
         <pattern id="lines-{id}" width={snapStep * 2} height={snapStep * 2} patternUnits="userSpaceOnUse"><path d="M {snapStep * 2} 0 L 0 0 0 {snapStep * 2}" fill="none" stroke="#1c1c1c" stroke-width="0.03" /></pattern>
       </defs>
-      {#if gridStyle !== 'off'}<rect x={box.x} y={box.y} width={box.w} height={box.h} fill="url(#{gridStyle}-{id})" />{/if}
+      <!-- The grid covers the whole window, not only the fitted box (meet leaves bands left/right or top/bottom). -->
+      {#if gridStyle !== 'off'}{@const pad = Math.max(box.w, box.h) * 4}<rect x={box.x - pad} y={box.y - pad} width={box.w + 2 * pad} height={box.h + 2 * pad} fill="url(#{gridStyle}-{id})" />{/if}
       {#if stored.canvas}<rect class="canvas" x="0" y="0" width={stored.canvas.w} height={stored.canvas.h} />{/if}
       {#each items as it (itemKey(it))}
         {@const k = itemKey(it)}

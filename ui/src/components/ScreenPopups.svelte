@@ -49,7 +49,16 @@
   // ---- Window settings
   const win = $derived(p?.kind === 'settings' ? screens.window(p.window) : undefined);
   const def = $derived(win ? windowDef(win.type) : undefined);
-  const defs = $derived([...COMMON_SETTINGS, ...(def?.settings ?? [])]);
+  // The window's own settings first, grouped by section; Title bar / Font size last under "Window".
+  const sections = $derived.by(() => {
+    const out: { name: string; defs: typeof COMMON_SETTINGS }[] = [];
+    for (const d of [...(def?.settings ?? []), ...COMMON_SETTINGS]) {
+      const name = d.section ?? '';
+      const sec = out.find((x) => x.name === name) ?? (out.push({ name, defs: [] }), out[out.length - 1]);
+      sec.defs.push(d);
+    }
+    return out;
+  });
 
   // ---- Store view
   let name = $state('');
@@ -91,17 +100,21 @@
     <div class="ph">Settings · {def?.title?.(win, engine.show) ?? def?.name ?? win.type}<span style="flex:1"></span>
       <button type="button" class="btn red" onclick={() => screens.deleteWindow(win.id)}>Delete window</button>
       <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
-    {#each defs as d}
-      {@const cur = settingValue(win, d)}
-      <div class="row"><span class="k">{d.label}</span>
-        <div class="opts">
-          {#each d.choices(engine.show) as c}
-            <button type="button" class="btn" class:on={cur === c.value} onclick={() => screens.setWindowSettings(win.id, { [d.key]: c.value })}>{c.label}</button>
-          {/each}
+    {#each sections as sec (sec.name)}
+      {#if sec.name}<div class="sec">{sec.name}</div>{/if}
+      {#each sec.defs as d (d.key)}
+        {@const cur = settingValue(win, d)}
+        <div class="row"><span class="k">{d.label}{#if d.hint}<small>{d.hint}</small>{/if}</span>
+          <div class="opts">
+            {#each d.choices(engine.show) as c}
+              <button type="button" class="btn" class:on={cur === c.value} onclick={() => screens.setWindowSettings(win.id, { [d.key]: c.value })}>{c.label}</button>
+            {/each}
+          </div>
         </div>
-      </div>
+      {/each}
+      {#if sec.name === 'Window'}<div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>{/if}
     {/each}
-    <div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>
+    {#if !sections.some((x) => x.name === 'Window')}<div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>{/if}
     <div class="foot dim">Settings belong to this window and are stored with the view.</div>
   </div>
 {:else if p?.kind === 'executor'}
@@ -191,7 +204,9 @@
   .items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px; }
   .items .tile { height: 56px; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
-  .row .k { width: 120px; flex: none; color: #a8a8a8; }
+  .row .k { width: 210px; flex: none; color: #d0d0d0; }
+  .row .k small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.25; color: var(--dim); }
+  .sec { padding: 14px 12px 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); border-bottom: 1px solid #242424; }
   .row.warn { color: var(--sel); }
   .opts { display: flex; flex-wrap: wrap; gap: 4px; }
   input { height: 36px; flex: 1; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; font-size: 13px; user-select: text; }

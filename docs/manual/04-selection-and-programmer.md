@@ -206,8 +206,11 @@ elements…, Values, MAtricks, Canvas, Delete) and **Done**.
 presets of one pool (plus effect presets and a ✕ that releases that pool for
 the row), or a row of one sequence's cues. The result is ordinary elements.
 
-Window settings: Values (Output / Programmer / DMX / Off), Lasso filter,
-Lock position, Show selection, snap and grid, Fit to elements or canvas.
+Window settings, grouped: **Layout** (which one it shows), **Live** (**Lock**:
+play only, with no Setup key, no moving elements and no zoom or pan; Show
+selection, Fixture values, Show MAtricks), **Lasso** (into the selection grid
+as 2D or one row; what a Setup lasso picks), **Plan** (grid, snap, fit) and
+**Window** (title bar, font size).
 `Layout 2` shows layout 2, `Store Layout 2` stores the selection into it,
 `Assign Group 3 At Layout 1` adds an element.
 
