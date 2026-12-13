@@ -202,9 +202,31 @@ elements, and the encoder bar moves, sizes and rotates them. The Setup row is
 (Line, Grid, Circle, Align), **Remove**, **Layout ▾** (Rename, Grid of
 elements…, Values, MAtricks, Canvas, Delete) and **Done**.
 
-**Grid of elements** builds a busking grid: rows = groups, columns = the
-presets of one pool (plus effect presets and a ✕ that releases that pool for
-the row), or a row of one sequence's cues. The result is ordinary elements.
+**Grid of elements…** builds a grid from **rows**. Each row has an optional
+**Label**, a **What** and a **Tap**:
+
+- **What**: pick a pool (Groups, any preset pool, Cues of a sequence,
+  Sequences, MAtricks, Macros, Views), then tick its objects. Typing
+  `4.1 Thru 4.8` (or `2 + 5`) in the filter ticks them, **All** takes every
+  object of the pool, also ones stored later. While the list is open the field
+  is armed: tap objects in any pool window to add them, in tap order.
+- **Tap**: any element action (Default, Select, Go+, Flash, Copy into…).
+  Preset rows can also call on a group (`Group g At Preset p`).
+- **⋮**: this row's own shape, size, appearance and lit appearance; move,
+  duplicate or delete the row.
+
+**Start from** only fills in rows for you (Empty, Groups × a pool, Cues of a
+sequence, a copy of another grid). **Look** sets shape, size, row labels,
+function label and colour edge; **Place** puts the grid below the rest, where
+you tap next, or (when editing) over the old one. The preview shows the result.
+Nothing is created for you: a bump panel is just rows whose Tap is
+**Copy into…** your own group and preset.
+
+The result is ordinary elements, and the layout remembers the recipe: pick
+one of its elements, then **Layout ▾ › Edit grid** to change the rows, or
+**Update grid** to add objects stored since (rows set to All). Elements keep
+their numbers (so `Layout l.e` macros still work); Update keeps each
+element's own look.
 
 Window settings, grouped: **Layout** (which one it shows: **Selected** follows
 the Layouts pool and `Layout n`, a number keeps that layout), **Live** (**Lock**:

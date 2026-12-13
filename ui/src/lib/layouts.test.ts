@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrange, gridAfterLasso, lasso, lassoCells, layoutTitle, look, place, readLayouts } from './layouts';
-import { buskingGrid, cueRef, cueRow, objWords } from './layouts';
+import { cueRef, objWords } from './layouts';
 
 describe('layouts', () => {
   it('reads only well-formed layouts', () => {
@@ -78,24 +78,8 @@ describe('circle', () => {
   });
 });
 
-describe('buskingGrid', () => {
-  it('makes a row per group: name, round preset elements, release', () => {
-    const l = { id: 1, name: 'B', items: [{ e: 4, x: 0, y: 0 }] };
-    const g = buskingGrid(l, [2, 3], ['4.1', '4.2'], 'color');
-    expect(g).toHaveLength(8);
-    expect(g[0]).toMatchObject({ e: 5, obj: { kind: 'group', id: 2 } });
-    expect(g[1]).toMatchObject({ obj: { kind: 'preset', id: '4.1', group: 2 }, shape: 'round' });
-    expect(g[3]).toMatchObject({ obj: { kind: 'group', id: 2 }, action: 'release', release: 'color' });
-    expect(g[5].y).toBeGreaterThan(g[1].y);
-    expect(objWords(g[1].obj!)).toBe('Group 2 At Preset 4.1');
-    expect(buskingGrid(l, [2], ['4.1'], null)).toHaveLength(2);
-  });
-});
-
-describe('cueRow', () => {
-  it('puts the sequence then one element per cue', () => {
-    const r = cueRow({ id: 1, name: 'x', items: [] }, 5, [1, 2, 2.5]);
-    expect(r.map((i) => i.obj)).toEqual([{ kind: 'sequence', id: 5 }, { kind: 'cue', id: '5.1' }, { kind: 'cue', id: '5.2' }, { kind: 'cue', id: '5.2.5' }]);
+describe('cue ids', () => {
+  it('splits Sequence.Cue', () => {
     expect(cueRef('5.2.5')).toEqual({ seq: 5, cue: 2.5 });
     expect(objWords({ kind: 'cue', id: '5.2.5' })).toBe('Sequence 5 Cue 2.5');
   });

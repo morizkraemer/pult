@@ -25,10 +25,12 @@
   import { findLook, type Appearance } from '../lib/appearance';
   import { readMacros } from '../lib/macros';
   import Dropdown from '../components/Dropdown.svelte';
+  import GridMaker, { type Place } from '../components/GridMaker.svelte';
+  import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
-  import { arrange, arrangeItems, bounds, buskingGrid, cueRef, cueRow, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
+  import { arrange, arrangeItems, bounds, cueRef, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
     type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -61,7 +63,7 @@
   let W = $state(0), H = $state(0);
   const size = $derived(W > 0 ? sizeClass(W, H) : 'large');
   const small = $derived(size === 'small');
-  let menu = $state<null | 'pick' | 'more' | 'add' | 'arrange' | 'align' | 'layout' | 'busk' | ElemObjKind>(null);
+  let menu = $state<null | 'pick' | 'more' | 'add' | 'arrange' | 'align' | 'layout' | ElemObjKind>(null);
 
   // ---- window settings (MA3 Layout View Settings)
   /** Layer: what value elements show (MA3 Layer DMX / Value / Output). */
@@ -445,39 +447,54 @@
     return a.some((x) => x === 'Pan' || x === 'Tilt') ? 'circle' : a.some((x) => /^Color/.test(x)) ? 'rainbow' : a.includes('Dimmer') ? 'wave' : 'star';
   };
 
-  // ---- busking grid generator (Layout ▾ → Busking grid)
-  let buskGroups = $state<number[]>([]);
-  let buskKind = $state('color');
-  let buskFx = $state(true);
-  let buskX = $state(true);
-  const buskCols = $derived.by(() => {
-    const pool = (p: Preset) => PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 0;
-    const ref = (p: Preset) => `${pool(p)}.${presetNumber(p)}`;
-    const all = [...(show?.presets ?? [])].sort((a, b) => pool(a) - pool(b) || presetNumber(a) - presetNumber(b));
-    return [...all.filter((p) => p.kind === buskKind && !p.phaser).map(ref), ...(buskFx ? all.filter((p) => p.phaser).map(ref) : [])];
-  });
-  let buskMode = $state<'presets' | 'cues'>('presets');
-  let buskSeq = $state<number | null>(null);
-  function makeCues() {
-    if (!stored) return;
-    const sq = show?.sequences.find((q) => q.id === (buskSeq ?? show?.sequences[0]?.id));
-    if (!sq?.cues.length) { msg = 'Pick a sequence with cues'; return; }
-    const at = freeRow(stored);
-    const made = cueRow(stored, sq.id, sq.cues.map((c) => c.number), 0, at.y - 0.5);
-    saveOne({ ...stored, items: [...stored.items, ...made] });
-    picked = made.map(itemKey); menu = null; refit();
+  // ---- Grid of elements (Layout ▾ › Grid of elements…, board I): rows of What + Tap; the layout keeps the recipe.
+  let maker = $state<{ start: GridRecipe; editing: boolean } | null>(null);
+  /** Place "Where I tap": the recipe waiting for a tap on the plan. */
+  let placing = $state<GridRecipe | null>(null);
+  const gridLists: PoolLists = (w) =>
+    w.kind === 'preset' ? objList('preset').filter((o) => String(o.id).split('.')[0] === String(w.pool))
+    : w.kind === 'cue' ? ((show?.sequences.find((q) => q.id === w.seq)?.cues ?? []).map((c) => ({ id: `${w.seq}.${c.number}`, name: c.name || '' })))
+    : objList(w.kind);
+  const gridSwatch = (kind: ElemObjKind, id: number | string) => {
+    if (kind === 'preset') { const p = presetOf(String(id)); return p && show ? presetColor(show, p) : undefined; }
+    if (kind === 'cue') return cueColor(cueOf(id).c?.lines);
+    return undefined;
+  };
+  const gridActions = (k: ElemObjKind) => ACTIONS[k].filter((a) => a !== 'release').map((a) => ({ a, label: a === 'default' ? `Default · ${DEFAULT_DOES[k]}` : ACTION_LABEL[a] }));
+  function gridInto(w: GridWhat): { id: number | string; name: string }[] {
+    if (w.kind === 'group') return objList('group');
+    if (w.kind === 'matricks') return objList('matricks');
+    if (w.kind === 'preset') return objList('preset').filter((o) => { const pool = Number(String(o.id).split('.')[0]); return pool === w.pool || pool === 21; });
+    return [];
   }
-  function makeBusk() {
+  /** The grid of the picked elements (one grid), else the layout's only grid. */
+  const pickedGrid = $derived.by(() => {
+    if (!stored?.grids?.length) return undefined;
+    const ids = [...new Set(pickedItems.map((i) => i.grid?.id).filter((x) => x !== undefined))];
+    if (ids.length === 1) return stored.grids.find((g) => g.id === ids[0]);
+    return !pickedItems.length && stored.grids.length === 1 ? stored.grids[0] : undefined;
+  });
+  function openMaker(edit?: GridRecipe) {
     if (!stored) return;
-    const gs = buskGroups.length ? buskGroups : (show?.groups ?? []).map((g) => g.id);
-    if (!gs.length || !buskCols.length) { msg = 'Needs groups and presets'; return; }
     const at = freeRow(stored);
-    const made = buskingGrid(stored, gs, buskCols, buskX ? buskKind : null, 0, at.y - 0.5);
-    saveOne({ ...stored, items: [...stored.items, ...made] });
-    picked = made.map(itemKey);
+    maker = edit ? { start: edit, editing: true } : { start: emptyRecipe(nextGrid(stored), 0, at.y - 0.5), editing: false };
     menu = null;
+  }
+  function putRecipe(r: GridRecipe, restyle = true) {
+    if (!stored) return;
+    const { layout, made } = putGrid(stored, r, gridLists, restyle);
+    saveOne(layout);
+    picked = made.map(itemKey);
     refit();
   }
+  function makeGrid(r: GridRecipe, where: Place) {
+    if (!stored) return;
+    maker = null;
+    if (where === 'tap') { placing = r; msg = 'Tap where the grid goes'; return; }
+    const at = freeRow({ ...stored, items: stored.items.filter((i) => i.grid?.id !== r.id) });
+    putRecipe(where === 'replace' ? r : { ...r, x: 0, y: at.y - 0.5 });
+  }
+  function updateGrid(g: GridRecipe) { putRecipe(g, false); msg = `Grid ${g.id} updated`; }
 
   // ---- tap actions (MA3 element Action)
   const ACTIONS: Record<ElemObjKind | 'fixture' | 'box', ElemAction[]> = {
@@ -612,6 +629,7 @@
     const p = pt(e);
     one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
     msg = '';
+    if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: snapHalf(p.x), y: snapHalf(p.y) }); return; }
     if (key === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
     const it = itemOf(key)!;
     // Outside Setup a pool element acts on press (Flash needs the release).
@@ -752,7 +770,7 @@
       <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
       <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
       <span style="flex:1"></span>
-      <button type="button" class="tile c tool" class:sel={menu === 'layout' || menu === 'busk'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
+      <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
       <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; }}>Done</button>
     </div>
     {#if menu === 'add'}
@@ -779,38 +797,6 @@
           <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a as Align)}>{l}</button>
         {/each}
       </div>
-    {:else if menu === 'busk'}
-      <!-- Busking grid: rows = groups, columns = a pool's presets (+ effects), ✕ releases the row. -->
-      <div class="bar sub">
-        <span class="hint">Make</span>
-        {@render chip('Groups × presets', buskMode === 'presets', () => (buskMode = 'presets'))}
-        {@render chip('Cues of a sequence', buskMode === 'cues', () => (buskMode = 'cues'))}
-      </div>
-      {#if buskMode === 'cues'}
-      <div class="bar sub">
-        <span class="hint">Sequence</span>
-        <span style="flex:1"></span>
-        <button type="button" class="tile c tool sel" onclick={makeCues}>Make row</button>
-      </div>
-      <div class="dd">{@render pick(show?.sequences ?? [], (id) => (buskSeq ?? show?.sequences[0]?.id) === id, (id) => (buskSeq = Number(id)), 'No sequences stored yet.', POOL_COL.sequence, 'Sequence')}</div>
-      {:else}
-      <div class="bar sub">
-        <span class="hint">Rows</span>
-        <span class="hint dim">{buskGroups.length ? `${buskGroups.length} groups, in tap order` : 'none tapped = every group'}</span>
-      </div>
-      <div class="dd">{@render pick(show?.groups ?? [], (id) => buskGroups.includes(Number(id)), (id) => { const g = Number(id); buskGroups = buskGroups.includes(g) ? buskGroups.filter((x) => x !== g) : [...buskGroups, g]; }, 'No groups stored yet.', POOL_COL.group, 'Row groups', true)}</div>
-      <div class="bar sub">
-        <span class="hint">Columns</span>
-        {#each PRESET_POOLS.filter((x) => x.kind !== 'dimmer' && (show?.presets ?? []).some((p) => p.kind === x.kind && !p.phaser)) as k (k.kind)}
-          {@render chip(k.name, buskKind === k.kind, () => (buskKind = k.kind))}
-        {/each}
-        {@render chip('+ Effects', buskFx, () => (buskFx = !buskFx))}
-        {@render chip('✕ Release', buskX, () => (buskX = !buskX))}
-        <span class="hint dim">{buskCols.length} presets per row</span>
-        <span style="flex:1"></span>
-        <button type="button" class="tile c tool sel" onclick={makeBusk}>Make grid</button>
-      </div>
-      {/if}
     {:else if menu === 'layout'}
       <div class="bar sub">
         {#if renaming !== null}
@@ -822,7 +808,11 @@
         {:else}
           <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
         {/if}
-        <button type="button" class="tile c tool" onclick={() => (menu = 'busk')}>Grid of elements…</button>
+        <button type="button" class="tile c tool" onclick={() => openMaker()}>Grid of elements…</button>
+        {#if stored.grids?.length}
+          <button type="button" class="tile c tool" disabled={!pickedGrid} title="Pick an element of the grid first" onclick={() => pickedGrid && openMaker(pickedGrid)}>Edit grid{pickedGrid ? ` ${pickedGrid.id}` : ''}</button>
+          <button type="button" class="tile c tool" disabled={!pickedGrid} title="Adds objects stored since to rows set to All; element looks stay" onclick={() => pickedGrid && updateGrid(pickedGrid)}>Update grid</button>
+        {/if}
         <button type="button" class="tile c tool" title="MA3 Layer: what the elements' values show" onclick={() => screens.setWindowSettings(id, { layer: { off: 'output', output: 'programmer', programmer: 'dmx', dmx: 'off' }[layer] })}><span class="sm">VALUES</span>{{ off: 'Off', output: 'Output', programmer: 'Prog', dmx: 'DMX' }[layer]}</button>
         {@render chip('MAtricks', settings.matricks !== false, () => screens.setWindowSettings(id, { matricks: settings.matricks === false }))}
         <button type="button" class="tile c tool" class:sel={!!stored.canvas} title="MA3 Dimension W / H: the stage area Fit can fit to" onclick={toggleCanvas}>{stored.canvas ? `Canvas ${stored.canvas.w} × ${stored.canvas.h}` : 'Set canvas'}</button>
@@ -1148,6 +1138,11 @@
   {/if}
 </div>
 
+{#if maker && stored}
+  <GridMaker layout={stored} start={maker.start} editing={maker.editing} lists={gridLists} poolCol={POOL_COL} swatch={gridSwatch} actions={gridActions} intoChoices={gridInto}
+    groups={(show?.groups ?? []).map((g) => ({ id: g.id, name: g.name }))} sequences={(show?.sequences ?? []).map((q) => ({ id: q.id, name: q.name }))}
+    onmake={makeGrid} onclose={() => (maker = null)} />
+{/if}
 {#if dd}
   {@const d = dd}
   <Dropdown at={d.at} title={d.title} bind:filter={ddFilter}

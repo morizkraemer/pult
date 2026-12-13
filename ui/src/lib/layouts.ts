@@ -3,6 +3,7 @@
 // saved with the show and shared by every screen. Pure functions, tested.
 
 import type { FixtureId } from './types';
+import type { GridRecipe } from './grids';
 
 /** Pool objects a layout element can show (MA3: any pool object). Preset id "4.11". */
 /** Cue id = "5.3" (Sequence 5 Cue 3, MA3 Sequence.Cue), split by cueRef. */
@@ -44,12 +45,16 @@ export interface LayoutItem {
   action?: ElemAction;
   /** Action 'into': the target ("20" group / MAtricks, "4.20" preset). */
   into?: string;
+  /** Made by Grid of elements: grid number and row (Edit grid / Update grid find it by this). */
+  grid?: { id: number; row: number };
 }
 export interface Layout { id: number; name: string; items: LayoutItem[];
   /** MA3 Appearance (pool number). */
   appearance?: number;
   /** MA3 DimensionW / H: the drawn stage area (Fit Type Canvas). */
-  canvas?: { w: number; h: number } }
+  canvas?: { w: number; h: number };
+  /** Grid of elements recipes (lib/grids). */
+  grids?: GridRecipe[] }
 
 /** Stable key of an element: "f3" for fixture 3, "e2" for element 2. */
 export const itemKey = (i: LayoutItem) => (i.fixture !== undefined ? `f${i.fixture}` : `e${i.e}`);
@@ -82,7 +87,7 @@ export function readLayouts(ui: Record<string, unknown> | undefined): Layout[] {
     // One spot per fixture (the last one wins).
     const seen = new Map(items.map((i) => [itemKey(i), i]));
     const c = (l as Layout).canvas;
-    return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items: [...seen.values()], ...(c && c.w > 0 && c.h > 0 ? { canvas: { w: c.w, h: c.h } } : {}), ...(typeof (l as Layout).appearance === 'number' ? { appearance: (l as Layout).appearance } : {}) }];
+    return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items: [...seen.values()], ...(c && c.w > 0 && c.h > 0 ? { canvas: { w: c.w, h: c.h } } : {}), ...(typeof (l as Layout).appearance === 'number' ? { appearance: (l as Layout).appearance } : {}), ...(Array.isArray((l as Layout).grids) && (l as Layout).grids!.length ? { grids: (l as Layout).grids } : {}) }];
   }).sort((a, b) => a.id - b.id);
 }
 
@@ -132,31 +137,6 @@ export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 
 /** Pool words for an element's object: "Group 3", "Preset 4.11". */
 export const objWords = (o: { kind: ElemObjKind; id: number | string; group?: number }): string =>
   o.kind === 'matricks' ? `MAtricks ${o.id}` : o.kind === 'cue' ? `Sequence ${cueRef(o.id).seq} Cue ${cueRef(o.id).cue}` : `${o.group !== undefined ? `Group ${o.group} At ` : ''}${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
-
-/**
- * Busking grid (MA3 colour / effect grid built from layout elements): one
- * row per group, a name element at the left, then one round element per
- * preset (tap = Group g At Preset p) and a ✕ that releases the row's
- * `release` pool. Rows start at (x0, y0), one unit apart plus a gap.
- */
-export function buskingGrid(l: Layout, groups: number[], presets: string[], release: string | null, x0 = 0, y0 = 0): LayoutItem[] {
-  let e = nextElem(l);
-  const out: LayoutItem[] = [];
-  groups.forEach((g, r) => {
-    const y = y0 + 0.5 + r * 1.25;
-    out.push({ e: e++, obj: { kind: 'group', id: g }, x: x0 + 1, y, w: 2, h: 1 });
-    presets.forEach((p, c) => out.push({ e: e++, obj: { kind: 'preset', id: p, group: g }, shape: 'round', x: x0 + 2.75 + c * 1.25, y }));
-    if (release) out.push({ e: e++, obj: { kind: 'group', id: g }, action: 'release', release, shape: 'round', x: x0 + 2.75 + presets.length * 1.25, y });
-  });
-  return out;
-}
-
-/** A row of cue elements (MA3 cue buttons): tap = Goto, lit = the sequence's current cue. */
-export function cueRow(l: Layout, seq: number, cues: number[], x0 = 0, y0 = 0): LayoutItem[] {
-  let e = nextElem(l);
-  return [{ e: e++, obj: { kind: 'sequence', id: seq }, x: x0 + 1.5, y: y0 + 0.625, w: 3, h: 1.25 },
-    ...cues.map((c, k) => ({ e: e++, obj: { kind: 'cue' as const, id: `${seq}.${c}` }, x: x0 + 4.25 + k * 2.25, y: y0 + 0.625 }))];
-}
 
 /** Puts `placed` into the layout, replacing those fixtures' old spots. */
 export function place(l: Layout, placed: LayoutItem[]): Layout {
