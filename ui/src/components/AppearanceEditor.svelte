@@ -5,7 +5,7 @@
   // when the editor opened. An empty slot becomes an appearance at the first change.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { IMAGE_MODES, SYMBOLS, joinColor, splitColor, symbolOf, symbolUrl, type Appearance, type Mirror } from '../lib/appearance';
+  import { IMAGE_MODES, SYMBOLS, SYMBOL_GROUPS, type SymbolGroup, joinColor, splitColor, symbolOf, symbolUrl, type Appearance, type Mirror } from '../lib/appearance';
   import Look from './Look.svelte';
 
   let { id, onClose }: { id: number; onClose: () => void } = $props();
@@ -37,6 +37,17 @@
     '#7a1010', '#7a3a00', '#6a5200', '#1d5a24', '#0a5a5a', '#0a3a6a', '#2a1a6a', '#5a1a4a', '#ffd8a0', '#ffe8c8', '#d8ecff', '#a0c8ff'];
   const MIRRORS: Mirror[] = ['none', 'horizontal', 'vertical', 'both'];
   const sym = $derived(symbolOf(a.image));
+  let symGroup = $state<SymbolGroup | 'All'>('Fixtures');
+  let symFind = $state('');
+  const symList = $derived.by(() => {
+    const q = symFind.trim().toLowerCase();
+    return SYMBOLS.filter((s) => (q ? s.name.toLowerCase().includes(q) || s.group.toLowerCase().includes(q) : symGroup === 'All' || s.group === symGroup));
+  });
+  function openSymbols() {
+    if (side === 'symbols') { side = 'image'; return; }
+    if (sym) symGroup = sym.group;
+    side = 'symbols';
+  }
   let naming = $state(false);
   const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
 </script>
@@ -62,7 +73,7 @@
         {:else}
           <button type="button" class="f" onclick={() => (naming = true)}><span class="k">Name</span><span class="v">{a.name || '—'}</span></button>
         {/if}
-        <button type="button" class="f" class:on={side === 'symbols'} onclick={() => (side = side === 'symbols' ? 'image' : 'symbols')}><span class="k">Image</span>
+        <button type="button" class="f" class:on={side === 'symbols'} onclick={openSymbols}><span class="k">Image</span>
           <span class="v">{#if sym}<i class="sym" style="mask-image:{symbolUrl(sym.svg)};-webkit-mask-image:{symbolUrl(sym.svg)}"></i>{sym.name}{:else}None{/if}</span></button>
         <div class="f row"><span class="k">Image mode</span>
           <span class="seg">{#each IMAGE_MODES as m (m.mode)}<button type="button" class:on={(a.image_mode ?? 'bar') === m.mode} onclick={() => set({ image_mode: m.mode })}>{m.label}</button>{/each}</span></div>
@@ -78,9 +89,13 @@
         <button type="button" class="tab" class:on={side === 'image' || side === 'symbols'} onclick={() => (side = 'image')}>Image</button>
       </div>
       {#if side === 'symbols'}
+        <div class="sgroups">
+          {#each ['All', ...SYMBOL_GROUPS] as g (g)}<button type="button" class="sg" class:on={!symFind && symGroup === g} onclick={() => { symGroup = g as SymbolGroup | 'All'; symFind = ''; }}>{g}</button>{/each}
+          <input class="sfind" placeholder="Find…" bind:value={symFind} />
+        </div>
         <div class="syms">
           <button type="button" class="sy" class:on={!a.image} onclick={() => { set({ image: null }); side = 'image'; }}><span class="none">None</span></button>
-          {#each SYMBOLS as s (s.key)}
+          {#each symList as s (s.key)}
             <button type="button" class="sy" class:on={a.image === `symbol:${s.key}`} title={s.name} onclick={() => { set({ image: `symbol:${s.key}` }); side = 'image'; }}>
               <i style="mask-image:{symbolUrl(s.svg)};-webkit-mask-image:{symbolUrl(s.svg)}"></i><span>{s.name}</span></button>
           {/each}
@@ -149,6 +164,10 @@
   .fd .v { width: 40px; text-align: right; font: 11px var(--mono); color: #bdbdbd; }
   .fd input[type='range'] { flex: 1; accent-color: var(--c); height: 28px; }
   .fd .hex { width: 90px; height: 30px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: 12px var(--mono); text-transform: uppercase; }
+  .sgroups { display: flex; flex-wrap: wrap; gap: 3px; padding: 8px 8px 0; align-items: center; }
+  .sg { height: 30px; padding: 0 10px; background: #262626; border: 1px solid #333; color: #bdbdbd; font: inherit; font-size: 12px; }
+  .sg.on { border-color: var(--sel-line); background: var(--sel-bg); color: var(--sel); }
+  .sfind { height: 30px; flex: 1; min-width: 80px; background: #1b1b1b; border: 1px solid #333; color: #e8e8e8; padding: 0 8px; font: inherit; font-size: 12px; }
   .syms { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 3px; align-content: start; }
   .sy { height: 58px; background: #262626; border: 1px solid #333; color: #bdbdbd; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 4px 2px; font: inherit; font-size: 10px; }
   .sy i { width: 24px; height: 24px; background: #e8e8e8; mask-size: contain; -webkit-mask-size: contain; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; }

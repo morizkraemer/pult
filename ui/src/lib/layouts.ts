@@ -38,7 +38,7 @@ export interface LayoutItem {
   text?: string; textPos?: 'center' | 'above' | 'below' | 'left' | 'right'; textSize?: number;
   color?: string; border?: string;
   /** MA3 Arrangement toggles (Name, ID, Value, Bar, Border); missing = element default. */
-  show?: { name?: boolean; id?: boolean; value?: boolean; bar?: boolean; border?: boolean };
+  show?: { name?: boolean; id?: boolean; value?: boolean; bar?: boolean; border?: boolean; edge?: boolean; action?: boolean };
   action?: ElemAction;
   /** Action 'into': the target ("20" group / MAtricks, "4.20" preset). */
   into?: string;

@@ -213,7 +213,7 @@
   $effect(() => { if (!edit) picked = []; });
   // The editor shows whatever is picked (no Edit key): ✕ unpicks.
   const editor = $derived(picked.length > 0);
-  let edTab = $state<'general' | 'arrangement' | 'text'>('general');
+  let edTab = $state<'function' | 'look' | 'text' | 'position'>('function');
 
   /** Changes the picked elements (or `only`) and saves. */
   function change(fn: (i: LayoutItem, k: number) => LayoutItem, only: LayoutItem[] = pickedItems) {
@@ -715,7 +715,7 @@
   // Element editor helpers (multi-edit: a field that differs shows "–").
   const one1 = $derived(pickedItems[0]);
   const allSame = <T,>(f: (i: LayoutItem) => T) => { const v = pickedItems.map(f); return v.every((x) => x === v[0]) ? v[0] : undefined; };
-  const flag = (k: 'name' | 'id' | 'value' | 'bar' | 'border', i: LayoutItem) => i.show?.[k] ?? (i.shape === 'round' && !isFixture(i) ? false :k === 'value' || k === 'bar' ? isFixture(i) || i.obj?.kind === 'sequence' : k === 'border' ? !!i.obj || isFixture(i) : true);
+  const flag = (k: 'name' | 'id' | 'value' | 'bar' | 'border' | 'edge' | 'action', i: LayoutItem) => i.show?.[k] ?? (i.shape === 'round' && !isFixture(i) ? false :k === 'value' || k === 'bar' ? isFixture(i) || i.obj?.kind === 'sequence' : k === 'border' ? !!i.obj || isFixture(i) : true);
   const SWATCHES = ['', '#1d2a33', '#2a2433', '#332a1d', '#1d3324', '#3a1f1f', '#2b2b2b'];
   const kinds = $derived([...new Set(pickedItems.map(kindOf))]);
 </script>
@@ -954,10 +954,10 @@
               stroke={cur ? '#7fb383' : nxt ? '#7fb383' : '#3a3a3a'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />
             {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.08} below={0.4} uid="{id}-{k}" />
               <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill="none" stroke={cur ? '#7fb383' : nxt ? '#7fb383' : 'none'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />{/if}
-            {#if col}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height="0.16" rx="0.04" fill={col} />{/if}
+            {#if col && flag('edge', it)}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height="0.16" rx="0.04" fill={col} />{/if}
             {#if ppu * sz.h > 22}
               <text x={-sz.w / 2 + 0.16} y={-sz.h / 2 + 0.5} class="cnum" fill={cur ? '#b9e0bb' : '#e6e6e6'}>{q.cue}</text>
-              <text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.44} text-anchor="end" class="oid">S{q.seq}{(it.action ?? 'default') !== 'default' ? ` · ${ACTION_LABEL[it.action ?? 'default']}` : ''}</text>
+              <text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.44} text-anchor="end" class="oid">S{q.seq}{(it.action ?? 'default') !== 'default' && flag('action', it) ? ` · ${ACTION_LABEL[it.action ?? 'default']}` : ''}</text>
               <text x={-sz.w / 2 + 0.16} y={sz.h / 2 - 0.2} class="oname" fill={cur ? '#b9e0bb' : '#cfcfcf'}>{fit(it.text || q.c?.name || '(no cue)', sz.w - 0.3, 0.3)}</text>
             {/if}
             {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
@@ -978,7 +978,7 @@
           {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.06} below={showText && flag('name', it) ? 0.42 : 0} uid="{id}-{k}" />
             <!-- Selected / running stay visible over the look as the outline. -->
             {#if rel || pb}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" fill="none" stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.08" />{/if}{/if}
-          <rect x={-sz.w / 2} y={-sz.h / 2} width="0.12" height={sz.h} fill={POOL_COL[o.kind]} />
+          {#if flag('edge', it)}<rect x={-sz.w / 2} y={-sz.h / 2} width="0.12" height={sz.h} fill={POOL_COL[o.kind]} />{/if}
           {#if showText}
             {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
             {#if o.kind === 'sequence'}
@@ -986,12 +986,12 @@
               {#if sz.h >= 1.2}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.9} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${pb.cue_number} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
                 {#if pb?.next_cue_number != null && sz.h >= 1.4}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${pb.next_cue_number} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
               {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
-              {#if (it.action ?? 'default') !== 'default'}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
+              {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
               {#if flag('name', it)}<text x={-sz.w / 2 + 0.22} y={sz.h / 2 - 0.2} class="oname" fill={rel === 'all' ? '#e3c04d' : '#e6e6e6'}>{fit(name, sz.w - 0.3, 0.3)}</text>{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
-              {#if o.kind === 'matricks' && it.action === 'into' && it.into}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">→ MX {it.into}</text>{/if}
-              {#if intoG}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">→ G {intoG.id}</text>{/if}
+              {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">→ MX {it.into}</text>{/if}
+              {#if intoG && flag('action', it)}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">→ G {intoG.id}</text>{/if}
             {/if}
           {/if}
         {:else}
@@ -1008,7 +1008,8 @@
       {#if lassoRect}<rect class="lasso" class:setup={edit} x={lassoRect.x} y={lassoRect.y} width={lassoRect.w} height={lassoRect.h} />{/if}
     </svg>
     {#if edit && editor && one1}
-      <!-- MA3 Edit Layout Element: General / Arrangement / Custom Text. Multi-edit: differing values show "–". -->
+      <!-- Element editor (MA3 Edit Layout Element, regrouped): Function = what a tap does; Look = shape, size, appearance, frame;
+           Text = label; Position = place, size, rotation. Multi-edit: differing values show "–". -->
       <div class="ed" class:full={W < 760}>
         <div class="edh">
           <b>{pickedItems.length === 1 ? (isFixture(one1) ? `Fixture ${one1.fixture}` : one1.obj ? `${objWords(one1.obj)} ${objName(one1.obj) ?? ''}` : `Element ${one1.e}`) : `${pickedItems.length} elements`}</b>
@@ -1016,12 +1017,12 @@
           <button type="button" class="tile c pm" aria-label="Close" onclick={() => (picked = [])}>✕</button>
         </div>
         <div class="tabs">
-          {#each [['general', 'General'], ['arrangement', 'Arrangement'], ['text', 'Text']] as [t, l] (t)}
+          {#each [['function', 'Function'], ['look', 'Look'], ['text', 'Text'], ['position', 'Position']] as [t, l] (t)}
             <button type="button" class="tile c tool" class:sel={edTab === t} onclick={() => (edTab = t as typeof edTab)}>{l}</button>
           {/each}
         </div>
         <div class="edb">
-          {#if edTab === 'general'}
+          {#if edTab === 'function'}
             {#if kinds.length === 1}
               <div class="sec">Action on tap</div>
               <div class="chips">
@@ -1051,23 +1052,7 @@
               <div class="sec">On group</div>
               {@render pick([{ id: '–', name: 'The selection' }, ...(show?.groups ?? [])], (id) => id === '–' ? pickedItems.every((i) => i.obj?.group === undefined) : allSame((i) => i.obj?.group) === id, (id) => change((i) => ({ ...i, obj: { ...i.obj!, group: id === '–' ? undefined : Number(id) } })), '', POOL_COL.group, 'On group')}
             {/if}
-            {#if pickedItems.every((i) => !isFixture(i))}
-              <!-- MA3 element Appearance: None = the pool object's own appearance. -->
-              <div class="sec">Appearance</div>
-              <div class="lkp"><AppearancePick value={allSame((i) => i.appearance ?? null) ?? undefined} noneLabel={pickedItems.some((i) => i.obj) ? 'Object’s' : 'None'} onPick={(n) => change((i) => { const { appearance: _, ...r } = i; return n == null ? r : { ...r, appearance: n }; })} /></div>
-            {/if}
-            <div class="sec">Colour</div>
-            <div class="chips">
-              {#each SWATCHES as c (c)}
-                <button type="button" class="sw" class:on={allSame((i) => i.color ?? '') === c} style="background:{c || '#0b0b0b'}" aria-label={c || 'None'} onclick={() => change((i) => ({ ...i, color: c || undefined }))}>{c ? '' : '∅'}</button>
-              {/each}
-            </div>
-          {:else if edTab === 'arrangement'}
-            {@render stepper2('Pos X', allSame((i) => i.x), (d) => change((i) => ({ ...i, x: r2(i.x + d * 2) })), snapStep / 2)}
-            {@render stepper2('Pos Y', allSame((i) => i.y), (d) => change((i) => ({ ...i, y: r2(i.y + d * 2) })), snapStep / 2)}
-            {@render stepper2('Width', allSame((i) => sizeOf(i).w), (d) => change((i) => ({ ...i, w: Math.max(0.25, r2(sizeOf(i).w + d)) })))}
-            {@render stepper2('Height', allSame((i) => sizeOf(i).h), (d) => change((i) => (i.shape === 'square' ? { ...i, w: Math.max(0.25, r2(sizeOf(i).w + d)) } : { ...i, h: Math.max(0.25, r2(sizeOf(i).h + d)) })))}
-            {@render stepper2('Rotate °', allSame((i) => i.rot ?? 0), (d) => change((i) => ({ ...i, rot: ((i.rot ?? 0) + d + 360) % 360 })), 15)}
+          {:else if edTab === 'look'}
             {#if pickedItems.every((i) => !isFixture(i) && i.obj)}
               <div class="sec">Shape</div>
               <div class="chips">
@@ -1085,14 +1070,40 @@
                 {/each}
               </div>
             {/if}
-            <div class="sec">Show</div>
+            {#if pickedItems.every((i) => !isFixture(i))}
+              <!-- MA3 element Appearance: None = the pool object's own appearance. -->
+              <div class="sec">Appearance</div>
+              <div class="lkp"><AppearancePick value={allSame((i) => i.appearance ?? null) ?? undefined} noneLabel={pickedItems.some((i) => i.obj) ? 'Object’s' : 'None'} onPick={(n) => change((i) => { const { appearance: _, ...r } = i; return n == null ? r : { ...r, appearance: n }; })} /></div>
+            {/if}
+            {#if pickedItems.every((i) => !isFixture(i) && !i.obj)}
+              <!-- Drawings only: their fill (pool objects take their look from the appearance). -->
+            <div class="sec">Fill</div>
             <div class="chips">
-              {#each [['name', 'Name'], ['id', 'ID'], ['value', 'Value'], ['bar', 'Bar'], ['border', 'Border']] as [f, l] (f)}
-                {@const on = pickedItems.every((i) => flag(f as 'name', i))}
-                {@render chip(l, on, () => change((i) => ({ ...i, show: { ...i.show, [f]: !on } })))}
+              {#each SWATCHES as c (c)}
+                <button type="button" class="sw" class:on={allSame((i) => i.color ?? '') === c} style="background:{c || '#0b0b0b'}" aria-label={c || 'None'} onclick={() => change((i) => ({ ...i, color: c || undefined }))}>{c ? '' : '∅'}</button>
               {/each}
             </div>
+            {/if}
+            <div class="sec">Show</div>
+            <div class="chips">
+              {#each [['border', 'Border'], ['edge', 'Colour edge'], ['action', 'Function'], ['id', 'ID'], ['value', 'Value'], ['bar', 'Bar']] as [f, l] (f)}
+                {#if (f !== 'edge' && f !== 'action') || pickedItems.every((i) => i.obj && i.shape !== 'round')}
+                  {@const on = pickedItems.every((i) => flag(f as 'name', i))}
+                  {@render chip(l, on, () => change((i) => ({ ...i, show: { ...i.show, [f]: !on } })))}
+                {/if}
+              {/each}
+            </div>
+          {:else if edTab === 'position'}
+            {@render stepper2('Pos X', allSame((i) => i.x), (d) => change((i) => ({ ...i, x: r2(i.x + d * 2) })), snapStep / 2)}
+            {@render stepper2('Pos Y', allSame((i) => i.y), (d) => change((i) => ({ ...i, y: r2(i.y + d * 2) })), snapStep / 2)}
+            {@render stepper2('Width', allSame((i) => sizeOf(i).w), (d) => change((i) => ({ ...i, w: Math.max(0.25, r2(sizeOf(i).w + d)) })))}
+            {@render stepper2('Height', allSame((i) => sizeOf(i).h), (d) => change((i) => (i.shape === 'square' ? { ...i, w: Math.max(0.25, r2(sizeOf(i).w + d)) } : { ...i, h: Math.max(0.25, r2(sizeOf(i).h + d)) })))}
+            {@render stepper2('Rotate °', allSame((i) => i.rot ?? 0), (d) => change((i) => ({ ...i, rot: ((i.rot ?? 0) + d + 360) % 360 })), 15)}
           {:else}
+            {@const nameOn = pickedItems.every((i) => flag('name', i))}
+            <div class="chips">
+              {@render chip('Show name', nameOn, () => change((i) => ({ ...i, show: { ...i.show, name: !nameOn } })))}
+            </div>
             <div class="sec">Custom text</div>
             <input class="txt" type="text" value={allSame((i) => i.text ?? '') ?? ''} placeholder={pickedItems.length > 1 ? '(differs)' : 'e.g. Truss 1, Downstage'} oninput={(e) => change((i) => ({ ...i, text: (e.currentTarget as HTMLInputElement).value || undefined }))} />
             <div class="sec">Position</div>

@@ -1,0 +1,172 @@
+// Pult's built-in symbols (MA3 has a Symbols pool). Drawn on a 24 x 24 grid:
+// they are used as a CSS mask (HTML tiles) or filled with currentColor (Layout
+// SVG), so the appearance's image colour tints them. Opacity makes half tones.
+// Lighting groups are Pult's own drawings; "More" comes from Material Design
+// Icons (Pictogrammers, Apache-2.0).
+import {
+  mdiSpotlight, mdiSpotlightBeam, mdiTrackLight, mdiLightFloodDown, mdiLightFloodUp, mdiStringLights, mdiLedStripVariant, mdiLightbulbOn, mdiCeilingLight, mdiGlobeLight, mdiLavaLamp, mdiFloorLampTorchiere, mdiDeskLamp, mdiFlashlight, mdiLighthouseOn, mdiFan, mdiPalette, mdiEyedropper, mdiInvertColors, mdiGradientHorizontal, mdiContrastCircle, mdiBrightness6, mdiCameraIris, mdiBlur, mdiRotate3dVariant, mdiKnob, mdiTuneVertical, mdiSineWave, mdiSquareWave, mdiSawtoothWave, mdiTriangleWave, mdiSync, mdiMotionPlay, mdiLightningBolt, mdiFirework, mdiTimerSand, mdiSmoke, mdiWeatherFog, mdiWeatherHazy, mdiWeatherLightning, mdiWeatherSnowyHeavy, mdiSnowflake, mdiWeatherNight, mdiWeatherSunset, mdiWeatherWindy, mdiWater, mdiCandle, mdiPartyPopper, mdiTheater, mdiDramaMasks, mdiProjector, mdiMovieRoll, mdiTicket, mdiMusic, mdiGuitarElectric, mdiPiano, mdiMicrophoneVariant, mdiHeadphones, mdiSpeaker, mdiMetronome, mdiRecordPlayer, mdiDiscPlayer, mdiDanceBallroom, mdiHumanFemaleDance, mdiAccountGroup, mdiHumanGreeting, mdiHandWave, mdiHeartPulse, mdiCrown, mdiSkull, mdiGhost, mdiRocketLaunch, mdiBalloon, mdiGlassCocktail, mdiBeer, mdiPineTree, mdiFlower, mdiEmoticonHappy, mdiHome, mdiFireCircle, mdiCloud, mdiLightningBoltCircle, mdiPan, mdiImageFilterCenterFocus,
+} from '@mdi/js';
+
+export type SymbolGroup = 'Fixtures' | 'Beams' | 'Attributes' | 'Effects' | 'Atmosphere' | 'Show' | 'Signs & shapes' | 'More';
+export const SYMBOL_GROUPS: SymbolGroup[] = ['Fixtures', 'Beams', 'Attributes', 'Effects', 'Atmosphere', 'Show', 'Signs & shapes', 'More'];
+export type Symbol = { key: string; name: string; svg: string; group: SymbolGroup };
+
+const S = (body: string) => body;
+/** A stroked line in the symbol colour. */
+const L = (d: string, w = 2, extra = '') => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
+/** A circle as a sub-path (for even-odd holes). */
+const C = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+const H = (d: string, op = '') => `<path fill-rule="evenodd" d="${d}"${op ? ` opacity="${op}"` : ''}/>`;
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+/** Moving-head yoke and base under a head drawn by the caller. */
+const YOKE = '<path d="M5 21h14v2H5z"/><path d="M5.5 10h2v11h-2zM16.5 10h2v11h-2z"/>';
+/** Mirror ball facets: a grid of squares inside a circle. */
+const facets = () => {
+  let d = '';
+  for (const y of range(6)) for (const x of range(6)) {
+    const cx = 4.3 + x * 3.1 + 1.25, cy = 6.3 + y * 3.1 + 1.25;
+    if (Math.hypot(cx - 12, cy - 14) < 8.6) d += `M${(cx - 1.25).toFixed(2)} ${(cy - 1.25).toFixed(2)}h2.5v2.5h-2.5z`;
+  }
+  return `<path d="${d}"/>`;
+};
+
+const OWN: Symbol[] = [
+  // ---- fixtures
+  { group: 'Fixtures', key: 'bulb', name: 'Bulb', svg: S('<path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/><rect x="8.5" y="18.5" width="7" height="1.8" rx=".9"/><rect x="9.5" y="21.2" width="5" height="1.6" rx=".8"/>') },
+  { group: 'Fixtures', key: 'par', name: 'Par', svg: S('<path fill-rule="evenodd" d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/><circle cx="12" cy="12" r="5.5" opacity=".45"/>') },
+  { group: 'Fixtures', key: 'ledpar', name: 'LED par', svg: H(C(12, 12, 10) + C(12, 12, 1.7) + range(6).map((i) => C(+(12 + 5.2 * Math.cos(i * Math.PI / 3)).toFixed(2), +(12 + 5.2 * Math.sin(i * Math.PI / 3)).toFixed(2), 1.7)).join('')) },
+  { group: 'Fixtures', key: 'fresnel', name: 'Fresnel', svg: S('<rect x="3" y="7" width="12" height="10" rx="1.5"/><rect x="15" y="5.5" width="3.5" height="13" rx="1"/><path d="M18.5 8h1.2v8h-1.2z" opacity=".5"/>' + L('M9 17v4M5.5 21h7M1.5 10v4')) },
+  { group: 'Fixtures', key: 'profile', name: 'Profile', svg: S('<rect x="1.5" y="7.5" width="8.5" height="9" rx="1.2"/><rect x="10" y="9.5" width="8" height="5"/><rect x="18" y="8" width="4.5" height="8" rx="1"/><path d="M7 5h1.6v2.5H7zM7 16.5h1.6V19H7z"/>' + L('M6 16.5V21M3 21h6')) },
+  { group: 'Fixtures', key: 'followspot', name: 'Followspot', svg: S('<rect x="2" y="6.5" width="15" height="6" rx="1.2" transform="rotate(-12 12 9.5)"/><rect x="16.5" y="3" width="4" height="8" rx="1" transform="rotate(-12 18.5 7)"/>' + L('M10 12.5 5 22M10 12.5l5 9.5M10 12.5V22')) },
+  { group: 'Fixtures', key: 'spot', name: 'Spot', svg: S('<path d="M7 3h10l-1.5 6h-7z"/><path d="M9.5 10h5L20 22H4z" opacity=".55"/>') },
+  { group: 'Fixtures', key: 'wash', name: 'Wash', svg: S('<path d="M5 3h14l-2 5H7z"/><path d="M7 9h10l6 13H1z" opacity=".5"/>') },
+  { group: 'Fixtures', key: 'movinghead', name: 'Moving head', svg: S('<path d="M5 20h14v2H5z"/><path d="M6 8h2v12H6zM16 8h2v12h-2z"/><circle cx="12" cy="11" r="5"/>') },
+  { group: 'Fixtures', key: 'mhwash', name: 'Wash head', svg: YOKE + H(C(12, 10, 6.5) + range(7).map((i) => (i ? C(+(12 + 3.6 * Math.cos(i * Math.PI / 3)).toFixed(2), +(10 + 3.6 * Math.sin(i * Math.PI / 3)).toFixed(2), 1.3) : C(12, 10, 1.3))).join('')) },
+  { group: 'Fixtures', key: 'mhspot', name: 'Spot head', svg: YOKE + H(C(12, 10, 6.5) + C(12, 10, 3.6)) + '<circle cx="12" cy="10" r="3.6" opacity=".45"/>' },
+  { group: 'Fixtures', key: 'mhbeam', name: 'Beam head', svg: S('<path d="M5 21h14v2H5z"/><path d="M5.5 14h2v7h-2zM16.5 14h2v7h-2z"/><circle cx="12" cy="15.5" r="4.5"/><path d="M11 1h2v10h-2z" opacity=".6"/>') },
+  { group: 'Fixtures', key: 'scanner', name: 'Scanner', svg: S('<rect x="1.5" y="9" width="13" height="6" rx="1"/><path d="m14.5 8.5 4-2.5 1.2 1.6-3.7 3z"/><path d="m18 7 4.5 13h-2L17 8z" opacity=".55"/>') },
+  { group: 'Fixtures', key: 'batten', name: 'LED batten', svg: H('M1 8.5h22a1 1 0 0 1 0 0v7H1z' + range(6).map((i) => C(3.4 + i * 3.45, 12, 1.4)).join('')) },
+  { group: 'Fixtures', key: 'pixelbar', name: 'Pixel bar', svg: S('<path d="M1 8.5h22v7H1z" opacity=".35"/>' + range(6).map((i) => `<rect x="${1.8 + i * 3.6}" y="9.5" width="2.8" height="5" opacity="${(1 - i * 0.13).toFixed(2)}"/>`).join('')) },
+  { group: 'Fixtures', key: 'sunstrip', name: 'Sunstrip', svg: S('<rect x="1" y="12" width="22" height="5" rx="1"/>' + range(5).map((i) => `<circle cx="${3.6 + i * 4.2}" cy="9.5" r="2"/>`).join('')) },
+  { group: 'Fixtures', key: 'pixeltube', name: 'Pixel tube', svg: S('<rect x="10" y="1" width="4" height="22" rx="2" opacity=".35"/>' + range(5).map((i) => `<rect x="10.6" y="${2 + i * 4.1}" width="2.8" height="3.4" rx=".6"/>`).join('')) },
+  { group: 'Fixtures', key: 'matrix', name: 'Matrix panel', svg: H('M2 2h20v20H2z' + range(4).flatMap((y) => range(4).map((x) => C(5.75 + x * 4.17, 5.75 + y * 4.17, 1.4))).join('')) },
+  { group: 'Fixtures', key: 'blinder', name: 'Blinder', svg: S('<path fill-rule="evenodd" d="M2 5h20v14H2zm5.5 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm9 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/><circle cx="7.5" cy="12" r="3" opacity=".45"/><circle cx="16.5" cy="12" r="3" opacity=".45"/>') },
+  { group: 'Fixtures', key: 'blinder4', name: 'Blinder 4', svg: H('M2 2h20v20H2z' + C(7.5, 7.5, 3.6) + C(16.5, 7.5, 3.6) + C(7.5, 16.5, 3.6) + C(16.5, 16.5, 3.6)) + range(4).map((i) => `<circle cx="${i % 2 ? 16.5 : 7.5}" cy="${i > 1 ? 16.5 : 7.5}" r="3.6" opacity=".45"/>`).join('') },
+  { group: 'Fixtures', key: 'strobe', name: 'Strobe', svg: S('<path d="M13 1 4 14h6l-2 9 10-13h-6z"/>') },
+  { group: 'Fixtures', key: 'atomic', name: 'Strobe unit', svg: H('M2 8h20v10H2zM4 10v6h16v-6z') + '<rect x="5.5" y="12" width="13" height="2" rx="1"/>' + L('M12 2.5v3M5.5 3.5l1.5 2.5M18.5 3.5 17 6', 1.6) },
+  { group: 'Fixtures', key: 'flood', name: 'Cyc / flood', svg: S('<path d="M4 17h16v5H4z"/><path d="M4 17 1 2h22l-3 15z" opacity=".5"/>') },
+  { group: 'Fixtures', key: 'laser', name: 'Laser', svg: S('<rect x="2" y="16" width="6" height="5" rx="1"/><path d="M7 17 22 3l.7.7L7.7 18zM7 18.5 22 10v1L7.5 19.4zM7.4 19.4 21.5 18v1z"/>') },
+  { group: 'Fixtures', key: 'uv', name: 'UV tube', svg: S('<rect x="2" y="5" width="20" height="4" rx="2"/><path d="M3 9h18v1.5H3z" opacity=".5"/>' + L('M5 13.5v2M9 13.5v4M12 13.5v6M15 13.5v4M19 13.5v2', 1.6, ' stroke-dasharray="1.5 1.5"')) },
+  { group: 'Fixtures', key: 'mirrorball', name: 'Mirror ball', svg: L('M12 1v4.5', 1.4) + '<circle cx="12" cy="14" r="8.6" opacity=".35"/>' + facets() },
+  { group: 'Fixtures', key: 'truss', name: 'Truss', svg: S('<path d="M1 6h22v2H1zM1 16h22v2H1z"/>' + L('M2 7l4 10 4-10 4 10 4-10 4 10', 1.5)) },
+  { group: 'Fixtures', key: 'dmx', name: 'DMX', svg: H(C(12, 12, 10) + C(12, 7, 1.5) + C(7.2, 10.6, 1.5) + C(16.8, 10.6, 1.5) + C(9.1, 16.2, 1.5) + C(14.9, 16.2, 1.5)) },
+  // ---- beams
+  { group: 'Beams', key: 'beamdown', name: 'Down', svg: S('<path d="M2 1h20v2.5H2z"/>' + range(4).map((i) => `<path d="M${3.2 + i * 5.5} 4h2.6l1 18h-4.6z" opacity=".7"/>`).join('')) },
+  { group: 'Beams', key: 'fanout', name: 'Fan out', svg: S('<path d="M2 20.5h20V23H2z"/>' + [-50, -25, 0, 25, 50].map((a) => `<path d="M10.8 20 9.5 1h5L13.2 20z" opacity=".7" transform="rotate(${a} 12 20.5)"/>`).join('')) },
+  { group: 'Beams', key: 'fanin', name: 'Fan in', svg: S('<path d="M1 20.5h22V23H1z"/>' + [2, 7, 12, 17, 22].map((x) => `<path d="M${x - 1.2} 20.5h2.4L12.6 2h-1.2z" opacity=".6"/>`).join('')) },
+  { group: 'Beams', key: 'crossbeam', name: 'Cross', svg: S('<path d="M1 20.5h22V23H1z"/><path d="M2 20.5h3.5L22 2h-2z" opacity=".7"/><path d="M18.5 20.5H22L4 2H2z" opacity=".7"/>') },
+  { group: 'Beams', key: 'ballyhoo', name: 'Ballyhoo', svg: L('M4 8a9 9 0 0 1 16 0M20 16a9 9 0 0 1-16 0') + S('<path d="M20.6 3.5 21 9.5l-5.7-1.8zM3.4 20.5 3 14.5l5.7 1.8z"/><circle cx="12" cy="12" r="2.5"/>') },
+  { group: 'Beams', key: 'floorwash', name: 'Floor', svg: S('<ellipse cx="12" cy="19.5" rx="10.5" ry="3"/><path d="M9.5 1h5l6 17.5h-17z" opacity=".45"/>') },
+  { group: 'Beams', key: 'audience', name: 'Audience', svg: S('<circle cx="12" cy="9" r="4"/>' + L('M12 1v2M4.5 4l1.4 1.4M19.5 4l-1.4 1.4M2 10h2M20 10h2', 1.8) + '<path d="M2 23a4 4 0 0 1 6 0zM9 23a4 4 0 0 1 6 0zM16 23a4 4 0 0 1 6 0z"/><circle cx="5" cy="18.5" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/><circle cx="19" cy="18.5" r="1.8"/>') },
+  { group: 'Beams', key: 'tight', name: 'Tight beam', svg: S('<path d="M11 1h2v19h-2z"/><ellipse cx="12" cy="21.5" rx="3" ry="1.5"/>') },
+  { group: 'Beams', key: 'widebeam', name: 'Wide beam', svg: S('<path d="M10 1h4l9 19H1z" opacity=".45"/><ellipse cx="12" cy="21" rx="11" ry="2"/>') },
+  // ---- attributes
+  { group: 'Attributes', key: 'dimmer', name: 'Dimmer', svg: H(C(12, 12, 10) + C(12, 12, 8)) + '<path d="M12 4a8 8 0 0 1 0 16z"/>' },
+  { group: 'Attributes', key: 'shutter', name: 'Shutter', svg: S('<path d="M2 4h9v16H2z"/><path d="M13 4h9v16h-9z" opacity=".4"/>') },
+  { group: 'Attributes', key: 'cmy', name: 'Colour mix', svg: S('<circle cx="12" cy="8" r="6" opacity=".6"/><circle cx="8" cy="15" r="6" opacity=".6"/><circle cx="16" cy="15" r="6" opacity=".6"/>') },
+  { group: 'Attributes', key: 'colorwheel', name: 'Colour wheel', svg: range(6).map((i) => `<path d="M12 12 L${(12 + 10 * Math.cos(i * Math.PI / 3)).toFixed(2)} ${(12 + 10 * Math.sin(i * Math.PI / 3)).toFixed(2)} A10 10 0 0 1 ${(12 + 10 * Math.cos((i + 1) * Math.PI / 3)).toFixed(2)} ${(12 + 10 * Math.sin((i + 1) * Math.PI / 3)).toFixed(2)}z" opacity="${(0.35 + 0.13 * i).toFixed(2)}"/>`).join('') },
+  { group: 'Attributes', key: 'gobo', name: 'Gobo', svg: S('<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-5 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-5 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>') },
+  { group: 'Attributes', key: 'goborot', name: 'Gobo spin', svg: H(C(11, 13, 8) + C(11, 9.5, 1.6) + C(7.5, 13, 1.6) + C(14.5, 13, 1.6) + C(11, 16.5, 1.6)) + L('M15 2.5a10 10 0 0 1 6.5 7', 1.8) + '<path d="m23.5 8-1.3 4-3.2-2.8z"/>' },
+  { group: 'Attributes', key: 'prism', name: 'Prism', svg: S('<path d="M12 3 20 18H4z"/><path d="M1 11.5h7.5v1.5H1z"/><path d="m15 11 8-4v1.6l-8 3.6zM15.3 12.4H23V14h-7.7zM15 14l8 2.5v1.6l-8-3z" opacity=".7"/>') },
+  { group: 'Attributes', key: 'iris', name: 'Iris', svg: H(C(12, 12, 10) + C(12, 12, 3.5)) + L('M12 8.5 15 2.5M15.3 13 21.8 13M11 15.4 7.2 21M8.6 11 2.6 9.5', 1.2) },
+  { group: 'Attributes', key: 'focus', name: 'Focus', svg: L('M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5') + '<circle cx="12" cy="12" r="4"/>' },
+  { group: 'Attributes', key: 'zoom', name: 'Zoom', svg: S('<path d="M10.5 1h3l2 21h-7z"/>') + L('M10 2 2 22M14 2l8 20', 1.5, ' stroke-dasharray="2 2"') },
+  { group: 'Attributes', key: 'frost', name: 'Frost', svg: S('<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="6.5" opacity=".45"/><circle cx="12" cy="12" r="10" opacity=".22"/>') },
+  { group: 'Attributes', key: 'pantilt', name: 'Pan / tilt', svg: S('<path d="m12 1 4 4.5h-3v5h5v-3l4.5 4.5L18 16.5v-3h-5v5h3L12 23l-4-4.5h3v-5H6v3L1.5 12 6 7.5v3h5v-5H8z"/>') },
+  { group: 'Attributes', key: 'position', name: 'Position', svg: H(C(12, 12, 9) + C(12, 12, 7)) + '<circle cx="12" cy="12" r="2.5"/><path d="M11 0h2v6h-2zM11 18h2v6h-2zM0 11h6v2H0zM18 11h6v2h-6z"/>' },
+  { group: 'Attributes', key: 'speed', name: 'Speed', svg: H('M12 4a10 10 0 0 1 10 10v3H2v-3A10 10 0 0 1 12 4zm0 2a8 8 0 0 0-8 8v1h16v-1a8 8 0 0 0-8-8z') + '<path d="m11 15 6-7 1.2 1-5.7 7.3z"/><circle cx="12" cy="15.3" r="1.8"/>' },
+  // ---- effects
+  { group: 'Effects', key: 'chase', name: 'Chase', svg: S(range(5).map((i) => `<circle cx="${3 + i * 4.5}" cy="12" r="2.2" opacity="${(1 - i * 0.2).toFixed(1)}"/>`).join('')) },
+  { group: 'Effects', key: 'wave', name: 'Wave', svg: L('M1 12c3-9 5.5-9 7.5 0s4.5 9 7.5 0 4.5-9 7 0') },
+  { group: 'Effects', key: 'rainbow', name: 'Rainbow', svg: range(4).map((i) => H(`M${1 + i * 2.5} 20a${11 - i * 2.5} ${11 - i * 2.5} 0 0 1 ${22 - i * 5} 0h-2.5a${8.5 - i * 2.5} ${8.5 - i * 2.5} 0 0 0 ${-(17 - i * 5)} 0z`, (1 - i * 0.2).toFixed(1))).join('') },
+  { group: 'Effects', key: 'sparkle', name: 'Sparkle', svg: S('<path d="m8 2 1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6zM17 11l1.2 3.3 3.3 1.2-3.3 1.2L17 20l-1.2-3.3-3.3-1.2 3.3-1.2zM6.5 16.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8zM18.5 2l.6 1.9 1.9.6-1.9.6-.6 1.9-.6-1.9-1.9-.6 1.9-.6z"/>') },
+  { group: 'Effects', key: 'flicker', name: 'Flicker', svg: S('<path d="M1 20V9h3v11zM6 20V4h3v16zM11 20v-8h3v8zM16 20V6h3v14zM21 20v-5h2v5z" opacity=".8"/>') },
+  { group: 'Effects', key: 'fadein', name: 'Fade in', svg: S('<path d="M2 21 22 3v18z"/>') },
+  { group: 'Effects', key: 'fadeout', name: 'Fade out', svg: S('<path d="M2 3l20 18H2z"/>') },
+  { group: 'Effects', key: 'bump', name: 'Bump', svg: S('<path d="M1 21v-2h6V3h10v16h6v2z"/>') },
+  { group: 'Effects', key: 'steps', name: 'Steps', svg: S('<path d="M1 22v-5h5.5v-5H12V7h5.5V2H23v20z"/>') },
+  { group: 'Effects', key: 'pulse', name: 'Pulse', svg: L('M1 13h5l2.5-7 4 14 3-9 1.5 2H23') },
+  { group: 'Effects', key: 'random', name: 'Random', svg: S('<rect x="2" y="2" width="20" height="20" rx="4" opacity=".35"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>') },
+  // ---- atmosphere
+  { group: 'Atmosphere', key: 'haze', name: 'Haze', svg: S('<path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>') },
+  { group: 'Atmosphere', key: 'hazer', name: 'Hazer', svg: S('<rect x="1" y="14" width="10" height="8" rx="1"/><path d="M11 16h2v3h-2z"/><path d="M15 17.5a3 3 0 0 1 3-5 3.5 3.5 0 0 1 5 3.5 2.5 2.5 0 0 1-2 3h-5a1.5 1.5 0 0 1-1-1.5zM9 9.5a3 3 0 0 1 4-4 4 4 0 0 1 7 2 2 2 0 0 1-1 4H11a2 2 0 0 1-2-2z" opacity=".5"/>') },
+  { group: 'Atmosphere', key: 'lowfog', name: 'Low fog', svg: S('<rect x="1" y="9" width="7" height="6" rx="1"/><path d="M1 17h22c0 3-3 4-6 4H6c-3 0-5-1.5-5-4zM8 13.5c3-1 6-1 9 0s5 1.5 6 3.5H8z" opacity=".5"/>') },
+  { group: 'Atmosphere', key: 'spark', name: 'Cold spark', svg: S('<rect x="6" y="18" width="12" height="5" rx="1"/>') + L('M12 16V2M9 15.5 6 4.5M15 15.5l3-11M7.5 16 2 9M16.5 16 22 9', 1.4, ' stroke-dasharray="1.6 1.8"') },
+  { group: 'Atmosphere', key: 'fire', name: 'Fire', svg: S('<path d="M12 2c1 4 6 6.5 6 12a6 6 0 0 1-12 0c0-3 1.5-4.5 3-6 0 2 1 3 2 3-1-3 0-6 1-9z"/>') },
+  { group: 'Atmosphere', key: 'confetti', name: 'Confetti', svg: S('<path d="M2 22 7 8l9 9z"/><path d="M14 2h2v3h-2zM19 6l1.5 1.5-2 2L17 8zM20 13h3v2h-3zM10.5 5.5l2 .5-.5 2-2-.5zM16.5 10.5l1.5.5-.5 1.5-1.5-.5z" opacity=".75"/>') },
+  { group: 'Atmosphere', key: 'drop', name: 'Drop', svg: S('<path d="M12 2s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13z"/>') },
+  { group: 'Atmosphere', key: 'snow', name: 'Snow', svg: S('<g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/></g>') },
+  { group: 'Atmosphere', key: 'sun', name: 'Sun', svg: S('<circle cx="12" cy="12" r="5"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g>') },
+  { group: 'Atmosphere', key: 'moon', name: 'Moon', svg: S('<path d="M15 2a10 10 0 1 0 7 15A8 8 0 0 1 15 2z"/>') },
+  { group: 'Atmosphere', key: 'star', name: 'Star', svg: S('<path d="m12 2 3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z"/>') },
+  { group: 'Show', key: 'heart', name: 'Heart', svg: S('<path d="M12 21S2 14.5 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 6.5-10 13-10 13z"/>') },
+  { group: 'Show', key: 'note', name: 'Music', svg: S('<path d="M9 3v12.3A3.5 3.5 0 1 0 11 18V8l9-2v7.3A3.5 3.5 0 1 0 22 16V1z"/>') },
+  { group: 'Show', key: 'mic', name: 'Mic', svg: S('<rect x="8" y="2" width="8" height="13" rx="4"/><path d="M5 11h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.9V21h3v2H8v-2h3v-3.1A7 7 0 0 1 5 11z"/>') },
+  { group: 'Show', key: 'person', name: 'Person', svg: S('<circle cx="12" cy="6" r="4"/><path d="M4 22a8 8 0 0 1 16 0z"/>') },
+  { group: 'Show', key: 'people', name: 'People', svg: S('<circle cx="8" cy="7" r="3.5"/><circle cx="17" cy="8" r="3"/><path d="M1 21a7 7 0 0 1 14 0zM14.5 21a6.5 6.5 0 0 0-1.6-4.3A5.5 5.5 0 0 1 23 20v1z"/>') },
+  { group: 'Show', key: 'eye', name: 'Eye', svg: S('<path fill-rule="evenodd" d="M12 5c5.5 0 9.5 4.5 11 7-1.5 2.5-5.5 7-11 7S2.5 14.5 1 12c1.5-2.5 5.5-7 11-7zm0 3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/>') },
+  { group: 'Show', key: 'clock', name: 'Clock', svg: S('<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1 4v7l5 3 1-1.6-4-2.4V6z"/>') },
+  { group: 'Show', key: 'video', name: 'Video', svg: S('<rect x="1" y="6" width="15" height="12" rx="2"/><path d="m17 10 6-3.5v11L17 14z"/>') },
+  { group: 'Signs & shapes', key: 'warning', name: 'Warning', svg: S('<path fill-rule="evenodd" d="M12 2 23 21H1zm-1 6v7h2V8zm0 9v2h2v-2z"/>') },
+  { group: 'Signs & shapes', key: 'stop', name: 'Stop', svg: S('<path d="M7.8 2h8.4L22 7.8v8.4L16.2 22H7.8L2 16.2V7.8z"/>') },
+  { group: 'Signs & shapes', key: 'play', name: 'Play', svg: S('<path d="M6 3v18l15-9z"/>') },
+  { group: 'Signs & shapes', key: 'pause', name: 'Pause', svg: S('<rect x="5" y="3" width="5" height="18"/><rect x="14" y="3" width="5" height="18"/>') },
+  { group: 'Signs & shapes', key: 'check', name: 'Check', svg: S('<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" stroke="currentColor" stroke-width="1.5"/>') },
+  { group: 'Signs & shapes', key: 'cross', name: 'Cross', svg: S('<path d="M5 3.6 12 10.6l7-7L20.4 5l-7 7 7 7-1.4 1.4-7-7-7 7L3.6 19l7-7-7-7z"/>') },
+  { group: 'Signs & shapes', key: 'up', name: 'Up', svg: S('<path d="M12 3 3 13h6v8h6v-8h6z"/>') },
+  { group: 'Signs & shapes', key: 'down', name: 'Down', svg: S('<path d="M12 21 3 11h6V3h6v8h6z"/>') },
+  { group: 'Signs & shapes', key: 'left', name: 'Left', svg: S('<path d="M3 12 13 3v6h8v6h-8v6z"/>') },
+  { group: 'Signs & shapes', key: 'right', name: 'Right', svg: S('<path d="M21 12 11 3v6H3v6h8v6z"/>') },
+  { group: 'Signs & shapes', key: 'circle', name: 'Circle', svg: S('<circle cx="12" cy="12" r="10"/>') },
+  { group: 'Signs & shapes', key: 'ring', name: 'Ring', svg: S('<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/>') },
+  { group: 'Signs & shapes', key: 'square', name: 'Square', svg: S('<rect x="3" y="3" width="18" height="18"/>') },
+  { group: 'Signs & shapes', key: 'triangle', name: 'Triangle', svg: S('<path d="M12 2 23 21H1z"/>') },
+  { group: 'Signs & shapes', key: 'diamond', name: 'Diamond', svg: S('<path d="m12 1 11 11-11 11L1 12z"/>') },
+  { group: 'Signs & shapes', key: 'stripes', name: 'Stripes', svg: S('<path d="M0 0h3v24H0zM6 0h3v24H6zM12 0h3v24h-3zM18 0h3v24h-3z"/>') },
+  { group: 'Signs & shapes', key: 'checker', name: 'Checker', svg: S('<path d="M0 0h6v6H0zM12 0h6v6h-6zM6 6h6v6H6zM18 6h6v6h-6zM0 12h6v6H0zM12 12h6v6h-6zM6 18h6v6H6zM18 18h6v6h-6z"/>') },
+];
+
+/** Material Design Icons, by group: [mdi name, Pult name]. */
+const MORE: [SymbolGroup, string, string][] = [
+  ['Fixtures', 'spotlight', 'Spotlight'], ['Fixtures', 'spotlight-beam', 'Spot beam'], ['Fixtures', 'track-light', 'Track light'],
+  ['Fixtures', 'light-flood-down', 'Flood down'], ['Fixtures', 'light-flood-up', 'Flood up'], ['Fixtures', 'string-lights', 'String lights'],
+  ['Fixtures', 'led-strip-variant', 'LED strip'], ['Fixtures', 'lightbulb-on', 'Bulb on'], ['Fixtures', 'ceiling-light', 'Pendant'],
+  ['Fixtures', 'globe-light', 'Globe'], ['Fixtures', 'lava-lamp', 'Lava lamp'], ['Fixtures', 'floor-lamp-torchiere', 'Floor lamp'],
+  ['Fixtures', 'desk-lamp', 'Desk lamp'], ['Fixtures', 'flashlight', 'Torch'], ['Fixtures', 'lighthouse-on', 'Lighthouse'], ['Fixtures', 'fan', 'Fan'],
+  ['Attributes', 'palette', 'Palette'], ['Attributes', 'eyedropper', 'Pick colour'], ['Attributes', 'invert-colors', 'Invert'],
+  ['Attributes', 'gradient-horizontal', 'Gradient'], ['Attributes', 'contrast-circle', 'Contrast'], ['Attributes', 'brightness-6', 'Brightness'],
+  ['Attributes', 'camera-iris', 'Aperture'], ['Attributes', 'blur', 'Blur'], ['Attributes', 'rotate-3d-variant', 'Rotate'], ['Attributes', 'knob', 'Knob'],
+  ['Attributes', 'tune-vertical', 'Faders'],
+  ['Effects', 'sine-wave', 'Sine'], ['Effects', 'square-wave', 'Square wave'], ['Effects', 'sawtooth-wave', 'Saw'], ['Effects', 'triangle-wave', 'Triangle wave'],
+  ['Effects', 'sync', 'Loop'], ['Effects', 'motion-play', 'Motion'], ['Effects', 'lightning-bolt', 'Flash'], ['Effects', 'firework', 'Firework'], ['Effects', 'timer-sand', 'Hourglass'],
+  ['Atmosphere', 'smoke', 'Smoke'], ['Atmosphere', 'weather-fog', 'Fog'], ['Atmosphere', 'weather-hazy', 'Hazy'], ['Atmosphere', 'weather-lightning', 'Storm'],
+  ['Atmosphere', 'weather-snowy-heavy', 'Snowfall'], ['Atmosphere', 'snowflake', 'Snowflake'], ['Atmosphere', 'weather-night', 'Night'],
+  ['Atmosphere', 'weather-sunset', 'Sunset'], ['Atmosphere', 'weather-windy', 'Wind'], ['Atmosphere', 'water', 'Water'], ['Atmosphere', 'candle', 'Candle'],
+  ['Atmosphere', 'party-popper', 'Party'],
+  ['Show', 'theater', 'Stage'], ['Show', 'drama-masks', 'Theatre'], ['Show', 'projector', 'Projector'], ['Show', 'movie-roll', 'Film'], ['Show', 'ticket', 'Ticket'],
+  ['Show', 'music', 'Notes'], ['Show', 'guitar-electric', 'Guitar'], ['Show', 'piano', 'Piano'], ['Show', 'microphone-variant', 'Vocal'], ['Show', 'headphones', 'Headphones'],
+  ['Show', 'speaker', 'Speaker'], ['Show', 'metronome', 'Metronome'], ['Show', 'record-player', 'DJ'], ['Show', 'disc-player', 'Disc'],
+  ['Show', 'dance-ballroom', 'Dance'], ['Show', 'human-female-dance', 'Dancer'], ['Show', 'account-group', 'Group'], ['Show', 'human-greeting', 'Host'],
+  ['Show', 'hand-wave', 'Wave hand'], ['Show', 'heart-pulse', 'Heartbeat'],
+  ['More', 'crown', 'Crown'], ['More', 'skull', 'Skull'], ['More', 'ghost', 'Ghost'], ['More', 'rocket-launch', 'Rocket'], ['More', 'balloon', 'Balloon'],
+  ['More', 'glass-cocktail', 'Cocktail'], ['More', 'beer', 'Beer'], ['More', 'pine-tree', 'Tree'], ['More', 'flower', 'Flower'], ['More', 'emoticon-happy', 'Smile'],
+  ['More', 'home', 'Home'], ['More', 'fire-circle', 'Fire ring'], ['More', 'cloud', 'Cloud'], ['More', 'lightning-bolt-circle', 'Bolt'], ['More', 'pan', 'Move'],
+  ['More', 'image-filter-center-focus', 'Target'],
+];
+const MDI: Record<string, string> = { 'spotlight': mdiSpotlight, 'spotlight-beam': mdiSpotlightBeam, 'track-light': mdiTrackLight, 'light-flood-down': mdiLightFloodDown, 'light-flood-up': mdiLightFloodUp, 'string-lights': mdiStringLights, 'led-strip-variant': mdiLedStripVariant, 'lightbulb-on': mdiLightbulbOn, 'ceiling-light': mdiCeilingLight, 'globe-light': mdiGlobeLight, 'lava-lamp': mdiLavaLamp, 'floor-lamp-torchiere': mdiFloorLampTorchiere, 'desk-lamp': mdiDeskLamp, 'flashlight': mdiFlashlight, 'lighthouse-on': mdiLighthouseOn, 'fan': mdiFan, 'palette': mdiPalette, 'eyedropper': mdiEyedropper, 'invert-colors': mdiInvertColors, 'gradient-horizontal': mdiGradientHorizontal, 'contrast-circle': mdiContrastCircle, 'brightness-6': mdiBrightness6, 'camera-iris': mdiCameraIris, 'blur': mdiBlur, 'rotate-3d-variant': mdiRotate3dVariant, 'knob': mdiKnob, 'tune-vertical': mdiTuneVertical, 'sine-wave': mdiSineWave, 'square-wave': mdiSquareWave, 'sawtooth-wave': mdiSawtoothWave, 'triangle-wave': mdiTriangleWave, 'sync': mdiSync, 'motion-play': mdiMotionPlay, 'lightning-bolt': mdiLightningBolt, 'firework': mdiFirework, 'timer-sand': mdiTimerSand, 'smoke': mdiSmoke, 'weather-fog': mdiWeatherFog, 'weather-hazy': mdiWeatherHazy, 'weather-lightning': mdiWeatherLightning, 'weather-snowy-heavy': mdiWeatherSnowyHeavy, 'snowflake': mdiSnowflake, 'weather-night': mdiWeatherNight, 'weather-sunset': mdiWeatherSunset, 'weather-windy': mdiWeatherWindy, 'water': mdiWater, 'candle': mdiCandle, 'party-popper': mdiPartyPopper, 'theater': mdiTheater, 'drama-masks': mdiDramaMasks, 'projector': mdiProjector, 'movie-roll': mdiMovieRoll, 'ticket': mdiTicket, 'music': mdiMusic, 'guitar-electric': mdiGuitarElectric, 'piano': mdiPiano, 'microphone-variant': mdiMicrophoneVariant, 'headphones': mdiHeadphones, 'speaker': mdiSpeaker, 'metronome': mdiMetronome, 'record-player': mdiRecordPlayer, 'disc-player': mdiDiscPlayer, 'dance-ballroom': mdiDanceBallroom, 'human-female-dance': mdiHumanFemaleDance, 'account-group': mdiAccountGroup, 'human-greeting': mdiHumanGreeting, 'hand-wave': mdiHandWave, 'heart-pulse': mdiHeartPulse, 'crown': mdiCrown, 'skull': mdiSkull, 'ghost': mdiGhost, 'rocket-launch': mdiRocketLaunch, 'balloon': mdiBalloon, 'glass-cocktail': mdiGlassCocktail, 'beer': mdiBeer, 'pine-tree': mdiPineTree, 'flower': mdiFlower, 'emoticon-happy': mdiEmoticonHappy, 'home': mdiHome, 'fire-circle': mdiFireCircle, 'cloud': mdiCloud, 'lightning-bolt-circle': mdiLightningBoltCircle, 'pan': mdiPan, 'image-filter-center-focus': mdiImageFilterCenterFocus };
+const mdiPath = (name: string) => MDI[name];
+
+export const SYMBOLS: Symbol[] = [
+  ...OWN,
+  ...MORE.filter(([, n]) => mdiPath(n)).map(([group, n, name]) => ({ group, key: `mdi-${n}`, name, svg: `<path d="${mdiPath(n)}"/>` })),
+].sort((a, b) => SYMBOL_GROUPS.indexOf(a.group) - SYMBOL_GROUPS.indexOf(b.group));
