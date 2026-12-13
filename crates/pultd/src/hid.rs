@@ -6,7 +6,7 @@
 //! mapped like any other controller. Control names and feedback styles live
 //! in the device's profile in [`pult_core::input`].
 
-use pult_core::input::BRIDGE_DISPLAY;
+use pult_core::input::{BRIDGE_COLOR, BRIDGE_DISPLAY};
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::Duration;
@@ -322,6 +322,16 @@ impl Bridge for KontrolF1 {
 
     fn feedback(&mut self, m: &[u8]) -> bool {
         let before = self.lights;
+        if let Some(&[pad, r, g, b, ..]) = m.strip_prefix(&BRIDGE_COLOR[..]) {
+            if pad < 16 {
+                let i = 25 + pad as usize * 3;
+                // Red is the weak LED: give it a little more (see set_pad).
+                self.lights[i] = b.min(127);
+                self.lights[i + 1] = r.min(127);
+                self.lights[i + 2] = (g as u16 * 3 / 4) as u8;
+            }
+            return self.lights != before;
+        }
         if let Some(text) = m.strip_prefix(&BRIDGE_DISPLAY[..]) {
             let text = text.strip_suffix(&[0xf7]).unwrap_or(text);
             let mut chars = [b' '; 2];

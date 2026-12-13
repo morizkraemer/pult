@@ -11,8 +11,10 @@
   import { engine } from '../lib/engine.svelte';
   import { gridWidth } from '../lib/ring.svelte';
   import { MODES } from '../lib/input';
+  import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
+  const KEY_LABELS = [...new Set([...COMMAND_KEYS, ...CONTROLLER_KEYS].map((k) => k.l))];
   import {
-    bindingsFor, controlKey, controlLabel, ctlName, EXTRA_PLAYS, findSections, fromTemplate, newId, readControllers, stripRows, stripsOf, TEMPLATES,
+    bindingsFor, controlKey, controlLabel, ctlName, extraPlays, findSections, fromTemplate, newId, readControllers, stripRows, stripsOf, TEMPLATES,
     type Controller, type Ctl, type CtlKind, type ExtraPlay, type RowPlay, type Section, type SectionKind,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
@@ -188,6 +190,18 @@
   });
   onDestroy(() => { if (engine.snap?.input?.learning) learn(false); });
 
+  // While this page is open, controller input does nothing in the console;
+  // the controls show their section colour (RGB pads) or a dim light, and
+  // the selected ones blink. Refreshed every 2 s (the engine drops it after 5).
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const editLights = $derived(!c?.device ? [] : c.ctls.filter((k) => k.control).map((k) => {
+    const col = colorOf(k.id);
+    return { device: c.device, control: k.control, ...(col ? { color: rgb(col) } : {}), selected: sel.includes(k.id) };
+  }));
+  $effect(() => { engine.fire({ cmd: 'input_edit', lights: editLights }); });
+  const keepAlive = setInterval(() => engine.fire({ cmd: 'input_edit', lights: $state.snapshot(editLights) }), 2000);
+  onDestroy(() => { clearInterval(keepAlive); engine.fire({ cmd: 'input_edit', lights: null }); });
+
   // ---- sections ----------------------------------------------------------
   const SKINDS: { id: SectionKind; label: string }[] = [{ id: 'strips', label: 'Strips' }, { id: 'bank', label: 'Knob bank' }, { id: 'pads', label: 'Pads' }, { id: 'extras', label: 'Extras' }];
   function findStrips() {
@@ -266,7 +280,7 @@
       </div>
     </Window>
   {:else}
-    <Window title={c.name} info="{c.device || 'no device'} · {bound} binding{bound === 1 ? '' : 's'}" style="flex:1">
+    <Window title={c.name} info="{c.device || 'no device'} · {bound} binding{bound === 1 ? '' : 's'} · controller input paused while this page is open" style="flex:1">
       {#snippet right()}<button type="button" class="tile c xs" class:warn={delArmed} onclick={remove}>{delArmed ? 'Tap again: delete' : 'Delete controller'}</button>{/snippet}
       <div class="ed">
         <div class="bar">
@@ -390,7 +404,7 @@
                   {#if k}
                     <span class="dim ell">{label(k)}</span>
                     <Select label="Plays" value={s.extras?.[id] ?? 'none'} onchange={(v) => setSection(s.id, { extras: { ...(s.extras ?? {}), [id]: v as ExtraPlay } })}
-                      options={EXTRA_PLAYS.map((x) => ({ value: x.id, label: x.label }))} />
+                      options={extraPlays(k.kind !== 'key' && k.kind !== 'pad', KEY_LABELS).map((x) => ({ value: x.id, label: x.label }))} />
                   {/if}
                 {/each}
               </div>

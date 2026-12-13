@@ -554,6 +554,27 @@ pub struct InputRuntime {
     /// Last value and time (engine seconds) of every control that moved
     /// (not DMX), so screens can light the control up (Menu > Controllers).
     pub hw: BTreeMap<(String, Control), (f32, f64)>,
+    /// Menu > Controllers is open: controller input does nothing in the
+    /// console, and the controls show the editor's lights instead.
+    edit: Vec<EditLight>,
+    /// Seconds the editor's lights stay without a refresh (a closed or
+    /// crashed screen must not leave the controller dead).
+    edit_left: f32,
+    edit_sent: BTreeMap<(String, Control), Vec<u8>>,
+    /// Lights the editor lit, to turn off when it closes.
+    edit_off: Vec<(String, Control)>,
+}
+
+/// One control's light while Menu > Controllers is open: its section
+/// colour (RGB pads show it, others light dim), selected ones blink.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EditLight {
+    pub device: String,
+    pub control: Control,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
+    #[serde(default)]
+    pub selected: bool,
 }
 
 /// Encoder step per tick of a relative encoder (the same as a wheel notch).
@@ -568,6 +589,44 @@ impl InputRuntime {
         self.learning = on;
         self.learned = None;
         self.learn_values.clear();
+    }
+
+    /// Menu > Controllers is open (and refreshed in the last 5 s).
+    pub fn editing(&self) -> bool {
+        self.edit_left > 0.0
+    }
+
+    /// The editor's lights (None = editor closed): controller input stops
+    /// acting until it closes or stops refreshing for 5 s.
+    pub fn set_edit(&mut self, lights: Option<Vec<EditLight>>) {
+        match lights {
+            Some(l) => {
+                let keep: Vec<(String, Control)> = l
+                    .iter()
+                    .map(|e| (e.device.clone(), e.control.clone()))
+                    .collect();
+                for k in self.edit_sent.keys() {
+                    if !keep.contains(k) {
+                        self.edit_off.push(k.clone());
+                    }
+                }
+                self.edit_sent.retain(|k, _| keep.contains(k));
+                self.edit = l;
+                self.edit_left = 5.0;
+            }
+            None => self.end_edit(),
+        }
+    }
+
+    fn end_edit(&mut self) {
+        let devices: Vec<String> = self.edit.iter().map(|e| e.device.clone()).collect();
+        self.edit_off.extend(self.edit_sent.keys().cloned());
+        self.edit_sent.clear();
+        self.edit.clear();
+        self.edit_left = 0.0;
+        for d in devices {
+            self.resend(&d);
+        }
     }
 
     /// Forget feedback sent to `device` so everything is sent again (it
@@ -634,10 +693,15 @@ impl InputRuntime {
         seen.kind = kind;
         seen.last_seen = now;
         if kind != "dmx" {
-            self.hw.insert((ev.device.clone(), ev.control.clone()), (ev.value, now));
+            self.hw
+                .insert((ev.device.clone(), ev.control.clone()), (ev.value, now));
         }
         if self.learning {
             self.learn_event(ev);
+            return vec![];
+        }
+        // Menu > Controllers open: the hardware only shows up there.
+        if self.editing() {
             return vec![];
         }
         let mut out = Vec::new();
@@ -790,7 +854,56 @@ impl InputRuntime {
         let mut fb = Vec::new();
         self.clock += dt as f64;
         let blink_on = ((self.clock * BLINK_HZ * 2.0) as u64).is_multiple_of(2);
+        if self.edit_left > 0.0 {
+            self.edit_left -= dt;
+            if self.edit_left <= 0.0 {
+                self.end_edit();
+            }
+        }
+        for (d, c) in std::mem::take(&mut self.edit_off) {
+            if outputs(&d) {
+                if let Some(m) = edit_message(&d, &c, None, Light::Off) {
+                    fb.push(Feedback { device: d, midi: m });
+                }
+            }
+        }
+        for e in &self.edit {
+            if !outputs(&e.device) {
+                continue;
+            }
+            let light = if e.selected {
+                Light::Blink
+            } else if e.color.is_some() {
+                Light::Dim
+            } else {
+                Light::Off
+            };
+            let Some(m) = edit_message(
+                &e.device,
+                &e.control,
+                e.color,
+                if e.selected && !blink_on {
+                    Light::Off
+                } else {
+                    light
+                },
+            ) else {
+                continue;
+            };
+            let key = (e.device.clone(), e.control.clone());
+            if self.edit_sent.get(&key) != Some(&m) {
+                self.edit_sent.insert(key, m.clone());
+                fb.push(Feedback {
+                    device: e.device.clone(),
+                    midi: m,
+                });
+            }
+        }
+        let editing = self.editing();
         for b in bindings {
+            if editing {
+                continue;
+            }
             let key = (b.device.clone(), b.control.clone());
             if b.mode == InputMode::Rate {
                 if let (Some(s), InputTarget::Encoder { index }) =
@@ -1360,6 +1473,46 @@ fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> 
     })
 }
 
+/// Pult's own message to its HID bridge: pad colour (pad, r, g, b 0-127).
+pub const BRIDGE_COLOR: [u8; 4] = [0xf0, 0x7d, b'P', b'C'];
+
+/// A light for Menu > Controllers: the colour on RGB pads (full when On,
+/// a third when Dim), else the device's own LED levels. Motor faders and
+/// LED rings (echo controls) are left alone.
+fn edit_message(
+    device: &str,
+    c: &Control,
+    color: Option<[u8; 3]>,
+    light: Light,
+) -> Option<Vec<u8>> {
+    let p = profile_for(device)?;
+    let rgb = match light {
+        Light::Off => [0, 0, 0],
+        Light::Dim => color
+            .map(|[r, g, b]| [r / 3, g / 3, b / 3])
+            .unwrap_or([60, 60, 60]),
+        Light::On | Light::Blink => color.unwrap_or([255, 255, 255]),
+    };
+    if let Some(m) = p.color_message(c, rgb) {
+        return Some(m);
+    }
+    match p.feedback(c)? {
+        FeedbackStyle::Echo => None,
+        FeedbackStyle::Led { .. } => {
+            let b = Binding {
+                device: device.to_string(),
+                control: c.clone(),
+                target: InputTarget::Blackout,
+                mode: InputMode::Auto,
+                feedback: None,
+                name: None,
+                surface: None,
+            };
+            feedback_message(&b, Look::light(light), true)
+        }
+    }
+}
+
 // ---- device profiles ----------------------------------------------------
 
 /// How a profile lights a control.
@@ -1577,6 +1730,40 @@ impl Profile {
             "kontrol-f1" => {
                 let mut m = BRIDGE_DISPLAY.to_vec();
                 m.extend(text.bytes().filter(|b| b.is_ascii() && *b >= 0x20).take(2));
+                m.push(0xf7);
+                Some(m)
+            }
+            _ => None,
+        }
+    }
+
+    /// A message that lights an RGB pad in a colour (0-255 each), if the
+    /// control can show colours.
+    pub fn color_message(&self, c: &Control, [r, g, b]: [u8; 3]) -> Option<Vec<u8>> {
+        match (self.id, c) {
+            (
+                "kontrol-f1",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 0..=15,
+                },
+            ) => {
+                let mut m = BRIDGE_COLOR.to_vec();
+                m.extend([*n, r / 2, g / 2, b / 2, 0xf7]);
+                Some(m)
+            }
+            // APC mini mk2 RGB sysex (0x24): start pad, end pad, then R, G, B as MSB/LSB pairs.
+            (
+                "apc-mini-mk2",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 0..=63,
+                },
+            ) => {
+                let mut m = vec![0xf0, 0x47, 0x7f, 0x4f, 0x24, 0x00, 0x08, *n, *n];
+                for v in [r, g, b] {
+                    m.extend([v >> 7, v & 0x7f]);
+                }
                 m.push(0xf7);
                 Some(m)
             }
@@ -1842,13 +2029,27 @@ mod tests {
             _ => unreachable!(),
         };
         let mut rate = bind(
-            Control::Cc { channel: 1, number: 16 },
-            InputTarget::ExecutorKnob { slot, func: crate::KnobFunction::Rate, page: None },
+            Control::Cc {
+                channel: 1,
+                number: 16,
+            },
+            InputTarget::ExecutorKnob {
+                slot,
+                func: crate::KnobFunction::Rate,
+                page: None,
+            },
         );
         rate.mode = InputMode::RelativeTwos;
         let speed = bind(
-            Control::Cc { channel: 1, number: 17 },
-            InputTarget::ExecutorKnob { slot, func: crate::KnobFunction::Speed, page: None },
+            Control::Cc {
+                channel: 1,
+                number: 17,
+            },
+            InputTarget::ExecutorKnob {
+                slot,
+                func: crate::KnobFunction::Speed,
+                page: None,
+            },
         );
         let b = vec![rate, speed];
         let mut rt = InputRuntime::default();
@@ -2094,6 +2295,66 @@ mod tests {
                 midi: vec![0x90, 22, 0]
             }]
         );
+    }
+
+    #[test]
+    fn controller_editor_blocks_input_and_lights_pads() {
+        let show = sample_show();
+        let mut st = EngineState::default();
+        let f1 = "Traktor Kontrol F1";
+        let b = vec![Binding {
+            device: f1.into(),
+            ..bind(
+                Control::Note {
+                    channel: 1,
+                    number: 0,
+                },
+                InputTarget::Blackout,
+            )
+        }];
+        let mut rt = InputRuntime::default();
+        rt.set_edit(Some(vec![EditLight {
+            device: f1.into(),
+            control: Control::Note {
+                channel: 1,
+                number: 0,
+            },
+            color: Some([200, 0, 0]),
+            selected: false,
+        }]));
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        let fb: Vec<_> = fb
+            .into_iter()
+            .filter(|f| !f.midi.starts_with(&BRIDGE_DISPLAY))
+            .collect();
+        assert_eq!(fb.len(), 1, "only the editor light, no binding feedback");
+        assert_eq!(
+            fb[0].midi,
+            [&BRIDGE_COLOR[..], &[0, 33, 0, 0, 0xf7]].concat()
+        );
+        let press = InputEvent::from_midi(f1, &[0x90, 0, 127]).unwrap();
+        rt.event(&show, &b, &mut st, &press, 0.0);
+        assert!(!st.blackout, "input does nothing while the editor is open");
+        assert!(rt.hw.contains_key(&(
+            f1.to_string(),
+            Control::Note {
+                channel: 1,
+                number: 0
+            }
+        )));
+        // Not refreshed for 5 s: input works again, the pad light goes off.
+        let (_, fb) = rt.tick(&show, &b, &st, 5.1, &|_| true);
+        assert!(!rt.editing());
+        let fb: Vec<_> = fb
+            .into_iter()
+            .filter(|f| f.midi.starts_with(&BRIDGE_COLOR))
+            .collect();
+        assert_eq!(
+            fb[0].midi,
+            [&BRIDGE_COLOR[..], &[0, 0, 0, 0, 0xf7]].concat()
+        );
+        rt.event(&show, &b, &mut st, &press, 0.1);
+        assert!(st.blackout);
     }
 
     #[test]

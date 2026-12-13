@@ -525,6 +525,7 @@ impl Engine {
             .collect();
         json!({
             "learning": self.input.learning,
+            "editing": self.input.editing(),
             "learned": self.input.learned,
             "devices": devices,
             // Per binding (same order as show.input.bindings): feedback on.
@@ -1117,6 +1118,7 @@ impl Engine {
                 self.show_rev += 1;
             }
             Command::InputLearn { on } => self.input.learn(on),
+            Command::InputEdit { lights } => self.input.set_edit(lights),
             Command::KeyLights { lights, typing } => {
                 self.input.key_lights = lights;
                 self.input.typing = typing;
@@ -1227,7 +1229,9 @@ impl Engine {
             Command::ExecKnob { at, func, value } => {
                 let id = exec_id(show, st, &at)?;
                 match show.executor(id).map(|e| e.assignment.clone()) {
-                    Some(pult_core::Assignment::Sequence(seq)) => st.set_knob(show, func, seq, value, now),
+                    Some(pult_core::Assignment::Sequence(seq)) => {
+                        st.set_knob(show, func, seq, value, now)
+                    }
                     _ => return Err("the executor has no sequence".into()),
                 }
             }

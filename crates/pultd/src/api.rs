@@ -465,6 +465,11 @@ pub enum Command {
     InputLearn {
         on: bool,
     },
+    /// Menu > Controllers open (lights) or closed (None): controller input
+    /// stops acting, the controls show these lights. Refresh within 5 s.
+    InputEdit {
+        lights: Option<Vec<pult_core::input::EditLight>>,
+    },
     /// Replace the whole controller setup.
     SetInput {
         input: pult_core::input::InputConfig,

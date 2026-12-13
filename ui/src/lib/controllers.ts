@@ -30,7 +30,8 @@ export type KnobFn = 'speed' | 'rate' | 'master';
 export type RowPlay =
   | { plays: 'strip'; func?: KnobFn; key?: number }
   | { plays: 'own'; first: number };
-export type ExtraPlay = 'none' | 'page_prev' | 'page_next' | 'grand_master' | 'blackout' | 'pads_mode' | 'focus' | `key:${string}`;
+/** What an extra control plays: a fixed target, or `key:<label>`, `enc:<n>`, `page:<n>`, `ring:<cols>:<rows>`, `fader:<slot>`, `exec:<slot>:<key>`. */
+export type ExtraPlay = string;
 export type SectionKind = 'strips' | 'bank' | 'pads' | 'extras';
 export interface Section {
   id: string;
@@ -215,18 +216,42 @@ function stripTarget(kind: CtlKind, play: RowPlay, st: Strip): InputTarget | nul
 }
 
 export function extraTarget(p: ExtraPlay): InputTarget | null {
-  if (p === 'none') return null;
-  if (p === 'focus') return { kind: 'encoder', index: 0 };
-  if (p.startsWith('key:')) return { kind: 'key', key: p.slice(4) };
-  return { kind: p } as InputTarget;
+  const [k, a, b] = p.split(':');
+  switch (k) {
+    case 'none': return null;
+    case 'focus': return { kind: 'encoder', index: 0 };
+    case 'cursor': return { kind: 'encoder', index: 9 };
+    case 'enc': return { kind: 'encoder', index: Number(a) };
+    case 'key': return { kind: 'key', key: p.slice(4) };
+    case 'page': return { kind: 'page', page: Number(a) };
+    case 'ring': return { kind: 'ring_move', cols: Number(a), rows: Number(b) };
+    case 'fader': return { kind: 'executor_fader', slot: Number(a) };
+    case 'exec': return { kind: 'executor_key', slot: Number(a), key: Number(b) };
+    case 'page_prev': case 'page_next': case 'grand_master': case 'blackout': case 'pads_mode': return { kind: k };
+    default: return null;
+  }
 }
 
-export const EXTRA_PLAYS: { id: ExtraPlay; label: string }[] = [
-  { id: 'none', label: 'Nothing' }, { id: 'page_prev', label: 'Page −' }, { id: 'page_next', label: 'Page +' },
-  { id: 'grand_master', label: 'Grand master' }, { id: 'blackout', label: 'Blackout' }, { id: 'pads_mode', label: 'Pads mode (ring)' },
-  { id: 'focus', label: 'Focused value (encoder)' },
-  ...['Go+', 'Go-', 'Pause', 'Off', 'Store', 'Clear', 'Please', 'Select', 'Next', 'Prev'].map((k) => ({ id: `key:${k}` as ExtraPlay, label: `Key ${k}` })),
-];
+/** Everything an extra control can play. `turn`: knobs, encoders, faders; else keys and pads.
+ * `keys`: the command key labels (lib/commandKeys). */
+export function extraPlays(turn: boolean, keys: string[]): { id: ExtraPlay; label: string }[] {
+  const none = { id: 'none', label: 'Nothing' };
+  if (turn) return [
+    none, { id: 'grand_master', label: 'Grand master' }, { id: 'focus', label: 'Focused value (the value tapped last)' },
+    { id: 'cursor', label: 'List cursor (list or pool used last)' },
+    ...[1, 2, 3, 4, 5, 6].map((n) => ({ id: `enc:${n}`, label: `Encoder ${n} (encoder bar)` })),
+    ...Array.from({ length: 30 }, (_, i) => ({ id: `fader:${i + 1}`, label: `Executor ${i + 1} fader` })),
+  ];
+  return [
+    none, { id: 'page_prev', label: 'Page −' }, { id: 'page_next', label: 'Page +' },
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: `page:${n}`, label: `Page ${n}` })),
+    { id: 'blackout', label: 'Blackout' }, { id: 'pads_mode', label: 'Pads mode (ring)' },
+    ...([[0, -1, '▲ 1 row'], [0, 1, '▼ 1 row'], [-1, 0, '◀ 1 column'], [1, 0, '▶ 1 column'], [0, -4, '▲ 4 rows'], [0, 4, '▼ 4 rows']] as const)
+      .map(([c, r, l]) => ({ id: `ring:${c}:${r}`, label: `Ring ${l}` })),
+    ...keys.map((k) => ({ id: `key:${k}`, label: `Key ${k}` })),
+    ...Array.from({ length: 30 }, (_, i) => [0, 1, 2, 3].map((k) => ({ id: `exec:${i + 1}:${k}`, label: `Executor ${i + 1} key ${k + 1}` }))).flat(),
+  ];
+}
 
 export function ctlName(c: Controller, k: Ctl): string {
   const same = c.ctls.filter((x) => x.kind === k.kind).sort(byPos);
