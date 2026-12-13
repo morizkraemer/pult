@@ -451,17 +451,30 @@ export interface PlaybackCol {
   /** Keys of the strip executor its controls play (1-4; 0 = none). */
   keys: number;
 }
-export interface PlaybackModel { cols: PlaybackCol[]; bank: { slot: number; turn: boolean }[]; bankCols: number }
+export interface PlaybackModel {
+  cols: PlaybackCol[];
+  /** Bank / pad executors that sit in no strip's column: drawn as a block on the side. */
+  bank: { slot: number; turn: boolean }[];
+  bankCols: number;
+  /** Extras (and anything else not in a strip): a column on the side, what each control does. */
+  extras: { name: string; play: ExtraPlay }[];
+}
 
-/** What the Playbacks window draws for a controller: its strips left to right, then its knob bank. */
+/**
+ * What the Playbacks window draws for a controller, in its shape: strips
+ * left to right; a knob bank or pad grid that sits over the strips (same
+ * columns on the hardware) is drawn in those strip columns, above or below
+ * the executor as on the hardware; the rest goes in a block on the side.
+ */
 export function playbackModel(c: Controller): PlaybackModel {
-  const cols: PlaybackCol[] = [];
+  type Placed = { y: number; cell: Cell };
+  const cols: (PlaybackCol & { x: number; faderY: number; cells: Placed[] })[] = [];
   for (const s of c.sections) {
     if (s.kind !== 'strips') continue;
     const v = stripsOf(c, s);
     for (const st of v.strips) {
-      const col: PlaybackCol = { slot: st.slot, above: [], below: [], keys: 0 };
-      const faderY = st.ctls.find((k) => k.kind === 'fader')?.y ?? Infinity;
+      const col = { slot: st.slot, above: [] as Cell[], below: [] as Cell[], keys: 0, x: st.x, cells: [] as Placed[],
+        faderY: st.ctls.find((k) => k.kind === 'fader')?.y ?? Math.max(...st.ctls.map((k) => k.y)) };
       for (const row of v.rows) {
         const k = st.ctls.find((x) => x.y === row.y);
         if (!k) continue;
@@ -470,20 +483,64 @@ export function playbackModel(c: Controller): PlaybackModel {
         if (row.play.plays === 'own') cell = turn ? { kind: 'own-knob', slot: row.play.first + st.index } : { kind: 'own-key', slot: row.play.first + st.index };
         else if (k.kind === 'knob' || k.kind === 'encoder') cell = { kind: 'fn', func: row.play.func ?? 'speed' };
         else if (k.kind === 'key' || k.kind === 'pad') col.keys = Math.max(col.keys, (row.play.key ?? 0) + 1);
-        if (cell) (row.y < faderY ? col.above : col.below).push(cell);
+        if (cell) col.cells.push({ y: row.y, cell });
       }
       cols.push(col);
     }
   }
   const bank: PlaybackModel['bank'] = [];
-  let bankCols = 0;
+  const side: Ctl[] = [];
   for (const s of c.sections) {
-    if (s.kind !== 'bank' || (s.plays ?? 'exec') !== 'exec') continue;
+    const exec = (s.kind === 'bank' && (s.plays ?? 'exec') === 'exec') || (s.kind === 'pads' && s.plays === 'exec');
+    if (!exec) continue;
     const g = gridOf(c, s);
-    bankCols = Math.max(bankCols, ...g.map((x) => x.col + 1));
-    for (const x of g) bank.push({ slot: (s.first ?? 1) + x.n, turn: x.ctl.kind !== 'key' && x.ctl.kind !== 'pad' });
+    const first = s.first ?? (s.kind === 'pads' ? 101 : 1);
+    for (const x of g) {
+      const turn = x.ctl.kind !== 'key' && x.ctl.kind !== 'pad';
+      const slot = s.kind === 'pads' ? first + x.row * 8 + x.col : first + x.n;
+      const col = cols.find((k) => k.x === x.ctl.x);
+      if (col) col.cells.push({ y: x.ctl.y, cell: turn ? { kind: 'own-knob', slot } : { kind: 'own-key', slot } });
+      else { bank.push({ slot, turn }); side.push(x.ctl); }
+    }
   }
-  return { cols, bank, bankCols };
+  const sideXs = [...new Set(side.map((k) => k.x))];
+  const extras: PlaybackModel['extras'] = [];
+  for (const s of c.sections) {
+    if (s.kind !== 'extras') continue;
+    for (const id of s.ctls) {
+      const k = c.ctls.find((x) => x.id === id);
+      const play = s.extras?.[id] ?? 'none';
+      if (k && play !== 'none') extras.push({ name: k.name || ctlName(c, k), play });
+    }
+  }
+  return {
+    cols: cols.map(({ x: _x, faderY, cells, ...col }) => {
+      cells.sort((a, b) => a.y - b.y);
+      return { ...col, above: cells.filter((p) => p.y < faderY).map((p) => p.cell), below: cells.filter((p) => p.y > faderY).map((p) => p.cell) };
+    }),
+    bank, bankCols: Math.max(0, sideXs.length), extras,
+  };
+}
+
+/** Label for what an extra plays (Playbacks side column). */
+export function extraLabel(p: ExtraPlay): string {
+  const [k, a, b] = p.split(':');
+  switch (k) {
+    case 'key': return p.slice(4);
+    case 'enc': return `Encoder ${a}`;
+    case 'page': return `Page ${a}`;
+    case 'ring': return `Ring ${Number(b) ? (Number(b) < 0 ? '▲' : '▼') : Number(a) < 0 ? '◀' : '▶'}`;
+    case 'fader': return `Fader ${a}`;
+    case 'exec': return `Exec ${a} key ${Number(b) + 1}`;
+    case 'focus': return 'Focused value';
+    case 'cursor': return 'List cursor';
+    case 'page_prev': return 'Page −';
+    case 'page_next': return 'Page +';
+    case 'grand_master': return 'Grand master';
+    case 'blackout': return 'Blackout';
+    case 'pads_mode': return 'Pads mode';
+    default: return '';
+  }
 }
 
 /** The controller a Playbacks window follows ('first', 'none' or an id). */

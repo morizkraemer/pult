@@ -11,8 +11,9 @@
   import StripKey from '../components/StripKey.svelte';
   import PlaybackLabels from './PlaybackLabels.svelte';
   import { execView, type ExecView } from '../lib/executors';
-  import { pickController, playbackModel, KNOB_FNS, type Cell, type PlaybackCol } from '../lib/controllers';
+  import { extraLabel, pickController, playbackModel, KNOB_FNS, type Cell, type PlaybackCol } from '../lib/controllers';
   import type { WindowSettings } from '../lib/layout';
+  import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
   // The strips of a controller (Menu > Controllers), in its order and
@@ -54,7 +55,16 @@
   const short = $derived(H > 0 && H < 300);
   const gmW = $derived(W < 560 ? 64 : 100);
   const bankW = $derived(model?.bank.length && W > 500 ? model.bankCols * 60 + 6 : 0);
-  const avail = $derived(Math.max(0, W - gmW - bankW - 8));
+  const extrasW = $derived(model?.extras.length && W > 640 ? 104 : 0);
+  // An extra tapped on screen does what its control does (command keys, pages, blackout).
+  function extraTap(p: string) {
+    if (p.startsWith('key:')) [...COMMAND_KEYS, ...CONTROLLER_KEYS].find((k) => k.l === p.slice(4))?.act();
+    else if (p === 'page_next' || p === 'page_prev') engine.fire({ cmd: 'page', page: Math.max(1, page + (p === 'page_next' ? 1 : -1)) });
+    else if (p.startsWith('page:')) engine.fire({ cmd: 'page', page: Number(p.slice(5)) });
+    else if (p === 'blackout') engine.fire({ cmd: 'blackout', on: !snap?.state.blackout });
+  }
+  const tappable = (p: string) => p.startsWith('key:') || p.startsWith('page') || p === 'blackout';
+  const avail = $derived(Math.max(0, W - gmW - bankW - extrasW - 8));
   const fit = $derived(Math.max(1, Math.min(execs.length, Math.floor((avail + 2) / 46))));
   let first = $state(0);
   const start = $derived(Math.min(first, Math.max(0, execs.length - fit)));
@@ -66,7 +76,7 @@
   const knobRoom = $derived(Math.max(0, H - 200 - keyCellsMax * 42));
   const knobH = $derived(cellsMax ? Math.max(48, Math.min(96, knobRoom / cellsMax)) : 0);
   const knobDial = $derived(knobH >= 64);
-  const knobSize = $derived(per < 70 ? 'S' : per < 110 ? 'M' : 'L');
+  const knobSize = $derived(per < 70 ? 'S' : per < 110 || knobH < 90 ? 'M' : 'L');
   const keysFit = $derived(per >= 160 ? 4 : per >= 120 ? 3 : per >= 84 ? 2 : per >= 48 ? 1 : 0);
   const keysShown = (slot: number) => Math.min(keysFit, colOf(slot)?.keys ?? 4);
 
@@ -135,6 +145,15 @@
       {/each}
     </div>
   {/if}
+  {#if extrasW && model}
+    <div class="extras">
+      {#each model.extras as e}
+        <button type="button" class="ex" disabled={!tappable(e.play)} onclick={() => extraTap(e.play)}>
+          <span class="m en">{e.name}</span><span class="ef">{extraLabel(e.play)}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
   <div class="gm" class:short style="width:{gmW}px">
     {#if fit < execs.length}
       <div class="shift">
@@ -164,6 +183,12 @@
   .krow { flex: none; display: flex; }
   .bank { flex: none; display: grid; gap: 2px; align-content: start; padding-left: 4px; border-left: 1px solid #2a2a2a; }
   .bk { height: 58px; display: flex; }
+  .extras { flex: none; width: 100px; display: flex; flex-direction: column; gap: 2px; overflow: auto; padding-left: 4px; border-left: 1px solid #2a2a2a; }
+  .ex { flex: none; height: 34px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; text-align: left; padding: 0 6px;
+    background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px; color: #ddd; overflow: hidden; }
+  .ex:disabled { opacity: 1; background: #151515; color: #aaa; cursor: default; }
+  .en { font-size: 8px; color: var(--dim); white-space: nowrap; }
+  .ef { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .strips { height: 100%; display: flex; gap: 2px; padding: 3px; position: relative; overflow: hidden; }
   .ring { position: absolute; top: 1px; bottom: 1px; border: 2px solid var(--rc); border-radius: 3px; pointer-events: none; box-sizing: border-box; }
   .ring.idle { border-style: dashed; }

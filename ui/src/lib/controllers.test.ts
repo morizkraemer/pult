@@ -47,6 +47,18 @@ describe('controllers', () => {
     expect(m.bankCols).toBe(2);
   });
 
+  it('a knob bank over the strips is drawn in their columns, extras on the side', () => {
+    const c = tpl('f1', 'Traktor Kontrol F1');
+    // Knobs out of the strips into a bank (Moriz's F1).
+    const knobs = c.ctls.filter((k) => k.kind === 'knob').map((k) => k.id);
+    c.sections[0].ctls = c.sections[0].ctls.filter((id) => !knobs.includes(id));
+    c.sections.push({ id: 'b', kind: 'bank', name: 'Knobs', ctls: knobs, first: 11, plays: 'exec' });
+    const m = playbackModel(c);
+    expect(m.bank).toEqual([]);
+    expect(m.cols[2].above).toEqual([{ kind: 'own-knob', slot: 13 }]);
+    expect(m.extras.find((e) => e.name === 'Browse')!.play).toBe('key:Clear');
+  });
+
   it('Find strips: columns with a fader or knob become strips, the rest extras', () => {
     const c: Controller = { id: 'k', name: 'x', device: 'd', sections: [], ctls: [
       ...[0, 1, 2].flatMap((x) => [{ id: `k${x}`, kind: 'knob' as const, x, y: 0 }, { id: `f${x}`, kind: 'fader' as const, x, y: 1 }]),

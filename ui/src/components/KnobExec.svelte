@@ -57,7 +57,7 @@
 {#if look === 'dial'}
   <div class="kd" class:s={size === 'S'} class:off={!on} data-kslot={x.slot}>
     {#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
-    {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}</div>{/if}
+    {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}{#if on && size !== 'S'}<span class="m pc2">{fn} {pct}</span>{/if}</div>{/if}
     <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
       <svg viewBox="0 0 100 100">
         <path d={arc(40, 1)} class="track" />
@@ -65,7 +65,6 @@
         <circle cx="50" cy="50" r="29" class="cap" />
         {#if on}<line x1="50" y1="50" x2={50 + 26 * Math.cos((225 - v * 270) * Math.PI / 180)} y2={50 - 26 * Math.sin((225 - v * 270) * Math.PI / 180)} class="ptr" />{/if}
       </svg>
-      {#if on && size === 'L' && !second}<span class="m rd">{fn} {pct}</span>{/if}
     </div>
     {#if !second}<button type="button" class="tile c key" class:sel={pressed} class:run={x.running && key === 'Go+'} disabled={!on}
       onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
@@ -106,7 +105,6 @@
   .fn2 { font-size: 10px; color: #c9b36a; letter-spacing: .02em; }
   .kd .cap { fill: #262626; stroke: #333; stroke-width: 1.5; }
   .kd .ptr { stroke: #ddd; stroke-width: 4; stroke-linecap: round; }
-  .kd .rd { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 9px; color: #c9b36a; pointer-events: none; }
   .kd .key { height: 34px; font-size: 11px; touch-action: none; }
   .kd .key:disabled { opacity: .3; }
   .kd.off .dial { cursor: default; }
