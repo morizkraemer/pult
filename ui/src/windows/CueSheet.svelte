@@ -698,7 +698,7 @@
 {#if cellPick && cue && engine.show && cue.lines[cellPick.i]}
   <Dropdown at={cellPick.at} title="Line {cellPick.i + 1} · {CELL_TITLE[cellPick.cell]}" bind:filter={cellFilter}
     choices={cellChoices(engine.show, cue.lines[cellPick.i], cellPick.cell, cellFilter)} none={cellPick.cell === 'mx' && cue.lines[cellPick.i].matricks_pool !== undefined}
-    onpick={pickCell} onclose={() => { cellPick = null; freshLine = null; }} />
+    onpick={pickCell} ontype={pickCell} onclose={() => { cellPick = null; freshLine = null; }} />
 {/if}
 {#if lineEdit && line && cue && seq && show && selLine !== null}
   <RecipeLine {show} sequence={seq.id} number={cue.number} index={selLine} {line} count={cue.lines.length} compact={size !== 'large'}

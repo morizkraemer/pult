@@ -5,14 +5,20 @@
   import { listCursor } from '../lib/cursor.svelte';
   import type { Choice } from '../lib/lineCells';
 
-  let { at, title, choices, filter = $bindable(''), none = false, numbers = true, onpick, onclose }: {
+  let { at, title, choices, filter = $bindable(''), none = false, numbers = true, actions = [], ontype, onpick, onclose }: {
     at: DOMRect; title: string; choices: Choice[]; filter?: string; none?: boolean;
     /** false: no number column (plain options). */
     numbers?: boolean;
+    /** Extra rows above the list (e.g. "Use selection"). */
+    actions?: { label: string; run: () => void }[];
+    /** Enter with nothing matching: try the typed text as it is (e.g. "Fixture 101"). */
+    ontype?: (text: string) => void;
     onpick: (words: string | null) => void; onclose: () => void;
   } = $props();
 
-  const W = $derived(Math.max(300, Math.min(480, at.width)));
+  const W = $derived(Math.max(240, Math.min(480, at.width)));
+  // Number column as wide as the longest number (1 → narrow, 21.20 → wider).
+  const nw = $derived(Math.max(2, ...choices.map((c) => c.no.length)) + 1);
   const left = $derived(Math.max(4, Math.min(innerWidth - W - 4, at.left)));
   const below = $derived(innerHeight - at.bottom > 260);
   let input: HTMLInputElement | undefined = $state();
@@ -24,13 +30,14 @@
 <div class="cp" style="left:{left}px;{below ? `top:${at.bottom + 2}px` : `bottom:${innerHeight - at.top + 2}px`};width:{W}px" role="dialog" aria-label={title}>
   <div class="hd"><b>{title}</b>
     <input bind:this={input} class="m" placeholder="type to filter" bind:value={filter}
-      onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter' && choices.length) onpick(choices[0].words); }} />
+      onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
   </div>
-  <div class="ls" class:plain={!numbers} role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '' }}>
+  <div class="ls" class:plain={!numbers} style="--nw:{nw}ch" role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '' }}>
+    {#each actions as a (a.label)}<button type="button" role="option" aria-selected="false" class="opt act" data-k={'@' + a.label} onclick={a.run}><span class="m n">›</span><span class="nm">{a.label}</span></button>{/each}
     {#if none}<button type="button" role="option" aria-selected="false" class="opt" data-k="" onclick={() => onpick(null)}><span class="m n">–</span><span class="nm dim">None</span></button>{/if}
     {#each choices as c (c.words)}
       <button type="button" role="option" class="opt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}><span class="m n">{c.no}</span><span class="nm">{c.name || '—'}</span></button>
-    {:else}<div class="dim none">{filter.trim() ? 'nothing matches' : 'nothing stored yet'}</div>{/each}
+    {:else}<div class="dim none">{filter.trim() ? (ontype ? 'nothing matches · Enter takes it as typed' : 'nothing matches') : 'nothing stored yet'}</div>{/each}
   </div>
 </div>
 
@@ -41,7 +48,7 @@
   .hd b { flex: none; color: var(--bright); font-weight: 600; }
   .hd input { flex: 1; min-width: 0; height: 28px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
   .ls { max-height: calc(8 * 32px); overflow-y: auto; }
-  .opt { display: grid; grid-template-columns: 56px 1fr; align-items: center; width: 100%; height: 32px; padding: 0 8px; text-align: left;
+  .opt { display: grid; grid-template-columns: var(--nw, 6ch) 1fr; gap: 8px; align-items: center; width: 100%; height: 32px; padding: 0 8px; text-align: left;
     background: none; border: 0; border-bottom: 1px solid #1c1c1c; color: var(--text); font: inherit; cursor: pointer; }
   .opt:hover { background: #171717; }
   .plain .opt { grid-template-columns: 1fr; }
@@ -50,5 +57,6 @@
   .opt .n { color: var(--dim); font-size: 12px; }
   .opt.on .n { color: var(--sel); }
   .opt .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .act .nm { color: var(--bright); }
   .none { padding: 8px; }
 </style>

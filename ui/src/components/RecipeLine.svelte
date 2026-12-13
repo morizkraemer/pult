@@ -65,7 +65,8 @@
   let ddAt = $state<DOMRect | null>(null);
   let ddFilter = $state('');
   function arm(box: Box, el?: HTMLElement) {
-    if (armed === box) return disarm();
+    // Tap the armed box again: reopen its list if it was closed, else disarm.
+    if (armed === box && ddAt) return disarm();
     ddFilter = '';
     ddAt = el?.getBoundingClientRect() ?? document.querySelector<HTMLElement>(`.pop button.ing[data-box="${box}"]`)?.getBoundingClientRect() ?? null;
     armed = box;
@@ -166,20 +167,12 @@
 {/snippet}
 
 {#snippet ingredients()}
-  <div class="sec">Ingredients · tap a box, then a pool tile, or type</div>
+  <div class="sec">Ingredients · tap a box, then pick from the list or a pool tile</div>
   <div class="ings">
     <button type="button" class="ing" data-box="sel" class:ed={armed === 'sel'} onclick={(e) => arm('sel', e.currentTarget)}><span class="n">Selection</span><span class="nm">{label(line, 'target')}{'group' in line.target ? ` · ${fixtures}` : ''}</span></button>
     <button type="button" class="ing" data-box="val" class:ed={armed === 'val'} class:phz={!!linePhaser(show, line)} onclick={(e) => arm('val', e.currentTarget)}><span class="n">Values</span><span class="nm">{label(line, 'content')}</span></button>
     <button type="button" class="ing" data-box="mx" class:ed={armed === 'mx'} onclick={(e) => arm('mx', e.currentTarget)}><span class="n">MAtricks</span><span class="nm">{line.matricks_pool !== undefined ? `MAtricks ${line.matricks_pool} ${(show.matricks ?? []).find((x) => x.id === line.matricks_pool)?.name ?? ''}` : '–'}</span></button>
   </div>
-  {#if armed}
-    <div class="typed">
-      <input class="m" placeholder={armed === 'sel' ? 'Group number, or Fixture 101' : armed === 'val' ? 'Preset 4.2' : 'MAtricks 20'} bind:value={typed} onkeydown={(e) => e.key === 'Enter' && enter()} />
-      <button type="button" class="tile c" onclick={enter}>Set</button>
-      {#if armed === 'mx' && line.matricks_pool !== undefined}<button type="button" class="tile c" onclick={() => { const l = { ...line }; delete l.matricks_pool; put(l); disarm(); }}>None</button>{/if}
-      {#if armed === 'sel'}<button type="button" class="tile c" onclick={useSelection}>Use selection</button>{/if}
-    </div>
-  {/if}
 {/snippet}
 
 {#snippet matricks(cols: number)}
@@ -254,6 +247,8 @@
 {#if armed && ddAt}
   <Dropdown at={ddAt} title={{ sel: 'Selection', val: 'Values', mx: 'MAtricks' }[armed]} bind:filter={ddFilter} {choices}
     none={armed === 'mx' && line.matricks_pool !== undefined}
+    actions={armed === 'sel' ? [{ label: 'Use selection', run: useSelection }] : []}
+    ontype={(t) => { typed = t; enter(); }}
     onpick={(w) => { if (w === null) { const l = { ...line }; delete l.matricks_pool; put(l); disarm(); } else choose(w); }}
     onclose={() => (ddAt = null)} />
 {/if}
@@ -282,9 +277,6 @@
   .ing.ed { border-color: var(--sel-line); background: var(--sel-bg); color: var(--sel); }
   .ing.phz .nm { color: var(--phaser); }
   .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .typed { display: flex; gap: 4px; }
-  .typed input { flex: 1; min-width: 0; height: 32px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
-  .typed .tile { width: 96px; height: 32px; }
   .g { display: grid; gap: 6px; }
   .stp { display: flex; align-items: stretch; border: 1px solid var(--tile-line); border-radius: 2px; background: var(--tile); height: 44px; box-sizing: border-box; min-width: 0; }
   .stp > button:first-child, .stp > button:last-child { width: 40px; border: 0; background: #222; color: var(--text); font-size: 16px; flex: none; }
