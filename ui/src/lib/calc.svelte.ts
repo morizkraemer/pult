@@ -37,6 +37,9 @@ export type CalcRequest = {
    *  and Please hands back in and out. `out` null = linked to in (a plain
    *  time), undefined = unchanged; `in` undefined = unchanged. */
   split?: (inV: number | undefined, out: number | null | undefined) => void;
+  /** An empty value is allowed: Please with nothing typed runs this (e.g. a
+   *  line's fade back to "follow the cue"). Also shown as a special key. */
+  clear?: CalcKey;
 };
 
 class Calc {
@@ -52,6 +55,7 @@ class Calc {
     const r = this.req;
     if (!r) return false;
     const R = r.readouts?.[ro];
+    if (r.clear && !text.trim()) { this.close(); r.clear.run(); return true; }
     if (text.includes('/')) {
       if (!r.split) { this.error = 'No in/out split here'; return false; }
       const t = parseCalcSplit(text, { kind: r.kind, min: r.min, max: r.max });
@@ -110,7 +114,7 @@ const num = (s: string | null | undefined) => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-function setInput(el: HTMLInputElement, v: number) {
+function setInput(el: HTMLInputElement, v: number | string) {
   // Through the native setter so bind:value and onchange both see it.
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
   set?.call(el, String(v));
@@ -159,6 +163,8 @@ export function openForInput(el: HTMLInputElement) {
     integer: el.type === 'number' && step !== 'any' && (stepN === undefined || Number.isInteger(stepN)),
     anchor: el.getBoundingClientRect(),
     apply: (v) => setInput(el, v),
+    // data-calc-clear="<label>": the field may be emptied (Please with nothing typed, or the key).
+    ...(el.dataset.calcClear ? (() => { const k = { label: el.dataset.calcClear, run: () => setInput(el, '') }; return { clear: k, specials: [k] }; })() : {}),
   });
 }
 
