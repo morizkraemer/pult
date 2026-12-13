@@ -479,8 +479,8 @@ fn off_fades_out_over_off_fade_then_releases() {
     assert_eq!(dmx(&show, &st, 11.0, SPOT1 + 4), 128);
     assert_eq!(
         dmx(&show, &st, 11.0, SPOT1 + 6),
-        255,
-        "colour held while fading"
+        128,
+        "colour fades back with the off fade too (MA3 OffCue)"
     );
     assert!(!st.tick(&show, 11.9));
     assert!(st.tick(&show, 12.0));
