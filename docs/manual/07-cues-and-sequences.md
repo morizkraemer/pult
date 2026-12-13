@@ -37,7 +37,9 @@ Before you pick one, the sequence on executor 1.1 is selected.
 | `Store Cue 5 /color /position` | Only those feature groups (filter) |
 | `Store Cue 5 /cueonly` | The change doesn't track into cue 6 |
 
-A new cue has fade 0, trigger Go.
+A new cue has fade 0, trigger Go. With an empty programmer, Store makes an
+empty cue (and its sequence, if new), as MA3 does; a cue that exists is left
+alone.
 
 ### Store into a cue that exists: Store options
 

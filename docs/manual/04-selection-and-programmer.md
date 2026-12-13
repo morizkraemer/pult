@@ -40,6 +40,8 @@ Cook](07-cues-and-sequences.md#recipes-and-cook)).
 
 `Store Group 5 "Front"`, or **Store** then tap an empty tile in the *Groups*
 pool. A group keeps the selection order and, if set, the selection grid.
+With nothing selected, Store makes an empty group (MA3); a group that exists
+is left alone. `Store Layout n` with nothing selected makes an empty layout.
 
 ## Give values
 

@@ -304,3 +304,26 @@ mod tests {
         assert!(show.refresh_cooked().is_empty());
     }
 }
+
+#[cfg(test)]
+mod store_empty {
+    use crate::edit::StoreMode;
+    use crate::model::PresetRef;
+    use crate::sample::sample_show;
+    use crate::state::*;
+
+    #[test]
+    fn store_makes_empty_objects_like_ma3() {
+        let mut show = sample_show();
+        let st = EngineState::default();
+        store_group(&mut show, &st, 77, None).unwrap();
+        assert!(show.group(77).unwrap().fixtures.is_empty());
+        assert!(store_group(&mut show, &st, 77, None).is_err(), "an existing group is left alone");
+        let id = store_preset(&mut show, &st, &PresetRef::Address("21.20".into()), None, None, None, None).unwrap();
+        assert!(show.preset(id).unwrap().global.is_empty());
+        assert!(store_preset(&mut show, &st, &PresetRef::Address("21.20".into()), None, None, None, None).is_err());
+        let n = store_cue_with(&mut show, &st, 88, Some(1.0), None, None, StoreMode::Merge, false, &[], Default::default(), false).unwrap();
+        assert_eq!(n, 1.0);
+        assert!(show.sequence(88).unwrap().cues[0].lines.is_empty());
+    }
+}

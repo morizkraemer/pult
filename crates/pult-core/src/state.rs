@@ -3622,7 +3622,12 @@ pub fn store_cue_with(
     skip_tracked: bool,
 ) -> Result<f32, StateError> {
     use crate::edit::StoreMode;
-    if state.programmer.is_empty() {
+    // MA3 stores anything empty: with nothing in the programmer a new cue
+    // (and its sequence) is made empty. An existing cue is left alone.
+    let cue_exists = number.is_some_and(|n| {
+        show.sequence(seq).is_some_and(|s| s.cues.iter().any(|c| c.number == n))
+    });
+    if state.programmer.is_empty() && (cue_exists || mode == StoreMode::Remove) {
         return Err(StateError::EmptyProgrammer);
     }
     if let Some(n) = number {
@@ -3683,7 +3688,7 @@ pub fn store_cue_with(
             values,
         )
     };
-    if lines.is_empty() && mode != StoreMode::Remove {
+    if lines.is_empty() && mode != StoreMode::Remove && (cue_exists || !state.programmer.is_empty()) {
         return Err(StateError::EmptyProgrammer);
     }
     if show.sequence(seq).is_none() {
@@ -3875,7 +3880,14 @@ pub fn store_group(
     name: Option<String>,
 ) -> Result<(), StateError> {
     if state.programmer.selection.is_empty() {
-        return Err(StateError::NoSelection);
+        // MA3 stores anything empty: a new group is made empty; an
+        // existing one is left alone.
+        if show.group(id).is_some() {
+            return Err(StateError::NoSelection);
+        }
+        show.groups.push(Group { id, name: name.unwrap_or_else(|| format!("Group {id}")), fixtures: vec![], grid: vec![] });
+        show.groups.sort_by_key(|g| g.id);
+        return Ok(());
     }
     let name = name
         .or_else(|| show.group(id).map(|g| g.name.clone()))
@@ -3965,10 +3977,14 @@ pub fn store_preset(
     // of MAtricks, selection grid and Change Phase (every line that runs
     // this phaser), plus the MAtricks themselves.
     let prog_spread = prog_line.map(|line| programmer_spread(show, state, &phaser_key(line)));
-    if state.programmer.values.is_empty() && prog_phaser.is_none() {
+    let existing = show.resolve_preset(preset).map(|p| p.id);
+    // MA3 stores anything empty: with an empty programmer a new preset is
+    // made empty; an existing one is left alone. A programmer that holds
+    // only other features still stores nothing (see below).
+    let empty = state.programmer.values.is_empty() && prog_phaser.is_none();
+    if empty && existing.is_some() {
         return Err(StateError::EmptyProgrammer);
     }
-    let existing = show.resolve_preset(preset).map(|p| p.id);
     // MA3: a feature pool only takes its own feature group's attributes
     // (the All pool takes any). When nothing in the programmer fits, nothing
     // is stored: no empty preset is made and an existing one is left alone,
@@ -3982,7 +3998,7 @@ pub fn store_preset(
             }
         },
     };
-    if let Some(k) = target_kind.filter(|k| *k != PresetKind::All) {
+    if let Some(k) = target_kind.filter(|k| !empty && *k != PresetKind::All) {
         let fits = |a: &crate::Attribute| a.family() == k;
         let any_value = state.programmer.values.values().any(|v| v.keys().any(fits));
         let any_phaser = prog_phaser
@@ -4054,6 +4070,9 @@ pub fn store_preset(
             show.presets.len() - 1
         }
     };
+    if empty {
+        return Ok(show.presets[idx].id);
+    }
     let types: BTreeMap<FixtureId, FixtureTypeId> = show
         .fixtures
         .iter()

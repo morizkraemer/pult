@@ -36,6 +36,10 @@ A feature pool only takes values of its feature group: storing colour values
 into the Position pool stores nothing and says so. Pool 21 All takes
 everything.
 
+With an empty programmer, Store makes an empty preset in a free slot (MA3
+stores anything empty); a preset that exists is left alone. Empty presets are
+handy as targets for Layout elements with **Copy into**.
+
 Storing into a preset that already holds something asks (Store options
 pop-up): **Merge** (add the programmer), **Overwrite** (replace),
 **Remove** (take the programmer's attributes out), **Cancel**. Type the

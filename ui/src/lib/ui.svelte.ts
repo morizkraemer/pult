@@ -200,7 +200,7 @@ class Ui {
       }
       case 'store': {
         const sel = engine.snap?.state.programmer.selection ?? [];
-        if (!sel.length && !one) throw new Error('select fixtures to store into a new layout');
+        // MA3 stores anything empty: no selection makes an empty layout.
         let l: Layout = one ?? { id: a.id, name: `Layout ${a.id}`, items: arrange('grid', sel) };
         if (one && sel.length) {
           const add = sel.filter((f) => !one.items.some((i) => String(i.fixture) === String(f)));
