@@ -30,8 +30,8 @@
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
-  import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
-    type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem } from '../lib/layouts';
+  import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
+    type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem, type Guide } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
 
@@ -73,7 +73,11 @@
   const locked = $derived(settings.lock === true);
   $effect(() => { if (locked) untrack(() => { edit = false; }); });
   const showSel = $derived(settings.showsel !== false);
+  // Snap Off (0) = free placement; Alt / Option held while dragging does the same once.
+  const snapOff = $derived(settings.snap === 0 || settings.snap === 'off');
   const snapStep = $derived([0.25, 0.5, 1].includes(Number(settings.snap)) ? Number(settings.snap) : 0.5);
+  /** Grid drawn on every snap point; every 2nd / 4th when the dots would be closer than ~12 px. */
+  const gridGap = $derived.by(() => { const ppu = Math.min((W || 800) / (box.w || 1), (H || 500) / (box.h || 1)); let g = snapStep; while (g * ppu < 12 && g < 8) g *= 2; return g; });
   const gridStyle = $derived(settings.grid === 'lines' || settings.grid === 'off' ? settings.grid : 'dots');
   const fitType = $derived(settings.fit === 'canvas' || settings.fit === 'both' ? settings.fit : 'elements');
   const snap = (v: number) => (snapStep === 0.5 ? snapHalf(v) : Math.round(v / snapStep) * snapStep);
@@ -273,7 +277,7 @@
     // Picked elements in pick order; else the selected fixtures in selection order.
     const list = pickedItems.length ? pickedItems : order().map((f) => stored.items.find((i) => i.fixture === f)).filter((i): i is LayoutItem => !!i);
     if (!list.length) { msg = 'Pick elements (or select fixtures) to arrange'; return; }
-    saveOne(place(stored, arrangeItems(kind, list, list[0].x, list[0].y)));
+    saveOne(place(stored, arrangeItems(kind, list, list[0].x, list[0].y, snapOff ? 0 : snapStep)));
     menu = null;
     refit();
   }
@@ -491,7 +495,7 @@
   }
   function putRecipe(r: GridRecipe, restyle = true) {
     if (!stored) return;
-    const { layout, made } = putGrid(stored, r, gridLists, restyle);
+    const { layout, made } = putGrid(stored, r, gridLists, restyle, snapOff ? 0 : snapStep);
     saveOne(layout);
     picked = made.map(itemKey);
     refit();
@@ -623,6 +627,8 @@
     | { kind: 'lasso'; pointer: number; x0: number; y0: number; x1: number; y1: number }
     | { kind: 'item'; pointer: number; key: string; x0: number; y0: number; moved: boolean; start: LayoutItem[] };
   let drag = $state<Drag | null>(null);
+  /** Alignment guides while elements are dragged. */
+  let guides = $state<Guide[]>([]);
 
   function pt(e: PointerEvent) {
     const m = svg?.getScreenCTM();
@@ -638,7 +644,7 @@
     const p = pt(e);
     one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
     msg = '';
-    if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: snapHalf(p.x), y: snapHalf(p.y) }); return; }
+    if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: p.x, y: p.y }); return; }
     if (key === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
     const it = itemOf(key)!;
     // Outside Setup a pool element acts on press (Flash needs the release).
@@ -654,7 +660,8 @@
     const p = pt(e);
     if (drag.kind === 'lasso') { drag.x1 = p.x; drag.y1 = p.y; return; }
     const dx = p.x - drag.x0, dy = p.y - drag.y0;
-    if (!drag.moved && Math.hypot(dx, dy) < 0.3) return;
+    // Dead zone in screen pixels (in plan units it grew huge when zoomed in, and the element leapt when it let go).
+    if (!drag.moved && Math.hypot(dx, dy) < 5 * unitPx()) return;
     drag.moved = true;
     // Outside Setup (or locked) a drag that starts on a fixture lassoes, as on
     // empty space (on a packed plan there may be no empty space to start from).
@@ -666,8 +673,15 @@
       return;
     }
     if (!pickedSet.has(drag.key)) picked = [drag.key];
-    // Follows the pointer smoothly; the spot snaps on release.
-    moving = drag.start.map((i) => ({ ...i, x: i.x + dx, y: i.y + dy }));
+    // Snaps while dragging, so the element lands where it is shown (it used to
+    // follow freely and jump on release). The moved block's edges or centre line
+    // up with other elements (guides), else with the grid. Alt = no snapping.
+    const keys = new Set(drag.start.map(itemKey));
+    const free = snapOff || e.altKey;
+    const s = free ? { dx, dy, guides: [] } : snapMove(drag.start, items.filter((i) => !keys.has(itemKey(i))), dx, dy, snapStep, 8 * unitPx());
+    guides = s.guides;
+    const r4 = (v: number) => Math.round(v * 10000) / 10000;
+    moving = drag.start.map((i) => ({ ...i, x: r4(i.x + s.dx), y: r4(i.y + s.dy) }));
   }
   /** MA3 Assign Group 3 + a tap on the layout: the element goes there. */
   function assignAt(p: { x: number; y: number }): boolean {
@@ -735,16 +749,14 @@
     }
     if (it && !isFixture(it) && !edit) release(it);
     if (moving && stored) {
-      // The grabbed element snaps to the grid; the others keep their offsets
-      // to it (a dragged circle stays a circle).
-      const g1 = moving.find((i) => itemKey(i) === d.key);
-      const sx = g1 ? snap(g1.x) - g1.x : 0, sy = g1 ? snap(g1.y) - g1.y : 0;
-      saveOne(place(stored, moving.map((i) => ({ ...i, x: r2(i.x + sx), y: r2(i.y + sy) }))));
+      // Already snapped while dragging (the block keeps its shape: a dragged circle stays a circle).
+      saveOne(place(stored, moving));
     }
     moving = null;
+    guides = [];
   }
   // Cancelled, capture lost or window blurred without a pointerup: drop the gesture.
-  function cancel() { drag = null; moving = null; frozen = null; }
+  function cancel() { drag = null; moving = null; frozen = null; guides = []; }
   const lassoRect = $derived(drag?.kind === 'lasso' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
   /** Custom text placed outside the element (Above / Below / Left / Right); a drawing keeps Left / Right inside, aligned.
    * A fixture's text sits below by default. Center = the text replaces the name inside. */
@@ -877,8 +889,8 @@
       onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}
       role="application" aria-label="Layout {stored.id} {stored.name}">
       <defs>
-        <pattern id="dots-{id}" width={snapStep * 2} height={snapStep * 2} patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="0.04" fill="#2e2e2e" /></pattern>
-        <pattern id="lines-{id}" width={snapStep * 2} height={snapStep * 2} patternUnits="userSpaceOnUse"><path d="M {snapStep * 2} 0 L 0 0 0 {snapStep * 2}" fill="none" stroke="#1c1c1c" stroke-width="0.03" /></pattern>
+        <pattern id="dots-{id}" width={gridGap} height={gridGap} patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r={Math.min(0.04, gridGap * 0.08)} fill="#2e2e2e" /></pattern>
+        <pattern id="lines-{id}" width={gridGap} height={gridGap} patternUnits="userSpaceOnUse"><path d="M {gridGap} 0 L 0 0 0 {gridGap}" fill="none" stroke="#1c1c1c" stroke-width="0.03" /></pattern>
       </defs>
       <!-- The grid covers the whole window, not only the fitted box (meet leaves bands left/right or top/bottom). -->
       {#if gridStyle !== 'off'}{@const pad = Math.max(box.w, box.h) * 4}<rect x={box.x - pad} y={box.y - pad} width={box.w + 2 * pad} height={box.h + 2 * pad} fill="url(#{gridStyle}-{id})" />{/if}
@@ -1055,6 +1067,7 @@
           <text x={-sz.w / 2 - 0.16} y="0.07" text-anchor="end" class="pnum">{picked.indexOf(k) + 1}</text>{/if}
         </g>
       {/each}
+      {#each guides as g, gi (gi)}{#if g.axis === 'x'}<line class="guide" x1={g.at} x2={g.at} y1={g.a} y2={g.b} />{:else}<line class="guide" y1={g.at} y2={g.at} x1={g.a} x2={g.b} />{/if}{/each}
       {#if lassoRect}<rect class="lasso" class:setup={edit} x={lassoRect.x} y={lassoRect.y} width={lassoRect.w} height={lassoRect.h} />{/if}
     </svg>
     {#if edit && !(editor && one1)}
@@ -1236,6 +1249,7 @@
   .ctext { fill: #bdbdbd; pointer-events: none; }
   .pick { fill: none; stroke: #f2f2f2; stroke-width: 0.04; stroke-dasharray: 0.12 0.08; pointer-events: none; }
   .pnum { font-size: 0.2px; font-family: var(--mono); fill: #f2f2f2; pointer-events: none; }
+  .guide { stroke: #4dc3e3; stroke-width: 0.03; stroke-dasharray: 0.12 0.08; pointer-events: none; }
   .lasso { fill: rgba(227, 192, 77, 0.08); stroke: #e3c04d; stroke-width: 0.04; stroke-dasharray: 0.15 0.1; pointer-events: none; }
   .lasso.setup { fill: rgba(255, 255, 255, 0.05); stroke: #f2f2f2; }
   .empty { margin: auto; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 6px; }

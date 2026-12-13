@@ -196,7 +196,13 @@ appearance, appearance when lit, fill for drawings, and Show: Border, Colour edg
 ID, Value, Bar), **Text** (Show name, custom text, its position and size, which act on the custom text or, without one, on the name: Center is inside (custom text replaces the name), Above / Below / Left / Right put it beside the element, a box keeps Left / Right inside) and
 **Position** (place, size, rotation). The header shows the element's address
 (`Layout 1.5`); ✕ closes it. Drag moves
-elements, and the encoder bar moves, sizes and rotates them. The Setup row is
+elements, and the encoder bar moves, sizes and rotates them. A drag snaps as
+you go, so an element lands where you see it: its edges or centre line up with
+another element's edges or centre when they come close (a blue guide shows
+it), otherwise its left edge, centre or right edge (top, middle, bottom) goes
+onto the grid. Several picked elements move as one block. Grid of elements and
+Arrange (Line, Grid) put every element's left and top edge on the same snap grid. Hold Alt (Option)
+to place freely, or set **Snap** to Off in the window settings. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type
 `Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan), **Arrange ▾**
 (Line, Grid, Circle, Align), **Duplicate** (copies of the picked elements, new numbers, placed right of them and picked so you can drag them on; fixtures have one spot per layout so they are skipped), **Remove**, **Layout ▾** (Rename, Grid of

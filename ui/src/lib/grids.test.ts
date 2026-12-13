@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGrid, emptyRecipe, putGrid, rowIds, thruIds, whatText, wordsObj, type PoolLists } from './grids';
-import { readLayouts, type Layout } from './layouts';
+import { readLayouts, sizeOf, type Layout } from './layouts';
 
 const lists: PoolLists = (w) =>
   w.kind === 'group' ? [1, 2, 3].map((id) => ({ id, name: `G${id}` }))
@@ -50,5 +50,21 @@ describe('grid of elements', () => {
     expect(wordsObj('Preset 4.2')).toEqual({ kind: 'preset', id: '4.2', pool: 4 });
     expect(wordsObj('Sequence 3 Cue 2')).toEqual({ kind: 'cue', id: '3.2', seq: 3 });
     expect(wordsObj('MAtricks 2')).toEqual({ kind: 'matricks', id: 2 });
+  });
+});
+
+describe('grid of elements on the snap grid', () => {
+  it('puts every element\'s left and top edge on the snap grid, whatever the tile size', () => {
+    const l: Layout = { id: 1, name: 'L', items: [] };
+    const r = { ...emptyRecipe(1, 0.3, 1.1), tile: 's' as const, rows: [
+      { label: 'A', what: { kind: 'group' as const, ids: [1, 2, 3] } },
+      { what: { kind: 'preset' as const, pool: 4, all: true, ids: [] }, shape: 'round' as const, tile: 'l' as const },
+    ] };
+    for (const i of buildGrid(l, r, lists)) {
+      const s = sizeOf(i);
+      expect(((i.x - s.w / 2) / 0.5) % 1).toBeCloseTo(0);
+    }
+    const tops = buildGrid(l, r, lists).filter((i) => !i.text).map((i) => i.y - sizeOf(i).h / 2);
+    for (const t of tops) expect(Math.abs(t * 2 - Math.round(t * 2))).toBeLessThan(1e-9);
   });
 });
