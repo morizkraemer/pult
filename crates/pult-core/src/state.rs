@@ -208,6 +208,30 @@ pub struct Playback {
     /// value was sent at `trigger_order`. Runtime only.
     #[serde(skip)]
     pub key_order: BTreeMap<(FixtureId, Attribute), u64>,
+    /// Values a show change moved under the playing cue (a preset copied
+    /// into a held preset, fixtures added to a held group, a preset value
+    /// update): they fade from what was on stage to the new value with the
+    /// timing of the line that holds them. Runtime only.
+    #[serde(skip)]
+    pub change: Option<LiveChange>,
+}
+
+/// See [`Playback::change`]: per value, where it fades from and when.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LiveChange {
+    /// Cue it belongs to; a Go to another cue drops it.
+    pub cue: usize,
+    pub keys: BTreeMap<(FixtureId, Attribute), ChangeFade>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChangeFade {
+    /// Stage value when the change came in.
+    pub from: f32,
+    /// Playback time of the change.
+    pub at: f64,
+    /// (fade, delay) of the line that holds the value.
+    pub timing: (f32, f32),
 }
 
 fn one() -> f32 {
@@ -1198,6 +1222,7 @@ impl EngineState {
                 manual: None,
                 from_values,
                 key_order,
+                change: None,
             },
         );
         self.off_exclusive(show, seq, now);
@@ -3214,6 +3239,7 @@ impl EngineState {
                         manual: None,
                         from_values: None,
                         key_order: BTreeMap::new(),
+                        change: None,
                     },
                 );
             }

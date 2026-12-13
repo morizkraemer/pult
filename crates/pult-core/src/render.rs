@@ -15,7 +15,7 @@
 use crate::attribute::Attribute;
 use crate::model::*;
 use crate::phaser;
-use crate::state::{EngineState, Playback};
+use crate::state::{ChangeFade, EngineState, LiveChange, Playback};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Universe = [u8; 512];
@@ -977,7 +977,99 @@ fn sequence_output(
     if seq.mib {
         move_in_black(show, seq, pb, from, to, elapsed, &mut out, &mut prep, cache);
     }
+    // A show change under the playing cue fades in (see `live_changes`).
+    if let Some(ch) = pb.change.as_ref().filter(|c| c.cue == pb.cue) {
+        for (key, c) in &ch.keys {
+            let gone = ((now - c.at).max(0.0) * pb.rate as f64) as f32;
+            let p = progress(gone, c.timing).unwrap_or(0.0);
+            if p >= 1.0 {
+                continue;
+            }
+            let v = match out.get(key) {
+                Some(&v) => c.from + (v - c.from) * p,
+                // Taken out of the line: intensity fades out, the rest
+                // holds until the fade is over.
+                None if key.1.is_intensity() => c.from * (1.0 - p),
+                None => c.from,
+            };
+            out.insert(key.clone(), v);
+        }
+    }
     (out, prep)
+}
+
+/// After a show change (`old` -> `new`): values that changed under a
+/// playing cue (a preset copied into a held preset, fixtures added to or
+/// taken out of a held group, a preset updated) fade from what was on
+/// stage to the new value, with the fade and delay of the line that holds
+/// them (MAtricks spread included). Without this they would jump. MA3 has
+/// no such fade; a Pult addition so Layout busking can fade colours.
+pub fn live_changes(old: &Show, new: &Show, state: &mut EngineState, now: f64) {
+    let ids: Vec<SequenceId> = state.playbacks.keys().copied().collect();
+    for id in ids {
+        let pb = &state.playbacks[&id];
+        if pb.release.is_some() || pb.manual.is_some() {
+            continue;
+        }
+        let (Some(so), Some(sn)) = (old.sequence(id), new.sequence(id)) else {
+            continue;
+        };
+        let (Some(cue), true) = (sn.cues.get(pb.cue), pb.cue < so.cues.len()) else {
+            continue;
+        };
+        let (mut co, mut cn) = (RenderCache::default(), RenderCache::default());
+        let (to_old, to_new) = (co.cue(old, so, pb.cue), cn.cue(new, sn, pb.cue));
+        let same = |a: Option<&CueValue>, b: Option<&CueValue>| match (a, b) {
+            (Some(a), Some(b)) => (a.v - b.v).abs() < 1e-6,
+            (None, None) => true,
+            _ => false,
+        };
+        let keys: Vec<&Key> = to_old
+            .keys()
+            .chain(to_new.keys().filter(|k| !to_old.contains_key(*k)))
+            .filter(|k| !same(to_old.get(*k), to_new.get(*k)))
+            .collect();
+        if keys.is_empty() {
+            continue;
+        }
+        let t = pb.time(now);
+        let (stage, _) = sequence_output(old, so, pb, t, &mut co);
+        let stored = |c: &CueValue| c.own || cue.assert == Assert::Assert;
+        let (mut fades, mut snaps) = (Vec::new(), Vec::new());
+        for key in keys {
+            let intensity = key.1.is_intensity();
+            let from = match stage.get(key) {
+                Some(&v) => v,
+                None if intensity => 0.0,
+                None => continue, // new colour etc.: nothing to fade from
+            };
+            let target = to_new.get(key).or(to_old.get(key)).unwrap();
+            let down = intensity && to_new.get(key).map(|c| c.v).unwrap_or(0.0) < from;
+            let timing = match (stored(target), down) {
+                (true, false) => target.timing,
+                (true, true) => target.out,
+                (false, false) => cue.in_timing(),
+                (false, true) => cue.out_timing(),
+            };
+            if timing.0 > 0.0 || timing.1 > 0.0 {
+                fades.push((key.clone(), ChangeFade { from, at: t, timing }));
+            } else {
+                snaps.push(key.clone());
+            }
+        }
+        let pb = state.playbacks.get_mut(&id).unwrap();
+        let rate = pb.rate as f64;
+        let mut ch = pb.change.take().filter(|c| c.cue == pb.cue).unwrap_or(LiveChange {
+            cue: pb.cue,
+            keys: BTreeMap::new(),
+        });
+        // Drop finished fades, then lay the new ones over.
+        ch.keys.retain(|k, c| {
+            ((t - c.at) * rate) < (c.timing.0 + c.timing.1) as f64 && !snaps.contains(k)
+        });
+        ch.keys.extend(fades);
+        pb.change = (!ch.keys.is_empty()).then_some(ch);
+    }
 }
 
 /// Move in black. While fading into a cue, fixtures that were dark in the

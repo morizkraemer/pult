@@ -566,6 +566,8 @@ impl Engine {
             Ok(r) => {
                 if self.show_rev != rev_before {
                     self.recook();
+                    // What changed under a playing cue fades, not jumps.
+                    pult_core::render::live_changes(&backup, &self.show, &mut self.state, t);
                 }
                 self.state.rebase_phaser_clocks(&rates, &self.show, t);
                 r
