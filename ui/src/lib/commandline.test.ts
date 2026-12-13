@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentName, numberedNames, parse, pressFunction, plan, shiftMoves, tokenize, type Context } from './commandline';
+import { currentName, firstFreeSequence, numberedNames, parse, pressFunction, plan, shiftMoves, tokenize, type Context } from './commandline';
 import { NO_MATRICKS, type Show } from './types';
 
 const show: Show = {
@@ -145,6 +145,14 @@ describe('store', () => {
     expect(run('Store Executor 5').commands).toEqual([
       { cmd: 'store_cue', sequence: 2 },
       { cmd: 'edit', op: 'assign', page: 1, slot: 5, assignment: { sequence: 2 }, fader: 'master' }]);
+  });
+  it('takes the lowest free sequence number for a new sequence, like MA3', () => {
+    const seq = (id: number) => ({ ...show.sequences[0], id });
+    const gaps = { ...show, sequences: [seq(1), seq(2), seq(5), seq(9)] };
+    expect(run('Store Executor 5', { show: gaps }).commands[0]).toEqual({ cmd: 'store_cue', sequence: 3 });
+    expect(run('Store Executor 5', { show: { ...show, sequences: [seq(4)] } }).commands[0]).toEqual({ cmd: 'store_cue', sequence: 1 });
+    expect(firstFreeSequence([])).toBe(1);
+    expect(firstFreeSequence([seq(3), seq(1), seq(2)])).toBe(4);
   });
   it('stores presets at an address without a kind', () => {
     expect(run('Store Preset 4.12 "Lime"').commands).toEqual([{ cmd: 'store_preset', preset: '4.12', name: 'Lime' }]);

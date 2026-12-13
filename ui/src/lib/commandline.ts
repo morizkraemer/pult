@@ -860,6 +860,9 @@ function planAppearance(p: Parsed, ctx: Context): Plan | null {
   }
 }
 
+/** Lowest sequence number not in use, from 1 (MA3 fills gaps). */
+export const firstFreeSequence = (seqs: { id: number }[]) => { const used = new Set(seqs.map((s) => s.id)); let n = 1; while (used.has(n)) n++; return n; };
+
 export function plan(p: Parsed, ctx: Context): Plan {
   const look = planAppearance(p, ctx);
   if (look) return look;
@@ -1014,8 +1017,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const seq = execSequence(ctx, e);
           if (e && seq == null) throw new Error(`executor ${ref} holds no sequence`);
           if (seq != null) return { commands: [{ cmd: 'store_cue', sequence: seq, ...(mode ? { mode } : {}), ...cueOpts, ...f }] };
-          // Empty slot: a new sequence, then put it on the executor.
-          const id = Math.max(0, ...ctx.show.sequences.map((s) => s.id)) + 1;
+          // Empty slot: a new sequence on the lowest free number (MA3 fills gaps), then put it on the executor.
+          const id = firstFreeSequence(ctx.show.sequences);
           const { page, slot } = execRef(ctx, ref);
           return { commands: [
             { cmd: 'store_cue', sequence: id, ...(p.label ? { name: p.label } : {}) },
