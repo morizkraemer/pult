@@ -505,7 +505,7 @@
       </tr>
       {#if !listOnly}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr" data-cur="add" onclick={addCue}><td><span class="plus">+</span></td><td colspan={cueCols.length}>Add cue</td></tr>
+        <tr class="addr" data-cur="add" onclick={addCue}><td></td><td colspan={cueCols.length}><span class="plus">+</span> Add cue</td></tr>
       {/if}
     </tbody>
   </table></div>
@@ -532,7 +532,7 @@
           </tr>
         {/each}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr" data-cur="add" onclick={() => store('merge')} title="With values in the programmer they go in as a new line; else an empty recipe line (pick a group, preset, MAtricks)"><td><span class="plus">+</span></td><td colspan={lineCols.length}>Add line</td></tr>
+        <tr class="addr" data-cur="add" onclick={() => store('merge')} title="With values in the programmer they go in as a new line; else an empty recipe line (pick a group, preset, MAtricks)"><td></td><td colspan={lineCols.length}><span class="plus">+</span> Add line</td></tr>
       {/if}
     </tbody>
   </table></div>
@@ -690,13 +690,10 @@
   .ph .x { width: 34px; height: 28px; flex: none; }
   tr.offc td { background: #161616; border-top: 1px solid #333; color: #a9a9a9; cursor: pointer; }
   tr.offc td.offn { color: #c98b8b; font-size: 11px; }
-  /* + Add cue / + Add line: a dashed green strip so it reads as "new row goes here". */
-  tr.addr td { color: var(--run); font-weight: 600; cursor: pointer; height: 34px; background: #172017;
-    border-top: 1px dashed var(--run-line); border-bottom: 1px dashed var(--run-line); }
-  tr.addr td:first-child { border-left: 1px dashed var(--run-line); }
-  tr.addr td:last-child { border-right: 1px dashed var(--run-line); }
-  tr.addr:hover td { background: #1d2a1e; color: #a6d8aa; }
-  .plus { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--run-line); border-radius: 2px; color: var(--run); font-size: 15px; font-weight: 600; line-height: 1; }
+  /* + Add cue / + Add line: a plain row in white, like MA3's add row (Moriz picked, 13 Dec). */
+  tr.addr td { color: #e6e6e6; cursor: pointer; height: 34px; border-top: 1px solid #2a2a2a; border-bottom: 0; }
+  tr.addr:hover td { color: var(--sel); }
+  .plus { font-size: 16px; line-height: 1; margin-right: 4px; }
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
   /* Stacked (large): the cue list is only as tall as its rows, up to 55 %; Lines take the rest. */
   .topl { flex: 0 1 auto; max-height: 55%; min-height: 90px; display: flex; flex-direction: column; }
