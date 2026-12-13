@@ -203,7 +203,9 @@ There are no button rows. As in MA3 you press the command key, then tap:
 **Label**, **Cook** then a tap on a cue row work on that cue; **Delete** or
 **Cook** then a tap on a line works on that line.
 
-Large windows show the cue list beside Lines and Cue settings; medium ones put
+Large windows stack them: the cue list on top, the selected cue's Lines under
+it, its Cue settings as one row at the bottom (like MA3, where recipes sit
+under the cues). Medium ones put
 Lines and Cue settings in tabs under the list; small ones open them in an
 **Edit cue** pop-up.
 
@@ -225,7 +227,7 @@ as these two versions automatically.
 
 > **Differs from MA3:** MA3 shows recipe lines under the cue list (Show
 > Recipes) and cue settings as columns only. Pult adds the Lines and Cue
-> settings panels beside the list. MA3's separate *Recipe Editor* window
+> settings panels under the list. MA3's separate *Recipe Editor* window
 > edits programmer parts before storing, not stored cues; Pult has no such
 > window.
 

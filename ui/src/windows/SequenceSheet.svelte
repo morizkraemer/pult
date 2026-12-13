@@ -460,8 +460,8 @@
     const keep = new Set(fitColumns(prio.filter((c) => order.includes(c.k)), width - 34, 2).map((c) => c.k));
     return order.filter((k) => keep.has(k));
   };
-  // Width each table gets: half the window when large (side by side), the window otherwise; the pop-up is about 640 px.
-  const listW = $derived(size === 'large' && showLines ? W / 2 : W);
+  // Width each table gets: the whole window (the panels are stacked); the pop-up is about 640 px.
+  const listW = $derived(W);
   const cueCols = $derived(pickCols(CUE_ORDER, CUE_PRIO, listW, allCues));
   const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, pop ? 640 : listW, allLines));
 </script>
@@ -603,28 +603,26 @@
     {@render cueList(show, seq)}
   </div>
 {:else if size === 'large'}
-  <div class="cs">
-    <section class="col list">
+  <!-- Large (Moriz 13 Dec, layout B): cue list on top, the selected cue's Lines under it, its Cue settings as one row at the bottom. -->
+  <div class="stack">
+    <section class="topl">
       {@render cueHead(seq)}
       {@render cueList(show, seq)}
     </section>
-
-    <div class="col side" class:narrowside={!showLines} use:scrollbar>
-      {#if showLines}
-      <section class="lines">
-        <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{cue?.lines.length ?? 0} lines</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{:else}<span class="dim rec">{@render pot()} recipe: cooked at Store, presets stay linked</span>{/if}<span style="flex:1"></span>
-          {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
-        {@render linesTable(show)}
-      </section>
-      {/if}
-      {#if showCueSet}
-      <section>
-        <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `cue ${cue.number}` : ''}</span></div>
-        {@render tiles(cueTiles)}
-        {@render breakPick()}
-      </section>
-      {/if}
-    </div>
+    {#if showLines}
+    <section class="lines botl">
+      <div class="sub"><b>Lines</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : 'No cue'} · {cue?.lines.length ?? 0} {cue?.lines.length === 1 ? "line" : "lines"}</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{:else}<span class="dim rec">{@render pot()} recipe: cooked at Store, presets stay linked</span>{/if}<span style="flex:1"></span>
+        {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
+      {@render linesTable(show)}
+    </section>
+    {/if}
+    {#if showCueSet}
+    <section class="cset">
+      <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : ''}</span></div>
+      {@render tiles(cueTiles, Math.max(4, Math.min(cueTiles.length, Math.floor(W / 150))))}
+      {@render breakPick()}
+    </section>
+    {/if}
   </div>
 {:else if size === 'medium'}
   <div class="stack">
@@ -694,13 +692,9 @@
   tr.addr:hover td { color: var(--sel); }
   .plus { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid #3a3a3a; border-radius: 2px; color: #cfcfcf; font-size: 14px; line-height: 1; }
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
-  .narrowside { flex: 0 1 34%; }
-  .cs { height: 100%; display: flex; gap: 2px; min-height: 0; }
-  .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .list { flex: 1 1 50%; }
-  .side { flex: 1 1 50%; gap: 2px; overflow: auto; }
-  .side section { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-  .side section:first-child { border-top: 0; }
+  .topl { flex: 1 1 50%; min-height: 90px; display: flex; flex-direction: column; }
+  .botl { flex: 1 1 35%; min-height: 70px; display: flex; flex-direction: column; border-top: 2px solid #3a3a3a; }
+  .cset { flex: none; border-top: 2px solid #3a3a3a; }
   .lines { flex: 1; min-height: 140px; }
   .sub { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px; background: #171717; font-size: 11px; white-space: nowrap; overflow: hidden; }
   .sub b { color: #d6d6d6; font-weight: 600; }
