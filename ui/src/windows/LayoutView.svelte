@@ -748,17 +748,23 @@
   const lassoRect = $derived(drag?.kind === 'lasso' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
   /** Custom text placed outside the element (Above / Below / Left / Right); a drawing keeps Left / Right inside, aligned.
    * A fixture's text sits below by default. Center = the text replaces the name inside. */
+  /** What Text › Position / Size act on: the custom text, else (pool elements) the name while Show name is on. */
+  const label = (i: LayoutItem): string | undefined => i.text || (i.obj && !isFixture(i) && flag('name', i) ? objName(i.obj) : undefined);
+  /** Text placed outside the element (Above / Below / Left / Right); a drawing keeps Left / Right inside, aligned.
+   * A fixture's text sits below by default. Center = inside (custom text replaces the name). */
   const outPos = (i: LayoutItem): 'above' | 'below' | 'left' | 'right' | null => {
-    if (!i.text) return null;
+    if (!label(i)) return null;
     const p = i.textPos ?? (isFixture(i) ? 'below' : 'center');
     if (p === 'center') return null;
     if (!isFixture(i) && !i.obj && (p === 'left' || p === 'right')) return null;
     return p;
   };
-  /** The text shown inside instead of the name (custom text at Center). */
+  /** The custom text shown inside instead of the name (at Center). */
   const inText = (i: LayoutItem) => (outPos(i) ? undefined : i.text);
-  /** Name font size: an own text at Center follows the Text size. */
-  const nameSize = (i: LayoutItem, base: number) => (inText(i) ? base * (i.textSize ?? 1) : base);
+  /** The name moved outside: not drawn inside too. */
+  const nameOut = (i: LayoutItem) => !!outPos(i) && !i.text;
+  /** Name font size inside: follows Text › Size. */
+  const nameSize = (i: LayoutItem, base: number) => (outPos(i) ? base : base * (i.textSize ?? 1));
   const fit = (s: string | undefined, w: number, size: number) => { const max = Math.max(3, Math.floor(w / (size * 0.6))); return !s ? '' : s.length > max ? s.slice(0, max - 1) + '…' : s; };
   // Element editor helpers (multi-edit: a field that differs shows "–").
   const one1 = $derived(pickedItems[0]);
@@ -968,7 +974,7 @@
                 <rect x="-0.05" y="0.11" width="0.1" height="0.07" rx="0.02" fill="#9a9a9a" />
               </g>
             {/if}
-            {#if flag('name', it) && ppu * r > 12}{@render nm(inText(it) || p?.name || '', sz.w + 0.3, nameSize(it, 0.2), 0, r + 0.26, 'oid', undefined, 'middle', true)}{/if}
+            {#if flag('name', it) && !nameOut(it) && ppu * r > 12}{@render nm(inText(it) || p?.name || '', sz.w + 0.3, nameSize(it, 0.2), 0, r + 0.26, 'oid', undefined, 'middle', true)}{/if}
           {/if}
         {:else if it.obj?.kind === 'cue'}
           <!-- Cue element (MA3 cue on a layout): number, name, its colour; lit = current cue, dashed = next. -->
@@ -987,7 +993,7 @@
             {#if ppu * sz.h > 22}
               <text x={-sz.w / 2 + 0.16} y={-sz.h / 2 + 0.5} class="cnum" fill={cur ? '#b9e0bb' : '#e6e6e6'}>{q.cue}</text>
               <text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.44} text-anchor="end" class="oid">S{q.seq}{(it.action ?? 'default') !== 'default' && flag('action', it) ? ` · ${ACTION_LABEL[it.action ?? 'default']}` : ''}</text>
-              {@render nm(inText(it) || q.c?.name || '(no cue)', sz.w - 0.3, nameSize(it, 0.3), it.shape === 'square' ? 0 : -sz.w / 2 + 0.16, sz.h / 2 - 0.2, 'oname', cur ? '#b9e0bb' : '#cfcfcf', it.shape === 'square' ? 'middle' : 'start')}
+              {#if !nameOut(it)}{@render nm(inText(it) || q.c?.name || '(no cue)', sz.w - 0.3, nameSize(it, 0.3), it.shape === 'square' ? 0 : -sz.w / 2 + 0.16, sz.h / 2 - 0.2, 'oname', cur ? '#b9e0bb' : '#cfcfcf', it.shape === 'square' ? 'middle' : 'start')}{/if}
             {/if}
             {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
           </g>
@@ -1016,13 +1022,13 @@
           {#if showText}
             {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
             {#if o.kind === 'sequence'}
-              <text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.56} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'} style={inText(it) ? `font-size:${nameSize(it, 0.3)}px` : ''}>{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>
+              {#if !nameOut(it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.56} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'} style="font-size:{nameSize(it, 0.3)}px">{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>{/if}
               {#if sz.h >= 1.2}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.9} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${pb.cue_number} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
                 {#if pb?.next_cue_number != null && sz.h >= 1.4}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${pb.next_cue_number} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
               {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
               {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
-              {#if flag('name', it)}{@render nm(name, sz.w - 0.3, nameSize(it, 0.3), it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', it.shape === 'square' ? 'middle' : 'start')}{/if}
+              {#if flag('name', it) && !nameOut(it)}{@render nm(name, sz.w - 0.3, nameSize(it, 0.3), it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', it.shape === 'square' ? 'middle' : 'start')}{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
               {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
               {#if prInto && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
@@ -1043,7 +1049,7 @@
           <text class="ctext" style="font-size:{fs}px"
             x={op === 'left' ? -sz.w / 2 - 0.12 : op === 'right' ? sz.w / 2 + 0.12 : 0}
             y={op === 'above' ? -sz.h / 2 - 0.12 : op === 'below' ? sz.h / 2 + below0 + 0.08 + fs * 0.8 : fs * 0.35}
-            text-anchor={op === 'left' ? 'end' : op === 'right' ? 'start' : 'middle'}>{it.text}</text>
+            text-anchor={op === 'left' ? 'end' : op === 'right' ? 'start' : 'middle'}>{label(it)}</text>
         {/if}
         {#if pk}<rect class="pick" x={-sz.w / 2 - 0.08} y={-sz.h / 2 - 0.08} width={sz.w + 0.16} height={sz.h + 0.16} />
           <text x={-sz.w / 2 - 0.16} y="0.07" text-anchor="end" class="pnum">{picked.indexOf(k) + 1}</text>{/if}
@@ -1161,7 +1167,7 @@
                 {@render chip(p[0].toUpperCase() + p.slice(1), (allSame((i) => i.textPos ?? (isFixture(i) ? 'below' : 'center'))) === p, () => change((i) => ({ ...i, textPos: p as 'center' })))}
               {/each}
             </div>
-            <div class="sec dim">Center: the text replaces the name inside. Above / Below / Left / Right: it sits beside the element (a box keeps Left / Right inside).</div>
+            <div class="sec dim">Position and Size act on the custom text, or on the name when there is none. Center: inside (custom text replaces the name). Above / Below / Left / Right: beside the element (a box keeps Left / Right inside).</div>
             <div class="sec">Size</div>
             <div class="chips">
               {#each [[0.75, 'S'], [1, 'M'], [1.5, 'L'], [2, 'XL']] as [v, l] (l)}
