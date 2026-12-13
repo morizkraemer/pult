@@ -14,7 +14,7 @@
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   const KEY_LABELS = [...new Set([...COMMAND_KEYS, ...CONTROLLER_KEYS].map((k) => k.l))];
   import {
-    bindingsFor, controlKey, controlLabel, ctlName, extraPlays, findSections, fromTemplate, newId, readControllers, stripRows, stripsOf, TEMPLATES,
+    bindingsFor, PALETTE, controlKey, controlLabel, ctlName, extraPlays, findSections, fromTemplate, newId, readControllers, stripRows, stripsOf, TEMPLATES,
     type Controller, type Ctl, type CtlKind, type ExtraPlay, type RowPlay, type Section, type SectionKind,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
@@ -59,6 +59,11 @@
     selId = null; sel = [];
   }
 
+  // Opening the page writes every controller's bindings again, so older
+  // ones pick up what newer Pult versions add (e.g. section colours).
+  let reapplied = false;
+  $effect(() => { if (!reapplied && show) { reapplied = true; untrack(() => list.forEach((k) => apply(k))); } });
+
   // ---- drawing -----------------------------------------------------------
   const CELL = 54;
   const KINDS: { id: CtlKind; label: string }[] = [
@@ -68,7 +73,6 @@
   let sel = $state<string[]>([]);
   const cols = $derived(Math.max(12, ...(c?.ctls ?? []).map((k) => k.x + 2)));
   const rows = $derived(Math.max(6, ...(c?.ctls ?? []).map((k) => k.y + 2)));
-  const PALETTE = ['#3d9a5c', '#9b6bd6', '#d39b2a', '#4a8fd8', '#c8566b', '#3aa6a0'];
   const secOf = (id: string) => c?.sections.findIndex((s) => s.ctls.includes(id)) ?? -1;
   const colorOf = (id: string) => { const i = secOf(id); return i < 0 ? '' : PALETTE[i % PALETTE.length]; };
   const label = (k: Ctl) => k.name || (c ? ctlName(c, k) : '');

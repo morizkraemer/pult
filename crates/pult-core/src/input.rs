@@ -350,6 +350,11 @@ pub struct Binding {
     /// the layout again replaces these and leaves hand-made ones alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<String>,
+    /// Its section's colour in the controller layout: RGB pads show it
+    /// (faint = in that section, mid = assigned, full = playing); other
+    /// LEDs light faintly instead of off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
@@ -1422,6 +1427,48 @@ fn exec_key_look(show: &Show, st: &EngineState, slot: u16, page: Option<u16>, ke
 /// The message that shows `look` on a control, from its profile.
 /// `blink_on`: the blink clock's phase.
 fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> {
+    // In a controller layout section: four levels in its colour. Faint =
+    // belongs to the section (nothing there), mid = assigned, full = playing.
+    if let (Some([r, g, bl]), Look::Light { light, .. }) = (b.color, &look) {
+        let lit = match light {
+            Light::Blink if !blink_on => Light::Off,
+            Light::Blink => Light::On,
+            l => *l,
+        };
+        let f = match lit {
+            Light::Off => 0.06,
+            Light::Dim => 0.3,
+            _ => 1.0,
+        };
+        let sc = |v: u8| (v as f32 * f).round().max(if v > 0 { 1.0 } else { 0.0 }) as u8;
+        if let Some(m) =
+            profile_for(&b.device).and_then(|p| p.color_message(&b.control, [sc(r), sc(g), sc(bl)]))
+        {
+            return Some(m);
+        }
+        if let (
+            Some(FeedbackStyle::Led {
+                on, off, channel, ..
+            }),
+            Control::Note {
+                channel: ch,
+                number,
+            },
+        ) = (
+            profile_for(&b.device).and_then(|p| p.feedback(&b.control)),
+            &b.control,
+        ) {
+            // Brightness LEDs (F1 buttons): the same four levels in brightness.
+            if on >= 64 {
+                let vel = match lit {
+                    Light::Off => (on / 20).max(off + 1),
+                    Light::Dim => on / 4,
+                    _ => on,
+                };
+                return Some(vec![0x90 | (channel.unwrap_or(*ch) - 1), *number, vel]);
+            }
+        }
+    }
     let style = profile_for(&b.device)
         .and_then(|p| p.feedback(&b.control))
         .unwrap_or(FeedbackStyle::Echo);
@@ -1507,6 +1554,7 @@ fn edit_message(
                 feedback: None,
                 name: None,
                 surface: None,
+                color: None,
             };
             feedback_message(&b, Look::light(light), true)
         }
@@ -1588,6 +1636,7 @@ impl Profile {
             mode,
             feedback: None,
             surface: None,
+            color: None,
         };
         let note = |number| Control::Note { channel: 1, number };
         let key = |k: &str| InputTarget::Key { key: k.into() };
@@ -2000,6 +2049,7 @@ mod tests {
             feedback: None,
             name: None,
             surface: None,
+            color: None,
         }
     }
 
@@ -2294,6 +2344,45 @@ mod tests {
                 device: f1.into(),
                 midi: vec![0x90, 22, 0]
             }]
+        );
+    }
+
+    #[test]
+    fn section_colour_four_levels() {
+        let f1 = "Traktor Kontrol F1";
+        let mut b = Binding {
+            device: f1.into(),
+            ..bind(
+                Control::Note {
+                    channel: 1,
+                    number: 2,
+                },
+                InputTarget::Blackout,
+            )
+        };
+        b.color = Some([200, 100, 0]);
+        let pad = |l| feedback_message(&b, Look::light(l), true).unwrap();
+        assert_eq!(
+            pad(Light::Off),
+            [&BRIDGE_COLOR[..], &[2, 6, 3, 0, 0xf7]].concat()
+        );
+        assert_eq!(
+            pad(Light::Dim),
+            [&BRIDGE_COLOR[..], &[2, 30, 15, 0, 0xf7]].concat()
+        );
+        assert_eq!(
+            pad(Light::On),
+            [&BRIDGE_COLOR[..], &[2, 100, 50, 0, 0xf7]].concat()
+        );
+        // A brightness-only button: faint, mid, full.
+        b.control = Control::Note {
+            channel: 1,
+            number: 29,
+        };
+        let key = |l| feedback_message(&b, Look::light(l), true).unwrap()[2];
+        assert_eq!(
+            [key(Light::Off), key(Light::Dim), key(Light::On)],
+            [6, 31, 127]
         );
     }
 

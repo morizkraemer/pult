@@ -12,6 +12,7 @@ describe('controllers', () => {
     const b = bindingsFor(c);
     const knob1 = b.find((x) => x.control.type === 'cc' && x.control.number === 16)!;
     expect(knob1.target).toEqual({ kind: 'executor_knob', slot: 1, func: 'speed' });
+    expect(knob1.color).toEqual([0x3d, 0x9a, 0x5c]);
     const m3 = b.find((x) => x.control.type === 'cc' && x.control.number === 50)!;
     expect(m3.target).toEqual({ kind: 'executor_key', slot: 3, key: 1 });
     const f8 = b.find((x) => x.control.type === 'cc' && x.control.number === 7)!;

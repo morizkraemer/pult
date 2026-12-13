@@ -56,6 +56,11 @@ export interface Controller {
   sections: Section[];
 }
 
+/** Section colours, by section order (shown in the editor and on RGB pads). */
+export const PALETTE = ['#3d9a5c', '#9b6bd6', '#d39b2a', '#4a8fd8', '#c8566b', '#3aa6a0'];
+export const sectionColor = (c: Controller, s: Section) => PALETTE[Math.max(0, c.sections.indexOf(s)) % PALETTE.length];
+const rgbOf = (h: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+
 export const KNOB_FNS: { id: KnobFn; label: string; short: string }[] = [
   { id: 'speed', label: 'Speed of the sequence', short: 'SPEED' },
   { id: 'rate', label: 'Rate of the sequence', short: 'RATE' },
@@ -160,12 +165,14 @@ function nextFreeFirst(c: Controller): number {
 export function bindingsFor(c: Controller, grid = 8): Binding[] {
   if (!c.device) return [];
   const out: Binding[] = [];
+  let color: [number, number, number] | undefined;
   const add = (k: Ctl, target: InputTarget | null) => {
     if (!k.control || !target) return;
     const mode = k.mode && k.mode !== 'auto' ? k.mode : undefined;
-    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), name: k.name || ctlName(c, k) });
+    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), name: k.name || ctlName(c, k), ...(color ? { color } : {}) });
   };
   for (const s of c.sections) {
+    color = rgbOf(sectionColor(c, s));
     if (s.kind === 'strips') {
       const v = stripsOf(c, s);
       for (const st of v.strips) {
