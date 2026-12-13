@@ -692,8 +692,9 @@
   tr.addr:hover td { color: var(--sel); }
   .plus { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid #3a3a3a; border-radius: 2px; color: #cfcfcf; font-size: 14px; line-height: 1; }
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
-  .topl { flex: 1 1 50%; min-height: 90px; display: flex; flex-direction: column; }
-  .botl { flex: 1 1 35%; min-height: 70px; display: flex; flex-direction: column; border-top: 2px solid #3a3a3a; }
+  /* Stacked (large): the cue list is only as tall as its rows, up to 55 %; Lines take the rest. */
+  .topl { flex: 0 1 auto; max-height: 55%; min-height: 90px; display: flex; flex-direction: column; }
+  .lines.botl { flex: 1 1 0; min-height: 110px; display: flex; flex-direction: column; border-top: 2px solid #3a3a3a; }
   .cset { flex: none; border-top: 2px solid #3a3a3a; }
   .lines { flex: 1; min-height: 140px; }
   .sub { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px; background: #171717; font-size: 11px; white-space: nowrap; overflow: hidden; }
