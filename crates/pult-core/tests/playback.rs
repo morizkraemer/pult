@@ -581,3 +581,35 @@ fn off_fade_fades_every_attribute_back_to_what_is_underneath() {
     let def = show.unit(fid(31)).unwrap().default(&Attribute::Pan);
     assert!(near(pan, def + (1.0 - def) * 0.5), "halfway to default {def}, got {pan}");
 }
+
+/// Moriz, 13 Dec (sequence 42, a colour bump on Temp): a colour new to the
+/// stage fades from what the fixture shows (its default) over the cue
+/// fade when the fixture is lit, like MA3; on a dark fixture it snaps.
+#[test]
+fn colour_with_nothing_under_it_fades_on_lit_fixtures() {
+    let mut show = sample_show();
+    let wash = Target::Fixtures(pult_core::fids([31]));
+    show.sequences.push(seq(
+        30,
+        Priority::Normal,
+        vec![cue(1.0, 0.0, vec![line(wash.clone(), &[(Attribute::Dimmer, 1.0)])])],
+    ));
+    show.sequences.push(seq(
+        31,
+        Priority::Normal,
+        vec![cue(1.0, 2.0, vec![line(wash, &[(Attribute::ColorR, 1.0)])])],
+    ));
+    let default = show.unit(fid(31)).unwrap().default(&Attribute::ColorR);
+    assert_eq!(default, 0.0);
+    // Dark: snaps.
+    let mut st = EngineState::default();
+    st.go(&show, 31, 0.0).unwrap();
+    assert_eq!(value(&show, &st, 0.1, 31, Attribute::ColorR), 1.0);
+    // Lit by another sequence: fades from the default.
+    let mut st = EngineState::default();
+    st.go(&show, 30, 0.0).unwrap();
+    st.go(&show, 31, 1.0).unwrap();
+    let mid = value(&show, &st, 2.0, 31, Attribute::ColorR);
+    assert!((mid - 0.5).abs() < 1e-3, "half way: {mid}");
+    assert_eq!(value(&show, &st, 3.0, 31, Attribute::ColorR), 1.0);
+}

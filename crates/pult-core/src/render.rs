@@ -750,6 +750,18 @@ pub(crate) fn fade_source(
 ) -> Option<BTreeMap<Key, f32>> {
     let seq = show.sequence(seq_id)?;
     let mut src = BTreeMap::new();
+    // What the stage shows now (before the shared cache is locked below):
+    // a colour, position, ... new to the sequence fades from it on lit
+    // fixtures (MA3), from the fixture's default if nothing holds it.
+    let lit_stage = {
+        let stage = resolve_inner(show, state, now, &mut RenderCache::default(), true, false, None);
+        let lit: BTreeSet<FixtureId> = stage
+            .iter()
+            .filter(|(_, vals)| vals.iter().any(|(a, v)| a.is_intensity() && *v > 0.0))
+            .map(|(f, _)| f.main())
+            .collect();
+        (stage, lit)
+    };
     let prio = |id: &SequenceId| show.sequence(*id).map(|s| s.priority).unwrap_or_default();
     let mut others: Vec<(&SequenceId, &Playback)> = state
         .playbacks
@@ -801,6 +813,23 @@ pub(crate) fn fade_source(
         }
     } else {
         src.extend(stage.into_iter().map(|(k, (_, v))| (k, v)));
+    }
+    // Keys no sequence holds: fade from the stage value (programmer,
+    // default) where the fixture is lit. On dark fixtures they still snap,
+    // nobody sees that.
+    let (now_stage, lit) = lit_stage;
+    for k in wanted.keys() {
+        if k.1.is_intensity() || src.contains_key(k) || !lit.contains(&k.0.main()) {
+            continue;
+        }
+        let v = now_stage
+            .get(&k.0)
+            .and_then(|vals| vals.get(&k.1))
+            .copied()
+            .or_else(|| show.unit(k.0).map(|u| u.default(&k.1)));
+        if let Some(v) = v {
+            src.insert(k.clone(), v);
+        }
     }
     Some(src)
 }

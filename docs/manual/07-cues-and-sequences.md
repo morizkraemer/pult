@@ -106,6 +106,12 @@ Each cue has **Fade**, **Delay** and a **Trigger**:
 - **Follow**: starts when the previous cue's fade ends.
 - **Wait n**: starts n seconds after the previous cue started.
 
+Everything fades from what the stage shows when the cue starts. A colour,
+position or beam value that nothing else holds fades from the fixture's
+current look (its default) when the fixture is lit, so a colour-only bump
+on a lit fixture takes the cue fade. On a dark fixture it snaps, as nobody
+sees it.
+
 ### Split in/out fade (MA3 0/5)
 
 A cue can fade intensity going *down* differently from everything else:
