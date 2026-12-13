@@ -210,6 +210,13 @@
     if (n !== undefined && !(n >= 0)) return;
     const l: CueLine = { ...line };
     if (n === undefined) delete l[key]; else l[key] = n;
+    // The line time replaces per-fixture times of that kind (they would win
+    // over it); empty = follow the cue's time again.
+    if (l.timing) {
+      const t: NonNullable<CueLine['timing']> = {};
+      for (const [f, x] of Object.entries(l.timing)) { const y = { ...x }; delete y[key]; if (Object.keys(y).length) t[f as keyof typeof t] = y; }
+      if (Object.keys(t).length) l.timing = t; else delete l.timing;
+    }
     run({ op: 'put_cue_line', sequence: seq.id, number: cue.number, index: selLine, line: l });
   }
 
@@ -503,7 +510,7 @@
               {:else if k === 'mx'}<td class="nm pk" data-k="mx">{#if l.matricks_pool !== undefined}<span class="yl">MAtricks {l.matricks_pool} {(s.matricks ?? []).find((x) => x.id === l.matricks_pool)?.name ?? ''}</span>{:else if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
               {:else if selLine === i}
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-                <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" data-calc-kind="time" data-calc-title="Line {i + 1} {k === 'fade' ? 'Fade' : 'Delay'}" min="0" placeholder={num(k === 'fade' ? cue.fade : cue.delay)} value={l[k] ?? ''} onchange={(e) => lineTime(k, e.currentTarget.value)} /></td>
+                <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" data-calc-kind="time" data-calc-title="Line {i + 1} {k === 'fade' ? 'Fade' : 'Delay'}" min="0" placeholder={num(k === 'fade' ? cue.fade : cue.delay)} value={l[k] ?? tm(l, k)} onchange={(e) => lineTime(k, e.currentTarget.value)} /></td>
               {:else}<td class="m">{lineTm(l, k)}</td>{/if}
             {/each}
             {#if LINE_ORDER.length > lineCols.length || allLines}<td></td>{/if}
