@@ -42,7 +42,7 @@ export type Popup =
   /** Sequence settings (MA3: Settings in the Sequence sheet's title bar, or Edit Sequence n). */
   | { kind: 'sequence'; id: number }
   | null;
-export type Menu = 'backup' | 'patch' | 'output' | 'mapping' | 'shortcuts' | 'network' | 'display' | 'help' | null;
+export type Menu = 'backup' | 'patch' | 'output' | 'mapping' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */
 type Pending = { json: string; value: unknown; until: number };

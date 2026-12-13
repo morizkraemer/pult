@@ -2417,6 +2417,16 @@ pub enum FaderFunction {
     Temp,
 }
 
+/// What a knob does when it is a second function of a sequence's
+/// executor (a strip knob on a controller, Pult addition): the sequence's
+/// own Speed (phasers) or Rate (fades and waits). 50% = normal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KnobFunction {
+    Speed,
+    Rate,
+}
+
 // --------------------------------------------------------------- output ----
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

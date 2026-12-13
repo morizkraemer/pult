@@ -19,6 +19,7 @@ fn bind(number: u8, target: InputTarget) -> Binding {
         mode: InputMode::Auto,
         feedback: Some(true),
         name: None,
+        surface: None,
     }
 }
 
@@ -209,6 +210,7 @@ fn motor_faders_follow_the_page() {
         mode: InputMode::Auto,
         feedback: Some(true),
         name: None,
+        surface: None,
     }];
     let mut rt = InputRuntime::default();
     let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);

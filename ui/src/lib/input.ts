@@ -24,6 +24,7 @@ export function targetLabel(t: InputTarget, show?: Show | null, page = 1): strin
       const f = execKeys(e)[t.key];
       return `Executor ${t.slot} · Key ${t.key + 1}${e && f ? ` (${keyLabel(f)})` : ''}${at(t.page)}`;
     }
+    case 'executor_knob': return `Executor ${t.slot} · Knob ${t.func === 'rate' ? 'Rate' : 'Speed'}${at(t.page)}`;
     case 'encoder': return t.index === 0 ? 'Focused value' : t.index === 9 ? 'List cursor' : `Encoder ${t.index}`;
     case 'key': return `Key · ${t.key}`;
     case 'grand_master': return 'Grand master';
@@ -54,7 +55,7 @@ export const MODES: { id: InputMode; label: string; for: ('fader' | 'key' | 'enc
 ];
 
 export function targetClass(t: InputTarget): 'fader' | 'key' | 'encoder' {
-  if (t.kind === 'executor_fader' || t.kind === 'grand_master' || t.kind === 'ring_fader') return 'fader';
+  if (t.kind === 'executor_fader' || t.kind === 'executor_knob' || t.kind === 'grand_master' || t.kind === 'ring_fader') return 'fader';
   if (t.kind === 'encoder') return 'encoder';
   return 'key';
 }

@@ -8,31 +8,40 @@
   import { rights } from '../lib/rights.svelte';
   import { dragRing, gridWidth, ringDrag, rings, type ShownRing } from '../lib/ring.svelte';
   import KnobExec from '../components/KnobExec.svelte';
+  import StripKey from '../components/StripKey.svelte';
   import PlaybackLabels from './PlaybackLabels.svelte';
-  import { execView } from '../lib/executors';
+  import { execView, type ExecView } from '../lib/executors';
+  import { pickController, playbackModel, KNOB_FNS, type Cell, type PlaybackCol } from '../lib/controllers';
   import type { WindowSettings } from '../lib/layout';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
-  // PROTOTYPE strip model: the console's strip (built in Menu > Console
-  // builder, here presets) sets each column's shape: knobs, keys, fader.
-  // Knob option 'fn': the knob is a second function of the column's
-  // executor; 'own': the knob is its own executor (MA3 301/401 style).
-  const STRIPS: Record<string, { cols: number; knobs: number; keys: number }> = {
-    pult: { cols: 10, knobs: 0, keys: 3 }, f1: { cols: 4, knobs: 1, keys: 1 }, xtouch: { cols: 8, knobs: 1, keys: 2 },
-    nano: { cols: 8, knobs: 1, keys: 3 }, lcxl: { cols: 8, knobs: 3, keys: 2 } };
-  const strip = $derived(STRIPS[String(settings.strip ?? 'pult')] ?? STRIPS.pult);
-  const knobMode = $derived(settings.knobMode === 'own' ? 'own' : 'fn');
-  const knobLook = $derived(strip.knobs ? 'dial' : null);
-  const knobRowsWanted = $derived(strip.knobs);
-  const SECOND = [
-    { fn: 'SPEED', value: 0.5, text: (v: number) => `x${(v * 2).toFixed(2)}` },
-    { fn: 'RATE', value: 0.5, text: (v: number) => `x${(v * 2).toFixed(2)}` },
-    { fn: 'X-FADE', value: 0, text: (v: number) => `${Math.round(v * 100)}%` },
-  ];
+  // The strips of a controller (Menu > Controllers), in its order and
+  // shape: knobs above the executor (a second function of it: Speed, Rate,
+  // Master, or knobs of their own executors), its keys, its fader; a knob
+  // bank on the right. Without a controller: executors 1-10 as before.
+  const ctl = $derived(pickController(engine.show, settings.controller ?? 'first'));
+  const model = $derived(ctl ? playbackModel(ctl) : null);
 
   const snap = $derived(engine.snap);
   const page = $derived(snap?.state.page ?? 1);
-  const execs = $derived(engine.show ? pageExecutors(engine.show, snap, page, strip.cols).slice(0, strip.knobs || strip.cols !== 10 ? strip.cols : undefined) : []);
+  const execs = $derived(!engine.show ? [] : model ? model.cols.map((c) => execView(engine.show!, snap, page, c.slot)) : pageExecutors(engine.show, snap, page, 10));
+  const colOf = (slot: number): PlaybackCol | undefined => model?.cols.find((c) => c.slot === slot);
+  const view = (slot: number) => execView(engine.show!, snap, page, slot);
+  const seqOf = (x: ExecView) => (x.exec && typeof x.exec.assignment === 'object' && 'sequence' in x.exec.assignment ? x.exec.assignment.sequence : null);
+  const times = (v: number) => `x${(v * 2).toFixed(2)}`;
+  /** A knob as a second function of the strip executor. */
+  function second(x: ExecView, func: 'speed' | 'rate' | 'master') {
+    const fn = KNOB_FNS.find((f) => f.id === func)!.short;
+    if (func === 'master') return { fn, value: x.level, text: (v: number) => `${Math.round(v * 100)}%`, set: (v: number) => engine.fire({ cmd: 'fader', page, slot: x.slot, value: v }) };
+    const seq = seqOf(x);
+    const value = seq == null ? 0.5 : (func === 'speed' ? snap?.state.seq_speed : snap?.state.seq_rate)?.[String(seq)] ?? 0.5;
+    return { fn, value, text: times, set: (v: number) => engine.fire({ cmd: 'exec_knob', page, slot: x.slot, func, value: v }) };
+  }
+  const labelCols = $derived(execs.map((x) => {
+    const c = colOf(x.slot);
+    const fns = [...(c?.above ?? []), ...(c?.below ?? [])].flatMap((k) => (k.kind === 'fn' ? [second(x, k.func)] : k.kind === 'own-knob' ? [{ fn: `${page}.${k.slot}`, value: view(k.slot).level, text: (v: number) => `${Math.round(v * 100)}%`, set: () => {} }] : []));
+    return { x, knobs: fns, keys: c ? c.keys : 3 };
+  }));
 
   // Size rules (board 15C): keys need about 40 px each, so narrow executors
   // keep fewer (the first ones, Go first); below 48 px an executor shows
@@ -44,17 +53,22 @@
   // the grand master fader keeps a usable track.
   const short = $derived(H > 0 && H < 300);
   const gmW = $derived(W < 560 ? 64 : 100);
-  const avail = $derived(Math.max(0, W - gmW - 8));
+  const bankW = $derived(model?.bank.length && W > 500 ? model.bankCols * 60 + 6 : 0);
+  const avail = $derived(Math.max(0, W - gmW - bankW - 8));
   const fit = $derived(Math.max(1, Math.min(execs.length, Math.floor((avail + 2) / 46))));
   let first = $state(0);
   const start = $derived(Math.min(first, Math.max(0, execs.length - fit)));
   const shown = $derived(execs.slice(start, start + fit));
   const per = $derived(shown.length ? (avail - 2 * (shown.length - 1)) / shown.length : 0);
-  // Knob rows: dials 64-120 px, tiles 50-62 px; fewer rows when short.
-  const knobH = $derived(Math.max(64, Math.min(knobMode === 'fn' ? 96 : 124, (H - 250) / Math.max(1, knobRowsWanted))));
-  const knobRows = $derived(!knobLook ? 0 : Math.max(0, Math.min(knobRowsWanted, Math.floor((H - 200) / knobH))));
+  // Knob cells: dials 64-96 px, fewer (tiles) when the window is short.
+  const cellsMax = $derived(Math.max(0, ...(model?.cols ?? []).map((c) => c.above.filter((k) => k.kind !== 'own-key').length)));
+  const keyCellsMax = $derived(Math.max(0, ...(model?.cols ?? []).map((c) => c.above.length + c.below.length - c.above.filter((k) => k.kind !== 'own-key').length)));
+  const knobRoom = $derived(Math.max(0, H - 200 - keyCellsMax * 42));
+  const knobH = $derived(cellsMax ? Math.max(48, Math.min(96, knobRoom / cellsMax)) : 0);
+  const knobDial = $derived(knobH >= 64);
   const knobSize = $derived(per < 70 ? 'S' : per < 110 ? 'M' : 'L');
-  const keysShown = $derived(per >= 160 ? 4 : per >= 120 ? 3 : per >= 84 ? 2 : per >= 48 ? 1 : 0);
+  const keysFit = $derived(per >= 160 ? 4 : per >= 120 ? 3 : per >= 84 ? 2 : per >= 48 ? 1 : 0);
+  const keysShown = (slot: number) => Math.min(keysFit, colOf(slot)?.keys ?? 4);
 
   // Controller rings on the faders (dragged here from a Button executors
   // window): a box around the executors their pads and faders play.
@@ -63,7 +77,9 @@
   $effect(() => {
     const r = ringsF[0];
     if (!r || ringDrag.active || fit >= execs.length) return;
-    const i = r.origin - 1, last = Math.min(execs.length, i + r.cols) - 1;
+    const i = execs.findIndex((x) => x.slot === r.origin);
+    if (i < 0) return;
+    const last = Math.min(execs.length, i + r.cols) - 1;
     if (i < start) first = i;
     else if (last >= start + fit) first = Math.max(0, last - fit + 1);
   });
@@ -87,23 +103,38 @@
   });
 </script>
 
+{#snippet cell(k: Cell, x: ExecView)}
+  {#if k.kind === 'own-key'}<StripKey x={view(k.slot)} {page} small={per < 70} />
+  {:else}
+    <div class="krow" style="height:{knobH}px">
+      {#if k.kind === 'fn'}<KnobExec {x} {page} look={knobDial ? 'dial' : 'tile'} size={knobSize} second={second(x, k.func)} />
+      {:else}<KnobExec x={view(k.slot)} {page} look={knobDial ? 'dial' : 'tile'} size={knobSize} />{/if}
+    </div>
+  {/if}
+{/snippet}
+
 {#if settings.display === 'labels'}
-  <PlaybackLabels {strip} knobFns={knobMode === 'fn' ? SECOND.map((x) => x.fn) : []} />
+  <PlaybackLabels cols={labelCols} />
 {:else}
 <div class="strips" bind:this={stripsEl} bind:clientWidth={W} bind:clientHeight={H}>
   {#each shown as x (x.slot)}
-    {#if knobRows && engine.show}
+    {@const c = colOf(x.slot)}
+    {#if c && (c.above.length || c.below.length) && engine.show}
       <div class="kcol">
-        {#each [300, 400, 500].slice(0, knobRows) as row, i}
-          <div class="krow" style="height:{knobH}px">
-            {#if knobMode === 'fn'}<KnobExec {x} {page} look="dial" size={knobSize} second={SECOND[i]} />
-            {:else}<KnobExec x={execView(engine.show, snap, page, row + x.slot)} {page} look="dial" size={knobSize} />{/if}
-          </div>
-        {/each}
-        <ExecutorStrip {x} {page} keysShown={Math.min(keysShown, strip.keys)} />
+        {#each c.above as k}{@render cell(k, x)}{/each}
+        <ExecutorStrip {x} {page} keysShown={keysShown(x.slot)} />
+        {#each c.below as k}{@render cell(k, x)}{/each}
       </div>
-    {:else}<ExecutorStrip {x} {page} keysShown={Math.min(keysShown, strip.keys)} />{/if}
+    {:else}<ExecutorStrip {x} {page} keysShown={keysShown(x.slot)} />{/if}
   {/each}
+  {#if model?.bank.length && engine.show && W > 500}
+    <div class="bank" style="grid-template-columns:repeat({model.bankCols}, 58px)">
+      {#each model.bank as b (b.slot)}
+        {#if b.turn}<div class="bk"><KnobExec x={view(b.slot)} {page} look="tile" size="S" /></div>
+        {:else}<StripKey x={view(b.slot)} {page} small />{/if}
+      {/each}
+    </div>
+  {/if}
   <div class="gm" class:short style="width:{gmW}px">
     {#if fit < execs.length}
       <div class="shift">
@@ -131,6 +162,8 @@
 <style>
   .kcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .krow { flex: none; display: flex; }
+  .bank { flex: none; display: grid; gap: 2px; align-content: start; padding-left: 4px; border-left: 1px solid #2a2a2a; }
+  .bk { height: 58px; display: flex; }
   .strips { height: 100%; display: flex; gap: 2px; padding: 3px; position: relative; overflow: hidden; }
   .ring { position: absolute; top: 1px; bottom: 1px; border: 2px solid var(--rc); border-radius: 3px; pointer-events: none; box-sizing: border-box; }
   .ring.idle { border-style: dashed; }

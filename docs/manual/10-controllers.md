@@ -34,6 +34,20 @@ Command keys and encoders from a controller act on the screen set to
 default), so two open screens never run a key twice. Faders and executor
 keys act in the engine and don't need it.
 
+## Controllers: draw your controller, get strips
+
+*Menu > Controllers* (a Pult addition; MA3 has fixed hardware and executor rows 101-401 instead). Draw the controller once and the Playbacks window takes its shape.
+
+1. **+ New controller**: start from one Pult knows (Kontrol F1, X-Touch MC, X-Touch Compact, nanoKONTROL2, APC mini mk2), *Screen only*, or *Empty*. A plugged-in device is picked automatically; otherwise choose it under *Device*.
+2. **Draw**: *Add a row of* 8 knobs / faders / keys, or pick a **+** tool and tap empty cells. Drag controls to move them, drag a box to select several.
+3. **Learn**: *Learn in order* asks for every control without a message, top-left first: move each one on the hardware. With controls selected it learns only those.
+4. **Sections**: *Find strips* turns every column that holds a fader or knob into a strip; the rest become extras, pads a pad grid. Or select controls and make a section from them (a knob bank that is not a strip, like the X-Touch Compact's 8 right-hand encoders).
+5. **What it plays**: each strip plays one executor (strips 1-8 = executors 1-8 by default, set *executors* to start elsewhere). Each row of a strip plays either the strip's executor (a knob = its **Speed**, **Rate** or **Master**; keys = its keys 1-4; the fader = its fader) or **their own executors** (MA3 style: a row of knobs as executors 11-18). Knob banks play executors, the encoder bar or the focused value; pads the ring or fixed button executors; extras Page −/+, Grand master, Blackout, command keys …
+
+Every change writes the bindings for that device (they show in *Input mapping*; changing the controller replaces only its own). Speed and Rate knobs scale the sequence's own speed and fade times (50 % = normal, x0 … x2) on top of its speed/rate masters.
+
+**Playbacks window**: setting *Controller* (first controller, one by name, or *None* = executors 1-10 as before), *Display* = *Faders, knobs and keys* or *Labels only*: a slim bar (1-2 grid rows) with knob functions, name, cue, key names and level, so the rest of the screen stays free for Layouts.
+
 ## The focused value
 
 Tap an encoder tile (or a fader, cue time, MAtricks value) to make it the

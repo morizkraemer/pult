@@ -1,0 +1,43 @@
+<script lang="ts">
+  // A key in a controller strip that plays its own executor (a row of
+  // keys set to "own executors" in Menu > Controllers): number and name on
+  // top, the executor's first key below. Right-click opens its settings.
+  import { engine } from '../lib/engine.svelte';
+  import { execKeys, keyLabel, type ExecView } from '../lib/executors';
+  import { executorMenu, isMenuPress } from '../lib/executorPopup';
+  import { rights } from '../lib/rights.svelte';
+
+  let { x, page, small = false }: { x: ExecView; page: number; small?: boolean } = $props();
+  const e = $derived(x.exec);
+  const on = $derived(!!e && e.assignment !== 'empty');
+  let pressed = $state(false);
+  function down(ev: PointerEvent) {
+    if (!e || !on || isMenuPress(ev)) return; // right-click opens the settings, never fires
+    pressed = true;
+    engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true });
+  }
+  function up() {
+    if (!e || !pressed) return;
+    pressed = false;
+    engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: false });
+  }
+</script>
+
+<button type="button" class="sk" class:small class:off={!on} class:run={x.running} class:sel={pressed}
+  onpointerdown={down} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
+  <span class="m num">{page}.{x.slot}</span>
+  {#if !small}<span class="nm">{x.name || ' '}</span>{/if}
+  <span class="m k">{on ? keyLabel(execKeys(e)[0]) : ''}</span>
+</button>
+
+<style>
+  .sk { flex: none; height: 40px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; text-align: left;
+    background: #1d1d1d; border: 1px solid var(--tile-line); border-radius: 2px; padding: 1px 4px 2px; color: #ddd; touch-action: none; overflow: hidden; }
+  .sk.small { height: 26px; }
+  .sk.run { border-top: 2px solid var(--run); }
+  .sk.sel { background: var(--sel-bg); }
+  .sk.off { opacity: .45; }
+  .num { font-size: 8px; color: var(--dim); line-height: 1.1; }
+  .nm { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+  .k { font-size: 9px; color: #c9b36a; text-align: center; line-height: 1.1; }
+</style>

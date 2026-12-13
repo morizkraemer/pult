@@ -1,7 +1,9 @@
 <script lang="ts">
-  // PROTOTYPE (knob executors mockups): one knob executor (MA3 301-3xx /
-  // 401-4xx): a knob that does the fader function (Master, X-Fade, Rate,
-  // Speed, Temp) and its key. Drag up/down or the wheel turns it.
+  // A knob in a controller strip (Menu > Controllers, Playbacks window):
+  // either its own executor (a knob that does the fader function: Master,
+  // X-Fade, Rate, Speed, Temp, and its key) or a second function of the
+  // strip's executor (`second`: Speed / Rate of its sequence, or its
+  // master). Drag up/down or the wheel turns it.
   // look 'dial': MA3 look, round knob with the value arc, key under it.
   // look 'tile': encoder-bar look, small ring left, number / name / value
   // right, the key as a strip at the bottom.
@@ -10,35 +12,33 @@
   import { startDrag, type Drag } from '../lib/drag';
   import { latest } from '../lib/frame';
 
-  // second: the knob is a second function of the same executor (strip
-  // model, knob option 1): no key, the function name instead of the
-  // executor's number and name. PROTOTYPE: the turn stays local.
+  // second: the knob is a second function of the same executor: no key,
+  // the function name instead of the executor's number and name.
   let { x, page, look = 'dial', size = 'L', second }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S';
-    second?: { fn: string; value: number; text: (v: number) => string } } = $props();
-  let local = $state<number | null>(null);
+    second?: { fn: string; value: number; text: (v: number) => string; set: (v: number) => void } } = $props();
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty' && (!second || x.isSequence));
   const FN: Record<string, string> = { master: 'MST', crossfade: 'XF', rate: 'RATE', speed: 'SPD', temp: 'TMP' };
   const fn = $derived(!e ? '' : typeof e.assignment === 'object' && 'speed_master' in e.assignment ? 'SPEED' : FN[e.fader] ?? 'MST');
   const key = $derived(on ? keyLabel(execKeys(e)[0]) : '');
   let held = $state<number | null>(null);
-  const v = $derived(held ?? (second ? local ?? second.value : x.level));
-  const out = latest((val: number) => engine.fire({ cmd: 'fader', page, slot: x.slot, value: val }));
+  const v = $derived(held ?? (second ? second.value : x.level));
+  const out = latest((val: number) => (second ? second.set(val) : engine.fire({ cmd: 'fader', page, slot: x.slot, value: val })));
   let drag: Drag | null = null;
   let start = { y: 0, v: 0 };
   function down(ev: PointerEvent) {
     if (!on || drag || ev.button !== 0) return;
     start = { y: ev.clientY, v }; held = v;
     drag = startDrag(ev.currentTarget as Element, ev, {
-      move: (m) => { held = Math.max(0, Math.min(1, start.v + (start.y - m.clientY) / 160)); if (second) local = held; else out.push(held); },
+      move: (m) => { held = Math.max(0, Math.min(1, start.v + (start.y - m.clientY) / 160)); out.push(held); },
       end: () => { out.flush(); held = null; drag = null; },
     });
   }
   function wheel(ev: WheelEvent) {
     if (!on) return;
     ev.preventDefault();
-    if (second) { local = Math.max(0, Math.min(1, v - Math.sign(ev.deltaY) * 0.02)); return; }
-    engine.fire({ cmd: 'fader', page, slot: x.slot, value: Math.max(0, Math.min(1, x.level - Math.sign(ev.deltaY) * 0.02)) });
+    const n = Math.max(0, Math.min(1, v - Math.sign(ev.deltaY) * 0.02));
+    if (second) second.set(n); else engine.fire({ cmd: 'fader', page, slot: x.slot, value: n });
   }
   let pressed = $state(false);
   function kdown() { if (!e) return; pressed = true; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true }); }
@@ -78,13 +78,16 @@
         {#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}
       </svg>
       <div class="txt">
-        <span class="m num">{page}.{x.slot}{#if on}<span class="fn">{fn}</span>{/if}</span>
-        <span class="name">{x.name || ' '}</span>
-        {#if on && size !== 'S'}<span class="m pc">{pct}</span>{/if}
+        {#if second}<span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc">{pct}</span>{/if}
+        {:else}
+          <span class="m num">{page}.{x.slot}{#if on}<span class="fn">{fn}</span>{/if}</span>
+          <span class="name">{x.name || ' '}</span>
+          {#if on && size !== 'S'}<span class="m pc">{pct}</span>{/if}
+        {/if}
       </div>
     </div>
-    <button type="button" class="key" class:sel={pressed} disabled={!on}
-      onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>
+    {#if !second}<button type="button" class="key" class:sel={pressed} disabled={!on}
+      onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
   </div>
 {/if}
 

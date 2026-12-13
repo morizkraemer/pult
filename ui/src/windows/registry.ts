@@ -29,14 +29,12 @@ import MatricksPool from './MatricksPool.svelte';
 import SelectionGrid from './SelectionGrid.svelte';
 import MacrosWindow from './MacrosWindow.svelte';
 import { layoutTitle, readLayouts } from '../lib/layouts';
+import { readControllers } from '../lib/controllers';
 import Masters from './Masters.svelte';
 import PagesPool from './PagesPool.svelte';
 import RunningPlaybacks from './RunningPlaybacks.svelte';
 import PageSelector from '../components/PageSelector.svelte';
 import ButtonExecutors from './ButtonExecutors.svelte';
-import KnobExecutors from './KnobExecutors.svelte';
-import ConsoleWindow from './ConsoleWindow.svelte';
-import { CONSOLES } from '../lib/consoles';
 import { gridWidth, rings } from '../lib/ring.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
 import ColorPickerBar from './ColorPickerBar.svelte';
@@ -172,24 +170,12 @@ export const WINDOWS: WindowDef[] = [
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
   { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 1 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector,
     props: (w) => ({ settings: w.settings ?? {} }),
-    // PROTOTYPE knob executors (mockups A/B).
+    // Menu > Controllers: the strips (and knob bank) of a controller, in its shape.
     settings: [
-      { key: 'strip', label: 'Strip', default: 'pult', choices: () => [{ value: 'pult', label: 'Pult (3 keys + fader)' }, { value: 'f1', label: 'Traktor F1' }, { value: 'xtouch', label: 'X-Touch' }, { value: 'nano', label: 'nanoKONTROL2' }, { value: 'lcxl', label: 'Launch Control XL' }] },
+      { key: 'controller', label: 'Controller', default: 'first', choices: (show) => [
+        { value: 'first', label: 'First controller' }, { value: 'none', label: 'None (10 executors)' },
+        ...readControllers(show).map((c) => ({ value: c.id, label: c.name }))] },
       { key: 'display', label: 'Display', default: 'full', choices: () => [{ value: 'full', label: 'Faders, knobs and keys' }, { value: 'labels', label: 'Labels only (slim)' }] },
-      { key: 'knobMode', label: 'Knobs play', default: 'fn', choices: () => [{ value: 'fn', label: 'The strip executor (second function)' }, { value: 'own', label: 'Their own executor' }] },
-    ] },
-  // PROTOTYPE console builder: a console layout (usually shaped like a controller).
-  { type: 'console', name: 'Console', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ConsoleWindow, bar: PageSelector,
-    title: (w) => CONSOLES.find((c) => c.id === w.settings?.console)?.name ?? CONSOLES[0].name,
-    props: (w) => ({ settings: w.settings ?? {} }),
-    settings: [{ key: 'console', label: 'Console', default: 'f1', choices: () => CONSOLES.map((c) => ({ value: c.id, label: c.name })) }] },
-  // PROTOTYPE knob executors mockup C.
-  { type: 'knob-executors', name: 'Knob executors', tabs: ['Common', 'Playback'], min: { w: 4, h: 1 }, body: KnobExecutors, title: () => 'Knobs', bar: PageSelector,
-    props: (w) => ({ settings: w.settings ?? {} }),
-    settings: [
-      { key: 'rows', label: 'Rows', default: 2, choices: () => [{ value: 1, label: '1 (301 …)' }, { value: 2, label: '2 (401 …, 301 …)' }] },
-      { key: 'look', label: 'Look', default: 'dial', choices: () => [{ value: 'dial', label: 'Dials' }, { value: 'tile', label: 'Tiles' }] },
-      { key: 'align', label: 'Line up with Playbacks', default: true, choices: () => [{ value: true, label: 'Yes' }, { value: false, label: 'No' }] },
     ] },
   { type: 'button-executors', name: 'Button executors', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ButtonExecutors,
     props: (w) => ({ settings: w.settings ?? {} }),

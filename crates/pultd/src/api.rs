@@ -414,6 +414,14 @@ pub enum Command {
         at: ExecRef,
         value: f32,
     },
+    /// A strip knob: the Speed or Rate of the executor's sequence (0..1,
+    /// 0.5 = normal).
+    ExecKnob {
+        #[serde(flatten)]
+        at: ExecRef,
+        func: pult_core::KnobFunction,
+        value: f32,
+    },
     /// Tap tempo on a speed master (same as its Learn key): `master`
     /// (1-16) or an executor it is assigned to.
     Learn {
@@ -471,6 +479,12 @@ pub enum Command {
         /// Only the ring pad binding (true) or only the other one (false).
         #[serde(default)]
         ring: Option<bool>,
+    },
+    /// A controller layout (Menu > Controllers) applied: its bindings
+    /// replace the ones it made before; hand-made bindings stay.
+    InputSurface {
+        surface: String,
+        bindings: Vec<pult_core::input::Binding>,
     },
     /// Replace every binding of one device with its profile's default layout.
     InputResetDevice {

@@ -1139,6 +1139,23 @@ impl Engine {
                 self.input.learn(false);
                 self.show_changed();
             }
+            Command::InputSurface { surface, bindings } => {
+                let b = &mut self.show.input.bindings;
+                b.retain(|x| x.surface.as_deref() != Some(surface.as_str()));
+                for mut n in bindings {
+                    n.surface = Some(surface.clone());
+                    // One target per hardware control (ring pads aside):
+                    // the layout's binding wins over a hand-made one.
+                    b.retain(|x| {
+                        !(x.device == n.device
+                            && x.control == n.control
+                            && x.target.is_ring_pad() == n.target.is_ring_pad())
+                    });
+                    b.push(n);
+                }
+                self.input.learn(false);
+                self.show_changed();
+            }
             Command::InputUnbind {
                 device,
                 control,
@@ -1203,6 +1220,13 @@ impl Engine {
             Command::Fader { at, value } => {
                 let id = exec_id(show, st, &at)?;
                 st.set_fader(show, id, value, now).map_err(e)?
+            }
+            Command::ExecKnob { at, func, value } => {
+                let id = exec_id(show, st, &at)?;
+                match show.executor(id).map(|e| e.assignment.clone()) {
+                    Some(pult_core::Assignment::Sequence(seq)) => st.set_knob(show, func, seq, value, now),
+                    _ => return Err("the executor has no sequence".into()),
+                }
             }
             Command::Page { page } => st.set_page(page),
             Command::Learn { master, at } => {

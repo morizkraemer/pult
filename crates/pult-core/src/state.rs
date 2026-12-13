@@ -56,6 +56,13 @@ pub struct EngineState {
     /// assigned to. Missing = 50% (normal speed).
     #[serde(default)]
     pub speed_levels: BTreeMap<SpeedMasterId, f32>,
+    /// Knobs that are a second function of a sequence's executor (a strip
+    /// knob on a controller): its own Speed and Rate, 0..1, 0.5 = normal.
+    /// Missing = normal.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub seq_speed: BTreeMap<SequenceId, f32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub seq_rate: BTreeMap<SequenceId, f32>,
     /// Recent Learn taps per speed master (engine seconds).
     #[serde(skip)]
     pub taps: BTreeMap<SpeedMasterId, Vec<f64>>,
@@ -146,6 +153,8 @@ impl Default for EngineState {
             transitions: BTreeMap::new(),
             speed_bpm: BTreeMap::new(),
             speed_levels: BTreeMap::new(),
+            seq_speed: BTreeMap::new(),
+            seq_rate: BTreeMap::new(),
             taps: BTreeMap::new(),
             render_cache: None,
             ending_phasers: Vec::new(),
@@ -887,11 +896,37 @@ impl EngineState {
     /// MA3 individual speed of a sequence: its executor's Speed fader
     /// (50% = 1, 100% = 2; none = 1).
     pub fn sequence_speed(&self, show: &Show, seq: SequenceId) -> f32 {
-        show.executors
+        let fader = show
+            .executors
             .iter()
             .find(|e| e.assignment == Assignment::Sequence(seq) && e.fader == FaderFunction::Speed)
             .map(|e| self.faders.get(&e.id).map(|v| v * 2.0).unwrap_or(1.0))
-            .unwrap_or(1.0)
+            .unwrap_or(1.0);
+        fader * self.knob(KnobFunction::Speed, seq) * 2.0
+    }
+
+    /// A sequence's Speed or Rate knob, 0..1 (0.5 = normal).
+    pub fn knob(&self, f: KnobFunction, seq: SequenceId) -> f32 {
+        let m = match f {
+            KnobFunction::Speed => &self.seq_speed,
+            KnobFunction::Rate => &self.seq_rate,
+        };
+        m.get(&seq).copied().unwrap_or(0.5)
+    }
+
+    /// Sets a sequence's Speed or Rate knob (0..1, 0.5 = normal).
+    pub fn set_knob(&mut self, show: &Show, f: KnobFunction, seq: SequenceId, v: f32, now: f64) {
+        let v = if v.is_finite() { clamp01(v) } else { 0.5 };
+        let m = match f {
+            KnobFunction::Speed => &mut self.seq_speed,
+            KnobFunction::Rate => &mut self.seq_rate,
+        };
+        if (v - 0.5).abs() < 1e-4 {
+            m.remove(&seq);
+        } else {
+            m.insert(seq, v);
+        }
+        self.apply_rates(show, now);
     }
 
     /// Rate (1 = normal) for a sequence: the global rate master times the
@@ -916,7 +951,7 @@ impl EngineState {
             .and_then(|s| s.rate_master)
             .map(|m| self.speed_factor(m))
             .unwrap_or(1.0);
-        (global * own * master).max(MIN_RATE)
+        (global * own * master * self.knob(KnobFunction::Rate, seq) * 2.0).max(MIN_RATE)
     }
 
     /// Brings every playback's rate up to date, keeping fades continuous.

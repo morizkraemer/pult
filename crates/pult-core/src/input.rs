@@ -241,6 +241,15 @@ pub enum InputTarget {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<u16>,
     },
+    /// A second function of the executor at `slot` (a strip knob): the
+    /// Speed or Rate of its sequence. Endless encoders turn it (relative
+    /// modes), knobs and faders pick up.
+    ExecutorKnob {
+        slot: u16,
+        func: crate::model::KnobFunction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<u16>,
+    },
     /// Executor key `key` (0 = top) at `slot`.
     ExecutorKey {
         slot: u16,
@@ -337,6 +346,10 @@ pub struct Binding {
     /// typed in).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Made by a controller layout (Menu > Controllers, its id): applying
+    /// the layout again replaces these and leaves hand-made ones alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
@@ -904,6 +917,21 @@ fn active(bindings: &[Binding], b: &Binding, ring_on: bool) -> bool {
     !layered || !ring_on
 }
 
+/// The step an endless encoder sent (relative modes), as a level change;
+/// None for absolute controls.
+fn relative_step(b: &Binding, ev: &InputEvent) -> Option<f32> {
+    let v = ev.raw & 0x7f;
+    Some(match b.mode {
+        InputMode::RelativeTwos => (if v >= 64 { v - 128 } else { v }) as f32 * ENCODER_TICK,
+        InputMode::RelativeSigned => {
+            let n = (v & 0x3f) as f32;
+            (if v & 0x40 != 0 { -n } else { n }) * ENCODER_TICK
+        }
+        InputMode::RelativeOffset => (v - 64) as f32 * ENCODER_TICK,
+        _ => return None,
+    })
+}
+
 /// Press (true) or release (false), or None if the key did not change.
 fn edge(ev: &InputEvent, last: Option<f32>) -> Option<bool> {
     let down = pressed(ev);
@@ -961,10 +989,29 @@ fn drive(
         InputTarget::ExecutorFader { slot, page } => {
             let id = exec_for(show, st, *slot, *page)?;
             let console = fader_level(show, st, id);
-            if pick_up(b, s, Some(id), console, level) {
+            // An endless encoder turns the level from where it is.
+            if let Some(d) = relative_step(b, ev) {
+                let _ = st.set_fader(show, id, console + d, now);
+                s.sent = Some((Some(id), fader_level(show, st, id)));
+            } else if pick_up(b, s, Some(id), console, level) {
                 let _ = st.set_fader(show, id, level, now);
                 s.sent = Some((Some(id), fader_level(show, st, id)));
             }
+            None
+        }
+        InputTarget::ExecutorKnob { slot, func, page } => {
+            let id = exec_for(show, st, *slot, *page)?;
+            let seq = match show.executor(id)?.assignment {
+                crate::Assignment::Sequence(q) => q,
+                _ => return None,
+            };
+            let console = st.knob(*func, seq);
+            if let Some(d) = relative_step(b, ev) {
+                st.set_knob(show, *func, seq, console + d, now);
+            } else if pick_up(b, s, Some(id), console, level) {
+                st.set_knob(show, *func, seq, level, now);
+            }
+            s.sent = Some((Some(id), st.knob(*func, seq)));
             None
         }
         InputTarget::GrandMaster => {
@@ -1207,6 +1254,14 @@ fn target_look(
                 .unwrap_or(0.0),
         ),
         InputTarget::GrandMaster => Look::Level(st.grand_master),
+        InputTarget::ExecutorKnob { slot, func, page } => Look::Level(
+            exec_for(show, st, *slot, *page)
+                .and_then(|id| match show.executor(id)?.assignment {
+                    crate::Assignment::Sequence(q) => Some(st.knob(*func, q)),
+                    _ => None,
+                })
+                .unwrap_or(0.5),
+        ),
         InputTarget::ExecutorKey { slot, page, key } => exec_key_look(show, st, *slot, *page, *key),
         InputTarget::Blackout => Look::on_off(st.blackout, Light::Dim),
         InputTarget::Page { page } => Look::on_off(st.page == *page, Light::Dim),
@@ -1373,6 +1428,7 @@ impl Profile {
             target,
             mode,
             feedback: None,
+            surface: None,
         };
         let note = |number| Control::Note { channel: 1, number };
         let key = |k: &str| InputTarget::Key { key: k.into() };
@@ -1750,6 +1806,7 @@ mod tests {
             mode: InputMode::Auto,
             feedback: None,
             name: None,
+            surface: None,
         }
     }
 
@@ -1764,6 +1821,40 @@ mod tests {
             .find(|e| e.page == 1 && matches!(e.assignment, crate::Assignment::Sequence(_)))
             .unwrap();
         (e.slot, e.id)
+    }
+
+    #[test]
+    fn strip_knob_turns_sequence_rate_and_speed() {
+        let show = sample_show();
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let (slot, id) = first_exec(&show);
+        let seq = match show.executor(id).unwrap().assignment {
+            crate::Assignment::Sequence(q) => q,
+            _ => unreachable!(),
+        };
+        let mut rate = bind(
+            Control::Cc { channel: 1, number: 16 },
+            InputTarget::ExecutorKnob { slot, func: crate::KnobFunction::Rate, page: None },
+        );
+        rate.mode = InputMode::RelativeTwos;
+        let speed = bind(
+            Control::Cc { channel: 1, number: 17 },
+            InputTarget::ExecutorKnob { slot, func: crate::KnobFunction::Speed, page: None },
+        );
+        let b = vec![rate, speed];
+        let mut rt = InputRuntime::default();
+        let normal = st.sequence_rate(&show, seq);
+        // Endless encoder: +10 ticks from 50 %.
+        rt.event(&show, &b, &mut st, &cc(16, 10), 0.0);
+        assert!((st.knob(crate::KnobFunction::Rate, seq) - 0.6).abs() < 1e-4);
+        assert!((st.sequence_rate(&show, seq) - normal * 1.2).abs() < 1e-3);
+        // Absolute knob picks up at 50 %, then sets the speed.
+        rt.event(&show, &b, &mut st, &cc(17, 60), 0.0);
+        rt.event(&show, &b, &mut st, &cc(17, 127), 0.0);
+        assert!((st.sequence_speed(&show, seq) - 2.0).abs() < 1e-3);
     }
 
     #[test]

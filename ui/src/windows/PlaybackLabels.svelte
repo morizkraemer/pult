@@ -1,27 +1,26 @@
 <script lang="ts">
-  // PROTOTYPE (slim controller overview): what is on the controller's
-  // strips, as small labels laid out like the hardware (MA3's executor
-  // label bar). Meant for 1-2 grid rows so the rest of the screen stays
-  // free for Layouts. Per strip: knob functions with a thin value bar,
-  // executor number + name, running cue, key names, fader level as a bar.
+  // Playbacks window, Display = Labels only: what is on the controller's
+  // strips as small labels laid out like the hardware (MA3's executor
+  // label bar), for 1-2 grid rows so the rest of the screen stays free for
+  // Layouts. Per strip: knob functions with a thin value bar, executor
+  // number + name, running cue, key names, fader level as a bar.
   // Tap = select (as the label in Playbacks), drag sideways on the level
   // bar = move the fader.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { pageExecutors, execKeys, keyLabel, type ExecView } from '../lib/executors';
+  import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import { startDrag } from '../lib/drag';
 
-  let { strip, knobFns = [] }: { strip: { cols: number; knobs: number; keys: number }; knobFns?: string[] } = $props();
-  const snap = $derived(engine.snap);
-  const page = $derived(snap?.state.page ?? 1);
-  const execs = $derived(engine.show ? pageExecutors(engine.show, snap, page, strip.cols).slice(0, strip.cols) : []);
+  type Knob = { fn: string; value: number; text: (v: number) => string };
+  let { cols }: { cols: { x: ExecView; knobs: Knob[]; keys: number }[] } = $props();
+  const page = $derived(engine.snap?.state.page ?? 1);
   let H = $state(0);
   let W = $state(0);
   // 1 row (~70 px): name, cue, level. 2 rows (~140): + knobs and keys.
   const tall = $derived(H >= 96);
   // One line (under 60 px): number + name on one line, the level fills the cell behind them.
   const one = $derived(H > 0 && H < 60);
-  const per = $derived(W / Math.max(1, execs.length));
+  const per = $derived(W / Math.max(1, cols.length));
   function level(e: PointerEvent, x: ExecView) {
     if (!x.exec) return;
     const el = e.currentTarget as HTMLElement;
@@ -35,12 +34,12 @@
 </script>
 
 <div class="pl" class:one bind:clientHeight={H} bind:clientWidth={W}>
-  {#each execs as x (x.slot)}
+  {#each cols as { x, knobs, keys } (x.slot)}
     <div class="c" class:run={x.running} class:empty={!x.exec || x.exec.assignment === 'empty'} class:sel={x.exec && ui.selectedExecutor === x.exec.id}>
-      {#if tall && strip.knobs}
+      {#if tall && knobs.length}
         <div class="kn">
-          {#each knobFns.slice(0, strip.knobs) as f}
-            <span class="m kf"><span class="kl">{f}</span><span class="kv">x1.00</span><i style="width:50%"></i></span>
+          {#each knobs as k}
+            <span class="m kf"><span class="kl">{k.fn}</span><span class="kv">{k.text(k.value)}</span><i style="width:{k.value * 100}%"></i></span>
           {/each}
         </div>
       {/if}
@@ -48,8 +47,8 @@
         <span class="m num">{page}.{x.slot}</span><span class="nm">{x.name || ' '}</span>
         {#if per > 90 && !one}<span class="cue">{x.info}</span>{/if}
       </button>
-      {#if tall && strip.keys}
-        <div class="ks m">{#each execKeys(x.exec).slice(0, strip.keys) as k}<span>{x.exec ? keyLabel(k) : ''}</span>{/each}</div>
+      {#if tall && keys}
+        <div class="ks m">{#each execKeys(x.exec).slice(0, keys) as k}<span>{x.exec ? keyLabel(k) : ''}</span>{/each}</div>
       {/if}
       <div class="lv" role="slider" tabindex="-1" aria-label="Level {page}.{x.slot}" aria-valuenow={Math.round(x.level * 100)} onpointerdown={(e) => level(e, x)}>
         <i style="width:{x.level * 100}%"></i><span class="m">{Math.round(x.level * 100)}</span>
@@ -57,7 +56,6 @@
     </div>
   {/each}
 </div>
-
 <style>
   .pl { height: 100%; display: flex; gap: 2px; padding: 2px; }
   .c { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; background: #161616; border: 1px solid var(--tile-line); border-radius: 2px; padding: 2px; }

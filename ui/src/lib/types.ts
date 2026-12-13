@@ -209,9 +209,10 @@ export type InputTarget =
   | { kind: 'executor_fader'; slot: number; page?: number } | { kind: 'executor_key'; slot: number; key: number; page?: number }
   | { kind: 'encoder'; index: number } | { kind: 'key'; key: string }
   | { kind: 'grand_master' } | { kind: 'page_next' } | { kind: 'page_prev' } | { kind: 'page'; page: number } | { kind: 'blackout' }
+  | { kind: 'executor_knob'; slot: number; func: 'speed' | 'rate'; page?: number }
   | { kind: 'ring_pad'; index: number } | { kind: 'ring_fader'; index: number } | { kind: 'ring_move'; cols?: number; rows?: number } | { kind: 'pads_mode' };
 export type InputMode = 'auto' | 'relative_twos' | 'relative_signed' | 'relative_offset' | 'rate' | 'toggle';
-export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string }
+export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string; /** Made by a controller (Menu > Controllers); re-applying it replaces these. */ surface?: string }
 /** A device's ring: the box of button executors its pads play. */
 export interface Ring { device: string; area?: 'buttons' | 'faders'; origin: number; cols: number; rows: number; faders?: number; color?: string }
 export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[]; rings?: Ring[]; button_grid?: number }
@@ -311,6 +312,9 @@ export interface EngineState {
   freeze?: boolean;
   preview?: { sequence: number; cue: number } | null;
   programmer_fade?: number;
+  /** Strip knobs (Menu > Controllers): Speed / Rate per sequence id, 0..1, missing = 0.5 (normal). */
+  seq_speed?: Record<string, number>;
+  seq_rate?: Record<string, number>;
 }
 export interface PlaybackView {
   sequence: number; cue_index: number; cue_number: number; cue_name: string;
