@@ -49,7 +49,9 @@ export interface SettingDef { key: string; label: string; choices: (show: Show |
   /** Heading the setting is listed under in the window settings pop-up (in order of first use). */
   section?: string;
   /** One short line under the setting. */
-  hint?: string }
+  hint?: string;
+  /** A typed number (opens the calculator) instead of choices only; the choices are quick picks beside it. */
+  number?: { min: number; max: number } }
 
 export interface WindowDef {
   type: WindowType;
@@ -234,7 +236,11 @@ export const WINDOWS: WindowDef[] = [
 // Pult addition (Moriz, 12 Dec): any pool can show its objects as a list, one per row, with columns.
 const DISPLAY: SettingDef = { key: 'display', label: 'Display', default: 'tiles',
   choices: () => [{ value: 'tiles', label: 'Tiles' }, { value: 'list', label: 'List' }] };
-for (const d of WINDOWS) if (d.header === 'tile') d.settings = [DISPLAY, ...(d.settings ?? [])];
+// MA3 pool window setting First Index: the window starts at this object number (Sequences from 41).
+const FIRST_INDEX: SettingDef = { key: 'firstIndex', label: 'First index', default: 1, number: { min: 1, max: 9999 },
+  hint: 'The pool starts at this number. Search still finds every object.',
+  choices: () => [{ value: 1, label: '1' }] };
+for (const d of WINDOWS) if (d.header === 'tile') d.settings = [DISPLAY, FIRST_INDEX, ...(d.settings ?? [])];
 
 export const windowDef = (t: WindowType): WindowDef | undefined => WINDOWS.find((w) => w.type === t);
 

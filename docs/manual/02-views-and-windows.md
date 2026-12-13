@@ -59,6 +59,14 @@ running cue and executor). Pools always scroll: with empty slots shown, empty
 rows keep coming below the last object as you scroll, like MA3's pools that
 run to 9999.
 
+**First index** (as on MA3): every pool window can start at another object
+number than 1. Open the pool's settings (tap its title block), tap **Type…**
+next to *First index* and enter the number, for example 41 for a Sequences
+pool that shows your band's sequences 41 and up. The window starts there in
+Tiles and in List display, and objects below it are not shown; **1** sets it
+back. A list's search still finds every object. Use it to put two windows of
+the same pool side by side, each on its own range.
+
 **List cursor** (Pult addition): every list (list pools, sheets) has a
 cursor, a white frame on the row. The mouse wheel over a list moves it one
 row per click, and tapping a row puts it there. A controller encoder mapped
