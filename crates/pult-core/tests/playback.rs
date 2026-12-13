@@ -554,3 +554,30 @@ fn off_trigger_and_wrap_around_exclude_each_other() {
     pult_core::edit::apply(&mut show, serde_json::from_str(&format!(r#"{{"op":"update_sequence","id":{id},"wrap":true}}"#)).unwrap()).unwrap();
     assert!(show.sequences[0].off_trigger.is_go());
 }
+
+#[test]
+fn off_fade_fades_every_attribute_back_to_what_is_underneath() {
+    let mut show = sample_show();
+    // Underneath: sequence 60 puts pan at 0.2.
+    show.sequences.push(seq(60, Priority::Normal, vec![pan_cue(1.0, 0.0, 31, 0.2)]));
+    let mut s = seq(61, Priority::Normal, vec![pan_cue(1.0, 0.0, 31, 1.0)]);
+    s.off_fade = 4.0;
+    show.sequences.push(s);
+    let mut st = EngineState::default();
+    st.go(&show, 60, 0.0).unwrap();
+    st.go(&show, 61, 1.0).unwrap();
+    assert!(near(value(&show, &st, 2.0, 31, Attribute::Pan), 1.0));
+    st.off(&show, 61, 2.0);
+    let pan = value(&show, &st, 4.0, 31, Attribute::Pan);
+    assert!(near(pan, 0.6), "halfway from 1.0 back to 0.2, got {pan}");
+    let pan = value(&show, &st, 6.0, 31, Attribute::Pan);
+    assert!(near(pan, 0.2), "back on the sequence underneath, got {pan}");
+
+    // Nothing underneath: fades back to the fixture's default.
+    let mut st = EngineState::default();
+    st.go(&show, 61, 0.0).unwrap();
+    st.off(&show, 61, 1.0);
+    let pan = value(&show, &st, 3.0, 31, Attribute::Pan);
+    let def = show.unit(fid(31)).unwrap().default(&Attribute::Pan);
+    assert!(near(pan, def + (1.0 - def) * 0.5), "halfway to default {def}, got {pan}");
+}

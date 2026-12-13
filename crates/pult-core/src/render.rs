@@ -233,6 +233,9 @@ fn resolve_inner(
     // Each sequence's own intensity per key, so its phasers replace only
     // that sequence's share and still merge HTP with the others.
     let mut layers = IntensityLayers::new();
+    // Non-intensity values of sequences fading off (MA3 OffCue fade): they
+    // crossfade from their own value to what the stage shows without them.
+    let mut releasing: Vec<(Key, (Priority, u64), f32, f32)> = Vec::new();
     for (seq_id, pb) in playbacks {
         let Some(seq) = show.sequence(*seq_id) else {
             continue;
@@ -270,7 +273,10 @@ fn resolve_inner(
             } else {
                 let rank = (seq.priority, pb.order(&(fid, attr.clone())));
                 let k = (fid, attr);
-                if ltp.get(&k).is_none_or(|r| rank >= *r) {
+                if pb.release.is_some() {
+                    // Turning off: blended back to what is underneath below.
+                    releasing.push((k, rank, v, pb.release_level(now)));
+                } else if ltp.get(&k).is_none_or(|r| rank >= *r) {
                     ltp.insert(k.clone(), rank);
                     slot.insert(k.1, v);
                 }
@@ -283,6 +289,23 @@ fn resolve_inner(
         for (line, weight) in sequence_phaser_lines(show, seq, pb) {
             seq_phasers.push((*seq_id, seq.priority, line, weight, level, t, elapsed));
         }
+    }
+
+    releasing.sort_by_key(|(_, rank, _, _)| *rank);
+    for ((fid, attr), rank, v, rl) in releasing {
+        // A sequence above it already holds the key: nothing to fade.
+        if ltp.get(&(fid, attr.clone())).is_some_and(|r| *r > rank) {
+            continue;
+        }
+        let slot = out.entry(fid).or_default();
+        let base = match slot.get(&attr) {
+            Some(b) => *b,
+            None => match show.unit(fid) {
+                Some(u) => u.default(&attr),
+                None => v,
+            },
+        };
+        slot.insert(attr, base + (v - base) * rl);
     }
 
     // Move in black prepares the next cue only on fixtures that are dark on

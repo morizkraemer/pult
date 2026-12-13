@@ -284,7 +284,7 @@ pop-up each setting is one tile, lit green when on; tap to toggle. Value tiles
 | Priority | Lowest, Low, Normal, High, Highest. See [priority](08-executors-and-pages.md#priority). |
 | Auto start | Raising the fader from 0 starts the sequence. |
 | Off at zero | Pulling the fader to 0 turns it off. |
-| Off fade | How long **Off** takes to fade the sequence out. A second Off during the fade cuts it. |
+| Off fade | How long **Off** takes to fade the sequence out: dimmers fade down, every other attribute fades back to what is underneath (another sequence, else the default). A second Off during the fade cuts it. |
 | Off after last cue | The Off row's trigger is Follow (or Wait): the sequence turns itself off after the last cue. Turns Wrap around off, and Wrap around turns it off (MA3 rule). |
 | MIB | Move in black, below. |
 | Off when overridden | The sequence turns itself off once other sequences have taken every attribute it controlled. |
@@ -299,8 +299,8 @@ WrapAround, Priority, MIB, AutoStart, AutoStop; On/Off, or no value to toggle.
 
 - **Out fade** belongs to a *cue*: how fast intensity goes down when that cue
   plays (the 5 in `0/5`).
-- **Off fade** belongs to the *sequence*: how fast everything fades when you
-  turn the sequence **Off**.
+- **Off fade** belongs to the *sequence*: how fast everything (dimmer,
+  position, colour, all of it) fades back when you turn the sequence **Off**.
 
 ### MIB (move in black)
 
