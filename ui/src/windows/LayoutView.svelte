@@ -981,14 +981,13 @@
           {@const actText = intoG ? `→ G ${intoG.id}` : prInto ? `→ P ${it.into}` : o.kind === 'matricks' && it.action === 'into' && it.into ? `→ MX ${it.into}` : ACTION_LABEL[it.action ?? 'default'] ?? ''}
           {@const aw = 0.22 + (flag('id', it) ? (SHORT[o.kind].length + String(o.id).length + 1) * 0.12 + 0.12 : 0) + actText.length * 0.11 + 0.1 <= sz.w}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" class="pool"
-            fill={rel === 'all' ? '#3b3317' : '#1c1c1c'}
-            stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#3f5f42' : flag('border', it) ? '#3a3a3a' : 'none'}
-            stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width={rel || pb ? 0.06 : 0.03} />
+            fill={rel === 'all' ? '#3b3317' : '#1c1c1c'} stroke={!rel && !pb && flag('border', it) ? '#3a3a3a' : 'none'} stroke-width="0.03" />
           {@const lk = litLook(it, rel === 'all' || !!pb, elk)}
-          {#if lk}<LookSvg look={lk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.06} below={showText && flag('name', it) ? 0.42 : 0} uid="{id}-{k}" />
-            <!-- Selected / running stay visible over the look as the outline. -->
-            {#if rel || pb}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" fill="none" stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.08" />{/if}{/if}
-          {#if flag('edge', it)}<rect x={-sz.w / 2} y={-sz.h / 2} width="0.12" height={sz.h} fill={POOL_COL[o.kind]} />{/if}
+          {#if lk}<LookSvg look={lk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.06} below={showText && flag('name', it) ? 0.42 : 0} uid="{id}-{k}" />{/if}
+          {#if flag('edge', it)}{@const ei = rel || pb ? 0.07 : 0}<rect x={-sz.w / 2 + ei} y={-sz.h / 2 + ei} width="0.12" height={sz.h - 2 * ei} fill={POOL_COL[o.kind]} />{/if}
+          <!-- Active outline last, inside the tile, so the colour edge and a look never cover it. -->
+          {#if rel || pb}<rect x={-sz.w / 2 + 0.035} y={-sz.h / 2 + 0.035} width={sz.w - 0.07} height={sz.h - 0.07} rx="0.05" fill="none"
+            stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.07" />{/if}
           {#if showText}
             {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
             {#if o.kind === 'sequence'}
