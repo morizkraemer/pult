@@ -25,8 +25,12 @@ export interface LayoutItem {
    * `Group g At Preset p` (MA3 layout busking grids do this with macros). */
   obj?: { kind: ElemObjKind; id: number | string; group?: number };
   x: number; y: number;
-  /** Round element (MA3 appearance circle); busking elements are round. */
-  shape?: 'round';
+  /** Round element (MA3 appearance circle; busking elements are round) or square tile. Missing = rectangle. */
+  shape?: 'round' | 'square';
+  /** Tile size S / M / L (missing = M); an own width / height wins. */
+  tile?: 's' | 'm' | 'l';
+  /** MA3 element Appearance; missing = the pool object's own appearance. */
+  appearance?: number;
   /** Release element (action 'release' on a group): which preset pool's
    * attributes go back to default, e.g. 'color' (✕ at a busking row's end). */
   release?: string;
@@ -51,11 +55,17 @@ export const isFixture = (i: LayoutItem): i is LayoutItem & { fixture: FixtureId
 export const nextElem = (l: Layout) => Math.max(0, ...l.items.map((i) => i.e ?? 0)) + 1;
 /** Size in plan units (fixtures default 1 x 1, pool objects 2 x 1, drawings 3 x 1). */
 export function sizeOf(i: LayoutItem): { w: number; h: number } {
-  if (i.shape === 'round') return { w: i.w ?? 1, h: i.h ?? 1 };
-  if (i.obj?.kind === 'cue') return { w: i.w ?? 2, h: i.h ?? 1.25 };
+  const k = TILE_SCALE[i.tile ?? 'm'];
+  if (i.shape === 'round') return { w: i.w ?? k, h: i.h ?? k };
+  // A square keeps one side: its width.
+  if (i.shape === 'square' && i.fixture === undefined) { const s = i.w ?? 1.5 * k; return { w: s, h: s }; }
+  if (i.obj?.kind === 'cue') return { w: i.w ?? 2 * k, h: i.h ?? 1.25 * k };
   const d = i.fixture !== undefined ? 1 : i.obj ? (i.obj.kind === 'sequence' ? 3 : 2) : 3;
-  return { w: i.w ?? d, h: i.h ?? (i.fixture !== undefined ? 1 : i.obj?.kind === 'sequence' ? 1.5 : 1) };
+  return { w: i.w ?? d * k, h: i.h ?? (i.fixture !== undefined ? 1 : i.obj?.kind === 'sequence' ? 1.5 : 1) * k };
 }
+
+/** Tile sizes S / M / L as a factor of the element's default size. */
+export const TILE_SCALE = { s: 0.75, m: 1, l: 1.5 } as const;
 
 /** Snap step in plan units (one fixture is about one unit wide). */
 export const SNAP = 0.5;

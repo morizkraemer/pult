@@ -83,8 +83,8 @@ export const SYMBOLS: { key: string; name: string; svg: string }[] = [
   { key: 'haze', name: 'Haze', svg: S('<path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>') },
   { key: 'fire', name: 'Fire', svg: S('<path d="M12 2c1 4 6 6.5 6 12a6 6 0 0 1-12 0c0-3 1.5-4.5 3-6 0 2 1 3 2 3-1-3 0-6 1-9z"/>') },
   { key: 'drop', name: 'Drop', svg: S('<path d="M12 2s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13z"/>') },
-  { key: 'snow', name: 'Snow', svg: S('<g stroke="#000" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/></g>') },
-  { key: 'sun', name: 'Sun', svg: S('<circle cx="12" cy="12" r="5"/><g stroke="#000" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g>') },
+  { key: 'snow', name: 'Snow', svg: S('<g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/></g>') },
+  { key: 'sun', name: 'Sun', svg: S('<circle cx="12" cy="12" r="5"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g>') },
   { key: 'moon', name: 'Moon', svg: S('<path d="M15 2a10 10 0 1 0 7 15A8 8 0 0 1 15 2z"/>') },
   { key: 'star', name: 'Star', svg: S('<path d="m12 2 3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z"/>') },
   { key: 'heart', name: 'Heart', svg: S('<path d="M12 21S2 14.5 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 6.5-10 13-10 13z"/>') },
@@ -99,7 +99,7 @@ export const SYMBOLS: { key: string; name: string; svg: string }[] = [
   { key: 'stop', name: 'Stop', svg: S('<path d="M7.8 2h8.4L22 7.8v8.4L16.2 22H7.8L2 16.2V7.8z"/>') },
   { key: 'play', name: 'Play', svg: S('<path d="M6 3v18l15-9z"/>') },
   { key: 'pause', name: 'Pause', svg: S('<rect x="5" y="3" width="5" height="18"/><rect x="14" y="3" width="5" height="18"/>') },
-  { key: 'check', name: 'Check', svg: S('<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" stroke="#000" stroke-width="1.5"/>') },
+  { key: 'check', name: 'Check', svg: S('<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" stroke="currentColor" stroke-width="1.5"/>') },
   { key: 'cross', name: 'Cross', svg: S('<path d="M5 3.6 12 10.6l7-7L20.4 5l-7 7 7 7-1.4 1.4-7-7-7 7L3.6 19l7-7-7-7z"/>') },
   { key: 'up', name: 'Up', svg: S('<path d="M12 3 3 13h6v8h6v-8h6z"/>') },
   { key: 'down', name: 'Down', svg: S('<path d="M12 21 3 11h6V3h6v8h6z"/>') },
@@ -163,4 +163,27 @@ export function execLook(show: Show | null | undefined, e: Executor | null | und
   const a = e?.assignment;
   const sid = a && typeof a === 'object' && 'sequence' in a ? a.sequence : null;
   return sid == null ? undefined : findLook(show, show?.sequences.find((s) => s.id === sid)?.appearance);
+}
+
+/**
+ * Where a symbol goes in a box (SVG, Layout view): one transform per copy
+ * (several for Tile). Symbols are drawn on a 24 x 24 grid.
+ */
+export function svgPlace(a: Pick<Appearance, 'image_mode' | 'rotation' | 'mirror'>, x: number, y: number, w: number, h: number): string[] {
+  const mx = a.mirror === 'horizontal' || a.mirror === 'both' ? -1 : 1;
+  const my = a.mirror === 'vertical' || a.mirror === 'both' ? -1 : 1;
+  const one = (cx: number, cy: number, sx: number, sy: number) =>
+    `translate(${cx} ${cy}) scale(${sx / 24} ${sy / 24}) rotate(${a.rotation ?? 0}) scale(${mx} ${my}) translate(-12 -12)`;
+  const cx = x + w / 2, cy = y + h / 2, m = Math.min(w, h), M = Math.max(w, h);
+  switch (a.image_mode ?? 'bar') {
+    case 'stretch': return [one(cx, cy, w, h)];
+    case 'crop': return [one(cx, cy, M, M)];
+    case 'center': return [one(cx, cy, m * 0.5, m * 0.5)];
+    case 'tile': {
+      const t = m / 3, out: string[] = [];
+      for (let j = 0; j * t < h && out.length < 80; j++) for (let i = 0; i * t < w && out.length < 80; i++) out.push(one(x + (i + 0.5) * t, y + (j + 0.5) * t, t, t));
+      return out;
+    }
+    default: return [one(cx, cy, m, m)];
+  }
 }

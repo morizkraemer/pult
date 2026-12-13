@@ -7,12 +7,12 @@
   import { firstFreeLook } from '../lib/appearance';
   import Look from './Look.svelte';
 
-  let { value, onPick }: { value: number | null | undefined; onPick: (id: number | null) => void } = $props();
+  let { value, onPick, noneLabel = 'None' }: { value: number | null | undefined; onPick: (id: number | null) => void; noneLabel?: string } = $props();
   const list = $derived(engine.show?.appearances ?? []);
 </script>
 
 <div class="ap">
-  <button type="button" class="t none" class:on={value == null} onclick={() => onPick(null)}><span class="l">None</span></button>
+  <button type="button" class="t none" class:on={value == null} onclick={() => onPick(null)}><span class="l">{noneLabel}</span></button>
   {#each list as a (a.id)}
     <button type="button" class="t" class:on={value === a.id} onclick={() => onPick(a.id)}><Look look={a} inset={3} below={14} /><span class="n">{a.id}</span><span class="l">{a.name}</span></button>
   {/each}

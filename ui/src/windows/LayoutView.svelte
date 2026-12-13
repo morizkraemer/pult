@@ -20,6 +20,9 @@
   import { sizeClass } from '../lib/winSize';
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
+  import LookSvg from '../components/LookSvg.svelte';
+  import AppearancePick from '../components/AppearancePick.svelte';
+  import { findLook, type Appearance } from '../lib/appearance';
   import { readMacros } from '../lib/macros';
   import Dropdown from '../components/Dropdown.svelte';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
@@ -322,6 +325,23 @@
     const [pool, n] = String(ref).split('.').map(Number);
     const kind = PRESET_POOLS.find((p) => p.pool === pool)?.kind;
     return show?.presets.find((p) => p.kind === kind && (p.number ?? p.id) === n);
+  }
+  /** MA3: an element shows its own Appearance, else its pool object's. */
+  function elemLook(it: LayoutItem): Appearance | undefined {
+    if (isFixture(it)) return undefined;
+    if (it.appearance != null) return findLook(show, it.appearance);
+    const o = it.obj;
+    if (!o) return undefined;
+    const n = Number(o.id);
+    switch (o.kind) {
+      case 'group': return findLook(show, show?.groups.find((g) => g.id === n)?.appearance);
+      case 'preset': return findLook(show, presetOf(String(o.id))?.appearance);
+      case 'sequence': return findLook(show, show?.sequences.find((q) => q.id === n)?.appearance);
+      case 'cue': return findLook(show, cueOf(o.id).c?.appearance);
+      case 'macro': return findLook(show, macros.find((m) => m.id === n)?.appearance);
+      case 'view': return findLook(show, screens.views.find((v) => v.id === n)?.appearance);
+      case 'matricks': return findLook(show, show?.matricks?.find((m) => m.id === n)?.appearance);
+    }
   }
   function objName(o: { kind: ElemObjKind; id: number | string }): string | undefined {
     switch (o.kind) {
@@ -834,8 +854,9 @@
         {@const k = itemKey(it)}
         {@const sz = sizeOf(it)}
         {@const pk = edit && pickedSet.has(k)}
+        {@const elk = elemLook(it)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class="el" transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
+        <g class="el" class:lkd={!!elk} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
         {#if isFixture(it)}
           {@const v = snapState?.fixtures?.[it.fixture]}
           {@const lk = look(v, dimmer.get(it.fixture) ?? false)}
@@ -899,6 +920,7 @@
             {@const tgt = it.action === 'into' && it.into ? presetOf(it.into) : undefined}
             {@const on = it.action === 'into' ? presetHolds(p, tgt) : (!!p && st?.id === p.id) || (!!q && !!st)}
             <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p || q?.c ? 1 : 0.35} />
+            {#if elk}<LookSvg look={elk} x={-r} y={-r} w={2 * r} h={2 * r} round uid="{id}-{k}" />{/if}
             {#if q && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
             {#if p?.phaser}
               {@const ic = fxIcon(p)}
@@ -930,6 +952,8 @@
           <g opacity={q.c ? 1 : 0.35}>
             <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill={cur ? '#1d3324' : '#1c1c1c'}
               stroke={cur ? '#7fb383' : nxt ? '#7fb383' : '#3a3a3a'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />
+            {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.08} below={0.4} uid="{id}-{k}" />
+              <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill="none" stroke={cur ? '#7fb383' : nxt ? '#7fb383' : 'none'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />{/if}
             {#if col}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height="0.16" rx="0.04" fill={col} />{/if}
             {#if ppu * sz.h > 22}
               <text x={-sz.w / 2 + 0.16} y={-sz.h / 2 + 0.5} class="cnum" fill={cur ? '#b9e0bb' : '#e6e6e6'}>{q.cue}</text>
@@ -951,6 +975,9 @@
             fill={rel === 'all' ? '#3b3317' : '#1c1c1c'}
             stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#3f5f42' : flag('border', it) ? '#3a3a3a' : 'none'}
             stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width={rel || pb ? 0.06 : 0.03} />
+          {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.06} below={showText && flag('name', it) ? 0.42 : 0} uid="{id}-{k}" />
+            <!-- Selected / running stay visible over the look as the outline. -->
+            {#if rel || pb}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" fill="none" stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.08" />{/if}{/if}
           <rect x={-sz.w / 2} y={-sz.h / 2} width="0.12" height={sz.h} fill={POOL_COL[o.kind]} />
           {#if showText}
             {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
@@ -971,6 +998,7 @@
           <!-- Drawing (MA3 empty element): box with colour and text. -->
           {@const bord = flag('border', it)}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} stroke={bord ? (it.border ?? '#3a3a3a') : 'none'} stroke-width="0.03" />
+          {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.04} below={it.text ? 0.4 : 0} uid="{id}-{k}" />{/if}
           {#if it.text && ppu * Math.min(sz.h, 1) > 12}<text x={it.textPos === 'left' ? -sz.w / 2 + 0.15 : 0} y={0.1 * (it.textSize ?? 1)} text-anchor={it.textPos === 'left' ? 'start' : 'middle'} class="ctext" style="font-size:{0.32 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
         {/if}
         {#if pk}<rect class="pick" x={-sz.w / 2 - 0.08} y={-sz.h / 2 - 0.08} width={sz.w + 0.16} height={sz.h + 0.16} />
@@ -1023,24 +1051,38 @@
               <div class="sec">On group</div>
               {@render pick([{ id: '–', name: 'The selection' }, ...(show?.groups ?? [])], (id) => id === '–' ? pickedItems.every((i) => i.obj?.group === undefined) : allSame((i) => i.obj?.group) === id, (id) => change((i) => ({ ...i, obj: { ...i.obj!, group: id === '–' ? undefined : Number(id) } })), '', POOL_COL.group, 'On group')}
             {/if}
-            <div class="sec">Appearance</div>
+            {#if pickedItems.every((i) => !isFixture(i))}
+              <!-- MA3 element Appearance: None = the pool object's own appearance. -->
+              <div class="sec">Appearance</div>
+              <div class="lkp"><AppearancePick value={allSame((i) => i.appearance ?? null) ?? undefined} noneLabel={pickedItems.some((i) => i.obj) ? 'Object’s' : 'None'} onPick={(n) => change((i) => { const { appearance: _, ...r } = i; return n == null ? r : { ...r, appearance: n }; })} /></div>
+            {/if}
+            <div class="sec">Colour</div>
             <div class="chips">
               {#each SWATCHES as c (c)}
                 <button type="button" class="sw" class:on={allSame((i) => i.color ?? '') === c} style="background:{c || '#0b0b0b'}" aria-label={c || 'None'} onclick={() => change((i) => ({ ...i, color: c || undefined }))}>{c ? '' : '∅'}</button>
               {/each}
             </div>
-            <div class="sec dim">Images (MA3 appearances) come later: Pult has no image pool yet.</div>
           {:else if edTab === 'arrangement'}
             {@render stepper2('Pos X', allSame((i) => i.x), (d) => change((i) => ({ ...i, x: r2(i.x + d * 2) })), snapStep / 2)}
             {@render stepper2('Pos Y', allSame((i) => i.y), (d) => change((i) => ({ ...i, y: r2(i.y + d * 2) })), snapStep / 2)}
             {@render stepper2('Width', allSame((i) => sizeOf(i).w), (d) => change((i) => ({ ...i, w: Math.max(0.25, r2(sizeOf(i).w + d)) })))}
-            {@render stepper2('Height', allSame((i) => sizeOf(i).h), (d) => change((i) => ({ ...i, h: Math.max(0.25, r2(sizeOf(i).h + d)) })))}
+            {@render stepper2('Height', allSame((i) => sizeOf(i).h), (d) => change((i) => (i.shape === 'square' ? { ...i, w: Math.max(0.25, r2(sizeOf(i).w + d)) } : { ...i, h: Math.max(0.25, r2(sizeOf(i).h + d)) })))}
             {@render stepper2('Rotate °', allSame((i) => i.rot ?? 0), (d) => change((i) => ({ ...i, rot: ((i.rot ?? 0) + d + 360) % 360 })), 15)}
             {#if pickedItems.every((i) => !isFixture(i) && i.obj)}
               <div class="sec">Shape</div>
               <div class="chips">
-                {@render chip('Square', pickedItems.every((i) => i.shape !== 'round'), () => change((i) => ({ ...i, shape: undefined, w: undefined, h: undefined })))}
+                {@render chip('Rectangle', pickedItems.every((i) => !i.shape), () => change((i) => ({ ...i, shape: undefined, w: undefined, h: undefined })))}
+                {@render chip('Square', pickedItems.every((i) => i.shape === 'square'), () => change((i) => ({ ...i, shape: 'square', w: undefined, h: undefined })))}
                 {@render chip('Round', pickedItems.every((i) => i.shape === 'round'), () => change((i) => ({ ...i, shape: 'round', w: undefined, h: undefined })))}
+              </div>
+            {/if}
+            {#if pickedItems.every((i) => !isFixture(i))}
+              <!-- Tile size: S / M / L of the element's default size; picking one drops an own width / height. -->
+              <div class="sec">Size</div>
+              <div class="chips">
+                {#each [['s', 'S'], ['m', 'M'], ['l', 'L']] as [t, l] (t)}
+                  {@render chip(l, pickedItems.every((i) => (i.tile ?? 'm') === t && i.w === undefined && i.h === undefined), () => change((i) => ({ ...i, tile: t === 'm' ? undefined : t as 's', w: undefined, h: undefined })))}
+                {/each}
               </div>
             {/if}
             <div class="sec">Show</div>
@@ -1138,6 +1180,9 @@
   .fl { width: 72px; font-size: 12px; color: var(--dim); }
   .fv { flex: 1; text-align: center; font-size: 13px; color: var(--bright); }
   .pm { width: 38px; height: 34px; flex: none; }
+  .lkp :global(.ap) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Text over an appearance: a dark rim keeps names readable. */
+  .lkd :global(text) { paint-order: stroke; stroke: rgba(0, 0, 0, .85); stroke-width: .035px; stroke-linejoin: round; }
   .sw { width: 34px; height: 34px; border: 1px solid #3a3a3a; border-radius: 3px; color: #777; }
   .sw.on { outline: 2px solid var(--sel); outline-offset: -2px; }
   .txt { height: 36px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 8px; font: inherit; user-select: text; }
