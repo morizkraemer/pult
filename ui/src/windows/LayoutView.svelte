@@ -277,7 +277,7 @@
     // Picked elements in pick order; else the selected fixtures in selection order.
     const list = pickedItems.length ? pickedItems : order().map((f) => stored.items.find((i) => i.fixture === f)).filter((i): i is LayoutItem => !!i);
     if (!list.length) { msg = 'Pick elements (or select fixtures) to arrange'; return; }
-    saveOne(place(stored, arrangeItems(kind, list, list[0].x, list[0].y)));
+    saveOne(place(stored, arrangeItems(kind, list, list[0].x, list[0].y, snapOff ? 0 : snapStep)));
     menu = null;
     refit();
   }
@@ -495,7 +495,7 @@
   }
   function putRecipe(r: GridRecipe, restyle = true) {
     if (!stored) return;
-    const { layout, made } = putGrid(stored, r, gridLists, restyle);
+    const { layout, made } = putGrid(stored, r, gridLists, restyle, snapOff ? 0 : snapStep);
     saveOne(layout);
     picked = made.map(itemKey);
     refit();
@@ -644,7 +644,7 @@
     const p = pt(e);
     one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
     msg = '';
-    if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: snapHalf(p.x), y: snapHalf(p.y) }); return; }
+    if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: p.x, y: p.y }); return; }
     if (key === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
     const it = itemOf(key)!;
     // Outside Setup a pool element acts on press (Flash needs the release).

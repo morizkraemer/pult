@@ -200,7 +200,8 @@ elements, and the encoder bar moves, sizes and rotates them. A drag snaps as
 you go, so an element lands where you see it: its edges or centre line up with
 another element's edges or centre when they come close (a blue guide shows
 it), otherwise its left edge, centre or right edge (top, middle, bottom) goes
-onto the grid. Several picked elements move as one block. Hold Alt (Option)
+onto the grid. Several picked elements move as one block. Grid of elements and
+Arrange (Line, Grid) put every element's left and top edge on the same snap grid. Hold Alt (Option)
 to place freely, or set **Snap** to Off in the window settings. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type
 `Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan), **Arrange ▾**

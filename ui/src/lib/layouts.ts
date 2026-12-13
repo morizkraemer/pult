@@ -127,11 +127,20 @@ export function arrange(kind: Arrangement, ids: FixtureId[], x = 1, y = 1): Layo
 }
 
 /** Moves elements (in the order given) into a row, grid or circle from (x, y). */
-export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 1): LayoutItem[] {
-  const spots = arrange(kind, items.map((_, k) => k), x, y);
-  // Wider elements get room: spread by their own width on rows and grids.
-  const step = Math.max(1, ...items.map((i) => sizeOf(i).w)) / 1;
-  return items.map((i, k) => ({ ...i, x: kind === 'circle' ? spots[k].x : x + (spots[k].x - x) * (step / 1), y: spots[k].y }));
+export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 1, grid = SNAP): LayoutItem[] {
+  if (kind === 'circle') { const spots = arrange(kind, items.map((_, k) => k), x, y); return items.map((i, k) => ({ ...i, x: spots[k].x, y: spots[k].y })); }
+  // Rows and grids: spaced by the widest / tallest element plus a gap, rounded
+  // up to the snap grid, first element's corner on the grid (Moriz 13 Dec).
+  const up = (v: number) => (grid > 0 ? Math.ceil(v / grid - 1e-6) * grid : v);
+  const near = (v: number) => (grid > 0 ? Math.round(v / grid) * grid : v);
+  const w = Math.max(...items.map((i) => sizeOf(i).w)), h = Math.max(...items.map((i) => sizeOf(i).h));
+  const px = up(Math.max(1.5, w + 0.5)), py = up(Math.max(1.5, h + 0.5));
+  const cols = kind === 'row' ? items.length : Math.max(1, Math.ceil(Math.sqrt(items.length)));
+  const l0 = near(x - w / 2), t0 = near(y - h / 2);
+  return items.map((i, k) => {
+    const s = sizeOf(i);
+    return { ...i, x: l0 + (k % cols) * px + s.w / 2, y: t0 + Math.floor(k / cols) * py + s.h / 2 };
+  });
 }
 
 /** Pool words for an element's object: "Group 3", "Preset 4.11". */

@@ -99,7 +99,11 @@ const GAP = 0.25;
  * the same object in the same row keeps its element number (macros address
  * Layout l.e) and, unless `restyle`, its own look; only its spot changes.
  */
-export function buildGrid(l: Layout, r: GridRecipe, lists: PoolLists, old: LayoutItem[] = [], restyle = true): LayoutItem[] {
+export function buildGrid(l: Layout, r: GridRecipe, lists: PoolLists, old: LayoutItem[] = [], restyle = true, step = 0.5): LayoutItem[] {
+  // Every element's left / top edge lands on the layout's snap grid (Moriz 13 Dec),
+  // so a grid lines up with dragged elements; the gap rounds up to the next snap point.
+  const up = (v: number) => (step > 0 ? Math.ceil(v / step - 1e-6) * step : v);
+  const near = (v: number) => (step > 0 ? Math.round(v / step) * step : v);
   const others = { ...l, items: l.items.filter((i) => !old.includes(i)) };
   let e = Math.max(nextElem(others), nextElem({ ...l, items: old }));
   const used = new Set<number>();
@@ -110,7 +114,7 @@ export function buildGrid(l: Layout, r: GridRecipe, lists: PoolLists, old: Layou
   };
   const out: LayoutItem[] = [];
   const hasLabels = r.labels && r.rows.some((w) => w.label?.trim());
-  let y = r.y;
+  let y = near(r.y);
   r.rows.forEach((row, ri) => {
     const shape = row.shape ?? r.shape, tile = row.tile ?? r.tile;
     const lb = hasLabels ? take(`${ri}|label`) : undefined;
@@ -131,25 +135,25 @@ export function buildGrid(l: Layout, r: GridRecipe, lists: PoolLists, old: Layou
       return was ? { ...(restyle ? fresh : { ...was, obj }), e: was.e, grid: { id: r.id, row: ri } } : { ...fresh, e: e++ };
     });
     const h = Math.max(1, ...els.map((i) => sizeOf(i).h));
-    let x = r.x;
+    let x = near(r.x);
     if (hasLabels) {
       if (lbE) out.push({ ...(lb && !restyle ? lb : {}), e: lbE, text: row.label!.trim(), show: { border: false }, w: 2, h, x: x + 1, y: y + h / 2, grid: { id: r.id, row: ri } });
-      x += 2 + GAP;
+      x = up(x + 2 + GAP);
     }
     for (const it of els) {
       const s = sizeOf(it);
       out.push({ ...it, x: x + s.w / 2, y: y + h / 2 });
-      x += s.w + GAP;
+      x = up(x + s.w + GAP);
     }
-    y += h + GAP;
+    y = up(y + h + GAP);
   });
   return out;
 }
 
 /** The layout with grid `r` (re)made: its old elements out, the new ones and the recipe in. */
-export function putGrid(l: Layout, r: GridRecipe, lists: PoolLists, restyle = true): { layout: Layout; made: LayoutItem[] } {
+export function putGrid(l: Layout, r: GridRecipe, lists: PoolLists, restyle = true, step = 0.5): { layout: Layout; made: LayoutItem[] } {
   const old = l.items.filter((i) => i.grid?.id === r.id);
-  const made = buildGrid(l, r, lists, old, restyle);
+  const made = buildGrid(l, r, lists, old, restyle, step);
   return {
     layout: { ...l, items: [...l.items.filter((i) => i.grid?.id !== r.id), ...made], grids: [...(l.grids ?? []).filter((g) => g.id !== r.id), r].sort((a, b) => a.id - b.id) },
     made,
