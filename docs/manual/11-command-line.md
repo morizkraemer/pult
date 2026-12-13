@@ -65,7 +65,7 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Highlight | `Hi`, `High` | Toggle Highlight | `Highlight` |
 | Freeze | `Frz` | Toggle Freeze | `Freeze` |
 | Preview | `Prvw` | Show a cue blind | `Preview Cue 3`, `Preview` (end) |
-| Set | | Change a cue or sequence property (MA3) | `Set Cue 3 Property "Assert" "X-Assert"`, `Set Cue 1 Thru 4 Release Yes`, `Set Cue 5 Break "Position + Color"`, `Set Sequence 2 Property Tracking Off`, `Set Sequence 8 "Priority" High` |
+| Set | | Change a cue or sequence property (MA3) | `Set Cue 3 Property "Assert" "X-Assert"`, `Set Cue 1 Thru 4 Release Yes`, `Set Cue 5 Break "Position + Color"`, `Set Sequence 2 Property Tracking Off`, `Set Sequence 8 "Priority" High`, `Set Sequence 1 Property "OffFade" 3`, `Sequence 1 Cue Off CueFade 3` (off fade) |
 | ProgTime | `PTime`, **Time** key | Programmer fade time | `ProgTime 2`, `ProgTime 0` |
 
 ## Values and timing

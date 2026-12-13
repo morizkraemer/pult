@@ -184,6 +184,11 @@ describe('playback and edits', () => {
     expect(run('Edit Sequence 1 Cue 2').editCue).toEqual({ sequence: 1, number: 2 });
     // Edit Sequence alone: its settings pop-up (MA3 Settings), and it becomes the selected one.
     expect(run('Edit Sequence 1')).toMatchObject({ editSequence: 1, selectSequence: 1 });
+    // MA3 OffCue: its fade is the sequence's off fade.
+    const off = [{ cmd: 'edit', op: 'update_sequence', id: 1, off_fade: 3 }];
+    expect(run('Sequence 1 Cue Off CueFade 3').commands).toEqual(off);
+    expect(run('Sequence 1 Cue "OffCue" Fade 3').commands).toEqual(off);
+    expect(run('Set Sequence 1 Property "OffFade" 3').commands).toEqual(off);
     expect(run('Edit Sequence 1').editCue).toBeUndefined();
     expect(run('Delete Cue 3.5 Sequence 1').commands).toEqual([{ cmd: 'edit', op: 'delete_cue', sequence: 1, number: 3.5 }]);
     expect(run('Delete Cue 2 Thru 4 Sequence 1').commands.map((c) => c.number)).toEqual([2, 3.5]);

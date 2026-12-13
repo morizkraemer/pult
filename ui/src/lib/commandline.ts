@@ -221,6 +221,10 @@ export function parse(text: string): Parsed {
       p.property = { name: unq(toks[j]), value: toks.slice(j + 1).map(unq).join(' ') };
       break;
     }
+    // MA3 OffCue: Cue Off, Cue "OffCue" (Sequence 1 Cue Off CueFade 3 sets the off fade).
+    if (current?.kind === 'cue' && !current.spans.length && (t === 'off' || /^"off ?cue$/i.test(raw) || /^"off$/i.test(raw))) {
+      current.spans.push({ from: 'off', sign: 1 }); i++; continue;
+    }
     if (raw.startsWith('"')) { p.label = raw.slice(1); i++; continue; }
     if (t.startsWith('/')) { p.options.push(t.slice(1)); i++; continue; }
     // Label Group 3 MA wash: once the object has its number, the rest is the
@@ -717,6 +721,7 @@ export function currentName(ctx: Context, words: string): string | undefined {
 function cueNumbers(o: ObjRef, seq: Sequence | undefined): number[] {
   const out: number[] = [];
   for (const s of o.spans) {
+    if (s.from === 'off') continue;
     const a = parseFloat(s.from), b = s.to !== undefined ? parseFloat(s.to) : a;
     const lo = Math.min(a, b), hi = Math.max(a, b);
     const hit = s.to !== undefined ? (seq?.cues ?? []).map((c) => c.number).filter((n) => n >= lo && n <= hi) : [a];
@@ -797,6 +802,13 @@ export function plan(p: Parsed, ctx: Context): Plan {
     const cueObj = obj('cue');
     if (!cueObj) throw new Error('Cue timing needs a cue: Cue 3 CueFade 0/5');
     const sequence = cueSequence(ctx, p);
+    if (cueObj.spans.some((x) => x.from === 'off')) {
+      // The OffCue's fade is the sequence's off fade (one time: in or out, whichever was typed).
+      const tm = p.cueFade;
+      const t = tm?.out ?? tm?.in;
+      if (t === undefined) throw new Error('The off cue has a fade only: Sequence 1 Cue Off CueFade 3');
+      return { commands: [{ cmd: 'edit', op: 'update_sequence', id: sequence, off_fade: t } as Command] };
+    }
     const seq = ctx.show.sequences.find((s) => s.id === sequence);
     const numbers = cueNumbers(cueObj, seq).filter((n) => seq?.cues.some((c) => c.number === n));
     if (!numbers.length) throw new Error(`no such cue in sequence ${sequence}`);
@@ -1331,7 +1343,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
         const P = ['lowest', 'low', 'normal', 'high', 'highest'];
         if (!P.includes(v)) throw new Error('Priority is Lowest, Low, Normal, High or Highest');
         f = { priority: v };
-      } else throw new Error(`Set Sequence knows Tracking, OffWhenOverridden, WrapAround, Priority, MIB, AutoStart and AutoStop, not "${p.property.name}"`);
+      } else if (name === 'offfade' || name === 'offtime') {
+        const n = parseFloat(v);
+        if (!(n >= 0)) throw new Error('OffFade needs seconds, such as Set Sequence 1 Property "OffFade" 3');
+        f = { off_fade: n };
+      } else throw new Error(`Set Sequence knows Tracking, OffWhenOverridden, WrapAround, Priority, MIB, AutoStart, AutoStop and OffFade, not "${p.property.name}"`);
       return { commands: [{ cmd: 'edit', op: 'update_sequence', id, ...f } as Command] };
     }
 
