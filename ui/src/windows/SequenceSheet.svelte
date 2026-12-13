@@ -433,7 +433,9 @@
   // ---- size (boards 15A-C)
   let W = $state(0), H = $state(0);
   // Medium stacks list, keys, tabs and a panel, so it needs more height than most windows.
-  const size = $derived(sizeClass(W, H, 340));
+  // Wide and short (a strip across the screen): list and Lines side by side instead of stacked.
+  const wide = $derived(W >= 1100 && H >= 150 && H < 400);
+  const size = $derived(wide ? 'large' : sizeClass(W, H, 340));
   type Tab = 'lines' | 'cue';
   let tab = $state<Tab>('lines');
   let pop = $state(false);
@@ -469,7 +471,7 @@
     return order.filter((k) => keep.has(k));
   };
   // Width each table gets: the whole window (the panels are stacked); the pop-up is about 640 px.
-  const listW = $derived(W);
+  const listW = $derived(wide && (showLines || showCueSet) ? W / 2 : W);
   const cueCols = $derived(pickCols(CUE_ORDER, CUE_PRIO, listW, allCues));
   const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, pop ? 640 : listW, allLines));
 </script>
@@ -617,6 +619,30 @@
     {@render cueHead(seq)}
     {@render cueList(show, seq)}
   </div>
+{:else if wide}
+  <!-- Wide, short window: cue list left; the selected cue's Lines and Cue settings right. -->
+  <div class="cs">
+    <section class="col sl">
+      {@render cueHead(seq)}
+      {@render cueList(show, seq)}
+    </section>
+    <div class="col sr">
+      {#if showLines}
+      <section class="lines">
+        <div class="sub"><b>Lines</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : 'No cue'} · {cue?.lines.length ?? 0} {cue?.lines.length === 1 ? "line" : "lines"}</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{/if}<span style="flex:1"></span>
+          {#if editing}<span class="yl">Blind edit</span>{/if}</div>
+        {@render linesTable(show)}
+      </section>
+      {/if}
+      {#if showCueSet}
+      <section class="cset">
+        <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : ''}</span></div>
+        {@render tiles(cueTiles, Math.max(3, Math.min(cueTiles.length, Math.floor(W / 2 / 130))))}
+        {@render breakPick()}
+      </section>
+      {/if}
+    </div>
+  </div>
 {:else if size === 'large'}
   <!-- Large (Moriz 13 Dec, layout B): cue list on top, the selected cue's Lines under it, its Cue settings as one row at the bottom. -->
   <div class="stack">
@@ -712,6 +738,12 @@
   .topl { flex: 0 1 auto; max-height: 55%; min-height: 90px; display: flex; flex-direction: column; }
   .lines.botl { flex: 1 1 0; min-height: 110px; display: flex; flex-direction: column; border-top: 2px solid #3a3a3a; }
   .cset { flex: none; border-top: 2px solid #3a3a3a; }
+  .cs { height: 100%; display: flex; gap: 2px; min-height: 0; }
+  .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .sl { flex: 1 1 50%; }
+  .sr { flex: 1 1 50%; border-left: 2px solid #3a3a3a; }
+  .sr .lines { flex: 1 1 0; min-height: 60px; display: flex; flex-direction: column; }
+  .sr .cset:first-child { border-top: 0; }
   .lines { flex: 1; min-height: 140px; }
   .sub { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px; background: #171717; font-size: 11px; white-space: nowrap; overflow: hidden; }
   .sub b { color: #d6d6d6; font-weight: 600; }
