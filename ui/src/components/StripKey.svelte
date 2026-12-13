@@ -7,27 +7,32 @@
   import { executorMenu, isMenuPress } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
 
-  let { x, page, small = false }: { x: ExecView; page: number; small?: boolean } = $props();
+  // key: which of the executor's keys (a strip key row plays key n of the strip executor; own executors key 1).
+  // keyOnly: just the key's function, as the keys in a Playbacks strip.
+  let { x, page, small = false, key = 0, keyOnly = false }: { x: ExecView; page: number; small?: boolean; key?: number; keyOnly?: boolean } = $props();
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty');
   let pressed = $state(false);
   function down(ev: PointerEvent) {
     if (!e || !on || isMenuPress(ev)) return; // right-click opens the settings, never fires
     pressed = true;
-    engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true });
+    engine.fire({ cmd: 'executor_key', executor: e.id, key, pressed: true });
   }
   function up() {
     if (!e || !pressed) return;
     pressed = false;
-    engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: false });
+    engine.fire({ cmd: 'executor_key', executor: e.id, key, pressed: false });
   }
 </script>
 
 <button type="button" class="sk" class:small class:off={!on} class:run={x.running} class:sel={pressed}
   onpointerdown={down} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
-  <span class="m num">{page}.{x.slot}</span>
-  {#if !small}<span class="nm">{x.name || ' '}</span>{/if}
-  <span class="m k">{on ? keyLabel(execKeys(e)[0]) : ''}</span>
+  {#if keyOnly}<span class="ko">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
+  {:else}
+    <span class="m num">{page}.{x.slot}</span>
+    {#if !small}<span class="nm">{x.name || ' '}</span>{/if}
+    <span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
+  {/if}
 </button>
 
 <style>
@@ -37,6 +42,7 @@
   .sk.run { border-top: 2px solid var(--run); }
   .sk.sel { background: var(--sel-bg); }
   .sk.off { opacity: .45; }
+  .ko { margin: auto; font-size: 12px; }
   .num { font-size: 8px; color: var(--dim); line-height: 1.1; }
   .nm { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
   .k { font-size: 9px; color: #c9b36a; text-align: center; line-height: 1.1; }

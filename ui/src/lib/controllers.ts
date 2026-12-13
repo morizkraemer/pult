@@ -448,7 +448,9 @@ export function fromTemplate(t: Template, devices: string[]): Controller {
 export type Cell =
   | { kind: 'fn'; func: KnobFn }
   | { kind: 'own-knob'; slot: number }
-  | { kind: 'own-key'; slot: number };
+  | { kind: 'own-key'; slot: number }
+  /** A key of the strip executor (its key 1-4), where the controller has it. */
+  | { kind: 'key'; key: number };
 export interface PlaybackCol {
   /** The strip's executor. */
   slot: number;
@@ -489,7 +491,10 @@ export function playbackModel(c: Controller): PlaybackModel {
         let cell: Cell | null = null;
         if (row.play.plays === 'own') cell = turn ? { kind: 'own-knob', slot: row.play.first + st.index } : { kind: 'own-key', slot: row.play.first + st.index };
         else if (k.kind === 'knob' || k.kind === 'encoder') cell = { kind: 'fn', func: row.play.func ?? 'speed' };
-        else if (k.kind === 'key' || k.kind === 'pad') col.keys = Math.max(col.keys, (row.play.key ?? 0) + 1);
+        else if (k.kind === 'key' || k.kind === 'pad') {
+          col.keys = Math.max(col.keys, (row.play.key ?? 0) + 1);
+          cell = { kind: 'key', key: row.play.key ?? 0 };
+        }
         if (cell) col.cells.push({ y: row.y, cell });
       }
       cols.push(col);

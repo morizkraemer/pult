@@ -27,7 +27,7 @@ describe('controllers', () => {
     const b = bindingsFor(c);
     expect(b.find((x) => x.control.type === 'cc' && x.control.number === 17)!.target).toEqual({ kind: 'executor_fader', slot: 12 });
     const m = playbackModel(c);
-    expect(m.cols[1].above).toEqual([{ kind: 'own-knob', slot: 12 }]);
+    expect(m.cols[1].above).toEqual([{ kind: 'own-knob', slot: 12 }, { kind: 'key', key: 0 }, { kind: 'key', key: 1 }, { kind: 'key', key: 2 }]);
     expect(m.cols[1].keys).toBe(3);
   });
 
@@ -56,7 +56,8 @@ describe('controllers', () => {
     c.sections.push({ id: 'b', kind: 'bank', name: 'Knobs', ctls: knobs, first: 11, plays: 'exec' });
     const m = playbackModel(c);
     expect(m.bank).toEqual([]);
-    expect(m.cols[2].above).toEqual([{ kind: 'own-knob', slot: 13 }]);
+    expect(m.cols[2].above[0]).toEqual({ kind: 'own-knob', slot: 13 });
+    expect(m.cols[2].below.at(-1)).toEqual({ kind: 'key', key: 2 });
     expect(m.extras.find((e) => e.name === 'Browse')!.play).toBe('key:Clear');
   });
 

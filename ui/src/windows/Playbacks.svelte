@@ -34,7 +34,7 @@
   const labelCols = $derived(engine.show ? stripLabels(engine.show, snap, page, model, execs) : []);
   // Too short for knobs, keys and a usable fader: the slim labels instead of a clipped console.
   let OH = $state(0);
-  const fullNeeds = $derived(model ? 190 + Math.max(0, ...model.cols.map((c) => [...c.above, ...c.below].reduce((n, k) => n + (k.kind === 'own-key' ? 30 : 52), 0))) : 160);
+  const fullNeeds = $derived(model ? 190 + Math.max(0, ...model.cols.map((c) => [...c.above, ...c.below].reduce((n, k) => n + (k.kind === 'own-key' || k.kind === 'key' ? 32 : 52), 0))) : 160);
   const slim = $derived(settings.display === 'labels' || (OH > 0 && OH < fullNeeds));
 
   // Size rules (board 15C): keys need about 40 px each, so narrow executors
@@ -64,9 +64,9 @@
   const shown = $derived(execs.slice(start, start + fit));
   const per = $derived(shown.length ? (avail - 2 * (shown.length - 1)) / shown.length : 0);
   // Knob cells: dials 64-96 px, fewer (tiles) when the window is short.
-  const cellsMax = $derived(Math.max(0, ...(model?.cols ?? []).map((c) => c.above.filter((k) => k.kind !== 'own-key').length)));
-  const keyCellsMax = $derived(Math.max(0, ...(model?.cols ?? []).map((c) => c.above.length + c.below.length - c.above.filter((k) => k.kind !== 'own-key').length)));
-  const knobRoom = $derived(Math.max(0, H - 200 - keyCellsMax * 42));
+  const cellsMax = $derived(Math.max(0, ...(model?.cols ?? []).map((c) => [...c.above, ...c.below].filter((k) => k.kind === 'fn' || k.kind === 'own-knob').length)));
+  const keyCellsMax = $derived(Math.max(0, ...(model?.cols ?? []).map((c) => [...c.above, ...c.below].filter((k) => k.kind === 'key' || k.kind === 'own-key').length)));
+  const knobRoom = $derived(Math.max(0, H - 190 - keyCellsMax * 34));
   const knobH = $derived(cellsMax ? Math.max(48, Math.min(96, knobRoom / cellsMax)) : 0);
   const knobDial = $derived(knobH >= 64);
   const knobSize = $derived(per < 70 ? 'S' : per < 110 || knobH < 90 ? 'M' : 'L');
@@ -107,7 +107,8 @@
 </script>
 
 {#snippet cell(k: Cell, x: ExecView)}
-  {#if k.kind === 'own-key'}<StripKey x={view(k.slot)} {page} small={per < 70} />
+  {#if k.kind === 'key'}<StripKey {x} {page} key={k.key} keyOnly />
+  {:else if k.kind === 'own-key'}<StripKey x={view(k.slot)} {page} small={per < 70} />
   {:else}
     <div class="krow" style="height:{knobH}px">
       {#if k.kind === 'fn'}<KnobExec {x} {page} look={knobDial ? 'dial' : 'tile'} size={knobSize} second={second(x, k.func)} />
@@ -126,7 +127,7 @@
     {#if c && (c.above.length || c.below.length) && engine.show}
       <div class="kcol">
         {#each c.above as k}{@render cell(k, x)}{/each}
-        <ExecutorStrip {x} {page} keysShown={keysShown(x.slot)} />
+        <ExecutorStrip {x} {page} keysShown={0} />
         {#each c.below as k}{@render cell(k, x)}{/each}
       </div>
     {:else}<ExecutorStrip {x} {page} keysShown={keysShown(x.slot)} />{/if}
