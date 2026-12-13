@@ -6,6 +6,7 @@
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import { executorMenu, isMenuPress } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
+  import { ui } from '../lib/ui.svelte';
 
   // key: which of the executor's keys (a strip key row plays key n of the strip executor; own executors key 1).
   // keyOnly: just the key's function, as the keys in a Playbacks strip.
@@ -14,7 +15,10 @@
   const on = $derived(!!e && e.assignment !== 'empty');
   let pressed = $state(false);
   function down(ev: PointerEvent) {
-    if (!e || !on || isMenuPress(ev)) return; // right-click opens the settings, never fires
+    if (isMenuPress(ev)) return; // right-click opens the settings, never fires
+    // MA3: with a command typed (Delete, Store, Edit …) the key completes it with this executor.
+    if (ui.line.trim() || ui.pick) { ui.object(`Executor ${e?.fixed ? e.page : page}.${x.slot}`); return; }
+    if (!e || !on) return;
     pressed = true;
     engine.fire({ cmd: 'executor_key', executor: e.id, key, pressed: true });
   }

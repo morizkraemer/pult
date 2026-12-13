@@ -11,6 +11,12 @@
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import { startDrag, type Drag } from '../lib/drag';
   import { latest } from '../lib/frame';
+  import { ui } from '../lib/ui.svelte';
+  import { rights } from '../lib/rights.svelte';
+  import { executorMenu, isMenuPress } from '../lib/executorPopup';
+  // MA3: with a command typed (Delete, Store, Edit …) touching the knob or its key completes it with this executor.
+  const typing = () => !!ui.line.trim() || !!ui.pick;
+  const words = () => `Executor ${x.exec?.fixed ? x.exec.page : page}.${x.slot}`;
 
   // second: the knob is a second function of the same executor: no key,
   // the function name instead of the executor's number and name.
@@ -27,6 +33,8 @@
   let drag: Drag | null = null;
   let start = { y: 0, v: 0 };
   function down(ev: PointerEvent) {
+    if (isMenuPress(ev)) return;
+    if (typing() && !second) { ui.object(words()); return; }
     if (!on || drag || ev.button !== 0) return;
     start = { y: ev.clientY, v }; held = v;
     drag = startDrag(ev.currentTarget as Element, ev, {
@@ -41,7 +49,7 @@
     if (second) second.set(n); else engine.fire({ cmd: 'fader', page, slot: x.slot, value: n });
   }
   let pressed = $state(false);
-  function kdown() { if (!e) return; pressed = true; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true }); }
+  function kdown(ev: PointerEvent) { if (isMenuPress(ev)) return; if (typing()) { ui.object(words()); return; } if (!e || !on) return; pressed = true; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true }); }
   function kup() { if (!e || !pressed) return; pressed = false; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: false }); }
 
   // Arc from 225° (7 o'clock) clockwise to -45° (5 o'clock): 270° sweep.
@@ -55,7 +63,7 @@
 </script>
 
 {#if look === 'dial'}
-  <div class="kd" class:s={size === 'S'} class:off={!on} data-kslot={x.slot}>
+  <div class="kd" class:s={size === 'S'} class:off={!on} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
     {#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
     {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}{#if on && size !== 'S'}<span class="m pc2">{fn} {pct}</span>{/if}</div>{/if}
     <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
@@ -66,11 +74,11 @@
         {#if on}<line x1="50" y1="50" x2={50 + 26 * Math.cos((225 - v * 270) * Math.PI / 180)} y2={50 - 26 * Math.sin((225 - v * 270) * Math.PI / 180)} class="ptr" />{/if}
       </svg>
     </div>
-    {#if !second}<button type="button" class="tile c key" class:sel={pressed} class:run={x.running && key === 'Go+'} disabled={!on}
+    {#if !second}<button type="button" class="tile c key" class:sel={pressed} class:run={x.running && key === 'Go+'} class:dis={!on}
       onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
   </div>
 {:else}
-  <div class="kt" class:off={!on} class:run={x.running} data-kslot={x.slot}>
+  <div class="kt" class:off={!on} class:run={x.running} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
     <div class="body" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
       <svg viewBox="0 0 100 100" class="ring">
         <path d={arc(40, 1)} class="track" />
@@ -85,7 +93,7 @@
         {/if}
       </div>
     </div>
-    {#if !second}<button type="button" class="key" class:sel={pressed} disabled={!on}
+    {#if !second}<button type="button" class="key" class:sel={pressed} class:dis={!on}
       onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
   </div>
 {/if}
@@ -106,7 +114,7 @@
   .kd .cap { fill: #262626; stroke: #333; stroke-width: 1.5; }
   .kd .ptr { stroke: #ddd; stroke-width: 4; stroke-linecap: round; }
   .kd .key { height: 34px; font-size: 11px; touch-action: none; }
-  .kd .key:disabled { opacity: .3; }
+  .kd .key.dis { opacity: .3; }
   .kd.off .dial { cursor: default; }
   .kd.off { opacity: .55; }
   .kd.s .top { height: 12px; }
@@ -122,7 +130,7 @@
   .kt .pc { font-size: 11px; color: #e2b93b; }
   .kt .key { height: 22px; flex: none; border: 0; border-top: 1px solid #2a2a2a; background: #232323; color: #ddd; font-size: 10px; touch-action: none; }
   .kt .key.sel { background: var(--sel-bg); }
-  .kt .key:disabled { color: transparent; }
+  .kt .key.dis { color: transparent; }
   .kt.off { opacity: .5; }
   .kt.off .body { cursor: default; }
 </style>

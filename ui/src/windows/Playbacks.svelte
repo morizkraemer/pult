@@ -12,7 +12,7 @@
   import PlaybackLabels from './PlaybackLabels.svelte';
   import { execView, type ExecView } from '../lib/executors';
   import { knobFn, stripLabels } from '../lib/stripLabels';
-  import { extraLabel, pickController, playbackModel, type Cell, type PlaybackCol } from '../lib/controllers';
+  import { extraLabel, pickController, playbackModel, type CellSection, type Cell, type PlaybackCol } from '../lib/controllers';
   import type { WindowSettings } from '../lib/layout';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
 
@@ -27,6 +27,16 @@
   const snap = $derived(engine.snap);
   const page = $derived(snap?.state.page ?? 1);
   const execs = $derived(!engine.show ? [] : model ? model.cols.map((c) => execView(engine.show!, snap, page, c.slot)) : pageExecutors(engine.show, snap, page, 10));
+  /** Consecutive cells of the same section, together. */
+  function runs(cells: Cell[]): { sec?: CellSection; cells: Cell[] }[] {
+    const out: { sec?: CellSection; cells: Cell[] }[] = [];
+    for (const k of cells) {
+      const last = out[out.length - 1];
+      if (last && last.sec?.name === k.sec?.name) last.cells.push(k);
+      else out.push({ sec: k.sec, cells: [k] });
+    }
+    return out;
+  }
   const colOf = (slot: number): PlaybackCol | undefined => model?.cols.find((c) => c.slot === slot);
   const view = (slot: number) => execView(engine.show!, snap, page, slot);
   /** A knob as a second function of the strip executor. */
@@ -106,6 +116,16 @@
   });
 </script>
 
+<!-- Cells of a bank or pad section sit in a box in that section's colour, so they read as the bank, not as the strip. -->
+{#snippet run(r: { sec?: CellSection; cells: Cell[] }, x: ExecView, first: boolean)}
+  {#if r.sec}
+    <div class="secbox" style="--sc:{r.sec.color}">
+      {#if first}<span class="m secn">{r.sec.name}</span>{/if}
+      {#each r.cells as k}{@render cell(k, x)}{/each}
+    </div>
+  {:else}{#each r.cells as k}{@render cell(k, x)}{/each}{/if}
+{/snippet}
+
 {#snippet cell(k: Cell, x: ExecView)}
   {#if k.kind === 'key'}<StripKey {x} {page} key={k.key} keyOnly />
   {:else if k.kind === 'own-key'}<StripKey x={view(k.slot)} {page} small={per < 70} />
@@ -126,9 +146,9 @@
     {@const c = colOf(x.slot)}
     {#if c && (c.above.length || c.below.length) && engine.show}
       <div class="kcol">
-        {#each c.above as k}{@render cell(k, x)}{/each}
+        {#each runs(c.above) as r}{@render run(r, x, c === model?.cols[0])}{/each}
         <ExecutorStrip {x} {page} keysShown={0} />
-        {#each c.below as k}{@render cell(k, x)}{/each}
+        {#each runs(c.below) as r}{@render run(r, x, c === model?.cols[0])}{/each}
       </div>
     {:else}<ExecutorStrip {x} {page} keysShown={keysShown(x.slot)} />{/if}
   {/each}
@@ -178,6 +198,9 @@
   .pbw { height: 100%; min-height: 0; }
   .kcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .krow { flex: none; display: flex; }
+  .secbox { position: relative; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 2px; margin-bottom: 4px;
+    border: 1px solid color-mix(in srgb, var(--sc) 60%, transparent); border-radius: 3px; background: color-mix(in srgb, var(--sc) 7%, transparent); }
+  .secn { position: absolute; top: -1px; right: 2px; z-index: 1; font-size: 8px; color: var(--sc); pointer-events: none; }
   .bank { flex: none; display: grid; gap: 2px; align-content: start; padding-left: 4px; border-left: 1px solid #2a2a2a; }
   .bk { height: 58px; display: flex; }
   .extras { flex: none; width: 100px; display: flex; flex-direction: column; gap: 2px; overflow: auto; padding-left: 4px; border-left: 1px solid #2a2a2a; }
