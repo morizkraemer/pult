@@ -344,6 +344,13 @@ describe('cue editing and programmer modes', () => {
     expect(run('Copy Cue 2 At 1 /Merge').commands).toEqual([{ cmd: 'edit', op: 'copy_cue', sequence: 1, number: 2, to: 1, mode: 'merge' }]);
     expect(run('Copy Cue 2 At Cue 1 /overwrite').commands).toEqual([{ cmd: 'edit', op: 'copy_cue', sequence: 1, number: 2, to: 1, mode: 'overwrite' }]);
     expect(run('Move Cue 3.5 At 4').commands).toEqual([{ cmd: 'edit', op: 'renumber_cue', sequence: 1, number: 3.5, to: 4 }]);
+    // Ranges keep their spacing; moving up runs from the last cue down (MA3).
+    const rn = (n: number, to: number) => ({ op: 'renumber_cue', sequence: 1, number: n, to });
+    const nums = show.sequences[0].cues.map((c) => c.number).sort((a, b) => a - b);
+    expect(run(`Move Cue ${nums[0]} Thru At ${nums[0] + 1}`).commands).toEqual([{ cmd: 'edit_batch', edits: [...nums].reverse().map((n) => rn(n, n + 1)) }]);
+    expect(run(`Move Cue ${nums[0]} Thru ${nums[nums.length - 1]} At ${nums[0] + 10}`).commands).toEqual([{ cmd: 'edit_batch', edits: [...nums].reverse().map((n) => rn(n, n + 10)) }]);
+    expect(run(`Move Cue ${nums[0]} Thru At 0.5`).commands).toEqual([{ cmd: 'edit_batch', edits: nums.map((n) => rn(n, Math.round((n - nums[0] + 0.5) * 1000) / 1000)) }]);
+    expect(() => run(`Move Cue ${nums[1]} Thru At ${nums[0]}`)).toThrow('in the way');
     expect(run('Update Cue 2').commands).toEqual([{ cmd: 'update', sequence: 1, cue: 2 }]);
   });
   it('toggles Blind, Highlight and Freeze', () => {

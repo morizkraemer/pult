@@ -1561,6 +1561,23 @@ mod tests {
     }
 
     #[test]
+    fn move_all_cues_up_one_is_one_oops_step() {
+        let mut e = engine();
+        let nums = |e: &Engine| e.show.sequences[0].cues.iter().map(|c| c.number).collect::<Vec<_>>();
+        let before = nums(&e);
+        assert!(before.len() > 1);
+        let edits: Vec<String> = before
+            .iter()
+            .rev()
+            .map(|n| format!(r#"{{"op":"renumber_cue","sequence":{},"number":{n},"to":{}}}"#, e.show.sequences[0].id, n + 1.0))
+            .collect();
+        cmd(&mut e, &format!(r#"{{"cmd":"edit_batch","edits":[{}]}}"#, edits.join(","))).unwrap();
+        assert_eq!(nums(&e), before.iter().map(|n| n + 1.0).collect::<Vec<_>>());
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(nums(&e), before);
+    }
+
+    #[test]
     fn profile_default_layout_only_when_unmapped() {
         let mut e = engine();
         e.device_connected("Traktor Kontrol F1");

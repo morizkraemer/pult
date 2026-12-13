@@ -394,6 +394,8 @@ export function parse(text: string): Parsed {
     if (w?.word === '+' || w?.word === '-') { pendingSign = w.word === '+' ? 1 : -1; signPending = true; i++; continue; }
     if (w?.word === 'thru') {
       const last = current?.spans[current.spans.length - 1];
+      // Cue 3 Thru (MA3): open-ended, up to the last cue of the sequence.
+      if (last && current?.kind === 'cue' && !num(toks[i + 1])) { last.to = 'Infinity'; i++; continue; }
       if (!last || !num(toks[i + 1])) throw new Error('Thru needs a number on both sides');
       last.to = toks[i + 1]; i += 2; continue;
     }
@@ -1352,6 +1354,23 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const sequence = cueSequence(ctx, p);
       const to = p.at && 'level' in p.at ? p.at.level : p.atObject?.kind === 'cue' ? single(p.atObject) : undefined;
       if (to === undefined) throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Cue <n> At <n>`);
+      // Move Cue 1 Thru At 2, Move Cue 1 Thru 5 At 11: the cues keep their
+      // spacing and shift by (target - first cue); one Oops step.
+      if (p.verb === 'move' && (first.spans.length > 1 || first.spans[0]?.to !== undefined)) {
+        const seq = ctx.show.sequences.find((q) => q.id === sequence);
+        const nums = cueNumbers(first, seq).sort((a, b) => a - b);
+        if (!nums.length) throw new Error('no cues in that range');
+        const d = to - nums[0];
+        if (d === 0) return { commands: [] };
+        const r = (n: number) => Math.round((n + d) * 1000) / 1000;
+        const moving = new Set(nums);
+        const clash = (seq?.cues ?? []).find((c) => !moving.has(c.number) && nums.some((n) => r(n) === c.number));
+        if (clash) throw new Error(`cue ${clash.number} is in the way; move it first`);
+        if (r(nums[0]) <= 0) throw new Error('cue numbers start above 0');
+        // Moving up: the last cue first, so no cue lands on one still to move.
+        const order = d > 0 ? [...nums].reverse() : nums;
+        return { commands: [{ cmd: 'edit_batch', edits: order.map((n) => ({ op: 'renumber_cue', sequence, number: n, to: r(n) })) }] };
+      }
       const number = single(first);
       // Onto an existing cue (MA3): /Merge adds its lines, /Overwrite replaces them.
       const there = to !== number && ctx.show.sequences.find((q) => q.id === sequence)?.cues.some((c) => c.number === to);

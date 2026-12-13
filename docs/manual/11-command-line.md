@@ -45,7 +45,7 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Label | `La`, `Lab` | Name | `Label Group 3 Front wash`, `Label Fixture 1 Thru 4 "Spot 1"` (numbers count up), `Label Executor 1.5 "Band"` (names its sequence) |
 | Assign | `As`, `Ass` | Put an object somewhere | `Assign Sequence 3 At Executor 1.5`, `Assign Group 2 At Executor 9`, `Assign Master 3.1 At Executor 11`, `Assign View 4 At ViewButton 1.4` |
 | Copy | `Co`, `Cop` | Copy | `Copy Cue 2 At 7`, `Copy Sequence 1 At 5`, `Copy Preset 4.2 At 4.9`, `Copy Group 1 At 8`, `Copy Executor 1.5 At 1.8`, `Copy Page 1 At 3` |
-| Move | `Mo`, `Mov` | Move (objects in the way shift one on) | `Move Cue 2 At 2.5`, `Move Preset 4.2 At 4.9`, `Move Executor 1.101 At 1.1` |
+| Move | `Mo`, `Mov` | Move (objects in the way shift one on) | `Move Cue 2 At 2.5`, `Move Cue 1 Thru At 2`, `Move Preset 4.2 At 4.9`, `Move Executor 1.101 At 1.1` |
 | Lock / Unlock | `Loc`, `Unl` | Protect a view from Delete, Store and Move (MA3 Lock) | `Lock View 2`, `Unlock View 2 Thru 4` |
 | Edit | `Ed` | Open for editing | `Edit Cue 3` (blind edit), `Edit View 2` (view settings), `Edit Sequence 2` (sequence settings), `Edit Executor 1.5` (settings), `Edit Preset 2.3` (its phaser), `Edit Macro 2`, `Edit Shape 3` |
 | Go | `Go+` | Next cue | `Go`, `Go Executor 1.5`, `Go Sequence 3` |
