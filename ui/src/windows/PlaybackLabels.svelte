@@ -12,7 +12,7 @@
   import { startDrag } from '../lib/drag';
 
   type Knob = { fn: string; value: number; text: (v: number) => string };
-  let { cols }: { cols: { x: ExecView; knobs: Knob[]; keys: number }[] } = $props();
+  let { cols }: { cols: { x: ExecView; knobs: Knob[]; keys: number; pads?: ExecView[] }[] } = $props();
   const page = $derived(engine.snap?.state.page ?? 1);
   let H = $state(0);
   let W = $state(0);
@@ -34,7 +34,7 @@
 </script>
 
 <div class="pl" class:one bind:clientHeight={H} bind:clientWidth={W}>
-  {#each cols as { x, knobs, keys } (x.slot)}
+  {#each cols as { x, knobs, keys, pads } (x.slot)}
     <div class="c" class:run={x.running} class:empty={!x.exec || x.exec.assignment === 'empty'} class:sel={x.exec && ui.selectedExecutor === x.exec.id}>
       {#if tall && knobs.length}
         <div class="kn">
@@ -42,6 +42,9 @@
             <span class="m kf"><span class="kl">{k.fn}</span><span class="kv">{k.text(k.value)}</span><i style="width:{k.value * 100}%"></i></span>
           {/each}
         </div>
+      {/if}
+      {#if tall && pads?.length}
+        <div class="pd">{#each pads as p (p.slot)}<span class="m" class:prun={p.running} class:pon={p.exec && p.exec.assignment !== 'empty'}>{p.name || `${page}.${p.slot}`}</span>{/each}</div>
       {/if}
       <button type="button" class="lb" onclick={() => { if (x.exec) ui.selectedExecutor = x.exec.id; }}>
         <span class="m num">{page}.{x.slot}</span><span class="nm">{x.name || ' '}</span>
@@ -72,6 +75,10 @@
   .kf .kl { color: #c9b36a; } .kf .kv { color: #e2b93b; }
   .kf i { position: absolute; left: 0; bottom: 0; height: 2px; background: #e2b93b; }
   .run .kf i { background: var(--run); }
+  .pd { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 1px; font-size: 9px; }
+  .pd span { background: #121212; color: #555; border-radius: 2px; padding: 1px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pd .pon { color: #bbb; background: #1e1e1e; }
+  .pd .prun { color: #fff; background: #2d4a32; }
   .ks { display: flex; gap: 2px; font-size: 9px; color: #aaa; }
   .ks span { flex: 1; text-align: center; background: #202020; border-radius: 2px; padding: 1px 0; white-space: nowrap; overflow: hidden; }
   .lv { position: relative; height: 14px; flex: none; background: #0d0d0d; border: 1px solid #262626; border-radius: 2px; touch-action: none; cursor: ew-resize; }

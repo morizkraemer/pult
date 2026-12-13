@@ -40,9 +40,14 @@
   }
   const labelCols = $derived(execs.map((x) => {
     const c = colOf(x.slot);
-    const fns = [...(c?.above ?? []), ...(c?.below ?? [])].flatMap((k) => (k.kind === 'fn' ? [second(x, k.func)] : k.kind === 'own-knob' ? [{ fn: `${page}.${k.slot}`, value: view(k.slot).level, text: (v: number) => `${Math.round(v * 100)}%`, set: () => {} }] : []));
-    return { x, knobs: fns, keys: c ? c.keys : 3 };
+    const fns = [...(c?.above ?? []), ...(c?.below ?? [])].flatMap((k) => (k.kind === 'fn' ? [second(x, k.func)] : k.kind === 'own-knob' ? [{ fn: view(k.slot).name || `${page}.${k.slot}`, value: view(k.slot).level, text: (v: number) => `${Math.round(v * 100)}%`, set: () => {} }] : []));
+    const pads = [...(c?.above ?? []), ...(c?.below ?? [])].flatMap((k) => (k.kind === 'own-key' ? [view(k.slot)] : []));
+    return { x, knobs: fns, keys: c ? c.keys : 3, pads };
   }));
+  // Too short for knobs, keys and a usable fader: the slim labels instead of a clipped console.
+  let OH = $state(0);
+  const fullNeeds = $derived(model ? 190 + Math.max(0, ...model.cols.map((c) => [...c.above, ...c.below].reduce((n, k) => n + (k.kind === 'own-key' ? 30 : 52), 0))) : 160);
+  const slim = $derived(settings.display === 'labels' || (OH > 0 && OH < fullNeeds));
 
   // Size rules (board 15C): keys need about 40 px each, so narrow executors
   // keep fewer (the first ones, Go first); below 48 px an executor shows
@@ -123,7 +128,8 @@
   {/if}
 {/snippet}
 
-{#if settings.display === 'labels'}
+<div class="pbw" bind:clientHeight={OH}>
+{#if slim}
   <PlaybackLabels cols={labelCols} />
 {:else}
 <div class="strips" bind:this={stripsEl} bind:clientWidth={W} bind:clientHeight={H}>
@@ -177,8 +183,10 @@
   {/each}
 </div>
 {/if}
+</div>
 
 <style>
+  .pbw { height: 100%; min-height: 0; }
   .kcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .krow { flex: none; display: flex; }
   .bank { flex: none; display: grid; gap: 2px; align-content: start; padding-left: 4px; border-left: 1px solid #2a2a2a; }
