@@ -1,3 +1,4 @@
+import { screens } from '../lib/screen.svelte';
 // Every window that can be placed on a screen: its name, where it sits in
 // the Add window dialog (tabs as on MA3), its minimum size and its settings.
 
@@ -84,8 +85,8 @@ export const WINDOWS: WindowDef[] = [
   { type: 'layout', name: 'Layout view', tabs: ['Common'], min: { w: 4, h: 3 }, body: LayoutView,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // MA3 Layout View Settings, grouped by what you do with them.
-    settings: [{ section: 'Layout', key: 'layout', label: 'Shows', default: 'first',
-      choices: (show) => [{ value: 'first', label: 'First' }, ...readLayouts(show?.ui).map((l) => ({ value: l.id, label: `${l.id} ${l.name}` }))] },
+    settings: [{ section: 'Layout', key: 'layout', label: 'Shows', default: 'selected', hint: 'Selected follows the Layouts pool and Layout n.',
+      choices: (show) => [{ value: 'selected', label: 'Selected' }, ...readLayouts(show?.ui).map((l) => ({ value: l.id, label: `${l.id} ${l.name}` }))] },
       { section: 'Live', key: 'lock', label: 'Lock', default: false, hint: 'Play only: no Setup key, nothing moves, no zoom.',
         choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On' }] },
       { section: 'Live', key: 'showsel', label: 'Show selection', default: true,
@@ -105,7 +106,7 @@ export const WINDOWS: WindowDef[] = [
         choices: () => [{ value: 0.25, label: '¼ unit' }, { value: 0.5, label: '½ unit' }, { value: 1, label: '1 unit' }] },
       { section: 'Plan', key: 'fit', label: 'Fit to', default: 'elements',
         choices: () => [{ value: 'elements', label: 'Elements' }, { value: 'canvas', label: 'Canvas' }, { value: 'both', label: 'Both' }] }],
-    title: (w, show) => { const ls = readLayouts(show?.ui); const l = ls.find((x) => x.id === w.settings?.layout) ?? ls[0]; return l ? layoutTitle(l) : 'Layout view'; } },
+    title: (w, show) => { const ls = readLayouts(show?.ui); const want = typeof w.settings?.layout === 'number' ? w.settings.layout : screens.selLayout; const l = ls.find((x) => x.id === want) ?? ls[0]; return l ? layoutTitle(l) : 'Layout view'; } },
   { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
   { type: 'matricks-pool', name: 'MAtricks pool', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.matricks, body: MatricksPool,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY], title: () => 'MAtricks' },

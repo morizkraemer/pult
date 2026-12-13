@@ -190,9 +190,8 @@ class Ui {
     switch (a.op) {
       case 'select': {
         if (!one) throw new Error(`no layout ${a.id}`);
-        const wins = screens.screen.windows.filter((w) => w.type === 'layout');
-        if (!wins.length) throw new Error('no Layout view window on this screen');
-        for (const w of wins) screens.setWindowSettings(w.id, { layout: a.id });
+        // MA3: selects the layout; Layout views set to "Selected" follow, fixed ones keep theirs.
+        screens.selectLayout(a.id);
         return;
       }
       case 'assign': {

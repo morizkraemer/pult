@@ -50,6 +50,9 @@ type Pending = { json: string; value: unknown; until: number };
 class Screens {
   number = $state(initialNumber());
   popup = $state<Popup>(null);
+  /** MA3 selected layout (Layouts pool tap, `Layout n`): Layout view windows set to "Selected" show it. Per station. */
+  selLayout = $state<number | null>((() => { try { const n = parseInt(localStorage.getItem('pult.selLayout') ?? ''); return Number.isFinite(n) ? n : null; } catch { return null; } })());
+  selectLayout(n: number) { this.selLayout = n; try { localStorage.setItem('pult.selLayout', String(n)); } catch { /* private mode */ } }
   menu = $state<Menu>(null);
   private pending = $state<Record<string, Pending>>({});
 

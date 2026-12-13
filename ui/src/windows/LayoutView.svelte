@@ -44,7 +44,10 @@
   const layouts = $derived(local ?? engLayouts);
   $effect(() => { if (local && sameLayouts(local, engLayouts)) local = null; });
   // The window's layout; the first one when it is unset or was deleted.
-  const chosen = $derived(typeof settings.layout === 'number' && layouts.some((l) => l.id === settings.layout) ? settings.layout : layouts[0]?.id ?? null);
+  // A fixed layout number, or "Selected" (also old 'first'): the station's selected layout, else the first.
+  const want = $derived(typeof settings.layout === 'number' ? settings.layout : screens.selLayout);
+  $effect(() => { if (settings.layout === 'first') untrack(() => screens.setWindowSettings(id, { layout: 'selected' })); });
+  const chosen = $derived(want != null && layouts.some((l) => l.id === want) ? want : layouts[0]?.id ?? null);
   const stored = $derived(layouts.find((l) => l.id === chosen) ?? null);
   /** While dragging elements: their new spots, written on release. */
   let moving = $state<LayoutItem[] | null>(null);
@@ -198,7 +201,7 @@
       .catch((e) => { msg = e.message; if (local === ls) local = null; });
   }
   const saveOne = (l: Layout) => save(layouts.some((x) => x.id === l.id) ? layouts.map((x) => (x.id === l.id ? l : x)) : [...layouts, l]);
-  const choose = (n: number) => { screens.setWindowSettings(id, { layout: n }); confirmDelete = false; renaming = null; picked = []; };
+  const choose = (n: number) => { if (typeof settings.layout === 'number') screens.setWindowSettings(id, { layout: n }); else screens.selectLayout(n); confirmDelete = false; renaming = null; picked = []; };
 
   function newLayout() {
     const n = firstFreeLayout(layouts);
@@ -298,7 +301,7 @@
     if (!confirmDelete) { confirmDelete = true; return; }
     confirmDelete = false;
     save(layouts.filter((l) => l.id !== stored.id));
-    screens.setWindowSettings(id, { layout: 'first' });
+    if (typeof settings.layout === 'number') screens.setWindowSettings(id, { layout: 'selected' });
   }
   /** MA3 DimensionW / H: canvas = the elements' area rounded up; tap again to clear. */
   function toggleCanvas() {
