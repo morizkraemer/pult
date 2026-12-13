@@ -54,6 +54,8 @@ export function prune(s: Sel, order: readonly string[]): Sel {
 }
 
 export interface ListSelectOptions {
+  /** Rows the list cursor also visits that aren't selectable (Off cue, + Add cue); a press clicks them. Their key is data-cur. */
+  cursorExtra?: string;
   /** Keys of the rows in display order. */
   order: () => string[];
   /** A tap without drag. `target` is the element hit (a cell), for column-aware edits. */
@@ -186,8 +188,13 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
   window.addEventListener('pointercancel', up);
   node.addEventListener('contextmenu', menu);
   // The list cursor (wheel / List cursor encoder); a press taps the row like a finger would.
-  const lc = listCursor(node, { items: '[data-sel]', key: (el) => el.dataset.sel,
-    press: (el) => { if (!o.disabled && el.dataset.sel) o.tap(el.dataset.sel, NO_MODS, el.firstElementChild ?? el, new PointerEvent('pointerup')); } });
+  const lc = listCursor(node, { items: o.cursorExtra ? `[data-sel], ${o.cursorExtra}` : '[data-sel]',
+    key: (el) => el.dataset.sel ?? (el.dataset.cur ? `~${el.dataset.cur}` : undefined),
+    press: (el) => {
+      if (o.disabled) return;
+      if (el.dataset.sel) o.tap(el.dataset.sel, NO_MODS, el.firstElementChild ?? el, new PointerEvent('pointerup'));
+      else el.click();
+    } });
   return {
     update(n: ListSelectOptions) { o = n; },
     destroy() {

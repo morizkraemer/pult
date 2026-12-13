@@ -361,6 +361,7 @@
   // Drag a line onto another row to move it there (replaces Up / Down).
   let dropAt = $state<number | null>(null);
   const lineSel: ListSelectOptions = {
+    cursorExtra: '[data-cur]',
     order: () => cue?.lines.map((_, i) => String(i)) ?? [],
     tap: (k, _m, target) => { const i = Number(k); if (lineCommand(i)) return; if (selLine === i) editLineCell(i, target); else selLine = i; },
     drag: (range, _a, start) => { selLine = Number(start); dropAt = Number(range.at(-1)); },
@@ -373,6 +374,7 @@
     edit: (k, target) => editLineCell(Number(k), target),
   };
   const cueSel: ListSelectOptions = {
+    cursorExtra: '[data-cur]',
     order: () => seq?.cues.map((c) => String(c.number)) ?? [],
     tap: (k, m, target) => {
       const c = seq?.cues.find((x) => String(x.number) === k);
@@ -495,7 +497,7 @@
       {/each}
       <!-- MA3 OffCue: Off plays it; its fade is the off fade. Tap = sequence settings. -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <tr class="offc" onclick={(e) => { const td = (e.target as Element).closest<HTMLElement>('td'); if (td?.dataset.k === 'fade') offFade(td); else if (td?.dataset.k === 'trig') cycleOffTrigger(q, td); else screens.popup = { kind: 'sequence', id: q.id }; }}>
+      <tr class="offc" data-cur="off" onclick={(e) => { const td = (e.target as Element).closest<HTMLElement>('td'); if (td?.dataset.k === 'fade') offFade(td); else if (td?.dataset.k === 'trig') cycleOffTrigger(q, td); else screens.popup = { kind: 'sequence', id: q.id }; }}>
         {#each cueCols as k (k)}
           {#if k === 'no'}<td class="m offn">Off</td>{:else if k === 'name'}<td class="dim">Off cue</td>{:else if k === 'trig'}<td data-k="trig" title="Follow / Wait: the sequence turns itself off after the last cue">{offTrig(q)}</td>{:else if k === 'fade'}<td class="m" data-k="fade">{num(q.off_fade)}</td>{:else}<td></td>{/if}
         {/each}
@@ -503,7 +505,7 @@
       </tr>
       {#if !listOnly}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr" onclick={addCue}><td><span class="plus">+</span></td><td colspan={cueCols.length}>Add cue</td></tr>
+        <tr class="addr" data-cur="add" onclick={addCue}><td><span class="plus">+</span></td><td colspan={cueCols.length}>Add cue</td></tr>
       {/if}
     </tbody>
   </table></div>
@@ -530,7 +532,7 @@
           </tr>
         {/each}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr" onclick={() => store('merge')} title="With values in the programmer they go in as a new line; else an empty recipe line (pick a group, preset, MAtricks)"><td><span class="plus">+</span></td><td colspan={lineCols.length}>Add line</td></tr>
+        <tr class="addr" data-cur="add" onclick={() => store('merge')} title="With values in the programmer they go in as a new line; else an empty recipe line (pick a group, preset, MAtricks)"><td><span class="plus">+</span></td><td colspan={lineCols.length}>Add line</td></tr>
       {/if}
     </tbody>
   </table></div>
@@ -688,9 +690,13 @@
   .ph .x { width: 34px; height: 28px; flex: none; }
   tr.offc td { background: #161616; border-top: 1px solid #333; color: #a9a9a9; cursor: pointer; }
   tr.offc td.offn { color: #c98b8b; font-size: 11px; }
-  tr.addr td { color: #9a9a9a; cursor: pointer; height: 34px; border-bottom: 0; }
-  tr.addr:hover td { color: var(--sel); }
-  .plus { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid #3a3a3a; border-radius: 2px; color: #cfcfcf; font-size: 14px; line-height: 1; }
+  /* + Add cue / + Add line: a dashed green strip so it reads as "new row goes here". */
+  tr.addr td { color: var(--run); font-weight: 600; cursor: pointer; height: 34px; background: #172017;
+    border-top: 1px dashed var(--run-line); border-bottom: 1px dashed var(--run-line); }
+  tr.addr td:first-child { border-left: 1px dashed var(--run-line); }
+  tr.addr td:last-child { border-right: 1px dashed var(--run-line); }
+  tr.addr:hover td { background: #1d2a1e; color: #a6d8aa; }
+  .plus { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--run-line); border-radius: 2px; color: var(--run); font-size: 15px; font-weight: 600; line-height: 1; }
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
   /* Stacked (large): the cue list is only as tall as its rows, up to 55 %; Lines take the rest. */
   .topl { flex: 0 1 auto; max-height: 55%; min-height: 90px; display: flex; flex-direction: column; }
