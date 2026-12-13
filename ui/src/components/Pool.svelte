@@ -1,6 +1,7 @@
 <script lang="ts">
   import { scrollbar } from '../lib/scrollbar';
-  import { listCursor } from '../lib/cursor.svelte';
+  import { listCursor, type ListCursorRef } from '../lib/cursor.svelte';
+  import { poolMatch as matches } from '../lib/poolSearch';
   // A pool window: numbered tiles, empty slots up to the next full row.
   import type { Tile } from '../lib/types';
   import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
@@ -38,7 +39,13 @@
   // more window of empty rows below the last stored object, and another is added as you scroll near the end.
   // With empty slots hidden the pool scrolls only when its stored objects do not fit.
   let more = $state(1);
+  // List display search (Moriz, 12 Dec; MA3 pools have none): number or name, every word must match.
+  let q = $state('');
+  const canSearch = $derived(!!head?.list && head.w >= 2 && head.h >= 2);
+  const searching = $derived(canSearch && q.trim() !== '');
+  let lc: ListCursorRef | null = null;
   const slots = $derived.by(() => {
+    if (searching) return tiles.filter((t) => matches(t, q)).sort((a, b) => a.id - b.id);
     if (!showEmpty) return [...tiles].sort((a, b) => a.id - b.id);
     if (head) {
       // One row high: the pinned title would hide the first slot of every later row, so each row keeps that cell free.
@@ -61,13 +68,20 @@
     return Array.from({ length: count }, (_, i) => byId.get(i + 1) ?? { id: i + 1, label: '' });
   });
 
-  const CURSOR = { items: '[data-key]', key: (el: HTMLElement) => el.dataset.key };
+  const CURSOR = { items: '[data-key]', key: (el: HTMLElement) => el.dataset.key, ref: (c: ListCursorRef) => (lc = c) };
+  // While typing, the cursor sits on the first match; arrows move it, Enter taps it, Escape clears.
+  $effect(() => { void q; if (searching) queueMicrotask(() => lc?.first()); });
+  function searchKey(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); lc?.move(e.key === 'ArrowDown' ? 1 : -1); }
+    else if (e.key === 'Enter') { e.preventDefault(); lc?.press(); }
+    else if (e.key === 'Escape') { e.preventDefault(); q = ''; (e.target as HTMLInputElement).blur(); }
+  }
 
   // Adds another window of empty rows once the scrolling window comes within one window of the end.
   function grow(node: HTMLElement) {
     const box = node.closest('.wb') as HTMLElement | null;
     if (!box) return;
-    const check = () => { if (head && showEmpty && !fixed && box.scrollHeight - box.scrollTop - box.clientHeight < box.clientHeight) more += 1; };
+    const check = () => { if (head && showEmpty && !fixed && !searching && box.scrollHeight - box.scrollTop - box.clientHeight < box.clientHeight) more += 1; };
     box.addEventListener('scroll', check, { passive: true });
     return { destroy: () => box.removeEventListener('scroll', check) };
   }
@@ -98,7 +112,15 @@
     <div class="lhead">
       {@render titleBlock({ ...h })}
       {#if !listSide && h.w > 1}<span class="lab">Name</span>{#each colNames.slice(0, listCols) as c}<span class="lab">{c}</span>{/each}{/if}
+      {#if canSearch}
+        <label class="srch" class:on={searching}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg>
+          <input type="text" bind:value={q} placeholder="Search {h.title}" aria-label="Search {h.title}" autocomplete="off" spellcheck="false" onkeydown={searchKey} />
+          {#if searching}{#if h.w >= 4}<span class="hits">{slots.length}</span>{/if}<button type="button" class="x" aria-label="Clear search" onclick={() => (q = '')}>✕</button>{/if}
+        </label>
+      {/if}
     </div>
+    {#if searching && !slots.length}<p class="none">No {h.title} matches “{q.trim()}”</p>{/if}
     {#each slots as t (t.id)}
       <button type="button" data-key={t.id} class="lrow {t.state ?? ''} {t.cls ?? ''}" class:emp={!t.label}
         onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
@@ -158,7 +180,18 @@
   .plist { --ch-h: calc(100cqh / var(--rows)); --cw: calc(100cqw / var(--cols)); --rh: calc(var(--ch-h) / 2); }
   .plist .lhead { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--gtc); height: var(--ch-h);
     background: #000; border-bottom: 1px solid #2a2a2a; }
+  .plist .lhead { position: sticky; }
   .plist .lhead .title { height: var(--ch-h); }
+  /* Search: the top half of the header, right of the title block; the column labels stay in the bottom half. */
+  .srch { position: absolute; top: 4px; left: calc(var(--cw) + 6px); right: 6px; height: calc(var(--ch-h) / 2 - 4px); min-height: 20px;
+    display: flex; align-items: center; gap: 6px; padding: 0 6px; background: #161616; border: 1px solid #2c2c2c; border-radius: 3px; cursor: text; }
+  .srch:focus-within, .srch.on { border-color: #5a5a5a; background: #1c1c1c; }
+  .srch svg { width: 12px; height: 12px; flex: none; fill: none; stroke: #8a8a8a; stroke-width: 1.6; }
+  .srch input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--bright, #eee); font: inherit; font-size: 12px; padding: 0; }
+  .srch input::placeholder { color: #5e5e5e; }
+  .srch .hits { font: 10px var(--mono); color: var(--dim); }
+  .srch .x { background: none; border: 0; color: #9a9a9a; font-size: 11px; padding: 0 2px; height: 100%; }
+  .plist .none { margin: 10px 12px; color: var(--dim); font-size: 12px; }
   .plist .lab { align-self: end; padding: 0 8px 4px; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lrow { display: grid; grid-template-columns: var(--gtc); align-items: center; width: 100%; height: var(--rh); min-height: 22px;
     padding: 0; border: 0; border-bottom: 1px solid #1c1c1c; background: #141414; color: var(--bright, #eee); text-align: left; font: inherit; }

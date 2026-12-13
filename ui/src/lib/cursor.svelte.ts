@@ -71,7 +71,10 @@ export interface ListCursorOptions {
   key: (el: HTMLElement) => string | undefined;
   /** What a press does on the item (default: click it). */
   press?: (el: HTMLElement) => void;
+  /** Gets the list's cursor, for a search field's arrow keys and Enter. */
+  ref?: (c: ListCursorRef) => void;
 }
+export interface ListCursorRef { move: (steps: number) => void; press: () => void; first: () => void; activate: () => void }
 
 function scroller(node: HTMLElement): HTMLElement {
   for (let p: HTMLElement | null = node; p; p = p.parentElement) {
@@ -128,6 +131,9 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
     },
     show(on) { shown = on; paint(); },
   };
+  o.ref?.({ move: (n) => { cursor.activate(ctl); ctl.move(n); }, press: () => ctl.press(),
+    first: () => { const it = all()[0]; cur = it ? o.key(it) : undefined; cursor.activate(ctl); paint(); if (it) reveal(box(), it); else box().scrollTop = 0; },
+    activate: () => cursor.activate(ctl) });
   function firstInView(items: HTMLElement[]) {
     const b = box().getBoundingClientRect();
     const i = items.findIndex((e) => e.getBoundingClientRect().bottom > b.top + 4);
