@@ -125,6 +125,17 @@ Put each colour on a button executor, then give their sequences the same
 **Exclusive group** (executor settings > Protect). Pressing one turns the
 others off with their off fade. → [Exclusive groups](08-executors-and-pages.md#exclusive-groups)
 
+### …bump any fixtures in any colour from the Layout?
+
+Set it up once. Make empty Group 20, Preset 21.20 and MAtricks 20. Make a
+sequence whose cue 1 has one line: Group 20 · Preset 21.20 · MAtricks 20. Put
+it on a button executor with a **Flash** key. On a layout, give group, colour,
+dimmer and MAtricks elements the action **Copy into…** with those targets.
+Live, tap the groups, a colour, a fade and a direction, then hold the key. Tap
+an element again to take it out. The same works for a two-cue sequence on an
+**X-Fade** fader, with position presets copied into each cue's preset.
+→ [Layout view](04-selection-and-programmer.md#layout-view)
+
 ### …name a page and jump to it?
 
 `Store Page 2 "Band"`, then `Page "Band"` or tap it in the *Pages* pool.

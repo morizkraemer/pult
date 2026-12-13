@@ -149,9 +149,10 @@ fixture is placed.
 
 The *Layout view* draws fixtures where they hang, and buttons for anything
 else you want on the plan. Tap or lasso to select fixtures. Pinch or mouse
-wheel zooms, two fingers or right-drag pans, **Fit** fits the plan. Tabs (or
-the **Layout n ▾** key in a small window) switch layouts; the *Layouts* pool
-does the same.
+wheel zooms, two fingers or right-drag pans, **Fit** (shown while zoomed)
+fits the plan. The *Layouts* pool or `Layout n` switches layouts; the window
+title says which one is up. Live, the plan has the whole window and only a
+small **Setup** key floats in the corner.
 
 **Elements.** Every element is an object, a tap action and a state it lights
 for:
@@ -159,8 +160,9 @@ for:
 | Object | Tap (Default) | Other actions | Lights when |
 |---|---|---|---|
 | Fixture | select | Nothing | selected (gold) |
-| Group | select | Add to selection, Release (✕), Nothing | all selected (gold), some (dashed) |
-| Preset | call on the selection | Nothing | with **On group**: that group wears it |
+| Group | select | Add to selection, Copy into…, Release (✕), Nothing | all selected (gold), some (dashed); Copy into: the target holds it |
+| Preset | call on the selection | Copy into…, Nothing | with **On group**: that group wears it; Copy into: bulb while the target holds it |
+| MAtricks | call | Copy into…, Nothing | Copy into: the target holds it |
 | Preset on group | select the group, call the preset | Nothing | bulb lit = programmer, outlined = a running cue |
 | Sequence | select | Go+, Toggle, Flash, Off, Nothing | running (cue, next cue, fade bar) |
 | Cue | Goto | Toggle (Goto / Off), Nothing | current cue (green); next cue dashed |
@@ -170,13 +172,24 @@ for:
 Elements without an object are drawings (boxes, text). Preset and cue
 elements take their colour from the preset (a cue: its first colour preset).
 
-**Setup** (MA3 Setup): tap or lasso picks elements, drag moves them, the
-encoder bar moves, sizes and rotates them. **+ Element** adds the selection,
-a pool object, a cue, a box or text; or type `Assign Group 3` (or
-`Assign Sequence 6 Cue 2`) and tap the plan. **Edit** opens the element
-editor: action, On group, colour, Square / Round, size, Name / ID / Value /
-Bar / Border, custom text. **Arrange** (Line, Grid, Circle), **Align**, and
-**Layout ▾** (Rename, Set canvas, Delete, **Grid of elements…**).
+**Copy into** (Pult addition) turns elements into switches for what a cue
+plays. A tap merges the element's object into a target of the same kind, and
+a second tap takes it back out. Groups add up their fixtures, in tap order. A
+preset replaces every feature it touches in the target, so a row of colours
+works like radio buttons while colour and dimmer sit side by side. The target
+can be in the same pool or in the All pool. A MAtricks merges only what it
+sets, such as its fade or its delay direction. Cues that use the target
+update at once. Typed: `Copy Group 6 At 20 /Into`, and the same for `Preset`
+and `MAtricks`. See [How do I bump any fixtures in any colour?](12-how-do-i.md#bump-any-fixtures-in-any-colour-from-the-layout).
+
+**Setup** (MA3 Setup): tap or lasso picks elements and opens the element
+editor beside the plan (action, target, On group, colour, Square / Round,
+size, Name / ID / Value / Bar / Border, custom text); ✕ closes it. Drag moves
+elements, and the encoder bar moves, sizes and rotates them. The Setup row is
+**+ Add ▾** (the selection, a pool object, a cue, a box or text; or type
+`Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan), **Arrange ▾**
+(Line, Grid, Circle, Align), **Remove**, **Layout ▾** (Rename, Grid of
+elements…, Values, MAtricks, Canvas, Delete) and **Done**.
 
 **Grid of elements** builds a busking grid: rows = groups, columns = the
 presets of one pool (plus effect presets and a ✕ that releases that pool for
