@@ -972,9 +972,14 @@
           {@const intoG = o.kind === 'group' && it.action === 'into' && it.into ? show?.groups.find((g) => g.id === Number(it.into)) : undefined}
           {@const srcG = intoG ? show?.groups.find((g) => g.id === Number(o.id)) : undefined}
           {@const mxOn = o.kind === 'matricks' && it.action === 'into' && it.into ? mxHolds(Number(o.id), Number(it.into)) : false}
-          {@const rel = mxOn ? 'all' : intoG ? (srcG && srcG.fixtures.length && srcG.fixtures.every((f) => intoG.fixtures.includes(f)) ? 'all' : null) : showSel ? relevance(o) : null}
+          {@const prInto = o.kind === 'preset' && it.action === 'into' && !!it.into}
+          {@const prOn = prInto ? presetHolds(presetOf(String(o.id)), presetOf(it.into!)) : false}
+          {@const rel = mxOn || prOn ? 'all' : prInto ? null : intoG ? (srcG && srcG.fixtures.length && srcG.fixtures.every((f) => intoG.fixtures.includes(f)) ? 'all' : null) : showSel ? relevance(o) : null}
           {@const pb = o.kind === 'sequence' ? playOf(Number(o.id)) : undefined}
           {@const showText = ppu * sz.h > 22}
+          <!-- Function label: top right beside the ID when both fit, else under the ID. -->
+          {@const actText = intoG ? `→ G ${intoG.id}` : prInto ? `→ P ${it.into}` : o.kind === 'matricks' && it.action === 'into' && it.into ? `→ MX ${it.into}` : ACTION_LABEL[it.action ?? 'default'] ?? ''}
+          {@const aw = 0.22 + (flag('id', it) ? (SHORT[o.kind].length + String(o.id).length + 1) * 0.12 + 0.12 : 0) + actText.length * 0.11 + 0.1 <= sz.w}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" class="pool"
             fill={rel === 'all' ? '#3b3317' : '#1c1c1c'}
             stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#3f5f42' : flag('border', it) ? '#3a3a3a' : 'none'}
@@ -991,12 +996,13 @@
               {#if sz.h >= 1.2}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.9} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${pb.cue_number} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
                 {#if pb?.next_cue_number != null && sz.h >= 1.4}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${pb.next_cue_number} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
               {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
-              {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
+              {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
               {#if flag('name', it)}<text x={-sz.w / 2 + 0.22} y={sz.h / 2 - 0.2} class="oname" fill={rel === 'all' ? '#e3c04d' : '#e6e6e6'}>{fit(name, sz.w - 0.3, 0.3)}</text>{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
-              {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">→ MX {it.into}</text>{/if}
-              {#if intoG && flag('action', it)}<text x={sz.w / 2 - 0.1} y={-sz.h / 2 + 0.26} text-anchor="end" class="oact">→ G {intoG.id}</text>{/if}
+              {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
+              {#if prInto && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
+              {#if intoG && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">→ G {intoG.id}</text>{/if}
             {/if}
           {/if}
         {:else}
