@@ -60,7 +60,9 @@ the MAtricks **Phase** layer wins over the preset's own phases.
 ## Phaser editor
 
 The *Phaser editor* window edits the selected programmer phaser or a phaser
-preset (`Edit Preset 2.5`). At large sizes it has:
+preset (`Edit Preset 2.5`). Calling a phaser preset shows it in the editor
+at once and brings its feature group to the encoder bar (MA3). At large
+sizes it has:
 
 - **Step bar** with step selection.
 - **2D view** for Pan/Tilt: drag points, **Move handles** for the curve

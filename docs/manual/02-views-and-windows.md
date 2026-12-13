@@ -49,7 +49,22 @@ cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 | Phasers | Phaser editor, Shape editor |
 | Tools | Command keys, Command line history, Clock |
 
-Pool tiles are colour-coded by a title block in the pool's colour.
+Pool tiles are colour-coded by a title block in the pool's colour. Preset
+tiles show a small picture of what they hold, as on MA3: a dimmer disc, the
+colour (a disc, or bands for several colours) or the position path.
+
+Every pool has a **Display** window setting: **Tiles** (default) or **List**,
+one object per row with columns (a group's fixtures, a sequence's cues, its
+running cue and executor). Pools always scroll: with empty slots shown, empty
+rows keep coming below the last object as you scroll, like MA3's pools that
+run to 9999.
+
+**List cursor** (Pult addition): every list (list pools, sheets) has a
+cursor, a white frame on the row. The mouse wheel over a list moves it one
+row per click, and tapping a row puts it there. A controller encoder mapped
+to **List cursor** moves the cursor of the list used last, and the **Cursor
+tap** key taps the row under it (see [chapter 10](10-controllers.md)). Tile
+pools keep normal wheel scrolling.
 
 ## Views
 

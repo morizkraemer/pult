@@ -42,7 +42,12 @@ hardware encoder bound to *Focused value* turns it; its push opens the
 calculator. **Focus next / Focus prev** keys move the focus. On the F1 the
 Browse encoder does this by default (Shift = fine).
 
-> **Pult addition:** MA3 has no focused value.
+An encoder mapped to **List cursor** browses the list or pool used last,
+one row per tick; map a key (or the encoder's push) to **Cursor tap** to tap
+the row under the cursor. **Cursor up / Cursor down** keys step it too. See
+[List cursor](02-views-and-windows.md#windows).
+
+> **Pult addition:** MA3 has no focused value and no list cursor.
 
 ## Controller ring (pad controllers)
 

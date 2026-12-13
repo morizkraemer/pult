@@ -189,8 +189,14 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
     empty programmer makes an empty cue).
 - **Lines** of the selected cue (recipes): target, content, own timing. Tap a
   line to open it in the line editor; drag a line onto another to move it;
-  **+ Add line** merges the programmer as a new line (empty programmer: an
-  empty line).
+  **+ Add line** merges the programmer as a new line. With an empty
+  programmer it adds an empty line and opens the line editor with
+  **Selection** armed, then **Values**; tapping groups, presets or the
+  *MAtricks* pool fills the armed box. Recipe cells pick from a dropdown in
+  place, as in MA3's recipe sheet.
+  A line's **Fade** and **Delay** cells show per-fixture times too. Typing a
+  time replaces them; clearing the cell (Please on nothing, or the **Cue
+  time** key in the calculator) makes the line follow the cue's time again.
 - **Cue settings** of the selected cue: Trigger, Fade, Delay, Label, Trig
   time, Note, and in tracking sequences Assert, Release, Break, Block /
   Unblock.
