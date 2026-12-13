@@ -189,8 +189,8 @@ sets, such as its fade or its delay direction. Cues that use the target
 update at once. Typed: `Copy Group 6 At 20 /Into`, and the same for `Preset`
 and `MAtricks`. See [How do I bump any fixtures in any colour?](12-how-do-i.md#bump-any-fixtures-in-any-colour-from-the-layout).
 
-**Setup** (MA3 Setup): tap or lasso picks elements and opens the element
-editor beside the plan, in four tabs: **Function** (action, target, On
+**Setup** (MA3 Setup): the element editor stays open as a sidebar beside the
+plan the whole time; tap or lasso picks elements to edit, in four tabs: **Function** (action, target, On
 group), **Look** (Shape Rectangle / Square / Round, Size S / M / L,
 appearance, appearance when lit, fill for drawings, and Show: Border, Colour edge, Function label,
 ID, Value, Bar), **Text** (Show name, custom text, its position and size, which act on the custom text or, without one, on the name: Center is inside (custom text replaces the name), Above / Below / Left / Right put it beside the element, a box keeps Left / Right inside) and

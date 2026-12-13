@@ -1057,10 +1057,17 @@
       {/each}
       {#if lassoRect}<rect class="lasso" class:setup={edit} x={lassoRect.x} y={lassoRect.y} width={lassoRect.w} height={lassoRect.h} />{/if}
     </svg>
+    {#if edit && !(editor && one1)}
+      <!-- Setup keeps the editor sidebar open (Moriz 13 Dec): with nothing picked it says how to pick. -->
+      <div class="ed" class:narrow={W < 560}>
+        <div class="edh"><b>No element picked</b></div>
+        <div class="edb"><div class="sec dim">Tap an element to edit it, or lasso several to edit them together. + Add puts new ones on the plan; Layout ▾ › Grid of elements… builds rows of them.</div></div>
+      </div>
+    {/if}
     {#if edit && editor && one1}
       <!-- Element editor (MA3 Edit Layout Element, regrouped): Function = what a tap does; Look = shape, size, appearance, frame;
            Text = label; Position = place, size, rotation. Multi-edit: differing values show "–". -->
-      <div class="ed" class:full={W < 760}>
+      <div class="ed" class:narrow={W < 560}>
         <div class="edh">
           <b>{pickedItems.length === 1 ? (isFixture(one1) ? `Fixture ${one1.fixture}` : one1.obj ? `${objWords(one1.obj)} ${objName(one1.obj) ?? ''}` : `Element ${one1.e}`) : `${pickedItems.length} elements`}</b>
           <span style="flex:1"></span>
@@ -1233,7 +1240,7 @@
   .lasso.setup { fill: rgba(255, 255, 255, 0.05); stroke: #f2f2f2; }
   .empty { margin: auto; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
   .ed { flex: none; width: 300px; background: #151515; border-left: 1px solid #2e2e2e; display: flex; flex-direction: column; }
-  .ed.full { position: absolute; right: 0; top: 0; bottom: 0; left: 0; width: auto; border-left: 0; }
+  .ed.narrow { width: 46%; min-width: 190px; }
   .edh { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; font-size: 13px; color: var(--bright); }
   .tabs { display: flex; gap: 2px; padding: 0 3px 3px; border-bottom: 1px solid var(--line); }
   .tabs .tool { flex: 1; min-width: 0; }
