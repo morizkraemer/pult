@@ -173,6 +173,9 @@ for:
 
 Elements without an object are drawings (boxes, text). Preset and cue
 elements take their colour from the preset (a cue: its first colour preset).
+An element wears its object's appearance (see
+[Appearances](02-views-and-windows.md#appearances)), or one of its own picked in
+the editor under **General › Appearance**.
 
 **Copy into** (Pult addition) turns elements into switches for what a cue
 plays. A tap merges the element's object into a target of the same kind, and
@@ -185,8 +188,8 @@ update at once. Typed: `Copy Group 6 At 20 /Into`, and the same for `Preset`
 and `MAtricks`. See [How do I bump any fixtures in any colour?](12-how-do-i.md#bump-any-fixtures-in-any-colour-from-the-layout).
 
 **Setup** (MA3 Setup): tap or lasso picks elements and opens the element
-editor beside the plan (action, target, On group, colour, Square / Round,
-size, Name / ID / Value / Bar / Border, custom text); ✕ closes it. Drag moves
+editor beside the plan (action, target, On group, appearance, colour, Shape
+Rectangle / Square / Round, Size S / M / L, Name / ID / Value / Bar / Border, custom text); ✕ closes it. Drag moves
 elements, and the encoder bar moves, sizes and rotates them. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type
 `Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan), **Arrange ▾**
@@ -202,9 +205,9 @@ Lock position, Show selection, snap and grid, Fit to elements or canvas.
 `Layout 2` shows layout 2, `Store Layout 2` stores the selection into it,
 `Assign Group 3 At Layout 1` adds an element.
 
-> **Differs from MA3:** "Preset on group" elements and the grid generator are
-> Pult additions (on MA3 you build busking grids from macros). No images and
-> no From stage (3D) arrangement yet.
+> **Differs from MA3:** "Preset on group" elements, the grid generator and the
+> S / M / L tile sizes are Pult additions (on MA3 you build busking grids from
+> macros). No From stage (3D) arrangement yet.
 
 ## Colour picker
 

@@ -43,7 +43,7 @@ cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 | Group | Windows |
 |-------|---------|
 | Programming | Fixture sheet, Layout view, Selection grid, MAtricks, Color picker, Encoder bar (as a window) |
-| Pools | Groups, Presets (one pool or *dynamic*, which follows the feature group), Sequences, Pages, Views, Macros, Shapes, Phaser forms |
+| Pools | Groups, Presets (one pool or *dynamic*, which follows the feature group), Sequences, Pages, Views, Macros, Shapes, Phaser forms, Appearances |
 | Cues | Sequence sheet, Tracking sheet |
 | Playback | Playbacks (fader executors), Button executors, Running playbacks, Masters, Executor config |
 | Phasers | Phaser editor, Shape editor |
@@ -211,3 +211,28 @@ its settings.
 ## Colours
 
 Yellow = selected, red = programmer values, green = running.
+
+## Appearances
+
+An appearance is a look for a tile: a background colour and a symbol. Make
+them in the *Appearances* pool (Add window › Pools). Tap an empty slot, or
+type `Appearance 3`, to open the editor: Name, Image (built-in symbols),
+Image mode (Stretch, Bar, Crop, Tile, Center), Rotation, Mirror, the image
+colour and the background colour with alpha (transparent by default). Changes
+show at once; **Revert** undoes them.
+
+Give an appearance to a group, preset, sequence, cue, MAtricks, page, macro,
+view or layout:
+
+- `Assign Appearance 2 At Group 1` (short form `Ap`), or `Assign Appearance 2`
+  and tap the object. `Assign Appearance 0 At …` takes it off.
+- The **Appearance** field in Sequence settings, the *Appearance* column and
+  cue tile in the *Sequence sheet*, and General › Appearance on a Layout
+  element.
+
+Executors show their sequence's appearance. Selected and running stay
+readable over a look: a 2 px yellow or green outline and coloured text.
+
+> **Differs from MA3:** only built-in symbols, no Images pool for your own
+> pictures yet. `Assign Appearance 0` is a Pult addition. New shows start
+> with an empty pool.

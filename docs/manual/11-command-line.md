@@ -28,6 +28,7 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Macro | `Ma`, `Mac` | `Macro 2` (runs it) |
 | Shape | `Sha` | `Shape 3` |
 | Layout | `Lay` | `Layout 2` |
+| Appearance | `Ap`, `App` | `Appearance 3` (opens the editor), `Assign Appearance 3 At Group 1`, `Assign Appearance 0 At Sequence 2` (removes) |
 | Master | `Mas` | `Master 3.1` (speed masters only) |
 | Attribute | `Att`, `Attr` | `Attribute "Pan" At 30` |
 | FeatureGroup | `FG`, `Feature` | `Stomp FeatureGroup "Position"` |
