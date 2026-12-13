@@ -43,6 +43,7 @@ fn cue(number: f32, fade: f32, lines: Vec<CueLine>) -> Cue {
 
 fn seq(id: SequenceId, priority: Priority, cues: Vec<Cue>) -> Sequence {
     Sequence {
+        appearance: None,
         id,
         name: format!("S{id}"),
         cues,
@@ -525,8 +526,17 @@ fn exclusive_group_edit_and_old_shows() {
 #[test]
 fn off_cue_trigger_turns_the_sequence_off_after_the_last_cue() {
     let mut show = sample_show();
-    let l = || line(Target::Fixtures(pult_core::fids([1])), &[(Attribute::Dimmer, 1.0)]);
-    let mut s = seq(40, Priority::Normal, vec![cue(1.0, 0.0, vec![l()]), cue(2.0, 1.0, vec![l()])]);
+    let l = || {
+        line(
+            Target::Fixtures(pult_core::fids([1])),
+            &[(Attribute::Dimmer, 1.0)],
+        )
+    };
+    let mut s = seq(
+        40,
+        Priority::Normal,
+        vec![cue(1.0, 0.0, vec![l()]), cue(2.0, 1.0, vec![l()])],
+    );
     s.wrap = false;
     s.off_trigger = Trigger::Wait { seconds: 3.0 };
     show.sequences.push(s);
@@ -536,9 +546,16 @@ fn off_cue_trigger_turns_the_sequence_off_after_the_last_cue() {
     st.tick(&show, 2.0);
     assert!(st.playbacks.contains_key(&40), "still on before the wait");
     st.tick(&show, 4.1);
-    assert!(!st.playbacks.contains_key(&40), "Wait 3 after the last cue turns it off");
+    assert!(
+        !st.playbacks.contains_key(&40),
+        "Wait 3 after the last cue turns it off"
+    );
     // Go = only Off turns it off.
-    show.sequences.iter_mut().find(|s| s.id == 40).unwrap().off_trigger = Trigger::Go;
+    show.sequences
+        .iter_mut()
+        .find(|s| s.id == 40)
+        .unwrap()
+        .off_trigger = Trigger::Go;
     st.go(&show, 40, 10.0).unwrap();
     st.go(&show, 40, 11.0).unwrap();
     st.tick(&show, 30.0);
@@ -549,9 +566,23 @@ fn off_cue_trigger_turns_the_sequence_off_after_the_last_cue() {
 fn off_trigger_and_wrap_around_exclude_each_other() {
     let mut show = sample_show();
     let id = show.sequences[0].id;
-    pult_core::edit::apply(&mut show, serde_json::from_str(&format!(r#"{{"op":"update_sequence","id":{id},"off_trigger":{{"kind":"follow"}}}}"#)).unwrap()).unwrap();
+    pult_core::edit::apply(
+        &mut show,
+        serde_json::from_str(&format!(
+            r#"{{"op":"update_sequence","id":{id},"off_trigger":{{"kind":"follow"}}}}"#
+        ))
+        .unwrap(),
+    )
+    .unwrap();
     assert!(!show.sequences[0].wrap);
-    pult_core::edit::apply(&mut show, serde_json::from_str(&format!(r#"{{"op":"update_sequence","id":{id},"wrap":true}}"#)).unwrap()).unwrap();
+    pult_core::edit::apply(
+        &mut show,
+        serde_json::from_str(&format!(
+            r#"{{"op":"update_sequence","id":{id},"wrap":true}}"#
+        ))
+        .unwrap(),
+    )
+    .unwrap();
     assert!(show.sequences[0].off_trigger.is_go());
 }
 
@@ -559,7 +590,8 @@ fn off_trigger_and_wrap_around_exclude_each_other() {
 fn off_fade_fades_every_attribute_back_to_what_is_underneath() {
     let mut show = sample_show();
     // Underneath: sequence 60 puts pan at 0.2.
-    show.sequences.push(seq(60, Priority::Normal, vec![pan_cue(1.0, 0.0, 31, 0.2)]));
+    show.sequences
+        .push(seq(60, Priority::Normal, vec![pan_cue(1.0, 0.0, 31, 0.2)]));
     let mut s = seq(61, Priority::Normal, vec![pan_cue(1.0, 0.0, 31, 1.0)]);
     s.off_fade = 4.0;
     show.sequences.push(s);
@@ -579,7 +611,10 @@ fn off_fade_fades_every_attribute_back_to_what_is_underneath() {
     st.off(&show, 61, 1.0);
     let pan = value(&show, &st, 3.0, 31, Attribute::Pan);
     let def = show.unit(fid(31)).unwrap().default(&Attribute::Pan);
-    assert!(near(pan, def + (1.0 - def) * 0.5), "halfway to default {def}, got {pan}");
+    assert!(
+        near(pan, def + (1.0 - def) * 0.5),
+        "halfway to default {def}, got {pan}"
+    );
 }
 
 /// Moriz, 13 Dec (sequence 42, a colour bump on Temp): a colour new to the
@@ -592,7 +627,11 @@ fn colour_with_nothing_under_it_fades_on_lit_fixtures() {
     show.sequences.push(seq(
         30,
         Priority::Normal,
-        vec![cue(1.0, 0.0, vec![line(wash.clone(), &[(Attribute::Dimmer, 1.0)])])],
+        vec![cue(
+            1.0,
+            0.0,
+            vec![line(wash.clone(), &[(Attribute::Dimmer, 1.0)])],
+        )],
     ));
     show.sequences.push(seq(
         31,

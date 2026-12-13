@@ -11,7 +11,7 @@ import { readLayouts } from './layouts';
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
-export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout' | 'master' | 'matricks';
+export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout' | 'master' | 'matricks' | 'appearance';
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
@@ -105,6 +105,8 @@ add(['layout', 'layo', 'lay'], { obj: 'layout' });
 add(['matricks', 'matrick', 'matr', 'mtx'], { obj: 'matricks' });
 // MA3 Master 3.n = speed master n (only speed masters so far).
 add(['master', 'mast', 'mas'], { obj: 'master' });
+// MA3 Appearance (short form Ap): Assign Appearance 3 At Group 1, Edit / Delete / Label Appearance 3.
+add(['appearance', 'appearanc', 'appear', 'appea', 'app', 'ap'], { obj: 'appearance' });
 add(['learn', 'lea'], { verb: 'learn' });
 add(['bpm'], { word: 'bpm' });
 add(['store', 'sto', 'st'], { verb: 'store' });
@@ -538,6 +540,10 @@ export interface Plan {
   editSequence?: number;
   /** A view command, carried out by the screen, not the engine. */
   view?: ViewAction;
+  /** Appearance pool actions the UI carries out (editor, ui-map objects). */
+  appearance?: AppearanceAction;
+  /** Delete Appearance: ui-map objects that used these lose them. */
+  lookGone?: number[];
   /** Open this preset's phaser in the phaser editor (preset id). */
   editPhaser?: number;
   /** Stage a patch change in the Patch draft (Fixture 301 Patch 1.15). */
@@ -604,6 +610,13 @@ export function shiftMoves(used: Iterable<number>, from: number, to: number, tem
   out.push([ring ? temp : from, to]);
   return out;
 }
+
+/** Appearances: open the editor, label, or set the look of ui-map objects
+ * (macros, views, layouts; engine objects go through set_appearance). */
+export type AppearanceAction =
+  | { op: 'edit'; id: number }
+  | { op: 'label'; id: number; name: string }
+  | { op: 'assign'; look: number | null; ui: { kind: 'macro' | 'view' | 'layout'; ids: number[] }[] };
 
 export type MacroAction =
   | { op: 'run'; id: number }
@@ -768,7 +781,68 @@ function objectFixtures(ctx: Context, o: ObjRef): FixtureId[] {
   throw new Error(`${o.kind} here: give a group or fixtures`);
 }
 
+/** MA3 Appearance commands. `Assign Appearance 0 At …` takes the look off (Pult). */
+function planAppearance(p: Parsed, ctx: Context): Plan | null {
+  const first = p.objects[0];
+  if (first?.kind !== 'appearance') return null;
+  const ids = () => expand(first);
+  const has = (id: number) => ctx.show.appearances?.some((a) => a.id === id);
+  switch (p.verb) {
+    case undefined: case 'edit': case 'store': {
+      const id = single(first);
+      if (!Number.isInteger(id) || id < 1) throw new Error('Appearance 1 and up');
+      return { commands: [], appearance: { op: 'edit', id } };
+    }
+    case 'delete':
+      return { commands: [{ cmd: 'edit', op: 'delete_appearances', ids: ids() }], appearance: { op: 'assign', look: null, ui: [] }, lookGone: ids() };
+    case 'label':
+      if (p.label === undefined) throw new Error('Label Appearance <n> "name"');
+      if (!has(single(first))) throw new Error(`no appearance ${single(first)}`);
+      return { commands: [], appearance: { op: 'label', id: single(first), name: p.label } };
+    case 'assign': {
+      const look = single(first);
+      if (look !== 0 && !has(look)) throw new Error(`no appearance ${look}`);
+      const targets: Record<string, unknown>[] = [];
+      const uiT: { kind: 'macro' | 'view' | 'layout'; ids: number[] }[] = [];
+      const objs = [...p.objects.slice(1), ...(p.atObject ? [p.atObject] : [])];
+      if (!objs.length) throw new Error('Assign Appearance <n> At <object>');
+      for (const o of objs) {
+        switch (o.kind) {
+          case 'group': case 'sequence': case 'matricks': for (const id of expand(o)) targets.push({ kind: o.kind, id }); break;
+          case 'page': for (const page of expand(o)) targets.push({ kind: 'page', page }); break;
+          case 'preset': {
+            const ref = poolRef(presetRef(o), ctx.presetKind);
+            const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);
+            if (!hit) throw new Error(`no preset ${ref}`);
+            targets.push({ kind: 'preset', id: hit.id });
+            break;
+          }
+          case 'cue': {
+            const sequence = cueSequence(ctx, p);
+            const seq = ctx.show.sequences.find((s) => s.id === sequence);
+            for (const number of cueNumbers(o, seq)) targets.push({ kind: 'cue', sequence, number });
+            break;
+          }
+          // MA3: an executor shows its sequence's appearance.
+          case 'executor': {
+            const id = execSequence(ctx, findExecutor(ctx, o.spans[0].from));
+            if (id == null) throw new Error(`executor ${o.spans[0].from} holds no sequence`);
+            targets.push({ kind: 'sequence', id });
+            break;
+          }
+          case 'macro': case 'view': case 'layout': uiT.push({ kind: o.kind, ids: expand(o) }); break;
+          default: throw new Error(`a ${o.kind} can't take an appearance`);
+        }
+      }
+      return { commands: targets.length ? [{ cmd: 'edit', op: 'set_appearance', targets, appearance: look || null }] : [], appearance: { op: 'assign', look: look || null, ui: uiT } };
+    }
+    default: throw new Error(`can't ${p.verb} an appearance`);
+  }
+}
+
 export function plan(p: Parsed, ctx: Context): Plan {
+  const look = planAppearance(p, ctx);
+  if (look) return look;
   // MA3 "Sequence 2 Cue 3" names a cue of that sequence, the same as
   // "Cue 3 Sequence 2" (the Sequence sheet's tap sends it this way). Without this,
   // Delete Sequence 2 Cue 3 deleted the whole sequence. Label reads it at parse.

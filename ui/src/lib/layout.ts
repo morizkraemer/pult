@@ -14,7 +14,7 @@ export interface Grid { cols: number; rows: number }
 export type WindowType =
   | 'fixture-sheet' | 'sequence-sheet' | 'groups' | 'presets' | 'phasers' | 'sequences' | 'views'
   | 'phaser-editor' | 'phaser-forms' | 'shapes' | 'shape-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters'
-  | 'layout' | 'layouts' | 'matricks' | 'matricks-pool' | 'macros' | 'selection-grid' | 'track-sheet' | 'pages' | 'running-playbacks' | 'color-picker' | 'button-executors' | 'help';
+  | 'layout' | 'layouts' | 'matricks' | 'matricks-pool' | 'macros' | 'selection-grid' | 'track-sheet' | 'pages' | 'running-playbacks' | 'color-picker' | 'button-executors' | 'help' | 'appearances';
 
 export type WindowSettings = Record<string, string | number | boolean>;
 
@@ -48,6 +48,8 @@ export interface View {
   name: string;
   grid: Grid;
   windows: WindowSpec[];
+  /** MA3 Appearance (pool number). */
+  appearance?: number;
 }
 
 export interface Bars { viewBar: boolean; commandLine: boolean; encoderBar: boolean; playbackBar: boolean }
@@ -308,7 +310,7 @@ export function readViews(ui: Record<string, unknown> | undefined): View[] {
   if (!Array.isArray(v)) return DEFAULT_VIEWS;
   return v.filter(isObj).map((x) => {
     const grid = readGrid(x.grid);
-    return { id: Math.round(num(x.id, 0)), name: typeof x.name === 'string' ? x.name : '', grid, windows: readWindows(x.windows, grid) };
+    return { id: Math.round(num(x.id, 0)), name: typeof x.name === 'string' ? x.name : '', grid, windows: readWindows(x.windows, grid), ...(typeof x.appearance === 'number' ? { appearance: x.appearance } : {}) };
   }).filter((x) => x.id > 0).sort((a, b) => a.id - b.id);
 }
 
@@ -340,7 +342,7 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
 /** Stores the screen's windows as a view (new or overwriting), keeping the pool sorted. */
 export function storeView(views: View[], id: number, name: string | undefined, s: ScreenState): View[] {
   const old = views.find((v) => v.id === id);
-  const v: View = { id, name: name ?? old?.name ?? `View ${id}`, grid: { ...s.grid }, windows: s.windows.map((w) => ({ ...w })) };
+  const v: View = { id, name: name ?? old?.name ?? `View ${id}`, grid: { ...s.grid }, windows: s.windows.map((w) => ({ ...w })), ...(old?.appearance != null ? { appearance: old.appearance } : {}) };
   return [...views.filter((x) => x.id !== id), v].sort((a, b) => a.id - b.id);
 }
 

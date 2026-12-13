@@ -3,6 +3,9 @@
   // on this screen, an empty button clears the screen, a long press (or
   // Store, then tap) stores this screen there. With Assign View n typed, a
   // tap puts that view on the button; Delete + tap empties the button.
+  import Look from './Look.svelte';
+  import { darkText, findLook } from '../lib/appearance';
+  import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
   import { tokenize } from '../lib/commandline';
@@ -46,10 +49,12 @@
   <div class="btns">
   {#each s.buttons as id, i}
     {@const on = id != null && s.view === id}
+    {@const look = id == null ? undefined : findLook(engine.show, screens.views.find((v) => v.id === id)?.appearance)}
     <button type="button" class="vb" class:on class:emp={id == null}
       onpointerdown={() => down(i)} onpointerup={up} onpointerleave={up} onpointercancel={up} onclick={() => tap(i)}
       oncontextmenu={(e) => e.preventDefault()}>
-      <span class="n">{screens.number}.{i + 1}</span><span class="l">{label(id)}{on && s.changed ? ' *' : ''}</span>
+      {#if look}<Look {look} inset={3} below={14} />{/if}
+      <span class="n" class:lkt={!!look}>{screens.number}.{i + 1}</span><span class="l" class:lkt={!!look} class:dk={darkText(look)}>{label(id)}{on && s.changed ? ' *' : ''}</span>
     </button>
   {/each}
   </div>
@@ -65,5 +70,12 @@
   .vb .l { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vb.emp { border-style: dashed; color: #6f6f6f; }
   .vb.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
+  /* MA3: a view button shows its view's appearance; on = the yellow outline. */
+  .vb { position: relative; overflow: hidden; }
+  .vb > span { position: relative; }
+  .lkt { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; }
+  .lkt.dk { color: #111; text-shadow: 0 0 2px rgba(255, 255, 255, .6); }
+  .vb.on:has(.lkt) { box-shadow: inset 0 0 0 2px var(--sel); }
+  .vb.on .lkt { color: var(--sel); }
   .vb.menu { height: 44px; align-items: center; justify-content: center; }
 </style>

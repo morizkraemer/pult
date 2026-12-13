@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { findLook } from '../lib/appearance';
   import { presetColor } from '../lib/color';
   // A preset pool. "dynamic" follows the encoder bar's feature group, as
   // MA3's Dynamic preset pool does; a fixed pool shows one kind.
@@ -24,7 +25,7 @@
   const used = $derived(new Set((prog?.lines ?? []).flatMap((l) => ('preset' in l.content ? [l.content.preset] : []))));
 
   // A preset holding a phaser is marked (MA3 shows its phaser symbol).
-  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, state: used.has(p.id) ? 'sel' : '', swatch: show && !p.phaser && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!p.phaser, modes: presetModes(p) })));
+  const tiles = $derived<Tile[]>((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => ({ id: presetNumber(p), label: p.name, look: findLook(show, p.appearance), state: used.has(p.id) ? 'sel' : '', swatch: show && !p.phaser && !presetPicture(show, p) ? presetColor(show, p) : undefined, phaser: !!p.phaser, modes: presetModes(p) })));
   // The picture in each tile's middle (MA3 draws one on every preset).
   const pics = $derived(new Map((show?.presets ?? []).filter((p) => p.kind === kind).map((p) => [presetNumber(p), show ? presetPicture(show, p) : undefined])));
   // MA3 shows the pool's default preset mode as one letter in the title's top right.

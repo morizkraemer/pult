@@ -2,6 +2,7 @@
 // and the View pool. Everything is kept in the show (set_ui), so it is saved
 // with the show and shared: two devices on the same screen number mirror.
 
+import { withLook } from './appearance';
 import { shiftMoves } from './commandline';
 import { engine } from './engine.svelte';
 import {
@@ -24,6 +25,8 @@ export type Popup =
   | { kind: 'settings'; window: string }
   | { kind: 'store'; id: number; button?: number }
   | { kind: 'macro'; id: number }
+  /** MA3 Appearance editor (Edit Appearance n). */
+  | { kind: 'appearance'; id: number }
   /** Settings of the selected executor (ExecutorConfig). */
   | { kind: 'executor' }
   /** The phaser editor at large size (from a small editor window, board 19B). */
@@ -142,6 +145,13 @@ class Screens {
   }
 
   firstFree() { return firstFreeView(this.views); }
+
+  /** MA3 Assign Appearance n At View m; `gone`: deleted appearances come off. */
+  setLooks(ids: number[], look: number | null, gone?: number[]) {
+    const lost = gone?.length ? this.views.filter((v) => v.appearance != null && gone.includes(v.appearance)).map((v) => v.id) : [];
+    if (!ids.length && !lost.length) return;
+    this.saveViews(withLook(withLook(this.views, lost, null), ids, look));
+  }
 
   deleteViews(ids: number[]) {
     const missing = ids.filter((id) => !this.views.some((v) => v.id === id));

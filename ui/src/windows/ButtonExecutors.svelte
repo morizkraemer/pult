@@ -14,6 +14,8 @@
   // and draws every controller's ring on it; drag a ring by its tag. It
   // follows its ring by whole banks. Narrower, a window with a
   // ring shows just the ring's buttons, laid out like the pads.
+  import Look from '../components/Look.svelte';
+  import { darkText, execLook } from '../lib/appearance';
   import { untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -169,7 +171,8 @@
           data-bslot={mode === 'ring' ? undefined : v.slot}
           onpointerdown={(ev) => down(ev, v)} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => menuOf(ev, v)}
           aria-label="{words(v)}{v.name ? ' ' + v.name : ''}">
-          <span class="l">{v.name || (v.exec ? '' : v.slot)}</span>
+          {#if execLook(engine.show, v.exec)}{@const lk = execLook(engine.show, v.exec)!}<Look look={lk} inset={3} below={18} />{/if}
+          <span class="l" class:lkt={!!execLook(engine.show, v.exec)} class:dk={darkText(execLook(engine.show, v.exec))}>{v.name || (v.exec ? '' : v.slot)}</span>
         </button>
       {:else}
         <!-- Header bar = the executor's label (MA3 playback bar label): tap
@@ -184,8 +187,9 @@
           </button>
           <button type="button" class="k" onpointerdown={(ev) => down(ev, v)} onpointerup={up} onpointerleave={up} onpointercancel={up}
             aria-label="{words(v)}{v.name ? ' ' + v.name : ''}">
+            {#if execLook(engine.show, v.exec)}{@const lk = execLook(engine.show, v.exec)!}<Look look={lk} inset={3} below={18} />{/if}
             <span class="q">{#if v.running && v.playback}Cue {v.playback.cue_number}{/if}</span>
-            <span class="l">{v.name || ' '}</span>
+            <span class="l" class:lkt={!!execLook(engine.show, v.exec)} class:dk={darkText(execLook(engine.show, v.exec))}>{v.name || ' '}</span>
           </button>
         </div>
       {/if}
@@ -258,6 +262,11 @@
   .q { font-size: 10px; white-space: nowrap; overflow: hidden; }
   .l { font-size: 12px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .k .l { font-size: 15px; font-weight: 600; line-height: 1.1; }
+  /* MA3: a button executor shows its sequence's appearance. */
+  .k, .bx.no { position: relative; overflow: hidden; }
+  .k > span, .bx.no > span.l { position: relative; }
+  .lkt { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; }
+  .lkt.dk { color: #111; text-shadow: 0 0 2px rgba(255, 255, 255, .6); }
   .no .l { font-size: 11px; }
   .bx.on { border-color: #3f5f42; color: #7fb383; background: #141c15; }
   .bx.on .hd { background: #1b261c; border-bottom-color: #3f5f42; color: #7fb383; }

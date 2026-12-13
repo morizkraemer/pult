@@ -2,6 +2,7 @@
 //! the pure per-frame render. No I/O apart from show files, no clock, no
 //! network; the daemon (`pultd`) drives all of it.
 
+pub mod appearance;
 pub mod attribute;
 pub mod color;
 pub mod cook;

@@ -153,6 +153,7 @@ fn htp_takes_highest_intensity_scaled_by_masters() {
 fn ltp_latest_trigger_wins() {
     let mut show = sample_show();
     show.sequences.push(Sequence {
+        appearance: None,
         id: 30,
         name: "Blue RGB".into(),
         tracking: false,

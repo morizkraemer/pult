@@ -37,6 +37,7 @@ import { gridWidth, rings } from '../lib/ring.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
 import ColorPickerBar from './ColorPickerBar.svelte';
 import Help from '../components/Help.svelte';
+import AppearancesPool from './AppearancesPool.svelte';
 
 export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
 export const TABS: (Tab | 'All')[] = ['Common', 'Pools', 'Presets', 'Playback', 'Tools', 'All'];
@@ -70,7 +71,7 @@ const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
 
 // MA3: a pool window can be one cell wide; its objects wrap to one per row and scroll vertically.
 const POOL_MIN = { w: 1, h: 1, cells: 2 };
-const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c', layouts: '#6a4050' };
+const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c', layouts: '#6a4050', appearances: '#3c5a6e' };
 const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR, tabs: Tab[] = ['Pools']): WindowDef =>
   ({ type, name, tabs, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 
@@ -104,6 +105,9 @@ export const WINDOWS: WindowDef[] = [
   { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
   { type: 'matricks-pool', name: 'MAtricks pool', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.matricks, body: MatricksPool,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY], title: () => 'MAtricks' },
+  // MA3 Appearances pool (Pools tab): looks for pool objects, cues and pages.
+  { type: 'appearances', name: 'Appearances', tabs: ['Pools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.appearances, body: AppearancesPool,
+    props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY], title: () => 'Appearances' },
   { type: 'selection-grid', name: 'Selection grid', tabs: ['Common', 'Tools'], min: { w: 4, h: 2 }, body: SelectionGrid,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // MA3 Selection Grid setting "MAtricks Transformation".

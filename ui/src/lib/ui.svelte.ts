@@ -11,7 +11,8 @@ import { phaserEdit } from './phaserEdit.svelte';
 import { patchDraft } from './patchDraft.svelte';
 import { help } from './help.svelte';
 import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
-import type { LayoutAction, MacroAction, MatricksAction, ShapeAction } from './commandline';
+import type { AppearanceAction, LayoutAction, MacroAction, MatricksAction, ShapeAction } from './commandline';
+import { withLook } from './appearance';
 import { matricks } from './matricksState.svelte';
 import { arrange, freeRow, nextElem, place, readLayouts, type Layout } from './layouts';
 import { shapeEdit } from './shapeEdit.svelte';
@@ -131,6 +132,7 @@ class Ui {
       if (p.shape) await this.shape(p.shape);
       if (p.layout) await this.layout(p.layout);
       if (p.matricks) await this.matricksPool(p.matricks);
+      if (p.appearance) await this.appearance(p.appearance, p.lookGone);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.selectSequence !== undefined) this.selectSequence(p.selectSequence);
       if (p.editExecutor !== undefined) screens.popup = { kind: 'executor' };
@@ -240,6 +242,27 @@ class Ui {
     }
     phaserEdit.linkShape(a.id);
     shapeEdit.choose(a.id);
+  }
+
+  // ------------------------------------------------------- appearances ----
+
+  private async appearance(a: AppearanceAction, gone?: number[]) {
+    if (a.op === 'edit') { screens.popup = { kind: 'appearance', id: a.id }; return; }
+    if (a.op === 'label') {
+      const cur = engine.show?.appearances?.find((x) => x.id === a.id);
+      if (!cur) throw new Error(`no appearance ${a.id}`);
+      await engine.send({ cmd: 'edit', op: 'put_appearance', appearance: { ...cur, name: a.name } });
+      return;
+    }
+    // Macros, views and layouts keep their appearance in the ui map.
+    const uiIds = (k: 'macro' | 'view' | 'layout') => a.ui.filter((u) => u.kind === k).flatMap((u) => u.ids);
+    const drop = <T extends { id: number; appearance?: number | null }>(l: T[]) => (gone?.length ? withLook(l, l.filter((x) => x.appearance != null && gone.includes(x.appearance)).map((x) => x.id), null) : l);
+    const macros = withLook(drop(this.macros), uiIds('macro'), a.look);
+    if (JSON.stringify(macros) !== JSON.stringify(this.macros)) await this.saveMacros(macros);
+    screens.setLooks(uiIds('view'), a.look, gone);
+    const ls = readLayouts(engine.show?.ui);
+    const next = withLook(drop(ls), uiIds('layout'), a.look);
+    if (JSON.stringify(next) !== JSON.stringify(ls)) await engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null });
   }
 
   // ------------------------------------------------------------ macros ----
@@ -434,6 +457,13 @@ class Ui {
     const copying = ['copy', 'cop', 'co', 'move', 'mov', 'mo'].includes(verb0);
     const hasAt = toks.some((t) => /^(at|@)$/i.test(t));
     if (copying && toks.length > 1 && !hasAt) this.type('At');
+    // MA3 Assign, tap an appearance, tap the object: At goes in between and it runs.
+    if (/^ass\w*\s+(appearance|ap\w*)\s+\d+$/i.test(this.line.trim()) && !/^Appearance /.test(words)) {
+      this.type('At');
+      this.type(words);
+      await this.run();
+      return;
+    }
     this.type(words);
     const verb = tokenize(this.line)[0]?.toLowerCase() ?? '';
     const waitForMore = verb.startsWith('lab') || (verb.startsWith('ass') && !/exec|exe|ex|\be\b/i.test(words)) || (copying && toks.length === 1);

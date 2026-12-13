@@ -2,6 +2,7 @@
   // Groups, Sequences and Views pools. A tap with an empty command
   // line does the pool's default action; with Store, Assign … typed it
   // completes the command (ui.object), as on MA3.
+  import { findLook } from '../lib/appearance';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
@@ -22,14 +23,14 @@
 
   const tiles = $derived.by<Tile[]>(() => {
     switch (kind) {
-      case 'groups': return (show?.groups ?? []).map((g) => ({ id: g.id, label: g.name, cols: [String(g.fixtures.length), fxRange(g.fixtures)], state: prog?.sources?.some((s) => 'group' in s && s.group === g.id) ? 'sel' : '' }));
-      case 'sequences': return (show?.sequences ?? []).map((s) => ({ id: s.id, label: s.name, cols: seqCols(s.id, s.cues.length), state: ui.selectedSequence === s.id ? 'sel' : running.has(s.id) ? 'run' : '', cls: (ui.selectedSequence === s.id && running.has(s.id) ? 'run ' : '') + (recook.staleSeq(s.id) ? 'ood' : '') }));
+      case 'groups': return (show?.groups ?? []).map((g) => ({ id: g.id, label: g.name, look: findLook(show, g.appearance), cols: [String(g.fixtures.length), fxRange(g.fixtures)], state: prog?.sources?.some((s) => 'group' in s && s.group === g.id) ? 'sel' : '' }));
+      case 'sequences': return (show?.sequences ?? []).map((s) => ({ id: s.id, label: s.name, look: findLook(show, s.appearance), cols: seqCols(s.id, s.cues.length), state: ui.selectedSequence === s.id ? 'sel' : running.has(s.id) ? 'run' : '', cls: (ui.selectedSequence === s.id && running.has(s.id) ? 'run ' : '') + (recook.staleSeq(s.id) ? 'ood' : '') }));
       case 'layouts': {
         const shown = new Set(screens.screen.windows.filter((w) => w.type === 'layout').map((w) => w.settings?.layout));
         const ls = readLayouts(show?.ui);
-        return ls.map((l) => ({ id: l.id, label: l.name, cols: [String(l.items.length)], state: shown.has(l.id) || (shown.has('first') && ls[0]?.id === l.id) || (shown.has(undefined) && ls[0]?.id === l.id) ? 'sel' : '' }));
+        return ls.map((l) => ({ id: l.id, label: l.name, look: findLook(show, l.appearance), cols: [String(l.items.length)], state: shown.has(l.id) || (shown.has('first') && ls[0]?.id === l.id) || (shown.has(undefined) && ls[0]?.id === l.id) ? 'sel' : '' }));
       }
-      case 'views': return screens.views.map((v) => ({ id: v.id, label: v.name || `View ${v.id}`, cols: [String(v.windows.length), v.windows.map((w) => windowDef(w.type)?.name ?? w.type).join(', ')], state: screens.screen.view === v.id ? 'sel' : '' }));
+      case 'views': return screens.views.map((v) => ({ id: v.id, label: v.name || `View ${v.id}`, look: findLook(show, v.appearance), cols: [String(v.windows.length), v.windows.map((w) => windowDef(w.type)?.name ?? w.type).join(', ')], state: screens.screen.view === v.id ? 'sel' : '' }));
     }
   });
   // List display columns (window setting Display = List).

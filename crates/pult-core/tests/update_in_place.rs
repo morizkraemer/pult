@@ -27,6 +27,7 @@ const RGB: [(Attribute, f32); 3] = [
 fn show_with(lines: Vec<CueLine>) -> Show {
     let mut show = sample_show();
     show.sequences.push(Sequence {
+        appearance: None,
         id: 9,
         name: "S9".into(),
         cues: vec![Cue {

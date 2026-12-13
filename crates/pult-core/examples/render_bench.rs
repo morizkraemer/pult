@@ -87,6 +87,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
     show.fixture_types = vec![viper_type()];
     let vals = |pairs: &[(Attribute, f32)]| -> AttributeValues { pairs.iter().cloned().collect() };
     let preset = |id, kind, global| Preset {
+        appearance: None,
         id,
         number: None,
         name: format!("P{id}"),
@@ -141,6 +142,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
     let all: Vec<FixtureId> = show.fixtures.iter().map(|f| f.id).collect();
     show.groups = (0..10u32)
         .map(|g| Group {
+            appearance: None,
             id: g + 1,
             name: format!("G{g}"),
             fixtures: all

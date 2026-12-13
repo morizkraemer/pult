@@ -9,6 +9,9 @@
   import { speedMasterText } from '../lib/executors';
   import type { Priority, Sequence } from '../lib/types';
   import SpeedMasterPick from './SpeedMasterPick.svelte';
+  import AppearancePick from './AppearancePick.svelte';
+  import Look from './Look.svelte';
+  import { findLook } from '../lib/appearance';
 
   let { id }: { id: number } = $props();
 
@@ -24,7 +27,9 @@
   const nextPrio = (s: Sequence) => PRIOS[(PRIOS.indexOf(s.priority ?? 'normal') + 1) % PRIOS.length];
 
   let naming = $state(false);
-  let pick = $state<'speed' | 'rate' | null>(null);
+  let pick = $state<'speed' | 'rate' | 'look' | null>(null);
+  const look = $derived(findLook(engine.show, seq?.appearance));
+  const setLook = (n: number | null) => seq && run({ op: 'set_appearance', targets: [{ kind: 'sequence', id: seq.id }], appearance: n });
   const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
   const offFade = (at: Element) => seq && calc.open({ title: `Sequence ${seq.id} Off fade`, kind: 'time', value: seq.off_fade, min: 0, unit: 's',
     anchor: at.getBoundingClientRect(), apply: (v) => upd({ off_fade: v }) });
@@ -71,6 +76,9 @@
           {:else}
             <button type="button" class="st val wide" onclick={() => (naming = true)}><span class="big">Name</span><span class="sv">{seq.name}</span><span class="ch">›</span></button>
           {/if}
+          <!-- MA3 Sequence Settings > Appearance: shown on the pool tile and the executor. -->
+          <button type="button" class="st val wide lkb" class:sel={pick === 'look'} onclick={() => (pick = pick === 'look' ? null : 'look')}>
+            {#if look}<span class="lkw"><Look {look} inset={2} /></span>{/if}<span class="big">Appearance</span><span class="sv">{look ? `${look.id} ${look.name}` : 'None'}</span><span class="ch">›</span></button>
         </div>
       </div>
       {#each groups as g (g.name)}
@@ -85,7 +93,9 @@
         </div>
       {/each}
     </div>
-    {#if pick}
+    {#if pick === 'look'}
+      <div class="mp"><AppearancePick value={seq.appearance} onPick={(n) => { setLook(n); pick = null; }} /></div>
+    {:else if pick}
       {@const which = pick}
       <div class="mp"><SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master} none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
         onPick={(n) => { upd(which === 'speed' ? { speed_master: n ?? 0 } : { rate_master: n ?? 0 }); pick = null; }} /></div>
@@ -112,4 +122,6 @@
   .wide { grid-column: span 2; }
   .st input { width: 100%; height: 26px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
   .mp { margin-top: 8px; }
+  .lkw { position: absolute; right: 26px; top: 8px; width: 46px; height: 32px; overflow: hidden; }
+  .lkw :global(.look) { background-color: #363636; }
 </style>

@@ -3635,7 +3635,8 @@ pub fn store_cue_with(
     // MA3 stores anything empty: with nothing in the programmer a new cue
     // (and its sequence) is made empty. An existing cue is left alone.
     let cue_exists = number.is_some_and(|n| {
-        show.sequence(seq).is_some_and(|s| s.cues.iter().any(|c| c.number == n))
+        show.sequence(seq)
+            .is_some_and(|s| s.cues.iter().any(|c| c.number == n))
     });
     if state.programmer.is_empty() && (cue_exists || mode == StoreMode::Remove) {
         return Err(StateError::EmptyProgrammer);
@@ -3698,7 +3699,8 @@ pub fn store_cue_with(
             values,
         )
     };
-    if lines.is_empty() && mode != StoreMode::Remove && (cue_exists || !state.programmer.is_empty()) {
+    if lines.is_empty() && mode != StoreMode::Remove && (cue_exists || !state.programmer.is_empty())
+    {
         return Err(StateError::EmptyProgrammer);
     }
     if show.sequence(seq).is_none() {
@@ -3706,6 +3708,7 @@ pub fn store_cue_with(
             return Err(StateError::Unknown("sequence", seq));
         }
         show.sequences.push(Sequence {
+            appearance: None,
             id: seq,
             name: format!("Sequence {seq}"),
             cues: vec![],
@@ -3896,7 +3899,13 @@ pub fn store_group(
         if show.group(id).is_some() {
             return Err(StateError::NoSelection);
         }
-        show.groups.push(Group { id, name: name.unwrap_or_else(|| format!("Group {id}")), fixtures: vec![], grid: vec![] });
+        show.groups.push(Group {
+            appearance: None,
+            id,
+            name: name.unwrap_or_else(|| format!("Group {id}")),
+            fixtures: vec![],
+            grid: vec![],
+        });
         show.groups.sort_by_key(|g| g.id);
         return Ok(());
     }
@@ -3911,6 +3920,7 @@ pub fn store_group(
         p.grid_cells().into_iter().map(|(x, y, _)| (x, y)).collect()
     };
     let g = Group {
+        appearance: None,
         id,
         name,
         fixtures: p.selection.clone(),
@@ -4062,6 +4072,7 @@ pub fn store_preset(
                 }
             };
             let mut p = Preset {
+                appearance: None,
                 id,
                 name: String::new(),
                 kind,

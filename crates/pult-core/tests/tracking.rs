@@ -30,6 +30,7 @@ fn cue(n: f32, lines: Vec<CueLine>) -> Cue {
 
 fn seq(id: u32, tracking: bool, cues: Vec<Cue>) -> Sequence {
     Sequence {
+        appearance: None,
         id,
         name: format!("S{id}"),
         cues,
@@ -572,6 +573,7 @@ fn skip_tracked_compares_the_source_not_only_the_number() {
     let mut show = skip_show(true);
     let pid = 900;
     let mk = |id: u32| Preset {
+        appearance: None,
         id,
         name: format!("P{id}"),
         kind: PresetKind::Position,

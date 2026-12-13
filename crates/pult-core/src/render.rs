@@ -754,7 +754,15 @@ pub(crate) fn fade_source(
     // a colour, position, ... new to the sequence fades from it on lit
     // fixtures (MA3), from the fixture's default if nothing holds it.
     let lit_stage = {
-        let stage = resolve_inner(show, state, now, &mut RenderCache::default(), true, false, None);
+        let stage = resolve_inner(
+            show,
+            state,
+            now,
+            &mut RenderCache::default(),
+            true,
+            false,
+            None,
+        );
         let lit: BTreeSet<FixtureId> = stage
             .iter()
             .filter(|(_, vals)| vals.iter().any(|(a, v)| a.is_intensity() && *v > 0.0))

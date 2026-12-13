@@ -388,6 +388,20 @@ pub enum Edit {
         from: u32,
         to: u32,
     },
+    /// Adds or replaces an Appearances pool object (MA3 Appearance editor).
+    PutAppearance {
+        appearance: crate::appearance::Appearance,
+    },
+    /// Delete Appearance n: everything that used it goes back to no appearance.
+    DeleteAppearances {
+        ids: Vec<u32>,
+    },
+    /// Assign Appearance n At …; `None` takes the appearance off.
+    SetAppearance {
+        targets: Vec<crate::appearance::AppearanceTarget>,
+        #[serde(default)]
+        appearance: Option<u32>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -588,6 +602,50 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         Edit::CopyInto { pool, from, to } => {
             let now = crate::into::copy_into(show, pool, from, to)?;
             return Ok(json!({ "in": now }));
+        }
+        Edit::PutAppearance { appearance } => {
+            for c in [&appearance.color, &appearance.image_color]
+                .into_iter()
+                .flatten()
+            {
+                if !crate::appearance::valid_color(c) {
+                    return Err(EditError::Invalid(format!(
+                        "colour {c:?} is not #rrggbb or #rrggbbaa"
+                    )));
+                }
+            }
+            if appearance.id == 0 || appearance.rotation % 90 != 0 || appearance.rotation >= 360 {
+                return Err(EditError::Invalid(
+                    "appearance id 1 and up, rotation 0/90/180/270".into(),
+                ));
+            }
+            upsert(&mut show.appearances, appearance, |a| a.id);
+            show.appearances.sort_by_key(|a| a.id);
+        }
+        Edit::DeleteAppearances { ids } => {
+            if !ids.iter().any(|id| show.appearance(*id).is_some()) {
+                return Err(unknown("appearance", ids.first().copied().unwrap_or(0)));
+            }
+            show.appearances.retain(|a| !ids.contains(&a.id));
+            show.for_appearance_refs(|r| {
+                if r.is_some_and(|n| ids.contains(&n)) {
+                    *r = None;
+                }
+            });
+        }
+        Edit::SetAppearance {
+            targets,
+            appearance,
+        } => {
+            if let Some(a) = appearance {
+                show.appearance(a).ok_or_else(|| unknown("appearance", a))?;
+            }
+            for t in &targets {
+                let slot = show
+                    .appearance_slot(t)
+                    .ok_or_else(|| unknown("object", format!("{t:?}")))?;
+                *slot = appearance;
+            }
         }
         Edit::PutMatricks { matricks } => {
             upsert(&mut show.matricks, matricks, |m| m.id);
@@ -1385,7 +1443,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             }
             match show.pages.iter_mut().find(|p| p.number == page) {
                 Some(p) => p.name = name,
-                None => show.pages.push(Page { number: page, name }),
+                None => show.pages.push(Page {
+                    appearance: None,
+                    number: page,
+                    name,
+                }),
             }
             show.pages.sort_by_key(|p| p.number);
         }
@@ -1726,7 +1788,11 @@ fn copy_page(show: &mut Show, from: u16, to: u16, moving: bool) -> Result<(), Ed
     }
     show.pages.retain(|p| p.number != to);
     if !name.is_empty() {
-        show.pages.push(Page { number: to, name });
+        show.pages.push(Page {
+            appearance: None,
+            number: to,
+            name,
+        });
     }
     show.pages.sort_by_key(|p| p.number);
     show.executors.sort_by_key(|e| (e.page, e.slot));
@@ -2266,6 +2332,7 @@ mod tests {
         let b = show.groups.iter().map(|x| x.id).max().unwrap() + 1;
         let x = show.fixtures.last().unwrap().id;
         show.groups.push(Group {
+            appearance: None,
             id: b,
             name: "B".into(),
             fixtures: vec![x],

@@ -8,6 +8,7 @@
   import { PRESET_POOLS } from '../lib/types';
   import ExecutorConfig from './ExecutorConfig.svelte';
   import MacroEditor from './MacroEditor.svelte';
+  import AppearanceEditor from './AppearanceEditor.svelte';
   import PhaserEditor from '../windows/PhaserEditor.svelte';
   import MatricksWindow from '../windows/MatricksWindow.svelte';
   import PagesPool from '../windows/PagesPool.svelte';
@@ -142,6 +143,8 @@
   </div>
 {:else if p?.kind === 'macro'}
   <MacroEditor id={p.id} />
+{:else if p?.kind === 'appearance'}
+  {#key p.id}<AppearanceEditor id={p.id} onClose={close} />{/key}
 {:else if p?.kind === 'store'}
   <form class="pop store" aria-label="Store view" onsubmit={(e) => { e.preventDefault(); doStore(); }}>
     <div class="ph">Store view<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>

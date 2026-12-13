@@ -1,6 +1,8 @@
 <script lang="ts">
   // One executor column: label, Go / Flash / Off, fader. The label tap
   // selects it, or completes the command line (Store, Assign, Delete …).
+  import Look from './Look.svelte';
+  import { darkText, execLook } from '../lib/appearance';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { exclusiveGroup, execKeys, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
@@ -15,6 +17,7 @@
   const selected = $derived(e != null && ui.selectedExecutor === e.id);
   const ref = $derived({ page, slot: x.slot });
   const xg = $derived(exclusiveGroup(engine.show, e));
+  const look = $derived(execLook(engine.show, e));
 
   const words = $derived(`Executor ${e?.fixed ? e.page : page}.${x.slot}`);
   const typing = () => !!ui.line.trim() || !!ui.pick;
@@ -55,8 +58,9 @@
 
 <!-- Right-click anywhere on the executor (label, keys, fader) opens its settings. -->
 <div class="col" data-fslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
-  <button type="button" class="lcd" class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} onclick={label}
+  <button type="button" class="lcd" class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} class:lk={!!look} class:dk={darkText(look)} onclick={label}
     use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
+    {#if look}<Look {look} inset={4} below={16} />{/if}
     <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}{#if xg}<span class="xg" title="Exclusive group {xg}: a Go here turns the others in the group off">X{xg}</span>{/if}</span>
     <span class="name">{x.name || ' '}</span>
     <span class="info">{x.info}</span>
@@ -81,6 +85,12 @@
   .lcd { height: 62px; flex: none; text-align: left; padding: 4px 6px; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px;
     display: flex; flex-direction: column; color: #e0e0e0; min-width: 0; }
   .lcd.run { border-top: 3px solid var(--run); }
+  /* MA3: the executor label shows its sequence's appearance. */
+  .lcd.lk { position: relative; overflow: hidden; }
+  .lcd.lk > span { position: relative; text-shadow: 0 0 2px #000, 0 0 3px #000; }
+  .lcd.lk .name { color: #fff; }
+  .lcd.lk.dk > span { color: #111; text-shadow: 0 0 2px rgba(255, 255, 255, .6); }
+  .lcd.lk.sel { box-shadow: inset 0 0 0 2px var(--sel); }
   .lcd.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .lcd.empty { opacity: .4; }
   /* Fixed executors show on every page (board 13: dashed frame, FIX tag). */

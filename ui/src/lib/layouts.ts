@@ -40,6 +40,8 @@ export interface LayoutItem {
   into?: string;
 }
 export interface Layout { id: number; name: string; items: LayoutItem[];
+  /** MA3 Appearance (pool number). */
+  appearance?: number;
   /** MA3 DimensionW / H: the drawn stage area (Fit Type Canvas). */
   canvas?: { w: number; h: number } }
 
@@ -68,7 +70,7 @@ export function readLayouts(ui: Record<string, unknown> | undefined): Layout[] {
     // One spot per fixture (the last one wins).
     const seen = new Map(items.map((i) => [itemKey(i), i]));
     const c = (l as Layout).canvas;
-    return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items: [...seen.values()], ...(c && c.w > 0 && c.h > 0 ? { canvas: { w: c.w, h: c.h } } : {}) }];
+    return [{ id: (l as Layout).id, name: String((l as Layout).name ?? ''), items: [...seen.values()], ...(c && c.w > 0 && c.h > 0 ? { canvas: { w: c.w, h: c.h } } : {}), ...(typeof (l as Layout).appearance === 'number' ? { appearance: (l as Layout).appearance } : {}) }];
   }).sort((a, b) => a.id - b.id);
 }
 

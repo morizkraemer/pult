@@ -32,6 +32,9 @@
   import { focus as valueFocus, stepper } from '../lib/focus.svelte';
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
   import { screens } from '../lib/screen.svelte';
+  import Look from '../components/Look.svelte';
+  import AppearancePick from '../components/AppearancePick.svelte';
+  import { findLook } from '../lib/appearance';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -403,8 +406,10 @@
 
   const calcTitle = (_key: string) => `Cue ${cue?.number ?? ''}`;
   type Tile = { k: string; v: string; key?: string; raw?: string; numeric?: boolean; tap?: () => void; on?: boolean };
-  let cuePick = $state<'break' | null>(null);
-  $effect(() => { if (!seq?.tracking) cuePick = null; });
+  let cuePick = $state<'break' | 'look' | null>(null);
+  // MA3 cue Appearance (cue sheet Appearance column): on every picked cue.
+  const setCueLook = (n: number | null) => seq && run({ op: 'set_appearance', targets: picked.map((number) => ({ kind: 'cue', sequence: seq.id, number })), appearance: n });
+  $effect(() => { if (!seq?.tracking && cuePick === 'break') cuePick = null; });
   const cueTiles = $derived<Tile[]>(cue ? [
     { k: 'TRIGGER', v: trig(cue.trigger), tap: cycleTrigger },
     { k: 'FADE', v: `${tsplit(cue, 'fade')} s`, key: 'fade', raw: String(cue.fade), numeric: true },
@@ -412,6 +417,7 @@
     { k: 'LABEL', v: cue.name || '–', key: 'name', raw: cue.name },
     { k: 'TRIG TIME', v: cue.trigger.kind === 'wait' ? `${cue.trigger.seconds} s` : 'none', key: 'wait', raw: cue.trigger.kind === 'wait' ? String(cue.trigger.seconds) : '2', numeric: true },
     { k: 'NOTE', v: cue.note || '–', key: 'note', raw: cue.note ?? '' },
+    { k: 'APPEARANCE', v: (() => { const l = findLook(engine.show, cue.appearance); return l ? `${l.id} ${l.name}` : 'None'; })(), on: cuePick === 'look', tap: () => (cuePick = cuePick === 'look' ? null : 'look') },
     // MA3 Block / Unblock (tracking only): restate tracked values, or drop
     // values that only repeat what tracks in.
     // MA3 cue tracking settings (Sequence sheet columns Assert, Release, Break).
@@ -439,17 +445,17 @@
   // the header's +N shows them all again (the table then scrolls sideways).
   // In / Out fade and delay as their own columns (MA3 Sequence sheet with
   // condensed timing off, dot2 cue list). Out shows dim while it follows In.
-  type CueCol = 'no' | 'name' | 'trig' | 'fade' | 'out_fade' | 'delay' | 'out_delay' | 'lines' | 'assert' | 'release' | 'brk' | 'note';
+  type CueCol = 'no' | 'name' | 'trig' | 'fade' | 'out_fade' | 'delay' | 'out_delay' | 'lines' | 'assert' | 'release' | 'brk' | 'note' | 'look';
   // Assert, Release and Break only with tracking (they change what tracks).
-  const CUE_ALL: CueCol[] = ['no', 'name', 'trig', 'fade', 'out_fade', 'delay', 'out_delay', 'lines', 'assert', 'release', 'brk', 'note'];
+  const CUE_ALL: CueCol[] = ['no', 'name', 'trig', 'fade', 'out_fade', 'delay', 'out_delay', 'lines', 'assert', 'release', 'brk', 'note', 'look'];
   const TRACK_COLS = new Set<CueCol>(['assert', 'release', 'brk']);
   const CUE_ORDER = $derived(CUE_ALL.filter((k) => seq?.tracking || !TRACK_COLS.has(k)));
   const CUE_PRIO: { k: CueCol; need: number }[] = [
     { k: 'no', need: 46 }, { k: 'name', need: 110 }, { k: 'fade', need: 50 }, { k: 'out_fade', need: 50 }, { k: 'trig', need: 58 },
-    { k: 'delay', need: 54 }, { k: 'out_delay', need: 54 }, { k: 'lines', need: 50 }, { k: 'note', need: 110 },
+    { k: 'delay', need: 54 }, { k: 'out_delay', need: 54 }, { k: 'lines', need: 50 }, { k: 'note', need: 110 }, { k: 'look', need: 84 },
     { k: 'assert', need: 66 }, { k: 'release', need: 62 }, { k: 'brk', need: 70 }];
   const CUE_HEAD: Record<CueCol, string> = { no: 'Cue', name: 'Name', trig: 'Trig', fade: 'In Fade', out_fade: 'Out Fade', delay: 'In Delay',
-    out_delay: 'Out Delay', lines: 'Lines', assert: 'Assert', release: 'Release', brk: 'Break', note: 'Note' };
+    out_delay: 'Out Delay', lines: 'Lines', assert: 'Assert', release: 'Release', brk: 'Break', note: 'Note', look: 'Appearance' };
   // MA3 recipe columns: Selection, Values, MAtricks, Fade, Delay.
   type LineCol = 'no' | 'target' | 'content' | 'mx' | 'fade' | 'delay';
   const LINE_ORDER: LineCol[] = ['no', 'target', 'content', 'mx', 'fade', 'delay'];
@@ -490,6 +496,7 @@
             {:else if k === 'assert'}<td class="ed" data-k="assert" class:edt={!tapGoto && picked.includes(c.number)}>{(c.assert ?? 'none') === 'none' ? '' : ASSERT_TEXT[c.assert!]}</td>
             {:else if k === 'release'}<td class="ed" data-k="release" class:edt={!tapGoto && picked.includes(c.number)}>{c.release ? 'Yes' : ''}</td>
             {:else if k === 'brk'}<td class="ed nm" data-k="brk" class:edt={!tapGoto && picked.includes(c.number)}>{breakText(c)}</td>
+            {:else if k === 'look'}{@const l = findLook(s, c.appearance)}<td class="lkc">{#if l}<span class="lks"><Look look={l} inset={1} /></span>{l.name || l.id}{/if}</td>
             {:else}<td class="note">{c.note ?? ''}</td>{/if}
           {/each}
           {#if CUE_ORDER.length > cueCols.length || allCues}<td></td>{/if}
@@ -557,6 +564,12 @@
 {/snippet}
 
 {#snippet breakPick()}
+  {#if cuePick === 'look' && cue}
+    <div class="mpick bpick">
+      <div class="sub"><b>Appearance{picked.length > 1 ? ` · ${picked.length} cues` : ` · cue ${cue.number}`}</b><span class="dim">Assign Appearance n At Cue {cue.number}</span></div>
+      <AppearancePick value={cue.appearance} onPick={(n) => { setCueLook(n); cuePick = null; }} />
+    </div>
+  {/if}
   {#if cuePick === 'break' && cue}
     {@const c = cue}
     <div class="mpick bpick">
@@ -708,6 +721,8 @@
   /* Fade / Delay of the selected cue: tap again to type a time. */
   tr.lrn td.edt { text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
   .note { color: var(--dim); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  .lkc { white-space: nowrap; }
+  .lks { position: relative; display: inline-block; width: 22px; height: 14px; vertical-align: -2px; margin-right: 6px; background: #363636; overflow: hidden; }
   .pot { width: 12px; height: 11px; vertical-align: -1px; margin-right: 4px; color: var(--run); flex: none; }
   td.phz { color: var(--phaser); }
   .yl { color: var(--sel); }

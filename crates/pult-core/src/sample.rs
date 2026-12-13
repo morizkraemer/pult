@@ -42,6 +42,7 @@ fn fixture(id: u32, name: &str, ty: &str, mode: &str, address: u16) -> Fixture {
 
 fn preset(id: PresetId, name: &str, kind: PresetKind, global: AttributeValues) -> Preset {
     Preset {
+        appearance: None,
         id,
         number: None,
         name: name.into(),
@@ -182,30 +183,35 @@ pub fn sample_show() -> Show {
     ];
     show.groups = vec![
         Group {
+            appearance: None,
             id: 1,
             name: "RGB".into(),
             fixtures: crate::fids([11, 12, 13, 14]),
             grid: Vec::new(),
         },
         Group {
+            appearance: None,
             id: 2,
             name: "Spots".into(),
             fixtures: crate::fids([31, 32]),
             grid: Vec::new(),
         },
         Group {
+            appearance: None,
             id: 3,
             name: "Washes".into(),
             fixtures: crate::fids([21, 22]),
             grid: Vec::new(),
         },
         Group {
+            appearance: None,
             id: 4,
             name: "Dimmers".into(),
             fixtures: crate::fids([1, 2]),
             grid: Vec::new(),
         },
         Group {
+            appearance: None,
             id: 5,
             name: "All".into(),
             fixtures: crate::fids([1, 2, 11, 12, 13, 14, 21, 22, 31, 32]),
@@ -242,6 +248,7 @@ pub fn sample_show() -> Show {
     ];
     show.sequences = vec![
         Sequence {
+            appearance: None,
             id: 1,
             name: "Main".into(),
             tracking: false,
@@ -299,6 +306,7 @@ pub fn sample_show() -> Show {
             rate_master: None,
         },
         Sequence {
+            appearance: None,
             id: 2,
             name: "Spots".into(),
             tracking: true,
@@ -391,6 +399,7 @@ pub fn sample_show() -> Show {
         },
     ];
     show.sequences.push(Sequence {
+        appearance: None,
         id: 3,
         name: "FX".into(),
         tracking: false,
@@ -587,6 +596,7 @@ pub fn default_show() -> Show {
         })
         .collect();
     let group = |id, name: &str, fixtures: Vec<FixtureId>| Group {
+        appearance: None,
         id,
         name: name.into(),
         fixtures,
@@ -662,6 +672,7 @@ pub fn default_show() -> Show {
         ..Default::default()
     };
     let seq = |id, name: &str, cues: Vec<Cue>| Sequence {
+        appearance: None,
         id,
         name: name.into(),
         cues,

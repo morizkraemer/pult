@@ -115,7 +115,11 @@ impl CueLine {
 /// the pool moves into the show model.
 pub fn pool_matricks(show: &Show, n: u32) -> Option<LineMatricks> {
     let m = show.matricks_object(n)?.matricks;
-    Some(LineMatricks { fade: m.x.fade, delay: m.x.delay, matricks: m })
+    Some(LineMatricks {
+        fade: m.x.fade,
+        delay: m.x.delay,
+        matricks: m,
+    })
 }
 
 /// MA3 Cook for one line: fixed lines that show what the recipe line shows

@@ -69,6 +69,7 @@ fn masters_scale_cells() {
     // whole strip; a second group holds only cell 1.
     show.groups[0].fixtures.push(fid(301));
     show.groups.push(Group {
+        appearance: None,
         id: 50,
         name: "Lamp 1".into(),
         fixtures: vec![c(1)],
@@ -166,7 +167,10 @@ fn phaser_over_fixtures_with_cells_spreads_by_fixture() {
     let mut show = show();
     let mut f2 = show.fixtures.last().unwrap().clone();
     f2.id = 302.into();
-    f2.patch = Some(DmxAddress { universe: 1, address: (STRIP + 20) as u16 });
+    f2.patch = Some(DmxAddress {
+        universe: 1,
+        address: (STRIP + 20) as u16,
+    });
     show.fixtures.push(f2);
     let mut st = EngineState::default();
     st.select(fids([301, 302]));
@@ -229,6 +233,7 @@ fn presets_and_store_keep_cells() {
 fn renumber_and_delete_take_cells_along() {
     let mut show = show();
     show.groups.push(Group {
+        appearance: None,
         id: 50,
         name: "Lamp 3".into(),
         fixtures: vec![c(3)],
@@ -266,6 +271,7 @@ fn renumber_and_delete_take_cells_along() {
 fn unknown_cells_are_rejected() {
     let mut show = show();
     show.groups.push(Group {
+        appearance: None,
         id: 50,
         name: "bad".into(),
         fixtures: vec![c(11)],
@@ -293,6 +299,7 @@ fn invert_pan_and_tilt_on_output_only() {
 fn changing_the_type_drops_cells_it_no_longer_has() {
     let mut show = show();
     show.groups.push(Group {
+        appearance: None,
         id: 50,
         name: "Lamps".into(),
         fixtures: vec![c(3), fid(31)],

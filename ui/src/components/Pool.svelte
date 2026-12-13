@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Look from './Look.svelte';
+  import { darkText } from '../lib/appearance';
   import { scrollbar } from '../lib/scrollbar';
   import { listCursor, type ListCursorRef } from '../lib/cursor.svelte';
   import { poolMatch as matches } from '../lib/poolSearch';
@@ -92,9 +94,9 @@
     {#if head}{@render titleBlock(head)}{/if}
     {#each slots as t, i (t.id)}
       {#if oneRow && i > 0 && i % (cols - 1) === 0}<span aria-hidden="true"></span>{/if}
-      <button type="button" data-key={t.id} class="tile {t.state ?? ''} {t.cls ?? ''} {t.label ? '' : 'emp'}" style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
-        onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
-        {#if picture && t.label}{@render picture(t)}{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes}<span class="ph">{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
+      <button type="button" data-key={t.id} class="tile {t.state ?? ''} {t.cls ?? ''} {t.label || t.look ? '' : 'emp'}" class:lk={!!t.look} class:dk={darkText(t.look)} style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
+        onclick={() => onTap(t.id, !t.label && !t.look)} use:swipeTile={() => swipe?.(t, !t.label && !t.look) ?? null}>
+        {#if t.look}<Look look={t.look} inset={3} below={15} />{/if}{#if picture && t.label && !t.look?.image}{@render picture(t)}{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes}<span class="ph">{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
       </button>
     {/each}
   </div>
@@ -124,7 +126,7 @@
     {#each slots as t (t.id)}
       <button type="button" data-key={t.id} class="lrow {t.state ?? ''} {t.cls ?? ''}" class:emp={!t.label}
         onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
-        <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if picture}<span class="lpic">{@render picture(t)}</span>{:else if extra}<span class="lpic">{@render extra(t)}</span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser">∿</span>{/if}{/if}</span>
+        <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if t.look}<span class="lpic lk"><Look look={t.look} /></span>{:else if picture}<span class="lpic">{@render picture(t)}</span>{:else if extra}<span class="lpic">{@render extra(t)}</span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser">∿</span>{/if}{/if}</span>
         <span class="l">{t.label}{#if t.modes && t.label}<i class="md">{t.modes.mode}{t.modes.data}</i>{/if}</span>
         {#if t.label}{#each (t.cols ?? []).slice(0, listCols) as v}<span class="c">{v}</span>{/each}{/if}
       </button>
@@ -228,6 +230,18 @@
   .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; display: flex; gap: 3px; align-items: center; }
   .ph i { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .45); letter-spacing: .5px; }
   .ph i b { font-weight: 400; color: rgba(255, 255, 255, .85); }
+  /* MA3 appearance: the look fills the tile, number and name sit on it. Selected / running keep
+     their colour as an inset outline and text, so the look stays visible. */
+  .grid.cells .tile.lk { background: #363636; }
+  .tile.lk > .n, .tile.lk > .l, .tile.lk > .ph, .tile.lk > .ex { position: relative; }
+  .tile.lk > .l { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; font-weight: 600; }
+  .tile.lk > .n { color: rgba(255, 255, 255, .8); text-shadow: 0 0 2px #000; }
+  .tile.lk.dk > .l, .tile.lk.dk > .n { color: #111; text-shadow: 0 0 2px rgba(255, 255, 255, .6); }
+  .grid.cells .tile.lk.sel { box-shadow: inset 0 0 0 2px var(--sel); background: #363636; }
+  .grid.cells .tile.lk.sel > .l, .grid.cells .tile.lk.sel > .n { color: var(--sel); text-shadow: 0 0 2px #000, 0 0 3px #000; }
+  .grid.cells .tile.lk.run { box-shadow: inset 0 0 0 2px var(--run); background: #363636; }
+  .grid.cells .tile.lk.run > .l, .grid.cells .tile.lk.run > .n { color: var(--run); text-shadow: 0 0 2px #000, 0 0 3px #000; }
+  .lrow .lpic.lk { border-radius: 2px; background: #363636; }
   /* A sequence with cues left out of date by a group or preset change. */
   .tile.ood::after { content: '!'; position: absolute; right: 0; bottom: 0; width: 0; height: 0;
     border-style: solid; border-width: 0 0 16px 16px; border-color: transparent transparent #e0a030 transparent;

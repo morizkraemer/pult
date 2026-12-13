@@ -42,8 +42,16 @@ pub fn copy_into(show: &mut Show, pool: IntoPool, from: u32, to: u32) -> Result<
     }
     let now_in = match pool {
         IntoPool::Group => {
-            let src = show.group(from).ok_or_else(|| unknown("group", from))?.fixtures.clone();
-            let dst = show.groups.iter_mut().find(|g| g.id == to).ok_or_else(|| unknown("group", to))?;
+            let src = show
+                .group(from)
+                .ok_or_else(|| unknown("group", from))?
+                .fixtures
+                .clone();
+            let dst = show
+                .groups
+                .iter_mut()
+                .find(|g| g.id == to)
+                .ok_or_else(|| unknown("group", to))?;
             let held = !src.is_empty() && src.iter().all(|f| dst.fixtures.contains(f));
             if held {
                 dst.fixtures.retain(|f| !src.contains(f));
@@ -58,8 +66,15 @@ pub fn copy_into(show: &mut Show, pool: IntoPool, from: u32, to: u32) -> Result<
             !held
         }
         IntoPool::Preset => {
-            let src = show.preset(from).ok_or_else(|| unknown("preset", from))?.clone();
-            let dst = show.presets.iter_mut().find(|p| p.id == to).ok_or_else(|| unknown("preset", to))?;
+            let src = show
+                .preset(from)
+                .ok_or_else(|| unknown("preset", from))?
+                .clone();
+            let dst = show
+                .presets
+                .iter_mut()
+                .find(|p| p.id == to)
+                .ok_or_else(|| unknown("preset", to))?;
             if dst.kind != src.kind && dst.kind != PresetKind::All {
                 return Err(EditError::Invalid(format!(
                     "a {:?} preset goes into the same pool or the All pool",
@@ -75,8 +90,15 @@ pub fn copy_into(show: &mut Show, pool: IntoPool, from: u32, to: u32) -> Result<
             !held
         }
         IntoPool::Matricks => {
-            let src = show.matricks_object(from).ok_or_else(|| unknown("MAtricks", from))?.matricks;
-            let dst = show.matricks.iter_mut().find(|m| m.id == to).ok_or_else(|| unknown("MAtricks", to))?;
+            let src = show
+                .matricks_object(from)
+                .ok_or_else(|| unknown("MAtricks", from))?
+                .matricks;
+            let dst = show
+                .matricks
+                .iter_mut()
+                .find(|m| m.id == to)
+                .ok_or_else(|| unknown("MAtricks", to))?;
             let (m, held) = merge_matricks(&src, &dst.matricks);
             dst.matricks = m;
             !held
@@ -102,7 +124,9 @@ pub fn copy_into(show: &mut Show, pool: IntoPool, from: u32, to: u32) -> Result<
 }
 
 fn levels(p: &Preset) -> impl Iterator<Item = &AttributeValues> {
-    std::iter::once(&p.global).chain(p.per_type.values()).chain(p.per_fixture.values())
+    std::iter::once(&p.global)
+        .chain(p.per_type.values())
+        .chain(p.per_fixture.values())
 }
 
 fn is_empty(p: &Preset) -> bool {
@@ -111,11 +135,19 @@ fn is_empty(p: &Preset) -> bool {
 
 /// The target holds every value (and the phaser) of the source.
 pub fn preset_holds(src: &Preset, dst: &Preset) -> bool {
-    let has = |a: &AttributeValues, b: Option<&AttributeValues>| a.iter().all(|(k, v)| b.and_then(|b| b.get(k)) == Some(v));
+    let has = |a: &AttributeValues, b: Option<&AttributeValues>| {
+        a.iter().all(|(k, v)| b.and_then(|b| b.get(k)) == Some(v))
+    };
     !is_empty(src)
         && has(&src.global, Some(&dst.global))
-        && src.per_type.iter().all(|(t, v)| has(v, dst.per_type.get(t)))
-        && src.per_fixture.iter().all(|(f, v)| has(v, dst.per_fixture.get(f)))
+        && src
+            .per_type
+            .iter()
+            .all(|(t, v)| has(v, dst.per_type.get(t)))
+        && src
+            .per_fixture
+            .iter()
+            .all(|(f, v)| has(v, dst.per_fixture.get(f)))
         && (src.phaser.is_none() || src.phaser == dst.phaser)
 }
 
@@ -136,12 +168,19 @@ fn put_in(src: &Preset, dst: &mut Preset) {
     clear(&mut dst.global);
     dst.per_type.values_mut().for_each(clear);
     dst.per_fixture.values_mut().for_each(clear);
-    dst.global.extend(src.global.iter().map(|(k, v)| (k.clone(), *v)));
+    dst.global
+        .extend(src.global.iter().map(|(k, v)| (k.clone(), *v)));
     for (t, v) in &src.per_type {
-        dst.per_type.entry(t.clone()).or_default().extend(v.iter().map(|(k, v)| (k.clone(), *v)));
+        dst.per_type
+            .entry(t.clone())
+            .or_default()
+            .extend(v.iter().map(|(k, v)| (k.clone(), *v)));
     }
     for (f, v) in &src.per_fixture {
-        dst.per_fixture.entry(*f).or_default().extend(v.iter().map(|(k, v)| (k.clone(), *v)));
+        dst.per_fixture
+            .entry(*f)
+            .or_default()
+            .extend(v.iter().map(|(k, v)| (k.clone(), *v)));
     }
     if src.phaser.is_some() {
         dst.phaser = src.phaser.clone();
@@ -208,10 +247,21 @@ pub fn merge_matricks(src: &Matricks, dst: &Matricks) -> (Matricks, bool) {
         let o = if ax.is_empty() { Some(v) } else { v.get(ax) };
         o.and_then(|o| o.get(f)).cloned()
     };
-    let held = !fields.is_empty() && fields.iter().all(|(ax, f, val)| at(&d, ax, f).as_ref() == Some(val));
+    let held = !fields.is_empty()
+        && fields
+            .iter()
+            .all(|(ax, f, val)| at(&d, ax, f).as_ref() == Some(val));
     for (ax, f, val) in fields {
-        let new = if held { at(&plain, &ax, &f).unwrap_or(Value::Null) } else { val };
-        let o = if ax.is_empty() { Some(&mut d) } else { d.get_mut(&ax) };
+        let new = if held {
+            at(&plain, &ax, &f).unwrap_or(Value::Null)
+        } else {
+            val
+        };
+        let o = if ax.is_empty() {
+            Some(&mut d)
+        } else {
+            d.get_mut(&ax)
+        };
         if let Some(Value::Object(o)) = o {
             if new.is_null() {
                 o.remove(&f);
@@ -230,7 +280,9 @@ mod tests {
     use crate::sample::sample_show;
 
     fn preset(id: u32, kind: PresetKind, vals: &[(Attribute, f32)]) -> Preset {
-        let mut p: Preset = serde_json::from_value(serde_json::json!({"id": id, "name": "", "kind": kind})).unwrap();
+        let mut p: Preset =
+            serde_json::from_value(serde_json::json!({"id": id, "name": "", "kind": kind}))
+                .unwrap();
         p.global = vals.iter().cloned().collect();
         p
     }
@@ -239,12 +291,33 @@ mod tests {
     fn groups_add_up_in_tap_order_and_tap_again_takes_out() {
         let mut show = sample_show();
         let ids: Vec<_> = show.fixtures.iter().map(|f| f.id).collect();
-        show.groups.push(Group { id: 50, name: "a".into(), fixtures: vec![ids[3], ids[2]], grid: vec![] });
-        show.groups.push(Group { id: 51, name: "b".into(), fixtures: vec![ids[0]], grid: vec![] });
-        show.groups.push(Group { id: 60, name: "bump".into(), fixtures: vec![], grid: vec![] });
+        show.groups.push(Group {
+            appearance: None,
+            id: 50,
+            name: "a".into(),
+            fixtures: vec![ids[3], ids[2]],
+            grid: vec![],
+        });
+        show.groups.push(Group {
+            appearance: None,
+            id: 51,
+            name: "b".into(),
+            fixtures: vec![ids[0]],
+            grid: vec![],
+        });
+        show.groups.push(Group {
+            appearance: None,
+            id: 60,
+            name: "bump".into(),
+            fixtures: vec![],
+            grid: vec![],
+        });
         assert!(copy_into(&mut show, IntoPool::Group, 50, 60).unwrap());
         assert!(copy_into(&mut show, IntoPool::Group, 51, 60).unwrap());
-        assert_eq!(show.group(60).unwrap().fixtures, vec![ids[3], ids[2], ids[0]]);
+        assert_eq!(
+            show.group(60).unwrap().fixtures,
+            vec![ids[3], ids[2], ids[0]]
+        );
         assert!(!copy_into(&mut show, IntoPool::Group, 50, 60).unwrap());
         assert_eq!(show.group(60).unwrap().fixtures, vec![ids[0]]);
     }
@@ -252,15 +325,28 @@ mod tests {
     #[test]
     fn presets_replace_whole_features_and_keep_others() {
         let mut show = Show::empty("t");
-        show.presets.push(preset(1, PresetKind::Color, &[(Attribute::ColorR, 1.0), (Attribute::ColorG, 0.0)]));
-        show.presets.push(preset(2, PresetKind::Color, &[(Attribute::ColorWheel, 0.3)]));
-        show.presets.push(preset(3, PresetKind::Dimmer, &[(Attribute::Dimmer, 1.0)]));
+        show.presets.push(preset(
+            1,
+            PresetKind::Color,
+            &[(Attribute::ColorR, 1.0), (Attribute::ColorG, 0.0)],
+        ));
+        show.presets.push(preset(
+            2,
+            PresetKind::Color,
+            &[(Attribute::ColorWheel, 0.3)],
+        ));
+        show.presets
+            .push(preset(3, PresetKind::Dimmer, &[(Attribute::Dimmer, 1.0)]));
         show.presets.push(preset(9, PresetKind::All, &[]));
         copy_into(&mut show, IntoPool::Preset, 1, 9).unwrap();
         copy_into(&mut show, IntoPool::Preset, 3, 9).unwrap();
         copy_into(&mut show, IntoPool::Preset, 2, 9).unwrap();
         let t = &show.preset(9).unwrap().global;
-        assert_eq!(t.len(), 2, "wheel replaced the RGB mix, dimmer stayed: {t:?}");
+        assert_eq!(
+            t.len(),
+            2,
+            "wheel replaced the RGB mix, dimmer stayed: {t:?}"
+        );
         assert_eq!(t.get(&Attribute::ColorWheel), Some(&0.3));
         assert!(!copy_into(&mut show, IntoPool::Preset, 3, 9).unwrap());
         assert_eq!(show.preset(9).unwrap().global.len(), 1);
@@ -287,15 +373,31 @@ mod tests {
     fn cues_using_the_target_are_updated_without_going_stale() {
         let mut show = sample_show();
         let ids: Vec<_> = show.fixtures.iter().map(|f| f.id).collect();
-        show.groups.push(Group { id: 50, name: "a".into(), fixtures: vec![ids[0]], grid: vec![] });
-        show.groups.push(Group { id: 60, name: "bump".into(), fixtures: vec![], grid: vec![] });
-        show.presets.push(preset(900, PresetKind::All, &[(Attribute::Dimmer, 1.0)]));
+        show.groups.push(Group {
+            appearance: None,
+            id: 50,
+            name: "a".into(),
+            fixtures: vec![ids[0]],
+            grid: vec![],
+        });
+        show.groups.push(Group {
+            appearance: None,
+            id: 60,
+            name: "bump".into(),
+            fixtures: vec![],
+            grid: vec![],
+        });
+        show.presets
+            .push(preset(900, PresetKind::All, &[(Attribute::Dimmer, 1.0)]));
         let line: CueLine = serde_json::from_value(serde_json::json!({
             "target": {"group": 60}, "content": {"preset": 900}
         }))
         .unwrap();
-        let mut seq: Sequence = serde_json::from_value(serde_json::json!({"id": 99, "name": "Bump", "cues": []})).unwrap();
-        let mut cue: Cue = serde_json::from_value(serde_json::json!({"number": 1.0, "lines": []})).unwrap();
+        let mut seq: Sequence =
+            serde_json::from_value(serde_json::json!({"id": 99, "name": "Bump", "cues": []}))
+                .unwrap();
+        let mut cue: Cue =
+            serde_json::from_value(serde_json::json!({"number": 1.0, "lines": []})).unwrap();
         cue.lines.push(line);
         seq.cues.push(cue);
         show.sequences.push(seq);
@@ -318,11 +420,45 @@ mod store_empty {
         let st = EngineState::default();
         store_group(&mut show, &st, 77, None).unwrap();
         assert!(show.group(77).unwrap().fixtures.is_empty());
-        assert!(store_group(&mut show, &st, 77, None).is_err(), "an existing group is left alone");
-        let id = store_preset(&mut show, &st, &PresetRef::Address("21.20".into()), None, None, None, None).unwrap();
+        assert!(
+            store_group(&mut show, &st, 77, None).is_err(),
+            "an existing group is left alone"
+        );
+        let id = store_preset(
+            &mut show,
+            &st,
+            &PresetRef::Address("21.20".into()),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
         assert!(show.preset(id).unwrap().global.is_empty());
-        assert!(store_preset(&mut show, &st, &PresetRef::Address("21.20".into()), None, None, None, None).is_err());
-        let n = store_cue_with(&mut show, &st, 88, Some(1.0), None, None, StoreMode::Merge, false, &[], Default::default(), false).unwrap();
+        assert!(store_preset(
+            &mut show,
+            &st,
+            &PresetRef::Address("21.20".into()),
+            None,
+            None,
+            None,
+            None
+        )
+        .is_err());
+        let n = store_cue_with(
+            &mut show,
+            &st,
+            88,
+            Some(1.0),
+            None,
+            None,
+            StoreMode::Merge,
+            false,
+            &[],
+            Default::default(),
+            false,
+        )
+        .unwrap();
         assert_eq!(n, 1.0);
         assert!(show.sequence(88).unwrap().cues[0].lines.is_empty());
     }

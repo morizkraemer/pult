@@ -78,6 +78,7 @@ fn show() -> Show {
 
 fn preset(global: &[(Attribute, f32)]) -> Preset {
     Preset {
+        appearance: None,
         id: 1,
         name: "p".into(),
         kind: PresetKind::Color,

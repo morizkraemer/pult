@@ -56,6 +56,7 @@ fn editing_a_shape_moves_linked_phasers_in_presets() {
     let mut p = wave();
     link_shape(&mut p, show.shape(2).unwrap());
     let pr = Preset {
+        appearance: None,
         id: 900,
         name: "Wave".into(),
         kind: PresetKind::All,

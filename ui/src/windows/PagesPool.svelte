@@ -3,6 +3,7 @@
   // or completes the command line (Label / Delete / Copy … Page n), as on
   // MA3. Large: name, executor count and running sequences. Medium: name and
   // a green dot. Small (3 × 1): just the page selector.
+  import { findLook } from '../lib/appearance';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { pageList } from '../lib/executors';
@@ -25,7 +26,7 @@
   const current = $derived(engine.snap?.state.page ?? 1);
 
   const tiles = $derived<Tile[]>(pages.filter((p) => p.executors || p.name || p.number === current)
-    .map((p) => ({ id: p.number, label: p.name || `Page ${p.number}`, state: p.number === current ? 'sel' : '', cls: p.running ? 'running' : '' })));
+    .map((p) => ({ id: p.number, label: p.name || `Page ${p.number}`, look: findLook(engine.show, engine.show?.pages?.find((x) => x.number === p.number)?.appearance), state: p.number === current ? 'sel' : '', cls: p.running ? 'running' : '' })));
 
   function tap(n: number) {
     ui.object(`Page ${n}`, () => engine.fire({ cmd: 'page', page: n }));

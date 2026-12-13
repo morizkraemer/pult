@@ -71,6 +71,9 @@ pub struct Show {
     /// MAtricks n, and cue lines that follow one (`matricks_pool`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matricks: Vec<MatricksObject>,
+    /// MA3 Appearances pool.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub appearances: Vec<crate::appearance::Appearance>,
 }
 
 impl Show {
@@ -92,6 +95,7 @@ impl Show {
             input: Default::default(),
             ui: BTreeMap::new(),
             matricks: vec![],
+            appearances: vec![],
         }
     }
 
@@ -103,7 +107,9 @@ impl Show {
     /// Shows saved before the MAtricks pool moved into the show model kept
     /// it in `ui["matricks"]`; it moves over on load.
     fn migrate_matricks_pool(&mut self) {
-        let Some(v) = self.ui.remove("matricks") else { return };
+        let Some(v) = self.ui.remove("matricks") else {
+            return;
+        };
         if self.matricks.is_empty() {
             self.matricks = serde_json::from_value::<Vec<MatricksObject>>(v).unwrap_or_default();
             self.matricks.sort_by_key(|m| m.id);
@@ -257,6 +263,7 @@ impl Show {
             p.id = 0;
             p.legacy_ref = false;
             let preset = Preset {
+                appearance: None,
                 id,
                 name: p.name.clone(),
                 kind,
@@ -408,7 +415,11 @@ impl Show {
     /// selection grid, so its cells share its phase (both heads of a tube
     /// pair flash together); select the cells themselves (Down) to spread
     /// the phaser across them.
-    pub fn expand_slots(&self, ids: &[FixtureId], attr: &Attribute) -> (Vec<(FixtureId, usize)>, usize) {
+    pub fn expand_slots(
+        &self,
+        ids: &[FixtureId],
+        attr: &Attribute,
+    ) -> (Vec<(FixtureId, usize)>, usize) {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         let mut slots = 0;
@@ -1038,6 +1049,9 @@ impl Unit<'_> {
 pub struct Group {
     pub id: GroupId,
     pub name: String,
+    /// MA3 Appearance (see [`crate::appearance`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<crate::appearance::AppearanceId>,
     /// Order matters for phasers and fans.
     pub fixtures: Vec<FixtureId>,
     /// Selection-grid cell (x, y) of each fixture, same order; empty = one
@@ -1052,6 +1066,9 @@ pub struct MatricksObject {
     pub id: u32,
     #[serde(default)]
     pub name: String,
+    /// MA3 Appearance (see [`crate::appearance`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<crate::appearance::AppearanceId>,
     pub matricks: crate::matricks::Matricks,
 }
 
@@ -1065,6 +1082,9 @@ pub struct MatricksObject {
 pub struct Preset {
     pub id: PresetId,
     pub name: String,
+    /// MA3 Appearance (see [`crate::appearance`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<crate::appearance::AppearanceId>,
     #[serde(default)]
     pub kind: PresetKind,
     /// Number inside its pool (`Preset 4.11` → 11). Defaults to the id.
@@ -1852,6 +1872,9 @@ pub enum PhaserMode {
 pub struct Sequence {
     pub id: SequenceId,
     pub name: String,
+    /// MA3 Appearance (see [`crate::appearance`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<crate::appearance::AppearanceId>,
     pub cues: Vec<Cue>,
     /// Tracking: a cue inherits every value from earlier cues it does not
     /// change itself. Sequences created by Store start with it on (MA3);
@@ -1940,6 +1963,9 @@ pub struct Cue {
     pub number: f32,
     #[serde(default)]
     pub name: String,
+    /// MA3 Appearance (see [`crate::appearance`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<crate::appearance::AppearanceId>,
     /// Default fade for every line, seconds.
     #[serde(default)]
     pub fade: f32,
@@ -2276,6 +2302,9 @@ pub struct Page {
     pub number: u16,
     #[serde(default)]
     pub name: String,
+    /// MA3 Appearance (see [`crate::appearance`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<crate::appearance::AppearanceId>,
 }
 
 /// Highest executor page (MA3 allows 9999 per data pool).

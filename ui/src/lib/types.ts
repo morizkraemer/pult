@@ -1,3 +1,4 @@
+import type { Appearance } from './appearance';
 // Mirrors the engine's JSON (pult-core serde shapes). Keep in step with
 // crates/pult-core/src/model.rs and state.rs.
 
@@ -31,10 +32,10 @@ export interface Fixture {
   /** MA3 Store Default: own default values per unit (key = cell, 0 = main unit). */
   defaults?: Record<string, Record<string, number>>;
 }
-export interface Group { id: number; name: string; fixtures: FixtureId[] }
+export interface Group { id: number; name: string; fixtures: FixtureId[]; /** MA3 Appearance (pool number). */ appearance?: number | null; }
 export type PresetKind = 'dimmer' | 'position' | 'gobo' | 'color' | 'beam' | 'focus' | 'control' | 'all';
 export interface Preset {
-  id: number; name: string; kind: PresetKind;
+  id: number; name: string; kind: PresetKind; /** MA3 Appearance (pool number). */ appearance?: number | null;
   /** Number inside its pool (Preset 4.11 → 11); the id when missing. */
   number?: number;
   global?: AttributeValues;
@@ -129,7 +130,7 @@ export interface CueLine {
 export type LineMatricks = Partial<Matricks> & { fade?: [number, number] | null; delay?: [number, number] | null };
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
 export interface Cue {
-  number: number; name: string; fade: number; delay: number;
+  number: number; name: string; fade: number; delay: number; /** MA3 Appearance (pool number). */ appearance?: number | null;
   /** MA3 Out Fade / Out Delay (intensity going down); missing = same as fade / delay. */
   out_fade?: number | null; out_delay?: number | null;
   trigger: Trigger; lines: CueLine[]; note?: string;
@@ -142,7 +143,7 @@ export interface Cue {
   /** MA3 Break: feature groups that changes stored earlier can't reach ([] = all); missing = no break. */
   break?: PresetKind[] | null }
 export interface Sequence {
-  id: number; name: string; cues: Cue[]; tracking: boolean; wrap: boolean;
+  id: number; name: string; cues: Cue[]; tracking: boolean; wrap: boolean; /** MA3 Appearance (pool number). */ appearance?: number | null;
   off_fade: number; auto_start: boolean; auto_stop: boolean;
   /** Missing = normal. */
   priority?: Priority;
@@ -166,7 +167,7 @@ export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate' | 'speed';
 export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'select_executor' | 'solo' | 'learn' | 'empty';
 export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[]; /** MA3 Fix: shown at its slot on every page. */ fixed?: boolean }
 /** A named executor page (MA3 Page pool). */
-export interface Page { number: number; name: string }
+export interface Page { number: number; name: string; /** MA3 Appearance (pool number). */ appearance?: number | null; }
 export interface ArtNetRoute { universe: number; port_address: number; destination: string; enabled?: boolean }
 export interface SacnRoute { universe: number; sacn_universe: number; destination?: string; priority: number; enabled?: boolean }
 export interface Show {
@@ -175,7 +176,9 @@ export interface Show {
   /** MA3 Shapes pool. */
   shapes?: Shape[];
   /** MA3 MAtricks pool. */
-  matricks?: { id: number; name: string; matricks: Matricks }[];
+  matricks?: { id: number; name: string; matricks: Matricks; appearance?: number | null }[];
+  /** MA3 Appearances pool. */
+  appearances?: Appearance[];
   /** MA3 Patch > DMX Curves (see lib/dmxCurve.ts). */
   dmx_curves?: DmxCurve[];
   sequences: Sequence[]; executors: Executor[];
@@ -351,7 +354,7 @@ export interface Snapshot {
 export type Command = { cmd: string; [field: string]: unknown };
 
 /** A pool tile on screen. */
-export interface Tile { id: number; label: string; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** Extra CSS class. */ cls?: string; /** Pool list display: values for the pool's extra columns (Pool colNames). */ cols?: string[] }
+export interface Tile { id: number; label: string; /** MA3 appearance drawn on the tile. */ look?: Appearance; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** Extra CSS class. */ cls?: string; /** Pool list display: values for the pool's extra columns (Pool colNames). */ cols?: string[] }
 
 /** MA3 preset pool numbers (Preset 4.11 = pool 4 Color, number 11). */
 export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short: string }[] = [
