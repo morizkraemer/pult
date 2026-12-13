@@ -45,6 +45,8 @@
   const showLines = $derived(panels !== 'list');
   const showCueSet = $derived(panels === 'all');
   const tapGoto = $derived(settings.tap === 'goto');
+  // Prototype (13 Dec): large-size layout variants for Moriz to compare.
+  const lay = $derived(typeof settings.layout === 'string' ? settings.layout : 'side');
 
   let selNo = $state<number | null>(null);
   let selLine = $state<number | null>(null);
@@ -459,9 +461,9 @@
     return order.filter((k) => keep.has(k));
   };
   // Width each table gets: half the window when large (side by side), the window otherwise; the pop-up is about 640 px.
-  const listW = $derived(size === 'large' && showLines ? W / 2 : W);
+  const listW = $derived(size === 'large' && showLines ? (lay === 'stack' ? W : lay === 'three' ? W * 0.4 : lay === 'nested' ? W * 0.68 : W / 2) : W);
   const cueCols = $derived(pickCols(CUE_ORDER, CUE_PRIO, listW, allCues));
-  const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, pop ? 640 : listW, allLines));
+  const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, pop ? 640 : lay === 'stack' ? W * 0.66 : lay === 'three' ? W * 0.36 : listW, allLines));
 </script>
 
 {#snippet moreCols(hidden: number, all: boolean, flip: () => void)}
@@ -470,7 +472,7 @@
   {/if}
 {/snippet}
 
-{#snippet cueList(s: Show, q: Sequence)}
+{#snippet cueList(s: Show, q: Sequence, nest = false)}
   <div class="scroll" use:scrollbar use:followCurrent={{ key: `${q.id}:${pb?.cue_index}`, auto: settings.follow !== 'off' }}><table>
     <thead><tr>{#each cueCols as k (k)}<th>{CUE_HEAD[k]}</th>{/each}{@render moreCols(CUE_ORDER.length - cueCols.length, allCues, () => (allCues = !allCues))}</tr></thead>
     <tbody use:listSelect={cueSel}>
@@ -490,6 +492,11 @@
           {/each}
           {#if CUE_ORDER.length > cueCols.length || allCues}<td></td>{/if}
         </tr>
+        {#if nest && cue?.number === c.number}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+          <tr class="nest"><td colspan={cueCols.length + 1} onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()}>
+            <div class="nestin">{@render linesHead()}{@render linesTable(s)}{@render lineButtons()}</div></td></tr>
+        {/if}
       {/each}
     </tbody>
   </table></div>
@@ -520,6 +527,19 @@
       {/if}
     </tbody>
   </table></div>
+{/snippet}
+
+{#snippet linesHead()}
+  <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{cue?.lines.length ?? 0} lines</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{:else}<span class="dim rec">{@render pot()} recipe: cooked at Store, presets stay linked</span>{/if}<span style="flex:1"></span>
+          {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
+{/snippet}
+
+{#snippet cueSetSection(cols: number)}
+  <section class="cset">
+    <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `cue ${cue.number}` : ''}</span></div>
+    {@render tiles(cueTiles, cols)}
+    {@render breakPick()}
+  </section>
 {/snippet}
 
 {#snippet pot()}
@@ -625,6 +645,28 @@
     {@render cueHead(seq)}
     {@render cueList(show, seq)}
   </div>
+{:else if size === 'large' && lay === 'stack'}
+  <!-- Prototype B (MA3): cue list on top, Lines under it full width, cue settings to their right. -->
+  <div class="stack">
+    <div class="topl">{@render cueHead(seq)}{@render cueList(show, seq)}{@render cueButtons()}</div>
+    <div class="botl">
+      <section class="lines">{@render linesHead()}{@render linesTable(show)}{@render lineButtons()}</section>
+      {#if showCueSet}<div class="rcol" use:scrollbar>{@render cueSetSection(2)}</div>{/if}
+    </div>
+  </div>
+{:else if size === 'large' && lay === 'three'}
+  <!-- Prototype C: three columns, cue list | Lines | Cue settings. -->
+  <div class="cs">
+    <section class="col list3">{@render cueHead(seq)}{@render cueList(show, seq)}{@render cueButtons()}</section>
+    <section class="col lines mid3">{@render linesHead()}{@render linesTable(show)}{@render lineButtons()}</section>
+    {#if showCueSet}<div class="col rcol3" use:scrollbar>{@render cueSetSection(2)}</div>{/if}
+  </div>
+{:else if size === 'large' && lay === 'nested'}
+  <!-- Prototype D: the selected cue opens in place, its lines under its row; cue settings on the right. -->
+  <div class="cs">
+    <section class="col listn">{@render cueHead(seq)}{@render cueList(show, seq, true)}{@render cueButtons()}</section>
+    {#if showCueSet}<div class="col rcol3" use:scrollbar>{@render cueSetSection(2)}</div>{/if}
+  </div>
 {:else if size === 'large'}
   <div class="cs">
     <section class="col list">
@@ -635,8 +677,7 @@
 
     <div class="col side" use:scrollbar>
       <section class="lines">
-        <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{cue?.lines.length ?? 0} lines</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{:else}<span class="dim rec">{@render pot()} recipe: cooked at Store, presets stay linked</span>{/if}<span style="flex:1"></span>
-          {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
+        {@render linesHead()}
         {@render linesTable(show)}
         {@render lineButtons()}
       </section>
@@ -737,6 +778,15 @@
   .ph { height: 36px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; }
   .ph b { color: #e0e0e0; }
   .ph .x { width: 34px; height: 28px; flex: none; }
+  .topl { flex: 1 1 55%; min-height: 0; display: flex; flex-direction: column; }
+  .botl { flex: 1 1 45%; min-height: 0; display: flex; gap: 2px; border-top: 2px solid #3a3a3a; }
+  .botl .lines { flex: 2 1 0; display: flex; flex-direction: column; min-width: 0; }
+  .rcol { flex: 1 1 0; overflow: auto; border-left: 1px solid var(--line); min-width: 0; }
+  .list3 { flex: 4 1 0; } .mid3 { flex: 3.6 1 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+  .rcol3 { flex: 2.4 1 0; overflow: auto; border-left: 1px solid var(--line); }
+  .listn { flex: 7 1 0; }
+  tr.nest > td { padding: 0 0 4px 28px; background: #141414; border-bottom: 1px solid #333; }
+  .nestin { border-left: 2px solid var(--sel); background: #181818; }
   .cs { height: 100%; display: flex; gap: 2px; min-height: 0; }
   .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .list { flex: 1 1 50%; }
