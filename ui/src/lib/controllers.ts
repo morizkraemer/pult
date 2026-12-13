@@ -304,22 +304,27 @@ export interface Template { id: string; name: string; match: string; note: strin
 export const TEMPLATES: Template[] = [
   {
     id: 'f1', name: 'Traktor Kontrol F1', match: 'traktor kontrol f1',
-    note: '4 strips: knob = Speed, 3 pad rows = keys 1-3, fader, Stop = key 3. Bottom pads stay free; Shift = pads mode (ring), Browse = focused value.',
+    note: '4 strips: knob = Speed, 3 pad rows = keys 1-3, fader, Stop = key 3. Top buttons = Label, Move, Delete, Update, Store, Clear, Calc (as the F1 default); Shift = pads mode (ring), Browse = focused value.',
     make() {
       const d = draft();
-      const browse = d.put('encoder', 0, 0, cc(1), 'relative_twos', 'Browse');
-      const shift = d.put('key', 3, 0, note(19), undefined, 'Shift');
+      const k = (x: number, y: number, n: number, name: string) => d.put('key', x, y, note(n), undefined, name);
+      const top = [k(0, 0, 16, 'Sync'), k(1, 0, 17, 'Quant'), k(2, 0, 18, 'Capture'), k(0, 1, 19, 'Shift'), k(1, 1, 20, 'Reverse'), k(2, 1, 21, 'Type'), k(3, 1, 22, 'Size'), k(4, 1, 23, 'Browse')];
+      const browse = d.put('encoder', 3, 0, cc(1), 'relative_twos', 'Browse encoder');
+      const push = k(4, 0, 24, 'Browse push');
       const strip: string[] = [], free: string[] = [];
       for (let i = 0; i < 4; i++) {
-        strip.push(d.put('knob', i, 1, pb(1 + i), undefined, `Knob ${i + 1}`));
-        for (let r = 0; r < 3; r++) strip.push(d.put('pad', i, 2 + r, note(r * 4 + i), undefined, `Pad ${r * 4 + i + 1}`));
-        free.push(d.put('pad', i, 5, note(12 + i), undefined, `Pad ${13 + i}`));
-        strip.push(d.put('fader', i, 6, pb(5 + i), undefined, `Fader ${i + 1}`));
-        strip.push(d.put('key', i, 7, note(29 + i), undefined, `Stop ${i + 1}`));
+        strip.push(d.put('knob', i, 2, pb(1 + i), undefined, `Knob ${i + 1}`));
+        for (let r = 0; r < 3; r++) strip.push(d.put('pad', i, 3 + r, note(r * 4 + i), undefined, `Pad ${r * 4 + i + 1}`));
+        free.push(d.put('pad', i, 6, note(12 + i), undefined, `Pad ${13 + i}`));
+        strip.push(d.put('fader', i, 7, pb(5 + i), undefined, `Fader ${i + 1}`));
+        strip.push(d.put('key', i, 8, note(29 + i), undefined, `Stop ${i + 1}`));
       }
+      const [sync, quant, capture, shift, , type, size, browseKey] = top;
       return { ctls: d.ctls, sections: [
-        { id: 'strips', kind: 'strips', name: 'Strips', ctls: strip, first: 1, rows: { 7: { plays: 'strip', key: 2 } } },
-        { id: 'extras', kind: 'extras', name: 'Extras', ctls: [browse, shift, ...free], extras: { [browse]: 'focus', [shift]: 'pads_mode' } },
+        { id: 'strips', kind: 'strips', name: 'Strips', ctls: strip, first: 1, rows: { 8: { plays: 'strip', key: 2 } } },
+        { id: 'extras', kind: 'extras', name: 'Extras', ctls: [...top, browse, push, ...free], extras: {
+          [browse]: 'focus', [push]: 'key:Calc', [shift]: 'pads_mode', [sync]: 'key:Label', [quant]: 'key:Move', [capture]: 'key:Delete',
+          [type]: 'key:Update', [size]: 'key:Store', [browseKey]: 'key:Clear' } },
       ] };
     },
   },

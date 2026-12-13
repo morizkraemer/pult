@@ -35,6 +35,7 @@ describe('controllers', () => {
     const b = bindingsFor(c);
     expect(b.find((x) => x.control.type === 'note' && x.control.number === 30)!.target).toEqual({ kind: 'executor_key', slot: 2, key: 2 });
     expect(b.find((x) => x.control.type === 'cc')!.mode).toBe('relative_twos');
+    expect(b.find((x) => x.control.type === 'note' && x.control.number === 23)!.target).toEqual({ kind: 'key', key: 'Clear' });
     expect(bindingsFor(tpl('f1'))).toEqual([]);
   });
 
