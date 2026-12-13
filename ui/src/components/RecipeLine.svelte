@@ -9,15 +9,17 @@
   // fade / delay fans apply live over the target's current fixtures
   // (pult-core recipe.rs). Not modal: the pools stay usable while it is open.
   // `compact` (medium / small Cue sheet) splits it into three tabs.
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { isOff, isRecipe, lineFan, targetFixtures } from '../lib/recipe';
   import { linePhaser } from '../lib/phaser';
   import { presetAddress, toMatricks, type CueLine, type FixtureId, type LineMatricks, type MatricksAxis, type Show } from '../lib/types';
 
-  let { show, sequence, number, index, line, count, compact = false, label, onclose, onnav }: {
+  let { show, sequence, number, index, line, count, compact = false, fresh = false, label, onclose, onnav }: {
     show: Show; sequence: number; number: number; index: number; line: CueLine; count: number;
+    /** A new empty line: open on Ingredients with Selection armed. */
+    fresh?: boolean;
     compact?: boolean; label: (l: CueLine, part: 'target' | 'content') => string;
     onclose: () => void; onnav: (to: number) => void;
   } = $props();
@@ -38,10 +40,12 @@
     addEventListener('pointerup', up);
   }
 
-  type Box = 'sel' | 'val';
+  type Box = 'sel' | 'val' | 'mx';
+  /** Opened on a new empty line (read once, at open). */
+  const isFresh = untrack(() => fresh);
   let armed = $state<Box | null>(null);
   let typed = $state('');
-  let tab = $state<'ing' | 'mx' | 'fan'>('mx');
+  let tab = $state<'ing' | 'mx' | 'fan'>(isFresh ? 'ing' : 'mx');
 
   const put = async (l: CueLine) => {
     try { await engine.send({ cmd: 'edit', op: 'put_cue_line', sequence, number, index, line: l } as never); }
@@ -63,6 +67,11 @@
       if (m) return { ...line, target: { fixtures: [m[1].includes('.') ? m[1] : +m[1]] } };
       return null;
     }
+    if (box === 'mx') {
+      const k = /^(?:matricks\s+)?(\d+)$/i.exec(w);
+      if (k && (show.matricks ?? []).some((x) => x.id === +k[1])) return { ...line, matricks_pool: +k[1] };
+      return null;
+    }
     let m = /^(?:preset\s+)?(\d+\.\d+)$/i.exec(w);
     const p = m && show.presets.find((x) => presetAddress(x) === m![1]);
     if (p) return { ...line, content: { preset: p.id } };
@@ -72,15 +81,17 @@
     if (armed === box) return disarm();
     armed = box;
     typed = '';
-    ui.echo = { text: box === 'sel' ? 'Tap a group or a fixture for the selection, or type it' : 'Tap a preset (a phaser preset too) for the values, or type it', error: false };
+    const what = { sel: 'Selection', val: 'Values', mx: 'MAtricks' }[box];
+    ui.echo = { text: box === 'sel' ? 'Tap a group or a fixture for the selection, or type it' : box === 'val' ? 'Tap a preset (a phaser preset too) for the values, or type it' : 'Tap a MAtricks pool object the line follows, or type it', error: false };
     ui.pick = {
-      label: box === 'sel' ? 'Selection: tap a group or a fixture' : 'Values: tap a preset',
+      label: box === 'sel' ? 'Selection: tap a group or a fixture' : box === 'val' ? 'Values: tap a preset' : 'MAtricks: tap a MAtricks pool object',
       take: (words) => {
         const l = takeWords(box, words);
         if (!l) return false;
         put(l);
-        ui.echo = { text: `${box === 'sel' ? 'Selection' : 'Values'}: ${words}`, error: false };
+        ui.echo = { text: `${what}: ${words}`, error: false };
         disarm();
+        if (isFresh && box === 'sel' && 'values' in line.content && !Object.keys(line.content.values).length) arm('val');
         return true;
       },
     };
@@ -89,7 +100,7 @@
   function enter() {
     if (!armed) return;
     const l = takeWords(armed, typed);
-    if (!l) { ui.echo = { text: armed === 'sel' ? 'type a group number (8) or Fixture 101' : 'type a preset (4.2)', error: true }; return; }
+    if (!l) { ui.echo = { text: armed === 'sel' ? 'type a group number (8) or Fixture 101' : armed === 'val' ? 'type a preset (4.2)' : 'type a MAtricks pool number (20)', error: true }; return; }
     put(l);
     disarm();
   }
@@ -103,6 +114,8 @@
     disarm();
   }
   onDestroy(disarm);
+  // A new empty line: Selection is armed, then Values (MA3 recipe: pick the ingredients in turn).
+  if (isFresh) queueMicrotask(() => arm('sel'));
 
   // ---- MAtricks and fans
   const mx = $derived<LineMatricks>(line.matricks ?? {});
@@ -157,11 +170,13 @@
   <div class="ings">
     <button type="button" class="ing" class:ed={armed === 'sel'} onclick={() => arm('sel')}><span class="n">Selection</span><span class="nm">{label(line, 'target')}{'group' in line.target ? ` · ${fixtures}` : ''}</span></button>
     <button type="button" class="ing" class:ed={armed === 'val'} class:phz={!!linePhaser(show, line)} onclick={() => arm('val')}><span class="n">Values</span><span class="nm">{label(line, 'content')}</span></button>
+    <button type="button" class="ing" class:ed={armed === 'mx'} onclick={() => arm('mx')}><span class="n">MAtricks</span><span class="nm">{line.matricks_pool !== undefined ? `MAtricks ${line.matricks_pool} ${(show.matricks ?? []).find((x) => x.id === line.matricks_pool)?.name ?? ''}` : '–'}</span></button>
   </div>
   {#if armed}
     <div class="typed">
-      <input class="m" placeholder={armed === 'sel' ? 'Group number, or Fixture 101' : 'Preset 4.2'} bind:value={typed} onkeydown={(e) => e.key === 'Enter' && enter()} />
+      <input class="m" placeholder={armed === 'sel' ? 'Group number, or Fixture 101' : armed === 'val' ? 'Preset 4.2' : 'MAtricks 20'} bind:value={typed} onkeydown={(e) => e.key === 'Enter' && enter()} />
       <button type="button" class="tile c" onclick={enter}>Set</button>
+      {#if armed === 'mx' && line.matricks_pool !== undefined}<button type="button" class="tile c" onclick={() => { const l = { ...line }; delete l.matricks_pool; put(l); disarm(); }}>None</button>{/if}
       {#if armed === 'sel'}<button type="button" class="tile c" onclick={useSelection}>Use selection</button>{/if}
     </div>
   {/if}

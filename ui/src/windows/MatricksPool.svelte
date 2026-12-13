@@ -10,7 +10,8 @@
   let { settings = {}, head }: { settings?: WindowSettings; head?: PoolHead } = $props();
   const tiles = $derived<Tile[]>(matricks.pool.map((p) => ({ id: p.id, label: p.name, state: matricks.from === p.id ? 'sel' : '' })));
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
-  const tap = (id: number, empty: boolean) => ui.run(empty ? `Store MAtricks ${id}` : `MAtricks ${id}`);
+  // A tap goes through ui.object, so an armed recipe-line box can take it.
+  const tap = (id: number, empty: boolean) => (empty ? ui.run(`Store MAtricks ${id}`) : ui.object(`MAtricks ${id}`));
 </script>
 
 <Pool title="MAtricks" bare {head} {tiles} {columns} minSlots={10} showEmpty={settings.empty !== false} onTap={tap} />

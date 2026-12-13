@@ -149,9 +149,20 @@
   }
 
   // ---- line buttons
+  const isEmptyProgrammer = () => { const p = engine.snap?.state.programmer; return !p || (Object.keys(p.values ?? {}).length === 0 && !(p.lines ?? []).length); };
   async function store(mode?: 'merge') {
     if (!cue || !seq) return;
     // Add line: the programmer goes in as more lines. Store: MA3's Store options pop-up.
+    // With an empty programmer, Add line adds an empty recipe line and opens the line editor
+    // (MA3 Edit Cue > Recipes: add a line, then pick Selection / Values / MAtricks).
+    if (mode && isEmptyProgrammer()) {
+      const at = cue.lines.length;
+      try {
+        await engine.send({ cmd: 'edit', op: 'put_cue_line', sequence: seq.id, number: cue.number, line: { target: { fixtures: [] }, content: { values: {} } } } as never);
+        openNew = at;
+      } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+      return;
+    }
     if (mode) {
       try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: cue.number, mode }); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
     } else ui.storeAsk = { kind: 'cue', sequence: seq.id, number: cue.number };
@@ -171,7 +182,12 @@
   }
   // The line editor pop-up (boards 17A/17B).
   let lineEdit = $state(false);
-  $effect(() => { if (selLine === null || !line) lineEdit = false; });
+  /** A line Add line just made: select it and open the editor once the show has it. */
+  let openNew = $state<number | null>(null);
+  /** The line editor is showing a line Add line just made. */
+  let freshLine = $state<number | null>(null);
+  $effect(() => { if (openNew !== null && cue && cue.lines.length > openNew) { selLine = openNew; freshLine = openNew; lineEdit = true; openNew = null; } });
+  $effect(() => { if (openNew === null && (selLine === null || !line)) lineEdit = false; });
   async function cook() {
     if (!cue || !seq) return;
     const what = selLine !== null ? `line ${selLine + 1} of Cue ${cue.number}` : `Cue ${cue.number}`;
@@ -455,7 +471,7 @@
             {#if LINE_ORDER.length > lineCols.length || allLines}<td></td>{/if}
           </tr>
         {:else}
-          <tr><td colspan={lineCols.length + 1} class="dim">Empty cue. Set values in the programmer, then Add line or Store.</td></tr>
+          <tr><td colspan={lineCols.length + 1} class="dim">Empty cue. Add line makes an empty recipe line (pick a group, preset, MAtricks), or set values in the programmer and Add line or Store.</td></tr>
         {/each}
       {/if}
     </tbody>
@@ -642,7 +658,7 @@
 </div>
 
 {#if lineEdit && line && cue && seq && show && selLine !== null}
-  <RecipeLine {show} sequence={seq.id} number={cue.number} index={selLine} {line} count={cue.lines.length} compact={size !== 'large'}
+  <RecipeLine fresh={freshLine === selLine} {show} sequence={seq.id} number={cue.number} index={selLine} {line} count={cue.lines.length} compact={size !== 'large'}
     label={(l, part) => (part === 'target' ? target(show, l) : content(show, l))}
     onclose={() => (lineEdit = false)} onnav={(i) => (selLine = i)} />
 {/if}
