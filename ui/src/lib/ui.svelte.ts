@@ -134,6 +134,7 @@ class Ui {
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.selectSequence !== undefined) this.selectSequence(p.selectSequence);
       if (p.editExecutor !== undefined) screens.popup = { kind: 'executor' };
+      if (p.editSequence !== undefined) screens.popup = { kind: 'sequence', id: p.editSequence };
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.copyAsk) {
         this.copyAsk = { ...p.copyAsk, text: text.replace(/\s+\/(merge|overwrite|swap)\b/gi, ''), verb: tokenize(text)[0]?.toLowerCase().startsWith('mo') ? 'Move' : 'Copy' };

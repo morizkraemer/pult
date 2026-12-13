@@ -8,9 +8,9 @@ the preset, and the cue follows.
 ## The selected sequence
 
 As on MA3, one sequence is **selected**. Store Cue, Goto, Delete Cue and the
-other cue commands without a sequence number act on it. The *Cue sheet*,
-*Sequence sheet* and *Tracking sheet* follow it (unless pinned in their
-window settings).
+other cue commands without a sequence number act on it. The *Sequence
+sheet* and *Tracking sheet* follow it (unless pinned in their window
+settings).
 
 Select a sequence by:
 
@@ -33,7 +33,7 @@ Before you pick one, the sequence on executor 1.1 is selected.
 | `Store Cue 2.5` | A cue between 2 and 3 |
 | `Store Sequence 4 Cue 1` | Into sequence 4 (made if new) |
 | **Store**, tap an executor | Next cue in the sequence on that executor. On an empty executor: a new sequence, assigned there |
-| **Store**, tap a row in the *Cue sheet* | Into that cue |
+| **Store**, tap a row in the *Sequence sheet* | Into that cue |
 | `Store Cue 5 /color /position` | Only those feature groups (filter) |
 | `Store Cue 5 /cueonly` | The change doesn't track into cue 6 |
 
@@ -83,7 +83,7 @@ for that).
 
 ## Edit Cue (blind edit)
 
-`Edit Cue 3`, or **Blind edit** in the *Cue sheet*:
+`Edit Cue 3`, or **Blind edit** in the *Sequence sheet*:
 
 1. Cue 3's lines are loaded into the programmer.
 2. **Blind** goes on and **Preview** shows cue 3, so the stage keeps what it
@@ -91,7 +91,7 @@ for that).
 3. Change values; `Store` (nothing else typed) stores back into cue 3. Choose
    **Overwrite** in the pop-up to make the cue exactly the programmer,
    **Merge** to add.
-4. Storing through the pop-up, or **End edit** in the Cue sheet, leaves the
+4. Storing through the pop-up, or **End edit** in the Sequence sheet, leaves the
    edit: programmer cleared, Blind and Preview off. (If your Store settings
    answer the pop-up for you, press **End edit** yourself.)
 
@@ -122,7 +122,7 @@ Type them with a slash:
 | `Cue 3 CueFade 7` | 7 s | 7 s (linked) |
 | `Cue 3 CueDelay 0/2` | delay 0 | delay 2 s for intensity going down |
 
-`Cue 3 Fade 0/5` and `Cue 3 Time 0/5` work too. In the *Cue sheet* the
+`Cue 3 Fade 0/5` and `Cue 3 Time 0/5` work too. In the *Sequence sheet* the
 calculator has a `/` key, and the sheet shows **In Fade, Out Fade, In Delay,
 Out Delay** columns (Out is dim while linked to In; in a narrow window In
 shows `0/5`). Fixtures fading out keep their colour until the out fade ends.
@@ -157,7 +157,7 @@ where it comes from: set here, tracked, or released.
 
 ### Cue tracking settings
 
-In tracking sequences the Cue sheet's **Cue settings** have three more tiles,
+In tracking sequences the Sequence sheet's **Cue settings** have three more tiles,
 and the cue list has matching columns (tap a selected cue's cell again to
 change it). Settings apply to every selected cue.
 
@@ -174,22 +174,48 @@ refused on a sequence that doesn't track.
 
 Not built: Tracking distance has no button or keyword yet.
 
-## Cue sheet
+## Sequence sheet
 
-The *Cue sheet* window edits the selected sequence:
+The *Sequence sheet* window (MA3's name; Pult called the editing version
+*Sequence sheet* until December 2026) shows the selected sequence:
 
 - The cue list with In/Out fade and delay, trigger, name.
 - **Lines** of the selected cue (recipes): target, content, own timing. **Edit
   line**, **Delete line**, **Add line** (merge the programmer as a new line),
   **Cook**.
-- **Cue settings** tab: Trigger, Fade, Delay, Label, Trig time, Note, and in
-  tracking sequences Assert, Release, Break, Block / Unblock.
-- **Sequence** tab: Name, Tracking, Wrap around, Priority, Auto start, Off at
-  zero, Off fade, MIB, Off when overridden, Speed master, Rate master.
+- **Cue settings** of the selected cue: Trigger, Fade, Delay, Label, Trig
+  time, Note, and in tracking sequences Assert, Release, Break, Block /
+  Unblock.
 - Buttons: **Store**, **Update**, **Blind edit**, **Insert cue**, **Copy**,
   **Move**, **Delete**, **Label**.
+- **Settings** in the title bar opens the [sequence
+  settings](#sequence-settings) pop-up.
+
+Large windows show the cue list beside Lines and Cue settings; medium ones put
+Lines and Cue settings in tabs under the list; small ones open them in an
+**Edit cue** pop-up.
+
+Window settings:
+
+| Setting | Choices |
+|---------|---------|
+| Shows | Selected sequence, or one fixed sequence |
+| Panels | Cue list, Lines and Cue settings · Cue list and Lines · Cue list only (playback) |
+| Tap a selected cue again | Edit the tapped cell · Go to the cue (live) |
+| Follow current cue | Auto · Off |
+
+*Cue list only* with *Go to the cue* is the calm playback list of View 2
+(Playback) and View 5 (Tracking): tap a cue to select it, tap it again to go
+there. Views stored with the old *Sequence sheet* or *Sequence sheet* windows open
+as these two versions automatically.
 
 Any waiting command takes a tapped row: **Delete** then tap row 4 deletes cue 4.
+
+> **Differs from MA3:** MA3 shows recipe lines under the cue list (Show
+> Recipes) and cue settings as columns only. Pult adds the Lines and Cue
+> settings panels beside the list. MA3's separate *Recipe Editor* window
+> edits programmer parts before storing, not stored cues; Pult has no such
+> window.
 
 ## Recipes and Cook
 
@@ -207,7 +233,7 @@ made the change asks **Update cues?**:
 - **Choose…**: tick the cues that follow; **Update n**.
 - **Keep** (or Escape): the cues stay as stored.
 
-Kept cues are marked out of date with an amber **!** in the Cue sheet (cue
+Kept cues are marked out of date with an amber **!** in the Sequence sheet (cue
 number, the line, and the sequence header with **Update all**) and an amber
 corner on the sequence's tile in the Sequences pool. Other screens show only
 the markers, never the question. Deleted fixtures drop out of cues without
@@ -225,7 +251,8 @@ per-fixture values.
 
 ## Sequence settings
 
-Set in the *Cue sheet*'s Sequence tab or in [executor
+Set in the sequence settings pop-up (**Settings** in the *Sequence sheet*'s
+title bar, or `Edit Sequence 2`, as in MA3) or in [executor
 settings](08-executors-and-pages.md#executor-settings):
 
 | Setting | Meaning |

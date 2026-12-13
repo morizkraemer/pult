@@ -25,7 +25,7 @@ back to what other playbacks or their defaults give): same steps, but
 `Store Cue 3 /release`.
 
 **C. The colour is its own line** (for example "Group 2: Preset 4.3"): in the
-*Cue sheet*, select cue 3, tap the line under **Lines**, **Delete line**.
+*Sequence sheet*, select cue 3, tap the line under **Lines**, **Delete line**.
 
 To remove a fixture from a cue completely: select it, `At Default` (puts all
 its attributes in the programmer), `Store Cue 3 /remove`.
@@ -34,7 +34,7 @@ its attributes in the programmer), `Store Cue 3 /remove`.
 
 ### …change a cue without touching the stage?
 
-`Edit Cue 3` (or **Blind edit** in the Cue sheet). The cue loads into the
+`Edit Cue 3` (or **Blind edit** in the Sequence sheet). The cue loads into the
 programmer in Blind; change it, `Store`, choose **Overwrite**. →
 [Edit Cue](07-cues-and-sequences.md#edit-cue-blind-edit)
 
@@ -46,16 +46,16 @@ they are stored (in the cue they track from). → [Update](07-cues-and-sequences
 ### …snap lights up but fade them out slowly?
 
 `Cue 3 CueFade 0/5`: intensity up and everything else in 0 s, intensity down
-over 5 s. Or type `0/5` in the Fade cell of the Cue sheet. →
+over 5 s. Or type `0/5` in the Fade cell of the Sequence sheet. →
 [Split fade](07-cues-and-sequences.md#split-inout-fade-ma3-05)
 
 ### …insert a cue between two cues?
 
-`Store Cue 2.5`, or **Insert cue** in the Cue sheet.
+`Store Cue 2.5`, or **Insert cue** in the Sequence sheet.
 
 ### …make a cue run by itself after the previous one?
 
-Cue sheet > Cue settings > **Trigger**: tap to cycle Go → Follow (starts when
+Sequence sheet > Cue settings > **Trigger**: tap to cycle Go → Follow (starts when
 the previous fade ends) → Wait (n seconds after the previous cue started).
 
 ### …make a change in one cue only (not track on)?
@@ -68,7 +68,7 @@ keeps what it had.
 ### …select which sequence Store Cue goes into?
 
 Tap the sequence in the *Sequences* pool, tap an executor's label, or type
-`Sequence 3`. The Cue sheet follows. → [Selected sequence](07-cues-and-sequences.md#the-selected-sequence)
+`Sequence 3`. The Sequence sheet follows. → [Selected sequence](07-cues-and-sequences.md#the-selected-sequence)
 
 ### …put a sequence on an executor?
 
@@ -89,7 +89,7 @@ with cue 1 and puts it there.
 
 ### …stop a sequence fading out slowly, or cut it?
 
-The **Off fade** (sequence setting, Cue sheet > Sequence) is how long **Off**
+The **Off fade** (sequence setting, `Edit Sequence n`) is how long **Off**
 takes. Press Off twice to cut it.
 
 ### …understand off fade vs out fade?
@@ -101,8 +101,7 @@ takes. Press Off twice to cut it.
 
 ### …keep moving lights from moving while they fade in (MIB)?
 
-Turn on **MIB** for the sequence (executor settings > MIB, or Cue sheet >
-Sequence). After each cue finishes, fixtures that are dark in it and lit in
+Turn on **MIB** for the sequence (executor settings > MIB, or `Edit Sequence n`). After each cue finishes, fixtures that are dark in it and lit in
 the next cue move to the next cue's position, colour and beam in the dark. →
 [MIB](07-cues-and-sequences.md#mib-move-in-black)
 
@@ -114,8 +113,7 @@ that slot on every page. `Fix Executor 1.10` again releases it. →
 
 ### …make one sequence win over another?
 
-Give it a higher **Priority** (executor settings > Playback, or Cue sheet >
-Sequence). Higher always wins, intensity too. At equal priority intensity is
+Give it a higher **Priority** (executor settings > Playback, or `Edit Sequence n`). Higher always wins, intensity too. At equal priority intensity is
 HTP and everything else is LTP (latest Go). →
 [Priority](08-executors-and-pages.md#priority)
 

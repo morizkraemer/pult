@@ -36,8 +36,8 @@ its fader scales it (50 % = the tempo, 100 % = twice as fast).
 
 ### Who follows which speed master
 
-- **Sequence setting Speed master** (executor settings > Speed, or the Cue
-  sheet's Sequence tab): phasers in that sequence follow it. **None** = the
+- **Sequence setting Speed master** (executor settings > Speed, or the sequence
+  settings pop-up, `Edit Sequence n`): phasers in that sequence follow it. **None** = the
   sequence's own speed, set by a fader with the **Speed** function.
 - **A phaser's own Speed master** (phaser editor): wins over the sequence
   setting.

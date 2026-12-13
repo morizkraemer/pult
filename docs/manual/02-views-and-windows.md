@@ -44,7 +44,7 @@ cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 |-------|---------|
 | Programming | Fixture sheet, Layout view, Selection grid, MAtricks, Color picker, Encoder bar (as a window) |
 | Pools | Groups, Presets (one pool or *dynamic*, which follows the feature group), Sequences, Pages, Views, Macros, Shapes, Phaser forms |
-| Cues | Sequence sheet, Cue sheet (edit cues), Tracking sheet |
+| Cues | Sequence sheet, Tracking sheet |
 | Playback | Playbacks (fader executors), Button executors, Running playbacks, Masters, Executor config |
 | Phasers | Phaser editor, Shape editor |
 | Tools | Command keys, Command line history, Clock |

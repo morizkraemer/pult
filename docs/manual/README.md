@@ -17,7 +17,7 @@ not have.
 | 4 | [Selection and the programmer](04-selection-and-programmer.md) | Fixtures, groups, values, Clear, MAtricks, selection grid, layout view, encoder bar, colour picker, Highlight, Blind |
 | 5 | [Presets](05-presets.md) | Preset pools, Store, Update, preset modes S/G/U, Store Default |
 | 6 | [Phasers](06-phasers.md) | Programmer steps, phaser editor, speed, phase, shapes, Stomp |
-| 7 | [Cues and sequences](07-cues-and-sequences.md) | Store, Store options, tracking, cue timing (0/5), Edit Cue, Cue sheet, tracking sheet, recipes, selected sequence, MIB |
+| 7 | [Cues and sequences](07-cues-and-sequences.md) | Store, Store options, tracking, cue timing (0/5), Edit Cue, Sequence sheet, tracking sheet, recipes, selected sequence, MIB |
 | 8 | [Executors and pages](08-executors-and-pages.md) | Assign, executor settings, keys and faders, button executors, pages, Fix, priority, exclusive groups, off fade |
 | 9 | [Masters](09-masters.md) | Grand master, group masters, speed masters 3.1-3.16, rate |
 | 10 | [Controllers](10-controllers.md) | MIDI, HID (Traktor F1), DMX in, gamepads, Input mapping, controller ring |
@@ -28,7 +28,7 @@ not have.
 
 - `Store Cue 3` is something you type on the command line (or press as keys).
 - **Store** in bold is a key or button on screen.
-- *Cue sheet* in italics is a window you can place in a view.
+- *Sequence sheet* in italics is a window you can place in a view.
 - Values are in percent (0-100) unless a unit is given. Times are in seconds.
 
 ## Keeping the manual true

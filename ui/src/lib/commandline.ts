@@ -529,6 +529,8 @@ export interface Plan {
   selectSequence?: number;
   /** Edit Executor: open its settings pop-up. */
   editExecutor?: number;
+  /** Edit Sequence n: open its sequence settings pop-up (MA3 Settings). */
+  editSequence?: number;
   /** A view command, carried out by the screen, not the engine. */
   view?: ViewAction;
   /** Open this preset's phaser in the phaser editor (preset id). */
@@ -762,7 +764,7 @@ function objectFixtures(ctx: Context, o: ObjRef): FixtureId[] {
 
 export function plan(p: Parsed, ctx: Context): Plan {
   // MA3 "Sequence 2 Cue 3" names a cue of that sequence, the same as
-  // "Cue 3 Sequence 2" (the Cue sheet's tap sends it this way). Without this,
+  // "Cue 3 Sequence 2" (the Sequence sheet's tap sends it this way). Without this,
   // Delete Sequence 2 Cue 3 deleted the whole sequence. Label reads it at parse.
   if (p.verb !== 'label' && p.objects[0]?.kind === 'sequence' && p.objects[1]?.kind === 'cue')
     p = { ...p, objects: [p.objects[1], p.objects[0], ...p.objects.slice(2)] };
@@ -842,7 +844,12 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number)) throw new Error(`no cue ${number} in sequence ${sequence}`);
         return { commands: [], editCue: { sequence, number } };
       }
-      if (first?.kind !== 'preset') throw new Error('Edit what? Edit Cue <n>, Edit Preset <pool.n>, Edit Executor <n> or Edit Macro <n>');
+      if (first?.kind === 'sequence') {
+        const id = single(first);
+        if (!ctx.show.sequences.some((s) => s.id === id)) throw new Error(`no sequence ${id}`);
+        return { commands: [], selectSequence: id, editSequence: id };
+      }
+      if (first?.kind !== 'preset') throw new Error('Edit what? Edit Cue <n>, Edit Sequence <n>, Edit Preset <pool.n>, Edit Executor <n> or Edit Macro <n>');
       // MA3: phasers are stored in presets; Edit on one opens its phaser.
       const ref = poolRef(presetRef(first), ctx.presetKind);
       const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);

@@ -1,6 +1,6 @@
 // Recipe line cells (MA3 Edit Cue > Recipes: Selection, Values, MAtricks):
 // what each cell can hold, as a list to pick from, and the line after a pick.
-// Shared by the Cue sheet's line rows (edit a cell in the list) and the
+// Shared by the Sequence sheet's line rows (edit a cell in the list) and the
 // line editor pop-up.
 import { presetAddress, type CueLine, type Show } from './types';
 

@@ -13,10 +13,26 @@ export interface Grid { cols: number; rows: number }
 
 export type WindowType =
   | 'fixture-sheet' | 'sequence-sheet' | 'groups' | 'presets' | 'phasers' | 'sequences' | 'views'
-  | 'phaser-editor' | 'phaser-forms' | 'shapes' | 'shape-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters' | 'cue-sheet'
+  | 'phaser-editor' | 'phaser-forms' | 'shapes' | 'shape-editor' | 'playbacks' | 'executor-config' | 'encoder-bar' | 'command-keys' | 'history' | 'clock' | 'masters'
   | 'layout' | 'layouts' | 'matricks' | 'matricks-pool' | 'macros' | 'selection-grid' | 'track-sheet' | 'pages' | 'running-playbacks' | 'color-picker' | 'button-executors' | 'help';
 
 export type WindowSettings = Record<string, string | number | boolean>;
+
+/**
+ * The Sequence sheet (MA3 name) replaced two windows on 13 Dec 2026: the
+ * old Cue sheet (editing: cue list, lines, cue settings) and the old
+ * playback-only Sequence sheet. Old views and screens still name both:
+ * a 'cue-sheet' becomes a Sequence sheet with every panel, an old
+ * 'sequence-sheet' (no `panels` setting yet) a cue list only where a tap on
+ * the selected cue goes there.
+ */
+export function migrateWindow(w: WindowSpec): WindowSpec {
+  if ((w.type as string) === 'cue-sheet') return { ...w, type: 'sequence-sheet', settings: { panels: 'all', ...w.settings } };
+  if (w.type === 'sequence-sheet' && w.settings?.panels === undefined) return { ...w, settings: { ...w.settings, panels: 'list', tap: 'goto' } };
+  return w;
+}
+/** Settings a newly added window starts with. */
+export const NEW_WINDOW_SETTINGS: Partial<Record<WindowType, WindowSettings>> = { 'sequence-sheet': { panels: 'all' } };
 
 export interface WindowSpec extends Rect {
   id: string;
@@ -204,9 +220,9 @@ export const DEFAULT_VIEWS: View[] = [
   },
   {
     id: 2, name: 'Playback', grid: DEFAULT_GRID, windows: [
-      // Board 13: running playbacks, sequence sheet, pages pool, playbacks.
+      // Board 13: running playbacks, sequence sheet (cue list only), pages pool, playbacks.
       { id: 'w1', type: 'running-playbacks', x: 0, y: 0, w: 7, h: 5 },
-      { id: 'w2', type: 'sequence-sheet', x: 7, y: 0, w: 7, h: 5 },
+      { id: 'w2', type: 'sequence-sheet', x: 7, y: 0, w: 7, h: 5, settings: { panels: 'list', tap: 'goto' } },
       { id: 'w3', type: 'pages', x: 14, y: 0, w: 6, h: 5 },
       { id: 'w4', type: 'playbacks', x: 0, y: 5, w: 20, h: 6 },
     ],
@@ -222,10 +238,10 @@ export const DEFAULT_VIEWS: View[] = [
     ],
   },
   {
-    // v4 "Cue sheet" board: cue list, lines, cue and sequence settings, edit in Blind.
+    // v4 "Cue sheet" board, now the Sequence sheet: cue list, lines, cue settings, edit in Blind.
     // Groups and Presets below (board 17A) give recipe lines their ingredients.
     id: 4, name: 'Cues', grid: DEFAULT_GRID, windows: [
-      { id: 'w1', type: 'cue-sheet', x: 0, y: 0, w: 16, h: 7 },
+      { id: 'w1', type: 'sequence-sheet', x: 0, y: 0, w: 16, h: 7, settings: { panels: 'all' } },
       { id: 'w2', type: 'command-keys', x: 16, y: 0, w: 4, h: 11 },
       { id: 'w3', type: 'groups', x: 0, y: 7, w: 6, h: 4 },
       { id: 'w4', type: 'presets', x: 6, y: 7, w: 10, h: 4, settings: { pool: 'dynamic' } },
@@ -235,7 +251,7 @@ export const DEFAULT_VIEWS: View[] = [
     // MA3 Tracking sheet (no mockup board): where each cue's values come from.
     id: 5, name: 'Tracking', grid: DEFAULT_GRID, windows: [
       { id: 'w1', type: 'track-sheet', x: 0, y: 0, w: 12, h: 11, settings: { attributes: 'all' } },
-      { id: 'w2', type: 'sequence-sheet', x: 12, y: 0, w: 4, h: 11 },
+      { id: 'w2', type: 'sequence-sheet', x: 12, y: 0, w: 4, h: 11, settings: { panels: 'list', tap: 'goto' } },
       { id: 'w3', type: 'command-keys', x: 16, y: 0, w: 4, h: 11 },
     ],
   },
@@ -282,7 +298,7 @@ function readWindows(v: unknown, g: Grid): WindowSpec[] {
     type: String(w.type) as WindowType,
     x: Math.round(num(w.x, 0)), y: Math.round(num(w.y, 0)), w: Math.round(num(w.w, 1)), h: Math.round(num(w.h, 1)),
     ...(isObj(w.settings) ? { settings: w.settings as WindowSettings } : {}),
-  }));
+  })).map(migrateWindow);
   return sanitize(ws, g);
 }
 

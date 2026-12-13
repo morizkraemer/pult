@@ -5,7 +5,7 @@
 import { shiftMoves } from './commandline';
 import { engine } from './engine.svelte';
 import {
-  firstFreeView, readScreen, readViews, scaleWindows, screenFromQuery, screenKey, storeView, newWindowId,
+  firstFreeView, readScreen, readViews, scaleWindows, screenFromQuery, screenKey, storeView, newWindowId, NEW_WINDOW_SETTINGS,
   type Bars, type Grid, type ViewAction, type Rect, type ScreenState, type View, type WindowSettings, type WindowSpec, type WindowType,
 } from './layout';
 
@@ -36,6 +36,8 @@ export type Popup =
   | { kind: 'color' }
   /** The manual (MA3 Help pop-up: Help Please, Help Store). */
   | { kind: 'help' }
+  /** Sequence settings (MA3: Settings in the Sequence sheet's title bar, or Edit Sequence n). */
+  | { kind: 'sequence'; id: number }
   | null;
 export type Menu = 'backup' | 'patch' | 'output' | 'mapping' | 'shortcuts' | 'network' | 'display' | 'help' | null;
 
@@ -89,7 +91,8 @@ class Screens {
   // ---------------------------------------------------------- windows ----
 
   addWindow(type: WindowType, rect: Rect, settings?: WindowSettings) {
-    this.edit((s) => ({ windows: [...s.windows, { id: newWindowId(s.windows), type, ...rect, ...(settings ? { settings } : {}) }] }));
+    const st = settings ?? NEW_WINDOW_SETTINGS[type];
+    this.edit((s) => ({ windows: [...s.windows, { id: newWindowId(s.windows), type, ...rect, ...(st ? { settings: { ...st } } : {}) }] }));
     this.popup = null;
   }
   moveWindow(id: string, rect: Rect) {

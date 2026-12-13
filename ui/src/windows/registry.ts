@@ -12,7 +12,7 @@ import EncoderBar from '../components/EncoderBar.svelte';
 import PoolWindow from './PoolWindow.svelte';
 import PresetsWindow from './PresetsWindow.svelte';
 import SequenceSheet from './SequenceSheet.svelte';
-import CueSheet from './CueSheet.svelte';
+import SequenceSheetBar from './SequenceSheetBar.svelte';
 import TrackSheet from './TrackSheet.svelte';
 import Playbacks from './Playbacks.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
@@ -109,18 +109,20 @@ export const WINDOWS: WindowDef[] = [
     // MA3 Selection Grid setting "MAtricks Transformation".
     settings: [{ key: 'matricks', label: 'MAtricks view', default: true,
       choices: () => [{ value: true, label: 'On (draw cells where MAtricks put them)' }, { value: false, label: 'Off (cells as arranged)' }] }] },
-  { type: 'sequence-sheet', name: 'Sequence sheet', tabs: ['Common', 'Playback'], min: { w: 3, h: 2 }, body: SequenceSheet,
+  // MA3 Sequence sheet: the cue list of one sequence, the selected cue's lines
+  // (recipes) and cue settings. Sequence settings are a pop-up (Settings in the
+  // title bar, Edit Sequence n). Panels = cue list only makes the calm playback list.
+  { type: 'sequence-sheet', name: 'Sequence sheet', tabs: ['Common', 'Playback'], min: { w: 3, h: 2 }, body: SequenceSheet, bar: SequenceSheetBar,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
-      choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] }],
-    title: (w, show) => typeof w.settings?.sequence === 'number' ? `Sequence sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Sequence sheet' },
-  { type: 'cue-sheet', name: 'Cue sheet (edit cues)', tabs: ['Common', 'Playback'], min: { w: 4, h: 3 }, body: CueSheet,
-    props: (w) => ({ settings: w.settings ?? {} }),
-    settings: [{ key: 'sequence', label: 'Edits', default: 'selected',
-      choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
+      choices: (show) => [{ value: 'selected', label: 'Selected sequence' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
+      { key: 'panels', label: 'Panels', default: 'all',
+        choices: () => [{ value: 'all', label: 'Cue list, Lines and Cue settings' }, { value: 'lines', label: 'Cue list and Lines' }, { value: 'list', label: 'Cue list only (playback)' }] },
+      { key: 'tap', label: 'Tap a selected cue again', default: 'edit',
+        choices: () => [{ value: 'edit', label: 'Edit the tapped cell' }, { value: 'goto', label: 'Go to the cue (live)' }] },
       { key: 'follow', label: 'Follow current cue', default: 'auto',
         choices: () => [{ value: 'auto', label: 'Auto (pauses 5 s after you scroll)' }, { value: 'off', label: 'Off (chip only)' }] }],
-    title: (w, show) => typeof w.settings?.sequence === 'number' ? `Cue sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Cue sheet' },
+    title: (w, show) => typeof w.settings?.sequence === 'number' ? `Sequence sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Sequence sheet' },
   { type: 'track-sheet', name: 'Tracking sheet', tabs: ['Playback'], min: { w: 6, h: 3 }, body: TrackSheet,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'sequence', label: 'Shows', default: 'selected',

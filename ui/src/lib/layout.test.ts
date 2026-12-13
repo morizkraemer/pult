@@ -97,3 +97,19 @@ describe('show storage', () => {
     expect(screenFromQuery('')).toBeNull();
   });
 });
+
+describe('Sequence sheet migration (13 Dec: Cue sheet and Sequence sheet merged)', () => {
+  const ui = (windows: unknown[]) => ({ views: [{ id: 1, name: 'V', grid: { cols: 20, rows: 11 }, windows }] });
+  it('turns an old Cue sheet into a Sequence sheet with every panel', () => {
+    const w = readViews(ui([{ id: 'w1', type: 'cue-sheet', x: 0, y: 0, w: 10, h: 6, settings: { sequence: 3 } }]))[0].windows[0];
+    expect(w).toMatchObject({ type: 'sequence-sheet', settings: { sequence: 3, panels: 'all' } });
+  });
+  it('turns an old playback Sequence sheet into the cue list only, tap again = Go to', () => {
+    const w = readViews(ui([{ id: 'w1', type: 'sequence-sheet', x: 0, y: 0, w: 6, h: 6 }]))[0].windows[0];
+    expect(w.settings).toEqual({ panels: 'list', tap: 'goto' });
+  });
+  it('leaves a new Sequence sheet as it is', () => {
+    const w = readViews(ui([{ id: 'w1', type: 'sequence-sheet', x: 0, y: 0, w: 6, h: 6, settings: { panels: 'lines' } }]))[0].windows[0];
+    expect(w.settings).toEqual({ panels: 'lines' });
+  });
+});

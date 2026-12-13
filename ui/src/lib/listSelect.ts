@@ -1,5 +1,5 @@
 // One selection behaviour for every list and sheet (MA3 style), so the
-// Fixture sheet, Patch, Cue sheet, Sequence sheet … all answer the same
+// Fixture sheet, Patch, Sequence sheet … all answer the same
 // gestures:
 //
 //   tap                  select that row only (Fixture sheet: toggles it)

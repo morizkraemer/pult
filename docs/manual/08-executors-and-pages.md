@@ -86,7 +86,7 @@ Every sequence has a priority: **Lowest, Low, Normal, High, Highest**.
   else is LTP (the latest Go wins), per attribute.
 - The programmer is always on top.
 
-Set it in executor settings (Playback) or the Cue sheet's Sequence tab.
+Set it in executor settings (Playback) or the sequence settings pop-up (`Edit Sequence n`).
 
 > **Differs from MA3:** MA3 also has Super, Swap and HTP priorities. Pult has
 > the five above only.

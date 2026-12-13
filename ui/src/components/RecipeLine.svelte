@@ -8,7 +8,7 @@
   // incl. phaser presets, a fixture in the Layout view) or a typed number; MAtricks and
   // fade / delay fans apply live over the target's current fixtures
   // (pult-core recipe.rs). Not modal: the pools stay usable while it is open.
-  // `compact` (medium / small Cue sheet) splits it into three tabs.
+  // `compact` (medium / small Sequence sheet) splits it into three tabs.
   import { onDestroy, untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';

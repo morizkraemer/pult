@@ -70,8 +70,8 @@
         const page = engine.snap?.state.page ?? 1;
         const e = execs.find((x) => x.page === page) ?? execs[0];
         return { ...base, assignable: true, noMove: running.has(t.id) ? 'it is running' : undefined,
-          // Edit: select it; the cue sheet and tracking sheet follow the selected sequence.
-          edit: () => { ui.selectSequence(t.id); ui.echo = { text: `${words} selected: the cue sheet shows it`, error: false }; },
+          // Edit: select it; the sequence sheet and tracking sheet follow the selected sequence.
+          edit: () => { ui.selectSequence(t.id); ui.echo = { text: `${words} selected: the Sequence sheet shows it`, error: false }; },
           settings: e ? () => openExecutor(e.id) : undefined };
       }
       case 'views': case 'layouts':

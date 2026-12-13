@@ -13,6 +13,7 @@
   import PagesPool from '../windows/PagesPool.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import Help from './Help.svelte';
+  import SequenceSettings from './SequenceSettings.svelte';
   import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
 
   const p = $derived(screens.popup);
@@ -121,6 +122,12 @@
     <div class="ph">Help<span class="dim">the Pult manual · tap a command to put it on the command line</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
     <div class="body"><Help autofocus /></div>
   </div>
+{:else if p?.kind === 'sequence'}
+  {@const q = engine.show?.sequences.find((x) => x.id === p.id)}
+  <div class="pop sq" role="dialog" aria-label="Sequence settings">
+    <div class="ph">Sequence settings<span class="dim">{p.id} {q?.name ?? ''} · Edit Sequence {p.id}</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="body"><SequenceSettings id={p.id} /></div>
+  </div>
 {:else if p?.kind === 'pages'}
   <div class="pop pg" role="dialog" aria-label="Pages">
     <div class="ph">Pages<span class="dim">tap a page to go there · Label / Delete / Copy first to edit it</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
@@ -163,6 +170,7 @@
   .cpm { display: flex; gap: 2px; margin-left: 12px; }
   .cpm .tile { padding: 0 10px; height: 24px; min-height: 0; font-size: 12px; }
   .pop.mx { width: min(560px, 94vw); height: min(560px, 80vh); max-height: none; overflow: hidden; }
+  .pop.sq { width: min(620px, 94vw); }
   .pop.pg { width: min(760px, 94vw); height: min(420px, 70vh); max-height: none; overflow: hidden; }
   .pop.pg .body { flex: 1; min-height: 0; }
   .pop.hlp { width: min(1000px, 96vw); height: min(680px, 82vh); max-height: none; overflow: hidden; }
