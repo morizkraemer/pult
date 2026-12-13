@@ -129,8 +129,15 @@
   const run = async (c: Record<string, unknown>) => {
     try { return await engine.send({ cmd: 'edit', ...c } as never); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   };
-  const updCue = (f: Record<string, unknown>) => cue && seq && run({ op: 'update_cue', sequence: seq.id, number: cue.number, ...f });
-  const updPicked = (f: Record<string, unknown>) => { if (seq) for (const n of picked) void run({ op: 'update_cue', sequence: seq.id, number: n, ...f }); };
+  // Every selected cue in one edit (one Oops step), as MA3 edits all selected cells.
+  const updPicked = async (f: Record<string, unknown>) => {
+    if (!seq) return;
+    const nums = picked.length ? picked : cue ? [cue.number] : [];
+    if (!nums.length) return;
+    const edits = nums.map((number) => ({ op: 'update_cue', sequence: seq!.id, number, ...f }));
+    if (edits.length === 1) return run(edits[0]);
+    try { return await engine.send({ cmd: 'edit_batch', edits } as never); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+  };
 
   // ---- sequence buttons
   // The "+ Add cue" row (MA3: the empty row at the end of the sheet): the next
@@ -232,15 +239,15 @@
     const n = parseFloat(raw);
     switch (key) {
       case 'fade': case 'delay': if (n >= 0) updPicked({ [key]: n }); break;
-      case 'name': updCue({ name: raw }); break;
-      case 'note': updCue({ note: raw }); break;
-      case 'wait': if (n >= 0) updCue({ trigger: { kind: 'wait', seconds: n } }); break;
+      case 'name': updPicked({ name: raw }); break;
+      case 'note': updPicked({ note: raw }); break;
+      case 'wait': if (n >= 0) updPicked({ trigger: { kind: 'wait', seconds: n } }); break;
     }
   }
-  function cycleTrigger() {
-    if (!cue) return;
-    const t = cue.trigger;
-    updCue({ trigger: t.kind === 'go' ? { kind: 'follow' } : t.kind === 'follow' ? { kind: 'wait', seconds: 2 } : { kind: 'go' } });
+  function cycleTrigger(c: Cue | null = cue) {
+    if (!c) return;
+    const t = c.trigger;
+    updPicked({ trigger: t.kind === 'go' ? { kind: 'follow' } : t.kind === 'follow' ? { kind: 'wait', seconds: 2 } : { kind: 'go' } });
   }
   // MA3 Assert: None, Assert (tracked values with their own timing), X-Assert (with this cue's timing).
   const ASSERT_TEXT: Record<NonNullable<Cue['assert']>, string> = { none: 'None', assert: 'Assert', x_assert: 'X-Assert' };
@@ -308,6 +315,7 @@
     if (k === 'fade' || k === 'delay') openCalc(k, `Cue ${c.number} ${k === 'fade' ? 'Fade' : 'Delay'}${many}`, c[k], target);
     else if (k === 'out_fade' || k === 'out_delay') openOut(k, c, many, target);
     else if (k === 'name') label();
+    else if (k === 'trig') cycleTrigger(c);
     else if (k === 'assert') updPicked({ assert: nextAssert(c) });
     else if (k === 'release') updPicked({ release: !c.release });
     else if (k === 'brk') { cuePick = 'break'; tab = 'cue'; if (size === 'small') pop = true; }
@@ -411,7 +419,7 @@
   const setCueLook = (n: number | null) => seq && run({ op: 'set_appearance', targets: picked.map((number) => ({ kind: 'cue', sequence: seq.id, number })), appearance: n });
   $effect(() => { if (!seq?.tracking && cuePick === 'break') cuePick = null; });
   const cueTiles = $derived<Tile[]>(cue ? [
-    { k: 'TRIGGER', v: trig(cue.trigger), tap: cycleTrigger },
+    { k: 'TRIGGER', v: trig(cue.trigger), tap: () => cycleTrigger() },
     { k: 'FADE', v: `${tsplit(cue, 'fade')} s`, key: 'fade', raw: String(cue.fade), numeric: true },
     { k: 'DELAY', v: `${tsplit(cue, 'delay')} s`, key: 'delay', raw: String(cue.delay), numeric: true },
     { k: 'LABEL', v: cue.name || '–', key: 'name', raw: cue.name },
@@ -491,7 +499,7 @@
           {#each cueCols as k (k)}
             {#if k === 'no'}<td class="m">{#if recook.isStale(q.id, c.number)}<span class="ood" title="Out of date: {why(s, [recook.of(q.id, c.number)!])}">!</span>{/if}{c.number}</td>
             {:else if k === 'name'}<td class="nm" data-k="name">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
-            {:else if k === 'trig'}<td>{trig(c.trigger)}</td>
+            {:else if k === 'trig'}<td class="ed" data-k="trig" class:edt={!tapGoto && picked.includes(c.number)}>{trig(c.trigger)}</td>
             {:else if k === 'fade' || k === 'delay'}<td class="m ed" data-k={k} class:edt={!tapGoto && picked.includes(c.number)}>{cueCols.includes(k === 'fade' ? 'out_fade' : 'out_delay') ? num(c[k]) : tsplit(c, k)}</td>
             {:else if k === 'out_fade' || k === 'out_delay'}{@const o = c[k]}{@const linked = o == null}<td class="m ed" class:dim={linked} data-k={k} class:edt={!tapGoto && picked.includes(c.number)} title={linked ? 'Same as In' : ''}>{num(o ?? c[k === 'out_fade' ? 'fade' : 'delay'])}</td>
             {:else if k === 'lines'}<td class="m">{c.lines.length}</td>
