@@ -11,7 +11,8 @@
   import StripKey from '../components/StripKey.svelte';
   import PlaybackLabels from './PlaybackLabels.svelte';
   import { execView, type ExecView } from '../lib/executors';
-  import { extraLabel, pickController, playbackModel, KNOB_FNS, type Cell, type PlaybackCol } from '../lib/controllers';
+  import { knobFn, stripLabels } from '../lib/stripLabels';
+  import { extraLabel, pickController, playbackModel, type Cell, type PlaybackCol } from '../lib/controllers';
   import type { WindowSettings } from '../lib/layout';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
 
@@ -28,22 +29,9 @@
   const execs = $derived(!engine.show ? [] : model ? model.cols.map((c) => execView(engine.show!, snap, page, c.slot)) : pageExecutors(engine.show, snap, page, 10));
   const colOf = (slot: number): PlaybackCol | undefined => model?.cols.find((c) => c.slot === slot);
   const view = (slot: number) => execView(engine.show!, snap, page, slot);
-  const seqOf = (x: ExecView) => (x.exec && typeof x.exec.assignment === 'object' && 'sequence' in x.exec.assignment ? x.exec.assignment.sequence : null);
-  const times = (v: number) => `x${(v * 2).toFixed(2)}`;
   /** A knob as a second function of the strip executor. */
-  function second(x: ExecView, func: 'speed' | 'rate' | 'master') {
-    const fn = KNOB_FNS.find((f) => f.id === func)!.short;
-    if (func === 'master') return { fn, value: x.level, text: (v: number) => `${Math.round(v * 100)}%`, set: (v: number) => engine.fire({ cmd: 'fader', page, slot: x.slot, value: v }) };
-    const seq = seqOf(x);
-    const value = seq == null ? 0.5 : (func === 'speed' ? snap?.state.seq_speed : snap?.state.seq_rate)?.[String(seq)] ?? 0.5;
-    return { fn, value, text: times, set: (v: number) => engine.fire({ cmd: 'exec_knob', page, slot: x.slot, func, value: v }) };
-  }
-  const labelCols = $derived(execs.map((x) => {
-    const c = colOf(x.slot);
-    const fns = [...(c?.above ?? []), ...(c?.below ?? [])].flatMap((k) => (k.kind === 'fn' ? [second(x, k.func)] : k.kind === 'own-knob' ? [{ fn: view(k.slot).name || `${page}.${k.slot}`, value: view(k.slot).level, text: (v: number) => `${Math.round(v * 100)}%`, set: () => {} }] : []));
-    const pads = [...(c?.above ?? []), ...(c?.below ?? [])].flatMap((k) => (k.kind === 'own-key' ? [view(k.slot)] : []));
-    return { x, knobs: fns, keys: c ? c.keys : 3, pads };
-  }));
+  const second = (x: ExecView, func: 'speed' | 'rate' | 'master') => knobFn(snap, page, x, func);
+  const labelCols = $derived(engine.show ? stripLabels(engine.show, snap, page, model, execs) : []);
   // Too short for knobs, keys and a usable fader: the slim labels instead of a clipped console.
   let OH = $state(0);
   const fullNeeds = $derived(model ? 190 + Math.max(0, ...model.cols.map((c) => [...c.above, ...c.below].reduce((n, k) => n + (k.kind === 'own-key' ? 30 : 52), 0))) : 160);

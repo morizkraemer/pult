@@ -11,8 +11,9 @@
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import { startDrag } from '../lib/drag';
 
-  type Knob = { fn: string; value: number; text: (v: number) => string };
-  let { cols }: { cols: { x: ExecView; knobs: Knob[]; keys: number; pads?: ExecView[] }[] } = $props();
+  import type { StripLabel } from '../lib/stripLabels';
+  // bar: the playback bar (64 px): one line of knob and pad chips over the name.
+  let { cols, bar = false }: { cols: StripLabel[]; bar?: boolean } = $props();
   const page = $derived(engine.snap?.state.page ?? 1);
   let H = $state(0);
   let W = $state(0);
@@ -33,17 +34,23 @@
   }
 </script>
 
-<div class="pl" class:one bind:clientHeight={H} bind:clientWidth={W}>
+<div class="pl" class:bar class:one bind:clientHeight={H} bind:clientWidth={W}>
   {#each cols as { x, knobs, keys, pads } (x.slot)}
     <div class="c" class:run={x.running} class:empty={!x.exec || x.exec.assignment === 'empty'} class:sel={x.exec && ui.selectedExecutor === x.exec.id}>
-      {#if tall && knobs.length}
+      {#if bar && (knobs.length || pads?.length)}
+        <div class="chips m">
+          {#each knobs as k}<span class="kc"><span class="kl">{k.fn}</span> {k.text(k.value)}<i style="width:{k.value * 100}%"></i></span>{/each}
+          {#each pads ?? [] as p (p.slot)}<span class="pc" class:pon={p.exec && p.exec.assignment !== 'empty'} class:prun={p.running}>{p.name || `${page}.${p.slot}`}</span>{/each}
+        </div>
+      {/if}
+      {#if tall && !bar && knobs.length}
         <div class="kn">
           {#each knobs as k}
             <span class="m kf"><span class="kl">{k.fn}</span><span class="kv">{k.text(k.value)}</span><i style="width:{k.value * 100}%"></i></span>
           {/each}
         </div>
       {/if}
-      {#if tall && pads?.length}
+      {#if tall && !bar && pads?.length}
         <div class="pd">{#each pads as p (p.slot)}<span class="m" class:prun={p.running} class:pon={p.exec && p.exec.assignment !== 'empty'}>{p.name || `${page}.${p.slot}`}</span>{/each}</div>
       {/if}
       <button type="button" class="lb" onclick={() => { if (x.exec) ui.selectedExecutor = x.exec.id; }}>
@@ -79,6 +86,16 @@
   .pd span { background: #121212; color: #555; border-radius: 2px; padding: 1px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pd .pon { color: #bbb; background: #1e1e1e; }
   .pd .prun { color: #fff; background: #2d4a32; }
+  .chips { display: flex; gap: 2px; font-size: 9px; overflow: hidden; flex: none; }
+  .chips span { position: relative; background: #121212; color: #666; border-radius: 2px; padding: 1px 4px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+  .chips .kc { color: #e2b93b; flex: none; }
+  .chips .kl { color: #c9b36a; }
+  .chips .kc i { position: absolute; left: 0; bottom: 0; height: 2px; background: #e2b93b; }
+  .chips .pon { color: #bbb; background: #1e1e1e; }
+  .chips .prun { color: #fff; background: #2d4a32; }
+  .bar { padding: 0; }
+  .bar .lv { height: 6px; }
+  .bar .lv span { display: none; }
   .ks { display: flex; gap: 2px; font-size: 9px; color: #aaa; }
   .ks span { flex: 1; text-align: center; background: #202020; border-radius: 2px; padding: 1px 0; white-space: nowrap; overflow: hidden; }
   .lv { position: relative; height: 14px; flex: none; background: #0d0d0d; border: 1px solid #262626; border-radius: 2px; touch-action: none; cursor: ew-resize; }
