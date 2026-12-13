@@ -1091,15 +1091,11 @@
   .lv { height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .bar { flex: none; display: flex; gap: 2px; padding: 3px; border-bottom: 1px solid var(--line); overflow-x: auto; align-items: center; }
   .bar.sub { background: #101010; }
-  .tab { flex: none; height: 38px; min-width: 88px; width: auto; padding: 0 10px; white-space: nowrap; }
-  .tab .n, .obj .n { color: var(--dim); font-size: 10px; margin-right: 4px; }
+  .obj .n { color: var(--dim); font-size: 10px; margin-right: 4px; }
   .tool { flex: none; height: 38px; width: auto; min-width: 64px; padding: 0 12px; white-space: nowrap; display: flex; flex-direction: column; justify-content: center; line-height: 1.1; }
   .tool .sm { font-size: 9px; color: var(--dim); letter-spacing: .04em; }
   .pk, .obj { border-left: 4px solid var(--pc) !important; }
   .small .tool { padding: 0 8px; }
-  .tab.narrow { min-width: 40px; padding: 0 6px; }
-  .small .tab { min-width: 64px; padding: 0 6px; }
-  .small .tab.narrow { min-width: 36px; }
   .tool.red { color: #f0a49a; }
   .hint { font-size: 11px; padding: 0 8px; white-space: nowrap; }
   .ren { display: flex; gap: 2px; }
