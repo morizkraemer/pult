@@ -746,6 +746,19 @@
   // Cancelled, capture lost or window blurred without a pointerup: drop the gesture.
   function cancel() { drag = null; moving = null; frozen = null; }
   const lassoRect = $derived(drag?.kind === 'lasso' ? { x: Math.min(drag.x0, drag.x1), y: Math.min(drag.y0, drag.y1), w: Math.abs(drag.x1 - drag.x0), h: Math.abs(drag.y1 - drag.y0) } : null);
+  /** Custom text placed outside the element (Above / Below / Left / Right); a drawing keeps Left / Right inside, aligned.
+   * A fixture's text sits below by default. Center = the text replaces the name inside. */
+  const outPos = (i: LayoutItem): 'above' | 'below' | 'left' | 'right' | null => {
+    if (!i.text) return null;
+    const p = i.textPos ?? (isFixture(i) ? 'below' : 'center');
+    if (p === 'center') return null;
+    if (!isFixture(i) && !i.obj && (p === 'left' || p === 'right')) return null;
+    return p;
+  };
+  /** The text shown inside instead of the name (custom text at Center). */
+  const inText = (i: LayoutItem) => (outPos(i) ? undefined : i.text);
+  /** Name font size: an own text at Center follows the Text size. */
+  const nameSize = (i: LayoutItem, base: number) => (inText(i) ? base * (i.textSize ?? 1) : base);
   const fit = (s: string | undefined, w: number, size: number) => { const max = Math.max(3, Math.floor(w / (size * 0.6))); return !s ? '' : s.length > max ? s.slice(0, max - 1) + '…' : s; };
   // Element editor helpers (multi-edit: a field that differs shows "–").
   const one1 = $derived(pickedItems[0]);
@@ -910,7 +923,7 @@
               <rect x={-sz.w / 2 + 0.06} y={sz.h / 2 + 0.03} width={sz.w - 0.12} height="0.09" fill="#202020" />
               <rect x={-sz.w / 2 + 0.06} y={sz.h / 2 + 0.03} width={(sz.w - 0.12) * val} height="0.09" fill={layer === 'programmer' ? '#e58b7f' : '#cfcfcf'} />
             {/if}
-            {#if it.text}<text y={sz.h / 2 + 0.42} text-anchor="middle" class="ctext" style="font-size:{0.28 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
+            {#if inText(it)}<text y="0.1" text-anchor="middle" class="ctext" style="font-size:{0.28 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
           </g>
         {:else if it.obj && it.shape === 'round'}
           <!-- Busking element: round, filled with the preset's colour (MA3 grid). Bulb = what the group wears now. -->
@@ -950,7 +963,7 @@
                 <rect x="-0.05" y="0.11" width="0.1" height="0.07" rx="0.02" fill="#9a9a9a" />
               </g>
             {/if}
-            {#if flag('name', it) && ppu * r > 12}<text y={r + 0.26} text-anchor="middle" class="oid">{fit(it.text || p?.name, sz.w + 0.3, 0.2)}</text>{/if}
+            {#if flag('name', it) && ppu * r > 12}<text y={r + 0.26} text-anchor="middle" class="oid" style={inText(it) ? `font-size:${nameSize(it, 0.2)}px` : ''}>{fit(inText(it) || p?.name, sz.w + 0.3, nameSize(it, 0.2))}</text>{/if}
           {/if}
         {:else if it.obj?.kind === 'cue'}
           <!-- Cue element (MA3 cue on a layout): number, name, its colour; lit = current cue, dashed = next. -->
@@ -969,13 +982,13 @@
             {#if ppu * sz.h > 22}
               <text x={-sz.w / 2 + 0.16} y={-sz.h / 2 + 0.5} class="cnum" fill={cur ? '#b9e0bb' : '#e6e6e6'}>{q.cue}</text>
               <text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.44} text-anchor="end" class="oid">S{q.seq}{(it.action ?? 'default') !== 'default' && flag('action', it) ? ` · ${ACTION_LABEL[it.action ?? 'default']}` : ''}</text>
-              <text x={-sz.w / 2 + 0.16} y={sz.h / 2 - 0.2} class="oname" fill={cur ? '#b9e0bb' : '#cfcfcf'}>{fit(it.text || q.c?.name || '(no cue)', sz.w - 0.3, 0.3)}</text>
+              <text x={-sz.w / 2 + 0.16} y={sz.h / 2 - 0.2} class="oname" fill={cur ? '#b9e0bb' : '#cfcfcf'} style={inText(it) ? `font-size:${nameSize(it, 0.3)}px` : ''}>{fit(inText(it) || q.c?.name || '(no cue)', sz.w - 0.3, nameSize(it, 0.3))}</text>
             {/if}
             {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
           </g>
         {:else if it.obj}
           {@const o = it.obj}
-          {@const name = it.text || objName(o) || '(missing)'}
+          {@const name = inText(it) || objName(o) || '(missing)'}
           {@const intoG = o.kind === 'group' && it.action === 'into' && it.into ? show?.groups.find((g) => g.id === Number(it.into)) : undefined}
           {@const srcG = intoG ? show?.groups.find((g) => g.id === Number(o.id)) : undefined}
           {@const mxOn = o.kind === 'matricks' && it.action === 'into' && it.into ? mxHolds(Number(o.id), Number(it.into)) : false}
@@ -998,13 +1011,13 @@
           {#if showText}
             {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
             {#if o.kind === 'sequence'}
-              <text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.56} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'}>{fit(name, sz.w - 0.3, 0.3)}</text>
+              <text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.56} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'} style={inText(it) ? `font-size:${nameSize(it, 0.3)}px` : ''}>{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>
               {#if sz.h >= 1.2}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.9} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${pb.cue_number} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
                 {#if pb?.next_cue_number != null && sz.h >= 1.4}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${pb.next_cue_number} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
               {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
               {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
-              {#if flag('name', it)}<text x={-sz.w / 2 + 0.22} y={sz.h / 2 - 0.2} class="oname" fill={rel === 'all' ? '#e3c04d' : '#e6e6e6'}>{fit(name, sz.w - 0.3, 0.3)}</text>{/if}
+              {#if flag('name', it)}<text x={-sz.w / 2 + 0.22} y={sz.h / 2 - 0.2} class="oname" fill={rel === 'all' ? '#e3c04d' : '#e6e6e6'} style={inText(it) ? `font-size:${nameSize(it, 0.3)}px` : ''}>{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
               {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
               {#if prInto && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
@@ -1016,7 +1029,16 @@
           {@const bord = flag('border', it)}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} stroke={bord ? (it.border ?? '#3a3a3a') : 'none'} stroke-width="0.03" />
           {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.04} below={it.text ? 0.4 : 0} uid="{id}-{k}" />{/if}
-          {#if it.text && ppu * Math.min(sz.h, 1) > 12}<text x={it.textPos === 'left' ? -sz.w / 2 + 0.15 : 0} y={0.1 * (it.textSize ?? 1)} text-anchor={it.textPos === 'left' ? 'start' : 'middle'} class="ctext" style="font-size:{0.32 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
+          {#if inText(it) && ppu * Math.min(sz.h, 1) > 12}<text x={it.textPos === 'left' ? -sz.w / 2 + 0.15 : it.textPos === 'right' ? sz.w / 2 - 0.15 : 0} y={0.1 * (it.textSize ?? 1)} text-anchor={it.textPos === 'left' ? 'start' : it.textPos === 'right' ? 'end' : 'middle'} class="ctext" style="font-size:{0.32 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
+        {/if}
+        {#if outPos(it)}
+          {@const op = outPos(it)}
+          {@const fs = 0.28 * (it.textSize ?? 1)}
+          {@const below0 = it.shape === 'round' && it.obj && flag('name', it) ? 0.32 : 0}
+          <text class="ctext" style="font-size:{fs}px"
+            x={op === 'left' ? -sz.w / 2 - 0.12 : op === 'right' ? sz.w / 2 + 0.12 : 0}
+            y={op === 'above' ? -sz.h / 2 - 0.12 : op === 'below' ? sz.h / 2 + below0 + 0.08 + fs * 0.8 : fs * 0.35}
+            text-anchor={op === 'left' ? 'end' : op === 'right' ? 'start' : 'middle'}>{it.text}</text>
         {/if}
         {#if pk}<rect class="pick" x={-sz.w / 2 - 0.08} y={-sz.h / 2 - 0.08} width={sz.w + 0.16} height={sz.h + 0.16} />
           <text x={-sz.w / 2 - 0.16} y="0.07" text-anchor="end" class="pnum">{picked.indexOf(k) + 1}</text>{/if}
@@ -1131,9 +1153,10 @@
             <div class="sec">Position</div>
             <div class="chips">
               {#each ['center', 'above', 'below', 'left', 'right'] as p (p)}
-                {@render chip(p[0].toUpperCase() + p.slice(1), (allSame((i) => i.textPos ?? 'center')) === p, () => change((i) => ({ ...i, textPos: p as 'center' })))}
+                {@render chip(p[0].toUpperCase() + p.slice(1), (allSame((i) => i.textPos ?? (isFixture(i) ? 'below' : 'center'))) === p, () => change((i) => ({ ...i, textPos: p as 'center' })))}
               {/each}
             </div>
+            <div class="sec dim">Center: the text replaces the name inside. Above / Below / Left / Right: it sits beside the element (a box keeps Left / Right inside).</div>
             <div class="sec">Size</div>
             <div class="chips">
               {#each [[0.75, 'S'], [1, 'M'], [1.5, 'L'], [2, 'XL']] as [v, l] (l)}
