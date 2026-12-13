@@ -445,12 +445,15 @@ export function fromTemplate(t: Template, devices: string[]): Controller {
 // ------------------------------------------------------- Playbacks model ----
 
 /** One thing drawn in a strip besides the executor itself. */
-export type Cell =
+/** Bank / pad cells drawn in a strip column keep their section, so they read as that section, not as the strip. */
+export type CellSection = { name: string; color: string };
+export type Cell = (
   | { kind: 'fn'; func: KnobFn }
   | { kind: 'own-knob'; slot: number }
   | { kind: 'own-key'; slot: number }
   /** A key of the strip executor (its key 1-4), where the controller has it. */
-  | { kind: 'key'; key: number };
+  | { kind: 'key'; key: number }
+) & { sec?: CellSection };
 export interface PlaybackCol {
   /** The strip's executor. */
   slot: number;
@@ -511,7 +514,8 @@ export function playbackModel(c: Controller): PlaybackModel {
       const turn = x.ctl.kind !== 'key' && x.ctl.kind !== 'pad';
       const slot = s.kind === 'pads' ? first + x.row * 8 + x.col : first + x.n;
       const col = cols.find((k) => k.x === x.ctl.x);
-      if (col) col.cells.push({ y: x.ctl.y, cell: turn ? { kind: 'own-knob', slot } : { kind: 'own-key', slot } });
+      const sec = { name: s.name, color: sectionColor(c, s) };
+      if (col) col.cells.push({ y: x.ctl.y, cell: turn ? { kind: 'own-knob', slot, sec } : { kind: 'own-key', slot, sec } });
       else { bank.push({ slot, turn }); side.push(x.ctl); }
     }
   }
@@ -560,4 +564,37 @@ export function pickController(show: Show | null | undefined, setting: unknown):
   const list = readControllers(show).filter((c) => c.sections.some((s) => s.kind === 'strips'));
   if (setting === 'none') return null;
   return list.find((c) => c.id === setting) ?? list[0] ?? null;
+}
+
+/**
+ * How the controller plays an executor slot (for its settings): a knob
+ * (no fader: the knob does the fader function), a key or pad (one key, no
+ * fader), or a strip executor (keys and fader). Null when no controller
+ * plays it.
+ */
+export function hardwareOf(show: Show | null | undefined, slot: number): { kind: 'knob' | 'key' | 'strip'; section: string; controller: string } | null {
+  for (const c of readControllers(show)) {
+    for (const s of c.sections) {
+      if (s.kind === 'strips') {
+        const v = stripsOf(c, s);
+        for (const st of v.strips) {
+          if (st.slot === slot) return { kind: 'strip', section: s.name, controller: c.name };
+          for (const r of v.rows) {
+            if (r.play.plays !== 'own' || r.play.first + st.index !== slot) continue;
+            const turn = r.kind === 'knob' || r.kind === 'encoder' || r.kind === 'fader';
+            return { kind: turn ? 'knob' : 'key', section: s.name, controller: c.name };
+          }
+        }
+      } else if ((s.kind === 'bank' && (s.plays ?? 'exec') === 'exec') || (s.kind === 'pads' && s.plays === 'exec')) {
+        const first = s.first ?? (s.kind === 'pads' ? 101 : 1);
+        for (const g of gridOf(c, s)) {
+          const at = s.kind === 'pads' ? first + g.row * 8 + g.col : first + g.n;
+          if (at !== slot) continue;
+          const turn = g.ctl.kind !== 'key' && g.ctl.kind !== 'pad';
+          return { kind: turn ? 'knob' : 'key', section: s.name, controller: c.name };
+        }
+      }
+    }
+  }
+  return null;
 }

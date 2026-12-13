@@ -56,7 +56,7 @@ describe('controllers', () => {
     c.sections.push({ id: 'b', kind: 'bank', name: 'Knobs', ctls: knobs, first: 11, plays: 'exec' });
     const m = playbackModel(c);
     expect(m.bank).toEqual([]);
-    expect(m.cols[2].above[0]).toEqual({ kind: 'own-knob', slot: 13 });
+    expect(m.cols[2].above[0]).toMatchObject({ kind: 'own-knob', slot: 13, sec: { name: 'Knobs' } });
     expect(m.cols[2].below.at(-1)).toEqual({ kind: 'key', key: 2 });
     expect(m.extras.find((e) => e.name === 'Browse')!.play).toBe('key:Clear');
   });

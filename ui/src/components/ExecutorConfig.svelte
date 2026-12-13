@@ -8,6 +8,7 @@
   // MA3's function list. Changes are show edits, so Oops undoes them.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
+  import { hardwareOf } from '../lib/controllers';
   import { execKeys, execName, isButton, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
   import type { Assignment, FaderFunction, KeyFunction, Priority } from '../lib/types';
   import SpeedMasterPick from './SpeedMasterPick.svelte';
@@ -17,6 +18,9 @@
   const show = $derived(engine.show);
   const e = $derived(show?.executors.find((x) => x.id === ui.selectedExecutor) ?? null);
   const keys = $derived(execKeys(e));
+  // What plays it on the controller (Menu > Controllers): a bank pad has one key, a bank knob no fader.
+  const hw = $derived(e ? hardwareOf(show, e.slot) : null);
+  const oneKey = $derived(!!e && (isButton(e) || hw?.kind === 'key'));
   let err = $state('');
 
   async function send(cmd: Record<string, unknown>) {
@@ -120,23 +124,26 @@
 {#snippet handle()}
   {#if e}
     <div class="sec">
-      <div class="sh hk">Keys{#if !isButton(e)}<span class="cnt">
+      <div class="sh hk">Keys{#if !oneKey}<span class="cnt">
         <button type="button" class="mini" disabled={keys.length <= 1} aria-label="Fewer keys" onclick={() => keyCount(keys.length - 1)}>−</button>
         <button type="button" class="mini" disabled={keys.length >= 4} aria-label="More keys" onclick={() => keyCount(keys.length + 1)}>+</button>
       </span>{/if}</div>
       <div class="exec">
-        {#each keys as k, i}
+        {#each oneKey ? keys.slice(0, 1) : keys as k, i}
           <button type="button" class="tile part" class:sel={isKey(pane) && pane.key === i} onclick={() => (pane = isKey(pane) && pane.key === i ? 'settings' : { key: i })}>
             <span class="n">Key {i + 1}</span><span class="v">{keyLabel(k) || 'Empty'}</span>
           </button>
         {/each}
-        {#if !isButton(e)}
-          <button type="button" class="tile part fader" class:sel={pane === 'fader'} disabled={!seq} onclick={() => (pane = pane === 'fader' ? 'settings' : 'fader')}>
-            <span class="n">Fader</span><span class="v">{seq ? faderLabel(e.fader) : sm != null ? 'Speed' : 'Master'}</span>
+        {#if !oneKey}
+          <button type="button" class="tile part fader" class:knob={hw?.kind === 'knob'} class:sel={pane === 'fader'} disabled={!seq} onclick={() => (pane = pane === 'fader' ? 'settings' : 'fader')}>
+            <span class="n">{hw?.kind === 'knob' ? 'Knob' : 'Fader'}</span><span class="v">{seq ? faderLabel(e.fader) : sm != null ? 'Speed' : 'Master'}</span>
             <span class="track" aria-hidden="true"></span>
           </button>
         {:else}
-          <div class="dim note">Button executor: one key, no fader</div>
+          <div class="dim note">{hw && !isButton(e) ? `${hw.section} on ${hw.controller}: a pad, one key, no fader` : 'Button executor: one key, no fader'}</div>
+        {/if}
+        {#if hw?.kind === 'knob'}
+          <div class="dim note">{hw.section} on {hw.controller}: a knob does the fader function</div>
         {/if}
       </div>
     </div>
@@ -212,7 +219,7 @@
 {#snippet picker()}
   {#if e}
     <div class="ph2">
-      <span class="pt">{#if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'fader'}Fader does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{:else if pane === 'speed'}Speed master of Sequence {seq?.id}{:else if pane === 'rate'}Rate master of Sequence {seq?.id}{:else}Exclusive group of Sequence {seq?.id}{/if}</span>
+      <span class="pt">{#if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{:else if pane === 'speed'}Speed master of Sequence {seq?.id}{:else if pane === 'rate'}Rate master of Sequence {seq?.id}{:else}Exclusive group of Sequence {seq?.id}{/if}</span>
       <button type="button" class="tile c bk" onclick={back}>Done</button>
     </div>
     {#if isKey(pane)}
