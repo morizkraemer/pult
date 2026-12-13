@@ -294,8 +294,8 @@ pop-up each setting is one tile, lit green when on; tap to toggle. Value tiles
 From the command line: `Set Sequence 2 Property Tracking Off`,
 `Set Sequence 8 "Priority" High`. Properties: Tracking, OffWhenOverridden,
 WrapAround, Priority, MIB, AutoStart, AutoStop; On/Off, or no value to toggle.
-The off fade: `Sequence 1 Cue Off CueFade 3` (also `Cue "OffCue"`, as in
-MA3) or `Set Sequence 1 Property "OffFade" 3`.
+The off fade: `Sequence 1 Cue "OffCue" CueFade 3` (the off cue by its MA3
+name) or `Set Sequence 1 Property "OffFade" 3`.
 
 ### Off fade vs out fade
 

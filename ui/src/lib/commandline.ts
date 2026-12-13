@@ -221,8 +221,9 @@ export function parse(text: string): Parsed {
       p.property = { name: unq(toks[j]), value: toks.slice(j + 1).map(unq).join(' ') };
       break;
     }
-    // MA3 OffCue: Cue Off, Cue "OffCue" (Sequence 1 Cue Off CueFade 3 sets the off fade).
-    if (current?.kind === 'cue' && !current.spans.length && (t === 'off' || /^"off ?cue$/i.test(raw) || /^"off$/i.test(raw))) {
+    // MA3 OffCue by its name: Sequence 1 Cue "OffCue" CueFade 3 sets the off fade.
+    // (Not Cue Off: Off is a keyword in MA3.)
+    if (current?.kind === 'cue' && !current.spans.length && /^"off ?cue$/i.test(raw)) {
       current.spans.push({ from: 'off', sign: 1 }); i++; continue;
     }
     if (raw.startsWith('"')) { p.label = raw.slice(1); i++; continue; }
@@ -806,7 +807,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       // The OffCue's fade is the sequence's off fade (one time: in or out, whichever was typed).
       const tm = p.cueFade;
       const t = tm?.out ?? tm?.in;
-      if (t === undefined) throw new Error('The off cue has a fade only: Sequence 1 Cue Off CueFade 3');
+      if (t === undefined) throw new Error('The off cue has a fade only: Sequence 1 Cue "OffCue" CueFade 3');
       return { commands: [{ cmd: 'edit', op: 'update_sequence', id: sequence, off_fade: t } as Command] };
     }
     const seq = ctx.show.sequences.find((s) => s.id === sequence);
