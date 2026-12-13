@@ -1,0 +1,88 @@
+<script lang="ts">
+  // PROTOTYPE (slim controller overview): what is on the controller's
+  // strips, as small labels laid out like the hardware (MA3's executor
+  // label bar). Meant for 1-2 grid rows so the rest of the screen stays
+  // free for Layouts. Per strip: knob functions with a thin value bar,
+  // executor number + name, running cue, key names, fader level as a bar.
+  // Tap = select (as the label in Playbacks), drag sideways on the level
+  // bar = move the fader.
+  import { engine } from '../lib/engine.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import { pageExecutors, execKeys, keyLabel, type ExecView } from '../lib/executors';
+  import { startDrag } from '../lib/drag';
+
+  let { strip, knobFns = [] }: { strip: { cols: number; knobs: number; keys: number }; knobFns?: string[] } = $props();
+  const snap = $derived(engine.snap);
+  const page = $derived(snap?.state.page ?? 1);
+  const execs = $derived(engine.show ? pageExecutors(engine.show, snap, page, strip.cols).slice(0, strip.cols) : []);
+  let H = $state(0);
+  let W = $state(0);
+  // 1 row (~70 px): name, cue, level. 2 rows (~140): + knobs and keys.
+  const tall = $derived(H >= 96);
+  // One line (under 60 px): number + name on one line, the level fills the cell behind them.
+  const one = $derived(H > 0 && H < 60);
+  const per = $derived(W / Math.max(1, execs.length));
+  function level(e: PointerEvent, x: ExecView) {
+    if (!x.exec) return;
+    const el = e.currentTarget as HTMLElement;
+    const set = (ev: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      engine.fire({ cmd: 'fader', page, slot: x.slot, value: Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) });
+    };
+    set(e);
+    startDrag(el, e, { move: set });
+  }
+</script>
+
+<div class="pl" class:one bind:clientHeight={H} bind:clientWidth={W}>
+  {#each execs as x (x.slot)}
+    <div class="c" class:run={x.running} class:empty={!x.exec || x.exec.assignment === 'empty'} class:sel={x.exec && ui.selectedExecutor === x.exec.id}>
+      {#if tall && strip.knobs}
+        <div class="kn">
+          {#each knobFns.slice(0, strip.knobs) as f}
+            <span class="m kf"><span class="kl">{f}</span><span class="kv">x1.00</span><i style="width:50%"></i></span>
+          {/each}
+        </div>
+      {/if}
+      <button type="button" class="lb" onclick={() => { if (x.exec) ui.selectedExecutor = x.exec.id; }}>
+        <span class="m num">{page}.{x.slot}</span><span class="nm">{x.name || ' '}</span>
+        {#if per > 90 && !one}<span class="cue">{x.info}</span>{/if}
+      </button>
+      {#if tall && strip.keys}
+        <div class="ks m">{#each execKeys(x.exec).slice(0, strip.keys) as k}<span>{x.exec ? keyLabel(k) : ''}</span>{/each}</div>
+      {/if}
+      <div class="lv" role="slider" tabindex="-1" aria-label="Level {page}.{x.slot}" aria-valuenow={Math.round(x.level * 100)} onpointerdown={(e) => level(e, x)}>
+        <i style="width:{x.level * 100}%"></i><span class="m">{Math.round(x.level * 100)}</span>
+      </div>
+    </div>
+  {/each}
+</div>
+
+<style>
+  .pl { height: 100%; display: flex; gap: 2px; padding: 2px; }
+  .c { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; background: #161616; border: 1px solid var(--tile-line); border-radius: 2px; padding: 2px; }
+  .c.run { border-top: 2px solid var(--run); }
+  .c.sel { border-color: var(--sel-line); background: var(--sel-bg); }
+  .c.empty { opacity: .4; }
+  .lb { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; background: none; border: 0; padding: 0 3px; color: #e0e0e0; overflow: hidden; }
+  .num { font-size: 9px; color: var(--dim); line-height: 1.1; }
+  .nm { font-size: 12px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .cue { font-size: 10px; color: #9a9a9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .run .cue { color: var(--run); }
+  .kn { display: flex; flex-direction: column; gap: 1px; }
+  .kf { position: relative; display: flex; justify-content: space-between; font-size: 9px; padding: 1px 3px 3px; background: #101010; border-radius: 2px; }
+  .kf .kl { color: #c9b36a; } .kf .kv { color: #e2b93b; }
+  .kf i { position: absolute; left: 0; bottom: 0; height: 2px; background: #e2b93b; }
+  .run .kf i { background: var(--run); }
+  .ks { display: flex; gap: 2px; font-size: 9px; color: #aaa; }
+  .ks span { flex: 1; text-align: center; background: #202020; border-radius: 2px; padding: 1px 0; white-space: nowrap; overflow: hidden; }
+  .lv { position: relative; height: 14px; flex: none; background: #0d0d0d; border: 1px solid #262626; border-radius: 2px; touch-action: none; cursor: ew-resize; }
+  .lv i { position: absolute; left: 0; top: 0; bottom: 0; background: #4a4a4a; }
+  .run .lv i { background: #3f6b45; }
+  .lv span { position: absolute; right: 3px; top: 0; font-size: 9px; line-height: 12px; color: #ddd; }
+  .one .c { position: relative; padding: 0; justify-content: center; }
+  .one .lb { flex-direction: row; align-items: baseline; gap: 5px; position: relative; z-index: 1; padding: 0 6px; flex: none; pointer-events: none; }
+  .one .lv { position: absolute; inset: 0; height: auto; border: 0; background: transparent; }
+  .one .lv i { opacity: .55; }
+  .one .lv span { line-height: 1; top: auto; bottom: 3px; }
+</style>

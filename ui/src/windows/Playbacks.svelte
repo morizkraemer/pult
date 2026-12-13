@@ -8,6 +8,7 @@
   import { rights } from '../lib/rights.svelte';
   import { dragRing, gridWidth, ringDrag, rings, type ShownRing } from '../lib/ring.svelte';
   import KnobExec from '../components/KnobExec.svelte';
+  import PlaybackLabels from './PlaybackLabels.svelte';
   import { execView } from '../lib/executors';
   import type { WindowSettings } from '../lib/layout';
 
@@ -86,6 +87,9 @@
   });
 </script>
 
+{#if settings.display === 'labels'}
+  <PlaybackLabels {strip} knobFns={knobMode === 'fn' ? SECOND.map((x) => x.fn) : []} />
+{:else}
 <div class="strips" bind:this={stripsEl} bind:clientWidth={W} bind:clientHeight={H}>
   {#each shown as x (x.slot)}
     {#if knobRows && engine.show}
@@ -122,6 +126,7 @@
     </div>
   {/each}
 </div>
+{/if}
 
 <style>
   .kcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

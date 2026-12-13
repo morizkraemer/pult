@@ -170,11 +170,12 @@ export const WINDOWS: WindowDef[] = [
   pool('layouts', 'Layouts', 'layouts', ['Pools']),
   { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
-  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector,
+  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 1 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector,
     props: (w) => ({ settings: w.settings ?? {} }),
     // PROTOTYPE knob executors (mockups A/B).
     settings: [
       { key: 'strip', label: 'Strip', default: 'pult', choices: () => [{ value: 'pult', label: 'Pult (3 keys + fader)' }, { value: 'f1', label: 'Traktor F1' }, { value: 'xtouch', label: 'X-Touch' }, { value: 'nano', label: 'nanoKONTROL2' }, { value: 'lcxl', label: 'Launch Control XL' }] },
+      { key: 'display', label: 'Display', default: 'full', choices: () => [{ value: 'full', label: 'Faders, knobs and keys' }, { value: 'labels', label: 'Labels only (slim)' }] },
       { key: 'knobMode', label: 'Knobs play', default: 'fn', choices: () => [{ value: 'fn', label: 'The strip executor (second function)' }, { value: 'own', label: 'Their own executor' }] },
     ] },
   // PROTOTYPE console builder: a console layout (usually shaped like a controller).
