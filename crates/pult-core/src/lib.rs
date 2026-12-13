@@ -9,6 +9,7 @@ pub mod dmx_curve;
 pub mod edit;
 pub mod fixture_id;
 pub mod input;
+pub mod into;
 pub mod matricks;
 pub mod model;
 pub mod newshow;

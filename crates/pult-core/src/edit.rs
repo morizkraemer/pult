@@ -361,6 +361,22 @@ pub enum Edit {
         #[serde(default)]
         mode: CopyMode,
     },
+    /// Copy into (Layout busking): merges `from` into `to`, or takes it
+    /// back out when `to` holds it already; cues using `to` are cooked
+    /// again at once. See [`crate::into`]. Answers `{"in": bool}`.
+    CopyInto {
+        pool: crate::into::IntoPool,
+        from: u32,
+        to: u32,
+    },
+    /// Store MAtricks n (adds or replaces a MAtricks pool object).
+    PutMatricks {
+        matricks: MatricksObject,
+    },
+    /// Delete MAtricks n; cue lines that follow one lose the reference.
+    DeleteMatricks {
+        ids: Vec<u32>,
+    },
     /// Move Group 3 At 7: the object moves to an empty slot and every cue,
     /// executor and preset that used it follows. A preset keeps its id and
     /// only changes its number, so nothing needs to follow.
@@ -566,6 +582,25 @@ pub fn apply_all(show: &mut Show, edits: Vec<Edit>) -> Result<Vec<Value>, EditEr
 /// Applies one edit without validating the whole show; use [`apply_all`].
 pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
     match edit {
+        Edit::CopyInto { pool, from, to } => {
+            let now = crate::into::copy_into(show, pool, from, to)?;
+            return Ok(json!({ "in": now }));
+        }
+        Edit::PutMatricks { matricks } => {
+            upsert(&mut show.matricks, matricks, |m| m.id);
+            show.matricks.sort_by_key(|m| m.id);
+        }
+        Edit::DeleteMatricks { ids } => {
+            if !ids.iter().any(|id| show.matricks_object(*id).is_some()) {
+                return Err(unknown("MAtricks", ids.first().copied().unwrap_or(0)));
+            }
+            show.matricks.retain(|m| !ids.contains(&m.id));
+            for_lines(show, |l| {
+                if l.matricks_pool.is_some_and(|n| ids.contains(&n)) {
+                    l.matricks_pool = None;
+                }
+            });
+        }
         Edit::UpdateCooked { cues } => {
             let only: Option<Vec<(SequenceId, f32)>> =
                 cues.map(|c| c.iter().map(|c| (c.sequence, c.number)).collect());

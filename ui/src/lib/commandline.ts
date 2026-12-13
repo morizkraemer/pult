@@ -1101,6 +1101,17 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (opt && !options.includes(opt)) throw new Error(`/${opt} does not work here; use ${options.map((o) => `/${o}`).join(' or ')}`);
         return { commands: [], copyAsk: { target, options } };
       };
+      // Copy Group 6 At 20 /Into, Copy Preset 4.4 At 21.20 /Into, Copy MAtricks 4 At 20 /Into
+      // (Pult, Layout busking): merge into the target, or take out if it holds it already.
+      if (p.verb === 'copy' && p.options.includes('into') && (first?.kind === 'group' || first?.kind === 'preset' || first?.kind === 'matricks')) {
+        const toRaw = p.atObject?.kind === first.kind ? String(p.atObject.spans[0]?.from) : p.at && 'level' in p.at ? (p.at.raw ?? String(p.at.level)) : undefined;
+        if (toRaw === undefined) throw new Error('Copy <object> At <target> /Into');
+        if (first.kind !== 'preset') return { commands: [{ cmd: 'edit', op: 'copy_into', pool: first.kind, from: single(first), to: Number(toRaw) }] };
+        const find = (r: PresetRef) => ctx.show.presets.find((x) => presetAddress(x) === poolRef(r, ctx.presetKind));
+        const a = find(presetRef(first)), b = find(toRaw.includes('.') ? toRaw : parseInt(toRaw));
+        if (!a || !b) throw new Error(`no preset ${!a ? presetRef(first) : toRaw}`);
+        return { commands: [{ cmd: 'edit', op: 'copy_into', pool: 'preset', from: a.id, to: b.id }] };
+      }
       // Copy Page 1 At 3, Move Page 1 At 3. Onto a page that holds
       // executors: Copy asks to overwrite, Move shifts the pages on (MA3).
       if (first?.kind === 'page') {

@@ -114,9 +114,7 @@ impl CueLine {
 /// `show.ui["matricks"]` ([{id, name, matricks}]); prototype shortcut until
 /// the pool moves into the show model.
 pub fn pool_matricks(show: &Show, n: u32) -> Option<LineMatricks> {
-    let list = show.ui.get("matricks")?.as_array()?;
-    let e = list.iter().find(|e| e.get("id").and_then(|v| v.as_u64()) == Some(n as u64))?;
-    let m: Matricks = serde_json::from_value(e.get("matricks")?.clone()).ok()?;
+    let m = show.matricks_object(n)?.matricks;
     Some(LineMatricks { fade: m.x.fade, delay: m.x.delay, matricks: m })
 }
 

@@ -1,0 +1,306 @@
+//! Copy into (Pult addition to MA3 Copy /Merge, for busking from the
+//! Layout view): merges one pool object into another of the same kind, or
+//! takes it back out when the target already holds it. A bump cue whose
+//! line points at the targets (Group 20 · Preset 21.20 · MAtricks 20) then
+//! plays whatever the Layout elements put there.
+//!
+//! - Groups: the source's fixtures are added at the end, in tap order (as
+//!   MA3 builds groups), so the tap order sets a MAtricks direction.
+//! - Presets: the source replaces every feature it touches in the target
+//!   (Blue replaces all colour, whether the old colour was a mix or a
+//!   wheel slot), so a row of colours acts like radio buttons, while
+//!   colour and dimmer sit side by side. The target can be in the same
+//!   pool or in the All pool.
+//! - MAtricks: only what the source sets (its fade, or its delay
+//!   direction), so rows of fades and directions stay independent.
+//!
+//! Cues whose lines use the target are cooked again at once: changing them
+//! is the point, so there is no "Update cues?" question.
+
+use crate::attribute::PresetKind;
+use crate::edit::EditError;
+use crate::matricks::Matricks;
+use crate::model::*;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+// PresetKind is small: a Vec as a set.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IntoPool {
+    Group,
+    Preset,
+    Matricks,
+}
+
+/// Applies Copy into. `from` / `to` are ids (presets by id, not number).
+/// Returns whether the target holds the source afterwards.
+pub fn copy_into(show: &mut Show, pool: IntoPool, from: u32, to: u32) -> Result<bool, EditError> {
+    let unknown = |what: &'static str, id: u32| EditError::Unknown(what, id.to_string());
+    if from == to {
+        return Err(EditError::Invalid("copy into itself".into()));
+    }
+    let now_in = match pool {
+        IntoPool::Group => {
+            let src = show.group(from).ok_or_else(|| unknown("group", from))?.fixtures.clone();
+            let dst = show.groups.iter_mut().find(|g| g.id == to).ok_or_else(|| unknown("group", to))?;
+            let held = !src.is_empty() && src.iter().all(|f| dst.fixtures.contains(f));
+            if held {
+                dst.fixtures.retain(|f| !src.contains(f));
+            } else {
+                for f in src {
+                    if !dst.fixtures.contains(&f) {
+                        dst.fixtures.push(f);
+                    }
+                }
+            }
+            dst.grid.clear();
+            !held
+        }
+        IntoPool::Preset => {
+            let src = show.preset(from).ok_or_else(|| unknown("preset", from))?.clone();
+            let dst = show.presets.iter_mut().find(|p| p.id == to).ok_or_else(|| unknown("preset", to))?;
+            if dst.kind != src.kind && dst.kind != PresetKind::All {
+                return Err(EditError::Invalid(format!(
+                    "a {:?} preset goes into the same pool or the All pool",
+                    src.kind
+                )));
+            }
+            let held = preset_holds(&src, dst);
+            if held {
+                take_out(&src, dst);
+            } else {
+                put_in(&src, dst);
+            }
+            !held
+        }
+        IntoPool::Matricks => {
+            let src = show.matricks_object(from).ok_or_else(|| unknown("MAtricks", from))?.matricks;
+            let dst = show.matricks.iter_mut().find(|m| m.id == to).ok_or_else(|| unknown("MAtricks", to))?;
+            let (m, held) = merge_matricks(&src, &dst.matricks);
+            dst.matricks = m;
+            !held
+        }
+    };
+    let cues: Vec<(SequenceId, f32)> = show
+        .sequences
+        .iter()
+        .flat_map(|s| s.cues.iter().map(move |c| (s, c)))
+        .filter(|(_, c)| {
+            c.lines.iter().any(|l| match pool {
+                IntoPool::Group => l.target == Target::Group(to),
+                IntoPool::Preset => l.content == LineContent::Preset(to),
+                IntoPool::Matricks => l.matricks_pool == Some(to),
+            })
+        })
+        .map(|(s, c)| (s.id, c.number))
+        .collect();
+    if !cues.is_empty() {
+        show.update_cooked(Some(&cues));
+    }
+    Ok(now_in)
+}
+
+fn levels(p: &Preset) -> impl Iterator<Item = &AttributeValues> {
+    std::iter::once(&p.global).chain(p.per_type.values()).chain(p.per_fixture.values())
+}
+
+fn is_empty(p: &Preset) -> bool {
+    levels(p).all(|v| v.is_empty()) && p.phaser.is_none()
+}
+
+/// The target holds every value (and the phaser) of the source.
+pub fn preset_holds(src: &Preset, dst: &Preset) -> bool {
+    let has = |a: &AttributeValues, b: Option<&AttributeValues>| a.iter().all(|(k, v)| b.and_then(|b| b.get(k)) == Some(v));
+    !is_empty(src)
+        && has(&src.global, Some(&dst.global))
+        && src.per_type.iter().all(|(t, v)| has(v, dst.per_type.get(t)))
+        && src.per_fixture.iter().all(|(f, v)| has(v, dst.per_fixture.get(f)))
+        && (src.phaser.is_none() || src.phaser == dst.phaser)
+}
+
+fn features(p: &Preset) -> Vec<PresetKind> {
+    let mut out: Vec<PresetKind> = vec![];
+    for k in levels(p).flat_map(|v| v.keys()) {
+        let f = k.family();
+        if !out.contains(&f) {
+            out.push(f);
+        }
+    }
+    out
+}
+
+fn put_in(src: &Preset, dst: &mut Preset) {
+    let touched = features(src);
+    let clear = |v: &mut AttributeValues| v.retain(|k, _| !touched.contains(&k.family()));
+    clear(&mut dst.global);
+    dst.per_type.values_mut().for_each(clear);
+    dst.per_fixture.values_mut().for_each(clear);
+    dst.global.extend(src.global.iter().map(|(k, v)| (k.clone(), *v)));
+    for (t, v) in &src.per_type {
+        dst.per_type.entry(t.clone()).or_default().extend(v.iter().map(|(k, v)| (k.clone(), *v)));
+    }
+    for (f, v) in &src.per_fixture {
+        dst.per_fixture.entry(*f).or_default().extend(v.iter().map(|(k, v)| (k.clone(), *v)));
+    }
+    if src.phaser.is_some() {
+        dst.phaser = src.phaser.clone();
+        dst.spread = src.spread.clone();
+    }
+    tidy(dst);
+}
+
+fn take_out(src: &Preset, dst: &mut Preset) {
+    let drop = |a: &AttributeValues, b: Option<&mut AttributeValues>| {
+        if let Some(b) = b {
+            b.retain(|k, _| !a.contains_key(k));
+        }
+    };
+    drop(&src.global, Some(&mut dst.global));
+    for (t, v) in &src.per_type {
+        drop(v, dst.per_type.get_mut(t));
+    }
+    for (f, v) in &src.per_fixture {
+        drop(v, dst.per_fixture.get_mut(f));
+    }
+    if src.phaser.is_some() && src.phaser == dst.phaser {
+        dst.phaser = None;
+        dst.spread = None;
+    }
+    tidy(dst);
+}
+
+fn tidy(p: &mut Preset) {
+    p.per_type.retain(|_, v| !v.is_empty());
+    p.per_fixture.retain(|_, v| !v.is_empty());
+}
+
+/// What a MAtricks object sets: (axis or "", field) → value, for every field
+/// that differs from plain MAtricks (Active left out).
+fn set_fields(m: &Matricks) -> Vec<(String, String, Value)> {
+    let plain = serde_json::to_value(Matricks::default()).unwrap_or_default();
+    let v = serde_json::to_value(m).unwrap_or_default();
+    let mut out = vec![];
+    for (k, val) in v.as_object().into_iter().flatten() {
+        if k == "active" {
+            continue;
+        }
+        if let (Some(axis), Some(p)) = (val.as_object(), plain.get(k).and_then(Value::as_object)) {
+            for (f, fv) in axis {
+                if !fv.is_null() && p.get(f) != Some(fv) {
+                    out.push((k.clone(), f.clone(), fv.clone()));
+                }
+            }
+        } else if plain.get(k) != Some(val) {
+            out.push((String::new(), k.clone(), val.clone()));
+        }
+    }
+    out
+}
+
+/// Merges what `src` sets into `dst`, or resets those fields when `dst`
+/// already holds them all. Returns the result and whether it was held.
+pub fn merge_matricks(src: &Matricks, dst: &Matricks) -> (Matricks, bool) {
+    let fields = set_fields(src);
+    let plain = serde_json::to_value(Matricks::default()).unwrap_or_default();
+    let mut d = serde_json::to_value(dst).unwrap_or_default();
+    let at = |v: &Value, ax: &str, f: &str| -> Option<Value> {
+        let o = if ax.is_empty() { Some(v) } else { v.get(ax) };
+        o.and_then(|o| o.get(f)).cloned()
+    };
+    let held = !fields.is_empty() && fields.iter().all(|(ax, f, val)| at(&d, ax, f).as_ref() == Some(val));
+    for (ax, f, val) in fields {
+        let new = if held { at(&plain, &ax, &f).unwrap_or(Value::Null) } else { val };
+        let o = if ax.is_empty() { Some(&mut d) } else { d.get_mut(&ax) };
+        if let Some(Value::Object(o)) = o {
+            if new.is_null() {
+                o.remove(&f);
+            } else {
+                o.insert(f, new);
+            }
+        }
+    }
+    (serde_json::from_value(d).unwrap_or(*dst), held)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::attribute::Attribute;
+    use crate::sample::sample_show;
+
+    fn preset(id: u32, kind: PresetKind, vals: &[(Attribute, f32)]) -> Preset {
+        let mut p: Preset = serde_json::from_value(serde_json::json!({"id": id, "name": "", "kind": kind})).unwrap();
+        p.global = vals.iter().cloned().collect();
+        p
+    }
+
+    #[test]
+    fn groups_add_up_in_tap_order_and_tap_again_takes_out() {
+        let mut show = sample_show();
+        let ids: Vec<_> = show.fixtures.iter().map(|f| f.id).collect();
+        show.groups.push(Group { id: 50, name: "a".into(), fixtures: vec![ids[3], ids[2]], grid: vec![] });
+        show.groups.push(Group { id: 51, name: "b".into(), fixtures: vec![ids[0]], grid: vec![] });
+        show.groups.push(Group { id: 60, name: "bump".into(), fixtures: vec![], grid: vec![] });
+        assert!(copy_into(&mut show, IntoPool::Group, 50, 60).unwrap());
+        assert!(copy_into(&mut show, IntoPool::Group, 51, 60).unwrap());
+        assert_eq!(show.group(60).unwrap().fixtures, vec![ids[3], ids[2], ids[0]]);
+        assert!(!copy_into(&mut show, IntoPool::Group, 50, 60).unwrap());
+        assert_eq!(show.group(60).unwrap().fixtures, vec![ids[0]]);
+    }
+
+    #[test]
+    fn presets_replace_whole_features_and_keep_others() {
+        let mut show = Show::empty("t");
+        show.presets.push(preset(1, PresetKind::Color, &[(Attribute::ColorR, 1.0), (Attribute::ColorG, 0.0)]));
+        show.presets.push(preset(2, PresetKind::Color, &[(Attribute::ColorWheel, 0.3)]));
+        show.presets.push(preset(3, PresetKind::Dimmer, &[(Attribute::Dimmer, 1.0)]));
+        show.presets.push(preset(9, PresetKind::All, &[]));
+        copy_into(&mut show, IntoPool::Preset, 1, 9).unwrap();
+        copy_into(&mut show, IntoPool::Preset, 3, 9).unwrap();
+        copy_into(&mut show, IntoPool::Preset, 2, 9).unwrap();
+        let t = &show.preset(9).unwrap().global;
+        assert_eq!(t.len(), 2, "wheel replaced the RGB mix, dimmer stayed: {t:?}");
+        assert_eq!(t.get(&Attribute::ColorWheel), Some(&0.3));
+        assert!(!copy_into(&mut show, IntoPool::Preset, 3, 9).unwrap());
+        assert_eq!(show.preset(9).unwrap().global.len(), 1);
+        // A colour preset can't go into a dimmer preset.
+        assert!(copy_into(&mut show, IntoPool::Preset, 1, 3).is_err());
+    }
+
+    #[test]
+    fn matricks_merge_only_what_they_set() {
+        let mut fade = Matricks::default();
+        fade.x.fade = Some([1.0, 1.0]);
+        let mut dir = Matricks::default();
+        dir.x.delay = Some([0.0, 1.5]);
+        let (m, held) = merge_matricks(&fade, &Matricks::default());
+        assert!(!held);
+        let (m, _) = merge_matricks(&dir, &m);
+        assert_eq!((m.x.fade, m.x.delay), (Some([1.0, 1.0]), Some([0.0, 1.5])));
+        let (m, held) = merge_matricks(&fade, &m);
+        assert!(held);
+        assert_eq!((m.x.fade, m.x.delay), (None, Some([0.0, 1.5])));
+    }
+
+    #[test]
+    fn cues_using_the_target_are_updated_without_going_stale() {
+        let mut show = sample_show();
+        let ids: Vec<_> = show.fixtures.iter().map(|f| f.id).collect();
+        show.groups.push(Group { id: 50, name: "a".into(), fixtures: vec![ids[0]], grid: vec![] });
+        show.groups.push(Group { id: 60, name: "bump".into(), fixtures: vec![], grid: vec![] });
+        show.presets.push(preset(900, PresetKind::All, &[(Attribute::Dimmer, 1.0)]));
+        let line: CueLine = serde_json::from_value(serde_json::json!({
+            "target": {"group": 60}, "content": {"preset": 900}
+        }))
+        .unwrap();
+        let mut seq: Sequence = serde_json::from_value(serde_json::json!({"id": 99, "name": "Bump", "cues": []})).unwrap();
+        let mut cue: Cue = serde_json::from_value(serde_json::json!({"number": 1.0, "lines": []})).unwrap();
+        cue.lines.push(line);
+        seq.cues.push(cue);
+        show.sequences.push(seq);
+        show.refresh_cooked();
+        copy_into(&mut show, IntoPool::Group, 50, 60).unwrap();
+        assert!(show.refresh_cooked().is_empty());
+    }
+}

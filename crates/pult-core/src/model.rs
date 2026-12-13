@@ -67,6 +67,10 @@ pub struct Show {
     /// The engine stores it and never reads it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ui: BTreeMap<String, serde_json::Value>,
+    /// The MAtricks pool (MA3 Data Pools > MAtricks): Store MAtricks n,
+    /// MAtricks n, and cue lines that follow one (`matricks_pool`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matricks: Vec<MatricksObject>,
 }
 
 impl Show {
@@ -87,6 +91,22 @@ impl Show {
             output: OutputConfig::default(),
             input: Default::default(),
             ui: BTreeMap::new(),
+            matricks: vec![],
+        }
+    }
+
+    /// A MAtricks pool object by id.
+    pub fn matricks_object(&self, id: u32) -> Option<&MatricksObject> {
+        self.matricks.iter().find(|m| m.id == id)
+    }
+
+    /// Shows saved before the MAtricks pool moved into the show model kept
+    /// it in `ui["matricks"]`; it moves over on load.
+    fn migrate_matricks_pool(&mut self) {
+        let Some(v) = self.ui.remove("matricks") else { return };
+        if self.matricks.is_empty() {
+            self.matricks = serde_json::from_value::<Vec<MatricksObject>>(v).unwrap_or_default();
+            self.matricks.sort_by_key(|m| m.id);
         }
     }
 
@@ -422,6 +442,7 @@ impl Show {
     /// the default where 0 makes no sense. Returns what it changed.
     pub fn sanitize(&mut self) -> Vec<String> {
         let mut migrated = self.migrate_legacy_phasers();
+        self.migrate_matricks_pool();
         self.migrate_speed_masters();
         for s in &mut self.sequences {
             for m in [&mut s.speed_master, &mut s.rate_master] {
@@ -1023,6 +1044,15 @@ pub struct Group {
     /// row. Selecting the group puts it into the grid in this shape (MA3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grid: Vec<(i32, i32)>,
+}
+
+/// A MAtricks pool object.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatricksObject {
+    pub id: u32,
+    #[serde(default)]
+    pub name: String,
+    pub matricks: crate::matricks::Matricks,
 }
 
 // -------------------------------------------------------------- presets ----
@@ -2019,7 +2049,7 @@ pub struct CueLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matricks: Option<crate::recipe::LineMatricks>,
     /// A MAtricks pool object the line follows live instead of its own
-    /// `matricks` (prototype: the pool still lives in `show.ui["matricks"]`).
+    /// `matricks` (MA3 recipe line MAtricks field).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matricks_pool: Option<u32>,
     /// Phaser lines: MA3 Change Phase, a fixture's own phase in degrees

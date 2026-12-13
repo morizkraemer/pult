@@ -122,6 +122,8 @@ export interface CueLine {
   phase?: Record<string, number>;
   /** MA3 recipe MAtricks, applied live over the target (pult-core recipe.rs). */
   matricks?: LineMatricks;
+  /** A MAtricks pool object the line follows live instead of `matricks`. */
+  matricks_pool?: number;
 }
 /** Line MAtricks: the MAtricks (X Block/Group/Wings/Shuffle) plus fade / delay fans [from, to]. */
 export type LineMatricks = Partial<Matricks> & { fade?: [number, number] | null; delay?: [number, number] | null };
@@ -170,6 +172,8 @@ export interface Show {
   fixture_types: FixtureType[]; fixtures: Fixture[]; groups: Group[]; presets: Preset[];
   /** MA3 Shapes pool. */
   shapes?: Shape[];
+  /** MA3 MAtricks pool. */
+  matricks?: { id: number; name: string; matricks: Matricks }[];
   /** MA3 Patch > DMX Curves (see lib/dmxCurve.ts). */
   dmx_curves?: DmxCurve[];
   sequences: Sequence[]; executors: Executor[];

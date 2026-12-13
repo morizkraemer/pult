@@ -21,7 +21,7 @@
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
   import { readMacros } from '../lib/macros';
-  import { readPool, type StoredMatricks } from '../lib/matricksState.svelte';
+  import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { arrange, arrangeItems, bounds, buskingGrid, cueRef, cueRow, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
@@ -304,7 +304,7 @@
   // ---- pool objects on the plan
   const POOL_COL: Record<ElemObjKind, string> = { group: '#2b5278', preset: '#55407a', sequence: '#1f6464', cue: '#1f6464', macro: '#7a3560', view: '#4a5568', matricks: '#6a5a2c' };
   const SHORT: Record<ElemObjKind, string> = { group: 'G', preset: 'P', sequence: 'S', cue: 'Q', macro: 'M', view: 'V', matricks: 'MX' };
-  const mxPool = $derived(readPool(show?.ui));
+  const mxPool = $derived(matricks.pool);
   const cueOf = (id: number | string) => { const r = cueRef(id); const sq = show?.sequences.find((q) => q.id === r.seq); const i = sq?.cues.findIndex((c) => c.number === r.cue) ?? -1; return { ...r, sq, i, c: i >= 0 ? sq!.cues[i] : undefined }; };
   /** A cue's colour: the first colour preset its lines call (MA3 cue appearance comes later). */
   function cueColor(lines: CueLine[] | undefined): string | undefined {
@@ -471,7 +471,7 @@
         engine.fire({ cmd: playOf(seq) ? 'off' : 'go', sequence: seq }); break;
       case 'flash': engine.fire({ cmd: 'go', sequence: seq }); break;
       case 'off': engine.fire({ cmd: 'off', sequence: seq }); break;
-      case 'into': if (o.kind === 'preset' && i.into) copyInto(String(o.id), i.into); else if (o.kind === 'group' && i.into) toggleGroup(seq, Number(i.into)); else if (o.kind === 'matricks' && i.into) mergeMatricks(seq, Number(i.into)); break;
+      case 'into': if (i.into && (o.kind === 'preset' || o.kind === 'group' || o.kind === 'matricks')) copyInto(o.kind, String(o.id), i.into); break;
     }
   }
   // ---- "set what a cue does" (thread "Drive cues from Layout variables"): elements fill a group or
@@ -480,56 +480,24 @@
   // a tap while the target already holds it takes it out again.
   type Vals = Record<string, number>;
   /** One edit plus Update for the cues it touches, in one batch: no "Update cues?" for these on purpose. */
-  function editFollowing(edit: Record<string, unknown>, uses: (l: CueLine) => boolean) {
-    const cues = (show?.sequences ?? []).flatMap((s) => s.cues.filter((c) => c.lines.some(uses)).map((c) => ({ sequence: s.id, number: c.number })));
-    return engine.send({ cmd: 'edit_batch', edits: [edit, ...(cues.length ? [{ op: 'update_cooked', cues }] : [])] } as never);
-  }
   const holdsVals = (a: Vals | undefined, b: Vals | undefined) => Object.entries(a ?? {}).every(([k, v]) => b?.[k] === v);
   const holdsMap = (a: Record<string, Vals> | undefined, b: Record<string, Vals> | undefined) => Object.entries(a ?? {}).every(([k, v]) => holdsVals(v, b?.[k]));
   const emptyPreset = (a: Preset) => !Object.keys(a.global ?? {}).length && !Object.keys(a.per_type ?? {}).length && !Object.keys(a.per_fixture ?? {}).length && !a.phaser;
   /** Preset b holds everything preset a has. */
   const presetHolds = (a?: Preset, b?: Preset) => !!a && !!b && !emptyPreset(a) && holdsVals(a.global, b.global) && holdsMap(a.per_type, b.per_type) && holdsMap(a.per_fixture, b.per_fixture)
     && (!a.phaser || JSON.stringify(a.phaser) === JSON.stringify(b.phaser));
-  function copyInto(src: string, dst: string) {
-    const a = presetOf(src), b0 = presetOf(dst);
-    if (!a || !b0) { msg = `No preset ${!a ? src : dst}`; return; }
-    if (a.id === b0.id) return;
-    const out = presetHolds(a, b0);
-    const b = structuredClone($state.snapshot(b0)) as Preset;
-    const put = (from: Vals | undefined, to: Vals) => { for (const [k, v] of Object.entries(from ?? {})) { if (out) delete to[k]; else to[k] = v; } return to; };
-    b.global = put(a.global, { ...(b.global ?? {}) });
-    for (const key of ['per_type', 'per_fixture'] as const) {
-      const m: Record<string, Vals> = { ...(b[key] ?? {}) };
-      for (const [k, v] of Object.entries(a[key] ?? {})) { m[k] = put(v, { ...(m[k] ?? {}) }); if (!Object.keys(m[k]).length) delete m[k]; }
-      b[key] = m;
-    }
-    if (a.phaser) b.phaser = out ? undefined : a.phaser;
-    editFollowing({ op: 'put_preset', preset: b }, (l) => 'preset' in l.content && l.content.preset === b.id).catch((e) => (msg = e.message));
-    ui.echo = { text: out ? `Remove Preset ${src} from ${dst}` : `Copy Preset ${src} At ${dst} /Merge`, error: false };
-  }
   /** What a MAtricks object sets: the fields that differ from plain (layers that are set). */
   const mxSet = (m: StoredMatricks['matricks']) => (['x', 'y', 'z'] as const).flatMap((ax) => Object.entries(m[ax]).filter(([k, v]) => v !== null && v !== undefined && JSON.stringify(v) !== JSON.stringify((NO_AXIS as unknown as Record<string, unknown>)[k])).map(([k, v]) => ({ ax, k, v })));
-  /** Copy MAtricks a At b /Merge: only what a sets goes into b (fade and direction stay independent). */
-  function mergeMatricks(a: number, b: number) {
-    const src = mxPool.find((m) => m.id === a), dst = mxPool.find((m) => m.id === b);
-    if (!src || !dst) { msg = `No MAtricks ${!src ? a : b}`; return; }
-    const m = structuredClone($state.snapshot(dst.matricks));
-    const out = mxHolds(a, b);
-    for (const { ax, k, v } of mxSet(src.matricks)) (m[ax] as unknown as Record<string, unknown>)[k] = out ? ((NO_AXIS as unknown as Record<string, unknown>)[k] ?? null) : v;
-    const list = mxPool.map((x) => (x.id === b ? { ...x, matricks: m } : x));
-    engine.send({ cmd: 'set_ui', key: 'matricks', value: list }).catch((e) => (msg = e.message));
-    ui.echo = { text: out ? `Remove MAtricks ${a} from ${b}` : `Copy MAtricks ${a} At ${b} /Merge`, error: false };
-  }
   const mxHolds = (a: number, b: number) => { const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b); return !!s && !!d && mxSet(s.matricks).length > 0 && mxSet(s.matricks).every(({ ax, k, v }) => JSON.stringify((d.matricks[ax] as unknown as Record<string, unknown>)[k]) === JSON.stringify(v)); };
-  /** Group a in or out of group b (MA3 busking grid: tap groups to build the target). */
-  async function toggleGroup(a: number, b: number) {
-    const src = show?.groups.find((g) => g.id === a), dst = show?.groups.find((g) => g.id === b);
-    if (!src || !dst) { msg = `No group ${!src ? a : b}`; return; }
-    const isIn = src.fixtures.length > 0 && src.fixtures.every((f) => dst.fixtures.includes(f));
-    const fixtures = isIn ? dst.fixtures.filter((f) => !src.fixtures.includes(f)) : [...dst.fixtures, ...src.fixtures.filter((f) => !dst.fixtures.includes(f))];
+  /** Copy into (pult-core into.rs): the engine merges the element's object into the
+   * target, or takes it out when the target holds it already, and updates the cues that use it. */
+  async function copyInto(kind: 'group' | 'preset' | 'matricks', src: string, dst: string) {
+    const ids = kind === 'preset' ? [presetOf(src)?.id, presetOf(dst)?.id] : [Number(src), Number(dst)];
+    if (ids.some((x) => x === undefined)) { msg = `No ${kind} ${ids[0] === undefined ? src : dst}`; return; }
+    const name = kind === 'matricks' ? 'MAtricks' : kind[0].toUpperCase() + kind.slice(1);
     try {
-      await editFollowing({ op: 'put_group', group: { ...$state.snapshot(dst), fixtures, grid: [] } }, (l) => 'group' in l.target && l.target.group === b);
-      ui.echo = { text: `${isIn ? 'Remove' : 'Add'} Group ${a} ${isIn ? 'from' : 'to'} Group ${b}`, error: false };
+      const r = await engine.send({ cmd: 'edit', op: 'copy_into', pool: kind, from: ids[0], to: ids[1] } as never) as { in?: boolean } | null;
+      ui.echo = { text: r?.in === false ? `Remove ${name} ${src} from ${dst}` : `Copy ${name} ${src} At ${dst} /Into`, error: false };
     } catch (e) { msg = (e as Error).message; }
   }
   /** Same values (the target holds what this element would copy). */

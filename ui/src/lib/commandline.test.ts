@@ -481,6 +481,15 @@ describe('Copy and Move of pool objects (Swipey Copy / Move)', () => {
   });
 });
 
+describe('Copy … /Into (Layout busking)', () => {
+  it('goes to the engine as copy_into, presets by id', () => {
+    expect(run('Copy Group 1 At 2 /Into').commands).toEqual([{ cmd: 'edit', op: 'copy_into', pool: 'group', from: 1, to: 2 }]);
+    expect(run('Copy Preset 4.4 At 5.2 /Into').commands).toEqual([{ cmd: 'edit', op: 'copy_into', pool: 'preset', from: 4, to: 9 }]);
+    expect(run('Copy MAtricks 4 At 20 /Into').commands).toEqual([{ cmd: 'edit', op: 'copy_into', pool: 'matricks', from: 4, to: 20 }]);
+    expect(() => run('Copy Preset 4.4 At 7.7 /Into')).toThrow(/no preset 7.7/);
+  });
+});
+
 describe('Copy / Move onto a taken slot (MA3)', () => {
   it('Copy asks Merge or Overwrite, and runs with the option', () => {
     expect(run('Copy Group 1 At Group 2')).toEqual({ commands: [], copyAsk: { target: 'Group 2', options: ['merge', 'overwrite'] } });
