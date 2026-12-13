@@ -272,3 +272,62 @@ export function fitName(s: string, w: number, size: number): { lines: string[]; 
   if (rest) lines[1] = (lines[1] + ' ' + rest).slice(0, n - 1).trimEnd() + '…';
   return { lines, size: small };
 }
+
+/** A guide line drawn while dragging: x = vertical line at x, y = horizontal line at y, from a to b. */
+export interface Guide { axis: 'x' | 'y'; at: number; a: number; b: number }
+
+/** Edges and middle of elements' boxes on one axis. */
+function spans(its: LayoutItem[], axis: 'x' | 'y'): [number, number] {
+  const lo = Math.min(...its.map((i) => i[axis] - sizeOf(i)[axis === 'x' ? 'w' : 'h'] / 2));
+  const hi = Math.max(...its.map((i) => i[axis] + sizeOf(i)[axis === 'x' ? 'w' : 'h'] / 2));
+  return [lo, hi];
+}
+
+/**
+ * Where a drag of `moving` (their spots at drag start) by (dx, dy) lands.
+ * Per axis, the moved block's left or right edge (top, bottom) lines up with
+ * another element's edge, or its centre with another centre, when one is within
+ * `tol` plan units (a guide is drawn), else the nearest of the three lands on
+ * the grid. So elements of different sizes can share an edge or a centre line,
+ * which centre-only grid snapping never allowed. `step` 0 = no grid snap.
+ */
+export function snapMove(moving: LayoutItem[], others: LayoutItem[], dx: number, dy: number, step: number, tol: number): { dx: number; dy: number; guides: Guide[] } {
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  if (!moving.length) return { dx, dy, guides: [] };
+  const out = { dx, dy };
+  const hits: { axis: 'x' | 'y'; at: number }[] = [];
+  for (const axis of ['x', 'y'] as const) {
+    const d = axis === 'x' ? dx : dy;
+    const [lo, hi] = spans(moving, axis);
+    const mine = [lo + d, (lo + hi) / 2 + d, hi + d];
+    // Another element's edges and centre.
+    let best: { off: number; at: number } | null = null;
+    for (const o of others) {
+      const [olo, ohi] = spans([o], axis);
+      // Edge to edge, centre to centre (an edge to a centre caught too often).
+      const theirs = [olo, (olo + ohi) / 2, ohi];
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+        if ((a === 1) !== (b === 1)) continue;
+        const t = theirs[a], off = t - mine[b];
+        if (Math.abs(off) <= tol && (!best || Math.abs(off) < Math.abs(best.off) - 1e-9)) best = { off, at: t };
+      }
+    }
+    let nd = d;
+    if (best) { nd = d + best.off; hits.push({ axis, at: r(best.at) }); }
+    else if (step > 0) {
+      let off = Infinity;
+      for (const m of mine) { const g = Math.round(m / step) * step - m; if (Math.abs(g) < Math.abs(off) - 1e-9) off = g; }
+      nd = d + off;
+    }
+    out[axis === 'x' ? 'dx' : 'dy'] = r(nd);
+  }
+  // Guides span the moved block and every element that touches the line.
+  const moved = moving.map((i) => ({ ...i, x: i.x + out.dx, y: i.y + out.dy }));
+  const guides = hits.map(({ axis, at }): Guide => {
+    const cross = axis === 'x' ? 'y' : 'x';
+    const on = [...moved, ...others.filter((o) => { const [a, b] = spans([o], axis); return [a, (a + b) / 2, b].some((v) => Math.abs(v - at) < 1e-6); })];
+    const [a, b] = spans(on, cross);
+    return { axis, at, a: a - 0.25, b: b + 0.25 };
+  });
+  return { ...out, guides };
+}

@@ -107,3 +107,28 @@ describe('fitName', () => {
     expect(l[1].endsWith('…')).toBe(true);
   });
 });
+
+import { snapMove } from './layouts';
+describe('snapMove', () => {
+  const f = (x: number, y: number) => ({ fixture: x * 100 + y, x, y });
+  it('lines up an edge with another element of a different size (guide drawn)', () => {
+    // A 1.5 square at y 4 (top 3.25) and a 1 x 1 fixture dragged near its top edge.
+    const sq = { e: 1, obj: { kind: 'group' as const, id: 1 }, shape: 'square' as const, x: 5, y: 4 };
+    const r = snapMove([f(1, 1)], [sq], 2, 2.8, 0.5, 0.2);
+    expect(1 + r.dy - 0.5).toBeCloseTo(3.25); // top edges meet
+    expect(r.guides).toEqual([expect.objectContaining({ axis: 'y', at: 3.25 })]);
+  });
+  it('snaps to the grid when nothing is close', () => {
+    const r = snapMove([f(1, 1)], [], 1.13, 0.9, 0.5, 0.1);
+    expect(r).toEqual({ dx: 1, dy: 1, guides: [] });
+  });
+  it('a small tile can put its edge on the grid, not only its centre', () => {
+    const s = { fixture: 1, tile: 's' as const, x: 0, y: 0, w: 0.75, h: 0.75 };
+    const r = snapMove([s], [], 1.36, 0, 0.5, 0.05);
+    expect(r.dx).toBeCloseTo(1.375); // left edge 1.0
+  });
+  it('moves a block as one: offsets inside it stay', () => {
+    const r = snapMove([f(1, 1), { fixture: 9, x: 2.3, y: 1.2 }], [], 0.6, 0, 0.5, 0.05);
+    expect(r.dx).toBeCloseTo(0.5);
+  });
+});
