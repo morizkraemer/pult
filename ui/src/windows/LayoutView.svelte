@@ -30,7 +30,7 @@
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
-  import { arrange, arrangeItems, bounds, cueRef, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
+  import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
     type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -251,6 +251,15 @@
     saveOne({ ...stored, items: [...stored.items, { ...el, e, x: snap(x), y: at.y }] });
     picked = [`e${e}`];
     menu = null;
+    refit();
+  }
+  /** Duplicate: copies of the picked elements just right of them; the copies are picked (drag them on). */
+  function duplicatePicked() {
+    if (!stored) return;
+    const d = duplicate(stored, pickedItems);
+    if (!d.length) { msg = 'Fixtures have one spot per layout: pick other elements to duplicate'; return; }
+    saveOne({ ...stored, items: [...stored.items, ...d] });
+    picked = d.map(itemKey);
     refit();
   }
   function removePicked() {
@@ -768,6 +777,7 @@
     <div class="bar">
       <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>+ Add ▾</button>
       <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
+      <button type="button" class="tile c tool" disabled={!pickedItems.some((i) => !isFixture(i))} title="Copies of the picked elements, placed right of them" onclick={duplicatePicked}>Duplicate</button>
       <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
       <span style="flex:1"></span>
       <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>

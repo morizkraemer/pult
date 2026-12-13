@@ -199,7 +199,7 @@ ID, Value, Bar), **Text** (Show name, custom text, its position and size) and
 elements, and the encoder bar moves, sizes and rotates them. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type
 `Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan), **Arrange ▾**
-(Line, Grid, Circle, Align), **Remove**, **Layout ▾** (Rename, Grid of
+(Line, Grid, Circle, Align), **Duplicate** (copies of the picked elements, new numbers, placed right of them and picked so you can drag them on; fixtures have one spot per layout so they are skipped), **Remove**, **Layout ▾** (Rename, Grid of
 elements…, Values, MAtricks, Canvas, Delete) and **Done**.
 
 **Grid of elements…** builds a grid from **rows**. Each row has an optional

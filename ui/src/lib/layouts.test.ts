@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrange, gridAfterLasso, lasso, lassoCells, layoutTitle, look, place, readLayouts } from './layouts';
-import { cueRef, objWords } from './layouts';
+import { cueRef, duplicate, objWords } from './layouts';
 
 describe('layouts', () => {
   it('reads only well-formed layouts', () => {
@@ -82,5 +82,17 @@ describe('cue ids', () => {
   it('splits Sequence.Cue', () => {
     expect(cueRef('5.2.5')).toEqual({ seq: 5, cue: 2.5 });
     expect(objWords({ kind: 'cue', id: '5.2.5' })).toBe('Sequence 5 Cue 2.5');
+  });
+});
+
+describe('duplicate', () => {
+  it('copies elements (not fixtures) right of the originals with new numbers', () => {
+    const l = { id: 1, name: 'x', items: [{ fixture: 1, x: 0, y: 0 }, { e: 2, x: 1, y: 0, obj: { kind: 'group' as const, id: 3 }, grid: { id: 1, row: 0 } }, { e: 5, x: 3, y: 0, text: 'T' }] };
+    const d = duplicate(l, l.items);
+    expect(d.map((i) => i.e)).toEqual([6, 7]);
+    expect(d[0]).toMatchObject({ obj: { kind: 'group', id: 3 } });
+    expect(d[0].grid).toBeUndefined();
+    expect(d[0].x).toBeGreaterThan(4);
+    expect(d[1].x - d[0].x).toBe(2);
   });
 });

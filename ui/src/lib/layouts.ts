@@ -138,6 +138,20 @@ export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 
 export const objWords = (o: { kind: ElemObjKind; id: number | string; group?: number }): string =>
   o.kind === 'matricks' ? `MAtricks ${o.id}` : o.kind === 'cue' ? `Sequence ${cueRef(o.id).seq} Cue ${cueRef(o.id).cue}` : `${o.group !== undefined ? `Group ${o.group} At ` : ''}${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;
 
+/**
+ * Copies of elements (not fixtures: a fixture has one spot per layout), new
+ * numbers, placed as a block just right of the originals. Copies leave the
+ * grid they came from (Edit / Update grid would not know them).
+ */
+export function duplicate(l: Layout, its: LayoutItem[]): LayoutItem[] {
+  const src = its.filter((i) => !isFixture(i));
+  if (!src.length) return [];
+  const b = (i: LayoutItem) => i.x + sizeOf(i).w / 2, a = (i: LayoutItem) => i.x - sizeOf(i).w / 2;
+  const dx = snap(Math.max(...src.map(b)) - Math.min(...src.map(a)) + 0.5);
+  let e = nextElem(l);
+  return src.map(({ grid: _g, ...i }) => ({ ...i, e: e++, x: i.x + dx }));
+}
+
 /** Puts `placed` into the layout, replacing those fixtures' old spots. */
 export function place(l: Layout, placed: LayoutItem[]): Layout {
   const ids = new Set(placed.map(itemKey));
