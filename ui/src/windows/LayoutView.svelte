@@ -21,6 +21,7 @@
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
   import { readMacros } from '../lib/macros';
+  import { listCursor } from '../lib/cursor.svelte';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
@@ -332,7 +333,8 @@
   function objList(kind: ElemObjKind): { id: number | string; name: string }[] {
     switch (kind) {
       case 'group': return (show?.groups ?? []).map((g) => ({ id: g.id, name: g.name }));
-      case 'preset': return (show?.presets ?? []).map((p) => ({ id: `${PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 0}.${p.number ?? p.id}`, name: p.name }));
+      case 'preset': return (show?.presets ?? []).map((p) => ({ id: `${PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 0}.${p.number ?? p.id}`, name: p.name }))
+        .sort((a, b) => { const [ap, an] = a.id.split('.').map(Number), [bp, bn] = b.id.split('.').map(Number); return ap - bp || an - bn; });
       case 'sequence': return (show?.sequences ?? []).map((s) => ({ id: s.id, name: s.name }));
       case 'cue': return (show?.sequences ?? []).flatMap((s) => s.cues.map((c) => ({ id: `${s.id}.${c.number}`, name: c.name || `${s.name} ${c.number}` })));
       case 'macro': return macros.map((m) => ({ id: m.id, name: m.name }));
@@ -696,6 +698,14 @@
 {#snippet chip(label: string, on: boolean, fn: () => void, title = '')}
   <button type="button" class="tile c tool" class:sel={on} aria-pressed={on} {title} onclick={fn}>{label}</button>
 {/snippet}
+{#snippet pick(rows: { id: string | number; name: string }[], isOn: (id: string | number) => boolean, fn: (id: string | number) => void, empty = 'Nothing stored yet.', col = '')}
+  <!-- A pick list (Moriz 13 Dec: lists, not wrapped chips): number + name rows, scrolls, list cursor. -->
+  <div class="plist" style={col ? `--pc:${col}` : ''} use:listCursor={{ items: '.prow', key: (e: HTMLElement) => e.dataset.k ?? '' }}>
+    {#each rows as r (r.id)}
+      <button type="button" class="prow" class:sel={isOn(r.id)} class:pc={!!col} aria-pressed={isOn(r.id)} data-k={String(r.id)} onclick={() => fn(r.id)}><span class="m n">{r.id}</span><span class="nm">{r.name || '—'}</span></button>
+    {:else}<div class="hint dim">{empty}</div>{/each}
+  </div>
+{/snippet}
 {#snippet stepper2(label: string, val: number | undefined, fn: (d: number) => void, step = 0.25)}
   <div class="fld"><span class="fl">{label}</span>
     <button type="button" class="tile c pm" onclick={() => fn(-step)}>−</button><span class="fv m">{val === undefined ? '–' : r2(val)}</span><button type="button" class="tile c pm" onclick={() => fn(step)}>+</button></div>
@@ -724,11 +734,12 @@
       </div>
     {:else if menu === 'group' || menu === 'preset' || menu === 'sequence' || menu === 'cue' || menu === 'macro' || menu === 'view' || menu === 'matricks'}
       {@const k = menu}
-      <div class="bar sub">
-        <button type="button" class="tile c tool" onclick={() => (menu = 'add')}>‹</button>
-        {#each objList(k) as o (o.id)}
-          <button type="button" class="tile c tool obj" style="--pc:{POOL_COL[k]}" onclick={() => addElement({ obj: { kind: k, id: o.id } })}><span class="m n">{o.id}</span> {o.name}</button>
-        {:else}<span class="hint dim">No {k}s stored yet.</span>{/each}
+      <div class="subwrap">
+        <div class="bar sub">
+          <button type="button" class="tile c tool" onclick={() => (menu = 'add')}>‹</button>
+          <span class="hint">Tap one to add it to the plan</span>
+        </div>
+        <div class="sublist">{@render pick(objList(k), () => false, (id) => addElement({ obj: { kind: k, id } }), `No ${k}s stored yet.`, POOL_COL[k])}</div>
       </div>
     {:else if menu === 'arrange'}
       <div class="bar sub">
@@ -754,20 +765,16 @@
       {#if buskMode === 'cues'}
       <div class="bar sub">
         <span class="hint">Sequence</span>
-        {#each show?.sequences ?? [] as q (q.id)}
-          {@render chip(`${q.id} ${q.name}`, (buskSeq ?? show?.sequences[0]?.id) === q.id, () => (buskSeq = q.id))}
-        {/each}
         <span style="flex:1"></span>
         <button type="button" class="tile c tool sel" onclick={makeCues}>Make row</button>
       </div>
+      <div class="inlist">{@render pick(show?.sequences ?? [], (id) => (buskSeq ?? show?.sequences[0]?.id) === id, (id) => (buskSeq = Number(id)), 'No sequences stored yet.', POOL_COL.sequence)}</div>
       {:else}
       <div class="bar sub">
         <span class="hint">Rows</span>
-        {#each show?.groups ?? [] as g (g.id)}
-          {@render chip(`${g.id} ${g.name}`, buskGroups.includes(g.id), () => (buskGroups = buskGroups.includes(g.id) ? buskGroups.filter((x) => x !== g.id) : [...buskGroups, g.id]))}
-        {/each}
         <span class="hint dim">{buskGroups.length ? `${buskGroups.length} groups, in tap order` : 'none tapped = every group'}</span>
       </div>
+      <div class="inlist">{@render pick(show?.groups ?? [], (id) => buskGroups.includes(Number(id)), (id) => { const g = Number(id); buskGroups = buskGroups.includes(g) ? buskGroups.filter((x) => x !== g) : [...buskGroups, g]; }, 'No groups stored yet.', POOL_COL.group)}</div>
       <div class="bar sub">
         <span class="hint">Columns</span>
         {#each PRESET_POOLS.filter((x) => x.kind !== 'dimmer' && (show?.presets ?? []).some((p) => p.kind === x.kind && !p.phaser)) as k (k.kind)}
@@ -1001,41 +1008,24 @@
             {:else}<div class="sec dim">Action: pick elements of one kind to set it.</div>{/if}
             {#if kinds.length === 1 && kinds[0] === 'group' && allSame((i) => i.action) === 'into'}
               <div class="sec">Toggle in group</div>
-              <div class="chips">
-                {#each (show?.groups ?? []).filter((g) => !pickedItems.some((i) => Number(i.obj?.id) === g.id)) as g (g.id)}
-                  {@render chip(`${g.id} ${g.name}`, allSame((i) => i.into) === String(g.id), () => change((i) => ({ ...i, into: String(g.id) })))}
-                {/each}
-              </div>
+              {@render pick((show?.groups ?? []).filter((g) => !pickedItems.some((i) => Number(i.obj?.id) === g.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No groups stored yet.', POOL_COL.group)}
               <div class="sec dim">A tap adds this group's fixtures to it, or takes them out again. Tap several to build it up. Cues using it play the new fixtures straight away; lit while they're in it.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'matricks' && allSame((i) => i.action) === 'into'}
               <div class="sec">Into MAtricks</div>
-              <div class="chips">
-                {#each mxPool.filter((m) => !pickedItems.some((i) => Number(i.obj?.id) === m.id)) as m (m.id)}
-                  {@render chip(`${m.id} ${m.name}`, allSame((i) => i.into) === String(m.id), () => change((i) => ({ ...i, into: String(m.id) })))}
-                {/each}
-              </div>
+              {@render pick(mxPool.filter((m) => !pickedItems.some((i) => Number(i.obj?.id) === m.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No MAtricks stored yet.', POOL_COL.matricks)}
               <div class="sec dim">A tap merges what this MAtricks sets (e.g. only its Fade, or only its Delay direction) into the target. Tap a lit one to take it out again. Lines using the target play it straight away.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) === 'into'}
               {@const pk0 = presetOf(String(one1.obj!.id))}
               <div class="sec">Into preset</div>
-              <div class="chips">
-                {#each objList('preset').sort((a, b) => Number(String(a.id).split('.')[1]) - Number(String(b.id).split('.')[1])).filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !pickedItems.some((i) => String(i.obj?.id) === String(o.id))) as o (o.id)}
-                  {@render chip(`${o.id} ${o.name}`, allSame((i) => i.into) === String(o.id), () => change((i) => ({ ...i, into: String(o.id) })))}
-                {/each}
-              </div>
+              {@render pick(objList('preset').filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !pickedItems.some((i) => String(i.obj?.id) === String(o.id))).sort((a, b) => { const [ap, an] = String(a.id).split('.').map(Number), [bp, bn] = String(b.id).split('.').map(Number); return ap - bp || an - bn; }), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No presets of this kind or in the All pool.', POOL_COL.preset)}
               <div class="sec dim">A tap merges this preset's values into it (Copy /Merge): presets of the same attributes replace each other. Tap a lit one to take its values out again. Lines using the target play it straight away.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) !== 'into'}
               <!-- Preset on a group: a tap selects the group and calls the preset; the element lights while the group wears it. -->
               <div class="sec">On group</div>
-              <div class="chips">
-                {@render chip('Selection', allSame((i) => i.obj?.group) === undefined && pickedItems.every((i) => i.obj?.group === undefined), () => change((i) => ({ ...i, obj: { ...i.obj!, group: undefined } })))}
-                {#each show?.groups ?? [] as g (g.id)}
-                  {@render chip(`${g.id} ${g.name}`, allSame((i) => i.obj?.group) === g.id, () => change((i) => ({ ...i, obj: { ...i.obj!, group: g.id } })))}
-                {/each}
-              </div>
+              {@render pick([{ id: '–', name: 'The selection' }, ...(show?.groups ?? [])], (id) => id === '–' ? pickedItems.every((i) => i.obj?.group === undefined) : allSame((i) => i.obj?.group) === id, (id) => change((i) => ({ ...i, obj: { ...i.obj!, group: id === '–' ? undefined : Number(id) } })), '', POOL_COL.group)}
             {/if}
             <div class="sec">Appearance</div>
             <div class="chips">
@@ -1133,6 +1123,22 @@
   .sec { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); margin-top: 6px; }
   .sec.dim { text-transform: none; letter-spacing: 0; font-size: 11px; }
   .chips { display: flex; flex-wrap: wrap; gap: 2px; }
+  .plist { flex: none; max-height: calc(7 * 34px + 2px); overflow-y: auto; border: 1px solid var(--line); background: #0d0d0d; }
+  .prow { display: grid; grid-template-columns: 52px 1fr; align-items: center; width: 100%; height: 34px; padding: 0 8px; text-align: left;
+    background: none; border: 0; border-bottom: 1px solid #1c1c1c; color: var(--text); font: inherit; cursor: pointer; }
+  .prow.pc { border-left: 4px solid var(--pc); }
+  .prow:hover { background: #171717; }
+  .prow.sel { background: var(--sel-bg); color: var(--sel); }
+  .prow .n { color: var(--dim); font-size: 12px; }
+  .prow.sel .n { color: var(--sel); }
+  .prow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Pick lists under the Setup bar float over the plan (absolute, no top: they keep their place). */
+  .subwrap { position: relative; flex: none; }
+  .inlist { flex: none; padding: 3px; max-width: 380px; }
+  .inlist .plist { max-height: calc(5 * 34px + 2px); }
+  .sublist { position: absolute; top: 100%; left: 0; z-index: 6; width: min(380px, calc(100% - 6px)); margin: 0 3px; padding: 3px; background: var(--win);
+    border: 1px solid var(--line); box-shadow: 0 8px 24px #000a; }
+  .sublist .plist { max-height: calc(8 * 34px + 2px); }
   .chips .tool { height: 34px; min-width: 48px; }
   .fld { display: flex; align-items: center; gap: 2px; }
   .fl { width: 72px; font-size: 12px; color: var(--dim); }
