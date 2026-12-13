@@ -1038,7 +1038,7 @@
         {:else}
           <!-- Drawing (MA3 empty element): box with colour and text. -->
           {@const bord = flag('border', it)}
-          <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} stroke={bord ? (it.border ?? '#3a3a3a') : 'none'} stroke-width="0.03" />
+          <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} pointer-events="all" stroke={bord ? (it.border ?? '#3a3a3a') : 'none'} stroke-width="0.03" />
           {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.04} below={it.text ? 0.4 : 0} uid="{id}-{k}" />{/if}
           {#if inText(it) && ppu * Math.min(sz.h, 1) > 12}<text x={it.textPos === 'left' ? -sz.w / 2 + 0.15 : it.textPos === 'right' ? sz.w / 2 - 0.15 : 0} y={0.1 * (it.textSize ?? 1)} text-anchor={it.textPos === 'left' ? 'start' : it.textPos === 'right' ? 'end' : 'middle'} class="ctext" style="font-size:{0.32 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
         {/if}
