@@ -29,22 +29,30 @@
   const offFade = (at: Element) => seq && calc.open({ title: `Sequence ${seq.id} Off fade`, kind: 'time', value: seq.off_fade, min: 0, unit: 's',
     anchor: at.getBoundingClientRect(), apply: (v) => upd({ off_fade: v }) });
 
-  type Tile = { k: string; v: string; on?: boolean; tap: (el: Element) => void };
-  const groups = $derived<{ name: string; tiles: Tile[] }[]>(seq ? [
-    { name: 'Playback', tiles: [
-      { k: 'TRACKING', v: seq.tracking ? 'On' : 'Off', on: seq.tracking, tap: () => upd({ tracking: !seq.tracking }) },
-      { k: 'WRAP AROUND', v: seq.wrap ? 'Yes' : 'No', on: seq.wrap, tap: () => upd({ wrap: !seq.wrap }) },
-      { k: 'PRIORITY', v: cap(seq.priority ?? 'normal'), tap: () => upd({ priority: nextPrio(seq) }) },
-      { k: 'MIB', v: seq.mib ? 'On' : 'Off', on: !!seq.mib, tap: () => upd({ mib: !seq.mib }) },
-      { k: 'AUTO START', v: seq.auto_start ? 'Yes' : 'No', on: seq.auto_start, tap: () => upd({ auto_start: !seq.auto_start }) },
-      { k: 'OFF AT ZERO', v: seq.auto_stop ? 'Yes' : 'No', on: seq.auto_stop, tap: () => upd({ auto_stop: !seq.auto_stop }) },
-      { k: 'OFF FADE', v: `${num(seq.off_fade)} s`, tap: (el) => offFade(el) },
-      { k: 'OFF WHEN OVERR.', v: seq.off_when_overridden ? 'On' : 'Off', on: !!seq.off_when_overridden, tap: () => upd({ off_when_overridden: !seq.off_when_overridden }) },
+  // Lit tiles (Moriz, 13 Dec): the function name is the big text; an on/off
+  // setting turns green when on, a value setting shows its value under the name.
+  type Tile = { k: string; v?: string; on?: boolean; tap: (el: Element) => void };
+  const groups = $derived<{ name: string; span: number; tiles: Tile[] }[]>(seq ? [
+    { name: 'Playback', span: 4, tiles: [
+      { k: 'Tracking', on: seq.tracking, tap: () => upd({ tracking: !seq.tracking }) },
+      { k: 'Wrap around', on: seq.wrap, tap: () => upd({ wrap: !seq.wrap }) },
+      { k: 'Priority', v: cap(seq.priority ?? 'normal'), tap: () => upd({ priority: nextPrio(seq) }) },
+      { k: 'Move in black (MIB)', on: !!seq.mib, tap: () => upd({ mib: !seq.mib }) },
+    ] },
+    { name: 'Turning off', span: 3, tiles: [
+      { k: 'Off fade', v: `${num(seq.off_fade)} s`, tap: (el) => offFade(el) },
+      { k: 'Off when overridden', on: !!seq.off_when_overridden, tap: () => upd({ off_when_overridden: !seq.off_when_overridden }) },
+      // MA3 OffCue trigger: Follow turns the sequence off after its last cue (Wrap around goes off).
+      { k: 'Off after last cue', on: seq.off_trigger?.kind === 'follow' || seq.off_trigger?.kind === 'wait', tap: () => upd({ off_trigger: seq.off_trigger && seq.off_trigger.kind !== 'go' ? { kind: 'go' } : { kind: 'follow' } }) },
+    ] },
+    { name: 'Fader', span: 2, tiles: [
+      { k: 'Auto start', on: seq.auto_start, tap: () => upd({ auto_start: !seq.auto_start }) },
+      { k: 'Off at zero', on: seq.auto_stop, tap: () => upd({ auto_stop: !seq.auto_stop }) },
     ] },
     // MA3 Sequence Settings: Speed Master (phasers) and Rate Master (cue times).
-    { name: 'Masters', tiles: [
-      { k: 'SPEED MASTER', v: seq.speed_master ? `Speed 3.${seq.speed_master} · ${speedMasterText(engine.snap, seq.speed_master)}` : 'None · own Speed fader', on: pick === 'speed', tap: () => (pick = pick === 'speed' ? null : 'speed') },
-      { k: 'RATE MASTER', v: seq.rate_master ? `Speed 3.${seq.rate_master} · ${speedMasterText(engine.snap, seq.rate_master)}` : 'None · own Rate fader', on: pick === 'rate', tap: () => (pick = pick === 'rate' ? null : 'rate') },
+    { name: 'Masters', span: 2, tiles: [
+      { k: 'Speed master', v: seq.speed_master ? `3.${seq.speed_master} · ${speedMasterText(engine.snap, seq.speed_master)}` : 'None · own Speed fader', tap: () => (pick = pick === 'speed' ? null : 'speed') },
+      { k: 'Rate master', v: seq.rate_master ? `3.${seq.rate_master} · ${speedMasterText(engine.snap, seq.rate_master)}` : 'None · own Rate fader', tap: () => (pick = pick === 'rate' ? null : 'rate') },
     ] },
   ] : []);
 </script>
@@ -53,39 +61,55 @@
   {#if !seq}
     <div class="dim pad">No sequence {id}.</div>
   {:else}
-    <div class="grid4">
-      {#if naming}
-        <label class="tile sel wide"><span class="n">NAME</span>
-          <input use:focus value={seq.name} onkeydown={(e) => { if (e.key === 'Enter') { naming = false; upd({ name: e.currentTarget.value }); } if (e.key === 'Escape') naming = false; }}
-            onblur={(e) => { if (naming) { naming = false; upd({ name: e.currentTarget.value }); } }} /></label>
-      {:else}
-        <button type="button" class="tile wide" onclick={() => (naming = true)}><span class="n">NAME</span><span class="l">{seq.name}</span></button>
-      {/if}
-    </div>
-    {#each groups as g (g.name)}
-      <div class="sub"><b>{g.name}</b></div>
-      <div class="grid4">
-        {#each g.tiles as t (t.k)}
-          <button type="button" class="tile" class:on={t.on} onclick={(e) => t.tap(e.currentTarget)}><span class="n">{t.k}</span><span class="l">{t.v}</span></button>
-        {/each}
+    <div class="sgrid">
+      <div class="grp" style="grid-column:span 4"><div class="sh">Sequence</div>
+        <div class="tiles" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+          {#if naming}
+            <label class="st val wide sel"><span class="big">Name</span>
+              <input use:focus value={seq.name} onkeydown={(e) => { if (e.key === 'Enter') { naming = false; upd({ name: e.currentTarget.value }); } if (e.key === 'Escape') naming = false; }}
+                onblur={(e) => { if (naming) { naming = false; upd({ name: e.currentTarget.value }); } }} /></label>
+          {:else}
+            <button type="button" class="st val wide" onclick={() => (naming = true)}><span class="big">Name</span><span class="sv">{seq.name}</span><span class="ch">›</span></button>
+          {/if}
+        </div>
       </div>
-    {/each}
+      {#each groups as g (g.name)}
+        <div class="grp" style="grid-column:span {g.span}"><div class="sh">{g.name}</div>
+          <div class="tiles" style="grid-template-columns:repeat({g.span},minmax(0,1fr))">
+            {#each g.tiles as t (t.k)}
+              <button type="button" class="st" class:tg={t.v === undefined} class:val={t.v !== undefined} class:on={!!t.on} class:sel={(t.k === 'Speed master' && pick === 'speed') || (t.k === 'Rate master' && pick === 'rate')}
+                aria-pressed={t.v === undefined ? !!t.on : undefined} onclick={(e) => t.tap(e.currentTarget)}>
+                <span class="big">{t.k}</span>{#if t.v !== undefined}<span class="sv">{t.v}</span><span class="ch">›</span>{/if}</button>
+            {/each}
+          </div>
+        </div>
+      {/each}
+    </div>
     {#if pick}
       {@const which = pick}
-      <SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master} none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
-        onPick={(n) => { upd(which === 'speed' ? { speed_master: n ?? 0 } : { rate_master: n ?? 0 }); pick = null; }} />
+      <div class="mp"><SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master} none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
+        onPick={(n) => { upd(which === 'speed' ? { speed_master: n ?? 0 } : { rate_master: n ?? 0 }); pick = null; }} /></div>
     {/if}
-    <div class="dim pad">Executor settings (Assign) show these too, with the executor's own keys and fader.</div>
   {/if}
 </div>
 
 <style>
-  .ss { padding: 4px; }
+  .ss { padding: 0 12px 12px; }
   .pad { padding: 8px; font-size: 11px; }
-  .sub { padding: 8px 4px 2px; font-size: 11px; color: #cfcfcf; }
-  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; }
-  .grid4 .tile { height: 52px; }
+  .sgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 10px; }
+  .sh { padding: 12px 0 5px; font-size: 12px; font-weight: 600; color: #cfcfcf; }
+  .tiles { display: grid; gap: 3px; }
+  .st { position: relative; height: 66px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--text); text-align: left; padding: 8px 10px;
+    display: flex; flex-direction: column; justify-content: space-between; font: inherit; border-radius: 0; }
+  .st .big { font-size: 16px; font-weight: 600; color: var(--bright); line-height: 1.2; }
+  .st.tg { justify-content: center; }
+  .st.tg .big { color: #cfcfcf; }
+  .st.tg.on { background: #1d3322; border-color: #3d6e45; }
+  .st.tg.on .big { color: #d9f5dc; }
+  .st .sv { font-size: 13px; color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
+  .st .ch { position: absolute; right: 9px; bottom: 8px; color: var(--dim); font-size: 15px; }
+  .st.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .wide { grid-column: span 2; }
-  .tile.on .l { color: var(--run); }
-  .tile input { width: 100%; height: 24px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
+  .st input { width: 100%; height: 26px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
+  .mp { margin-top: 8px; }
 </style>

@@ -83,7 +83,7 @@ for that).
 
 ## Edit Cue (blind edit)
 
-`Edit Cue 3`, or **Blind edit** in the *Sequence sheet*:
+`Edit Cue 3`, or **Edit** then a tap on cue 3 in the *Sequence sheet*:
 
 1. Cue 3's lines are loaded into the programmer.
 2. **Blind** goes on and **Preview** shows cue 3, so the stage keeps what it
@@ -91,9 +91,10 @@ for that).
 3. Change values; `Store` (nothing else typed) stores back into cue 3. Choose
    **Overwrite** in the pop-up to make the cue exactly the programmer,
    **Merge** to add.
-4. Storing through the pop-up, or **End edit** in the Sequence sheet, leaves the
-   edit: programmer cleared, Blind and Preview off. (If your Store settings
-   answer the pop-up for you, press **End edit** yourself.)
+4. Storing through the pop-up, or **End blind edit** (yellow, in the Sequence
+   sheet's cue list header while an edit runs), leaves the edit: programmer
+   cleared, Blind and Preview off. (If your Store settings answer the pop-up
+   for you, press **End blind edit** yourself.)
 
 Edit Cue keeps your fixture selection.
 
@@ -179,17 +180,28 @@ Not built: Tracking distance has no button or keyword yet.
 The *Sequence sheet* window (MA3's name; Pult called the editing version
 *Sequence sheet* until December 2026) shows the selected sequence:
 
-- The cue list with In/Out fade and delay, trigger, name.
-- **Lines** of the selected cue (recipes): target, content, own timing. **Edit
-  line**, **Delete line**, **Add line** (merge the programmer as a new line),
-  **Cook**.
+- The cue list with In/Out fade and delay, trigger, name. Under the cues:
+  - the **Off** row (MA3's OffCue): its Fade is the sequence's off fade, its
+    Trig is empty (turn off only with **Off**), **Follow** (turn off when the
+    last cue has finished) or **Wait** n s (turn off n s after the last cue
+    started). Tap the cell to change it.
+  - **+ Add cue**: stores the programmer as a new cue after the last one (an
+    empty programmer makes an empty cue).
+- **Lines** of the selected cue (recipes): target, content, own timing. Tap a
+  line to open it in the line editor; drag a line onto another to move it;
+  **+ Add line** merges the programmer as a new line (empty programmer: an
+  empty line).
 - **Cue settings** of the selected cue: Trigger, Fade, Delay, Label, Trig
   time, Note, and in tracking sequences Assert, Release, Break, Block /
   Unblock.
-- Buttons: **Store**, **Update**, **Blind edit**, **Insert cue**, **Copy**,
-  **Move**, **Delete**, **Label**.
-- **Settings** in the title bar opens the [sequence
-  settings](#sequence-settings) pop-up.
+- Title bar: **Lines** turns the Lines panel on and off (same as the window
+  setting); **Settings** opens the [sequence settings](#sequence-settings)
+  pop-up.
+
+There are no button rows. As in MA3 you press the command key, then tap: 
+**Store**, **Update**, **Edit** (blind edit), **Copy**, **Move**, **Delete**,
+**Label**, **Cook** then a tap on a cue row work on that cue; **Delete** or
+**Cook** then a tap on a line works on that line.
 
 Large windows show the cue list beside Lines and Cue settings; medium ones put
 Lines and Cue settings in tabs under the list; small ones open them in an
@@ -201,6 +213,7 @@ Window settings:
 |---------|---------|
 | Shows | Selected sequence, or one fixed sequence |
 | Panels | Cue list, Lines and Cue settings · Cue list and Lines · Cue list only (playback) |
+| Lines | Show the Lines panel · Hide it (also the **Lines** key in the title bar) |
 | Tap a selected cue again | Edit the tapped cell · Go to the cue (live) |
 | Follow current cue | Auto · Off |
 
@@ -209,7 +222,6 @@ Window settings:
 there. Views stored with the old *Sequence sheet* or *Sequence sheet* windows open
 as these two versions automatically.
 
-Any waiting command takes a tapped row: **Delete** then tap row 4 deletes cue 4.
 
 > **Differs from MA3:** MA3 shows recipe lines under the cue list (Show
 > Recipes) and cue settings as columns only. Pult adds the Lines and Cue
@@ -252,8 +264,10 @@ per-fixture values.
 ## Sequence settings
 
 Set in the sequence settings pop-up (**Settings** in the *Sequence sheet*'s
-title bar, or `Edit Sequence 2`, as in MA3) or in [executor
-settings](08-executors-and-pages.md#executor-settings):
+title bar, a tap on the Off row's name, or `Edit Sequence 2`, as in MA3) or in
+[executor settings](08-executors-and-pages.md#executor-settings). In the
+pop-up each setting is one tile, lit green when on; tap to toggle. Value tiles
+(Priority, Off fade, masters) show the value under the name; tap to change it.
 
 | Setting | Meaning |
 |---------|---------|
@@ -263,6 +277,7 @@ settings](08-executors-and-pages.md#executor-settings):
 | Auto start | Raising the fader from 0 starts the sequence. |
 | Off at zero | Pulling the fader to 0 turns it off. |
 | Off fade | How long **Off** takes to fade the sequence out. A second Off during the fade cuts it. |
+| Off after last cue | The Off row's trigger is Follow (or Wait): the sequence turns itself off after the last cue. Turns Wrap around off, and Wrap around turns it off (MA3 rule). |
 | MIB | Move in black, below. |
 | Off when overridden | The sequence turns itself off once other sequences have taken every attribute it controlled. |
 | Speed master / Rate master | [Chapter 9](09-masters.md). |

@@ -118,6 +118,8 @@ export const WINDOWS: WindowDef[] = [
       choices: (show) => [{ value: 'selected', label: 'Selected sequence' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
       { key: 'panels', label: 'Panels', default: 'all',
         choices: () => [{ value: 'all', label: 'Cue list, Lines and Cue settings' }, { value: 'lines', label: 'Cue list and Lines' }, { value: 'list', label: 'Cue list only (playback)' }] },
+      { key: 'lines', label: 'Lines (also in the title bar)', default: true,
+        choices: () => [{ value: true, label: 'Show the cue lines editor' }, { value: false, label: 'Hide it' }] },
       { key: 'tap', label: 'Tap a selected cue again', default: 'edit',
         choices: () => [{ value: 'edit', label: 'Edit the tapped cell' }, { value: 'goto', label: 'Go to the cue (live)' }] },
       { key: 'follow', label: 'Follow current cue', default: 'auto',

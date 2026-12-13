@@ -156,6 +156,8 @@ export interface Sequence {
   exclusive_group?: number;
   /** MA3 Off when Overridden: turns itself off once others have taken everything it controls. */
   off_when_overridden?: boolean;
+  /** MA3 OffCue trigger: Follow / Wait turn the sequence off after its last cue (absent = Go, only Off). */
+  off_trigger?: Trigger;
 }
 export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =

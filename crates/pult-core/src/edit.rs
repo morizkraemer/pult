@@ -161,6 +161,9 @@ pub enum Edit {
         /// Exclusive group: 1-16, 0 = none.
         #[serde(default)]
         exclusive_group: Option<u8>,
+        /// MA3 OffCue trigger (Go = none). A Follow / Wait turns Wrap around off.
+        #[serde(default)]
+        off_trigger: Option<Trigger>,
     },
     DeleteSequence {
         id: SequenceId,
@@ -963,6 +966,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             speed_master,
             rate_master,
             exclusive_group,
+            off_trigger,
         } => {
             if exclusive_group.is_some_and(|g| g > crate::model::EXCLUSIVE_GROUPS) {
                 return Err(EditError::Invalid(format!(
@@ -997,6 +1001,16 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             set(&mut s.auto_stop, auto_stop);
             set(&mut s.priority, priority);
             set(&mut s.mib, mib);
+            // MA3: an OffCue trigger and Wrap around exclude each other; the one set last wins.
+            if wrap == Some(true) {
+                s.off_trigger = Trigger::Go;
+            }
+            if let Some(t) = off_trigger {
+                if !t.is_go() {
+                    s.wrap = false;
+                }
+                s.off_trigger = t;
+            }
         }
         Edit::DeleteSequence { id, force } => {
             show.sequence(id).ok_or_else(|| unknown("sequence", id))?;

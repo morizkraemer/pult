@@ -1285,13 +1285,23 @@ impl EngineState {
                 continue;
             }
             let next = p.cue + 1;
-            let Some(next_cue) = s.cues.get(next) else {
-                continue;
-            };
             let Some(cur) = s.cues.get(p.cue) else {
                 continue;
             };
             let rate = p.rate.max(MIN_RATE) as f64;
+            let Some(next_cue) = s.cues.get(next) else {
+                // Last cue: the OffCue trigger (MA3) turns the sequence off by itself.
+                let due = match s.off_trigger {
+                    Trigger::Go => None,
+                    Trigger::Follow => Some(p.started_at + cue_duration(cur) / rate),
+                    Trigger::Wait { seconds } => Some(p.started_at + seconds as f64 / rate),
+                };
+                if due.is_some_and(|t| now >= t) && !s.wrap {
+                    self.off(show, id, now);
+                    changed = true;
+                }
+                continue;
+            };
             let due = match next_cue.trigger {
                 Trigger::Go => None,
                 Trigger::Follow => Some(p.started_at + cue_duration(cur) / rate),
@@ -3708,6 +3718,7 @@ pub fn store_cue_with(
             priority: Priority::Normal,
             mib: false,
             off_when_overridden: false,
+            off_trigger: Default::default(),
             exclusive_group: None,
             speed_master: None,
             rate_master: None,

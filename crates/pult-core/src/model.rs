@@ -1885,6 +1885,12 @@ pub struct Sequence {
     /// sequences have taken every attribute it was controlling.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off_when_overridden: bool,
+    /// MA3 OffCue trigger: Follow or Wait turns the sequence off by itself
+    /// after its last cue (with `off_fade`). Go = only Off turns it off.
+    /// MA3 turns Wrap around off while the OffCue has a trigger, and the
+    /// other way round (edit.rs keeps the two apart).
+    #[serde(default, skip_serializing_if = "Trigger::is_go")]
+    pub off_trigger: Trigger,
     /// MA3 Sequence Setting Speed Master: phasers in this sequence follow
     /// this global speed master (unless a phaser links its own). `None` =
     /// the sequence's individual speed (its executor's Speed fader).
@@ -2017,6 +2023,12 @@ pub enum Trigger {
     Follow,
     /// Start this many seconds after the previous cue started.
     Wait { seconds: f32 },
+}
+
+impl Trigger {
+    pub fn is_go(&self) -> bool {
+        matches!(self, Trigger::Go)
+    }
 }
 
 /// One line of a cue: a recipe (target plus content) and, for lines that

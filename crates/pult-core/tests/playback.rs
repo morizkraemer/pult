@@ -54,6 +54,7 @@ fn seq(id: SequenceId, priority: Priority, cues: Vec<Cue>) -> Sequence {
         priority,
         mib: false,
         off_when_overridden: false,
+        off_trigger: Default::default(),
         exclusive_group: None,
         speed_master: None,
         rate_master: None,
@@ -519,4 +520,37 @@ fn exclusive_group_edit_and_old_shows() {
     // Old shows have no field and load with no group; none is not written.
     let s = serde_json::to_string(&show.sequences[0]).unwrap();
     assert!(!s.contains("exclusive_group"));
+}
+
+#[test]
+fn off_cue_trigger_turns_the_sequence_off_after_the_last_cue() {
+    let mut show = sample_show();
+    let l = || line(Target::Fixtures(pult_core::fids([1])), &[(Attribute::Dimmer, 1.0)]);
+    let mut s = seq(40, Priority::Normal, vec![cue(1.0, 0.0, vec![l()]), cue(2.0, 1.0, vec![l()])]);
+    s.wrap = false;
+    s.off_trigger = Trigger::Wait { seconds: 3.0 };
+    show.sequences.push(s);
+    let mut st = EngineState::default();
+    st.go(&show, 40, 0.0).unwrap();
+    st.go(&show, 40, 1.0).unwrap(); // last cue
+    st.tick(&show, 2.0);
+    assert!(st.playbacks.contains_key(&40), "still on before the wait");
+    st.tick(&show, 4.1);
+    assert!(!st.playbacks.contains_key(&40), "Wait 3 after the last cue turns it off");
+    // Go = only Off turns it off.
+    show.sequences.iter_mut().find(|s| s.id == 40).unwrap().off_trigger = Trigger::Go;
+    st.go(&show, 40, 10.0).unwrap();
+    st.go(&show, 40, 11.0).unwrap();
+    st.tick(&show, 30.0);
+    assert!(st.playbacks.contains_key(&40));
+}
+
+#[test]
+fn off_trigger_and_wrap_around_exclude_each_other() {
+    let mut show = sample_show();
+    let id = show.sequences[0].id;
+    pult_core::edit::apply(&mut show, serde_json::from_str(&format!(r#"{{"op":"update_sequence","id":{id},"off_trigger":{{"kind":"follow"}}}}"#)).unwrap()).unwrap();
+    assert!(!show.sequences[0].wrap);
+    pult_core::edit::apply(&mut show, serde_json::from_str(&format!(r#"{{"op":"update_sequence","id":{id},"wrap":true}}"#)).unwrap()).unwrap();
+    assert!(show.sequences[0].off_trigger.is_go());
 }

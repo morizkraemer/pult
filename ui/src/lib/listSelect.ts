@@ -60,6 +60,8 @@ export interface ListSelectOptions {
   tap: (key: string, m: Mods, target: Element, e: PointerEvent) => void;
   /** During a drag: `range` = start..current in drag order, `added` = rows passed since the last call. */
   drag?: (range: string[], added: string[], start: string) => void;
+  /** A drag ended (not cancelled): from the start row to the row it ended on. */
+  dragEnd?: (start: string, last: string) => void;
   /** Right-click on a row. */
   edit?: (key: string, target: Element, e: MouseEvent) => void;
   /** Off: the list ignores pointers (e.g. while a pop-up edits it). */
@@ -150,6 +152,7 @@ export function listSelect(node: HTMLElement, opts: ListSelectOptions) {
       },
       end: (u, cancelled) => {
         const c = cur; cur = null; stopAuto();
+        if (c && !cancelled && c.moved) { o.dragEnd?.(c.start, c.last); return; }
         if (!c || cancelled || c.moved || !u) return;
         o.tap(c.start, c.mods, c.target, u);
       },

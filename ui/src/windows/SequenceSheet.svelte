@@ -31,6 +31,7 @@
   import { calc } from '../lib/calc.svelte';
   import { focus as valueFocus, stepper } from '../lib/focus.svelte';
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
+  import { screens } from '../lib/screen.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -42,7 +43,9 @@
   const pb = $derived(snap?.playbacks.find((p) => p.sequence === seqId) ?? null);
   // Window settings: which panels show, and what a tap on a selected cue does.
   const panels = $derived<'all' | 'lines' | 'list'>(settings.panels === 'lines' || settings.panels === 'list' ? settings.panels : 'all');
-  const showLines = $derived(panels !== 'list');
+  // Title-bar Lines toggle (window setting `lines`): the cue lines editor on or off.
+  const showLines = $derived(panels !== 'list' && settings.lines !== false);
+  const listOnly = $derived(panels === 'list');
   const showCueSet = $derived(panels === 'all');
   const tapGoto = $derived(settings.tap === 'goto');
 
@@ -127,27 +130,33 @@
   const updPicked = (f: Record<string, unknown>) => { if (seq) for (const n of picked) void run({ op: 'update_cue', sequence: seq.id, number: n, ...f }); };
 
   // ---- sequence buttons
-  function insertCue() {
+  // The "+ Add cue" row (MA3: the empty row at the end of the sheet): the next
+  // whole cue number; Store puts the programmer in, or an empty cue when it is empty.
+  async function addCue() {
     if (!seq) return;
-    const at = cue ? seq.cues.indexOf(cue) : seq.cues.length - 1;
-    const a = seq.cues[at]?.number ?? 0, b = seq.cues[at + 1]?.number;
-    // Next whole number when there is room, else halfway (MA3 point cues).
-    let n = b === undefined || Math.floor(a) + 1 < b ? Math.floor(a) + 1 : Math.round(((a + b) / 2) * 1000) / 1000;
-    if (n === a || n === b) return void (ui.echo = { text: `no room between cue ${a} and ${b}`, error: true });
-    run({ op: 'put_cue', sequence: seq.id, cue: { number: n, name: '', fade: 0, delay: 0, trigger: { kind: 'go' }, lines: [] } })
-      .then(() => (selNo = n));
+    const n = Math.floor(seq.cues.at(-1)?.number ?? 0) + 1;
+    try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: n }); selNo = n; selNos = [n]; selLine = null; }
+    catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   }
-  // Copy and Move finish on the command line: the operator types the new number.
-  const typeOn = (verb: string) => {
-    if (!cue || !seq) return;
-    ui.line = `${verb} Cue ${cue.number} Sequence ${seq.id} At `;
-    // Caret to the end, so a typed number lands after "At".
-    setTimeout(() => {
-      const el = document.getElementById('cmdline') as HTMLInputElement | null;
-      el?.focus();
-      el?.setSelectionRange(el.value.length, el.value.length);
-    });
-  };
+  // The Off row (MA3 OffCue): its fade is the sequence's off fade; its
+  // trigger (none → Follow → Wait) turns the sequence off after the last cue.
+  const offTrig = (q: Sequence) => { const t = q.off_trigger; return !t || t.kind === 'go' ? '' : trig(t); };
+  function cycleOffTrigger(q: Sequence, at: Element) {
+    const t = q.off_trigger?.kind ?? 'go';
+    if (t === 'go') return void run({ op: 'update_sequence', id: q.id, off_trigger: { kind: 'follow' } });
+    if (t === 'follow') {
+      const id = q.id;
+      return void calc.open({ title: `Sequence ${id} Off cue wait`, kind: 'time', value: 2, min: 0, unit: 's', anchor: at.getBoundingClientRect(),
+        apply: (v) => run({ op: 'update_sequence', id, off_trigger: { kind: 'wait', seconds: v } }) });
+    }
+    void run({ op: 'update_sequence', id: q.id, off_trigger: { kind: 'go' } });
+  }
+  function offFade(at: Element) {
+    if (!seq) return;
+    const id = seq.id;
+    calc.open({ title: `Sequence ${id} Off fade`, kind: 'time', value: seq.off_fade, min: 0, unit: 's', anchor: at.getBoundingClientRect(),
+      apply: (v) => run({ op: 'update_sequence', id, off_fade: v }) });
+  }
   // Label: the Label tile of the cue settings, or the command line where that panel is hidden.
   function label() {
     if (!cue || !seq) return;
@@ -155,17 +164,8 @@
     field = 'name'; tab = 'cue';
     if (size === 'small') pop = true;
   }
-  function del() {
-    if (!cue || !seq) return;
-    const i = seq.cues.indexOf(cue);
-    run({ op: 'delete_cue', sequence: seq.id, number: cue.number }).then(() => (selNo = seq.cues[i + 1]?.number ?? seq.cues[i - 1]?.number ?? null));
-  }
-  function blindEdit() {
-    if (ui.editing) ui.endEdit();
-    else if (cue && seq) ui.editCue(seq.id, cue.number).catch((e) => (ui.echo = { text: e.message, error: true }));
-  }
 
-  // ---- line buttons
+  // ---- lines
   const isEmptyProgrammer = () => { const p = engine.snap?.state.programmer; return !p || (Object.keys(p.values ?? {}).length === 0 && !(p.lines ?? []).length); };
   async function store(mode?: 'merge') {
     if (!cue || !seq) return;
@@ -183,19 +183,6 @@
     if (mode) {
       try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: cue.number, mode }); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
     } else ui.storeAsk = { kind: 'cue', sequence: seq.id, number: cue.number };
-  }
-  async function update() {
-    if (!cue || !seq) return;
-    try {
-      await engine.send({ cmd: 'update', sequence: seq.id, cue: cue.number });
-      ui.echo = { text: `Update Cue ${cue.number}`, error: false };
-    } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
-  }
-  function moveLine(d: -1 | 1) {
-    if (!cue || !seq || selLine === null) return;
-    const to = selLine + d;
-    if (to < 0 || to >= cue.lines.length) return;
-    run({ op: 'move_cue_line', sequence: seq.id, number: cue.number, from: selLine, to }).then(() => (selLine = to));
   }
   // The line editor pop-up (boards 17A/17B).
   let lineEdit = $state(false);
@@ -360,10 +347,29 @@
       openCell(cp.i, 'val');
     } else if (cp.cell !== 'sel') freshLine = null;
   }
+  // A command waiting on the line, then a tap on a line: Delete and Cook act on
+  // that line, any other verb (Store, Update, Edit …) on its cue (MA3: key, then tap).
+  function lineCommand(i: number) {
+    const verb = ui.line.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+    if (!verb || !cue || !seq) return false;
+    selLine = i;
+    if (verb.startsWith('del')) { const n = cue.number; ui.line = ''; delLine(); ui.echo = { text: `Delete line ${i + 1} of Cue ${n}`, error: false }; return true; }
+    if (verb === 'cook') { ui.line = ''; void cook(); return true; }
+    void ui.object(`Sequence ${seq.id} Cue ${cue.number}`);
+    return true;
+  }
+  // Drag a line onto another row to move it there (replaces Up / Down).
+  let dropAt = $state<number | null>(null);
   const lineSel: ListSelectOptions = {
     order: () => cue?.lines.map((_, i) => String(i)) ?? [],
-    tap: (k, _m, target) => { const i = Number(k); if (selLine === i) editLineCell(i, target); else selLine = i; },
-    drag: (range) => { selLine = Number(range.at(-1)); },
+    tap: (k, _m, target) => { const i = Number(k); if (lineCommand(i)) return; if (selLine === i) editLineCell(i, target); else selLine = i; },
+    drag: (range, _a, start) => { selLine = Number(start); dropAt = Number(range.at(-1)); },
+    dragEnd: (a, b) => {
+      dropAt = null;
+      const from = Number(a), to = Number(b);
+      if (!cue || !seq || from === to) return;
+      run({ op: 'move_cue_line', sequence: seq.id, number: cue.number, from, to }).then(() => (selLine = to));
+    },
     edit: (k, target) => editLineCell(Number(k), target),
   };
   const cueSel: ListSelectOptions = {
@@ -415,20 +421,16 @@
       { k: 'UNBLOCK', v: 'Drop repeats', tap: () => run({ op: 'unblock_cue', sequence: seq.id, number: cue.number }) },
     ] : []),
   ] : []);
-  const btn = 'tile c';
 
   // ---- size (boards 15A-C)
   let W = $state(0), H = $state(0);
   // Medium stacks list, keys, tabs and a panel, so it needs more height than most windows.
   const size = $derived(sizeClass(W, H, 340));
-  const narrow = $derived(W < 320);
   type Tab = 'lines' | 'cue';
   let tab = $state<Tab>('lines');
   let pop = $state(false);
-  let more = $state(false);
   let allCues = $state(false), allLines = $state(false);
-  let lineMore = $state(false);
-  $effect(() => { if (size !== 'small') { pop = false; more = false; } });
+  $effect(() => { if (size !== 'small') pop = false; });
   $effect(() => { if (!showCueSet) tab = 'lines'; });
 
   // Columns drop by priority (first = most important) when they do not fit;
@@ -491,6 +493,18 @@
           {#if CUE_ORDER.length > cueCols.length || allCues}<td></td>{/if}
         </tr>
       {/each}
+      <!-- MA3 OffCue: Off plays it; its fade is the off fade. Tap = sequence settings. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+      <tr class="offc" onclick={(e) => { const td = (e.target as Element).closest<HTMLElement>('td'); if (td?.dataset.k === 'fade') offFade(td); else if (td?.dataset.k === 'trig') cycleOffTrigger(q, td); else screens.popup = { kind: 'sequence', id: q.id }; }}>
+        {#each cueCols as k (k)}
+          {#if k === 'no'}<td class="m offn">Off</td>{:else if k === 'name'}<td class="dim">Off cue</td>{:else if k === 'trig'}<td data-k="trig" title="Follow / Wait: the sequence turns itself off after the last cue">{offTrig(q)}</td>{:else if k === 'fade'}<td class="m" data-k="fade">{num(q.off_fade)}</td>{:else}<td></td>{/if}
+        {/each}
+        {#if CUE_ORDER.length > cueCols.length || allCues}<td></td>{/if}
+      </tr>
+      {#if !listOnly}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <tr class="addr" onclick={addCue}><td><span class="plus">+</span></td><td colspan={cueCols.length}>Add cue</td></tr>
+      {/if}
     </tbody>
   </table></div>
 {/snippet}
@@ -501,7 +515,7 @@
     <tbody use:listSelect={lineSel}>
       {#if cue}
         {#each cue.lines as l, i}
-          <tr class="ln" class:lrn={selLine === i} data-sel={String(i)}>
+          <tr class="ln" class:lrn={selLine === i} class:drop={dropAt === i && selLine !== i} data-sel={String(i)}>
             {#each lineCols as k (k)}
               {#if k === 'no'}<td class="m">{i + 1}</td>
               {:else if k === 'target'}{@const st = seq && cue ? recook.of(seq.id, cue.number) : null}<td class="nm pk" data-k="target" class:oodc={!!st?.lines.includes(i)}>{#if st?.lines.includes(i)}<span class="ood" title="Out of date">!</span>{/if}{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
@@ -514,9 +528,9 @@
             {/each}
             {#if LINE_ORDER.length > lineCols.length || allLines}<td></td>{/if}
           </tr>
-        {:else}
-          <tr><td colspan={lineCols.length + 1} class="dim">Empty cue. Add line makes an empty recipe line (pick a group, preset, MAtricks), or set values in the programmer and Add line or Store.</td></tr>
         {/each}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <tr class="addr" onclick={() => store('merge')} title="With values in the programmer they go in as a new line; else an empty recipe line (pick a group, preset, MAtricks)"><td><span class="plus">+</span></td><td colspan={lineCols.length}>Add line</td></tr>
       {/if}
     </tbody>
   </table></div>
@@ -524,43 +538,6 @@
 
 {#snippet pot()}
   <svg class="pot" viewBox="0 0 12 11" role="img" aria-label="recipe"><title>Recipe: cooked at Store (group fixtures, preset attributes); preset values stay linked</title><path d="M1 3h10M2 3v5a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V3M0 4.5h1M11 4.5h1M4 1.5c0-1 1-1 1 0M7 1.5c0-1 1-1 1 0" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
-{/snippet}
-
-{#snippet lineButtons()}
-  {@const wide = size === 'large' && !pop}
-  <div class="btns {wide ? 'g8' : 'g6'}">
-    <button type="button" class={btn} disabled={!cue} onclick={() => store('merge')}>Add line</button>
-    <button type="button" class={btn} disabled={!cue} title="Store the programmer into this cue (Store options)" onclick={() => store()}>Store</button>
-    {#if wide}<button type="button" class={btn} disabled={!cue} onclick={update}>Update</button>{/if}
-    <button type="button" class={btn} class:sel={lineEdit} disabled={selLine === null} onclick={() => (lineEdit = !lineEdit)}>Edit line</button>
-    <button type="button" class={btn} disabled={selLine === null || selLine === 0} onclick={() => moveLine(-1)}>{wide ? 'Up' : 'Line up'}</button>
-    <button type="button" class={btn} disabled={selLine === null || !cue || selLine >= cue.lines.length - 1} onclick={() => moveLine(1)}>{wide ? 'Down' : 'Line down'}</button>
-    {#if wide}
-      <button type="button" class={btn} disabled={selLine === null} onclick={delLine}>Delete</button>
-      <button type="button" class={btn} disabled={!cue || (selLine !== null ? !line || !isRecipe(line) : !cue.lines.some(isRecipe))}
-        title="MA3 Cook: freeze recipe lines into fixed values (the selected line, else the whole cue)" onclick={cook}>Cook</button>
-    {:else}
-      <button type="button" class={btn} class:sel={lineMore} aria-expanded={lineMore} onclick={() => (lineMore = !lineMore)}>More ⋯</button>
-    {/if}
-  </div>
-  {#if !wide && lineMore}
-    <div class="btns g3 moremenu">
-      <button type="button" class={btn} disabled={!cue} onclick={() => { lineMore = false; update(); }}>Update</button>
-      <button type="button" class={btn} disabled={selLine === null} onclick={() => { lineMore = false; delLine(); }}>Delete line</button>
-      <button type="button" class={btn} disabled={!cue || (selLine !== null ? !line || !isRecipe(line) : !cue.lines.some(isRecipe))} onclick={() => { lineMore = false; cook(); }}>Cook</button>
-    </div>
-  {/if}
-{/snippet}
-
-{#snippet cueButtons()}
-  <div class="btns g6">
-    <button type="button" class={btn} onclick={insertCue}>Insert cue</button>
-    <button type="button" class={btn} disabled={!cue} onclick={() => typeOn('Copy')}>Copy</button>
-    <button type="button" class={btn} disabled={!cue} onclick={() => typeOn('Move')}>Move</button>
-    <button type="button" class={btn} disabled={!cue} onclick={del}>Delete</button>
-    <button type="button" class={btn} disabled={!cue} onclick={label}>Label</button>
-    <button type="button" class={btn} class:sel={!!ui.editing} disabled={!cue && !ui.editing} onclick={blindEdit}>{ui.editing ? 'End edit' : 'Blind edit'}</button>
-  </div>
 {/snippet}
 
 {#snippet tiles(list: Tile[], cols = 4)}
@@ -597,6 +574,7 @@
 {#snippet cueHead(q: Sequence)}
   {@const ood = recook.stale.filter((c) => c.sequence === q.id)}
   <div class="sub"><b>{q.id} {q.name}</b><span class="dim">{q.cues.length} cue{q.cues.length === 1 ? '' : 's'}</span>{#if ood.length}<span class="oodbar"><span class="ood">!</span>{ood.length} out of date<button type="button" class="tb" onclick={() => recook.update(ood)}>Update all</button></span>{/if}<span style="flex:1"></span>
+    {#if ui.editing}<button type="button" class="tb yl" onclick={() => ui.endEdit()}>End blind edit</button>{/if}
     {#if size !== 'small'}<span class="pb">■</span><span class="dim">current</span><span class="yl">■</span><span class="dim">{editing ? 'being edited' : 'selected'}</span>{/if}</div>
 {/snippet}
 
@@ -609,7 +587,6 @@
     {#if tab === 'lines'}
       {#if editing}<div class="sub"><span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span></div>{/if}
       {@render linesTable(s)}
-      {@render lineButtons()}
     {:else}
       <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, cols)}{@render breakPick()}</div>
     {/if}
@@ -619,8 +596,8 @@
 <div class="root" bind:clientWidth={W} bind:clientHeight={H}>
 {#if !seq || !show}
   <div class="empty dim">No sequence. Store a cue (Store Cue 1) or pick a sequence in the window settings.</div>
-{:else if !showLines}
-  <!-- Panels = cue list only: the playback list (no edit buttons). -->
+{:else if listOnly || (!showLines && !showCueSet)}
+  <!-- Panels = cue list only: the playback list. -->
   <div class="stack">
     {@render cueHead(seq)}
     {@render cueList(show, seq)}
@@ -630,16 +607,16 @@
     <section class="col list">
       {@render cueHead(seq)}
       {@render cueList(show, seq)}
-      {@render cueButtons()}
     </section>
 
-    <div class="col side" use:scrollbar>
+    <div class="col side" class:narrowside={!showLines} use:scrollbar>
+      {#if showLines}
       <section class="lines">
         <div class="sub"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{cue?.lines.length ?? 0} lines</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{:else}<span class="dim rec">{@render pot()} recipe: cooked at Store, presets stay linked</span>{/if}<span style="flex:1"></span>
           {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
         {@render linesTable(show)}
-        {@render lineButtons()}
       </section>
+      {/if}
       {#if showCueSet}
       <section>
         <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `cue ${cue.number}` : ''}</span></div>
@@ -653,33 +630,12 @@
   <div class="stack">
     {@render cueHead(seq)}
     <div class="half">{@render cueList(show, seq)}</div>
-    {@render cueButtons()}
     {@render tabbed(show, seq, W >= 600 ? 4 : 3)}
   </div>
 {:else}
   <div class="stack">
     {@render cueHead(seq)}
     {@render cueList(show, seq)}
-    <div class="btns {narrow ? 'g2' : 'g4'}">
-      {#if !narrow}
-        <button type="button" class={btn} onclick={insertCue}>Insert</button>
-        <button type="button" class={btn} class:sel={!!ui.editing} disabled={!cue && !ui.editing} onclick={blindEdit}>{ui.editing ? 'End edit' : 'Blind edit'}</button>
-      {/if}
-      <button type="button" class={btn} disabled={!cue} onclick={() => (pop = true)}>{cue && W >= 380 ? `Edit cue ${cue.number}` : 'Edit cue'}</button>
-      <button type="button" class={btn} class:sel={more} aria-expanded={more} onclick={() => (more = !more)}>More ⋯</button>
-    </div>
-    {#if more}
-      <div class="btns {narrow ? 'g3' : 'g4'} moremenu">
-        {#if narrow}
-          <button type="button" class={btn} onclick={() => { more = false; insertCue(); }}>Insert</button>
-          <button type="button" class={btn} class:sel={!!ui.editing} disabled={!cue && !ui.editing} onclick={() => { more = false; blindEdit(); }}>{ui.editing ? 'End edit' : 'Blind edit'}</button>
-        {/if}
-        <button type="button" class={btn} disabled={!cue} onclick={() => { more = false; typeOn('Copy'); }}>Copy</button>
-        <button type="button" class={btn} disabled={!cue} onclick={() => { more = false; typeOn('Move'); }}>Move</button>
-        <button type="button" class={btn} disabled={!cue} onclick={() => { more = false; del(); }}>Delete</button>
-        <button type="button" class={btn} disabled={!cue} onclick={() => { more = false; label(); }}>Label</button>
-      </div>
-    {/if}
   </div>
   {#if pop}
     <!-- The cue pop-up (board 15B): same tabs as the medium layout, over the whole screen like MA3's edit pop-ups. -->
@@ -722,11 +678,6 @@
   .tab.on { background: #1c1c1c; color: var(--sel); border-color: #4a4a4a; }
   .panel { flex: 1 1 58%; min-height: 110px; display: flex; flex-direction: column; background: #1c1c1c; border-top: 1px solid #4a4a4a; margin: 0 3px 3px; }
   .tscroll { flex: 1; min-height: 0; overflow: auto; }
-  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stack .btns .tile { height: 40px; }
-  .moremenu { border-top: 1px solid var(--line); }
   .tb { height: 20px; padding: 0 7px; border: 1px solid #3a3a3a; background: #262626; color: #d6d6d6; border-radius: 2px; font-size: 10px; flex: none; }
   .tb:disabled { opacity: .35; }
   th.mc { width: 1%; padding: 2px 4px; position: sticky; right: 0; z-index: 2; background: var(--win); }
@@ -737,6 +688,13 @@
   .ph { height: 36px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; }
   .ph b { color: #e0e0e0; }
   .ph .x { width: 34px; height: 28px; flex: none; }
+  tr.offc td { background: #161616; border-top: 1px solid #333; color: #a9a9a9; cursor: pointer; }
+  tr.offc td.offn { color: #c98b8b; font-size: 11px; }
+  tr.addr td { color: #9a9a9a; cursor: pointer; height: 34px; border-bottom: 0; }
+  tr.addr:hover td { color: var(--sel); }
+  .plus { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid #3a3a3a; border-radius: 2px; color: #cfcfcf; font-size: 14px; line-height: 1; }
+  tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
+  .narrowside { flex: 0 1 34%; }
   .cs { height: 100%; display: flex; gap: 2px; min-height: 0; }
   .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .list { flex: 1 1 50%; }
@@ -752,16 +710,11 @@
   /* Fade / Delay of the selected cue: tap again to type a time. */
   tr.lrn td.edt { text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
   .note { color: var(--dim); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-  .btns { display: grid; gap: 2px; padding: 3px; flex: none; }
-  .g6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .g8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .pot { width: 12px; height: 11px; vertical-align: -1px; margin-right: 4px; color: var(--run); flex: none; }
   td.phz { color: var(--phaser); }
   .yl { color: var(--sel); }
   tr.lrn td.pk::after { content: ' ▾'; color: var(--dim); }
   .rec { display: inline-flex; align-items: center; gap: 2px; }
-  .btns .tile { height: 46px; font-size: 11px; }
-  .btns .tile:disabled { opacity: .35; }
   .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; }
   .grid4 .tile { height: 50px; }
   .tile.on .l { color: var(--run); }

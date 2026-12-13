@@ -25,7 +25,7 @@ back to what other playbacks or their defaults give): same steps, but
 `Store Cue 3 /release`.
 
 **C. The colour is its own line** (for example "Group 2: Preset 4.3"): in the
-*Sequence sheet*, select cue 3, tap the line under **Lines**, **Delete line**.
+*Sequence sheet*, select cue 3, press **Delete**, tap the line under **Lines**.
 
 To remove a fixture from a cue completely: select it, `At Default` (puts all
 its attributes in the programmer), `Store Cue 3 /remove`.
@@ -34,7 +34,7 @@ its attributes in the programmer), `Store Cue 3 /remove`.
 
 ### …change a cue without touching the stage?
 
-`Edit Cue 3` (or **Blind edit** in the Sequence sheet). The cue loads into the
+`Edit Cue 3` (or **Edit**, then tap cue 3 in the Sequence sheet). The cue loads into the
 programmer in Blind; change it, `Store`, choose **Overwrite**. →
 [Edit Cue](07-cues-and-sequences.md#edit-cue-blind-edit)
 
@@ -51,12 +51,19 @@ over 5 s. Or type `0/5` in the Fade cell of the Sequence sheet. →
 
 ### …insert a cue between two cues?
 
-`Store Cue 2.5`, or **Insert cue** in the Sequence sheet.
+`Store Cue 2.5`. (**+ Add cue** under the Sequence sheet's list adds one after the last cue.)
 
 ### …make a cue run by itself after the previous one?
 
 Sequence sheet > Cue settings > **Trigger**: tap to cycle Go → Follow (starts when
 the previous fade ends) → Wait (n seconds after the previous cue started).
+
+### …turn a sequence off by itself after the last cue?
+
+In the Sequence sheet tap the **Trig** cell of the **Off** row under the cues:
+Follow turns it off when the last cue has finished, Wait after n seconds.
+The Off row's **Fade** is how long it fades out. →
+[Sequence sheet](07-cues-and-sequences.md#sequence-sheet)
 
 ### …make a change in one cue only (not track on)?
 
