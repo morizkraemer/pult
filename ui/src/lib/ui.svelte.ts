@@ -269,6 +269,7 @@ class Ui {
       const hit = els.filter((x) => x.layout === l.id).flatMap((x) => x.e);
       if (!hit.length && !gone?.length) return l;
       return { ...l, items: l.items.map((it) => {
+        if (it.litAppearance != null && gone?.includes(it.litAppearance)) { const { litAppearance: _, ...r } = it; it = r; }
         const lose = it.appearance != null && gone?.includes(it.appearance);
         const on = it.e != null && hit.includes(it.e);
         if (!on && !lose) return it;

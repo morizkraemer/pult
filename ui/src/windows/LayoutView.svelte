@@ -21,7 +21,7 @@
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
   import LookSvg from '../components/LookSvg.svelte';
-  import AppearancePick from '../components/AppearancePick.svelte';
+  import AppearanceField from '../components/AppearanceField.svelte';
   import { findLook, type Appearance } from '../lib/appearance';
   import { readMacros } from '../lib/macros';
   import Dropdown from '../components/Dropdown.svelte';
@@ -326,6 +326,8 @@
     const kind = PRESET_POOLS.find((p) => p.pool === pool)?.kind;
     return show?.presets.find((p) => p.kind === kind && (p.number ?? p.id) === n);
   }
+  /** Pult addition: the element's look while it is lit (selected, running, current cue, held). */
+  const litLook = (it: LayoutItem, lit: boolean | null | undefined, base: Appearance | undefined) => (lit && it.litAppearance != null ? findLook(show, it.litAppearance) ?? base : base);
   /** MA3: an element shows its own Appearance, else its pool object's. */
   function elemLook(it: LayoutItem): Appearance | undefined {
     if (isFixture(it)) return undefined;
@@ -856,7 +858,7 @@
         {@const pk = edit && pickedSet.has(k)}
         {@const elk = elemLook(it)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class="el" class:lkd={!!elk} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
+        <g class="el" class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
         {#if isFixture(it)}
           {@const v = snapState?.fixtures?.[it.fixture]}
           {@const lk = look(v, dimmer.get(it.fixture) ?? false)}
@@ -920,7 +922,8 @@
             {@const tgt = it.action === 'into' && it.into ? presetOf(it.into) : undefined}
             {@const on = it.action === 'into' ? presetHolds(p, tgt) : (!!p && st?.id === p.id) || (!!q && !!st)}
             <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p || q?.c ? 1 : 0.35} />
-            {#if elk}<LookSvg look={elk} x={-r} y={-r} w={2 * r} h={2 * r} round uid="{id}-{k}" />{/if}
+            {@const lk = litLook(it, on, elk)}
+            {#if lk}<LookSvg look={lk} x={-r} y={-r} w={2 * r} h={2 * r} round uid="{id}-{k}" />{/if}
             {#if q && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
             {#if p?.phaser}
               {@const ic = fxIcon(p)}
@@ -949,10 +952,11 @@
           {@const cur = pb?.cue_number === q.cue}
           {@const nxt = !cur && pb?.next_cue_number === q.cue}
           {@const col = cueColor(q.c?.lines)}
+          {@const lk = litLook(it, cur, elk)}
           <g opacity={q.c ? 1 : 0.35}>
             <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill={cur ? '#1d3324' : '#1c1c1c'}
               stroke={cur ? '#7fb383' : nxt ? '#7fb383' : '#3a3a3a'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />
-            {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.08} below={0.4} uid="{id}-{k}" />
+            {#if lk}<LookSvg look={lk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.08} below={0.4} uid="{id}-{k}" />
               <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.08" fill="none" stroke={cur ? '#7fb383' : nxt ? '#7fb383' : 'none'} stroke-width={cur ? 0.08 : 0.04} stroke-dasharray={nxt ? '0.14 0.09' : 'none'} />{/if}
             {#if col && flag('edge', it)}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height="0.16" rx="0.04" fill={col} />{/if}
             {#if ppu * sz.h > 22}
@@ -975,7 +979,8 @@
             fill={rel === 'all' ? '#3b3317' : '#1c1c1c'}
             stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#3f5f42' : flag('border', it) ? '#3a3a3a' : 'none'}
             stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width={rel || pb ? 0.06 : 0.03} />
-          {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.06} below={showText && flag('name', it) ? 0.42 : 0} uid="{id}-{k}" />
+          {@const lk = litLook(it, rel === 'all' || !!pb, elk)}
+          {#if lk}<LookSvg look={lk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.06} below={showText && flag('name', it) ? 0.42 : 0} uid="{id}-{k}" />
             <!-- Selected / running stay visible over the look as the outline. -->
             {#if rel || pb}<rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" fill="none" stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.08" />{/if}{/if}
           {#if flag('edge', it)}<rect x={-sz.w / 2} y={-sz.h / 2} width="0.12" height={sz.h} fill={POOL_COL[o.kind]} />{/if}
@@ -1074,7 +1079,11 @@
             {#if pickedItems.every((i) => !isFixture(i))}
               <!-- MA3 element Appearance: None = the pool object's own appearance. -->
               <div class="sec">Appearance</div>
-              <div class="lkp"><AppearancePick value={allSame((i) => i.appearance ?? null) ?? undefined} noneLabel={pickedItems.some((i) => i.obj) ? 'Object’s' : 'None'} onPick={(n) => change((i) => { const { appearance: _, ...r } = i; return n == null ? r : { ...r, appearance: n }; })} /></div>
+              <div class="lkp"><AppearanceField value={allSame((i) => i.appearance ?? null) ?? undefined} noneLabel={pickedItems.some((i) => i.obj) ? 'Object’s' : 'None'} onPick={(n) => change((i) => { const { appearance: _, ...r } = i; return n == null ? r : { ...r, appearance: n }; })} /></div>
+              {#if pickedItems.every((i) => i.obj && i.action !== 'release' && i.obj.kind !== 'macro' && i.obj.kind !== 'view')}
+                <div class="sec">Appearance when lit</div>
+                <div class="lkp"><AppearanceField title="Appearance when lit" value={allSame((i) => i.litAppearance ?? null) ?? undefined} noneLabel="Same" onPick={(n) => change((i) => { const { litAppearance: _, ...r } = i; return n == null ? r : { ...r, litAppearance: n }; })} /></div>
+              {/if}
             {/if}
             {#if pickedItems.every((i) => !isFixture(i) && !i.obj)}
               <!-- Drawings only: their fill (pool objects take their look from the appearance). -->

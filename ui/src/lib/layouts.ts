@@ -31,6 +31,8 @@ export interface LayoutItem {
   tile?: 's' | 'm' | 'l';
   /** MA3 element Appearance; missing = the pool object's own appearance. */
   appearance?: number;
+  /** Pult addition: the appearance while the element is lit (selected, running, current cue, held). */
+  litAppearance?: number;
   /** Release element (action 'release' on a group): which preset pool's
    * attributes go back to default, e.g. 'color' (✕ at a busking row's end). */
   release?: string;

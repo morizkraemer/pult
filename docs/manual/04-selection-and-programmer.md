@@ -175,7 +175,9 @@ Elements without an object are drawings (boxes, text). Preset and cue
 elements take their colour from the preset (a cue: its first colour preset).
 An element wears its object's appearance (see
 [Appearances](02-views-and-windows.md#appearances)), or one of its own picked in
-the editor under **Look › Appearance**.
+the editor under **Look › Appearance** (a dropdown of full tiles). **Appearance
+when lit** (Pult addition) swaps in another look while the element is lit:
+group selected, sequence running, current cue, preset held.
 
 **Copy into** (Pult addition) turns elements into switches for what a cue
 plays. A tap merges the element's object into a target of the same kind, and
@@ -190,7 +192,7 @@ and `MAtricks`. See [How do I bump any fixtures in any colour?](12-how-do-i.md#b
 **Setup** (MA3 Setup): tap or lasso picks elements and opens the element
 editor beside the plan, in four tabs: **Function** (action, target, On
 group), **Look** (Shape Rectangle / Square / Round, Size S / M / L,
-appearance, fill for drawings, and Show: Border, Colour edge, Function label,
+appearance, appearance when lit, fill for drawings, and Show: Border, Colour edge, Function label,
 ID, Value, Bar), **Text** (Show name, custom text, its position and size) and
 **Position** (place, size, rotation). The header shows the element's address
 (`Layout 1.5`); ✕ closes it. Drag moves
