@@ -1,0 +1,118 @@
+<script lang="ts">
+  // PROTOTYPE (knob executors mockups): one knob executor (MA3 301-3xx /
+  // 401-4xx): a knob that does the fader function (Master, X-Fade, Rate,
+  // Speed, Temp) and its key. Drag up/down or the wheel turns it.
+  // look 'dial': MA3 look, round knob with the value arc, key under it.
+  // look 'tile': encoder-bar look, small ring left, number / name / value
+  // right, the key as a strip at the bottom.
+  import { engine } from '../lib/engine.svelte';
+  import { execKeys, keyLabel, type ExecView } from '../lib/executors';
+  import { startDrag, type Drag } from '../lib/drag';
+  import { latest } from '../lib/frame';
+
+  let { x, page, look = 'dial', size = 'L' }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S' } = $props();
+  const e = $derived(x.exec);
+  const on = $derived(!!e && e.assignment !== 'empty');
+  const FN: Record<string, string> = { master: 'MST', crossfade: 'XF', rate: 'RATE', speed: 'SPD', temp: 'TMP' };
+  const fn = $derived(!e ? '' : typeof e.assignment === 'object' && 'speed_master' in e.assignment ? 'SPEED' : FN[e.fader] ?? 'MST');
+  const key = $derived(on ? keyLabel(execKeys(e)[0]) : '');
+  let held = $state<number | null>(null);
+  const v = $derived(held ?? x.level);
+  const out = latest((val: number) => engine.fire({ cmd: 'fader', page, slot: x.slot, value: val }));
+  let drag: Drag | null = null;
+  let start = { y: 0, v: 0 };
+  function down(ev: PointerEvent) {
+    if (!on || drag || ev.button !== 0) return;
+    start = { y: ev.clientY, v: x.level }; held = x.level;
+    drag = startDrag(ev.currentTarget as Element, ev, {
+      move: (m) => { held = Math.max(0, Math.min(1, start.v + (start.y - m.clientY) / 160)); out.push(held); },
+      end: () => { out.flush(); held = null; drag = null; },
+    });
+  }
+  function wheel(ev: WheelEvent) {
+    if (!on) return;
+    ev.preventDefault();
+    engine.fire({ cmd: 'fader', page, slot: x.slot, value: Math.max(0, Math.min(1, x.level - Math.sign(ev.deltaY) * 0.02)) });
+  }
+  let pressed = $state(false);
+  function kdown() { if (!e) return; pressed = true; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true }); }
+  function kup() { if (!e || !pressed) return; pressed = false; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: false }); }
+
+  // Arc from 225° (7 o'clock) clockwise to -45° (5 o'clock): 270° sweep.
+  function arc(r: number, frac: number) {
+    const a0 = (225 * Math.PI) / 180, a1 = a0 - frac * 1.5 * Math.PI;
+    const p = (a: number) => `${50 + r * Math.cos(a)} ${50 - r * Math.sin(a)}`;
+    return `M ${p(a0)} A ${r} ${r} 0 ${frac > 2 / 3 ? 1 : 0} 1 ${p(a1)}`;
+  }
+  const pct = $derived(`${Math.round(v * 100)}%`);
+  const col = $derived(x.running ? 'var(--run)' : '#e2b93b');
+</script>
+
+{#if look === 'dial'}
+  <div class="kd" class:s={size === 'S'} class:off={!on} data-kslot={x.slot}>
+    <div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}</div>
+    <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
+      <svg viewBox="0 0 100 100">
+        <path d={arc(40, 1)} class="track" />
+        {#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}
+        <circle cx="50" cy="50" r="29" class="cap" />
+        {#if on}<line x1="50" y1="50" x2={50 + 26 * Math.cos((225 - v * 270) * Math.PI / 180)} y2={50 - 26 * Math.sin((225 - v * 270) * Math.PI / 180)} class="ptr" />{/if}
+      </svg>
+      {#if on && size === 'L'}<span class="m rd">{fn} {pct}</span>{/if}
+    </div>
+    <button type="button" class="tile c key" class:sel={pressed} class:run={x.running && key === 'Go+'} disabled={!on}
+      onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>
+  </div>
+{:else}
+  <div class="kt" class:off={!on} class:run={x.running} data-kslot={x.slot}>
+    <div class="body" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
+      <svg viewBox="0 0 100 100" class="ring">
+        <path d={arc(40, 1)} class="track" />
+        {#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}
+      </svg>
+      <div class="txt">
+        <span class="m num">{page}.{x.slot}{#if on}<span class="fn">{fn}</span>{/if}</span>
+        <span class="name">{x.name || ' '}</span>
+        {#if on && size !== 'S'}<span class="m pc">{pct}</span>{/if}
+      </div>
+    </div>
+    <button type="button" class="key" class:sel={pressed} disabled={!on}
+      onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>
+  </div>
+{/if}
+
+<style>
+  .num { font-size: 9px; color: var(--dim); }
+  .name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e0e0e0; }
+  .track { fill: none; stroke: #2c2c2c; stroke-width: 9; stroke-linecap: round; }
+  .val { fill: none; stroke-width: 9; stroke-linecap: round; }
+  /* dial */
+  .kd { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; background: #141414; border: 1px solid var(--tile-line); border-radius: 2px; padding: 2px; }
+  .kd .top { display: flex; gap: 6px; align-items: baseline; min-width: 0; padding: 0 3px; height: 14px; }
+  .kd .dial { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; justify-content: center; align-items: center; touch-action: none; cursor: ns-resize; }
+  .kd svg { height: 100%; max-height: 92px; max-width: 100%; aspect-ratio: 1; }
+  .kd .key { flex: none; }
+  .kd .cap { fill: #262626; stroke: #333; stroke-width: 1.5; }
+  .kd .ptr { stroke: #ddd; stroke-width: 4; stroke-linecap: round; }
+  .kd .rd { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 9px; color: #c9b36a; pointer-events: none; }
+  .kd .key { height: 34px; font-size: 11px; touch-action: none; }
+  .kd .key:disabled { opacity: .3; }
+  .kd.off .dial { cursor: default; }
+  .kd.off { opacity: .55; }
+  .kd.s .top { height: 12px; }
+  .kd.s .key { height: 22px; font-size: 9px; }
+  .kd.s .num { font-size: 8px; }
+  /* tile */
+  .kt { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px; overflow: hidden; }
+  .kt.run { border-top: 2px solid var(--run); }
+  .kt .body { flex: 1; min-height: 0; display: flex; align-items: center; gap: 4px; padding: 2px 4px; touch-action: none; cursor: ns-resize; }
+  .kt .ring { height: 100%; max-height: 44px; aspect-ratio: 1; flex: none; }
+  .kt .txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+  .kt .fn { margin-left: 4px; color: #c9b36a; }
+  .kt .pc { font-size: 11px; color: #e2b93b; }
+  .kt .key { height: 22px; flex: none; border: 0; border-top: 1px solid #2a2a2a; background: #232323; color: #ddd; font-size: 10px; touch-action: none; }
+  .kt .key.sel { background: var(--sel-bg); }
+  .kt .key:disabled { color: transparent; }
+  .kt.off { opacity: .5; }
+  .kt.off .body { cursor: default; }
+</style>

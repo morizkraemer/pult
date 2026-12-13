@@ -7,6 +7,14 @@
   import { tick } from 'svelte';
   import { rights } from '../lib/rights.svelte';
   import { dragRing, gridWidth, ringDrag, rings, type ShownRing } from '../lib/ring.svelte';
+  import KnobExec from '../components/KnobExec.svelte';
+  import { execView } from '../lib/executors';
+  import type { WindowSettings } from '../lib/layout';
+
+  let { settings = {} }: { settings?: WindowSettings } = $props();
+  // PROTOTYPE knob executors: rows of knobs (4xx, 3xx) above each fader column.
+  const knobLook = $derived(settings.knobs === 'tiles' ? 'tile' : settings.knobs === 'dials' ? 'dial' : null);
+  const knobRowsWanted = $derived(typeof settings.knobRows === 'number' ? settings.knobRows : 2);
 
   const snap = $derived(engine.snap);
   const page = $derived(snap?.state.page ?? 1);
@@ -28,6 +36,10 @@
   const start = $derived(Math.min(first, Math.max(0, execs.length - fit)));
   const shown = $derived(execs.slice(start, start + fit));
   const per = $derived(shown.length ? (avail - 2 * (shown.length - 1)) / shown.length : 0);
+  // Knob rows: dials 64-120 px, tiles 50-62 px; fewer rows when short.
+  const knobH = $derived(knobLook === 'dial' ? Math.max(64, Math.min(124, (H - 250) / knobRowsWanted)) : Math.max(50, Math.min(62, (H - 250) / knobRowsWanted)));
+  const knobRows = $derived(!knobLook ? 0 : H - knobRowsWanted * knobH >= 230 ? knobRowsWanted : H - knobH >= 200 ? 1 : 0);
+  const knobSize = $derived(per < 70 ? 'S' : per < 110 ? 'M' : 'L');
   const keysShown = $derived(per >= 160 ? 4 : per >= 120 ? 3 : per >= 84 ? 2 : per >= 48 ? 1 : 0);
 
   // Controller rings on the faders (dragged here from a Button executors
@@ -62,7 +74,16 @@
 </script>
 
 <div class="strips" bind:this={stripsEl} bind:clientWidth={W} bind:clientHeight={H}>
-  {#each shown as x (x.slot)}<ExecutorStrip {x} {page} {keysShown} />{/each}
+  {#each shown as x (x.slot)}
+    {#if knobRows && engine.show}
+      <div class="kcol">
+        {#each [400, 300].slice(2 - knobRows) as row}
+          <div class="krow" style="height:{knobH}px"><KnobExec x={execView(engine.show, snap, page, row + x.slot)} {page} look={knobLook ?? 'dial'} size={knobSize} /></div>
+        {/each}
+        <ExecutorStrip {x} {page} {keysShown} />
+      </div>
+    {:else}<ExecutorStrip {x} {page} {keysShown} />{/if}
+  {/each}
   <div class="gm" class:short style="width:{gmW}px">
     {#if fit < execs.length}
       <div class="shift">
@@ -87,6 +108,8 @@
 </div>
 
 <style>
+  .kcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .krow { flex: none; display: flex; }
   .strips { height: 100%; display: flex; gap: 2px; padding: 3px; position: relative; overflow: hidden; }
   .ring { position: absolute; top: 1px; bottom: 1px; border: 2px solid var(--rc); border-radius: 3px; pointer-events: none; box-sizing: border-box; }
   .ring.idle { border-style: dashed; }

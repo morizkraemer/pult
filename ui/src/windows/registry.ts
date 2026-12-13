@@ -34,6 +34,9 @@ import PagesPool from './PagesPool.svelte';
 import RunningPlaybacks from './RunningPlaybacks.svelte';
 import PageSelector from '../components/PageSelector.svelte';
 import ButtonExecutors from './ButtonExecutors.svelte';
+import KnobExecutors from './KnobExecutors.svelte';
+import ConsoleWindow from './ConsoleWindow.svelte';
+import { CONSOLES } from '../lib/consoles';
 import { gridWidth, rings } from '../lib/ring.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
 import ColorPickerBar from './ColorPickerBar.svelte';
@@ -167,7 +170,26 @@ export const WINDOWS: WindowDef[] = [
   pool('layouts', 'Layouts', 'layouts', ['Pools']),
   { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
-  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector },
+  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 3 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector,
+    props: (w) => ({ settings: w.settings ?? {} }),
+    // PROTOTYPE knob executors (mockups A/B).
+    settings: [
+      { key: 'knobs', label: 'Knobs', default: 'none', choices: () => [{ value: 'none', label: 'None' }, { value: 'dials', label: 'Dials (A)' }, { value: 'tiles', label: 'Tiles (B)' }] },
+      { key: 'knobRows', label: 'Knob rows', default: 2, choices: () => [1, 2].map((n) => ({ value: n, label: String(n) })) },
+    ] },
+  // PROTOTYPE console builder: a console layout (usually shaped like a controller).
+  { type: 'console', name: 'Console', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ConsoleWindow, bar: PageSelector,
+    title: (w) => CONSOLES.find((c) => c.id === w.settings?.console)?.name ?? CONSOLES[0].name,
+    props: (w) => ({ settings: w.settings ?? {} }),
+    settings: [{ key: 'console', label: 'Console', default: 'f1', choices: () => CONSOLES.map((c) => ({ value: c.id, label: c.name })) }] },
+  // PROTOTYPE knob executors mockup C.
+  { type: 'knob-executors', name: 'Knob executors', tabs: ['Common', 'Playback'], min: { w: 4, h: 1 }, body: KnobExecutors, title: () => 'Knobs', bar: PageSelector,
+    props: (w) => ({ settings: w.settings ?? {} }),
+    settings: [
+      { key: 'rows', label: 'Rows', default: 2, choices: () => [{ value: 1, label: '1 (301 …)' }, { value: 2, label: '2 (401 …, 301 …)' }] },
+      { key: 'look', label: 'Look', default: 'dial', choices: () => [{ value: 'dial', label: 'Dials' }, { value: 'tile', label: 'Tiles' }] },
+      { key: 'align', label: 'Line up with Playbacks', default: true, choices: () => [{ value: true, label: 'Yes' }, { value: false, label: 'No' }] },
+    ] },
   { type: 'button-executors', name: 'Button executors', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ButtonExecutors,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [
