@@ -1436,8 +1436,8 @@ fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> 
             l => *l,
         };
         let f = match lit {
-            Light::Off => 0.06,
-            Light::Dim => 0.3,
+            Light::Off => 0.12,
+            Light::Dim => 0.4,
             _ => 1.0,
         };
         let sc = |v: u8| (v as f32 * f).round().max(if v > 0 { 1.0 } else { 0.0 }) as u8;
@@ -2348,6 +2348,65 @@ mod tests {
     }
 
     #[test]
+    fn section_colour_through_tick() {
+        let show = sample_show();
+        let st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let (slot, _) = first_exec(&show);
+        let f1 = "Traktor Kontrol F1";
+        let mut b = Binding {
+            device: f1.into(),
+            ..bind(
+                Control::Note {
+                    channel: 1,
+                    number: 0,
+                },
+                InputTarget::ExecutorKey {
+                    slot,
+                    key: 0,
+                    page: None,
+                },
+            )
+        };
+        b.color = Some([200, 100, 0]);
+        // Shift (pads mode) and ring pads as the F1 default has them.
+        let ring = Binding {
+            device: f1.into(),
+            ..bind(
+                Control::Note {
+                    channel: 1,
+                    number: 0,
+                },
+                InputTarget::RingPad { index: 0 },
+            )
+        };
+        let shift = Binding {
+            device: f1.into(),
+            ..bind(
+                Control::Note {
+                    channel: 1,
+                    number: 19,
+                },
+                InputTarget::PadsMode,
+            )
+        };
+        let bs = vec![b, ring, shift];
+        let mut rt = InputRuntime::default();
+        let (_, fb) = rt.tick(&show, &bs, &st, 0.02, &|_| true);
+        let pad: Vec<_> = fb
+            .iter()
+            .filter(|f| f.midi.starts_with(&BRIDGE_COLOR))
+            .collect();
+        assert_eq!(pad.len(), 1, "{fb:?}");
+        assert_eq!(
+            pad[0].midi,
+            [&BRIDGE_COLOR[..], &[0, 40, 20, 0, 0xf7]].concat()
+        );
+    }
+
+    #[test]
     fn section_colour_four_levels() {
         let f1 = "Traktor Kontrol F1";
         let mut b = Binding {
@@ -2364,11 +2423,11 @@ mod tests {
         let pad = |l| feedback_message(&b, Look::light(l), true).unwrap();
         assert_eq!(
             pad(Light::Off),
-            [&BRIDGE_COLOR[..], &[2, 6, 3, 0, 0xf7]].concat()
+            [&BRIDGE_COLOR[..], &[2, 12, 6, 0, 0xf7]].concat()
         );
         assert_eq!(
             pad(Light::Dim),
-            [&BRIDGE_COLOR[..], &[2, 30, 15, 0, 0xf7]].concat()
+            [&BRIDGE_COLOR[..], &[2, 40, 20, 0, 0xf7]].concat()
         );
         assert_eq!(
             pad(Light::On),
