@@ -234,6 +234,12 @@ export function ctlName(c: Controller, k: Ctl): string {
   return `${k.kind[0].toUpperCase()}${k.kind.slice(1)} ${i}`;
 }
 
+/** A control as a string key (field order independent). */
+export function controlKey(device: string, ct: InputControl): string {
+  const c = ct as Record<string, unknown>;
+  return [device, c.type, c.channel ?? '', c.number ?? '', c.index ?? '', c.universe ?? ''].join('|');
+}
+
 export function controlLabel(ct: InputControl | undefined): string {
   if (!ct) return '';
   switch (ct.type) {

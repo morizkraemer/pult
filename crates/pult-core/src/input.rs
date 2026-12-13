@@ -551,6 +551,9 @@ pub struct InputRuntime {
     /// Ring moves asked for by controls (device, columns, rows); the
     /// engine applies them to the show and clears this.
     pub ring_moves: Vec<(String, i16, i16)>,
+    /// Last value and time (engine seconds) of every control that moved
+    /// (not DMX), so screens can light the control up (Menu > Controllers).
+    pub hw: BTreeMap<(String, Control), (f32, f64)>,
 }
 
 /// Encoder step per tick of a relative encoder (the same as a wheel notch).
@@ -630,6 +633,9 @@ impl InputRuntime {
         let seen = self.seen.entry(ev.device.clone()).or_default();
         seen.kind = kind;
         seen.last_seen = now;
+        if kind != "dmx" {
+            self.hw.insert((ev.device.clone(), ev.control.clone()), (ev.value, now));
+        }
         if self.learning {
             self.learn_event(ev);
             return vec![];

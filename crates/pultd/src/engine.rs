@@ -532,6 +532,9 @@ impl Engine {
             // Devices whose ring pads play now (pads mode on, or no pads mode key).
             "ring_on": self.show.input.rings.iter().filter(|r| self.input.ring_on(&self.show.input.bindings, &r.device)).map(|r| r.device.clone()).collect::<Vec<_>>(),
             "error": self.input_error,
+            // Controls that moved in the last 30 s: value and seconds ago (lights them in Menu > Controllers).
+            "hw": self.input.hw.iter().filter(|(_, (_, t))| now - t < 30.0)
+                .map(|((d, c), (v, t))| json!({ "device": d, "control": c, "value": v, "ago": now - t })).collect::<Vec<_>>(),
         })
     }
 

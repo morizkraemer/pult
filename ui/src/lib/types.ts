@@ -221,7 +221,9 @@ export interface InputDevice {
   name: string; kind: 'midi' | 'hid' | 'dmx' | 'gamepad'; online: boolean; output: boolean;
   profile: { id: string; name: string; adds: string } | null; bindings: number; last_seen: number | null;
 }
-export interface InputState { learning: boolean; learned: Learned | null; devices: InputDevice[]; feedback: boolean[]; error: string | null; ring_on?: string[] }
+export interface InputState { learning: boolean; learned: Learned | null; devices: InputDevice[]; feedback: boolean[]; error: string | null; ring_on?: string[];
+  /** Controls that moved lately: last value (0..1) and seconds ago. */
+  hw?: { device: string; control: InputControl; value: number; ago: number }[] }
 
 export type SelectionSource = { group: number } | { fixture: FixtureId };
 export interface Programmer {

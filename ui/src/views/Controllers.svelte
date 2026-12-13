@@ -12,7 +12,7 @@
   import { gridWidth } from '../lib/ring.svelte';
   import { MODES } from '../lib/input';
   import {
-    bindingsFor, controlLabel, ctlName, EXTRA_PLAYS, findSections, fromTemplate, newId, readControllers, stripRows, stripsOf, TEMPLATES,
+    bindingsFor, controlKey, controlLabel, ctlName, EXTRA_PLAYS, findSections, fromTemplate, newId, readControllers, stripRows, stripsOf, TEMPLATES,
     type Controller, type Ctl, type CtlKind, type ExtraPlay, type RowPlay, type Section, type SectionKind,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
@@ -139,6 +139,16 @@
     const ids = new Set(sel);
     update((k) => ({ ...k, ctls: k.ctls.filter((x) => !ids.has(x.id)), sections: k.sections.map((s) => ({ ...s, ctls: s.ctls.filter((x) => !ids.has(x)) })).filter((s) => s.ctls.length) }));
     sel = [];
+  }
+  // Live hardware: a control lights while pressed or just moved; faders and knobs show their level.
+  const hw = $derived(new Map((inp?.hw ?? []).map((h) => [controlKey(h.device, h.control), h])));
+  function live(k: Ctl): { on: boolean; level: number | null } {
+    if (!k.control || !c?.device) return { on: false, level: null };
+    const h = hw.get(controlKey(c.device, k.control));
+    if (!h) return { on: false, level: null };
+    const button = k.control.type === 'note' || k.control.type === 'button' || ((k.kind === 'key' || k.kind === 'pad') && k.control.type === 'cc');
+    const rel = !!k.mode && k.mode !== 'auto';
+    return { on: h.ago < 0.4 || (button && h.value >= 0.5), level: button || rel ? null : h.value };
   }
   const one = $derived(sel.length === 1 ? c?.ctls.find((k) => k.id === sel[0]) ?? null : null);
   const setCtl = (id: string, patch: Partial<Ctl>) => update((k) => ({ ...k, ctls: k.ctls.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
@@ -289,8 +299,10 @@
             onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
             {#each c.ctls as k (k.id)}
               {@const p = shift(k)}
-              <div class="cx {k.kind}" class:sel={sel.includes(k.id)} class:learn={queue[0] === k.id} class:unl={!k.control && !!c.device}
+              {@const lv = live(k)}
+              <div class="cx {k.kind}" class:lit={lv.on} class:sel={sel.includes(k.id)} class:learn={queue[0] === k.id} class:unl={!k.control && !!c.device}
                 style="left:{p.x * CELL + 2}px;top:{p.y * CELL + 2}px;--sc:{colorOf(k.id) || '#3a3a3a'}">
+                {#if lv.level != null}<i class="lvl" style="height:{lv.level * 100}%"></i>{/if}
                 <span class="ic"></span>
                 <span class="m cl">{label(k)}</span>
                 <span class="m cc">{k.control ? controlLabel(k.control) : c.device ? '?' : ''}</span>
@@ -424,6 +436,9 @@
   .board.place { cursor: copy; }
   .cx { position: absolute; width: calc(var(--cell) - 4px); height: calc(var(--cell) - 4px); border: 1px solid #333; border-left: 3px solid var(--sc); border-radius: 3px; background: #1c1c1c;
     display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 2px 1px; box-sizing: border-box; overflow: hidden; cursor: grab; }
+  .cx.lit { border-color: #f0c040; box-shadow: 0 0 10px rgba(240, 192, 64, .55); }
+  .cx.lit .ic { background: #f0c040 !important; border-color: #f0c040 !important; box-shadow: none !important; }
+  .lvl { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(240, 192, 64, .16); border-top: 1px solid rgba(240, 192, 64, .6); pointer-events: none; }
   .cx.sel { border-color: var(--sel-line); background: var(--sel-bg); border-left-color: var(--sc); }
   .cx.learn { border-color: #e2b93b; box-shadow: 0 0 0 1px #e2b93b; animation: pulse 1.2s ease-in-out infinite; }
   .cx.unl .cc { color: #a86a3a; }
