@@ -137,7 +137,7 @@
       {/if}
       <div class="wb" class:pool={tile} use:scrollbar style="zoom:{zoom(w)}">
         {#if def}
-          <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, list: w.settings?.display === 'list', move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />
+          <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, list: w.settings?.display === 'list', first: typeof w.settings?.firstIndex === 'number' ? w.settings.firstIndex : 1, move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />
         {:else}
           <p class="dim" style="margin:8px">Unknown window "{w.type}". Delete it in its settings.</p>
         {/if}

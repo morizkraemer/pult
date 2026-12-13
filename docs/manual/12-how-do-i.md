@@ -218,6 +218,11 @@ end) or a custom curve with a **Min · DMX** where the lamp starts to glow,
 then tap **All *type*** for every fixture of that type, or **n fixtures** and
 Apply for just these. → [DMX curves](03-patch.md#dmx-curves)
 
+### …make a pool window start at object 41?
+
+Tap the pool's title block for its settings, then **First index** >
+**Type…** > `41`. **1** sets it back. → [Window types](02-views-and-windows.md#window-types)
+
 ### …go back to an older version?
 
 Menu > Backup > Versions > **Load** (tap twice).

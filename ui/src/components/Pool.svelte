@@ -46,28 +46,34 @@
   const canSearch = $derived(!!head?.list && head.w >= 2 && head.h >= 2);
   const searching = $derived(canSearch && q.trim() !== '');
   let lc: ListCursorRef | null = null;
+  // MA3 First Index: the window starts at this object number; objects below it are not shown (search still finds them).
+  const first = $derived(Math.min(MAX_ID, Math.max(1, Math.round(head?.first ?? 1))));
+  $effect(() => { void first; more = 1; });
   const slots = $derived.by(() => {
     if (searching) return tiles.filter((t) => matches(t, q)).sort((a, b) => a.id - b.id);
-    if (!showEmpty) return [...tiles].sort((a, b) => a.id - b.id);
+    const mine = tiles.filter((t) => t.id >= first);
+    if (!showEmpty) return mine.sort((a, b) => a.id - b.id);
+    // Slots are counted from the first index: `top` = slots up to the last stored object.
+    const top = Math.max(0, ...mine.map((t) => t.id - first + 1));
+    const room = MAX_ID - first + 1;
+    const byId = new Map(mine.map((t) => [t.id, t]));
+    const make = (n: number) => Array.from({ length: n }, (_, i) => byId.get(i + first) ?? { id: i + first, label: '' });
     if (head) {
       // One row high: the pinned title would hide the first slot of every later row, so each row keeps that cell free.
       if (asList) {
         // Two rows per grid cell; a window of empty rows below the last object (title row = first cell).
         const page = head.h * 2;
-        const max = Math.min(MAX_ID, Math.max(page - 2, ...tiles.map((t) => t.id)) + (fixed ? 0 : page * more));
-        const byId = new Map(tiles.map((t) => [t.id, t]));
-        return Array.from({ length: max }, (_, i) => byId.get(i + 1) ?? { id: i + 1, label: '' });
+        return make(Math.min(room, Math.max(page - 2, top) + (fixed ? 0 : page * more)));
       }
       const per = oneRow ? cols - 1 : cols;
-      const max = Math.min(MAX_ID, Math.max(cols * head.h - 1, ...tiles.map((t) => t.id)) + (fixed ? 0 : per * head.h * more));
+      const max = Math.min(room, Math.max(cols * head.h - 1, top) + (fixed ? 0 : per * head.h * more));
       const count = oneRow ? Math.ceil(max / per) * per : Math.ceil((max + 1) / cols) * cols - 1;
-      const byId = new Map(tiles.map((t) => [t.id, t]));
-      return Array.from({ length: count }, (_, i) => byId.get(i + 1) ?? { id: i + 1, label: '' });
+      return make(Math.min(room, count));
     }
     const max = Math.max(minSlots, ...tiles.map((t) => t.id));
     const count = columns > 0 ? Math.ceil(max / columns) * columns : max;
-    const byId = new Map(tiles.map((t) => [t.id, t]));
-    return Array.from({ length: count }, (_, i) => byId.get(i + 1) ?? { id: i + 1, label: '' });
+    const all = new Map(tiles.map((t) => [t.id, t]));
+    return Array.from({ length: count }, (_, i) => all.get(i + 1) ?? { id: i + 1, label: '' });
   });
 
   const CURSOR = { items: '[data-key]', key: (el: HTMLElement) => el.dataset.key, ref: (c: ListCursorRef) => (lc = c) };

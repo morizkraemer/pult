@@ -41,7 +41,9 @@ export interface WindowSpec extends Rect {
 }
 
 /** What a pool needs to draw its title tile: the window's size in cells and its move / settings handler. */
-export interface PoolHead { title: string; mark?: string; w: number; h: number; move: (e: PointerEvent) => void; /** Window setting Display = List: one object per row (Pult addition, MA3 pools are tiles only). */ list?: boolean }
+export interface PoolHead { title: string; mark?: string; w: number; h: number; move: (e: PointerEvent) => void; /** Window setting Display = List: one object per row (Pult addition, MA3 pools are tiles only). */ list?: boolean;
+  /** MA3 pool setting First Index: the window starts at this object number (default 1). */
+  first?: number }
 
 export interface View {
   id: number;

@@ -16,6 +16,7 @@
   import Help from './Help.svelte';
   import SequenceSettings from './SequenceSettings.svelte';
   import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
+  import { calc } from '../lib/calc.svelte';
 
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
@@ -109,6 +110,12 @@
             {#each d.choices(engine.show) as c}
               <button type="button" class="btn" class:on={cur === c.value} onclick={() => screens.setWindowSettings(win.id, { [d.key]: c.value })}>{c.label}</button>
             {/each}
+            {#if d.number}
+              {@const nr = d.number}
+              <button type="button" class="btn num" class:on={!d.choices(engine.show).some((c) => c.value === cur)} aria-label="Type {d.label}"
+                onclick={(e) => calc.open({ title: d.label, value: Number(cur), min: nr.min, max: nr.max, integer: true, anchor: (e.currentTarget as Element).getBoundingClientRect(),
+                  apply: (v) => screens.setWindowSettings(win.id, { [d.key]: Math.min(nr.max, Math.max(nr.min, Math.round(v))) }) })}>{d.choices(engine.show).some((c) => c.value === cur) ? 'Type…' : cur}</button>
+            {/if}
           </div>
         </div>
       {/each}
