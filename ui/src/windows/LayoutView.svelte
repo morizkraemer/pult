@@ -30,7 +30,7 @@
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
-  import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
+  import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snap as snapHalf,
     type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -779,6 +779,11 @@
     <span class="v">{#if on.length}{on.map((r) => (String(r.id) === '–' ? r.name : `${r.id} ${r.name}`)).join(', ')}{:else}<span class="dim">{rows.length ? `${title}…` : empty}</span>{/if}</span><span class="car">▾</span>
   </button>
 {/snippet}
+{#snippet nm(text: string, w: number, size: number, x: number, y: number, cls: string, fill: string | undefined, anchor: 'start' | 'middle' = 'start', down = false)}
+  <!-- A name that shrinks, then wraps to two lines, before it is cut (Moriz 13 Dec). y = the last line's baseline (down: the first's). -->
+  {@const f = fitName(text, w, size)}
+  <text {x} y={down ? y : y - (f.lines.length - 1) * f.size * 1.1} class={cls} {fill} text-anchor={anchor} style="font-size:{f.size}px">{#each f.lines as l, i (i)}<tspan {x} dy={i ? f.size * 1.1 : 0}>{l}</tspan>{/each}</text>
+{/snippet}
 {#snippet stepper2(label: string, val: number | undefined, fn: (d: number) => void, step = 0.25)}
   <div class="fld"><span class="fl">{label}</span>
     <button type="button" class="tile c pm" onclick={() => fn(-step)}>−</button><span class="fv m">{val === undefined ? '–' : r2(val)}</span><button type="button" class="tile c pm" onclick={() => fn(step)}>+</button></div>
@@ -963,7 +968,7 @@
                 <rect x="-0.05" y="0.11" width="0.1" height="0.07" rx="0.02" fill="#9a9a9a" />
               </g>
             {/if}
-            {#if flag('name', it) && ppu * r > 12}<text y={r + 0.26} text-anchor="middle" class="oid" style={inText(it) ? `font-size:${nameSize(it, 0.2)}px` : ''}>{fit(inText(it) || p?.name, sz.w + 0.3, nameSize(it, 0.2))}</text>{/if}
+            {#if flag('name', it) && ppu * r > 12}{@render nm(inText(it) || p?.name || '', sz.w + 0.3, nameSize(it, 0.2), 0, r + 0.26, 'oid', undefined, 'middle', true)}{/if}
           {/if}
         {:else if it.obj?.kind === 'cue'}
           <!-- Cue element (MA3 cue on a layout): number, name, its colour; lit = current cue, dashed = next. -->
@@ -982,7 +987,7 @@
             {#if ppu * sz.h > 22}
               <text x={-sz.w / 2 + 0.16} y={-sz.h / 2 + 0.5} class="cnum" fill={cur ? '#b9e0bb' : '#e6e6e6'}>{q.cue}</text>
               <text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.44} text-anchor="end" class="oid">S{q.seq}{(it.action ?? 'default') !== 'default' && flag('action', it) ? ` · ${ACTION_LABEL[it.action ?? 'default']}` : ''}</text>
-              <text x={-sz.w / 2 + 0.16} y={sz.h / 2 - 0.2} class="oname" fill={cur ? '#b9e0bb' : '#cfcfcf'} style={inText(it) ? `font-size:${nameSize(it, 0.3)}px` : ''}>{fit(inText(it) || q.c?.name || '(no cue)', sz.w - 0.3, nameSize(it, 0.3))}</text>
+              {@render nm(inText(it) || q.c?.name || '(no cue)', sz.w - 0.3, nameSize(it, 0.3), -sz.w / 2 + 0.16, sz.h / 2 - 0.2, 'oname', cur ? '#b9e0bb' : '#cfcfcf')}
             {/if}
             {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
           </g>
@@ -1017,7 +1022,7 @@
               {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
               {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
-              {#if flag('name', it)}<text x={-sz.w / 2 + 0.22} y={sz.h / 2 - 0.2} class="oname" fill={rel === 'all' ? '#e3c04d' : '#e6e6e6'} style={inText(it) ? `font-size:${nameSize(it, 0.3)}px` : ''}>{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>{/if}
+              {#if flag('name', it)}{@render nm(name, sz.w - 0.3, nameSize(it, 0.3), -sz.w / 2 + 0.22, sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6')}{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
               {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
               {#if prInto && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}

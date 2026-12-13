@@ -249,3 +249,26 @@ export function sameLayouts(a: Layout[], b: Layout[]): boolean {
 /** True when `b` lies inside `a` (plan boxes). */
 export const containsBox = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
   b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
+
+/**
+ * A name on an element of width `w` at font `size` (plan units): one line if it
+ * fits, else a slightly smaller font, else two lines (word wrap), and only then
+ * cut with "…". Width estimate: 0.56 em per character.
+ */
+export function fitName(s: string, w: number, size: number): { lines: string[]; size: number } {
+  const per = (sz: number) => Math.max(3, Math.floor(w / (sz * 0.56)));
+  if (s.length <= per(size)) return { lines: [s], size };
+  const small = size * 0.85;
+  if (s.length <= per(small)) return { lines: [s], size: small };
+  const n = per(small), lines: string[] = [];
+  let rest = s.trim();
+  while (rest && lines.length < 2) {
+    if (rest.length <= n) { lines.push(rest); rest = ''; break; }
+    const cut = rest.lastIndexOf(' ', n);
+    const at = cut > n / 3 ? cut : n;
+    lines.push(rest.slice(0, at).trim());
+    rest = rest.slice(at).trim();
+  }
+  if (rest) lines[1] = (lines[1] + ' ' + rest).slice(0, n - 1).trimEnd() + '…';
+  return { lines, size: small };
+}

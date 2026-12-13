@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrange, gridAfterLasso, lasso, lassoCells, layoutTitle, look, place, readLayouts } from './layouts';
-import { cueRef, duplicate, objWords } from './layouts';
+import { cueRef, duplicate, fitName, objWords } from './layouts';
 
 describe('layouts', () => {
   it('reads only well-formed layouts', () => {
@@ -94,5 +94,16 @@ describe('duplicate', () => {
     expect(d[0].grid).toBeUndefined();
     expect(d[0].x).toBeGreaterThan(4);
     expect(d[1].x - d[0].x).toBe(2);
+  });
+});
+
+describe('fitName', () => {
+  it('keeps, shrinks, wraps, then cuts', () => {
+    expect(fitName('RGB', 2, 0.3)).toEqual({ lines: ['RGB'], size: 0.3 });
+    expect(fitName('Dimmers1234', 1.7, 0.3).lines).toEqual(['Dimmers1234']);
+    expect(fitName('Dimmer wave fast', 1.7, 0.3).lines).toEqual(['Dimmer wave', 'fast']);
+    const l = fitName('A very long name that never fits here', 1.7, 0.3).lines;
+    expect(l).toHaveLength(2);
+    expect(l[1].endsWith('…')).toBe(true);
   });
 });
