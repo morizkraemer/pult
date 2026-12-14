@@ -120,7 +120,7 @@ the Faders and Buttons surfaces.
 
 Like MA3's encoder handles, a knob executor can fire key functions when you
 turn it instead of moving its value. In *Executor settings*, tap the knob
-(or fader) part: below its functions, **Turn** has a **◀ Left** and a
+part (knob executors only; faders have none): below its functions, **Turn** has a **◀ Left** and a
 **Right ▶** tile: tap one and pick *Value* (default, moves the value both ways) or any key function
 (Go-, Go+, Top, Off, Flash, Select ...). For example Left = Go-, Right = Go+
 steps through the cues. Each notch fires the function once.

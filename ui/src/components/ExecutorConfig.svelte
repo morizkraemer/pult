@@ -294,6 +294,7 @@
           <button type="button" class="tile" class:sel={e.fader === f.id} onclick={() => setFader(f.id)}><span class="l">{f.label}</span><span class="n">{f.help}</span></button>
         {/each}
       </div>
+      {#if hw?.kind === 'knob'}
       {#each [['turn', 'Turn'], ['hold', 'Key held + turn']] as [layer, title]}
         {@const l = layer as 'turn' | 'hold'}
         <div class="sh hk">{title}</div>
@@ -308,6 +309,7 @@
         </div>
       {/each}
       <div class="dim note">Turning needs an endless encoder or the screen knob; knobs with an end stop (like the F1's) always move the value. With a Key held layer, Go / Toggle / Off on the key fire when you let go, and not at all if you turned.</div>
+      {/if}
     {:else if pane === 'object'}
       <div class="sh">Sequences</div>
       <div class="list">
