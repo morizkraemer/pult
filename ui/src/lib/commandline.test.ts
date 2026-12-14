@@ -365,6 +365,33 @@ describe('cue editing and programmer modes', () => {
     expect(() => run(`Move Cue ${nums[1]} Thru At ${nums[0]}`)).toThrow('in the way');
     expect(run('Update Cue 2').commands).toEqual([{ cmd: 'update', sequence: 1, cue: 2 }]);
   });
+  it('copies and moves cues across sequences (MA3 Copy Cue)', () => {
+    const cue = (number: number) => ({ number, name: '', fade: 0, delay: 0, trigger: { kind: 'go' as const }, lines: [] });
+    const two: Show = { ...show, sequences: [show.sequences[0], { ...show.sequences[0], id: 2, name: 'B', cues: [1, 12].map(cue) }] };
+    const r2 = (text: string) => plan(parse(text), ctx({ show: two }));
+    const cc = (number: number, to: number, extra = {}) => ({ op: 'copy_cue', sequence: 1, number, to, to_sequence: 2, ...extra });
+    // Moriz's line: open Thru onto a taken cue 1 asks, then merges; the rest fit before cue 12.
+    expect(r2('Copy Sequence 1 Cue 1 Thru At Sequence 2 Cue 1')).toEqual({ commands: [], copyAsk: { target: 'Sequence 2 Cue 1', options: ['merge', 'overwrite'] } });
+    expect(r2('Copy Sequence 1 Cue 1 Thru At Sequence 2 Cue 1 /Merge').commands).toEqual([{ cmd: 'edit_batch', edits: [cc(2, 2), cc(3.5, 3.5), cc(1, 1, { mode: 'merge' })] }]);
+    // Spacing kept; squeezed by tens before the next cue (MA3: 11, 11.1, 11.3 style).
+    expect(r2('Copy Cue 1 Thru 3.5 At Sequence 2 Cue 5').commands).toEqual([{ cmd: 'edit_batch', edits: [cc(1, 5), cc(2, 6), cc(3.5, 7.5)] }]);
+    expect(r2('Copy Cue 1 Thru 3.5 At Sequence 2 Cue 10').commands).toEqual([{ cmd: 'edit_batch', edits: [cc(1, 10), cc(2, 10.1), cc(3.5, 10.25)] }]);
+    // + lists out of order and reversed ranges: whole steps.
+    expect(r2('Copy Cue 3.5 + 1 At Sequence 2 Cue 20').commands).toEqual([{ cmd: 'edit_batch', edits: [cc(3.5, 20), cc(1, 21)] }]);
+    expect(r2('Copy Cue 3.5 Thru 1 At Sequence 2 Cue 20').commands).toEqual([{ cmd: 'edit_batch', edits: [cc(1, 20), cc(2, 21), cc(3.5, 22)] }]);
+    // At Sequence n alone keeps the numbers; At Cue n Sequence m works too.
+    expect(r2('Copy Cue 2 At Sequence 2').commands).toEqual([{ cmd: 'edit', ...cc(2, 2) }]);
+    expect(r2('Copy Cue 2 At Cue 30 Sequence 2').commands).toEqual([{ cmd: 'edit', ...cc(2, 30) }]);
+    // Same sequence ranges copy too.
+    expect(r2('Copy Cue 1 Thru 2 At 5').commands).toEqual([{ cmd: 'edit_batch', edits: [
+      { op: 'copy_cue', sequence: 1, number: 1, to: 5 }, { op: 'copy_cue', sequence: 1, number: 2, to: 6 }] }]);
+    // Move to another sequence = copy there, delete here; a taken cue is an error.
+    expect(r2('Move Cue 2 Thru 3.5 At Sequence 2 Cue 4').commands).toEqual([{ cmd: 'edit_batch', edits: [
+      cc(2, 4), cc(3.5, 5.5), { op: 'delete_cue', sequence: 1, number: 2 }, { op: 'delete_cue', sequence: 1, number: 3.5 }] }]);
+    expect(() => r2('Move Cue 1 At Sequence 2')).toThrow('taken');
+    expect(() => r2('Copy Cue 1 Thru 3.5 At Sequence 2 Cue 11.999')).toThrow('do not fit');
+    expect(() => r2('Copy Cue 1 At Sequence 9 Cue 1')).toThrow('no sequence 9');
+  });
   it('toggles Blind, Highlight and Freeze', () => {
     expect(run('Blind').commands).toEqual([{ cmd: 'blind', on: true }]);
     expect(run('Blind', { modes: { blind: true } }).commands).toEqual([{ cmd: 'blind', on: false }]);

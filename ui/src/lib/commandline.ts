@@ -36,6 +36,8 @@ export interface Parsed {
   at?: AtValue;
   /** Second object after At, for `Assign Sequence 3 At Executor 5`. */
   atObject?: ObjRef;
+  /** `Copy Cue 1 At Sequence 2 Cue 5`: the target cue's sequence. */
+  atSequence?: ObjRef;
   label?: string;
   options: string[];
   /** MA3 `Store Default` (/Remove): the selection's own default values. */
@@ -354,7 +356,10 @@ export function parse(text: string): Parsed {
       // "Group 1 + Group 3" continues the same list, as "Group 1 + 3" does.
       if ((current as ObjRef | null)?.kind === w.obj && signPending) { signPending = false; i++; continue; }
       current = { kind: w.obj, spans: [] };
-      if (afterAt) p.atObject = current;
+      // At Sequence 2 Cue 5 / At Cue 5 Sequence 2: a cue of another sequence.
+      if (afterAt && p.atObject?.kind === 'sequence' && w.obj === 'cue') { p.atSequence = p.atObject; p.atObject = current; }
+      else if (afterAt && p.atObject?.kind === 'cue' && w.obj === 'sequence' && !p.atSequence) p.atSequence = current;
+      else if (afterAt) p.atObject = current;
       else if (afterIf && !p.ifObject) p.ifObject = current;
       else p.objects.push(current);
       // "- Fixture 3" / "Group 1 - Fixture 3": the sign belongs to the new object.
@@ -717,6 +722,98 @@ export function currentName(ctx: Context, words: string): string | undefined {
       default: return isPool(o.kind) ? poolItems(o.kind, s, ctx.pools)?.find((x) => x.id === single(o))?.name : undefined;
     }
   } catch { return undefined; }
+}
+
+/**
+ * Copy / Move cues (MA3 Copy Cue): one cue, Thru ranges (open Thru = to the
+ * last cue), + lists, in the same sequence or At Sequence n [Cue m] (no cue
+ * number = the same numbers). Cues listed in rising order keep their
+ * spacing from the first cue; reversed ranges and lists out of order land
+ * on whole steps. When the spaced cues would reach the next existing cue,
+ * the spacing shrinks by tens until they fit before it (MA3: Copy Cue 1
+ * Thru 4 At 11 with cue 12 there gives 11, 11.1, 11.3). Only the first
+ * target can then be a taken cue: Copy asks /Merge or /Overwrite. One
+ * edit_batch = one Oops step.
+ */
+function planCueCopy(p: Parsed, ctx: Context, first: ObjRef, opt: CopyOption | undefined,
+  ask: (target: string, options: CopyOption[]) => Plan): Plan {
+  const Verb = p.verb === 'copy' ? 'Copy' : 'Move';
+  const sequence = cueSequence(ctx, p);
+  const seq = ctx.show.sequences.find((q) => q.id === sequence);
+  if (!seq) throw new Error(`no sequence ${sequence}`);
+  const toSeqId = p.atSequence ? single(p.atSequence)
+    : p.atObject?.kind === 'sequence' ? single(p.atObject) : sequence;
+  const toSeq = ctx.show.sequences.find((q) => q.id === toSeqId);
+  if (!toSeq) throw new Error(`no sequence ${toSeqId}`);
+  const other = toSeqId !== sequence;
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const range = first.spans.length > 1 || first.spans[0]?.to !== undefined;
+  const nums = range ? cueNumbers(first, seq) : [single(first)];
+  if (!nums.length) throw new Error('no cues in that range');
+  for (const n of nums) if (!seq.cues.some((c) => c.number === n)) throw new Error(`no cue ${n} in sequence ${sequence}`);
+  const toTyped = p.at && 'level' in p.at ? p.at.level : p.atObject?.kind === 'cue' ? single(p.atObject) : undefined;
+  if (toTyped === undefined && !other) throw new Error(`${Verb} Cue <n> At <n>, or At Sequence <n> Cue <n>`);
+  const seqArgs = other ? { to_sequence: toSeqId } : {};
+
+  // Same sequence, Move: renumber (ranges keep their spacing, as before).
+  if (p.verb === 'move' && !other) {
+    const to = toTyped!;
+    if (!range) return { commands: [{ cmd: 'edit', op: 'renumber_cue', sequence, number: nums[0], to }] };
+    const sorted = [...nums].sort((a, b) => a - b);
+    const d = to - sorted[0];
+    if (d === 0) return { commands: [] };
+    const r = (n: number) => r3(n + d);
+    const moving = new Set(sorted);
+    const clash = seq.cues.find((c) => !moving.has(c.number) && sorted.some((n) => r(n) === c.number));
+    if (clash) throw new Error(`cue ${clash.number} is in the way; move it first`);
+    if (r(sorted[0]) <= 0) throw new Error('cue numbers start above 0');
+    // Moving up: the last cue first, so no cue lands on one still to move.
+    const order = d > 0 ? [...sorted].reverse() : sorted;
+    return { commands: [{ cmd: 'edit_batch', edits: order.map((n) => ({ op: 'renumber_cue', sequence, number: n, to: r(n) })) }] };
+  }
+
+  // Target numbers. At Sequence n without a cue: the same numbers.
+  let targets: number[];
+  if (toTyped === undefined) targets = [...nums];
+  else {
+    const rising = nums.every((n, i) => i === 0 || n > nums[i - 1])
+      && first.spans.every((s) => s.to === undefined || s.to === 'Infinity' || parseFloat(s.to) >= parseFloat(s.from));
+    const offs = nums.map((n, i) => (rising ? n - nums[0] : i));
+    const start = toTyped;
+    // Cues being copied out of the way do not block (same sequence only).
+    const blockers = toSeq.cues.map((c) => c.number).filter((n) => n > start);
+    const next = blockers.length ? Math.min(...blockers) : Infinity;
+    let k = 1;
+    const span = Math.max(...offs);
+    while (start + span * k >= next) {
+      k /= 10;
+      if (k < 0.001) throw new Error(`the cues do not fit between cue ${start} and cue ${next}`);
+    }
+    targets = offs.map((o) => r3(start + o * k));
+    // No two cues on one number after rounding.
+    if (new Set(targets).size !== targets.length) throw new Error(`the cues do not fit between cue ${start} and cue ${next}`);
+  }
+  if (targets[0] <= 0) throw new Error('cue numbers start above 0');
+  const taken = (n: number) => toSeq.cues.some((c) => c.number === n);
+  const pairs = nums.map((n, i) => [n, targets[i]] as const).filter(([n, t]) => other || n !== t);
+  if (!pairs.length) return { commands: [] };
+  const hit = pairs.filter(([, t]) => taken(t));
+  if (p.verb === 'move') {
+    // Move to another sequence (MA3 Cut + Paste): copy, then delete here.
+    if (hit.length) throw new Error(`cue ${hit[0][1]} in sequence ${toSeqId} is taken; move it first`);
+    return { commands: [{ cmd: 'edit_batch', edits: [
+      ...pairs.map(([n, t]) => ({ op: 'copy_cue', sequence, number: n, to: t, ...seqArgs })),
+      ...pairs.map(([n]) => ({ op: 'delete_cue', sequence, number: n })),
+    ] }] };
+  }
+  const where = other ? `Sequence ${toSeqId} Cue` : 'Cue';
+  if (hit.length && opt !== 'merge' && opt !== 'overwrite') return ask(`${where} ${hit.map(([, t]) => t).join(', ')}`, ['merge', 'overwrite']);
+  const edit = ([n, t]: readonly [number, number]) => ({ op: 'copy_cue', sequence, number: n, to: t, ...seqArgs, ...(taken(t) ? { mode: opt } : {}) });
+  // New cues first, cues onto taken cues last: a source cue is copied
+  // before anything merges into it.
+  const ordered = [...pairs.filter(([, t]) => !taken(t)), ...pairs.filter(([, t]) => taken(t))];
+  if (ordered.length === 1) return { commands: [{ cmd: 'edit', ...edit(ordered[0]) }] };
+  return { commands: [{ cmd: 'edit_batch', edits: ordered.map(edit) }] };
 }
 
 /** Cue numbers an object names, read against the sequence's cues (Thru takes every cue in between). */
@@ -1312,38 +1409,10 @@ export function plan(p: Parsed, ctx: Context): Plan {
         }
         return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: k, from: id, to }], ...(p.verb === 'move' && to !== id ? { follow: { kind: k, moves: str([[id, to]]) } } : {}) };
       }
-      // Copy Cue 2 At 5, Move Cue 2 At 5 (Move renumbers).
+      // Copy Cue 2 At 5, Move Cue 2 At 5 (Move renumbers), and to another
+      // sequence: Copy Sequence 1 Cue 1 Thru At Sequence 2 Cue 1.
       if (first?.kind !== 'cue') throw new Error(`${Verb} Cue <n> At <n>`);
-      const sequence = cueSequence(ctx, p);
-      const to = p.at && 'level' in p.at ? p.at.level : p.atObject?.kind === 'cue' ? single(p.atObject) : undefined;
-      if (to === undefined) throw new Error(`${p.verb === 'copy' ? 'Copy' : 'Move'} Cue <n> At <n>`);
-      // Move Cue 1 Thru At 2, Move Cue 1 Thru 5 At 11: the cues keep their
-      // spacing and shift by (target - first cue); one Oops step.
-      if (p.verb === 'move' && (first.spans.length > 1 || first.spans[0]?.to !== undefined)) {
-        const seq = ctx.show.sequences.find((q) => q.id === sequence);
-        const nums = cueNumbers(first, seq).sort((a, b) => a - b);
-        if (!nums.length) throw new Error('no cues in that range');
-        const d = to - nums[0];
-        if (d === 0) return { commands: [] };
-        const r = (n: number) => Math.round((n + d) * 1000) / 1000;
-        const moving = new Set(nums);
-        const clash = (seq?.cues ?? []).find((c) => !moving.has(c.number) && nums.some((n) => r(n) === c.number));
-        if (clash) throw new Error(`cue ${clash.number} is in the way; move it first`);
-        if (r(nums[0]) <= 0) throw new Error('cue numbers start above 0');
-        // Moving up: the last cue first, so no cue lands on one still to move.
-        const order = d > 0 ? [...nums].reverse() : nums;
-        return { commands: [{ cmd: 'edit_batch', edits: order.map((n) => ({ op: 'renumber_cue', sequence, number: n, to: r(n) })) }] };
-      }
-      const number = single(first);
-      // Onto an existing cue (MA3): /Merge adds its lines, /Overwrite replaces them.
-      const there = to !== number && ctx.show.sequences.find((q) => q.id === sequence)?.cues.some((c) => c.number === to);
-      if (there && p.verb === 'copy') {
-        if (opt !== 'merge' && opt !== 'overwrite') return ask(`Cue ${to}`, ['merge', 'overwrite']);
-        return { commands: [{ cmd: 'edit', op: 'copy_cue', sequence, number, to, mode: opt }] };
-      }
-      return { commands: [p.verb === 'copy'
-        ? { cmd: 'edit', op: 'copy_cue', sequence, number, to }
-        : { cmd: 'edit', op: 'renumber_cue', sequence, number, to }] };
+      return planCueCopy(p, ctx, first, opt, ask);
     }
 
     case 'release': case 'invert': case 'align': {

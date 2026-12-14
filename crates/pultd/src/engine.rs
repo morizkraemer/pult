@@ -1691,6 +1691,40 @@ mod tests {
     }
 
     #[test]
+    fn copy_cues_to_another_sequence_is_one_oops_step() {
+        let mut e = engine();
+        let src = e.show.sequences[0].clone();
+        let mut dest = src.clone();
+        dest.id = src.id + 1000;
+        dest.cues.truncate(1);
+        e.show.sequences.push(dest.clone());
+        let first = src.cues[0].number;
+        let mut edits: Vec<String> = src.cues[1..]
+            .iter()
+            .map(|c| {
+                format!(
+                    r#"{{"op":"copy_cue","sequence":{},"number":{},"to":{},"to_sequence":{}}}"#,
+                    src.id, c.number, c.number, dest.id
+                )
+            })
+            .collect();
+        edits.push(format!(
+            r#"{{"op":"copy_cue","sequence":{},"number":{first},"to":{first},"to_sequence":{},"mode":"overwrite"}}"#,
+            src.id, dest.id
+        ));
+        cmd(
+            &mut e,
+            &format!(r#"{{"cmd":"edit_batch","edits":[{}]}}"#, edits.join(",")),
+        )
+        .unwrap();
+        let d = e.show.sequence(dest.id).unwrap();
+        assert_eq!(d.cues.len(), src.cues.len());
+        assert_eq!(d.cues[0].lines, src.cues[0].lines);
+        cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
+        assert_eq!(e.show.sequence(dest.id).unwrap().cues.len(), 1);
+    }
+
+    #[test]
     fn profile_default_layout_only_when_unmapped() {
         let mut e = engine();
         e.device_connected("Traktor Kontrol F1");

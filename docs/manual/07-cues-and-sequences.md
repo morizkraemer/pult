@@ -344,6 +344,9 @@ don't visibly move while fading up. MIB runs as soon as the cue's fade ends.
 |----|------|
 | Copy a cue | `Copy Cue 2 At 7` |
 | Merge two cues | `Copy Cue 2 At 1 /Merge` adds cue 2's lines to cue 1 (a preset replaces one of the same kind on the same group). `/Overwrite` replaces cue 1's lines. Without an option Pult asks. Delete cue 2 afterwards if you no longer need it. |
+| Copy several cues | `Copy Cue 1 Thru 4 At 11` (cues 1, 2, 4 become 11, 12, 14: spacing kept). If they would run into the next cue, the spacing shrinks by tens until they fit (11, 11.1, 11.3 when cue 12 exists). `Copy Cue 1 + 4 At 11` keeps spacing too; a reversed range or a list out of order lands on whole steps (11, 12, 13). One Oops step. |
+| Copy cues to another sequence | `Copy Sequence 1 Cue 1 Thru At Sequence 2 Cue 1` (open Thru = to the last cue). `Copy Cue 3 At Sequence 2` keeps the numbers. Onto taken cues Pult asks Merge or Overwrite (or add `/Merge` / `/Overwrite`). |
+| Move cues to another sequence | `Move Sequence 1 Cue 5 Thru 8 At Sequence 2 Cue 1` copies them there and deletes them here, in one Oops step. A taken target cue is an error. |
 | Renumber a cue | `Move Cue 2 At 2.5` |
 | Move all cues up one (make room for a new cue 1) | `Move Cue 1 Thru At 2` (one Oops step; `Move Cue 1 Thru 5 At 11` moves a range, spacing kept) |
 | Delete cues | `Delete Cue 3 Thru 5` |
