@@ -750,19 +750,18 @@ pub(crate) fn fade_source(
 ) -> Option<BTreeMap<Key, f32>> {
     let seq = show.sequence(seq_id)?;
     let mut src = BTreeMap::new();
-    // What the stage shows now (before the shared cache is locked below):
-    // a colour, position, ... new to the sequence fades from it on lit
-    // fixtures (MA3), from the fixture's default if nothing holds it.
+    // Resolved cues come from the engine's shared cache: resolving the
+    // stage with an empty cache walked every running tracking sequence
+    // from its first cue on each Go (280 ms with 1000 cells, 8 sequences
+    // of 25 cues; resolve_inner itself never locks the shared cache).
+    let mut local = RenderCache::default();
+    let mut shared = state.render_cache.as_ref().map(|c| c.lock());
+    let cache = shared.as_deref_mut().unwrap_or(&mut local);
+    // What the stage shows now: a colour, position, ... new to the
+    // sequence fades from it on lit fixtures (MA3), from the fixture's
+    // default if nothing holds it.
     let lit_stage = {
-        let stage = resolve_inner(
-            show,
-            state,
-            now,
-            &mut RenderCache::default(),
-            true,
-            false,
-            None,
-        );
+        let stage = resolve_inner(show, state, now, cache, true, false, None);
         let lit: BTreeSet<FixtureId> = stage
             .iter()
             .filter(|(_, vals)| vals.iter().any(|(a, v)| a.is_intensity() && *v > 0.0))
@@ -777,9 +776,6 @@ pub(crate) fn fade_source(
         .filter(|(id, p)| **id != seq_id && p.release_level(now) > 0.0)
         .collect();
     others.sort_by_key(|(id, p)| (prio(id), p.trigger_order));
-    let mut local = RenderCache::default();
-    let mut shared = state.render_cache.as_ref().map(|c| c.lock());
-    let cache = shared.as_deref_mut().unwrap_or(&mut local);
     let wanted = cache.cue(show, seq, cue);
     // What the stage shows per key: the LTP winner among all sequences.
     let mut stage: BTreeMap<Key, ((Priority, u64), f32)> = BTreeMap::new();
