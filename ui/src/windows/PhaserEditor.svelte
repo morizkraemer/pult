@@ -26,6 +26,7 @@
   import PhaserStepBar from '../components/PhaserStepBar.svelte';
   import PickDropdown, { type PickSpec } from '../components/PickDropdown.svelte';
   import { speedMasterSpec } from '../lib/pickSpecs';
+  import { holdAction } from '../lib/swipey.svelte';
   import { speedMasterText } from '../lib/executors';
   import { SHORT } from '../lib/attributes';
   import { FORMS } from '../lib/phaserForms';
@@ -92,12 +93,15 @@
   // Every ▾ and the Speed master tile open Pult's Dropdown (one at a time).
   let dd = $state<{ spec: PickSpec; at: DOMRect } | null>(null);
   const openDd = (el: Element, spec: PickSpec) => (dd = { spec, at: el.getBoundingClientRect() });
+  const optList = (title: string, opts: [string, string][], cur: string, set: (id: string) => void): PickSpec =>
+    ({ title, numbers: false, choices: opts.map(([id, name]) => ({ words: id, no: '', name, on: id === cur })), onpick: (w) => w && set(w) });
+  let holdAt: DOMRect | null = null;
   const masterLabel = $derived.by(() => {
     if (!p) return '';
     const m = p.speed_master;
     return m == null ? 'None · follows its sequence' : `Speed 3.${m} · ${speedMasterText(engine.snap, m)}`;
   });
-  type Setting = { k: string; v: string; edit?: { get: () => number; set: (n: number) => void; unit: string }; tap?: (el: Element) => void };
+  type Setting = { k: string; v: string; edit?: { get: () => number; set: (n: number) => void; unit: string }; tap?: (el: Element) => void; dd?: () => PickSpec };
   const pctEdit = (get: (q: Phaser) => number | undefined, put: (q: Phaser, v: number) => void, max = 1) =>
     ({ get: () => (get(p!) ?? 1) * 100, set: (n: number) => pe.update((q) => put(q, Math.max(0, Math.min(max, n / 100)))), unit: '%' });
   const settingsTiles = $derived.by<Setting[]>(() => {
@@ -119,11 +123,15 @@
         edit: { get: () => p.nshot ?? 0, set: (n) => pe.update((q) => { if (n > 0) q.nshot = n; else delete q.nshot; }), unit: 'cycles (0 = loop)' } },
       { k: 'STAY', v: p.stay ? 'On · keeps the last values' : 'Off · lets go after NShot', tap: () => pe.update((q) => { if (q.stay) delete q.stay; else q.stay = true; }) },
       { k: 'DIRECTION', v: { forward: 'Forward', backward: 'Backward', alternate: 'Alternate · 1-2-3-2-1' }[p.direction ?? 'forward'],
-        tap: () => pe.update((q) => { const o = ['forward', 'backward', 'alternate'] as const; const d = o[(o.indexOf(q.direction ?? 'forward') + 1) % 3]; if (d === 'forward') delete q.direction; else q.direction = d; }) },
+        tap: () => pe.update((q) => { const o = ['forward', 'backward', 'alternate'] as const; const d = o[(o.indexOf(q.direction ?? 'forward') + 1) % 3]; if (d === 'forward') delete q.direction; else q.direction = d; }),
+        dd: () => optList('Direction', [['forward', 'Forward'], ['backward', 'Backward'], ['alternate', 'Alternate · 1-2-3-2-1']], p.direction ?? 'forward',
+          (d) => pe.update((q) => { if (d === 'forward') delete q.direction; else q.direction = d as 'backward' | 'alternate'; })) },
       { k: 'TRANSITION', v: `${Math.round((p.transition ?? 1) * 100)} %`, edit: pctEdit((q) => q.transition, (q, v) => (q.transition = v)) },
       { k: 'SIZE (Pult)', v: `${Math.round((p.size ?? 1) * 100)} %`, edit: pctEdit((q) => q.size, (q, v) => (q.size = v), 2) },
       { k: 'ON STOP (Pult)', v: { fade: `Fade out · ${+(p.stop_fade ?? 1).toFixed(1)} s`, snap: 'Snap off', finish: 'Finish cycle' }[p.on_stop ?? 'fade'],
-        tap: () => pe.update((q) => { const o = ['fade', 'snap', 'finish'] as const; q.on_stop = o[(o.indexOf(q.on_stop ?? 'fade') + 1) % 3]; }) },
+        tap: () => pe.update((q) => { const o = ['fade', 'snap', 'finish'] as const; q.on_stop = o[(o.indexOf(q.on_stop ?? 'fade') + 1) % 3]; }),
+        dd: () => optList('On stop', [['fade', 'Fade out'], ['snap', 'Snap off'], ['finish', 'Finish cycle']], p.on_stop ?? 'fade',
+          (o) => pe.update((q) => { q.on_stop = o as 'fade' | 'snap' | 'finish'; })) },
       { k: 'STOP FADE', v: `${+(p.stop_fade ?? 1).toFixed(2)} s`, edit: { get: () => p.stop_fade ?? 1, set: (n) => pe.update((q) => { q.stop_fade = Math.max(0, n); }), unit: 's' } },
       { k: 'BASE VALUE', v: pe.relative ? 'From cue (relative)' : 'Fixed (absolute)', tap: () => pe.toggleMode() },
       // MA3: a phaser is kept by storing it into a preset (feature pool or 21 All).
@@ -473,7 +481,8 @@
                   <input class="m" type="number" step="any" bind:value={editing.text} autofocus onblur={() => commitEdit(s)} aria-label={s.k} />
                 </form>
               {:else}
-                <button type="button" class="tile" onclick={(e) => startEdit(s, e.currentTarget)}><span class="n">{s.k}</span><span class="l">{s.v}</span></button>
+                <button type="button" class="tile" onclick={(e) => startEdit(s, e.currentTarget)}
+                  onpointerdown={(e) => { if (s.dd) holdAt = e.currentTarget.getBoundingClientRect(); }} use:holdAction={s.dd ? () => holdAt && s.dd && (dd = { spec: s.dd(), at: holdAt }) : null}><span class="n">{s.k}</span><span class="l">{s.v}</span></button>
               {/if}
             {/each}
           </div>
