@@ -47,6 +47,7 @@ fn show_with(lines: Vec<CueLine>) -> Show {
         exclusive_group: None,
         speed_master: None,
         rate_master: None,
+        restart: Default::default(),
     });
     show
 }

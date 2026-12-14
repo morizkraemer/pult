@@ -367,6 +367,12 @@ pub enum Command {
         sequence: SequenceId,
         cue: usize,
     },
+    /// MA3 Load: cue `number` is where the sequence goes next (see
+    /// EngineState::loaded). Not to be confused with LoadCue (Edit Cue).
+    Load {
+        sequence: SequenceId,
+        number: f32,
+    },
     Off {
         sequence: SequenceId,
     },

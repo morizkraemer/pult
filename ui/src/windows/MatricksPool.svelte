@@ -1,6 +1,7 @@
 <script lang="ts">
   // MAtricks pool (MA3 Data Pools > MAtricks): tap = MAtricks n (call the
-  // stored settings), empty tile = Store MAtricks n (the current settings).
+  // stored settings). An empty tile does nothing on its own, as in the other
+  // pools (MA3); Store, then the tile, stores the current settings there.
   import { findLook } from '../lib/appearance';
   import { engine } from '../lib/engine.svelte';
   import type { PoolHead, WindowSettings } from '../lib/layout';
@@ -13,7 +14,7 @@
   const tiles = $derived<Tile[]>(matricks.pool.map((p) => ({ id: p.id, label: p.name, look: findLook(engine.show, engine.show?.matricks?.find((x) => x.id === p.id)?.appearance), state: matricks.from === p.id ? 'sel' : '' })));
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
   // A tap goes through ui.object, so an armed recipe-line box can take it.
-  const tap = (id: number, empty: boolean) => (empty ? ui.run(`Store MAtricks ${id}`) : ui.object(`MAtricks ${id}`));
+  const tap = (id: number, empty: boolean) => ui.poolTap('matricks', id, empty);
 </script>
 
 <Pool title="MAtricks" bare {head} {tiles} {columns} minSlots={10} showEmpty={settings.empty !== false} onTap={tap} />

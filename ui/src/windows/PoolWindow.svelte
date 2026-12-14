@@ -9,12 +9,14 @@
   import type { PoolHead, WindowSettings } from '../lib/layout';
   import type { Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
+  import { POOLS } from '../lib/pools';
   import { readLayouts } from '../lib/layouts';
   import type { SwipeTarget } from '../lib/swipey.svelte';
   import { openExecutor } from '../lib/executorPopup';
   import { recook } from '../lib/recook.svelte';
   import { windowDef } from './registry';
 
+  const POOL_OF = { groups: 'group', sequences: 'sequence', views: 'view', layouts: 'layout' } as const;
   let { kind, settings = {}, head }: { kind: 'groups' | 'sequences' | 'views' | 'layouts'; settings?: WindowSettings; head?: PoolHead } = $props();
 
   const show = $derived(engine.show);
@@ -56,7 +58,7 @@
     }
     return parts.join(' + ');
   }
-  const word = $derived({ groups: 'Group', sequences: 'Sequence', views: 'View', layouts: 'Layout' }[kind]);
+  const word = $derived(POOLS[POOL_OF[kind]].word);
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 
   // Swipey: what each keyword means for this pool's objects.
@@ -86,18 +88,7 @@
     }
   }
 
-  function tap(id: number, empty: boolean) {
-    // An empty View slot with nothing typed stores this screen there, as Store + tap would.
-    if (kind === 'views' && empty && !ui.line.trim()) { screens.popup = { kind: 'store', id }; return; }
-    // A locked view (MA3 Lock) ignores a Delete left armed: the tap just recalls it.
-    if (kind === 'views' && screens.isLocked(id) && /^del/i.test(ui.line.trim()) && !/\d/.test(ui.line)) {
-      ui.line = '';
-      try { screens.recall(id); ui.echo = { text: `View ${id} is locked: Delete dropped, switched to it`, error: false }; }
-      catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
-      return;
-    }
-    ui.object(`${word} ${id}`, empty ? () => {} : undefined);
-  }
+  const tap = (id: number, empty: boolean) => ui.poolTap(POOL_OF[kind], id, empty);
 </script>
 
 <Pool title={word} bare {head} {tiles} {columns} minSlots={16} showEmpty={settings.empty !== false} onTap={tap} {swipe} {colNames} />

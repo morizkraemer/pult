@@ -17,14 +17,11 @@
   const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Macro ${t.id}`, name: t.label, empty,
     edit: () => { ui.line = ''; ui.run(`Edit Macro ${t.id}`); } });
 
-  function tap(id: number, empty: boolean) {
-    if (empty && !ui.line.trim()) { ui.run(`Store Macro ${id}`); return; }
-    ui.object(`Macro ${id}`);
-  }
+  const tap = (id: number, empty: boolean) => ui.poolTap('macro', id, empty);
 </script>
 
 <Pool title="Macros" bare {head} {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} {swipe} colNames={['Lines', 'First line']} />
-{#if !tiles.length && !head}<p class="dim hint">Tap an empty tile to write a macro: one command line per row. Edit Macro 3 changes one.</p>{/if}
+{#if !tiles.length && !head}<p class="dim hint">Store, then tap an empty tile, to write a macro: one command line per row. Edit Macro 3 changes one.</p>{/if}
 
 <style>
   .hint { margin: 4px 8px; font-size: 11px; }

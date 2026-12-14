@@ -184,6 +184,7 @@ fn ltp_latest_trigger_wins() {
         exclusive_group: None,
         speed_master: None,
         rate_master: None,
+        restart: Default::default(),
     });
     let mut st = EngineState::default();
     st.goto(&show, 1, 0, 0.0).unwrap(); // red + full

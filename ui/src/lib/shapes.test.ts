@@ -46,10 +46,10 @@ describe('command line', () => {
   const ctx: Context = { show: { executors: [], sequences: [], presets: [], groups: [], fixtures: [], shapes: [snap] } as never, selection: [], page: 1, selectedExecutor: null, presetKind: 'all' };
   const run = (t: string) => plan(parse(t), ctx);
   it('Shape n links, Edit / Store / Label / Delete Shape', () => {
-    expect(run('Shape 5')).toEqual({ commands: [], shape: { op: 'link', id: 5 } });
-    expect(run('Edit Shape 5')).toEqual({ commands: [], shape: { op: 'edit', id: 5 } });
-    expect(run('Store Shape 13 "Kick"')).toEqual({ commands: [], shape: { op: 'store', id: 13, name: 'Kick' } });
-    expect(run('Label Shape 5 "Hard"')).toEqual({ commands: [], shape: { op: 'label', id: 5, name: 'Hard' } });
+    expect(run('Shape 5')).toEqual({ commands: [], pool: { kind: 'shape', op: 'call', id: 5 } });
+    expect(run('Edit Shape 5')).toEqual({ commands: [], pool: { kind: 'shape', op: 'edit', id: 5 } });
+    expect(run('Store Shape 13 "Kick"')).toEqual({ commands: [], pool: { kind: 'shape', op: 'store', id: 13, name: 'Kick' } });
+    expect(run('Label Shape 5 "Hard"').commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'shape', id: 5, name: 'Hard' }]);
     expect(run('Delete Shape 5').commands).toEqual([{ cmd: 'edit', op: 'delete_shape', id: 5 }]);
   });
 });

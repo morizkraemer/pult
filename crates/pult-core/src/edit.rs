@@ -158,6 +158,9 @@ pub enum Edit {
         /// MA3 Rate Master setting: 1-16, 0 = None (individual rate).
         #[serde(default)]
         rate_master: Option<SpeedMasterId>,
+        /// MA3 Restart Mode: first / current / next.
+        #[serde(default)]
+        restart: Option<crate::model::RestartMode>,
         /// Exclusive group: 1-16, 0 = none.
         #[serde(default)]
         exclusive_group: Option<u8>,
@@ -411,6 +414,8 @@ pub enum Pool {
     Preset,
     Sequence,
     Shape,
+    Matricks,
+    Appearance,
 }
 
 /// What Copy does with an occupied target slot (MA3 asks in a pop-up).
@@ -997,8 +1002,18 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     .iter_mut()
                     .find(|x| x.id == id)
                     .map(|x| &mut x.name),
+                Pool::Matricks => show
+                    .matricks
+                    .iter_mut()
+                    .find(|x| x.id == id)
+                    .map(|x| &mut x.name),
                 Pool::Shape => show
                     .shapes
+                    .iter_mut()
+                    .find(|x| x.id == id)
+                    .map(|x| &mut x.name),
+                Pool::Appearance => show
+                    .appearances
                     .iter_mut()
                     .find(|x| x.id == id)
                     .map(|x| &mut x.name),
@@ -1023,6 +1038,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             off_when_overridden,
             speed_master,
             rate_master,
+            restart,
             exclusive_group,
             off_trigger,
         } => {
@@ -1051,6 +1067,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 s.exclusive_group = (g > 0).then_some(g);
             }
             set(&mut s.off_when_overridden, off_when_overridden);
+            set(&mut s.restart, restart);
             set(&mut s.name, name);
             set(&mut s.tracking, tracking);
             set(&mut s.wrap, wrap);
@@ -1684,6 +1701,73 @@ fn copy_pool_item(
             }
             show.shapes.push(sh);
             show.shapes.sort_by_key(|x| x.id);
+        }
+        Pool::Matricks => {
+            let mut m = show
+                .matricks_object(from)
+                .ok_or_else(|| unknown("MAtricks", from))?
+                .clone();
+            if from == to {
+                return Ok(());
+            }
+            if let Some(t) = show.matricks.iter_mut().find(|x| x.id == to) {
+                if !into {
+                    return Err(taken("MAtricks"));
+                }
+                // One set of settings: Merge has nothing to add, so it overwrites.
+                let name = if m.name.is_empty() {
+                    t.name.clone()
+                } else {
+                    m.name
+                };
+                *t = MatricksObject { id: to, name, ..m };
+                return Ok(());
+            }
+            m.id = to;
+            if moving {
+                remove(&mut show.matricks, |x| x.id == from);
+                for_lines(show, |l| {
+                    if l.matricks_pool == Some(from) {
+                        l.matricks_pool = Some(to);
+                    }
+                });
+            }
+            show.matricks.push(m);
+            show.matricks.sort_by_key(|x| x.id);
+        }
+        Pool::Appearance => {
+            let mut a = show
+                .appearance(from)
+                .ok_or_else(|| unknown("appearance", from))?
+                .clone();
+            if from == to {
+                return Ok(());
+            }
+            if let Some(t) = show.appearances.iter_mut().find(|x| x.id == to) {
+                if !into {
+                    return Err(taken("appearance"));
+                }
+                // One look: Merge has nothing to add, so it overwrites.
+                let name = if a.name.is_empty() {
+                    t.name.clone()
+                } else {
+                    a.name
+                };
+                *t = crate::appearance::Appearance { id: to, name, ..a };
+                return Ok(());
+            }
+            a.id = to;
+            if moving {
+                remove(&mut show.appearances, |x| x.id == from);
+                // Everything that wore it keeps wearing it.
+                show.for_appearance_refs(|r| {
+                    if *r == Some(from) {
+                        *r = Some(to);
+                    }
+                });
+            }
+            show.appearances.push(a);
+            show.appearances.sort_by_key(|x| x.id);
         }
     }
     Ok(())

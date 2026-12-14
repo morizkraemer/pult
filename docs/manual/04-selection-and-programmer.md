@@ -125,7 +125,7 @@ other), `<` (most change on the last fixture), `>` (most on the first), `><`
 (both ends), `<>` (the middle). Type `Align /`, `Align <`… or press
 **Align** to cycle. Fans and Align count along X.
 
-**MAtricks pool**: tap an empty tile or type `Store MAtricks 3` to keep the
+**MAtricks pool**: press **Store** and tap an empty tile, or type `Store MAtricks 3`, to keep the
 current settings; tap the tile or type `MAtricks 3` to call them back.
 `Label MAtricks 3 "Wings"` and `Delete MAtricks 3` work as on other pools.
 
@@ -167,7 +167,7 @@ for:
 | MAtricks | call | Copy into…, Nothing | Copy into: the target holds it |
 | Preset on group | select the group, call the preset | Nothing | bulb lit = programmer, outlined = a running cue |
 | Sequence | select | Go+, Toggle, Flash, Off, Nothing | running (cue, next cue, fade bar) |
-| Cue | Goto | Toggle (Goto / Off), Nothing | current cue (green); next cue dashed |
+| Cue | Goto | Load, Toggle (Goto / Off), Nothing | current cue (green), a Load element while its cue is loaded; next cue dashed |
 | Macro | run | Nothing | |
 | View | call | Nothing | |
 

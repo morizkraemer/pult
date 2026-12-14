@@ -223,6 +223,26 @@ class Screens {
     }
   }
 
+  /** A Move renumbered layouts: Layout windows set to one follow, in every view and on every screen. */
+  followLayouts(m: Map<number, number>) {
+    const fix = (ws: WindowSpec[]) => {
+      let ch = false;
+      const out = ws.map((w) => { const n = typeof w.settings?.layout === 'number' ? m.get(w.settings.layout) : undefined; if (n === undefined) return w; ch = true; return { ...w, settings: { ...w.settings, layout: n } }; });
+      return ch ? out : null;
+    };
+    const views = this.views.map((v) => { const w = fix(v.windows); return w ? { ...v, windows: w } : v; });
+    if (views.some((v, i) => v !== this.views[i])) this.saveViews(views);
+    for (const n of this.screenNumbers()) { const s = this.screenOf(n); const w = fix(s.windows); if (w) this.saveScreen({ ...s, windows: w }, n); }
+    const sel = this.selLayout != null ? m.get(this.selLayout) : undefined;
+    if (sel !== undefined) this.selectLayout(sel);
+  }
+
+  /** A Move renumbered appearances: views wearing one keep it. */
+  followLooks(m: Map<number, number>) {
+    if (!this.views.some((v) => v.appearance != null && m.has(v.appearance))) return;
+    this.saveViews(this.views.map((v) => (v.appearance != null && m.has(v.appearance) ? { ...v, appearance: m.get(v.appearance)! } : v)));
+  }
+
   /** This screen and every screen the show has stored. */
   private screenNumbers() {
     return new Set([this.number, ...Object.keys(engine.show?.ui ?? {}).flatMap((k) => /^screen\.(\d+)$/.exec(k)?.[1] ?? []).map(Number)]);

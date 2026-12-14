@@ -100,6 +100,7 @@
     rate_master: 'The fader scales every cue fade, delay and wait: 50% is normal, 100% twice as fast, 0 nearly stopped.',
   };
   const PRIORITIES: Priority[] = ['lowest', 'low', 'normal', 'high', 'highest'];
+  const RESTARTS = [['first', 'First cue'], ['current', 'Current cue'], ['next', 'Next cue']] as const;
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
   function seqOption(field: string, value: unknown) {
     if (seq) send({ cmd: 'edit', op: 'update_sequence', id: seq.id, [field]: value });
@@ -165,6 +166,10 @@
       <div class="sh">Playback</div>
       <div class="r">{@render row('Priority', 'wins over lower ones (LTP)')}
         <div class="seg">{#each PRIORITIES as p}<button type="button" class="tile c" class:sel={(seq.priority ?? 'normal') === p} onclick={() => seqOption('priority', p)}>{cap(p)}</button>{/each}</div>
+      </div>
+      <!-- MA3 Restart Mode: where Go / Flash / Temp start after Off; a loaded cue (Load) wins. -->
+      <div class="r">{@render row('Restart', 'where it starts after Off')}
+        <div class="seg">{#each RESTARTS as [m, l]}<button type="button" class="tile c" class:sel={(seq.restart ?? 'first') === m} onclick={() => seqOption('restart', m)}>{l}</button>{/each}</div>
       </div>
     </div>{/if}
     {#if showGroup('speed')}<div class="sec">

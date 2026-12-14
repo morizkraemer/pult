@@ -4,20 +4,24 @@
 import { storePrefs } from './storePrefs.svelte';
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
-import { currentName, parse, pressFunction, plan, shiftMoves, tokenize, type Context, type CopyAsk, type CopyOption, type StoreAsk, type PresetScope } from './commandline';
+import { currentName, parse, pressFunction, plan, tokenize, type Context, type CopyAsk, type CopyOption, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { Executor, PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
 import { patchDraft } from './patchDraft.svelte';
 import { help } from './help.svelte';
 import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
-import type { AppearanceAction, LayoutAction, MacroAction, MatricksAction, ShapeAction } from './commandline';
+import type { AppearanceAction, LayoutAction } from './commandline';
+import { POOLS, copyInList, deleteInList, followInLayouts, followLooks, labelInList, netMoves, shiftMoves, type Follow, type PoolAction, type PoolKind } from './pools';
 import { withLook } from './appearance';
 import { matricks } from './matricksState.svelte';
 import { arrange, freeRow, nextElem, place, readLayouts, type Layout } from './layouts';
 import { shapeEdit } from './shapeEdit.svelte';
 import { shapeOf } from './shapes';
 import type { Layer } from './steps';
+
+/** A pool number the verb needs (Store Macro without a number has none). */
+const need = (id: number | undefined, word: string) => { if (id === undefined) throw new Error(`Store ${word} <n>`); return id; };
 
 const seqOf = (e: Executor | undefined) =>
   e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
@@ -106,8 +110,7 @@ class Ui {
       matricks: st?.programmer.matricks,
       stepped: this.stepHeld,
       storeDefaults: storePrefs.get(),
-      views: screens.views.map((v) => v.id),
-      macros: this.macros.map((m) => m.id),
+      pools: { view: screens.views, macro: this.macros, layout: readLayouts(show.ui) },
     };
   }
 
@@ -127,11 +130,10 @@ class Ui {
     }
     try {
       for (const c of p.commands) await engine.send(c);
+      if (p.follow) await this.follow(p.follow);
       if (p.view) screens.act(p.view);
-      if (p.macro) await this.macro(p.macro, depth);
-      if (p.shape) await this.shape(p.shape);
+      if (p.pool) await this.pool(p.pool, depth);
       if (p.layout) await this.layout(p.layout);
-      if (p.matricks) await this.matricksPool(p.matricks);
       if (p.appearance) await this.appearance(p.appearance, p.lookGone);
       if (p.selectExecutor !== undefined) this.selectedExecutor = p.selectExecutor;
       if (p.selectSequence !== undefined) this.selectSequence(p.selectSequence);
@@ -171,88 +173,164 @@ class Ui {
     }
   }
 
-  // ------------------------------------------------------------ shapes ----
+  // ------------------------------------------------------------- pools ----
 
-  /** Layout n / Store / Delete / Label Layout (MA3 Layouts pool). */
-  async matricksPool(a: MatricksAction) {
-    switch (a.op) {
-      case 'call': return matricks.call(a.id);
-      case 'store': return matricks.store(a.id, a.name);
-      case 'delete': return matricks.remove(a.ids);
-      case 'label': return matricks.label(a.id, a.name);
+  /** Store / Call / Edit of the pools the screen runs (POOLS[kind].screen).
+   * Copy, Move, Delete and Label are the same for every pool: engine edits
+   * for show pools, `uiPool` below for views, macros and layouts. */
+  private verbs: Partial<Record<PoolKind, { call?: (id: number, depth: number) => unknown; store?: (id: number | undefined, name?: string) => unknown; edit?: (id: number) => unknown }>> = {
+    view: {
+      call: (id) => screens.recall(id),
+      store: (id, name) => screens.act({ op: 'store', id, name }),
+      edit: (id) => screens.act({ op: 'edit', id }),
+    },
+    macro: {
+      call: (id, depth) => this.runMacro(id, depth),
+      // MA3 Store Macro n: a new macro, opened to write its lines.
+      store: (id) => this.editMacro(need(id, 'Macro')),
+      edit: (id) => this.editMacro(id),
+    },
+    layout: {
+      // MA3: selects the layout; Layout views set to "Selected" follow, fixed ones keep theirs.
+      call: (id) => { if (!readLayouts(engine.show?.ui).some((l) => l.id === id)) throw new Error(`no layout ${id}`); screens.selectLayout(id); },
+      store: (id, name) => this.storeLayout(need(id, 'Layout'), name),
+    },
+    shape: {
+      // MA3: calling a shape links the edited phaser to it.
+      call: (id) => this.linkShape(id),
+      // The edited phaser's step timing and curves as a shape.
+      store: async (id, name) => { await phaserEdit.storeShape(need(id, 'Shape'), name); shapeEdit.choose(id!); },
+      edit: (id) => { if (!shapeOf(engine.show, id)) throw new Error(`no shape ${id}`); shapeEdit.choose(id); },
+    },
+    matricks: {
+      call: (id) => matricks.call(id),
+      store: (id, name) => matricks.store(need(id, 'MAtricks'), name),
+    },
+    appearance: {
+      // MA3: an appearance opens its editor whatever you do with it.
+      call: (id) => { screens.popup = { kind: 'appearance', id }; },
+      store: (id) => { screens.popup = { kind: 'appearance', id: need(id, 'Appearance') }; },
+      edit: (id) => { screens.popup = { kind: 'appearance', id }; },
+    },
+  };
+
+  async pool(a: PoolAction, depth = 0) {
+    const word = POOLS[a.kind].word;
+    if (a.op === 'copy' || a.op === 'move' || a.op === 'delete' || a.op === 'label') return this.uiPool(a);
+    const v = this.verbs[a.kind];
+    if (a.op === 'store') { if (!v?.store) throw new Error(`can't store a ${word}`); return v.store(a.id, a.name); }
+    const f = v?.[a.op];
+    if (!f) throw new Error(`can't ${a.op} a ${word}`);
+    return f(a.id, depth);
+  }
+
+  /** The ui-map pools as lists: what Copy / Move / Delete / Label change. Views go
+   * through the screen, which knows locks and view buttons. */
+  private uiLists = {
+    macro: { list: () => this.macros, save: (l: Macro[]) => this.saveMacros(l) },
+    layout: { list: () => readLayouts(engine.show?.ui), save: (l: Layout[]) => this.saveLayouts(l) },
+  };
+
+  private async uiPool(a: Extract<PoolAction, { op: 'copy' | 'move' | 'delete' | 'label' }>) {
+    const word = POOLS[a.kind].word;
+    if (a.kind === 'view') {
+      if (a.op === 'delete') return screens.deleteViews(a.ids);
+      if (a.op === 'label') return screens.label(a.id, a.name);
+      const ids = screens.views.map((v) => v.id);
+      const moves: [number, number][] = a.op === 'move' && a.id !== a.to ? (ids.includes(a.to) ? netMoves(shiftMoves(ids, a.id, a.to, Math.max(...ids) + 1)) : [[a.id, a.to]]) : [];
+      screens.copyView(a.id, a.to, a.op === 'move', a.overwrite);
+      if (moves.length) await this.follow({ kind: 'view', moves: moves.map(([x, y]) => [String(x), String(y)]) });
+      return;
+    }
+    if (a.kind !== 'macro' && a.kind !== 'layout') throw new Error(`${word}: not a screen pool`);
+    const L = this.uiLists[a.kind] as unknown as { list: () => { id: number; name?: string }[]; save: (l: { id: number; name?: string }[]) => Promise<unknown> };
+    if (a.op === 'delete') return void (await L.save(deleteInList(L.list(), word, a.ids)));
+    if (a.op === 'label') return void (await L.save(labelInList(L.list(), word, a.id, a.name || (a.kind === 'layout' ? `Layout ${a.id}` : ''))));
+    const r = copyInList(L.list(), word, a.id, a.to, a.op === 'move', a.overwrite);
+    await L.save(r.list);
+    if (r.moves.length) await this.follow({ kind: a.kind, moves: r.moves.map(([x, y]) => [String(x), String(y)]) });
+  }
+
+  /** After a Move: what points at the moved objects in the ui map follows
+   * (layout elements, Layout windows, looks of macros / views / layouts). */
+  async follow(f: Follow) {
+    const ls = readLayouts(engine.show?.ui);
+    const next = followInLayouts(ls, f);
+    if (next.some((l, i) => l !== ls[i])) await this.saveLayouts(next);
+    const nums = new Map(f.moves.map(([a, b]) => [Number(a), Number(b)]));
+    if (f.kind === 'layout') screens.followLayouts(nums);
+    if (f.kind === 'appearance') {
+      const ms = followLooks(this.macros, f);
+      if (ms.some((m, i) => m !== this.macros[i])) await this.saveMacros(ms);
+      screens.followLooks(nums);
     }
   }
 
+  private saveLayouts(next: Layout[]) { return engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null }); }
+
+  private async editMacro(id: number) {
+    if (!this.macros.some((m) => m.id === id)) await this.putMacro({ id, name: `Macro ${id}`, lines: [] });
+    screens.popup = { kind: 'macro', id };
+  }
+
+  /** Store Layout 2: the selection into that layout (new or added to). */
+  private async storeLayout(id: number, name?: string) {
+    const ls = readLayouts(engine.show?.ui);
+    const one = ls.find((l) => l.id === id);
+    const sel = engine.snap?.state.programmer.selection ?? [];
+    // MA3 stores anything empty: no selection makes an empty layout.
+    let l: Layout = one ?? { id, name: `Layout ${id}`, items: arrange('grid', sel) };
+    if (one && sel.length) {
+      const add = sel.filter((f) => !one.items.some((i) => String(i.fixture) === String(f)));
+      const at = freeRow(one);
+      if (add.length) l = place(one, arrange('row', add, at.x, at.y));
+    }
+    if (name) l = { ...l, name };
+    await this.saveLayouts(one ? ls.map((x) => (x.id === l.id ? l : x)) : [...ls, l].sort((x, y) => x.id - y.id));
+  }
+
+  /** Assign Group 1 At Layout 2: the object becomes an element of the layout. */
   async layout(a: LayoutAction) {
     const ls = readLayouts(engine.show?.ui);
-    const save = (next: Layout[]) => engine.send({ cmd: 'set_ui', key: 'layouts', value: next.length ? next : null });
-    const one = ls.find((l) => a.op !== 'delete' && l.id === a.id);
-    switch (a.op) {
-      case 'select': {
-        if (!one) throw new Error(`no layout ${a.id}`);
-        // MA3: selects the layout; Layout views set to "Selected" follow, fixed ones keep theirs.
-        screens.selectLayout(a.id);
-        return;
-      }
-      case 'assign': {
-        if (!one) throw new Error(`no layout ${a.id}`);
-        const at = freeRow(one), e = nextElem(one);
-        await save(ls.map((x) => (x.id === a.id ? { ...one, items: [...one.items, { e, obj: a.obj, x: at.x + 1, y: at.y }] } : x)));
-        return;
-      }
-      case 'store': {
-        const sel = engine.snap?.state.programmer.selection ?? [];
-        // MA3 stores anything empty: no selection makes an empty layout.
-        let l: Layout = one ?? { id: a.id, name: `Layout ${a.id}`, items: arrange('grid', sel) };
-        if (one && sel.length) {
-          const add = sel.filter((f) => !one.items.some((i) => String(i.fixture) === String(f)));
-          const at = freeRow(one);
-          if (add.length) l = place(one, arrange('row', add, at.x, at.y));
-        }
-        if (a.name) l = { ...l, name: a.name };
-        await save(one ? ls.map((x) => (x.id === l.id ? l : x)) : [...ls, l].sort((x, y) => x.id - y.id));
-        return;
-      }
-      case 'delete': {
-        const left = ls.filter((l) => !a.ids.includes(l.id));
-        if (left.length === ls.length) throw new Error(`no layout ${a.ids.join(', ')}`);
-        await save(left);
-        return;
-      }
-      case 'label': {
-        if (!one) throw new Error(`no layout ${a.id}`);
-        await save(ls.map((x) => (x.id === a.id ? { ...x, name: a.name || `Layout ${a.id}` } : x)));
-        return;
-      }
-    }
+    const one = ls.find((l) => l.id === a.id);
+    if (!one) throw new Error(`no layout ${a.id}`);
+    const at = freeRow(one), e = nextElem(one);
+    await this.saveLayouts(ls.map((x) => (x.id === a.id ? { ...one, items: [...one.items, { e, obj: a.obj, x: at.x + 1, y: at.y }] } : x)));
   }
 
-  async shape(a: ShapeAction) {
-    const show = engine.show;
-    if (a.op === 'store') { await phaserEdit.storeShape(a.id, a.name); shapeEdit.choose(a.id); return; }
-    const sh = shapeOf(show, a.id);
-    if (!sh) throw new Error(`no shape ${a.id}`);
-    if (a.op === 'edit') { shapeEdit.choose(a.id); return; }
-    if (a.op === 'label') { await engine.send({ cmd: 'edit', op: 'put_shape', shape: { ...sh, name: a.name } }); return; }
-    // Link: with no phaser yet, start one on the selection first.
+  /** Shape n: links the edited phaser to it (with no phaser yet, one starts on the selection). */
+  private async linkShape(id: number) {
+    if (!shapeOf(engine.show, id)) throw new Error(`no shape ${id}`);
     if (!phaserEdit.phaser) {
       if (!engine.snap?.state.programmer.selection.length) throw new Error('no phaser to link; select fixtures first');
       await phaserEdit.startNew();
     }
-    phaserEdit.linkShape(a.id);
-    shapeEdit.choose(a.id);
+    phaserEdit.linkShape(id);
+    shapeEdit.choose(id);
+  }
+
+  /**
+   * One tap on a pool tile, the same in every pool window. With nothing
+   * typed: an empty tile does nothing (Store, then tap, fills it; Moriz
+   * 14 Dec), a full one runs its `fallback` (or calls it). With something typed, the tile
+   * completes the line (Store / Delete / Copy … Macro 3), as on MA3.
+   */
+  poolTap(kind: PoolKind, id: number, empty: boolean, fallback?: () => void) {
+    const words = `${POOLS[kind].word} ${id}`;
+    // MA3 Lock: a locked view ignores a Delete left armed: the tap just recalls it.
+    if (kind === 'view' && screens.isLocked(id) && /^del/i.test(this.line.trim()) && !/\d/.test(this.line)) {
+      this.line = '';
+      try { screens.recall(id); this.echo = { text: `View ${id} is locked: Delete dropped, switched to it`, error: false }; }
+      catch (e) { this.fail((e as Error).message); }
+      return;
+    }
+    return this.object(words, empty ? () => {} : fallback);
   }
 
   // ------------------------------------------------------- appearances ----
 
+  /** Assign Appearance n At …: looks of ui-map objects (macros, views, layouts, elements); `gone`: deleted ones come off. */
   private async appearance(a: AppearanceAction, gone?: number[]) {
-    if (a.op === 'edit') { screens.popup = { kind: 'appearance', id: a.id }; return; }
-    if (a.op === 'label') {
-      const cur = engine.show?.appearances?.find((x) => x.id === a.id);
-      if (!cur) throw new Error(`no appearance ${a.id}`);
-      await engine.send({ cmd: 'edit', op: 'put_appearance', appearance: { ...cur, name: a.name } });
-      return;
-    }
     // Macros, views and layouts keep their appearance in the ui map.
     const uiIds = (k: 'macro' | 'view' | 'layout') => a.ui.filter((u) => u.kind === k).flatMap((u) => u.ids);
     const drop = <T extends { id: number; appearance?: number | null }>(l: T[]) => (gone?.length ? withLook(l, l.filter((x) => x.appearance != null && gone.includes(x.appearance)).map((x) => x.id), null) : l);
@@ -298,47 +376,6 @@ class Ui {
     return engine.send({ cmd: 'set_ui', key: 'macros', value: list.length ? list : null });
   }
   async putMacro(m: Macro) { await this.saveMacros(putMacro(this.macros, m)); }
-
-  private async macro(a: MacroAction, depth: number) {
-    switch (a.op) {
-      case 'run': return this.runMacro(a.id, depth);
-      case 'edit':
-        if (!this.macros.some((m) => m.id === a.id)) await this.putMacro({ id: a.id, name: `Macro ${a.id}`, lines: [] });
-        screens.popup = { kind: 'macro', id: a.id };
-        return;
-      case 'delete': {
-        const left = this.macros.filter((m) => !a.ids.includes(m.id));
-        if (left.length === this.macros.length) throw new Error(`no macro ${a.ids.join(', ')}`);
-        return void (await this.saveMacros(left));
-      }
-      case 'label': {
-        const m = this.macros.find((x) => x.id === a.id);
-        if (!m) throw new Error(`no macro ${a.id}`);
-        return this.putMacro({ ...m, name: a.name });
-      }
-      case 'copy': case 'move': {
-        const m = this.macros.find((x) => x.id === a.id);
-        if (!m) throw new Error(`no macro ${a.id}`);
-        if (a.id === a.to) return;
-        if (this.macros.some((x) => x.id === a.to)) {
-          if (a.op === 'copy') {
-            if (!a.overwrite) throw new Error(`macro ${a.to} is not empty: Copy Macro ${a.id} At ${a.to} /Overwrite`);
-            return void (await this.saveMacros(putMacro(this.macros, { ...m, id: a.to })));
-          }
-          // MA3 Move onto a taken slot: the macros there shift on one slot.
-          const ids = this.macros.map((x) => x.id);
-          let list = this.macros;
-          for (const [f, t] of shiftMoves(ids, a.id, a.to, Math.max(...ids) + 1)) {
-            const x = list.find((y) => y.id === f)!;
-            list = putMacro(list.filter((y) => y.id !== f), { ...x, id: t });
-          }
-          return void (await this.saveMacros(list));
-        }
-        const rest = a.op === 'move' ? this.macros.filter((x) => x.id !== a.id) : this.macros;
-        return void (await this.saveMacros(putMacro(rest, { ...m, id: a.to })));
-      }
-    }
-  }
 
   /** Runs a macro's lines in order; "Wait n" pauses. Stops at the first
    * error. `depth` counts macros calling macros along one chain. */
@@ -460,9 +497,7 @@ class Ui {
     if (toks.length === 1 && ['label', 'lab', 'la'].includes(toks[0].toLowerCase()) && this.askLabel) {
       const ctx = this.context();
       this.line = '';
-      const m = /^(Macro|View) (\d+)$/.exec(words);
-      const local = m && (m[1] === 'Macro' ? this.macros : screens.views).find((x) => x.id === +m[2])?.name;
-      this.askLabel(words, local ?? (ctx && currentName(ctx, words)) ?? '');
+      this.askLabel(words, (ctx && currentName(ctx, words)) ?? '');
       return;
     }
     // MA3 Copy / Move: the first tap is the source, the second the target
