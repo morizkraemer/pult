@@ -138,6 +138,31 @@
     if (edits.length === 1) return run(edits[0]);
     try { return await engine.send({ cmd: 'edit_batch', edits } as never); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   };
+  const sendEdits = async (edits: Record<string, unknown>[]) => {
+    if (!edits.length) return;
+    if (edits.length === 1) return run(edits[0]);
+    try { return await engine.send({ cmd: 'edit_batch', edits } as never); } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+  };
+  // With several cues selected, a line edit goes to the same line number in
+  // each of them (Moriz, 14 Dec), as one edit (one Oops). Other cues get only
+  // the parts that changed; cues without that line are left alone.
+  const otherCues = (i: number) => (seq && cue ? picked.filter((n) => n !== cue!.number)
+    .map((n) => seq!.cues.find((c) => c.number === n)).filter((c): c is Cue => !!c && i < c.lines.length) : []);
+  function changedParts(prev: CueLine, next: CueLine, other: CueLine): CueLine {
+    const o = { ...other } as Record<string, unknown>;
+    const a = prev as unknown as Record<string, unknown>, b = next as unknown as Record<string, unknown>;
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (JSON.stringify(a[k]) === JSON.stringify(b[k])) continue;
+      if (k in b) o[k] = structuredClone(b[k]); else delete o[k];
+    }
+    return o as unknown as CueLine;
+  }
+  function putLine(i: number, prev: CueLine, next: CueLine) {
+    if (!seq || !cue) return;
+    const id = seq.id;
+    return sendEdits([{ op: 'put_cue_line', sequence: id, number: cue.number, index: i, line: next },
+      ...otherCues(i).map((c) => ({ op: 'put_cue_line', sequence: id, number: c.number, index: i, line: changedParts(prev, next, c.lines[i]) }))]);
+  }
 
   // ---- sequence buttons
   // The "+ Add cue" row (MA3: the empty row at the end of the sheet): the next
@@ -206,14 +231,17 @@
     if (!cue || !seq) return;
     const what = selLine !== null ? `line ${selLine + 1} of Cue ${cue.number}` : `Cue ${cue.number}`;
     try {
-      await engine.send({ cmd: 'edit', op: 'cook', sequence: seq.id, number: cue.number, ...(selLine !== null ? { line: selLine } : {}) } as never);
+      const id = seq.id, i = selLine;
+      if (i === null) await engine.send({ cmd: 'edit', op: 'cook', sequence: id, number: cue.number } as never);
+      else await sendEdits([cue.number, ...otherCues(i).map((c) => c.number)].map((number) => ({ op: 'cook', sequence: id, number, line: i })));
       selLine = null;
       ui.echo = { text: `Cook ${what}: its recipe lines are fixed values now`, error: false };
     } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   }
   function delLine() {
     if (!cue || !seq || selLine === null) return;
-    run({ op: 'delete_cue_line', sequence: seq.id, number: cue.number, index: selLine }).then(() => (selLine = null));
+    const id = seq.id, i = selLine;
+    sendEdits([cue.number, ...otherCues(i).map((c) => c.number)].map((number) => ({ op: 'delete_cue_line', sequence: id, number, index: i }))).then(() => (selLine = null));
   }
   function lineTime(key: 'fade' | 'delay', v: string) {
     if (!cue || !seq || !line || selLine === null) return;
@@ -228,7 +256,7 @@
       for (const [f, x] of Object.entries(l.timing)) { const y = { ...x }; delete y[key]; if (Object.keys(y).length) t[f as keyof typeof t] = y; }
       if (Object.keys(t).length) l.timing = t; else delete l.timing;
     }
-    run({ op: 'put_cue_line', sequence: seq.id, number: cue.number, index: selLine, line: l });
+    putLine(selLine, line, l);
   }
 
   // ---- settings tiles: tap to type a value, Enter or leaving the field stores it.
@@ -351,7 +379,7 @@
     const l = words === null ? clearCell(l0, cp.cell) : withCell(engine.show, l0, cp.cell, words);
     if (!l) return;
     cellPick = null;
-    await run({ op: 'put_cue_line', sequence: seq.id, number: cue.number, index: cp.i, line: l });
+    await putLine(cp.i, l0, l);
     // A new line goes on to Values once its Selection is set.
     if (freshLine === cp.i && cp.cell === 'sel' && 'values' in l.content && !Object.keys(l.content.values).length) {
       await tick();
@@ -718,6 +746,7 @@
 {#if lineEdit && line && cue && seq && show && selLine !== null}
   <RecipeLine {show} sequence={seq.id} number={cue.number} index={selLine} {line} count={cue.lines.length} compact={size !== 'large'}
     label={(l, part) => (part === 'target' ? target(show, l) : content(show, l))}
+    onput={(l) => putLine(selLine!, line, l)}
     onclose={() => (lineEdit = false)} onnav={(i) => (selLine = i)} />
 {/if}
 

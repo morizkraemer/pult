@@ -18,8 +18,10 @@
   import Dropdown from './Dropdown.svelte';
   import { toMatricks, type CueLine, type FixtureId, type LineMatricks, type MatricksAxis, type Show } from '../lib/types';
 
-  let { show, sequence, number, index, line, count, compact = false, fresh = false, label, onclose, onnav }: {
+  let { show, sequence, number, index, line, count, compact = false, fresh = false, label, onclose, onnav, onput }: {
     show: Show; sequence: number; number: number; index: number; line: CueLine; count: number;
+    /** Store the edited line (the Sequence sheet also sends it to the same line of other selected cues). */
+    onput?: (l: CueLine) => unknown;
     /** A new empty line: open on Ingredients with Selection armed. */
     fresh?: boolean;
     compact?: boolean; label: (l: CueLine, part: 'target' | 'content') => string;
@@ -50,6 +52,7 @@
   let tab = $state<'ing' | 'mx' | 'fan'>(isFresh ? 'ing' : 'mx');
 
   const put = async (l: CueLine) => {
+    if (onput) return void (await onput(l));
     try { await engine.send({ cmd: 'edit', op: 'put_cue_line', sequence, number, index, line: l } as never); }
     catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   };
