@@ -373,6 +373,7 @@ pub fn sample_show() -> Show {
             on_stop: Default::default(),
             stop_fade: 1.0,
             legacy_ref: false,
+            from_preset: None,
             ..Phaser::default()
         },
         Phaser {
@@ -397,6 +398,7 @@ pub fn sample_show() -> Show {
             on_stop: Default::default(),
             stop_fade: 1.0,
             legacy_ref: false,
+            from_preset: None,
             ..Phaser::default()
         },
     ];
@@ -583,6 +585,7 @@ fn phaser(
         on_stop: Default::default(),
         stop_fade: 1.0,
         legacy_ref: false,
+        from_preset: None,
         ..Phaser::default()
     }
 }

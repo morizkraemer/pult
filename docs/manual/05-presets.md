@@ -75,7 +75,9 @@ As on MA3, a preset stores values at one of three levels:
 ## Update
 
 `Update Preset 4.5` writes the programmer's values into the preset, in the
-preset's mode. (A bare `Update` updates the current cues of running
+preset's mode. A called preset never changes by itself: changed values (and
+a changed phaser, see [chapter 6](06-phasers.md#changing-a-phaser-preset))
+stay in the programmer until Update or Store. (A bare `Update` updates the current cues of running
 sequences, see [chapter 7](07-cues-and-sequences.md#update).)
 
 ## Edit, copy, move, delete, label
@@ -86,7 +88,7 @@ sequences, see [chapter 7](07-cues-and-sequences.md#update).)
 | Copy | `Copy Preset 4.5 At 4.9` | **Copy**, tap tile, tap target |
 | Move | `Move Preset 4.5 At 4.9` | **Move**, tap, tap (objects in the way shift one on) |
 | Delete | `Delete Preset 4.5` (`/force` if cues use it: they keep its values as hard values, as on MA3) | **Delete**, tap |
-| Edit its phaser | `Edit Preset 2.3` | hold tile, **Edit** |
+| Edit its phaser (changes go straight into the preset) | `Edit Preset 2.3` | hold tile, **Edit** |
 
 A preset stays in its pool: `Copy Preset 4.5 At 2.1` is refused.
 

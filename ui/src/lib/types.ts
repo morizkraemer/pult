@@ -85,6 +85,8 @@ export type PhaserDirection = 'forward' | 'backward' | 'alternate';
 export interface AttrLayer { bpm?: number; phase_from?: number; phase_to?: number }
 export interface Phaser {
   id: number; name: string; steps: PhaserStep[];
+  /** Programmer only: cooked from this phaser preset (MA3); Update writes it back there. */
+  from_preset?: number;
   mode?: 'absolute' | 'relative';
   bpm: number; phase_from?: number; phase_to?: number;
   /** Width in beats per step (1 = 100 %). */

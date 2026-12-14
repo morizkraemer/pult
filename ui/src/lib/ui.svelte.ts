@@ -153,8 +153,8 @@ class Ui {
       if (p.help) { if (p.help.query) help.find(p.help.query); else help.tab = 'search'; screens.popup = { kind: 'help' }; }
       if (p.editPhaser !== undefined) {
         // MA3: Edit on a phaser preset opens it in the Phaser layer; the editor window,
-        // where placed, follows it.
-        phaserEdit.choose({ preset: p.editPhaser });
+        // where placed, follows it. Edit mode: changes go straight into the preset.
+        phaserEdit.choose({ preset: p.editPhaser }, true);
         screens.popup = { kind: 'phaser' };
       }
       this.echo = { text, error: false };

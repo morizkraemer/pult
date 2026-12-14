@@ -1465,6 +1465,11 @@ pub struct Phaser {
     /// Loaded from an old show file's pool reference; see [`LineContent::Phaser`].
     #[serde(skip)]
     pub legacy_ref: bool,
+    /// Programmer only: this phaser was cooked from phaser preset n (its
+    /// look copied when it was first edited, MA3). The preset stays as
+    /// stored until Update / Store writes this phaser back into it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_preset: Option<PresetId>,
     /// Timing format: 2 = MA3 beats (Width in beats, Measure). Files
     /// without it (1) had step lengths as shares of one cycle per beat and
     /// are converted on load.
@@ -1529,6 +1534,8 @@ struct PhaserIn {
     #[serde(default = "one_f32")]
     stop_fade: f32,
     #[serde(default)]
+    from_preset: Option<PresetId>,
+    #[serde(default)]
     timing: Option<u8>,
 }
 
@@ -1558,6 +1565,7 @@ impl From<PhaserIn> for Phaser {
             on_stop: f.on_stop,
             stop_fade: f.stop_fade,
             legacy_ref: false,
+            from_preset: f.from_preset,
             timing: 2,
         };
         if f.timing.unwrap_or(1) < 2 {
@@ -1612,6 +1620,7 @@ impl Default for Phaser {
             on_stop: OnStop::Fade,
             stop_fade: 1.0,
             legacy_ref: false,
+            from_preset: None,
             timing: 2,
         }
     }

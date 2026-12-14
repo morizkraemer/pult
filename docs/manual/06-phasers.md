@@ -59,10 +59,9 @@ the MAtricks **Phase** layer wins over the preset's own phases.
 
 ## Phaser editor
 
-The *Phaser editor* window edits the selected programmer phaser or a phaser
-preset (`Edit Preset 2.5`). Calling a phaser preset shows it in the editor
-at once and brings its feature group to the encoder bar (MA3). At large
-sizes it has:
+The *Phaser editor* window edits the programmer's phasers. Calling a phaser
+preset shows it in the editor at once and brings its feature group to the
+encoder bar (MA3). At large sizes it has:
 
 - **Step bar** with step selection.
 - **2D view** for Pan/Tilt: drag points, **Move handles** for the curve
@@ -76,6 +75,26 @@ sizes it has:
 - **Sheet** view: steps × attributes as numbers.
 - Settings: Speed, Speed master, Phase, Width, Transition, Base, Size,
   On stop (fade, snap, finish) with stop fade, NShot, Direction.
+
+### Changing a phaser preset
+
+As on MA3, a phaser preset changes only when you store it. Changing a
+called phaser preset, in the editor or with the encoders, copies it into
+the programmer as the programmer's own phaser. The header then says
+**Prog · 2.5** and *changed, not stored*. The preset, and every cue that
+uses it, stay as they were. To keep the change:
+
+- `Update Preset 2.5` writes it back into the preset, and the cues that
+  use the preset follow.
+- `Store Preset 2.9` makes a new preset from it.
+- Store into a cue puts it in the cue as its own phaser, without the
+  link to the preset.
+
+Clear throws the change away. `Edit Preset 2.5` (or hold the tile, **Edit**)
+is the explicit edit mode: the header says **Edit 2.5** and changes go
+straight into the preset. A phaser preset tapped in the editor's pool
+with no fixtures selected is shown but can't be changed: select fixtures
+and tap it to call it, or use Edit Preset.
 
 When a sequence goes off (Off, Temp or Flash released, Solo, exclusive group),
 its phasers leave with the sequence's **Off fade**, like MA3: Off fade 0 cuts

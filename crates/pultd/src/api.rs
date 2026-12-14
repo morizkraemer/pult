@@ -162,6 +162,14 @@ pub enum Command {
     EditProgrammerPhaser {
         phaser: Box<pult_core::Phaser>,
     },
+    /// The phaser editor changes a phaser preset called into the
+    /// programmer: the first change cooks it into the programmer's own
+    /// phaser (MA3; the preset stays as stored until Update / Store),
+    /// later ones edit that phaser. The reply is `{"id": n}`.
+    EditPresetPhaser {
+        preset: pult_core::model::PresetId,
+        phaser: Box<pult_core::Phaser>,
+    },
     /// MA3 Release: the selection's attributes (none = all) go back to
     /// their default and, stored, stop tracking.
     Release {

@@ -247,6 +247,48 @@ impl EngineState {
     /// phasers (MA3 edits the steps; the preset stays as stored). Their
     /// static values stay as programmer values; the cycle carries on.
     fn cook_preset_phasers(&mut self, show: &Show, units: &BTreeSet<FixtureId>) {
+        self.cook_where(show, |l| units.iter().any(|u| holds(show, l, *u)));
+    }
+
+    /// MA3: the Phaser editor changes a called phaser preset. The first
+    /// change cooks it into the programmer's own phaser (linked to the
+    /// preset, see [`Phaser::from_preset`]); later ones edit that phaser.
+    /// The preset itself stays as stored until Update / Store. Returns the
+    /// programmer phaser's id, or None if the preset does not run in the
+    /// programmer.
+    pub fn edit_preset_phaser(
+        &mut self,
+        show: &Show,
+        preset: crate::model::PresetId,
+        phaser: Phaser,
+    ) -> Option<crate::model::PhaserId> {
+        let cooked = |s: &Self| {
+            s.programmer
+                .lines
+                .iter()
+                .chain(&s.programmer.inactive_lines)
+                .filter_map(|l| match &l.content {
+                    LineContent::Phaser(p) if p.from_preset == Some(preset) => Some(p.id),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut ids = cooked(self);
+        if ids.is_empty() {
+            self.cook_where(show, |l| l.content == LineContent::Preset(preset));
+            ids = cooked(self);
+        }
+        let last = *ids.last()?;
+        for id in ids {
+            let mut p = phaser.clone();
+            p.id = id;
+            p.from_preset = Some(preset);
+            self.edit_programmer_phaser(p);
+        }
+        Some(last)
+    }
+
+    fn cook_where(&mut self, show: &Show, pick: impl Fn(&CueLine) -> bool) {
         let mut next = self.programmer.next_phaser_id();
         let mut moved = Vec::new();
         let mut statics = Vec::new();
@@ -257,13 +299,14 @@ impl EngineState {
             let Some(ph) = show.preset(id).and_then(|p| p.phaser.as_deref()) else {
                 continue;
             };
-            if !units.iter().any(|u| holds(show, l, *u)) {
+            if !pick(l) {
                 continue;
             }
             statics.extend(crate::render::line_values(show, l));
             let old = phaser_key(l);
             let mut own = ph.clone();
             own.id = next;
+            own.from_preset = Some(id);
             next += 1;
             l.content = LineContent::Phaser(Box::new(own));
             if let (Some(o), Some(n)) = (old, phaser_key(l)) {

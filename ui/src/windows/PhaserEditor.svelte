@@ -202,7 +202,9 @@
     return { id: i + 1, label: `${presetAddress(x)} ${x.name}`, state: r && 'preset' in r && r.preset === x.id ? 'sel' : '' };
   }));
   const hasSel = () => (prog?.selection.length ?? 0) > 0;
-  // Tap = edit that preset's phaser here, and run it on the selection.
+  // Tap = call that preset on the selection and show it here (MA3 pool tap).
+  // Changes then go into the programmer; the preset changes only by Update /
+  // Store, or with Edit Preset. No selection: shown, not changeable.
   function tapPool(n: number) {
     const pr = phPresets[n - 1];
     if (!pr) return;
@@ -301,6 +303,8 @@
       {#if p}<button type="button" class="chip" class:on={picker} onclick={() => (picker = !picker)}>{twoD ? 'Pan + Tilt' : attr} ▾</button>{/if}
       {#if p && mode !== 'small'}<button type="button" class="chip" class:on={shapeMenu} class:ph={!!pe.shape} onclick={() => (shapeMenu = !shapeMenu)}>{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} ▾</button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
+      <!-- MA3: a preset changes only by Update / Store (or Edit Preset); here it is not called. -->
+      {#if p && pe.readOnly}<span class="hint ro" title="Select fixtures and tap it to call it, then change it and Update; or Edit Preset to change it directly">not called · select fixtures to change it</span>{/if}
       <span style="flex:1"></span>
       {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : pe.view === 'sheet' ? 'tap a cell to type a value' : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
       {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}>⤢</button>{/if}

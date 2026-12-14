@@ -2656,8 +2656,10 @@ impl EngineState {
         for l in p.lines.iter_mut().chain(p.inactive_lines.iter_mut()) {
             if let LineContent::Phaser(old) = &mut l.content {
                 if old.id == phaser.id {
+                    let from = old.from_preset;
                     **old = phaser.clone();
                     old.legacy_ref = false;
+                    old.from_preset = phaser.from_preset.or(from);
                     found = true;
                 }
             }
@@ -3031,6 +3033,13 @@ impl EngineState {
                     });
                     l.spread.clear();
                 }
+            }
+        }
+        // A phaser cooked from a preset is stored as its own phaser: the
+        // preset link only tells Update where it came from.
+        for l in &mut lines {
+            if let LineContent::Phaser(ph) = &mut l.content {
+                ph.from_preset = None;
             }
         }
         // Fixtures with the same hand values share one line, so "Group 1 At
@@ -4381,6 +4390,7 @@ pub fn store_preset(
                 p.spread = None;
             } else {
                 ph.id = 0;
+                ph.from_preset = None;
                 if ph.name.is_empty() {
                     ph.name = p.name.clone();
                 }
@@ -4649,10 +4659,34 @@ pub fn update_preset(
             }
         }
     }
+    // The preset's phaser cooked into the programmer and changed there (the
+    // Phaser editor or the encoders, MA3): Update writes it back.
+    let cooked = state
+        .programmer
+        .lines
+        .iter()
+        .rev()
+        .find_map(|l| match &l.content {
+            LineContent::Phaser(ph) if ph.from_preset == Some(id) => Some((l, ph)),
+            _ => None,
+        });
+    if let (Some(old), Some((_, ph))) = (p.phaser.as_deref(), cooked) {
+        let mut new = (**ph).clone();
+        new.id = old.id;
+        new.name = old.name.clone();
+        new.from_preset = None;
+        if new != *old {
+            p.phaser = Some(Box::new(new));
+            changed += 1;
+        }
+    }
     // A phaser preset running in the programmer with a new spread (MAtricks
     // or Change Phase changed after it was called): the preset takes it for
     // those fixtures (MA3: Update writes the fixtures' phase).
-    let key = Some(format!("s{id}"));
+    let key = match cooked {
+        Some((l, _)) => phaser_key(l),
+        None => Some(format!("s{id}")),
+    };
     if p.phaser.is_some() && state.programmer.lines.iter().any(|l| phaser_key(l) == key) {
         let mut new = programmer_spread(&snapshot, state, &key);
         let old = p.spread.clone().unwrap_or_default();

@@ -2,10 +2,12 @@
 // encoder bar's Phaser layer (step bar + encoders) and the fixture sheet's
 // phaser columns, so they stay in step wherever they sit on the screen.
 // MA3: a phaser lives in the programmer until Store puts it into a preset
-// (or a cue). The editor edits either the programmer's phaser (sent as
-// edit_programmer_phaser) or one stored in a preset (sent as put_preset, one
-// Oops step per run of edits). Changes show at once (local copy) and go to
-// the engine at most every 80 ms.
+// (or a cue). The editor edits the programmer's phaser (sent as
+// edit_programmer_phaser). A called phaser preset is cooked into the
+// programmer by the first change (edit_preset_phaser) and the preset stays
+// as stored until Update / Store. Only Edit Preset (an explicit edit mode)
+// changes a preset directly (put_preset, one Oops step per run of edits).
+// Changes show at once (local copy) and go to the engine at most every 80 ms.
 
 import { engine } from './engine.svelte';
 import { speedLevel } from './executors';
@@ -29,6 +31,10 @@ const sameRef = (a: PhaserRef | null, b: PhaserRef | null) =>
 class PhaserEdit {
   /** Phaser picked on purpose (pool tile, ◀ ▶, Edit Preset); null = follow the programmer. */
   chosen = $state<PhaserRef | null>(null);
+  /** Preset opened with Edit Preset: edits change it directly (MA3 edit mode). */
+  #editPreset = $state<number | null>(null);
+  /** Preset being cooked into the programmer by the first edit (its new line is not a "fresh" phaser). */
+  #cooking: number | null = null;
   /** Attribute shown in the curve and the step values; null = follow the feature group. */
   chosenAttr = $state<string | null>(null);
   /** Selected step index; null = All steps. Setting it picks that step alone. */
@@ -133,16 +139,36 @@ class PhaserEdit {
   readonly label: string = $derived.by(() => {
     const r = this.ref;
     if (!r) return '–';
-    if ('prog' in r) return 'Prog';
+    if ('prog' in r) {
+      // Cooked from a preset: say which (Update writes it back there).
+      const from = this.phaser?.from_preset;
+      const p = from != null ? engine.show?.presets.find((x) => x.id === from) : null;
+      return p ? `Prog · ${presetAddress(p)}` : 'Prog';
+    }
     const p = engine.show?.presets.find((x) => x.id === r.preset);
-    return p ? presetAddress(p) : '–';
+    return p ? (this.editing ? `Edit ${presetAddress(p)}` : presetAddress(p)) : '–';
   });
   /** Name to show: the phaser's, or "new" for an unstored programmer phaser. */
   readonly name: string = $derived.by(() => {
     const p = this.phaser, r = this.ref;
     if (!p) return '';
     if (r && 'preset' in r) return engine.show?.presets.find((x) => x.id === r.preset)?.name ?? p.name;
+    if (p.from_preset != null) return `${p.name} · changed, not stored`;
     return p.name || 'new · not stored';
+  });
+  /** True while the editor edits a preset directly (opened with Edit Preset). */
+  readonly editing: boolean = $derived.by(() => {
+    const r = this.chosen;
+    return !!r && 'preset' in r && this.#editPreset === r.preset && sameRef(this.ref, r);
+  });
+  /**
+   * True if edits can't go anywhere: a preset picked in the pool that does
+   * not run in the programmer (call it on a selection, or Edit Preset).
+   */
+  readonly readOnly: boolean = $derived.by(() => {
+    const r = this.ref;
+    if (!r || 'prog' in r || this.editing) return false;
+    return !this.programmerLines.some((x) => sameRef(x.ref, r));
   });
   /** True if `l` runs the edited phaser. */
   /**
@@ -195,6 +221,14 @@ class PhaserEdit {
         const fresh = [...lines].reverse().find((x) => !before.has(key(x.ref)));
         if (!fresh) return;
         untrack(() => {
+          // The edited preset was just cooked into the programmer by the
+          // first change: keep editing it there, step and view as they were.
+          const from = fresh.phaser.from_preset;
+          if ('prog' in fresh.ref && from != null && from === this.#cooking) {
+            this.#cooking = null;
+            this.chosen = fresh.ref;
+            return;
+          }
           // A preset picked on purpose stays (the editor's own pool calls it too).
           const c = this.chosen;
           if (c && !sameRef(c, fresh.ref)) { this.chosen = null; this.#step = 0; this.#extra = []; this.#layer = null; this.#view = null; this.#both = null; }
@@ -611,7 +645,7 @@ class PhaserEdit {
   /** Changes the edited phaser through `fn` (on a copy). */
   update(fn: (p: Phaser) => void) {
     const cur = this.phaser, ref = this.ref;
-    if (!cur || !ref) return;
+    if (!cur || !ref || this.readOnly) return;
     const prev = $state.snapshot(cur) as Phaser;
     const next = structuredClone(prev) as Phaser;
     fn(next);
@@ -631,9 +665,21 @@ class PhaserEdit {
     const r = l.ref;
     if ('prog' in r) {
       engine.send({ cmd: 'edit_programmer_phaser', phaser }).catch((e) => console.warn('edit_programmer_phaser', e.message));
-    } else {
+    } else if (this.#editPreset === r.preset) {
+      // Edit Preset: the preset itself changes (MA3 edit mode).
       const pr = engine.show?.presets.find((p) => p.id === r.preset);
       if (pr) engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...$state.snapshot(pr), phaser } }).catch((e) => console.warn('put_preset', e.message));
+    } else {
+      // A called preset (MA3): the change goes into the programmer, cooked
+      // from the preset; the preset stays until Update / Store.
+      this.#cooking = r.preset;
+      engine.send({ cmd: 'edit_preset_phaser', preset: r.preset, phaser }).then((res) => {
+        const id = Number(res?.id ?? 0);
+        if (!id) return;
+        const to: PhaserRef = { prog: id };
+        if (this.#local && sameRef(this.#local.ref, r)) this.#local = { ref: to, phaser: { ...this.#local.phaser, id, from_preset: r.preset } };
+        if (sameRef(this.chosen, r) || this.chosen === null || sameRef(this.ref, r)) this.chosen = to;
+      }).catch((e) => console.warn('edit_preset_phaser', e.message));
     }
     // Keep showing the local copy until the engine's show has caught up.
     if (this.#holdTimer) clearTimeout(this.#holdTimer);
@@ -641,7 +687,13 @@ class PhaserEdit {
   }
 
   /** Picks a phaser to edit. */
-  choose(r: PhaserRef) { this.chosen = r; this.step = 0; this.#layer = null; this.#view = null; this.#both = null; }
+  choose(r: PhaserRef, edit = false) {
+    // Edits still waiting go out first, to the phaser they were made on.
+    if (this.#sendTimer) this.flush();
+    this.#local = null;
+    this.chosen = r; this.step = 0; this.#layer = null; this.#view = null; this.#both = null;
+    this.#editPreset = edit && 'preset' in r ? r.preset : null;
+  }
   /** Previous / next phaser preset; picks it and returns its preset id. */
   cycle(dir: number): number | null {
     const list = phaserPresets(engine.show ?? ({ presets: [] } as never)).map((p) => p.id);

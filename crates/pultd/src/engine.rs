@@ -845,6 +845,13 @@ impl Engine {
                 }
                 st.reshape(show);
             }
+            Command::EditPresetPhaser { preset, phaser } => {
+                let id = st
+                    .edit_preset_phaser(show, preset, *phaser)
+                    .ok_or("that preset does not run in the programmer")?;
+                st.reshape(show);
+                return Ok(json!({ "id": id }));
+            }
             Command::NudgeTiming { delay, delta, fan } => {
                 st.nudge_timing(delay, delta, fan).map_err(e)?
             }
