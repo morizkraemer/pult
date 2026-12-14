@@ -113,12 +113,35 @@ export const KEY_FUNCTIONS: { id: KeyFunction; label: string; help: string }[] =
   { id: 'off', label: 'Off', help: 'fade out over the off fade' },
   // MA3 has both: Select (the executor, so its sequence is the selected
   // one) and SelectFixtures. 'select' stays the fixtures one for old shows.
-  { id: 'select_executor', label: 'Select', help: 'select this executor, so its sequence is the selected sequence' },
+  { id: 'select_executor', label: 'Select', help: 'select this executor (a sequence becomes the selected sequence)' },
   { id: 'select', label: 'SelFix', help: 'select the fixtures the sequence uses (MA3 SelectFixtures)' },
   { id: 'solo', label: 'Solo', help: 'Go here, Off on every other sequence' },
   { id: 'learn', label: 'Learn', help: 'tap tempo on a speed master; Go on a sequence' },
+  { id: 'half_speed', label: 'Half', help: 'half speed (MA3 HalfSpeed)' },
+  { id: 'double_speed', label: 'Double', help: 'double speed (MA3 DoubleSpeed)' },
+  { id: 'black', label: 'Black', help: 'master at 0 while held' },
   { id: 'empty', label: '', help: 'does nothing' },
 ];
+/** Keys for a new assignment: the old keys where they still fit, else the
+ *  first useful one (Learn on a speed master, Flash on a grand/group master). */
+export function keysFor(a: Assignment, old: KeyFunction[] | undefined): KeyFunction[] {
+  const ok = keyFunctionsFor(a).map((f) => f.id);
+  if (old?.length && old.every((k) => ok.includes(k))) return old;
+  return [ok[0] ?? 'empty'];
+}
+/** Key functions that do something for what the executor holds (MA3 greys
+ *  out the rest): sequences get the playback keys, speed masters Learn /
+ *  Half / Double, the rate master Half / Double, grand and group masters
+ *  Flash / Black. Select works on everything. */
+export function keyFunctionsFor(a: Assignment | null | undefined): typeof KEY_FUNCTIONS {
+  const pick = (ids: KeyFunction[]) => ids.map((id) => KEY_FUNCTIONS.find((f) => f.id === id)!);
+  if (!a || a === 'empty') return pick(['empty']);
+  if (typeof a === 'object' && 'sequence' in a)
+    return KEY_FUNCTIONS.filter((f) => f.id !== 'half_speed' && f.id !== 'double_speed' && f.id !== 'black');
+  if (typeof a === 'object' && 'speed_master' in a) return pick(['learn', 'half_speed', 'double_speed', 'select_executor', 'empty']);
+  if (a === 'rate_master') return pick(['half_speed', 'double_speed', 'select_executor', 'empty']);
+  return pick(['flash', 'black', 'select_executor', 'empty']);
+}
 export const keyLabel = (k: KeyFunction) => KEY_FUNCTIONS.find((x) => x.id === k)?.label ?? k;
 export const execKeys = (e: Executor | null) => (e?.keys?.length ? e.keys : DEFAULT_KEYS);
 

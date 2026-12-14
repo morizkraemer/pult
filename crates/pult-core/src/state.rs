@@ -60,6 +60,9 @@ pub struct EngineState {
     /// assigned to. Missing = 50% (normal speed).
     #[serde(default)]
     pub speed_levels: BTreeMap<SpeedMasterId, f32>,
+    /// Master levels to go back to when a held Flash / Black key is let go.
+    #[serde(skip)]
+    pub master_held: BTreeMap<ExecutorId, f32>,
     /// Knobs that are a second function of a sequence's executor (a strip
     /// knob on a controller): its own Speed and Rate, 0..1, 0.5 = normal.
     /// Missing = normal.
@@ -168,6 +171,7 @@ impl Default for EngineState {
             transitions: BTreeMap::new(),
             speed_bpm: BTreeMap::new(),
             speed_levels: BTreeMap::new(),
+            master_held: BTreeMap::new(),
             seq_speed: BTreeMap::new(),
             seq_rate: BTreeMap::new(),
             loaded: BTreeMap::new(),
@@ -987,6 +991,52 @@ impl EngineState {
                 p.rate = r;
             }
         }
+    }
+
+    /// Keys on master executors (MA3): speed master Learn / HalfSpeed /
+    /// DoubleSpeed; rate master HalfSpeed / DoubleSpeed; grand and group
+    /// masters Flash (full while held) and Black (0 while held).
+    fn master_key(
+        &mut self,
+        show: &Show,
+        exec: ExecutorId,
+        func: KeyFunction,
+        pressed: bool,
+        now: f64,
+    ) -> Result<(), StateError> {
+        let e = show
+            .executor(exec)
+            .ok_or(StateError::Unknown("executor", exec))?;
+        match (e.assignment.clone(), func, pressed) {
+            (Assignment::SpeedMaster(m), KeyFunction::Learn, true) => self.tap(show, m, now),
+            (Assignment::SpeedMaster(m), KeyFunction::HalfSpeed | KeyFunction::DoubleSpeed, true) => {
+                let f = if func == KeyFunction::HalfSpeed { 0.5 } else { 2.0 };
+                let bpm = self.speed_bpm.get(&m).copied().unwrap_or(60.0) * f;
+                self.speed_bpm.insert(m, bpm.clamp(1.0, 600.0));
+                self.apply_rates(show, now);
+            }
+            (Assignment::RateMaster, KeyFunction::HalfSpeed | KeyFunction::DoubleSpeed, true) => {
+                let f = if func == KeyFunction::HalfSpeed { 0.5 } else { 2.0 };
+                let v = self.fader(exec);
+                self.set_fader(show, exec, (v * f).clamp(0.0, 1.0), now)?;
+            }
+            (
+                Assignment::GrandMaster | Assignment::GroupMaster(_),
+                KeyFunction::Flash | KeyFunction::Black,
+                _,
+            ) => {
+                if pressed {
+                    let v = self.fader(exec);
+                    self.master_held.entry(exec).or_insert(v);
+                    let to = if func == KeyFunction::Flash { 1.0 } else { 0.0 };
+                    self.set_fader(show, exec, to, now)?;
+                } else if let Some(v) = self.master_held.remove(&exec) {
+                    self.set_fader(show, exec, v, now)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     /// Learn on a speed master: the BPM follows the last few taps.
@@ -3437,11 +3487,10 @@ impl EngineState {
             .ok_or(StateError::Unknown("executor", exec))?;
         let seq = match e.assignment {
             Assignment::Sequence(s) => s,
-            Assignment::SpeedMaster(m) if func == KeyFunction::Learn && pressed => {
-                self.tap(show, m, now);
+            _ => {
+                self.master_key(show, exec, func, pressed, now)?;
                 return Ok(());
             }
-            _ => return Ok(()), // other keys on masters do nothing yet
         };
         let s = show
             .sequence(seq)
@@ -3519,7 +3568,14 @@ impl EngineState {
             }
             // Select is the screen's (selected executor); the input runtime
             // and the screen's own key handle it.
-            (KeyFunction::Empty | KeyFunction::Select, true) => {}
+            (
+                KeyFunction::Empty
+                | KeyFunction::Select
+                | KeyFunction::HalfSpeed
+                | KeyFunction::DoubleSpeed
+                | KeyFunction::Black,
+                true,
+            ) => {}
         }
         Ok(())
     }
