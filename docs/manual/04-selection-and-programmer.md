@@ -208,6 +208,13 @@ to place freely, or set **Snap** to Off in the window settings. The Setup row is
 (Line, Grid, Circle, Align), **Duplicate** (copies of the picked elements, new numbers, placed right of them and picked so you can drag them on; fixtures have one spot per layout so they are skipped), **Remove**, **Layout ▾** (Rename, Grid of
 elements…, Values, MAtricks, Canvas, Delete) and **Done**.
 
+To copy elements into another layout, type `Copy Layout 1.3 Thru 1.8 At Layout 2`
+(or `Copy Layout 1.3 + 1.5 At 2`). The copies get new numbers after layout 2's
+last element and keep their action, look and Copy-into target; they keep their
+spots unless that would cover something, then the block goes below everything.
+A fixture already in layout 2 is skipped. `Move Layout 1.3 Thru 1.8 At Layout 2`
+takes them out of layout 1.
+
 **Grid of elements…** builds a grid from **rows**. Each row has an optional
 **Label**, a **What** and a **Tap**:
 

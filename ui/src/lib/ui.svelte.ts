@@ -15,7 +15,7 @@ import type { AppearanceAction, LayoutAction } from './commandline';
 import { POOLS, copyInList, deleteInList, followInLayouts, followLooks, labelInList, netMoves, shiftMoves, type Follow, type PoolAction, type PoolKind } from './pools';
 import { withLook } from './appearance';
 import { matricks } from './matricksState.svelte';
-import { arrange, freeRow, nextElem, place, readLayouts, type Layout } from './layouts';
+import { arrange, copyElements, freeRow, nextElem, place, readLayouts, type Layout, type LayoutItem } from './layouts';
 import { shapeEdit } from './shapeEdit.svelte';
 import { shapeOf } from './shapes';
 import type { Layer } from './steps';
@@ -292,10 +292,36 @@ class Ui {
   /** Assign Group 1 At Layout 2: the object becomes an element of the layout. */
   async layout(a: LayoutAction) {
     const ls = readLayouts(engine.show?.ui);
+    if (a.op === 'copyElements') return this.copyLayoutElements(a, ls);
     const one = ls.find((l) => l.id === a.id);
     if (!one) throw new Error(`no layout ${a.id}`);
     const at = freeRow(one), e = nextElem(one);
     await this.saveLayouts(ls.map((x) => (x.id === a.id ? { ...one, items: [...one.items, { e, obj: a.obj, x: at.x + 1, y: at.y }] } : x)));
+  }
+
+  /** Copy / Move Layout 1.3 Thru 1.8 At Layout 2 (lib/layouts copyElements). */
+  private async copyLayoutElements(a: Extract<LayoutAction, { op: 'copyElements' }>, ls: Layout[]) {
+    const dst = ls.find((l) => l.id === a.to);
+    if (!dst) throw new Error(`no layout ${a.to}`);
+    const taken = new Map<number, Set<number>>();
+    const src: LayoutItem[] = [];
+    for (const f of a.from) {
+      const l = ls.find((x) => x.id === f.layout);
+      if (!l) throw new Error(`no layout ${f.layout}`);
+      if (f.layout === a.to && a.move) continue;
+      const want = new Set(f.e);
+      const its = l.items.filter((i) => i.e !== undefined && want.has(i.e));
+      for (const i of its) { if (!taken.has(l.id)) taken.set(l.id, new Set()); taken.get(l.id)!.add(i.e!); }
+      src.push(...its);
+    }
+    if (!src.length) throw new Error('no elements there');
+    const { layout } = copyElements(dst, src);
+    const out = ls.map((l) => {
+      if (l.id === a.to) return layout;
+      const gone = a.move ? taken.get(l.id) : undefined;
+      return gone ? { ...l, items: l.items.filter((i) => i.e === undefined || !gone.has(i.e)) } : l;
+    });
+    await this.saveLayouts(out);
   }
 
   /** Shape n: links the edited phaser to it (with no phaser yet, one starts on the selection). */

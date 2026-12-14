@@ -594,7 +594,10 @@ export interface Plan {
   help?: { query: string };
 }
 
-export type LayoutAction = { op: 'assign'; id: number; obj: { kind: 'group' | 'preset' | 'sequence' | 'macro' | 'view'; id: number | string } };
+export type LayoutAction =
+  | { op: 'assign'; id: number; obj: { kind: 'group' | 'preset' | 'sequence' | 'macro' | 'view'; id: number | string } }
+  /** Copy / Move Layout 1.3 Thru 1.8 At Layout 2: elements into another layout. */
+  | { op: 'copyElements'; move: boolean; from: { layout: number; e: number[] }[]; to: number };
 
 /** Copy or Move onto a slot that holds something: the pop-up re-runs the
  * line with one of these options. */
@@ -1171,6 +1174,17 @@ export function plan(p: Parsed, ctx: Context): Plan {
         const a = find(presetRef(first)), b = find(toRaw.includes('.') ? toRaw : parseInt(toRaw));
         if (!a || !b) throw new Error(`no preset ${!a ? presetRef(first) : toRaw}`);
         return { commands: [{ cmd: 'edit', op: 'copy_into', pool: 'preset', from: a.id, to: b.id }] };
+      }
+      // Copy Layout 1.3 Thru 1.8 At Layout 2 (MA3 element address layout.element):
+      // the elements go into layout 2; Move takes them out of layout 1.
+      if (first?.kind === 'layout' && first.spans.some((s) => s.from.includes('.'))) {
+        const Vb = p.verb === 'copy' ? 'Copy' : 'Move';
+        const to = p.atObject?.kind === 'layout' ? single(p.atObject) : p.at && 'level' in p.at ? p.at.level : undefined;
+        if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Vb} Layout 1.3 Thru 1.8 At Layout <n>`);
+        if (first.spans.some((s) => !s.from.includes('.'))) throw new Error(`${Vb} Layout: give elements as layout.element (Layout 1.3 + 1.5)`);
+        const from = first.spans.map((s) => layoutElements(s.from, s.to));
+        if (p.verb === 'move' && from.every((f) => f.layout === to)) throw new Error(`the elements are in layout ${to} already`);
+        return { commands: [], layout: { op: 'copyElements', move: p.verb === 'move', from, to } };
       }
       // Copy Page 1 At 3, Move Page 1 At 3. Onto a page that holds
       // executors: Copy asks to overwrite, Move shifts the pages on (MA3).

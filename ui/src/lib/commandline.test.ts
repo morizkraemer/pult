@@ -697,3 +697,12 @@ describe('Copy / Move MAtricks (like the other pools)', () => {
     expect(() => plan(parse('Move MAtricks 4 At 9'), ctx)).toThrow('no MAtricks 4');
   });
 });
+
+describe('Copy / Move Layout elements', () => {
+  it('Copy Layout 1.3 Thru 1.8 At Layout 2', () => {
+    expect(plan(parse('Copy Layout 1.3 Thru 1.8 At Layout 2'), ctx()).layout).toEqual({ op: 'copyElements', move: false, from: [{ layout: 1, e: [3, 4, 5, 6, 7, 8] }], to: 2 });
+    expect(plan(parse('Copy Layout 1.3 + 1.5 At 2'), ctx()).layout).toEqual({ op: 'copyElements', move: false, from: [{ layout: 1, e: [3] }, { layout: 1, e: [5] }], to: 2 });
+    expect(plan(parse('Move Layout 1.2 At Layout 3'), ctx()).layout).toMatchObject({ op: 'copyElements', move: true, to: 3 });
+    expect(() => plan(parse('Copy Layout 1.3'), ctx())).toThrow();
+  });
+});

@@ -161,6 +161,33 @@ export function duplicate(l: Layout, its: LayoutItem[]): LayoutItem[] {
   return src.map(({ grid: _g, ...i }) => ({ ...i, e: e++, x: i.x + dx }));
 }
 
+/**
+ * Copy (or move) elements into another layout (`Copy Layout 1.3 Thru 1.8 At
+ * Layout 2`). Pool-object and drawing elements get new numbers after the
+ * target's last one and keep everything else (action, look, Copy-into
+ * target), except their place in a generated grid. A fixture already in the
+ * target stays where it is (one spot per fixture). The copies keep their
+ * spots; if any would cover an element already there, the whole block goes
+ * below everything, in the same arrangement. Returns the new target and the
+ * keys of the copies.
+ */
+export function copyElements(to: Layout, its: LayoutItem[]): { layout: Layout; keys: string[] } {
+  const have = new Set(to.items.filter(isFixture).map((i) => i.fixture));
+  const src = its.filter((i) => !isFixture(i) || !have.has(i.fixture));
+  if (!src.length) return { layout: to, keys: [] };
+  let e = nextElem(to);
+  let made: LayoutItem[] = src.map(({ grid: _g, ...i }) => (isFixture(i) ? { ...i } : { ...i, e: e++ }));
+  const box = (i: LayoutItem) => { const s = sizeOf(i); return { x0: i.x - s.w / 2, x1: i.x + s.w / 2, y0: i.y - s.h / 2, y1: i.y + s.h / 2 }; };
+  const hit = (a: LayoutItem, b: LayoutItem) => { const p = box(a), q = box(b); return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1; };
+  if (made.some((m) => to.items.some((o) => hit(m, o)))) {
+    const top = Math.min(...made.map((m) => box(m).y0));
+    const bottom = Math.max(...to.items.map((o) => box(o).y1));
+    const dy = snap(bottom + 1 - top);
+    made = made.map((m) => ({ ...m, y: m.y + dy }));
+  }
+  return { layout: { ...to, items: [...to.items, ...made] }, keys: made.map(itemKey) };
+}
+
 /** Puts `placed` into the layout, replacing those fixtures' old spots. */
 export function place(l: Layout, placed: LayoutItem[]): Layout {
   const ids = new Set(placed.map(itemKey));

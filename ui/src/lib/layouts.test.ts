@@ -132,3 +132,23 @@ describe('snapMove', () => {
     expect(r.dx).toBeCloseTo(0.5);
   });
 });
+
+describe('copyElements (Copy Layout 1.3 Thru 1.8 At Layout 2)', () => {
+  const g = { kind: 'group' as const, id: 1 };
+  it('numbers copies after the target, keeps spots and drops grid places', async () => {
+    const { copyElements } = await import('./layouts');
+    const to = { id: 2, name: '', items: [{ e: 4, obj: g, x: 20, y: 20 }] };
+    const r = copyElements(to, [{ e: 1, obj: g, x: 1, y: 1, into: '9', grid: { id: 1, row: 0 } }, { e: 2, obj: g, x: 4, y: 1 }]);
+    expect(r.layout.items.slice(1)).toEqual([{ e: 5, obj: g, x: 1, y: 1, into: '9' }, { e: 6, obj: g, x: 4, y: 1 }]);
+    expect(r.keys).toEqual(['e5', 'e6']);
+  });
+  it('moves the block below when it would cover elements, and skips fixtures already there', async () => {
+    const { copyElements } = await import('./layouts');
+    const to = { id: 2, name: '', items: [{ e: 1, obj: g, x: 1, y: 1 }, { fixture: 7, x: 5, y: 5 }] };
+    const r = copyElements(to, [{ e: 1, obj: g, x: 1, y: 1 }, { e: 2, obj: g, x: 1, y: 3 }, { fixture: 7, x: 0, y: 0 }]);
+    const made = r.layout.items.slice(2);
+    expect(made.map((i) => i.e)).toEqual([2, 3]);
+    expect(made[1].y - made[0].y).toBe(2);
+    expect(made[0].y).toBeGreaterThan(5);
+  });
+});
