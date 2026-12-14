@@ -96,7 +96,7 @@
   // on each 25 Hz snapshot cost a third of a core and 60-150 ms stalls. Past
   // VIRTUAL rows only the rows in view (plus a margin) are drawn; spacer rows
   // keep the scroll height. Rows are all one height (one line, nowrap).
-  const VIRTUAL = 150, MARGIN = 15;
+  const VIRTUAL = 60, MARGIN = 15;
   let tbody: HTMLElement | undefined = $state();
   let span = $state({ a: 0, b: VIRTUAL });
   const ROW_H = 31; // CSS px, see tr[data-sel] below

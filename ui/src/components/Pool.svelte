@@ -49,7 +49,28 @@
   // MA3 First Index: the window starts at this object number; objects below it are not shown (search still finds them).
   const first = $derived(Math.min(MAX_ID, Math.max(1, Math.round(head?.first ?? 1))));
   $effect(() => { void first; more = 1; });
-  const slots = $derived.by(() => {
+  // Tiles are rebuilt on every 25 Hz snapshot (lit state, running) as new
+  // objects, and a new object re-runs that tile's whole template. Keeping
+  // the previous object when nothing on it changed means only changed tiles
+  // update (pools with hundreds of slots cost a third of a core before).
+  let kept = new Map<string, Tile>();
+  const same = (a: Tile, b: Tile) => a.label === b.label && a.look === b.look && a.state === b.state && a.swatch === b.swatch
+    && a.phaser === b.phaser && a.locked === b.locked && a.cls === b.cls && a.modes?.mode === b.modes?.mode && a.modes?.data === b.modes?.data
+    && (a.cols ?? []).join('\u0001') === (b.cols ?? []).join('\u0001');
+  function stable(list: Tile[]): Tile[] {
+    const next = new Map<string, Tile>();
+    const out = list.map((t) => {
+      const k = `${t.id}`;
+      const old = kept.get(k);
+      const v = old && same(old, t) ? old : t;
+      next.set(k, v);
+      return v;
+    });
+    kept = next;
+    return out;
+  }
+  const slots = $derived(stable(allSlots()));
+  function allSlots(): Tile[] {
     if (searching) return tiles.filter((t) => matches(t, q)).sort((a, b) => a.id - b.id);
     const mine = tiles.filter((t) => t.id >= first);
     if (!showEmpty) return mine.sort((a, b) => a.id - b.id);
@@ -74,7 +95,7 @@
     const count = columns > 0 ? Math.ceil(max / columns) * columns : max;
     const all = new Map(tiles.map((t) => [t.id, t]));
     return Array.from({ length: count }, (_, i) => all.get(i + 1) ?? { id: i + 1, label: '' });
-  });
+  }
 
   const CURSOR = { items: '[data-key]', key: (el: HTMLElement) => el.dataset.key, ref: (c: ListCursorRef) => (lc = c) };
   // While typing, the cursor sits on the first match; arrows move it, Enter taps it, Escape clears.
