@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A surface (Menu > Controllers) drawn in its shape: one tile per
+  // A surface (Menu > Surfaces) drawn in its shape: one tile per
   // executor where its controls sit (a fader with its key, a knob with its
   // key, a key), extras as small buttons. Used by the Playbacks window and
   // the playback bar. All surfaces follow the current page.

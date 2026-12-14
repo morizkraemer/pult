@@ -42,7 +42,7 @@
   {#if s.bars.playbackBar}
   <div class="row"><span class="k">Playback bar</span>
     {#each surfaces as c (c.id)}<button type="button" class="btn" class:on={barSurface?.id === c.id} onclick={() => screens.setBars({ playbackSurface: c.id })}>{c.number} {c.name}</button>{/each}
-    <span class="dim">The surface under this screen (Menu, Controllers). Every surface follows the page.</span>
+    <span class="dim">The surface under this screen (Menu, Surfaces). Every surface follows the page.</span>
   </div>
   <div class="row"><span class="k">Bar display</span>
     {#each [['auto', 'Auto'], ['labels', 'Labels'], ['controls', 'Controls']] as [v, l]}

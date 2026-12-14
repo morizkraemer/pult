@@ -214,7 +214,7 @@ export type InputTarget =
   | { kind: 'executor_knob'; slot: number; func: 'speed' | 'rate'; page?: number }
   | { kind: 'ring_pad'; index: number } | { kind: 'ring_fader'; index: number } | { kind: 'ring_move'; cols?: number; rows?: number } | { kind: 'pads_mode' };
 export type InputMode = 'auto' | 'relative_twos' | 'relative_signed' | 'relative_offset' | 'rate' | 'toggle';
-export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string; /** Made by a controller (Menu > Controllers); re-applying it replaces these. */ surface?: string; /** Section colour [r, g, b] (lights). */ color?: [number, number, number] }
+export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string; /** Made by a controller (Menu > Surfaces); re-applying it replaces these. */ surface?: string; /** Section colour [r, g, b] (lights). */ color?: [number, number, number] }
 /** A device's ring: the box of button executors its pads play. */
 export interface Ring { device: string; area?: 'buttons' | 'faders'; origin: number; cols: number; rows: number; faders?: number; color?: string }
 export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[]; rings?: Ring[]; button_grid?: number; /** First executor of the surface the rings move on (the Buttons surface). */ ring_first?: number }
@@ -316,7 +316,7 @@ export interface EngineState {
   freeze?: boolean;
   preview?: { sequence: number; cue: number } | null;
   programmer_fade?: number;
-  /** Strip knobs (Menu > Controllers): Speed / Rate per sequence id, 0..1, missing = 0.5 (normal). */
+  /** Strip knobs (Menu > Surfaces): Speed / Rate per sequence id, 0..1, missing = 0.5 (normal). */
   seq_speed?: Record<string, number>;
   seq_rate?: Record<string, number>;
   /** MA3 Load: the cue number each sequence is loaded with (next Go / Flash / Temp starts there). */

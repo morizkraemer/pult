@@ -636,10 +636,10 @@ function execRef(ctx: Context, ref: string): { page: number; slot: number } {
   return { page: b ? parseInt(a) : ctx.page, slot: parseInt(b ?? a) };
 }
 
-/** Executors exist only on surfaces (Menu > Controllers); a show without surfaces takes any. */
+/** Executors exist only on surfaces (Menu > Surfaces); a show without surfaces takes any. */
 function onSurface(ctx: Context, slot: number) {
   if (!readControllers(ctx.show).length || allSlots(ctx.show).has(slot)) return;
-  throw new Error(`executor ${slot} is on no surface (Menu, Controllers)`);
+  throw new Error(`executor ${slot} is on no surface (Menu, Surfaces)`);
 }
 
 function execSequence(ctx: Context, e: Executor | undefined): number | null {

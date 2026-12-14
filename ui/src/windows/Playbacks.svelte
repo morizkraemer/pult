@@ -1,6 +1,6 @@
 <script lang="ts">
   // Playbacks (canvas "Pult · Surfaces and executors"): one surface from
-  // Menu > Controllers, drawn in its shape: every executor where its
+  // Menu > Surfaces, drawn in its shape: every executor where its
   // controls sit (a fader with its key, a knob with its key, a key). A new
   // window asks which surface first. Display Auto shows faders and dials
   // when they fit, else slim labels. The grand master sits on the right
@@ -56,7 +56,7 @@
             <span class="m dim">{c.touch ? 'touch' : c.device || 'no device'} · {n} executor{n === 1 ? '' : 's'} · {c.number}01–{c.number}{String(Math.max(1, n)).padStart(2, '0')}</span>
           </button>
         {:else}
-          <span class="dim">No surfaces yet: build one in Menu, Controllers.</span>
+          <span class="dim">No surfaces yet: build one in Menu, Surfaces.</span>
         {/each}
       </div>
     </div>

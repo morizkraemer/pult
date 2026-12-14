@@ -19,7 +19,7 @@
   const show = $derived(engine.show);
   const e = $derived(show?.executors.find((x) => x.id === ui.selectedExecutor) ?? null);
   const keys = $derived(execKeys(e));
-  // Its place on a surface (Menu > Controllers): a key, a fader with a key or a knob with a key. One key, like MA3.
+  // Its place on a surface (Menu > Surfaces): a key, a fader with a key or a knob with a key. One key, like MA3.
   const on = $derived(e ? surfaceOf(show, e.slot) : null);
   const hw = $derived(on ? { kind: on.exec.kind, key: !!on.exec.key, surface: `${on.surface.number} ${on.surface.name}` } : null);
   let err = $state('');
@@ -135,7 +135,7 @@
             <span class="track" aria-hidden="true"></span>
           </button>
         {/if}
-        <div class="dim note">{hw ? `Surface ${hw.surface}: ${hw.kind === 'key' ? 'a key, no fader' : `a ${hw.kind}${hw.key ? ' with a key' : ', no key'}`}` : 'On no surface: add it in Menu, Controllers, or move it'}</div>
+        <div class="dim note">{hw ? `Surface ${hw.surface}: ${hw.kind === 'key' ? 'a key, no fader' : `a ${hw.kind}${hw.key ? ' with a key' : ', no key'}`}` : 'On no surface: add it in Menu, Surfaces, or move it'}</div>
       </div>
     </div>
   {/if}

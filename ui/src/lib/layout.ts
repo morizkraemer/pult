@@ -59,7 +59,7 @@ export interface View {
 
 export interface Bars {
   viewBar: boolean; commandLine: boolean; encoderBar: boolean; playbackBar: boolean;
-  /** The surface the playback bar shows (Menu > Controllers id); unset = the first touch fader surface, else the first. */
+  /** The surface the playback bar shows (Menu > Surfaces id); unset = the first touch fader surface, else the first. */
   playbackSurface?: string;
   /** auto: controls when they fit, else labels. */
   playbackDisplay?: 'auto' | 'labels' | 'controls';

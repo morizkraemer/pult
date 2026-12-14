@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A knob in a controller strip (Menu > Controllers, Playbacks window):
+  // A knob in a controller strip (Menu > Surfaces, Playbacks window):
   // either its own executor (a knob that does the fader function: Master,
   // X-Fade, Rate, Speed, Temp, and its key) or a second function of the
   // strip's executor (`second`: Speed / Rate of its sequence, or its

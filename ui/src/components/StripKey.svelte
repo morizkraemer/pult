@@ -1,6 +1,6 @@
 <script lang="ts">
   // A key in a controller strip that plays its own executor (a row of
-  // keys set to "own executors" in Menu > Controllers): number and name on
+  // keys set to "own executors" in Menu > Surfaces): number and name on
   // top, the executor's first key below. Right-click opens its settings.
   import { engine } from '../lib/engine.svelte';
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';

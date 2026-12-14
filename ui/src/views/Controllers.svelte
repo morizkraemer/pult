@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Menu > Controllers (canvas "Pult · Surfaces and executors", screen E):
+  // Menu > Surfaces (canvas "Pult · Surfaces and executors", screen E):
   // the surfaces of the show. A surface is a controller drawn like the
   // hardware (or a built-in one), or a touch-only surface (button page,
   // fader bank, knob row). Surfaces define which executors exist: every
@@ -12,6 +12,7 @@
   import { onDestroy, untrack } from 'svelte';
   import Window from '../components/Window.svelte';
   import Select from '../components/Select.svelte';
+  import SurfaceView from '../components/SurfaceView.svelte';
   import { engine } from '../lib/engine.svelte';
   import { ringFirst } from '../lib/ring.svelte';
   import { MODES } from '../lib/input';
@@ -282,6 +283,8 @@
   const range = (k: Controller) => { const n = surfaceExecs(k).length; return n ? `${k.number}01–${k.number}${String(n).padStart(2, '0')}` : 'no executors'; };
   const bound = $derived(c ? (show?.input?.bindings ?? []).filter((b) => b.surface === c.id).length : 0);
   const devices = $derived([...new Set([...(inp?.devices ?? []).map((d) => d.name), ...(c?.device ? [c.device] : [])])]);
+  let preview = $state<'controls' | 'labels'>('controls');
+  let previewH = $state(300);
   const touchT = TEMPLATES.filter((t) => t.touch), hardT = TEMPLATES.filter((t) => !t.touch);
 </script>
 
@@ -317,6 +320,7 @@
       </div>
     </Window>
   {:else}
+    <div class="mid">
     <Window title="{c.number} {c.name}" info={c.touch ? 'touch only' : `${c.device || 'no device'} · ${bound} binding${bound === 1 ? '' : 's'} · controller input paused while this page is open`} style="flex:1">
       {#snippet right()}<button type="button" class="tile c xs" class:warn={delArmed} onclick={remove}>{delArmed ? 'Tap again: delete' : 'Delete surface'}</button>{/snippet}
       <div class="ed">
@@ -398,6 +402,15 @@
         {#if err}<div class="hint err">{err}</div>{/if}
       </div>
     </Window>
+      <Window title="Preview" info="how the Playbacks window and the playback bar draw this surface" style="height:{previewH}px;flex:none">
+        {#snippet right()}
+          {#each [['controls', 'Controls'], ['labels', 'Labels']] as [v, l]}<button type="button" class="tile c xs" class:sel={preview === v} onclick={() => (preview = v as 'controls' | 'labels')}>{l}</button>{/each}
+          {#each [[180, 'S'], [300, 'M'], [420, 'L']] as [h, l]}<button type="button" class="tile c xs" class:sel={previewH === h} onclick={() => (previewH = h as number)}>{l}</button>{/each}
+        {/snippet}
+        {#if execs.length}<SurfaceView surface={c} display={preview} narrow={preview === 'labels'} />
+        {:else}<div class="hint dim">No executors yet: draw some controls.</div>{/if}
+      </Window>
+    </div>
 
     <Window title="Executors" info="{range(c)} · {execs.length} executor{execs.length === 1 ? '' : 's'}" style="width:340px;flex:none">
       <div class="col">
@@ -437,6 +450,7 @@
 
 <style>
   .ctl { flex: 1; min-height: 0; display: flex; gap: 2px; }
+  .mid { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
   .col { display: flex; flex-direction: column; gap: 2px; padding: 3px; }
   .dev { min-height: 54px; padding: 6px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
   .nm { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

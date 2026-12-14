@@ -1,6 +1,6 @@
 <script lang="ts">
   // Button executors (canvas "Pult · Button executors", boards 1 and 2):
-  // the keys of the ring surface (Buttons, Menu > Controllers) as a grid. Each has one
+  // the keys of the ring surface (Buttons, Menu > Surfaces) as a grid. Each has one
   // key (Toggle by default) and no fader. A header bar (number, FIX, key
   // mode) is the label: tap selects, hold or right-click opens settings
   // (MA3: hold the label in the playback bar). The rest of the button is

@@ -1,4 +1,4 @@
-// Surfaces (Menu > Controllers, canvas "Pult · Surfaces and executors"):
+// Surfaces (Menu > Surfaces, canvas "Pult · Surfaces and executors"):
 // a surface is a drawing of a controller (knobs, faders, keys, pads on a
 // grid) or a touch-only surface (a button page, a fader bank, a knob row).
 // Surfaces define which executors exist: every control group on a surface

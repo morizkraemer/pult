@@ -16,7 +16,7 @@
   const TABS: { id: Exclude<Menu, null>; name: string }[] = [
     // Order and names follow MA3's Menu: Backup (show files), Patch, Output configuration (DMX protocols), Network (session).
     { id: 'backup', name: 'Backup' }, { id: 'patch', name: 'Patch' }, { id: 'output', name: 'Output configuration' },
-    { id: 'mapping', name: 'Input mapping' }, { id: 'controllers', name: 'Controllers' }, { id: 'shortcuts', name: 'Keyboard shortcuts' }, { id: 'network', name: 'Network' }, { id: 'display', name: 'Configure display' },
+    { id: 'mapping', name: 'Input mapping' }, { id: 'controllers', name: 'Surfaces' }, { id: 'shortcuts', name: 'Keyboard shortcuts' }, { id: 'network', name: 'Network' }, { id: 'display', name: 'Configure display' },
     // Pult addition: the manual as a Menu page too (MA3 has Help key, Help window and pop-up).
     { id: 'help', name: 'Help' },
   ];

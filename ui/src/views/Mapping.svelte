@@ -172,7 +172,7 @@
     if (c.type === 'dmx') return c.channel + i <= 512 ? { ...c, channel: c.channel + i } : null;
     return null;
   }
-  // Button executors: the keys of the ring surface (Buttons, Menu > Controllers).
+  // Button executors: the keys of the ring surface (Buttons, Menu > Surfaces).
   const BUTTON_SLOT = $derived(ringFirst(show?.input));
   let bank = $state(0);
   const BUTTONS = $derived(Array.from({ length: 32 }, (_, i) => BUTTON_SLOT + bank * 32 + i));

@@ -39,7 +39,7 @@ keys act in the engine and don't need it.
 
 ## Surfaces define the executors
 
-*Menu > Controllers* (a Pult addition; MA3's executor rows come from its
+*Menu > Surfaces* (a Pult addition; MA3's executor rows come from its
 fixed hardware). Every surface you build here is a block of executors:
 surface **n** has executors **n01-n99**, numbered in reading order (top to
 bottom, left to right). Each control group is one executor, like MA3:
@@ -65,7 +65,9 @@ executors (MA3 way), for example on a fader and on a button.
 4. **Extras**: select controls and **Make extras**: they play no executor but
    a command key, Page −/+, Grand master, Blackout, the focused value,
    encoders 1-6, the list cursor or ring moves (chosen on the right).
-5. **Learn** (hardware): *Learn in order* asks for every control without a
+5. **Preview**: under the drawing, the surface as the Playbacks window and
+   the playback bar will draw it (*Controls* or *Labels*, sizes S/M/L).
+6. **Learn** (hardware): *Learn in order* asks for every control without a
    message, top-left first: move each one on the hardware. With controls
    selected it learns only those.
 
@@ -80,7 +82,7 @@ Every change writes the bindings for that device (they show in *Input
 mapping*; changing a surface replaces only its own). Opening a show writes
 them too, when they are out of step.
 
-While *Menu > Controllers* is open, the controller's input is paused (so
+While *Menu > Surfaces* is open, the controller's input is paused (so
 learning a control plays nothing); controls light up live in the drawing as
 you touch them, and the selected ones blink on the hardware.
 
@@ -126,7 +128,7 @@ Like Ableton's session box: a pad controller plays a movable block of
 executors.
 
 - The ring moves on one surface: the Buttons surface (or the one set with
-  **Rings move here** in *Menu > Controllers*). In the *Button executors*
+  **Rings move here** in *Menu > Surfaces*). In the *Button executors*
   window, or a *Playbacks* window on that surface, a coloured box with a tag
   (for example "F1 ⠿") marks which executors the pads play.
 - **Drag the tag** to move the box. Its position is saved with the show and

@@ -174,7 +174,7 @@ export const WINDOWS: WindowDef[] = [
   { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 2, h: 1 }, body: Playbacks,
     title: (w, show) => { const c = pickSurface(show, w.settings?.surface ?? w.settings?.controller); return c ? `Playbacks · ${c.number} ${c.name}` : 'Playbacks'; }, bar: PageSelector,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
-    // A surface from Menu > Controllers, drawn in its shape.
+    // A surface from Menu > Surfaces, drawn in its shape.
     settings: [
       { key: 'surface', label: 'Surface', default: '', choices: (show) => [
         { value: '', label: 'Ask (pick in the window)' },

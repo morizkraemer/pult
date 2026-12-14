@@ -5,7 +5,7 @@ master. Like MA3, every executor has **one key**; some also have a **fader**
 or a **knob**. Executors are numbered **page.slot**: `Executor 1.205` is
 slot 205 on page 1; `Executor 205` is slot 205 on the current page.
 
-**Surfaces define which executors exist** (*Menu > Controllers*, see
+**Surfaces define which executors exist** (*Menu > Surfaces*, see
 [Controllers](10-controllers.md#surfaces-define-the-executors)). Surface 2
 has executors 201-299, numbered in reading order: a fader with the key
 under it is one executor, every other key is one too. A show starts with two

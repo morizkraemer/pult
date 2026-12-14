@@ -30,7 +30,7 @@
   // Number fields open the calculator on tap (MA3), not the on-screen keyboard.
   installCalcInputs();
   installKeyboardInputs();
-  // Hardware bindings follow the surfaces (Menu > Controllers).
+  // Hardware bindings follow the surfaces (Menu > Surfaces).
   syncSurfaces();
   // Tell the engine which screen this is, again whenever the number changes.
   $effect(() => { void screens.number; rights.identify(); });

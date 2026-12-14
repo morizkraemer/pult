@@ -1,4 +1,4 @@
-// Keeps the hardware bindings in step with the surfaces (Menu > Controllers):
+// Keeps the hardware bindings in step with the surfaces (Menu > Surfaces):
 // when a show is loaded (or changed on another screen) and a surface's
 // bindings in the engine differ from what the surface says, they are
 // written again (input_surface). Old shows come out of the engine's

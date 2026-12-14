@@ -22,7 +22,7 @@
   <div class="pg"><PageSelector size="tile" /></div>
   <div class="lb">
     {#if surface}<SurfaceView {surface} {display} narrow />
-    {:else}<span class="dim none">No surface: build one in Menu, Controllers, and pick it in this screen's settings.</span>{/if}
+    {:else}<span class="dim none">No surface: build one in Menu, Surfaces, and pick it in this screen's settings.</span>{/if}
   </div>
   <button type="button" class="tile c bo" class:on={engine.snap?.state.blackout} onclick={() => engine.fire({ cmd: 'blackout', on: !engine.snap?.state.blackout })}>B.O.</button>
 </section>
