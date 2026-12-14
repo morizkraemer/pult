@@ -113,10 +113,10 @@
   .fn2 { font-size: 10px; color: #c9b36a; letter-spacing: .02em; }
   .kd .cap { fill: #262626; stroke: #333; stroke-width: 1.5; }
   .kd .ptr { stroke: #ddd; stroke-width: 4; stroke-linecap: round; }
-  .kd .key { height: 34px; font-size: 11px; touch-action: none; }
+  .kd .key { height: 46px; font-size: 11px; touch-action: none; } /* as tall as a fader's key */
   .kd .key.dis { color: #8a8a8a; }
   .kd.off .dial { cursor: default; }
-  .kd.off { opacity: .55; }
+  .kd.off .top, .kd.off .dial { opacity: .55; }
   .kd.s .top { height: 12px; }
   .kd.s .key { height: 22px; font-size: 9px; }
   .kd.s .num { font-size: 8px; }
