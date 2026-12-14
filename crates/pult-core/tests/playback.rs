@@ -59,6 +59,7 @@ fn seq(id: SequenceId, priority: Priority, cues: Vec<Cue>) -> Sequence {
         exclusive_group: None,
         speed_master: None,
         rate_master: None,
+        restart: Default::default(),
     }
 }
 

@@ -10,7 +10,7 @@ import type { GridRecipe } from './grids';
 export type ElemObjKind = 'group' | 'preset' | 'sequence' | 'cue' | 'macro' | 'view' | 'matricks';
 export const cueRef = (id: number | string) => { const [a, ...b] = String(id).split('.'); return { seq: Number(a), cue: Number(b.join('.')) }; };
 /** What a tap on an element does (MA3 element Action). */
-export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'release' | 'none'
+export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'release' | 'none' | 'load'
   /** Copy into the pool object `into` of the same kind: a group toggles its fixtures in / out of it,
    * a preset replaces its values (name kept), a MAtricks merges what it sets. Lit while the target holds it. */
   | 'into';

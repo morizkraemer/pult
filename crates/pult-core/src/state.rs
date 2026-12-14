@@ -63,6 +63,16 @@ pub struct EngineState {
     pub seq_speed: BTreeMap<SequenceId, f32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub seq_rate: BTreeMap<SequenceId, f32>,
+    /// MA3 Load: the cue (number) a sequence is loaded with. A Go, Flash
+    /// or Temp that starts the sequence from off starts there; a Go on the
+    /// running sequence goes there. Flash and Temp keep it (each bump plays
+    /// it again), a Go or Goto uses it up.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub loaded: BTreeMap<SequenceId, f32>,
+    /// Number of the cue each sequence last played (MA3 Restart Mode
+    /// Current / Next start from it after Off).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub last_cue: BTreeMap<SequenceId, f32>,
     /// Recent Learn taps per speed master (engine seconds).
     #[serde(skip)]
     pub taps: BTreeMap<SpeedMasterId, Vec<f64>>,
@@ -155,6 +165,8 @@ impl Default for EngineState {
             speed_levels: BTreeMap::new(),
             seq_speed: BTreeMap::new(),
             seq_rate: BTreeMap::new(),
+            loaded: BTreeMap::new(),
+            last_cue: BTreeMap::new(),
             taps: BTreeMap::new(),
             render_cache: None,
             ending_phasers: Vec::new(),
@@ -809,7 +821,8 @@ impl EngineState {
                     .is_some_and(|p| p.release.is_none());
                 if old <= 0.0 && v > 0.0 && !running && (temp || s.auto_start) && !s.cues.is_empty()
                 {
-                    self.start_cue(show, seq, None, 0, now);
+                    let first = self.start_index(s);
+                    self.start_cue(show, seq, None, first, now);
                     if temp {
                         self.playbacks.get_mut(&seq).unwrap().temporary = true;
                     }
@@ -1003,14 +1016,74 @@ impl EngineState {
         if s.cues.is_empty() {
             return Err(StateError::EmptySequence(seq));
         }
-        // A sequence fading out after Off starts again from its first cue.
+        // A loaded cue is the next cue, and a Go uses it up (MA3 Load).
+        let loaded = self.loaded_cue(s);
+        let restart = self.start_index(s);
+        self.loaded.remove(&seq);
+        // A sequence fading out after Off starts again (Restart Mode).
         let (from, next) = match self.playbacks.get(&seq).filter(|p| p.release.is_none()) {
-            None => (None, 0),
+            None => (None, restart),
+            Some(p) if loaded.is_some() => (Some(p.cue), loaded.unwrap()),
             Some(p) if p.cue + 1 < s.cues.len() => (Some(p.cue), p.cue + 1),
             Some(p) if s.wrap => (Some(p.cue), 0),
             Some(p) => (Some(p.cue), p.cue),
         };
         self.start_cue(show, seq, from, next, now);
+        Ok(())
+    }
+
+    /// Index of the cue sequence `s` is loaded with, if it still exists.
+    pub fn loaded_cue(&self, s: &Sequence) -> Option<usize> {
+        let n = self.loaded.get(&s.id)?;
+        s.cues.iter().position(|c| (c.number - n).abs() < 1e-4)
+    }
+
+    /// Where a sequence starts when it is turned on from off: the loaded
+    /// cue, else what its Restart Mode says (first cue by default).
+    pub fn start_index(&self, s: &Sequence) -> usize {
+        if let Some(i) = self.loaded_cue(s) {
+            return i;
+        }
+        let last = self
+            .last_cue
+            .get(&s.id)
+            .and_then(|n| s.cues.iter().position(|c| (c.number - n).abs() < 1e-4));
+        match (s.restart, last) {
+            (RestartMode::Current, Some(i)) => i,
+            (RestartMode::Next, Some(i)) if i + 1 < s.cues.len() => i + 1,
+            _ => 0,
+        }
+    }
+
+    /// MA3 Load: loads cue `number`, so the sequence starts there next
+    /// (see [`EngineState::loaded`]). On a sequence a Flash or Temp holds
+    /// on, the cue plays at once with its fade (Pult addition: change a
+    /// bump's look while it is held), and stays loaded for the next bump.
+    pub fn load(
+        &mut self,
+        show: &Show,
+        seq: SequenceId,
+        number: f32,
+        now: f64,
+    ) -> Result<(), StateError> {
+        let s = show
+            .sequence(seq)
+            .ok_or(StateError::Unknown("sequence", seq))?;
+        let idx = s
+            .cues
+            .iter()
+            .position(|c| (c.number - number).abs() < 1e-4)
+            .ok_or(StateError::NoCue(number, "load"))?;
+        let held = self
+            .playbacks
+            .get(&seq)
+            .is_some_and(|p| p.release.is_none() && p.temporary);
+        if held && self.playbacks[&seq].cue != idx {
+            let from = self.playbacks.get(&seq).map(|p| p.cue);
+            self.start_cue(show, seq, from, idx, now);
+            self.playbacks.get_mut(&seq).unwrap().temporary = true;
+        }
+        self.loaded.insert(seq, s.cues[idx].number);
         Ok(())
     }
 
@@ -1045,6 +1118,7 @@ impl EngineState {
             return Err(StateError::Unknown("cue index", cue as u32));
         }
         let from = self.playbacks.get(&seq).map(|p| p.cue);
+        self.loaded.remove(&seq);
         // MA3 Goto asserts: tracked values are sent again.
         self.start_cue_with(show, seq, from, cue, now, true);
         Ok(())
@@ -1116,7 +1190,8 @@ impl EngineState {
                 if s.cues.is_empty() {
                     return Err(StateError::EmptySequence(seq));
                 }
-                self.start_cue(show, seq, None, 0, now);
+                let first = self.start_index(s);
+                self.start_cue(show, seq, None, first, now);
                 self.playbacks.get_mut(&seq).unwrap().temporary = true;
             }
             self.playbacks.get_mut(&seq).unwrap().flash = true;
@@ -1176,6 +1251,9 @@ impl EngineState {
     ) {
         let from_values = crate::render::fade_source(show, self, seq, from, cue, now);
         let key_order = self.kept_orders(show, seq, from, cue, assert);
+        if let Some(c) = show.sequence(seq).and_then(|s| s.cues.get(cue)) {
+            self.last_cue.insert(seq, c.number);
+        }
         self.trigger_counter += 1;
         // A held flash survives a Go; anything else starts fresh.
         let flash = self
@@ -3305,7 +3383,8 @@ impl EngineState {
                     if s.cues.is_empty() {
                         return Err(StateError::EmptySequence(seq));
                     }
-                    self.start_cue(show, seq, None, 0, now);
+                    let first = self.start_index(s);
+                    self.start_cue(show, seq, None, first, now);
                     self.playbacks.get_mut(&seq).unwrap().temporary = true;
                 }
             }
@@ -3760,6 +3839,7 @@ pub fn store_cue_with(
             exclusive_group: None,
             speed_master: None,
             rate_master: None,
+            restart: Default::default(),
         });
     }
     let snapshot = show.clone();

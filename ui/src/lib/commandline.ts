@@ -13,7 +13,7 @@ import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout' | 'master' | 'matricks' | 'appearance';
 export type Verb =
-  | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto'
+  | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto' | 'load'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
   | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'set' | 'lock' | 'unlock';
 
@@ -119,6 +119,7 @@ add(['go-', 'goback', 'back'], { verb: 'goback' });
 add(['off'], { verb: 'off' });
 add(['pause'], { verb: 'pause' });
 add(['goto'], { verb: 'goto' });
+add(['load', 'loa'], { verb: 'load' });
 add(['clear', 'clr'], { verb: 'clear' });
 add(['oops'], { verb: 'oops' });
 add(['edit', 'edi', 'ed'], { verb: 'edit' });
@@ -1530,6 +1531,18 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const index = seq?.cues.findIndex((c) => c.number === n) ?? -1;
       if (index < 0) throw new Error(`no cue ${n} in sequence ${sequence}`);
       return { commands: [{ cmd: 'goto', sequence, cue: index }] };
+    }
+
+    case 'load': {
+      // MA3 Load: Load Cue 3 (selected sequence), Load Sequence 2 Cue 3, Load Cue 3 Executor 1.
+      // The next Go (or Flash / Temp from off) starts there.
+      const cue = obj('cue');
+      if (!cue) throw new Error('Load Cue <n>');
+      const sequence = cueSequence(ctx, p);
+      const seq = ctx.show.sequences.find((s) => s.id === sequence);
+      const number = single(cue);
+      if (!seq?.cues.some((c) => c.number === number)) throw new Error(`no cue ${number} in sequence ${sequence}`);
+      return { commands: [{ cmd: 'load', sequence, number }] };
     }
   }
 

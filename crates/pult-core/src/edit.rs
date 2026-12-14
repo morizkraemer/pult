@@ -158,6 +158,9 @@ pub enum Edit {
         /// MA3 Rate Master setting: 1-16, 0 = None (individual rate).
         #[serde(default)]
         rate_master: Option<SpeedMasterId>,
+        /// MA3 Restart Mode: first / current / next.
+        #[serde(default)]
+        restart: Option<crate::model::RestartMode>,
         /// Exclusive group: 1-16, 0 = none.
         #[serde(default)]
         exclusive_group: Option<u8>,
@@ -1023,6 +1026,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             off_when_overridden,
             speed_master,
             rate_master,
+            restart,
             exclusive_group,
             off_trigger,
         } => {
@@ -1051,6 +1055,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 s.exclusive_group = (g > 0).then_some(g);
             }
             set(&mut s.off_when_overridden, off_when_overridden);
+            set(&mut s.restart, restart);
             set(&mut s.name, name);
             set(&mut s.tracking, tracking);
             set(&mut s.wrap, wrap);

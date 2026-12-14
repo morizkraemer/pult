@@ -297,6 +297,7 @@ pop-up each setting is one tile, lit green when on; tap to toggle. Value tiles
 | Off at zero | Pulling the fader to 0 turns it off. |
 | Off fade | How long **Off** takes to fade the sequence out: dimmers fade down, every other attribute fades back to what is underneath (another sequence, else the default). A second Off during the fade cuts it. |
 | Off after last cue | The Off row's trigger is Follow (or Wait): the sequence turns itself off after the last cue. Turns Wrap around off, and Wrap around turns it off (MA3 rule). |
+| Restart | MA3 Restart Mode: where Go, Flash, Temp or the fader start the sequence after Off. **First cue** (default), **Current cue** (where it was when it went off) or **Next cue**. A loaded cue wins. |
 | MIB | Move in black, below. |
 | Off when overridden | The sequence turns itself off once other sequences have taken every attribute it controlled. |
 | Speed master / Rate master | [Chapter 9](09-masters.md). |
@@ -331,6 +332,7 @@ don't visibly move while fading up. MIB runs as soon as the cue's fade ends.
 | `Go`, **Go+** | Next cue of the selected executor (or selected sequence) |
 | `Go-` | Previous cue |
 | `Goto Cue 5` | Jump to cue 5 (sends everything) |
+| `Load Cue 5` | Load cue 5 (MA3 Load): the next Go goes there, and a Go, Flash or Temp from off starts there. Flash and Temp keep it loaded, so every bump plays it; a Go or Goto uses it up. While a Flash or Temp holds the sequence, Load plays the cue at once (Pult addition). An off executor shows `→ 5 loaded`. |
 | `Off` | Turn off, over the off fade |
 | `Pause` | Freeze fades and triggers; Go+ resumes |
 | `Go Sequence 3`, `Go Executor 1.5` | A specific one |

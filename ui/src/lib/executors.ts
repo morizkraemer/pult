@@ -79,7 +79,11 @@ export function execView(show: Show, snap: Snapshot | null, page: number, slot: 
   let info = '';
   if (pb) info = `${pb.cue_number} ${pb.cue_name}` + (pb.next_cue_number != null ? `  → ${pb.next_cue_number}` : '')
     + (pb.crossfade != null ? `  x ${Math.round(pb.crossfade * 100)}%` : '');
-  else if (seq != null) info = 'off';
+  else if (seq != null) {
+    // MA3 Load on an off sequence: the executor shows the loaded cue.
+    const ld = snap?.state.loaded?.[String(seq)];
+    info = ld != null ? `off  → ${ld} loaded` : 'off';
+  }
   else if (e && e.assignment !== 'empty') info = masterInfo(e, snap, level);
   return { slot, exec: e, name: e ? execName(show, e) : '', info, level, running: !!pb && !pb.releasing, sequence: seq, isSequence: seq != null, playback: pb };
 }

@@ -418,6 +418,15 @@
     engine.fire({ cmd: 'goto', sequence: q.seq, cue: q.i });
     ui.echo = { text: `Goto Sequence ${q.seq} Cue ${q.cue}`, error: false };
   }
+  /** MA3 Load Sequence s Cue c: the next Go / Flash / Temp starts there; while a Flash or Temp
+   * holds the sequence it plays at once (Pult addition). */
+  function loadCue(id: number | string) {
+    const q = cueOf(id);
+    if (q.i < 0) { msg = `Sequence ${q.seq} has no cue ${q.cue}`; return; }
+    engine.fire({ cmd: 'load', sequence: q.seq, number: q.cue });
+    ui.echo = { text: `Load Sequence ${q.seq} Cue ${q.cue}`, error: false };
+  }
+  const loadedOf = (seq: number) => snapState?.state.loaded?.[String(seq)];
   /** ✕: the row's pool (its `release` kind, e.g. colour) goes back to default: the attributes of
    * that pool's busking presets of the group on this layout (the dimmer stays up). */
   function releaseRow(g: number, kind?: string) {
@@ -512,9 +521,9 @@
   // ---- tap actions (MA3 element Action)
   const ACTIONS: Record<ElemObjKind | 'fixture' | 'box', ElemAction[]> = {
     fixture: ['default', 'none'], group: ['default', 'add', 'into', 'release', 'none'], preset: ['default', 'into', 'none'],
-    sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], cue: ['default', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], matricks: ['default', 'into', 'none'], box: ['none'] };
+    sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], cue: ['default', 'load', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], matricks: ['default', 'into', 'none'], box: ['none'] };
   const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', cue: 'goto cue', macro: 'run macro', view: 'call view', matricks: 'call MAtricks', box: 'nothing' };
-  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', into: 'Copy into…' };
+  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', into: 'Copy into…', load: 'Load' };
   const kindOf = (i: LayoutItem): ElemObjKind | 'fixture' | 'box' => (isFixture(i) ? 'fixture' : i.obj?.kind ?? 'box');
   function press(i: LayoutItem) {
     const o = i.obj;
@@ -536,6 +545,7 @@
         engine.fire({ cmd: playOf(seq) ? 'off' : 'go', sequence: seq }); break;
       case 'flash': engine.fire({ cmd: 'go', sequence: seq }); break;
       case 'off': engine.fire({ cmd: 'off', sequence: seq }); break;
+      case 'load': if (o.kind === 'cue') loadCue(o.id); break;
       case 'into': if (i.into && (o.kind === 'preset' || o.kind === 'group' || o.kind === 'matricks')) copyInto(o.kind, String(o.id), i.into); break;
     }
   }
@@ -989,10 +999,12 @@
             {#if flag('name', it) && !nameOut(it) && ppu * r > 12}{@render nm(inText(it) || p?.name || '', sz.w + 0.3, nameSize(it, 0.2), 0, r + 0.26, 'oid', undefined, 'middle', true)}{/if}
           {/if}
         {:else if it.obj?.kind === 'cue'}
-          <!-- Cue element (MA3 cue on a layout): number, name, its colour; lit = current cue, dashed = next. -->
+          <!-- Cue element (MA3 cue on a layout): number, name, its colour; lit = current (or loaded) cue, dashed = next. -->
           {@const q = cueOf(it.obj.id)}
           {@const pb = playOf(q.seq)}
-          {@const cur = pb?.cue_number === q.cue}
+          <!-- A Load element is lit while its cue is loaded (else while it plays): a row of them acts as radio buttons. -->
+          {@const ld = it.action === 'load' ? loadedOf(q.seq) : undefined}
+          {@const cur = ld != null ? ld === q.cue : pb?.cue_number === q.cue}
           {@const nxt = !cur && pb?.next_cue_number === q.cue}
           {@const col = cueColor(q.c?.lines)}
           {@const lk = litLook(it, cur, elk)}
@@ -1106,6 +1118,9 @@
               <div class="sec">Toggle in group</div>
               {@render pick((show?.groups ?? []).filter((g) => !pickedItems.some((i) => Number(i.obj?.id) === g.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No groups stored yet.', POOL_COL.group, 'Toggle in group')}
               <div class="sec dim">A tap adds this group's fixtures to it, or takes them out again. Tap several to build it up. Cues using it play the new fixtures straight away; lit while they're in it.</div>
+            {/if}
+            {#if kinds.length === 1 && kinds[0] === 'cue' && allSame((i) => i.action) === 'load'}
+              <div class="sec dim">A tap loads this cue (MA3 Load): the sequence's next Go, Flash or Temp starts there, and every bump plays it until another cue is loaded. While a Flash or Temp holds the sequence it changes at once, with the cue's fade. Lit while loaded.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'matricks' && allSame((i) => i.action) === 'into'}
               <div class="sec">Into MAtricks</div>

@@ -1868,6 +1868,25 @@ pub enum PhaserMode {
 
 // ------------------------------------------------------------ sequences ----
 
+/// MA3 Restart Mode (sequence setting).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestartMode {
+    /// Always from the first cue.
+    #[default]
+    First,
+    /// From the cue it was in when it went off.
+    Current,
+    /// From the cue after that one.
+    Next,
+}
+
+impl RestartMode {
+    pub fn is_first(&self) -> bool {
+        *self == RestartMode::First
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Sequence {
     pub id: SequenceId,
@@ -1914,6 +1933,11 @@ pub struct Sequence {
     /// other way round (edit.rs keeps the two apart).
     #[serde(default, skip_serializing_if = "Trigger::is_go")]
     pub off_trigger: Trigger,
+    /// MA3 Restart Mode: where the sequence starts when it is turned on
+    /// again (Go, Flash, Temp, fader) after being off. A loaded cue (MA3
+    /// Load) wins over it.
+    #[serde(default, skip_serializing_if = "RestartMode::is_first")]
+    pub restart: RestartMode,
     /// MA3 Sequence Setting Speed Master: phasers in this sequence follow
     /// this global speed master (unless a phaser links its own). `None` =
     /// the sequence's individual speed (its executor's Speed fader).

@@ -167,7 +167,7 @@ for:
 | MAtricks | call | Copy into…, Nothing | Copy into: the target holds it |
 | Preset on group | select the group, call the preset | Nothing | bulb lit = programmer, outlined = a running cue |
 | Sequence | select | Go+, Toggle, Flash, Off, Nothing | running (cue, next cue, fade bar) |
-| Cue | Goto | Toggle (Goto / Off), Nothing | current cue (green); next cue dashed |
+| Cue | Goto | Load, Toggle (Goto / Off), Nothing | current cue (green), a Load element while its cue is loaded; next cue dashed |
 | Macro | run | Nothing | |
 | View | call | Nothing | |
 

@@ -24,6 +24,8 @@
   const num = (v: number) => String(Math.round(v * 100) / 100);
   const PRIOS: Priority[] = ['lowest', 'low', 'normal', 'high', 'highest'];
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  const RESTARTS = ['first', 'current', 'next'] as const;
+  const RESTART_TEXT = { first: 'First cue', current: 'Current cue', next: 'Next cue' };
   const nextPrio = (s: Sequence) => PRIOS[(PRIOS.indexOf(s.priority ?? 'normal') + 1) % PRIOS.length];
 
   let naming = $state(false);
@@ -44,11 +46,13 @@
       { k: 'Priority', v: cap(seq.priority ?? 'normal'), tap: () => upd({ priority: nextPrio(seq) }) },
       { k: 'Move in black (MIB)', on: !!seq.mib, tap: () => upd({ mib: !seq.mib }) },
     ] },
-    { name: 'Turning off', span: 3, tiles: [
+    { name: 'Off and restart', span: 4, tiles: [
       { k: 'Off fade', v: `${num(seq.off_fade)} s`, tap: (el) => offFade(el) },
       { k: 'Off when overridden', on: !!seq.off_when_overridden, tap: () => upd({ off_when_overridden: !seq.off_when_overridden }) },
       // MA3 OffCue trigger: Follow turns the sequence off after its last cue (Wrap around goes off).
       { k: 'Off after last cue', on: seq.off_trigger?.kind === 'follow' || seq.off_trigger?.kind === 'wait', tap: () => upd({ off_trigger: seq.off_trigger && seq.off_trigger.kind !== 'go' ? { kind: 'go' } : { kind: 'follow' } }) },
+      // MA3 Restart Mode: where Go / Flash / Temp start after Off (a loaded cue wins).
+      { k: 'Restart', v: RESTART_TEXT[seq.restart ?? 'first'], tap: () => upd({ restart: RESTARTS[(RESTARTS.indexOf(seq.restart ?? 'first') + 1) % RESTARTS.length] }) },
     ] },
     { name: 'Fader', span: 2, tiles: [
       { k: 'Auto start', on: seq.auto_start, tap: () => upd({ auto_start: !seq.auto_start }) },

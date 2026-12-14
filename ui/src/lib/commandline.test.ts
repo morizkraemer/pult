@@ -179,6 +179,11 @@ describe('playback and edits', () => {
     expect(run('Goto Sequence 1 Cue 2').commands).toEqual([{ cmd: 'goto', sequence: 1, cue: 1 }]);
     expect(run('Goto Cue 2 Sequence 1').commands).toEqual([{ cmd: 'goto', sequence: 1, cue: 1 }]);
   });
+  it('loads a cue (MA3 Load)', () => {
+    expect(run('Load Cue 3.5', { selectedExecutor: 7 }).commands).toEqual([{ cmd: 'load', sequence: 1, number: 3.5 }]);
+    expect(run('Load Sequence 1 Cue 2').commands).toEqual([{ cmd: 'load', sequence: 1, number: 2 }]);
+    expect(() => run('Load Sequence 1 Cue 99')).toThrow();
+  });
   it('stores cues in either word order, or the next cue', () => {
     expect(run('Store Sequence 1 Cue 7').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7 }]);
     expect(run('Store Cue 7 Sequence 1').commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 7 }]);

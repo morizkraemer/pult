@@ -159,6 +159,8 @@ export interface Sequence {
   off_when_overridden?: boolean;
   /** MA3 OffCue trigger: Follow / Wait turn the sequence off after its last cue (absent = Go, only Off). */
   off_trigger?: Trigger;
+  /** MA3 Restart Mode: where the sequence starts again after Off (missing = first). */
+  restart?: 'first' | 'current' | 'next';
 }
 export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =
@@ -317,6 +319,8 @@ export interface EngineState {
   /** Strip knobs (Menu > Controllers): Speed / Rate per sequence id, 0..1, missing = 0.5 (normal). */
   seq_speed?: Record<string, number>;
   seq_rate?: Record<string, number>;
+  /** MA3 Load: the cue number each sequence is loaded with (next Go / Flash / Temp starts there). */
+  loaded?: Record<string, number>;
 }
 export interface PlaybackView {
   sequence: number; cue_index: number; cue_number: number; cue_name: string;
