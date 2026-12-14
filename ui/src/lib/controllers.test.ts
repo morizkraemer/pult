@@ -39,6 +39,14 @@ describe('surfaces', () => {
     expect(f8.target).toEqual({ kind: 'executor_fader', slot: 324 });
   });
 
+  it('strips numbering: a column keeps its last digit', () => {
+    const c = { ...tpl('nano', 'nanoKONTROL2', 3), numbering: 'strips' as const };
+    const ex = surfaceExecs(c);
+    expect(ex.filter((e) => e.kind === 'knob').map((e) => e.slot)).toEqual([301, 302, 303, 304, 305, 306, 307, 308]);
+    expect(ex.filter((e) => e.kind === 'key').map((e) => e.slot)).toEqual([311, 312, 313, 314, 315, 316, 317, 318]);
+    expect(ex.filter((e) => e.kind === 'fader').map((e) => e.slot)).toEqual([321, 322, 323, 324, 325, 326, 327, 328]);
+  });
+
   it('links regroup: a key on its own, or a key to another fader', () => {
     const c = tpl('faders', '', 2);
     expect(surfaceExecs(c)).toHaveLength(10);

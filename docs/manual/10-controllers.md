@@ -48,6 +48,10 @@ bottom, left to right). Each control group is one executor, like MA3:
 - a **fader** with one key: the key right under it (else right above it),
 - a **knob** with one key: the key right under it.
 
+**Numbering** (per surface): *reading order* (n01, n02 …), or *Strips*:
+every row of executors starts at a new ten, so a column keeps its last
+digit (strip 3 = n03, n13, n23 …; up to 10 columns).
+
 A show starts with **1 Faders** (10 faders with a key, 101-110) and **2
 Buttons** (8 × 4 keys, 201-232). The same sequence can sit on several
 executors (MA3 way), for example on a fader and on a button.
@@ -141,6 +145,8 @@ executors.
   tap to latch, hold for momentary. The box is dashed while the pads are not
   on it.
 - Ring size, colour and grid width are set per device in Input mapping.
+- **Turn off** (Menu > Surfaces, on the ring surface) switches rings off for
+  the show: the pads then play their own surface's executors.
 - While a command is typed (Store, Label, Move…), a pad completes it with
   that executor instead of firing it.
 

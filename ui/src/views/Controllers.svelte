@@ -40,14 +40,15 @@
   async function apply(k: Controller, empty = false) {
     try {
       await engine.send({ cmd: 'input_surface', surface: k.id, bindings: empty ? [] : bindingsFor(k) });
-      if (!empty && firstSlot(k) === ringFirst(show?.input)) await ringsHere(k);
+      if (!empty && !show?.input?.rings_off && firstSlot(k) === ringFirst(show?.input)) await ringsHere(k);
     } catch (e) { err = (e as Error).message; }
   }
   /** Controller rings move on this surface: its width is the ring grid. */
   async function ringsHere(k: Controller) {
     const width = Math.max(1, new Set(surfaceExecs(k).map((e) => (e.main ?? e.key)!.x)).size);
-    await engine.send({ cmd: 'button_grid', width, first: firstSlot(k) });
+    await engine.send({ cmd: 'button_grid', width, first: firstSlot(k), off: false });
   }
+  const ringsOff = () => engine.send({ cmd: 'button_grid', width: show?.input?.button_grid ?? 8, off: true }).catch((e) => (err = e.message));
   async function update(fn: (k: Controller) => Controller) {
     if (!c) return;
     const next = fn(structuredClone($state.snapshot(c)) as Controller);
@@ -339,6 +340,8 @@
           <span class="dim">Surface</span>
           <input class="n" type="number" min="1" max="99" value={c.number} aria-label="Surface number" data-calc="off" onchange={(e) => setNumber(e.currentTarget.value)} />
           <input class="nmi" value={c.name} aria-label="Surface name" onchange={(e) => update((k) => ({ ...k, name: e.currentTarget.value || k.name }))} />
+          <Select label="Numbering" value={c.numbering ?? 'reading'} onchange={(v) => update((k) => ({ ...k, numbering: v === 'strips' ? 'strips' : undefined }))}
+            options={[{ value: 'reading', label: 'Numbers in reading order' }, { value: 'strips', label: 'Strips: a column keeps its last digit' }]} />
           <Select label="Device" value={c.touch ? '__touch' : c.device} placeholder="No device yet" onchange={(v) => update((k) => (v === '__touch' ? { ...k, device: '', touch: true } : { ...k, device: v, touch: undefined }))}
             options={[{ value: '__touch', label: 'Touch only (no hardware)' }, { value: '', label: 'No device yet (pick it when plugged in)' }, ...devices.map((d) => ({ value: d, label: d }))]} />
           <span class="sp"></span>
@@ -437,7 +440,8 @@
         <div class="sec" style="--sc:#c46bff">
           <div class="kv">
             <span class="dim">Rings</span>
-            {#if isRing}<span>Controller rings (F1 pads mode) move on this surface.</span>
+            {#if show?.input?.rings_off}<span class="row2"><span class="dim">Off: pads play their own executors.</span><button type="button" class="tile c xs" disabled={!execs.length} onclick={() => ringsHere(c)}>Turn on, move here</button></span>
+            {:else if isRing}<span class="row2"><span>Controller rings (F1 pads mode) move on this surface.</span><button type="button" class="tile c xs" onclick={ringsOff}>Turn off</button></span>
             {:else}<button type="button" class="tile c xs" disabled={!execs.length} onclick={() => ringsHere(c)}>Rings move here</button>{/if}
           </div>
         </div>

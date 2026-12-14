@@ -533,7 +533,7 @@ impl Engine {
             // Per binding (same order as show.input.bindings): feedback on.
             "feedback": self.show.input.bindings.iter().map(|b| b.feedback_on()).collect::<Vec<_>>(),
             // Devices whose ring pads play now (pads mode on, or no pads mode key).
-            "ring_on": self.show.input.rings.iter().filter(|r| self.input.ring_on(&self.show.input.bindings, &r.device)).map(|r| r.device.clone()).collect::<Vec<_>>(),
+            "ring_on": self.show.input.rings.iter().filter(|r| !self.show.input.rings_off && self.input.ring_on(&self.show.input.bindings, &r.device)).map(|r| r.device.clone()).collect::<Vec<_>>(),
             "error": self.input_error,
             // Controls that moved in the last 30 s: value and seconds ago (lights them in Menu > Controllers).
             "hw": self.input.hw.iter().filter(|(_, (_, t))| now - t < 30.0)
@@ -1102,9 +1102,12 @@ impl Engine {
                 self.dirty = true;
                 self.show_rev += 1;
             }
-            Command::ButtonGrid { width, first } => {
+            Command::ButtonGrid { width, first, off } => {
                 let w = width.clamp(1, 32);
                 let input = &mut self.show.input;
+                if let Some(off) = off {
+                    input.rings_off = off;
+                }
                 input.button_grid = (w != pult_core::input::BUTTON_GRID).then_some(w);
                 if let Some(f) = first {
                     input.ring_first = Some(f.max(1));

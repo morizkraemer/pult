@@ -44,6 +44,10 @@ pub struct InputConfig {
     /// page; default [`RING_FIRST`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ring_first: Option<u16>,
+    /// Rings turned off: ring pads do nothing, the pads play what else
+    /// they are bound to (their surface's executors).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rings_off: bool,
 }
 
 /// First button executor slot (as `pult_core::BUTTON_SLOT`).
@@ -730,7 +734,7 @@ impl InputRuntime {
         let key = (ev.device.clone(), ev.control.clone());
         let held_by = self.states.get(&key).and_then(|s| s.held_by);
         let releasing = !pressed(ev);
-        let ring_on = self.ring_on(bindings, &ev.device);
+        let ring_on = !show.input.rings_off && self.ring_on(bindings, &ev.device);
         let mut list: Vec<usize> = Vec::new();
         for (i, b) in bindings.iter().enumerate() {
             if b.device != ev.device || b.control != ev.control {
@@ -942,7 +946,7 @@ impl InputRuntime {
             if !b.feedback_on() || !outputs(&b.device) {
                 continue;
             }
-            let ring_on = self.ring_on(bindings, &b.device);
+            let ring_on = !show.input.rings_off && self.ring_on(bindings, &b.device);
             if !active(bindings, b, ring_on) {
                 continue;
             }
@@ -993,6 +997,7 @@ impl InputRuntime {
             let text = if bindings
                 .iter()
                 .any(|b| b.device == d && b.target.is_ring_pad())
+                && !show.input.rings_off
                 && self.ring_on(bindings, d)
             {
                 page_text(show.input.ring(d).origin % 100, p.display_chars())

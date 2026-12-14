@@ -37,6 +37,7 @@ export const ringDrag = $state<{ device: string | null; area: 'buttons' | 'fader
 /** Rings to draw: set-up rings plus devices with ring pad bindings (a 4 x 4 at 101 until moved). */
 export function rings(show: Show | null | undefined): ShownRing[] {
   const input = show?.input;
+  if (input?.rings_off) return [];
   const list: Ring[] = [...(input?.rings ?? [])];
   for (const b of input?.bindings ?? []) {
     if (b.target.kind === 'ring_pad' && !list.some((r) => r.device === b.device)) list.push({ device: b.device, origin: ringFirst(input), cols: 4, rows: 4 });

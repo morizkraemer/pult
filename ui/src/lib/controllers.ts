@@ -50,6 +50,9 @@ export interface Controller {
   device: string;
   ctls: Ctl[];
   sections: Section[];
+  /** reading: n01, n02 … in reading order. strips: every row of executors starts at a new ten, so a column
+   * keeps its last digit (strip 3 = n03, n13, n23 …; up to 10 columns and 9 rows). */
+  numbering?: 'reading' | 'strips';
   /** Grouping by hand: key id → the fader / knob it belongs to, or '' = a key on its own. A fader / knob id → '' = no key. */
   links?: Record<string, string>;
 }
@@ -130,12 +133,18 @@ export function surfaceExecs(c: Controller): SurfaceExec[] {
   const units = [
     ...mains.map((m) => ({ at: m, main: m as Ctl | undefined, key: keyOf.get(m.id) })),
     ...keys.filter((k) => !used.has(k.id)).map((k) => ({ at: k, main: undefined as Ctl | undefined, key: k as Ctl | undefined })),
-  ].sort((a, b) => byPos(a.at, b.at)).slice(0, 99);
+  ].sort((a, b) => byPos(a.at, b.at));
   const first = firstSlot(c);
-  return units.map((u, i) => ({
-    slot: first + i, n: i + 1, main: u.main, key: u.key,
-    kind: !u.main ? 'key' : u.main.kind === 'fader' ? 'fader' : 'knob',
-  }));
+  const kind = (u: (typeof units)[number]): ExecKind => (!u.main ? 'key' : u.main.kind === 'fader' ? 'fader' : 'knob');
+  if (c.numbering === 'strips') {
+    const ys = [...new Set(units.map((u) => u.at.y))].sort((a, b) => a - b);
+    const xs = [...new Set(units.map((u) => u.at.x))].sort((a, b) => a - b);
+    return units.flatMap((u) => {
+      const col = xs.indexOf(u.at.x), n = ys.indexOf(u.at.y) * 10 + col + 1;
+      return col < 10 && n <= 99 ? [{ slot: first - 1 + n, n, main: u.main, key: u.key, kind: kind(u) }] : [];
+    });
+  }
+  return units.slice(0, 99).map((u, i) => ({ slot: first + i, n: i + 1, main: u.main, key: u.key, kind: kind(u) }));
 }
 
 /** The surface (and its executor) that has executor `slot`. */

@@ -512,6 +512,9 @@ pub enum Command {
         width: u16,
         #[serde(default)]
         first: Option<u16>,
+        /// Turn the controller rings off (true) or on (false).
+        #[serde(default)]
+        off: Option<bool>,
     },
     /// Command key lights from the screen with controller input on, by
     /// key label; keys bound to a controller show them.
