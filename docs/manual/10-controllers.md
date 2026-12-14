@@ -65,7 +65,8 @@ executors (MA3 way), for example on a fader and on a button.
 4. **Extras**: select controls and **Make extras**: they play no executor but
    a command key, Page −/+, Grand master, Blackout, the focused value,
    encoders 1-6, the list cursor or ring moves (chosen on the right).
-5. **Preview**: a small preview sits top right; tap it to see the surface
+5. **Preview**: a small preview of the whole surface sits in the drawing's
+   bottom right corner; tap it to see the surface
    large, as the Playbacks window and the playback bar draw it (*Controls*
    or *Labels*).
 6. **Learn** (hardware): *Learn in order* asks for every control without a

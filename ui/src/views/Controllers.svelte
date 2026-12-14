@@ -285,6 +285,9 @@
   const devices = $derived([...new Set([...(inp?.devices ?? []).map((d) => d.name), ...(c?.device ? [c.device] : [])])]);
   let preview = $state<'controls' | 'labels'>('controls');
   let big = $state(false);
+  // The thumbnail is the whole large preview, scaled down.
+  const PV = { w: 1160, h: 620 };
+  let thumbW = $state(320);
   const touchT = TEMPLATES.filter((t) => t.touch), hardT = TEMPLATES.filter((t) => !t.touch);
 </script>
 
@@ -352,7 +355,8 @@
             {/if}
           {/if}
         </div>
-        <div class="board-wrap">
+        <div class="bw">
+  <div class="board-wrap">
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="board" bind:this={board} style="width:{cols * CELL}px;height:{rows * CELL}px;--cell:{CELL}px" class:place={tool !== 'select'}
             onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
@@ -377,6 +381,11 @@
             {/each}
             {#if lasso}<div class="lasso" style="left:{Math.min(lasso.x0, lasso.x1)}px;top:{Math.min(lasso.y0, lasso.y1)}px;width:{Math.abs(lasso.x1 - lasso.x0)}px;height:{Math.abs(lasso.y1 - lasso.y0)}px"></div>{/if}
           </div>
+        </div>
+  <button type="button" class="thumb" aria-label="Enlarge the preview" onclick={() => (big = true)} bind:clientWidth={thumbW} style="height:{Math.round(PV.h * thumbW / PV.w) + 16}px">
+          {#if execs.length}<div class="tv" style="width:{PV.w}px;height:{PV.h}px;transform:scale({thumbW / PV.w})"><SurfaceView surface={c} display="controls" /></div>{:else}<span class="dim">No executors yet</span>{/if}
+          <span class="m tl">Preview · tap to enlarge</span>
+        </button>
         </div>
         <div class="bar">
           {#if sel.length}
@@ -406,10 +415,6 @@
 
     <Window title="Executors" info="{range(c)} · {execs.length} executor{execs.length === 1 ? '' : 's'}" style="width:340px;flex:none">
       <div class="col">
-        <button type="button" class="thumb" aria-label="Enlarge the preview" onclick={() => (big = true)}>
-          {#if execs.length}<div class="tv"><SurfaceView surface={c} display="labels" narrow tiny /></div>{:else}<span class="dim">No executors yet</span>{/if}
-          <span class="m tl">Preview · tap to enlarge</span>
-        </button>
         <div class="sec" style="--sc:{EXEC_COLOR}">
           <div class="kv">
             <span class="dim">Executors</span><span class="m">{range(c)}</span>
@@ -463,12 +468,14 @@
 
 <style>
   .ctl { flex: 1; min-height: 0; display: flex; gap: 2px; }
-  .thumb { position: relative; height: 170px; flex: none; padding: 0; background: #0e0e0e; border: 1px solid #2a2a2a; border-radius: 2px; overflow: hidden; cursor: zoom-in; display: flex; align-items: center; justify-content: center; }
+  .bw { position: relative; flex: 1; min-height: 200px; display: flex; }
+  .bw > .board-wrap { flex: 1; }
+  .thumb { position: absolute; right: 10px; bottom: 10px; width: 300px; z-index: 2; box-shadow: 0 4px 16px rgba(0,0,0,.6); min-height: 60px; padding: 0; background: #0e0e0e; border: 1px solid #2a2a2a; border-radius: 2px; overflow: hidden; cursor: zoom-in; display: flex; align-items: center; justify-content: center; }
   .thumb:hover { border-color: var(--sel-line); }
-  .tv { position: absolute; inset: 0 0 16px; pointer-events: none; }
+  .tv { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
   .tl { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; font-size: 9px; color: var(--dim); background: #141414; line-height: 16px; }
   .ov { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; }
-  .pop { width: min(1180px, 96vw); height: min(680px, 88vh); background: #141414; border: 1px solid #3a3a3a; border-radius: 3px; display: flex; flex-direction: column; }
+  .pop { width: min(1180px, 96vw); height: min(670px, 88vh); background: #141414; border: 1px solid #3a3a3a; border-radius: 3px; display: flex; flex-direction: column; }
   .ph { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid #262626; }
   .pb2 { flex: 1; min-height: 0; }
   .mid { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
