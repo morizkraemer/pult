@@ -14,6 +14,7 @@
   import { execKeys, execName, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
   import type { Assignment, FaderFunction, KeyFunction, Priority, TurnAction, Turns } from '../lib/types';
   import SpeedMasterPick from './SpeedMasterPick.svelte';
+  import SequenceSettings from './SequenceSettings.svelte';
 
   let { onClose }: { onClose?: () => void } = $props();
 
@@ -142,7 +143,7 @@
   $effect(() => { const t = paneTab(pane); if (t && !wide) tab = t; });
   const tabs = $derived<{ id: Tab; label: string }[]>(!e ? [] : [
     { id: 'exec', label: narrow ? 'Keys' : 'Keys, fader' },
-    ...(seq ? [{ id: 'playback', label: narrow ? 'Play' : 'Playback' }, { id: 'speed', label: 'Speed' }, { id: 'protect', label: narrow ? 'Prot.' : 'Protect' }, { id: 'mib', label: 'MIB' }] as { id: Tab; label: string }[]
+    ...(seq ? [{ id: 'playback', label: `Sequence ${seq.id}` }] as { id: Tab; label: string }[]
       : sm != null ? [{ id: 'master' as Tab, label: `Speed 3.${sm}` }]
       : gm != null || e.assignment === 'grand_master' || e.assignment === 'rate_master' ? [{ id: 'master' as Tab, label: 'Master' }] : []),
   ]);
@@ -192,48 +193,8 @@
 
 {#snippet settings()}
   {#if seq}
-    {#if showGroup('playback')}<div class="sec">
-      <div class="sh">Playback</div>
-      <div class="r">{@render row('Priority', 'wins over lower ones (LTP)')}
-        <div class="seg">{#each PRIORITIES as p}<button type="button" class="tile c" class:sel={(seq.priority ?? 'normal') === p} onclick={() => seqOption('priority', p)}>{cap(p)}</button>{/each}</div>
-      </div>
-      <!-- MA3 Restart Mode: where Go / Flash / Temp start after Off; a loaded cue (Load) wins. -->
-      <div class="r">{@render row('Restart', 'where it starts after Off')}
-        <div class="seg">{#each RESTARTS as [m, l]}<button type="button" class="tile c" class:sel={(seq.restart ?? 'first') === m} onclick={() => seqOption('restart', m)}>{l}</button>{/each}</div>
-      </div>
-    </div>{/if}
-    {#if showGroup('speed')}<div class="sec">
-      <div class="sh">Speed</div>
-      <div class="r">{@render row('Speed master', 'phasers follow it')}
-        <button type="button" class="tile val" class:sel={pane === 'speed'} onclick={() => (pane = 'speed')}>{masterText(seq.speed_master, 'own Speed fader')}<span class="ch">›</span></button>
-      </div>
-      <div class="r">{@render row('Rate master', 'cue fades follow it')}
-        <button type="button" class="tile val" class:sel={pane === 'rate'} onclick={() => (pane = 'rate')}>{masterText(seq.rate_master, 'own Rate fader')}<span class="ch">›</span></button>
-      </div>
-    </div>{/if}
-    {#if showGroup('protect')}<div class="sec">
-      <div class="sh">Protect</div>
-      <div class="r">{@render row('Exclusive group', 'a Go turns the others off')}
-        <button type="button" class="tile val" class:sel={pane === 'exclusive'} onclick={() => (pane = 'exclusive')}>
-          {seq.exclusive_group ? `Group ${seq.exclusive_group}` : 'None'}<span class="sub">{!seq.exclusive_group ? 'runs alongside anything' : others.length ? `with ${others.map((s) => s.name || `Sequence ${s.id}`).join(', ')}` : 'alone in it so far'}</span><span class="ch">›</span>
-        </button>
-      </div>
-      <div class="r">{@render row('Off when overridden', 'turns off when fully taken over')}
-        <div class="seg two">
-          <button type="button" class="tile c" class:sel={!seq.off_when_overridden} onclick={() => seqOption('off_when_overridden', false)}>Off</button>
-          <button type="button" class="tile c" class:sel={!!seq.off_when_overridden} onclick={() => seqOption('off_when_overridden', true)}>On</button>
-        </div>
-      </div>
-    </div>{/if}
-    {#if showGroup('mib')}<div class="sec">
-      <div class="sh">MIB</div>
-      <div class="r">{@render row('Move in black', 'dark fixtures preset early')}
-        <div class="seg two">
-          <button type="button" class="tile c" class:sel={!seq.mib} onclick={() => seqOption('mib', false)}>Off</button>
-          <button type="button" class="tile c" class:sel={!!seq.mib} onclick={() => seqOption('mib', true)}>On</button>
-        </div>
-      </div>
-    </div>{/if}
+    <!-- The sequence's settings, the same lit tiles as the Sequence settings pop-up. -->
+    <div class="seqs"><SequenceSettings id={seq.id} cols={width - (wide ? 200 : 0) >= 560 ? 4 : 2} /></div>
   {:else if sm != null}
     <div class="sec">
       <div class="r">{@render row('Speed', '')}<span class="ro">{speedMasterText(engine.snap, sm)}{bpm ? ` · ${Math.round(bpm)} BPM at 50%` : ''}</span></div>
@@ -380,7 +341,7 @@
           {@render handle()}
         </div>
         <div class="right">
-          <div class="ch1">{seq ? `Sequence ${seq.id} ${seq.name}` : sm != null ? `Speed master 3.${sm}` : gm != null ? 'Group master' : e.assignment === 'grand_master' ? 'Grand master' : e.assignment === 'rate_master' ? 'Rate master' : 'Object'}<span>{seq ? 'shared by every executor holding it' : ''}</span></div>
+          <div class="ch1">{seq ? `Sequence ${seq.id} ${seq.name}` : sm != null ? `Speed master 3.${sm}` : gm != null ? 'Group master' : e.assignment === 'grand_master' ? 'Grand master' : e.assignment === 'rate_master' ? 'Rate master' : 'Object'}<span>{seq ? 'shared by every executor holding it · Edit Sequence ' + seq.id : ''}</span></div>
           {#if pane !== 'settings'}{@render picker()}{:else}{@render settings()}{/if}
         </div>
       </div>
@@ -432,6 +393,7 @@
   .left, .right { padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .wide .left { width: 200px; flex: none; border-right: 1px solid #2a2a2a; }
   .right { flex: 1; min-height: 0; overflow: auto; }
+  .seqs { margin: -12px -12px 0; }
   .left { overflow: auto; }
   .ec > .right { flex: 1; }
   .ch1 { font-weight: 700; color: #e6e6e6; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
@@ -443,14 +405,13 @@
   .k .h { font-size: 10px; color: #808080; }
   .seg { flex: 1; display: flex; gap: 2px; }
   .seg .tile { flex: 1; height: 40px; font-size: 12px; }
-  .seg.two { max-width: 220px; }
   .val { height: 40px; flex: 1; flex-direction: row !important; align-items: center !important; justify-content: flex-start; gap: 8px; font-size: 13px; padding: 0 10px !important; color: #f0f0f0; min-width: 0; white-space: nowrap; }
   .val .sub { color: #8f8f8f; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
   .val .ch { margin-left: auto; color: #8a8a8a; font-size: 16px; }
   .ro { color: #f0f0f0; font-size: 13px; }
   .exec { display: flex; flex-direction: column; gap: 2px; }
   .part { height: 44px; justify-content: center; }
-  .part .v { font-size: 13px; color: #f0f0f0; }
+  .part .v { font-size: 16px; font-weight: 600; color: var(--bright); }
   .part.sel .v { color: var(--sel); }
   .fader { height: 96px; position: relative; justify-content: flex-start; }
   .fader.knob { height: 72px; }

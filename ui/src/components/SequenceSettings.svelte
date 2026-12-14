@@ -13,7 +13,9 @@
   import Look from './Look.svelte';
   import { findLook } from '../lib/appearance';
 
-  let { id }: { id: number } = $props();
+  // cols: 4 in the pop-up and wide Executor settings, 2 when narrow.
+  let { id, cols = 4 }: { id: number; cols?: number } = $props();
+  const span = (n: number) => Math.min(n, cols);
 
   const seq = $derived(engine.show?.sequences.find((s) => s.id === id) ?? null);
   const run = async (c: Record<string, unknown>) => {
@@ -29,7 +31,11 @@
   const nextPrio = (s: Sequence) => PRIOS[(PRIOS.indexOf(s.priority ?? 'normal') + 1) % PRIOS.length];
 
   let naming = $state(false);
-  let pick = $state<'speed' | 'rate' | 'look' | null>(null);
+  let pick = $state<'speed' | 'rate' | 'look' | 'excl' | null>(null);
+  // Exclusive groups 1-16 (Pult): a Go on one sequence turns the others in its group off.
+  const XG = Array.from({ length: 16 }, (_, i) => i + 1);
+  const members = (n: number) => (engine.show?.sequences ?? []).filter((x) => x.exclusive_group === n && x.id !== id);
+  const xgText = $derived(!seq?.exclusive_group ? 'None' : `Group ${seq.exclusive_group}${members(seq.exclusive_group).length ? ` · with ${members(seq.exclusive_group).map((x) => x.name || `Seq ${x.id}`).join(', ')}` : ''}`);
   const look = $derived(findLook(engine.show, seq?.appearance));
   const setLook = (n: number | null) => seq && run({ op: 'set_appearance', targets: [{ kind: 'sequence', id: seq.id }], appearance: n });
   const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
@@ -70,9 +76,9 @@
   {#if !seq}
     <div class="dim pad">No sequence {id}.</div>
   {:else}
-    <div class="sgrid">
-      <div class="grp" style="grid-column:span 4"><div class="sh">Sequence</div>
-        <div class="tiles" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <div class="sgrid" style="grid-template-columns:repeat({cols},minmax(0,1fr))">
+      <div class="grp" style="grid-column:span {span(4)}"><div class="sh">Sequence</div>
+        <div class="tiles" style="grid-template-columns:repeat({span(4)},minmax(0,1fr))">
           {#if naming}
             <label class="st val wide sel"><span class="big">Name</span>
               <input use:focus value={seq.name} onkeydown={(e) => { if (e.key === 'Enter') { naming = false; upd({ name: e.currentTarget.value }); } if (e.key === 'Escape') naming = false; }}
@@ -81,13 +87,14 @@
             <button type="button" class="st val wide" onclick={() => (naming = true)}><span class="big">Name</span><span class="sv">{seq.name}</span><span class="ch">›</span></button>
           {/if}
           <!-- MA3 Sequence Settings > Appearance: shown on the pool tile and the executor. -->
-          <button type="button" class="st val wide lkb" class:sel={pick === 'look'} onclick={() => (pick = pick === 'look' ? null : 'look')}>
+          <button type="button" class="st val lkb" class:sel={pick === 'look'} onclick={() => (pick = pick === 'look' ? null : 'look')}>
             {#if look}<span class="lkw"><Look {look} inset={2} /></span>{/if}<span class="big">Appearance</span><span class="sv">{look ? `${look.id} ${look.name}` : 'None'}</span><span class="ch">›</span></button>
+          <button type="button" class="st val" class:sel={pick === 'excl'} onclick={() => (pick = pick === 'excl' ? null : 'excl')}><span class="big">Exclusive group</span><span class="sv">{xgText}</span><span class="ch">›</span></button>
         </div>
       </div>
       {#each groups as g (g.name)}
-        <div class="grp" style="grid-column:span {g.span}"><div class="sh">{g.name}</div>
-          <div class="tiles" style="grid-template-columns:repeat({g.span},minmax(0,1fr))">
+        <div class="grp" style="grid-column:span {span(g.span)}"><div class="sh">{g.name}</div>
+          <div class="tiles" style="grid-template-columns:repeat({span(g.span)},minmax(0,1fr))">
             {#each g.tiles as t (t.k)}
               <button type="button" class="st" class:tg={t.v === undefined} class:val={t.v !== undefined} class:on={!!t.on} class:sel={(t.k === 'Speed master' && pick === 'speed') || (t.k === 'Rate master' && pick === 'rate')}
                 aria-pressed={t.v === undefined ? !!t.on : undefined} onclick={(e) => t.tap(e.currentTarget)}>
@@ -99,6 +106,15 @@
     </div>
     {#if pick === 'look'}
       <div class="mp"><AppearancePick value={seq.appearance} onPick={(n) => { setLook(n); pick = null; }} /></div>
+    {:else if pick === 'excl'}
+      <div class="mp xg">
+        <button type="button" class="st tg" class:on={!seq.exclusive_group} onclick={() => { upd({ exclusive_group: 0 }); pick = null; }}><span class="big">None</span></button>
+        {#each XG as n}
+          {@const m = members(n)}
+          <button type="button" class="st val" class:sel={seq.exclusive_group === n} onclick={() => { upd({ exclusive_group: n }); pick = null; }}>
+            <span class="big">Group {n}</span><span class="sv">{m.length ? m.map((x) => x.name || `Seq ${x.id}`).join(', ') : 'empty'}</span></button>
+        {/each}
+      </div>
     {:else if pick}
       {@const which = pick}
       <div class="mp"><SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master} none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
@@ -126,6 +142,9 @@
   .wide { grid-column: span 2; }
   .st input { width: 100%; height: 26px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
   .mp { margin-top: 8px; }
+  .xg { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 3px; }
+  .xg .st { height: 56px; }
+  .xg .big { font-size: 14px; }
   .lkw { position: absolute; right: 26px; top: 8px; width: 46px; height: 32px; overflow: hidden; }
   .lkw :global(.look) { background-color: #363636; }
 </style>
