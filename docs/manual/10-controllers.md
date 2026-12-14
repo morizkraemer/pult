@@ -67,9 +67,16 @@ executors (MA3 way), for example on a fader and on a button.
 2. **Draw**: *Add a row of* 8 knobs / faders / keys, or pick a **+** tool and
    tap empty cells. Drag controls to move them, drag a box to select several.
    Every control shows the executor it plays.
-3. **Group**: select a fader or knob and a key, **Group: one executor**.
-   **Key on its own** splits a group. *Group like the drawing again* undoes
-   all hand grouping.
+3. **Link**: select a fader or knob and a key, **Link: one executor**.
+   **Key on its own** splits them. *Link like the drawing again* undoes all
+   hand linking. A linked pair has a plain frame around it.
+   **Groups** give the colours: select controls that belong together (a knob
+   row, a button page, the faders) and **Make group**. Every group has its own
+   colour, in the drawing, as a faint frame on screen and on the controller's
+   LEDs; executors in no group share one colour. Rename, recolour (tap the
+   swatch) or delete groups in the *Groups* panel. The Kontrol F1 template
+   comes with Knobs (knobs + top pads), Button page (middle pads) and Faders
+   (bottom pads, faders, Stop).
 4. **Extras**: select controls and **Make extras**: they play no executor but
    a command key, Page −/+, Grand master, Blackout, the focused value,
    encoders 1-6, the list cursor or ring moves (chosen on the right). Extras

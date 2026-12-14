@@ -19,7 +19,7 @@
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   const KEY_LABELS = [...new Set([...COMMAND_KEYS, ...CONTROLLER_KEYS].map((k) => k.l))];
   import {
-    bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
+    bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, GROUP_COLORS, groupsOf, nextGroupColor, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
     readControllers, surfaceExecs, TEMPLATES, type Controller, type Ctl, type CtlKind, type ExtraPlay, type Section,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
@@ -96,15 +96,32 @@
   const execs = $derived(c ? surfaceExecs(c) : []);
   /** Executor each control plays (its slot), and its partner in the group. */
   const execOf = $derived(new Map(execs.flatMap((e) => [e.main, e.key].filter((k): k is Ctl => !!k).map((k) => [k.id, e] as const))));
-  // A fader / knob and its key share a colour (each group its own), so the
-  // drawing (and the pads on the hardware) show which key belongs to which.
-  const GROUP_COLORS = ['#e0a030', '#4a9fe8', '#d0609a', '#45c0b0', '#a68be8', '#e07850', '#8cc850', '#e8d050'];
-  const groupColor = $derived(new Map(execs.filter((e) => e.main && e.key).map((e, i) => [e.slot, GROUP_COLORS[i % GROUP_COLORS.length]])));
+  // Colours are groups (Moriz): controls that belong together (a knob row,
+  // a button page, the faders) share their group's colour, in the drawing,
+  // on screen and on the controller's LEDs. A fader / knob and its key are
+  // shown as one executor by a plain frame around both.
   const colorOf = (id: string) => {
     if (extras.has(id)) return EXTRA_COLOR;
     const e = execOf.get(id);
-    return e ? groupColor.get(e.slot) ?? EXEC_COLOR : '';
+    return e && c ? execGroup(c, e)?.color ?? EXEC_COLOR : '';
   };
+  const groups = $derived(c ? groupsOf(c) : []);
+  const selGroups = $derived(c ? groups.filter((g) => sel.some((id) => g.ctls.includes(id))) : []);
+  /** Selected controls (and the keys / faders linked to them) become a new group. */
+  function makeGroup() {
+    if (!c) return;
+    const ids = new Set(sel.filter((id) => !extras.has(id)));
+    for (const id of [...ids]) { const e = execOf.get(id); if (e?.main) ids.add(e.main.id); if (e?.key) ids.add(e.key.id); }
+    const g: Section = { id: newId('g'), kind: 'group', name: `Group ${groups.length + 1}`, ctls: [...ids], color: nextGroupColor(c) };
+    update((k) => ({ ...k, sections: [...k.sections.map((s) => (s.kind === 'group' ? { ...s, ctls: s.ctls.filter((x) => !ids.has(x)) } : s)).filter((s) => s.kind !== 'group' || s.ctls.length), g] }));
+  }
+  function leaveGroup() {
+    const ids = new Set(sel);
+    update((k) => ({ ...k, sections: k.sections.map((s) => (s.kind === 'group' ? { ...s, ctls: s.ctls.filter((x) => !ids.has(x)) } : s)).filter((s) => s.kind !== 'group' || s.ctls.length) }));
+  }
+  const setGroup = (id: string, p: Partial<Section>) => update((k) => ({ ...k, sections: k.sections.map((s) => (s.id === id ? { ...s, ...p } : s)) }));
+  const deleteGroup = (id: string) => update((k) => ({ ...k, sections: k.sections.filter((s) => s.id !== id) }));
+  const cycleColor = (g: Section) => setGroup(g.id, { color: GROUP_COLORS[(GROUP_COLORS.indexOf(g.color ?? '') + 1) % GROUP_COLORS.length] });
   const exLabel = (k: Ctl) => {
     const e = execOf.get(k.id);
     if (!e) return extras.has(k.id) ? 'extra' : '';
@@ -283,16 +300,18 @@
       const rest = k.sections.filter((s) => s.kind === 'extras');
       const sec: Section = rest[0] ?? { id: 'extras', kind: 'extras', name: 'Extras', ctls: [], extras: {} };
       const ctls = on ? [...new Set([...sec.ctls, ...ids])] : sec.ctls.filter((x) => !ids.has(x));
-      return { ...k, sections: ctls.length ? [{ ...sec, ctls }] : [] };
+      const others = k.sections.filter((s) => s.kind !== 'extras').map((s) => (on && s.kind === 'group' ? { ...s, ctls: s.ctls.filter((x) => !ids.has(x)) } : s)).filter((s) => s.kind !== 'group' || s.ctls.length);
+      return { ...k, sections: [...others, ...(ctls.length ? [{ ...sec, ctls }] : [])] };
     });
   }
   const setExtra = (id: string, v: ExtraPlay) => update((k) => ({
-    ...k, sections: k.sections.filter((s) => s.kind === 'extras').map((s) => ({ ...s, extras: { ...(s.extras ?? {}), [id]: v } })),
+    ...k, sections: k.sections.map((s) => (s.kind === 'extras' ? { ...s, extras: { ...(s.extras ?? {}), [id]: v } } : s)),
   }));
   const extraOf = (id: string) => c?.sections.find((s) => s.kind === 'extras')?.extras?.[id] ?? 'none';
   const onScreen = (id: string) => !!c?.sections.find((s) => s.kind === 'extras')?.screen?.includes(id);
   const toggleScreen = (id: string) => update((k) => ({
-    ...k, sections: k.sections.filter((s) => s.kind === 'extras').map((s) => {
+    ...k, sections: k.sections.map((s) => {
+      if (s.kind !== 'extras') return s;
       const on = new Set(s.screen ?? []);
       if (on.has(id)) on.delete(id); else on.add(id);
       return { ...s, screen: [...on] };
@@ -386,7 +405,7 @@
             {#each execs as e (e.slot)}
               {#if e.main && e.key && !moving}
                 {@const x0 = Math.min(e.main.x, e.key.x)} {@const y0 = Math.min(e.main.y, e.key.y)}
-                <div class="grp" style="--gc:{groupColor.get(e.slot)};left:{x0 * CELL}px;top:{y0 * CELL}px;width:{(Math.abs(e.main.x - e.key.x) + 1) * CELL}px;height:{(Math.abs(e.main.y - e.key.y) + 1) * CELL}px"></div>
+                <div class="grp" style="left:{x0 * CELL}px;top:{y0 * CELL}px;width:{(Math.abs(e.main.x - e.key.x) + 1) * CELL}px;height:{(Math.abs(e.main.y - e.key.y) + 1) * CELL}px"></div>
               {/if}
             {/each}
             {#each c.ctls as k (k.id)}
@@ -413,8 +432,10 @@
         <div class="bar">
           {#if sel.length}
             <span class="dim">{sel.length} selected</span>
-            {#if pair}<button type="button" class="tile c xs" onclick={group}>Group: one executor</button>{/if}
+            {#if pair}<button type="button" class="tile c xs" onclick={group}>Link: one executor</button>{/if}
             {#if grouped.length}<button type="button" class="tile c xs" onclick={ungroup}>Key on its own</button>{/if}
+            {#if selCtls.some((k) => !extras.has(k.id))}<button type="button" class="tile c xs" onclick={makeGroup}>Make group</button>{/if}
+            {#if selGroups.length}<button type="button" class="tile c xs" onclick={leaveGroup}>Out of group</button>{/if}
             {#if selCtls.some((k) => !extras.has(k.id))}<button type="button" class="tile c xs" onclick={() => makeExtras(true)}>Make extras</button>{/if}
             {#if selCtls.some((k) => extras.has(k.id))}<button type="button" class="tile c xs" onclick={() => makeExtras(false)}>Executors again</button>{/if}
             <button type="button" class="tile c xs warnb" onclick={deleteSel}>Delete</button>
@@ -428,7 +449,7 @@
               {#if one.control}<button type="button" class="tile c xs" onclick={() => setCtl(one.id, { control: undefined })}>Forget {controlLabel(one.control)}</button>{/if}
             {/if}
           {:else}
-            <span class="dim">Tap a control, or drag a box around several. Drag to move. Pick a + tool to place controls. Select a fader or knob and a key to group them.</span>
+            <span class="dim">Tap a control, or drag a box around several. Drag to move. Pick a + tool to place controls. Select a fader or knob and a key to link them; select several and Make group to colour them together.</span>
           {/if}
         </div>
         {#if err}<div class="hint err">{err}</div>{/if}
@@ -445,8 +466,21 @@
             <span class="dim">Knobs</span><span class="m">{execs.filter((e) => e.kind === 'knob').length}</span>
             <span class="dim">Buttons</span><span class="m">{execs.filter((e) => e.kind === 'key').length}</span>
           </div>
-          {#if c.links && Object.keys(c.links).length}<button type="button" class="tile c xs" onclick={resetGroups}>Group like the drawing again</button>{/if}
+          {#if c.links && Object.keys(c.links).length}<button type="button" class="tile c xs" onclick={resetGroups}>Link like the drawing again</button>{/if}
           {#if surfaceExecs(c).length >= 99}<div class="hint err">A surface has at most 99 executors; the rest play nothing.</div>{/if}
+        </div>
+        <div class="sec" style="--sc:{groups[0]?.color ?? '#777'}">
+          <div class="sh"><span class="m">Groups</span><span class="dim l">controls that belong together share a colour</span></div>
+          <div class="gl">
+            {#each groups as g (g.id)}
+              <button type="button" class="sw" style="background:{g.color}" title="Change colour" aria-label="Change the colour of {g.name}" onclick={() => cycleColor(g)}></button>
+              <input class="nmi" value={g.name} aria-label="Group name" onchange={(e) => setGroup(g.id, { name: e.currentTarget.value || g.name })} />
+              <button type="button" class="tile c xs" title="Select its controls" onclick={() => (sel = [...g.ctls])}>{g.ctls.length}</button>
+              <button type="button" class="tile c xs" aria-label="Delete {g.name}" onclick={() => deleteGroup(g.id)}>✕</button>
+            {:else}
+              <span class="dim l" style="grid-column: 1 / -1">None. Select controls and Make group.</span>
+            {/each}
+          </div>
         </div>
         <div class="sec" style="--sc:#c46bff">
           <div class="kv">
@@ -555,7 +589,9 @@
   .cl { font-size: 8px; color: #ddd; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .ex { font-size: 8px; color: #8fd1a4; white-space: nowrap; line-height: 1; }
   .xtra .ex { color: #c3a6ea; }
-  .grp { position: absolute; border: 2px solid var(--gc); border-radius: 6px; background: color-mix(in srgb, var(--gc) 10%, transparent); pointer-events: none; }
+  .gl { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 4px; align-items: center; }
+  .sw { width: 22px; height: 22px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .25); padding: 0; }
+  .grp { position: absolute; border: 1.5px solid rgba(255, 255, 255, .28); border-radius: 6px; background: rgba(255, 255, 255, .03); pointer-events: none; }
   .ex { color: color-mix(in srgb, var(--sc) 70%, #fff) !important; }
   .ex.nokey { color: #888 !important; }
   .gh { grid-column: 1 / -1; font-size: 11px; padding: 6px 2px 0; }

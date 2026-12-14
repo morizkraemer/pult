@@ -32,9 +32,11 @@ export type ExtraPlay = string;
 /** Only extras sections are used now (older shows had strips, banks and pads; they are ignored). */
 export interface Section {
   id: string;
-  kind: 'extras' | 'strips' | 'bank' | 'pads';
+  kind: 'extras' | 'group' | 'strips' | 'bank' | 'pads';
   name: string;
   ctls: string[];
+  /** group: its colour (drawing, screen tiles, controller LEDs). */
+  color?: string;
   /** extras: per control id. */
   extras?: Record<string, ExtraPlay>;
   /** extras drawn on screen as a button (Playbacks, playback bar); the rest are hardware only. */
@@ -63,6 +65,15 @@ export type Surface = Controller;
 export const PALETTE = ['#3d9a5c', '#9b6bd6', '#d39b2a', '#4a8fd8', '#c8566b', '#3aa6a0'];
 export const EXEC_COLOR = PALETTE[0];
 export const EXTRA_COLOR = PALETTE[1];
+/** Group colours, in the order new groups take them. */
+export const GROUP_COLORS = ['#e0a030', '#4a9fe8', '#d0609a', '#45c0b0', '#a68be8', '#e07850', '#8cc850', '#e8d050'];
+/** Groups: controls that belong together (a knob row, a button page, the faders), each one colour. */
+export const groupsOf = (c: Controller) => c.sections.filter((s) => s.kind === 'group');
+export const groupOf = (c: Controller, id: string) => groupsOf(c).find((s) => s.ctls.includes(id));
+/** An executor's group: its fader / knob's group, else its key's. */
+export const execGroup = (c: Controller, e: { main?: Ctl; key?: Ctl }) =>
+  (e.main && groupOf(c, e.main.id)) || (e.key && groupOf(c, e.key.id)) || undefined;
+export const nextGroupColor = (c: Controller) => GROUP_COLORS.find((x) => !groupsOf(c).some((g) => g.color === x)) ?? GROUP_COLORS[groupsOf(c).length % GROUP_COLORS.length];
 const rgbOf = (h: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
 
 /** The show's surfaces, by number. */
@@ -217,8 +228,9 @@ export function bindingsFor(c: Controller): Binding[] {
     out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
   };
   for (const e of surfaceExecs(c)) {
-    if (e.main) add(e.main, { kind: 'executor_fader', slot: e.slot }, EXEC_COLOR);
-    if (e.key) add(e.key, { kind: 'executor_key', slot: e.slot, key: 0 }, EXEC_COLOR);
+    const col = execGroup(c, e)?.color ?? EXEC_COLOR;
+    if (e.main) add(e.main, { kind: 'executor_fader', slot: e.slot }, col);
+    if (e.key) add(e.key, { kind: 'executor_key', slot: e.slot, key: 0 }, col);
   }
   for (const s of c.sections) {
     if (s.kind !== 'extras') continue;
@@ -370,16 +382,21 @@ export const TEMPLATES: Template[] = [
       const top = [k(0, 0, 16, 'Sync'), k(1, 0, 17, 'Quant'), k(2, 0, 18, 'Capture'), k(0, 1, 19, 'Shift'), k(1, 1, 20, 'Reverse'), k(2, 1, 21, 'Type'), k(3, 1, 22, 'Size'), k(4, 1, 23, 'Browse')];
       const browse = d.put('encoder', 3, 0, cc(1), 'relative_twos', 'Browse encoder');
       const push = k(4, 0, 24, 'Browse push');
+      // Groups: knobs with the top pads, the middle pads as a button page, the bottom pads with the faders.
+      const knobs: string[] = [], page: string[] = [], faders: string[] = [];
       for (let i = 0; i < 4; i++) {
-        d.put('knob', i, 2, pb(1 + i), undefined, `Knob ${i + 1}`);
-        for (let r = 0; r < 4; r++) d.put('pad', i, 3 + r, note(r * 4 + i), undefined, `Pad ${r * 4 + i + 1}`);
-        d.put('fader', i, 7, pb(5 + i), undefined, `Fader ${i + 1}`);
-        d.put('key', i, 8, note(29 + i), undefined, `Stop ${i + 1}`);
+        knobs.push(d.put('knob', i, 2, pb(1 + i), undefined, `Knob ${i + 1}`));
+        for (let r = 0; r < 4; r++) (r === 0 ? knobs : r === 3 ? faders : page).push(d.put('pad', i, 3 + r, note(r * 4 + i), undefined, `Pad ${r * 4 + i + 1}`));
+        faders.push(d.put('fader', i, 7, pb(5 + i), undefined, `Fader ${i + 1}`));
+        faders.push(d.put('key', i, 8, note(29 + i), undefined, `Stop ${i + 1}`));
       }
       const [sync, quant, capture, shift, , type, size, browseKey] = top;
-      return { ctls: d.ctls, sections: extrasOf([...top, browse, push], {
+      return { ctls: d.ctls, sections: [...extrasOf([...top, browse, push], {
         [browse]: 'focus', [push]: 'key:Calc', [shift]: 'pads_mode', [sync]: 'key:Label', [quant]: 'key:Move', [capture]: 'key:Delete',
-        [type]: 'key:Update', [size]: 'key:Store', [browseKey]: 'key:Clear' }) };
+        [type]: 'key:Update', [size]: 'key:Store', [browseKey]: 'key:Clear' }),
+        { id: 'g-knobs', kind: 'group', name: 'Knobs', ctls: knobs, color: GROUP_COLORS[0] },
+        { id: 'g-page', kind: 'group', name: 'Button page', ctls: page, color: GROUP_COLORS[1] },
+        { id: 'g-faders', kind: 'group', name: 'Faders', ctls: faders, color: GROUP_COLORS[2] }] };
     },
   },
   {
