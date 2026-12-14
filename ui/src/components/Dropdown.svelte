@@ -27,11 +27,17 @@
   const below = $derived(innerHeight - at.bottom > 260);
   let input: HTMLInputElement | undefined = $state();
   $effect(() => { if (focus) input?.focus(); });
+  // Fixed position only works against the page: a pop-up (transformed) parent
+  // would move and clip it, so the list lives on <body>.
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy() { node.remove(); } };
+  }
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="veil" onpointerdown={onclose}></div>
-<div class="cp" style="left:{left}px;{below ? `top:${at.bottom + 2}px` : `bottom:${innerHeight - at.top + 2}px`};width:{W}px" role="dialog" aria-label={title}>
+<div class="veil" use:portal onpointerdown={onclose}></div>
+<div class="cp" use:portal style="left:{left}px;{below ? `top:${at.bottom + 2}px` : `bottom:${innerHeight - at.top + 2}px`};width:{W}px" role="dialog" aria-label={title}>
   <div class="hd"><b>{title}</b>
     <input bind:this={input} class="m" placeholder="type to filter" bind:value={filter}
       onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
