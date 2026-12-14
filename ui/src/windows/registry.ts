@@ -258,7 +258,8 @@ export function settingValue(w: WindowSpec, d: SettingDef): string | number | bo
   return v === undefined ? d.default : v;
 }
 
-// ---- Add window dialog, tabs and sections as on MA3 (grandMA3 2.x Add Window).
+// ---- Add window dialog, tabs and sections as on MA3 (grandMA3 2.x Add Window),
+// except MA3's Data Pools and Pools are one Pools tab.
 // Within a tab: MA3's own order where MA3 has the window, Pult's additions after.
 // `ma3`: MA3's name for it when ours differs (small label on the tile);
 // `pult`: no MA3 window like it. Windows left out stay only for saved views
@@ -266,7 +267,7 @@ export function settingValue(w: WindowSpec, d: SettingDef): string | number | bo
 export interface PickEntry { type: WindowType; label?: string; settings?: WindowSettings; ma3?: string; pult?: boolean;
   /** Name in the All tab when the tab's label needs its tab to make sense. */ allLabel?: string }
 export interface PickSection { name?: string; items: PickEntry[] }
-export const PICK_TABS = ['Common', 'Data Pools', 'Presets', 'Pools', 'Tools', 'More', 'All'] as const;
+export const PICK_TABS = ['Common', 'Pools', 'Presets', 'Tools', 'More', 'All'] as const;
 export type PickTab = (typeof PICK_TABS)[number];
 
 const SPECIAL = 'Special Dialog';
@@ -276,8 +277,9 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
     { type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }, { type: 'matricks', ma3: 'MAtricks Editor' }, { type: 'playbacks' },
     { type: 'history' }, { type: 'command-keys', pult: true }, { type: 'encoder-bar' },
   ] }],
-  'Data Pools': [{ items: [
-    { type: 'groups' }, { type: 'layouts' }, { type: 'macros' }, { type: 'matricks-pool', label: 'MAtricks', allLabel: 'MAtricks pool' }, { type: 'pages' }, { type: 'sequences' },
+  // MA3 splits Data Pools and Pools; one Pools tab here (Moriz, 14 Dec), A–Z.
+  'Pools': [{ items: [
+    { type: 'appearances' }, { type: 'groups' }, { type: 'layouts' }, { type: 'macros' }, { type: 'matricks-pool', label: 'MAtricks', allLabel: 'MAtricks pool' }, { type: 'pages' }, { type: 'sequences' }, { type: 'views' },
   ] }, { name: 'Phasers', items: [
     { type: 'shapes', pult: true }, { type: 'phaser-forms', pult: true },
   ] }],
@@ -286,7 +288,6 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
     ...[...PRESET_POOLS].sort((a, b) => (a.kind === 'all' ? -1 : b.kind === 'all' ? 1 : a.pool - b.pool))
       .map((x): PickEntry => ({ type: 'presets', label: `${x.pool} ${x.name}`, settings: { pool: x.kind }, allLabel: `Presets ${x.pool} ${x.name}` })),
   ] }],
-  'Pools': [{ name: 'Show Data', items: [{ type: 'appearances' }] }, { name: 'User Profile', items: [{ type: 'views' }] }],
   'Tools': [
     { name: 'Sheets', items: [{ type: 'fixture-sheet' }, { type: 'sequence-sheet' }, { type: 'track-sheet', pult: true }] },
     { name: 'Programmer Tools', items: [{ type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }] },
