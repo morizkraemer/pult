@@ -19,7 +19,8 @@
   import StripKey from './StripKey.svelte';
 
   // narrow: executors under 84 layout px (slim faders, tile knobs); tiny: under 56 (keys drop the name).
-  let { surface, display = 'controls', narrow = false, tiny = false }: { surface: Controller; display?: 'controls' | 'labels'; narrow?: boolean; tiny?: boolean } = $props();
+  // shape: preview in the Surfaces editor, empty faders still look like faders.
+  let { surface, display = 'controls', narrow = false, tiny = false, shape = false }: { surface: Controller; display?: 'controls' | 'labels'; narrow?: boolean; tiny?: boolean; shape?: boolean } = $props();
 
   const snap = $derived(engine.snap);
   const page = $derived(snap?.state.page ?? 1);
@@ -96,7 +97,7 @@
         {#if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} />
           {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} />{/if}
-        {:else if e.kind === 'fader'}<ExecutorStrip {x} {page} keysShown={e.key ? 1 : 0} {narrow} />
+        {:else if e.kind === 'fader'}<ExecutorStrip {x} {page} keysShown={e.key ? 1 : 0} {narrow} {shape} keyBelow={!!e.key && !!e.main && e.key.y > e.main.y} />
         {:else if e.kind === 'knob'}<KnobExec {x} {page} look={narrow ? 'tile' : 'dial'} size={narrow ? 'S' : 'M'} noKey={!e.key} />
         {:else}<StripKey {x} {page} small={tiny} />{/if}
       </div>

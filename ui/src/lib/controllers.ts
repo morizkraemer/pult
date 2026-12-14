@@ -5,7 +5,7 @@
 // is one executor, MA3 style: a key, a fader with one key, or a knob with
 // one key. Surface n has executors n01-n99, numbered in reading order (top
 // to bottom, left to right). A fader or knob takes the key right below it
-// (a fader: else the key right above); `links` regroups by hand. Extras
+// (else the key right above); `links` regroups by hand. Extras
 // (command keys, page, focused value …) are controls that play no
 // executor. The hardware bindings are written from it (input_surface), and
 // the Playbacks window and the playback bar draw a surface in its shape.
@@ -106,7 +106,7 @@ export const firstSlot = (c: Controller) => (c.number ?? 1) * 100 + 1;
 
 /**
  * The executors of a surface: each fader / knob with its key (the key
- * right below; a fader: else the key right above; or as `links` says),
+ * right below, else the key right above; or as `links` says),
  * and every other key or pad on its own. Numbered in reading order of
  * their fader / knob (or key), at most 99.
  */
@@ -130,7 +130,7 @@ export function surfaceExecs(c: Controller): SurfaceExec[] {
     if (k) { keyOf.set(m.id, k); used.add(k.id); }
   };
   for (const m of mains) grab(m, 1);
-  for (const m of mains) if (m.kind === 'fader') grab(m, -1);
+  for (const m of mains) grab(m, -1);
   const units = [
     ...mains.map((m) => ({ at: m, main: m as Ctl | undefined, key: keyOf.get(m.id) })),
     ...keys.filter((k) => !used.has(k.id)).map((k) => ({ at: k, main: undefined as Ctl | undefined, key: k as Ctl | undefined })),

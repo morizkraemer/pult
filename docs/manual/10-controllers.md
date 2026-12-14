@@ -45,8 +45,12 @@ surface **n** has executors **n01-n99**, numbered in reading order (top to
 bottom, left to right). Each control group is one executor, like MA3:
 
 - a **key** (or pad) on its own,
-- a **fader** with one key: the key right under it (else right above it),
-- a **knob** with one key: the key right under it.
+- a **fader** with one key: the button right under it (else right above it),
+- a **knob** with one key: the button right under it (else right above it).
+
+A button links only when it sits directly next to the fader or knob. On
+screen it stays where it is on the hardware: a button under a fader is drawn
+under the fader, one above it above.
 
 **Numbering** (per surface): *reading order* (n01, n02 …), or *Strips*:
 every row of executors starts at a new ten, so a column keeps its last

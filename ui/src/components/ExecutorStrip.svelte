@@ -12,7 +12,9 @@
   import { rights } from '../lib/rights.svelte';
 
   // keysShown: how many of the executor's keys fit (the Playbacks window drops keys when executors get narrow).
-  let { x, page, compact = false, keysShown = 4, narrow }: { x: ExecView; page: number; compact?: boolean; keysShown?: number; narrow?: boolean } = $props();
+  // keyBelow: the key sits under the fader (as on the surface's hardware).
+  // shape: draw a greyed fader even when empty (the Surfaces editor preview shows the console's shape).
+  let { x, page, compact = false, keysShown = 4, narrow, shape = false, keyBelow = false }: { x: ExecView; page: number; compact?: boolean; keysShown?: number; narrow?: boolean; shape?: boolean; keyBelow?: boolean } = $props();
   const e = $derived(x.exec);
   const selected = $derived(e != null && ui.selectedExecutor === e.id);
   const ref = $derived({ page, slot: x.slot });
@@ -57,7 +59,7 @@
 </script>
 
 <!-- Right-click anywhere on the executor (label, keys, fader) opens its settings. -->
-<div class="col" data-fslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
+<div class="col" class:kb={keyBelow} data-fslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   <button type="button" class="lcd" class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} class:lk={!!look} class:dk={darkText(look)} onclick={label}
     use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
     {#if look}<Look {look} inset={4} below={16} />{/if}
@@ -74,6 +76,8 @@
     </div>{/if}
     {#if e && e.assignment !== 'empty'}
       <Fader value={x.level} onChange={fader} label="Executor {page}.{x.slot} fader" {narrow} />
+    {:else if shape}
+      <div class="ghost" aria-hidden="true"><Fader value={0} onChange={() => {}} label="Executor {page}.{x.slot} fader (empty)" {narrow} /></div>
     {:else}
       <div class="nofader"></div>
     {/if}
@@ -93,6 +97,7 @@
   .lcd.lk.sel { box-shadow: inset 0 0 0 2px var(--sel); }
   .lcd.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .lcd.empty { opacity: .4; }
+  .ghost { flex: 1; min-height: 0; display: flex; flex-direction: column; opacity: .3; pointer-events: none; }
   /* Fixed executors show on every page (board 13: dashed frame, FIX tag). */
   .lcd.fix { border-style: dashed; border-color: #6a6a6a; }
   .xg { margin-left: 4px; padding: 0 3px; font-size: 8px; color: #9fc4e8; border: 1px solid #4a6a8a; border-radius: 1px; }
@@ -103,6 +108,7 @@
   .info { font-size: 10px; color: #a8a8a8; }
   .run .info { color: var(--run); }
   .keys { display: grid; gap: 2px; }
+  .col.kb .keys { order: 2; }
   .keys .tile { height: 46px; font-size: 11px; touch-action: none; } /* a slide must not cancel a flash */
   .keys .tile:disabled { opacity: .3; }
   .nofader { flex: 1; background: #111; border: 1px solid #1d1d1d; }

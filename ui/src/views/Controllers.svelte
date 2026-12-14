@@ -395,7 +395,7 @@
           </div>
         </div>
   <button type="button" class="thumb" aria-label="Enlarge the preview" onclick={() => (big = true)} bind:clientWidth={thumbW} style="height:{Math.round(PV.h * thumbW / PV.w) + 16}px">
-          {#if execs.length}<div class="tv" style="width:{PV.w}px;height:{PV.h}px;transform:scale({thumbW / PV.w})"><SurfaceView surface={c} display="controls" /></div>{:else}<span class="dim">No executors yet</span>{/if}
+          {#if execs.length}<div class="tv" style="width:{PV.w}px;height:{PV.h}px;transform:scale({thumbW / PV.w})"><SurfaceView surface={c} display="controls" shape /></div>{:else}<span class="dim">No executors yet</span>{/if}
           <span class="m tl">Preview · tap to enlarge</span>
         </button>
         </div>
@@ -477,7 +477,7 @@
         {#each [['controls', 'Controls'], ['labels', 'Labels']] as [v, l]}<button type="button" class="tile c xs" class:sel={preview === v} onclick={() => (preview = v as 'controls' | 'labels')}>{l}</button>{/each}
         <button type="button" class="tile c xs" onclick={() => (big = false)}>Close</button>
       </div>
-      <div class="pb2"><SurfaceView surface={c} display={preview} narrow={preview === 'labels'} /></div>
+      <div class="pb2"><SurfaceView surface={c} display={preview} narrow={preview === 'labels'} shape /></div>
     </div>
   </div>
 {/if}
