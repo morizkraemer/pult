@@ -99,21 +99,24 @@
   // (sequences first, then masters); typing filters, the list scrolls.
   let assignAt = $state<{ slot: number; at: DOMRect } | null>(null);
   let assignFilter = $state('');
-  const openAssign = (slot: number, at: DOMRect) => { assignFilter = ''; assignAt = { slot, at }; };
+  let assignTab = $state('seq');
+  const ASSIGN_TABS = [{ id: 'seq', label: 'Sequences' }, { id: 'master', label: 'Masters' }, { id: 'group', label: 'Groups' }, { id: 'speed', label: 'Speed' }];
+  const openAssign = (slot: number, at: DOMRect) => { assignFilter = ''; assignTab = 'seq'; assignAt = { slot, at }; };
   const assignRows = $derived.by(() => {
     const sh = engine.show;
-    if (!sh) return [] as { words: string; no: string; name: string; on: boolean; a: Assignment }[];
-    const rows: { words: string; no: string; name: string; on: boolean; a: Assignment }[] = [];
-    for (const s of sh.sequences) rows.push({ words: `s${s.id}`, no: String(s.id), name: s.name || `Sequence ${s.id}`, on: false, a: { sequence: s.id } });
-    rows.push({ words: 'gm', no: 'GM', name: 'Grand master', on: false, a: 'grand_master' });
-    if (!sh.executors.some((x) => x.assignment === 'rate_master')) rows.push({ words: 'rm', no: 'RM', name: 'Rate master', on: false, a: 'rate_master' });
-    for (const g of sh.groups) rows.push({ words: `g${g.id}`, no: `G${g.id}`, name: `${g.name || 'Group ' + g.id} master`, on: false, a: { group_master: g.id } });
-    for (let n = 1; n <= SPEED_MASTERS; n++) rows.push({ words: `sp${n}`, no: `3.${n}`, name: `Speed master ${n}`, on: false, a: { speed_master: n } });
+    if (!sh) return [] as { words: string; no: string; name: string; on: boolean; a: Assignment; t: string }[];
+    const rows: { words: string; no: string; name: string; on: boolean; a: Assignment; t: string }[] = [];
+    for (const s of sh.sequences) rows.push({ words: `s${s.id}`, no: String(s.id), name: s.name || `Sequence ${s.id}`, on: false, a: { sequence: s.id }, t: 'seq' });
+    rows.push({ words: 'gm', no: 'GM', name: 'Grand master', on: false, a: 'grand_master', t: 'master' });
+    if (!sh.executors.some((x) => x.assignment === 'rate_master')) rows.push({ words: 'rm', no: 'RM', name: 'Rate master', on: false, a: 'rate_master', t: 'master' });
+    for (const g of sh.groups) rows.push({ words: `g${g.id}`, no: String(g.id), name: g.name || `Group ${g.id}`, on: false, a: { group_master: g.id }, t: 'group' });
+    for (let n = 1; n <= SPEED_MASTERS; n++) rows.push({ words: `sp${n}`, no: `3.${n}`, name: `Speed master ${n}`, on: false, a: { speed_master: n }, t: 'speed' });
     return rows;
   });
   const assignShown = $derived.by(() => {
     const f = assignFilter.trim().toLowerCase();
-    return f ? assignRows.filter((r) => r.no.toLowerCase().startsWith(f) || r.name.toLowerCase().includes(f)) : assignRows;
+    const inTab = assignRows.filter((r) => r.t === assignTab);
+    return f ? inTab.filter((r) => r.no.toLowerCase().startsWith(f) || r.name.toLowerCase().includes(f)) : inTab;
   });
   function pickAssign(w: string | null) {
     const r = assignRows.find((x) => x.words === w);
@@ -161,7 +164,7 @@
 </div>
 
 {#if assignAt}
-  <Dropdown at={assignAt.at} title="Assign to {page}.{assignAt.slot}" bind:filter={assignFilter} focus={false}
+  <Dropdown at={assignAt.at} title="Assign to {page}.{assignAt.slot}" bind:filter={assignFilter} tabs={ASSIGN_TABS} bind:tab={assignTab} focus={false}
     choices={assignShown.map(({ words, no, name, on }) => ({ words, no, name, on }))} onpick={pickAssign} onclose={() => (assignAt = null)} />
 {/if}
 

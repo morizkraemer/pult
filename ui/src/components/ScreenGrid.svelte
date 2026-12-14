@@ -177,7 +177,7 @@
   .wt { padding-left: 0; cursor: grab; touch-action: none; }
   .locked .wt { cursor: default; }
   .wb.pool { container-type: size; scroll-snap-type: y proximity; }
-  .wbar { min-width: 0; display: flex; cursor: default; }
+  .wbar { flex: 1; min-width: 0; display: flex; cursor: default; }
   .logo { width: var(--bar-h); height: calc(var(--bar-h) - 1px); flex: none; border: 0; border-right: 1px solid var(--line); background: #232323; color: #a8a8a8; font-size: 13px; padding: 0; }
   .logo:hover { color: var(--sel); }
   .logo.float { position: absolute; left: 0; top: 0; z-index: 2; width: var(--chip-h); height: var(--chip-h); border: 1px solid var(--line); opacity: .6; }

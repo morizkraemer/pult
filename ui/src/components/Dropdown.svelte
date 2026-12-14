@@ -5,8 +5,10 @@
   import { listCursor } from '../lib/cursor.svelte';
   import type { Choice } from '../lib/lineCells';
 
-  let { at, title, choices, filter = $bindable(''), focus = true, none = false, numbers = true, actions = [], ontype, onpick, onclose }: {
+  let { at, title, choices, filter = $bindable(''), tabs = [], tab = $bindable(''), focus = true, none = false, numbers = true, actions = [], ontype, onpick, onclose }: {
     at: DOMRect; title: string; choices: Choice[]; filter?: string; none?: boolean;
+    /** Optional tabs under the header (e.g. Sequences / Masters); `tab` is the shown one. */
+    tabs?: { id: string; label: string }[]; tab?: string;
     /** false: don't focus the filter (no screen keyboard until it is tapped). */
     focus?: boolean;
     /** false: no number column (plain options). */
@@ -18,7 +20,7 @@
     onpick: (words: string | null) => void; onclose: () => void;
   } = $props();
 
-  const W = $derived(Math.max(240, Math.min(480, at.width)));
+  const W = $derived(Math.max(tabs.length ? 320 : 240, Math.min(480, at.width)));
   // Number column as wide as the longest number (1 → narrow, 21.20 → wider).
   const nw = $derived(Math.max(2, ...choices.map((c) => c.no.length)) + 1);
   const left = $derived(Math.max(4, Math.min(innerWidth - W - 4, at.left)));
@@ -34,6 +36,7 @@
     <input bind:this={input} class="m" placeholder="type to filter" bind:value={filter}
       onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
   </div>
+  {#if tabs.length}<div class="tb" role="tablist">{#each tabs as t (t.id)}<button type="button" role="tab" class="tile c" class:sel={tab === t.id} aria-selected={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>{/each}</div>{/if}
   <div class="ls" class:plain={!numbers} style="--nw:{nw}ch" role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '' }}>
     {#each actions as a (a.label)}<button type="button" role="option" aria-selected="false" class="opt act" data-k={'@' + a.label} onclick={a.run}><span class="m n">›</span><span class="nm">{a.label}</span></button>{/each}
     {#if none}<button type="button" role="option" aria-selected="false" class="opt" data-k="" onclick={() => onpick(null)}><span class="m n">–</span><span class="nm dim">None</span></button>{/if}
@@ -49,6 +52,8 @@
   .hd { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); font-size: 12px; }
   .hd b { flex: none; color: var(--bright); font-weight: 600; }
   .hd input { flex: 1; min-width: 0; height: 28px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
+  .tb { display: flex; gap: 2px; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+  .tb .tile { flex: 1; min-width: 0; height: 32px; font-size: 11px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ls { max-height: calc(8 * 32px); overflow-y: auto; }
   .opt { display: grid; grid-template-columns: var(--nw, 6ch) 1fr; gap: 8px; align-items: center; width: 100%; height: 32px; padding: 0 8px; text-align: left;
     background: none; border: 0; border-bottom: 1px solid #1c1c1c; color: var(--text); font: inherit; cursor: pointer; }
