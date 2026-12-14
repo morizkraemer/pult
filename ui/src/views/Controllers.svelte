@@ -94,7 +94,21 @@
   const execs = $derived(c ? surfaceExecs(c) : []);
   /** Executor each control plays (its slot), and its partner in the group. */
   const execOf = $derived(new Map(execs.flatMap((e) => [e.main, e.key].filter((k): k is Ctl => !!k).map((k) => [k.id, e] as const))));
-  const colorOf = (id: string) => (extras.has(id) ? EXTRA_COLOR : execOf.has(id) ? EXEC_COLOR : '');
+  // A fader / knob and its key share a colour (each group its own), so the
+  // drawing (and the pads on the hardware) show which key belongs to which.
+  const GROUP_COLORS = ['#e0a030', '#4a9fe8', '#d0609a', '#45c0b0', '#a68be8', '#e07850', '#8cc850', '#e8d050'];
+  const groupColor = $derived(new Map(execs.filter((e) => e.main && e.key).map((e, i) => [e.slot, GROUP_COLORS[i % GROUP_COLORS.length]])));
+  const colorOf = (id: string) => {
+    if (extras.has(id)) return EXTRA_COLOR;
+    const e = execOf.get(id);
+    return e ? groupColor.get(e.slot) ?? EXEC_COLOR : '';
+  };
+  const exLabel = (k: Ctl) => {
+    const e = execOf.get(k.id);
+    if (!e) return extras.has(k.id) ? 'extra' : '';
+    if (e.main && e.key) return e.key.id === k.id ? `${e.slot} key` : `${e.slot}`;
+    return e.main ? `${e.slot} · no key` : `${e.slot}`;
+  };
   const label = (k: Ctl) => k.name || (c ? ctlName(c, k) : '');
 
   let board = $state<HTMLDivElement>();
@@ -341,7 +355,7 @@
             {#each execs as e (e.slot)}
               {#if e.main && e.key && !moving}
                 {@const x0 = Math.min(e.main.x, e.key.x)} {@const y0 = Math.min(e.main.y, e.key.y)}
-                <div class="grp" style="left:{x0 * CELL}px;top:{y0 * CELL}px;width:{(Math.abs(e.main.x - e.key.x) + 1) * CELL}px;height:{(Math.abs(e.main.y - e.key.y) + 1) * CELL}px"></div>
+                <div class="grp" style="--gc:{groupColor.get(e.slot)};left:{x0 * CELL}px;top:{y0 * CELL}px;width:{(Math.abs(e.main.x - e.key.x) + 1) * CELL}px;height:{(Math.abs(e.main.y - e.key.y) + 1) * CELL}px"></div>
               {/if}
             {/each}
             {#each c.ctls as k (k.id)}
@@ -351,7 +365,7 @@
               <div class="cx {k.kind}" class:lit={lv.on} class:sel={sel.includes(k.id)} class:learn={queue[0] === k.id} class:unl={!k.control && !!c.device && !c.touch}
                 class:xtra={extras.has(k.id)} style="left:{p.x * CELL + 2}px;top:{p.y * CELL + 2}px;--sc:{colorOf(k.id) || '#3a3a3a'}">
                 {#if lv.level != null}<i class="lvl" style="height:{lv.level * 100}%"></i>{/if}
-                <span class="m ex">{ex ? ex.slot : extras.has(k.id) ? 'extra' : ''}</span>
+                <span class="m ex" class:nokey={!!ex?.main && !ex.key}>{exLabel(k)}</span>
                 <span class="ic"></span>
                 <span class="m cl">{label(k)}</span>
                 {#if !c.touch}<span class="m cc">{k.control ? controlLabel(k.control) : c.device ? '?' : ''}</span>{/if}
@@ -468,7 +482,9 @@
   .cl { font-size: 8px; color: #ddd; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .ex { font-size: 8px; color: #8fd1a4; white-space: nowrap; line-height: 1; }
   .xtra .ex { color: #c3a6ea; }
-  .grp { position: absolute; border: 1px solid #3d9a5c; border-radius: 5px; background: rgba(61, 154, 92, .08); pointer-events: none; }
+  .grp { position: absolute; border: 2px solid var(--gc); border-radius: 6px; background: color-mix(in srgb, var(--gc) 10%, transparent); pointer-events: none; }
+  .ex { color: color-mix(in srgb, var(--sc) 70%, #fff) !important; }
+  .ex.nokey { color: #888 !important; }
   .gh { grid-column: 1 / -1; font-size: 11px; padding: 6px 2px 0; }
   .sn2 { color: var(--sel); margin-right: 4px; }
   .cc { font-size: 7.5px; color: #8a8a8a; white-space: nowrap; }
