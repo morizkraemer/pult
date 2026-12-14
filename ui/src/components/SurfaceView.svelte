@@ -16,7 +16,9 @@
   import { dragRing, gridWidth, ringDrag, ringFirst, rings, type ShownRing } from '../lib/ring.svelte';
   import { rights } from '../lib/rights.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { screens } from '../lib/screen.svelte';
+  import Dropdown from './Dropdown.svelte';
+  import { SPEED_MASTERS } from '../lib/executors';
+  import type { Assignment } from '../lib/types';
   import { openExecutor } from '../lib/executorPopup';
   import ExecutorStrip from './ExecutorStrip.svelte';
   import KnobExec from './KnobExec.svelte';
@@ -92,6 +94,33 @@
       });
     });
   });
+
+  // Setup mode, empty slot: Pult's dropdown list of what it can hold
+  // (sequences first, then masters); typing filters, the list scrolls.
+  let assignAt = $state<{ slot: number; at: DOMRect } | null>(null);
+  let assignFilter = $state('');
+  const openAssign = (slot: number, at: DOMRect) => { assignFilter = ''; assignAt = { slot, at }; };
+  const assignRows = $derived.by(() => {
+    const sh = engine.show;
+    if (!sh) return [] as { words: string; no: string; name: string; on: boolean; a: Assignment }[];
+    const rows: { words: string; no: string; name: string; on: boolean; a: Assignment }[] = [];
+    for (const s of sh.sequences) rows.push({ words: `s${s.id}`, no: String(s.id), name: s.name || `Sequence ${s.id}`, on: false, a: { sequence: s.id } });
+    rows.push({ words: 'gm', no: 'GM', name: 'Grand master', on: false, a: 'grand_master' });
+    if (!sh.executors.some((x) => x.assignment === 'rate_master')) rows.push({ words: 'rm', no: 'RM', name: 'Rate master', on: false, a: 'rate_master' });
+    for (const g of sh.groups) rows.push({ words: `g${g.id}`, no: `G${g.id}`, name: `${g.name || 'Group ' + g.id} master`, on: false, a: { group_master: g.id } });
+    for (let n = 1; n <= SPEED_MASTERS; n++) rows.push({ words: `sp${n}`, no: `3.${n}`, name: `Speed master ${n}`, on: false, a: { speed_master: n } });
+    return rows;
+  });
+  const assignShown = $derived.by(() => {
+    const f = assignFilter.trim().toLowerCase();
+    return f ? assignRows.filter((r) => r.no.toLowerCase().startsWith(f) || r.name.toLowerCase().includes(f)) : assignRows;
+  });
+  function pickAssign(w: string | null) {
+    const r = assignRows.find((x) => x.words === w);
+    const at = assignAt;
+    assignAt = null;
+    if (r && at) engine.send({ cmd: 'edit', op: 'assign', page, slot: at.slot, assignment: r.a, fader: 'master' } as never).catch(() => {});
+  }
 </script>
 
 <div class="sv" class:labels={slim} bind:this={el} bind:clientWidth={w} bind:clientHeight={h}
@@ -110,7 +139,7 @@
         {#if ui.execSetup && !shape}
           <!-- Setup mode (gear in the title bar): a tap opens this executor's settings. -->
           <button type="button" class="setup" class:empty={!x.exec} aria-label="{x.exec ? 'Settings of' : 'Assign to'} executor {page}.{e.slot}"
-            onclick={() => (x.exec ? openExecutor(x.exec.id) : (screens.popup = { kind: 'assign', page, slot: e.slot }))}>{#if !x.exec}<span class="pl">+</span>{/if}</button>
+            onclick={(ev) => (x.exec ? openExecutor(x.exec.id) : openAssign(e.slot, ev.currentTarget.getBoundingClientRect()))}>{#if !x.exec}<span class="pl">+</span>{/if}</button>
         {/if}
       </div>
     {/if}
@@ -130,6 +159,11 @@
     </div>
   {/each}
 </div>
+
+{#if assignAt}
+  <Dropdown at={assignAt.at} title="Assign to {page}.{assignAt.slot}" bind:filter={assignFilter} focus={false}
+    choices={assignShown.map(({ words, no, name, on }) => ({ words, no, name, on }))} onpick={pickAssign} onclose={() => (assignAt = null)} />
+{/if}
 
 <style>
   .sv { position: relative; height: 100%; min-height: 0; display: grid; gap: 4px; padding: 3px; box-sizing: border-box; overflow: hidden; }

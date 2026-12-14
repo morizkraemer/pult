@@ -5,8 +5,10 @@
   import { listCursor } from '../lib/cursor.svelte';
   import type { Choice } from '../lib/lineCells';
 
-  let { at, title, choices, filter = $bindable(''), none = false, numbers = true, actions = [], ontype, onpick, onclose }: {
+  let { at, title, choices, filter = $bindable(''), focus = true, none = false, numbers = true, actions = [], ontype, onpick, onclose }: {
     at: DOMRect; title: string; choices: Choice[]; filter?: string; none?: boolean;
+    /** false: don't focus the filter (no screen keyboard until it is tapped). */
+    focus?: boolean;
     /** false: no number column (plain options). */
     numbers?: boolean;
     /** Extra rows above the list (e.g. "Use selection"). */
@@ -22,7 +24,7 @@
   const left = $derived(Math.max(4, Math.min(innerWidth - W - 4, at.left)));
   const below = $derived(innerHeight - at.bottom > 260);
   let input: HTMLInputElement | undefined = $state();
-  $effect(() => { input?.focus(); });
+  $effect(() => { if (focus) input?.focus(); });
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
