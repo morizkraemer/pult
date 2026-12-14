@@ -1,6 +1,6 @@
 import { screens } from '../lib/screen.svelte';
 // Every window that can be placed on a screen: its name, where it sits in
-// the Add window dialog (tabs as on MA3), its minimum size and its settings.
+// its minimum size and its settings. Where it sits in the Add window dialog: PICKER below.
 
 import type { Component } from 'svelte';
 import type { WindowSettings, WindowSpec, WindowType } from '../lib/layout';
@@ -42,8 +42,6 @@ import ColorPickerBar from './ColorPickerBar.svelte';
 import Help from '../components/Help.svelte';
 import AppearancesPool from './AppearancesPool.svelte';
 
-export type Tab = 'Common' | 'Pools' | 'Presets' | 'Playback' | 'Tools';
-export const TABS: (Tab | 'All')[] = ['Common', 'Pools', 'Presets', 'Playback', 'Tools', 'All'];
 
 export interface Choice { value: string | number | boolean; label: string }
 export interface SettingDef { key: string; label: string; choices: (show: Show | null) => Choice[]; default: string | number | boolean;
@@ -57,7 +55,6 @@ export interface SettingDef { key: string; label: string; choices: (show: Show |
 export interface WindowDef {
   type: WindowType;
   name: string;
-  tabs: Tab[];
   /** Smallest size; cells: smallest area (pools need their title plus one object, so 1 x 2 or 2 x 1). */
   min: { w: number; h: number; cells?: number };
   /** Props for the body component. */
@@ -81,12 +78,12 @@ const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
 // MA3: a pool window can be one cell wide; its objects wrap to one per row and scroll vertically.
 const POOL_MIN = { w: 1, h: 1, cells: 2 };
 const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c', layouts: '#6a4050', appearances: '#3c5a6e' };
-const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR, tabs: Tab[] = ['Pools']): WindowDef =>
-  ({ type, name, tabs, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
+const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR): WindowDef =>
+  ({ type, name, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 
 export const WINDOWS: WindowDef[] = [
-  { type: 'fixture-sheet', name: 'Fixture sheet', tabs: ['Common'], min: { w: 3, h: 2 }, body: FixtureSheet },
-  { type: 'layout', name: 'Layout view', tabs: ['Common'], min: { w: 4, h: 3 }, body: LayoutView,
+  { type: 'fixture-sheet', name: 'Fixture sheet', min: { w: 3, h: 2 }, body: FixtureSheet },
+  { type: 'layout', name: 'Layout view', min: { w: 4, h: 3 }, body: LayoutView,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // MA3 Layout View Settings, grouped by what you do with them.
     settings: [{ section: 'Layout', key: 'layout', label: 'Shows', default: 'selected', hint: 'Selected follows the Layouts pool and Layout n.',
@@ -112,13 +109,13 @@ export const WINDOWS: WindowDef[] = [
       { section: 'Plan', key: 'fit', label: 'Fit to', default: 'elements',
         choices: () => [{ value: 'elements', label: 'Elements' }, { value: 'canvas', label: 'Canvas' }, { value: 'both', label: 'Both' }] }],
     title: (w, show) => { const ls = readLayouts(show?.ui); const want = typeof w.settings?.layout === 'number' ? w.settings.layout : screens.selLayout; const l = ls.find((x) => x.id === want) ?? ls[0]; return l ? layoutTitle(l) : 'Layout view'; } },
-  { type: 'matricks', name: 'MAtricks', tabs: ['Common', 'Tools'], min: { w: 4, h: 4 }, body: MatricksWindow },
-  { type: 'matricks-pool', name: 'MAtricks pool', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.matricks, body: MatricksPool,
+  { type: 'matricks', name: 'MAtricks', min: { w: 4, h: 4 }, body: MatricksWindow },
+  { type: 'matricks-pool', name: 'MAtricks pool', min: POOL_MIN, header: 'tile', color: POOL_COLOR.matricks, body: MatricksPool,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY], title: () => 'MAtricks' },
   // MA3 Appearances pool (Pools tab): looks for pool objects, cues and pages.
-  { type: 'appearances', name: 'Appearances', tabs: ['Pools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.appearances, body: AppearancesPool,
+  { type: 'appearances', name: 'Appearances', min: POOL_MIN, header: 'tile', color: POOL_COLOR.appearances, body: AppearancesPool,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY], title: () => 'Appearances' },
-  { type: 'selection-grid', name: 'Selection grid', tabs: ['Common', 'Tools'], min: { w: 4, h: 2 }, body: SelectionGrid,
+  { type: 'selection-grid', name: 'Selection grid', min: { w: 4, h: 2 }, body: SelectionGrid,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // MA3 Selection Grid setting "MAtricks Transformation".
     settings: [{ key: 'matricks', label: 'MAtricks view', default: true,
@@ -126,7 +123,7 @@ export const WINDOWS: WindowDef[] = [
   // MA3 Sequence sheet: the cue list of one sequence, the selected cue's lines
   // (recipes) and cue settings. Sequence settings are a pop-up (Settings in the
   // title bar, Edit Sequence n). Panels = cue list only makes the calm playback list.
-  { type: 'sequence-sheet', name: 'Sequence sheet', tabs: ['Common', 'Playback'], min: { w: 3, h: 2 }, body: SequenceSheet, bar: SequenceSheetBar,
+  { type: 'sequence-sheet', name: 'Sequence sheet', min: { w: 3, h: 2 }, body: SequenceSheet, bar: SequenceSheetBar,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
       choices: (show) => [{ value: 'selected', label: 'Selected sequence' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
@@ -139,15 +136,15 @@ export const WINDOWS: WindowDef[] = [
       { key: 'follow', label: 'Follow current cue', default: 'auto',
         choices: () => [{ value: 'auto', label: 'Auto (pauses 5 s after you scroll)' }, { value: 'off', label: 'Off (chip only)' }] }],
     title: (w, show) => typeof w.settings?.sequence === 'number' ? `Sequence sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Sequence sheet' },
-  { type: 'track-sheet', name: 'Tracking sheet', tabs: ['Playback'], min: { w: 6, h: 3 }, body: TrackSheet,
+  { type: 'track-sheet', name: 'Tracking sheet', min: { w: 6, h: 3 }, body: TrackSheet,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
       choices: (show) => [{ value: 'selected', label: 'Selected executor' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
       { key: 'attributes', label: 'Attributes', default: 'feature',
         choices: () => [{ value: 'feature', label: 'Current feature group' }, { value: 'all', label: 'All' }] }],
     title: (w, show) => typeof w.settings?.sequence === 'number' ? `Tracking sheet · ${show?.sequences.find((s) => s.id === w.settings!.sequence)?.name ?? w.settings.sequence}` : 'Tracking sheet' },
-  pool('groups', 'Groups', 'groups', ['Common', 'Pools']),
-  { type: 'presets', name: 'Presets', tabs: ['Common', 'Presets'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
+  pool('groups', 'Groups', 'groups'),
+  { type: 'presets', name: 'Presets', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     settings: [{ key: 'pool', label: 'Pool', default: 'dynamic',
       choices: () => [{ value: 'dynamic', label: 'Dynamic' }, ...PRESET_POOLS.map((p) => ({ value: p.kind, label: `${p.pool} ${p.name}` }))] },
@@ -158,21 +155,21 @@ export const WINDOWS: WindowDef[] = [
       return p ? `Presets ${p.pool} ${p.name}` : 'Presets · dynamic';
     } },
   // The old Phasers pool (phasers are presets now): saved views show the All pool there.
-  { type: 'phasers', name: 'Presets 21 All', tabs: [], min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
+  { type: 'phasers', name: 'Presets 21 All', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: { ...(w.settings ?? {}), pool: 'all' } }), title: () => 'Presets 21 All' },
-  { type: 'phaser-editor', name: 'Phaser editor', tabs: ['Common', 'Presets', 'Tools'], min: { w: 6, h: 4 }, body: PhaserEditor,
+  { type: 'phaser-editor', name: 'Phaser editor', min: { w: 6, h: 4 }, body: PhaserEditor,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [{ key: 'pool', label: 'Phaser presets', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
-  { type: 'shapes', name: 'Shapes', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: ShapesPool },
-  { type: 'shape-editor', name: 'Shape editor', tabs: ['Tools'], min: { w: 3, h: 3 }, body: ShapeEditor },
-  { type: 'phaser-forms', name: 'Phaser forms', tabs: ['Presets', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PhaserForms, title: () => 'Forms' },
-  pool('sequences', 'Sequences', 'sequences', ['Common', 'Pools', 'Playback']),
-  pool('views', 'Views', 'views', ['Pools']),
+  { type: 'shapes', name: 'Shapes', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: ShapesPool },
+  { type: 'shape-editor', name: 'Shape editor', min: { w: 3, h: 3 }, body: ShapeEditor },
+  { type: 'phaser-forms', name: 'Phaser forms', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PhaserForms, title: () => 'Forms' },
+  pool('sequences', 'Sequences', 'sequences'),
+  pool('views', 'Views', 'views'),
   // MA3 Layouts pool: tap = show that layout in this screen's Layout views.
-  pool('layouts', 'Layouts', 'layouts', ['Pools']),
-  { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
+  pool('layouts', 'Layouts', 'layouts'),
+  { type: 'macros', name: 'Macros', min: POOL_MIN, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
-  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 2, h: 1 }, body: Playbacks,
+  { type: 'playbacks', name: 'Playbacks', min: { w: 2, h: 1 }, body: Playbacks,
     title: (w, show) => { const c = pickSurface(show, w.settings?.surface ?? w.settings?.controller); return c ? `Playbacks · ${c.number} ${c.name}` : 'Playbacks'; }, bar: PlaybacksBar,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // A surface from Menu > Surfaces, drawn in its shape.
@@ -183,7 +180,7 @@ export const WINDOWS: WindowDef[] = [
       { key: 'display', label: 'Display', default: 'auto', choices: () => [{ value: 'auto', label: 'Auto (controls when they fit)' }, { value: 'controls', label: 'Faders, knobs and keys' }, { value: 'labels', label: 'Labels only (slim)' }, { value: 'info', label: 'Display only (no keys or knobs)' }] },
       { key: 'master', label: 'Grand master', default: true, choices: () => [{ value: true, label: 'Show (wide windows)' }, { value: false, label: 'Hide' }] },
     ] },
-  { type: 'button-executors', name: 'Button executors', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ButtonExecutors,
+  { type: 'button-executors', name: 'Button executors', min: { w: 2, h: 2 }, body: ButtonExecutors,
     props: (w) => ({ settings: w.settings ?? {} }),
     settings: [
       { key: 'page', label: 'Page', default: 'follow',
@@ -216,26 +213,26 @@ export const WINDOWS: WindowDef[] = [
       const n = show?.pages?.find((x) => x.number === p)?.name;
       return `Button executors · page ${p}${n ? ' ' + n : ''}`;
     } },
-  { type: 'pages', name: 'Pages', tabs: ['Pools', 'Playback'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.pages, body: PagesPool },
-  { type: 'running-playbacks', name: 'Running playbacks', tabs: ['Playback'], min: { w: 3, h: 2 }, body: RunningPlaybacks },
-  { type: 'masters', name: 'Masters', tabs: ['Common', 'Playback'], min: { w: 3, h: 3 }, body: Masters },
-  { type: 'executor-config', name: 'Executor config', tabs: ['Playback'], min: { w: 3, h: 3 }, body: ExecutorConfig,
+  { type: 'pages', name: 'Pages', min: POOL_MIN, header: 'tile', color: POOL_COLOR.pages, body: PagesPool },
+  { type: 'running-playbacks', name: 'Running playbacks', min: { w: 3, h: 2 }, body: RunningPlaybacks },
+  { type: 'masters', name: 'Masters', min: { w: 3, h: 3 }, body: Masters },
+  { type: 'executor-config', name: 'Executor config', min: { w: 3, h: 3 }, body: ExecutorConfig,
     title: (_w, show) => {
       const e = show?.executors.find((x) => x.id === ui.selectedExecutor);
       return e && show ? `Executor ${e.page}.${e.slot} ${execName(show, e)}` : 'Executor config';
     } },
-  { type: 'encoder-bar', name: 'Encoder bar', tabs: ['Common', 'Tools'], min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },
-  { type: 'command-keys', name: 'Command keys', tabs: ['Common', 'Tools'], min: { w: 3, h: 4 }, body: CommandKeysWindow },
-  { type: 'history', name: 'Command line history', tabs: ['Tools'], min: { w: 2, h: 2 }, body: History },
+  { type: 'encoder-bar', name: 'Encoder bar', min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },
+  { type: 'command-keys', name: 'Command keys', min: { w: 3, h: 4 }, body: CommandKeysWindow },
+  { type: 'history', name: 'Command line history', min: { w: 2, h: 2 }, body: History },
   // MA3 Special Dialog > Color: HSB field, faders, gels, wheel slots. Also the
   // encoder bar Picker key (pop-up). Canvas "Pult: Color picker".
-  { type: 'color-picker', name: 'Color picker', tabs: ['Common', 'Presets', 'Tools'], min: { w: 3, h: 3 }, body: ColorPicker, bar: ColorPickerBar,
+  { type: 'color-picker', name: 'Color picker', min: { w: 3, h: 3 }, body: ColorPicker, bar: ColorPickerBar,
     props: (w) => ({ mode: w.settings?.mode ?? 'hsb' }),
     settings: [{ key: 'mode', label: 'Mode', default: 'hsb',
       choices: () => [{ value: 'hsb', label: 'HSB' }, { value: 'fader', label: 'Fader' }, { value: 'gels', label: 'Gels' }, { value: 'wheels', label: 'Wheels' }] }] },
   // MA3 Help window (Add Window > More > Help): the user manual.
-  { type: 'help', name: 'Help (manual)', tabs: ['Tools'], min: { w: 4, h: 3 }, body: Help, title: () => 'Help' },
-  { type: 'clock', name: 'Clock', tabs: ['Tools'], min: { w: 2, h: 1 }, body: Clock },
+  { type: 'help', name: 'Help (manual)', min: { w: 4, h: 3 }, body: Help, title: () => 'Help' },
+  { type: 'clock', name: 'Clock', min: { w: 2, h: 1 }, body: Clock },
 ];
 
 // Pult addition (Moriz, 12 Dec): any pool can show its objects as a list, one per row, with columns.
@@ -260,3 +257,57 @@ export function settingValue(w: WindowSpec, d: SettingDef): string | number | bo
   const v = (w.settings as WindowSettings | undefined)?.[d.key];
   return v === undefined ? d.default : v;
 }
+
+// ---- Add window dialog, tabs and sections as on MA3 (grandMA3 2.x Add Window).
+// Within a tab: MA3's own order where MA3 has the window, Pult's additions after.
+// `ma3`: MA3's name for it when ours differs (small label on the tile);
+// `pult`: no MA3 window like it. Windows left out stay only for saved views
+// (old Phasers pool; Button executors = Playbacks on a button surface now).
+export interface PickEntry { type: WindowType; label?: string; settings?: WindowSettings; ma3?: string; pult?: boolean;
+  /** Name in the All tab when the tab's label needs its tab to make sense. */ allLabel?: string }
+export interface PickSection { name?: string; items: PickEntry[] }
+export const PICK_TABS = ['Common', 'Data Pools', 'Presets', 'Pools', 'Tools', 'More', 'All'] as const;
+export type PickTab = (typeof PICK_TABS)[number];
+
+const SPECIAL = 'Special Dialog';
+export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
+  'Common': [{ items: [
+    { type: 'fixture-sheet' }, { type: 'sequence-sheet' }, { type: 'phaser-editor' }, { type: 'layout', ma3: 'Layout Viewer' },
+    { type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }, { type: 'matricks', ma3: 'MAtricks Editor' }, { type: 'playbacks' },
+    { type: 'history' }, { type: 'command-keys', pult: true }, { type: 'encoder-bar' },
+  ] }],
+  'Data Pools': [{ items: [
+    { type: 'groups' }, { type: 'layouts' }, { type: 'macros' }, { type: 'matricks-pool', label: 'MAtricks', allLabel: 'MAtricks pool' }, { type: 'pages' }, { type: 'sequences' },
+  ] }, { name: 'Phasers', items: [
+    { type: 'shapes', pult: true }, { type: 'phaser-forms', pult: true },
+  ] }],
+  'Presets': [{ items: [
+    { type: 'presets', label: 'Dynamic', settings: { pool: 'dynamic' }, allLabel: 'Presets Dynamic' },
+    ...[...PRESET_POOLS].sort((a, b) => (a.kind === 'all' ? -1 : b.kind === 'all' ? 1 : a.pool - b.pool))
+      .map((x): PickEntry => ({ type: 'presets', label: `${x.pool} ${x.name}`, settings: { pool: x.kind }, allLabel: `Presets ${x.pool} ${x.name}` })),
+  ] }],
+  'Pools': [{ name: 'Show Data', items: [{ type: 'appearances' }] }, { name: 'User Profile', items: [{ type: 'views' }] }],
+  'Tools': [
+    { name: 'Sheets', items: [{ type: 'fixture-sheet' }, { type: 'sequence-sheet' }, { type: 'track-sheet', pult: true }] },
+    { name: 'Programmer Tools', items: [{ type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }] },
+    { name: 'Viewers and Editors', items: [{ type: 'clock', ma3: 'Clock Viewer' }, { type: 'layout', ma3: 'Layout Viewer' },
+      { type: 'matricks', ma3: 'MAtricks Editor' }, { type: 'phaser-editor' }, { type: 'shape-editor', pult: true }] },
+  ],
+  'More': [
+    { name: 'Bars', items: [{ type: 'encoder-bar' }, { type: 'command-keys', pult: true }] },
+    { name: 'Playback', items: [{ type: 'masters', ma3: 'Custom Master Section' }, { type: 'running-playbacks' }, { type: 'playbacks' },
+      { type: 'executor-config', label: 'Executor settings', pult: true }] },
+    { name: 'Info and System', items: [{ type: 'history' }, { type: 'help', label: 'Help' }] },
+  ],
+};
+
+/** Every pickable window once, A–Z (the All tab). */
+export const pickAll = (): PickEntry[] => {
+  const seen = new Map<string, PickEntry>();
+  for (const secs of Object.values(PICKER)) for (const sec of secs) for (const e of sec.items) {
+    const key = e.type + JSON.stringify(e.settings ?? {});
+    if (!seen.has(key)) seen.set(key, e.allLabel ? { ...e, label: e.allLabel } : e);
+  }
+  return [...seen.values()].sort((a, b) => pickLabel(a).localeCompare(pickLabel(b), undefined, { numeric: true }));
+};
+export const pickLabel = (e: PickEntry) => e.label ?? windowDef(e.type)?.name ?? e.type;

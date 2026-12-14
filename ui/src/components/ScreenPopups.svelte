@@ -4,7 +4,8 @@
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
   import { placeResized, type WindowSettings } from '../lib/layout';
-  import { COMMON_SETTINGS, TABS, WINDOWS, settingValue, windowDef, type Tab } from '../windows/registry';
+  import { COMMON_SETTINGS, PICKER, PICK_TABS, pickAll, pickLabel, settingValue, windowDef, type PickEntry, type PickTab } from '../windows/registry';
+  import type { WindowType } from '../lib/layout';
   import { PRESET_POOLS } from '../lib/types';
   import ExecutorConfig from './ExecutorConfig.svelte';
   import MacroEditor from './MacroEditor.svelte';
@@ -22,30 +23,28 @@
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
 
-  // ---- Add window
-  let tab = $state<Tab | 'All'>('Common');
-  type Item = { label: string; group: string; add: () => void };
-  const items = $derived.by<Item[]>(() => {
+  // ---- Add window (tabs and sections as on MA3, see PICKER)
+  let tab = $state<PickTab>('Common');
+  let find = $state('');
+  type Item = { label: string; note: string; pult: boolean; add: () => void };
+  const items = $derived.by<{ name?: string; items: Item[] }[]>(() => {
     if (p?.kind !== 'add') return [];
     const rect = p.rect;
     // A window drawn smaller than its minimum grows to it where there is room
     // (a 3 × 2 phaser editor is unusable); the drawn size is the floor.
-    const add = (type: (typeof WINDOWS)[number]['type'], settings?: WindowSettings) => () => {
+    const add = (type: WindowType, settings?: WindowSettings) => () => {
       const min = windowDef(type)?.min ?? { w: 1, h: 1 };
       const s = screens.screen;
       const r = rect.w >= min.w && rect.h >= min.h && rect.w * rect.h >= (min.cells ?? 1) ? rect
         : placeResized(rect, Math.max(rect.w, min.w), Math.max(rect.h, min.h), s.grid, s.windows, { w: rect.w, h: rect.h, cells: min.cells });
       screens.addWindow(type, r, settings);
     };
-    if (tab === 'Presets') {
-      return [
-        { label: 'Dynamic (follows feature group)', group: 'Presets', add: add('presets', { pool: 'dynamic' }) },
-        ...PRESET_POOLS.map((x) => ({ label: `${x.pool} ${x.name}`, group: 'Presets', add: add('presets', { pool: x.kind }) })),
-        { label: 'Phaser editor', group: 'Tools', add: add('phaser-editor') },
-      ];
+    const item = (e: PickEntry): Item => ({ label: pickLabel(e), note: e.ma3 ?? (e.pult ? 'Pult' : ''), pult: !!e.pult, add: add(e.type, e.settings) });
+    if (tab === 'All') {
+      const q = find.trim().toLowerCase();
+      return [{ items: pickAll().filter((e) => !q || pickLabel(e).toLowerCase().includes(q) || (e.ma3 ?? '').toLowerCase().includes(q)).map(item) }];
     }
-    const list = tab === 'All' ? [...WINDOWS].sort((a, b) => a.name.localeCompare(b.name)) : WINDOWS.filter((w) => w.tabs.includes(tab as Tab));
-    return list.map((w) => ({ label: w.name, group: tab === 'All' ? 'A–Z' : w.tabs[0], add: add(w.type, w.type === 'presets' ? { pool: 'dynamic' } : undefined) }));
+    return PICKER[tab].map((sec) => ({ name: sec.name, items: sec.items.map(item) }));
   });
 
   // ---- Window settings
@@ -100,9 +99,15 @@
       <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
       <button type="button" class="btn" onclick={() => { screens.popup = null; screens.menu = 'display'; }}>Configure display</button>
       <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
-    <div class="tabs">{#each TABS as t}<button type="button" class="tab" class:on={tab === t} onclick={() => (tab = t)}>{t}</button>{/each}</div>
-    <div class="items">
-      {#each items as it}<button type="button" class="tile" onclick={it.add}><span class="n">{it.group}</span><span class="l">{it.label}</span></button>{/each}
+    <div class="tabs">{#each PICK_TABS as t}<button type="button" class="tab" class:on={tab === t} onclick={() => (tab = t)}>{t}</button>{/each}
+      {#if tab === 'All'}<span style="flex:1"></span><input class="find" placeholder="Filter" bind:value={find} aria-label="Filter windows" />{/if}</div>
+    <div class="items-wrap" use:scrollbar>
+      {#each items as sec}
+        {#if sec.name}<div class="sec">{sec.name}</div>{/if}
+        <div class="items">
+          {#each sec.items as it}<button type="button" class="tile" class:pult={it.pult} onclick={it.add}><span class="n">{it.note}</span><span class="l">{it.label}</span></button>{/each}
+        </div>
+      {/each}
     </div>
     <div class="foot dim">Backup, Patch, Output configuration, Input mapping, Network and Configure display are in the Menu, not windows.</div>
   </div>
@@ -211,6 +216,8 @@
   .veil { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .35); }
   .pop { position: fixed; z-index: 21; left: 50%; top: 12%; transform: translateX(-50%); width: min(720px, 94vw); max-height: 80vh; overflow: auto;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
+  /* One fixed size: switching tabs never resizes it. */
+  .pop.add { height: min(560px, 80vh); max-height: none; overflow: hidden; }
   .pop.add.right { left: auto; right: 1%; transform: none; }
   .pop.add.left { left: 1%; transform: none; }
   .pop.store { width: min(520px, 94vw); }
@@ -240,6 +247,11 @@
   .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
   .items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px; }
   .items .tile { height: 56px; }
+  .items .tile.pult .n { color: #7d8fa8; }
+  .items-wrap { flex: 1; min-height: 0; overflow: auto; }
+  .items-wrap .sec { padding: 10px 12px 0; border-bottom: 0; }
+  .tabs input.find { flex: none; width: 160px; height: 30px; align-self: center; }
+  .items-wrap .items + .sec { padding-top: 6px; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
   .row .k { width: 210px; flex: none; color: #d0d0d0; }
   .row .k small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.25; color: var(--dim); }
