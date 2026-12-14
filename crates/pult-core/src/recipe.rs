@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::matricks::Matricks;
+use crate::matricks::{Layer, Matricks};
 use crate::model::{AttributeValues, CueLine, LineContent, Show, Target};
 use crate::FixtureId;
 
@@ -84,6 +84,20 @@ impl CueLine {
         let slots = m.slots(&ids);
         if !m.matricks.is_off() {
             l.spread = slots.iter().map(|(f, s, _)| (*f, *s)).collect();
+        }
+        // Phase and Speed layers: each fixture's own phase / BPM on a
+        // phaser line. Like the programmer's MAtricks, they win over the
+        // phases the line or its phaser preset brings.
+        if m.matricks.has_layers() && l.phaser(show).is_some() {
+            let places = m.matricks.places(&Matricks::row(ids.len()));
+            for (f, p) in ids.iter().zip(&places) {
+                if let Some(ph) = m.matricks.layer(p, Layer::Phase) {
+                    l.phase.insert(*f, ph.rem_euclid(360.0));
+                }
+                if let Some(sp) = m.matricks.layer(p, Layer::Speed) {
+                    l.speed.insert(*f, sp.max(0.0));
+                }
+            }
         }
         for (f, _, t) in slots {
             let e = l.timing.entry(f).or_default();
