@@ -286,7 +286,8 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
   'Presets': [{ items: [
     { type: 'presets', label: 'Dynamic', settings: { pool: 'dynamic' }, allLabel: 'Presets Dynamic' },
     ...[...PRESET_POOLS].sort((a, b) => (a.kind === 'all' ? -1 : b.kind === 'all' ? 1 : a.pool - b.pool))
-      .map((x): PickEntry => ({ type: 'presets', label: `${x.pool} ${x.name}`, settings: { pool: x.kind }, allLabel: `Presets ${x.pool} ${x.name}` })),
+      // The All pool is MA3's 21; just "All" here (Moriz).
+      .map((x): PickEntry => { const l = x.kind === 'all' ? x.name : `${x.pool} ${x.name}`; return { type: 'presets', label: l, settings: { pool: x.kind }, allLabel: `Presets ${l}` }; }),
   ] }],
   'Tools': [
     { name: 'Sheets', items: [{ type: 'fixture-sheet' }, { type: 'sequence-sheet' }, { type: 'track-sheet', pult: true }] },
