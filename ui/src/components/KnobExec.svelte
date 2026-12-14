@@ -26,7 +26,7 @@
   const on = $derived(!!e && e.assignment !== 'empty' && (!second || x.isSequence));
   const FN: Record<string, string> = { master: 'MST', crossfade: 'XF', rate: 'RATE', speed: 'SPD', temp: 'TMP' };
   const fn = $derived(!e ? '' : typeof e.assignment === 'object' && 'speed_master' in e.assignment ? 'SPEED' : FN[e.fader] ?? 'MST');
-  const key = $derived(on ? keyLabel(execKeys(e)[0]) : '');
+  const key = $derived(keyLabel(execKeys(e)[0]));
   let held = $state<number | null>(null);
   const v = $derived(held ?? (second ? second.value : x.level));
   const out = latest((val: number) => (second ? second.set(val) : engine.fire({ cmd: 'fader', page, slot: x.slot, value: val })));
@@ -130,7 +130,7 @@
   .kt .pc { font-size: 11px; color: #e2b93b; }
   .kt .key { height: 22px; flex: none; border: 0; border-top: 1px solid #2a2a2a; background: #232323; color: #ddd; font-size: 10px; touch-action: none; }
   .kt .key.sel { background: var(--sel-bg); }
-  .kt .key.dis { color: transparent; }
+  .kt .key.dis { color: #666; }
   .kt.off { opacity: .5; }
   .kt.off .body { cursor: default; }
 </style>
