@@ -199,12 +199,14 @@
   /** Controls still to learn, in order; each control moved goes to the first. */
   let queue = $state<string[]>([]);
   let lastTaken: string | null = null;
+  let justLearned: string | null = null;
   const learn = (on: boolean) => engine.fire({ cmd: 'input_learn', on });
   function learnStart(ids: string[]) {
     if (!c || !ids.length) return;
     const pos = new Map(c.ctls.map((k) => [k.id, k]));
     queue = [...ids].sort((a, b) => pos.get(a)!.y - pos.get(b)!.y || pos.get(a)!.x - pos.get(b)!.x);
     lastTaken = null;
+    justLearned = null;
     learn(true);
   }
   function learnStop() { queue = []; learn(false); }
@@ -217,15 +219,24 @@
       const key = keyOf(l.device, l.control);
       if (key === lastTaken) return;
       if (c.device && c.device !== l.device) { err = `${l.device} is not this controller's device (${c.device}).`; return; }
-      // Already on another control of this controller: skip (a fader sends many messages).
-      if (c.ctls.some((k) => k.control && c.device === l.device && JSON.stringify(k.control) === JSON.stringify(l.control))) { lastTaken = key; return; }
+      // Already on another control of this controller that is not being
+      // learned again: skip (a fader sends many messages). Controls still in
+      // the queue give theirs up, so a selection can be learned again.
+      const owner = c.ctls.find((k) => k.control && !queue.includes(k.id) && c.device === l.device && JSON.stringify(k.control) === JSON.stringify(l.control));
+      if (owner) { lastTaken = key; if (owner.id !== justLearned) err = `${l.label ?? 'That control'} is already on ${label(owner)}: move another one.`; return; }
       lastTaken = key;
       const id = queue[0];
+      const same = (x: { control?: InputControl }) => !!x.control && JSON.stringify(x.control) === JSON.stringify(l.control);
       const mode: InputMode | undefined = l.mode !== 'auto' ? l.mode : undefined;
       queue = queue.slice(1);
-      update((k) => ({ ...k, device: k.device || l.device, ctls: k.ctls.map((x) => (x.id === id ? { ...x, control: l.control, mode, name: x.name || l.name || undefined } : x)) }));
+      void update((k) => ({ ...k, device: k.device || l.device, ctls: k.ctls.map((x) => (x.id === id ? { ...x, control: l.control, mode, name: x.name || l.name || undefined }
+        // a control still waiting in the queue gives the message up (it gets its own next)
+        : queue.includes(x.id) && same(x) ? { ...x, control: undefined, mode: undefined } : x)) }));
+      justLearned = id;
       err = '';
       if (!queue.length) learn(false);
+      // Older engines stop learning when the surface is written: keep it on.
+      else setTimeout(() => { if (queue.length && !engine.snap?.input?.learning) learn(true); }, 300);
     });
   });
   onDestroy(() => { if (engine.snap?.input?.learning) learn(false); });

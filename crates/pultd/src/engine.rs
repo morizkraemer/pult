@@ -1168,7 +1168,8 @@ impl Engine {
                     });
                     b.push(n);
                 }
-                self.input.learn(false);
+                // No learn(false) here: Menu > Surfaces learns several
+                // controls in a row and writes the surface after each one.
                 self.show_changed();
             }
             Command::InputUnbind {
