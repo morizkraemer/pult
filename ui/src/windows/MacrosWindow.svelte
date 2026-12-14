@@ -17,10 +17,7 @@
   const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Macro ${t.id}`, name: t.label, empty,
     edit: () => { ui.line = ''; ui.run(`Edit Macro ${t.id}`); } });
 
-  function tap(id: number, empty: boolean) {
-    if (empty && !ui.line.trim()) { ui.run(`Store Macro ${id}`); return; }
-    ui.object(`Macro ${id}`);
-  }
+  const tap = (id: number, empty: boolean) => ui.poolTap('macro', id, empty);
 </script>
 
 <Pool title="Macros" bare {head} {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} {swipe} colNames={['Lines', 'First line']} />

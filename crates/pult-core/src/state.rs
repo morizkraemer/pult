@@ -1796,7 +1796,7 @@ impl EngineState {
                     }
                 }
             }
-            Pool::Preset | Pool::Matricks => {}
+            Pool::Preset | Pool::Matricks | Pool::Appearance => {}
         }
     }
 
