@@ -284,7 +284,7 @@
   const bound = $derived(c ? (show?.input?.bindings ?? []).filter((b) => b.surface === c.id).length : 0);
   const devices = $derived([...new Set([...(inp?.devices ?? []).map((d) => d.name), ...(c?.device ? [c.device] : [])])]);
   let preview = $state<'controls' | 'labels'>('controls');
-  let previewH = $state(300);
+  let big = $state(false);
   const touchT = TEMPLATES.filter((t) => t.touch), hardT = TEMPLATES.filter((t) => !t.touch);
 </script>
 
@@ -402,18 +402,14 @@
         {#if err}<div class="hint err">{err}</div>{/if}
       </div>
     </Window>
-      <Window title="Preview" info="how the Playbacks window and the playback bar draw this surface" style="height:{previewH}px;flex:none">
-        {#snippet right()}
-          {#each [['controls', 'Controls'], ['labels', 'Labels']] as [v, l]}<button type="button" class="tile c xs" class:sel={preview === v} onclick={() => (preview = v as 'controls' | 'labels')}>{l}</button>{/each}
-          {#each [[180, 'S'], [300, 'M'], [420, 'L']] as [h, l]}<button type="button" class="tile c xs" class:sel={previewH === h} onclick={() => (previewH = h as number)}>{l}</button>{/each}
-        {/snippet}
-        {#if execs.length}<SurfaceView surface={c} display={preview} narrow={preview === 'labels'} />
-        {:else}<div class="hint dim">No executors yet: draw some controls.</div>{/if}
-      </Window>
     </div>
 
     <Window title="Executors" info="{range(c)} · {execs.length} executor{execs.length === 1 ? '' : 's'}" style="width:340px;flex:none">
       <div class="col">
+        <button type="button" class="thumb" aria-label="Enlarge the preview" onclick={() => (big = true)}>
+          {#if execs.length}<div class="tv"><SurfaceView surface={c} display="labels" narrow tiny /></div>{:else}<span class="dim">No executors yet</span>{/if}
+          <span class="m tl">Preview · tap to enlarge</span>
+        </button>
         <div class="sec" style="--sc:{EXEC_COLOR}">
           <div class="kv">
             <span class="dim">Executors</span><span class="m">{range(c)}</span>
@@ -448,8 +444,33 @@
   {/if}
 </div>
 
+{#if big && c}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="ov" onclick={() => (big = false)}>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="pop" onclick={(e) => e.stopPropagation()}>
+      <div class="ph">
+        <span class="nm">Preview · {c.number} {c.name}</span>
+        <span class="dim l">as the Playbacks window and the playback bar draw it</span>
+        <span class="sp"></span>
+        {#each [['controls', 'Controls'], ['labels', 'Labels']] as [v, l]}<button type="button" class="tile c xs" class:sel={preview === v} onclick={() => (preview = v as 'controls' | 'labels')}>{l}</button>{/each}
+        <button type="button" class="tile c xs" onclick={() => (big = false)}>Close</button>
+      </div>
+      <div class="pb2"><SurfaceView surface={c} display={preview} narrow={preview === 'labels'} /></div>
+    </div>
+  </div>
+{/if}
+
 <style>
   .ctl { flex: 1; min-height: 0; display: flex; gap: 2px; }
+  .thumb { position: relative; height: 170px; flex: none; padding: 0; background: #0e0e0e; border: 1px solid #2a2a2a; border-radius: 2px; overflow: hidden; cursor: zoom-in; display: flex; align-items: center; justify-content: center; }
+  .thumb:hover { border-color: var(--sel-line); }
+  .tv { position: absolute; inset: 0 0 16px; pointer-events: none; }
+  .tl { position: absolute; left: 0; right: 0; bottom: 0; height: 16px; font-size: 9px; color: var(--dim); background: #141414; line-height: 16px; }
+  .ov { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; }
+  .pop { width: min(1180px, 96vw); height: min(680px, 88vh); background: #141414; border: 1px solid #3a3a3a; border-radius: 3px; display: flex; flex-direction: column; }
+  .ph { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid #262626; }
+  .pb2 { flex: 1; min-height: 0; }
   .mid { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
   .col { display: flex; flex-direction: column; gap: 2px; padding: 3px; }
   .dev { min-height: 54px; padding: 6px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
