@@ -25,6 +25,8 @@
   import { findLook, type Appearance } from '../lib/appearance';
   import { readMacros } from '../lib/macros';
   import Dropdown from '../components/Dropdown.svelte';
+  import PickDropdown from '../components/PickDropdown.svelte';
+  import { holdAction } from '../lib/swipey.svelte';
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
@@ -346,6 +348,10 @@
   const SHORT: Record<ElemObjKind, string> = { group: 'G', preset: 'P', sequence: 'S', cue: 'Q', macro: 'M', view: 'V', matricks: 'MX' };
   const mxPool = $derived(matricks.pool);
   /** The open dropdown (see the `pick` snippet). */
+  // Values (MA3 Layer) tile: tap = next, hold or right-click = the list.
+  let layerAt = $state<DOMRect | null>(null);
+  let layerHold: DOMRect | null = null;
+  const LAYER_NAMES: [string, string][] = [['off', 'Off'], ['output', 'Output'], ['programmer', 'Programmer'], ['dmx', 'DMX']];
   let dd = $state<{ title: string; at: DOMRect; rows: () => { id: string | number; name: string }[]; isOn: (id: string | number) => boolean;
     fn: (id: string | number) => void; multi: boolean; empty: string } | null>(null);
   let ddFilter = $state('');
@@ -902,7 +908,8 @@
           <button type="button" class="tile c tool" disabled={!pickedGrid} title="Pick an element of the grid first" onclick={() => pickedGrid && openMaker(pickedGrid)}>Edit grid{pickedGrid ? ` ${pickedGrid.id}` : ''}</button>
           <button type="button" class="tile c tool" disabled={!pickedGrid} title="Adds objects stored since to rows set to All; element looks stay" onclick={() => pickedGrid && updateGrid(pickedGrid)}>Update grid</button>
         {/if}
-        <button type="button" class="tile c tool" title="MA3 Layer: what the elements' values show" onclick={() => screens.setWindowSettings(id, { layer: { off: 'output', output: 'programmer', programmer: 'dmx', dmx: 'off' }[layer] })}><span class="sm">VALUES</span>{{ off: 'Off', output: 'Output', programmer: 'Prog', dmx: 'DMX' }[layer]}</button>
+        <button type="button" class="tile c tool" title="MA3 Layer: what the elements' values show (hold: list)" onclick={() => screens.setWindowSettings(id, { layer: { off: 'output', output: 'programmer', programmer: 'dmx', dmx: 'off' }[layer] })}
+          onpointerdown={(e) => (layerHold = e.currentTarget.getBoundingClientRect())} use:holdAction={() => (layerAt = layerHold)}><span class="sm">VALUES</span>{{ off: 'Off', output: 'Output', programmer: 'Prog', dmx: 'DMX' }[layer]}</button>
         {@render chip('MAtricks', settings.matricks !== false, () => screens.setWindowSettings(id, { matricks: settings.matricks === false }))}
         <button type="button" class="tile c tool" class:sel={!!stored.canvas} title="MA3 Dimension W / H: the stage area Fit can fit to" onclick={toggleCanvas}>{stored.canvas ? `Canvas ${stored.canvas.w} × ${stored.canvas.h}` : 'Set canvas'}</button>
         <span style="flex:1"></span>
@@ -1271,6 +1278,11 @@
     choices={d.rows().map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: d.isOn(r.id) })).filter((c) => !ddFilter.trim() || c.no.startsWith(ddFilter.trim()) || c.name.toLowerCase().includes(ddFilter.trim().toLowerCase()))}
     onpick={(w) => { const r = d.rows().find((x) => String(x.id) === w); if (r) d.fn(r.id); if (!d.multi) dd = null; }}
     onclose={() => (dd = null)} />
+{/if}
+
+{#if layerAt}
+  <PickDropdown at={layerAt} onclose={() => (layerAt = null)} spec={() => ({ title: 'Values show', numbers: false,
+    choices: LAYER_NAMES.map(([v, n]) => ({ words: v, no: '', name: n, on: layer === v })), onpick: (w) => w && screens.setWindowSettings(id, { layer: w }) })} />
 {/if}
 
 <style>

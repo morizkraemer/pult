@@ -10,6 +10,7 @@
   import { matricks } from '../lib/matricksState.svelte';
   import { ALIGNS, AXIS_COLOUR, AXIS_IDS, LAYERS, places, type AxisId } from '../lib/matricks';
   import type { Align, MatricksAxis, MatricksLayer } from '../lib/types';
+  import PickDropdown from '../components/PickDropdown.svelte';
 
   const m = $derived(matricks.m);
   const prog = $derived(engine.snap?.state.programmer);
@@ -122,7 +123,7 @@
   // A new seed on every axis that already shuffles (X when none does).
   const reshuffle = () => { const on = AXIS_IDS.filter((a) => m[a].shuffle); const next = { ...m }; for (const a of on.length ? on : (['x'] as AxisId[])) next[a] = { ...m[a], shuffle: seed() }; matricks.set(next); };
   const setAlign = (a: Align) => matricks.set({ ...m, align: a });
-  let alignOpen = $state(false);
+  let alignAt = $state<DOMRect | null>(null);
 </script>
 
 <div class="mx {size}" class:off={!m.active} bind:clientWidth={rawW} bind:clientHeight={rawH}>
@@ -223,11 +224,11 @@
     <span class="sp"></span>
     {#if size !== 'small'}<button type="button" class="tile c shf" onclick={reshuffle}>Shuffle</button>
     <span class="alw">
-      <button type="button" class="tile c al" class:sel={align !== 'off'} onclick={() => (alignOpen = !alignOpen)}>Align <b class="m">{ALIGNS.find((x) => x.id === align)?.sym}</b></button>
-      {#if alignOpen}
-        <span class="alpop">
-          {#each ALIGNS as x}<button type="button" class="tile c" class:sel={align === x.id} onclick={() => { setAlign(x.id); alignOpen = false; }}><b class="m">{x.sym}</b><i>{x.name}</i></button>{/each}
-        </span>
+      <button type="button" class="tile c al" class:sel={align !== 'off'} aria-haspopup="listbox" onclick={(e) => (alignAt = e.currentTarget.getBoundingClientRect())}
+        oncontextmenu={(e) => { e.preventDefault(); alignAt = e.currentTarget.getBoundingClientRect(); }}>Align <b class="m">{ALIGNS.find((x) => x.id === align)?.sym}</b></button>
+      {#if alignAt}
+        <PickDropdown at={alignAt} onclose={() => (alignAt = null)} spec={() => ({ title: 'Align', choices: ALIGNS.map((x) => ({ words: x.id, no: x.sym, name: x.name, on: align === x.id })),
+          onpick: (w) => w && setAlign(w as Align) })} />
       {/if}
     </span>{:else}<button type="button" class="tile c rs" onclick={() => matricks.reset()}>Reset</button>{/if}
   </div>
@@ -265,9 +266,6 @@
   .shf, .al { padding: 0 12px; font-size: 12px; height: 100%; }
   .al b { margin-left: 6px; font-size: 14px; }
   .alw { position: relative; display: flex; }
-  .alpop { position: absolute; right: 0; bottom: 42px; display: grid; grid-template-columns: repeat(3, 84px); gap: 2px; background: #0d0d0d; border: 1px solid #3a3a3a; padding: 3px; z-index: 5; }
-  .alpop .tile { height: 46px; flex-direction: column; gap: 2px; }
-  .alpop i { font-style: normal; font-size: 10px; color: var(--dim); }
   /* Medium: no descriptions, slimmer keys. */
   .mx:not(.large) .lab i { display: none; }
   .mx:not(.large) .k { width: 28px; }

@@ -11,6 +11,8 @@
   import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { startDrag } from '../lib/drag';
   import type { ShapeStep } from '../lib/types';
+  import PickDropdown from '../components/PickDropdown.svelte';
+  import { holdAction } from '../lib/swipey.svelte';
 
   let rawW = $state(0), rawH = $state(0);
   // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
@@ -78,6 +80,9 @@
   const run = (fn: () => void) => { fn(); se.flush(); };
   function opt(k: 'bpm' | 'measure' | 'nshot', text: string) { se.setOpt(k, text.trim() ? parseFloat(text) : null); se.flush(); }
   const DIRS = [null, 'forward', 'backward', 'alternate'] as const;
+  // Direction: tap = next, hold or right-click = the list.
+  let dirAt = $state<DOMRect | null>(null);
+  let holdAt: DOMRect | null = null;
 </script>
 
 {#snippet curve()}
@@ -168,7 +173,8 @@
           <label class="tile"><span class="n">SPEED BPM</span><input class="m" type="number" min="0" placeholder="–" value={sh.bpm ?? ''} onchange={(e) => opt('bpm', e.currentTarget.value)} /></label>
           <label class="tile"><span class="n">MEASURE beats</span><input class="m" type="number" min="0" placeholder="–" value={sh.measure ?? ''} onchange={(e) => opt('measure', e.currentTarget.value)} /></label>
           <label class="tile"><span class="n">NSHOT</span><input class="m" type="number" min="0" placeholder="–" value={sh.nshot ?? ''} onchange={(e) => opt('nshot', e.currentTarget.value)} /></label>
-          <button type="button" class="tile" onclick={() => run(() => se.setDirection(DIRS[(DIRS.indexOf(sh.direction ?? null) + 1) % DIRS.length]))}>
+          <button type="button" class="tile" onclick={() => run(() => se.setDirection(DIRS[(DIRS.indexOf(sh.direction ?? null) + 1) % DIRS.length]))}
+            onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())} use:holdAction={() => (dirAt = holdAt)}>
             <span class="n">DIRECTION</span><span class="l">{sh.direction ?? '–'}</span></button>
           <div class="tile"><span class="n">ATTRIBUTES</span><span class="l">{sh.attributes?.length ? sh.attributes.join(' + ') : 'Any (generic)'}</span></div>
           <div class="tile"><span class="n">USED BY</span><span class="l">{usedBy}</span></div>
@@ -177,6 +183,12 @@
     </div>
   {/if}
 </div>
+
+{#if dirAt && se.shape}
+  <PickDropdown at={dirAt} onclose={() => (dirAt = null)} spec={() => ({ title: 'Direction', numbers: false,
+    choices: DIRS.map((d) => ({ words: d ?? '-', no: '', name: d ?? 'None', on: (se.shape?.direction ?? null) === d })),
+    onpick: (w) => w && run(() => se.setDirection(w === '-' ? null : (w as 'forward' | 'backward' | 'alternate'))) })} />
+{/if}
 
 <style>
   .se { height: 100%; display: flex; flex-direction: column; min-height: 0; }
