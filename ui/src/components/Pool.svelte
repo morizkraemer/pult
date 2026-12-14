@@ -97,6 +97,54 @@
     return Array.from({ length: count }, (_, i) => all.get(i + 1) ?? { id: i + 1, label: '' });
   }
 
+  // Only the rows in view (and a margin) are drawn once a pool holds many
+  // slots: a pool runs from 1 to its highest object, so Sequences at 1000+
+  // drew 1 175 tiles and a Presets view 23 000 elements (0.6 s to switch,
+  // 2.7 s on a tablet-class CPU). Grid tiles are placed in their grid cell
+  // by row and column, so skipped rows keep their height; list rows get
+  // spacers of whole rows.
+  const VIRTUAL = 120, MARGIN = 3;
+  const virtual = $derived(!!head && !searching && slots.length > VIRTUAL);
+  const perRow = $derived(asList ? 1 : oneRow ? cols - 1 : cols);
+  /** Grid cell of slot i (0-based row, column); the title takes the first cell. */
+  const cellOf = (i: number): [number, number] => {
+    if (asList) return [i, 0];
+    if (oneRow) return [Math.floor(i / (cols - 1)), 1 + (i % (cols - 1))];
+    return [Math.floor((i + 1) / cols), (i + 1) % cols];
+  };
+  const lastRow = $derived(slots.length ? cellOf(slots.length - 1)[0] : 0);
+  let rowSpan = $state({ a: 0, b: 12 });
+  let host: HTMLElement | undefined = $state();
+  const shown = $derived(virtual ? slots.map((t, i) => ({ t, i })).filter(({ i }) => { const r = cellOf(i)[0]; return r >= rowSpan.a && r <= rowSpan.b; })
+    : slots.map((t, i) => ({ t, i })));
+  function measure() {
+    const box = host?.closest('.wb') as HTMLElement | null;
+    const el = host?.querySelector<HTMLElement>('[data-vrow]');
+    if (!box || !el || !head) return;
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const pitch = asList ? r.height : b.height / Math.max(1, head.h);
+    if (!(pitch > 0)) return;
+    const top = Number(el.dataset.vrow) + (b.top - r.top) / pitch;
+    const n = b.height / pitch;
+    const a = Math.max(0, Math.floor(top) - MARGIN), z = Math.min(lastRow, Math.ceil(top + n) + MARGIN);
+    if (a !== rowSpan.a || z !== rowSpan.b) rowSpan = { a, b: z };
+  }
+  $effect(() => {
+    if (!virtual || !host) return;
+    const box = host.closest('.wb') as HTMLElement | null;
+    if (!box) return;
+    let raf = 0;
+    const on = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; measure(); }); };
+    box.addEventListener('scroll', on, { passive: true });
+    const ro = new ResizeObserver(on);
+    ro.observe(box);
+    on();
+    return () => { box.removeEventListener('scroll', on); ro.disconnect(); cancelAnimationFrame(raf); };
+  });
+  $effect(() => { if (virtual) { void slots.length; void cols; queueMicrotask(measure); } });
+  const listTop = $derived(virtual && asList ? rowSpan.a : 0);
+  const listBottom = $derived(virtual && asList ? Math.max(0, lastRow - rowSpan.b) : 0);
+
   const CURSOR = { items: '[data-key]', key: (el: HTMLElement) => el.dataset.key, ref: (c: ListCursorRef) => (lc = c) };
   // While typing, the cursor sits on the first match; arrows move it, Enter taps it, Escape clears.
   $effect(() => { void q; if (searching) queueMicrotask(() => lc?.first()); });
@@ -117,11 +165,13 @@
 </script>
 
 {#snippet grid()}
-  <div use:grow class="grid" class:cells={!!head} style="grid-template-columns:{cols > 0 ? `repeat(${cols},minmax(0,1fr))` : 'repeat(auto-fill,minmax(78px,1fr))'};--rows:{head?.h ?? 1};--cols:{cols || 1}">
+  <div use:grow bind:this={host} class="grid" class:cells={!!head} style="grid-template-columns:{cols > 0 ? `repeat(${cols},minmax(0,1fr))` : 'repeat(auto-fill,minmax(78px,1fr))'};--rows:{head?.h ?? 1};--cols:{cols || 1}">
     {#if head}{@render titleBlock(head)}{/if}
-    {#each slots as t, i (t.id)}
-      {#if oneRow && i > 0 && i % (cols - 1) === 0}<span aria-hidden="true"></span>{/if}
-      <button type="button" data-key={t.id} class="tile {t.state ?? ''} {t.cls ?? ''} {t.label || t.look ? '' : 'emp'}" class:lk={!!t.look} class:dk={darkText(t.look)} style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
+    {#if virtual}<span aria-hidden="true" style="grid-row:{lastRow + 1};grid-column:1;visibility:hidden"></span>{/if}
+    {#each shown as { t, i } (t.id)}
+      {#if !virtual && oneRow && i > 0 && i % (cols - 1) === 0}<span aria-hidden="true"></span>{/if}
+      {@const rc = virtual ? cellOf(i) : null}
+      <button type="button" data-key={t.id} data-vrow={rc?.[0]} style:grid-row={rc ? rc[0] + 1 : null} style:grid-column={rc ? rc[1] + 1 : null} class="tile {t.state ?? ''} {t.cls ?? ''} {t.label || t.look ? '' : 'emp'}" class:lk={!!t.look} class:dk={darkText(t.look)} style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
         onclick={() => onTap(t.id, !t.label && !t.look)} use:swipeTile={() => swipe?.(t, !t.label && !t.look) ?? null}>
         {#if t.look}<Look look={t.look} inset={3} below={15} />{/if}{#if picture && t.label && !t.look?.image}{@render picture(t)}{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes || t.locked}<span class="ph">{#if t.locked}<span class="pad" title="Locked">🔒</span>{/if}{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
       </button>
@@ -136,7 +186,7 @@
 {/snippet}
 
 {#snippet list(h: PoolHead)}
-  <div use:grow use:listCursor={CURSOR} class="plist" class:side={listSide} class:narrow={h.w === 1}
+  <div use:grow use:listCursor={CURSOR} bind:this={host} class="plist" class:side={listSide} class:narrow={h.w === 1}
     style="--rows:{h.h};--cols:{h.w};--gtc:{gtc}">
     <div class="lhead">
       {@render titleBlock({ ...h })}
@@ -150,14 +200,16 @@
       {/if}
     </div>
     {#if searching && !slots.length}<p class="none">No {h.title} matches “{q.trim()}”</p>{/if}
-    {#each slots as t (t.id)}
-      <button type="button" data-key={t.id} class="lrow {t.state ?? ''} {t.cls ?? ''}" class:emp={!t.label}
+    {#if listTop}<div aria-hidden="true" class="lpad" style="--n:{listTop}"></div>{/if}
+    {#each shown as { t, i } (t.id)}
+      <button type="button" data-key={t.id} data-vrow={virtual ? i : undefined} class="lrow {t.state ?? ''} {t.cls ?? ''}" class:emp={!t.label}
         onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
         <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if t.look}<span class="lpic lk"><Look look={t.look} /></span>{:else if picture}<span class="lpic">{@render picture(t)}</span>{:else if extra}<span class="lpic">{@render extra(t)}</span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser">∿</span>{/if}{/if}</span>
         <span class="l">{t.label}{#if t.locked} <span class="pad" title="Locked">🔒</span>{/if}{#if t.modes && t.label}<i class="md">{t.modes.mode}{t.modes.data}</i>{/if}</span>
         {#if t.label}{#each (t.cols ?? []).slice(0, listCols) as v}<span class="c">{v}</span>{/each}{/if}
       </button>
     {/each}
+    {#if listBottom}<div aria-hidden="true" class="lpad" style="--n:{listBottom}"></div>{/if}
   </div>
 {/snippet}
 
@@ -225,6 +277,8 @@
   .lrow { display: grid; grid-template-columns: var(--gtc); align-items: center; width: 100%; height: var(--rh); min-height: 22px;
     padding: 0; border: 0; border-bottom: 1px solid #1c1c1c; background: #141414; color: var(--bright, #eee); text-align: left; font: inherit; }
   .lrow:not(.emp) { background: #262626; }
+  /* Stands in for n list rows that are not drawn (same height as .lrow). */
+  .lpad { height: calc(max(var(--rh), 22px) * var(--n)); }
   .lrow:active { filter: brightness(1.4); }
   .lrow > span { min-width: 0; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lrow .l { font-size: 12px; display: flex; gap: 6px; align-items: baseline; }
