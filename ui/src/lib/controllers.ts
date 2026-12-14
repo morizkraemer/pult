@@ -65,15 +65,25 @@ export type Surface = Controller;
 export const PALETTE = ['#3d9a5c', '#9b6bd6', '#d39b2a', '#4a8fd8', '#c8566b', '#3aa6a0'];
 export const EXEC_COLOR = PALETTE[0];
 export const EXTRA_COLOR = PALETTE[1];
-/** Group colours, in the order new groups take them. */
-export const GROUP_COLORS = ['#e0a030', '#4a9fe8', '#d0609a', '#45c0b0', '#a68be8', '#e07850', '#8cc850', '#e8d050'];
+/** Group colours, in the order new groups take them. None is near the
+ * executor green or the extras purple, and each group gets its own. */
+export const GROUP_COLORS = ['#e0a030', '#4a9fe8', '#e05a8a', '#40c8d8', '#e8e050', '#f07040', '#ffffff', '#b06030'];
 /** Groups: controls that belong together (a knob row, a button page, the faders), each one colour. */
 export const groupsOf = (c: Controller) => c.sections.filter((s) => s.kind === 'group');
 export const groupOf = (c: Controller, id: string) => groupsOf(c).find((s) => s.ctls.includes(id));
 /** An executor's group: its fader / knob's group, else its key's. */
 export const execGroup = (c: Controller, e: { main?: Ctl; key?: Ctl }) =>
   (e.main && groupOf(c, e.main.id)) || (e.key && groupOf(c, e.key.id)) || undefined;
-export const nextGroupColor = (c: Controller) => GROUP_COLORS.find((x) => !groupsOf(c).some((g) => g.color === x)) ?? GROUP_COLORS[groupsOf(c).length % GROUP_COLORS.length];
+/** The first colour no group uses (null: all 8 taken). */
+export const nextGroupColor = (c: Controller, after?: string): string | null => {
+  const used = new Set(groupsOf(c).map((g) => g.color));
+  const from = after ? GROUP_COLORS.indexOf(after) + 1 : 0;
+  for (let i = 0; i < GROUP_COLORS.length; i++) {
+    const x = GROUP_COLORS[(from + i) % GROUP_COLORS.length];
+    if (!used.has(x)) return x;
+  }
+  return null;
+};
 const rgbOf = (h: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
 
 /** The show's surfaces, by number. */

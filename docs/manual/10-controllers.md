@@ -72,8 +72,9 @@ executors (MA3 way), for example on a fader and on a button.
    hand linking. A linked pair has a plain frame around it.
    **Groups** give the colours: select controls that belong together (a knob
    row, a button page, the faders) and **Make group**. Every group has its own
-   colour, in the drawing, as a faint frame on screen and on the controller's
-   LEDs; executors in no group share one colour. Rename, recolour (tap the
+   colour (no two groups share one, and none looks like the executor or
+   extras colour), in the drawing and on the controller's LEDs, not in
+   Playbacks; executors in no group share one colour. Rename, recolour (tap the
    swatch) or delete groups in the *Groups* panel. The Kontrol F1 template
    comes with Knobs (knobs + top pads), Button page (middle pads) and Faders
    (bottom pads, faders, Stop).

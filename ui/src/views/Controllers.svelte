@@ -19,7 +19,7 @@
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   const KEY_LABELS = [...new Set([...COMMAND_KEYS, ...CONTROLLER_KEYS].map((k) => k.l))];
   import {
-    bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, GROUP_COLORS, groupsOf, nextGroupColor, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
+    bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, groupsOf, nextGroupColor, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
     readControllers, surfaceExecs, TEMPLATES, type Controller, type Ctl, type CtlKind, type ExtraPlay, type Section,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
@@ -110,9 +110,11 @@
   /** Selected controls (and the keys / faders linked to them) become a new group. */
   function makeGroup() {
     if (!c) return;
+    const color = nextGroupColor(c);
+    if (!color) { err = 'Every group colour is taken (8 groups): delete a group first.'; return; }
     const ids = new Set(sel.filter((id) => !extras.has(id)));
     for (const id of [...ids]) { const e = execOf.get(id); if (e?.main) ids.add(e.main.id); if (e?.key) ids.add(e.key.id); }
-    const g: Section = { id: newId('g'), kind: 'group', name: `Group ${groups.length + 1}`, ctls: [...ids], color: nextGroupColor(c) };
+    const g: Section = { id: newId('g'), kind: 'group', name: `Group ${groups.length + 1}`, ctls: [...ids], color };
     update((k) => ({ ...k, sections: [...k.sections.map((s) => (s.kind === 'group' ? { ...s, ctls: s.ctls.filter((x) => !ids.has(x)) } : s)).filter((s) => s.kind !== 'group' || s.ctls.length), g] }));
   }
   function leaveGroup() {
@@ -121,7 +123,8 @@
   }
   const setGroup = (id: string, p: Partial<Section>) => update((k) => ({ ...k, sections: k.sections.map((s) => (s.id === id ? { ...s, ...p } : s)) }));
   const deleteGroup = (id: string) => update((k) => ({ ...k, sections: k.sections.filter((s) => s.id !== id) }));
-  const cycleColor = (g: Section) => setGroup(g.id, { color: GROUP_COLORS[(GROUP_COLORS.indexOf(g.color ?? '') + 1) % GROUP_COLORS.length] });
+  /** Next colour no other group has (colours stay exclusive). */
+  const cycleColor = (g: Section) => { const x = c && nextGroupColor(c, g.color); if (x) setGroup(g.id, { color: x }); };
   const exLabel = (k: Ctl) => {
     const e = execOf.get(k.id);
     if (!e) return extras.has(k.id) ? 'extra' : '';

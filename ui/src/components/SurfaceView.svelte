@@ -10,7 +10,7 @@
   import { tick } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { execView, type ExecView } from '../lib/executors';
-  import { execGroup, extraLabel, firstSlot, PALETTE, surfaceGrid, type Controller, type ExecKind } from '../lib/controllers';
+  import { extraLabel, firstSlot, PALETTE, surfaceGrid, type Controller, type ExecKind } from '../lib/controllers';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   import { dragRing, gridWidth, ringDrag, ringFirst, rings, type ShownRing } from '../lib/ring.svelte';
   import { rights } from '../lib/rights.svelte';
@@ -93,8 +93,7 @@
   {#each placed as e (e.slot)}
     {@const x = views.get(e.slot)}
     {#if x}
-      {@const gc = execGroup(surface, e)?.color}
-      <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key} class:ing={!!gc} style="{area(e)};--gc:{gc ?? 'transparent'};--rail:{rails(x) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined}>
+      <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key} style="{area(e)};--rail:{rails(x) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined}>
         {#if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} />
           {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} />{/if}
@@ -125,9 +124,6 @@
   .ex { min-width: 0; min-height: 0; display: flex; border-top: 3px solid var(--rail); }
   /* A fader or knob and its key: one framed tile, so it reads as one executor. */
   .ex.grp { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); border-radius: 4px; padding: 2px; background: rgba(255, 255, 255, .015); box-sizing: border-box; }
-  /* Its group (Menu > Surfaces): a faint frame in the group's colour. */
-  .ex.ing { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gc) 50%, transparent); border-radius: 4px; }
-  .ex.ing.key { padding: 1px; box-sizing: border-box; }
   .ex.key :global(.sk) { flex: 1; height: auto; min-height: 0; }
   .ex :global(.col) { min-height: 0; }
   .ex :global(.kd), .ex :global(.kt) { flex: 1; min-width: 0; }
