@@ -31,7 +31,7 @@
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
-    type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem, type Guide } from '../lib/layouts';
+    copyElements, type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem, type Guide } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
 
@@ -269,6 +269,16 @@
     saveOne({ ...stored, items: [...stored.items, ...d] });
     picked = d.map(itemKey);
     refit();
+  }
+  /** Copy to ▾: the picked elements go into another layout (same as Copy Layout 1.3 Thru 1.8 At Layout 2). */
+  function copyPickedTo(n: number) {
+    const dst = layouts.find((l) => l.id === n);
+    if (!stored || !dst || !pickedItems.length) return;
+    const r = copyElements(dst, pickedItems);
+    if (!r.keys.length) { ui.echo = { text: `Layout ${n} has those fixtures already`, error: true }; return; }
+    save(layouts.map((x) => (x.id === n ? r.layout : x)));
+    const els = pickedItems.filter((i) => i.e !== undefined).map((i) => `${stored.id}.${i.e}`);
+    ui.echo = { text: els.length === pickedItems.length ? `Copy Layout ${els.join(' + ')} At Layout ${n}` : `Copied ${r.keys.length} elements to Layout ${n}`, error: false };
   }
   function removePicked() {
     if (!stored) return;
@@ -830,6 +840,7 @@
       <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>+ Add ▾</button>
       <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
       <button type="button" class="tile c tool" disabled={!pickedItems.some((i) => !isFixture(i))} title="Copies of the picked elements, placed right of them" onclick={duplicatePicked}>Duplicate</button>
+      <button type="button" class="tile c tool" disabled={!picked.length || layouts.length < 2} title="Copies of the picked elements into another layout" onclick={(e) => (dd = { title: `Copy ${picked.length} to layout`, at: e.currentTarget.getBoundingClientRect(), rows: () => layouts.filter((l) => l.id !== stored.id).map((l) => ({ id: l.id, name: l.name })), isOn: () => false, fn: (n) => copyPickedTo(Number(n)), multi: false, empty: 'No other layout yet.' })}>Copy to ▾</button>
       <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
       <span style="flex:1"></span>
       <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
