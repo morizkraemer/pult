@@ -476,7 +476,7 @@
   let W = $state(0), H = $state(0);
   // Medium stacks list, keys, tabs and a panel, so it needs more height than most windows.
   // Wide and short (a strip across the screen): list and Lines side by side instead of stacked.
-  const wide = $derived(W >= 1100 && H >= 150 && H < 400);
+  const wide = $derived(W >= 640 && H >= 120 && H < 400);
   const size = $derived(wide ? 'large' : sizeClass(W, H, 340));
   type Tab = 'lines' | 'cue';
   let tab = $state<Tab>('lines');
@@ -671,19 +671,12 @@
       {@render cueList(show, seq)}
     </section>
     <div class="col sr">
+      <!-- Short: Lines and Cue settings share the height as tabs (the medium size's tabs). -->
       {#if showLines}
-      <section class="lines">
-        <div class="sub"><b>Lines</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : 'No cue'} · {cue?.lines.length ?? 0} {cue?.lines.length === 1 ? "line" : "lines"}</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{/if}<span style="flex:1"></span>
-          {#if editing}<span class="yl">Blind edit</span>{/if}</div>
-        {@render linesTable(show)}
-      </section>
-      {/if}
-      {#if showCueSet}
-      <section class="cset">
+        {@render tabbed(show, seq, Math.max(2, Math.min(cueTiles.length, Math.floor(W / 2 / 130))))}
+      {:else}
         <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : ''}</span></div>
-        {@render tiles(cueTiles, Math.max(3, Math.min(cueTiles.length, Math.floor(W / 2 / 130))))}
-        {@render breakPick()}
-      </section>
+        <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, Math.max(2, Math.min(cueTiles.length, Math.floor(W / 2 / 130))))}{@render breakPick()}</div>
       {/if}
     </div>
   </div>
@@ -787,8 +780,6 @@
   .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .sl { flex: 1 1 50%; }
   .sr { flex: 1 1 50%; border-left: 2px solid #3a3a3a; }
-  .sr .lines { flex: 1 1 0; min-height: 60px; display: flex; flex-direction: column; }
-  .sr .cset:first-child { border-top: 0; }
   .lines { flex: 1; min-height: 140px; }
   .sub { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px; background: #171717; font-size: 11px; white-space: nowrap; overflow: hidden; }
   .sub b { color: #d6d6d6; font-weight: 600; }
