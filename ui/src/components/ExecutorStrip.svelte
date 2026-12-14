@@ -38,11 +38,12 @@
   // changed in between (a held Flash must let go).
   let heldExec: number | null = null;
   function press(ev: PointerEvent, i: number) {
-    if (!e || isMenuPress(ev)) return; // right-click opens the settings, never fires
+    if (isMenuPress(ev)) return; // right-click opens the settings, never fires
     // MA3: with a command typed (Edit, Store, Assign …) an executor key
     // completes it with this executor instead of pressing (same as the
-    // controller keys and pads).
+    // controller keys and pads), also on an empty executor.
     if (typing()) { ui.object(words); return; }
+    if (!e) return;
     // MA3 Select: this executor (and its sequence) becomes the selected one.
     if (keys[i] === 'select_executor') { ui.selectedExecutor = e.id; return; }
     held = i; heldExec = e.id;
@@ -70,7 +71,7 @@
   {#if !compact}
     {#if keys.length}<div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
       {#each keys as k, i}
-        <button type="button" class="tile c {(k === 'go' && x.running) || (k === 'select_executor' && selected) ? 'run' : ''} {held === i ? 'sel' : ''}" disabled={!usable(k)}
+        <button type="button" class="tile c {(k === 'go' && x.running) || (k === 'select_executor' && selected) ? 'run' : ''} {held === i ? 'sel' : ''}" disabled={!usable(k) && !typing()}
           onpointerdown={(ev) => press(ev, i)} onpointerup={() => release(i)} onpointerleave={() => release(i)} onpointercancel={() => release(i)}>{keyLabel(k)}</button>
       {/each}
     </div>{/if}
