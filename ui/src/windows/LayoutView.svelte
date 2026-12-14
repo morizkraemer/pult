@@ -973,7 +973,9 @@
             {@const p = o.kind === 'preset' ? presetOf(o.id) : undefined}
             {@const q = o.kind === 'cue' ? cueOf(o.id) : undefined}
             {@const sw = p && show ? presetColor(show, p) : q ? cueColor(q.c?.lines) : undefined}
-            {@const st = p && o.group !== undefined ? buskState(o.group, p.kind) : q && playOf(q.seq)?.cue_number === q.cue ? { id: 0, from: 'prog' as const } : null}
+            <!-- A Load element is lit while its cue is loaded (else while it plays), like the square one. -->
+            {@const ld = q && it.action === 'load' ? loadedOf(q.seq) : undefined}
+            {@const st = p && o.group !== undefined ? buskState(o.group, p.kind) : q && (ld != null ? ld === q.cue : playOf(q.seq)?.cue_number === q.cue) ? { id: 0, from: 'prog' as const } : null}
             {@const tgt = it.action === 'into' && it.into ? presetOf(it.into) : undefined}
             {@const on = it.action === 'into' ? presetHolds(p, tgt) : (!!p && st?.id === p.id) || (!!q && !!st)}
             <circle {r} fill={sw ?? '#1c1c1c'} stroke={on ? '#f2f2f2' : sw ? '#000' : '#3a3a3a'} stroke-width={on ? 0.08 : 0.04} opacity={p || q?.c ? 1 : 0.35} />
