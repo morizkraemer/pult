@@ -10,6 +10,7 @@
   import type { PresetKind } from '../lib/types';
   import { FEATURE_GROUPS } from '../lib/attributes';
   import { storePrefs } from '../lib/storePrefs.svelte';
+  import { cueNum } from '../lib/execDisplay';
 
   const ask = $derived(ui.storeAsk);
   const show = $derived(engine.show);
@@ -54,7 +55,7 @@
   <div class="veil" onclick={close}></div>
   <div class="pop" role="dialog" aria-label="Store options">
     <div class="ph">Store options
-      <span class="dim">{#if ask.kind === 'cue'}Cue {ask.number}{cue?.name ? ` ${cue.name}` : ''} · {seq?.id} {seq?.name} exists{:else}Preset {ask.preset}{preset ? ` ${preset.name}` : ''} exists{/if}</span>
+      <span class="dim">{#if ask.kind === 'cue'}Cue {cueNum(ask.number)}{cue?.name ? ` ${cue.name}` : ''} · {seq?.id} {seq?.name} exists{:else}Preset {ask.preset}{preset ? ` ${preset.name}` : ''} exists{/if}</span>
       <span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
     <div class="modes">
       <button type="button" class="tile" onclick={() => go('merge')}><span class="l">Merge</span><span class="n">add the programmer</span></button>

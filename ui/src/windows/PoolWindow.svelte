@@ -15,6 +15,7 @@
   import { openExecutor } from '../lib/executorPopup';
   import { recook } from '../lib/recook.svelte';
   import { windowDef } from './registry';
+  import { cueNum } from '../lib/execDisplay';
 
   const POOL_OF = { groups: 'group', sequences: 'sequence', views: 'view', layouts: 'layout' } as const;
   let { kind, settings = {}, head }: { kind: 'groups' | 'sequences' | 'views' | 'layouts'; settings?: WindowSettings; head?: PoolHead } = $props();
@@ -44,7 +45,7 @@
     const page = engine.snap?.state.page ?? 1;
     const execs = (show?.executors ?? []).filter((e) => typeof e.assignment === 'object' && 'sequence' in e.assignment && e.assignment.sequence === id);
     const e = execs.find((x) => x.page === page) ?? execs[0];
-    return [String(cues), pb ? `Cue ${pb.cue_number}${pb.cue_name ? ' ' + pb.cue_name : ''}` : '', e ? `${e.page}.${e.slot}` : ''];
+    return [String(cues), pb ? `Cue ${cueNum(pb.cue_number)}${pb.cue_name ? ' ' + pb.cue_name : ''}` : '', e ? `${e.page}.${e.slot}` : ''];
   }
   /** "1 Thru 4 + 7" style fixture list, short. */
   function fxRange(ids: (number | string)[]): string {

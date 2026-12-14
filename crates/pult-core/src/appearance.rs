@@ -85,7 +85,7 @@ pub enum AppearanceTarget {
     Group { id: u32 },
     Preset { id: u32 },
     Sequence { id: u32 },
-    Cue { sequence: u32, number: f32 },
+    Cue { sequence: u32, number: f64 },
     Matricks { id: u32 },
     Page { page: u16 },
 }

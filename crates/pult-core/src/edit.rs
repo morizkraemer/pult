@@ -181,7 +181,7 @@ pub enum Edit {
     /// Changes a cue's name or timing, keeping its lines.
     UpdateCue {
         sequence: SequenceId,
-        number: f32,
+        number: f64,
         name: Option<String>,
         fade: Option<f32>,
         delay: Option<f32>,
@@ -202,7 +202,7 @@ pub enum Edit {
         /// MA3 Tracking Distance: last cue number this cue's values track
         /// to; `null` = until changed.
         #[serde(default, deserialize_with = "some")]
-        track_until: Option<Option<f32>>,
+        track_until: Option<Option<f64>>,
         /// MA3 Break: feature groups protected from changes stored into
         /// earlier cues (`[]` = all); `null` = no break.
         #[serde(default, rename = "break", deserialize_with = "some")]
@@ -211,12 +211,12 @@ pub enum Edit {
     /// Gives a cue a new number; it moves to its new place in the list.
     RenumberCue {
         sequence: SequenceId,
-        number: f32,
-        to: f32,
+        number: f64,
+        to: f64,
     },
     DeleteCue {
         sequence: SequenceId,
-        number: f32,
+        number: f64,
     },
     /// Copies a cue to a new number (in the same or another sequence).
     /// Onto an existing cue it needs `mode` (MA3 Copy Cue 2 At 1 /Merge or
@@ -226,8 +226,8 @@ pub enum Edit {
     /// keeps its number, timing and trigger.
     CopyCue {
         sequence: SequenceId,
-        number: f32,
-        to: f32,
+        number: f64,
+        to: f64,
         #[serde(default)]
         to_sequence: Option<SequenceId>,
         #[serde(default)]
@@ -236,20 +236,20 @@ pub enum Edit {
     /// Replaces line `index` of a cue, or adds the line at the end.
     PutCueLine {
         sequence: SequenceId,
-        number: f32,
+        number: f64,
         #[serde(default)]
         index: Option<usize>,
         line: CueLine,
     },
     DeleteCueLine {
         sequence: SequenceId,
-        number: f32,
+        number: f64,
         index: usize,
     },
     /// Moves a line inside its cue (order matters: later lines win).
     MoveCueLine {
         sequence: SequenceId,
-        number: f32,
+        number: f64,
         from: usize,
         to: usize,
     },
@@ -260,7 +260,7 @@ pub enum Edit {
     Cook {
         sequence: SequenceId,
         #[serde(default)]
-        number: Option<f32>,
+        number: Option<f64>,
         #[serde(default)]
         line: Option<usize>,
     },
@@ -277,13 +277,13 @@ pub enum Edit {
     /// so later changes to those cues no longer reach it.
     BlockCue {
         sequence: SequenceId,
-        number: f32,
+        number: f64,
     },
     /// MA3 Unblock: drops this cue's hand values that only repeat what it
     /// would track anyway.
     UnblockCue {
         sequence: SequenceId,
-        number: f32,
+        number: f64,
     },
     /// Track sheet edit (MA3 track sheet calculator): sets the attributes
     /// of these fixtures in each of `cues` to a value, or `release`,
@@ -291,7 +291,7 @@ pub enum Edit {
     /// `cue_only`: the cue after the last edited one keeps what it showed.
     TrackEdit {
         sequence: SequenceId,
-        cues: Vec<f32>,
+        cues: Vec<f64>,
         fixtures: Vec<FixtureId>,
         attributes: Vec<crate::Attribute>,
         value: crate::tracking::TrackValue,
@@ -450,7 +450,7 @@ fn one() -> u32 {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CueRef {
     pub sequence: SequenceId,
-    pub number: f32,
+    pub number: f64,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq)]
@@ -682,7 +682,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             });
         }
         Edit::UpdateCooked { cues } => {
-            let only: Option<Vec<(SequenceId, f32)>> =
+            let only: Option<Vec<(SequenceId, f64)>> =
                 cues.map(|c| c.iter().map(|c| (c.sequence, c.number)).collect());
             let n = show.update_cooked(only.as_deref());
             return Ok(serde_json::json!({ "lines": n }));
@@ -1114,7 +1114,8 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 .retain(|e| e.assignment != Assignment::Sequence(id));
             remove(&mut show.sequences, |s| s.id == id);
         }
-        Edit::PutCue { sequence, cue } => {
+        Edit::PutCue { sequence, mut cue } => {
+            cue.number = cue_number(cue.number);
             let s = sequence_mut(show, sequence)?;
             s.cues.retain(|c| c.number != cue.number);
             s.cues.push(cue);
@@ -1161,6 +1162,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             number,
             to,
         } => {
+            let to = cue_number(to);
             if !(to.is_finite() && to > 0.0) {
                 return Err(EditError::Invalid("cue numbers start above 0".into()));
             }
@@ -1187,6 +1189,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             to_sequence,
             mode,
         } => {
+            let to = cue_number(to);
             if !(to.is_finite() && to > 0.0) {
                 return Err(EditError::Invalid("cue numbers start above 0".into()));
             }
@@ -1939,7 +1942,7 @@ fn remove<T>(list: &mut Vec<T>, pred: impl Fn(&T) -> bool) -> Option<T> {
 fn tracked_and_own(
     show: &Show,
     sequence: SequenceId,
-    number: f32,
+    number: f64,
 ) -> Result<
     (
         std::collections::BTreeMap<(FixtureId, crate::Attribute), f32>,
@@ -1990,7 +1993,7 @@ fn sequence_mut(show: &mut Show, id: SequenceId) -> Result<&mut Sequence, EditEr
         .ok_or_else(|| unknown("sequence", id))
 }
 
-fn cue_mut(show: &mut Show, seq: SequenceId, number: f32) -> Result<&mut Cue, EditError> {
+fn cue_mut(show: &mut Show, seq: SequenceId, number: f64) -> Result<&mut Cue, EditError> {
     sequence_mut(show, seq)?
         .cues
         .iter_mut()
@@ -2585,7 +2588,7 @@ mod tests {
             r#"{"op":"put_cue","sequence":1,"cue":{"number":1.5,"name":"Between","lines":[]}}"#,
         )
         .unwrap();
-        let numbers: Vec<f32> = show.sequences[0].cues.iter().map(|c| c.number).collect();
+        let numbers: Vec<f64> = show.sequences[0].cues.iter().map(|c| c.number).collect();
         assert_eq!(numbers, vec![1.0, 1.5, 2.0, 3.0]);
         edit(
             &mut show,

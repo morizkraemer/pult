@@ -586,7 +586,7 @@ fn store_remove_with_hand_colour_takes_a_colour_preset_line_out() {
 fn copy_cue_onto_a_cue_merges_or_overwrites() {
     let mut show = sample_show();
     let seq = show.sequences[0].id;
-    let n: Vec<f32> = show.sequences[0].cues.iter().map(|c| c.number).collect();
+    let n: Vec<f64> = show.sequences[0].cues.iter().map(|c| c.number).collect();
     let (a, b) = (n[0], n[1]);
     let la = show.sequences[0].cues[0].lines.clone();
     let lb = show.sequences[0].cues[1].lines.clone();
@@ -611,4 +611,71 @@ fn copy_cue_onto_a_cue_merges_or_overwrites() {
     if !name.is_empty() {
         assert_eq!(show.sequences[0].cues[0].name, name);
     }
+}
+
+/// Copy Cue 1 At 2.1 used to show 2.0999999046325684 (cue numbers were
+/// f32, widened to f64 on the way to the UI). Now 2.1 stays 2.1.
+#[test]
+fn cue_numbers_stay_exact() {
+    let mut show = sample_show();
+    let seq = show.sequences[0].id;
+    let a = show.sequences[0].cues[0].number;
+    edit(
+        &mut show,
+        &format!(r#"{{"op":"copy_cue","sequence":{seq},"number":{a},"to":2.1}}"#),
+    )
+    .unwrap();
+    let c = show.sequences[0]
+        .cues
+        .iter()
+        .find(|c| c.number == 2.1)
+        .expect("cue 2.1");
+    assert_eq!(serde_json::to_string(&c.number).unwrap(), "2.1");
+    // Through serde_json::Value (the snapshot sent to the UI uses json!).
+    assert_eq!(
+        serde_json::json!({ "n": c.number }).to_string(),
+        r#"{"n":2.1}"#
+    );
+    // Renumber with float noise from a computed shift rounds to 3 decimals.
+    edit(
+        &mut show,
+        &format!(
+            r#"{{"op":"renumber_cue","sequence":{seq},"number":2.1,"to":2.3000000000000003}}"#
+        ),
+    )
+    .unwrap();
+    assert!(show.sequences[0].cues.iter().any(|c| c.number == 2.3));
+    // Store Cue 4.25 stays 4.25.
+    let mut st = EngineState::default();
+    st.programmer
+        .values
+        .entry(fid(1))
+        .or_default()
+        .insert(Attribute::Dimmer, 1.0);
+    let n = store_cue(
+        &mut show,
+        &st,
+        seq,
+        Some(4.2500001),
+        None,
+        None,
+        StoreMode::Merge,
+        false,
+        &[],
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(n, 4.25);
+}
+
+/// Shows saved by older builds hold 2.0999999046325684: rounded on load.
+#[test]
+fn old_float_noise_cue_numbers_round_on_load() {
+    let mut show = sample_show();
+    let mut v = serde_json::to_value(&show).unwrap();
+    v["sequences"][0]["cues"][0]["number"] = serde_json::json!(2.0999999046325684);
+    v["sequences"][0]["cues"][0]["track_until"] = serde_json::json!(3.0000000953674316);
+    show = serde_json::from_value(v).unwrap();
+    assert_eq!(show.sequences[0].cues[0].number, 2.1);
+    assert_eq!(show.sequences[0].cues[0].track_until, Some(3.0));
 }

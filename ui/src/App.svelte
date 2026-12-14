@@ -23,6 +23,7 @@
   import { installKeyboardInputs } from './lib/keyboard.svelte';
   import KeyboardDock from './components/KeyboardDock.svelte';
   import KeysPopup from './components/KeysPopup.svelte';
+  import { cueNum } from './lib/execDisplay';
 
   engine.connect();
   engine.onInput = (m) => controller.handle(m);
@@ -87,7 +88,7 @@
     <span>View <span class={view ? 'yl' : 'bright'}>{view ? `${view.id} ${view.name}${scr.changed ? ' *' : ''}` : '–'}</span></span>
     <span>Selection <span class={sel ? 'yl' : 'bright'}>{sel} fixture{sel === 1 ? '' : 's'}</span></span>
     <span>Programmer <span class={progActive ? 'pg' : progInactive ? 'pgi' : 'bright'}>{progActive ? 'active' : progInactive ? 'inactive only' : 'empty'}</span></span>
-    {#if snap?.state.blind}<button type="button" class="mode" onclick={() => (ui.editing ? ui.endEdit() : engine.fire({ cmd: 'blind', on: false }))}>{ui.editing ? `BLIND EDIT cue ${ui.editing.number}` : 'BLIND'}</button>{/if}
+    {#if snap?.state.blind}<button type="button" class="mode" onclick={() => (ui.editing ? ui.endEdit() : engine.fire({ cmd: 'blind', on: false }))}>{ui.editing ? `BLIND EDIT cue ${cueNum(ui.editing.number)}` : 'BLIND'}</button>{/if}
     {#if snap?.state.preview}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'preview', sequence: null })}>PREVIEW {snap.state.preview.sequence}/{snap.state.preview.cue}</button>{/if}
     {#if snap?.state.highlight}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'highlight', on: false })}>HIGHLIGHT</button>{/if}
     {#if snap?.state.freeze}<button type="button" class="mode err" onclick={() => engine.fire({ cmd: 'freeze', on: false })}>FREEZE</button>{/if}

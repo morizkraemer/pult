@@ -30,6 +30,7 @@
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
   import { NO_AXIS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
+  import { cueNum } from '../lib/execDisplay';
   import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
     copyElements, type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem, type Guide } from '../lib/layouts';
 
@@ -398,7 +399,7 @@
       case 'preset': return (show?.presets ?? []).map((p) => ({ id: `${PRESET_POOLS.find((x) => x.kind === p.kind)?.pool ?? 0}.${p.number ?? p.id}`, name: p.name }))
         .sort((a, b) => { const [ap, an] = a.id.split('.').map(Number), [bp, bn] = b.id.split('.').map(Number); return ap - bp || an - bn; });
       case 'sequence': return (show?.sequences ?? []).map((s) => ({ id: s.id, name: s.name }));
-      case 'cue': return (show?.sequences ?? []).flatMap((s) => s.cues.map((c) => ({ id: `${s.id}.${c.number}`, name: c.name || `${s.name} ${c.number}` })));
+      case 'cue': return (show?.sequences ?? []).flatMap((s) => s.cues.map((c) => ({ id: `${s.id}.${c.number}`, name: c.name || `${s.name} ${cueNum(c.number)}` })));
       case 'macro': return macros.map((m) => ({ id: m.id, name: m.name }));
       case 'view': return screens.views.map((v) => ({ id: v.id, name: v.name || `View ${v.id}` }));
       case 'matricks': return mxPool.map((m) => ({ id: m.id, name: m.name }));
@@ -1081,8 +1082,8 @@
             {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
             {#if o.kind === 'sequence'}
               {#if !nameOut(it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.56} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'} style="font-size:{nameSize(it, 0.3)}px">{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>{/if}
-              {#if sz.h >= 1.2}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.9} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${pb.cue_number} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
-                {#if pb?.next_cue_number != null && sz.h >= 1.4}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${pb.next_cue_number} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
+              {#if sz.h >= 1.2}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.9} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${cueNum(pb.cue_number)} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
+                {#if pb?.next_cue_number != null && sz.h >= 1.4}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${cueNum(pb.next_cue_number)} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
               {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
               {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}

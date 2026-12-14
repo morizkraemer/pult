@@ -76,7 +76,7 @@ pub enum StaleReason {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StaleCue {
     pub sequence: SequenceId,
-    pub number: f32,
+    pub number: f64,
     /// Line indexes (0-based) that are out of date.
     pub lines: Vec<usize>,
     pub reasons: Vec<StaleReason>,
@@ -326,7 +326,7 @@ impl Show {
 
     /// What every cue line (in order; `only` = of these cues) cooks into
     /// now. Lines with the same recipe share one cook.
-    fn cook_all(&self, only: Option<&[(SequenceId, f32)]>) -> Vec<Option<Rc<Cooked>>> {
+    fn cook_all(&self, only: Option<&[(SequenceId, f64)]>) -> Vec<Option<Rc<Cooked>>> {
         let mut memo: std::collections::HashMap<CookedFrom, Option<Rc<Cooked>>> =
             Default::default();
         let mut out = Vec::new();
@@ -353,7 +353,7 @@ impl Show {
     /// MA3 Cook for out-of-date lines: cooks them again from their
     /// recipes. `only` = these (sequence, cue number) pairs, None = every
     /// cue. Returns how many lines changed.
-    pub fn update_cooked(&mut self, only: Option<&[(SequenceId, f32)]>) -> usize {
+    pub fn update_cooked(&mut self, only: Option<&[(SequenceId, f64)]>) -> usize {
         let mut fresh = self.cook_all(only).into_iter();
         let mut n = 0;
         for s in &mut self.sequences {

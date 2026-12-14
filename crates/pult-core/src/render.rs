@@ -1484,7 +1484,7 @@ fn apply_release<V>(out: &mut BTreeMap<Key, V>, (ids, attrs): (BTreeSet<FixtureI
 /// One cue of a track sheet: where each value of the cue comes from.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct TrackCue {
-    pub number: f32,
+    pub number: f64,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
     /// Values the cue's own lines set.
@@ -1495,7 +1495,7 @@ pub struct TrackCue {
     /// Values carried in from earlier cues (tracking sequences only).
     pub tracked: BTreeMap<FixtureId, AttributeValues>,
     /// For each tracked value, the number of the cue that stored it.
-    pub source: BTreeMap<FixtureId, BTreeMap<Attribute, f32>>,
+    pub source: BTreeMap<FixtureId, BTreeMap<Attribute, f64>>,
     /// Attributes the cue before held that this cue no longer has.
     pub released: BTreeMap<FixtureId, Vec<Attribute>>,
     /// Attributes this cue's own lines release.
@@ -1506,7 +1506,7 @@ pub struct TrackCue {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub release: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub track_until: Option<f32>,
+    pub track_until: Option<f64>,
     #[serde(rename = "break", skip_serializing_if = "Option::is_none")]
     pub break_on: Option<Vec<crate::attribute::PresetKind>>,
 }

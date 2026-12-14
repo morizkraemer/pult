@@ -28,7 +28,7 @@ fn line(target: Target, vals: &[(Attribute, f32)]) -> CueLine {
     }
 }
 
-fn cue(number: f32, fade: f32, lines: Vec<CueLine>) -> Cue {
+fn cue(number: f64, fade: f32, lines: Vec<CueLine>) -> Cue {
     Cue {
         note: String::new(),
         number,
@@ -331,7 +331,7 @@ fn move_in_black_leaves_fixtures_lit_by_another_sequence_alone() {
     );
 }
 
-fn pan_cue(number: f32, fade: f32, f: u32, pan: f32) -> Cue {
+fn pan_cue(number: f64, fade: f32, f: u32, pan: f32) -> Cue {
     cue(
         number,
         fade,
@@ -658,12 +658,28 @@ fn colour_with_nothing_under_it_fades_on_lit_fixtures() {
 #[test]
 fn turns_step_cues_and_hold_layer() {
     let mut show = sample_show();
-    let d = |v| line(Target::Fixtures(pult_core::fids([1])), &[(Attribute::Dimmer, v)]);
-    show.sequences.push(seq(40, Priority::Normal, vec![cue(1.0, 0.0, vec![d(0.2)]), cue(2.0, 0.0, vec![d(0.4)]), cue(3.0, 0.0, vec![d(0.6)])]));
+    let d = |v| {
+        line(
+            Target::Fixtures(pult_core::fids([1])),
+            &[(Attribute::Dimmer, v)],
+        )
+    };
+    show.sequences.push(seq(
+        40,
+        Priority::Normal,
+        vec![
+            cue(1.0, 0.0, vec![d(0.2)]),
+            cue(2.0, 0.0, vec![d(0.4)]),
+            cue(3.0, 0.0, vec![d(0.6)]),
+        ],
+    ));
     let mut e = exec(400, 90, Assignment::Sequence(40), FaderFunction::Master);
     e.keys = vec![KeyFunction::Toggle];
     e.turns = Turns {
-        turn: TurnAction::Keys { left: KeyFunction::GoBack, right: KeyFunction::Go },
+        turn: TurnAction::Keys {
+            left: KeyFunction::GoBack,
+            right: KeyFunction::Go,
+        },
         hold: Some(TurnAction::Value),
     };
     show.executors.push(e);

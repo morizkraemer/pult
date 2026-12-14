@@ -14,7 +14,7 @@ fn edit(show: &mut Show, json: &str) -> Result<serde_json::Value, String> {
         .map_err(|e| e.to_string())
 }
 
-fn store(show: &mut Show, st: &EngineState, n: f32, filter: &[PresetKind]) {
+fn store(show: &mut Show, st: &EngineState, n: f64, filter: &[PresetKind]) {
     store_cue(
         show,
         st,
@@ -30,7 +30,7 @@ fn store(show: &mut Show, st: &EngineState, n: f32, filter: &[PresetKind]) {
     .unwrap();
 }
 
-fn cue(show: &Show, seq: u32, n: f32) -> &Cue {
+fn cue(show: &Show, seq: u32, n: f64) -> &Cue {
     show.sequence(seq)
         .unwrap()
         .cues

@@ -1,4 +1,5 @@
 import type { Assignment, Executor, KeyFunction, PlaybackView, Show, Snapshot } from './types';
+import { cueNum } from './execDisplay';
 
 /** MA3 has 16 speed masters (Master 3.1-3.16). */
 export const SPEED_MASTERS = 16;
@@ -74,7 +75,7 @@ export function execView(show: Show, snap: Snapshot | null, page: number, slot: 
   const sm = speedMasterOf(e?.assignment);
   if (sm != null) level = speedLevel(snap, sm);
   let info = '';
-  if (pb) info = `${pb.cue_number} ${pb.cue_name}` + (pb.next_cue_number != null ? `  → ${pb.next_cue_number}` : '')
+  if (pb) info = `${cueNum(pb.cue_number)} ${pb.cue_name}` + (pb.next_cue_number != null ? `  → ${cueNum(pb.next_cue_number)}` : '')
     + (pb.crossfade != null ? `  x ${Math.round(pb.crossfade * 100)}%` : '');
   else if (seq != null) {
     // MA3 Load on an off sequence: the executor shows the loaded cue.

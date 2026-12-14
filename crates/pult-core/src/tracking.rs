@@ -37,13 +37,13 @@ pub struct Protect {
     pub shield: Shield,
     /// Last cue (number) the change is meant to reach with Cue Only; `None`
     /// = the changed cue itself.
-    pub until: Option<f32>,
+    pub until: Option<f64>,
 }
 
 /// After cue `number` of `seq` was changed (`before` is the show as it was):
 /// applies Cue Only, Tracking Shield and every Break after the cue.
 /// Does nothing in a sequence without tracking.
-pub fn after_change(before: &Show, show: &mut Show, seq: SequenceId, number: f32, p: Protect) {
+pub fn after_change(before: &Show, show: &mut Show, seq: SequenceId, number: f64, p: Protect) {
     let Some(s) = show.sequence(seq) else { return };
     if !s.tracking {
         return;
@@ -60,7 +60,7 @@ pub fn after_change(before: &Show, show: &mut Show, seq: SequenceId, number: f32
     if p.shield != Shield::Off {
         shield(before, show, seq, idx, p.shield);
     }
-    let breaks: Vec<(f32, Option<Vec<PresetKind>>)> = show
+    let breaks: Vec<(f64, Option<Vec<PresetKind>>)> = show
         .sequence(seq)
         .map(|s| {
             s.cues
@@ -86,7 +86,7 @@ pub fn protect_cue(
     before: &Show,
     show: &mut Show,
     seq: SequenceId,
-    number: f32,
+    number: f64,
     keep: &dyn Fn(&Key) -> bool,
 ) -> usize {
     let (Some(s), Some(old_s)) = (show.sequence(seq), before.sequence(seq)) else {
@@ -179,7 +179,7 @@ fn shield(before: &Show, show: &mut Show, seq: SequenceId, idx: usize, mode: Shi
             targets.entry(idx + j).or_default().insert(k);
         }
     }
-    let numbers: Vec<f32> = s.cues.iter().map(|c| c.number).collect();
+    let numbers: Vec<f64> = s.cues.iter().map(|c| c.number).collect();
     for (i, keys) in targets {
         let n = numbers[i];
         protect_cue(before, show, seq, n, &|k: &Key| keys.contains(k));
@@ -210,7 +210,7 @@ pub enum TrackWord {
 pub fn track_edit(
     show: &mut Show,
     seq: SequenceId,
-    cues: &[f32],
+    cues: &[f64],
     keys: &[Key],
     value: &TrackValue,
     cue_only: bool,
@@ -266,8 +266,8 @@ pub fn track_edit(
         changed += new.len();
         crate::edit::merge_lines(&snapshot, &mut c.lines, new);
     }
-    let first = cues.iter().copied().fold(f32::INFINITY, f32::min);
-    let last = cues.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let first = cues.iter().copied().fold(f64::INFINITY, f64::min);
+    let last = cues.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     after_change(
         &before,
         show,
@@ -351,7 +351,7 @@ pub fn tracked_in_sources(show: &Show, seq: &Sequence, idx: usize) -> BTreeMap<K
 pub fn skip_tracked(
     show: &mut Show,
     seq: SequenceId,
-    number: f32,
+    number: f64,
     stored: &[CueLine],
 ) -> BTreeSet<Key> {
     let mut skip = BTreeSet::new();
@@ -525,7 +525,7 @@ pub fn group_releases(per: BTreeMap<FixtureId, Vec<Attribute>>) -> Vec<CueLine> 
         .collect()
 }
 
-fn cue_mut(show: &mut Show, seq: SequenceId, number: f32) -> Option<&mut Cue> {
+fn cue_mut(show: &mut Show, seq: SequenceId, number: f64) -> Option<&mut Cue> {
     show.sequences
         .iter_mut()
         .find(|s| s.id == seq)?

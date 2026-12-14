@@ -60,4 +60,6 @@ export function nextInfo(show: Show | null | undefined, x: ExecView) {
 }
 
 export const secs = (t: number) => `${Math.round(t * 10) / 10}s`;
-export const cueNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, ''));
+/** A cue number for display: at most 3 decimals like MA3, float noise
+ *  dropped (2.0999999046325684 shows as 2.1). */
+export const cueNum = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? '' : String(Math.round(n * 1000) / 1000));

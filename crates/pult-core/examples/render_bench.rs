@@ -185,7 +185,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                 });
             }
             Cue {
-                number: (c + 1) as f32,
+                number: (c + 1) as f64,
                 name: String::new(),
                 fade: 3.0,
                 delay: 0.0,

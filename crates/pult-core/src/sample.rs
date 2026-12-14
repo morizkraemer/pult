@@ -671,7 +671,7 @@ pub fn default_show() -> Show {
         },
     ];
 
-    let cue = |number: f32, name: &str, fade: f32, lines: Vec<CueLine>| Cue {
+    let cue = |number: f64, name: &str, fade: f32, lines: Vec<CueLine>| Cue {
         note: String::new(),
         number,
         name: name.into(),

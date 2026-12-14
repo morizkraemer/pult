@@ -26,6 +26,7 @@
   import { rights } from '../lib/rights.svelte';
   import { dragRing, gridWidth, ringFirst, ringCol, ringDrag, ringRow, rings, type ShownRing } from '../lib/ring.svelte';
   import type { WindowSettings } from '../lib/layout';
+  import { cueNum } from '../lib/execDisplay';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -194,7 +195,7 @@
           <button type="button" class="k" onpointerdown={(ev) => down(ev, v)} onpointerup={up} onpointerleave={up} onpointercancel={up}
             aria-label="{words(v)}{v.name ? ' ' + v.name : ''}">
             {#if execLook(engine.show, v.exec)}{@const lk = execLook(engine.show, v.exec)!}<Look look={lk} inset={3} below={18} />{/if}
-            <span class="q">{#if v.running && v.playback}Cue {v.playback.cue_number}{/if}</span>
+            <span class="q">{#if v.running && v.playback}Cue {cueNum(v.playback.cue_number)}{/if}</span>
             <span class="l" class:lkt={!!execLook(engine.show, v.exec)} class:dk={darkText(execLook(engine.show, v.exec))}>{v.name || ' '}</span>
           </button>
         </div>

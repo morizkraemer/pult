@@ -3,6 +3,7 @@
   // re-Cook). Pult asks: Update all, Choose which, or Keep them as stored.
   import { engine } from '../lib/engine.svelte';
   import { recook, why, cueKey } from '../lib/recook.svelte';
+  import { cueNum } from '../lib/execDisplay';
 
   $effect(() => { void engine.snap?.stale_cues; recook.check(); });
   const ask = $derived(recook.ask);
@@ -33,7 +34,7 @@
         <button type="button" class="row" class:on={recook.choosing && on} disabled={!recook.choosing} onclick={() => toggle(k)}>
           {#if recook.choosing}<span class="box">{on ? '✓' : ''}</span>{/if}
           <span class="sq">{c.sequence} {seqName(c.sequence)}</span>
-          <span class="cu">Cue {c.number}&nbsp;<span class="dim">{cueName(c.sequence, c.number)}</span></span>
+          <span class="cu">Cue {cueNum(c.number)}&nbsp;<span class="dim">{cueName(c.sequence, c.number)}</span></span>
           <span class="ln dim">line{c.lines.length === 1 ? '' : 's'} {c.lines.map((i) => i + 1).join(', ')}</span>
           <span class="rs">{c.reasons.map((r) => (r === 'fixtures' ? 'fixtures' : 'attributes')).join(' + ')}</span>
         </button>

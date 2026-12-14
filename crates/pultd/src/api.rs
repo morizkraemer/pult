@@ -281,7 +281,7 @@ pub enum Command {
     Update {
         sequence: Option<SequenceId>,
         #[serde(default)]
-        cue: Option<f32>,
+        cue: Option<f64>,
         /// original (default: change values where they are stored, a
         /// tracked value in its source cue) or add_new (all into the cue).
         #[serde(default)]
@@ -295,7 +295,7 @@ pub enum Command {
     },
     StoreCue {
         sequence: SequenceId,
-        number: Option<f32>,
+        number: Option<f64>,
         name: Option<String>,
         fade: Option<f32>,
         #[serde(default)]
@@ -335,7 +335,7 @@ pub enum Command {
     /// MA3 Edit Cue: the cue's lines replace the programmer.
     LoadCue {
         sequence: SequenceId,
-        number: f32,
+        number: f64,
     },
     /// Programmer modes.
     Blind {
@@ -350,7 +350,7 @@ pub enum Command {
     /// Shows a cue in the blind frame; no `sequence` turns Preview off.
     Preview {
         sequence: Option<SequenceId>,
-        cue: Option<f32>,
+        cue: Option<f64>,
     },
     /// Programmer fade time in seconds (0 = snap).
     ProgrammerFade {
@@ -371,7 +371,7 @@ pub enum Command {
     /// EngineState::loaded). Not to be confused with LoadCue (Edit Cue).
     Load {
         sequence: SequenceId,
-        number: f32,
+        number: f64,
     },
     Off {
         sequence: SequenceId,

@@ -35,6 +35,7 @@
   import Look from '../components/Look.svelte';
   import AppearancePick from '../components/AppearancePick.svelte';
   import { findLook } from '../lib/appearance';
+  import { cueNum } from '../lib/execDisplay';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -229,7 +230,7 @@
   $effect(() => { if (openNew === null && (selLine === null || !line)) lineEdit = false; });
   async function cook() {
     if (!cue || !seq) return;
-    const what = selLine !== null ? `line ${selLine + 1} of Cue ${cue.number}` : `Cue ${cue.number}`;
+    const what = selLine !== null ? `line ${selLine + 1} of Cue ${cueNum(cue.number)}` : `Cue ${cueNum(cue.number)}`;
     try {
       const id = seq.id, i = selLine;
       if (i === null) await engine.send({ cmd: 'edit', op: 'cook', sequence: id, number: cue.number } as never);
@@ -328,7 +329,7 @@
   function openOut(k: 'out_fade' | 'out_delay', c: Cue, many: string, at: Element) {
     const inK = k === 'out_fade' ? 'fade' : 'delay';
     calc.open({
-      title: `Cue ${c.number} Out ${inK === 'fade' ? 'Fade' : 'Delay'}${many}`, kind: 'time', value: c[k] ?? c[inK], min: 0, unit: 's',
+      title: `Cue ${cueNum(c.number)} Out ${inK === 'fade' ? 'Fade' : 'Delay'}${many}`, kind: 'time', value: c[k] ?? c[inK], min: 0, unit: 's',
       anchor: at.getBoundingClientRect(),
       apply: (v) => updPicked({ [k]: v }),
       specials: [{ label: 'Same as In', sub: 'link', run: () => updPicked({ [k]: null }) }],
@@ -340,7 +341,7 @@
   function editCell(c: Cue, target: Element) {
     const k = target.closest<HTMLElement>('td[data-k]')?.dataset.k;
     const many = picked.length > 1 ? ` (${picked.length} cues)` : '';
-    if (k === 'fade' || k === 'delay') openCalc(k, `Cue ${c.number} ${k === 'fade' ? 'Fade' : 'Delay'}${many}`, c[k], target);
+    if (k === 'fade' || k === 'delay') openCalc(k, `Cue ${cueNum(c.number)} ${k === 'fade' ? 'Fade' : 'Delay'}${many}`, c[k], target);
     else if (k === 'out_fade' || k === 'out_delay') openOut(k, c, many, target);
     else if (k === 'name') label();
     else if (k === 'trig') cycleTrigger(c);
@@ -537,7 +538,7 @@
       {#each q.cues as c, i (c.number)}
         <tr class:cur={pb?.cue_index === i} class:lrn={picked.includes(c.number)} data-sel={String(c.number)}>
           {#each cueCols as k (k)}
-            {#if k === 'no'}<td class="m">{#if recook.isStale(q.id, c.number)}<span class="ood" title="Out of date: {why(s, [recook.of(q.id, c.number)!])}">!</span>{/if}{c.number}</td>
+            {#if k === 'no'}<td class="m">{#if recook.isStale(q.id, c.number)}<span class="ood" title="Out of date: {why(s, [recook.of(q.id, c.number)!])}">!</span>{/if}{cueNum(c.number)}</td>
             {:else if k === 'name'}<td class="nm" data-k="name">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
             {:else if k === 'trig'}<td class="ed" data-k="trig" class:edt={!tapGoto && picked.includes(c.number)}>{trig(c.trigger)}</td>
             {:else if k === 'fade' || k === 'delay'}<td class="m ed" data-k={k} class:edt={!tapGoto && picked.includes(c.number)}>{cueCols.includes(k === 'fade' ? 'out_fade' : 'out_delay') ? num(c[k]) : tsplit(c, k)}</td>
@@ -616,14 +617,14 @@
 {#snippet breakPick()}
   {#if cuePick === 'look' && cue}
     <div class="mpick bpick">
-      <div class="sub"><b>Appearance{picked.length > 1 ? ` · ${picked.length} cues` : ` · cue ${cue.number}`}</b><span class="dim">Assign Appearance n At Cue {cue.number}</span></div>
+      <div class="sub"><b>Appearance{picked.length > 1 ? ` · ${picked.length} cues` : ` · cue ${cueNum(cue.number)}`}</b><span class="dim">Assign Appearance n At Cue {cueNum(cue.number)}</span></div>
       <AppearancePick value={cue.appearance} onPick={(n) => { setCueLook(n); cuePick = null; }} />
     </div>
   {/if}
   {#if cuePick === 'break' && cue}
     {@const c = cue}
     <div class="mpick bpick">
-      <div class="sub"><b>Break{picked.length > 1 ? ` · ${picked.length} cues` : ` · cue ${c.number}`}</b><span class="dim">storing into earlier cues can't change what this cue shows for</span></div>
+      <div class="sub"><b>Break{picked.length > 1 ? ` · ${picked.length} cues` : ` · cue ${cueNum(c.number)}`}</b><span class="dim">storing into earlier cues can't change what this cue shows for</span></div>
       <div class="grid4" style="grid-template-columns:repeat(auto-fill,minmax(92px,1fr))">
         <button type="button" class="tile" class:on={c.break == null} onclick={() => setBreak(null)}><span class="l">None</span></button>
         <button type="button" class="tile" class:on={c.break != null && !c.break.length} onclick={() => setBreak([])}><span class="l">All</span></button>
@@ -650,7 +651,7 @@
   </div>
   <div class="panel">
     {#if tab === 'lines'}
-      {#if editing}<div class="sub"><span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span></div>{/if}
+      {#if editing}<div class="sub"><span class="yl">Blind edit: output stays {pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}</span></div>{/if}
       {@render linesTable(s)}
     {:else}
       <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, cols)}{@render breakPick()}</div>
@@ -694,7 +695,7 @@
     {#if showLines}
     <section class="lines botl">
       <div class="sub"><b>Lines</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : 'No cue'} · {cue?.lines.length ?? 0} {cue?.lines.length === 1 ? "line" : "lines"}</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{:else}<span class="dim rec">{@render pot()} recipe: cooked at Store, presets stay linked</span>{/if}<span style="flex:1"></span>
-        {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${pb.cue_number}` : 'as it is'}</span>{/if}</div>
+        {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}</span>{/if}</div>
       {@render linesTable(show)}
     </section>
     {/if}

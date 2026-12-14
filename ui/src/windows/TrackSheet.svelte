@@ -11,6 +11,7 @@
   import type { AttributeValues } from '../lib/types';
   import { groupOf, orderAttributes, SHORT } from '../lib/attributes';
   import { cmpFid, parseFid } from '../lib/fixtureId';
+  import { cueNum } from '../lib/execDisplay';
 
   interface TrackCue {
     number: number;
@@ -109,7 +110,7 @@
     <table>
       <thead>
         <tr><th class="fx">{small ? 'FID' : 'Fixture'}</th>{#if showAttr}<th class="at">Attr</th>{/if}
-          {#each sheet as c, i (c.number)}<th class="m" class:curh={pb?.cue_index === i}>{c.number}</th>{/each}</tr>
+          {#each sheet as c, i (c.number)}<th class="m" class:curh={pb?.cue_index === i}>{cueNum(c.number)}</th>{/each}</tr>
       </thead>
       <tbody>
         {#each rows as r (r.fixture + r.attr)}

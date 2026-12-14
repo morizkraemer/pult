@@ -72,11 +72,11 @@ pub struct EngineState {
     /// running sequence goes there. Flash and Temp keep it (each bump plays
     /// it again), a Go or Goto uses it up.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub loaded: BTreeMap<SequenceId, f32>,
+    pub loaded: BTreeMap<SequenceId, f64>,
     /// Number of the cue each sequence last played (MA3 Restart Mode
     /// Current / Next start from it after Off).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub last_cue: BTreeMap<SequenceId, f32>,
+    pub last_cue: BTreeMap<SequenceId, f64>,
     /// Recent Learn taps per speed master (engine seconds).
     #[serde(skip)]
     pub taps: BTreeMap<SpeedMasterId, Vec<f64>>,
@@ -133,7 +133,7 @@ pub enum PhaserSource {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PreviewCue {
     pub sequence: SequenceId,
-    pub cue: f32,
+    pub cue: f64,
 }
 
 /// One attribute fading after a programmer change.
@@ -743,13 +743,13 @@ pub enum StateError {
     #[error("already at the top (no Down to go back from)")]
     NotDown,
     #[error("cue {0} already exists; store with overwrite or merge")]
-    CueExists(f32),
+    CueExists(f64),
     #[error("nothing on page {0} slot {1}")]
     EmptySlot(u16, u16),
     #[error("preset {0} already exists; store with merge or overwrite")]
     PresetExists(String),
     #[error("no cue {0} to {1}")]
-    NoCue(f32, &'static str),
+    NoCue(f64, &'static str),
     #[error("no programmer phaser moves {0} on the selection (set a value in step 2 first)")]
     NoPhaser(String),
     #[error("{0}")]
@@ -1074,7 +1074,7 @@ impl EngineState {
         &mut self,
         show: &Show,
         seq: SequenceId,
-        number: f32,
+        number: f64,
         now: f64,
     ) -> Result<(), StateError> {
         let s = show
@@ -3316,7 +3316,7 @@ impl EngineState {
         &mut self,
         show: &Show,
         seq: SequenceId,
-        number: f32,
+        number: f64,
     ) -> Result<(), StateError> {
         let s = show
             .sequence(seq)
@@ -3368,7 +3368,10 @@ impl EngineState {
         // (Flash, Temp, Swap) act as usual; the others wait for the
         // release and are dropped when the encoder was turned meanwhile.
         if e.turns.hold.is_some() {
-            let holds = matches!(func, KeyFunction::Flash | KeyFunction::Temp | KeyFunction::Swap);
+            let holds = matches!(
+                func,
+                KeyFunction::Flash | KeyFunction::Temp | KeyFunction::Swap
+            );
             if pressed {
                 self.held_turn.insert(exec, false);
                 if !holds {
@@ -3391,7 +3394,13 @@ impl EngineState {
     /// Turns an executor's encoder (or screen knob) by `steps` detents.
     /// Returns false when the turn should move the executor's value (the
     /// caller does that, as before); true when it fired key functions.
-    pub fn executor_turn(&mut self, show: &Show, exec: ExecutorId, steps: i32, now: f64) -> Result<bool, StateError> {
+    pub fn executor_turn(
+        &mut self,
+        show: &Show,
+        exec: ExecutorId,
+        steps: i32,
+        now: f64,
+    ) -> Result<bool, StateError> {
         let e = show
             .executor(exec)
             .ok_or(StateError::Unknown("executor", exec))?;
@@ -3787,14 +3796,14 @@ pub fn store_cue(
     show: &mut Show,
     state: &EngineState,
     seq: SequenceId,
-    number: Option<f32>,
+    number: Option<f64>,
     name: Option<String>,
     fade: Option<f32>,
     mode: crate::edit::StoreMode,
     cue_only: bool,
     filter: &[PresetKind],
     shield: crate::tracking::Shield,
-) -> Result<f32, StateError> {
+) -> Result<f64, StateError> {
     store_cue_with(
         show, state, seq, number, name, fade, mode, cue_only, filter, shield, false,
     )
@@ -3809,7 +3818,7 @@ pub fn store_cue_with(
     show: &mut Show,
     state: &EngineState,
     seq: SequenceId,
-    number: Option<f32>,
+    number: Option<f64>,
     name: Option<String>,
     fade: Option<f32>,
     mode: crate::edit::StoreMode,
@@ -3817,8 +3826,9 @@ pub fn store_cue_with(
     filter: &[PresetKind],
     shield: crate::tracking::Shield,
     skip_tracked: bool,
-) -> Result<f32, StateError> {
+) -> Result<f64, StateError> {
     use crate::edit::StoreMode;
+    let number = number.map(crate::model::cue_number);
     // MA3 stores anything empty: with nothing in the programmer a new cue
     // (and its sequence) is made empty. An existing cue is left alone.
     let cue_exists = number.is_some_and(|n| {
@@ -4399,7 +4409,7 @@ pub fn update_cues(
     show: &mut Show,
     state: &EngineState,
     only: Option<SequenceId>,
-    cue: Option<f32>,
+    cue: Option<f64>,
     mode: UpdateMode,
     cue_only: bool,
 ) -> Result<usize, StateError> {

@@ -145,7 +145,7 @@ pub fn copy_into(
 
 /// Cues whose lines use the target are cooked again at once.
 fn finish(show: &mut Show, pool: IntoPool, to: u32, now_in: bool) -> Result<bool, EditError> {
-    let cues: Vec<(SequenceId, f32)> = show
+    let cues: Vec<(SequenceId, f64)> = show
         .sequences
         .iter()
         .flat_map(|s| s.cues.iter().map(move |c| (s, c)))

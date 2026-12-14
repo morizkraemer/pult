@@ -20,7 +20,7 @@ fn line(f: u32, vals: &[(Attribute, f32)]) -> CueLine {
     )
 }
 
-fn cue(n: f32, lines: Vec<CueLine>) -> Cue {
+fn cue(n: f64, lines: Vec<CueLine>) -> Cue {
     Cue {
         number: n,
         lines,
@@ -64,7 +64,7 @@ fn val(show: &Show, st: &EngineState, now: f64, f: u32, a: Attribute) -> f32 {
 fn state_at(
     show: &Show,
     s: u32,
-    n: f32,
+    n: f64,
 ) -> std::collections::BTreeMap<(FixtureId, Attribute), f32> {
     let s = show.sequence(s).unwrap();
     let idx = s.cues.iter().position(|c| c.number == n).unwrap();
@@ -78,7 +78,7 @@ fn edit(show: &mut Show, json: &str) -> Result<serde_json::Value, String> {
         .map_err(|e| e.to_string())
 }
 
-fn store(show: &mut Show, st: &EngineState, s: u32, n: f32, mode: StoreMode, shield: Shield) {
+fn store(show: &mut Show, st: &EngineState, s: u32, n: f64, mode: StoreMode, shield: Shield) {
     store_cue(show, st, s, Some(n), None, None, mode, false, &[], shield).unwrap();
 }
 
@@ -188,7 +188,7 @@ fn tracking_distance_brings_the_old_value_back() {
         } else {
             line(32, &[(DIM, n as f32 / 10.0)])
         };
-        cues.push(cue(n as f32, vec![l]));
+        cues.push(cue(n as f64, vec![l]));
     }
     let mut show = show_with(vec![seq(10, true, cues)]);
     edit(
@@ -465,7 +465,7 @@ fn off_when_overridden() {
 
 // ---- Skip tracked values (dot2-style store setting) ----
 
-fn store_skip(show: &mut Show, st: &EngineState, s: u32, n: f32, mode: StoreMode, skip: bool) {
+fn store_skip(show: &mut Show, st: &EngineState, s: u32, n: f64, mode: StoreMode, skip: bool) {
     pult_core::state::store_cue_with(
         show,
         st,
@@ -482,7 +482,7 @@ fn store_skip(show: &mut Show, st: &EngineState, s: u32, n: f32, mode: StoreMode
     .unwrap();
 }
 
-fn own(show: &Show, s: u32, n: f32) -> Vec<(FixtureId, Attribute, f32)> {
+fn own(show: &Show, s: u32, n: f64) -> Vec<(FixtureId, Attribute, f32)> {
     let s = show.sequence(s).unwrap();
     let c = s.cues.iter().find(|c| c.number == n).unwrap();
     c.lines

@@ -2093,7 +2093,7 @@ mod tests {
                 LineContent::Values(vals.iter().cloned().collect()),
             )
         };
-        let cue = |n: f32, l: CueLine| Cue {
+        let cue = |n: f64, l: CueLine| Cue {
             number: n,
             lines: vec![l],
             ..Default::default()

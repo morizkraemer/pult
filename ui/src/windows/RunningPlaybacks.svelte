@@ -12,6 +12,7 @@
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { ui } from '../lib/ui.svelte';
   import { runningRows, type RunningRow } from '../lib/executors';
+  import { cueNum } from '../lib/execDisplay';
 
   let rawW = $state(0);
   let rawH = $state(0);
@@ -35,7 +36,7 @@
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   const cueText = (r: RunningRow) => {
     const pb = r.playback;
-    return `${pb.cue_number}${pb.cue_name ? ' ' + pb.cue_name : ''}${pb.next_cue_number != null ? ' → ' + pb.next_cue_number : ''}${pb.paused ? ' · paused' : ''}`;
+    return `${cueNum(pb.cue_number)}${pb.cue_name ? ' ' + pb.cue_name : ''}${pb.next_cue_number != null ? ' → ' + cueNum(pb.next_cue_number) : ''}${pb.paused ? ' · paused' : ''}`;
   };
 </script>
 

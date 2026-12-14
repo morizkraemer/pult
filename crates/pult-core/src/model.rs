@@ -2026,10 +2026,31 @@ fn yes() -> bool {
     true
 }
 
+/// Cue numbers have at most 3 decimals (MA3: 0.001 to 9999.999). Rounds
+/// float noise away, e.g. 2.0999999046325684 (an f32 2.1 widened to f64,
+/// as older Pult builds saved it) becomes 2.1.
+pub fn cue_number(n: f64) -> f64 {
+    if !n.is_finite() {
+        return n;
+    }
+    (n * 1000.0).round() / 1000.0
+}
+
+pub fn de_cue_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+    f64::deserialize(d).map(cue_number)
+}
+
+pub fn de_opt_cue_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    Option::<f64>::deserialize(d).map(|n| n.map(cue_number))
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Cue {
     /// Display number (1, 1.5, 2 …). Order in the list is the playback order.
-    pub number: f32,
+    /// f64 rounded to 3 decimals like MA3 (see [`cue_number`]), so 2.1
+    /// stays 2.1 all the way to the UI.
+    #[serde(deserialize_with = "de_cue_number")]
+    pub number: f64,
     #[serde(default)]
     pub name: String,
     /// MA3 Appearance (see [`crate::appearance`]).
@@ -2065,8 +2086,12 @@ pub struct Cue {
     /// MA3 Tracking Distance: values stored in this cue track up to and
     /// including this cue number; after it, what was there before comes
     /// back. `None` = until changed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub track_until: Option<f32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_opt_cue_number"
+    )]
+    pub track_until: Option<f64>,
     /// MA3 Break: storing into an earlier cue never changes what this cue
     /// shows for these feature groups (empty = all); the old values are
     /// written into this cue instead. `None` = no break.
@@ -2369,7 +2394,10 @@ pub struct Executor {
 pub enum TurnAction {
     #[default]
     Value,
-    Keys { left: KeyFunction, right: KeyFunction },
+    Keys {
+        left: KeyFunction,
+        right: KeyFunction,
+    },
 }
 
 /// MA3 encoder left / right handles of an executor, plus a Pult layer:
