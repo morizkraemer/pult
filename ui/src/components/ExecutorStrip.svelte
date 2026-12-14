@@ -69,7 +69,7 @@
     use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
     {#if look}<Look {look} inset={4} below={16} />{/if}
     <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}{#if xg}<span class="xg" title="Exclusive group {xg}: a Go here turns the others in the group off">X{xg}</span>{/if}</span>
-    {#if mode !== 'big' || compact}<span class="name">{x.name || ' '}</span>{/if}
+    <span class="name">{x.name || ' '}</span>
     {#if stack && !compact}<ExecBody {x} {mode} />{:else}<span class="info">{x.info}</span>{/if}
   </button>
   {#if !compact}

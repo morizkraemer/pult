@@ -72,10 +72,11 @@
   const col = $derived(x.running ? 'var(--run)' : '#e2b93b');
 </script>
 
-{#if look === 'dial' && !(h > 0 && h < 100)}
+{#if look === 'dial' && !(h > 0 && h < (stack && mode !== 'value' ? 150 : 100))}
   <div class="kd" bind:clientHeight={h} class:s={size === 'S'} class:off={!on} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
     {#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
-    {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}{#if on && size !== 'S'}<span class="m pc2">{fn} {pct}</span>{/if}</div>
+    {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if on && size !== 'S'}<span class="m fnk">{fn}</span><span class="m pc2">{pct}</span>{/if}</div>
+      {#if size !== 'S'}<div class="nmr">{x.name}</div>{/if}
       {#if stack && mode !== 'value'}<div class="stk"><ExecBody {x} {mode} small /></div>{/if}{/if}
     <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
       <svg viewBox="0 0 100 100">
@@ -96,11 +97,14 @@
       <div class="hd">
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>
         {:else}<span class="m num">{kw > 0 && kw < 70 ? x.slot : `${page}.${x.slot}`}</span>{#if h > 0 && h < 40}<span class="nm1">{x.name}</span>{:else if on}<span class="m fn">{fn}</span>{/if}{/if}
-        {#if !slim}{@render icon()}{/if}
+        {#if !slim && !(mode === 'value' && !(h > 0 && h < 40))}{@render icon()}{/if}
       </div>
       {#if !second && !(h > 0 && h < 40)}
-        {#if mode !== 'big'}<span class="name">{x.name || ' '}</span>{/if}
-        {#if stack && mode !== 'value'}<ExecBody {x} {mode} small />{:else if x.info && x.isSequence}<span class="inf">{x.info}</span>{/if}
+        <span class="name">{x.name || ' '}</span>
+        {#if mode === 'value' && !fader && !slim}<div class="bigk"><svg viewBox="0 0 100 100"><path d={arc(40, 1)} class="track" />{#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}</svg><span class="m bp">{on ? pct : ''}</span></div>
+        {:else if mode === 'value' && !slim}<ExecBody {x} {mode} small />
+        {:else if mode === 'value'}<span class="m inf">{on ? pct : ''}</span>
+        {:else if stack}<ExecBody {x} {mode} small />{:else if x.info && x.isSequence}<span class="inf">{x.info}</span>{/if}
       {/if}
       {#if slim}<div class="iconrow">{@render icon()}</div>{/if}
     </div>
@@ -132,6 +136,8 @@
   .kd .dial { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; justify-content: center; align-items: center; touch-action: none; cursor: ns-resize; }
   .kd svg { height: 100%; max-height: 92px; max-width: 100%; aspect-ratio: 1; }
   .kd .key { flex: none; }
+  .kd .fnk { font-size: 9px; color: #c9b36a; }
+  .kd .nmr { flex: none; padding: 0 3px; font-size: 13px; font-weight: 600; color: #eee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
   .pc2 { font-size: 10px; color: #e2b93b; margin-left: auto; }
   .fn2 { font-size: 10px; color: #c9b36a; letter-spacing: .02em; }
   .kd .cap { fill: #262626; stroke: #333; stroke-width: 1.5; }
@@ -156,6 +162,9 @@
   .kt .mini.mf { width: 12px; }
   .kt .mf .ft { fill: #2c2c2c; }
   .kt .mf .fk { fill: #cfcfcf; }
+  .kt .bigk { flex: 1; min-height: 0; position: relative; display: flex; justify-content: center; align-items: center; }
+  .kt .bigk svg { height: 100%; max-height: 90px; max-width: 100%; aspect-ratio: 1; }
+  .kt .bigk .bp { position: absolute; font-size: 12px; color: #e8e8e8; }
   .kt .iconrow { margin-top: auto; display: flex; justify-content: center; flex: none; }
   .kt .iconrow .mini { margin: 0; }
   .kt .nm1 { font-size: 11px; color: #e0e0e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

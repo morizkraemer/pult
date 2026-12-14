@@ -38,7 +38,7 @@
   {#if keyOnly}<span class="ko">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
   {:else}
     <span class="m num">{page}.{x.slot}</span>
-    {#if small}<span class="nm">{x.name}</span>{:else if mode !== 'big'}<span class="nm">{x.name || ' '}</span>{/if}
+    {#if small}<span class="nm">{x.name}</span>{:else}<span class="nm">{x.name || ' '}</span>{/if}
     {#if stack && !small}<ExecBody {x} {mode} small />{/if}
     {#if !small}<span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>{/if}
   {/if}

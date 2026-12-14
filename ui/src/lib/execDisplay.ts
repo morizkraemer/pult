@@ -5,24 +5,23 @@
 //   cues:  number and name, then the cue stack: the current cue
 //          highlighted and the cues after it, as many as fit.
 //   next:  current cue, next cue and its fade / delay.
-//   value: the fader level, big.
-//   big:   the name, big (up to 3 lines).
+//   value: the name and the level, big (a big knob on knobs).
 import type { Show } from './types';
 import type { ExecView } from './executors';
 
-export type ExecDisplay = 'name' | 'cues' | 'next' | 'value' | 'big';
+export type ExecDisplay = 'name' | 'cues' | 'next' | 'value';
 export const EXEC_DISPLAYS: { id: ExecDisplay; label: string; hint: string; seq?: boolean }[] = [
   { id: 'name', label: 'Name', hint: 'name and current → next cue' },
   { id: 'cues', label: 'Cue stack', hint: 'the current cue and the cues after it', seq: true },
   { id: 'next', label: 'Next cue', hint: 'current cue, next cue and its timing', seq: true },
-  { id: 'value', label: 'Value', hint: 'the fader level, big' },
-  { id: 'big', label: 'Big name', hint: 'the name in large letters' },
+  { id: 'value', label: 'Value', hint: 'the name and the level, big' },
 ];
 
 export function displayOf(show: Show | null | undefined, id: number | null | undefined): ExecDisplay {
   if (id == null) return 'name';
   const m = show?.ui?.exec_display as Record<string, ExecDisplay> | undefined;
-  const v = m?.[String(id)];
+  const raw = m?.[String(id)] as string | undefined;
+  const v = (raw === 'big' ? 'value' : raw) as ExecDisplay | undefined; // 'big' (Big name) merged into Value
   return EXEC_DISPLAYS.some((d) => d.id === v) ? v! : 'name';
 }
 
