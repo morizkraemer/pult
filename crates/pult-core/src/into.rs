@@ -33,9 +33,29 @@ pub enum IntoPool {
     Matricks,
 }
 
+/// How Copy into puts the source into the target (MA3 Copy /Merge and
+/// /Overwrite).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IntoMode {
+    /// What the source sets replaces the same feature in the target; the
+    /// rest of the target stays.
+    #[default]
+    Merge,
+    /// The target becomes an exact copy of the source.
+    Overwrite,
+}
+
 /// Applies Copy into. `from` / `to` are ids (presets by id, not number).
-/// Returns whether the target holds the source afterwards.
-pub fn copy_into(show: &mut Show, pool: IntoPool, from: u32, to: u32) -> Result<bool, EditError> {
+/// Returns whether the target holds the source afterwards. Tapping again
+/// when it already holds it takes it back out (Overwrite: empties it).
+pub fn copy_into(
+    show: &mut Show,
+    pool: IntoPool,
+    from: u32,
+    to: u32,
+    mode: IntoMode,
+) -> Result<bool, EditError> {
     let unknown = |what: &'static str, id: u32| EditError::Unknown(what, id.to_string());
     if from == to {
         return Err(EditError::Invalid("copy into itself".into()));
@@ -52,8 +72,13 @@ pub fn copy_into(show: &mut Show, pool: IntoPool, from: u32, to: u32) -> Result<
                 .iter_mut()
                 .find(|g| g.id == to)
                 .ok_or_else(|| unknown("group", to))?;
-            let held = !src.is_empty() && src.iter().all(|f| dst.fixtures.contains(f));
-            if held {
+            let held = match mode {
+                IntoMode::Merge => !src.is_empty() && src.iter().all(|f| dst.fixtures.contains(f)),
+                IntoMode::Overwrite => dst.fixtures == src,
+            };
+            if mode == IntoMode::Overwrite {
+                dst.fixtures = if held { vec![] } else { src };
+            } else if held {
                 dst.fixtures.retain(|f| !src.contains(f));
             } else {
                 for f in src {
@@ -81,6 +106,11 @@ pub fn copy_into(show: &mut Show, pool: IntoPool, from: u32, to: u32) -> Result<
                     src.kind
                 )));
             }
+            if mode == IntoMode::Overwrite {
+                let held = same_values(&src, dst);
+                overwrite(if held { None } else { Some(&src) }, dst);
+                return finish(show, pool, to, !held);
+            }
             let held = preset_holds(&src, dst);
             if held {
                 take_out(&src, dst);
@@ -99,11 +129,22 @@ pub fn copy_into(show: &mut Show, pool: IntoPool, from: u32, to: u32) -> Result<
                 .iter_mut()
                 .find(|m| m.id == to)
                 .ok_or_else(|| unknown("MAtricks", to))?;
-            let (m, held) = merge_matricks(&src, &dst.matricks);
+            let (m, held) = match mode {
+                IntoMode::Merge => merge_matricks(&src, &dst.matricks),
+                IntoMode::Overwrite if same_matricks(&src, &dst.matricks) => {
+                    (Matricks::default(), true)
+                }
+                IntoMode::Overwrite => (src, false),
+            };
             dst.matricks = m;
             !held
         }
     };
+    finish(show, pool, to, now_in)
+}
+
+/// Cues whose lines use the target are cooked again at once.
+fn finish(show: &mut Show, pool: IntoPool, to: u32, now_in: bool) -> Result<bool, EditError> {
     let cues: Vec<(SequenceId, f32)> = show
         .sequences
         .iter()
@@ -209,6 +250,24 @@ fn take_out(src: &Preset, dst: &mut Preset) {
     tidy(dst);
 }
 
+/// Same values and phaser (Overwrite: the target already is the source).
+fn same_values(src: &Preset, dst: &Preset) -> bool {
+    !is_empty(src)
+        && src.global == dst.global
+        && src.per_type == dst.per_type
+        && src.per_fixture == dst.per_fixture
+        && src.phaser == dst.phaser
+}
+
+/// The target's values and phaser become the source's (None: emptied).
+fn overwrite(src: Option<&Preset>, dst: &mut Preset) {
+    dst.global = src.map(|s| s.global.clone()).unwrap_or_default();
+    dst.per_type = src.map(|s| s.per_type.clone()).unwrap_or_default();
+    dst.per_fixture = src.map(|s| s.per_fixture.clone()).unwrap_or_default();
+    dst.phaser = src.and_then(|s| s.phaser.clone());
+    dst.spread = src.and_then(|s| s.spread.clone());
+}
+
 fn tidy(p: &mut Preset) {
     p.per_type.retain(|_, v| !v.is_empty());
     p.per_fixture.retain(|_, v| !v.is_empty());
@@ -237,26 +296,77 @@ fn set_fields(m: &Matricks) -> Vec<(String, String, Value)> {
     out
 }
 
-/// Merges what `src` sets into `dst`, or resets those fields when `dst`
-/// already holds them all. Returns the result and whether it was held.
+/// The MAtricks feature a field belongs to: the grid (Blocks, Groups,
+/// Wings, Width, Shuffle, Shift, Invert and the settings on top) or one
+/// layer (Fade, Delay, Speed, Phase), on any axis.
+fn family(field: &str) -> &str {
+    match field {
+        "fade" | "delay" | "speed" | "phase" => field,
+        _ => "grid",
+    }
+}
+
+/// Every field of these families in `m`: (axis or "", field) → value
+/// (Null where unset).
+fn family_fields(m: &Value, plain: &Value, fams: &[String]) -> Vec<(String, String, Value)> {
+    let mut out = vec![];
+    for (k, pv) in plain.as_object().into_iter().flatten() {
+        if k == "active" {
+            continue;
+        }
+        if let Some(axis) = pv.as_object() {
+            let mut names: Vec<String> = axis.keys().cloned().collect();
+            for f in ["step", "fade", "delay", "speed", "phase"] {
+                if !names.iter().any(|n| n == f) {
+                    names.push(f.into());
+                }
+            }
+            for f in names {
+                if fams.iter().any(|x| x == family(&f)) {
+                    let v = m
+                        .get(k)
+                        .and_then(|a| a.get(&f))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    out.push((k.clone(), f, v));
+                }
+            }
+        } else if fams.iter().any(|x| x == "grid") {
+            out.push((
+                String::new(),
+                k.clone(),
+                m.get(k).cloned().unwrap_or(Value::Null),
+            ));
+        }
+    }
+    out
+}
+
+/// Merges `src` into `dst` by feature: each family the source sets (the
+/// grid, Fade, Delay, Speed, Phase) replaces that whole family in the
+/// target, so a Wings button also clears an old Shuffle, while a Phase
+/// button leaves the grid and the fades alone. When `dst` already holds
+/// those families as the source has them, they are reset instead.
+/// Returns the result and whether it was held.
 pub fn merge_matricks(src: &Matricks, dst: &Matricks) -> (Matricks, bool) {
-    let fields = set_fields(src);
+    let mut fams: Vec<String> = vec![];
+    for (_, f, _) in set_fields(src) {
+        let fam = family(&f).to_string();
+        if !fams.contains(&fam) {
+            fams.push(fam);
+        }
+    }
     let plain = serde_json::to_value(Matricks::default()).unwrap_or_default();
+    let s = serde_json::to_value(src).unwrap_or_default();
     let mut d = serde_json::to_value(dst).unwrap_or_default();
-    let at = |v: &Value, ax: &str, f: &str| -> Option<Value> {
-        let o = if ax.is_empty() { Some(v) } else { v.get(ax) };
-        o.and_then(|o| o.get(f)).cloned()
+    let want = family_fields(&s, &plain, &fams);
+    let held = !fams.is_empty() && family_fields(&d, &plain, &fams) == want;
+    let put = if held {
+        family_fields(&plain, &plain, &fams)
+    } else {
+        want
     };
-    let held = !fields.is_empty()
-        && fields
-            .iter()
-            .all(|(ax, f, val)| at(&d, ax, f).as_ref() == Some(val));
-    for (ax, f, val) in fields {
-        let new = if held {
-            at(&plain, &ax, &f).unwrap_or(Value::Null)
-        } else {
-            val
-        };
+    for (ax, f, new) in put {
         let o = if ax.is_empty() {
             Some(&mut d)
         } else {
@@ -271,6 +381,19 @@ pub fn merge_matricks(src: &Matricks, dst: &Matricks) -> (Matricks, bool) {
         }
     }
     (serde_json::from_value(d).unwrap_or(*dst), held)
+}
+
+/// Overwrite: the target already is the source (Active left out).
+fn same_matricks(src: &Matricks, dst: &Matricks) -> bool {
+    let a = Matricks {
+        active: true,
+        ..*src
+    };
+    let b = Matricks {
+        active: true,
+        ..*dst
+    };
+    a == b && !src.is_off()
 }
 
 #[cfg(test)]
@@ -312,13 +435,13 @@ mod tests {
             fixtures: vec![],
             grid: vec![],
         });
-        assert!(copy_into(&mut show, IntoPool::Group, 50, 60).unwrap());
-        assert!(copy_into(&mut show, IntoPool::Group, 51, 60).unwrap());
+        assert!(copy_into(&mut show, IntoPool::Group, 50, 60, IntoMode::Merge).unwrap());
+        assert!(copy_into(&mut show, IntoPool::Group, 51, 60, IntoMode::Merge).unwrap());
         assert_eq!(
             show.group(60).unwrap().fixtures,
             vec![ids[3], ids[2], ids[0]]
         );
-        assert!(!copy_into(&mut show, IntoPool::Group, 50, 60).unwrap());
+        assert!(!copy_into(&mut show, IntoPool::Group, 50, 60, IntoMode::Merge).unwrap());
         assert_eq!(show.group(60).unwrap().fixtures, vec![ids[0]]);
     }
 
@@ -338,9 +461,9 @@ mod tests {
         show.presets
             .push(preset(3, PresetKind::Dimmer, &[(Attribute::Dimmer, 1.0)]));
         show.presets.push(preset(9, PresetKind::All, &[]));
-        copy_into(&mut show, IntoPool::Preset, 1, 9).unwrap();
-        copy_into(&mut show, IntoPool::Preset, 3, 9).unwrap();
-        copy_into(&mut show, IntoPool::Preset, 2, 9).unwrap();
+        copy_into(&mut show, IntoPool::Preset, 1, 9, IntoMode::Merge).unwrap();
+        copy_into(&mut show, IntoPool::Preset, 3, 9, IntoMode::Merge).unwrap();
+        copy_into(&mut show, IntoPool::Preset, 2, 9, IntoMode::Merge).unwrap();
         let t = &show.preset(9).unwrap().global;
         assert_eq!(
             t.len(),
@@ -348,10 +471,10 @@ mod tests {
             "wheel replaced the RGB mix, dimmer stayed: {t:?}"
         );
         assert_eq!(t.get(&Attribute::ColorWheel), Some(&0.3));
-        assert!(!copy_into(&mut show, IntoPool::Preset, 3, 9).unwrap());
+        assert!(!copy_into(&mut show, IntoPool::Preset, 3, 9, IntoMode::Merge).unwrap());
         assert_eq!(show.preset(9).unwrap().global.len(), 1);
         // A colour preset can't go into a dimmer preset.
-        assert!(copy_into(&mut show, IntoPool::Preset, 1, 3).is_err());
+        assert!(copy_into(&mut show, IntoPool::Preset, 1, 3, IntoMode::Merge).is_err());
     }
 
     #[test]
@@ -367,6 +490,55 @@ mod tests {
         let (m, held) = merge_matricks(&fade, &m);
         assert!(held);
         assert_eq!((m.x.fade, m.x.delay), (None, Some([0.0, 1.5])));
+    }
+
+    #[test]
+    fn matricks_merge_replaces_whole_features() {
+        // The target has an old Shuffle and a Phase; a Wings source clears
+        // the Shuffle (same feature: the grid) and keeps the Phase.
+        let mut dst = Matricks::default();
+        dst.x.shuffle = 11022;
+        dst.x.phase = Some([0.0, 360.0]);
+        let mut wings = Matricks::default();
+        wings.x.wings = 2;
+        let (m, held) = merge_matricks(&wings, &dst);
+        assert!(!held);
+        assert_eq!(
+            (m.x.wings, m.x.shuffle, m.x.phase),
+            (2, 0, Some([0.0, 360.0]))
+        );
+        // A new Phase replaces the old one, leaves the grid.
+        let mut half = Matricks::default();
+        half.x.phase = Some([0.0, 180.0]);
+        let (m, held) = merge_matricks(&half, &m);
+        assert!(!held);
+        assert_eq!((m.x.wings, m.x.phase), (2, Some([0.0, 180.0])));
+        // Again: taken out, the grid stays.
+        let (m, held) = merge_matricks(&half, &m);
+        assert!(held);
+        assert_eq!((m.x.wings, m.x.phase), (2, None));
+    }
+
+    #[test]
+    fn overwrite_makes_an_exact_copy_and_again_empties() {
+        let mut show = sample_show();
+        let mut src = Matricks::default();
+        src.x.phase = Some([0.0, 360.0]);
+        let mut dst = Matricks::default();
+        dst.x.shuffle = 5;
+        dst.x.fade = Some([1.0, 1.0]);
+        for (id, m) in [(1, src), (2, dst)] {
+            show.matricks.push(MatricksObject {
+                id,
+                name: String::new(),
+                appearance: None,
+                matricks: m,
+            });
+        }
+        assert!(copy_into(&mut show, IntoPool::Matricks, 1, 2, IntoMode::Overwrite).unwrap());
+        assert_eq!(show.matricks_object(2).unwrap().matricks, src);
+        assert!(!copy_into(&mut show, IntoPool::Matricks, 1, 2, IntoMode::Overwrite).unwrap());
+        assert!(show.matricks_object(2).unwrap().matricks.is_off());
     }
 
     #[test]
@@ -402,7 +574,7 @@ mod tests {
         seq.cues.push(cue);
         show.sequences.push(seq);
         show.refresh_cooked();
-        copy_into(&mut show, IntoPool::Group, 50, 60).unwrap();
+        copy_into(&mut show, IntoPool::Group, 50, 60, IntoMode::Merge).unwrap();
         assert!(show.refresh_cooked().is_empty());
     }
 }

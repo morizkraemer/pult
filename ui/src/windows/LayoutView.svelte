@@ -562,7 +562,7 @@
       case 'flash': engine.fire({ cmd: 'go', sequence: seq }); break;
       case 'off': engine.fire({ cmd: 'off', sequence: seq }); break;
       case 'load': if (o.kind === 'cue') loadCue(o.id); break;
-      case 'into': if (i.into && (o.kind === 'preset' || o.kind === 'group' || o.kind === 'matricks')) copyInto(o.kind, String(o.id), i.into); break;
+      case 'into': if (i.into && (o.kind === 'preset' || o.kind === 'group' || o.kind === 'matricks')) copyInto(o.kind, String(o.id), i.into, i.intoMode); break;
     }
   }
   // ---- "set what a cue does" (thread "Drive cues from Layout variables"): elements fill a group or
@@ -577,18 +577,33 @@
   /** Preset b holds everything preset a has. */
   const presetHolds = (a?: Preset, b?: Preset) => !!a && !!b && !emptyPreset(a) && holdsVals(a.global, b.global) && holdsMap(a.per_type, b.per_type) && holdsMap(a.per_fixture, b.per_fixture)
     && (!a.phaser || JSON.stringify(a.phaser) === JSON.stringify(b.phaser));
+  /** MAtricks features (into.rs): the grid, or one layer, on any axis. */
+  const MX_LAYERS = ['fade', 'delay', 'speed', 'phase'];
+  const mxFam = (k: string) => (MX_LAYERS.includes(k) ? k : 'grid');
+  const mxPlain = (k: string) => (MX_LAYERS.includes(k) || k === 'step' ? null : (NO_AXIS as unknown as Record<string, unknown>)[k] ?? null);
+  const mxVal = (m: StoredMatricks['matricks'], ax: 'x' | 'y' | 'z', k: string) => JSON.stringify((m[ax] as unknown as Record<string, unknown>)[k] ?? mxPlain(k));
   /** What a MAtricks object sets: the fields that differ from plain (layers that are set). */
-  const mxSet = (m: StoredMatricks['matricks']) => (['x', 'y', 'z'] as const).flatMap((ax) => Object.entries(m[ax]).filter(([k, v]) => v !== null && v !== undefined && JSON.stringify(v) !== JSON.stringify((NO_AXIS as unknown as Record<string, unknown>)[k])).map(([k, v]) => ({ ax, k, v })));
-  const mxHolds = (a: number, b: number) => { const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b); return !!s && !!d && mxSet(s.matricks).length > 0 && mxSet(s.matricks).every(({ ax, k, v }) => JSON.stringify((d.matricks[ax] as unknown as Record<string, unknown>)[k]) === JSON.stringify(v)); };
+  const mxSet = (m: StoredMatricks['matricks']) => (['x', 'y', 'z'] as const).flatMap((ax) => Object.entries(m[ax]).filter(([k, v]) => v !== null && v !== undefined && JSON.stringify(v) !== JSON.stringify(mxPlain(k))).map(([k, v]) => ({ ax, k, v })));
+  /** The target holds the source: Merge, every feature the source sets is in the target as the source has it; Overwrite, the same settings. */
+  const mxHolds = (a: number, b: number, mode?: 'overwrite') => {
+    const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b);
+    if (!s || !d || mxSet(s.matricks).length === 0) return false;
+    const fams = new Set(mxSet(s.matricks).map(({ k }) => mxFam(k)));
+    const keys = (['x', 'y', 'z'] as const).flatMap((ax) => [...new Set([...Object.keys(s.matricks[ax]), ...Object.keys(d.matricks[ax]), ...MX_LAYERS])].map((k) => ({ ax, k })));
+    const top = ['shuffle_mode', 'invert_style', 'transform', 'align'] as const;
+    const topSame = top.every((k) => JSON.stringify((s.matricks as unknown as Record<string, unknown>)[k]) === JSON.stringify((d.matricks as unknown as Record<string, unknown>)[k]));
+    if (mode === 'overwrite') return topSame && keys.every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k));
+    return keys.filter(({ k }) => fams.has(mxFam(k))).every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k)) && (!fams.has('grid') || topSame);
+  };
   /** Copy into (pult-core into.rs): the engine merges the element's object into the
    * target, or takes it out when the target holds it already, and updates the cues that use it. */
-  async function copyInto(kind: 'group' | 'preset' | 'matricks', src: string, dst: string) {
+  async function copyInto(kind: 'group' | 'preset' | 'matricks', src: string, dst: string, mode?: 'overwrite') {
     const ids = kind === 'preset' ? [presetOf(src)?.id, presetOf(dst)?.id] : [Number(src), Number(dst)];
     if (ids.some((x) => x === undefined)) { msg = `No ${kind} ${ids[0] === undefined ? src : dst}`; return; }
     const name = kind === 'matricks' ? 'MAtricks' : kind[0].toUpperCase() + kind.slice(1);
     try {
-      const r = await engine.send({ cmd: 'edit', op: 'copy_into', pool: kind, from: ids[0], to: ids[1] } as never) as { in?: boolean } | null;
-      ui.echo = { text: r?.in === false ? `Remove ${name} ${src} from ${dst}` : `Copy ${name} ${src} At ${dst} /Into`, error: false };
+      const r = await engine.send({ cmd: 'edit', op: 'copy_into', pool: kind, from: ids[0], to: ids[1], ...(mode ? { mode } : {}) } as never) as { in?: boolean } | null;
+      ui.echo = { text: r?.in === false ? `Remove ${name} ${src} from ${dst}` : `Copy ${name} ${src} At ${dst} ${mode ? '/Overwrite' : '/Into'}`, error: false };
     } catch (e) { msg = (e as Error).message; }
   }
   /** Same values (the target holds what this element would copy). */
@@ -1045,7 +1060,7 @@
           {@const name = inText(it) || objName(o) || '(missing)'}
           {@const intoG = o.kind === 'group' && it.action === 'into' && it.into ? show?.groups.find((g) => g.id === Number(it.into)) : undefined}
           {@const srcG = intoG ? show?.groups.find((g) => g.id === Number(o.id)) : undefined}
-          {@const mxOn = o.kind === 'matricks' && it.action === 'into' && it.into ? mxHolds(Number(o.id), Number(it.into)) : false}
+          {@const mxOn = o.kind === 'matricks' && it.action === 'into' && it.into ? mxHolds(Number(o.id), Number(it.into), it.intoMode) : false}
           {@const prInto = o.kind === 'preset' && it.action === 'into' && !!it.into}
           {@const prOn = prInto ? presetHolds(presetOf(String(o.id)), presetOf(it.into!)) : false}
           {@const rel = mxOn || prOn ? 'all' : prInto ? null : intoG ? (srcG && srcG.fixtures.length && srcG.fixtures.every((f) => intoG.fixtures.includes(f)) ? 'all' : null) : showSel ? relevance(o) : null}
@@ -1144,13 +1159,21 @@
             {#if kinds.length === 1 && kinds[0] === 'matricks' && allSame((i) => i.action) === 'into'}
               <div class="sec">Into MAtricks</div>
               {@render pick(mxPool.filter((m) => !pickedItems.some((i) => Number(i.obj?.id) === m.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No MAtricks stored yet.', POOL_COL.matricks, 'Into MAtricks')}
-              <div class="sec dim">A tap merges what this MAtricks sets (e.g. only its Fade, or only its Delay direction) into the target. Tap a lit one to take it out again. Lines using the target play it straight away.</div>
+              <div class="sec dim">A tap puts what this MAtricks sets into the target, feature by feature (grid, Fade, Delay, Speed, Phase). Tap a lit one to take it out again. Lines using the target play it straight away.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) === 'into'}
               {@const pk0 = presetOf(String(one1.obj!.id))}
               <div class="sec">Into preset</div>
               {@render pick(objList('preset').filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !pickedItems.some((i) => String(i.obj?.id) === String(o.id))).sort((a, b) => { const [ap, an] = String(a.id).split('.').map(Number), [bp, bn] = String(b.id).split('.').map(Number); return ap - bp || an - bn; }), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No presets of this kind or in the All pool.', POOL_COL.preset, 'Into preset')}
               <div class="sec dim">A tap merges this preset's values into it (Copy /Merge): presets of the same attributes replace each other. Tap a lit one to take its values out again. Lines using the target play it straight away.</div>
+            {/if}
+            {#if kinds.length === 1 && (kinds[0] === 'group' || kinds[0] === 'preset' || kinds[0] === 'matricks') && allSame((i) => i.action) === 'into'}
+              <div class="sec">Copy as</div>
+              <div class="chips">
+                {@render chip('Merge', allSame((i) => i.intoMode ?? 'merge') === 'merge', () => change((i) => ({ ...i, intoMode: undefined })), 'Replaces only what this object sets, feature by feature')}
+                {@render chip('Overwrite', allSame((i) => i.intoMode) === 'overwrite', () => change((i) => ({ ...i, intoMode: 'overwrite' })), 'The target becomes an exact copy')}
+              </div>
+              <div class="sec dim">Merge: what this object sets replaces the same feature in the target, the rest stays (a Wings button also clears an old Shuffle; a Phase button leaves the grid alone). Overwrite: the target becomes an exact copy. Either way, a tap while the target already holds it takes it out again.</div>
             {/if}
             {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) !== 'into'}
               <!-- Preset on a group: a tap selects the group and calls the preset; the element lights while the group wears it. -->

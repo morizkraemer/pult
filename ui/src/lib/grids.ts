@@ -18,6 +18,8 @@ export interface GridRow {
   action?: ElemAction;
   /** Action 'into': the target ("20", "21.20"). */
   into?: string;
+  /** Action 'into': Overwrite instead of Merge. */
+  intoMode?: 'overwrite';
   /** Presets with Default: call on this group (Group g At Preset p). */
   onGroup?: number;
   /** Look for this row (⋮); missing = the grid's. */
@@ -126,6 +128,7 @@ export function buildGrid(l: Layout, r: GridRecipe, lists: PoolLists, old: Layou
         ...(shape !== 'rect' ? { shape } : {}), ...(tile !== 'm' ? { tile } : {}),
         ...(row.action && row.action !== 'default' ? { action: row.action } : {}),
         ...(row.action === 'into' && row.into ? { into: row.into } : {}),
+        ...(row.action === 'into' && row.intoMode ? { intoMode: row.intoMode } : {}),
         ...(row.appearance != null ? { appearance: row.appearance } : {}),
         ...(row.litAppearance != null ? { litAppearance: row.litAppearance } : {}),
         show: { action: r.action, edge: r.edge },
