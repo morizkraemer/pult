@@ -110,6 +110,6 @@
   .keys { display: grid; gap: 2px; }
   .col.kb .keys { order: 2; }
   .keys .tile { height: 46px; font-size: 11px; touch-action: none; } /* a slide must not cancel a flash */
-  .keys .tile:disabled { opacity: .3; }
+  .keys .tile:disabled { opacity: 1; color: #8a8a8a; }
   .nofader { flex: 1; background: #111; border: 1px solid #1d1d1d; }
 </style>

@@ -114,7 +114,7 @@
   .kd .cap { fill: #262626; stroke: #333; stroke-width: 1.5; }
   .kd .ptr { stroke: #ddd; stroke-width: 4; stroke-linecap: round; }
   .kd .key { height: 34px; font-size: 11px; touch-action: none; }
-  .kd .key.dis { opacity: .3; }
+  .kd .key.dis { color: #8a8a8a; }
   .kd.off .dial { cursor: default; }
   .kd.off { opacity: .55; }
   .kd.s .top { height: 12px; }
