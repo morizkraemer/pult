@@ -17,6 +17,7 @@
   import PresetSettings from './components/PresetSettings.svelte';
   import { ui } from './lib/ui.svelte';
   import { controller } from './lib/controller.svelte';
+  import { syncSurfaces } from './lib/surfaceSync.svelte';
   import Calculator from './components/Calculator.svelte';
   import { installCalcInputs } from './lib/calc.svelte';
   import { installKeyboardInputs } from './lib/keyboard.svelte';
@@ -29,6 +30,8 @@
   // Number fields open the calculator on tap (MA3), not the on-screen keyboard.
   installCalcInputs();
   installKeyboardInputs();
+  // Hardware bindings follow the surfaces (Menu > Controllers).
+  syncSurfaces();
   // Tell the engine which screen this is, again whenever the number changes.
   $effect(() => { void screens.number; rights.identify(); });
   // A latched Step (presets fill one step each) lets go on Clear and on a new

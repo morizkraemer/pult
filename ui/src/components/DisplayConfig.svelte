@@ -4,6 +4,8 @@
   import { screens } from '../lib/screen.svelte';
   import { DEFAULT_GRID, MAX_GRID, type Bars } from '../lib/layout';
   import { rights } from '../lib/rights.svelte';
+  import { engine } from '../lib/engine.svelte';
+  import { pickSurface, readControllers } from '../lib/controllers';
 
   const s = $derived(screens.screen);
   let other = $state('');
@@ -12,6 +14,8 @@
     { key: 'encoderBar', label: 'Encoder bar' }, { key: 'playbackBar', label: 'Playback bar' },
   ];
   const clamp = (n: number) => Math.max(2, Math.min(MAX_GRID, n));
+  const surfaces = $derived(readControllers(engine.show));
+  const barSurface = $derived(pickSurface(engine.show, s.bars.playbackSurface));
   const grid = (dc: number, dr: number) => screens.setGrid({ cols: clamp(s.grid.cols + dc), rows: clamp(s.grid.rows + dr) });
 </script>
 
@@ -35,6 +39,21 @@
     {#each BARS as b}<button type="button" class="btn" class:on={s.bars[b.key]} onclick={() => screens.setBars({ [b.key]: !s.bars[b.key] })}>{b.label}</button>{/each}
     <span class="dim">Bars belong to the screen; recalling a view keeps them.</span>
   </div>
+  {#if s.bars.playbackBar}
+  <div class="row"><span class="k">Playback bar</span>
+    {#each surfaces as c (c.id)}<button type="button" class="btn" class:on={barSurface?.id === c.id} onclick={() => screens.setBars({ playbackSurface: c.id })}>{c.number} {c.name}</button>{/each}
+    <span class="dim">The surface under this screen (Menu, Controllers). Every surface follows the page.</span>
+  </div>
+  <div class="row"><span class="k">Bar display</span>
+    {#each [['auto', 'Auto'], ['labels', 'Labels'], ['controls', 'Controls']] as [v, l]}
+      <button type="button" class="btn" class:on={(s.bars.playbackDisplay ?? 'auto') === v} onclick={() => screens.setBars({ playbackDisplay: v as 'auto' | 'labels' | 'controls' })}>{l}</button>
+    {/each}
+    <span class="sep"></span>
+    <span class="k2">Height</span>
+    {#each [1, 2, 3, 4] as n}<button type="button" class="btn" class:on={(s.bars.playbackRows ?? 1) === n} onclick={() => screens.setBars({ playbackRows: n })}>{n} row{n === 1 ? '' : 's'}</button>{/each}
+    <span class="dim">Auto: faders, dials and keys when the bar is tall enough, else slim labels.</span>
+  </div>
+  {/if}
   <div class="row"><span class="k">Windows</span>
     <button type="button" class="btn" class:on={s.locked} onclick={() => screens.setLocked(!s.locked)}>{s.locked ? 'Locked' : 'Lock windows'}</button>
     <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
@@ -48,6 +67,8 @@
 <style>
   .cfg { padding: 4px 0; }
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 56px; border-bottom: 1px solid #242424; padding: 6px 12px; }
+  .sep { width: 16px; }
+  .k2 { color: #a8a8a8; }
   .k { width: 130px; flex: none; color: #a8a8a8; }
   .val { min-width: 70px; color: var(--bright); font-size: 14px; }
   .btn { height: 44px; min-width: 44px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }

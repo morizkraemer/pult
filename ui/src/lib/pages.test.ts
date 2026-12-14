@@ -29,13 +29,10 @@ describe('running playbacks', () => {
   });
 });
 
-import { buttonExecutors, pageExecutors } from './executors';
+import { buttonExecutors } from './executors';
 
 describe('button executors', () => {
   const s = { ...show, executors: [...show.executors, ex(9, 2, 101, 2), ex(10, 1, 104, 1, true)] } as unknown as Show;
-  it('stay out of the fader executors', () => {
-    expect(pageExecutors(s, snap, 2, 10).length).toBe(10);
-  });
   it('list 101 up, fixed ones on every page', () => {
     const b = buttonExecutors(s, snap, 2, 101, 4);
     expect(b.map((v) => v.exec?.id ?? null)).toEqual([9, null, null, 10]);

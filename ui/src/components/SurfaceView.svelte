@@ -1,0 +1,139 @@
+<script lang="ts">
+  // A surface (Menu > Controllers) drawn in its shape: one tile per
+  // executor where its controls sit (a fader with its key, a knob with its
+  // key, a key), extras as small buttons. Used by the Playbacks window and
+  // the playback bar. All surfaces follow the current page.
+  // display 'controls': faders, dials and keys; 'labels': one slim tile
+  // per executor (drag up/down on a fader or knob tile to move it).
+  // The ring surface (the Buttons surface) draws the controller rings and
+  // lets them be dragged by their tag.
+  import { tick } from 'svelte';
+  import { engine } from '../lib/engine.svelte';
+  import { execView, type ExecView } from '../lib/executors';
+  import { extraLabel, firstSlot, PALETTE, surfaceGrid, type Controller, type ExecKind } from '../lib/controllers';
+  import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
+  import { dragRing, gridWidth, ringDrag, ringFirst, rings, type ShownRing } from '../lib/ring.svelte';
+  import { rights } from '../lib/rights.svelte';
+  import ExecutorStrip from './ExecutorStrip.svelte';
+  import KnobExec from './KnobExec.svelte';
+  import StripKey from './StripKey.svelte';
+
+  // narrow: executors under 84 layout px (slim faders, tile knobs); tiny: under 56 (keys drop the name).
+  let { surface, display = 'controls', narrow = false, tiny = false }: { surface: Controller; display?: 'controls' | 'labels'; narrow?: boolean; tiny?: boolean } = $props();
+
+  const snap = $derived(engine.snap);
+  const page = $derived(snap?.state.page ?? 1);
+  const g = $derived(surfaceGrid(surface));
+  let w = $state(0), h = $state(0);
+  const views = $derived(new Map(engine.show ? g.execs.map((e) => [e.slot, execView(engine.show!, snap, page, e.slot)]) : []));
+  const W: Record<ExecKind, string> = { fader: 'minmax(0, 4fr)', knob: 'minmax(0, 1.6fr)', key: 'minmax(0, 1fr)' };
+  // Labels: each executor one tile on the row of its fader / knob (or key);
+  // rows that don't fit (26 px each) go, keys first, then knobs.
+  const anchorRow = (e: (typeof g.execs)[number]) => g.ys.indexOf((e.main ?? e.key)!.y);
+  const labelRows = $derived.by(() => {
+    const used = [...new Set(g.execs.map(anchorRow))].sort((a, b) => a - b);
+    const fit = Math.max(1, Math.floor((h || 9999) / 26));
+    const rank = (r: number) => ({ fader: 0, knob: 1, key: 2 })[g.rowKind[r]];
+    const keep = new Set([...used].sort((a, b) => rank(a) - rank(b) || a - b).slice(0, fit));
+    return used.filter((r) => keep.has(r));
+  });
+  const placed = $derived(display === 'labels'
+    ? g.execs.filter((e) => labelRows.includes(anchorRow(e))).map((e) => ({ ...e, row: labelRows.indexOf(anchorRow(e)), rows: 1, col: g.xs.indexOf((e.main ?? e.key)!.x), cols: 1 }))
+    : g.execs);
+  const rowsCss = $derived(display === 'labels' ? `repeat(${labelRows.length}, minmax(0, 1fr))` : g.rowKind.map((k) => W[k]).join(' '));
+  const colsCss = $derived(`repeat(${g.xs.length}, minmax(0, 1fr))`);
+  const area = (r: { row: number; col: number; rows?: number; cols?: number }) =>
+    `grid-row:${r.row + 1} / span ${r.rows ?? 1};grid-column:${r.col + 1} / span ${r.cols ?? 1}`;
+
+  // The same sequence on several executors: a rail in one colour on each, so they read as one.
+  const rails = $derived.by(() => {
+    const count = new Map<number, number>();
+    for (const x of views.values()) if (x.sequence != null) count.set(x.sequence, (count.get(x.sequence) ?? 0) + 1);
+    return (x: ExecView | undefined) => (x?.sequence != null && (count.get(x.sequence) ?? 0) > 1 ? PALETTE[(x.sequence + 2) % PALETTE.length] : '');
+  });
+
+  // An extra tapped on screen does what its control does (command keys, pages, blackout).
+  function extraTap(p: string) {
+    if (p.startsWith('key:')) [...COMMAND_KEYS, ...CONTROLLER_KEYS].find((k) => k.l === p.slice(4))?.act();
+    else if (p === 'page_next' || p === 'page_prev') engine.fire({ cmd: 'page', page: Math.max(1, page + (p === 'page_next' ? 1 : -1)) });
+    else if (p.startsWith('page:')) engine.fire({ cmd: 'page', page: Number(p.slice(5)) });
+    else if (p === 'blackout') engine.fire({ cmd: 'blackout', on: !snap?.state.blackout });
+  }
+  const tappable = (p: string) => p.startsWith('key:') || p.startsWith('page') || p === 'blackout';
+
+  // Rings: only on the surface they move on.
+  const isRing = $derived(firstSlot(surface) === ringFirst(engine.show?.input));
+  const ringList = $derived(isRing ? rings(engine.show).filter((r) => r.area === 'buttons') : []);
+  const grid = $derived(gridWidth(engine.show?.input));
+  let el = $state<HTMLDivElement>();
+  let boxes = $state<{ r: ShownRing; left: number; top: number; width: number; height: number }[]>([]);
+  $effect(() => {
+    void [w, h, views, display];
+    const list = ringList;
+    tick().then(() => {
+      if (!el) return;
+      const base = el.getBoundingClientRect();
+      boxes = list.flatMap((r) => {
+        const rects: DOMRect[] = [];
+        for (let i = 0; i < r.rows; i++) for (let j = 0; j < r.cols; j++) {
+          const at = el!.querySelector<HTMLElement>(`[data-bslot="${r.origin + i * grid + j}"]`);
+          if (at) rects.push(at.getBoundingClientRect());
+        }
+        if (!rects.length) return [];
+        const l = Math.min(...rects.map((x) => x.left)), t = Math.min(...rects.map((x) => x.top));
+        return [{ r, left: l - base.left, top: t - base.top, width: Math.max(...rects.map((x) => x.right)) - l, height: Math.max(...rects.map((x) => x.bottom)) - t }];
+      });
+    });
+  });
+</script>
+
+<div class="sv" class:labels={display === 'labels'} bind:this={el} bind:clientWidth={w} bind:clientHeight={h}
+  style="grid-template-columns:{colsCss};grid-template-rows:{rowsCss}">
+  {#each placed as e (e.slot)}
+    {@const x = views.get(e.slot)}
+    {#if x}
+      <div class="ex {e.kind}" style="{area(e)};--rail:{rails(x) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined}>
+        {#if display === 'labels'}
+          {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} />
+          {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} />{/if}
+        {:else if e.kind === 'fader'}<ExecutorStrip {x} {page} keysShown={e.key ? 1 : 0} {narrow} />
+        {:else if e.kind === 'knob'}<KnobExec {x} {page} look={narrow ? 'tile' : 'dial'} size={narrow ? 'S' : 'M'} noKey={!e.key} />
+        {:else}<StripKey {x} {page} small={tiny} />{/if}
+      </div>
+    {/if}
+  {/each}
+  {#each display === 'labels' ? [] : g.extras as k (k.ctl.id)}
+    {#if k.play !== 'none'}
+      <button type="button" class="xt" style={area(k)} disabled={!tappable(k.play)} onclick={() => extraTap(k.play)}>
+        <span class="m en">{k.ctl.name ?? ''}</span><span class="ef">{extraLabel(k.play)}</span>
+      </button>
+    {/if}
+  {/each}
+  {#each boxes as b (b.r.device)}
+    <div class="ring" class:idle={!(snap?.input?.ring_on ?? []).includes(b.r.device)} class:drag={ringDrag.active && ringDrag.device === b.r.device}
+      style="left:{b.left - 2}px;top:{b.top - 2}px;width:{b.width + 4}px;height:{b.height + 4}px;--rc:{b.r.color}">
+      <span class="tag" role="slider" tabindex="-1" aria-label="Move the {b.r.tag} ring" aria-valuenow={b.r.origin} title="{b.r.device}: drag onto other buttons"
+        onpointerdown={(ev) => { if (rights.canProgram) dragRing(ev, b.r, grid); }}>{b.r.tag} <span class="gr">⠿</span></span>
+    </div>
+  {/each}
+</div>
+
+<style>
+  .sv { position: relative; height: 100%; min-height: 0; display: grid; gap: 2px; padding: 3px; box-sizing: border-box; overflow: hidden; }
+  .ex { min-width: 0; min-height: 0; display: flex; border-top: 3px solid var(--rail); }
+  .ex.key :global(.sk) { flex: 1; height: auto; min-height: 0; }
+  .ex :global(.col) { min-height: 0; }
+  .ex :global(.kd), .ex :global(.kt) { flex: 1; min-width: 0; }
+  .xt { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; text-align: left; padding: 0 6px;
+    background: #171717; border: 1px dashed #333; border-radius: 2px; color: #ddd; overflow: hidden; }
+  .xt:disabled { opacity: 1; color: #999; cursor: default; }
+  .en { font-size: 8px; color: var(--dim); white-space: nowrap; }
+  .ef { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .ring { position: absolute; border: 2px solid var(--rc); border-radius: 3px; pointer-events: none; box-sizing: border-box; }
+  .ring.idle { border-style: dashed; }
+  .ring.drag { box-shadow: 0 0 0 1px var(--rc), 0 0 12px color-mix(in srgb, var(--rc) 45%, transparent); }
+  .tag { position: absolute; top: -1px; right: -1px; padding: 0 4px; font: 700 9px/13px 'JetBrains Mono', ui-monospace, monospace; color: #111; background: var(--rc);
+    border-radius: 0 2px 0 2px; white-space: nowrap; pointer-events: auto; cursor: grab; touch-action: none; }
+  .tag::before { content: ''; position: absolute; inset: -8px 0 -10px -12px; }
+  .gr { opacity: .7; }
+</style>

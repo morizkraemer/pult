@@ -15,7 +15,7 @@ settings).
 Select a sequence by:
 
 - tapping its tile in the *Sequences* pool,
-- selecting an executor that holds it (tap its label, or `Executor 1.3`),
+- selecting an executor that holds it (tap its label, or `Executor 1.103`),
 - typing `Select Sequence 3` or just `Sequence 3`.
 
 Before you pick one, the sequence on executor 1.1 is selected.
@@ -336,7 +336,7 @@ don't visibly move while fading up. MIB runs as soon as the cue's fade ends.
 | `Load Cue 5` | Load cue 5 (MA3 Load): the next Go goes there, and a Go, Flash or Temp from off starts there. Flash and Temp keep it loaded, so every bump plays it; a Go or Goto uses it up. While a Flash or Temp holds the sequence, Load plays the cue at once (Pult addition). An off executor shows `→ 5 loaded`. |
 | `Off` | Turn off, over the off fade |
 | `Pause` | Freeze fades and triggers; Go+ resumes |
-| `Go Sequence 3`, `Go Executor 1.5` | A specific one |
+| `Go Sequence 3`, `Go Executor 1.105` | A specific one |
 
 ## Cue and sequence housekeeping
 

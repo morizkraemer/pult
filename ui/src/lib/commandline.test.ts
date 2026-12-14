@@ -312,11 +312,17 @@ describe('fans and macros', () => {
     ]);
     expect(run('At Full Thru 0').commands).toEqual([{ cmd: 'fan_attribute', attribute: 'Dimmer', from: 1, to: 0 }]);
   });
-  it('copy and move executors, between fader and button executors', () => {
+  it('executors exist only on surfaces', () => {
+    const surf = { ...show, ui: { ...(show as { ui?: object }).ui, controllers: [{ id: 'faders', name: 'Faders', number: 1, device: '', touch: true, sections: [],
+      ctls: [{ id: 'f0', kind: 'fader', x: 0, y: 0 }, { id: 'k0', kind: 'key', x: 0, y: 1 }] }] } } as never;
+    expect(run('Assign Sequence 1 At Executor 1.101', { show: surf }).commands[0]).toMatchObject({ op: 'assign', slot: 101 });
+    expect(() => run('Assign Sequence 1 At Executor 1.102', { show: surf })).toThrow(/no surface/);
+  });
+  it('copy and move executors; the key goes along', () => {
     const btn = { ...show, executors: [...show.executors, { id: 30, page: 1, slot: 101, assignment: { sequence: 1 }, fader: 'master', keys: ['temp'] }] } as never;
     for (const t of ['Move Executor 1.101 Executor 1.3', 'Move Executor 1.101 At Executor 1.3', 'Move Executor 101 At 3']) {
       expect(run(t, { show: btn }).commands[0]).toEqual({ cmd: 'edit_batch', edits: [
-        { op: 'assign', page: 1, slot: 3, assignment: { sequence: 1 }, fader: 'master' },
+        { op: 'assign', page: 1, slot: 3, assignment: { sequence: 1 }, fader: 'master', keys: ['temp'] },
         { op: 'clear_slot', page: 1, slot: 101 }] });
     }
     // Same kind keeps the keys; Copy leaves the source.

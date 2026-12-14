@@ -29,13 +29,13 @@ import MatricksPool from './MatricksPool.svelte';
 import SelectionGrid from './SelectionGrid.svelte';
 import MacrosWindow from './MacrosWindow.svelte';
 import { layoutTitle, readLayouts } from '../lib/layouts';
-import { readControllers } from '../lib/controllers';
+import { pickSurface, readControllers } from '../lib/controllers';
 import Masters from './Masters.svelte';
 import PagesPool from './PagesPool.svelte';
 import RunningPlaybacks from './RunningPlaybacks.svelte';
 import PageSelector from '../components/PageSelector.svelte';
 import ButtonExecutors from './ButtonExecutors.svelte';
-import { gridWidth, rings } from '../lib/ring.svelte';
+import { gridWidth, ringFirst, rings } from '../lib/ring.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
 import ColorPickerBar from './ColorPickerBar.svelte';
 import Help from '../components/Help.svelte';
@@ -171,14 +171,16 @@ export const WINDOWS: WindowDef[] = [
   pool('layouts', 'Layouts', 'layouts', ['Pools']),
   { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
-  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 6, h: 1 }, body: Playbacks, title: () => 'Playbacks', bar: PageSelector,
-    props: (w) => ({ settings: w.settings ?? {} }),
-    // Menu > Controllers: the strips (and knob bank) of a controller, in its shape.
+  { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 2, h: 1 }, body: Playbacks,
+    title: (w, show) => { const c = pickSurface(show, w.settings?.surface ?? w.settings?.controller); return c ? `Playbacks · ${c.number} ${c.name}` : 'Playbacks'; }, bar: PageSelector,
+    props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
+    // A surface from Menu > Controllers, drawn in its shape.
     settings: [
-      { key: 'controller', label: 'Controller', default: 'first', choices: (show) => [
-        { value: 'first', label: 'First controller' }, { value: 'none', label: 'None (10 executors)' },
-        ...readControllers(show).map((c) => ({ value: c.id, label: c.name }))] },
-      { key: 'display', label: 'Display', default: 'full', choices: () => [{ value: 'full', label: 'Faders, knobs and keys' }, { value: 'labels', label: 'Labels only (slim)' }] },
+      { key: 'surface', label: 'Surface', default: '', choices: (show) => [
+        { value: '', label: 'Ask (pick in the window)' },
+        ...readControllers(show).map((c) => ({ value: c.id, label: `${c.number} ${c.name}` }))] },
+      { key: 'display', label: 'Display', default: 'auto', choices: () => [{ value: 'auto', label: 'Auto (controls when they fit)' }, { value: 'controls', label: 'Faders, knobs and keys' }, { value: 'labels', label: 'Labels only (slim)' }] },
+      { key: 'master', label: 'Grand master', default: true, choices: () => [{ value: true, label: 'Show (wide windows)' }, { value: false, label: 'Hide' }] },
     ] },
   { type: 'button-executors', name: 'Button executors', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ButtonExecutors,
     props: (w) => ({ settings: w.settings ?? {} }),
@@ -191,10 +193,11 @@ export const WINDOWS: WindowDef[] = [
         } },
       // The row the window starts at (rows of the button grid, so columns
       // stay fixed); two windows can show different rows of buttons.
-      { key: 'first', label: 'First executor', default: 101,
+      { key: 'first', label: 'First executor', default: 'auto',
         choices: (show) => {
-          const g = gridWidth(show?.input);
-          return Array.from({ length: 16 }, (_, i) => 101 + i * g).map((n) => ({ value: n, label: `${n} (row ${Math.round((n - 101) / g) + 1})` }));
+          const g = gridWidth(show?.input), f = ringFirst(show?.input);
+          return [{ value: 'auto', label: `${f} (first of the ring surface)` },
+            ...Array.from({ length: Math.ceil(99 / g) }, (_, i) => f + i * g).map((n) => ({ value: n, label: `${n} (row ${Math.round((n - f) / g) + 1})` }))];
         } },
       // Rows in the window's bank (columns = the button grid width), MA3 fixed layout.
       { key: 'rows', label: 'Rows', default: 4,

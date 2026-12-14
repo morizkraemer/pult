@@ -8,9 +8,9 @@
   import { engine } from '../lib/engine.svelte';
   import { controller } from '../lib/controller.svelte';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
-  import { BUTTON_SLOT, execKeys, execName, keyLabel, visibleExecutor } from '../lib/executors';
+  import { execKeys, execName, keyLabel, visibleExecutor } from '../lib/executors';
   import { behaviourLabel, controlLabel, feedbackLabel, moveLabel, MODES, sameControl, targetClass, targetLabel } from '../lib/input';
-  import { gridWidth, padSlot, padText, RING_COLORS, rings as ringList } from '../lib/ring.svelte';
+  import { gridWidth, ringFirst, padSlot, padText, RING_COLORS, rings as ringList } from '../lib/ring.svelte';
   import type { Binding, InputConfig, InputControl, InputMode, InputTarget } from '../lib/types';
 
   const show = $derived(engine.show);
@@ -121,7 +121,7 @@
     modeTouched = true;
     feedback = b.feedback;
     fixedPage = b.target.kind.startsWith('executor') && 'page' in b.target && b.target.page != null;
-    kind = b.target.kind === 'executor_key' && b.target.slot >= BUTTON_SLOT ? 'button' : b.target.kind.startsWith('executor') ? 'executor' : b.target.kind === 'encoder' ? 'encoder' : b.target.kind === 'key' ? 'key'
+    kind = b.target.kind === 'executor_key' && b.target.slot >= BUTTON_SLOT && b.target.slot < BUTTON_SLOT + 99 ? 'button' : b.target.kind.startsWith('executor') ? 'executor' : b.target.kind === 'encoder' ? 'encoder' : b.target.kind === 'key' ? 'key'
       : b.target.kind === 'ring_pad' || b.target.kind === 'ring_move' || b.target.kind === 'pads_mode' ? 'ring' : 'master';
     if (b.target.kind === 'executor_fader') { slot = b.target.slot; part = 'fader'; }
     if (b.target.kind === 'executor_key') { slot = b.target.slot; part = b.target.key; }
@@ -146,7 +146,7 @@
       }
       await engine.send({ cmd: 'input_bind', binding });
       // A run of pads: the next controls (note / CC / button numbers) go to the next button executors.
-      if (run > 0 && ((target.kind === 'executor_key' && target.slot >= BUTTON_SLOT) || target.kind === 'ring_pad')) {
+      if (run > 0 && ((target.kind === 'executor_key' && target.slot >= BUTTON_SLOT && target.slot < BUTTON_SLOT + 99) || target.kind === 'ring_pad')) {
         const t = target;
         for (let i = 1; i <= run; i++) {
           const control = shiftControl(hw.control, i);
@@ -172,6 +172,8 @@
     if (c.type === 'dmx') return c.channel + i <= 512 ? { ...c, channel: c.channel + i } : null;
     return null;
   }
+  // Button executors: the keys of the ring surface (Buttons, Menu > Controllers).
+  const BUTTON_SLOT = $derived(ringFirst(show?.input));
   let bank = $state(0);
   const BUTTONS = $derived(Array.from({ length: 32 }, (_, i) => BUTTON_SLOT + bank * 32 + i));
   function relearn() { if (!inp?.learning) learn(true); }
@@ -328,7 +330,7 @@
             {/each}
           </div>
           <div class="g4">
-            {#each [0, 1, 2, 3] as b}<button type="button" class="tile c t" class:sel={bank === b} onclick={() => (bank = b)}>{BUTTON_SLOT + b * 32}–{BUTTON_SLOT + b * 32 + 31}</button>{/each}
+            {#each [0, 1, 2] as b}<button type="button" class="tile c t" class:sel={bank === b} onclick={() => (bank = b)}>{BUTTON_SLOT + b * 32}–{BUTTON_SLOT + b * 32 + 31}</button>{/each}
           </div>
         {:else if kind === 'ring'}
           <!-- The pads of the device's ring, with the button each plays now. -->

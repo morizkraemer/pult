@@ -6,7 +6,8 @@ import type { ViewAction } from './layout';
 import { parseSplitTime, type SplitTime } from './calcParse';
 export { parseSplitTime, type SplitTime };
 import { toMatricks, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
-import { BUTTON_SLOT, MAX_PAGE, visibleExecutor } from './executors';
+import { MAX_PAGE, visibleExecutor } from './executors';
+import { allSlots, readControllers } from './controllers';
 import { readLayouts } from './layouts';
 import { POOLS, isPool, poolItems, shiftMoves, netMoves, type CopyOption, type Follow, type PoolAction, type PoolKind, type UiPools } from './pools';
 export { shiftMoves, type CopyOption };
@@ -635,6 +636,12 @@ function execRef(ctx: Context, ref: string): { page: number; slot: number } {
   return { page: b ? parseInt(a) : ctx.page, slot: parseInt(b ?? a) };
 }
 
+/** Executors exist only on surfaces (Menu > Controllers); a show without surfaces takes any. */
+function onSurface(ctx: Context, slot: number) {
+  if (!readControllers(ctx.show).length || allSlots(ctx.show).has(slot)) return;
+  throw new Error(`executor ${slot} is on no surface (Menu, Controllers)`);
+}
+
 function execSequence(ctx: Context, e: Executor | undefined): number | null {
   return e && typeof e.assignment === 'object' && 'sequence' in e.assignment ? e.assignment.sequence : null;
 }
@@ -969,6 +976,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
           // Empty slot: a new sequence on the lowest free number (MA3 fills gaps), then put it on the executor.
           const id = firstFreeSequence(ctx.show.sequences);
           const { page, slot } = execRef(ctx, ref);
+          onSurface(ctx, slot);
           return { commands: [
             { cmd: 'store_cue', sequence: id, ...(p.label ? { name: p.label } : {}) },
             { cmd: 'edit', op: 'assign', page, slot, assignment: { sequence: id }, fader: 'master' },
@@ -1109,6 +1117,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
         : first.kind === 'group' ? { group_master: single(first) }
         : first.kind === 'master' ? { speed_master: speedMaster(first) } : null;
       if (!assignment) throw new Error('only a Sequence, a Group or a Master can be assigned');
+      onSurface(ctx, where.slot);
       return { commands: [{ cmd: 'edit', op: 'assign', ...where, assignment, fader: 'master' }] };
     }
 
@@ -1218,17 +1227,16 @@ export function plan(p: Parsed, ctx: Context): Plan {
         const to = execRef(ctx, String(toRef));
         if (!Number.isInteger(to.page) || !Number.isInteger(to.slot) || to.page < 1 || to.slot < 1) throw new Error(`no executor ${toRef}`);
         if (to.page === src.page && to.slot === src.slot) throw new Error('that is the same executor');
+        onSurface(ctx, to.slot);
         const taken = ctx.show.executors.find((e) => e.page === to.page && e.slot === to.slot);
-        // Between a fader and a button executor the keys start fresh (3 keys vs one).
-        const sameKind = (src.slot >= BUTTON_SLOT) === (to.slot >= BUTTON_SLOT);
-        const edits: Record<string, unknown>[] = [{ op: 'assign', page: to.page, slot: to.slot, assignment: src.assignment, fader: src.fader ?? 'master', ...(sameKind && src.keys ? { keys: src.keys } : {}) }];
+        const edits: Record<string, unknown>[] = [{ op: 'assign', page: to.page, slot: to.slot, assignment: src.assignment, fader: src.fader ?? 'master', ...(src.keys ? { keys: src.keys } : {}) }];
         if (taken) {
           // Copy asks to overwrite; Move asks to swap the two (executors sit
           // in a fixed row, so nothing shifts on).
           const want: CopyOption = p.verb === 'copy' ? 'overwrite' : 'swap';
           if (opt !== want) return ask(`Executor ${to.page}.${to.slot}`, [want]);
           if (p.verb === 'move') {
-            edits.push({ op: 'assign', page: src.page, slot: src.slot, assignment: taken.assignment, fader: taken.fader ?? 'master', ...(sameKind && taken.keys ? { keys: taken.keys } : {}) });
+            edits.push({ op: 'assign', page: src.page, slot: src.slot, assignment: taken.assignment, fader: taken.fader ?? 'master', ...(taken.keys ? { keys: taken.keys } : {}) });
             return { commands: [{ cmd: 'edit_batch', edits }] };
           }
         }

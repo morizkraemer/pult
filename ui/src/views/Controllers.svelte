@@ -1,21 +1,25 @@
 <script lang="ts">
-  // Menu > Controllers (canvas "Pult · Channel strips", #setup): draw the
-  // controller (or start from a built-in one), learn its controls, cut it
-  // into sections (strips found from the columns, knob bank, pads,
-  // extras) and say what each row plays. Saved in the show (set_ui
-  // `controllers`); every change writes the device's bindings for it
-  // (input_surface), and the Playbacks window draws its strips.
+  // Menu > Controllers (canvas "Pult · Surfaces and executors", screen E):
+  // the surfaces of the show. A surface is a controller drawn like the
+  // hardware (or a built-in one), or a touch-only surface (button page,
+  // fader bank, knob row). Surfaces define which executors exist: every
+  // control group is one executor (a key; a fader with one key; a knob
+  // with one key), numbered n01-n99 in reading order on surface n.
+  // Select a fader / knob and a key to group them, a key to stand alone.
+  // Extras are controls that play no executor (command keys, page …).
+  // Saved in the show (set_ui `controllers`); every change writes the
+  // device's bindings for it (input_surface).
   import { onDestroy, untrack } from 'svelte';
   import Window from '../components/Window.svelte';
   import Select from '../components/Select.svelte';
   import { engine } from '../lib/engine.svelte';
-  import { gridWidth } from '../lib/ring.svelte';
+  import { ringFirst } from '../lib/ring.svelte';
   import { MODES } from '../lib/input';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   const KEY_LABELS = [...new Set([...COMMAND_KEYS, ...CONTROLLER_KEYS].map((k) => k.l))];
   import {
-    bindingsFor, PALETTE, controlKey, controlLabel, ctlName, extraPlays, findSections, fromTemplate, newId, readControllers, stripRows, stripsOf, TEMPLATES,
-    type Controller, type Ctl, type CtlKind, type ExtraPlay, type RowPlay, type Section, type SectionKind,
+    bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
+    readControllers, surfaceExecs, TEMPLATES, type Controller, type Ctl, type CtlKind, type ExtraPlay, type Section,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
 
@@ -31,10 +35,17 @@
     try { await engine.send({ cmd: 'set_ui', key: 'controllers', value: next.length ? next : null }); err = ''; }
     catch (e) { err = (e as Error).message; }
   }
-  /** Writes the controller's bindings (replaces the ones it made before). */
+  /** Writes the surface's bindings (replaces the ones it made before); the ring surface also sets the rings' grid. */
   async function apply(k: Controller, empty = false) {
-    try { await engine.send({ cmd: 'input_surface', surface: k.id, bindings: empty ? [] : bindingsFor(k, gridWidth(show?.input)) }); }
-    catch (e) { err = (e as Error).message; }
+    try {
+      await engine.send({ cmd: 'input_surface', surface: k.id, bindings: empty ? [] : bindingsFor(k) });
+      if (!empty && firstSlot(k) === ringFirst(show?.input)) await ringsHere(k);
+    } catch (e) { err = (e as Error).message; }
+  }
+  /** Controller rings move on this surface: its width is the ring grid. */
+  async function ringsHere(k: Controller) {
+    const width = Math.max(1, new Set(surfaceExecs(k).map((e) => (e.main ?? e.key)!.x)).size);
+    await engine.send({ cmd: 'button_grid', width, first: firstSlot(k) });
   }
   async function update(fn: (k: Controller) => Controller) {
     if (!c) return;
@@ -43,7 +54,7 @@
     await apply(next);
   }
   async function add(t: (typeof TEMPLATES)[number]) {
-    const k = fromTemplate(t, (inp?.devices ?? []).map((d) => d.name));
+    const k = fromTemplate(t, (inp?.devices ?? []).map((d) => d.name), nextNumber(list));
     await saveList([...list, k]);
     await apply(k);
     selId = k.id; picking = false; sel = [];
@@ -58,9 +69,15 @@
     await saveList(list.filter((x) => x.id !== k.id));
     selId = null; sel = [];
   }
+  function setNumber(v: string) {
+    const n = Math.round(Number(v));
+    if (!c || !(n >= 1 && n <= 99)) return;
+    if (list.some((x) => x.id !== c.id && x.number === n)) { err = `Surface ${n} already exists.`; return; }
+    update((k) => ({ ...k, number: n }));
+  }
 
-  // Opening the page writes every controller's bindings again, so older
-  // ones pick up what newer Pult versions add (e.g. section colours).
+  // Opening the page writes every surface's bindings again, so older
+  // ones pick up what newer Pult versions add.
   let reapplied = false;
   $effect(() => { if (!reapplied && show) { reapplied = true; untrack(() => list.forEach((k) => apply(k))); } });
 
@@ -73,8 +90,11 @@
   let sel = $state<string[]>([]);
   const cols = $derived(Math.max(12, ...(c?.ctls ?? []).map((k) => k.x + 2)));
   const rows = $derived(Math.max(6, ...(c?.ctls ?? []).map((k) => k.y + 2)));
-  const secOf = (id: string) => c?.sections.findIndex((s) => s.ctls.includes(id)) ?? -1;
-  const colorOf = (id: string) => { const i = secOf(id); return i < 0 ? '' : PALETTE[i % PALETTE.length]; };
+  const extras = $derived(c ? extraIds(c) : new Set<string>());
+  const execs = $derived(c ? surfaceExecs(c) : []);
+  /** Executor each control plays (its slot), and its partner in the group. */
+  const execOf = $derived(new Map(execs.flatMap((e) => [e.main, e.key].filter((k): k is Ctl => !!k).map((k) => [k.id, e] as const))));
+  const colorOf = (id: string) => (extras.has(id) ? EXTRA_COLOR : execOf.has(id) ? EXEC_COLOR : '');
   const label = (k: Ctl) => k.name || (c ? ctlName(c, k) : '');
 
   let board = $state<HTMLDivElement>();
@@ -206,75 +226,74 @@
   const keepAlive = setInterval(() => engine.fire({ cmd: 'input_edit', lights: $state.snapshot(editLights) }), 2000);
   onDestroy(() => { clearInterval(keepAlive); engine.fire({ cmd: 'input_edit', lights: null }); });
 
-  // ---- sections ----------------------------------------------------------
-  const SKINDS: { id: SectionKind; label: string }[] = [{ id: 'strips', label: 'Strips' }, { id: 'bank', label: 'Knob bank' }, { id: 'pads', label: 'Pads' }, { id: 'extras', label: 'Extras' }];
-  function findStrips() {
-    update((k) => ({ ...k, sections: [...k.sections, ...findSections(k)] }));
+  // ---- grouping and extras -------------------------------------------------
+  const selCtls = $derived(c ? c.ctls.filter((k) => sel.includes(k.id)) : []);
+  /** One fader / knob and one key selected: they can be one executor. */
+  const pair = $derived.by(() => {
+    const m = selCtls.filter((k) => isTurn(k.kind)), ks = selCtls.filter((k) => !isTurn(k.kind));
+    return m.length === 1 && ks.length === 1 && !extras.has(m[0].id) && !extras.has(ks[0].id) ? { main: m[0], key: ks[0] } : null;
+  });
+  const grouped = $derived(selCtls.filter((k) => !extras.has(k.id) && (() => { const e = execOf.get(k.id); return !!e?.main && !!e.key; })()));
+  function group() {
+    const p = pair;
+    if (!p) return;
+    update((k) => {
+      const links = { ...(k.links ?? {}) };
+      // Whatever the key or the fader was grouped with goes free.
+      for (const [a, b] of Object.entries(links)) if (b === p.main.id || a === p.main.id) delete links[a];
+      links[p.key.id] = p.main.id;
+      return { ...k, links };
+    });
   }
-  function makeSection(kind: SectionKind) {
-    if (!c || !sel.length) return;
+  function ungroup() {
+    const ids = grouped.map((k) => execOf.get(k.id)!).flatMap((e) => [e.key!.id]);
+    update((k) => ({ ...k, links: { ...(k.links ?? {}), ...Object.fromEntries(ids.map((id) => [id, ''])) } }));
+  }
+  const resetGroups = () => update((k) => ({ ...k, links: undefined }));
+  function makeExtras(on: boolean) {
     const ids = new Set(sel);
-    const top = Math.max(0, ...c.sections.filter((s) => s.kind === 'strips').map((s) => (s.first ?? 1) + stripsOf(c, s).strips.length - 1));
-    const s: Section = {
-      id: newId('s'), kind, name: SKINDS.find((x) => x.id === kind)!.label, ctls: [...sel],
-      ...(kind === 'strips' ? { first: top + 1 } : kind === 'bank' ? { first: Math.max(11, top + 1), plays: 'exec' as const } : kind === 'pads' ? { plays: 'ring' as const } : { extras: {} }),
-    };
-    update((k) => ({ ...k, sections: [...k.sections.map((x) => ({ ...x, ctls: x.ctls.filter((i) => !ids.has(i)) })).filter((x) => x.ctls.length), s] }));
+    update((k) => {
+      const rest = k.sections.filter((s) => s.kind === 'extras');
+      const sec: Section = rest[0] ?? { id: 'extras', kind: 'extras', name: 'Extras', ctls: [], extras: {} };
+      const ctls = on ? [...new Set([...sec.ctls, ...ids])] : sec.ctls.filter((x) => !ids.has(x));
+      return { ...k, sections: ctls.length ? [{ ...sec, ctls }] : [] };
+    });
   }
-  const setSection = (id: string, patch: Partial<Section>) => update((k) => ({ ...k, sections: k.sections.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
-  const dropSection = (id: string) => update((k) => ({ ...k, sections: k.sections.filter((s) => s.id !== id) }));
-
-  function rowValue(p: RowPlay, kind: CtlKind): string {
-    if (p.plays === 'own') return 'own';
-    if (kind === 'knob' || kind === 'encoder') return `fn:${p.func ?? 'speed'}`;
-    if (kind === 'key' || kind === 'pad') return `key:${p.key ?? 0}`;
-    return 'fader';
-  }
-  function rowOptions(kind: CtlKind) {
-    const own = { value: 'own', label: 'Their own executors' };
-    if (kind === 'knob' || kind === 'encoder') return [{ value: 'fn:speed', label: 'Speed of the strip executor' }, { value: 'fn:rate', label: 'Rate of the strip executor' }, { value: 'fn:master', label: 'Master of the strip executor' }, own];
-    if (kind === 'key' || kind === 'pad') return [...[0, 1, 2, 3].map((i) => ({ value: `key:${i}`, label: `Key ${i + 1} of the strip executor` })), own];
-    return [{ value: 'fader', label: 'Fader of the strip executor' }, own];
-  }
-  function setRow(s: Section, y: number, v: string, strips: number) {
-    let p: RowPlay;
-    if (v === 'own') {
-      const used = Math.max(0, ...(c?.sections ?? []).filter((x) => x.kind === 'strips').map((x) => (x.first ?? 1) + strips - 1),
-        ...Object.values(s.rows ?? {}).map((r) => (r.plays === 'own' ? r.first + strips - 1 : 0)));
-      p = { plays: 'own', first: used + 1 };
-    } else if (v.startsWith('fn:')) p = { plays: 'strip', func: v.slice(3) as 'speed' | 'rate' | 'master' };
-    else if (v.startsWith('key:')) p = { plays: 'strip', key: Number(v.slice(4)) };
-    else p = { plays: 'strip' };
-    setSection(s.id, { rows: { ...(s.rows ?? {}), [String(y)]: p } });
-  }
-  const num = (v: string, min = 1, max = 9999) => Math.max(min, Math.min(max, Math.round(Number(v) || min)));
-  const pageStr = $derived(`${engine.snap?.state.page ?? 1}`);
-  const kindN = (s: Section, y: number) => {
-    const ks = c?.ctls.filter((k) => s.ctls.includes(k.id) && k.y === y) ?? [];
-    return `${ks.length} ${ks[0]?.kind ?? ''}${ks.length === 1 ? '' : 's'}`;
-  };
+  const setExtra = (id: string, v: ExtraPlay) => update((k) => ({
+    ...k, sections: k.sections.filter((s) => s.kind === 'extras').map((s) => ({ ...s, extras: { ...(s.extras ?? {}), [id]: v } })),
+  }));
+  const extraOf = (id: string) => c?.sections.find((s) => s.kind === 'extras')?.extras?.[id] ?? 'none';
+  const allExtras = $derived(c ? c.ctls.filter((k) => extras.has(k.id)) : []);
+  const isRing = $derived(!!c && firstSlot(c) === ringFirst(show?.input));
+  const range = (k: Controller) => { const n = surfaceExecs(k).length; return n ? `${k.number}01–${k.number}${String(n).padStart(2, '0')}` : 'no executors'; };
   const bound = $derived(c ? (show?.input?.bindings ?? []).filter((b) => b.surface === c.id).length : 0);
   const devices = $derived([...new Set([...(inp?.devices ?? []).map((d) => d.name), ...(c?.device ? [c.device] : [])])]);
+  const touchT = TEMPLATES.filter((t) => t.touch), hardT = TEMPLATES.filter((t) => !t.touch);
 </script>
 
 <div class="ctl">
-  <Window title="Controllers" info="drawn like the hardware" style="width:250px;flex:none">
+  <Window title="Surfaces" info="they define the executors" style="width:250px;flex:none">
     <div class="col">
       {#each list as k (k.id)}
         <button type="button" class="tile dev" class:sel={c?.id === k.id && !picking} onclick={() => { selId = k.id; picking = false; sel = []; }}>
-          <span class="nm">{k.name}</span>
-          <span class="l dim">{k.device || 'screen only'} · {k.sections.filter((s) => s.kind === 'strips').map((s) => `${stripsOf(k, s).strips.length} strips`).join(', ') || 'no strips yet'}</span>
+          <span class="nm"><span class="m sn2">{k.number}</span> {k.name}</span>
+          <span class="l dim">{k.touch ? 'touch only' : k.device || 'no device'} · {range(k)}</span>
         </button>
       {/each}
-      <button type="button" class="tile c sm" class:sel={picking} onclick={() => (picking = !picking)}>+ New controller</button>
-      <div class="hint dim">Draw your controller once: its knobs, faders and keys where they sit. Columns become strips (one executor each), the rest knob banks, pads and extras. The Playbacks window then shows the strips in the same order.</div>
+      <button type="button" class="tile c sm" class:sel={picking} onclick={() => (picking = !picking)}>+ New surface</button>
+      <div class="hint dim">Executors exist only on surfaces: surface 2 has executors 201-299, in reading order. A fader or knob with the key under it is one executor; every other key is one too. Playbacks windows and each screen's playback bar show a surface.</div>
     </div>
   </Window>
 
   {#if picking || !c}
-    <Window title="New controller" info="start from one Pult knows, or draw your own" style="flex:1">
+    <Window title="New surface" info="touch only, or a controller Pult knows, or your own" style="flex:1">
       <div class="tpl">
-        {#each TEMPLATES as t (t.id)}
+        <span class="gh dim">Touch only</span>
+        {#each touchT as t (t.id)}
+          <button type="button" class="tile tp" onclick={() => add(t)}><span class="nm">{t.name}</span><span class="l dim2">{t.note}</span></button>
+        {/each}
+        <span class="gh dim">Hardware</span>
+        {#each hardT as t (t.id)}
           {@const dev = t.match ? (inp?.devices ?? []).find((d) => d.name.toLowerCase().includes(t.match)) : null}
           <button type="button" class="tile tp" onclick={() => add(t)}>
             <span class="row"><span class="nm">{t.name}</span>{#if dev}<span class="m pb">{dev.online ? 'plugged in' : 'seen'}</span>{/if}</span>
@@ -284,13 +303,15 @@
       </div>
     </Window>
   {:else}
-    <Window title={c.name} info="{c.device || 'no device'} · {bound} binding{bound === 1 ? '' : 's'} · controller input paused while this page is open" style="flex:1">
-      {#snippet right()}<button type="button" class="tile c xs" class:warn={delArmed} onclick={remove}>{delArmed ? 'Tap again: delete' : 'Delete controller'}</button>{/snippet}
+    <Window title="{c.number} {c.name}" info={c.touch ? 'touch only' : `${c.device || 'no device'} · ${bound} binding${bound === 1 ? '' : 's'} · controller input paused while this page is open`} style="flex:1">
+      {#snippet right()}<button type="button" class="tile c xs" class:warn={delArmed} onclick={remove}>{delArmed ? 'Tap again: delete' : 'Delete surface'}</button>{/snippet}
       <div class="ed">
         <div class="bar">
-          <input class="nmi" value={c.name} aria-label="Controller name" onchange={(e) => update((k) => ({ ...k, name: e.currentTarget.value || k.name }))} />
-          <Select label="Device" value={c.device} placeholder="Screen only" onchange={(v) => update((k) => ({ ...k, device: v }))}
-            options={[{ value: '', label: 'Screen only (no hardware)' }, ...devices.map((d) => ({ value: d, label: d }))]} />
+          <span class="dim">Surface</span>
+          <input class="n" type="number" min="1" max="99" value={c.number} aria-label="Surface number" data-calc="off" onchange={(e) => setNumber(e.currentTarget.value)} />
+          <input class="nmi" value={c.name} aria-label="Surface name" onchange={(e) => update((k) => ({ ...k, name: e.currentTarget.value || k.name }))} />
+          <Select label="Device" value={c.touch ? '__touch' : c.device} placeholder="No device yet" onchange={(v) => update((k) => (v === '__touch' ? { ...k, device: '', touch: true } : { ...k, device: v, touch: undefined }))}
+            options={[{ value: '__touch', label: 'Touch only (no hardware)' }, { value: '', label: 'No device yet (pick it when plugged in)' }, ...devices.map((d) => ({ value: d, label: d }))]} />
           <span class="sp"></span>
           {#each [{ id: 'select', label: 'Select' }, ...KINDS] as t}
             <button type="button" class="tile c xs" class:sel={tool === t.id} onclick={() => (tool = t.id as typeof tool)}>{t.id === 'select' ? '⬚ Select' : `+ ${t.label}`}</button>
@@ -302,28 +323,38 @@
           <Select label="Kind" value={rowKind} onchange={(v) => (rowKind = v)} options={KINDS.map((k) => ({ value: k.id, label: `${k.label}s` }))} />
           <button type="button" class="tile c xs" onclick={addRow}>Add row</button>
           <span class="sp"></span>
-          {#if queue.length}
-            <span class="m wait">Move: {label(c.ctls.find((k) => k.id === queue[0])!)} ({queue.length} left)</span>
-            <button type="button" class="tile c xs" onclick={() => { queue = queue.slice(1); if (!queue.length) learn(false); }}>Skip</button>
-            <button type="button" class="tile c xs" onclick={learnStop}>Stop learning</button>
-          {:else}
-            <button type="button" class="tile c xs" disabled={!c.ctls.length} onclick={() => learnStart(sel.length ? sel : c.ctls.filter((k) => !k.control).map((k) => k.id))}>
-              {sel.length ? `Learn ${sel.length} selected` : 'Learn in order'}</button>
+          {#if !c.touch && c.device}
+            {#if queue.length}
+              <span class="m wait">Move: {label(c.ctls.find((k) => k.id === queue[0])!)} ({queue.length} left)</span>
+              <button type="button" class="tile c xs" onclick={() => { queue = queue.slice(1); if (!queue.length) learn(false); }}>Skip</button>
+              <button type="button" class="tile c xs" onclick={learnStop}>Stop learning</button>
+            {:else}
+              <button type="button" class="tile c xs" disabled={!c.ctls.length} onclick={() => learnStart(sel.length ? sel : c.ctls.filter((k) => !k.control).map((k) => k.id))}>
+                {sel.length ? `Learn ${sel.length} selected` : 'Learn in order'}</button>
+            {/if}
           {/if}
         </div>
         <div class="board-wrap">
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="board" bind:this={board} style="width:{cols * CELL}px;height:{rows * CELL}px;--cell:{CELL}px" class:place={tool !== 'select'}
             onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
+            {#each execs as e (e.slot)}
+              {#if e.main && e.key && !moving}
+                {@const x0 = Math.min(e.main.x, e.key.x)} {@const y0 = Math.min(e.main.y, e.key.y)}
+                <div class="grp" style="left:{x0 * CELL}px;top:{y0 * CELL}px;width:{(Math.abs(e.main.x - e.key.x) + 1) * CELL}px;height:{(Math.abs(e.main.y - e.key.y) + 1) * CELL}px"></div>
+              {/if}
+            {/each}
             {#each c.ctls as k (k.id)}
               {@const p = shift(k)}
               {@const lv = live(k)}
-              <div class="cx {k.kind}" class:lit={lv.on} class:sel={sel.includes(k.id)} class:learn={queue[0] === k.id} class:unl={!k.control && !!c.device}
-                style="left:{p.x * CELL + 2}px;top:{p.y * CELL + 2}px;--sc:{colorOf(k.id) || '#3a3a3a'}">
+              {@const ex = execOf.get(k.id)}
+              <div class="cx {k.kind}" class:lit={lv.on} class:sel={sel.includes(k.id)} class:learn={queue[0] === k.id} class:unl={!k.control && !!c.device && !c.touch}
+                class:xtra={extras.has(k.id)} style="left:{p.x * CELL + 2}px;top:{p.y * CELL + 2}px;--sc:{colorOf(k.id) || '#3a3a3a'}">
                 {#if lv.level != null}<i class="lvl" style="height:{lv.level * 100}%"></i>{/if}
+                <span class="m ex">{ex ? ex.slot : extras.has(k.id) ? 'extra' : ''}</span>
                 <span class="ic"></span>
                 <span class="m cl">{label(k)}</span>
-                <span class="m cc">{k.control ? controlLabel(k.control) : c.device ? '?' : ''}</span>
+                {#if !c.touch}<span class="m cc">{k.control ? controlLabel(k.control) : c.device ? '?' : ''}</span>{/if}
               </div>
             {/each}
             {#if lasso}<div class="lasso" style="left:{Math.min(lasso.x0, lasso.x1)}px;top:{Math.min(lasso.y0, lasso.y1)}px;width:{Math.abs(lasso.x1 - lasso.x0)}px;height:{Math.abs(lasso.y1 - lasso.y0)}px"></div>{/if}
@@ -331,92 +362,60 @@
         </div>
         <div class="bar">
           {#if sel.length}
-            <span class="dim">{sel.length} selected · make</span>
-            {#each SKINDS as s}<button type="button" class="tile c xs" onclick={() => makeSection(s.id)}>{s.label}</button>{/each}
+            <span class="dim">{sel.length} selected</span>
+            {#if pair}<button type="button" class="tile c xs" onclick={group}>Group: one executor</button>{/if}
+            {#if grouped.length}<button type="button" class="tile c xs" onclick={ungroup}>Key on its own</button>{/if}
+            {#if selCtls.some((k) => !extras.has(k.id))}<button type="button" class="tile c xs" onclick={() => makeExtras(true)}>Make extras</button>{/if}
+            {#if selCtls.some((k) => extras.has(k.id))}<button type="button" class="tile c xs" onclick={() => makeExtras(false)}>Executors again</button>{/if}
             <button type="button" class="tile c xs warnb" onclick={deleteSel}>Delete</button>
             {#if one}
               <span class="sp"></span>
               <input class="nmi" value={one.name ?? ''} placeholder={label(one)} aria-label="Control name" onchange={(e) => setCtl(one.id, { name: e.currentTarget.value || undefined })} />
-              {#if one.kind === 'encoder' || one.kind === 'knob'}
+              {#if !c.touch && (one.kind === 'encoder' || one.kind === 'knob')}
                 <Select label="Mode" value={one.mode ?? 'auto'} onchange={(v) => setCtl(one.id, { mode: v === 'auto' ? undefined : v })}
                   options={MODES.filter((m) => m.for.includes('encoder')).map((m) => ({ value: m.id, label: m.id === 'auto' ? 'Absolute' : m.label }))} />
               {/if}
               {#if one.control}<button type="button" class="tile c xs" onclick={() => setCtl(one.id, { control: undefined })}>Forget {controlLabel(one.control)}</button>{/if}
             {/if}
           {:else}
-            <span class="dim">Tap a control, or drag a box around several. Drag to move. Pick a + tool to place controls.</span>
+            <span class="dim">Tap a control, or drag a box around several. Drag to move. Pick a + tool to place controls. Select a fader or knob and a key to group them.</span>
           {/if}
         </div>
         {#if err}<div class="hint err">{err}</div>{/if}
       </div>
     </Window>
 
-    <Window title="Sections" info="what each part plays · page {pageStr}" style="width:360px;flex:none">
-      {#snippet right()}<button type="button" class="tile c xs" disabled={!c.ctls.some((k) => secOf(k.id) < 0)} onclick={findStrips}>Find strips</button>{/snippet}
+    <Window title="Executors" info="{range(c)} · {execs.length} executor{execs.length === 1 ? '' : 's'}" style="width:340px;flex:none">
       <div class="col">
-        {#each c.sections as s, i (s.id)}
-          <div class="sec" style="--sc:{PALETTE[i % PALETTE.length]}">
-            <div class="sh">
-              <button type="button" class="sw" aria-label="Select its controls" onclick={() => (sel = [...s.ctls])}></button>
-              <input class="sn" value={s.name} aria-label="Section name" onchange={(e) => setSection(s.id, { name: e.currentTarget.value || s.name })} />
-              <span class="m dim">{SKINDS.find((x) => x.id === s.kind)?.label}</span>
-              <button type="button" class="x" aria-label="Remove section" onclick={() => dropSection(s.id)}>✕</button>
-            </div>
-            {#if s.kind === 'strips'}
-              {@const v = stripsOf(c, s)}
-              <div class="kv">
-                <span class="dim">Strips</span>
-                <span class="row2"><span class="m">{v.strips.length} · executors</span>
-                  <input class="n" type="number" min="1" max="100" value={s.first ?? 1} aria-label="First executor" data-calc="off" onchange={(e) => setSection(s.id, { first: num(e.currentTarget.value, 1, 100) })} />
-                  <span class="m">– {(s.first ?? 1) + v.strips.length - 1}</span></span>
-                {#each stripRows(c, s) as r (r.y)}
-                  <span class="dim">{kindN(s, r.y)}</span>
-                  <span class="row2">
-                    <Select label="Row plays" value={rowValue(r.play, r.kind)} onchange={(val) => setRow(s, r.y, val, v.strips.length)} options={rowOptions(r.kind)} />
-                    {#if r.play.plays === 'own'}
-                      {@const f = r.play.first}
-                      <input class="n" type="number" min="1" max="999" value={f} aria-label="First executor of the row" data-calc="off"
-                        onchange={(e) => setSection(s.id, { rows: { ...(s.rows ?? {}), [String(r.y)]: { plays: 'own', first: num(e.currentTarget.value, 1, 999) } } })} />
-                    {/if}
-                  </span>
-                {/each}
-              </div>
-            {:else if s.kind === 'bank'}
-              <div class="kv">
-                <span class="dim">Plays</span>
-                <Select label="Bank plays" value={s.plays ?? 'exec'} onchange={(v) => setSection(s.id, { plays: v })}
-                  options={[{ value: 'exec', label: 'Executors (knob = fader, key = key 1)' }, { value: 'encoders', label: 'Encoder bar (encoders 1-6)' }, { value: 'focus', label: 'Focused value' }]} />
-                {#if (s.plays ?? 'exec') !== 'focus'}
-                  <span class="dim">First</span>
-                  <input class="n" type="number" min="1" max="999" value={s.first ?? 11} aria-label="First" data-calc="off" onchange={(e) => setSection(s.id, { first: num(e.currentTarget.value, 1, 999) })} />
-                {/if}
-              </div>
-            {:else if s.kind === 'pads'}
-              <div class="kv">
-                <span class="dim">Plays</span>
-                <Select label="Pads play" value={s.plays ?? 'ring'} onchange={(v) => setSection(s.id, { plays: v })}
-                  options={[{ value: 'ring', label: 'The ring (button executors, movable)' }, { value: 'exec', label: 'Fixed button executors' }]} />
-                {#if s.plays === 'exec'}
-                  <span class="dim">From</span>
-                  <input class="n" type="number" min="101" max="9999" value={s.first ?? 101} aria-label="First button executor" data-calc="off" onchange={(e) => setSection(s.id, { first: num(e.currentTarget.value, 101) })} />
-                {/if}
-              </div>
-            {:else}
-              <div class="kv">
-                {#each s.ctls as id (id)}
-                  {@const k = c.ctls.find((x) => x.id === id)}
-                  {#if k}
-                    <span class="dim ell">{label(k)}</span>
-                    <Select label="Plays" value={s.extras?.[id] ?? 'none'} onchange={(v) => setSection(s.id, { extras: { ...(s.extras ?? {}), [id]: v as ExtraPlay } })}
-                      options={extraPlays(k.kind !== 'key' && k.kind !== 'pad', KEY_LABELS).map((x) => ({ value: x.id, label: x.label }))} />
-                  {/if}
-                {/each}
-              </div>
-            {/if}
+        <div class="sec" style="--sc:{EXEC_COLOR}">
+          <div class="kv">
+            <span class="dim">Executors</span><span class="m">{range(c)}</span>
+            <span class="dim">Faders</span><span class="m">{execs.filter((e) => e.kind === 'fader').length}{execs.some((e) => e.kind === 'fader' && !e.key) ? ` (${execs.filter((e) => e.kind === 'fader' && !e.key).length} without a key)` : ''}</span>
+            <span class="dim">Knobs</span><span class="m">{execs.filter((e) => e.kind === 'knob').length}</span>
+            <span class="dim">Keys</span><span class="m">{execs.filter((e) => e.kind === 'key').length}</span>
           </div>
-        {:else}
-          <div class="hint dim">No sections yet. Find strips takes every column with a fader or knob; or select controls and make a section from them (a knob bank that is not a strip, a pad grid, extras).</div>
-        {/each}
+          {#if c.links && Object.keys(c.links).length}<button type="button" class="tile c xs" onclick={resetGroups}>Group like the drawing again</button>{/if}
+          {#if surfaceExecs(c).length >= 99}<div class="hint err">A surface has at most 99 executors; the rest play nothing.</div>{/if}
+        </div>
+        <div class="sec" style="--sc:#c46bff">
+          <div class="kv">
+            <span class="dim">Rings</span>
+            {#if isRing}<span>Controller rings (F1 pads mode) move on this surface.</span>
+            {:else}<button type="button" class="tile c xs" disabled={!execs.length} onclick={() => ringsHere(c)}>Rings move here</button>{/if}
+          </div>
+        </div>
+        <div class="sec" style="--sc:{EXTRA_COLOR}">
+          <div class="sh"><span class="m">Extras</span><span class="dim l">controls that play no executor</span></div>
+          <div class="kv">
+            {#each allExtras as k (k.id)}
+              <span class="dim ell">{label(k)}</span>
+              <Select label="Plays" value={extraOf(k.id)} onchange={(v) => setExtra(k.id, v as ExtraPlay)}
+                options={extraPlays(k.kind !== 'key' && k.kind !== 'pad', KEY_LABELS).map((x) => ({ value: x.id, label: x.label }))} />
+            {:else}
+              <span class="dim l" style="grid-column: span 2">None. Select controls and Make extras (command keys, page keys, the grand master …).</span>
+            {/each}
+          </div>
+        </div>
       </div>
     </Window>
   {/if}
@@ -467,6 +466,11 @@
   .key .ic { width: 22px; height: 12px; border-radius: 2px; background: #3a3a3a; border: 1px solid #555; }
   .pad .ic { width: 20px; height: 20px; border-radius: 3px; background: #33302a; border: 1px solid #6b5a24; }
   .cl { font-size: 8px; color: #ddd; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .ex { font-size: 8px; color: #8fd1a4; white-space: nowrap; line-height: 1; }
+  .xtra .ex { color: #c3a6ea; }
+  .grp { position: absolute; border: 1px solid #3d9a5c; border-radius: 5px; background: rgba(61, 154, 92, .08); pointer-events: none; }
+  .gh { grid-column: 1 / -1; font-size: 11px; padding: 6px 2px 0; }
+  .sn2 { color: var(--sel); margin-right: 4px; }
   .cc { font-size: 7.5px; color: #8a8a8a; white-space: nowrap; }
   .lasso { position: absolute; border: 1px dashed var(--sel-line); background: color-mix(in srgb, var(--sel-line) 12%, transparent); pointer-events: none; }
   .sec { border: 1px solid #2a2a2a; border-left: 3px solid var(--sc); border-radius: 2px; background: #151515; padding: 6px; display: flex; flex-direction: column; gap: 6px; }

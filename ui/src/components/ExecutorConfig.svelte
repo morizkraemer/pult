@@ -9,8 +9,8 @@
   import { engine } from '../lib/engine.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { ui } from '../lib/ui.svelte';
-  import { hardwareOf } from '../lib/controllers';
-  import { execKeys, execName, isButton, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
+  import { surfaceOf } from '../lib/controllers';
+  import { execKeys, execName, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
   import type { Assignment, FaderFunction, KeyFunction, Priority } from '../lib/types';
   import SpeedMasterPick from './SpeedMasterPick.svelte';
 
@@ -19,9 +19,9 @@
   const show = $derived(engine.show);
   const e = $derived(show?.executors.find((x) => x.id === ui.selectedExecutor) ?? null);
   const keys = $derived(execKeys(e));
-  // What plays it on the controller (Menu > Controllers): a bank pad has one key, a bank knob no fader.
-  const hw = $derived(e ? hardwareOf(show, e.slot) : null);
-  const oneKey = $derived(!!e && (isButton(e) || hw?.kind === 'key'));
+  // Its place on a surface (Menu > Controllers): a key, a fader with a key or a knob with a key. One key, like MA3.
+  const on = $derived(e ? surfaceOf(show, e.slot) : null);
+  const hw = $derived(on ? { kind: on.exec.kind, key: !!on.exec.key, surface: `${on.surface.number} ${on.surface.name}` } : null);
   let err = $state('');
 
   async function send(cmd: Record<string, unknown>) {
@@ -54,14 +54,6 @@
     const next = [...keys];
     next[i] = k;
     back();
-    send({ cmd: 'edit', op: 'executor_keys', page: e.page, slot: e.slot, keys: next });
-  }
-  function keyCount(n: number) {
-    if (!e || n < 1 || n > 4) return;
-    const next = [...keys];
-    while (next.length < n) next.push('empty');
-    next.length = n;
-    if (isKey(pane) && pane.key >= n) back();
     send({ cmd: 'edit', op: 'executor_keys', page: e.page, slot: e.slot, keys: next });
   }
   function setFader(f: FaderFunction) {
@@ -130,27 +122,20 @@
 {#snippet handle()}
   {#if e}
     <div class="sec">
-      <div class="sh hk">Keys{#if !oneKey}<span class="cnt">
-        <button type="button" class="mini" disabled={keys.length <= 1} aria-label="Fewer keys" onclick={() => keyCount(keys.length - 1)}>−</button>
-        <button type="button" class="mini" disabled={keys.length >= 4} aria-label="More keys" onclick={() => keyCount(keys.length + 1)}>+</button>
-      </span>{/if}</div>
+      <div class="sh hk">Key</div>
       <div class="exec">
-        {#each oneKey ? keys.slice(0, 1) : keys as k, i}
+        {#each keys.slice(0, 1) as k, i}
           <button type="button" class="tile part" class:sel={isKey(pane) && pane.key === i} onclick={() => (pane = isKey(pane) && pane.key === i ? 'settings' : { key: i })}>
-            <span class="n">Key {i + 1}</span><span class="v">{keyLabel(k) || 'Empty'}</span>
+            <span class="n">Key</span><span class="v">{keyLabel(k) || 'Empty'}</span>
           </button>
         {/each}
-        {#if !oneKey}
+        {#if hw?.kind !== 'key'}
           <button type="button" class="tile part fader" class:knob={hw?.kind === 'knob'} class:sel={pane === 'fader'} disabled={!seq} onclick={() => (pane = pane === 'fader' ? 'settings' : 'fader')}>
             <span class="n">{hw?.kind === 'knob' ? 'Knob' : 'Fader'}</span><span class="v">{seq ? faderLabel(e.fader) : sm != null ? 'Speed' : 'Master'}</span>
             <span class="track" aria-hidden="true"></span>
           </button>
-        {:else}
-          <div class="dim note">{hw && !isButton(e) ? `${hw.section} on ${hw.controller}: a pad, one key, no fader` : 'Button executor: one key, no fader'}</div>
         {/if}
-        {#if hw?.kind === 'knob'}
-          <div class="dim note">{hw.section} on {hw.controller}: a knob does the fader function</div>
-        {/if}
+        <div class="dim note">{hw ? `Surface ${hw.surface}: ${hw.kind === 'key' ? 'a key, no fader' : `a ${hw.kind}${hw.key ? ' with a key' : ', no key'}`}` : 'On no surface: add it in Menu, Controllers, or move it'}</div>
       </div>
     </div>
   {/if}
@@ -373,9 +358,6 @@
   .ch1 span { font-weight: 400; font-size: 11px; color: #8a8a8a; }
   .sec { display: flex; flex-direction: column; gap: 4px; }
   .sh { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #8f8f8f; font-weight: 700; display: flex; align-items: center; gap: 8px; padding-bottom: 3px; border-bottom: 1px solid #2a2a2a; }
-  .cnt { margin-left: auto; display: flex; gap: 2px; }
-  .mini { height: 24px; width: 32px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 13px; color: #c8c8c8; padding: 0; }
-  .mini:disabled { opacity: .35; }
   .r { display: flex; align-items: center; gap: 10px; min-height: 44px; }
   .k { width: 150px; flex: none; color: #d0d0d0; display: flex; flex-direction: column; gap: 2px; }
   .k .h { font-size: 10px; color: #808080; }

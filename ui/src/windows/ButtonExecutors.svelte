@@ -1,6 +1,6 @@
 <script lang="ts">
   // Button executors (canvas "Pult · Button executors", boards 1 and 2):
-  // the button-only executors 101 and up as a grid of keys. Each has one
+  // the keys of the ring surface (Buttons, Menu > Controllers) as a grid. Each has one
   // key (Toggle by default) and no fader. A header bar (number, FIX, key
   // mode) is the label: tap selects, hold or right-click opens settings
   // (MA3: hold the label in the playback bar). The rest of the button is
@@ -20,11 +20,11 @@
   import { untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { BUTTON_SLOT, exclusiveGroup, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
+  import { exclusiveGroup, execKeys, execView, keyLabel, type ExecView } from '../lib/executors';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
   import { holdAction } from '../lib/swipey.svelte';
   import { rights } from '../lib/rights.svelte';
-  import { dragRing, gridWidth, RING_FIRST, ringCol, ringDrag, ringRow, rings, type ShownRing } from '../lib/ring.svelte';
+  import { dragRing, gridWidth, ringFirst, ringCol, ringDrag, ringRow, rings, type ShownRing } from '../lib/ring.svelte';
   import type { WindowSettings } from '../lib/layout';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
@@ -37,7 +37,8 @@
   const H = $derived(layoutPx(winCells, 0, rawH).h);
   const current = $derived(engine.snap?.state.page ?? 1);
   const page = $derived(typeof settings.page === 'number' ? settings.page : current);
-  const first = $derived(typeof settings.first === 'number' ? settings.first : BUTTON_SLOT);
+  const rf = $derived(ringFirst(engine.show?.input));
+  const first = $derived(typeof settings.first === 'number' ? settings.first : rf);
   const showEmpty = $derived(settings.empty !== false);
 
   // Fixed columns like MA3: every window shows the button grid's width
@@ -91,11 +92,11 @@
   // First grid row of the bank (rows counted from 101): the `first`
   // setting's row; when the window's ring moves out of it, the window
   // follows by whole banks so columns and rows stay where they were.
-  const firstRow = $derived(Math.max(0, Math.floor((first - RING_FIRST) / grid)));
+  const firstRow = $derived(Math.max(0, Math.floor((first - rf) / grid)));
   let bank = $state(0);
   const dragging = $derived(ringDrag.active);
   $effect(() => { firstRow; bank = 0; });
-  const ringAt = $derived(mode === 'grid' && own && !dragging ? ringRow(own, grid) : null);
+  const ringAt = $derived(mode === 'grid' && own && !dragging ? ringRow(own, grid, rf) : null);
   $effect(() => {
     const r = ringAt;
     if (r == null) return;
@@ -106,7 +107,7 @@
     });
   });
   const topRow = $derived(firstRow + bank * bankRows + rowNow * partRows);
-  const top = $derived(RING_FIRST + topRow * grid);
+  const top = $derived(rf + topRow * grid);
 
   // Slot shown in window cell i (row by row).
   const slotAt = (i: number) => mode === 'ring' && own
@@ -123,11 +124,11 @@
     if (mode === 'ring' && own) return [{ r: own, row: 1, col: 1, h: rows, w: own.cols, handle: false }];
     if (mode !== 'grid') return [];
     return ringsHere.flatMap((r) => {
-      const y = ringRow(r, grid) - topRow;
+      const y = ringRow(r, grid, rf) - topRow;
       const y0 = Math.max(0, y), y1 = Math.min(rows, y + r.rows);
       if (y1 <= y0) return [];
       // Cut to the columns in view (a part of the row when narrow).
-      const c0 = ringCol(r, grid), c1 = c0 + Math.min(r.cols, grid);
+      const c0 = ringCol(r, grid, rf), c1 = c0 + Math.min(r.cols, grid);
       const x0 = Math.max(col0, c0), x1 = Math.min(col0 + cols, c1);
       if (x1 <= x0) return [];
       return [{ r, row: y0 + 1, col: x0 - col0 + 1, h: y1 - y0, w: x1 - x0, handle: y >= 0 && x1 === c1 }];

@@ -1,14 +1,21 @@
 # 8. Executors and pages
 
-An **executor** is a fader with keys (or a single button) that plays
-something: a sequence, a group master, a speed master. Executors are
-numbered **page.slot** as on MA3: `Executor 1.5` is slot 5 on page 1;
-`Executor 5` is slot 5 on the current page.
+An **executor** plays something: a sequence, a group master, a speed
+master. Like MA3, every executor has **one key**; some also have a **fader**
+or a **knob**. Executors are numbered **page.slot**: `Executor 1.205` is
+slot 205 on page 1; `Executor 205` is slot 205 on the current page.
 
-- **Fader executors** are slots 1-100: a fader and up to four keys. They are in
-  the playback bar and the *Playbacks* window.
-- **Button executors** are slots 101 and up: one key, no fader. They are in the
-  *Button executors* window (MA3 2.101 and up).
+**Surfaces define which executors exist** (*Menu > Controllers*, see
+[Controllers](10-controllers.md#surfaces-define-the-executors)). Surface 2
+has executors 201-299, numbered in reading order: a fader with the key
+under it is one executor, every other key is one too. A show starts with two
+touch surfaces: **1 Faders** (10 faders with a key, 101-110) and **2
+Buttons** (8 × 4 keys, 201-232). Executors that are on no surface can't be
+assigned. All surfaces follow the page.
+
+> **Pult addition:** MA3's executor rows are fixed by its hardware
+> (101-190 keys, 201-290 faders …). In Pult the surfaces you build set them,
+> so the numbers match your controller.
 
 ## Assign something to an executor
 
@@ -37,8 +44,9 @@ The pop-up follows MA3's Assign menu:
 - **Holds**: what is on it. The list has Sequences, Masters (Grand master,
   Rate master; only one executor can hold the rate master), Group masters
   and Speed masters.
-- **This executor** (left): the executor drawn with its keys and fader. Tap a
-  key or the fader to choose its function. **−/+** sets 1-4 keys.
+- **This executor** (left): its key and, when its surface gives it one, its
+  fader or knob. Tap the key or the fader to choose its function. Below: the
+  surface it sits on.
 - **Sequence n** (right): the sequence's settings, in groups **Playback**
   (Priority), **Speed** (Speed master, Rate master), **Protect** (Exclusive
   group, Off when overridden) and **MIB** (Move in black).
@@ -136,11 +144,15 @@ appear as you need them (up to 9999).
 
 ## Button executors window
 
+Shows the surface the controller rings move on (the Buttons surface) as a
+grid. A *Playbacks* window can show any surface in its shape (setting
+*Surface*), this window adds pages, rows and ring options for a button page.
+
 Every Button executors window has the same number of buttons per row: the
-button grid width (8 unless changed in Input mapping, the same grid the
-controller rings move on). So an executor is always in the same place, at any
-window size: with 8 per row, 109 starts row 2. Each window shows a fixed
-bank, 8 × 4 by default (101–132), and a bigger window only makes the buttons
+button grid width (the width of the ring surface, 8 for the Buttons
+surface). So an executor is always in the same place, at any
+window size: with 8 per row, 209 starts row 2. Each window shows a fixed
+bank, 8 × 4 by default (201–232), and a bigger window only makes the buttons
 bigger. (MA3's executor windows are fixed blocks too, but their size is set
 by the hardware; the Rows setting is Pult's own.) Narrower buttons drop the key mode,
 then show the name only. A window too small for the whole bank shows part of
@@ -148,7 +160,7 @@ it, with **◂ ▸** (columns 1–4, 5–8) and **▲ ▼** (rows) at the bottom
 
 Settings: **Page** (follow the current page, or fixed), **Rows** (rows in
 the bank, 4 by default; columns are the grid width), **First executor**
-(the row the bank starts at: 101, 109, 117…; two windows can show different rows),
+(the row the bank starts at: 201, 209, 217…; two windows can show different rows),
 **Controller ring** (a narrow window shows that ring's buttons), **Empty**
 (off leaves empty places blank, so the others keep their places),
 **Label** (number, name and key, or name only). The header bar of each button
@@ -163,8 +175,8 @@ page, other pages) and the level. **Off all** turns everything off.
 
 ## Copy and move executors
 
-`Copy Executor 1.5 At 1.8`, `Move Executor 1.101 At 1.1` (between button and
-fader executors too). Onto a taken executor, Copy asks to overwrite and Move
+`Copy Executor 1.105 At 1.108`, `Move Executor 1.201 At 1.101` (the key goes
+along). The target must be on a surface. Onto a taken executor, Copy asks to overwrite and Move
 offers to swap the two.
 
 > **Not built yet (MA3 has):** editing several executors at once, Kill,

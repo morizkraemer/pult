@@ -79,7 +79,7 @@ Tap the sequence in the *Sequences* pool, tap an executor's label, or type
 
 ### …put a sequence on an executor?
 
-`Assign Sequence 3 At Executor 1.5`. Or hold the sequence's tile, slide to
+`Assign Sequence 3 At Executor 1.105`. Or hold the sequence's tile, slide to
 **Assign**, tap the executor. Or open the executor's settings (hold its
 label), **Holds**, pick the sequence. → [Assign](08-executors-and-pages.md#assign-something-to-an-executor)
 
@@ -114,8 +114,8 @@ the next cue move to the next cue's position, colour and beam in the dark. →
 
 ### …have an executor on every page?
 
-`Fix Executor 1.10`, or **Fix** in its settings. It shows a FIX tag and covers
-that slot on every page. `Fix Executor 1.10` again releases it. →
+`Fix Executor 1.110`, or **Fix** in its settings. It shows a FIX tag and covers
+that slot on every page. `Fix Executor 1.110` again releases it. →
 [Fix](08-executors-and-pages.md#off-off-fade-and-fix)
 
 ### …make one sequence win over another?
@@ -198,7 +198,7 @@ Red, Blue, Green presets. Each becomes a step.
 
 ### …make phasers follow a tap tempo?
 
-Put speed master 1 on a fader: `Assign Master 3.1 At Executor 1.11`. Set the
+Put speed master 1 on a fader: `Assign Master 3.1 At Executor 1.110`. Set the
 sequence's **Speed master** to 3.1 (executor settings > Speed). Tap **Learn**
 on the speed master's executor on the beat, or `Master 3.1 At BPM 128`. →
 [Speed masters](09-masters.md#speed-masters-31---316)
@@ -214,7 +214,7 @@ Enter stores cue 5. → [Keyboard shortcuts](02-views-and-windows.md#keyboard-sh
 ### …put my own command on a key (e.g. F1 = Go+ on executor 1.1)?
 
 Menu > **Keyboard shortcuts** > **New shortcut**, press F1, pick **Command**,
-type `Go+ Executor 1.1`, **Run at once**, **Save**. → [Your own shortcuts](02-views-and-windows.md#your-own-shortcuts)
+type `Go+ Executor 1.101`, **Run at once**, **Save**. → [Your own shortcuts](02-views-and-windows.md#your-own-shortcuts)
 
 ### …start a new show but keep my patch?
 

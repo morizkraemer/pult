@@ -7,8 +7,11 @@ import { engine } from './engine.svelte';
 import { startDrag } from './drag';
 import type { Binding, InputConfig, Ring, Show } from './types';
 
+/** Default first executor of the ring surface (the Buttons surface sets show.input.ring_first). */
 export const RING_FIRST = 101;
-export const FADER_LAST = RING_FIRST - 1;
+/** First executor of the surface the rings move on. */
+export const ringFirst = (input: InputConfig | undefined) => input?.ring_first ?? RING_FIRST;
+const FADER_LAST = 99;
 export const BUTTON_GRID = 8;
 /** Ring colours by order, when a ring has none set. Never yellow/green (selected/running). */
 export const RING_COLORS = ['#ff4a3d', '#3da5ff', '#c46bff', '#ff9f1a'];
@@ -36,7 +39,7 @@ export function rings(show: Show | null | undefined): ShownRing[] {
   const input = show?.input;
   const list: Ring[] = [...(input?.rings ?? [])];
   for (const b of input?.bindings ?? []) {
-    if (b.target.kind === 'ring_pad' && !list.some((r) => r.device === b.device)) list.push({ device: b.device, origin: RING_FIRST, cols: 4, rows: 4 });
+    if (b.target.kind === 'ring_pad' && !list.some((r) => r.device === b.device)) list.push({ device: b.device, origin: ringFirst(input), cols: 4, rows: 4 });
   }
   return list.map((r, i) => {
     const d = ringDrag.device === r.device ? { area: ringDrag.area, origin: ringDrag.origin } : {};
@@ -55,15 +58,15 @@ export function padText(r: Ring, index: number, grid: number): string {
 }
 
 /** Origin for 0-based grid row and column, kept on the grid. */
-export function place(row: number, col: number, cols: number, grid: number): number {
+export function place(row: number, col: number, cols: number, grid: number, first = RING_FIRST): number {
   const c = Math.max(0, Math.min(col, Math.max(0, grid - Math.min(cols, grid))));
-  const maxRow = Math.floor((9999 - RING_FIRST) / grid);
-  return RING_FIRST + Math.max(0, Math.min(row, maxRow)) * grid + c;
+  const maxRow = Math.floor((9999 - first) / grid);
+  return first + Math.max(0, Math.min(row, maxRow)) * grid + c;
 }
 export const placeFaders = (slot: number, cols: number) => Math.max(1, Math.min(slot, Math.max(1, FADER_LAST - cols + 1)));
 
-export const ringRow = (r: Ring, grid: number) => Math.floor((r.origin - RING_FIRST) / grid);
-export const ringCol = (r: Ring, grid: number) => (r.origin - RING_FIRST) % grid;
+export const ringRow = (r: Ring, grid: number, first = RING_FIRST) => Math.floor((r.origin - first) / grid);
+export const ringCol = (r: Ring, grid: number, first = RING_FIRST) => (r.origin - first) % grid;
 
 /** Ring pads bound on a device (how many pads it has in the ring). */
 export const ringPads = (bindings: Binding[], device: string) => bindings.filter((b) => b.device === device && b.target.kind === 'ring_pad').length;
@@ -75,8 +78,9 @@ export function dropAt(x: number, y: number, r: Ring, grid: number): { area: 'bu
   for (const el of document.elementsFromPoint(x, y)) {
     const b = (el as HTMLElement).dataset?.bslot;
     if (b) {
-      const i = Number(b) - RING_FIRST;
-      return { area: 'buttons', origin: place(Math.floor(i / grid), (i % grid) - (r.cols - 1), r.cols, grid) };
+      const first = ringFirst(engine.show?.input);
+      const i = Number(b) - first;
+      return { area: 'buttons', origin: place(Math.floor(i / grid), (i % grid) - (r.cols - 1), r.cols, grid, first) };
     }
     const f = (el as HTMLElement).dataset?.fslot;
     if (f) return { area: 'faders', origin: placeFaders(Number(f) - (r.cols - 1), r.cols) };

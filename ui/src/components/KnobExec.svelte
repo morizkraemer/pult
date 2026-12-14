@@ -20,7 +20,7 @@
 
   // second: the knob is a second function of the same executor: no key,
   // the function name instead of the executor's number and name.
-  let { x, page, look = 'dial', size = 'L', second }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S';
+  let { x, page, look = 'dial', size = 'L', second, noKey = false }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S'; noKey?: boolean;
     second?: { fn: string; value: number; text: (v: number) => string; set: (v: number) => void } } = $props();
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty' && (!second || x.isSequence));
@@ -74,7 +74,7 @@
         {#if on}<line x1="50" y1="50" x2={50 + 26 * Math.cos((225 - v * 270) * Math.PI / 180)} y2={50 - 26 * Math.sin((225 - v * 270) * Math.PI / 180)} class="ptr" />{/if}
       </svg>
     </div>
-    {#if !second}<button type="button" class="tile c key" class:sel={pressed} class:run={x.running && key === 'Go+'} class:dis={!on}
+    {#if !second && !noKey}<button type="button" class="tile c key" class:sel={pressed} class:run={x.running && key === 'Go+'} class:dis={!on}
       onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
   </div>
 {:else}
@@ -93,7 +93,7 @@
         {/if}
       </div>
     </div>
-    {#if !second}<button type="button" class="key" class:sel={pressed} class:dis={!on}
+    {#if !second && !noKey}<button type="button" class="key" class:sel={pressed} class:dis={!on}
       onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
   </div>
 {/if}

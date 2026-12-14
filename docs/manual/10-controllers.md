@@ -17,8 +17,11 @@ plug into the machine that runs the engine.
 **Menu > Input mapping.** Left: input devices (online/offline). Middle: the
 bindings. Right: the binding being edited.
 
+Surfaces (below) write the executor bindings for you; Input mapping is for
+anything else and for fine-tuning.
+
 1. Pick a **Console target**: **Fader exec** (executor fader by slot), **Button
-   exec**, **Ring**, **Encoder** (encoder 1-6 or the *Focused value*), **Key**
+   exec** (keys of the ring surface), **Ring**, **Encoder** (encoder 1-6 or the *Focused value*), **Key**
    (any command key, such as Store, Clear, Go+, Next Step, Calc, Feature +), or
    **Master** (Grand master, Blackout, Page −, Page +, Page 1-8).
 2. Move or press the control on the hardware (the **Learn** panel listens). Or **Bind a run** to bind a
@@ -34,40 +37,73 @@ Command keys and encoders from a controller act on the screen set to
 default), so two open screens never run a key twice. Faders and executor
 keys act in the engine and don't need it.
 
-## Controllers: draw your controller, get strips
+## Surfaces define the executors
 
-*Menu > Controllers* (a Pult addition; MA3 has fixed hardware and executor rows 101-401 instead). Draw the controller once and the Playbacks window takes its shape.
+*Menu > Controllers* (a Pult addition; MA3's executor rows come from its
+fixed hardware). Every surface you build here is a block of executors:
+surface **n** has executors **n01-n99**, numbered in reading order (top to
+bottom, left to right). Each control group is one executor, like MA3:
 
-1. **+ New controller**: start from one Pult knows (Kontrol F1, X-Touch MC, X-Touch Compact, nanoKONTROL2, APC mini mk2), *Screen only*, or *Empty*. A plugged-in device is picked automatically; otherwise choose it under *Device*.
-2. **Draw**: *Add a row of* 8 knobs / faders / keys, or pick a **+** tool and tap empty cells. Drag controls to move them, drag a box to select several.
-3. **Learn**: *Learn in order* asks for every control without a message, top-left first: move each one on the hardware. With controls selected it learns only those.
-4. **Sections**: *Find strips* turns every column that holds a fader or knob into a strip; the rest become extras, pads a pad grid. Or select controls and make a section from them (a knob bank that is not a strip, like the X-Touch Compact's 8 right-hand encoders).
-5. **What it plays**: each strip plays one executor (strips 1-8 = executors 1-8 by default, set *executors* to start elsewhere). Each row of a strip plays either the strip's executor (a knob = its **Speed**, **Rate** or **Master**; keys = its keys 1-4; the fader = its fader) or **their own executors** (MA3 style: a row of knobs as executors 11-18). Knob banks play executors, the encoder bar or the focused value; pads the ring or fixed button executors; extras Page −/+, Grand master, Blackout, command keys …
+- a **key** (or pad) on its own,
+- a **fader** with one key: the key right under it (else right above it),
+- a **knob** with one key: the key right under it.
 
-Every change writes the bindings for that device (they show in *Input mapping*; changing the controller replaces only its own). Speed and Rate knobs scale the sequence's own speed and fade times (50 % = normal, x0 … x2) on top of its speed/rate masters.
+A show starts with **1 Faders** (10 faders with a key, 101-110) and **2
+Buttons** (8 × 4 keys, 201-232). The same sequence can sit on several
+executors (MA3 way), for example on a fader and on a button.
+
+1. **+ New surface**: *Touch only* (Button page, Fader bank, Knob row) or
+   *Hardware* (Kontrol F1, X-Touch MC, X-Touch Compact, nanoKONTROL2, APC mini
+   mk2), or *Empty*. A plugged-in device is picked automatically; otherwise
+   choose it under *Device*. Set the surface **number** next to its name.
+2. **Draw**: *Add a row of* 8 knobs / faders / keys, or pick a **+** tool and
+   tap empty cells. Drag controls to move them, drag a box to select several.
+   Every control shows the executor it plays.
+3. **Group**: select a fader or knob and a key, **Group: one executor**.
+   **Key on its own** splits a group. *Group like the drawing again* undoes
+   all hand grouping.
+4. **Extras**: select controls and **Make extras**: they play no executor but
+   a command key, Page −/+, Grand master, Blackout, the focused value,
+   encoders 1-6, the list cursor or ring moves (chosen on the right).
+5. **Learn** (hardware): *Learn in order* asks for every control without a
+   message, top-left first: move each one on the hardware. With controls
+   selected it learns only those.
+
+The **Kontrol F1** template, as surface 1:
+knobs = 101-104, the 16 pads = 105-120, faders with the Stop key under them =
+121-124 (the F1's own defaults use the same numbers when it is surface 1).
+Its top buttons are extras on the F1's default keys: Sync = Label, Quant =
+Move, Capture = Delete, Type = Update, Size = Store, Browse button = Clear,
+encoder push = Calc, Shift = pads mode (ring), Browse = focused value.
+
+Every change writes the bindings for that device (they show in *Input
+mapping*; changing a surface replaces only its own). Opening a show writes
+them too, when they are out of step.
 
 While *Menu > Controllers* is open, the controller's input is paused (so
 learning a control plays nothing); controls light up live in the drawing as
-you touch them, and the selected ones blink on the hardware. Extras can play
-any command key, encoders 1-6, the list cursor, pages, ring moves, executor
-faders and keys. The **Kontrol F1** template comes with all its buttons on the
-F1's default keys: Sync = Label, Quant = Move, Capture = Delete, Type =
-Update, Size = Store, Browse button = Clear, encoder push = Calc.
+you touch them, and the selected ones blink on the hardware.
 
-**Lights**: controls light in their section's colour at four levels: faint =
-in the section with nothing there, mid = assigned, full = playing. RGB pads
-(APC mini mk2, F1) show the colour; one-colour buttons use brightness.
+**Lights**: executor controls light green, extras purple, at four levels:
+faint = nothing there, mid = assigned, full = playing.
 
-Knob bank and pad executors work like the others: **Delete**, **Store** or
-**Edit** then a tap on a bank knob or pad, and right-click opens its
-settings (a bank pad shows as one key, a bank knob as Knob).
+**Old shows** (from before surfaces) open with their executors removed
+(reassign them) and their controller drawings turned into surfaces, plus
+the Faders and Buttons surfaces.
 
-**Playbacks window**: setting *Controller* (first controller, one by name, or *None* = executors 1-10 as before), *Display* = *Faders, knobs and keys* or *Labels only*: a slim bar (1-2 grid rows) with knob functions, name, cue, key names and level, so the rest of the screen stays free for Layouts. The window takes the
-controller's shape: knob banks and pad grids over the strip columns are
-drawn in those columns, above or below the executor as on the hardware, and
-extras sit in a side column (tap = their key). Short windows switch to slim
-labels by themselves instead of clipping. The playback bar follows the
-controller too: its strips first, then the bank executors.
+### Playbacks window and playback bar
+
+A **Playbacks** window shows one surface, in its shape: a new window asks
+which one (setting *Surface*). *Display* **Auto** shows faders, dials and
+keys when they fit, else slim labels (one tile per executor, drag a fader or
+knob tile up/down to move it); or set *Controls* or *Labels*. Extras sit
+where they are on the hardware (tap = their key). Executors holding the same
+sequence get a rail in one colour. Wide windows with faders add B.O. and the
+Grand master.
+
+Each screen's **playback bar** shows a surface too: *Menu > Configure
+display*, **Playback bar** picks the surface, **Bar display**
+(Auto/Labels/Controls) and **Height** (1-4 rows of 64 px).
 
 ## The focused value
 
@@ -89,12 +125,12 @@ the row under the cursor. **Cursor up / Cursor down** keys step it too. See
 Like Ableton's session box: a pad controller plays a movable block of
 executors.
 
-- In the *Button executors* (or *Playbacks*) window, a coloured box with a tag
+- The ring moves on one surface: the Buttons surface (or the one set with
+  **Rings move here** in *Menu > Controllers*). In the *Button executors*
+  window, or a *Playbacks* window on that surface, a coloured box with a tag
   (for example "F1 ⠿") marks which executors the pads play.
 - **Drag the tag** to move the box. Its position is saved with the show and
   follows the page.
-- On faders, each pad column is an executor and each row one of its keys; the
-  controller's faders follow the box's columns.
 - **Shift** (F1) switches the pads between the ring and their own bindings:
   tap to latch, hold for momentary. The box is dashed while the pads are not
   on it.

@@ -32,7 +32,7 @@ export function migrateWindow(w: WindowSpec): WindowSpec {
   return w;
 }
 /** Settings a newly added window starts with. */
-export const NEW_WINDOW_SETTINGS: Partial<Record<WindowType, WindowSettings>> = { 'sequence-sheet': { panels: 'all' } };
+export const NEW_WINDOW_SETTINGS: Partial<Record<WindowType, WindowSettings>> = { 'sequence-sheet': { panels: 'all' }, playbacks: { surface: '' } };
 
 export interface WindowSpec extends Rect {
   id: string;
@@ -57,7 +57,15 @@ export interface View {
   lock?: boolean;
 }
 
-export interface Bars { viewBar: boolean; commandLine: boolean; encoderBar: boolean; playbackBar: boolean }
+export interface Bars {
+  viewBar: boolean; commandLine: boolean; encoderBar: boolean; playbackBar: boolean;
+  /** The surface the playback bar shows (Menu > Controllers id); unset = the first touch fader surface, else the first. */
+  playbackSurface?: string;
+  /** auto: controls when they fit, else labels. */
+  playbackDisplay?: 'auto' | 'labels' | 'controls';
+  /** Height in rows of 64 px (1-4). */
+  playbackRows?: number;
+}
 
 export interface ScreenState {
   grid: Grid;
@@ -341,6 +349,9 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
       viewBar: bars.viewBar !== false, commandLine: bars.commandLine !== false,
       encoderBar: typeof bars.encoderBar === 'boolean' ? bars.encoderBar : d.bars.encoderBar,
       playbackBar: bars.playbackBar !== false,
+      ...(typeof bars.playbackSurface === 'string' ? { playbackSurface: bars.playbackSurface } : {}),
+      ...(bars.playbackDisplay === 'labels' || bars.playbackDisplay === 'controls' ? { playbackDisplay: bars.playbackDisplay } : {}),
+      ...(typeof bars.playbackRows === 'number' ? { playbackRows: Math.max(1, Math.min(4, Math.round(bars.playbackRows))) } : {}),
     },
     locked: s.locked === true,
   };

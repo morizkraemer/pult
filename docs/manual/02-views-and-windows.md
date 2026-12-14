@@ -14,7 +14,7 @@ views, recalled from view buttons.
 ├──────────────────────────────────────────────────────┤
 │ encoder bar                                          │
 ├──────────────────────────────────────────────────────┤
-│ playback bar (executor faders and keys)              │
+│ playback bar (a surface: executor faders and keys)   │
 └──────────────────────────────────────────────────────┘
 ```
 
@@ -49,7 +49,7 @@ cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 | Programming | Fixture sheet, Layout view, Selection grid, MAtricks, Color picker, Encoder bar (as a window) |
 | Pools | Groups, Presets (one pool or *dynamic*, which follows the feature group), Sequences, Pages, Views, Macros, Shapes, Phaser forms, Appearances |
 | Cues | Sequence sheet, Tracking sheet |
-| Playback | Playbacks (fader executors), Button executors, Running playbacks, Masters, Executor config |
+| Playback | Playbacks (one surface), Button executors, Running playbacks, Masters, Executor config |
 | Phasers | Phaser editor, Shape editor |
 | Tools | Command keys, Command line history, Clock |
 
@@ -106,7 +106,8 @@ New shows start with views 1 Program, 2 Playback, 3 Phaser, 4 Cues,
 5 Tracking and 6 Shapes.
 
 **Menu > Configure display** (per screen): screen number, grid size, which bars
-are shown (view bar, command line, encoder bar, playback bar), lock.
+are shown (view bar, command line, encoder bar, playback bar), which surface
+the playback bar shows (with Auto/Labels/Controls and a height of 1-4 rows), lock.
 
 > **Differs from MA3:** a view covers one screen; multi-screen views and views
 > on executors are not built. Views live in the show, not in a user profile.
@@ -177,7 +178,7 @@ shortcut. Tap a row to change it, or **New shortcut**:
    used, a red line says what it does now; Save replaces it.
 2. **Does:** a **Command key** (every key of the Keys pop-up, sorted the same
    way, plus controller keys like Help, Calc, Next Step) or a **Command**:
-   text such as `Go+ Executor 1.1` that either **runs at once** or is **put on
+   text such as `Go+ Executor 1.101` that either **runs at once** or is **put on
    the line** for you to finish (`Group 1 At` …).
 3. **Save.** **Delete** and **Load defaults** (back to S C D L) take two taps.
 

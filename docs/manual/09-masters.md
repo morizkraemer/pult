@@ -17,7 +17,7 @@ Masters > Grand master.
 
 ## Group masters
 
-`Assign Group 2 At Executor 1.9`, or Holds > Group masters: the fader scales the intensity of that
+`Assign Group 2 At Executor 1.109`, or Holds > Group masters: the fader scales the intensity of that
 group's fixtures (and their cells), whatever plays them.
 
 ## Speed masters 3.1 - 3.16
@@ -28,7 +28,7 @@ its fader scales it (50 % = the tempo, 100 % = twice as fast).
 
 | To | Do |
 |----|----|
-| Put it on a fader | `Assign Master 3.1 At Executor 1.11`, or executor settings **Holds** |
+| Put it on a fader | `Assign Master 3.1 At Executor 1.110`, or executor settings **Holds** |
 | Tap the tempo | **Learn** key on its executor, or `Learn Master 3.1` |
 | Type the tempo | `Master 3.1 At BPM 120`, or the BPM field in its settings |
 | Set the fader from the command line | `Master 3.1 At 50` |
