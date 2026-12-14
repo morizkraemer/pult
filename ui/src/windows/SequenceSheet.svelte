@@ -21,7 +21,7 @@
   import { presetAddress, type Cue, type CueLine, type FixtureId, type PresetKind, type Sequence, type Show, type Trigger } from '../lib/types';
   import { FEATURE_GROUPS } from '../lib/attributes';
   import { cmpFid, parts } from '../lib/fixtureId';
-  import { fitColumns, sizeClass } from '../lib/winSize';
+  import { fitColumns, sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { isRecipe, matricksText } from '../lib/recipe';
   import { tick } from 'svelte';
   import RecipeLine from '../components/RecipeLine.svelte';
@@ -473,7 +473,11 @@
   ] : []);
 
   // ---- size (boards 15A-C)
-  let W = $state(0), H = $state(0);
+  let rawW = $state(0), rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   // Medium stacks list, keys, tabs and a panel, so it needs more height than most windows.
   // Wide and short (a strip across the screen): list and Lines side by side instead of stacked.
   const wide = $derived(W >= 640 && H >= 120 && H < 400);
@@ -654,7 +658,7 @@
   </div>
 {/snippet}
 
-<div class="root" bind:clientWidth={W} bind:clientHeight={H}>
+<div class="root" bind:clientWidth={rawW} bind:clientHeight={rawH}>
 {#if !seq || !show}
   <div class="empty dim">No sequence. Store a cue (Store Cue 1) or pick a sequence in the window settings.</div>
 {:else if listOnly || (!showLines && !showCueSet)}

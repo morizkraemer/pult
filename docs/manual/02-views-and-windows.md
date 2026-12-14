@@ -35,7 +35,11 @@ views, recalled from view buttons.
   touches moving anything during a show.
 
 Every window adapts to its size. Large windows show everything, medium ones
-drop secondary columns, small ones keep only the essentials. Pools can be one
+drop secondary columns, small ones keep only the essentials. The size that
+counts is the window's size in grid cells, not in pixels, so a window keeps
+the same layout on a laptop, a touchscreen and a big monitor; a bigger screen
+only draws it bigger. Only very small screens (cells under about 44 × 36 px,
+below 1024 × 768) step a window down to a smaller layout. Pools can be one
 cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 
 ### Window types

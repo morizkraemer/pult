@@ -10,12 +10,15 @@
   import { growFrom, maximize, placeMoved, placeResized, fits, type Rect, type WindowSpec } from '../lib/layout';
   import { windowDef } from '../windows/registry';
   import { rights } from '../lib/rights.svelte';
+  import WinCells from './WinCells.svelte';
 
   const s = $derived(screens.screen);
   const g = $derived(s.grid);
   // A Playback-only screen cannot change its windows.
   const locked = $derived(s.locked || !rights.canProgram);
   let area: HTMLDivElement;
+  // Cell size in px, for windows that pick their layout by cells.
+  let AW = $state(0), AH = $state(0);
 
   type Drag =
     | { kind: 'move'; id: string; start: Rect; px: number; py: number; moved: boolean; tile?: boolean }
@@ -116,7 +119,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="area" class:locked={locked} class:editing={drag !== null} bind:this={area}
+<div class="area" class:locked={locked} class:editing={drag !== null} bind:this={area} bind:clientWidth={AW} bind:clientHeight={AH}
   style="--cols:{g.cols};--rows:{g.rows}" onpointerdown={startDraw}>
   {#each s.windows as w (w.id)}
     {@const def = windowDef(w.type)}
@@ -137,7 +140,9 @@
       {/if}
       <div class="wb" class:pool={tile} use:scrollbar style="zoom:{zoom(w)}">
         {#if def}
-          <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, list: w.settings?.display === 'list', first: typeof w.settings?.firstIndex === 'number' ? w.settings.firstIndex : 1, move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />
+          <WinCells w={w.w} h={w.h} cw={AW / g.cols} ch={AH / g.rows} zoom={zoom(w)}>
+            <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, list: w.settings?.display === 'list', first: typeof w.settings?.firstIndex === 'number' ? w.settings.firstIndex : 1, move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />
+          </WinCells>
         {:else}
           <p class="dim" style="margin:8px">Unknown window "{w.type}". Delete it in its settings.</p>
         {/if}

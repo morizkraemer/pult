@@ -29,7 +29,7 @@
   import { SHORT } from '../lib/attributes';
   import { FORMS } from '../lib/phaserForms';
   import { stepWidth } from '../lib/phaser';
-  import { sizeClass } from '../lib/winSize';
+  import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { screens } from '../lib/screen.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
@@ -40,7 +40,12 @@
   const attr = $derived(pe.attr);
 
   // ---------------------------------------------------------- size
-  let W = $state(0), H = $state(0), PH = $state(0);
+  let rawW = $state(0), rawH = $state(0), rawPH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
+  const PH = $derived(layoutPx(winCells, 0, rawPH).h);
   const mode = $derived(sizeClass(W, H));
   const showPool = $derived(settings.pool !== false && mode === 'large' && W >= 1080);
 
@@ -267,9 +272,9 @@
   {/if}
 {/snippet}
 
-<div class="pew" bind:clientHeight={PH}>
+<div class="pew" bind:clientHeight={rawPH}>
 {#if p && mode !== 'small'}<div class="toolbar">{@render toolRow()}</div>{/if}
-<div class="pe {mode}" class:pool={showPool} bind:clientWidth={W} bind:clientHeight={H}
+<div class="pe {mode}" class:pool={showPool} bind:clientWidth={rawW} bind:clientHeight={rawH}
   style:grid-template-columns={twoD && mode !== 'small' ? `${showPool ? '200px ' : ''}${padSize + 14}px minmax(0, 1fr)` : null}>
   {#if showPool}
     <section class="poolcol" aria-label="Phaser pool">

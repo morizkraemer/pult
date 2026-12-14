@@ -8,11 +8,15 @@
   import { shapeEdit as se } from '../lib/shapeEdit.svelte';
   import { shapePath, shapePoints } from '../lib/shapeCurve';
   import { CURVES, curveName } from '../lib/shapes';
-  import { sizeClass } from '../lib/winSize';
+  import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { startDrag } from '../lib/drag';
   import type { ShapeStep } from '../lib/types';
 
-  let W = $state(0), H = $state(0);
+  let rawW = $state(0), rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   const mode = $derived(sizeClass(W, H));
   const sh = $derived(se.shape);
   const sel = $derived(se.sel);
@@ -129,7 +133,7 @@
   </div>
 {/snippet}
 
-<div class="se {mode}" bind:clientWidth={W} bind:clientHeight={H}>
+<div class="se {mode}" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   <div class="sub">
     <button type="button" class="chip" aria-label="Previous shape" onclick={() => se.cycle(-1)}>◀</button>
     <b class="nm">{sh ? `${sh.id} ${sh.name}` : 'No shape'}</b>

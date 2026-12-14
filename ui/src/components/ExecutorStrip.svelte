@@ -12,7 +12,7 @@
   import { rights } from '../lib/rights.svelte';
 
   // keysShown: how many of the executor's keys fit (the Playbacks window drops keys when executors get narrow).
-  let { x, page, compact = false, keysShown = 4 }: { x: ExecView; page: number; compact?: boolean; keysShown?: number } = $props();
+  let { x, page, compact = false, keysShown = 4, narrow }: { x: ExecView; page: number; compact?: boolean; keysShown?: number; narrow?: boolean } = $props();
   const e = $derived(x.exec);
   const selected = $derived(e != null && ui.selectedExecutor === e.id);
   const ref = $derived({ page, slot: x.slot });
@@ -73,7 +73,7 @@
       {/each}
     </div>{/if}
     {#if e && e.assignment !== 'empty'}
-      <Fader value={x.level} onChange={fader} label="Executor {page}.{x.slot} fader" />
+      <Fader value={x.level} onChange={fader} label="Executor {page}.{x.slot} fader" {narrow} />
     {:else}
       <div class="nofader"></div>
     {/if}

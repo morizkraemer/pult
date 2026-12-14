@@ -17,7 +17,7 @@
   import { PRESET_POOLS, presetNumber, type CueLine, type FixtureId, type Preset } from '../lib/types';
   import { presetColor } from '../lib/color';
   import { unitExists } from '../lib/fixtureId';
-  import { sizeClass } from '../lib/winSize';
+  import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
   import LookSvg from '../components/LookSvg.svelte';
@@ -60,7 +60,11 @@
   let msg = $state('');
   // Small window (board 15C rule): the edit row keeps the most used keys and
   // folds the rest into ⋯ instead of squeezing every label.
-  let W = $state(0), H = $state(0);
+  let rawW = $state(0), rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   const size = $derived(W > 0 ? sizeClass(W, H) : 'large');
   const small = $derived(size === 'small');
   let menu = $state<null | 'pick' | 'more' | 'add' | 'arrange' | 'align' | 'layout' | ElemObjKind>(null);
@@ -807,7 +811,7 @@
     <button type="button" class="tile c pm" onclick={() => fn(-step)}>−</button><span class="fv m">{val === undefined ? '–' : r2(val)}</span><button type="button" class="tile c pm" onclick={() => fn(step)}>+</button></div>
 {/snippet}
 
-<div class="lv s{size[0]}" class:small bind:clientWidth={W} bind:clientHeight={H}>
+<div class="lv s{size[0]}" class:small bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if edit && stored}
     <!-- Setup: one row. Tapping an element picks it and opens its editor on the right. -->
     <div class="bar">

@@ -5,6 +5,7 @@
   // the text puts it on the command line (MA3's command bot "Paste to
   // Command Line"); Please runs it.
   import { tick } from 'svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { CHAPTERS, SECTIONS, TITLES, search } from '../lib/manual';
   import { help } from '../lib/help.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -12,7 +13,10 @@
 
   let { autofocus = false }: { autofocus?: boolean } = $props();
 
-  let w = $state(800);
+  let rawW = $state(800);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const w = $derived(layoutPx(winCells, rawW, 0).w);
   const narrow = $derived(w < 640);
   let side = $state(false);
   let page: HTMLDivElement | undefined = $state();
@@ -56,7 +60,7 @@
   }
 </script>
 
-<div class="help" bind:clientWidth={w} class:narrow>
+<div class="help" bind:clientWidth={rawW} class:narrow>
   <div class="bar">
     {#if narrow}<button type="button" class="tile c ic" class:sel={side} onclick={() => (side = !side)} aria-label="Topics and search">☰</button>{/if}
     <button type="button" class="tile c ic" disabled={!help.back.length} onclick={() => help.goBack()} aria-label="Back">◀</button>

@@ -5,6 +5,7 @@
   // two rows fan the same way. Cells come from Columns (wrap the selection),
   // Transpose, or From layout (the fixtures' places on a layout).
   import { engine } from '../lib/engine.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { lineOf, readLayouts } from '../lib/layouts';
   import { activeOf, hasLayers, layer, layerText, LAYERS, places, positionsOf, ROW_COLOURS, transformCells, transforms, weight } from '../lib/matricks';
   import { toMatricks, type FixtureId, type Matricks } from '../lib/types';
@@ -92,7 +93,11 @@
   const rowLabels = $derived(xRows && rows === Math.max(1, ...ps.map((p) => p[0].group * Math.max(1, m.x.wings) + p[0].wing + 1)));
   // Sizes (boards 22A/22B): L = all tools, centre lines, outline, legend;
   // M = Columns, Up/Down, Fit, Setup, rest in ⋯; S = boxes and cursor, all in ⋯.
-  let W = $state(0), H = $state(0);
+  let rawW = $state(0), rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   const size = $derived(W === 0 ? 'large' : W >= 760 && H >= 400 ? 'large' : W >= 470 && H >= 250 ? 'medium' : 'small');
   const small = $derived(size === 'small');
   let tools = $state(false);
@@ -232,7 +237,7 @@
       {#if id}<button type="button" class="tile c t" class:sel={mxOn} aria-pressed={mxOn} onclick={() => screens.setWindowSettings(id, { matricks: !mxOn })}>MAtricks view</button>{/if}
     {/snippet}
 
-<div class="sg" bind:clientWidth={W} bind:clientHeight={H}>
+<div class="sg" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   <div class="bar" bind:clientHeight={barH}>
     {#if size !== 'small'}
       <span class="dim lb">Columns</span>

@@ -9,11 +9,16 @@
   // Off, with a count line on top. Short windows use one-line rows.
   // The executor button jumps to the playback's page.
   import { engine } from '../lib/engine.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { ui } from '../lib/ui.svelte';
   import { runningRows, type RunningRow } from '../lib/executors';
 
-  let W = $state(0);
-  let H = $state(0);
+  let rawW = $state(0);
+  let rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   const size = $derived(W === 0 ? 'l' : W < 260 ? 's' : W < 460 || H < 200 ? 'm' : 'l');
   const tight = $derived(H > 0 && H < 120);
   let filter = $state<'all' | 'here' | 'other'>('all');
@@ -34,7 +39,7 @@
   };
 </script>
 
-<div class="rp sz-{size}" class:tight bind:clientWidth={W} bind:clientHeight={H}>
+<div class="rp sz-{size}" class:tight bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if size === 'l'}
     <div class="bar">
       {#each [['all', `All ${rows.length}`], ['here', `This page ${here}`], ['other', `Other pages ${rows.length - here}`]] as [k, l]}

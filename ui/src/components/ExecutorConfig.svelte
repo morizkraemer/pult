@@ -7,6 +7,7 @@
   // Lists (key functions, masters, groups) open in the right-hand pane, like
   // MA3's function list. Changes are show edits, so Oops undoes them.
   import { engine } from '../lib/engine.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { ui } from '../lib/ui.svelte';
   import { hardwareOf } from '../lib/controllers';
   import { execKeys, execName, isButton, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
@@ -38,8 +39,12 @@
   const back = () => (pane = 'settings');
   const isKey = (p: Pane): p is { key: number } => typeof p === 'object';
 
-  let width = $state(800);
-  let height = $state(600);
+  let rawWidth = $state(800);
+  let rawHeight = $state(600);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const width = $derived(layoutPx(winCells, rawWidth, 0).w);
+  const height = $derived(layoutPx(winCells, 0, rawHeight).h);
   // The pop-up grows to fit; a window has to fit its cells (no scrolling).
   const wide = $derived(width >= 640 && (!!onClose || height >= 470));
   const narrow = $derived(width < 420);
@@ -276,7 +281,7 @@
   {/if}
 {/snippet}
 
-<div class="ec" class:narrow class:win={!onClose} bind:clientWidth={width} bind:clientHeight={height}>
+<div class="ec" class:narrow class:win={!onClose} bind:clientWidth={rawWidth} bind:clientHeight={rawHeight}>
   {#if onClose}
     <div class="top">
       <span class="title">{e ? `Executor ${e.page}.${e.slot}` : 'Executor settings'}</span>
