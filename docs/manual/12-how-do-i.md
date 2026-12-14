@@ -141,6 +141,16 @@ an element again to take it out. The same works for a two-cue sequence on an
 **X-Fade** fader, with position presets copied into each cue's preset.
 → [Layout view](04-selection-and-programmer.md#layout-view)
 
+### …pick a bump's colour from the Layout and fade between colours?
+
+Make the bump sequence one cue per colour (each cue: the group At its colour,
+with a fade) and put it on a **Flash** or **Temp** key. On a layout, add those
+cues as cue elements with the action **Load**. Tap a colour: it lights, but
+nothing goes on stage, the cue is only loaded. Hold the key: the bump plays that colour. Tap another
+colour while holding: it fades over with that cue's fade. Let go: the colour
+stays loaded for the next bump.
+→ [Playback](07-cues-and-sequences.md)
+
 ### …name a page and jump to it?
 
 `Store Page 2 "Band"`, then `Page "Band"` or tap it in the *Pages* pool.

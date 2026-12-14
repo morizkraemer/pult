@@ -51,6 +51,7 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Go | `Go+` | Next cue | `Go`, `Go Executor 1.5`, `Go Sequence 3` |
 | Go- | `GoBack`, `Back` | Previous cue | `Go- Executor 1.5` |
 | Goto | | Jump to a cue | `Goto Cue 5`, `Goto Cue 5 Sequence 2` |
+| Load | | Load a cue: the next Go (or Flash / Temp from off) starts there | `Load Cue 5`, `Load Sequence 2 Cue 5` |
 | Off | | Turn off (or take a fixture out of the selection) | `Off`, `Off Executor 1.5`, `Off Fixture 3` |
 | Pause | | Pause fades and triggers | `Pause Executor 1.5` |
 | Fix | | Show an executor on every page (toggles) | `Fix Executor 1.5`, `Fix Executor 1.1 Thru 1.5 /on` |

@@ -1195,6 +1195,9 @@ impl Engine {
             Command::Go { sequence } => st.go(show, sequence, now).map_err(e)?,
             Command::Back { sequence } => st.back(show, sequence, now).map_err(e)?,
             Command::Goto { sequence, cue } => st.goto(show, sequence, cue, now).map_err(e)?,
+            Command::Load { sequence, number } => {
+                st.load(show, sequence, number, now).map_err(e)?
+            }
             Command::Off { sequence } => st.off(show, sequence, now),
             Command::Pause { sequence } => st.pause(sequence, now),
             Command::Flash { sequence, on } => st.flash(show, sequence, on, now).map_err(e)?,
@@ -1282,10 +1285,14 @@ impl Engine {
             .filter_map(|(id, pb)| {
                 let seq = self.show.sequence(*id)?;
                 let cue = seq.cues.get(pb.cue)?;
-                let next =
-                    seq.cues
-                        .get(pb.cue + 1)
-                        .or(if seq.wrap { seq.cues.first() } else { None });
+                // A loaded cue (MA3 Load) is the next cue.
+                let next = self
+                    .state
+                    .loaded_cue(seq)
+                    .filter(|&i| i != pb.cue)
+                    .and_then(|i| seq.cues.get(i))
+                    .or(seq.cues.get(pb.cue + 1))
+                    .or(if seq.wrap { seq.cues.first() } else { None });
                 Some(json!({
                     "sequence": id,
                     "cue_index": pb.cue,
@@ -1508,6 +1515,69 @@ mod tests {
         // Dimmers only: nothing to colour, no error.
         cmd(&mut e, r#"{"cmd":"select","fixtures":[1]}"#).unwrap();
         cmd(&mut e, r#"{"cmd":"set_color","hsb":[0,1,1]}"#).unwrap();
+    }
+
+    #[test]
+    fn load_sets_where_flash_and_go_start() {
+        let mut e = engine();
+        let current = |e: &Engine| {
+            let pb = &e.state.playbacks[&1];
+            e.show.sequence(1).unwrap().cues[pb.cue].number
+        };
+        // Load on an off sequence: nothing starts.
+        cmd(&mut e, r#"{"cmd":"load","sequence":1,"number":3}"#).unwrap();
+        assert!(e.state.playbacks.get(&1).is_none());
+        // A flash starts at the loaded cue, and keeps it loaded.
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":true}"#).unwrap();
+        assert_eq!(current(&e), 3.0);
+        // Load while the flash holds: plays it at once.
+        cmd(&mut e, r#"{"cmd":"load","sequence":1,"number":2}"#).unwrap();
+        assert_eq!(current(&e), 2.0);
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":false}"#).unwrap();
+        assert!(e.state.playbacks.get(&1).is_none());
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":true}"#).unwrap();
+        assert_eq!(current(&e), 2.0, "next bump plays the loaded cue again");
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":false}"#).unwrap();
+        // A Go from off starts there too and uses the load up.
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        assert_eq!(current(&e), 2.0);
+        assert!(e.state.loaded.is_empty());
+        // Load on a running (not held) sequence: the next Go goes there.
+        cmd(&mut e, r#"{"cmd":"load","sequence":1,"number":1}"#).unwrap();
+        assert_eq!(current(&e), 2.0);
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        assert_eq!(current(&e), 1.0);
+        assert!(cmd(&mut e, r#"{"cmd":"load","sequence":1,"number":9}"#).is_err());
+    }
+
+    #[test]
+    fn restart_mode_picks_the_cue_after_off() {
+        let mut e = engine();
+        let current = |e: &Engine| {
+            let pb = &e.state.playbacks[&1];
+            e.show.sequence(1).unwrap().cues[pb.cue].number
+        };
+        let restart = |e: &mut Engine, m: &str| {
+            cmd(e, &format!(r#"{{"cmd":"edit","op":"update_sequence","id":1,"restart":"{m}"}}"#)).unwrap();
+        };
+        cmd(&mut e, r#"{"cmd":"goto","sequence":1,"cue":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"off","sequence":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        assert_eq!(current(&e), 1.0, "First (default)");
+        cmd(&mut e, r#"{"cmd":"goto","sequence":1,"cue":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"off","sequence":1}"#).unwrap();
+        restart(&mut e, "current");
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":true}"#).unwrap();
+        assert_eq!(current(&e), 2.0, "Current");
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":false}"#).unwrap();
+        restart(&mut e, "next");
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        assert_eq!(current(&e), 3.0, "Next");
+        // A loaded cue wins over the Restart Mode.
+        cmd(&mut e, r#"{"cmd":"off","sequence":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"load","sequence":1,"number":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
+        assert_eq!(current(&e), 1.0);
     }
 
     #[test]

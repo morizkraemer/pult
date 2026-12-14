@@ -304,6 +304,7 @@ pub fn sample_show() -> Show {
             exclusive_group: None,
             speed_master: None,
             rate_master: None,
+            restart: Default::default(),
         },
         Sequence {
             appearance: None,
@@ -346,6 +347,7 @@ pub fn sample_show() -> Show {
             exclusive_group: None,
             speed_master: None,
             rate_master: None,
+            restart: Default::default(),
         },
     ];
     show.legacy_phasers = vec![
@@ -429,6 +431,7 @@ pub fn sample_show() -> Show {
         exclusive_group: None,
         speed_master: None,
         rate_master: None,
+        restart: Default::default(),
     });
     show.executors = vec![
         Executor {
@@ -688,6 +691,7 @@ pub fn default_show() -> Show {
         exclusive_group: None,
         speed_master: None,
         rate_master: None,
+        restart: Default::default(),
     };
     use LineContent::Preset as P;
     let ph = LineContent::legacy_phaser;
