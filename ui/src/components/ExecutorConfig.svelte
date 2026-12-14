@@ -23,6 +23,7 @@
   // Its place on a surface (Menu > Surfaces): a key, a fader with a key or a knob with a key. One key, like MA3.
   const on = $derived(e ? surfaceOf(show, e.slot) : null);
   const hw = $derived(on ? { kind: on.exec.kind, key: !!on.exec.key, surface: `${on.surface.number} ${on.surface.name}` } : null);
+  const keyAbove = $derived(!!on?.exec.key && !!on.exec.main && on.exec.key.y < on.exec.main.y);
   let err = $state('');
 
   const setDisplay = (d: ExecDisplay) => e && send({ cmd: 'set_ui', key: 'exec_display', value: setDisplayValue(engine.show, e.id, d) });
@@ -32,7 +33,7 @@
   }
 
   // What the right-hand pane shows: the settings, or one list to pick from.
-  type Pane = 'settings' | 'object' | 'fader' | 'speed' | 'rate' | 'exclusive' | { key: number };
+  type Pane = 'settings' | 'object' | 'fader' | 'display' | 'speed' | 'rate' | 'exclusive' | { key: number };
   let pane = $state<Pane>('settings');
   // Medium and small: one column, one tab per MA3 group.
   type Tab = 'exec' | 'playback' | 'speed' | 'protect' | 'mib' | 'master';
@@ -107,7 +108,7 @@
   let bpmText = $state('');
   const masterText = (n: number | undefined, own: string) => (n ? `Speed 3.${n} · ${speedMasterText(engine.snap, n)}` : `None · ${own}`);
   // Which side shows in one-column layouts; pickers belong to their side.
-  const paneTab = (p: Pane): Tab | null => p === 'settings' || p === 'object' ? null : p === 'fader' || isKey(p) ? 'exec'
+  const paneTab = (p: Pane): Tab | null => p === 'settings' || p === 'object' ? null : p === 'fader' || p === 'display' || isKey(p) ? 'exec'
     : p === 'exclusive' ? 'protect' : 'speed';
   $effect(() => { const t = paneTab(pane); if (t && !wide) tab = t; });
   const tabs = $derived<{ id: Tab; label: string }[]>(!e ? [] : [
@@ -123,27 +124,36 @@
 
 {#snippet handle()}
   {#if e}
+    <!-- Drawn like the executor on its surface: display on top, then the
+         fader / knob and the key in their hardware order. -->
     <div class="sec">
-      <div class="sh hk">Key</div>
       <div class="exec">
-        {#each keys.slice(0, 1) as k, i}
-          <button type="button" class="tile part" class:sel={isKey(pane) && pane.key === i} onclick={() => (pane = isKey(pane) && pane.key === i ? 'settings' : { key: i })}>
-            <span class="n">Key</span><span class="v">{keyLabel(k) || 'Empty'}</span>
+        {#if e.assignment !== 'empty'}
+          <button type="button" class="tile part dpart" class:sel={pane === 'display'} onclick={() => (pane = pane === 'display' ? 'settings' : 'display')}>
+            <span class="n">Display</span><span class="v">{EXEC_DISPLAYS.find((d) => d.id === displayOf(show, e.id))?.label}</span>
           </button>
-        {/each}
+        {/if}
+        {#if keyAbove}{@render keyPart()}{/if}
         {#if hw?.kind !== 'key'}
           <button type="button" class="tile part fader" class:knob={hw?.kind === 'knob'} class:sel={pane === 'fader'} disabled={!seq} onclick={() => (pane = pane === 'fader' ? 'settings' : 'fader')}>
             <span class="n">{hw?.kind === 'knob' ? 'Knob' : 'Fader'}</span><span class="v">{seq ? faderLabel(e.fader) : sm != null ? 'Speed' : 'Master'}</span>
-            <span class="track" aria-hidden="true"></span>
+            {#if hw?.kind === 'knob'}<span class="dial" aria-hidden="true"></span>{:else}<span class="track" aria-hidden="true"></span>{/if}
           </button>
         {/if}
+        {#if !keyAbove}{@render keyPart()}{/if}
         <div class="dim note">{hw ? `Surface ${hw.surface}: ${hw.kind === 'key' ? 'a key, no fader' : `a ${hw.kind}${hw.key ? ' with a key' : ', no key'}`}` : 'On no surface: add it in Menu, Surfaces, or move it'}</div>
       </div>
     </div>
-    {#if e.assignment !== 'empty'}<div class="sec">
-      <div class="sh hk">Display</div>
-      <div class="dsp">{#each EXEC_DISPLAYS.filter((d) => seq || !d.seq) as d}<button type="button" class="tile c" class:sel={displayOf(engine.show, e.id) === d.id} title={d.hint} onclick={() => setDisplay(d.id)}>{d.label}</button>{/each}</div>
-    </div>{/if}
+  {/if}
+{/snippet}
+
+{#snippet keyPart()}
+  {#if e && (hw?.key || hw?.kind === 'key' || !hw)}
+    {#each keys.slice(0, 1) as k, i}
+      <button type="button" class="tile part" class:sel={isKey(pane) && pane.key === i} onclick={() => (pane = isKey(pane) && pane.key === i ? 'settings' : { key: i })}>
+        <span class="n">Key</span><span class="v">{keyLabel(k) || 'Empty'}</span>
+      </button>
+    {/each}
   {/if}
 {/snippet}
 
@@ -220,10 +230,16 @@
 {#snippet picker()}
   {#if e}
     <div class="ph2">
-      <span class="pt">{#if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{:else if pane === 'speed'}Speed master of Sequence {seq?.id}{:else if pane === 'rate'}Rate master of Sequence {seq?.id}{:else}Exclusive group of Sequence {seq?.id}{/if}</span>
+      <span class="pt">{#if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'display'}Its label shows{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{:else if pane === 'speed'}Speed master of Sequence {seq?.id}{:else if pane === 'rate'}Rate master of Sequence {seq?.id}{:else}Exclusive group of Sequence {seq?.id}{/if}</span>
       <button type="button" class="tile c bk" onclick={back}>Done</button>
     </div>
-    {#if isKey(pane)}
+    {#if pane === 'display'}
+      <div class="list">
+        {#each EXEC_DISPLAYS.filter((d) => seq || !d.seq) as d}
+          <button type="button" class="tile" class:sel={displayOf(show, e.id) === d.id} onclick={() => { setDisplay(d.id); back(); }}><span class="l">{d.label}</span><span class="n">{d.hint}</span></button>
+        {/each}
+      </div>
+    {:else if isKey(pane)}
       {@const i = pane.key}
       <div class="list">
         {#each KEY_FUNCTIONS as f}
@@ -353,7 +369,7 @@
   .one .exec { flex-direction: row; }
   .one .part { flex: 1; min-width: 0; }
   .one .fader { height: 44px; }
-  .one .track { display: none; }
+  .one .track, .one .dial { display: none; }
   .cols { flex: 1; display: flex; min-height: 0; }
   .left, .right { padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .wide .left { width: 200px; flex: none; border-right: 1px solid #2a2a2a; }
@@ -368,8 +384,6 @@
   .k { width: 150px; flex: none; color: #d0d0d0; display: flex; flex-direction: column; gap: 2px; }
   .k .h { font-size: 10px; color: #808080; }
   .seg { flex: 1; display: flex; gap: 2px; }
-  .dsp { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-  .dsp .tile { height: 36px; font-size: 12px; }
   .seg .tile { flex: 1; height: 40px; font-size: 12px; }
   .seg.two { max-width: 220px; }
   .val { height: 40px; flex: 1; flex-direction: row !important; align-items: center !important; justify-content: flex-start; gap: 8px; font-size: 13px; padding: 0 10px !important; color: #f0f0f0; min-width: 0; white-space: nowrap; }
@@ -381,6 +395,9 @@
   .part .v { font-size: 13px; color: #f0f0f0; }
   .part.sel .v { color: var(--sel); }
   .fader { height: 96px; position: relative; justify-content: flex-start; }
+  .fader.knob { height: 72px; }
+  .dpart { background: #101010; height: 52px; }
+  .dial { position: absolute; right: 10px; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; border: 4px solid #3a3a3a; border-bottom-color: transparent; transform: rotate(0deg); }
   .fader:disabled .v { color: #777; }
   .track { position: absolute; right: 14px; top: 10px; bottom: 10px; width: 4px; background: #333; border-radius: 2px; }
   .track::after { content: ''; position: absolute; left: -7px; right: -7px; bottom: 30%; height: 10px; background: #5a5a5a; border-radius: 1px; }

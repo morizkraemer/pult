@@ -96,7 +96,7 @@
       <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key} style="{area(e)};--rail:{rails(x) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined}>
         {#if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} />
-          {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} />{/if}
+          {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} fader={e.kind === 'fader'} />{/if}
         {:else if e.kind === 'fader'}<ExecutorStrip {x} {page} keysShown={e.key ? 1 : 0} {narrow} {shape} keyBelow={!!e.key && !!e.main && e.key.y > e.main.y} />
         {:else if e.kind === 'knob'}<KnobExec {x} {page} look={narrow ? 'tile' : 'dial'} size={narrow ? 'S' : 'M'} noKey={!e.key} />
         {:else}<StripKey {x} {page} small={tiny} />{/if}

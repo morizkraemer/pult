@@ -22,7 +22,8 @@
 
   // second: the knob is a second function of the same executor: no key,
   // the function name instead of the executor's number and name.
-  let { x, page, look = 'dial', size = 'L', second, noKey = false }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S'; noKey?: boolean;
+  // fader: a fader shown as a tile (Labels display): the little icon is a fader, not a knob.
+  let { x, page, look = 'dial', size = 'L', second, noKey = false, fader = false }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S'; noKey?: boolean; fader?: boolean;
     second?: { fn: string; value: number; text: (v: number) => string; set: (v: number) => void } } = $props();
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty' && (!second || x.isSequence));
@@ -63,6 +64,8 @@
   // A dial needs room for the number, the dial and the key: shorter tiles draw as a tile.
   let h = $state(0);
   let kw = $state(0);
+  // Narrow tiles: the icon gets its own row at the bottom.
+  const slim = $derived(kw > 0 && kw < 70 && !(h > 0 && h < 40));
   const mode = $derived(second ? 'name' : modeFor(engine.show, x));
   const stack = $derived(mode !== 'name');
   const pct = $derived(second ? second.text(v) : `${Math.round(v * 100)}%`);
@@ -93,18 +96,30 @@
       <div class="hd">
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>
         {:else}<span class="m num">{kw > 0 && kw < 70 ? x.slot : `${page}.${x.slot}`}</span>{#if h > 0 && h < 40}<span class="nm1">{x.name}</span>{:else if on}<span class="m fn">{fn}</span>{/if}{/if}
-        {#if on}<span class="m pc">{pct}</span>{/if}
+        {#if !slim}{@render icon()}{/if}
       </div>
       {#if !second && !(h > 0 && h < 40)}
         {#if mode !== 'big'}<span class="name">{x.name || ' '}</span>{/if}
         {#if stack && mode !== 'value'}<ExecBody {x} {mode} small />{:else if x.info && x.isSequence}<span class="inf">{x.info}</span>{/if}
       {/if}
-      <div class="bar"><i style="width:{on ? v * 100 : 0}%;background:{col}"></i></div>
+      {#if slim}<div class="iconrow">{@render icon()}</div>{/if}
     </div>
     {#if !second && !noKey && !(h > 0 && h < 64)}<button type="button" class="key" class:sel={pressed} class:dis={!on}
       onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
   </div>
 {/if}
+
+{#snippet icon()}
+        <!-- The value as a little knob (or fader): drag the tile up / down (or the wheel) moves it. -->
+        {#if fader}
+          <svg viewBox="0 0 40 100" class="mini mf" role="img" aria-label={on ? pct : 'empty'}><title>{on ? pct : ''}</title><rect x="17" y="6" width="6" height="88" rx="3" class="ft" />{#if on}<rect x="17" y={94 - v * 88} width="6" height={v * 88} rx="3" style="fill:{col}" /><rect x="6" y={88 - v * 76} width="28" height="12" rx="2" class="fk" />{/if}</svg>
+        {:else}<svg viewBox="0 0 100 100" class="mini" role="img" aria-label={on ? pct : 'empty'}><title>{on ? pct : ''}</title>
+          <path d={arc(40, 1)} class="track" />
+          {#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}
+          <circle cx="50" cy="50" r="24" class="cap" />
+          {#if on}<line x1="50" y1="50" x2={50 + 20 * Math.cos((225 - v * 270) * Math.PI / 180)} y2={50 - 20 * Math.sin((225 - v * 270) * Math.PI / 180)} class="ptr" />{/if}
+        </svg>{/if}
+{/snippet}
 
 <style>
   .num { font-size: 9px; color: var(--dim); }
@@ -132,16 +147,22 @@
   .kt { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px; overflow: hidden; }
   .kt.run { border-top: 2px solid var(--run); }
   .kt .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding: 3px 5px 4px; touch-action: none; cursor: ns-resize; overflow: hidden; }
-  .kt .hd { display: flex; align-items: baseline; gap: 5px; min-width: 0; line-height: 1.2; flex: none; }
-  .kt .hd .pc { margin-left: auto; }
+  .kt .hd { display: flex; align-items: center; gap: 5px; min-width: 0; line-height: 1.2; flex: none; }
+  .kt .mini { margin-left: auto; width: 22px; height: 22px; flex: none; align-self: center; }
+  .kt .mini .val, .kt .mini .track { stroke-width: 12; }
+  .kt .mini .cap { fill: #262626; stroke: #3a3a3a; stroke-width: 3; }
+  .kt .mini .ptr { stroke: #ddd; stroke-width: 9; stroke-linecap: round; }
+  .kt.tiny .mini { width: 18px; height: 18px; }
+  .kt .mini.mf { width: 12px; }
+  .kt .mf .ft { fill: #2c2c2c; }
+  .kt .mf .fk { fill: #cfcfcf; }
+  .kt .iconrow { margin-top: auto; display: flex; justify-content: center; flex: none; }
+  .kt .iconrow .mini { margin: 0; }
   .kt .nm1 { font-size: 11px; color: #e0e0e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .kt .name { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; font-size: 12px; line-height: 1.2; flex: none; overflow: hidden; }
   .kt .inf { font-size: 9px; color: #a8a8a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
-  .kt .bar { margin-top: auto; height: 3px; flex: none; background: #2a2a2a; border-radius: 2px; overflow: hidden; }
-  .kt .bar i { display: block; height: 100%; }
   .kt.tiny .body { justify-content: center; padding: 1px 5px 3px; }
   .kt .fn { color: #c9b36a; font-size: 9px; }
-  .kt .pc { font-size: 10px; color: #e2b93b; }
   .kt .key { height: 26px; flex: none; border: 0; border-top: 1px solid #2a2a2a; background: #232323; color: #ddd; font-size: 11px; touch-action: none; }
   .kt .key.sel { background: var(--sel-bg); }
   .kt .key.dis { color: #888; }
