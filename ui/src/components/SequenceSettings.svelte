@@ -11,6 +11,8 @@
   import SpeedMasterPick from './SpeedMasterPick.svelte';
   import AppearancePick from './AppearancePick.svelte';
   import Look from './Look.svelte';
+  import Dropdown from './Dropdown.svelte';
+  import { holdAction } from '../lib/swipey.svelte';
   import { findLook } from '../lib/appearance';
 
   // cols: 4 in the pop-up and wide Executor settings, 2 when narrow.
@@ -44,12 +46,17 @@
 
   // Lit tiles (Moriz, 13 Dec): the function name is the big text; an on/off
   // setting turns green when on, a value setting shows its value under the name.
-  type Tile = { k: string; v?: string; on?: boolean; tap: (el: Element) => void };
+  // A cycling tile (tap = next value) also has `opts`: hold or right-click opens them as a list.
+  type Opt = { id: string; label: string };
+  type Tile = { k: string; v?: string; on?: boolean; tap: (el: Element) => void; opts?: Opt[]; cur?: string; set?: (id: string) => void };
+  let list = $state<{ t: Tile; at: DOMRect } | null>(null);
+  let holdAt: DOMRect | null = null;
   const groups = $derived<{ name: string; span: number; tiles: Tile[] }[]>(seq ? [
     { name: 'Playback', span: 4, tiles: [
       { k: 'Tracking', on: seq.tracking, tap: () => upd({ tracking: !seq.tracking }) },
       { k: 'Wrap around', on: seq.wrap, tap: () => upd({ wrap: !seq.wrap }) },
-      { k: 'Priority', v: cap(seq.priority ?? 'normal'), tap: () => upd({ priority: nextPrio(seq) }) },
+      { k: 'Priority', v: cap(seq.priority ?? 'normal'), tap: () => upd({ priority: nextPrio(seq) }),
+        opts: PRIOS.map((p) => ({ id: p, label: cap(p) })), cur: seq.priority ?? 'normal', set: (p) => upd({ priority: p }) },
       { k: 'Move in black (MIB)', on: !!seq.mib, tap: () => upd({ mib: !seq.mib }) },
     ] },
     { name: 'Off and restart', span: 4, tiles: [
@@ -58,7 +65,8 @@
       // MA3 OffCue trigger: Follow turns the sequence off after its last cue (Wrap around goes off).
       { k: 'Off after last cue', on: seq.off_trigger?.kind === 'follow' || seq.off_trigger?.kind === 'wait', tap: () => upd({ off_trigger: seq.off_trigger && seq.off_trigger.kind !== 'go' ? { kind: 'go' } : { kind: 'follow' } }) },
       // MA3 Restart Mode: where Go / Flash / Temp start after Off (a loaded cue wins).
-      { k: 'Restart', v: RESTART_TEXT[seq.restart ?? 'first'], tap: () => upd({ restart: RESTARTS[(RESTARTS.indexOf(seq.restart ?? 'first') + 1) % RESTARTS.length] }) },
+      { k: 'Restart', v: RESTART_TEXT[seq.restart ?? 'first'], tap: () => upd({ restart: RESTARTS[(RESTARTS.indexOf(seq.restart ?? 'first') + 1) % RESTARTS.length] }),
+        opts: RESTARTS.map((r) => ({ id: r, label: RESTART_TEXT[r] })), cur: seq.restart ?? 'first', set: (r) => upd({ restart: r }) },
     ] },
     { name: 'Fader', span: 2, tiles: [
       { k: 'Auto start', on: seq.auto_start, tap: () => upd({ auto_start: !seq.auto_start }) },
@@ -97,7 +105,9 @@
           <div class="tiles" style="grid-template-columns:repeat({span(g.span)},minmax(0,1fr))">
             {#each g.tiles as t (t.k)}
               <button type="button" class="st" class:tg={t.v === undefined} class:val={t.v !== undefined} class:on={!!t.on} class:sel={(t.k === 'Speed master' && pick === 'speed') || (t.k === 'Rate master' && pick === 'rate')}
-                aria-pressed={t.v === undefined ? !!t.on : undefined} onclick={(e) => t.tap(e.currentTarget)}>
+                aria-pressed={t.v === undefined ? !!t.on : undefined} onclick={(e) => t.tap(e.currentTarget)}
+                use:holdAction={t.opts ? () => holdAt && (list = { t, at: holdAt }) : null}
+                onpointerdown={(e) => { if (t.opts) holdAt = e.currentTarget.getBoundingClientRect(); }}>
                 <span class="big">{t.k}</span>{#if t.v !== undefined}<span class="sv">{t.v}</span><span class="ch">›</span>{/if}</button>
             {/each}
           </div>
@@ -120,6 +130,12 @@
       <div class="mp"><SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master} none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
         onPick={(n) => { upd(which === 'speed' ? { speed_master: n ?? 0 } : { rate_master: n ?? 0 }); pick = null; }} /></div>
     {/if}
+  {/if}
+  {#if list}
+    {@const L = list}
+    <Dropdown at={L.at} title={L.t.k} numbers={false} focus={false}
+      choices={(L.t.opts ?? []).map((o) => ({ words: o.id, no: '', name: o.label, on: o.id === L.t.cur }))}
+      onpick={(w) => { if (w != null) L.t.set?.(w); list = null; }} onclose={() => (list = null)} />
   {/if}
 </div>
 

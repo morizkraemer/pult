@@ -35,10 +35,10 @@
 
   // What the right-hand pane shows: the settings, or one list to pick from.
   type TurnPane = { layer: 'turn' | 'hold'; side: 'left' | 'right' };
-  type Pane = 'settings' | 'object' | 'fader' | 'display' | 'speed' | 'rate' | 'exclusive' | { key: number } | TurnPane;
+  type Pane = 'settings' | 'object' | 'fader' | 'display' | { key: number } | TurnPane;
   let pane = $state<Pane>('settings');
   // Medium and small: one column, one tab per MA3 group.
-  type Tab = 'exec' | 'playback' | 'speed' | 'protect' | 'mib' | 'master';
+  type Tab = 'exec' | 'playback' | 'master';
   let tab = $state<Tab>('playback');
   $effect(() => { void ui.selectedExecutor; pane = 'settings'; });
   const back = () => (pane = 'settings');
@@ -124,22 +124,11 @@
     grand_master: 'The fader scales the intensity of everything on stage, programmer included.',
     rate_master: 'The fader scales every cue fade, delay and wait: 50% is normal, 100% twice as fast, 0 nearly stopped.',
   };
-  const PRIORITIES: Priority[] = ['lowest', 'low', 'normal', 'high', 'highest'];
-  const RESTARTS = [['first', 'First cue'], ['current', 'Current cue'], ['next', 'Next cue']] as const;
-  const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-  function seqOption(field: string, value: unknown) {
-    if (seq) send({ cmd: 'edit', op: 'update_sequence', id: seq.id, [field]: value });
-  }
-  // Exclusive groups: a Go on one sequence turns the others in its group off.
-  const GROUPS = Array.from({ length: 16 }, (_, i) => i + 1);
-  const members = (n: number) => (show?.sequences ?? []).filter((s) => s.exclusive_group === n);
-  const others = $derived(seq?.exclusive_group ? members(seq.exclusive_group).filter((s) => s.id !== seq.id) : []);
   const bpm = $derived(sm != null ? engine.snap?.state.speed_bpm?.[String(sm)] ?? null : null);
   let bpmText = $state('');
-  const masterText = (n: number | undefined, own: string) => (n ? `Speed 3.${n} · ${speedMasterText(engine.snap, n)}` : `None · ${own}`);
   // Which side shows in one-column layouts; pickers belong to their side.
   const paneTab = (p: Pane): Tab | null => p === 'settings' || p === 'object' ? null : p === 'fader' || p === 'display' || isKey(p) || isTurn(p) ? 'exec'
-    : p === 'exclusive' ? 'protect' : 'speed';
+    : 'playback';
   $effect(() => { const t = paneTab(pane); if (t && !wide) tab = t; });
   const tabs = $derived<{ id: Tab; label: string }[]>(!e ? [] : [
     { id: 'exec', label: narrow ? 'Keys' : 'Keys, fader' },
@@ -220,7 +209,7 @@
 {#snippet picker()}
   {#if e}
     <div class="ph2">
-      <span class="pt">{#if isTurn(pane)}{pane.layer === 'hold' ? 'Key held + turn' : 'Turn'} {pane.side} does{:else if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'display'}Its label shows{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{:else if pane === 'speed'}Speed master of Sequence {seq?.id}{:else if pane === 'rate'}Rate master of Sequence {seq?.id}{:else}Exclusive group of Sequence {seq?.id}{/if}</span>
+      <span class="pt">{#if isTurn(pane)}{pane.layer === 'hold' ? 'Key held + turn' : 'Turn'} {pane.side} does{:else if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'display'}Its label shows{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{/if}</span>
       <button type="button" class="tile c bk" onclick={isTurn(pane) ? backTurn : back}>{isTurn(pane) ? 'Back' : 'Done'}</button>
     </div>
     {#if pane === 'display'}
@@ -293,21 +282,6 @@
       </div>
       <div class="sh">Speed masters</div>
       <SpeedMasterPick value={sm} none="keep what it holds" onPick={(n) => (n == null ? back() : assign({ speed_master: n }))} />
-    {:else if (pane === 'speed' || pane === 'rate') && seq}
-      {@const which = pane}
-      <SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master}
-        none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
-        onPick={(n) => { seqOption(which === 'speed' ? 'speed_master' : 'rate_master', n ?? 0); back(); }} />
-    {:else if pane === 'exclusive' && seq}
-      <div class="list grid">
-        <button type="button" class="tile" class:sel={!seq.exclusive_group} onclick={() => { seqOption('exclusive_group', 0); back(); }}><span class="l">None</span><span class="n">no group</span></button>
-        {#each GROUPS as n}
-          {@const m = members(n).filter((s) => s.id !== seq.id)}
-          <button type="button" class="tile" class:sel={seq.exclusive_group === n} class:idle={!m.length} onclick={() => { seqOption('exclusive_group', n); back(); }}>
-            <span class="l">Group {n}</span><span class="n">{m.length ? m.map((s) => s.name || `Seq ${s.id}`).join(', ') : 'empty'}</span>
-          </button>
-        {/each}
-      </div>
     {/if}
   {/if}
 {/snippet}
@@ -430,10 +404,8 @@
   .pt { flex: 1; font-weight: 700; color: var(--sel); font-size: 13px; }
   .bk { height: 32px; padding: 0 14px; }
   .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px; }
-  .list.grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
   .list .tile { height: 44px; }
   .list .n { font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
-  .list .idle .l { color: #8a8a8a; }
   .bpm { flex: 1; min-width: 0; height: 40px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--bright); text-align: center; border-radius: 2px; }
   p { margin: 12px; line-height: 1.5; }
   /* Small: labels above their values. */
