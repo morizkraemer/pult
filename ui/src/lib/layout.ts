@@ -62,7 +62,7 @@ export interface Bars {
   /** The surface the playback bar shows (Menu > Surfaces id); unset = the first touch fader surface, else the first. */
   playbackSurface?: string;
   /** auto: controls when they fit, else labels. */
-  playbackDisplay?: 'auto' | 'labels' | 'controls';
+  playbackDisplay?: 'auto' | 'labels' | 'controls' | 'info';
   /** Height in rows of 64 px (1-4). */
   playbackRows?: number;
 }
@@ -350,7 +350,7 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
       encoderBar: typeof bars.encoderBar === 'boolean' ? bars.encoderBar : d.bars.encoderBar,
       playbackBar: bars.playbackBar !== false,
       ...(typeof bars.playbackSurface === 'string' ? { playbackSurface: bars.playbackSurface } : {}),
-      ...(bars.playbackDisplay === 'labels' || bars.playbackDisplay === 'controls' ? { playbackDisplay: bars.playbackDisplay } : {}),
+      ...(bars.playbackDisplay === 'labels' || bars.playbackDisplay === 'controls' || bars.playbackDisplay === 'info' ? { playbackDisplay: bars.playbackDisplay } : {}),
       ...(typeof bars.playbackRows === 'number' ? { playbackRows: Math.max(1, Math.min(4, Math.round(bars.playbackRows))) } : {}),
     },
     locked: s.locked === true,

@@ -45,13 +45,13 @@
     <span class="dim">The surface under this screen (Menu, Surfaces). Every surface follows the page.</span>
   </div>
   <div class="row"><span class="k">Bar display</span>
-    {#each [['auto', 'Auto'], ['labels', 'Labels'], ['controls', 'Controls']] as [v, l]}
-      <button type="button" class="btn" class:on={(s.bars.playbackDisplay ?? 'auto') === v} onclick={() => screens.setBars({ playbackDisplay: v as 'auto' | 'labels' | 'controls' })}>{l}</button>
+    {#each [['auto', 'Auto'], ['labels', 'Labels'], ['controls', 'Controls'], ['info', 'Display only']] as [v, l]}
+      <button type="button" class="btn" class:on={(s.bars.playbackDisplay ?? 'auto') === v} onclick={() => screens.setBars({ playbackDisplay: v as 'auto' | 'labels' | 'controls' | 'info' })}>{l}</button>
     {/each}
     <span class="sep"></span>
     <span class="k2">Height</span>
     {#each [1, 2, 3, 4] as n}<button type="button" class="btn" class:on={(s.bars.playbackRows ?? 1) === n} onclick={() => screens.setBars({ playbackRows: n })}>{n} row{n === 1 ? '' : 's'}</button>{/each}
-    <span class="dim">Auto: faders, dials and keys when the bar is tall enough, else slim labels.</span>
+    <span class="dim">Auto: faders, dials and keys when the bar is tall enough, else slim labels. Display only: no keys or knobs, just what each executor shows.</span>
   </div>
   {/if}
   <div class="row"><span class="k">Windows</span>

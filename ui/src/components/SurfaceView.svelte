@@ -3,7 +3,8 @@
   // executor where its controls sit (a fader with its key, a knob with its
   // key, a key), extras as small buttons. Used by the Playbacks window and
   // the playback bar. All surfaces follow the current page.
-  // display 'controls': faders, dials and keys; 'labels': one slim tile
+  // display 'controls': faders, dials and keys; 'info': display only, one
+  // label tile per executor (no keys or knobs); 'labels': one slim tile
   // per executor (drag up/down on a fader or knob tile to move it).
   // The ring surface (the Buttons surface) draws the controller rings and
   // lets them be dragged by their tag.
@@ -16,11 +17,12 @@
   import { rights } from '../lib/rights.svelte';
   import ExecutorStrip from './ExecutorStrip.svelte';
   import KnobExec from './KnobExec.svelte';
+  import InfoTile from './InfoTile.svelte';
   import StripKey from './StripKey.svelte';
 
   // narrow: executors under 84 layout px (slim faders, tile knobs); tiny: under 56 (keys drop the name).
   // shape: preview in the Surfaces editor, empty faders still look like faders.
-  let { surface, display = 'controls', narrow = false, tiny = false, shape = false }: { surface: Controller; display?: 'controls' | 'labels'; narrow?: boolean; tiny?: boolean; shape?: boolean } = $props();
+  let { surface, display = 'controls', narrow = false, tiny = false, shape = false }: { surface: Controller; display?: 'controls' | 'labels' | 'info'; narrow?: boolean; tiny?: boolean; shape?: boolean } = $props();
 
   const snap = $derived(engine.snap);
   const page = $derived(snap?.state.page ?? 1);
@@ -33,15 +35,16 @@
   const anchorRow = (e: (typeof g.execs)[number]) => g.ys.indexOf((e.main ?? e.key)!.y);
   const labelRows = $derived.by(() => {
     const used = [...new Set(g.execs.map(anchorRow))].sort((a, b) => a - b);
-    const fit = Math.max(1, Math.floor((h || 9999) / 26));
+    const fit = Math.max(1, Math.floor((h || 9999) / (display === 'info' ? 34 : 26)));
     const rank = (r: number) => ({ fader: 0, knob: 1, key: 2 })[g.rowKind[r]];
     const keep = new Set([...used].sort((a, b) => rank(a) - rank(b) || a - b).slice(0, fit));
     return used.filter((r) => keep.has(r));
   });
-  const placed = $derived(display === 'labels'
+  const slim = $derived(display === 'labels' || display === 'info');
+  const placed = $derived(slim
     ? g.execs.filter((e) => labelRows.includes(anchorRow(e))).map((e) => ({ ...e, row: labelRows.indexOf(anchorRow(e)), rows: 1, col: g.xs.indexOf((e.main ?? e.key)!.x), cols: 1 }))
     : g.execs);
-  const rowsCss = $derived(display === 'labels' ? `repeat(${labelRows.length}, minmax(0, 1fr))` : g.rowKind.map((k) => W[k]).join(' '));
+  const rowsCss = $derived(slim ? `repeat(${labelRows.length}, minmax(0, 1fr))` : g.rowKind.map((k) => W[k]).join(' '));
   const colsCss = $derived(`repeat(${g.xs.length}, minmax(0, 1fr))`);
   const area = (r: { row: number; col: number; rows?: number; cols?: number }) =>
     `grid-row:${r.row + 1} / span ${r.rows ?? 1};grid-column:${r.col + 1} / span ${r.cols ?? 1}`;
@@ -88,13 +91,14 @@
   });
 </script>
 
-<div class="sv" class:labels={display === 'labels'} bind:this={el} bind:clientWidth={w} bind:clientHeight={h}
+<div class="sv" class:labels={slim} bind:this={el} bind:clientWidth={w} bind:clientHeight={h}
   style="grid-template-columns:{colsCss};grid-template-rows:{rowsCss}">
   {#each placed as e (e.slot)}
     {@const x = views.get(e.slot)}
     {#if x}
       <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key} style="{area(e)};--rail:{rails(x) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined}>
-        {#if display === 'labels'}
+        {#if display === 'info'}<InfoTile {x} {page} />
+        {:else if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} />
           {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} fader={e.kind === 'fader'} />{/if}
         {:else if e.kind === 'fader'}<ExecutorStrip {x} {page} keysShown={e.key ? 1 : 0} {narrow} {shape} keyBelow={!!e.key && !!e.main && e.key.y > e.main.y} />
@@ -103,7 +107,7 @@
       </div>
     {/if}
   {/each}
-  {#each display === 'labels' ? [] : g.extras as k (k.ctl.id)}
+  {#each slim ? [] : g.extras as k (k.ctl.id)}
     {#if k.play !== 'none'}
       <button type="button" class="xt" style={area(k)} disabled={!tappable(k.play)} onclick={() => extraTap(k.play)}>
         <span class="m en">{k.ctl.name ?? ''}</span><span class="ef">{extraLabel(k.play)}</span>

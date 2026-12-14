@@ -28,7 +28,7 @@
   const NEED = { fader: 170, knob: 72, key: 36 } as const;
   const g = $derived(surface ? surfaceGrid(surface) : null);
   const needs = $derived(g ? g.rowKind.reduce((n, k) => n + NEED[k], 6) : 0);
-  const display = $derived(settings.display === 'labels' || settings.display === 'controls' ? settings.display : H > 0 && H < needs ? 'labels' : 'controls');
+  const display = $derived(settings.display === 'labels' || settings.display === 'controls' || settings.display === 'info' ? settings.display : H > 0 && H < needs ? 'labels' : 'controls');
   const per = $derived(g && g.xs.length ? W / g.xs.length : 999);
   const gm = $derived(display === 'controls' && W >= 560 && settings.master !== false && !!g?.execs.some((e) => e.kind === 'fader'));
   const short = $derived(H > 0 && H < 300);

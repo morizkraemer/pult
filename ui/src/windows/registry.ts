@@ -179,7 +179,7 @@ export const WINDOWS: WindowDef[] = [
       { key: 'surface', label: 'Surface', default: '', choices: (show) => [
         { value: '', label: 'Ask (pick in the window)' },
         ...readControllers(show).map((c) => ({ value: c.id, label: `${c.number} ${c.name}` }))] },
-      { key: 'display', label: 'Display', default: 'auto', choices: () => [{ value: 'auto', label: 'Auto (controls when they fit)' }, { value: 'controls', label: 'Faders, knobs and keys' }, { value: 'labels', label: 'Labels only (slim)' }] },
+      { key: 'display', label: 'Display', default: 'auto', choices: () => [{ value: 'auto', label: 'Auto (controls when they fit)' }, { value: 'controls', label: 'Faders, knobs and keys' }, { value: 'labels', label: 'Labels only (slim)' }, { value: 'info', label: 'Display only (no keys or knobs)' }] },
       { key: 'master', label: 'Grand master', default: true, choices: () => [{ value: true, label: 'Show (wide windows)' }, { value: false, label: 'Hide' }] },
     ] },
   { type: 'button-executors', name: 'Button executors', tabs: ['Common', 'Playback'], min: { w: 2, h: 2 }, body: ButtonExecutors,
