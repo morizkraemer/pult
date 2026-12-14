@@ -17,6 +17,7 @@
   import { rights } from '../lib/rights.svelte';
   import { ui } from '../lib/ui.svelte';
   import AssignList from './AssignList.svelte';
+  import { keysFor } from '../lib/executors';
   import { openExecutor } from '../lib/executorPopup';
   import ExecutorStrip from './ExecutorStrip.svelte';
   import KnobExec from './KnobExec.svelte';
@@ -139,7 +140,7 @@
 {#if assignAt}
   {@const A = assignAt}
   <AssignList at={A.at} title="Assign to {page}.{A.slot}" onclose={() => (assignAt = null)}
-    onpick={(a) => engine.send({ cmd: 'edit', op: 'assign', page, slot: A.slot, assignment: a, fader: 'master' } as never).catch(() => {})} />
+    onpick={(a) => engine.send({ cmd: 'edit', op: 'assign', page, slot: A.slot, assignment: a, fader: 'master', keys: keysFor(a, undefined) } as never).catch(() => {})} />
 {/if}
 
 <style>

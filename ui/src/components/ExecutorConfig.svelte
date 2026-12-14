@@ -11,7 +11,7 @@
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { ui } from '../lib/ui.svelte';
   import { surfaceOf } from '../lib/controllers';
-  import { execKeys, execName, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
+  import { execKeys, execName, keyFunctionsFor, keysFor, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
   import type { Assignment, FaderFunction, KeyFunction, Priority, TurnAction, Turns } from '../lib/types';
   import SequenceSettings from './SequenceSettings.svelte';
   import AssignList from './AssignList.svelte';
@@ -108,7 +108,7 @@
   function assign(a: Assignment) {
     if (!e) return;
     back();
-    send({ cmd: 'edit', op: 'assign', page: e.page, slot: e.slot, assignment: a, fader: 'master' });
+    send({ cmd: 'edit', op: 'assign', page: e.page, slot: e.slot, assignment: a, fader: 'master', keys: keysFor(a, e.keys) });
   }
   function clearSlot() {
     if (!e) return;
@@ -226,7 +226,7 @@
           <button type="button" class="tile" class:sel={cur === 'none'} onclick={() => setSide(tp.layer, tp.side, 'none')}><span class="l">Nothing</span><span class="n">no second layer; the key works as usual</span></button>
         {/if}
         <button type="button" class="tile" class:sel={cur === 'value'} onclick={() => setSide(tp.layer, tp.side, 'value')}><span class="l">Value</span><span class="n">turning moves the {hw?.kind === 'knob' ? 'knob' : 'fader'} function, both ways</span></button>
-        {#each KEY_FUNCTIONS as f}
+        {#each keyFunctionsFor(e.assignment) as f}
           <button type="button" class="tile" class:sel={cur === f.id} onclick={() => setSide(tp.layer, tp.side, f.id)}><span class="l">{f.label || 'Empty'}</span><span class="n">{f.help}</span></button>
         {/each}
       </div>
@@ -234,7 +234,7 @@
     {:else if isKey(pane)}
       {@const i = pane.key}
       <div class="list">
-        {#each KEY_FUNCTIONS as f}
+        {#each keyFunctionsFor(e.assignment) as f}
           <button type="button" class="tile" class:sel={keys[i] === f.id} onclick={() => setKey(i, f.id)}><span class="l">{f.label || 'Empty'}</span><span class="n">{f.help}</span></button>
         {/each}
       </div>

@@ -207,3 +207,25 @@ fn sequence_settings_edit() {
     )
     .is_err());
 }
+
+#[test]
+fn master_keys_half_double_flash_black() {
+    let mut show = sample_show();
+    show.executors.push(Executor { keys: vec![KeyFunction::HalfSpeed, KeyFunction::DoubleSpeed], ..exec(90, Assignment::SpeedMaster(5), FaderFunction::Master) });
+    show.executors.push(Executor { keys: vec![KeyFunction::Flash, KeyFunction::Black], ..exec(91, Assignment::GrandMaster, FaderFunction::Master) });
+    let mut st = EngineState::default();
+    st.executor_key(&show, 90, 0, true, 0.0).unwrap();
+    assert_eq!(st.speed_bpm.get(&5), Some(&30.0));
+    st.executor_key(&show, 90, 1, true, 0.1).unwrap();
+    st.executor_key(&show, 90, 1, true, 0.2).unwrap();
+    assert_eq!(st.speed_bpm.get(&5), Some(&120.0));
+    st.set_fader(&show, 91, 0.4, 0.0).unwrap();
+    st.executor_key(&show, 91, 1, true, 0.0).unwrap();
+    assert_eq!(st.grand_master, 0.0);
+    st.executor_key(&show, 91, 1, false, 0.1).unwrap();
+    assert!((st.grand_master - 0.4).abs() < 1e-6);
+    st.executor_key(&show, 91, 0, true, 0.2).unwrap();
+    assert_eq!(st.grand_master, 1.0);
+    st.executor_key(&show, 91, 0, false, 0.3).unwrap();
+    assert!((st.grand_master - 0.4).abs() < 1e-6);
+}

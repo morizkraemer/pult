@@ -5,7 +5,7 @@
   import { darkText, execLook } from '../lib/appearance';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { exclusiveGroup, execKeys, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
+  import { exclusiveGroup, execKeys, keyFunctionsFor, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
   import ExecBody from './ExecBody.svelte';
   import { modeFor } from '../lib/execDisplay';
@@ -60,7 +60,7 @@
   }
   // The engine runs keys on sequence executors; on masters only Learn on an
   // speed master (tap tempo) does something.
-  const usable = (k: string) => !!e && k !== 'empty' && (x.isSequence || (speedMasterOf(e.assignment) != null && k === 'learn'));
+  const usable = (k: string) => !!e && k !== 'empty' && keyFunctionsFor(e.assignment).some((f) => f.id === k);
 </script>
 
 <!-- Right-click anywhere on the executor (label, keys, fader) opens its settings. -->

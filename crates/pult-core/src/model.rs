@@ -2475,6 +2475,12 @@ pub enum KeyFunction {
     /// Tap tempo: on a speed master sets its BPM from the taps; on a
     /// sequence, Go.
     Learn,
+    /// MA3 HalfSpeed / DoubleSpeed: a speed master's BPM, or the rate
+    /// master's level, halves / doubles.
+    HalfSpeed,
+    DoubleSpeed,
+    /// MA3 Black: a master (grand, group) at 0 while held.
+    Black,
     Empty,
 }
 
