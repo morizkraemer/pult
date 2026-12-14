@@ -4,7 +4,7 @@
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
   import { placeResized, type WindowSettings } from '../lib/layout';
-  import { COMMON_SETTINGS, PICKER, PICK_TABS, pickAll, pickLabel, settingValue, windowDef, type PickEntry, type PickTab } from '../windows/registry';
+  import { PICKER, PICK_TABS, pickAll, pickLabel, windowDef, type PickEntry, type PickTab } from '../windows/registry';
   import type { WindowType } from '../lib/layout';
   import { PRESET_POOLS } from '../lib/types';
   import ExecutorConfig from './ExecutorConfig.svelte';
@@ -15,9 +15,9 @@
   import PagesPool from '../windows/PagesPool.svelte';
   import ColorPicker from './ColorPicker.svelte';
   import Help from './Help.svelte';
+  import WindowSettingsTiles from './WindowSettings.svelte';
   import SequenceSettings from './SequenceSettings.svelte';
   import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
-  import { calc } from '../lib/calc.svelte';
   import { ui } from '../lib/ui.svelte';
 
   const p = $derived(screens.popup);
@@ -50,16 +50,6 @@
   // ---- Window settings
   const win = $derived(p?.kind === 'settings' ? screens.window(p.window) : undefined);
   const def = $derived(win ? windowDef(win.type) : undefined);
-  // The window's own settings first, grouped by section; Title bar / Font size last under "Window".
-  const sections = $derived.by(() => {
-    const out: { name: string; defs: typeof COMMON_SETTINGS }[] = [];
-    for (const d of [...(def?.settings ?? []), ...COMMON_SETTINGS]) {
-      const name = d.section ?? '';
-      const sec = out.find((x) => x.name === name) ?? (out.push({ name, defs: [] }), out[out.length - 1]);
-      sec.defs.push(d);
-    }
-    return out;
-  });
 
   // ---- Store view
   let name = $state('');
@@ -112,31 +102,11 @@
     <div class="foot dim">Backup, Patch, Output configuration, Input mapping, Network and Configure display are in the Menu, not windows.</div>
   </div>
 {:else if p?.kind === 'settings' && win}
-  <div class="pop" role="dialog" aria-label="Window settings">
+  <div class="pop wset" role="dialog" aria-label="Window settings">
     <div class="ph">Settings · {def?.title?.(win, engine.show) ?? def?.name ?? win.type}<span style="flex:1"></span>
       <button type="button" class="btn red" onclick={() => screens.deleteWindow(win.id)}>Delete window</button>
       <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
-    {#each sections as sec (sec.name)}
-      {#if sec.name}<div class="sec">{sec.name}</div>{/if}
-      {#each sec.defs as d (d.key)}
-        {@const cur = settingValue(win, d)}
-        <div class="row"><span class="k">{d.label}{#if d.hint}<small>{d.hint}</small>{/if}</span>
-          <div class="opts">
-            {#each d.choices(engine.show) as c}
-              <button type="button" class="btn" class:on={cur === c.value} onclick={() => screens.setWindowSettings(win.id, { [d.key]: c.value })}>{c.label}</button>
-            {/each}
-            {#if d.number}
-              {@const nr = d.number}
-              <button type="button" class="btn num" class:on={!d.choices(engine.show).some((c) => c.value === cur)} aria-label="Type {d.label}"
-                onclick={(e) => calc.open({ title: d.label, value: Number(cur), min: nr.min, max: nr.max, integer: true, anchor: (e.currentTarget as Element).getBoundingClientRect(),
-                  apply: (v) => screens.setWindowSettings(win.id, { [d.key]: Math.min(nr.max, Math.max(nr.min, Math.round(v))) }) })}>{d.choices(engine.show).some((c) => c.value === cur) ? 'Type…' : cur}</button>
-            {/if}
-          </div>
-        </div>
-      {/each}
-      {#if sec.name === 'Window'}<div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>{/if}
-    {/each}
-    {#if !sections.some((x) => x.name === 'Window')}<div class="row"><span class="k">Place</span><span class="m">{win.x + 1},{win.y + 1} · {win.w} × {win.h} cells</span></div>{/if}
+    <div class="body" use:scrollbar><WindowSettingsTiles {win} /></div>
     <div class="foot dim">Settings belong to this window and are stored with the view.</div>
   </div>
 {:else if p?.kind === 'executor'}
@@ -222,6 +192,8 @@
   .pop.add.left { left: 1%; transform: none; }
   .pop.store { width: min(520px, 94vw); }
   /* One fixed size: opening a key list or a master grid never resizes it. */
+  .pop.wset { width: min(820px, 96vw); height: min(560px, 88vh); max-height: none; overflow: hidden; }
+  .pop.wset .body { flex: 1; min-height: 0; overflow: auto; }
   .pop.ex { width: min(820px, 96vw); height: min(560px, 88vh); max-height: none; overflow: hidden; }
   .pop.big { width: min(1180px, 96vw); height: min(720px, 84vh); max-height: none; overflow: hidden; top: 6%; }
   .pop.big .body { flex: 1; min-height: 0; }
