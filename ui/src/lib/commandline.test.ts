@@ -675,3 +675,17 @@ describe('MAtricks pool (MA3 Store MAtricks n, MAtricks n)', () => {
     expect(plan(parse('Delete MAtricks 1 Thru 3'), ctx).matricks).toEqual({ op: 'delete', ids: [1, 2, 3] });
   });
 });
+
+describe('Copy / Move MAtricks (like the other pools)', () => {
+  const mx = { ...NO_MATRICKS };
+  const show = { fixtures: [], groups: [], presets: [], sequences: [], executors: [], matricks: [{ id: 3, name: 'W', matricks: mx }, { id: 6, name: 'B', matricks: mx }] } as unknown as Show;
+  const ctx = { show, page: 1 } as unknown as Context;
+  it('moves onto an empty slot, shifts on a taken one, copy asks to overwrite', () => {
+    expect(plan(parse('Move MAtricks 3 At MAtricks 7'), ctx).commands).toEqual([{ cmd: 'edit', op: 'move_pool_item', pool: 'matricks', from: 3, to: 7 }]);
+    expect(plan(parse('Copy MAtricks 3 At 7'), ctx).commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'matricks', from: 3, to: 7 }]);
+    expect(plan(parse('Move MAtricks 3 At MAtricks 6'), ctx).commands[0]).toMatchObject({ cmd: 'edit_batch' });
+    expect(plan(parse('Copy MAtricks 3 At 6'), ctx).copyAsk).toEqual({ target: 'MAtricks 6', options: ['overwrite'] });
+    expect(plan(parse('Copy MAtricks 3 At 6 /Overwrite'), ctx).commands[0]).toMatchObject({ op: 'copy_pool_item', mode: 'overwrite' });
+    expect(() => plan(parse('Move MAtricks 4 At 9'), ctx)).toThrow('no MAtricks 4');
+  });
+});

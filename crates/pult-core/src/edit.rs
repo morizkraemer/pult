@@ -411,6 +411,7 @@ pub enum Pool {
     Preset,
     Sequence,
     Shape,
+    Matricks,
 }
 
 /// What Copy does with an occupied target slot (MA3 asks in a pop-up).
@@ -994,6 +995,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     .map(|x| &mut x.name),
                 Pool::Sequence => show
                     .sequences
+                    .iter_mut()
+                    .find(|x| x.id == id)
+                    .map(|x| &mut x.name),
+                Pool::Matricks => show
+                    .matricks
                     .iter_mut()
                     .find(|x| x.id == id)
                     .map(|x| &mut x.name),
@@ -1684,6 +1690,39 @@ fn copy_pool_item(
             }
             show.shapes.push(sh);
             show.shapes.sort_by_key(|x| x.id);
+        }
+        Pool::Matricks => {
+            let mut m = show
+                .matricks_object(from)
+                .ok_or_else(|| unknown("MAtricks", from))?
+                .clone();
+            if from == to {
+                return Ok(());
+            }
+            if let Some(t) = show.matricks.iter_mut().find(|x| x.id == to) {
+                if !into {
+                    return Err(taken("MAtricks"));
+                }
+                // One set of settings: Merge has nothing to add, so it overwrites.
+                let name = if m.name.is_empty() {
+                    t.name.clone()
+                } else {
+                    m.name
+                };
+                *t = MatricksObject { id: to, name, ..m };
+                return Ok(());
+            }
+            m.id = to;
+            if moving {
+                remove(&mut show.matricks, |x| x.id == from);
+                for_lines(show, |l| {
+                    if l.matricks_pool == Some(from) {
+                        l.matricks_pool = Some(to);
+                    }
+                });
+            }
+            show.matricks.push(m);
+            show.matricks.sort_by_key(|x| x.id);
         }
     }
     Ok(())

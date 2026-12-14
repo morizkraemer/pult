@@ -646,7 +646,7 @@ export type MacroAction =
   | { op: 'copy' | 'move'; id: number; to: number; overwrite?: boolean };
 
 /** Pool object kinds that Copy / Move take, as Swipey offers them. */
-const POOL_KINDS: ObjectKind[] = ['group', 'preset', 'sequence', 'view', 'macro', 'shape'];
+const POOL_KINDS: ObjectKind[] = ['group', 'preset', 'sequence', 'view', 'macro', 'shape', 'matricks'];
 
 /** Executor 3 (on the current page, where a fixed executor covers its slot) or Executor 2.3. */
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
@@ -1328,7 +1328,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
           return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: 'preset', from: src.id, to }] };
         }
         const to = atSame ?? (p.at && 'level' in p.at ? p.at.level : undefined);
-        const name = k[0].toUpperCase() + k.slice(1);
+        const name = k === 'matricks' ? 'MAtricks' : k[0].toUpperCase() + k.slice(1);
         if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} ${name} <n> At <n>`);
         const id = single(first);
         if (k === 'view' || k === 'macro') {
@@ -1337,10 +1337,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const a = { op: p.verb as 'copy' | 'move', id, to, ...(opt === 'overwrite' ? { overwrite: true } : {}) };
           return k === 'view' ? { commands: [], view: a } : { commands: [], macro: a };
         }
-        const used = (k === 'group' ? ctx.show.groups : k === 'sequence' ? ctx.show.sequences : ctx.show.shapes ?? []).map((x) => x.id);
+        const used = (k === 'group' ? ctx.show.groups : k === 'sequence' ? ctx.show.sequences : k === 'matricks' ? ctx.show.matricks ?? [] : ctx.show.shapes ?? []).map((x) => x.id);
+        if (!used.includes(id)) throw new Error(`no ${name} ${id}`);
         if (to !== id && used.includes(to)) {
           if (p.verb === 'copy') {
-            const options: CopyOption[] = k === 'shape' ? ['overwrite'] : ['merge', 'overwrite'];
+            const options: CopyOption[] = k === 'shape' || k === 'matricks' ? ['overwrite'] : ['merge', 'overwrite'];
             if (!opt || !options.includes(opt)) return ask(`${name} ${to}`, options);
             return { commands: [{ cmd: 'edit', op: 'copy_pool_item', pool: k, from: id, to, mode: opt }] };
           }
