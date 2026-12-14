@@ -41,6 +41,8 @@ export type Popup =
   | { kind: 'help' }
   /** Sequence settings (MA3: Settings in the Sequence sheet's title bar, or Edit Sequence n). */
   | { kind: 'sequence'; id: number }
+  /** Assign something to an empty executor (Setup mode, tap an empty slot). */
+  | { kind: 'assign'; page: number; slot: number }
   /** A view's settings: name, Lock (Edit View n, Settings swipe on the Views pool). */
   | { kind: 'view'; id: number }
   | null;

@@ -145,10 +145,12 @@ sit where they are on the hardware (tap = their key). Executors holding the same
 sequence get a rail in one colour. Wide windows with faders add B.O. and the
 Grand master.
 
-**Executor settings on a touch screen**: tap the **gear** in the Playbacks
-title bar (or *Setup* next to B.O. in the playback bar). While it is lit,
-every executor gets a dashed frame and a tap opens its settings instead of
-playing it; tap the gear again to play. Holding a fader's label or a knob
+**Executor settings on a touch screen**: tap **Setup** in the Playbacks
+title bar (or above B.O. in the playback bar). While it is lit, every
+executor gets a dashed frame and a tap opens its settings instead of
+playing it; an empty one shows **+** and a tap opens a picker (sequences,
+masters, group masters, speed masters) that assigns to it. Tap Setup again
+to play. Holding a fader's label or a knob
 still (without turning) also opens them; a mouse right-clicks.
 
 Each screen's **playback bar** shows a surface too: *Menu > Configure

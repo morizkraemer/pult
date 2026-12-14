@@ -16,6 +16,7 @@
   import { dragRing, gridWidth, ringDrag, ringFirst, rings, type ShownRing } from '../lib/ring.svelte';
   import { rights } from '../lib/rights.svelte';
   import { ui } from '../lib/ui.svelte';
+  import { screens } from '../lib/screen.svelte';
   import { openExecutor } from '../lib/executorPopup';
   import ExecutorStrip from './ExecutorStrip.svelte';
   import KnobExec from './KnobExec.svelte';
@@ -108,8 +109,8 @@
         {:else}<StripKey {x} {page} small={tiny} />{/if}
         {#if ui.execSetup && !shape}
           <!-- Setup mode (gear in the title bar): a tap opens this executor's settings. -->
-          <button type="button" class="setup" class:empty={!x.exec} disabled={!x.exec} aria-label="Settings of executor {page}.{e.slot}"
-            onclick={() => x.exec && openExecutor(x.exec.id)}></button>
+          <button type="button" class="setup" class:empty={!x.exec} aria-label="{x.exec ? 'Settings of' : 'Assign to'} executor {page}.{e.slot}"
+            onclick={() => (x.exec ? openExecutor(x.exec.id) : (screens.popup = { kind: 'assign', page, slot: e.slot }))}>{#if !x.exec}<span class="pl">+</span>{/if}</button>
         {/if}
       </div>
     {/if}
@@ -135,7 +136,8 @@
   .ex { position: relative; min-width: 0; min-height: 0; display: flex; border-top: 3px solid var(--rail); }
   .setup { position: absolute; inset: 0; z-index: 3; background: rgba(255, 200, 60, .05); border: 1px dashed var(--sel); border-radius: 4px; cursor: pointer; padding: 0; }
   .setup:active { background: rgba(255, 200, 60, .15); }
-  .setup.empty { border-color: transparent; background: rgba(0, 0, 0, .55); cursor: default; }
+  .setup.empty { border-color: rgba(255, 200, 60, .35); background: transparent; display: flex; align-items: center; justify-content: center; }
+  .setup .pl { font-size: 20px; color: rgba(255, 200, 60, .6); font-weight: 300; }
   /* A fader or knob and its key: one framed tile, so it reads as one executor. */
   .ex.grp { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); border-radius: 4px; padding: 2px; background: rgba(255, 255, 255, .015); box-sizing: border-box; }
   .ex.key :global(.sk) { flex: 1; height: auto; min-height: 0; }

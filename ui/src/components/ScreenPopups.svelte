@@ -15,6 +15,7 @@
   import ColorPicker from './ColorPicker.svelte';
   import Help from './Help.svelte';
   import SequenceSettings from './SequenceSettings.svelte';
+  import AssignPicker from './AssignPicker.svelte';
   import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
   import { calc } from '../lib/calc.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -158,6 +159,11 @@
   <div class="pop sq" role="dialog" aria-label="Sequence settings">
     <div class="ph">Sequence settings<span class="dim">{p.id} {q?.name ?? ''} · Edit Sequence {p.id}</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
     <div class="body"><SequenceSettings id={p.id} /></div>
+  </div>
+{:else if p?.kind === 'assign'}
+  <div class="pop sq" role="dialog" aria-label="Assign to executor">
+    <div class="ph">Assign to Executor {p.page}.{p.slot}<span class="dim">pick what it holds</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="body" use:scrollbar><AssignPicker page={p.page} slot={p.slot} onDone={close} /></div>
   </div>
 {:else if p?.kind === 'pages'}
   <div class="pop pg" role="dialog" aria-label="Pages">
