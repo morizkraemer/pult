@@ -36,6 +36,8 @@ export interface Section {
   ctls: string[];
   /** extras: per control id. */
   extras?: Record<string, ExtraPlay>;
+  /** extras drawn on screen as a button (Playbacks, playback bar); the rest are hardware only. */
+  screen?: string[];
 }
 export interface Controller {
   id: string;
@@ -170,14 +172,18 @@ export interface SurfaceGrid {
   extras: { ctl: Ctl; play: ExtraPlay; col: number; row: number }[];
 }
 export function surfaceGrid(c: Controller): SurfaceGrid {
-  const xs = [...new Set(c.ctls.map((k) => k.x))].sort((a, b) => a - b);
-  const ys = [...new Set(c.ctls.map((k) => k.y))].sort((a, b) => a - b);
+  const extras = extraIds(c);
+  const secs = c.sections.filter((s) => s.kind === 'extras');
+  const plays = Object.assign({}, ...secs.map((s) => s.extras ?? {})) as Record<string, ExtraPlay>;
+  const onScreen = new Set(secs.flatMap((s) => s.screen ?? []));
+  // Extras show only when set to (a button on screen); rows and columns come from what is shown.
+  const shown = c.ctls.filter((k) => !extras.has(k.id) || (onScreen.has(k.id) && (plays[k.id] ?? 'none') !== 'none'));
+  const xs = [...new Set(shown.map((k) => k.x))].sort((a, b) => a - b);
+  const ys = [...new Set(shown.map((k) => k.y))].sort((a, b) => a - b);
   const rowKind = ys.map((y): ExecKind => {
-    const at = c.ctls.filter((k) => k.y === y).map((k) => k.kind);
+    const at = shown.filter((k) => k.y === y).map((k) => k.kind);
     return at.includes('fader') ? 'fader' : at.some((k) => k === 'knob' || k === 'encoder') ? 'knob' : 'key';
   });
-  const extras = extraIds(c);
-  const plays = Object.assign({}, ...c.sections.filter((s) => s.kind === 'extras').map((s) => s.extras ?? {})) as Record<string, ExtraPlay>;
   return {
     xs, ys, rowKind,
     execs: surfaceExecs(c).map((e) => {
@@ -185,7 +191,7 @@ export function surfaceGrid(c: Controller): SurfaceGrid {
       const cs = ks.map((k) => xs.indexOf(k.x)), rs = ks.map((k) => ys.indexOf(k.y));
       return { ...e, col: Math.min(...cs), row: Math.min(...rs), cols: Math.max(...cs) - Math.min(...cs) + 1, rows: Math.max(...rs) - Math.min(...rs) + 1 };
     }),
-    extras: c.ctls.filter((k) => extras.has(k.id)).map((k) => ({ ctl: k, play: plays[k.id] ?? 'none', col: xs.indexOf(k.x), row: ys.indexOf(k.y) })),
+    extras: shown.filter((k) => extras.has(k.id)).map((k) => ({ ctl: k, play: plays[k.id] ?? 'none', col: xs.indexOf(k.x), row: ys.indexOf(k.y) })),
   };
 }
 

@@ -64,7 +64,9 @@ executors (MA3 way), for example on a fader and on a button.
    all hand grouping.
 4. **Extras**: select controls and **Make extras**: they play no executor but
    a command key, Page −/+, Grand master, Blackout, the focused value,
-   encoders 1-6, the list cursor or ring moves (chosen on the right).
+   encoders 1-6, the list cursor or ring moves (chosen on the right). Extras
+   are hardware only; set one to **On screen** to also get a button for it in
+   Playbacks and the playback bar.
 5. **Preview**: a small preview of the whole surface sits in the drawing's
    bottom right corner; tap it to see the surface
    large, as the Playbacks window and the playback bar draw it (*Controls*
@@ -100,8 +102,8 @@ the Faders and Buttons surfaces.
 A **Playbacks** window shows one surface, in its shape: a new window asks
 which one (setting *Surface*). *Display* **Auto** shows faders, dials and
 keys when they fit, else slim labels (one tile per executor, drag a fader or
-knob tile up/down to move it); or set *Controls* or *Labels*. Extras sit
-where they are on the hardware (tap = their key). Executors holding the same
+knob tile up/down to move it); or set *Controls* or *Labels*. Extras set to *On screen*
+sit where they are on the hardware (tap = their key). Executors holding the same
 sequence get a rail in one colour. Wide windows with faders add B.O. and the
 Grand master.
 

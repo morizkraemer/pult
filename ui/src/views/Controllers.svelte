@@ -278,6 +278,14 @@
     ...k, sections: k.sections.filter((s) => s.kind === 'extras').map((s) => ({ ...s, extras: { ...(s.extras ?? {}), [id]: v } })),
   }));
   const extraOf = (id: string) => c?.sections.find((s) => s.kind === 'extras')?.extras?.[id] ?? 'none';
+  const onScreen = (id: string) => !!c?.sections.find((s) => s.kind === 'extras')?.screen?.includes(id);
+  const toggleScreen = (id: string) => update((k) => ({
+    ...k, sections: k.sections.filter((s) => s.kind === 'extras').map((s) => {
+      const on = new Set(s.screen ?? []);
+      if (on.has(id)) on.delete(id); else on.add(id);
+      return { ...s, screen: [...on] };
+    }),
+  }));
   const allExtras = $derived(c ? c.ctls.filter((k) => extras.has(k.id)) : []);
   const isRing = $derived(!!c && firstSlot(c) === ringFirst(show?.input));
   const range = (k: Controller) => { const n = surfaceExecs(k).length; return n ? `${k.number}01–${k.number}${String(n).padStart(2, '0')}` : 'no executors'; };
@@ -437,8 +445,11 @@
           <div class="kv">
             {#each allExtras as k (k.id)}
               <span class="dim ell">{label(k)}</span>
-              <Select label="Plays" value={extraOf(k.id)} onchange={(v) => setExtra(k.id, v as ExtraPlay)}
-                options={extraPlays(k.kind !== 'key' && k.kind !== 'pad', KEY_LABELS).map((x) => ({ value: x.id, label: x.label }))} />
+              <span class="row2">
+                <Select label="Plays" value={extraOf(k.id)} onchange={(v) => setExtra(k.id, v as ExtraPlay)}
+                  options={extraPlays(k.kind !== 'key' && k.kind !== 'pad', KEY_LABELS).map((x) => ({ value: x.id, label: x.label }))} />
+                <button type="button" class="tile c xs scr" class:sel={onScreen(k.id)} disabled={extraOf(k.id) === 'none'} title="Also a button on screen (Playbacks, playback bar)" onclick={() => toggleScreen(k.id)}>{onScreen(k.id) ? 'On screen' : 'Hardware'}</button>
+              </span>
             {:else}
               <span class="dim l" style="grid-column: span 2">None. Select controls and Make extras (command keys, page keys, the grand master …).</span>
             {/each}
@@ -538,5 +549,7 @@
   .x { background: none; border: 0; color: #888; font-size: 12px; }
   .kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; align-items: center; font-size: 12px; }
   .row2 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .scr { flex: none; width: 82px; }
+  .row2 :global(.sel-field), .row2 > :global(button:first-child) { flex: 1; min-width: 0; }
   .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

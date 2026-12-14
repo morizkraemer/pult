@@ -54,14 +54,18 @@ describe('surfaces', () => {
     expect(ex.find((e) => e.key?.id === k0.id)!.kind).toBe('key');
   });
 
-  it('extras are no executors; the grid puts each executor over its controls', () => {
+  it('extras are no executors and show on screen only when set; the grid puts each executor over its controls', () => {
     const c = tpl('xtouch', 'X-Touch');
     expect(surfaceExecs(c)).toHaveLength(24);
     const g = surfaceGrid(c);
     expect(g.rowKind).toEqual(['knob', 'key', 'key', 'key', 'fader']);
     const fader1 = g.execs.find((e) => e.kind === 'fader')!;
     expect([fader1.row, fader1.rows, fader1.col]).toEqual([3, 2, 0]);
-    expect(g.extras.map((e) => e.play)).toEqual(['grand_master', 'page_prev', 'page_next']);
+    expect(g.extras).toEqual([]);
+    expect(g.xs).toHaveLength(8);
+    c.sections[0].screen = [c.sections[0].ctls[1]];
+    expect(surfaceGrid(c).extras.map((e) => e.play)).toEqual(['page_prev']);
+    expect(surfaceGrid(c).xs).toHaveLength(9);
   });
 
   it('surfaces come from the show by number; a slot finds its surface', () => {
