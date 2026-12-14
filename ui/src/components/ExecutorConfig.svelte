@@ -33,14 +33,18 @@
   }
 
   // What the right-hand pane shows: the settings, or one list to pick from.
-  type Pane = 'settings' | 'object' | 'fader' | 'display' | 'speed' | 'rate' | 'exclusive' | { key: number };
+  type TurnPane = { layer: 'turn' | 'hold'; side: 'left' | 'right' };
+  type Pane = 'settings' | 'object' | 'fader' | 'display' | 'speed' | 'rate' | 'exclusive' | { key: number } | TurnPane;
   let pane = $state<Pane>('settings');
   // Medium and small: one column, one tab per MA3 group.
   type Tab = 'exec' | 'playback' | 'speed' | 'protect' | 'mib' | 'master';
   let tab = $state<Tab>('playback');
   $effect(() => { void ui.selectedExecutor; pane = 'settings'; });
   const back = () => (pane = 'settings');
-  const isKey = (p: Pane): p is { key: number } => typeof p === 'object';
+  const isKey = (p: Pane): p is { key: number } => typeof p === 'object' && 'key' in p;
+  const isTurn = (p: Pane): p is TurnPane => typeof p === 'object' && 'layer' in p;
+  const turnSel = (layer: string, side: string) => isTurn(pane) && pane.layer === layer && pane.side === side;
+  const openTurn = (layer: 'turn' | 'hold', side: 'left' | 'right') => (pane = turnSel(layer, side) ? 'settings' : { layer, side });
 
   let rawWidth = $state(800);
   let rawHeight = $state(600);
@@ -64,21 +68,30 @@
     back();
     send({ cmd: 'edit', op: 'assign', page: e.page, slot: e.slot, assignment: e.assignment, fader: f, keys });
   }
-  // MA3 encoder left / right: what turning does, and (Pult) with the key held.
-  const TURNS: { id: string; label: string; help: string; a: TurnAction | null }[] = [
-    { id: 'value', label: 'Value', help: 'turning moves the fader function', a: { kind: 'value' } },
-    { id: 'step', label: 'Step cues', help: 'left Go-, right Go+', a: { kind: 'keys', left: 'go_back', right: 'go' } },
-    { id: 'top', label: 'Top / Go+', help: 'left back to cue 1, right Go+', a: { kind: 'keys', left: 'top', right: 'go' } },
-    { id: 'off', label: 'Off / Go+', help: 'left Off, right Go+', a: { kind: 'keys', left: 'off', right: 'go' } },
-  ];
-  const turnId = (a: TurnAction | null | undefined) =>
-    !a ? 'none' : a.kind === 'value' ? 'value' : TURNS.find((t) => t.a?.kind === 'keys' && t.a.left === a.left && t.a.right === a.right)?.id ?? 'custom';
-  const turnLabel = (a: TurnAction | null | undefined) =>
-    !a ? 'Nothing' : TURNS.find((t) => t.id === turnId(a))?.label ?? (a.kind === 'keys' ? `${keyLabel(a.left)} / ${keyLabel(a.right)}` : 'Value');
+  // MA3 encoder left / right: each direction of the knob fires any key
+  // function, or the knob moves its value; a second layer while its key is
+  // held (Pult). One side on Value makes the whole layer Value.
   const turns = $derived<Turns>(e?.turns ?? {});
-  function setTurns(t: Turns) {
+  const layerOf = (layer: 'turn' | 'hold'): TurnAction | null => layer === 'turn' ? turns.turn ?? { kind: 'value' } : turns.hold ?? null;
+  /** What one side shows: 'value', 'none' (hold layer off) or a key function. */
+  function sideOf(layer: 'turn' | 'hold', side: 'left' | 'right'): KeyFunction | 'value' | 'none' {
+    const a = layerOf(layer);
+    return !a ? 'none' : a.kind === 'value' ? 'value' : a[side];
+  }
+  const sideLabel = (v: KeyFunction | 'value' | 'none') => v === 'value' ? 'Value' : v === 'none' ? 'Nothing' : keyLabel(v) || 'Empty';
+  function setSide(layer: 'turn' | 'hold', side: 'left' | 'right', v: KeyFunction | 'value' | 'none') {
     if (!e) return;
-    send({ cmd: 'edit', op: 'executor_turns', page: e.page, slot: e.slot, turns: { turn: t.turn ?? { kind: 'value' }, ...(t.hold ? { hold: t.hold } : {}) } });
+    let a: TurnAction | null;
+    if (v === 'value') a = { kind: 'value' };
+    else if (v === 'none') a = null;
+    else {
+      const cur = layerOf(layer);
+      const base = cur?.kind === 'keys' ? cur : { kind: 'keys' as const, left: 'empty' as KeyFunction, right: 'empty' as KeyFunction };
+      a = { ...base, [side]: v };
+    }
+    const t: Turns = layer === 'turn' ? { turn: a ?? { kind: 'value' }, hold: turns.hold ?? null } : { turn: turns.turn ?? { kind: 'value' }, hold: a };
+    back();
+    send({ cmd: 'edit', op: 'executor_turns', page: e.page, slot: e.slot, turns: { turn: t.turn, ...(t.hold ? { hold: t.hold } : {}) } });
   }
   const FADERS: { id: FaderFunction; label: string; help: string }[] = [
     { id: 'master', label: 'Master', help: 'intensity of the sequence' },
@@ -124,7 +137,7 @@
   let bpmText = $state('');
   const masterText = (n: number | undefined, own: string) => (n ? `Speed 3.${n} · ${speedMasterText(engine.snap, n)}` : `None · ${own}`);
   // Which side shows in one-column layouts; pickers belong to their side.
-  const paneTab = (p: Pane): Tab | null => p === 'settings' || p === 'object' ? null : p === 'fader' || p === 'display' || isKey(p) ? 'exec'
+  const paneTab = (p: Pane): Tab | null => p === 'settings' || p === 'object' ? null : p === 'fader' || p === 'display' || isKey(p) || isTurn(p) ? 'exec'
     : p === 'exclusive' ? 'protect' : 'speed';
   $effect(() => { const t = paneTab(pane); if (t && !wide) tab = t; });
   const tabs = $derived<{ id: Tab; label: string }[]>(!e ? [] : [
@@ -153,11 +166,27 @@
         {#if hw?.kind !== 'key'}
           <button type="button" class="tile part fader" class:knob={hw?.kind === 'knob'} class:sel={pane === 'fader'} disabled={!seq} onclick={() => (pane = pane === 'fader' ? 'settings' : 'fader')}>
             <span class="n">{hw?.kind === 'knob' ? 'Knob' : 'Fader'}</span><span class="v">{seq ? faderLabel(e.fader) : sm != null ? 'Speed' : 'Master'}</span>
-            {#if seq && (turnId(turns.turn ?? { kind: 'value' }) !== 'value' || turns.hold)}<span class="tn">Turn {turnLabel(turns.turn ?? { kind: 'value' })}{#if turns.hold}{', held '}{turnLabel(turns.hold)}{/if}</span>{/if}
             {#if hw?.kind === 'knob'}<span class="dial" aria-hidden="true"></span>{:else}<span class="track" aria-hidden="true"></span>{/if}
           </button>
         {/if}
         {#if !keyAbove}{@render keyPart()}{/if}
+          {#if seq && hw?.kind !== 'key'}
+            {#each [['turn', 'Turn'], ['hold', 'Key held + turn']] as [layer, title]}
+              {@const l = layer as 'turn' | 'hold'}
+              <div class="turn">
+                <span class="tt">{title}</span>
+                <div class="lr">
+                  {#each [['left', '◀'], ['right', '▶']] as [side, arrow]}
+                    {@const sd = side as 'left' | 'right'}
+                    {@const v = sideOf(l, sd)}
+                    <button type="button" class="tile part ts" class:sel={turnSel(l, sd)} class:off={v === 'value' || v === 'none'} onclick={() => openTurn(l, sd)}>
+                      <span class="n">{arrow} {sd === 'left' ? 'Left' : 'Right'}</span><span class="v">{sideLabel(v)}</span>
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {/each}
+          {/if}
         <div class="dim note">{hw ? `Surface ${hw.surface}: ${hw.kind === 'key' ? 'a key, no fader' : `a ${hw.kind}${hw.key ? ' with a key' : ', no key'}`}` : 'On no surface: add it in Menu, Surfaces, or move it'}</div>
       </div>
     </div>
@@ -247,7 +276,7 @@
 {#snippet picker()}
   {#if e}
     <div class="ph2">
-      <span class="pt">{#if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'display'}Its label shows{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{:else if pane === 'speed'}Speed master of Sequence {seq?.id}{:else if pane === 'rate'}Rate master of Sequence {seq?.id}{:else}Exclusive group of Sequence {seq?.id}{/if}</span>
+      <span class="pt">{#if isTurn(pane)}{pane.layer === 'hold' ? 'Key held + turn' : 'Turn'} {pane.side} does{:else if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'display'}Its label shows{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{:else if pane === 'speed'}Speed master of Sequence {seq?.id}{:else if pane === 'rate'}Rate master of Sequence {seq?.id}{:else}Exclusive group of Sequence {seq?.id}{/if}</span>
       <button type="button" class="tile c bk" onclick={back}>Done</button>
     </div>
     {#if pane === 'display'}
@@ -256,6 +285,19 @@
           <button type="button" class="tile" class:sel={displayOf(show, e.id) === d.id} onclick={() => { setDisplay(d.id); back(); }}><span class="l">{d.label}</span><span class="n">{d.hint}</span></button>
         {/each}
       </div>
+    {:else if isTurn(pane)}
+      {@const tp = pane}
+      {@const cur = sideOf(tp.layer, tp.side)}
+      <div class="list">
+        {#if tp.layer === 'hold'}
+          <button type="button" class="tile" class:sel={cur === 'none'} onclick={() => setSide(tp.layer, tp.side, 'none')}><span class="l">Nothing</span><span class="n">no second layer; the key works as usual</span></button>
+        {/if}
+        <button type="button" class="tile" class:sel={cur === 'value'} onclick={() => setSide(tp.layer, tp.side, 'value')}><span class="l">Value</span><span class="n">turning moves the {hw?.kind === 'knob' ? 'knob' : 'fader'} function, both ways</span></button>
+        {#each KEY_FUNCTIONS as f}
+          <button type="button" class="tile" class:sel={cur === f.id} onclick={() => setSide(tp.layer, tp.side, f.id)}><span class="l">{f.label || 'Empty'}</span><span class="n">{f.help}</span></button>
+        {/each}
+      </div>
+      <div class="dim note">Each notch fires the function once. Needs an endless encoder or the screen knob; knobs with an end stop (like the F1's) always move the value.{#if tp.layer === 'hold'}{' '}With this layer, Go / Toggle / Off on the key fire when you let go, and not at all if you turned.{/if}</div>
     {:else if isKey(pane)}
       {@const i = pane.key}
       <div class="list">
@@ -269,20 +311,6 @@
           <button type="button" class="tile" class:sel={e.fader === f.id} onclick={() => setFader(f.id)}><span class="l">{f.label}</span><span class="n">{f.help}</span></button>
         {/each}
       </div>
-      <div class="sh hk">Turn left / right</div>
-      <div class="list">
-        {#each TURNS as t}
-          <button type="button" class="tile" class:sel={turnId(turns.turn ?? { kind: 'value' }) === t.id} onclick={() => setTurns({ ...turns, turn: t.a ?? undefined })}><span class="l">{t.label}</span><span class="n">{t.help}</span></button>
-        {/each}
-      </div>
-      <div class="sh hk">Key held + turn</div>
-      <div class="list">
-        <button type="button" class="tile" class:sel={!turns.hold} onclick={() => setTurns({ ...turns, hold: null })}><span class="l">Nothing</span><span class="n">the key works as usual</span></button>
-        {#each TURNS as t}
-          <button type="button" class="tile" class:sel={!!turns.hold && turnId(turns.hold) === t.id} onclick={() => setTurns({ ...turns, hold: t.a })}><span class="l">{t.label}</span><span class="n">{t.help}</span></button>
-        {/each}
-      </div>
-      <div class="dim note">Turn functions need an endless encoder or the screen knob. Knobs with an end stop (like the F1's) always move the value. With a hold layer, Go / Toggle / Off on the key fire when you let go, and not at all if you turned.</div>
     {:else if pane === 'object'}
       <div class="sh">Sequences</div>
       <div class="list">
@@ -430,7 +458,11 @@
   .dpart { background: #101010; height: 52px; }
   .dial { position: absolute; right: 10px; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; border: 4px solid #3a3a3a; border-bottom-color: transparent; transform: rotate(0deg); }
   .fader:disabled .v { color: #777; }
-  .tn { font-size: 10px; color: #9a9a9a; padding-right: 48px; }
+  .turn { display: flex; flex-direction: column; gap: 2px; padding: 4px 0 0; }
+  .tt { font-size: 10px; color: #8f8f8f; letter-spacing: .04em; }
+  .lr { display: flex; gap: 2px; }
+  .ts { flex: 1; min-width: 0; height: 40px; }
+  .ts.off .v { color: #9a9a9a; }
   .track { position: absolute; right: 14px; top: 10px; bottom: 10px; width: 4px; background: #333; border-radius: 2px; }
   .track::after { content: ''; position: absolute; left: -7px; right: -7px; bottom: 30%; height: 10px; background: #5a5a5a; border-radius: 1px; }
   .note { font-size: 11px; padding: 4px 0; }

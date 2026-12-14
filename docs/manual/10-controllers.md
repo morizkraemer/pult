@@ -119,13 +119,15 @@ the Faders and Buttons surfaces.
 ### Turn functions (encoder left / right)
 
 Like MA3's encoder handles, a knob executor can fire key functions when you
-turn it instead of moving its value. In *Executor settings*, tap the knob
-(or fader) part: under **Turn left / right** pick *Value* (default), *Step
-cues* (left Go-, right Go+), *Top / Go+* or *Off / Go+*.
+turn it instead of moving its value. In *Executor settings*, under the knob
+(or fader) and its key, **Turn** has a **◀ Left** and a **▶ Right** tile: tap
+one and pick *Value* (default, moves the value both ways) or any key function
+(Go-, Go+, Top, Off, Flash, Select ...). For example Left = Go-, Right = Go+
+steps through the cues. Each notch fires the function once.
 
 **Key held + turn** (a Pult addition, no MA key needed) gives the same
-knob a second layer while you hold its key: for example turn = Step cues,
-held = Value. With a hold layer set, the key's press functions (Go, Toggle,
+knob a second layer while you hold its key, with its own Left and Right
+(*Nothing* = no layer): for example turn steps cues, held moves the value. With a hold layer set, the key's press functions (Go, Toggle,
 Off ...) fire when you let go of it, and not at all if you turned meanwhile;
 Flash, Temp and Swap work as usual.
 
