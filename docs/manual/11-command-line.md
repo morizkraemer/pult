@@ -82,9 +82,8 @@ shifts what is there one slot on. After a Move, what pointed at the object
 follows it: layout elements, Layout windows set to a layout, cue lines, and
 everything that wears a moved appearance.
 
-A tap on an empty tile with nothing typed does nothing, except in Macros
-and Views (it stores a new one there) and Appearances (it opens the
-editor).
+A tap on an empty tile with nothing typed does nothing in every pool. To
+fill one, press **Store** and tap it (or type `Store Macro 3`).
 
 ## Values and timing
 

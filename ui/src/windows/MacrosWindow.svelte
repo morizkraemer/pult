@@ -21,7 +21,7 @@
 </script>
 
 <Pool title="Macros" bare {head} {tiles} {columns} minSlots={15} showEmpty={settings.empty !== false} onTap={tap} {swipe} colNames={['Lines', 'First line']} />
-{#if !tiles.length && !head}<p class="dim hint">Tap an empty tile to write a macro: one command line per row. Edit Macro 3 changes one.</p>{/if}
+{#if !tiles.length && !head}<p class="dim hint">Store, then tap an empty tile, to write a macro: one command line per row. Edit Macro 3 changes one.</p>{/if}
 
 <style>
   .hint { margin: 4px 8px; font-size: 11px; }

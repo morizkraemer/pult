@@ -29,8 +29,6 @@ export interface PoolDef {
   screen: boolean;
   /** Copy onto a taken slot: what the pop-up offers (Merge only where there is something to merge). */
   copyOver: CopyOption[];
-  /** A tap on an empty tile with nothing typed: run this verb on it, or (missing) nothing. */
-  emptyTap?: 'Store' | 'Edit';
   /** Edit <word> n does something. */
   edit?: boolean;
   /** Engine edits that delete these (show pools). */
@@ -45,9 +43,9 @@ export const POOLS: Record<PoolKind, PoolDef> = {
   sequence: { kind: 'sequence', word: 'Sequence', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], edit: true, remove: del('sequence') },
   shape: { kind: 'shape', word: 'Shape', home: 'show', screen: true, copyOver: ['overwrite'], edit: true, remove: (ids) => ids.map((id) => ({ op: 'delete_shape', id })) },
   matricks: { kind: 'matricks', word: 'MAtricks', home: 'show', screen: true, copyOver: ['overwrite'], remove: (ids) => [{ op: 'delete_matricks', ids }] },
-  appearance: { kind: 'appearance', word: 'Appearance', home: 'show', screen: true, copyOver: ['overwrite'], emptyTap: 'Edit', edit: true, remove: (ids) => [{ op: 'delete_appearances', ids }] },
-  view: { kind: 'view', word: 'View', home: 'ui', screen: true, copyOver: ['overwrite'], emptyTap: 'Store', edit: true },
-  macro: { kind: 'macro', word: 'Macro', home: 'ui', screen: true, copyOver: ['overwrite'], emptyTap: 'Store', edit: true },
+  appearance: { kind: 'appearance', word: 'Appearance', home: 'show', screen: true, copyOver: ['overwrite'], edit: true, remove: (ids) => [{ op: 'delete_appearances', ids }] },
+  view: { kind: 'view', word: 'View', home: 'ui', screen: true, copyOver: ['overwrite'], edit: true },
+  macro: { kind: 'macro', word: 'Macro', home: 'ui', screen: true, copyOver: ['overwrite'], edit: true },
   layout: { kind: 'layout', word: 'Layout', home: 'ui', screen: true, copyOver: ['overwrite'] },
 };
 

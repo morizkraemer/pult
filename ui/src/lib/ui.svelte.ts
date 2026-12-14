@@ -311,17 +311,12 @@ class Ui {
 
   /**
    * One tap on a pool tile, the same in every pool window. With nothing
-   * typed: an empty tile runs the pool's emptyTap verb (or nothing), a full
-   * one its `fallback` (or calls it). With something typed, the tile
+   * typed: an empty tile does nothing (Store, then tap, fills it; Moriz
+   * 14 Dec), a full one runs its `fallback` (or calls it). With something typed, the tile
    * completes the line (Store / Delete / Copy … Macro 3), as on MA3.
    */
   poolTap(kind: PoolKind, id: number, empty: boolean, fallback?: () => void) {
-    const d = POOLS[kind];
-    const words = `${d.word} ${id}`;
-    if (empty && !this.line.trim() && !this.pick) {
-      if (d.emptyTap) void this.run(`${d.emptyTap} ${words}`);
-      return;
-    }
+    const words = `${POOLS[kind].word} ${id}`;
     // MA3 Lock: a locked view ignores a Delete left armed: the tap just recalls it.
     if (kind === 'view' && screens.isLocked(id) && /^del/i.test(this.line.trim()) && !/\d/.test(this.line)) {
       this.line = '';
