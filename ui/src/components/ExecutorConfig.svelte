@@ -140,9 +140,9 @@
         <div class="dim note">{hw ? `Surface ${hw.surface}: ${hw.kind === 'key' ? 'a key, no fader' : `a ${hw.kind}${hw.key ? ' with a key' : ', no key'}`}` : 'On no surface: add it in Menu, Surfaces, or move it'}</div>
       </div>
     </div>
-    {#if seq}<div class="sec">
+    {#if e.assignment !== 'empty'}<div class="sec">
       <div class="sh hk">Display</div>
-      <div class="seg">{#each EXEC_DISPLAYS as d}<button type="button" class="tile c" class:sel={displayOf(engine.show, e.id) === d.id} title={d.hint} onclick={() => setDisplay(d.id)}>{d.label}</button>{/each}</div>
+      <div class="dsp">{#each EXEC_DISPLAYS.filter((d) => seq || !d.seq) as d}<button type="button" class="tile c" class:sel={displayOf(engine.show, e.id) === d.id} title={d.hint} onclick={() => setDisplay(d.id)}>{d.label}</button>{/each}</div>
     </div>{/if}
   {/if}
 {/snippet}
@@ -368,6 +368,8 @@
   .k { width: 150px; flex: none; color: #d0d0d0; display: flex; flex-direction: column; gap: 2px; }
   .k .h { font-size: 10px; color: #808080; }
   .seg { flex: 1; display: flex; gap: 2px; }
+  .dsp { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  .dsp .tile { height: 36px; font-size: 12px; }
   .seg .tile { flex: 1; height: 40px; font-size: 12px; }
   .seg.two { max-width: 220px; }
   .val { height: 40px; flex: 1; flex-direction: row !important; align-items: center !important; justify-content: flex-start; gap: 8px; font-size: 13px; padding: 0 10px !important; color: #f0f0f0; min-width: 0; white-space: nowrap; }

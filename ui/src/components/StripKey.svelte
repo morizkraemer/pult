@@ -7,8 +7,8 @@
   import { executorMenu, isMenuPress } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
   import { ui } from '../lib/ui.svelte';
-  import CueStack from './CueStack.svelte';
-  import { displayOf } from '../lib/execDisplay';
+  import ExecBody from './ExecBody.svelte';
+  import { modeFor } from '../lib/execDisplay';
 
   // key: which of the executor's keys (a strip key row plays key n of the strip executor; own executors key 1).
   // keyOnly: just the key's function, as the keys in a Playbacks strip.
@@ -16,7 +16,8 @@
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty');
   let pressed = $state(false);
-  const stack = $derived(x.isSequence && displayOf(engine.show, e?.id) === 'cues');
+  const mode = $derived(modeFor(engine.show, x));
+  const stack = $derived(mode !== 'name');
   function down(ev: PointerEvent) {
     if (isMenuPress(ev)) return; // right-click opens the settings, never fires
     // MA3: with a command typed (Delete, Store, Edit …) the key completes it with this executor.
@@ -37,8 +38,8 @@
   {#if keyOnly}<span class="ko">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
   {:else}
     <span class="m num">{page}.{x.slot}</span>
-    {#if !small}<span class="nm">{x.name || ' '}</span>{/if}
-    {#if stack && !small}<CueStack {x} small />{/if}
+    {#if !small && mode !== 'big'}<span class="nm">{x.name || ' '}</span>{/if}
+    {#if stack && !small}<ExecBody {x} {mode} small />{/if}
     <span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
   {/if}
 </button>

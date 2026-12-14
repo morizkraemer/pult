@@ -7,8 +7,8 @@
   import { ui } from '../lib/ui.svelte';
   import { exclusiveGroup, execKeys, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
-  import CueStack from './CueStack.svelte';
-  import { displayOf } from '../lib/execDisplay';
+  import ExecBody from './ExecBody.svelte';
+  import { modeFor } from '../lib/execDisplay';
   import { holdAction } from '../lib/swipey.svelte';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
@@ -22,7 +22,8 @@
   const ref = $derived({ page, slot: x.slot });
   const xg = $derived(exclusiveGroup(engine.show, e));
   const look = $derived(execLook(engine.show, e));
-  const stack = $derived(x.isSequence && displayOf(engine.show, e?.id) === 'cues');
+  const mode = $derived(modeFor(engine.show, x));
+  const stack = $derived(mode !== 'name');
 
   const words = $derived(`Executor ${e?.fixed ? e.page : page}.${x.slot}`);
   const typing = () => !!ui.line.trim() || !!ui.pick;
@@ -68,8 +69,8 @@
     use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
     {#if look}<Look {look} inset={4} below={16} />{/if}
     <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}{#if xg}<span class="xg" title="Exclusive group {xg}: a Go here turns the others in the group off">X{xg}</span>{/if}</span>
-    <span class="name">{x.name || ' '}</span>
-    {#if stack && !compact}<CueStack {x} />{:else}<span class="info">{x.info}</span>{/if}
+    {#if mode !== 'big' || compact}<span class="name">{x.name || ' '}</span>{/if}
+    {#if stack && !compact}<ExecBody {x} {mode} />{:else}<span class="info">{x.info}</span>{/if}
   </button>
   {#if !compact}
     {#if keys.length}<div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">

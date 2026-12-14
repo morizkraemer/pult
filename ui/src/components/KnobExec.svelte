@@ -13,8 +13,8 @@
   import { latest } from '../lib/frame';
   import { ui } from '../lib/ui.svelte';
   import { rights } from '../lib/rights.svelte';
-  import CueStack from './CueStack.svelte';
-  import { displayOf } from '../lib/execDisplay';
+  import ExecBody from './ExecBody.svelte';
+  import { modeFor } from '../lib/execDisplay';
   import { executorMenu, isMenuPress } from '../lib/executorPopup';
   // MA3: with a command typed (Delete, Store, Edit …) touching the knob or its key completes it with this executor.
   const typing = () => !!ui.line.trim() || !!ui.pick;
@@ -62,7 +62,8 @@
   }
   // A dial needs room for the number, the dial and the key: shorter tiles draw as a tile.
   let h = $state(0);
-  const stack = $derived(!second && x.isSequence && displayOf(engine.show, e?.id) === 'cues');
+  const mode = $derived(second ? 'name' : modeFor(engine.show, x));
+  const stack = $derived(mode !== 'name');
   const pct = $derived(second ? second.text(v) : `${Math.round(v * 100)}%`);
   const col = $derived(x.running ? 'var(--run)' : '#e2b93b');
 </script>
@@ -71,7 +72,7 @@
   <div class="kd" bind:clientHeight={h} class:s={size === 'S'} class:off={!on} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
     {#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
     {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}{#if on && size !== 'S'}<span class="m pc2">{fn} {pct}</span>{/if}</div>
-      {#if stack}<div class="stk"><CueStack {x} small /></div>{/if}{/if}
+      {#if stack && mode !== 'value'}<div class="stk"><ExecBody {x} {mode} small /></div>{/if}{/if}
     <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
       <svg viewBox="0 0 100 100">
         <path d={arc(40, 1)} class="track" />
@@ -94,8 +95,8 @@
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc">{pct}</span>{/if}
         {:else}
           <span class="m num">{page}.{x.slot}{#if on}<span class="fn">{fn}</span><span class="pc">{pct}</span>{/if}</span>
-          <span class="name">{x.name || ' '}</span>
-          {#if stack}<CueStack {x} small />{:else if x.info && x.isSequence}<span class="inf">{x.info}</span>{/if}
+          {#if mode !== 'big'}<span class="name">{x.name || ' '}</span>{/if}
+          {#if stack && mode !== 'value'}<ExecBody {x} {mode} small />{:else if x.info && x.isSequence}<span class="inf">{x.info}</span>{/if}
         {/if}
       </div>
     </div>

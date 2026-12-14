@@ -4,19 +4,26 @@
 //   name:  number, name, current → next cue (default)
 //   cues:  number and name, then the cue stack: the current cue
 //          highlighted and the cues after it, as many as fit.
+//   next:  current cue, next cue and its fade / delay.
+//   value: the fader level, big.
+//   big:   the name, big (up to 3 lines).
 import type { Show } from './types';
 import type { ExecView } from './executors';
 
-export type ExecDisplay = 'name' | 'cues';
-export const EXEC_DISPLAYS: { id: ExecDisplay; label: string; hint: string }[] = [
+export type ExecDisplay = 'name' | 'cues' | 'next' | 'value' | 'big';
+export const EXEC_DISPLAYS: { id: ExecDisplay; label: string; hint: string; seq?: boolean }[] = [
   { id: 'name', label: 'Name', hint: 'name and current → next cue' },
-  { id: 'cues', label: 'Cue stack', hint: 'the current cue and the cues after it' },
+  { id: 'cues', label: 'Cue stack', hint: 'the current cue and the cues after it', seq: true },
+  { id: 'next', label: 'Next cue', hint: 'current cue, next cue and its timing', seq: true },
+  { id: 'value', label: 'Value', hint: 'the fader level, big' },
+  { id: 'big', label: 'Big name', hint: 'the name in large letters' },
 ];
 
 export function displayOf(show: Show | null | undefined, id: number | null | undefined): ExecDisplay {
   if (id == null) return 'name';
   const m = show?.ui?.exec_display as Record<string, ExecDisplay> | undefined;
-  return m?.[String(id)] === 'cues' ? 'cues' : 'name';
+  const v = m?.[String(id)];
+  return EXEC_DISPLAYS.some((d) => d.id === v) ? v! : 'name';
 }
 
 export function setDisplayValue(show: Show | null | undefined, id: number, d: ExecDisplay): Record<string, ExecDisplay> | null {
@@ -35,4 +42,23 @@ export function cueStack(show: Show | null | undefined, x: ExecView, n = 12): St
   return seq.cues.slice(at, at + n).map((c, i) => ({ number: c.number, name: c.name, cur: !!x.playback && i === 0 }));
 }
 
+/** The mode an executor's label uses: sequence-only modes fall back to the name on masters. */
+export function modeFor(show: Show | null | undefined, x: ExecView): ExecDisplay {
+  if (!x.exec || x.exec.assignment === 'empty') return 'name';
+  const d = displayOf(show, x.exec.id);
+  return EXEC_DISPLAYS.find((m) => m.id === d)?.seq && !x.isSequence ? 'name' : d;
+}
+
+/** Current and next cue with the next cue's timing (Display: Next cue). */
+export function nextInfo(show: Show | null | undefined, x: ExecView) {
+  const seq = x.sequence != null ? show?.sequences.find((s) => s.id === x.sequence) : undefined;
+  if (!seq) return null;
+  const pb = x.playback;
+  const i = pb ? seq.cues.findIndex((c) => c.number === pb.cue_number) : -1;
+  const cur = i >= 0 ? seq.cues[i] : null;
+  const next = pb ? (pb.next_cue_number != null ? seq.cues.find((c) => c.number === pb.next_cue_number) ?? null : null) : seq.cues[0] ?? null;
+  return { cur, next };
+}
+
+export const secs = (t: number) => `${Math.round(t * 10) / 10}s`;
 export const cueNum = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, ''));
