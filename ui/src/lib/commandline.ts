@@ -8,6 +8,8 @@ export { parseSplitTime, type SplitTime };
 import { toMatricks, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
 import { BUTTON_SLOT, MAX_PAGE, visibleExecutor } from './executors';
 import { readLayouts } from './layouts';
+import { POOLS, isPool, poolItems, shiftMoves, netMoves, type CopyOption, type Follow, type PoolAction, type PoolKind, type UiPools } from './pools';
+export { shiftMoves, type CopyOption };
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 
@@ -502,6 +504,13 @@ function single(o: ObjRef | undefined): number {
   return parseFloat(o.spans[0].from);
 }
 
+/** One pool slot number: whole, 1 and up. */
+function poolId(o: ObjRef): number {
+  const id = single(o);
+  if (!Number.isInteger(id) || id < 1) throw new Error(`${isPool(o.kind) ? POOLS[o.kind].word : o.kind} 1 and up`);
+  return id;
+}
+
 // ------------------------------------------------------------------ plan ----
 
 export interface Context {
@@ -524,9 +533,8 @@ export interface Context {
   stepped?: boolean;
   /** Store settings (MA3 Store Settings pop-up): what Store does without options. */
   storeDefaults?: StoreDefaults;
-  /** Views and macros in their pools (kept by the screen, not the show), for Copy / Move onto a taken slot. */
-  views?: number[];
-  macros?: number[];
+  /** Views, macros and layouts as the screen has them (kept in the ui map, not the show), for taken slots and names. */
+  pools?: UiPools;
 }
 
 export type Shield = 'off' | 'up_from_zero' | 'above_zero';
@@ -568,14 +576,13 @@ export interface Plan {
   editPhaser?: number;
   /** Stage a patch change in the Patch draft (Fixture 301 Patch 1.15). */
   patch?: { fixtures: number[]; address: { universe: number; address: number } | null };
-  /** A macro command, carried out by the screen. */
-  macro?: MacroAction;
-  /** A shape command (MA3 Shapes), carried out by the screen. */
-  shape?: ShapeAction;
-  /** A layout command (MA3 Layouts pool), carried out by the screen. */
+  /** A pool command the screen carries out (see pools.ts): Store / Call / Edit of
+   * screen pools, and Copy / Move / Delete / Label of views, macros, layouts. */
+  pool?: PoolAction;
+  /** A Move renumbered pool objects: references in the ui map follow. */
+  follow?: Follow;
+  /** Assign Group 1 At Layout 2: the object becomes a layout element. */
   layout?: LayoutAction;
-  /** A MAtricks pool command (MA3 Data Pools > MAtricks), carried out by the screen. */
-  matricks?: MatricksAction;
   /** Ask with the Store options pop-up instead of storing. */
   storeAsk?: StoreAsk;
   /** Copy / Move onto an occupied slot: ask which option to run it with (MA3 pop-up). */
@@ -586,67 +593,18 @@ export interface Plan {
   help?: { query: string };
 }
 
-export type ShapeAction =
-  | { op: 'link'; id: number }
-  | { op: 'edit'; id: number }
-  | { op: 'store'; id: number; name?: string }
-  | { op: 'label'; id: number; name: string };
-
-export type MatricksAction =
-  | { op: 'call'; id: number }
-  | { op: 'store'; id: number; name?: string }
-  | { op: 'delete'; ids: number[] }
-  | { op: 'label'; id: number; name: string };
-
-export type LayoutAction =
-  | { op: 'select'; id: number }
-  | { op: 'assign'; id: number; obj: { kind: 'group' | 'preset' | 'sequence' | 'macro' | 'view'; id: number | string } }
-  | { op: 'store'; id: number; name?: string }
-  | { op: 'delete'; ids: number[] }
-  | { op: 'label'; id: number; name: string };
+export type LayoutAction = { op: 'assign'; id: number; obj: { kind: 'group' | 'preset' | 'sequence' | 'macro' | 'view'; id: number | string } };
 
 /** Copy or Move onto a slot that holds something: the pop-up re-runs the
  * line with one of these options. */
 export interface CopyAsk { target: string; options: CopyOption[] }
-export type CopyOption = 'merge' | 'overwrite' | 'swap';
 const COPY_OPTIONS: CopyOption[] = ['merge', 'overwrite', 'swap'];
-
-/**
- * MA3 Move onto an occupied slot: the object takes the slot and what was
- * there moves one slot on, and so on until an empty slot (the object's own
- * old slot counts as empty). Returns single moves into empty slots, in order;
- * `temp` is a free slot for when the chain runs into the old slot.
- */
-export function shiftMoves(used: Iterable<number>, from: number, to: number, temp: number): [number, number][] {
-  const taken = new Set(used);
-  taken.delete(from);
-  const chain: number[] = [];
-  let n = to;
-  while (taken.has(n)) chain.push(n++);
-  const out: [number, number][] = [];
-  const ring = chain.length > 0 && n === from;
-  if (ring) out.push([from, temp]);
-  for (const c of [...chain].reverse()) out.push([c, c + 1]);
-  out.push([ring ? temp : from, to]);
-  return out;
-}
 
 /** Appearances: open the editor, label, or set the look of ui-map objects
  * (macros, views, layouts; engine objects go through set_appearance). */
 export type AppearanceAction =
-  | { op: 'edit'; id: number }
-  | { op: 'label'; id: number; name: string }
   | { op: 'assign'; look: number | null; ui: { kind: 'macro' | 'view' | 'layout'; ids: number[] }[]; elements?: { layout: number; e: number[] }[] };
 
-export type MacroAction =
-  | { op: 'run'; id: number }
-  | { op: 'edit'; id: number }
-  | { op: 'delete'; ids: number[] }
-  | { op: 'label'; id: number; name: string }
-  | { op: 'copy' | 'move'; id: number; to: number; overwrite?: boolean };
-
-/** Pool object kinds that Copy / Move take, as Swipey offers them. */
-const POOL_KINDS: ObjectKind[] = ['group', 'preset', 'sequence', 'view', 'macro', 'shape', 'matricks'];
 
 /** Executor 3 (on the current page, where a fixed executor covers its slot) or Executor 2.3. */
 export function findExecutor(ctx: Context, ref: string): Executor | undefined {
@@ -720,7 +678,7 @@ export function numberedNames(name: string, n: number): string[] {
 }
 
 /** The name an object has now ("Group 3", "Executor 1.101" → its sequence),
- * for the Label pop-up; undefined where Pult can't tell (views, macros). */
+ * for the Label pop-up; undefined where Pult can't tell. */
 export function currentName(ctx: Context, words: string): string | undefined {
   try {
     const parsed = parse(words);
@@ -744,9 +702,8 @@ export function currentName(ctx: Context, words: string): string | undefined {
         return seq?.cues.find((c) => c.number === single(o))?.name;
       }
       case 'page': return s.pages?.find((x) => x.number === single(o))?.name;
-      case 'shape': return s.shapes?.find((x) => x.id === single(o))?.name;
-      case 'layout': return readLayouts(s.ui).find((x) => x.id === single(o))?.name;
-      default: return undefined;
+      // Every other pool (shapes, MAtricks, appearances, views, macros, layouts).
+      default: return isPool(o.kind) ? poolItems(o.kind, s, ctx.pools)?.find((x) => x.id === single(o))?.name : undefined;
     }
   } catch { return undefined; }
 }
@@ -805,20 +762,8 @@ function objectFixtures(ctx: Context, o: ObjRef): FixtureId[] {
 function planAppearance(p: Parsed, ctx: Context): Plan | null {
   const first = p.objects[0];
   if (first?.kind !== 'appearance') return null;
-  const ids = () => expand(first);
   const has = (id: number) => ctx.show.appearances?.some((a) => a.id === id);
   switch (p.verb) {
-    case undefined: case 'edit': case 'store': {
-      const id = single(first);
-      if (!Number.isInteger(id) || id < 1) throw new Error('Appearance 1 and up');
-      return { commands: [], appearance: { op: 'edit', id } };
-    }
-    case 'delete':
-      return { commands: [{ cmd: 'edit', op: 'delete_appearances', ids: ids() }], appearance: { op: 'assign', look: null, ui: [] }, lookGone: ids() };
-    case 'label':
-      if (p.label === undefined) throw new Error('Label Appearance <n> "name"');
-      if (!has(single(first))) throw new Error(`no appearance ${single(first)}`);
-      return { commands: [], appearance: { op: 'label', id: single(first), name: p.label } };
     case 'assign': {
       const look = single(first);
       if (look !== 0 && !has(look)) throw new Error(`no appearance ${look}`);
@@ -861,7 +806,8 @@ function planAppearance(p: Parsed, ctx: Context): Plan | null {
       }
       return { commands: targets.length ? [{ cmd: 'edit', op: 'set_appearance', targets, appearance: look || null }] : [], appearance: { op: 'assign', look: look || null, ui: uiT, ...(els.length ? { elements: els } : {}) } };
     }
-    default: throw new Error(`can't ${p.verb} an appearance`);
+    // Store / Call / Edit / Copy / Move / Delete / Label: like every pool.
+    default: return null;
   }
 }
 
@@ -946,9 +892,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
     case 'oops': return { commands: [{ cmd: 'oops' }] };
     case 'edit': {
-      if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
-      if (first?.kind === 'view') return { commands: [], view: { op: 'edit', id: single(first) } };
-      if (first?.kind === 'shape') return { commands: [], shape: { op: 'edit', id: single(first) } };
+      if (first && isPool(first.kind) && POOLS[first.kind].screen && POOLS[first.kind].edit) return { commands: [], pool: { kind: first.kind, op: 'edit', id: poolId(first) } };
       if (first?.kind === 'executor') {
         const e = findExecutor(ctx, first.spans[0].from);
         if (!e) throw new Error(`executor ${first.spans[0].from} is empty`);
@@ -977,13 +921,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'store': {
       if (p.storeDefault) return { commands: [{ cmd: 'store_default', remove: p.options.includes('remove') }] };
       if (!first) throw new Error('Store what? Cue, Sequence, Group, Preset, Executor or View');
-      if (first.kind === 'view') return { commands: [], view: { op: 'store', ...(first.spans.length ? { id: single(first) } : {}), ...(p.label !== undefined ? { name: p.label } : {}) } };
-      if (first?.kind === 'macro') return { commands: [], macro: { op: 'edit', id: single(first) } };
-      // Store Shape 13 "Kick": the edited phaser's step timing and curves as a shape.
-      if (first.kind === 'shape') return { commands: [], shape: { op: 'store', id: single(first), ...(p.label !== undefined ? { name: p.label } : {}) } };
-      // Store Layout 2: the selection into that layout (new or added to).
-      if (first.kind === 'layout') return { commands: [], layout: { op: 'store', id: single(first), ...(p.label !== undefined ? { name: p.label } : {}) } };
-      if (first.kind === 'matricks') return { commands: [], matricks: { op: 'store', id: single(first), ...(p.label !== undefined ? { name: p.label } : {}) } };
+      // Pools the screen stores (View, Macro, Shape, Layout, MAtricks, Appearance): what each stores is in ui.svelte.ts.
+      if (isPool(first.kind) && POOLS[first.kind].screen) return { commands: [], pool: { kind: first.kind, op: 'store', ...(first.spans.length ? { id: poolId(first) } : {}), ...(p.label !== undefined ? { name: p.label } : {}) } };
       // Store Page 3 "Encore": a page in the pool (with a name).
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label ?? '' }] };
       const typedMode = p.options.find((o) => STORE_MODES.includes(o));
@@ -1073,14 +1012,14 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'delete': {
       if (!first) throw new Error('Delete what?');
       const force = p.options.includes('force');
-      if (first.kind === 'view') return { commands: [], view: { op: 'delete', ids: expand(first) } };
-      if (first.kind === 'macro') return { commands: [], macro: { op: 'delete', ids: expand(first) } };
-      if (first.kind === 'layout') return { commands: [], layout: { op: 'delete', ids: expand(first) } };
-      if (first.kind === 'matricks') return { commands: [], matricks: { op: 'delete', ids: expand(first) } };
-      if (first.kind === 'shape') return { commands: expand(first).map((id) => ({ cmd: 'edit', op: 'delete_shape', id })) };
+      if (isPool(first.kind) && first.kind !== 'preset') {
+        const def = POOLS[first.kind], ids = expand(first);
+        if (def.home === 'ui') return { commands: [], pool: { kind: first.kind, op: 'delete', ids } };
+        const commands = def.remove!(ids, force).map((e) => ({ cmd: 'edit', ...e }));
+        // Objects in the ui map (macros, views, layouts) lose a deleted appearance too.
+        return first.kind === 'appearance' ? { commands, appearance: { op: 'assign', look: null, ui: [] }, lookGone: ids } : { commands };
+      }
       switch (first.kind) {
-        case 'group': case 'sequence':
-          return { commands: expand(first).map((id) => ({ cmd: 'edit', op: `delete_${first.kind}`, id, ...(force ? { force } : {}) })) };
         case 'preset': {
           const ref = poolRef(presetRef(first), ctx.presetKind);
           const id = ctx.show.presets.find((x) => presetAddress(x) === ref)?.id;
@@ -1116,11 +1055,12 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (!numbers.length) throw new Error(`no such cue in sequence ${sequence}`);
         return { commands: numbers.map((number) => ({ cmd: 'edit', op: 'update_cue', sequence, number, name: p.label })) };
       }
-      if (first.kind === 'view') return { commands: [], view: { op: 'label', id: single(first), name: p.label } };
-      if (first.kind === 'macro') return { commands: [], macro: { op: 'label', id: single(first), name: p.label } };
-      if (first.kind === 'layout') return { commands: [], layout: { op: 'label', id: single(first), name: p.label } };
-      if (first.kind === 'matricks') return { commands: [], matricks: { op: 'label', id: single(first), name: p.label } };
-      if (first.kind === 'shape') return { commands: [], shape: { op: 'label', id: single(first), name: p.label } };
+      if (isPool(first.kind) && first.kind !== 'preset') {
+        const id = single(first);
+        if (POOLS[first.kind].home === 'ui') return { commands: [], pool: { kind: first.kind, op: 'label', id, name: p.label } };
+        if (!poolItems(first.kind, ctx.show)!.some((x) => x.id === id)) throw new Error(`no ${POOLS[first.kind].word} ${id}`);
+        return { commands: [{ cmd: 'edit', op: 'rename', pool: first.kind, id, name: p.label }] };
+      }
       if (first.kind === 'page') return { commands: [{ cmd: 'edit', op: 'label_page', page: pageOf(ctx, first), name: p.label }] };
       // MA3: Label Executor names the sequence on it.
       if (first.kind === 'executor') {
@@ -1140,15 +1080,11 @@ export function plan(p: Parsed, ctx: Context): Plan {
           }),
         };
       }
-      if (!['group', 'preset', 'sequence'].includes(first.kind)) throw new Error(`can't label a ${first.kind}`);
-      let id = single(first);
-      if (first.kind === 'preset') {
-        const ref = poolRef(presetRef(first), ctx.presetKind);
-        const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);
-        if (!hit) throw new Error(`no preset ${ref}`);
-        id = hit.id;
-      }
-      return { commands: [{ cmd: 'edit', op: 'rename', pool: first.kind, id, name: p.label }] };
+      if (first.kind !== 'preset') throw new Error(`can't label a ${first.kind}`);
+      const ref = poolRef(presetRef(first), ctx.presetKind);
+      const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);
+      if (!hit) throw new Error(`no preset ${ref}`);
+      return { commands: [{ cmd: 'edit', op: 'rename', pool: 'preset', id: hit.id, name: p.label }] };
     }
 
     case 'assign': {
@@ -1290,8 +1226,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       // Pool objects: Copy Group 3 At 7, Move Preset 4.3 At 4.9 (or At 9),
       // Copy View 2 At 5 … onto an empty slot of the same pool.
       const Verb = p.verb === 'copy' ? 'Copy' : 'Move';
-      if (first && POOL_KINDS.includes(first.kind)) {
-        const k = first.kind;
+      if (first && isPool(first.kind)) {
+        const k = first.kind, def = POOLS[k];
         const atSame = p.atObject?.kind === k ? single(p.atObject) : undefined;
         if (k === 'preset') {
           const ref = poolRef(presetRef(first), ctx.presetKind) as string;
@@ -1314,41 +1250,44 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const num = (x: Preset) => Number(presetAddress(x).split('.')[1]);
           const there = inPool.find((x) => num(x) === to && x.id !== src.id);
           if (there && p.verb === 'copy') {
-            if (opt !== 'merge' && opt !== 'overwrite') return ask(`Preset ${pool}.${to}`, ['merge', 'overwrite']);
+            if (opt !== 'merge' && opt !== 'overwrite') return ask(`Preset ${pool}.${to}`, def.copyOver);
             return { commands: [{ cmd: 'edit', op: 'copy_pool_item', pool: 'preset', from: src.id, to, mode: opt }] };
           }
+          const addr = ([a, b]: [number, number]): [string, string] => [`${pool}.${a}`, `${pool}.${b}`];
           if (there) {
             const byNum = new Map(inPool.map((x) => [num(x), x.id]));
             const moves = shiftMoves(byNum.keys(), num(src), to, Math.max(...byNum.keys()) + 1);
             // Preset moves name the preset by id and the target by number.
             const idAt = new Map(byNum);
             const edits = moves.map(([a, b]) => { const id = idAt.get(a)!; idAt.delete(a); idAt.set(b, id); return { op: 'move_pool_item', pool: 'preset', from: id, to: b }; });
-            return { commands: [{ cmd: 'edit_batch', edits }] };
+            return { commands: [{ cmd: 'edit_batch', edits }], follow: { kind: 'preset', moves: netMoves(moves).map(addr) } };
           }
-          return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: 'preset', from: src.id, to }] };
+          return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: 'preset', from: src.id, to }], ...(p.verb === 'move' ? { follow: { kind: 'preset' as const, moves: [addr([num(src), to])] } } : {}) };
         }
+        // Every other pool: one slot number each.
         const to = atSame ?? (p.at && 'level' in p.at ? p.at.level : undefined);
-        const name = k === 'matricks' ? 'MAtricks' : k[0].toUpperCase() + k.slice(1);
-        if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} ${name} <n> At <n>`);
+        if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} ${def.word} <n> At <n>`);
         const id = single(first);
-        if (k === 'view' || k === 'macro') {
-          const taken = k === 'view' ? ctx.views?.includes(to) : ctx.macros?.includes(to);
-          if (taken && to !== id && p.verb === 'copy' && opt !== 'overwrite') return ask(`${name} ${to}`, ['overwrite']);
-          const a = { op: p.verb as 'copy' | 'move', id, to, ...(opt === 'overwrite' ? { overwrite: true } : {}) };
-          return k === 'view' ? { commands: [], view: a } : { commands: [], macro: a };
+        const items = poolItems(k, ctx.show, ctx.pools);
+        // Views, macros and layouts: the screen copies them (it knows locks
+        // and what follows); without its list here it checks there.
+        if (def.home === 'ui') {
+          const taken = items?.some((x) => x.id === to);
+          if (taken && to !== id && p.verb === 'copy' && opt !== 'overwrite') return ask(`${def.word} ${to}`, def.copyOver);
+          return { commands: [], pool: { kind: k, op: p.verb as 'copy' | 'move', id, to, ...(opt === 'overwrite' ? { overwrite: true } : {}) } };
         }
-        const used = (k === 'group' ? ctx.show.groups : k === 'sequence' ? ctx.show.sequences : k === 'matricks' ? ctx.show.matricks ?? [] : ctx.show.shapes ?? []).map((x) => x.id);
-        if (!used.includes(id)) throw new Error(`no ${name} ${id}`);
+        const used = items!.map((x) => x.id);
+        if (!used.includes(id)) throw new Error(`no ${def.word} ${id}`);
+        const str = (m: [number, number][]) => m.map(([a, b]): [string, string] => [String(a), String(b)]);
         if (to !== id && used.includes(to)) {
           if (p.verb === 'copy') {
-            const options: CopyOption[] = k === 'shape' || k === 'matricks' ? ['overwrite'] : ['merge', 'overwrite'];
-            if (!opt || !options.includes(opt)) return ask(`${name} ${to}`, options);
+            if (!opt || !def.copyOver.includes(opt)) return ask(`${def.word} ${to}`, def.copyOver);
             return { commands: [{ cmd: 'edit', op: 'copy_pool_item', pool: k, from: id, to, mode: opt }] };
           }
           const moves = shiftMoves(used, id, to, Math.max(...used) + 1);
-          return { commands: [{ cmd: 'edit_batch', edits: moves.map(([a, b]) => ({ op: 'move_pool_item', pool: k, from: a, to: b })) }] };
+          return { commands: [{ cmd: 'edit_batch', edits: moves.map(([a, b]) => ({ op: 'move_pool_item', pool: k, from: a, to: b })) }], follow: { kind: k, moves: str(netMoves(moves)) } };
         }
-        return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: k, from: id, to }] };
+        return { commands: [{ cmd: 'edit', op: `${p.verb}_pool_item`, pool: k, from: id, to }], ...(p.verb === 'move' && to !== id ? { follow: { kind: k, moves: str([[id, to]]) } } : {}) };
       }
       // Copy Cue 2 At 5, Move Cue 2 At 5 (Move renumbers).
       if (first?.kind !== 'cue') throw new Error(`${Verb} Cue <n> At <n>`);
@@ -1610,17 +1549,9 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (p.step) return { commands: [{ cmd: 'page', page: Math.min(MAX_PAGE, Math.max(1, ctx.page + p.step)) }] };
       return { commands: [{ cmd: 'page', page: pageOf(ctx, first, p.label) }] };
     }
-    case 'view':
-      return { commands: [], view: { op: 'recall', id: single(first) } };
-    case 'macro':
-      return { commands: [], macro: { op: 'run', id: single(first) } };
-    case 'layout':
-      return { commands: [], layout: { op: 'select', id: single(first) } };
-    case 'matricks':
-      return { commands: [], matricks: { op: 'call', id: single(first) } };
-    case 'shape':
-      // MA3: calling a shape links the edited phaser to it.
-      return { commands: [], shape: { op: 'link', id: single(first) } };
+    // View / Macro / Layout / MAtricks / Shape / Appearance n: the screen calls it (pools.ts, ui.svelte.ts).
+    case 'view': case 'macro': case 'layout': case 'matricks': case 'shape': case 'appearance':
+      return { commands: [], pool: { kind: first.kind, op: 'call', id: poolId(first) } };
     case 'master': {
       // MA3 Master 3.1 At 50 (fader %, 50 = normal) / At BPM 120.
       const m = speedMaster(first);

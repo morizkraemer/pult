@@ -14,7 +14,7 @@
   const tiles = $derived<Tile[]>(matricks.pool.map((p) => ({ id: p.id, label: p.name, look: findLook(engine.show, engine.show?.matricks?.find((x) => x.id === p.id)?.appearance), state: matricks.from === p.id ? 'sel' : '' })));
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
   // A tap goes through ui.object, so an armed recipe-line box can take it.
-  const tap = (id: number, empty: boolean) => ui.object(`MAtricks ${id}`, empty ? () => {} : undefined);
+  const tap = (id: number, empty: boolean) => ui.poolTap('matricks', id, empty);
 </script>
 
 <Pool title="MAtricks" bare {head} {tiles} {columns} minSlots={10} showEmpty={settings.empty !== false} onTap={tap} />

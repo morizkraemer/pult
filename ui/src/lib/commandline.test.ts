@@ -227,11 +227,11 @@ describe('playback and edits', () => {
     expect(run('Label Sequence 1 Cue sheet').commands[0]).toMatchObject({ op: 'rename', pool: 'sequence', name: 'Cue sheet' });
   });
   it('takes Layout as an object (MA3 Layouts pool)', () => {
-    expect(run('Layout 2').layout).toEqual({ op: 'select', id: 2 });
-    expect(run('Lay 2').layout).toEqual({ op: 'select', id: 2 });
-    expect(run('Store Layout 3 "Stage"').layout).toEqual({ op: 'store', id: 3, name: 'Stage' });
-    expect(run('Delete Layout 1 Thru 2').layout).toEqual({ op: 'delete', ids: [1, 2] });
-    expect(run('Label Layout 2 Front truss').layout).toEqual({ op: 'label', id: 2, name: 'Front truss' });
+    expect(run('Layout 2').pool).toEqual({ kind: 'layout', op: 'call', id: 2 });
+    expect(run('Lay 2').pool).toEqual({ kind: 'layout', op: 'call', id: 2 });
+    expect(run('Store Layout 3 "Stage"').pool).toEqual({ kind: 'layout', op: 'store', id: 3, name: 'Stage' });
+    expect(run('Delete Layout 1 Thru 2').pool).toEqual({ kind: 'layout', op: 'delete', ids: [1, 2] });
+    expect(run('Label Layout 2 Front truss').pool).toEqual({ kind: 'layout', op: 'label', id: 2, name: 'Front truss' });
     expect(currentName(ctx({ show: { ...show, ui: { layouts: [{ id: 2, name: 'Stage', items: [] }] } } }), 'Layout 2')).toBe('Stage');
   });
   it('finds the current name for the Label pop-up', () => {
@@ -254,18 +254,19 @@ describe('views', () => {
   const ctx = { show: { executors: [], sequences: [], presets: [], groups: [], fixtures: [] } as never, selection: [], page: 1, selectedExecutor: null, presetKind: 'color' as const };
   const v = (t: string) => plan(parse(t), ctx).view;
   it('plans view commands for the screen', () => {
-    expect(v('View 3')).toEqual({ op: 'recall', id: 3 });
-    expect(v('Store View 5 "Busk"')).toEqual({ op: 'store', id: 5, name: 'Busk' });
-    expect(v('Store View')).toEqual({ op: 'store' });
-    expect(v('Delete View 2 Thru 4')).toEqual({ op: 'delete', ids: [2, 3, 4] });
-    expect(v('Label View 2 "Cues"')).toEqual({ op: 'label', id: 2, name: 'Cues' });
+    const pv = (t: string) => plan(parse(t), ctx).pool;
+    expect(pv('View 3')).toEqual({ kind: 'view', op: 'call', id: 3 });
+    expect(pv('Store View 5 "Busk"')).toEqual({ kind: 'view', op: 'store', id: 5, name: 'Busk' });
+    expect(pv('Store View')).toEqual({ kind: 'view', op: 'store' });
+    expect(pv('Delete View 2 Thru 4')).toEqual({ kind: 'view', op: 'delete', ids: [2, 3, 4] });
+    expect(pv('Label View 2 "Cues"')).toEqual({ kind: 'view', op: 'label', id: 2, name: 'Cues' });
     expect(v('Assign View 2 At ViewButton 1.4')).toEqual({ op: 'assign', id: 2, screen: 1, button: 4 });
     expect(v('Assign View 2 At ViewButton 6')).toEqual({ op: 'assign', id: 2, button: 6 });
   });
   it('MA3 Lock / Unlock / Edit View', () => {
     expect(v('Lock View 3')).toEqual({ op: 'lock', ids: [3], lock: true });
     expect(v('Unlock View 2 Thru 3')).toEqual({ op: 'lock', ids: [2, 3], lock: false });
-    expect(v('Edit View 4')).toEqual({ op: 'edit', id: 4 });
+    expect(plan(parse('Edit View 4'), ctx).pool).toEqual({ kind: 'view', op: 'edit', id: 4 });
     expect(() => plan(parse('Lock Group 1'), ctx)).toThrow(/views/);
   });
 });
@@ -321,13 +322,13 @@ describe('fans and macros', () => {
   });
 
   it('macro commands', () => {
-    expect(run('Macro 3').macro).toEqual({ op: 'run', id: 3 });
-    expect(run('Store Macro 4').macro).toEqual({ op: 'edit', id: 4 });
-    expect(run('Edit Macro 4').macro).toEqual({ op: 'edit', id: 4 });
+    expect(run('Macro 3').pool).toEqual({ kind: 'macro', op: 'call', id: 3 });
+    expect(run('Store Macro 4').pool).toEqual({ kind: 'macro', op: 'store', id: 4 });
+    expect(run('Edit Macro 4').pool).toEqual({ kind: 'macro', op: 'edit', id: 4 });
     expect(run('Edit Executor 1').editExecutor).toBe(7);
     expect(run('Assign Sequence 1 At Executor 2.109').commands[0]).toMatchObject({ op: 'assign', page: 2, slot: 109 });
-    expect(run('Delete Macro 1 Thru 2').macro).toEqual({ op: 'delete', ids: [1, 2] });
-    expect(run('Label Macro 2 "Blue"').macro).toEqual({ op: 'label', id: 2, name: 'Blue' });
+    expect(run('Delete Macro 1 Thru 2').pool).toEqual({ kind: 'macro', op: 'delete', ids: [1, 2] });
+    expect(run('Label Macro 2 "Blue"').pool).toEqual({ kind: 'macro', op: 'label', id: 2, name: 'Blue' });
     expect(run('Label Group 2 Full stage').commands[0].name).toBe('Full stage');
     expect(run('Label Group 2 T bar').commands[0].name).toBe('T bar');
     expect(run('Label Group 2 MA wash').commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'group', id: 2, name: 'MA wash' }]);
@@ -505,8 +506,8 @@ describe('Copy and Move of pool objects (Swipey Copy / Move)', () => {
     expect(() => run('Move Preset 4.4 At 5.1')).toThrow(/stays in its pool/);
   });
   it('views and macros stay on the screen side', () => {
-    expect(run('Move View 2 At View 6').view).toEqual({ op: 'move', id: 2, to: 6 });
-    expect(run('Copy Macro 1 At 3').macro).toEqual({ op: 'copy', id: 1, to: 3 });
+    expect(run('Move View 2 At View 6').pool).toEqual({ kind: 'view', op: 'move', id: 2, to: 6 });
+    expect(run('Copy Macro 1 At 3').pool).toEqual({ kind: 'macro', op: 'copy', id: 1, to: 3 });
   });
 });
 
@@ -528,8 +529,8 @@ describe('Copy / Move onto a taken slot (MA3)', () => {
     expect(run('Move Preset 4.1 At 4.4', { show: two }).commands).toEqual([{ cmd: 'edit_batch', edits: [
       { op: 'move_pool_item', pool: 'preset', from: 4, to: 5 }, { op: 'move_pool_item', pool: 'preset', from: 10, to: 4 }] }]);
     expect(run('Copy Preset 5.2 At Preset 5.2').commands).toEqual([{ cmd: 'edit', op: 'copy_pool_item', pool: 'preset', from: 9, to: 2 }]);
-    expect(run('Copy View 1 At 2', { views: [1, 2] }).copyAsk).toEqual({ target: 'View 2', options: ['overwrite'] });
-    expect(run('Copy View 1 At 2 /overwrite', { views: [1, 2] }).view).toEqual({ op: 'copy', id: 1, to: 2, overwrite: true });
+    expect(run('Copy View 1 At 2', { pools: { view: [{ id: 1 }, { id: 2 }] } }).copyAsk).toEqual({ target: 'View 2', options: ['overwrite'] });
+    expect(run('Copy View 1 At 2 /overwrite', { pools: { view: [{ id: 1 }, { id: 2 }] } }).pool).toEqual({ kind: 'view', op: 'copy', id: 1, to: 2, overwrite: true });
     expect(() => run('Copy Group 1 At 2 /swap')).toThrow(/use \/merge or \/overwrite/);
   });
   it('Move shifts what is there one slot on', () => {
@@ -669,10 +670,12 @@ describe('MAtricks pool (MA3 Store MAtricks n, MAtricks n)', () => {
   const show = { fixtures: [], groups: [], presets: [], sequences: [], executors: [] } as unknown as Show;
   const ctx = { show, page: 1 } as unknown as Context;
   it('calls, stores, labels and deletes', () => {
-    expect(plan(parse('MAtricks 3'), ctx).matricks).toEqual({ op: 'call', id: 3 });
-    expect(plan(parse('Store MAtricks 2'), ctx).matricks).toEqual({ op: 'store', id: 2 });
-    expect(plan(parse('Label MAtricks 2 "Wings"'), ctx).matricks).toEqual({ op: 'label', id: 2, name: 'Wings' });
-    expect(plan(parse('Delete MAtricks 1 Thru 3'), ctx).matricks).toEqual({ op: 'delete', ids: [1, 2, 3] });
+    expect(plan(parse('MAtricks 3'), ctx).pool).toEqual({ kind: 'matricks', op: 'call', id: 3 });
+    expect(plan(parse('Store MAtricks 2'), ctx).pool).toEqual({ kind: 'matricks', op: 'store', id: 2 });
+    expect(() => plan(parse('Label MAtricks 2 "Wings"'), ctx)).toThrow(/no MAtricks 2/);
+    const two = { ...ctx, show: { ...show, matricks: [{ id: 2, name: '', matricks: {} }] } } as unknown as Context;
+    expect(plan(parse('Label MAtricks 2 "Wings"'), two).commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'matricks', id: 2, name: 'Wings' }]);
+    expect(plan(parse('Delete MAtricks 1 Thru 3'), ctx).commands).toEqual([{ cmd: 'edit', op: 'delete_matricks', ids: [1, 2, 3] }]);
   });
 });
 

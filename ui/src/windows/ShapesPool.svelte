@@ -19,9 +19,8 @@
   const byId = $derived(new Map(shapes.map((s) => [s.id, s])));
 
   function tap(id: number, empty: boolean) {
-    if (empty) { ui.object(`Shape ${id}`, () => {}); return; }
-    shapeEdit.choose(id);
-    ui.object(`Shape ${id}`, async () => {
+    if (!empty) shapeEdit.choose(id);
+    ui.poolTap('shape', id, empty, async () => {
       if (!pe.phaser && hasSel) await pe.startNew();
       if (pe.phaser) pe.linkShape(id);
     });

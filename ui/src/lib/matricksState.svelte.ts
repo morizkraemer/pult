@@ -68,16 +68,6 @@ class MatricksState {
     this.#from = id;
     this.set(structuredClone($state.snapshot(p.matricks)) as Matricks);
   }
-  async remove(ids: number[]) {
-    const left = this.pool.filter((p) => !ids.includes(p.id));
-    if (left.length === this.pool.length) throw new Error(`no MAtricks ${ids.join(', ')}`);
-    await this.#save(left, [{ op: 'delete_matricks', ids }]);
-  }
-  async label(id: number, name: string) {
-    const old = this.pool.find((p) => p.id === id);
-    if (!old) throw new Error(`no MAtricks ${id}`);
-    await this.#save(this.pool.map((p) => (p.id === id ? { ...p, name } : p)), [{ op: 'put_matricks', matricks: { ...$state.snapshot(old), name } }]);
-  }
 }
 
 export const matricks = new MatricksState();

@@ -412,6 +412,7 @@ pub enum Pool {
     Sequence,
     Shape,
     Matricks,
+    Appearance,
 }
 
 /// What Copy does with an occupied target slot (MA3 asks in a pop-up).
@@ -1005,6 +1006,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     .map(|x| &mut x.name),
                 Pool::Shape => show
                     .shapes
+                    .iter_mut()
+                    .find(|x| x.id == id)
+                    .map(|x| &mut x.name),
+                Pool::Appearance => show
+                    .appearances
                     .iter_mut()
                     .find(|x| x.id == id)
                     .map(|x| &mut x.name),
@@ -1723,6 +1729,40 @@ fn copy_pool_item(
             }
             show.matricks.push(m);
             show.matricks.sort_by_key(|x| x.id);
+        }
+        Pool::Appearance => {
+            let mut a = show
+                .appearance(from)
+                .ok_or_else(|| unknown("appearance", from))?
+                .clone();
+            if from == to {
+                return Ok(());
+            }
+            if let Some(t) = show.appearances.iter_mut().find(|x| x.id == to) {
+                if !into {
+                    return Err(taken("appearance"));
+                }
+                // One look: Merge has nothing to add, so it overwrites.
+                let name = if a.name.is_empty() {
+                    t.name.clone()
+                } else {
+                    a.name
+                };
+                *t = crate::appearance::Appearance { id: to, name, ..a };
+                return Ok(());
+            }
+            a.id = to;
+            if moving {
+                remove(&mut show.appearances, |x| x.id == from);
+                // Everything that wore it keeps wearing it.
+                show.for_appearance_refs(|r| {
+                    if *r == Some(from) {
+                        *r = Some(to);
+                    }
+                });
+            }
+            show.appearances.push(a);
+            show.appearances.sort_by_key(|x| x.id);
         }
     }
     Ok(())

@@ -31,8 +31,9 @@ describe('Appearance commands (MA3)', () => {
     expect(() => run('Assign Appearance 9 At Group 1')).toThrow(/no appearance 9/);
   });
   it('edits, labels and deletes', () => {
-    expect(run('Edit Appearance 3').appearance).toEqual({ op: 'edit', id: 3 });
-    expect(run('Label Appearance 2 "Hot"').appearance).toEqual({ op: 'label', id: 2, name: 'Hot' });
+    expect(run('Edit Appearance 3').pool).toEqual({ kind: 'appearance', op: 'edit', id: 3 });
+    expect(run('Appearance 3').pool).toEqual({ kind: 'appearance', op: 'call', id: 3 });
+    expect(run('Label Appearance 2 "Hot"').commands).toEqual([{ cmd: 'edit', op: 'rename', pool: 'appearance', id: 2, name: 'Hot' }]);
     expect(run('Delete Appearance 2').commands).toEqual([{ cmd: 'edit', op: 'delete_appearances', ids: [2] }]);
   });
 });
