@@ -1,0 +1,38 @@
+<script lang="ts" module>
+  import type { Choice } from '../lib/lineCells';
+  /** One pick list for the shared Dropdown: what a tile or ▾ button offers. */
+  export type PickSpec = {
+    title: string; choices: Choice[]; onpick: (words: string | null) => void;
+    none?: boolean; noneLabel?: string; noneOn?: boolean; numbers?: boolean;
+    actions?: { label: string; run: () => void }[];
+    /** Optional tabs; each choice then needs its tab id in `tabOf`. */
+    tabs?: { id: string; label: string }[]; tabOf?: (c: Choice) => string; tab?: string;
+    /** Toggles (e.g. Break feature groups): a pick doesn't close the list. */
+    multi?: boolean;
+  };
+</script>
+
+<script lang="ts">
+  // Pult's Dropdown for a ready-made list (PickSpec): filters by number or name
+  // as you type, closes after a pick. Settings tiles, ▾ buttons and fields use it
+  // instead of opening their own list under the tile.
+  import { untrack } from 'svelte';
+  import Dropdown from './Dropdown.svelte';
+
+  // `make` may read live state: the list (marks, names) follows it while open.
+  let { at, spec: make, onclose }: { at: DOMRect; spec: PickSpec | (() => PickSpec); onclose: () => void } = $props();
+  const spec = $derived(typeof make === 'function' ? make() : make);
+  let filter = $state('');
+  // Open on the tab of the current pick.
+  let tab = $state(untrack(() => { const cur = spec.choices.find((c) => c.on); return spec.tab ?? (spec.tabOf && cur ? spec.tabOf(cur) : spec.tabs?.[0]?.id ?? ''); }));
+  const shown = $derived.by(() => {
+    const f = filter.trim().toLowerCase();
+    const inTab = spec.tabs?.length && spec.tabOf ? spec.choices.filter((c) => spec.tabOf!(c) === tab) : spec.choices;
+    return f ? inTab.filter((c) => c.no.toLowerCase().startsWith(f) || c.name.toLowerCase().includes(f)) : inTab;
+  });
+  const actions = $derived((spec.actions ?? []).map((a) => ({ label: a.label, run: () => { onclose(); a.run(); } })));
+</script>
+
+<Dropdown {at} title={spec.title} bind:filter tabs={spec.tabs ?? []} bind:tab focus={false} choices={shown} numbers={spec.numbers ?? true}
+  none={!!spec.none && !filter.trim()} noneLabel={spec.noneLabel} noneOn={spec.noneOn} {actions}
+  onpick={(w) => { spec.onpick(w); if (!spec.multi) onclose(); }} {onclose} />

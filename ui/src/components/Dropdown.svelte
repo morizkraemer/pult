@@ -4,9 +4,12 @@
   // the list cursor. Opens above when there is no room below.
   import { listCursor } from '../lib/cursor.svelte';
   import type { Choice } from '../lib/lineCells';
+  import Look from './Look.svelte';
 
-  let { at, title, choices, filter = $bindable(''), tabs = [], tab = $bindable(''), focus = true, none = false, numbers = true, actions = [], ontype, onpick, onclose }: {
+  let { at, title, choices, filter = $bindable(''), tabs = [], tab = $bindable(''), focus = true, none = false, noneLabel = 'None', noneOn = false, numbers = true, actions = [], ontype, onpick, onclose }: {
     at: DOMRect; title: string; choices: Choice[]; filter?: string; none?: boolean;
+    /** Text of the None row (e.g. "None · own Speed fader") and whether it is the current pick. */
+    noneLabel?: string; noneOn?: boolean;
     /** Optional tabs under the header (e.g. Sequences / Masters); `tab` is the shown one. */
     tabs?: { id: string; label: string }[]; tab?: string;
     /** false: don't focus the filter (no screen keyboard until it is tapped). */
@@ -45,9 +48,9 @@
   {#if tabs.length}<div class="tb" role="tablist">{#each tabs as t (t.id)}<button type="button" role="tab" class="tile c" class:sel={tab === t.id} aria-selected={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>{/each}</div>{/if}
   <div class="ls" class:plain={!numbers} style="--nw:{nw}ch" role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '' }}>
     {#each actions as a (a.label)}<button type="button" role="option" aria-selected="false" class="opt act" data-k={'@' + a.label} onclick={a.run}><span class="m n">›</span><span class="nm">{a.label}</span></button>{/each}
-    {#if none}<button type="button" role="option" aria-selected="false" class="opt" data-k="" onclick={() => onpick(null)}><span class="m n">–</span><span class="nm dim">None</span></button>{/if}
+    {#if none}<button type="button" role="option" aria-selected={noneOn} class="opt" class:on={noneOn} data-k="" onclick={() => onpick(null)}><span class="m n">–</span><span class="nm" class:dim={!noneOn}>{noneLabel}</span></button>{/if}
     {#each choices as c (c.words)}
-      <button type="button" role="option" class="opt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}><span class="m n">{c.no}</span><span class="nm">{c.name || '—'}</span></button>
+      <button type="button" role="option" class="opt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}><span class="m n">{c.no}</span><span class="nm">{#if c.look}<span class="lk"><Look look={c.look} inset={1} /></span>{:else if c.color}<span class="sw" style="background:{c.color}"></span>{/if}<span class="tx">{c.name || '—'}</span>{#if c.dots?.length}<span class="dots">{#each c.dots as d, i (i)}<i style="background:{d}"></i>{/each}</span>{/if}{#if c.note}<span class="nt">{c.note}</span>{/if}</span></button>
     {:else}<div class="dim none">{filter.trim() ? (ontype ? 'nothing matches · Enter takes it as typed' : 'nothing matches') : 'nothing stored yet'}</div>{/each}
   </div>
 </div>
@@ -69,7 +72,13 @@
   .opt.on { background: var(--sel-bg); color: var(--sel); }
   .opt .n { color: var(--dim); font-size: 12px; }
   .opt.on .n { color: var(--sel); }
-  .opt .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opt .nm { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .opt .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .opt .lk { position: relative; flex: none; width: 34px; height: 22px; background: #363636; overflow: hidden; }
+  .opt .sw { flex: none; width: 14px; height: 14px; border: 1px solid #0008; }
+  .opt .dots { flex: none; display: flex; gap: 3px; }
+  .opt .dots i { width: 7px; height: 7px; border-radius: 1px; }
+  .opt .nt { flex: none; color: var(--dim); font-size: 11px; }
   .act .nm { color: var(--bright); }
   .none { padding: 8px; }
 </style>

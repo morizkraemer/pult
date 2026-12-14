@@ -26,6 +26,9 @@
   import { tick } from 'svelte';
   import RecipeLine from '../components/RecipeLine.svelte';
   import Dropdown from '../components/Dropdown.svelte';
+  import PickDropdown, { type PickSpec } from '../components/PickDropdown.svelte';
+  import { appearanceSpec } from '../lib/pickSpecs';
+  import { holdAction } from '../lib/swipey.svelte';
   import { cellChoices, clearCell, withCell, type LineCell } from '../lib/lineCells';
   import { recook, why } from '../lib/recook.svelte';
   import { calc } from '../lib/calc.svelte';
@@ -33,7 +36,6 @@
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
   import { screens } from '../lib/screen.svelte';
   import Look from '../components/Look.svelte';
-  import AppearancePick from '../components/AppearancePick.svelte';
   import { findLook } from '../lib/appearance';
   import { cueNum } from '../lib/execDisplay';
 
@@ -347,7 +349,7 @@
     else if (k === 'trig') cycleTrigger(c);
     else if (k === 'assert') updPicked({ assert: nextAssert(c) });
     else if (k === 'release') updPicked({ release: !c.release });
-    else if (k === 'brk') { cuePick = 'break'; tab = 'cue'; if (size === 'small') pop = true; }
+    else if (k === 'brk') cueDd = { make: breakSpec, at: target.getBoundingClientRect(), k: 'BREAK' };
     else if (size === 'small') pop = true;
   }
   // Lines: one at a time (Up / Down / Edit line act on one); tap it again,
@@ -448,26 +450,44 @@
   };
 
   const calcTitle = (_key: string) => `Cue ${cue?.number ?? ''}`;
-  type Tile = { k: string; v: string; key?: string; raw?: string; numeric?: boolean; tap?: () => void; on?: boolean };
-  let cuePick = $state<'break' | 'look' | null>(null);
+  // A tile with `dd` opens it in Pult's Dropdown: on tap when it has no `tap`
+  // (Appearance, Break), on hold or right-click when tap cycles (Trigger, Assert).
+  type Tile = { k: string; v: string; key?: string; raw?: string; numeric?: boolean; tap?: () => void; on?: boolean; dd?: () => PickSpec };
+  let cueDd = $state<{ make: () => PickSpec; at: DOMRect; k: string } | null>(null);
+  let holdAt: DOMRect | null = null;
+  const optSpec = (title: string, opts: [string, string][], cur: string, set: (id: string) => void): PickSpec =>
+    ({ title, numbers: false, choices: opts.map(([id, label]) => ({ words: id, no: '', name: label, on: id === cur })), onpick: (w) => w != null && set(w) });
+  const forCues = () => (picked.length > 1 ? ` · ${picked.length} cues` : cue ? ` · cue ${cueNum(cue.number)}` : '');
   // MA3 cue Appearance (cue sheet Appearance column): on every picked cue.
   const setCueLook = (n: number | null) => seq && run({ op: 'set_appearance', targets: picked.map((number) => ({ kind: 'cue', sequence: seq.id, number })), appearance: n });
-  $effect(() => { if (!seq?.tracking && cuePick === 'break') cuePick = null; });
+  $effect(() => { if (!seq?.tracking && cueDd?.k === 'BREAK') cueDd = null; });
+  // MA3 Break: None, All, or feature groups (toggles, the list stays open).
+  const breakSpec = (): PickSpec => {
+    const c = cue;
+    return { title: `Break${forCues()}`, numbers: false, multi: true, none: true, noneOn: c?.break == null,
+      choices: [{ words: '*', no: '', name: 'All', on: c?.break != null && !c.break.length },
+        ...FEATURE_GROUPS.map((g) => ({ words: g.kind, no: '', name: g.name, on: !!c?.break?.includes(g.kind) }))],
+      onpick: (w) => { if (!c) return; if (w == null) setBreak(null); else if (w === '*') setBreak([]); else toggleBreak(c, w as PresetKind); } };
+  };
   const cueTiles = $derived<Tile[]>(cue ? [
-    { k: 'TRIGGER', v: trig(cue.trigger), tap: () => cycleTrigger() },
+    { k: 'TRIGGER', v: trig(cue.trigger), tap: () => cycleTrigger(),
+      dd: () => optSpec(`Trigger${forCues()}`, [['go', 'Go'], ['follow', 'Follow'], ['wait', 'Wait (Trig time)']], cue?.trigger.kind ?? 'go',
+        (k) => updPicked({ trigger: k === 'wait' ? { kind: 'wait', seconds: cue?.trigger.kind === 'wait' ? cue.trigger.seconds : 2 } : { kind: k as 'go' | 'follow' } })) },
     { k: 'FADE', v: `${tsplit(cue, 'fade')} s`, key: 'fade', raw: String(cue.fade), numeric: true },
     { k: 'DELAY', v: `${tsplit(cue, 'delay')} s`, key: 'delay', raw: String(cue.delay), numeric: true },
     { k: 'LABEL', v: cue.name || '–', key: 'name', raw: cue.name },
     { k: 'TRIG TIME', v: cue.trigger.kind === 'wait' ? `${cue.trigger.seconds} s` : 'none', key: 'wait', raw: cue.trigger.kind === 'wait' ? String(cue.trigger.seconds) : '2', numeric: true },
     { k: 'NOTE', v: cue.note || '–', key: 'note', raw: cue.note ?? '' },
-    { k: 'APPEARANCE', v: (() => { const l = findLook(engine.show, cue.appearance); return l ? `${l.id} ${l.name}` : 'None'; })(), on: cuePick === 'look', tap: () => (cuePick = cuePick === 'look' ? null : 'look') },
+    { k: 'APPEARANCE', v: (() => { const l = findLook(engine.show, cue.appearance); return l ? `${l.id} ${l.name}` : 'None'; })(), on: cueDd?.k === 'APPEARANCE',
+      dd: () => appearanceSpec(engine.show, `Appearance${forCues()}`, cue?.appearance, 'None', setCueLook) },
     // MA3 Block / Unblock (tracking only): restate tracked values, or drop
     // values that only repeat what tracks in.
     // MA3 cue tracking settings (Sequence sheet columns Assert, Release, Break).
     ...(seq?.tracking ? [
-      { k: 'ASSERT', v: ASSERT_TEXT[cue.assert ?? 'none'], on: (cue.assert ?? 'none') !== 'none', tap: () => updPicked({ assert: nextAssert(cue) }) },
+      { k: 'ASSERT', v: ASSERT_TEXT[cue.assert ?? 'none'], on: (cue.assert ?? 'none') !== 'none', tap: () => updPicked({ assert: nextAssert(cue) }),
+        dd: () => optSpec(`Assert${forCues()}`, ASSERTS.map((a) => [a, ASSERT_TEXT[a]]), cue?.assert ?? 'none', (a) => updPicked({ assert: a as NonNullable<Cue['assert']> })) },
       { k: 'RELEASE', v: cue.release ? 'Yes · starts clean' : 'No', on: !!cue.release, tap: () => updPicked({ release: !cue.release }) },
-      { k: 'BREAK', v: breakText(cue) || 'None', on: cuePick === 'break' || cue.break != null, tap: () => (cuePick = cuePick === 'break' ? null : 'break') },
+      { k: 'BREAK', v: breakText(cue) || 'None', on: cueDd?.k === 'BREAK' || cue.break != null, dd: breakSpec },
       { k: 'BLOCK', v: 'Restate', tap: () => run({ op: 'block_cue', sequence: seq.id, number: cue.number }) },
       { k: 'UNBLOCK', v: 'Drop repeats', tap: () => run({ op: 'unblock_cue', sequence: seq.id, number: cue.number }) },
     ] : []),
@@ -608,34 +628,15 @@
           <input use:focus class:m={t.numeric} inputmode={t.numeric ? 'decimal' : 'text'} value={t.raw}
             onkeydown={(e) => keys(e, t.key!)} onblur={(e) => field === t.key && commit(t.key!, e.currentTarget.value)} /></label>
       {:else}
-        <button type="button" class="tile" class:on={t.on} onclick={(e) => (t.tap ? t.tap() : t.numeric && t.key ? openCalc(t.key, `${calcTitle(t.key)} ${t.k[0]}${t.k.slice(1).toLowerCase()}`, parseFloat(t.raw ?? '0') || 0, e.currentTarget) : (field = t.key ?? null))}><span class="n">{t.k}</span><span class="l">{t.v}</span></button>
+        <button type="button" class="tile" class:on={t.on} aria-haspopup={t.dd ? 'listbox' : undefined}
+          use:holdAction={t.dd ? () => holdAt && t.dd && (cueDd = { make: t.dd, at: holdAt, k: t.k }) : null}
+          onpointerdown={(e) => { if (t.dd) holdAt = e.currentTarget.getBoundingClientRect(); }}
+          onclick={(e) => (t.tap ? t.tap() : t.dd ? (cueDd = { make: t.dd, at: e.currentTarget.getBoundingClientRect(), k: t.k }) : t.numeric && t.key ? openCalc(t.key, `${calcTitle(t.key)} ${t.k[0]}${t.k.slice(1).toLowerCase()}`, parseFloat(t.raw ?? '0') || 0, e.currentTarget) : (field = t.key ?? null))}><span class="n">{t.k}</span><span class="l">{t.v}</span></button>
       {/if}
     {/each}
   </div>
 {/snippet}
 
-{#snippet breakPick()}
-  {#if cuePick === 'look' && cue}
-    <div class="mpick bpick">
-      <div class="sub"><b>Appearance{picked.length > 1 ? ` · ${picked.length} cues` : ` · cue ${cueNum(cue.number)}`}</b><span class="dim">Assign Appearance n At Cue {cueNum(cue.number)}</span></div>
-      <AppearancePick value={cue.appearance} onPick={(n) => { setCueLook(n); cuePick = null; }} />
-    </div>
-  {/if}
-  {#if cuePick === 'break' && cue}
-    {@const c = cue}
-    <div class="mpick bpick">
-      <div class="sub"><b>Break{picked.length > 1 ? ` · ${picked.length} cues` : ` · cue ${cueNum(c.number)}`}</b><span class="dim">storing into earlier cues can't change what this cue shows for</span></div>
-      <div class="grid4" style="grid-template-columns:repeat(auto-fill,minmax(92px,1fr))">
-        <button type="button" class="tile" class:on={c.break == null} onclick={() => setBreak(null)}><span class="l">None</span></button>
-        <button type="button" class="tile" class:on={c.break != null && !c.break.length} onclick={() => setBreak([])}><span class="l">All</span></button>
-        {#each FEATURE_GROUPS as g (g.kind)}
-          <button type="button" class="tile" class:on={!!c.break?.includes(g.kind)} onclick={() => toggleBreak(c, g.kind)}><span class="l">{g.name}</span></button>
-        {/each}
-        <button type="button" class="tile" onclick={() => (cuePick = null)}><span class="l">Done</span></button>
-      </div>
-    </div>
-  {/if}
-{/snippet}
 
 {#snippet cueHead(q: Sequence)}
   {@const ood = recook.stale.filter((c) => c.sequence === q.id)}
@@ -654,7 +655,7 @@
       {#if editing}<div class="sub"><span class="yl">Blind edit: output stays {pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}</span></div>{/if}
       {@render linesTable(s)}
     {:else}
-      <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, cols)}{@render breakPick()}</div>
+      <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, cols)}</div>
     {/if}
   </div>
 {/snippet}
@@ -681,7 +682,7 @@
         {@render tabbed(show, seq, Math.max(2, Math.min(cueTiles.length, Math.floor(W / 2 / 130))))}
       {:else}
         <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : ''}</span></div>
-        <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, Math.max(2, Math.min(cueTiles.length, Math.floor(W / 2 / 130))))}{@render breakPick()}</div>
+        <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, Math.max(2, Math.min(cueTiles.length, Math.floor(W / 2 / 130))))}</div>
       {/if}
     </div>
   </div>
@@ -703,7 +704,7 @@
     <section class="cset">
       <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : ''}</span></div>
       {@render tiles(cueTiles, Math.max(4, Math.min(cueTiles.length, Math.floor(W / 150))))}
-      {@render breakPick()}
+      
     </section>
     {/if}
   </div>
@@ -736,6 +737,7 @@
 {/if}
 </div>
 
+{#if cueDd && cue}<PickDropdown at={cueDd.at} spec={cueDd.make} onclose={() => (cueDd = null)} />{/if}
 {#if cellPick && cue && engine.show && cue.lines[cellPick.i]}
   <Dropdown at={cellPick.at} title="Line {cellPick.i + 1} · {CELL_TITLE[cellPick.cell]}" bind:filter={cellFilter}
     choices={cellChoices(engine.show, cue.lines[cellPick.i], cellPick.cell, cellFilter)} none={cellPick.cell === 'mx' && cue.lines[cellPick.i].matricks_pool !== undefined}
@@ -807,7 +809,6 @@
   .tile input { width: 100%; height: 24px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
   input.t { width: 60px; height: 22px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font: inherit; }
   .empty { margin: 20px; }
-  .mpick { margin-top: 2px; }
   /* Out of date: a group or preset changed since the cue was cooked (kept on purpose). */
   .ood { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-right: 5px; border-radius: 2px;
     background: #e0a030; color: #111; font: 700 10px/1 var(--mono, monospace); vertical-align: 1px; }

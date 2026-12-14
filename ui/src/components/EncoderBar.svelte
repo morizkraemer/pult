@@ -30,6 +30,7 @@
   import {
     LAYERS, LAYER_GROUPS, layerGroupOf, type LayerGroup, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, LAYER_CALC, layerValue, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
   } from '../lib/steps';
+  import PickDropdown, { type PickSpec } from './PickDropdown.svelte';
   import { MARK_COLOR, MARK_LABEL, marksOver, programmerMarks, sortKinds, type MarkKind } from '../lib/marks';
 
   const show = $derived(engine.show);
@@ -51,7 +52,7 @@
   // A short window (2 rows) has no room for the three large rows.
   const size = $derived<'L' | 'M' | 'S'>((W === 0 || W >= 1100) && (!inWindow || H === 0 || H >= 170) ? 'L' : W >= 620 ? 'M' : 'S');
   const PER_PAGE = $derived(size === 'L' ? 5 : size === 'M' ? 4 : 2);
-  let menu = $state<'fg' | 'layer' | 'set' | 'more' | null>(null);
+  let menu = $state<'set' | 'more' | null>(null);
   $effect(() => { if (size === 'L') menu = null; });
   let encPage = $state(0);
   const pages = $derived(Math.max(1, Math.ceil(encoders.length / PER_PAGE)));
@@ -395,9 +396,24 @@
     ({ id, label, text, turn: t, calc: () => (ui.echo = { text: `${label}: turn it; the calculator is for Absolute values`, error: false }) });
 
   // Channel function list (▾ on the function strip): jump to a range.
-  let pop = $state<{ kind: 'ranges'; a: string; x: number; y: number } | { kind: 'sel'; x: number; y: number } | null>(null);
+  let pop = $state<{ kind: 'sel'; x: number; y: number } | null>(null);
+  // Feature group ▾, layer ▾ (M and S sizes) and an encoder's function list open Pult's Dropdown.
+  let dd = $state<{ make: () => PickSpec; at: DOMRect; k: string } | null>(null);
+  const openDd = (e: MouseEvent, k: string, make: () => PickSpec) => { menu = null; dd = { make, at: (e.currentTarget as HTMLElement).getBoundingClientRect(), k }; };
+  const rangeSpec = (a: string): PickSpec => ({ title: `${SHORT[a] ?? a} functions`, numbers: false,
+    choices: (chOf(a)?.ranges ?? []).map((r, i) => ({ words: String(i), no: '', name: r.name, color: r.color, note: `${Math.round(r.from * 255)}–${Math.round(r.to * 255)}`, on: false })),
+    onpick: (w) => { const r = w == null ? null : chOf(a)?.ranges?.[Number(w)]; if (r) pickRange(a, r.from, r.to); } });
+  const fgSpec = (): PickSpec => ({ title: 'Feature group', numbers: false,
+    choices: FEATURE_GROUPS.map((g) => ({ words: g.name, no: '', name: g.name, on: ui.featureGroup === g,
+      dots: groupKinds(g).map((k) => MARK_COLOR[k]), note: selection.length && ![...selAttrs].some((a) => groupOf(a) === g) ? 'not in selection' : undefined })),
+    actions: pages > 1 ? [{ label: `Next encoder page (${page + 1}/${pages})`, run: () => { encPage = (page + 1) % pages; } }] : [],
+    onpick: (w) => { const g = FEATURE_GROUPS.find((x) => x.name === w); if (g) pickGroup(g); } });
+  // MA3 encoder layers, one tab per layer group.
+  const layerSpec = (): PickSpec => ({ title: 'Layer', numbers: false, tabs: LAYER_GROUPS.map((g) => ({ id: g.id, label: g.short })), tabOf: (c) => layerGroupOf(c.words as Layer).id,
+    choices: LAYERS.map((l) => ({ words: l.id, no: '', name: l.label, on: l.id === layer, color: LAYER_COLOR[l.kind], dots: layerMark(l.id) ? [MARK_COLOR[layerMark(l.id)!]] : [] })),
+    onpick: (w) => w && pickLayer(w as Layer) });
   const popAt = (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: r.left, y: r.top }; };
-  const pickRange = (a: string, from: number, to: number) => { engine.fire({ cmd: 'set_attribute', attribute: a, value: (from + to) / 2 }); pop = null; };
+  const pickRange = (a: string, from: number, to: number) => { engine.fire({ cmd: 'set_attribute', attribute: a, value: (from + to) / 2 }); };
 
   // ---- Fade / Delay layers: individual times per fixture ----------------
   const timeLayer = $derived(layer === 'fade' || layer === 'delay' ? layer : null);
@@ -612,7 +628,7 @@
   {:else}
     {#each encs as e, i (e.a)}
       <Encoder turned={turned(i)} focused={focus.is(encId(e.a))} onTap={() => tapEnc(e.a)} onDouble={(el) => doubleEnc(e.a, el)} name={e.name} value={e.value} text={e.text} format={e.format} active={e.active} inactive={e.inactive} onNudge={nudge(e.a)}
-        fn={e.fn} onFn={e.ranges ? (ev) => (pop = { kind: 'ranges', a: e.a, ...popAt(ev) }) : undefined}
+        fn={e.fn} onFn={e.ranges ? (ev) => openDd(ev, 'fn', () => rangeSpec(e.a)) : undefined}
         fine={ui.resolution === 'fine'} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} marks={e.kinds.map((k) => MARK_COLOR[k])} />
     {/each}
     {#each Array(Math.max(0, PER_PAGE - encs.length)) as _, i (i)}<div class="encx" aria-hidden="true"></div>{/each}
@@ -651,17 +667,12 @@
   {:else}
     <div class="top">
       {#if size === 'M'}<button type="button" class="tile c ico" aria-label="Sync, Align, Readout, Link Values" class:sel={menu === 'set'} onclick={() => (menu = menu === 'set' ? null : 'set')}>⚙</button>{/if}
-      <button type="button" class="tile c sel dd" aria-expanded={menu === 'fg'} onclick={() => (menu = menu === 'fg' ? null : 'fg')}>{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} ▾{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
-      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-expanded={menu === 'layer'} onclick={() => (menu = menu === 'layer' ? null : 'layer')}>{layerInfo(layer).short} ▾{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
+      <button type="button" class="tile c sel dd" aria-haspopup="listbox" aria-expanded={dd?.k === 'fg'} onclick={(e) => openDd(e, 'fg', fgSpec)}>{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} ▾{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-haspopup="listbox" aria-expanded={dd?.k === 'layer'} onclick={(e) => openDd(e, 'layer', layerSpec)}>{layerInfo(layer).short} ▾{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
       <span class="sp"></span>
       {@render stepBlock(size === 'M')}
       <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>
     </div>
-    {#if menu === 'fg'}<div class="pick" use:scrollbar>{@render fgButtons()}{#if pages > 1}<button type="button" class="tile c" onclick={() => { encPage = (page + 1) % pages; menu = null; }}>Next page</button>{/if}</div>{/if}
-    {#if menu === 'layer'}<div class="lgp">
-      <div class="lrow">{@render groupButtons()}</div>
-      <div class="lrow">{@render layerButtons()}</div>
-    </div>{/if}
     {#if menu === 'set'}<div class="pick" use:scrollbar>{@render settings(false)}</div>{/if}
     {#if menu === 'more'}<div class="pick" use:scrollbar>{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}
     <div class="encs" class:hide={!!menu} style="grid-template-columns:repeat({PER_PAGE},minmax(0,1fr))">{@render encoderRow()}{@render pickerKey()}</div>
@@ -672,21 +683,15 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" onclick={() => (pop = null)}></div>
   <div class="popm" style="left:{Math.min(pop.x, innerWidth - 230)}px;bottom:{innerHeight - pop.y + 4}px" role="menu">
-    {#if pop.kind === 'ranges'}
-      {@const ch = chOf(pop.a)}
-      {#each ch?.ranges ?? [] as r, i (i)}
-        <button type="button" class="pi" onclick={() => pickRange(pop!.kind === 'ranges' ? pop!.a : '', r.from, r.to)}>{#if r.color}<span class="sw" style="background:{r.color}"></span>{/if}{r.name}<span class="m dim">{Math.round(r.from * 255)}–{Math.round(r.to * 255)}</span></button>
-      {/each}
-    {:else}
       <div class="ph dim">Selection · {selText}</div>
       <div class="row3">
         <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_prev' })}>‹ Prev</button>
         <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_all' })}>All</button>
         <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_next' })}>Next ›</button>
       </div>
-    {/if}
   </div>
 {/if}
+{#if dd}<PickDropdown at={dd.at} spec={dd.make} onclose={() => (dd = null)} />{/if}
 
 <style>
   .bar { flex: none; padding: 3px; }
@@ -749,9 +754,6 @@
   .top .sp { flex: 1; }
   .pick { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: 40px; gap: 2px; }
   .pick.lp { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
-  .lgp { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 3px; }
-  .lrow { flex: 1; max-height: 48px; min-height: 0; display: flex; gap: 2px; }
-  .lrow .lay { flex: 1; min-width: 0; }
   .hint { grid-column: 1 / -1; align-self: center; padding: 0 12px; }
   .tl { grid-column: 3 / -1; font-size: 11px; display: flex; align-items: center; gap: 8px; }
   .bar.sS .tl { display: none; }
