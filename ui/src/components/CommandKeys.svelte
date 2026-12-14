@@ -71,6 +71,7 @@
   .wide { grid-column: span 5; }
   /* The number pad always starts a row of its own. */
   .row { grid-column-start: 1; }
+  .box { contain: inline-size; }
   .box.fill { height: 100%; }
   .box.split { display: flex; flex-direction: column; }
   .split .keys { flex: 1; min-height: 0; height: auto; }

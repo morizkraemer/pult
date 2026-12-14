@@ -69,7 +69,9 @@
 </div>
 
 <style>
-  .fader { flex: 1; min-height: 0; display: flex; background: #161616; border: 1px solid #262626; touch-action: none; }
+  .fader { flex: 1; min-height: 0; display: flex; background: #161616; border: 1px solid #262626; touch-action: none;
+    /* Its width comes from the layout, never from the number inside it. */
+    contain: inline-size; }
   .in { flex: 1; display: flex; align-items: stretch; gap: 24px; padding: 18px 0 18px 22px; }
   .rail { position: relative; width: 6px; background: #242424; }
   .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #6a6a6a; }

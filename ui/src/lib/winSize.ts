@@ -4,7 +4,7 @@
 // Layouts follow grid cells, not the screen (Moriz, 14 Dec): the grid has
 // the same cells on every screen and only stretches, so a window decides its
 // layout from what its body would measure on a reference screen (1440 x 900,
-// cells about 68 x 50 px), via layoutPx(). The same 8 x 4 window then looks
+// cells 67.7 x 50.2 px), via layoutPx(). The same 8 x 4 window then looks
 // the same on a laptop, a 1920 touchscreen and a 2560 monitor. Only cells
 // smaller than MIN_CELL (screens below about 1024 x 768) step layouts down,
 // so a tiny screen is not forced into a layout it has no room for.
@@ -35,8 +35,8 @@ export function fitColumns<T extends { need: number }>(cols: T[], width: number,
   return out;
 }
 
-/** Cell size of the reference screen (1440 x 900 with all bars). */
-export const REF_CELL = { w: 68, h: 50 };
+/** Cell size of the reference screen (1440 x 900 with all bars, measured). */
+export const REF_CELL = { w: 67.7, h: 50.2 };
 /** Cells smaller than this (1024 x 768 has about 47 x 42) get smaller layouts. */
 export const MIN_CELL = { w: 44, h: 36 };
 
@@ -53,8 +53,14 @@ export const cellsContext = (): Cells | undefined => getContext<Cells | undefine
  */
 export function layoutPx(c: Cells | undefined, W: number, H: number): { w: number; h: number } {
   if (!c || !(c.cw > 0) || !(c.ch > 0)) return { w: W, h: H };
-  const one = (v: number, n: number, cell: number, ref: number, min: number) =>
-    v > 0 ? Math.max(1, v - (n * (cell - ref * Math.min(1, cell / min))) / (c.zoom || 1)) : v;
+  // The part of the window that is not this element (gutters, title bar, padding) is whole px on
+  // every screen, so it is rounded: then the same window gets the same size everywhere, to the px.
+  const z = c.zoom || 1;
+  const one = (v: number, n: number, cell: number, ref: number, min: number) => {
+    if (!(v > 0)) return v;
+    const chrome = Math.round(n * cell - v * z);
+    return Math.max(1, Math.round((n * ref * Math.min(1, cell / min) - chrome) / z));
+  };
   return { w: one(W, c.w, c.cw, REF_CELL.w, MIN_CELL.w), h: one(H, c.h, c.ch, REF_CELL.h, MIN_CELL.h) };
 }
 

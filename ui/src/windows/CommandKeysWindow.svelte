@@ -33,9 +33,9 @@
 </div>
 
 <style>
-  .wrap { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .wrap { height: 100%; display: flex; flex-direction: column; overflow: hidden; contain: size; }
   .kp { flex: 1; min-height: 0; }
   .short .status { display: none; }
-  .status { flex: none; box-sizing: border-box; height: calc(4 * 1.5em + 16px); padding: 8px 10px; font-size: 11px; line-height: 1.5; border-top: 1px solid var(--line); overflow: hidden; }
+  .status { flex: none; box-sizing: border-box; height: calc(4 * 1.5em + 16px); padding: 8px 10px; font-size: 11px; line-height: 1.5; border-top: 1px solid var(--line); overflow: hidden; contain: size; }
   .ln { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
