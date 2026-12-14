@@ -374,6 +374,9 @@ pub enum Edit {
         pool: crate::into::IntoPool,
         from: u32,
         to: u32,
+        /// Merge (default) or Overwrite.
+        #[serde(default)]
+        mode: crate::into::IntoMode,
     },
     /// Store MAtricks n (adds or replaces a MAtricks pool object).
     PutMatricks {
@@ -604,8 +607,13 @@ pub fn apply_all(show: &mut Show, edits: Vec<Edit>) -> Result<Vec<Value>, EditEr
 /// Applies one edit without validating the whole show; use [`apply_all`].
 pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
     match edit {
-        Edit::CopyInto { pool, from, to } => {
-            let now = crate::into::copy_into(show, pool, from, to)?;
+        Edit::CopyInto {
+            pool,
+            from,
+            to,
+            mode,
+        } => {
+            let now = crate::into::copy_into(show, pool, from, to, mode)?;
             return Ok(json!({ "in": now }));
         }
         Edit::PutAppearance { appearance } => {

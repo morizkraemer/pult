@@ -45,6 +45,9 @@ export interface LayoutItem {
   action?: ElemAction;
   /** Action 'into': the target ("20" group / MAtricks, "4.20" preset). */
   into?: string;
+  /** Action 'into': Merge (missing) replaces only what the source sets, by
+   * feature; Overwrite makes the target an exact copy (MA3 Copy /Overwrite). */
+  intoMode?: 'overwrite';
   /** Made by Grid of elements: grid number and row (Edit grid / Update grid find it by this). */
   grid?: { id: number; row: number };
 }
