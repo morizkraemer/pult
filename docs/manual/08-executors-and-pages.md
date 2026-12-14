@@ -168,4 +168,4 @@ fader executors too). Onto a taken executor, Copy asks to overwrite and Move
 offers to swap the two.
 
 > **Not built yet (MA3 has):** editing several executors at once, Kill,
-> executor Time, Load, GoFast, Black, a Speed Scale per sequence.
+> executor Time, GoFast, Black, a Speed Scale per sequence.

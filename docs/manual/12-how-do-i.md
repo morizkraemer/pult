@@ -92,7 +92,7 @@ not on an executor yet; assign it.
 ### …make a new sequence on an empty fader?
 
 Build the look, **Store**, tap the empty executor. Pult makes a new sequence
-with cue 1 and puts it there.
+with cue 1 (on the lowest free sequence number, as MA3) and puts it there.
 
 ### …stop a sequence fading out slowly, or cut it?
 

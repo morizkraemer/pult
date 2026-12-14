@@ -68,7 +68,11 @@ number than 1. Open the pool's settings (tap its title block), tap **Type…**
 next to *First index* and enter the number, for example 41 for a Sequences
 pool that shows your band's sequences 41 and up. The window starts there in
 Tiles and in List display, and objects below it are not shown; **1** sets it
-back. A list's search still finds every object. Use it to put two windows of
+back. A list's search still finds every object.
+
+**Search** (List display): type in the top half of the pool's header. A
+number finds objects from that number on, words find names; ↑ ↓ move the
+list cursor, Enter taps the object under it, Esc clears the search. Use it to put two windows of
 the same pool side by side, each on its own range.
 
 **List cursor** (Pult addition): every list (list pools, sheets) has a
@@ -231,7 +235,9 @@ Yellow = selected, red = programmer values, green = running.
 
 An appearance is a look for a tile: a background colour and a symbol. Make
 them in the *Appearances* pool (Add window › Pools). Press **Store** and tap an empty slot, or
-type `Appearance 3`, to open the editor: Name, Image (built-in symbols),
+type `Appearance 3`, to open the editor: Name, Image (182 built-in symbols in
+groups: fixtures, beams, attributes, effects, atmosphere and general icons,
+with group tabs and **Find**),
 Image mode (Stretch, Bar, Crop, Tile, Center), Rotation, Mirror, the image
 colour and the background colour with alpha (transparent by default). Changes
 show at once; **Revert** undoes them.

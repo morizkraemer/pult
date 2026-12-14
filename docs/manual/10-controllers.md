@@ -46,7 +46,28 @@ keys act in the engine and don't need it.
 
 Every change writes the bindings for that device (they show in *Input mapping*; changing the controller replaces only its own). Speed and Rate knobs scale the sequence's own speed and fade times (50 % = normal, x0 … x2) on top of its speed/rate masters.
 
-**Playbacks window**: setting *Controller* (first controller, one by name, or *None* = executors 1-10 as before), *Display* = *Faders, knobs and keys* or *Labels only*: a slim bar (1-2 grid rows) with knob functions, name, cue, key names and level, so the rest of the screen stays free for Layouts.
+While *Menu > Controllers* is open, the controller's input is paused (so
+learning a control plays nothing); controls light up live in the drawing as
+you touch them, and the selected ones blink on the hardware. Extras can play
+any command key, encoders 1-6, the list cursor, pages, ring moves, executor
+faders and keys. The **Kontrol F1** template comes with all its buttons on the
+F1's default keys: Sync = Label, Quant = Move, Capture = Delete, Type =
+Update, Size = Store, Browse button = Clear, encoder push = Calc.
+
+**Lights**: controls light in their section's colour at four levels: faint =
+in the section with nothing there, mid = assigned, full = playing. RGB pads
+(APC mini mk2, F1) show the colour; one-colour buttons use brightness.
+
+Knob bank and pad executors work like the others: **Delete**, **Store** or
+**Edit** then a tap on a bank knob or pad, and right-click opens its
+settings (a bank pad shows as one key, a bank knob as Knob).
+
+**Playbacks window**: setting *Controller* (first controller, one by name, or *None* = executors 1-10 as before), *Display* = *Faders, knobs and keys* or *Labels only*: a slim bar (1-2 grid rows) with knob functions, name, cue, key names and level, so the rest of the screen stays free for Layouts. The window takes the
+controller's shape: knob banks and pad grids over the strip columns are
+drawn in those columns, above or below the executor as on the hardware, and
+extras sit in a side column (tap = their key). Short windows switch to slim
+labels by themselves instead of clipping. The playback bar follows the
+controller too: its strips first, then the bank executors.
 
 ## The focused value
 

@@ -224,7 +224,8 @@ Large windows stack them: the cue list on top, the selected cue's Lines under
 it, its Cue settings as one row at the bottom (like MA3, where recipes sit
 under the cues). Medium ones put
 Lines and Cue settings in tabs under the list; small ones open them in an
-**Edit cue** pop-up.
+**Edit cue** pop-up. Wide but short windows (from 640 px wide) put the list
+and Lines side by side, with Lines and Cue settings as tabs.
 
 Window settings:
 
@@ -354,6 +355,6 @@ don't visibly move while fading up. MIB runs as soon as the cue's fade ends.
 
 `Sequence 2 Cue 3` names cue 3 of sequence 2 for every command.
 
-> **Not built yet (MA3 has):** cue parts, Restart mode, Release First Cue
+> **Not built yet (MA3 has):** cue parts, Release First Cue
 > switch, Allow duplicates, the Kill keyword, cue commands (macros in cues),
 > timecode.
