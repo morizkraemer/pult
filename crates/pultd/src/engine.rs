@@ -1289,6 +1289,7 @@ impl Engine {
                 let next = self
                     .state
                     .loaded_cue(seq)
+                    .filter(|&i| i != pb.cue)
                     .and_then(|i| seq.cues.get(i))
                     .or(seq.cues.get(pb.cue + 1))
                     .or(if seq.wrap { seq.cues.first() } else { None });
