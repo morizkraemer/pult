@@ -7,6 +7,8 @@
   import { ui } from '../lib/ui.svelte';
   import { exclusiveGroup, execKeys, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
+  import CueStack from './CueStack.svelte';
+  import { displayOf } from '../lib/execDisplay';
   import { holdAction } from '../lib/swipey.svelte';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
@@ -20,6 +22,7 @@
   const ref = $derived({ page, slot: x.slot });
   const xg = $derived(exclusiveGroup(engine.show, e));
   const look = $derived(execLook(engine.show, e));
+  const stack = $derived(x.isSequence && displayOf(engine.show, e?.id) === 'cues');
 
   const words = $derived(`Executor ${e?.fixed ? e.page : page}.${x.slot}`);
   const typing = () => !!ui.line.trim() || !!ui.pick;
@@ -61,12 +64,12 @@
 
 <!-- Right-click anywhere on the executor (label, keys, fader) opens its settings. -->
 <div class="col" class:kb={keyBelow} data-fslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
-  <button type="button" class="lcd" class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} class:lk={!!look} class:dk={darkText(look)} onclick={label}
+  <button type="button" class="lcd" class:stack={stack && !compact} class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} class:lk={!!look} class:dk={darkText(look)} onclick={label}
     use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
     {#if look}<Look {look} inset={4} below={16} />{/if}
     <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}{#if xg}<span class="xg" title="Exclusive group {xg}: a Go here turns the others in the group off">X{xg}</span>{/if}</span>
     <span class="name">{x.name || ' '}</span>
-    <span class="info">{x.info}</span>
+    {#if stack && !compact}<CueStack {x} />{:else}<span class="info">{x.info}</span>{/if}
   </button>
   {#if !compact}
     {#if keys.length}<div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
@@ -90,6 +93,7 @@
   .lcd { height: 62px; flex: none; text-align: left; padding: 4px 6px; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px;
     display: flex; flex-direction: column; color: #e0e0e0; min-width: 0; }
   .lcd.run { border-top: 3px solid var(--run); }
+  .lcd.stack { height: 112px; gap: 1px; }
   /* MA3: the executor label shows its sequence's appearance. */
   .lcd.lk { position: relative; overflow: hidden; }
   .lcd.lk > span { position: relative; text-shadow: 0 0 2px #000, 0 0 3px #000; }

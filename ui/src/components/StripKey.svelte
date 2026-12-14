@@ -7,6 +7,8 @@
   import { executorMenu, isMenuPress } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
   import { ui } from '../lib/ui.svelte';
+  import CueStack from './CueStack.svelte';
+  import { displayOf } from '../lib/execDisplay';
 
   // key: which of the executor's keys (a strip key row plays key n of the strip executor; own executors key 1).
   // keyOnly: just the key's function, as the keys in a Playbacks strip.
@@ -14,6 +16,7 @@
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty');
   let pressed = $state(false);
+  const stack = $derived(x.isSequence && displayOf(engine.show, e?.id) === 'cues');
   function down(ev: PointerEvent) {
     if (isMenuPress(ev)) return; // right-click opens the settings, never fires
     // MA3: with a command typed (Delete, Store, Edit …) the key completes it with this executor.
@@ -29,12 +32,13 @@
   }
 </script>
 
-<button type="button" class="sk" class:small class:off={!on} class:run={x.running} class:sel={pressed}
+<button type="button" class="sk" class:stack class:small class:off={!on} class:run={x.running} class:sel={pressed}
   onpointerdown={down} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   {#if keyOnly}<span class="ko">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
   {:else}
     <span class="m num">{page}.{x.slot}</span>
     {#if !small}<span class="nm">{x.name || ' '}</span>{/if}
+    {#if stack && !small}<CueStack {x} small />{/if}
     <span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
   {/if}
 </button>
@@ -43,6 +47,8 @@
   .sk { flex: none; height: 40px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; text-align: left;
     background: #1d1d1d; border: 1px solid var(--tile-line); border-radius: 2px; padding: 1px 4px 2px; color: #ddd; touch-action: none; overflow: hidden; }
   .sk.small { height: 26px; }
+  .sk.stack { justify-content: flex-start; gap: 1px; }
+  .sk.stack .k { margin-top: auto; }
   .sk.run { border-top: 2px solid var(--run); }
   .sk.sel { background: var(--sel-bg); }
   .sk.off { opacity: .45; }

@@ -13,6 +13,8 @@
   import { latest } from '../lib/frame';
   import { ui } from '../lib/ui.svelte';
   import { rights } from '../lib/rights.svelte';
+  import CueStack from './CueStack.svelte';
+  import { displayOf } from '../lib/execDisplay';
   import { executorMenu, isMenuPress } from '../lib/executorPopup';
   // MA3: with a command typed (Delete, Store, Edit …) touching the knob or its key completes it with this executor.
   const typing = () => !!ui.line.trim() || !!ui.pick;
@@ -58,14 +60,18 @@
     const p = (a: number) => `${50 + r * Math.cos(a)} ${50 - r * Math.sin(a)}`;
     return `M ${p(a0)} A ${r} ${r} 0 ${frac > 2 / 3 ? 1 : 0} 1 ${p(a1)}`;
   }
+  // A dial needs room for the number, the dial and the key: shorter tiles draw as a tile.
+  let h = $state(0);
+  const stack = $derived(!second && x.isSequence && displayOf(engine.show, e?.id) === 'cues');
   const pct = $derived(second ? second.text(v) : `${Math.round(v * 100)}%`);
   const col = $derived(x.running ? 'var(--run)' : '#e2b93b');
 </script>
 
-{#if look === 'dial'}
-  <div class="kd" class:s={size === 'S'} class:off={!on} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
+{#if look === 'dial' && !(h > 0 && h < 100)}
+  <div class="kd" bind:clientHeight={h} class:s={size === 'S'} class:off={!on} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
     {#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
-    {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}{#if on && size !== 'S'}<span class="m pc2">{fn} {pct}</span>{/if}</div>{/if}
+    {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if size !== 'S'}<span class="name">{x.name}</span>{/if}{#if on && size !== 'S'}<span class="m pc2">{fn} {pct}</span>{/if}</div>
+      {#if stack}<div class="stk"><CueStack {x} small /></div>{/if}{/if}
     <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
       <svg viewBox="0 0 100 100">
         <path d={arc(40, 1)} class="track" />
@@ -78,7 +84,7 @@
       onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
   </div>
 {:else}
-  <div class="kt" class:off={!on} class:run={x.running} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
+  <div class="kt" bind:clientHeight={h} class:off={!on} class:run={x.running} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
     <div class="body" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
       <svg viewBox="0 0 100 100" class="ring">
         <path d={arc(40, 1)} class="track" />
@@ -87,9 +93,9 @@
       <div class="txt">
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc">{pct}</span>{/if}
         {:else}
-          <span class="m num">{page}.{x.slot}{#if on}<span class="fn">{fn}</span>{/if}</span>
+          <span class="m num">{page}.{x.slot}{#if on}<span class="fn">{fn}</span><span class="pc">{pct}</span>{/if}</span>
           <span class="name">{x.name || ' '}</span>
-          {#if on && size !== 'S'}<span class="m pc">{pct}</span>{/if}
+          {#if stack}<CueStack {x} small />{:else if x.info && x.isSequence}<span class="inf">{x.info}</span>{/if}
         {/if}
       </div>
     </div>
@@ -124,10 +130,14 @@
   .kt { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px; overflow: hidden; }
   .kt.run { border-top: 2px solid var(--run); }
   .kt .body { flex: 1; min-height: 0; display: flex; align-items: center; gap: 4px; padding: 2px 4px; touch-action: none; cursor: ns-resize; }
-  .kt .ring { height: 100%; max-height: 44px; aspect-ratio: 1; flex: none; }
-  .kt .txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+  .kt .ring { height: 100%; max-height: 34px; aspect-ratio: 1; flex: none; align-self: center; }
+  .kt .txt { flex: 1; align-self: stretch; justify-content: center; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; line-height: 1.15; }
+  .kt .txt .name { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; font-size: 11px; }
+  .kt .inf { font-size: 9px; color: #a8a8a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kt .num .pc { margin-left: 6px; }
+  .kd .stk { flex: 0 1 auto; max-height: 45px; min-height: 0; display: flex; overflow: hidden; }
   .kt .fn { margin-left: 4px; color: #c9b36a; }
-  .kt .pc { font-size: 11px; color: #e2b93b; }
+  .kt .pc { font-size: 10px; color: #e2b93b; }
   .kt .key { height: 22px; flex: none; border: 0; border-top: 1px solid #2a2a2a; background: #232323; color: #ddd; font-size: 10px; touch-action: none; }
   .kt .key.sel { background: var(--sel-bg); }
   .kt .key.dis { color: #666; }

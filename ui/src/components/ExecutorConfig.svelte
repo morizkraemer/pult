@@ -7,6 +7,7 @@
   // Lists (key functions, masters, groups) open in the right-hand pane, like
   // MA3's function list. Changes are show edits, so Oops undoes them.
   import { engine } from '../lib/engine.svelte';
+  import { displayOf, EXEC_DISPLAYS, setDisplayValue, type ExecDisplay } from '../lib/execDisplay';
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { ui } from '../lib/ui.svelte';
   import { surfaceOf } from '../lib/controllers';
@@ -24,6 +25,7 @@
   const hw = $derived(on ? { kind: on.exec.kind, key: !!on.exec.key, surface: `${on.surface.number} ${on.surface.name}` } : null);
   let err = $state('');
 
+  const setDisplay = (d: ExecDisplay) => e && send({ cmd: 'set_ui', key: 'exec_display', value: setDisplayValue(engine.show, e.id, d) });
   async function send(cmd: Record<string, unknown>) {
     err = '';
     try { await engine.send(cmd as never); } catch (x) { err = (x as Error).message; }
@@ -138,6 +140,10 @@
         <div class="dim note">{hw ? `Surface ${hw.surface}: ${hw.kind === 'key' ? 'a key, no fader' : `a ${hw.kind}${hw.key ? ' with a key' : ', no key'}`}` : 'On no surface: add it in Menu, Surfaces, or move it'}</div>
       </div>
     </div>
+    {#if seq}<div class="sec">
+      <div class="sh hk">Display</div>
+      <div class="seg">{#each EXEC_DISPLAYS as d}<button type="button" class="tile c" class:sel={displayOf(engine.show, e.id) === d.id} title={d.hint} onclick={() => setDisplay(d.id)}>{d.label}</button>{/each}</div>
+    </div>{/if}
   {/if}
 {/snippet}
 
