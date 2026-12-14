@@ -215,6 +215,10 @@ There are no button rows. As in MA3 you press the command key, then tap:
 **Label**, **Cook** then a tap on a cue row work on that cue; **Delete** or
 **Cook** then a tap on a line works on that line.
 
+With several cues selected, a value you change goes to all of them (one
+Oops). Tap a selected cue's number (or any cell that can't be edited) to keep
+only that cue selected.
+
 Large windows stack them: the cue list on top, the selected cue's Lines under
 it, its Cue settings as one row at the bottom (like MA3, where recipes sit
 under the cues). Medium ones put

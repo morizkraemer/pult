@@ -395,6 +395,12 @@
       // Store on an existing cue opens the Store options pop-up.
       if (seq && ui.line.trim()) { pick(c); void ui.object(`Sequence ${seq.id} Cue ${c.number}`); return; }
       const r = tapSel(cueSel.order(), { keys: picked.map(String), anchor }, k, m);
+      if (r.edit && anchor === null) anchor = k; // Shift-tap ranges from here next
+      // Several selected: a tap on a cell that can't be edited (Cue number, Lines …)
+      // keeps only that cue; editable cells still edit them all.
+      if (r.edit && picked.length > 1 && !target.closest('td[data-k]')) {
+        selNos = [c.number]; anchor = k; selNo = c.number; selLine = null; return;
+      }
       if (r.edit) {
         // Tap again = Go to (the playback list, as the old Sequence sheet did), else edit the cell.
         if (tapGoto) { const i = seq?.cues.indexOf(c) ?? -1; if (seq && i >= 0) void engine.fire({ cmd: 'goto', sequence: seq.id, cue: i }); return; }
@@ -491,7 +497,9 @@
 {/snippet}
 
 {#snippet cueList(s: Show, q: Sequence)}
-  <div class="scroll" use:scrollbar use:followCurrent={{ key: `${q.id}:${pb?.cue_index}`, auto: settings.follow !== 'off' }}><table>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="scroll" use:scrollbar use:followCurrent={{ key: `${q.id}:${pb?.cue_index}`, auto: settings.follow !== 'off' }}
+    onclick={(e) => { if (e.target === e.currentTarget && picked.length > 1) { const n = selNo ?? picked[0]; selNos = [n]; anchor = String(n); } }}><table>
     <thead><tr>{#each cueCols as k (k)}<th>{CUE_HEAD[k]}</th>{/each}{@render moreCols(CUE_ORDER.length - cueCols.length, allCues, () => (allCues = !allCues))}</tr></thead>
     <tbody use:listSelect={cueSel}>
       {#each q.cues as c, i (c.number)}
