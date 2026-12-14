@@ -8,6 +8,7 @@
   import { pickSurface, surfaceGrid } from '../lib/controllers';
   import PageSelector from './PageSelector.svelte';
   import SurfaceView from './SurfaceView.svelte';
+  import ExecSetupToggle from './ExecSetupToggle.svelte';
 
   const bars = $derived(screens.screen.bars);
   const surface = $derived(pickSurface(engine.show, bars.playbackSurface));
@@ -24,7 +25,10 @@
     {#if surface}<SurfaceView {surface} {display} narrow />
     {:else}<span class="dim none">No surface: build one in Menu, Surfaces, and pick it in this screen's settings.</span>{/if}
   </div>
+  <div class="rt">
+  <div class="gs"><ExecSetupToggle size="fill" /></div>
   <button type="button" class="tile c bo" class:on={engine.snap?.state.blackout} onclick={() => engine.fire({ cmd: 'blackout', on: !engine.snap?.state.blackout })}>B.O.</button>
+  </div>
 </section>
 
 <style>
@@ -33,6 +37,9 @@
   .lb { flex: 1; min-width: 0; min-height: 0; }
   .lb :global(.sv) { padding: 0; }
   .none { display: block; padding: 8px; font-size: 11px; }
-  .bo { width: 84px; flex: none; color: var(--warn); border-color: #4a2626; }
+  .rt { width: 84px; flex: none; display: flex; flex-direction: column; gap: 2px; }
+  .gs { height: 24px; flex: none; }
+  .gs:empty { display: none; }
+  .bo { flex: 1; min-height: 0; color: var(--warn); border-color: #4a2626; }
   .bo.on { background: #4a1818; color: #fff; }
 </style>

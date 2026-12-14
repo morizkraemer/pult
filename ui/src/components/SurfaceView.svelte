@@ -15,6 +15,8 @@
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   import { dragRing, gridWidth, ringDrag, ringFirst, rings, type ShownRing } from '../lib/ring.svelte';
   import { rights } from '../lib/rights.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import { openExecutor } from '../lib/executorPopup';
   import ExecutorStrip from './ExecutorStrip.svelte';
   import KnobExec from './KnobExec.svelte';
   import InfoTile from './InfoTile.svelte';
@@ -104,6 +106,11 @@
         {:else if e.kind === 'fader'}<ExecutorStrip {x} {page} keysShown={e.key ? 1 : 0} {narrow} {shape} keyBelow={!!e.key && !!e.main && e.key.y > e.main.y} />
         {:else if e.kind === 'knob'}<KnobExec {x} {page} look={narrow ? 'tile' : 'dial'} size={narrow ? 'S' : 'M'} noKey={!e.key} />
         {:else}<StripKey {x} {page} small={tiny} />{/if}
+        {#if ui.execSetup && !shape}
+          <!-- Setup mode (gear in the title bar): a tap opens this executor's settings. -->
+          <button type="button" class="setup" class:empty={!x.exec} disabled={!x.exec} aria-label="Settings of executor {page}.{e.slot}"
+            onclick={() => x.exec && openExecutor(x.exec.id)}></button>
+        {/if}
       </div>
     {/if}
   {/each}
@@ -125,7 +132,10 @@
 
 <style>
   .sv { position: relative; height: 100%; min-height: 0; display: grid; gap: 4px; padding: 3px; box-sizing: border-box; overflow: hidden; }
-  .ex { min-width: 0; min-height: 0; display: flex; border-top: 3px solid var(--rail); }
+  .ex { position: relative; min-width: 0; min-height: 0; display: flex; border-top: 3px solid var(--rail); }
+  .setup { position: absolute; inset: 0; z-index: 3; background: rgba(255, 200, 60, .05); border: 1px dashed var(--sel); border-radius: 4px; cursor: pointer; padding: 0; }
+  .setup:active { background: rgba(255, 200, 60, .15); }
+  .setup.empty { border-color: transparent; background: rgba(0, 0, 0, .55); cursor: default; }
   /* A fader or knob and its key: one framed tile, so it reads as one executor. */
   .ex.grp { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); border-radius: 4px; padding: 2px; background: rgba(255, 255, 255, .015); box-sizing: border-box; }
   .ex.key :global(.sk) { flex: 1; height: auto; min-height: 0; }

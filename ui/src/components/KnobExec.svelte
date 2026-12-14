@@ -15,7 +15,8 @@
   import { rights } from '../lib/rights.svelte';
   import ExecBody from './ExecBody.svelte';
   import { modeFor } from '../lib/execDisplay';
-  import { executorMenu, isMenuPress } from '../lib/executorPopup';
+  import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
+  import { holdAction } from '../lib/swipey.svelte';
   // MA3: with a command typed (Delete, Store, Edit …) touching the knob or its key completes it with this executor.
   const typing = () => !!ui.line.trim() || !!ui.pick;
   const words = () => `Executor ${x.exec?.fixed ? x.exec.page : page}.${x.slot}`;
@@ -40,6 +41,9 @@
   // (e.g. Go- / Go+), or with the key held the hold layer.
   const layer = $derived(second || !e?.turns ? null : pressed && e.turns.hold ? e.turns.hold : e.turns.turn ?? null);
   const stepping = $derived(layer?.kind === 'keys');
+  // Touch: hold the knob still (no drag) to open its settings, like holding
+  // a fader's label (MA3 long-press = editor). A mouse right-clicks.
+  const settings = $derived(e && !second && rights.canProgram ? () => openExecutor(e.id) : null);
   const turn = (steps: number) => e && engine.fire({ cmd: 'exec_turn', executor: e.id, steps });
   function down(ev: PointerEvent) {
     if (isMenuPress(ev)) return;
@@ -90,11 +94,11 @@
 
 {#if look === 'dial' && !(h > 0 && h < (stack && mode !== 'value' ? 150 : 100))}
   <div class="kd" bind:clientHeight={h} class:s={size === 'S'} class:off={!on} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
-    {#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
+    <div class="lab" use:holdAction={settings}>{#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
     {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if on && size !== 'S'}<span class="m fnk">{fn}</span><span class="m pc2">{pct}</span>{/if}</div>
       {#if size !== 'S'}<div class="nmr">{x.name}</div>{/if}
-      {#if stack && mode !== 'value'}<div class="stk"><ExecBody {x} {mode} small /></div>{/if}{/if}
-    <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
+      {#if stack && mode !== 'value'}<div class="stk"><ExecBody {x} {mode} small /></div>{/if}{/if}</div>
+    <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel} use:holdAction={settings}>
       <svg viewBox="0 0 100 100">
         <path d={arc(40, 1)} class="track" />
         {#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}
@@ -109,7 +113,7 @@
   <!-- Tile: header (number, function, value), name, a level bar; the key
        only when there is room. Works from one slim row up. -->
   <div class="kt" bind:clientHeight={h} bind:clientWidth={kw} class:tiny={h > 0 && h < 40} class:off={!on} class:run={x.running} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
-    <div class="body" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel}>
+    <div class="body" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel} use:holdAction={settings}>
       <div class="hd">
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>
         {:else}<span class="m num">{kw > 0 && kw < 70 ? x.slot : `${page}.${x.slot}`}</span>{#if h > 0 && h < 40}<span class="nm1">{x.name}</span>{:else if on}<span class="m fn">{fn}</span>{/if}{/if}
@@ -148,6 +152,7 @@
   .val { fill: none; stroke-width: 9; stroke-linecap: round; }
   /* dial */
   .kd { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; background: #141414; border: 1px solid var(--tile-line); border-radius: 2px; padding: 2px; }
+  .kd .lab { flex: none; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .kd .top { display: flex; gap: 6px; align-items: baseline; min-width: 0; padding: 0 3px; height: 14px; }
   .kd .dial { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; justify-content: center; align-items: center; touch-action: none; cursor: ns-resize; }
   .kd svg { height: 100%; max-height: 92px; max-width: 100%; aspect-ratio: 1; }

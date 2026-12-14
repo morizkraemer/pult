@@ -31,6 +31,9 @@ const shieldOf = () => { const sh = storePrefs.get().shield; return sh !== 'off'
 
 class Ui {
   line = $state('');
+  /** Executor setup mode (gear in the Playbacks title bar / playback bar):
+   *  tapping an executor opens its settings instead of playing it. */
+  execSetup = $state(false);
   /** Last result: what ran, or what went wrong. */
   echo = $state<{ text: string; error: boolean }>({ text: '', error: false });
   history = $state<string[]>([]);

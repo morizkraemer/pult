@@ -34,6 +34,7 @@ import Masters from './Masters.svelte';
 import PagesPool from './PagesPool.svelte';
 import RunningPlaybacks from './RunningPlaybacks.svelte';
 import PageSelector from '../components/PageSelector.svelte';
+import PlaybacksBar from '../components/PlaybacksBar.svelte';
 import ButtonExecutors from './ButtonExecutors.svelte';
 import { gridWidth, ringFirst, rings } from '../lib/ring.svelte';
 import ColorPicker from '../components/ColorPicker.svelte';
@@ -172,7 +173,7 @@ export const WINDOWS: WindowDef[] = [
   { type: 'macros', name: 'Macros', tabs: ['Pools', 'Tools'], min: POOL_MIN, header: 'tile', color: POOL_COLOR.macros, body: MacrosWindow,
     props: (w) => ({ settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] },
   { type: 'playbacks', name: 'Playbacks', tabs: ['Common', 'Playback'], min: { w: 2, h: 1 }, body: Playbacks,
-    title: (w, show) => { const c = pickSurface(show, w.settings?.surface ?? w.settings?.controller); return c ? `Playbacks · ${c.number} ${c.name}` : 'Playbacks'; }, bar: PageSelector,
+    title: (w, show) => { const c = pickSurface(show, w.settings?.surface ?? w.settings?.controller); return c ? `Playbacks · ${c.number} ${c.name}` : 'Playbacks'; }, bar: PlaybacksBar,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // A surface from Menu > Surfaces, drawn in its shape.
     settings: [
