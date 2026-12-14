@@ -38,16 +38,17 @@
   {#if keyOnly}<span class="ko">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
   {:else}
     <span class="m num">{page}.{x.slot}</span>
-    {#if !small && mode !== 'big'}<span class="nm">{x.name || ' '}</span>{/if}
+    {#if small}<span class="nm">{x.name}</span>{:else if mode !== 'big'}<span class="nm">{x.name || ' '}</span>{/if}
     {#if stack && !small}<ExecBody {x} {mode} small />{/if}
-    <span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
+    {#if !small}<span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>{/if}
   {/if}
 </button>
 
 <style>
   .sk { flex: none; height: 40px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; text-align: left;
     background: #1d1d1d; border: 1px solid var(--tile-line); border-radius: 2px; padding: 1px 4px 2px; color: #ddd; touch-action: none; overflow: hidden; }
-  .sk.small { height: 26px; }
+  .sk.small { height: 26px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 5px; padding: 0 5px; }
+  .sk.small .nm { font-size: 11px; }
   .sk.stack { justify-content: flex-start; gap: 1px; }
   .sk.stack .k { margin-top: auto; }
   .sk.run { border-top: 2px solid var(--run); }
