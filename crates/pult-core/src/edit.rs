@@ -1391,8 +1391,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             // nothing on it.
             let new_speed = matches!(assignment, Assignment::SpeedMaster(_))
                 && !existing.is_some_and(|e| matches!(e.assignment, Assignment::SpeedMaster(_)));
-            let keys = button_keys(
-                slot,
+            let keys = one_key(
                 keys.or_else(|| {
                     (!new_speed)
                         .then(|| existing.map(|e| e.keys.clone()))
@@ -1402,7 +1401,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     if new_speed {
                         vec![KeyFunction::Learn]
                     } else {
-                        default_keys_for(slot)
+                        default_keys()
                     }
                 }),
             );
@@ -1428,7 +1427,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 .iter_mut()
                 .find(|e| e.page == page && e.slot == slot)
                 .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
-            e.keys = button_keys(slot, keys);
+            e.keys = one_key(keys);
         }
         Edit::ClearSlot { page, slot } => {
             remove(&mut show.executors, |e| e.page == page && e.slot == slot)
@@ -2634,17 +2633,18 @@ mod tests {
         assert_eq!(show.executor(1).unwrap().keys, default_keys());
         edit(
             &mut show,
-            r#"{"op":"executor_keys","page":1,"slot":1,"keys":["go","go_back","swap"]}"#,
+            r#"{"op":"executor_keys","page":1,"slot":101,"keys":["swap","go_back"]}"#,
         )
         .unwrap();
-        assert_eq!(show.executor(1).unwrap().keys[2], KeyFunction::Swap);
-        // Re-assigning keeps the keys unless new ones are given.
+        // One key per executor: the first is kept.
+        assert_eq!(show.executor(1).unwrap().keys, vec![KeyFunction::Swap]);
+        // Re-assigning keeps the key unless a new one is given.
         edit(
             &mut show,
-            r#"{"op":"assign","page":1,"slot":1,"assignment":{"sequence":2}}"#,
+            r#"{"op":"assign","page":1,"slot":101,"assignment":{"sequence":2}}"#,
         )
         .unwrap();
-        assert_eq!(show.executor(1).unwrap().keys[2], KeyFunction::Swap);
+        assert_eq!(show.executor(1).unwrap().keys, vec![KeyFunction::Swap]);
     }
 
     #[test]

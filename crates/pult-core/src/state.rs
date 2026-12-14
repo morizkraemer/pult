@@ -1018,7 +1018,11 @@ impl EngineState {
         }
         // A loaded cue is the next cue, and a Go uses it up (MA3 Load).
         // (Already on it, e.g. a held bump that loaded it: on to the next.)
-        let current = self.playbacks.get(&seq).filter(|p| p.release.is_none()).map(|p| p.cue);
+        let current = self
+            .playbacks
+            .get(&seq)
+            .filter(|p| p.release.is_none())
+            .map(|p| p.cue);
         let loaded = self.loaded_cue(s).filter(|&i| Some(i) != current);
         let restart = self.start_index(s);
         self.loaded.remove(&seq);

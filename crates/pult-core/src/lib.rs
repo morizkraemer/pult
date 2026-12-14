@@ -22,6 +22,7 @@ pub mod shape;
 pub mod showfile;
 pub mod state;
 pub mod steps;
+pub mod surface;
 pub mod tidy;
 pub mod tracking;
 

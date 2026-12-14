@@ -378,9 +378,10 @@ impl Engine {
                 if !add.is_empty() {
                     tracing::info!("{device}: added pads mode and ring pads");
                     self.show.input.bindings.extend(add);
+                    let first = self.show.input.first();
                     self.show
                         .input
-                        .put_ring(pult_core::input::Ring::new(device));
+                        .put_ring(pult_core::input::Ring::new(device, first));
                     self.show_changed();
                 }
             }
@@ -447,10 +448,11 @@ impl Engine {
             return;
         }
         let grid = self.show.input.grid();
+        let first = self.show.input.first();
         for (device, cols, rows) in moves {
             let mut r = self.show.input.ring(&device);
-            r.origin = r.moved(cols as i32, rows as i32, grid);
-            self.show.input.put_ring(r.tidy(grid));
+            r.origin = r.moved(cols as i32, rows as i32, grid, first);
+            self.show.input.put_ring(r.tidy(grid, first));
         }
         // A console setting, not an edit: saved, no Oops.
         self.dirty = true;
@@ -1095,15 +1097,19 @@ impl Engine {
                 if ring.faders.is_none() {
                     ring.faders = self.show.input.ring(&ring.device).faders;
                 }
-                let ring = ring.tidy(self.show.input.grid());
+                let ring = ring.tidy(self.show.input.grid(), self.show.input.first());
                 self.show.input.put_ring(ring);
                 self.dirty = true;
                 self.show_rev += 1;
             }
-            Command::ButtonGrid { width } => {
+            Command::ButtonGrid { width, first } => {
                 let w = width.clamp(1, 32);
                 let input = &mut self.show.input;
                 input.button_grid = (w != pult_core::input::BUTTON_GRID).then_some(w);
+                if let Some(f) = first {
+                    input.ring_first = Some(f.max(1));
+                }
+                let f = input.first();
                 // Rings keep their row and column where they fit.
                 for r in input
                     .rings
@@ -1111,8 +1117,9 @@ impl Engine {
                     .filter(|r| r.area == pult_core::input::RingArea::Buttons)
                 {
                     r.cols = r.cols.min(w);
-                    let i = r.origin as i32 - pult_core::input::RING_FIRST as i32;
-                    r.origin = pult_core::input::Ring::place(i / w as i32, i % w as i32, r.cols, w);
+                    let i = (r.origin as i32 - f as i32).max(0);
+                    r.origin =
+                        pult_core::input::Ring::place(i / w as i32, i % w as i32, r.cols, w, f);
                 }
                 self.dirty = true;
                 self.show_rev += 1;
@@ -1558,7 +1565,11 @@ mod tests {
             e.show.sequence(1).unwrap().cues[pb.cue].number
         };
         let restart = |e: &mut Engine, m: &str| {
-            cmd(e, &format!(r#"{{"cmd":"edit","op":"update_sequence","id":1,"restart":"{m}"}}"#)).unwrap();
+            cmd(
+                e,
+                &format!(r#"{{"cmd":"edit","op":"update_sequence","id":1,"restart":"{m}"}}"#),
+            )
+            .unwrap();
         };
         cmd(&mut e, r#"{"cmd":"goto","sequence":1,"cue":1}"#).unwrap();
         cmd(&mut e, r#"{"cmd":"off","sequence":1}"#).unwrap();
@@ -1633,15 +1644,31 @@ mod tests {
     #[test]
     fn move_all_cues_up_one_is_one_oops_step() {
         let mut e = engine();
-        let nums = |e: &Engine| e.show.sequences[0].cues.iter().map(|c| c.number).collect::<Vec<_>>();
+        let nums = |e: &Engine| {
+            e.show.sequences[0]
+                .cues
+                .iter()
+                .map(|c| c.number)
+                .collect::<Vec<_>>()
+        };
         let before = nums(&e);
         assert!(before.len() > 1);
         let edits: Vec<String> = before
             .iter()
             .rev()
-            .map(|n| format!(r#"{{"op":"renumber_cue","sequence":{},"number":{n},"to":{}}}"#, e.show.sequences[0].id, n + 1.0))
+            .map(|n| {
+                format!(
+                    r#"{{"op":"renumber_cue","sequence":{},"number":{n},"to":{}}}"#,
+                    e.show.sequences[0].id,
+                    n + 1.0
+                )
+            })
             .collect();
-        cmd(&mut e, &format!(r#"{{"cmd":"edit_batch","edits":[{}]}}"#, edits.join(","))).unwrap();
+        cmd(
+            &mut e,
+            &format!(r#"{{"cmd":"edit_batch","edits":[{}]}}"#, edits.join(",")),
+        )
+        .unwrap();
         assert_eq!(nums(&e), before.iter().map(|n| n + 1.0).collect::<Vec<_>>());
         cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
         assert_eq!(nums(&e), before);
@@ -1657,7 +1684,7 @@ mod tests {
         e.show
             .input
             .rings
-            .push(pult_core::input::Ring::new("Traktor Kontrol F1"));
+            .push(pult_core::input::Ring::new("Traktor Kontrol F1", 101));
         e.show.input.bindings.truncate(1);
         e.device_connected("Traktor Kontrol F1");
         assert_eq!(e.show.input.bindings.len(), 1);
@@ -1750,7 +1777,7 @@ mod tests {
 
         cmd(
             &mut e,
-            r#"{"cmd":"executor_key","slot":1,"key":0,"pressed":true}"#,
+            r#"{"cmd":"executor_key","slot":101,"key":0,"pressed":true}"#,
         )
         .unwrap();
         assert!(e.state.playbacks.contains_key(&1));
@@ -1765,10 +1792,10 @@ mod tests {
         assert_eq!(r["values"], 1); // Red now has green 0.5 on fixture 11
         cmd(
             &mut e,
-            r#"{"cmd":"edit","op":"executor_keys","page":1,"slot":1,"keys":["toggle","temp"]}"#,
+            r#"{"cmd":"edit","op":"executor_keys","page":1,"slot":101,"keys":["toggle","temp"]}"#,
         )
         .unwrap();
-        assert_eq!(e.show.executors[0].keys.len(), 2);
+        assert_eq!(e.show.executors[0].keys.len(), 1);
     }
 
     #[test]
@@ -1924,14 +1951,14 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(50));
         let r = cmd(&mut e, r#"{"cmd":"learn","executor":11}"#).unwrap();
         assert!(r["bpm"].as_f64().unwrap() > 100.0);
-        cmd(&mut e, r#"{"cmd":"speed_bpm","slot":11,"bpm":128}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"speed_bpm","slot":109,"bpm":128}"#).unwrap();
         assert_eq!(e.state.speed_bpm[&1], 128.0);
         cmd(&mut e, r#"{"cmd":"speed_bpm","master":1,"bpm":90}"#).unwrap();
         assert_eq!(e.state.speed_bpm[&1], 90.0);
         cmd(&mut e, r#"{"cmd":"speed_level","master":3,"value":0.75}"#).unwrap();
         assert_eq!(e.state.speed_levels[&3], 0.75);
         assert!(cmd(&mut e, r#"{"cmd":"speed_bpm","master":17,"bpm":90}"#).is_err());
-        cmd(&mut e, r#"{"cmd":"speed_bpm","slot":11,"bpm":null}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"speed_bpm","slot":109,"bpm":null}"#).unwrap();
         assert!(e.state.speed_bpm.is_empty());
         cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
         let snap = e.snapshot();
@@ -1958,7 +1985,7 @@ mod tests {
         assert!(e.dirty);
         assert_eq!(e.history.len(), undo_depth, "settings are not undo steps");
         cmd(&mut e, r#"{"cmd":"set_ui","key":"layout","value":null}"#).unwrap();
-        assert!(e.show.ui.is_empty());
+        assert!(!e.show.ui.contains_key("layout"));
         assert_eq!(cmd(&mut e, r#"{"cmd":"list_shows"}"#).unwrap(), json!([]));
         cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
         let shows = cmd(&mut e, r#"{"cmd":"list_shows"}"#).unwrap();
@@ -2230,18 +2257,18 @@ mod tests {
     #[test]
     fn executors_by_slot_follow_the_page() {
         let mut e = engine();
-        cmd(&mut e, r#"{"cmd":"executor_go","slot":1}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"executor_go","slot":101}"#).unwrap();
         assert!(e.state.playbacks.contains_key(&1));
         cmd(&mut e, r#"{"cmd":"page","page":2}"#).unwrap();
-        cmd(&mut e, r#"{"cmd":"executor_flash","slot":1,"on":true}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"executor_flash","slot":101,"on":true}"#).unwrap();
         assert!(e.state.playbacks[&2].flash);
-        cmd(&mut e, r#"{"cmd":"executor_flash","slot":1,"on":false}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"executor_flash","slot":101,"on":false}"#).unwrap();
         assert!(!e.state.playbacks.contains_key(&2));
-        cmd(&mut e, r#"{"cmd":"fader","slot":3,"page":1,"value":0.5}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"fader","slot":103,"page":1,"value":0.5}"#).unwrap();
         assert_eq!(e.state.fader(3), 0.5);
-        assert!(cmd(&mut e, r#"{"cmd":"executor_go","slot":7}"#)
+        assert!(cmd(&mut e, r#"{"cmd":"executor_go","slot":107}"#)
             .unwrap_err()
-            .contains("page 2 slot 7"));
+            .contains("page 2 slot 107"));
     }
 
     #[test]

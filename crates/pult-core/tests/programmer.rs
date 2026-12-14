@@ -271,7 +271,8 @@ fn update_replaces_same_kind_preset() {
 fn executor_keys_follow_their_config() {
     let mut show = sample_show();
     let mut st = EngineState::default();
-    // Default keys: Go, Flash, Off.
+    // The engine still plays several keys per executor (shows edited by hand).
+    show.executors[0].keys = vec![KeyFunction::Go, KeyFunction::Flash, KeyFunction::Off];
     st.executor_key(&show, 1, 0, true, 0.0).unwrap();
     assert!(st.playbacks.contains_key(&1));
     st.executor_key(&show, 1, 2, true, 0.0).unwrap();

@@ -437,7 +437,7 @@ pub fn sample_show() -> Show {
         Executor {
             id: 1,
             page: 1,
-            slot: 1,
+            slot: 101,
             assignment: Assignment::Sequence(1),
             fader: FaderFunction::Master,
             keys: default_keys(),
@@ -446,7 +446,7 @@ pub fn sample_show() -> Show {
         Executor {
             id: 2,
             page: 1,
-            slot: 2,
+            slot: 102,
             assignment: Assignment::Sequence(2),
             fader: FaderFunction::Master,
             keys: default_keys(),
@@ -455,7 +455,7 @@ pub fn sample_show() -> Show {
         Executor {
             id: 9,
             page: 1,
-            slot: 9,
+            slot: 108,
             assignment: Assignment::GroupMaster(1),
             fader: FaderFunction::Master,
             keys: default_keys(),
@@ -464,7 +464,7 @@ pub fn sample_show() -> Show {
         Executor {
             id: 10,
             page: 1,
-            slot: 10,
+            slot: 110,
             assignment: Assignment::GrandMaster,
             fader: FaderFunction::Master,
             keys: default_keys(),
@@ -473,7 +473,7 @@ pub fn sample_show() -> Show {
         Executor {
             id: 3,
             page: 1,
-            slot: 3,
+            slot: 103,
             assignment: Assignment::Sequence(3),
             fader: FaderFunction::Master,
             keys: default_keys(),
@@ -482,7 +482,7 @@ pub fn sample_show() -> Show {
         Executor {
             id: 11,
             page: 1,
-            slot: 11,
+            slot: 109,
             assignment: Assignment::SpeedMaster(1),
             fader: FaderFunction::Master,
             keys: default_keys(),
@@ -491,7 +491,7 @@ pub fn sample_show() -> Show {
         Executor {
             id: 21,
             page: 2,
-            slot: 1,
+            slot: 101,
             assignment: Assignment::Sequence(2),
             fader: FaderFunction::Temp,
             keys: default_keys(),
@@ -501,7 +501,7 @@ pub fn sample_show() -> Show {
     // Phasers are preset content (MA3): the pool above becomes presets.
     show.migrate_legacy_phasers();
     // MA3 Sequence Setting Speed Master: phasers in every sequence follow
-    // speed master 1 (on executor 11).
+    // speed master 1 (on executor 109).
     for s in &mut show.sequences {
         s.speed_master = Some(1);
     }
@@ -740,23 +740,23 @@ pub fn default_show() -> Show {
     use KeyFunction as K;
     let master = |id, slot, a| exec(id, 1, slot, a, FaderFunction::Master, default_keys());
     show.executors = vec![
-        master(1, 1, Assignment::Sequence(1)),
-        master(2, 2, Assignment::Sequence(2)),
-        master(3, 3, Assignment::Sequence(3)),
+        master(1, 101, Assignment::Sequence(1)),
+        master(2, 102, Assignment::Sequence(2)),
+        master(3, 103, Assignment::Sequence(3)),
         exec(
             4,
             1,
-            4,
+            104,
             Assignment::Sequence(4),
             FaderFunction::Master,
             vec![K::Flash, K::Temp, K::Off],
         ),
-        master(9, 9, Assignment::GroupMaster(1)),
-        master(10, 10, Assignment::GrandMaster),
+        master(9, 108, Assignment::GroupMaster(1)),
+        master(10, 110, Assignment::GrandMaster),
         exec(
             11,
             1,
-            11,
+            109,
             Assignment::SpeedMaster(1),
             FaderFunction::Master,
             vec![K::Learn],
@@ -766,7 +766,7 @@ pub fn default_show() -> Show {
     // wave become Dimmer presets 1.5-1.7.
     show.migrate_legacy_phasers();
     // MA3 Sequence Setting Speed Master: phasers in every sequence follow
-    // speed master 1 (on executor 11).
+    // speed master 1 (on executor 109).
     for s in &mut show.sequences {
         s.speed_master = Some(1);
     }

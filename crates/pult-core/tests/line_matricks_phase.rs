@@ -24,9 +24,15 @@ fn pool_phase_layer_spreads_a_phaser_line() {
     .unwrap();
     let ids: Vec<FixtureId> = (1..=4).map(fid).collect();
     let p = Phaser::wave(0, "", Attribute::Dimmer, 0.0, 1.0);
-    let mut line = CueLine::new(Target::Fixtures(ids.clone()), LineContent::Phaser(Box::new(p)));
+    let mut line = CueLine::new(
+        Target::Fixtures(ids.clone()),
+        LineContent::Phaser(Box::new(p)),
+    );
     line.matricks_pool = Some(7);
     let live = line.live(&show);
-    let phases: Vec<f32> = ids.iter().map(|f| live.phase.get(f).copied().unwrap_or(-1.0)).collect();
+    let phases: Vec<f32> = ids
+        .iter()
+        .map(|f| live.phase.get(f).copied().unwrap_or(-1.0))
+        .collect();
     assert_eq!(phases, vec![0.0, 120.0, 240.0, 0.0]);
 }

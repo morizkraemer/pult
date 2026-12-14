@@ -48,6 +48,9 @@ pub fn ui_key_part(key: &str) -> ShowPart {
         ShowPart::Views
     } else if key == "rights" {
         ShowPart::LocalSettings
+    } else if key == "controllers" {
+        // Surfaces (hardware drawings and touch surfaces) are the desk.
+        ShowPart::Controllers
     } else {
         ShowPart::ShowData
     }
@@ -88,6 +91,9 @@ impl Show {
         if has(ShowPart::DmxProtocols) {
             new.output = self.output.clone();
         }
+        if !new.ui.contains_key("controllers") {
+            crate::surface::add_default_surfaces(&mut new);
+        }
         new
     }
 }
@@ -112,7 +118,12 @@ mod tests {
     fn keeps_nothing() {
         let n = show().new_keeping("Fresh", &[]);
         assert_eq!(n.name, "Fresh");
-        assert!(n.fixtures.is_empty() && n.groups.is_empty() && n.ui.is_empty());
+        assert!(n.fixtures.is_empty() && n.groups.is_empty());
+        assert_eq!(
+            n.ui.keys().collect::<Vec<_>>(),
+            ["controllers"],
+            "the default surfaces"
+        );
         assert_eq!(n.output, Default::default());
         assert!(!n.shapes.is_empty(), "built-in shapes come with every show");
     }
@@ -124,7 +135,10 @@ mod tests {
         assert_eq!(n.fixtures, old.fixtures);
         assert_eq!(n.fixture_types, old.fixture_types);
         assert!(n.groups.is_empty() && n.sequences.is_empty() && n.presets.is_empty());
-        assert_eq!(n.ui.keys().collect::<Vec<_>>(), ["screen.1", "views"]);
+        assert_eq!(
+            n.ui.keys().collect::<Vec<_>>(),
+            ["controllers", "screen.1", "views"]
+        );
         assert_eq!(n.output, Default::default());
     }
 
@@ -135,7 +149,7 @@ mod tests {
         assert_eq!(n.fixtures, old.fixtures);
         assert_eq!(n.groups, old.groups);
         assert_eq!(n.sequences, old.sequences);
-        assert_eq!(n.ui.keys().collect::<Vec<_>>(), ["macros"]);
+        assert_eq!(n.ui.keys().collect::<Vec<_>>(), ["controllers", "macros"]);
         assert_eq!(n.output, Default::default());
         let all = old.new_keeping("All", &ShowPart::ALL);
         assert_eq!(all.ui, old.ui);

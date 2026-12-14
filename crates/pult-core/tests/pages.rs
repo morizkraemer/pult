@@ -3,7 +3,18 @@
 
 use pult_core::edit::{apply, Edit};
 use pult_core::input::{Binding, Control, InputEvent, InputMode, InputRuntime, InputTarget};
-use pult_core::sample::sample_show;
+use pult_core::sample;
+
+/// The sample show with its executors on slots 1-10 (they sit on the
+/// Faders surface, 101-110, since surfaces): these tests are about pages,
+/// not numbering.
+fn sample_show() -> Show {
+    let mut s = sample::sample_show();
+    for e in &mut s.executors {
+        e.slot -= 100;
+    }
+    s
+}
 use pult_core::*;
 
 fn edit(show: &mut Show, json: &str) -> Result<serde_json::Value, edit::EditError> {
@@ -141,16 +152,16 @@ fn deleting_a_page_keeps_speed_master_links() {
 
 #[test]
 fn held_key_releases_on_the_executor_it_pressed() {
-    let show = sample_show();
+    let mut show = sample_show();
     let mut st = EngineState::default();
     let e1 = st.executor_at(&show, None, 1).unwrap();
     let seq = EngineState::executor_sequence(&show, e1).unwrap();
-    // Key 2 of the default keys is Flash.
+    show.executors.iter_mut().find(|e| e.id == e1).unwrap().keys = vec![KeyFunction::Flash];
     let b = vec![bind(
         10,
         InputTarget::ExecutorKey {
             slot: 1,
-            key: 1,
+            key: 0,
             page: None,
         },
     )];
@@ -252,7 +263,7 @@ fn one_sequence_on_two_pages_shares_its_master_level() {
 }
 
 #[test]
-fn button_executors_have_one_key_and_switch_with_the_page() {
+fn executors_have_one_key_and_switch_with_the_page() {
     let mut show = sample_show();
     let seq = show.sequences[0].id;
     let r = edit(
@@ -262,7 +273,6 @@ fn button_executors_have_one_key_and_switch_with_the_page() {
     .unwrap();
     let id = r["executor"].as_u64().unwrap() as ExecutorId;
     let e = show.executor(id).unwrap();
-    assert!(e.is_button());
     assert_eq!(e.keys, vec![KeyFunction::Toggle]);
     // More keys are cut to the first one.
     edit(
@@ -289,7 +299,7 @@ fn button_executors_have_one_key_and_switch_with_the_page() {
     st.set_page(1);
     assert!(st.executor_at(&show, None, 101).is_err());
     assert!(st.playbacks.contains_key(&seq));
-    // A fader executor on the same page keeps its three keys.
+    // Every executor starts with one Toggle key.
     edit(
         &mut show,
         &format!(r#"{{"op":"assign","page":2,"slot":3,"assignment":{{"sequence":{seq}}}}}"#),

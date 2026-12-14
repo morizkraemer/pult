@@ -74,7 +74,18 @@ pub struct Show {
     /// MA3 Appearances pool.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub appearances: Vec<crate::appearance::Appearance>,
+    /// Executor model the show was made with: 0 = before surfaces (fader
+    /// executors 1.1 with three keys, button executors 101 and up), 1 =
+    /// surfaces (14 Dec 2026): every executor is one key, a fader + key or
+    /// a knob + key, numbered by its surface (surface n = n01-n99). Old
+    /// shows lose their executors on load (Moriz reassigns them), see
+    /// [`Show::migrate_surfaces`].
+    #[serde(default)]
+    pub executor_layout: u8,
 }
+
+/// Current [`Show::executor_layout`].
+pub const EXECUTOR_LAYOUT: u8 = 1;
 
 impl Show {
     pub fn empty(name: impl Into<String>) -> Show {
@@ -96,7 +107,35 @@ impl Show {
             ui: BTreeMap::new(),
             matricks: vec![],
             appearances: vec![],
+            executor_layout: EXECUTOR_LAYOUT,
         }
+        .with_default_surfaces()
+    }
+
+    /// A new show's touch surfaces: Faders (10 faders, a key under each)
+    /// and Buttons (8 x 4 keys), see [`crate::surface`].
+    fn with_default_surfaces(mut self) -> Show {
+        crate::surface::add_default_surfaces(&mut self);
+        self
+    }
+
+    /// Shows from before surfaces: executors go (they are reassigned by
+    /// hand), controller drawings become surfaces (their extras kept),
+    /// the default touch surfaces are added and bindings that played
+    /// executors are dropped (surfaces write them again). True when it
+    /// removed executors.
+    pub fn migrate_surfaces(&mut self) -> bool {
+        if self.executor_layout >= EXECUTOR_LAYOUT {
+            return false;
+        }
+        let had = !self.executors.is_empty();
+        self.executors.clear();
+        self.input.bindings.retain(|b| !b.target.is_executor());
+        self.input.rings.clear();
+        crate::surface::convert_controllers(&mut self.ui);
+        crate::surface::add_default_surfaces(self);
+        self.executor_layout = EXECUTOR_LAYOUT;
+        had
     }
 
     /// A MAtricks pool object by id.
@@ -453,6 +492,12 @@ impl Show {
     /// the default where 0 makes no sense. Returns what it changed.
     pub fn sanitize(&mut self) -> Vec<String> {
         let mut migrated = self.migrate_legacy_phasers();
+        if self.migrate_surfaces() {
+            migrated.push(
+                "executors: surfaces now define executors; old executors removed, reassign them"
+                    .into(),
+            );
+        }
         self.migrate_matricks_pool();
         self.migrate_speed_masters();
         for s in &mut self.sequences {
@@ -2313,13 +2358,6 @@ pub struct Executor {
     pub fixed: bool,
 }
 
-impl Executor {
-    /// Button-only executor (slot 101 and up): one key, no fader.
-    pub fn is_button(&self) -> bool {
-        self.slot >= BUTTON_SLOT
-    }
-}
-
 /// An executor page with a name (MA3 Page pool entry).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
@@ -2334,30 +2372,14 @@ pub struct Page {
 /// Highest executor page (MA3 allows 9999 per data pool).
 pub const MAX_PAGE: u16 = 9999;
 
+/// The key a new executor starts with (every executor has one key: MA3,
+/// a fader or knob does not own more keys; Moriz 13 Dec).
 pub fn default_keys() -> Vec<KeyFunction> {
-    vec![KeyFunction::Go, KeyFunction::Flash, KeyFunction::Off]
+    vec![KeyFunction::Toggle]
 }
 
-/// First button executor slot (MA3 numbering: 2.101 and up). Slots from
-/// here on are button-only: one key, no fader, shown in the Button
-/// executors window. They switch with the page like the fader executors.
-pub const BUTTON_SLOT: u16 = 101;
-
-/// Keys a new executor at `slot` starts with: Go / Flash / Off on a fader
-/// executor, one Toggle key on a button executor.
-pub fn default_keys_for(slot: u16) -> Vec<KeyFunction> {
-    if slot >= BUTTON_SLOT {
-        vec![KeyFunction::Toggle]
-    } else {
-        default_keys()
-    }
-}
-
-/// A button executor keeps one key (the first given; Toggle if none).
-pub fn button_keys(slot: u16, keys: Vec<KeyFunction>) -> Vec<KeyFunction> {
-    if slot < BUTTON_SLOT {
-        return keys;
-    }
+/// An executor keeps one key (the first given; Toggle if none).
+pub fn one_key(keys: Vec<KeyFunction>) -> Vec<KeyFunction> {
     vec![keys.first().copied().unwrap_or(KeyFunction::Toggle)]
 }
 

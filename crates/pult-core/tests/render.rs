@@ -579,9 +579,9 @@ fn temp_fader_and_pages() {
     let show = sample_show();
     let mut st = EngineState::default();
     // Executor 21 sits on page 2 slot 1 as a Temp fader for sequence 2.
-    assert!(st.executor_at(&show, None, 1).is_ok_and(|e| e == 1));
+    assert!(st.executor_at(&show, None, 101).is_ok_and(|e| e == 1));
     st.set_page(2);
-    let e = st.executor_at(&show, None, 1).unwrap();
+    let e = st.executor_at(&show, None, 101).unwrap();
     assert_eq!(e, 21);
     st.set_fader(&show, e, 0.0, 0.0).unwrap();
     st.set_fader(&show, e, 0.4, 1.0).unwrap();

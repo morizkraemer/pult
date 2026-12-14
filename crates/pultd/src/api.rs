@@ -506,9 +506,12 @@ pub enum Command {
     InputRing {
         ring: pult_core::input::Ring,
     },
-    /// Button executors per row of the button grid.
+    /// The surface rings move on: executors per row and its first
+    /// executor (left out = unchanged).
     ButtonGrid {
         width: u16,
+        #[serde(default)]
+        first: Option<u16>,
     },
     /// Command key lights from the screen with controller input on, by
     /// key label; keys bound to a controller show them.

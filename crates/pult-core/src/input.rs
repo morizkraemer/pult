@@ -40,6 +40,10 @@ pub struct InputConfig {
     /// wide enough show it row by row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub button_grid: Option<u16>,
+    /// First executor of the surface rings move on (the touch button
+    /// page; default [`RING_FIRST`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ring_first: Option<u16>,
 }
 
 /// First button executor slot (as `pult_core::BUTTON_SLOT`).
@@ -89,11 +93,11 @@ pub const FADER_LAST: u16 = RING_FIRST - 1;
 pub const EXEC_KEYS: u16 = 4;
 
 impl Ring {
-    pub fn new(device: &str) -> Ring {
+    pub fn new(device: &str, first: u16) -> Ring {
         Ring {
             device: device.to_string(),
             area: RingArea::Buttons,
-            origin: RING_FIRST,
+            origin: first,
             cols: 4,
             rows: 4,
             faders: None,
@@ -137,7 +141,7 @@ impl Ring {
         slot.clamp(1, (FADER_LAST as i32 - cols as i32 + 1).max(1)) as u16
     }
     /// Normalised: origin on its area, `faders` follows a ring on the faders.
-    pub fn tidy(mut self, grid: u16) -> Ring {
+    pub fn tidy(mut self, grid: u16, first: u16) -> Ring {
         self.cols = self.cols.clamp(1, 16);
         self.rows = self.rows.clamp(1, 16);
         match self.area {
@@ -147,31 +151,31 @@ impl Ring {
             }
             RingArea::Buttons => {
                 self.cols = self.cols.min(grid);
-                let i = self.origin.max(RING_FIRST) as i32 - RING_FIRST as i32;
+                let i = self.origin.max(first) as i32 - first as i32;
                 let g = grid.max(1) as i32;
-                self.origin = Ring::place(i / g, i % g, self.cols, grid);
+                self.origin = Ring::place(i / g, i % g, self.cols, grid, first);
             }
         }
         self
     }
     /// The ring moved by `dx` columns and `dy` rows, kept on the grid:
     /// at or after 101, whole width inside a grid row.
-    pub fn moved(&self, dx: i32, dy: i32, grid: u16) -> u16 {
+    pub fn moved(&self, dx: i32, dy: i32, grid: u16, first: u16) -> u16 {
         if self.area == RingArea::Faders {
             return Ring::place_faders(self.origin as i32 + dx, self.cols);
         }
         let g = grid.max(1) as i32;
-        let i = self.origin as i32 - RING_FIRST as i32;
+        let i = self.origin as i32 - first as i32;
         let (row, col) = (i.div_euclid(g), i.rem_euclid(g));
-        Ring::place(row + dy, col + dx, self.cols, grid)
+        Ring::place(row + dy, col + dx, self.cols, grid, first)
     }
     /// Origin for top left `row`, `col` (0-based from 101), clamped.
-    pub fn place(row: i32, col: i32, cols: u16, grid: u16) -> u16 {
+    pub fn place(row: i32, col: i32, cols: u16, grid: u16, first: u16) -> u16 {
         let g = grid.max(1) as i32;
         let col = col.clamp(0, (g - cols.min(grid) as i32).max(0));
-        let max_row = (RING_LAST as i32 - RING_FIRST as i32) / g;
+        let max_row = (RING_LAST as i32 - first as i32) / g;
         let row = row.clamp(0, max_row);
-        (RING_FIRST as i32 + row * g + col) as u16
+        (first as i32 + row * g + col) as u16
     }
 }
 
@@ -182,13 +186,17 @@ impl InputConfig {
     pub fn grid(&self) -> u16 {
         self.button_grid.unwrap_or(BUTTON_GRID).clamp(1, 32)
     }
+    /// First executor of the surface rings move on.
+    pub fn first(&self) -> u16 {
+        self.ring_first.unwrap_or(RING_FIRST).max(1)
+    }
     /// `device`'s ring (a 4 x 4 one at 101 if none is set up yet).
     pub fn ring(&self, device: &str) -> Ring {
         self.rings
             .iter()
             .find(|r| r.device == device)
             .cloned()
-            .unwrap_or_else(|| Ring::new(device))
+            .unwrap_or_else(|| Ring::new(device, self.first()))
     }
     /// Sets `device`'s ring, adding it if it has none.
     pub fn put_ring(&mut self, ring: Ring) {
@@ -304,6 +312,15 @@ impl InputTarget {
     /// Targets the screen handles (command line, encoder bar).
     pub fn is_screen(&self) -> bool {
         matches!(self, InputTarget::Encoder { .. } | InputTarget::Key { .. })
+    }
+    /// Plays an executor (by slot): these come from surfaces.
+    pub fn is_executor(&self) -> bool {
+        matches!(
+            self,
+            InputTarget::ExecutorFader { .. }
+                | InputTarget::ExecutorKnob { .. }
+                | InputTarget::ExecutorKey { .. }
+        )
     }
     pub fn is_ring_pad(&self) -> bool {
         matches!(self, InputTarget::RingPad { .. })
@@ -1642,31 +1659,46 @@ impl Profile {
         let key = |k: &str| InputTarget::Key { key: k.into() };
         let mut out = Vec::new();
         if self.id == "kontrol-f1" {
-            // MA3-like, column by column: each pad column is the button
-            // stack of the executor whose fader sits below it.
+            // Surface 1 in reading order (ui/src/lib/controllers.ts, F1
+            // template): knobs 101-104, pads 105-120, faders with the
+            // Stop key under them 121-124. Every control group is one
+            // executor (14 Dec).
             for col in 0..4u8 {
-                let slot = col as u16 + 1;
-                for row in 0..3u8 {
+                let c = col as u16;
+                out.push(b(
+                    Control::PitchBend { channel: col + 1 },
+                    InputTarget::ExecutorFader {
+                        slot: 101 + c,
+                        page: None,
+                    },
+                    InputMode::Auto,
+                ));
+                for row in 0..4u8 {
                     out.push(b(
                         note(row * 4 + col),
                         InputTarget::ExecutorKey {
-                            slot,
-                            key: row as usize,
+                            slot: 105 + row as u16 * 4 + c,
+                            key: 0,
                             page: None,
                         },
                         InputMode::Auto,
                     ));
                 }
-                // Faders follow the ring's columns (or where it was last
-                // on the faders: executors 1-4 until it has been there).
                 out.push(b(
                     Control::PitchBend { channel: col + 5 },
-                    InputTarget::RingFader { index: col as u16 },
+                    InputTarget::ExecutorFader {
+                        slot: 121 + c,
+                        page: None,
+                    },
                     InputMode::Auto,
                 ));
                 out.push(b(
-                    Control::PitchBend { channel: col + 1 },
-                    InputTarget::Encoder { index: col + 1 },
+                    note(29 + col),
+                    InputTarget::ExecutorKey {
+                        slot: 121 + c,
+                        key: 0,
+                        page: None,
+                    },
                     InputMode::Auto,
                 ));
             }
@@ -1680,7 +1712,6 @@ impl Profile {
                 ));
             }
             out.push(b(note(19), InputTarget::PadsMode, InputMode::Auto));
-            // Bottom pad row stays free outside pads mode.
             out.push(b(
                 Control::Cc {
                     channel: 1,
@@ -2166,7 +2197,10 @@ mod tests {
 
     #[test]
     fn key_acts_on_edges_only() {
-        let show = sample_show();
+        let mut show = sample_show();
+        for e in &mut show.executors {
+            e.keys = vec![crate::KeyFunction::Go];
+        }
         let mut st = EngineState {
             page: 1,
             ..Default::default()
@@ -2592,7 +2626,7 @@ mod tests {
             show.executors.push(crate::model::Executor {
                 id: 500 + i as u32,
                 page: 1,
-                slot: 101 + i,
+                slot: 201 + i,
                 assignment: crate::Assignment::Sequence(500 + i as u32),
                 fader: Default::default(),
                 keys: vec![crate::model::KeyFunction::Flash],
@@ -2640,8 +2674,8 @@ mod tests {
         ev(&mut rt, &show, &mut st, 5, false, 1.5);
         // Ring moved to 103: pad 1 is 103.
         let mut r = show.input.ring("Traktor Kontrol F1");
-        r.origin = r.moved(2, 0, show.input.grid());
-        assert_eq!(r.origin, 103);
+        r.origin = r.moved(2, 0, show.input.grid(), show.input.first());
+        assert_eq!(r.origin, 203);
         show.input.put_ring(r);
         ev(&mut rt, &show, &mut st, 0, true, 1.6);
         assert!(running(&st, 502));
@@ -2678,7 +2712,7 @@ mod tests {
         let id = show
             .executors
             .iter()
-            .find(|e| e.slot == 1 && e.page == 1)
+            .find(|e| e.slot == 101 && e.page == 1)
             .unwrap()
             .id;
         let b = vec![Binding {
@@ -2689,7 +2723,7 @@ mod tests {
                     number: 0,
                 },
                 InputTarget::ExecutorKey {
-                    slot: 1,
+                    slot: 101,
                     key: 0,
                     page: None,
                 },
@@ -2706,66 +2740,19 @@ mod tests {
     }
 
     #[test]
-    fn ring_on_the_faders_plays_executor_keys_and_moves_the_faders() {
-        let (mut show, b) = ring_show();
-        let mut st = EngineState::default();
-        let mut rt = InputRuntime::default();
-        let mut r = show.input.ring("Traktor Kontrol F1");
-        r.area = RingArea::Faders;
-        r.origin = 2;
-        show.input.put_ring(r.tidy(8));
-        assert_eq!(show.input.ring("Traktor Kontrol F1").faders, Some(2));
-        let ring = show.input.ring("Traktor Kontrol F1");
-        // Pad 6 = row 2, column 2: executor 3, key 2.
-        assert_eq!(ring.pad(5, 8), Some((3, 1)));
-        assert_eq!(ring.pad(12, 8), Some((2, 3)), "4th row: 4th key");
-        assert_eq!(ring.fader_slot(0), Some(2));
-        // F1 fader 1 now moves executor 2.
-        let id2 = show
-            .executors
-            .iter()
-            .find(|e| e.page == 1 && e.slot == 2)
-            .unwrap()
-            .id;
-        let f1 = |v: u16| {
-            InputEvent::from_midi(
-                "Traktor Kontrol F1",
-                &[0xe4, (v & 0x7f) as u8, (v >> 7) as u8],
-            )
-            .unwrap()
-        };
-        let before = st.fader(id2);
-        // Pick up: start at the console level, then move.
-        let lv = (before * 16383.0) as u16;
-        rt.event(&show, &b, &mut st, &f1(lv), 0.0);
-        rt.event(&show, &b, &mut st, &f1(lv / 2), 0.1);
-        assert!(
-            (st.fader(id2) - before / 2.0).abs() < 0.01,
-            "{} vs {}",
-            st.fader(id2),
-            before
-        );
-        // Back on the buttons: the faders stay on 2-5.
-        let mut r = show.input.ring("Traktor Kontrol F1");
-        r.area = RingArea::Buttons;
-        r.origin = 101;
-        let r = r.tidy(8);
-        assert_eq!(r.fader_slot(0), Some(2));
-    }
-
-    #[test]
     fn select_key_function_tells_the_screen_to_select_the_executor() {
         let (mut show, b) = ring_show();
         let e = show
             .executors
             .iter_mut()
-            .find(|e| e.page == 1 && e.slot == 2)
+            .find(|e| e.page == 1 && e.slot == 102)
             .unwrap();
+        e.slot = 106;
         e.keys = vec![crate::model::KeyFunction::Select];
         let id = e.id;
         let mut st = EngineState::default();
         let mut rt = InputRuntime::default();
-        // Pads mode off: pad 2 is executor 1.2's first key.
+        // Pads mode off: pad 2 is executor 1.106 (F1 surface 1).
         let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.0);
         assert_eq!(out, vec![ScreenEvent::Select { executor: id }]);
         assert!(rt
@@ -2783,25 +2770,25 @@ mod tests {
         let mut st = EngineState::default();
         let mut rt = InputRuntime::default();
         rt.typing = true;
-        // Pads mode off: pad 2 is executor 2's first key.
+        // Pads mode off: pad 2 is executor 1.106.
         let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.0);
         assert_eq!(
             out,
             vec![ScreenEvent::Object {
-                text: "Executor 1.2".into()
+                text: "Executor 1.106".into()
             }]
         );
         assert!(rt
             .event(&show, &b, &mut st, &f1_note(1, false), 0.1)
             .is_empty());
-        // Ring pad 1 = 101.
+        // Ring pad 1 = 201 (the Buttons surface).
         rt.event(&show, &b, &mut st, &f1_note(19, true), 0.2);
         rt.event(&show, &b, &mut st, &f1_note(19, false), 0.3);
         let out = rt.event(&show, &b, &mut st, &f1_note(0, true), 0.4);
         assert_eq!(
             out,
             vec![ScreenEvent::Object {
-                text: "Executor 1.101".into()
+                text: "Executor 1.201".into()
             }]
         );
         rt.event(&show, &b, &mut st, &f1_note(0, false), 0.5);
@@ -2810,14 +2797,14 @@ mod tests {
 
     #[test]
     fn ring_moves_stay_on_the_grid() {
-        let r = Ring::new("d");
-        assert_eq!(r.moved(-1, -1, 8), 101);
+        let r = Ring::new("d", 101);
+        assert_eq!(r.moved(-1, -1, 8, 101), 101);
         assert_eq!(
-            r.moved(9, 0, 8),
+            r.moved(9, 0, 8, 101),
             105,
             "4 wide on an 8 wide grid: last start column 5"
         );
-        assert_eq!(r.moved(0, 2, 8), 117);
+        assert_eq!(r.moved(0, 2, 8, 101), 117);
         assert_eq!(r.slot(15, 8), Some(101 + 3 * 8 + 3));
         assert_eq!(r.slot(16, 8), None);
     }
@@ -2826,7 +2813,7 @@ mod tests {
     fn kontrol_f1_default_layout() {
         let p = profile_for("Traktor Kontrol F1").unwrap();
         let b = p.default_bindings("Traktor Kontrol F1");
-        assert_eq!(b.len(), 4 * 5 + 1 + 7 + 16 + 1);
+        assert_eq!(b.len(), 4 * 7 + 1 + 7 + 16 + 1);
         // One binding per hardware control and layer (ring pad or not).
         for (i, x) in b.iter().enumerate() {
             assert!(
@@ -2845,8 +2832,8 @@ mod tests {
         assert_eq!(
             pad5.target,
             InputTarget::ExecutorKey {
-                slot: 1,
-                key: 1,
+                slot: 109,
+                key: 0,
                 page: None
             }
         );
