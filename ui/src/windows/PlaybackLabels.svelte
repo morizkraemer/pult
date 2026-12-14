@@ -7,6 +7,7 @@
   // Tap = select (as the label in Playbacks), drag sideways on the level
   // bar = move the fader.
   import { engine } from '../lib/engine.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { ui } from '../lib/ui.svelte';
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import { startDrag } from '../lib/drag';
@@ -15,8 +16,12 @@
   // bar: the playback bar (64 px): one line of knob and pad chips over the name.
   let { cols, bar = false }: { cols: StripLabel[]; bar?: boolean } = $props();
   const page = $derived(engine.snap?.state.page ?? 1);
-  let H = $state(0);
-  let W = $state(0);
+  let rawH = $state(0);
+  let rawW = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   // 1 row (~70 px): name, cue, level. 2 rows (~140): + knobs and keys.
   const tall = $derived(H >= 96);
   // One line (under 60 px): number + name on one line, the level fills the cell behind them.
@@ -34,7 +39,7 @@
   }
 </script>
 
-<div class="pl" class:bar class:one bind:clientHeight={H} bind:clientWidth={W}>
+<div class="pl" class:bar class:one bind:clientHeight={rawH} bind:clientWidth={rawW}>
   {#each cols as { x, knobs, keys, pads } (x.slot)}
     <div class="c" class:run={x.running} class:empty={!x.exec || x.exec.assignment === 'empty'} class:sel={x.exec && ui.selectedExecutor === x.exec.id}>
       {#if bar && (knobs.length || pads?.length)}

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The executors of the current page with faders, and the grand master.
   import { engine } from '../lib/engine.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { pageExecutors } from '../lib/executors';
   import ExecutorStrip from '../components/ExecutorStrip.svelte';
   import Fader from '../components/Fader.svelte';
@@ -43,16 +44,21 @@
   const second = (x: ExecView, func: 'speed' | 'rate' | 'master') => knobFn(snap, page, x, func);
   const labelCols = $derived(engine.show ? stripLabels(engine.show, snap, page, model, execs) : []);
   // Too short for knobs, keys and a usable fader: the slim labels instead of a clipped console.
-  let OH = $state(0);
-  const fullNeeds = $derived(model ? 190 + Math.max(0, ...model.cols.map((c) => [...c.above, ...c.below].reduce((n, k) => n + (k.kind === 'own-key' || k.kind === 'key' ? 32 : 52), 0))) : 160);
-  const slim = $derived(settings.display === 'labels' || (OH > 0 && OH < fullNeeds));
 
   // Size rules (board 15C): keys need about 40 px each, so narrow executors
   // keep fewer (the first ones, Go first); below 48 px an executor shows
   // only label and fader; below 44 px the window shows as many as fit and
   // ◀ ▶ shift through the rest.
-  let W = $state(0);
-  let H = $state(0);
+  let rawOH = $state(0);
+  let rawW = $state(0);
+  let rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
+  const OH = $derived(layoutPx(winCells, 0, rawOH).h);
+  const fullNeeds = $derived(model ? 190 + Math.max(0, ...model.cols.map((c) => [...c.above, ...c.below].reduce((n, k) => n + (k.kind === 'own-key' || k.kind === 'key' ? 32 : 52), 0))) : 160);
+  const slim = $derived(settings.display === 'labels' || (OH > 0 && OH < fullNeeds));
   // Short windows: the master column drops its LCD and shrinks its keys so
   // the grand master fader keeps a usable track.
   const short = $derived(H > 0 && H < 300);
@@ -78,7 +84,11 @@
   const keyCellsMax = $derived(Math.max(0, ...(model?.cols ?? []).map((c) => [...c.above, ...c.below].filter((k) => k.kind === 'key' || k.kind === 'own-key').length)));
   const knobRoom = $derived(Math.max(0, H - 190 - keyCellsMax * 34));
   const knobH = $derived(cellsMax ? Math.max(48, Math.min(96, knobRoom / cellsMax)) : 0);
+  // Drawn height: the same share of the window on every screen.
+  const knobPx = $derived(H > 0 && rawH > 0 ? (knobH * rawH) / H : knobH);
   const knobDial = $derived(knobH >= 64);
+  // A strip's fader (strip minus its border) slims at 84 px, by layout px.
+  const faderNarrow = $derived(per > 0 && per - 2 <= 84);
   const knobSize = $derived(per < 70 ? 'S' : per < 110 || knobH < 90 ? 'M' : 'L');
   const keysFit = $derived(per >= 160 ? 4 : per >= 120 ? 3 : per >= 84 ? 2 : per >= 48 ? 1 : 0);
   const keysShown = (slot: number) => Math.min(keysFit, colOf(slot)?.keys ?? 4);
@@ -130,27 +140,27 @@
   {#if k.kind === 'key'}<StripKey {x} {page} key={k.key} keyOnly />
   {:else if k.kind === 'own-key'}<StripKey x={view(k.slot)} {page} small={per < 70} />
   {:else}
-    <div class="krow" style="height:{knobH}px">
+    <div class="krow" style="height:{knobPx}px">
       {#if k.kind === 'fn'}<KnobExec {x} {page} look={knobDial ? 'dial' : 'tile'} size={knobSize} second={second(x, k.func)} />
       {:else}<KnobExec x={view(k.slot)} {page} look={knobDial ? 'dial' : 'tile'} size={knobSize} />{/if}
     </div>
   {/if}
 {/snippet}
 
-<div class="pbw" bind:clientHeight={OH}>
+<div class="pbw" bind:clientHeight={rawOH}>
 {#if slim}
   <PlaybackLabels cols={labelCols} />
 {:else}
-<div class="strips" bind:this={stripsEl} bind:clientWidth={W} bind:clientHeight={H}>
+<div class="strips" bind:this={stripsEl} bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#each shown as x (x.slot)}
     {@const c = colOf(x.slot)}
     {#if c && (c.above.length || c.below.length) && engine.show}
       <div class="kcol">
         {#each runs(c.above) as r}{@render run(r, x, c === model?.cols[0])}{/each}
-        <ExecutorStrip {x} {page} keysShown={0} />
+        <ExecutorStrip {x} {page} keysShown={0} narrow={faderNarrow} />
         {#each runs(c.below) as r}{@render run(r, x, c === model?.cols[0])}{/each}
       </div>
-    {:else}<ExecutorStrip {x} {page} keysShown={keysShown(x.slot)} />{/if}
+    {:else}<ExecutorStrip {x} {page} keysShown={keysShown(x.slot)} narrow={faderNarrow} />{/if}
   {/each}
   {#if model?.bank.length && engine.show && W > 500}
     <div class="bank" style="grid-template-columns:repeat({model.bankCols}, 58px)">

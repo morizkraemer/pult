@@ -5,6 +5,7 @@
   // the current step). Used as the Color picker window and the encoder bar
   // pop-up; both share lib/pickerState.
   import { engine } from '../lib/engine.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { picker, PICKER_MODES, WHEEL_MIX, type PickerMode } from '../lib/pickerState.svelte';
   import { PULT_BOOK, colorUnits, hexOf, hsbRgb, parseGels, pickerSize, rgbCss, rgbHsb, unitRgb, wheelPairs, wheelsOf, type Gel, type Hsb } from '../lib/picker';
   import { rangeAt, channelOf } from '../lib/channels';
@@ -15,7 +16,11 @@
 
   let { mode = 'hsb', onMode }: { mode?: PickerMode; onMode?: (m: PickerMode) => void } = $props();
 
-  let W = $state(0), H = $state(0);
+  let rawW = $state(0), rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   const size = $derived(W ? pickerSize(W, H) : 'M');
 
   const show = $derived(engine.show);
@@ -204,7 +209,7 @@
   const pctY = (s: number) => `${(1 - s) * 100}%`;
 </script>
 
-<div class="cp s{size}" bind:clientWidth={W} bind:clientHeight={H}>
+<div class="cp s{size}" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if mode === 'hsb'}
     <div class="row grow">
       <div class="fld" class:off={!units.length} bind:this={field} role="slider" tabindex="0" aria-label="Hue (across) and saturation (down)" aria-valuenow={Math.round(cur[0])}

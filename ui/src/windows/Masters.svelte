@@ -5,6 +5,7 @@
   // sequence or phaser links it); "+ Speed master" assigns the next free
   // number to a free slot.
   import { engine } from '../lib/engine.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { execName, masterInfo, SPEED_MASTERS, speedLevel, speedMasterExecs, speedMasterOf, speedMasterText } from '../lib/executors';
   import { phaserPresets } from '../lib/phaser';
   import type { Assignment, Executor } from '../lib/types';
@@ -63,14 +64,20 @@
     return all.find((n) => free(n) && !linked.has(n)) ?? all.find(free) ?? null;
   });
   // Small window (board 15C): strips share the width, the add buttons fold into "+".
-  let W = $state(0);
+  let rawW = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
   const narrow = $derived(W > 0 && W < 300);
+  // Strips share the width between 56 and 92 px; their faders slim at 84 px (layout px, so the same on every screen).
+  const stripW = $derived(Math.min(92, Math.max(56, (W - 6 - 2 * (strips.length - 1)) / Math.max(1, strips.length))));
+  const faderNarrow = $derived(W > 0 && stripW - 2 <= 84);
   let adding = $state(false);
   const hasRate = $derived((show?.executors ?? []).some((e) => e.assignment === 'rate_master'));
   const nameOf = (s: Strip) => (s.speed != null ? `Speed 3.${s.speed}` : show && s.e ? execName(show, s.e) : '');
 </script>
 
-<div class="body" bind:clientWidth={W}>
+<div class="body" bind:clientWidth={rawW}>
   <div class="strips">
     {#each strips as s (s.key)}
       {@const v = level(s)}
@@ -87,7 +94,7 @@
         {:else}
           <button type="button" class="tile c learn" onclick={() => set(s, 1)}>Full</button>
         {/if}
-        <Fader value={v} onChange={(x) => set(s, x)} label="{nameOf(s)} fader" />
+        <Fader value={v} onChange={(x) => set(s, x)} label="{nameOf(s)} fader" narrow={W > 0 ? faderNarrow : undefined} />
       </div>
     {/each}
     {#if strips.length === 0}<p class="dim">No masters yet.</p>{/if}

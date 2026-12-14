@@ -6,7 +6,11 @@
   import { startDrag, type Drag } from '../lib/drag';
   import { calc } from '../lib/calc.svelte';
   import { focus } from '../lib/focus.svelte';
-  let { value, onChange, label = '' }: { value: number; onChange: (v: number) => void; label?: string } = $props();
+  // narrow: the window decides from its layout size (grid cells, lib/winSize), so a fader
+  // slims the same on every screen; without it the fader's own width in px decides.
+  let { value, onChange, label = '', narrow: slim }: { value: number; onChange: (v: number) => void; label?: string; narrow?: boolean } = $props();
+  let fw = $state(0);
+  const narrow = $derived(slim ?? (fw > 0 && fw <= 84));
   let track: HTMLDivElement;
   let start: { y: number; v: number } | null = null;
   let drag: Drag | null = null;
@@ -58,14 +62,16 @@
   }
 </script>
 
-<div class="fader" bind:this={track} role="slider" tabindex="0" aria-label={label} aria-valuemin={0} aria-valuemax={100}
+<div class="fader" class:narrow bind:this={track} bind:clientWidth={fw} role="slider" tabindex="0" aria-label={label} aria-valuemin={0} aria-valuemax={100}
   aria-valuenow={Math.round(shown * 100)} onpointerdown={down} onkeydown={key}>
   <div class="in"><div class="rail"><div class="fill" style="height:{shown * 100}%"></div><div class="knob" style="bottom:calc({shown * 100}% - 9px)"></div></div>
   <button type="button" class="val m" aria-label="Type a value for {label}" onpointerdown={(e) => e.stopPropagation()} onclick={typeIn}>{Math.round(shown * 100)}</button></div>
 </div>
 
 <style>
-  .fader { flex: 1; min-height: 0; display: flex; background: #161616; border: 1px solid #262626; touch-action: none; container-type: inline-size; }
+  .fader { flex: 1; min-height: 0; display: flex; background: #161616; border: 1px solid #262626; touch-action: none;
+    /* Its width comes from the layout, never from the number inside it. */
+    contain: inline-size; }
   .in { flex: 1; display: flex; align-items: stretch; gap: 24px; padding: 18px 0 18px 22px; }
   .rail { position: relative; width: 6px; background: #242424; }
   .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #6a6a6a; }
@@ -74,9 +80,7 @@
     border: 1px solid transparent; border-radius: 2px; }
   .val:hover, .val:active { border-color: var(--tile-line); background: var(--tile); }
   /* Narrow (small Playbacks or Masters window): centred rail, slimmer knob, no number. */
-  @container (max-width: 84px) {
-    .in { justify-content: center; padding-left: 0; gap: 0; }
-    .knob { left: -11px; width: 28px; }
-    .val { display: none; }
-  }
+  .narrow .in { justify-content: center; padding-left: 0; gap: 0; }
+  .narrow .knob { left: -11px; width: 28px; }
+  .narrow .val { display: none; }
 </style>

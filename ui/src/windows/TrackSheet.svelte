@@ -1,5 +1,6 @@
 <script lang="ts">
   import { scrollbar } from '../lib/scrollbar';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   // MA3 Tracking sheet: where each value of a sequence comes from. Rows are
   // fixture attributes (the current feature group, or all), columns are
   // cues. Bright = the cue sets it, dim = tracked from an earlier cue,
@@ -70,7 +71,10 @@
   // Small window (board 15C): one header line, no legend, FID only, no Attr
   // column when one feature group shows (the header names it), and the
   // current cue scrolled into view.
-  let W = $state(0);
+  let rawW = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
   const small = $derived(W > 0 && W < 470);
   let scroller = $state<HTMLDivElement>();
   $effect(() => {
@@ -94,7 +98,7 @@
   }
 </script>
 
-<div class="root" class:small bind:clientWidth={W}>
+<div class="root" class:small bind:clientWidth={rawW}>
 <div class="head dim">
   <span class="ht">{#if seq}{seq.id} {seq.name} · {seq.tracking ? 'tracking' : 'no tracking: every cue stands alone'} · {all ? 'all attributes' : ui.featureGroup.name}{:else}no sequence{/if}</span>
   {#if !small}<span style="flex:1"></span><span class="own">■</span> set here <span class="trk">■</span> tracked <span class="rel">Rel</span> released{/if}

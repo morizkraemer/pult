@@ -4,6 +4,7 @@
   // MA3. Large: name, executor count and running sequences. Medium: name and
   // a green dot. Small (3 × 1): just the page selector.
   import { findLook } from '../lib/appearance';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { pageList } from '../lib/executors';
@@ -16,8 +17,12 @@
   // Without it (the Pages pop-up) it keeps its own large / medium / small layouts.
   let { onPicked, head }: { onPicked?: () => void; head?: PoolHead } = $props();
 
-  let W = $state(0);
-  let H = $state(0);
+  let rawW = $state(0);
+  let rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   const size = $derived(W === 0 ? 'l' : H < 90 || W < 150 ? 's' : W < 380 || H < 200 ? 'm' : 'l');
   const tileW = $derived(size === 'l' ? 120 : 76);
   const tileH = $derived(size === 'l' ? 76 : 40);
@@ -39,7 +44,7 @@
 {#if head}
   <Pool title="Pages" bare {head} {tiles} columns={0} onTap={(n) => tap(n)} extra={dot} />
 {:else}
-<div class="pp sz-{size}" bind:clientWidth={W} bind:clientHeight={H}>
+<div class="pp sz-{size}" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if size === 's'}
     <PageSelector size="fill" />
   {:else}

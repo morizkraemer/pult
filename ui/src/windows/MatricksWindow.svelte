@@ -5,6 +5,7 @@
   // blue, Z green). Active off keeps the settings but the selection acts
   // plain. The X step is the programmer's Next / Prev.
   import { calc, type CalcKey } from '../lib/calc.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { engine } from '../lib/engine.svelte';
   import { matricks } from '../lib/matricksState.svelte';
   import { ALIGNS, AXIS_COLOUR, AXIS_IDS, LAYERS, places, type AxisId } from '../lib/matricks';
@@ -29,7 +30,11 @@
   let shown = $state<Record<AxisId, boolean>>({ x: true, y: true, z: false });
   let axisTab = $state<AxisId>('x');
 
-  let W = $state(0), H = $state(0);
+  let rawW = $state(0), rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   // Large: every open section stacked; medium: one section at a time (the
   // section keys act as tabs); small: one section and one axis at a time.
   const size = $derived(W >= 640 && H >= 420 ? 'large' : W >= 440 && H >= 240 ? 'medium' : 'small');
@@ -120,7 +125,7 @@
   let alignOpen = $state(false);
 </script>
 
-<div class="mx {size}" class:off={!m.active} bind:clientWidth={W} bind:clientHeight={H}>
+<div class="mx {size}" class:off={!m.active} bind:clientWidth={rawW} bind:clientHeight={rawH}>
   <div class="bar">
     <button type="button" class="tile c act" class:on={m.active} onclick={() => matricks.set({ ...m, active: !m.active })} aria-pressed={m.active}>{m.active ? 'Active' : 'Inactive'}</button>
     {#if size === 'small'}

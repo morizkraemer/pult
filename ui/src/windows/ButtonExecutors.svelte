@@ -15,6 +15,7 @@
   // follows its ring by whole banks. Narrower, a window with a
   // ring shows just the ring's buttons, laid out like the pads.
   import Look from '../components/Look.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { darkText, execLook } from '../lib/appearance';
   import { untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
@@ -28,8 +29,12 @@
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
-  let W = $state(0);
-  let H = $state(0);
+  let rawW = $state(0);
+  let rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   const current = $derived(engine.snap?.state.page ?? 1);
   const page = $derived(typeof settings.page === 'number' ? settings.page : current);
   const first = $derived(typeof settings.first === 'number' ? settings.first : BUTTON_SLOT);
@@ -161,7 +166,7 @@
   const tpl = $derived(`grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))`);
 </script>
 
-<div class="be" class:slim bind:clientWidth={W} bind:clientHeight={H}>
+<div class="be" class:slim bind:clientWidth={rawW} bind:clientHeight={rawH}>
   <div class="area">
   <div class="grid" style={tpl}>
     {#each views as v (v.slot)}

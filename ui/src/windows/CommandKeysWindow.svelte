@@ -1,6 +1,12 @@
 <script lang="ts">
   import { engine } from '../lib/engine.svelte';
   import CommandKeys from '../components/CommandKeys.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
+
+  // Short window (by grid cells, lib/winSize): the keys get the room, the status lines go.
+  const winCells = cellsContext();
+  let rawH = $state(0);
+  const short = $derived(rawH > 0 && layoutPx(winCells, 0, rawH).h <= 520);
 
   const show = $derived(engine.show);
   const prog = $derived(engine.snap?.state.programmer);
@@ -14,7 +20,7 @@
   const clearHint = 'Clear: selection, then active values go inactive, then everything.';
 </script>
 
-<div class="wrap">
+<div class="wrap" class:short bind:clientHeight={rawH}>
 <div class="kp"><CommandKeys fill /></div>
 <!-- Fixed four-line status: every line is always there (blank when empty) and never wraps,
      so a line coming or going can't move the keys above. Full text in the tooltip. -->
@@ -27,10 +33,9 @@
 </div>
 
 <style>
-  .wrap { height: 100%; display: flex; flex-direction: column; overflow: hidden; container-type: size; }
+  .wrap { height: 100%; display: flex; flex-direction: column; overflow: hidden; contain: size; }
   .kp { flex: 1; min-height: 0; }
-  /* Short window: the keys get the room, the status lines go. */
-  @container (max-height: 520px) { .status { display: none; } }
-  .status { flex: none; box-sizing: border-box; height: calc(4 * 1.5em + 16px); padding: 8px 10px; font-size: 11px; line-height: 1.5; border-top: 1px solid var(--line); overflow: hidden; }
+  .short .status { display: none; }
+  .status { flex: none; box-sizing: border-box; height: calc(4 * 1.5em + 16px); padding: 8px 10px; font-size: 11px; line-height: 1.5; border-top: 1px solid var(--line); overflow: hidden; contain: size; }
   .ln { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

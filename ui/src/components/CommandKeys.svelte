@@ -1,6 +1,7 @@
 <script lang="ts">
   // On-screen command keys (lib/commandKeys.ts, shared with controllers).
   import { COMMAND_KEYS as keys, HOLD_MS, type CommandKey as Key, type Mode } from '../lib/commandKeys';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { controller } from '../lib/controller.svelte';
   import { keyLight } from '../lib/keyLights';
   // Keys light as on a controller (lib/keyLights.ts): Clear with something
@@ -13,7 +14,12 @@
   // fill: in a window the keys share its height instead of scrolling (MA3 scrolls lists, not keypads).
   let { fill = false }: { fill?: boolean } = $props();
   // Too short for every row at 28 px: two pages, commands and the number pad, behind tabs.
-  let H = $state(0);
+  let rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
+  let rawW = $state(0);
+  const narrow = $derived(rawW > 0 && layoutPx(winCells, rawW, 0).w <= 340);
   const split = $derived(fill && H > 0 && H < Math.ceil(keys.length / 5) * 28 + 40);
   const numAt = keys.findIndex((k) => k.l === '7');
   let pg = $state<'cmd' | 'num'>('cmd');
@@ -38,7 +44,7 @@
   const release = () => clearTimeout(holdTimer);
 </script>
 
-<div class="box" class:fill class:split bind:clientHeight={H}>
+<div class="box" class:fill class:split class:narrow bind:clientHeight={rawH} bind:clientWidth={rawW}>
 {#if split}
   <div class="pgs" role="tablist">
     <button type="button" role="tab" class="pg" class:on={pg === 'cmd'} aria-selected={pg === 'cmd'} onclick={() => (pg = 'cmd')}>Commands</button>
@@ -65,7 +71,7 @@
   .wide { grid-column: span 5; }
   /* The number pad always starts a row of its own. */
   .row { grid-column-start: 1; }
-  .box { container-type: inline-size; }
+  .box { contain: inline-size; }
   .box.fill { height: 100%; }
   .box.split { display: flex; flex-direction: column; }
   .split .keys { flex: 1; min-height: 0; height: auto; }
@@ -76,10 +82,9 @@
   .fill .k { height: auto; min-height: 0; }
   .sh { display: none; }
   /* Narrow window: short names, lower keys. */
-  @container (max-width: 340px) {
-    .lg { display: none; }
-    .sh { display: inline; }
-    .k { height: 40px; font-size: 11px; }
-    .num { font-size: 14px; }
-  }
+  .narrow .lg { display: none; }
+  .narrow .sh { display: inline; }
+  .narrow .k { font-size: 11px; }
+  .narrow:not(.fill) .k { height: 40px; }
+  .narrow .num { font-size: 14px; }
 </style>

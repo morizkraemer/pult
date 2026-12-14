@@ -1,5 +1,6 @@
 <script lang="ts">
   import { layoutEnc } from '../lib/layoutEnc.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import { scrollbar } from '../lib/scrollbar';
   // MA3 encoder bar (board A2 on this thread's canvas; sizes on board B).
   // Large: settings column (Sync, Align, Readout), feature groups with
@@ -40,7 +41,11 @@
   const selAttrs = $derived(show ? new Set(selection.flatMap((id) => fixtureAttributes(show, id))) : new Set<string>());
   const encoders = $derived(orderAttributes(selAttrs).filter((a) => groupOf(a) === ui.featureGroup));
 
-  let W = $state(0), H = $state(0);
+  let rawW = $state(0), rawH = $state(0);
+  // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
+  const winCells = cellsContext();
+  const W = $derived(layoutPx(winCells, rawW, 0).w);
+  const H = $derived(layoutPx(winCells, 0, rawH).h);
   let { inWindow = false }: { inWindow?: boolean } = $props();
   // Board B: large ≥ 1100 px, medium ≥ 620 px, else small.
   // A short window (2 rows) has no room for the three large rows.
@@ -614,7 +619,7 @@
   {/if}
 {/snippet}
 
-<section class="win bar s{size}" class:inwin={inWindow} aria-label="Encoder bar" bind:clientWidth={W} bind:clientHeight={H}>
+<section class="win bar s{size}" class:inwin={inWindow} aria-label="Encoder bar" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if size === 'L'}
     <div class="lg">
       <div class="setcol">{@render settings(true)}</div>
