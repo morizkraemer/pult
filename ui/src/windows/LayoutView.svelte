@@ -423,8 +423,10 @@
   function loadCue(id: number | string) {
     const q = cueOf(id);
     if (q.i < 0) { msg = `Sequence ${q.seq} has no cue ${q.cue}`; return; }
-    engine.fire({ cmd: 'load', sequence: q.seq, number: q.cue });
     ui.echo = { text: `Load Sequence ${q.seq} Cue ${q.cue}`, error: false };
+    // An engine without Load (not restarted since the update) says so instead of doing nothing.
+    engine.send({ cmd: 'load', sequence: q.seq, number: q.cue } as never)
+      .catch((e: Error) => { msg = `Load failed: ${e.message}`; ui.echo = { text: `Load failed: ${e.message}`, error: true }; });
   }
   const loadedOf = (seq: number) => snapState?.state.loaded?.[String(seq)];
   /** ✕: the row's pool (its `release` kind, e.g. colour) goes back to default: the attributes of

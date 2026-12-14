@@ -82,6 +82,7 @@ const PLAYBACK_CMDS: &[&str] = &[
     "go",
     "back",
     "goto",
+    "load",
     "off",
     "pause",
     "flash",
