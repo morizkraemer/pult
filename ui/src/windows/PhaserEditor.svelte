@@ -41,13 +41,23 @@
 
   // ---------------------------------------------------------- size
   let W = $state(0), H = $state(0), PH = $state(0);
-  const mode = $derived(sizeClass(W, H));
+  // From the whole window, less the toolbar and step bar that medium and
+  // large add (35 + 39 px). Measuring the body itself fed back: at 12 x 5
+  // medium's bars shrank it to small, small grew it to medium, ~40 times a
+  // second (flicker, a whole core in layout).
+  const BARS_H = 74;
+  const mode = $derived(sizeClass(W, PH - BARS_H, 220));
   const showPool = $derived(settings.pool !== false && mode === 'large' && W >= 1080);
 
   // ---------------------------------------------------------- live preview
   let now = $state(performance.now() / 1000);
   $effect(() => {
-    let id = requestAnimationFrame(function tick() { now = performance.now() / 1000; id = requestAnimationFrame(tick); });
+    // At the output rate (30 Hz), not the display's 60-120: the lamps change no
+    // faster, and every preview frame repaints 100+ bars (a quarter of a core).
+    let id = requestAnimationFrame(function tick(ms) {
+      if (ms / 1000 - now >= 1 / 31) now = ms / 1000;
+      id = requestAnimationFrame(tick);
+    });
     return () => cancelAnimationFrame(id);
   });
   const bars = $derived.by(() => {
@@ -328,7 +338,7 @@
       {#if bars.length && pe.view !== 'sheet'}
         <div class="bars" style="grid-template-columns:repeat({bars.length},minmax(0,1fr))" aria-label="Across the group, live">
           {#each bars as b (b.id)}
-            <div class="bar"><div class="well"><span style="height:{b.h * 100}%"></span></div>{#if mode !== 'small'}<span class="m dim">{b.id}</span>{/if}</div>
+            <div class="bar"><div class="well"><span style="transform:scaleY({b.h})"></span></div>{#if mode !== 'small'}<span class="m dim">{b.id}</span>{/if}</div>
           {/each}
         </div>
       {/if}
@@ -530,7 +540,8 @@
   .bars { flex: none; height: clamp(28px, 18%, 120px); display: grid; gap: 4px; padding: 0 6px 6px; }
   .bar { display: flex; flex-direction: column; gap: 2px; min-height: 0; min-width: 0; }
   .well { flex: 1; position: relative; background: #1b1b1b; }
-  .well span { position: absolute; left: 0; right: 0; bottom: 0; background: var(--prog); }
+  /* scaleY, not height: the bars move at display rate, and a transform skips layout and paint. */
+  .well span { position: absolute; inset: 0; transform-origin: bottom; background: var(--prog); }
   .bar .m { font-size: 9px; text-align: center; overflow: hidden; }
   tr { cursor: pointer; }
   tr.lrn td { background: var(--sel-bg); color: var(--sel); }

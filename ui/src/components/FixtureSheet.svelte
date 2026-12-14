@@ -92,6 +92,56 @@
   const tmOn = $derived(ui.encoderLayer === 'fade' || ui.encoderLayer === 'delay');
   const timing = $derived(pr?.timing ?? {});
   const sec = (v: number | undefined) => (v === undefined ? '' : `${+v.toFixed(2)}`);
+  // Big rigs (1000 units) used to draw every row: 25 000 cells re-checked
+  // on each 25 Hz snapshot cost a third of a core and 60-150 ms stalls. Past
+  // VIRTUAL rows only the rows in view (plus a margin) are drawn; spacer rows
+  // keep the scroll height. Rows are all one height (one line, nowrap).
+  const VIRTUAL = 150, MARGIN = 15;
+  let tbody: HTMLElement | undefined = $state();
+  let span = $state({ a: 0, b: VIRTUAL });
+  const ROW_H = 31; // CSS px, see tr[data-sel] below
+  const virtual = $derived(rows.length > VIRTUAL);
+  const shown = $derived(virtual ? rows.slice(span.a, span.b) : rows);
+  function scrollBox(): HTMLElement | null {
+    for (let p = tbody?.parentElement ?? null; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowY;
+      if (o === 'auto' || o === 'scroll') return p;
+    }
+    return null;
+  }
+  function measure() {
+    const sc = scrollBox();
+    const tr = tbody?.querySelector<HTMLElement>('tr[data-sel]');
+    if (!sc || !tbody || !tr) return;
+    // Every row is ROW_H CSS px (style below); window zoom scales client px.
+    const px = tr.getBoundingClientRect().height;
+    if (!px) return;
+    const box = sc.getBoundingClientRect(), top = tbody.getBoundingClientRect().top;
+    const first = Math.max(0, Math.floor((box.top - top) / px));
+    const n = Math.ceil(box.height / px);
+    // Only move the drawn span when the view gets near its edge.
+    if (first >= span.a + 2 && first + n <= span.b - 2 && span.b - span.a <= n + 4 * MARGIN) return;
+    const a = Math.max(0, first - MARGIN), b = Math.min(rows.length, first + n + MARGIN);
+    if (a !== span.a || b !== span.b) span = { a, b };
+  }
+  $effect(() => {
+    if (!virtual || !tbody) return;
+    const sc = scrollBox();
+    if (!sc) return;
+    let raf = 0;
+    const on = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; measure(); }); };
+    sc.addEventListener('scroll', on, { passive: true });
+    const ro = new ResizeObserver(on);
+    ro.observe(sc);
+    on();
+    return () => { sc.removeEventListener('scroll', on); ro.disconnect(); cancelAnimationFrame(raf); };
+  });
+  // Rows added or removed (patch change): re-measure.
+  $effect(() => { if (virtual) { void rows.length; queueMicrotask(measure); } });
+  const padTop = $derived(virtual ? span.a * ROW_H : 0);
+  const padBottom = $derived(virtual ? Math.max(0, rows.length - span.b) * ROW_H : 0);
+  const nCols = $derived(2 + (tmOn ? 2 : 0) + (phOn ? 3 : 0) + columns.length);
+
   function cls(r: (typeof rows)[number], a: string) {
     const id = r.id;
     if (!r.attrs.has(a)) return '';
@@ -107,8 +157,9 @@
 <table class="m" style="min-width:{56 + 150 + (tmOn ? 128 : 0) + (phOn ? 228 : 0) + columns.length * 72}px">
   <colgroup><col style="width:56px" /><col style="width:150px" />{#if tmOn}<col style="width:64px" /><col style="width:64px" />{/if}{#if phOn}<col style="width:120px" /><col style="width:52px" /><col style="width:56px" />{/if}{#each columns as a (a)}<col style="width:72px" />{/each}</colgroup>
   <thead><tr><th>FID</th><th class="sans">Name</th>{#if tmOn}<th class="pg">Fade</th><th class="pg">Delay</th>{/if}{#if phOn}<th class="phc">{SHORT[stepAttr!] ?? stepAttr} steps · {sb.text}</th><th class="phc">BPM</th><th class="phc">Phase</th>{/if}{#each columns as a}<th>{SHORT[a] ?? a}</th>{/each}</tr></thead>
-  <tbody use:listSelect={sheetSel}>
-    {#each rows as r (r.id)}
+  <tbody use:listSelect={sheetSel} bind:this={tbody}>
+    {#if padTop}<tr class="pad" aria-hidden="true"><td colspan={nCols} style="height:{padTop}px"></td></tr>{/if}
+    {#each shown as r (r.id)}
       {@const sel = isSel(r.id)}
       {@const off = sel && isOff(r.id)}
       <tr class={sel && !off ? 'hl' : ''} class:cell={r.cell} data-sel={String(r.id)}>
@@ -129,6 +180,7 @@
         {/each}
       </tr>
     {/each}
+    {#if padBottom}<tr class="pad" aria-hidden="true"><td colspan={nCols} style="height:{padBottom}px"></td></tr>{/if}
   </tbody>
 </table>
 
@@ -142,4 +194,7 @@
   td { padding: 7px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   tr.cell td:nth-child(-n+2) { padding-left: 16px; }
   td.st { background: #1a1622; }
+  tr.pad td { padding: 0; border: 0; }
+  /* One fixed height so rows out of view can be stood in for by spacers (rows were 30.1 or 30.6 px by content). */
+  tr[data-sel] { height: 31px; }
 </style>
