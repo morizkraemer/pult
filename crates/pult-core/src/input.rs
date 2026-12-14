@@ -1135,11 +1135,19 @@ fn drive(
         InputTarget::ExecutorFader { slot, page } => {
             let id = exec_for(show, st, *slot, *page)?;
             let console = fader_level(show, st, id);
-            // An endless encoder turns the level from where it is.
+            // An endless encoder turns the level from where it is, or
+            // fires the executor's turn functions (Turns), one per message.
             if let Some(d) = relative_step(b, ev) {
+                if d != 0.0 && st.executor_turn(show, id, if d > 0.0 { 1 } else { -1 }, now).unwrap_or(false) {
+                    return None;
+                }
                 let _ = st.set_fader(show, id, console + d, now);
                 s.sent = Some((Some(id), fader_level(show, st, id)));
             } else if pick_up(b, s, Some(id), console, level) {
+                // Moved while its key is held: the key's tap is used up.
+                if let Some(t) = st.held_turn.get_mut(&id) {
+                    *t = true;
+                }
                 let _ = st.set_fader(show, id, level, now);
                 s.sent = Some((Some(id), fader_level(show, st, id)));
             }
@@ -2636,6 +2644,7 @@ mod tests {
                 fader: Default::default(),
                 keys: vec![crate::model::KeyFunction::Flash],
                 fixed: false,
+                turns: Default::default(),
             });
         }
         let b = profile_for("Traktor Kontrol F1")

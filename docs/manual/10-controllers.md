@@ -116,6 +116,23 @@ faint = nothing there, mid = assigned, full = playing.
 (reassign them) and their controller drawings turned into surfaces, plus
 the Faders and Buttons surfaces.
 
+### Turn functions (encoder left / right)
+
+Like MA3's encoder handles, a knob executor can fire key functions when you
+turn it instead of moving its value. In *Executor settings*, tap the knob
+(or fader) part: under **Turn left / right** pick *Value* (default), *Step
+cues* (left Go-, right Go+), *Top / Go+* or *Off / Go+*.
+
+**Key held + turn** (a Pult addition, no MA key needed) gives the same
+knob a second layer while you hold its key: for example turn = Step cues,
+held = Value. With a hold layer set, the key's press functions (Go, Toggle,
+Off ...) fire when you let go of it, and not at all if you turned meanwhile;
+Flash, Temp and Swap work as usual.
+
+Turn functions need an endless encoder (relative MIDI, the X-Touch rings, the
+screen knob: drag or mouse wheel, one step per notch). Knobs with an end stop,
+like the F1's four knobs, always move the value.
+
 ### Playbacks window and playback bar
 
 A **Playbacks** window shows one surface, in its shape: a new window asks

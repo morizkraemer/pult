@@ -306,6 +306,7 @@ fn sequence_off_takes_its_phaser_out_with_the_off_fade() {
         fader: FaderFunction::Master,
         keys: vec![KeyFunction::Temp],
         fixed: false,
+        turns: Default::default(),
     });
     // Off fade 0: gone the moment the Temp key is let go.
     let mut play = EngineState::default();

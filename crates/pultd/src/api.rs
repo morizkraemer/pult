@@ -428,6 +428,13 @@ pub enum Command {
         func: pult_core::KnobFunction,
         value: f32,
     },
+    /// Turn an executor's knob by `steps` detents: its turn functions
+    /// (Turns) when it has them; `{"turned": false}` = move the value instead.
+    ExecTurn {
+        #[serde(flatten)]
+        at: ExecRef,
+        steps: i32,
+    },
     /// Tap tempo on a speed master (same as its Learn key): `master`
     /// (1-16) or an executor it is assigned to.
     Learn {

@@ -19,6 +19,7 @@ fn exec(id: ExecutorId, a: Assignment, fader: FaderFunction) -> Executor {
         fader,
         keys: default_keys(),
         fixed: false,
+        turns: Default::default(),
     }
 }
 

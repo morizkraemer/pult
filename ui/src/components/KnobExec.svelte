@@ -31,14 +31,30 @@
   const fn = $derived(!e ? '' : typeof e.assignment === 'object' && 'speed_master' in e.assignment ? 'SPEED' : FN[e.fader] ?? 'MST');
   const key = $derived(keyLabel(execKeys(e)[0]));
   let held = $state<number | null>(null);
+  let pressed = $state(false);
   const v = $derived(held ?? (second ? second.value : x.level));
   const out = latest((val: number) => (second ? second.set(val) : engine.fire({ cmd: 'fader', page, slot: x.slot, value: val })));
   let drag: Drag | null = null;
   let start = { y: 0, v: 0 };
+  // Turns (Executor settings): turning fires key functions per step
+  // (e.g. Go- / Go+), or with the key held the hold layer.
+  const layer = $derived(second || !e?.turns ? null : pressed && e.turns.hold ? e.turns.hold : e.turns.turn ?? null);
+  const stepping = $derived(layer?.kind === 'keys');
+  const turn = (steps: number) => e && engine.fire({ cmd: 'exec_turn', executor: e.id, steps });
   function down(ev: PointerEvent) {
     if (isMenuPress(ev)) return;
     if (typing() && !second) { ui.object(words()); return; }
     if (!on || drag || ev.button !== 0) return;
+    if (stepping) {
+      let done = 0;
+      const y0 = ev.clientY;
+      drag = startDrag(ev.currentTarget as Element, ev, {
+        move: (m) => { const n = Math.trunc((y0 - m.clientY) / 28); if (n !== done) { turn(n - done); done = n; } },
+        end: () => { drag = null; },
+      });
+      return;
+    }
+    if (pressed && e?.turns?.hold) turn(0); // moving the value with the key held uses up its tap
     start = { y: ev.clientY, v }; held = v;
     drag = startDrag(ev.currentTarget as Element, ev, {
       move: (m) => { held = Math.max(0, Math.min(1, start.v + (start.y - m.clientY) / 160)); out.push(held); },
@@ -48,10 +64,10 @@
   function wheel(ev: WheelEvent) {
     if (!on) return;
     ev.preventDefault();
+    if (stepping) { turn(ev.deltaY < 0 ? 1 : -1); return; }
     const n = Math.max(0, Math.min(1, v - Math.sign(ev.deltaY) * 0.02));
     if (second) second.set(n); else engine.fire({ cmd: 'fader', page, slot: x.slot, value: n });
   }
-  let pressed = $state(false);
   function kdown(ev: PointerEvent) { if (isMenuPress(ev)) return; if (typing()) { ui.object(words()); return; } if (!e || !on) return; pressed = true; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true }); }
   function kup() { if (!e || !pressed) return; pressed = false; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: false }); }
 

@@ -72,6 +72,7 @@ fn exec(id: ExecutorId, slot: u16, a: Assignment, fader: FaderFunction) -> Execu
         fader,
         keys: default_keys(),
         fixed: false,
+        turns: Default::default(),
     }
 }
 
@@ -652,4 +653,37 @@ fn colour_with_nothing_under_it_fades_on_lit_fixtures() {
     let mid = value(&show, &st, 2.0, 31, Attribute::ColorR);
     assert!((mid - 0.5).abs() < 1e-3, "half way: {mid}");
     assert_eq!(value(&show, &st, 3.0, 31, Attribute::ColorR), 1.0);
+}
+
+#[test]
+fn turns_step_cues_and_hold_layer() {
+    let mut show = sample_show();
+    let d = |v| line(Target::Fixtures(pult_core::fids([1])), &[(Attribute::Dimmer, v)]);
+    show.sequences.push(seq(40, Priority::Normal, vec![cue(1.0, 0.0, vec![d(0.2)]), cue(2.0, 0.0, vec![d(0.4)]), cue(3.0, 0.0, vec![d(0.6)])]));
+    let mut e = exec(400, 90, Assignment::Sequence(40), FaderFunction::Master);
+    e.keys = vec![KeyFunction::Toggle];
+    e.turns = Turns {
+        turn: TurnAction::Keys { left: KeyFunction::GoBack, right: KeyFunction::Go },
+        hold: Some(TurnAction::Value),
+    };
+    show.executors.push(e);
+    let mut st = EngineState::default();
+    // Turn right twice: cue 2.
+    assert!(st.executor_turn(&show, 400, 1, 0.0).unwrap());
+    assert!(st.executor_turn(&show, 400, 1, 0.1).unwrap());
+    assert_eq!(st.playbacks[&40].cue, 1);
+    // Left: cue 1.
+    assert!(st.executor_turn(&show, 400, -1, 0.2).unwrap());
+    assert_eq!(st.playbacks[&40].cue, 0);
+    // Key held + turn: the value layer (caller moves the fader), and the
+    // Toggle does not fire on release.
+    st.executor_key(&show, 400, 0, true, 0.3).unwrap();
+    assert!(!st.executor_turn(&show, 400, 1, 0.4).unwrap());
+    st.executor_key(&show, 400, 0, false, 0.5).unwrap();
+    assert!(st.playbacks[&40].release.is_none());
+    // A tap without turning toggles (on release): off.
+    st.executor_key(&show, 400, 0, true, 0.6).unwrap();
+    assert!(st.playbacks[&40].release.is_none());
+    st.executor_key(&show, 400, 0, false, 0.7).unwrap();
+    assert!(st.playbacks.get(&40).is_none_or(|p| p.release.is_some()));
 }

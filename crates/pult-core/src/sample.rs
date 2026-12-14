@@ -442,6 +442,7 @@ pub fn sample_show() -> Show {
             fader: FaderFunction::Master,
             keys: default_keys(),
             fixed: false,
+            turns: Default::default(),
         },
         Executor {
             id: 2,
@@ -451,6 +452,7 @@ pub fn sample_show() -> Show {
             fader: FaderFunction::Master,
             keys: default_keys(),
             fixed: false,
+            turns: Default::default(),
         },
         Executor {
             id: 9,
@@ -460,6 +462,7 @@ pub fn sample_show() -> Show {
             fader: FaderFunction::Master,
             keys: default_keys(),
             fixed: false,
+            turns: Default::default(),
         },
         Executor {
             id: 10,
@@ -469,6 +472,7 @@ pub fn sample_show() -> Show {
             fader: FaderFunction::Master,
             keys: default_keys(),
             fixed: false,
+            turns: Default::default(),
         },
         Executor {
             id: 3,
@@ -478,6 +482,7 @@ pub fn sample_show() -> Show {
             fader: FaderFunction::Master,
             keys: default_keys(),
             fixed: false,
+            turns: Default::default(),
         },
         Executor {
             id: 11,
@@ -487,6 +492,7 @@ pub fn sample_show() -> Show {
             fader: FaderFunction::Master,
             keys: default_keys(),
             fixed: false,
+            turns: Default::default(),
         },
         Executor {
             id: 21,
@@ -496,6 +502,7 @@ pub fn sample_show() -> Show {
             fader: FaderFunction::Temp,
             keys: default_keys(),
             fixed: false,
+            turns: Default::default(),
         },
     ];
     // Phasers are preset content (MA3): the pool above becomes presets.
@@ -736,6 +743,7 @@ pub fn default_show() -> Show {
         fader,
         keys,
         fixed: false,
+        turns: Default::default(),
     };
     use KeyFunction as K;
     let master = |id, slot, a| exec(id, 1, slot, a, FaderFunction::Master, default_keys());

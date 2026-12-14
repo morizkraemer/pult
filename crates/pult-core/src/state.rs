@@ -27,6 +27,10 @@ pub struct EngineState {
     /// is 0 while this is not empty.
     #[serde(default)]
     pub swap: BTreeSet<SequenceId>,
+    /// Executor keys held down on executors with a hold + turn layer
+    /// (`Turns::hold`): true once the encoder was turned meanwhile.
+    #[serde(skip)]
+    pub held_turn: BTreeMap<ExecutorId, bool>,
     /// MA3 Blind: the programmer is not sent to stage. UIs show what it
     /// would look like from the blind frame (see [`EngineState::blind_state`]).
     #[serde(default)]
@@ -155,6 +159,7 @@ impl Default for EngineState {
             trigger_counter: 0,
             page: 1,
             swap: BTreeSet::new(),
+            held_turn: BTreeMap::new(),
             blind: false,
             highlight: false,
             freeze: false,
@@ -3359,6 +3364,68 @@ impl EngineState {
             .executor(exec)
             .ok_or(StateError::Unknown("executor", exec))?;
         let func = e.keys.get(key).copied().unwrap_or(KeyFunction::Empty);
+        // A hold + turn layer: the key is a modifier too. Hold functions
+        // (Flash, Temp, Swap) act as usual; the others wait for the
+        // release and are dropped when the encoder was turned meanwhile.
+        if e.turns.hold.is_some() {
+            let holds = matches!(func, KeyFunction::Flash | KeyFunction::Temp | KeyFunction::Swap);
+            if pressed {
+                self.held_turn.insert(exec, false);
+                if !holds {
+                    return Ok(());
+                }
+            } else {
+                let turned = self.held_turn.remove(&exec).unwrap_or(false);
+                if !holds {
+                    if turned {
+                        return Ok(());
+                    }
+                    self.key_function(show, exec, func, true, now)?;
+                    return self.key_function(show, exec, func, false, now);
+                }
+            }
+        }
+        self.key_function(show, exec, func, pressed, now)
+    }
+
+    /// Turns an executor's encoder (or screen knob) by `steps` detents.
+    /// Returns false when the turn should move the executor's value (the
+    /// caller does that, as before); true when it fired key functions.
+    pub fn executor_turn(&mut self, show: &Show, exec: ExecutorId, steps: i32, now: f64) -> Result<bool, StateError> {
+        let e = show
+            .executor(exec)
+            .ok_or(StateError::Unknown("executor", exec))?;
+        let held = self.held_turn.get_mut(&exec);
+        let action = match (held, e.turns.hold) {
+            (Some(t), Some(h)) => {
+                *t = true;
+                h
+            }
+            _ => e.turns.turn,
+        };
+        let TurnAction::Keys { left, right } = action else {
+            return Ok(false);
+        };
+        let func = if steps > 0 { right } else { left };
+        for _ in 0..steps.unsigned_abs().min(8) {
+            self.key_function(show, exec, func, true, now)?;
+            self.key_function(show, exec, func, false, now)?;
+        }
+        Ok(true)
+    }
+
+    /// What a key function does on an executor (press / release).
+    pub fn key_function(
+        &mut self,
+        show: &Show,
+        exec: ExecutorId,
+        func: KeyFunction,
+        pressed: bool,
+        now: f64,
+    ) -> Result<(), StateError> {
+        let e = show
+            .executor(exec)
+            .ok_or(StateError::Unknown("executor", exec))?;
         let seq = match e.assignment {
             Assignment::Sequence(s) => s,
             Assignment::SpeedMaster(m) if func == KeyFunction::Learn && pressed => {

@@ -1249,6 +1249,11 @@ impl Engine {
                     _ => return Err("the executor has no sequence".into()),
                 }
             }
+            Command::ExecTurn { at, steps } => {
+                let id = exec_id(show, st, &at)?;
+                let turned = st.executor_turn(show, id, steps, now).map_err(e)?;
+                return Ok(json!({ "turned": turned }));
+            }
             Command::Page { page } => st.set_page(page),
             Command::Learn { master, at } => {
                 let m = speed_master(show, st, master, &at)?;

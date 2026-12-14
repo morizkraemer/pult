@@ -127,6 +127,7 @@ mod tests {
             fader: Default::default(),
             keys: vec![],
             fixed: false,
+            turns: Default::default(),
         });
         assert!(s.migrate_surfaces());
         assert!(s.executors.is_empty());

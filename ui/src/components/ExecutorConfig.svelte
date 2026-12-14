@@ -12,7 +12,7 @@
   import { ui } from '../lib/ui.svelte';
   import { surfaceOf } from '../lib/controllers';
   import { execKeys, execName, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
-  import type { Assignment, FaderFunction, KeyFunction, Priority } from '../lib/types';
+  import type { Assignment, FaderFunction, KeyFunction, Priority, TurnAction, Turns } from '../lib/types';
   import SpeedMasterPick from './SpeedMasterPick.svelte';
 
   let { onClose }: { onClose?: () => void } = $props();
@@ -63,6 +63,22 @@
     if (!e) return;
     back();
     send({ cmd: 'edit', op: 'assign', page: e.page, slot: e.slot, assignment: e.assignment, fader: f, keys });
+  }
+  // MA3 encoder left / right: what turning does, and (Pult) with the key held.
+  const TURNS: { id: string; label: string; help: string; a: TurnAction | null }[] = [
+    { id: 'value', label: 'Value', help: 'turning moves the fader function', a: { kind: 'value' } },
+    { id: 'step', label: 'Step cues', help: 'left Go-, right Go+', a: { kind: 'keys', left: 'go_back', right: 'go' } },
+    { id: 'top', label: 'Top / Go+', help: 'left back to cue 1, right Go+', a: { kind: 'keys', left: 'top', right: 'go' } },
+    { id: 'off', label: 'Off / Go+', help: 'left Off, right Go+', a: { kind: 'keys', left: 'off', right: 'go' } },
+  ];
+  const turnId = (a: TurnAction | null | undefined) =>
+    !a ? 'none' : a.kind === 'value' ? 'value' : TURNS.find((t) => t.a?.kind === 'keys' && t.a.left === a.left && t.a.right === a.right)?.id ?? 'custom';
+  const turnLabel = (a: TurnAction | null | undefined) =>
+    !a ? 'Nothing' : TURNS.find((t) => t.id === turnId(a))?.label ?? (a.kind === 'keys' ? `${keyLabel(a.left)} / ${keyLabel(a.right)}` : 'Value');
+  const turns = $derived<Turns>(e?.turns ?? {});
+  function setTurns(t: Turns) {
+    if (!e) return;
+    send({ cmd: 'edit', op: 'executor_turns', page: e.page, slot: e.slot, turns: { turn: t.turn ?? { kind: 'value' }, ...(t.hold ? { hold: t.hold } : {}) } });
   }
   const FADERS: { id: FaderFunction; label: string; help: string }[] = [
     { id: 'master', label: 'Master', help: 'intensity of the sequence' },
@@ -137,6 +153,7 @@
         {#if hw?.kind !== 'key'}
           <button type="button" class="tile part fader" class:knob={hw?.kind === 'knob'} class:sel={pane === 'fader'} disabled={!seq} onclick={() => (pane = pane === 'fader' ? 'settings' : 'fader')}>
             <span class="n">{hw?.kind === 'knob' ? 'Knob' : 'Fader'}</span><span class="v">{seq ? faderLabel(e.fader) : sm != null ? 'Speed' : 'Master'}</span>
+            {#if seq && (turnId(turns.turn ?? { kind: 'value' }) !== 'value' || turns.hold)}<span class="tn">Turn {turnLabel(turns.turn ?? { kind: 'value' })}{#if turns.hold}{', held '}{turnLabel(turns.hold)}{/if}</span>{/if}
             {#if hw?.kind === 'knob'}<span class="dial" aria-hidden="true"></span>{:else}<span class="track" aria-hidden="true"></span>{/if}
           </button>
         {/if}
@@ -252,6 +269,20 @@
           <button type="button" class="tile" class:sel={e.fader === f.id} onclick={() => setFader(f.id)}><span class="l">{f.label}</span><span class="n">{f.help}</span></button>
         {/each}
       </div>
+      <div class="sh hk">Turn left / right</div>
+      <div class="list">
+        {#each TURNS as t}
+          <button type="button" class="tile" class:sel={turnId(turns.turn ?? { kind: 'value' }) === t.id} onclick={() => setTurns({ ...turns, turn: t.a ?? undefined })}><span class="l">{t.label}</span><span class="n">{t.help}</span></button>
+        {/each}
+      </div>
+      <div class="sh hk">Key held + turn</div>
+      <div class="list">
+        <button type="button" class="tile" class:sel={!turns.hold} onclick={() => setTurns({ ...turns, hold: null })}><span class="l">Nothing</span><span class="n">the key works as usual</span></button>
+        {#each TURNS as t}
+          <button type="button" class="tile" class:sel={!!turns.hold && turnId(turns.hold) === t.id} onclick={() => setTurns({ ...turns, hold: t.a })}><span class="l">{t.label}</span><span class="n">{t.help}</span></button>
+        {/each}
+      </div>
+      <div class="dim note">Turn functions need an endless encoder or the screen knob. Knobs with an end stop (like the F1's) always move the value. With a hold layer, Go / Toggle / Off on the key fire when you let go, and not at all if you turned.</div>
     {:else if pane === 'object'}
       <div class="sh">Sequences</div>
       <div class="list">
@@ -399,6 +430,7 @@
   .dpart { background: #101010; height: 52px; }
   .dial { position: absolute; right: 10px; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; border: 4px solid #3a3a3a; border-bottom-color: transparent; transform: rotate(0deg); }
   .fader:disabled .v { color: #777; }
+  .tn { font-size: 10px; color: #9a9a9a; padding-right: 48px; }
   .track { position: absolute; right: 14px; top: 10px; bottom: 10px; width: 4px; background: #333; border-radius: 2px; }
   .track::after { content: ''; position: absolute; left: -7px; right: -7px; bottom: 30%; height: 10px; background: #5a5a5a; border-radius: 1px; }
   .note { font-size: 11px; padding: 4px 0; }

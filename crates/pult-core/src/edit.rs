@@ -318,6 +318,12 @@ pub enum Edit {
         slot: u16,
         keys: Vec<KeyFunction>,
     },
+    /// Sets what turning an executor's encoder does (and with its key held).
+    ExecutorTurns {
+        page: u16,
+        slot: u16,
+        turns: crate::model::Turns,
+    },
     ClearSlot {
         page: u16,
         slot: u16,
@@ -1413,6 +1419,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     }
                 }),
             );
+            let turns = existing.map(|e| e.turns).unwrap_or_default();
             upsert(
                 &mut show.executors,
                 Executor {
@@ -1423,6 +1430,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     fader,
                     keys,
                     fixed,
+                    turns,
                 },
                 |e| e.id,
             );
@@ -1436,6 +1444,14 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 .find(|e| e.page == page && e.slot == slot)
                 .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
             e.keys = one_key(keys);
+        }
+        Edit::ExecutorTurns { page, slot, turns } => {
+            let e = show
+                .executors
+                .iter_mut()
+                .find(|e| e.page == page && e.slot == slot)
+                .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
+            e.turns = turns;
         }
         Edit::ClearSlot { page, slot } => {
             remove(&mut show.executors, |e| e.page == page && e.slot == slot)
@@ -1871,6 +1887,7 @@ fn copy_page(show: &mut Show, from: u16, to: u16, moving: bool) -> Result<(), Ed
                     id: next,
                     page: to,
                     fixed: false,
+                    turns: Default::default(),
                     ..e.clone()
                 }
             })

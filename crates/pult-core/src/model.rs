@@ -2356,6 +2356,37 @@ pub struct Executor {
     /// MA3 Fix: shown at its slot on every page, covering that slot there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fixed: bool,
+    /// What turning its endless encoder (or the screen knob) does, also
+    /// with its key held (MA3 encoder left / right handles).
+    #[serde(default, skip_serializing_if = "Turns::is_default")]
+    pub turns: Turns,
+}
+
+/// One way of turning an executor's encoder: move its value (the fader
+/// function), or fire a key function per detent left / right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TurnAction {
+    #[default]
+    Value,
+    Keys { left: KeyFunction, right: KeyFunction },
+}
+
+/// MA3 encoder left / right handles of an executor, plus a Pult layer:
+/// turning while its key is held (`hold`). With a hold layer the key's
+/// press-only functions (Go, Toggle …) fire on release, and only when the
+/// encoder was not turned meanwhile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Turns {
+    #[serde(default)]
+    pub turn: TurnAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<TurnAction>,
+}
+impl Turns {
+    pub fn is_default(&self) -> bool {
+        *self == Turns::default()
+    }
 }
 
 /// An executor page with a name (MA3 Page pool entry).
