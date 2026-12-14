@@ -92,7 +92,7 @@
   {#each placed as e (e.slot)}
     {@const x = views.get(e.slot)}
     {#if x}
-      <div class="ex {e.kind}" style="{area(e)};--rail:{rails(x) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined}>
+      <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key} style="{area(e)};--rail:{rails(x) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined}>
         {#if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} />
           {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} />{/if}
@@ -119,8 +119,10 @@
 </div>
 
 <style>
-  .sv { position: relative; height: 100%; min-height: 0; display: grid; gap: 2px; padding: 3px; box-sizing: border-box; overflow: hidden; }
+  .sv { position: relative; height: 100%; min-height: 0; display: grid; gap: 4px; padding: 3px; box-sizing: border-box; overflow: hidden; }
   .ex { min-width: 0; min-height: 0; display: flex; border-top: 3px solid var(--rail); }
+  /* A fader or knob and its key: one framed tile, so it reads as one executor. */
+  .ex.grp { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); border-radius: 4px; padding: 2px; background: rgba(255, 255, 255, .015); box-sizing: border-box; }
   .ex.key :global(.sk) { flex: 1; height: auto; min-height: 0; }
   .ex :global(.col) { min-height: 0; }
   .ex :global(.kd), .ex :global(.kt) { flex: 1; min-width: 0; }

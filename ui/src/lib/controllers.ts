@@ -15,6 +15,7 @@
 
 import type { Binding, InputControl, InputMode, InputTarget, Show } from './types';
 
+/** key and pad are both buttons; pad is only the look (a square pad). */
 export type CtlKind = 'knob' | 'fader' | 'key' | 'pad' | 'encoder';
 export interface Ctl {
   id: string;
@@ -122,7 +123,7 @@ export function surfaceExecs(c: Controller): SurfaceExec[] {
     const m = links[k.id] ? mains.find((x) => x.id === links[k.id]) : undefined;
     if (m && !keyOf.has(m.id) && !alone(m.id)) { keyOf.set(m.id, k); used.add(k.id); }
   }
-  const free = (x: number, y: number) => keys.find((k) => k.kind === 'key' && k.x === x && k.y === y && !used.has(k.id) && !alone(k.id) && !links[k.id]);
+  const free = (x: number, y: number) => keys.find((k) => k.x === x && k.y === y && !used.has(k.id) && !alone(k.id) && !links[k.id]);
   const grab = (m: Ctl, dy: number) => {
     if (keyOf.has(m.id) || alone(m.id)) return;
     const k = free(m.x, m.y + dy);
@@ -362,7 +363,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: 'f1', name: 'Traktor Kontrol F1', match: 'traktor kontrol f1',
-    note: 'Knobs, 16 pads, 4 faders with the Stop key under them: 24 executors. Top buttons = Label, Move, Delete, Update, Store, Clear, Calc; Shift = pads mode (ring), Browse = focused value.',
+    note: '4 knobs with the pad under them, 12 pads, 4 faders with the Stop button under them: 20 executors. Top buttons = Label, Move, Delete, Update, Store, Clear, Calc; Shift = pads mode (ring), Browse = focused value.',
     make() {
       const d = draft();
       const k = (x: number, y: number, n: number, name: string) => d.put('key', x, y, note(n), undefined, name);
@@ -435,7 +436,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: 'apc', name: 'Akai APC mini mk2', match: 'apc mini mk2',
-    note: '8 × 8 pads (64 executors), 8 faders with the track key above: 72 executors. 9th fader = Grand master.',
+    note: '8 × 8 pads, 8 faders with the track button above: 72 executors. 9th fader = Grand master.',
     make() {
       const d = draft();
       for (let r = 0; r < 8; r++) for (let x = 0; x < 8; x++) d.put('pad', x, r, note((7 - r) * 8 + x));

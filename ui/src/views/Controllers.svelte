@@ -86,7 +86,7 @@
   // ---- drawing -----------------------------------------------------------
   const CELL = 54;
   const KINDS: { id: CtlKind; label: string }[] = [
-    { id: 'knob', label: 'Knob' }, { id: 'encoder', label: 'Encoder' }, { id: 'fader', label: 'Fader' }, { id: 'key', label: 'Key' }, { id: 'pad', label: 'Pad' },
+    { id: 'knob', label: 'Knob' }, { id: 'encoder', label: 'Encoder' }, { id: 'fader', label: 'Fader' }, { id: 'key', label: 'Button' }, { id: 'pad', label: 'Pad button' },
   ];
   let tool = $state<'select' | CtlKind>('select');
   let sel = $state<string[]>([]);
@@ -432,7 +432,7 @@
             <span class="dim">Executors</span><span class="m">{range(c)}</span>
             <span class="dim">Faders</span><span class="m">{execs.filter((e) => e.kind === 'fader').length}{execs.some((e) => e.kind === 'fader' && !e.key) ? ` (${execs.filter((e) => e.kind === 'fader' && !e.key).length} without a key)` : ''}</span>
             <span class="dim">Knobs</span><span class="m">{execs.filter((e) => e.kind === 'knob').length}</span>
-            <span class="dim">Keys</span><span class="m">{execs.filter((e) => e.kind === 'key').length}</span>
+            <span class="dim">Buttons</span><span class="m">{execs.filter((e) => e.kind === 'key').length}</span>
           </div>
           {#if c.links && Object.keys(c.links).length}<button type="button" class="tile c xs" onclick={resetGroups}>Group like the drawing again</button>{/if}
           {#if surfaceExecs(c).length >= 99}<div class="hint err">A surface has at most 99 executors; the rest play nothing.</div>{/if}

@@ -80,8 +80,11 @@ executors (MA3 way), for example on a fader and on a button.
    selected it learns only those.
 
 The **Kontrol F1** template, as surface 1:
-knobs = 101-104, the 16 pads = 105-120, faders with the Stop key under them =
-121-124 (the F1's own defaults use the same numbers when it is surface 1).
+knobs with the pad under them = 101-104, the other 12 pads = 105-116, faders
+with the Stop button under them = 117-120 (the F1's own defaults use the same
+numbers when it is surface 1). Pads and keys are both *buttons*: a pad is only
+drawn differently, and a knob or fader takes the button under it either way.
+On screen, a knob or fader and its button share one faint frame.
 Its top buttons are extras on the F1's default keys: Sync = Label, Quant =
 Move, Capture = Delete, Type = Update, Size = Store, Browse button = Clear,
 encoder push = Calc, Shift = pads mode (ring), Browse = focused value.

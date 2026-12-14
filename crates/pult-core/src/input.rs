@@ -1665,9 +1665,9 @@ impl Profile {
         let mut out = Vec::new();
         if self.id == "kontrol-f1" {
             // Surface 1 in reading order (ui/src/lib/controllers.ts, F1
-            // template): knobs 101-104, pads 105-120, faders with the
-            // Stop key under them 121-124. Every control group is one
-            // executor (14 Dec).
+            // template): knobs with the pad under them 101-104, the other
+            // pads 105-116, faders with the Stop button under them
+            // 117-120. Every control group is one executor (14 Dec).
             for col in 0..4u8 {
                 let c = col as u16;
                 out.push(b(
@@ -1682,7 +1682,7 @@ impl Profile {
                     out.push(b(
                         note(row * 4 + col),
                         InputTarget::ExecutorKey {
-                            slot: 105 + row as u16 * 4 + c,
+                            slot: if row == 0 { 101 + c } else { 105 + (row as u16 - 1) * 4 + c },
                             key: 0,
                             page: None,
                         },
@@ -1692,7 +1692,7 @@ impl Profile {
                 out.push(b(
                     Control::PitchBend { channel: col + 5 },
                     InputTarget::ExecutorFader {
-                        slot: 121 + c,
+                        slot: 117 + c,
                         page: None,
                     },
                     InputMode::Auto,
@@ -1700,7 +1700,7 @@ impl Profile {
                 out.push(b(
                     note(29 + col),
                     InputTarget::ExecutorKey {
-                        slot: 121 + c,
+                        slot: 117 + c,
                         key: 0,
                         page: None,
                     },
@@ -2752,12 +2752,12 @@ mod tests {
             .iter_mut()
             .find(|e| e.page == 1 && e.slot == 102)
             .unwrap();
-        e.slot = 106;
+        e.slot = 102;
         e.keys = vec![crate::model::KeyFunction::Select];
         let id = e.id;
         let mut st = EngineState::default();
         let mut rt = InputRuntime::default();
-        // Pads mode off: pad 2 is executor 1.106 (F1 surface 1).
+        // Pads mode off: pad 2 is executor 1.102 (F1 surface 1).
         let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.0);
         assert_eq!(out, vec![ScreenEvent::Select { executor: id }]);
         assert!(rt
@@ -2775,12 +2775,12 @@ mod tests {
         let mut st = EngineState::default();
         let mut rt = InputRuntime::default();
         rt.typing = true;
-        // Pads mode off: pad 2 is executor 1.106.
+        // Pads mode off: pad 2 is executor 1.102.
         let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.0);
         assert_eq!(
             out,
             vec![ScreenEvent::Object {
-                text: "Executor 1.106".into()
+                text: "Executor 1.102".into()
             }]
         );
         assert!(rt
@@ -2837,7 +2837,7 @@ mod tests {
         assert_eq!(
             pad5.target,
             InputTarget::ExecutorKey {
-                slot: 109,
+                slot: 105,
                 key: 0,
                 page: None
             }

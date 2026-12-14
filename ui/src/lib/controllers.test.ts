@@ -6,20 +6,19 @@ const tpl = (id: string, dev = '', number = 1) => fromTemplate(TEMPLATES.find((t
 const at = (c: Controller, x: number, y: number) => c.ctls.find((k) => k.x === x && k.y === y)!;
 
 describe('surfaces', () => {
-  it('F1 as surface 1: knobs 101-104, pads 105-120, faders with Stop 121-124 (like the engine defaults)', () => {
+  it('F1 as surface 1: knobs with the pad below 101-104, pads 105-116, faders with Stop 117-120 (like the engine defaults)', () => {
     const c = tpl('f1', 'Traktor Kontrol F1');
     const ex = surfaceExecs(c);
-    expect(ex).toHaveLength(24);
-    expect(ex.slice(0, 4).map((e) => [e.slot, e.kind, !!e.key])).toEqual([[101, 'knob', false], [102, 'knob', false], [103, 'knob', false], [104, 'knob', false]]);
+    expect(ex).toHaveLength(20);
+    expect(ex.slice(0, 4).map((e) => [e.slot, e.kind, e.key?.name])).toEqual([[101, 'knob', 'Pad 1'], [102, 'knob', 'Pad 2'], [103, 'knob', 'Pad 3'], [104, 'knob', 'Pad 4']]);
     expect(ex[4].slot).toBe(105);
-    expect(ex[4].key?.name).toBe('Pad 1');
-    expect(ex[8].key?.name).toBe('Pad 5');
-    expect(ex[20]).toMatchObject({ slot: 121, kind: 'fader' });
-    expect(ex[20].key?.name).toBe('Stop 1');
+    expect(ex[4].key?.name).toBe('Pad 5');
+    expect(ex[16]).toMatchObject({ slot: 117, kind: 'fader' });
+    expect(ex[16].key?.name).toBe('Stop 1');
     const b = bindingsFor(c);
-    expect(b.find((x) => x.control.type === 'note' && x.control.number === 30)!.target).toEqual({ kind: 'executor_key', slot: 122, key: 0 });
+    expect(b.find((x) => x.control.type === 'note' && x.control.number === 30)!.target).toEqual({ kind: 'executor_key', slot: 118, key: 0 });
     expect(b.find((x) => x.control.type === 'pitch_bend' && x.control.channel === 1)!.target).toEqual({ kind: 'executor_fader', slot: 101 });
-    expect(b.find((x) => x.control.type === 'note' && x.control.number === 4)!.target).toEqual({ kind: 'executor_key', slot: 109, key: 0 });
+    expect(b.find((x) => x.control.type === 'note' && x.control.number === 4)!.target).toEqual({ kind: 'executor_key', slot: 105, key: 0 });
     expect(b.find((x) => x.control.type === 'cc')!.mode).toBe('relative_twos');
     expect(b.find((x) => x.control.type === 'note' && x.control.number === 23)!.target).toEqual({ kind: 'key', key: 'Clear' });
     expect(bindingsFor(tpl('f1'))).toEqual([]);
