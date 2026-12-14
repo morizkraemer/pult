@@ -8,10 +8,9 @@
   import { calc } from '../lib/calc.svelte';
   import { speedMasterText } from '../lib/executors';
   import type { Priority, Sequence } from '../lib/types';
-  import SpeedMasterPick from './SpeedMasterPick.svelte';
-  import AppearancePick from './AppearancePick.svelte';
   import Look from './Look.svelte';
-  import Dropdown from './Dropdown.svelte';
+  import PickDropdown, { type PickSpec } from './PickDropdown.svelte';
+  import { appearanceSpec, speedMasterSpec } from '../lib/pickSpecs';
   import { holdAction } from '../lib/swipey.svelte';
   import { findLook } from '../lib/appearance';
 
@@ -33,7 +32,6 @@
   const nextPrio = (s: Sequence) => PRIOS[(PRIOS.indexOf(s.priority ?? 'normal') + 1) % PRIOS.length];
 
   let naming = $state(false);
-  let pick = $state<'speed' | 'rate' | 'look' | 'excl' | null>(null);
   // Exclusive groups 1-16 (Pult): a Go on one sequence turns the others in its group off.
   const XG = Array.from({ length: 16 }, (_, i) => i + 1);
   const members = (n: number) => (engine.show?.sequences ?? []).filter((x) => x.exclusive_group === n && x.id !== id);
@@ -46,17 +44,24 @@
 
   // Lit tiles (Moriz, 13 Dec): the function name is the big text; an on/off
   // setting turns green when on, a value setting shows its value under the name.
-  // A cycling tile (tap = next value) also has `opts`: hold or right-click opens them as a list.
-  type Opt = { id: string; label: string };
-  type Tile = { k: string; v?: string; on?: boolean; tap: (el: Element) => void; opts?: Opt[]; cur?: string; set?: (id: string) => void };
-  let list = $state<{ t: Tile; at: DOMRect } | null>(null);
+  // A tile with a list (`dd`) opens it in Pult's Dropdown: on tap when it has no
+  // `tap` of its own, and on hold or right-click (a cycling tile taps to the next value).
+  type Tile = { k: string; v?: string; on?: boolean; tap?: (el: Element) => void; dd?: () => PickSpec };
+  let list = $state<{ spec: PickSpec; at: DOMRect } | null>(null);
   let holdAt: DOMRect | null = null;
+  const openList = (el: Element, spec: PickSpec) => (list = { spec, at: el.getBoundingClientRect() });
+  const optSpec = (title: string, opts: { id: string; label: string }[], cur: string, set: (id: string) => void): PickSpec =>
+    ({ title, numbers: false, choices: opts.map((o) => ({ words: o.id, no: '', name: o.label, on: o.id === cur })), onpick: (w) => w != null && set(w) });
+  const lookTile = (): PickSpec => appearanceSpec(engine.show, 'Appearance', seq?.appearance, 'None', setLook);
+  const exclSpec = (): PickSpec => ({ title: 'Exclusive group', none: true, noneOn: !seq?.exclusive_group,
+    choices: XG.map((n) => { const m = members(n); return { words: String(n), no: String(n), name: m.length ? m.map((x) => x.name || `Seq ${x.id}`).join(', ') : 'empty', on: seq?.exclusive_group === n }; }),
+    onpick: (w) => upd({ exclusive_group: w == null ? 0 : Number(w) }) });
   const groups = $derived<{ name: string; span: number; tiles: Tile[] }[]>(seq ? [
     { name: 'Playback', span: 4, tiles: [
       { k: 'Tracking', on: seq.tracking, tap: () => upd({ tracking: !seq.tracking }) },
       { k: 'Wrap around', on: seq.wrap, tap: () => upd({ wrap: !seq.wrap }) },
       { k: 'Priority', v: cap(seq.priority ?? 'normal'), tap: () => upd({ priority: nextPrio(seq) }),
-        opts: PRIOS.map((p) => ({ id: p, label: cap(p) })), cur: seq.priority ?? 'normal', set: (p) => upd({ priority: p }) },
+        dd: () => optSpec('Priority', PRIOS.map((p) => ({ id: p, label: cap(p) })), seq.priority ?? 'normal', (p) => upd({ priority: p })) },
       { k: 'Move in black (MIB)', on: !!seq.mib, tap: () => upd({ mib: !seq.mib }) },
     ] },
     { name: 'Off and restart', span: 4, tiles: [
@@ -66,7 +71,7 @@
       { k: 'Off after last cue', on: seq.off_trigger?.kind === 'follow' || seq.off_trigger?.kind === 'wait', tap: () => upd({ off_trigger: seq.off_trigger && seq.off_trigger.kind !== 'go' ? { kind: 'go' } : { kind: 'follow' } }) },
       // MA3 Restart Mode: where Go / Flash / Temp start after Off (a loaded cue wins).
       { k: 'Restart', v: RESTART_TEXT[seq.restart ?? 'first'], tap: () => upd({ restart: RESTARTS[(RESTARTS.indexOf(seq.restart ?? 'first') + 1) % RESTARTS.length] }),
-        opts: RESTARTS.map((r) => ({ id: r, label: RESTART_TEXT[r] })), cur: seq.restart ?? 'first', set: (r) => upd({ restart: r }) },
+        dd: () => optSpec('Restart', RESTARTS.map((r) => ({ id: r, label: RESTART_TEXT[r] })), seq.restart ?? 'first', (r) => upd({ restart: r })) },
     ] },
     { name: 'Fader', span: 2, tiles: [
       { k: 'Auto start', on: seq.auto_start, tap: () => upd({ auto_start: !seq.auto_start }) },
@@ -74,8 +79,10 @@
     ] },
     // MA3 Sequence Settings: Speed Master (phasers) and Rate Master (cue times).
     { name: 'Masters', span: 2, tiles: [
-      { k: 'Speed master', v: seq.speed_master ? `3.${seq.speed_master} · ${speedMasterText(engine.snap, seq.speed_master)}` : 'None · own Speed fader', tap: () => (pick = pick === 'speed' ? null : 'speed') },
-      { k: 'Rate master', v: seq.rate_master ? `3.${seq.rate_master} · ${speedMasterText(engine.snap, seq.rate_master)}` : 'None · own Rate fader', tap: () => (pick = pick === 'rate' ? null : 'rate') },
+      { k: 'Speed master', v: seq.speed_master ? `3.${seq.speed_master} · ${speedMasterText(engine.snap, seq.speed_master)}` : 'None · own Speed fader',
+        dd: () => speedMasterSpec(engine.show, engine.snap, 'Speed master', seq.speed_master, 'own Speed fader', (n) => upd({ speed_master: n ?? 0 })) },
+      { k: 'Rate master', v: seq.rate_master ? `3.${seq.rate_master} · ${speedMasterText(engine.snap, seq.rate_master)}` : 'None · own Rate fader',
+        dd: () => speedMasterSpec(engine.show, engine.snap, 'Rate master', seq.rate_master, 'own Rate fader', (n) => upd({ rate_master: n ?? 0 })) },
     ] },
   ] : []);
 </script>
@@ -95,48 +102,30 @@
             <button type="button" class="st val wide" onclick={() => (naming = true)}><span class="big">Name</span><span class="sv">{seq.name}</span><span class="ch">›</span></button>
           {/if}
           <!-- MA3 Sequence Settings > Appearance: shown on the pool tile and the executor. -->
-          <button type="button" class="st val lkb" class:sel={pick === 'look'} onclick={() => (pick = pick === 'look' ? null : 'look')}>
+          <button type="button" class="st val lkb" class:sel={list?.spec.title === 'Appearance'} onclick={(e) => openList(e.currentTarget, lookTile())} use:holdAction={() => holdAt && (list = { spec: lookTile(), at: holdAt })}
+            onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())}>
             {#if look}<span class="lkw"><Look {look} inset={2} /></span>{/if}<span class="big">Appearance</span><span class="sv">{look ? `${look.id} ${look.name}` : 'None'}</span><span class="ch">›</span></button>
-          <button type="button" class="st val" class:sel={pick === 'excl'} onclick={() => (pick = pick === 'excl' ? null : 'excl')}><span class="big">Exclusive group</span><span class="sv">{xgText}</span><span class="ch">›</span></button>
+          <button type="button" class="st val" class:sel={list?.spec.title === 'Exclusive group'} onclick={(e) => openList(e.currentTarget, exclSpec())} use:holdAction={() => holdAt && (list = { spec: exclSpec(), at: holdAt })}
+            onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())}><span class="big">Exclusive group</span><span class="sv">{xgText}</span><span class="ch">›</span></button>
         </div>
       </div>
       {#each groups as g (g.name)}
         <div class="grp" style="grid-column:span {span(g.span)}"><div class="sh">{g.name}</div>
           <div class="tiles" style="grid-template-columns:repeat({span(g.span)},minmax(0,1fr))">
             {#each g.tiles as t (t.k)}
-              <button type="button" class="st" class:tg={t.v === undefined} class:val={t.v !== undefined} class:on={!!t.on} class:sel={(t.k === 'Speed master' && pick === 'speed') || (t.k === 'Rate master' && pick === 'rate')}
-                aria-pressed={t.v === undefined ? !!t.on : undefined} onclick={(e) => t.tap(e.currentTarget)}
-                use:holdAction={t.opts ? () => holdAt && (list = { t, at: holdAt }) : null}
-                onpointerdown={(e) => { if (t.opts) holdAt = e.currentTarget.getBoundingClientRect(); }}>
+              <button type="button" class="st" class:tg={t.v === undefined} class:val={t.v !== undefined} class:on={!!t.on} class:sel={!!t.dd && !t.tap && list?.at != null && list.spec.title.endsWith(t.k)}
+                aria-pressed={t.v === undefined ? !!t.on : undefined} aria-haspopup={t.dd ? 'listbox' : undefined}
+                onclick={(e) => (t.tap ? t.tap(e.currentTarget) : t.dd && openList(e.currentTarget, t.dd()))}
+                use:holdAction={t.dd ? () => holdAt && t.dd && (list = { spec: t.dd(), at: holdAt }) : null}
+                onpointerdown={(e) => { if (t.dd) holdAt = e.currentTarget.getBoundingClientRect(); }}>
                 <span class="big">{t.k}</span>{#if t.v !== undefined}<span class="sv">{t.v}</span><span class="ch">›</span>{/if}</button>
             {/each}
           </div>
         </div>
       {/each}
     </div>
-    {#if pick === 'look'}
-      <div class="mp"><AppearancePick value={seq.appearance} onPick={(n) => { setLook(n); pick = null; }} /></div>
-    {:else if pick === 'excl'}
-      <div class="mp xg">
-        <button type="button" class="st tg" class:on={!seq.exclusive_group} onclick={() => { upd({ exclusive_group: 0 }); pick = null; }}><span class="big">None</span></button>
-        {#each XG as n}
-          {@const m = members(n)}
-          <button type="button" class="st val" class:sel={seq.exclusive_group === n} onclick={() => { upd({ exclusive_group: n }); pick = null; }}>
-            <span class="big">Group {n}</span><span class="sv">{m.length ? m.map((x) => x.name || `Seq ${x.id}`).join(', ') : 'empty'}</span></button>
-        {/each}
-      </div>
-    {:else if pick}
-      {@const which = pick}
-      <div class="mp"><SpeedMasterPick value={which === 'speed' ? seq.speed_master : seq.rate_master} none={which === 'speed' ? 'own Speed fader' : 'own Rate fader'}
-        onPick={(n) => { upd(which === 'speed' ? { speed_master: n ?? 0 } : { rate_master: n ?? 0 }); pick = null; }} /></div>
-    {/if}
   {/if}
-  {#if list}
-    {@const L = list}
-    <Dropdown at={L.at} title={L.t.k} numbers={false} focus={false}
-      choices={(L.t.opts ?? []).map((o) => ({ words: o.id, no: '', name: o.label, on: o.id === L.t.cur }))}
-      onpick={(w) => { if (w != null) L.t.set?.(w); list = null; }} onclose={() => (list = null)} />
-  {/if}
+  {#if list}<PickDropdown at={list.at} spec={list.spec} onclose={() => (list = null)} />{/if}
 </div>
 
 <style>
@@ -157,10 +146,6 @@
   .st.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .wide { grid-column: span 2; }
   .st input { width: 100%; height: 26px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
-  .mp { margin-top: 8px; }
-  .xg { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 3px; }
-  .xg .st { height: 56px; }
-  .xg .big { font-size: 14px; }
   .lkw { position: absolute; right: 26px; top: 8px; width: 46px; height: 32px; overflow: hidden; }
   .lkw :global(.look) { background-color: #363636; }
 </style>

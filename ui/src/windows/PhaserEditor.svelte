@@ -24,7 +24,8 @@
   import PhaserCurves from '../components/PhaserCurves.svelte';
   import PhaserSheet from '../components/PhaserSheet.svelte';
   import PhaserStepBar from '../components/PhaserStepBar.svelte';
-  import SpeedMasterPick from '../components/SpeedMasterPick.svelte';
+  import PickDropdown, { type PickSpec } from '../components/PickDropdown.svelte';
+  import { speedMasterSpec } from '../lib/pickSpecs';
   import { speedMasterText } from '../lib/executors';
   import { SHORT } from '../lib/attributes';
   import { FORMS } from '../lib/phaserForms';
@@ -88,13 +89,15 @@
   let editing = $state<{ key: string; text: string } | null>(null);
   // MA3 SpeedMaster layer: the phaser's own link to a speed master; none =
   // it follows the sequence it plays in (Sequence Settings Speed Master).
-  let pickMaster = $state(false);
+  // Every ▾ and the Speed master tile open Pult's Dropdown (one at a time).
+  let dd = $state<{ spec: PickSpec; at: DOMRect } | null>(null);
+  const openDd = (el: Element, spec: PickSpec) => (dd = { spec, at: el.getBoundingClientRect() });
   const masterLabel = $derived.by(() => {
     if (!p) return '';
     const m = p.speed_master;
     return m == null ? 'None · follows its sequence' : `Speed 3.${m} · ${speedMasterText(engine.snap, m)}`;
   });
-  type Setting = { k: string; v: string; edit?: { get: () => number; set: (n: number) => void; unit: string }; tap?: () => void };
+  type Setting = { k: string; v: string; edit?: { get: () => number; set: (n: number) => void; unit: string }; tap?: (el: Element) => void };
   const pctEdit = (get: (q: Phaser) => number | undefined, put: (q: Phaser, v: number) => void, max = 1) =>
     ({ get: () => (get(p!) ?? 1) * 100, set: (n: number) => pe.update((q) => put(q, Math.max(0, Math.min(max, n / 100)))), unit: '%' });
   const settingsTiles = $derived.by<Setting[]>(() => {
@@ -102,7 +105,8 @@
     const from = p.phase_from ?? 0, to = p.phase_to ?? 0;
     return [
       { k: 'SPEED', v: `${speedText(p, pe.speed).bpm} · ${speedText(p, pe.speed).hz} · ${speedText(p, pe.speed).sec}`, edit: { get: () => p.bpm, set: (n) => pe.update((q) => { q.bpm = Math.max(0, n); }), unit: 'BPM' } },
-      { k: 'SPEED MASTER', v: masterLabel, tap: () => (pickMaster = !pickMaster) },
+      { k: 'SPEED MASTER', v: masterLabel, tap: (el) => openDd(el, speedMasterSpec(show, engine.snap, 'Phaser Speed master', p.speed_master, 'follows its sequence',
+        (n) => pe.update((q) => { if (n == null) delete q.speed_master; else q.speed_master = n; }))) },
       { k: 'PHASE', v: `${Math.round(from)} → ${Math.round(to)}`, edit: { get: () => to, set: (n) => pe.update((q) => { q.phase_to = n; }), unit: '° to' } },
       // MA3 Width: % of a beat (200 % = two beats); Measure: beats in a cycle.
       { k: 'WIDTH', v: `${Math.round((p.width ?? 1) * 100)} %${p.steps.some((s) => s.width != null) ? ' · per step' : ''}`,
@@ -126,9 +130,9 @@
       { k: 'STORE', v: 'Store Preset …', tap: () => { ui.line = ''; ui.type('Store Preset '); } },
     ];
   });
-  function startEdit(s: Setting) {
+  function startEdit(s: Setting, el: Element) {
     if (s.edit) editing = { key: s.k, text: String(+s.edit.get().toFixed(2)) };
-    else s.tap?.();
+    else s.tap?.(el);
   }
   function commitEdit(s: Setting) {
     const n = parseFloat(editing?.text ?? '');
@@ -144,9 +148,14 @@
   let wrapH = $state(0);
   const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40)
     : Math.min(W * (mode === 'large' ? 0.52 : 0.55), (wrapH || H - 40) - 8)));
-  let forms = $state(false);
+  const formSpec = (): PickSpec => ({ title: `Form · replaces the ${twoD ? 'Pan and Tilt' : attr} steps`, numbers: false,
+    choices: FORMS.map((f) => ({ words: f, no: '', name: f, on: false })), onpick: (f) => { if (f) { pe.form(f as (typeof FORMS)[number]); pe.flush(); } } });
   let transpose = $state(false);
-  let shapeMenu = $state(false);
+  // MA3 2.4 Shapes: link the phaser to a shape; shape values show ‹grey›, values set here win.
+  const shapeSpec = (): PickSpec => ({ title: 'Shape',
+    choices: (show?.shapes ?? []).map((sh) => ({ words: String(sh.id), no: String(sh.id), name: sh.name, on: p?.shape === sh.id })),
+    actions: pe.shape ? [{ label: 'Reset to shape', run: () => pe.resetToShape() }, { label: 'Unlink shape', run: () => pe.unlinkShape() }] : [],
+    onpick: (w) => w != null && pe.linkShape(Number(w)) });
   // ‹grey› = from the linked shape, not set here.
   const inh = (i: number, f: StepField) => !!p && inherited(p, i, f);
   const run = (fn: () => void) => { fn(); pe.flush(); };
@@ -186,7 +195,11 @@
   }
 
   // ---------------------------------------------------------- attribute picker
-  let picker = $state(false);
+  // The attributes in this phaser (pick = show it), then the ones that can be added.
+  const attrSpec = (): PickSpec => ({ title: 'Phaser attributes', numbers: false,
+    choices: [...pe.attrs.map((a) => ({ words: a, no: '', name: a, on: a === attr })), ...addable.map((a) => ({ words: '+' + a, no: '', name: `+ ${a}`, note: 'add', on: false }))],
+    actions: pe.attrs.length > 1 ? [{ label: `Remove ${attr} from this phaser`, run: () => pe.removeAttr(attr) }] : [],
+    onpick: (w) => { if (!w) return; if (w.startsWith('+')) pe.addAttr(w.slice(1)); else pe.chosenAttr = w; } });
   const addable = $derived.by(() => {
     if (!show) return [];
     const have = new Set(pe.attrs);
@@ -243,7 +256,7 @@
       <button type="button" class="chip" onclick={() => { pe.addPoint(true); pe.flush(); }}>+ Rel point</button>
       {#if mode === 'large'}<button type="button" class="chip" disabled={(p?.steps.length ?? 0) <= 1 || pe.selStep === null} onclick={() => { pe.deleteStep(); pe.flush(); }}>Delete point</button>{/if}
     {/if}
-    <button type="button" class="chip" class:on={forms} onclick={() => (forms = !forms)}>Form ▾</button>
+    <button type="button" class="chip" class:on={dd?.spec.title.startsWith('Form')} onclick={(e) => openDd(e.currentTarget, formSpec())}>Form ▾</button>
     {#if twoD}
       <!-- The calculator's Spline mode (Proportional / Free). -->
       <button type="button" class="chip" title="Spline: P = handles scale with the step change, F = free (bends any axis)"
@@ -298,8 +311,8 @@
       <button type="button" class="chip" aria-label="Previous phaser" onclick={() => cycle(-1)}>◀</button>
       {#if p}<b class="nm"><span class="m">{pe.label}</span> {pe.name}</b>{:else}<b>No phaser</b>{/if}
       <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}>▶</button>
-      {#if p}<button type="button" class="chip" class:on={picker} onclick={() => (picker = !picker)}>{twoD ? 'Pan + Tilt' : attr} ▾</button>{/if}
-      {#if p && mode !== 'small'}<button type="button" class="chip" class:on={shapeMenu} class:ph={!!pe.shape} onclick={() => (shapeMenu = !shapeMenu)}>{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} ▾</button>{/if}
+      {#if p}<button type="button" class="chip" class:on={dd?.spec.title === 'Phaser attributes'} onclick={(e) => openDd(e.currentTarget, attrSpec())}>{twoD ? 'Pan + Tilt' : attr} ▾</button>{/if}
+      {#if p && mode !== 'small'}<button type="button" class="chip" class:on={dd?.spec.title === 'Shape'} class:ph={!!pe.shape} onclick={(e) => openDd(e.currentTarget, shapeSpec())}>{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} ▾</button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
       <span style="flex:1"></span>
       {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : pe.view === 'sheet' ? 'tap a cell to type a value' : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
@@ -310,19 +323,6 @@
       <div class="attrs" role="toolbar" aria-label="Attributes edits change">
         {#each pe.attrs as a (a)}<button type="button" class="ab" class:on={pe.on(a)} aria-pressed={pe.on(a)} onclick={() => pe.toggleOn(a)}>{SHORT[a] ?? a}</button>{/each}
         <button type="button" class="ab all" onclick={() => pe.toggleAllOn()} title="All on / all off">{pe.attrs.every((a) => pe.on(a)) ? 'None' : 'All'}</button>
-      </div>
-    {/if}
-    {#if p && shapeMenu && mode !== 'small'}
-      <!-- MA3 2.4 Shapes: link the phaser to a shape; shape values show ‹grey›, values set here win. -->
-      <div class="tools shapes">
-        {#each show?.shapes ?? [] as sh (sh.id)}
-          <button type="button" class="chip" class:on={p.shape === sh.id} onclick={() => pe.linkShape(sh.id)}>{sh.id} {sh.name}</button>
-        {/each}
-        {#if pe.shape}
-          <span class="dim lbl">·</span>
-          <button type="button" class="chip" onclick={() => pe.resetToShape()}>Reset to shape</button>
-          <button type="button" class="chip" onclick={() => pe.unlinkShape()}>Unlink shape</button>
-        {/if}
       </div>
     {/if}
     {#if !p}
@@ -469,14 +469,10 @@
                   <input class="m" type="number" step="any" bind:value={editing.text} autofocus onblur={() => commitEdit(s)} aria-label={s.k} />
                 </form>
               {:else}
-                <button type="button" class="tile" onclick={() => startEdit(s)}><span class="n">{s.k}</span><span class="l">{s.v}</span></button>
+                <button type="button" class="tile" onclick={(e) => startEdit(s, e.currentTarget)}><span class="n">{s.k}</span><span class="l">{s.v}</span></button>
               {/if}
             {/each}
           </div>
-          {#if pickMaster}
-            <SpeedMasterPick value={p?.speed_master} none="follows its sequence"
-              onPick={(n) => { pickMaster = false; pe.update((q) => { if (n == null) delete q.speed_master; else q.speed_master = n; }); }} />
-          {/if}
         </section>
       {:else}
         <div class="dim note">Speed, phase, width, transition, accel and decel: the encoder bar's layers. Wings and blocks: MAtricks. Make the window bigger for all settings.</div>
@@ -484,28 +480,7 @@
     </div>
   {/if}
 
-  {#if forms && p}
-    <div class="picker" role="dialog" aria-label="Forms">
-      <div class="row"><span class="dim">Form</span>
-        {#each FORMS as f}<button type="button" class="chip" onclick={() => { pe.form(f); pe.flush(); forms = false; }}>{f}</button>{/each}
-      </div>
-      <div class="row dim small">Replaces the steps of {twoD ? 'Pan and Tilt' : attr} in the {pe.relative ? 'relative' : 'absolute'} layer; speed and phase stay.</div>
-    </div>
-  {/if}
-
-  {#if picker && p}
-    <div class="picker" role="dialog" aria-label="Phaser attributes">
-      <div class="row"><span class="dim">Show</span>
-        {#each pe.attrs as a}<button type="button" class="chip" class:on={a === attr} onclick={() => { pe.chosenAttr = a; picker = false; }}>{a}</button>{/each}
-      </div>
-      {#if addable.length}
-        <div class="row"><span class="dim">Add</span>
-          {#each addable as a}<button type="button" class="chip" onclick={() => { pe.addAttr(a); picker = false; }}>+ {a}</button>{/each}
-        </div>
-      {/if}
-      {#if pe.attrs.length > 1}<div class="row"><button type="button" class="chip red" onclick={() => { pe.removeAttr(attr); picker = false; }}>Remove {attr} from this phaser</button></div>{/if}
-    </div>
-  {/if}
+  {#if dd}<PickDropdown at={dd.at} spec={dd.spec} onclose={() => (dd = null)} />{/if}
 </div>
 {#if p && mode !== 'small'}<PhaserStepBar size={mode === 'large' ? 'L' : 'M'} />{:else if p && PH >= 200}<PhaserStepBar size="S" />{/if}
 </div>
@@ -568,15 +543,10 @@
   .tools .chip { height: 26px; }
   .inh { color: var(--dim, #8f8f8f); }
   .chip.ph { color: var(--phaser); }
-  .tools.shapes { padding: 0 6px 4px; }
   .tools .lbl { align-self: center; font-size: 11px; padding: 0 2px 0 8px; }
   .chip.ed { display: inline-flex; align-items: center; gap: 4px; border-color: var(--sel-edge); }
   .chip.ed input { width: 56px; height: 20px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font-size: 12px; }
   .phases { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px; font-size: 11px; background: var(--win); }
   .pchip { height: 22px; display: inline-flex; align-items: center; padding: 0 6px; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--phaser); font-size: 11px; }
   .small { font-size: 11px; }
-  .picker { position: absolute; z-index: 4; left: 6px; top: calc(var(--bar-h) + 4px); max-width: calc(100% - 12px); padding: 6px; border: 1px solid var(--sel-edge);
-    background: #151510; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
-  .picker .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-  .picker .dim { width: 40px; font-size: 11px; }
 </style>
