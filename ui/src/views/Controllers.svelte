@@ -89,8 +89,8 @@
   ];
   let tool = $state<'select' | CtlKind>('select');
   let sel = $state<string[]>([]);
-  const cols = $derived(Math.max(12, ...(c?.ctls ?? []).map((k) => k.x + 2)));
-  const rows = $derived(Math.max(6, ...(c?.ctls ?? []).map((k) => k.y + 2)));
+  const cols = $derived(Math.max(12, ...(c?.ctls ?? []).map((k) => k.x + 4)));
+  const rows = $derived(Math.max(6, ...(c?.ctls ?? []).map((k) => k.y + 4)));
   const extras = $derived(c ? extraIds(c) : new Set<string>());
   const execs = $derived(c ? surfaceExecs(c) : []);
   /** Executor each control plays (its slot), and its partner in the group. */
@@ -364,7 +364,8 @@
           {/if}
         </div>
         <div class="bw">
-  <div class="board-wrap">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="board-wrap" onpointerdown={(e) => { if (e.target === e.currentTarget && tool === 'select') sel = []; }}>
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="board" bind:this={board} style="width:{cols * CELL}px;height:{rows * CELL}px;--cell:{CELL}px" class:place={tool !== 'select'}
             onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
@@ -515,8 +516,12 @@
   .wait { color: #e2b93b; font-size: 12px; animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .5; } }
   .board-wrap { flex: 1; min-height: 200px; overflow: auto; background: #0e0e0e; border: 1px solid #262626; border-radius: 2px; }
-  .board { position: relative; touch-action: none; user-select: none;
-    background-image: linear-gradient(#1a1a1a 1px, transparent 1px), linear-gradient(90deg, #1a1a1a 1px, transparent 1px); background-size: var(--cell) var(--cell); }
+  .board { position: relative; touch-action: none; user-select: none; }
+  /* The grid fades out over its last cells (right and bottom). */
+  .board::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(#1f1f1f 1px, transparent 1px), linear-gradient(90deg, #1f1f1f 1px, transparent 1px); background-size: var(--cell) var(--cell);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5 * var(--cell)), transparent), linear-gradient(to bottom, #000 calc(100% - 2.5 * var(--cell)), transparent);
+    mask-composite: intersect; -webkit-mask-composite: source-in; }
   .board.place { cursor: copy; }
   .cx { position: absolute; width: calc(var(--cell) - 4px); height: calc(var(--cell) - 4px); border: 1px solid #333; border-left: 3px solid var(--sc); border-radius: 3px; background: #1c1c1c;
     display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 2px 1px; box-sizing: border-box; overflow: hidden; cursor: grab; }
