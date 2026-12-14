@@ -13,8 +13,8 @@
   import { surfaceOf } from '../lib/controllers';
   import { execKeys, execName, KEY_FUNCTIONS, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
   import type { Assignment, FaderFunction, KeyFunction, Priority, TurnAction, Turns } from '../lib/types';
-  import SpeedMasterPick from './SpeedMasterPick.svelte';
   import SequenceSettings from './SequenceSettings.svelte';
+  import AssignList from './AssignList.svelte';
 
   let { onClose }: { onClose?: () => void } = $props();
 
@@ -35,8 +35,9 @@
 
   // What the right-hand pane shows: the settings, or one list to pick from.
   type TurnPane = { layer: 'turn' | 'hold'; side: 'left' | 'right' };
-  type Pane = 'settings' | 'object' | 'fader' | 'display' | { key: number } | TurnPane;
+  type Pane = 'settings' | 'fader' | 'display' | { key: number } | TurnPane;
   let pane = $state<Pane>('settings');
+  let holdsAt = $state<DOMRect | null>(null);
   // Medium and small: one column, one tab per MA3 group.
   type Tab = 'exec' | 'playback' | 'master';
   let tab = $state<Tab>('playback');
@@ -119,7 +120,6 @@
   const gm = $derived(e && typeof e.assignment === 'object' && 'group_master' in e.assignment ? e.assignment.group_master : null);
   const holds = $derived(!e || e.assignment === 'empty' ? 'Nothing'
     : seq ? `Sequence ${seq.id}` : sm != null ? `Speed master 3.${sm}` : gm != null ? `Group ${gm}` : show ? execName(show, e) : '');
-  const hasRate = $derived((show?.executors ?? []).some((x) => x.assignment === 'rate_master' && x.id !== e?.id));
   const MASTER_HELP: Record<string, string> = {
     grand_master: 'The fader scales the intensity of everything on stage, programmer included.',
     rate_master: 'The fader scales every cue fade, delay and wait: 50% is normal, 100% twice as fast, 0 nearly stopped.',
@@ -127,7 +127,7 @@
   const bpm = $derived(sm != null ? engine.snap?.state.speed_bpm?.[String(sm)] ?? null : null);
   let bpmText = $state('');
   // Which side shows in one-column layouts; pickers belong to their side.
-  const paneTab = (p: Pane): Tab | null => p === 'settings' || p === 'object' ? null : p === 'fader' || p === 'display' || isKey(p) || isTurn(p) ? 'exec'
+  const paneTab = (p: Pane): Tab | null => p === 'settings' ? null : p === 'fader' || p === 'display' || isKey(p) || isTurn(p) ? 'exec'
     : 'playback';
   $effect(() => { const t = paneTab(pane); if (t && !wide) tab = t; });
   const tabs = $derived<{ id: Tab; label: string }[]>(!e ? [] : [
@@ -209,7 +209,7 @@
 {#snippet picker()}
   {#if e}
     <div class="ph2">
-      <span class="pt">{#if isTurn(pane)}{pane.layer === 'hold' ? 'Key held + turn' : 'Turn'} {pane.side} does{:else if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'display'}Its label shows{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{:else if pane === 'object'}Executor {e.page}.{e.slot} holds{/if}</span>
+      <span class="pt">{#if isTurn(pane)}{pane.layer === 'hold' ? 'Key held + turn' : 'Turn'} {pane.side} does{:else if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'display'}Its label shows{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{/if}</span>
       <button type="button" class="tile c bk" onclick={isTurn(pane) ? backTurn : back}>{isTurn(pane) ? 'Back' : 'Done'}</button>
     </div>
     {#if pane === 'display'}
@@ -260,28 +260,6 @@
       {/each}
       <div class="dim note">Turning needs an endless encoder or the screen knob; knobs with an end stop (like the F1's) always move the value. With a Key held layer, Go / Toggle / Off on the key fire when you let go, and not at all if you turned.</div>
       {/if}
-    {:else if pane === 'object'}
-      <div class="sh">Sequences</div>
-      <div class="list">
-        {#each show?.sequences ?? [] as s}
-          <button type="button" class="tile" class:sel={seq?.id === s.id} onclick={() => assign({ sequence: s.id })}><span class="l">{s.id} {s.name}</span><span class="n">{s.cues.length} cues</span></button>
-        {/each}
-      </div>
-      <div class="sh">Masters</div>
-      <div class="list">
-        <button type="button" class="tile" class:sel={e.assignment === 'grand_master'} onclick={() => assign('grand_master')}><span class="l">Grand master</span><span class="n">everything on stage</span></button>
-        <button type="button" class="tile" class:sel={e.assignment === 'rate_master'} disabled={hasRate} onclick={() => assign('rate_master')}><span class="l">Rate master</span><span class="n">{hasRate ? 'already on another executor' : 'every cue fade and wait'}</span></button>
-      </div>
-      <div class="sh">Group masters</div>
-      <div class="list">
-        {#each show?.groups ?? [] as g}
-          <button type="button" class="tile" class:sel={gm === g.id} onclick={() => assign({ group_master: g.id })}><span class="l">{g.id} {g.name}</span><span class="n">{g.fixtures.length} fixtures</span></button>
-        {:else}
-          <span class="dim note">No groups yet. Store one first.</span>
-        {/each}
-      </div>
-      <div class="sh">Speed masters</div>
-      <SpeedMasterPick value={sm} none="keep what it holds" onPick={(n) => (n == null ? back() : assign({ speed_master: n }))} />
     {/if}
   {/if}
 {/snippet}
@@ -301,14 +279,15 @@
   {:else}
     <div class="obj">
       {#if !narrow}<span class="k">Holds</span>{/if}
-      <button type="button" class="tile val" class:sel={pane === 'object'} onclick={() => (pane = pane === 'object' ? 'settings' : 'object')}>
+      <button type="button" class="tile val" class:sel={!!holdsAt} onclick={(ev) => (holdsAt = ev.currentTarget.getBoundingClientRect())}>
         {holds}{#if seq}<span class="sub">{seq.name}</span>{:else if gm != null}<span class="sub">{show?.groups.find((g) => g.id === gm)?.name ?? ''} · group master</span>{/if}<span class="ch">›</span>
       </button>
       {#if !onClose}{@render actions()}{/if}
     </div>
-    {#if pane === 'object'}
-      <div class="right">{@render picker()}</div>
-    {:else if wide}
+    {#if holdsAt}
+      <AssignList at={holdsAt} title="Executor {e.page}.{e.slot} holds" current={e.assignment} execId={e.id} onpick={assign} onclose={() => (holdsAt = null)} />
+    {/if}
+    {#if wide}
       <div class="cols wide">
         <div class="left">
           <div class="ch1">This executor<span>{e.page}.{e.slot} only</span></div>
