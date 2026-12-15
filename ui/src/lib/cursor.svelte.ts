@@ -10,6 +10,8 @@
 // Not MA3: MA3's manual documents no list cursor; this is Pult's way to
 // browse long lists with one knob (the F1 browse encoder) or a mouse.
 
+import { listKey, uiMemory } from './uiMemory.svelte';
+
 /** Input mapping encoder index of the "List cursor" target (1-6 are the encoder bar, 0 the focused value). */
 export const LIST_CURSOR = 9;
 
@@ -40,7 +42,7 @@ export function notches(acc: number, dy: number, gap = 0, click = false): { step
   return { steps, rest: t - steps * NOTCH };
 }
 
-interface Ctl { move: (steps: number) => void; press: () => void; show: (on: boolean) => void }
+interface Ctl { move: (steps: number) => void; press: () => void; show: (on: boolean) => void; key?: string }
 
 class Cursor {
   active: Ctl | null = null;
@@ -52,6 +54,7 @@ class Cursor {
     this.active?.show(false);
     this.active = c;
     c.show(true);
+    if (c.key) uiMemory.setActiveCursor(c.key);
   }
   /** A controller encoder (List cursor): one step per tick, whatever the encoder's delta size. */
   turn(delta: number): boolean {
@@ -113,6 +116,11 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
   const box = () => scroller(node);
   const all = () => [...node.querySelectorAll<HTMLElement>(o.items)];
   const find = () => all().find((e) => o.key(e) === cur);
+  // Kept across reloads (lib/uiMemory): where the cursor was, and whether this list had it.
+  if (!opts.modal) node.dataset.listCursor = '';
+  const memKey = opts.modal ? undefined : listKey(node);
+  if (memKey) cur = uiMemory.cursor(memKey);
+  const remember = () => { if (memKey) uiMemory.setCursor(memKey, cur); };
 
   function paint() {
     for (const e of node.querySelectorAll<HTMLElement>('[data-cursor]')) if (!shown || o.key(e) !== cur) delete e.dataset.cursor;
@@ -128,6 +136,7 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
       const j = i >= 0 ? stepIndex(i, steps, items.length) : start;
       if (j < 0) return;
       cur = o.key(items[j]);
+      remember();
       paint();
       reveal(box(), items[j]);
     },
@@ -136,9 +145,10 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
       if (el) (o.press ?? ((e: HTMLElement) => e.click()))(el);
     },
     show(on) { shown = on; paint(); },
+    key: memKey,
   };
   o.ref?.({ move: (n) => { cursor.activate(ctl); ctl.move(n); }, press: () => ctl.press(),
-    first: () => { const it = all()[0]; cur = it ? o.key(it) : undefined; cursor.activate(ctl); paint(); if (it) reveal(box(), it); else box().scrollTop = 0; },
+    first: () => { const it = all()[0]; cur = it ? o.key(it) : undefined; remember(); cursor.activate(ctl); paint(); if (it) reveal(box(), it); else box().scrollTop = 0; },
     activate: () => cursor.activate(ctl) });
   function firstInView(items: HTMLElement[]) {
     const b = box().getBoundingClientRect();
@@ -164,7 +174,7 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
   function down(e: PointerEvent) {
     cursor.activate(ctl);
     const it = (e.target as Element).closest<HTMLElement>(o.items);
-    if (it && node.contains(it)) { cur = o.key(it); paint(); }
+    if (it && node.contains(it)) { cur = o.key(it); remember(); paint(); }
   }
   // Rows re-render (a pool grows, a sheet refreshes): put the frame back on the same key.
   const mo = new MutationObserver(() => { if (shown) { mo.disconnect(); paint(); mo.observe(node, { childList: true, subtree: true }); } });
@@ -180,6 +190,8 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
     cursor.activate(ctl);
     if (on) queueMicrotask(() => reveal(box(), on));
   }
+  // This list had the cursor before the reload: give it back (frame shows once the items are there).
+  else if (memKey && uiMemory.activeCursor === memKey && !cursor.active) cursor.activate(ctl);
   host.addEventListener('wheel', wheel, { passive: false });
   node.addEventListener('pointerdown', down, true);
   return {

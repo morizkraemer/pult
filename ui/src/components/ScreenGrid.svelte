@@ -1,5 +1,6 @@
 <script lang="ts">
   import { scrollbar } from '../lib/scrollbar';
+  import { keepScroll } from '../lib/uiMemory.svelte';
   // The user-defined area of this screen: a dotted grid with windows on it.
   // As on MA3: tap an empty cell to add a window (or drag to draw one), drag
   // a title bar to move, drag the corner to resize, double tap a title bar to
@@ -138,7 +139,7 @@
         <button type="button" class="logo float" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w)}
           onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
       {/if}
-      <div class="wb" class:pool={tile} use:scrollbar style="zoom:{zoom(w)}">
+      <div class="wb" class:pool={tile} use:scrollbar data-keep={`${s.view ?? '-'}:${w.id}:${w.type}`} use:keepScroll={`${s.view ?? '-'}:${w.id}:${w.type}`} style="zoom:{zoom(w)}">
         {#if def}
           <WinCells w={w.w} h={w.h} cw={AW / g.cols} ch={AH / g.rows} zoom={zoom(w)}>
             <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, list: w.settings?.display === 'list', first: typeof w.settings?.firstIndex === 'number' ? w.settings.firstIndex : 1, move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />

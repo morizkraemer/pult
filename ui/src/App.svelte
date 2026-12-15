@@ -1,6 +1,7 @@
 <script lang="ts">
   import { engine } from './lib/engine.svelte';
-  import { screens } from './lib/screen.svelte';
+  import { screens, type Menu as MenuPage } from './lib/screen.svelte';
+  import { uiMemory } from './lib/uiMemory.svelte';
   import CommandLine from './components/CommandLine.svelte';
   import PlaybackBar from './components/PlaybackBar.svelte';
   import EncoderBar from './components/EncoderBar.svelte';
@@ -38,6 +39,10 @@
   syncSurfaces();
   // Tell the engine which screen this is, again whenever the number changes.
   $effect(() => { void screens.number; rights.identify(); });
+  // A reload comes back on the Menu page it was on (scrolls and list cursors: lib/uiMemory).
+  uiMemory.setScreen(screens.number);
+  if (uiMemory.menu) screens.menu = uiMemory.menu as MenuPage;
+  $effect(() => { uiMemory.setScreen(screens.number); uiMemory.setMenu(screens.menu); });
   // A latched Step (presets fill one step each) lets go on Clear and on a new
   // selection: MA3's Step is held, so it never outlives what it was for.
   let stepSel = '';
