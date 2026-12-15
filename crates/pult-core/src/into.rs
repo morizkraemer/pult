@@ -297,11 +297,12 @@ fn set_fields(m: &Matricks) -> Vec<(String, String, Value)> {
 }
 
 /// The MAtricks feature a field belongs to: the grid (Blocks, Groups,
-/// Wings, Width, Shuffle, Shift, Invert and the settings on top) or one
-/// layer (Fade, Delay, Speed, Phase), on any axis.
+/// Wings, Width, Shuffle, Shift, Invert and the settings on top), Align,
+/// or one layer (Fade, Delay, Speed, Phase), on any axis. Align is its own
+/// feature, so a swipe (Delay + Align) and a Wings button combine.
 fn family(field: &str) -> &str {
     match field {
-        "fade" | "delay" | "speed" | "phase" => field,
+        "fade" | "delay" | "speed" | "phase" | "align" => field,
         _ => "grid",
     }
 }
@@ -331,7 +332,7 @@ fn family_fields(m: &Value, plain: &Value, fams: &[String]) -> Vec<(String, Stri
                     out.push((k.clone(), f, v));
                 }
             }
-        } else if fams.iter().any(|x| x == "grid") {
+        } else if fams.iter().any(|x| x == family(k)) {
             out.push((
                 String::new(),
                 k.clone(),
@@ -517,6 +518,28 @@ mod tests {
         let (m, held) = merge_matricks(&half, &m);
         assert!(held);
         assert_eq!((m.x.wings, m.x.phase), (2, None));
+    }
+
+    #[test]
+    fn swipe_with_align_keeps_wings() {
+        // A swipe sets Delay and Align; Wings sets the grid. Each keeps the other.
+        use crate::matricks::Align;
+        let mut swipe = Matricks::default();
+        swipe.x.delay = Some([0.0, 1.0]);
+        swipe.align = Align::Edges;
+        let mut swipe2 = swipe;
+        swipe2.x.delay = Some([0.0, 2.0]);
+        let mut wings = Matricks::default();
+        wings.x.wings = 2;
+        let (m, _) = merge_matricks(&swipe, &Matricks::default());
+        let (m, _) = merge_matricks(&wings, &m);
+        let (m, held) = merge_matricks(&swipe2, &m);
+        assert!(!held);
+        assert_eq!((m.x.wings, m.x.delay, m.align), (2, Some([0.0, 2.0]), Align::Edges));
+        // Wings again takes only the wings out.
+        let (m, held) = merge_matricks(&wings, &m);
+        assert!(held);
+        assert_eq!((m.x.wings, m.x.delay, m.align), (0, Some([0.0, 2.0]), Align::Edges));
     }
 
     #[test]

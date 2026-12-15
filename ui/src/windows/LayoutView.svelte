@@ -30,7 +30,7 @@
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
-  import { NO_AXIS } from '../lib/types';
+  import { NO_AXIS, NO_MATRICKS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cueNum } from '../lib/execDisplay';
   import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
@@ -594,13 +594,18 @@
   /** The target holds the source: Merge, every feature the source sets is in the target as the source has it; Overwrite, the same settings. */
   const mxHolds = (a: number, b: number, mode?: 'overwrite') => {
     const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b);
-    if (!s || !d || mxSet(s.matricks).length === 0) return false;
-    const fams = new Set(mxSet(s.matricks).map(({ k }) => mxFam(k)));
-    const keys = (['x', 'y', 'z'] as const).flatMap((ax) => [...new Set([...Object.keys(s.matricks[ax]), ...Object.keys(d.matricks[ax]), ...MX_LAYERS])].map((k) => ({ ax, k })));
     const top = ['shuffle_mode', 'invert_style', 'transform', 'align'] as const;
-    const topSame = top.every((k) => JSON.stringify((s.matricks as unknown as Record<string, unknown>)[k]) === JSON.stringify((d.matricks as unknown as Record<string, unknown>)[k]));
-    if (mode === 'overwrite') return topSame && keys.every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k));
-    return keys.filter(({ k }) => fams.has(mxFam(k))).every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k)) && (!fams.has('grid') || topSame);
+    const tv = (m: StoredMatricks['matricks'], k: string) => JSON.stringify((m as unknown as Record<string, unknown>)[k] ?? (NO_MATRICKS as unknown as Record<string, unknown>)[k]);
+    // Settings on top count as the grid, except Align: its own feature (pult-core into.rs family()).
+    const topFam = (k: string) => (k === 'align' ? 'align' : 'grid');
+    if (!s || !d) return false;
+    const topSet = top.filter((k) => tv(s.matricks, k) !== tv(NO_MATRICKS, k));
+    if (mxSet(s.matricks).length === 0 && topSet.length === 0) return false;
+    const fams = new Set([...mxSet(s.matricks).map(({ k }) => mxFam(k)), ...topSet.map(topFam)]);
+    const keys = (['x', 'y', 'z'] as const).flatMap((ax) => [...new Set([...Object.keys(s.matricks[ax]), ...Object.keys(d.matricks[ax]), ...MX_LAYERS])].map((k) => ({ ax, k })));
+    if (mode === 'overwrite') return top.every((k) => tv(s.matricks, k) === tv(d.matricks, k)) && keys.every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k));
+    return keys.filter(({ k }) => fams.has(mxFam(k))).every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k))
+      && top.filter((k) => fams.has(topFam(k))).every((k) => tv(s.matricks, k) === tv(d.matricks, k));
   };
   /** Copy into (pult-core into.rs): the engine merges the element's object into the
    * target, or takes it out when the target holds it already, and updates the cues that use it. */
