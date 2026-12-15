@@ -726,11 +726,12 @@
     if (o.kind === 'cue') { const r = cueRef(o.id); return playOf(r.seq)?.cue_number === r.cue; }
     return relevance(o) === 'all';
   }
-  /** What a menu element shows: the lit object (the first one when none is). */
+  /** What a menu element shows: the lit object, else its own text (the first object's name without one). */
   function face(i: LayoutItem): LayoutItem {
     if (!i.obj || (i.menu?.length ?? 0) < 2) return i;
     const id = i.menu!.find((x) => litOf(withId(i, x)));
-    return { ...i, obj: { ...i.obj, id: id ?? i.menu![0] }, ...(id === undefined ? { menuIdle: true } : {}) } as LayoutItem;
+    // Lit: the active object's name (the element's own text gives way); none lit: the element's text.
+    return id === undefined ? { ...i, obj: { ...i.obj, id: i.menu![0] } } : { ...i, obj: { ...i.obj, id }, text: undefined };
   }
   let menuAt = $state<{ key: string; at: DOMRect } | null>(null);
   function menuSpec(): PickSpec {

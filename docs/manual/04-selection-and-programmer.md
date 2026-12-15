@@ -194,7 +194,8 @@ and `MAtricks`. See [How do I bump any fixtures in any colour?](12-how-do-i.md#b
 **Menu elements** (Pult addition) put several objects of one kind into one
 element. A tap opens a list of them, with the active one lit, and a pick runs
 the element's action (Default, Copy into, Load...) on that object. The element
-shows the active object's name and has a small corner wedge. To make one, pick
+shows the active object's name, or its own text (Text tab) while none is
+active, and has a small corner wedge. To make one, pick
 the elements in Setup and tap **Make menu**. **Split menu** turns it back into
 one element per object. In the editor, the **Object** tile lists the menu's
 objects, and its list adds or removes them. A sequence element with the
