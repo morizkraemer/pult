@@ -161,7 +161,7 @@
     {#if key && editing === key && set}
       <label class="v">{name}<input use:focus class="m" inputmode="decimal" value={raw ?? 0}
         onkeydown={(e) => { if (e.key === 'Enter') set(e.currentTarget.value); if (e.key === 'Escape') editing = null; }}
-        onblur={(e) => editing === key && set(e.currentTarget.value)} /></label>
+        onblur={(e) => { if (editing !== key) return; if (e.currentTarget.value === String(raw ?? 0)) editing = null; else set(e.currentTarget.value); }} /></label>
     {:else}
       <button type="button" class="v" disabled={!key} onclick={() => key && (editing = key)}>{name}<b>{value}</b></button>
     {/if}

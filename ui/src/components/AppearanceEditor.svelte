@@ -70,7 +70,7 @@
       <div class="fields">
         {#if naming}
           <label class="f on"><span class="k">Name</span><input use:focus value={a.name} onkeydown={(e) => { if (e.key === 'Enter') { naming = false; set({ name: e.currentTarget.value }); } if (e.key === 'Escape') naming = false; }}
-            onblur={(e) => { if (naming) { naming = false; set({ name: e.currentTarget.value }); } }} /></label>
+            onblur={(e) => { if (naming) { naming = false; if (e.currentTarget.value !== a.name) set({ name: e.currentTarget.value }); } }} /></label>
         {:else}
           <button type="button" class="f" onclick={() => (naming = true)}><span class="k">Name</span><span class="v">{a.name || '—'}</span><span class="dim hint" style="margin-left:auto">in the Appearances pool; objects keep their own name</span></button>
         {/if}

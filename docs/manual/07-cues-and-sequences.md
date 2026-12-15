@@ -217,8 +217,11 @@ There are no button rows. As in MA3 you press the command key, then tap:
 
 With several cues selected, a value you change goes to all of them (one
 Oops). Line edits too: changing, deleting or cooking line 2 does the same to
-line 2 of every selected cue (cues with fewer lines are left alone). Tap a selected cue's number (or any cell that can't be edited) to keep
-only that cue selected.
+line 2 of every selected cue (cues with fewer lines are left alone). Tap a selected cue's number, its name (or any cell that can't be edited) to keep
+only that cue selected. To rename all selected cues, right-click a name (or
+tap the **Label** tile): when their names differ the field starts empty
+(**Mixed**) and only what you type goes to all of them. Leaving a name field
+without changing it stores nothing.
 
 Large windows stack them: the cue list on top, the selected cue's Lines under
 it, its Cue settings as one row at the bottom (like MA3, where recipes sit

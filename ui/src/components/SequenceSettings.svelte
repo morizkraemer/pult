@@ -97,7 +97,7 @@
           {#if naming}
             <label class="st val wide sel"><span class="big">Name</span>
               <input use:focus value={seq.name} onkeydown={(e) => { if (e.key === 'Enter') { naming = false; upd({ name: e.currentTarget.value }); } if (e.key === 'Escape') naming = false; }}
-                onblur={(e) => { if (naming) { naming = false; upd({ name: e.currentTarget.value }); } }} /></label>
+                onblur={(e) => { if (naming) { naming = false; if (e.currentTarget.value !== seq.name) upd({ name: e.currentTarget.value }); } }} /></label>
           {:else}
             <button type="button" class="st val wide" onclick={() => (naming = true)}><span class="big">Name</span><span class="sv">{seq.name}</span><span class="ch">›</span></button>
           {/if}

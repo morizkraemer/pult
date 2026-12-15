@@ -264,9 +264,12 @@
 
   // ---- settings tiles: tap to type a value, Enter or leaving the field stores it.
   let field = $state<string | null>(null);
-  function commit(key: string, raw: string) {
+  /** `was`: what the field showed when it opened. Leaving it unchanged stores nothing,
+   *  so a click away never writes one cue's name over all the selected cues. */
+  function commit(key: string, raw: string, was?: string) {
     field = null;
     if (!cue || !seq) return;
+    if (was !== undefined && raw === was) return;
     const n = parseFloat(raw);
     switch (key) {
       case 'fade': case 'delay': if (n >= 0) updPicked({ [key]: n }); break;
@@ -292,8 +295,8 @@
     const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
     setBreak(next.length ? next : null);
   }
-  const keys = (e: KeyboardEvent, key: string) => {
-    if (e.key === 'Enter') commit(key, (e.currentTarget as HTMLInputElement).value);
+  const keys = (e: KeyboardEvent, key: string, was?: string) => {
+    if (e.key === 'Enter') commit(key, (e.currentTarget as HTMLInputElement).value, was);
     if (e.key === 'Escape') field = null;
   };
   // A freshly shown field takes focus so the keyboard comes up.
@@ -428,8 +431,11 @@
       const r = tapSel(cueSel.order(), { keys: picked.map(String), anchor }, k, m);
       if (r.edit && anchor === null) anchor = k; // Shift-tap ranges from here next
       // Several selected: a tap on a cell that can't be edited (Cue number, Lines …)
-      // keeps only that cue; editable cells still edit them all.
-      if (r.edit && picked.length > 1 && !target.closest('td[data-k]')) {
+      // keeps only that cue; editable cells still edit them all. A tap on Name
+      // also just keeps that cue (Moriz, 14 Dec: a click must not start renaming
+      // every selected cue); right-click or the Label tile renames them all.
+      const k0 = target.closest<HTMLElement>('td[data-k]')?.dataset.k;
+      if (r.edit && picked.length > 1 && (!k0 || k0 === 'name')) {
         selNos = [c.number]; anchor = k; selNo = c.number; selLine = null; return;
       }
       if (r.edit) {
@@ -452,7 +458,7 @@
   const calcTitle = (_key: string) => `Cue ${cue?.number ?? ''}`;
   // A tile with `dd` opens it in Pult's Dropdown: on tap when it has no `tap`
   // (Appearance, Break), on hold or right-click when tap cycles (Trigger, Assert).
-  type Tile = { k: string; v: string; key?: string; raw?: string; numeric?: boolean; tap?: () => void; on?: boolean; dd?: () => PickSpec };
+  type Tile = { k: string; v: string; key?: string; raw?: string; hint?: string; numeric?: boolean; tap?: () => void; on?: boolean; dd?: () => PickSpec };
   let cueDd = $state<{ make: () => PickSpec; at: DOMRect; k: string } | null>(null);
   let holdAt: DOMRect | null = null;
   const optSpec = (title: string, opts: [string, string][], cur: string, set: (id: string) => void): PickSpec =>
@@ -469,15 +475,23 @@
         ...FEATURE_GROUPS.map((g) => ({ words: g.kind, no: '', name: g.name, on: !!c?.break?.includes(g.kind) }))],
       onpick: (w) => { if (!c) return; if (w == null) setBreak(null); else if (w === '*') setBreak([]); else toggleBreak(c, w as PresetKind); } };
   };
+  // Name / Note of several selected cues: when they differ the field starts
+  // empty ("Mixed"), and only what is typed goes to all of them.
+  const pickedCues = $derived(seq ? picked.map((n) => seq!.cues.find((c) => c.number === n)).filter((c): c is Cue => !!c) : []);
+  function textTile(key: string, vals: string[], own: string, what: string) {
+    const mixed = vals.length > 1 && vals.some((v) => v !== vals[0]);
+    return mixed ? { v: `Mixed · ${vals.length} cues`, key, raw: '', hint: `Mixed · type to set all ${vals.length}` }
+      : { v: own || '–', key, raw: own };
+  }
   const cueTiles = $derived<Tile[]>(cue ? [
     { k: 'TRIGGER', v: trig(cue.trigger), tap: () => cycleTrigger(),
       dd: () => optSpec(`Trigger${forCues()}`, [['go', 'Go'], ['follow', 'Follow'], ['wait', 'Wait (Trig time)']], cue?.trigger.kind ?? 'go',
         (k) => updPicked({ trigger: k === 'wait' ? { kind: 'wait', seconds: cue?.trigger.kind === 'wait' ? cue.trigger.seconds : 2 } : { kind: k as 'go' | 'follow' } })) },
     { k: 'FADE', v: `${tsplit(cue, 'fade')} s`, key: 'fade', raw: String(cue.fade), numeric: true },
     { k: 'DELAY', v: `${tsplit(cue, 'delay')} s`, key: 'delay', raw: String(cue.delay), numeric: true },
-    { k: 'LABEL', v: cue.name || '–', key: 'name', raw: cue.name },
+    { k: 'LABEL', ...textTile('name', pickedCues.map((c) => c.name), cue.name, 'names') },
     { k: 'TRIG TIME', v: cue.trigger.kind === 'wait' ? `${cue.trigger.seconds} s` : 'none', key: 'wait', raw: cue.trigger.kind === 'wait' ? String(cue.trigger.seconds) : '2', numeric: true },
-    { k: 'NOTE', v: cue.note || '–', key: 'note', raw: cue.note ?? '' },
+    { k: 'NOTE', ...textTile('note', pickedCues.map((c) => c.note ?? ''), cue.note ?? '', 'notes') },
     { k: 'APPEARANCE', v: (() => { const l = findLook(engine.show, cue.appearance); return l ? `${l.id} ${l.name}` : 'None'; })(), on: cueDd?.k === 'APPEARANCE',
       dd: () => appearanceSpec(engine.show, `Appearance${forCues()}`, cue?.appearance, 'None', setCueLook) },
     // MA3 Block / Unblock (tracking only): restate tracked values, or drop
@@ -625,8 +639,8 @@
     {#each list as t (t.k)}
       {#if t.key && field === t.key}
         <label class="tile sel"><span class="n">{t.k}</span>
-          <input use:focus class:m={t.numeric} inputmode={t.numeric ? 'decimal' : 'text'} value={t.raw}
-            onkeydown={(e) => keys(e, t.key!)} onblur={(e) => field === t.key && commit(t.key!, e.currentTarget.value)} /></label>
+          <input use:focus class:m={t.numeric} inputmode={t.numeric ? 'decimal' : 'text'} value={t.raw} placeholder={t.hint}
+            onkeydown={(e) => keys(e, t.key!, t.raw)} onblur={(e) => field === t.key && commit(t.key!, e.currentTarget.value, t.raw)} /></label>
       {:else}
         <button type="button" class="tile" class:on={t.on} aria-haspopup={t.dd ? 'listbox' : undefined}
           use:holdAction={t.dd ? () => holdAt && t.dd && (cueDd = { make: t.dd, at: holdAt, k: t.k }) : null}

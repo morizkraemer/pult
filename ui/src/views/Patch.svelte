@@ -119,10 +119,13 @@
 
   // ── selected fixture tiles ──
   let text = $state('');
+  /** What the field showed when it opened: a click away with it unchanged stores nothing
+   *  (else a click on Name / FID with several fixtures selected renames / renumbers them all). */
+  let textWas = '';
   function startEdit(key: string) {
     if (!selected.length) return;
     editing = key;
-    text = key === 'fid' ? String(selected[0].id) : key === 'name' ? (one ? one.name : selected[0].name.replace(/\s*\d+$/, ''))
+    textWas = text = key === 'fid' ? String(selected[0].id) : key === 'name' ? (one ? one.name : selected[0].name.replace(/\s*\d+$/, ''))
       : key === 'patch' ? (selected[0].patch ? `${selected[0].patch.universe}.${selected[0].patch.address}` : '') : '';
   }
   function commit() {
@@ -532,7 +535,7 @@
 {#snippet field(key: string, label: string, value: string)}
   {#if editing === key}
     <label class="tile ed on"><span class="n">{label}</span>
-      <input class={key === 'name' ? '' : 'm'} bind:value={text} use:autofocus onkeydown={keyDown} onblur={() => editing === key && commit()} spellcheck="false"
+      <input class={key === 'name' ? '' : 'm'} bind:value={text} use:autofocus onkeydown={keyDown} onblur={() => { if (editing !== key) return; if (text === textWas) editing = null; else commit(); }} spellcheck="false"
         placeholder={key === 'patch' ? 'universe.address, empty = unpatch' : ''} /></label>
   {:else}
     <button type="button" class="tile" onclick={() => startEdit(key)}><span class="n">{label}</span><span class="l">{value}</span></button>
