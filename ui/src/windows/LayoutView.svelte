@@ -1410,8 +1410,8 @@
   .tabs { display: flex; gap: 2px; padding: 0 3px 3px; border-bottom: 1px solid var(--line); }
   .tabs .tool { flex: 1; min-width: 0; }
   .edb { flex: 1; overflow: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
-  .ftiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-top: 4px; }
-  .ftiles .wide { grid-column: span 2; }
+  .ftiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin-top: 4px; }
+  .ftiles .wide { grid-column: auto; }
   .st { position: relative; height: 62px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--text); text-align: left; padding: 7px 10px;
     display: flex; flex-direction: column; justify-content: space-between; font: inherit; border-radius: 0; min-width: 0; }
   .st.pc { border-left: 4px solid var(--pc); }
