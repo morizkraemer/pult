@@ -60,7 +60,7 @@
   }
   // The engine runs keys on sequence executors; on masters only Learn on an
   // speed master (tap tempo) does something.
-  const usable = (k: string) => !!e && k !== 'empty' && keyFunctionsFor(e.assignment).some((f) => f.id === k);
+  const usable = (k: string) => !!e && k !== 'empty' && keyFunctionsFor(e.assignment, engine.show, e.fader).some((f) => f.id === k);
 </script>
 
 <!-- Right-click anywhere on the executor (label, keys, fader) opens its settings. -->

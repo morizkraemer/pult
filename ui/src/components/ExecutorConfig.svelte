@@ -226,7 +226,7 @@
           <button type="button" class="tile" class:sel={cur === 'none'} onclick={() => setSide(tp.layer, tp.side, 'none')}><span class="l">Nothing</span><span class="n">no second layer; the key works as usual</span></button>
         {/if}
         <button type="button" class="tile" class:sel={cur === 'value'} onclick={() => setSide(tp.layer, tp.side, 'value')}><span class="l">Value</span><span class="n">turning moves the {hw?.kind === 'knob' ? 'knob' : 'fader'} function, both ways</span></button>
-        {#each keyFunctionsFor(e.assignment) as f}
+        {#each keyFunctionsFor(e.assignment, show, e.fader) as f}
           <button type="button" class="tile" class:sel={cur === f.id} onclick={() => setSide(tp.layer, tp.side, f.id)}><span class="l">{f.label || 'Empty'}</span><span class="n">{f.help}</span></button>
         {/each}
       </div>
@@ -234,7 +234,7 @@
     {:else if isKey(pane)}
       {@const i = pane.key}
       <div class="list">
-        {#each keyFunctionsFor(e.assignment) as f}
+        {#each keyFunctionsFor(e.assignment, show, e.fader) as f}
           <button type="button" class="tile" class:sel={keys[i] === f.id} onclick={() => setKey(i, f.id)}><span class="l">{f.label || 'Empty'}</span><span class="n">{f.help}</span></button>
         {/each}
       </div>
