@@ -217,6 +217,27 @@ pub fn hermite(a: f32, b: f32, m0: f32, m1: f32, u: f32) -> f32 {
         + (u3 - u2) * m1
 }
 
+/// Turns a relative phaser into an absolute one holding the same motion
+/// as its relative layer (MA3: a step holds an absolute and a relative
+/// layer), so absolute values can join it. Output is unchanged.
+pub fn to_layered(p: &mut Phaser) {
+    if p.mode != PhaserMode::Relative {
+        return;
+    }
+    for s in &mut p.steps {
+        let vals = std::mem::take(&mut s.values);
+        for (a, v) in vals {
+            s.relative.entry(a).or_insert(v);
+        }
+        let free = std::mem::take(&mut s.free);
+        for (a, h) in free {
+            s.free_rel.entry(a).or_insert(h);
+        }
+        s.fixtures.clear();
+    }
+    p.mode = PhaserMode::Absolute;
+}
+
 /// True if layer `rel` of `p` is kept in the steps' `relative` map, i.e.
 /// its Free handles are in `free_rel`. A relative phaser keeps its own
 /// layer in `values`/`free`.

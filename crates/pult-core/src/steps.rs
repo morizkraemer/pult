@@ -429,11 +429,24 @@ impl EngineState {
                 else {
                     continue;
                 };
+                // MA3 has one phaser in the programmer: a relative one
+                // (a position Form) takes the attribute too, as its
+                // relative layer (values move into `relative`).
                 li = self
                     .programmer
                     .lines
                     .iter()
-                    .position(|l| l.target == target && absolute(l));
+                    .position(|l| l.target == target && absolute(l))
+                    .or_else(|| {
+                        self.programmer.lines.iter().position(|l| {
+                            l.target == target && matches!(&l.content, LineContent::Phaser(_))
+                        })
+                    });
+                if let Some(LineContent::Phaser(p)) =
+                    li.map(|i| &mut self.programmer.lines[i].content)
+                {
+                    crate::phaser::to_layered(p);
+                }
                 if li.is_none() {
                     li = Some(self.new_step_line(show, target, &slots, now));
                 }

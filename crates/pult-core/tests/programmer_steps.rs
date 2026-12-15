@@ -423,3 +423,32 @@ fn a_step_chaser_goes_out_on_the_third_clear() {
     st.clear_programmer(); // all
     assert!((0..8).all(|i| val(&show, &st, i as f64 * 0.25, 1, d.clone()) == 0.0));
 }
+
+/// Moriz, 15 Dec: a Tilt Form (relative phaser) and a Dimmer step on the
+/// same fixtures made two phasers, so the editor showed one at a time.
+/// MA3 has one phaser in the programmer: the dimmer joins it, the
+/// position motion stays the same (now its relative layer).
+#[test]
+fn a_dimmer_step_joins_a_relative_position_phaser() {
+    let (show, mut st) = setup(&[31]);
+    st.apply_phaser(&show, Phaser::circle(0, "", 0.1), 0.0)
+        .unwrap();
+    let before: Vec<f32> = (0..8)
+        .map(|k| val(&show, &st, k as f64 * 0.37, 31, Attribute::Pan))
+        .collect();
+    st.move_step(&show, StepMove::Next);
+    st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
+    let ph = own(&st);
+    assert_eq!(ph.len(), 1, "one phaser");
+    let p = ph[0];
+    assert_eq!(p.mode, PhaserMode::Absolute);
+    let attrs = pult_core::phaser::attributes(p);
+    assert!(attrs.contains(&Attribute::Pan) && attrs.contains(&Attribute::Dimmer));
+    assert!(p.steps.iter().all(|s| !s.values.contains_key(&Attribute::Pan)));
+    let after: Vec<f32> = (0..8)
+        .map(|k| val(&show, &st, k as f64 * 0.37, 31, Attribute::Pan))
+        .collect();
+    for (a, b) in before.iter().zip(&after) {
+        assert!((a - b).abs() < 1e-4, "{before:?} {after:?}");
+    }
+}

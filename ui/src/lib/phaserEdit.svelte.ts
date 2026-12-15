@@ -345,7 +345,8 @@ class PhaserEdit {
   /** True if the phaser moves Pan and Tilt (2D is possible). */
   /** True if the phaser moves Pan or Tilt: the 2D pad shows it (one axis = a line). */
   readonly panTilt: boolean = $derived.by(() => { const a = this.attrs; return a.includes('Pan') || a.includes('Tilt'); });
-  get view(): 'curve' | '2d' | 'sheet' { return this.#view ?? (this.panTilt ? '2d' : 'curve'); }
+  // 2D only shows Pan / Tilt: a phaser that also moves Dimmer, Color... opens in 1D (all rows stacked).
+  get view(): 'curve' | '2d' | 'sheet' { return this.#view ?? (this.panTilt && this.attrs.every((a) => a === 'Pan' || a === 'Tilt') ? '2d' : 'curve'); }
   set view(v: 'curve' | '2d' | 'sheet') { this.#view = v; }
   /** True if step values edit the relative layer (MA3 Relative), else the absolute one. */
   readonly relative: boolean = $derived.by(() => {
