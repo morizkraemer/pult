@@ -25,7 +25,7 @@
   import { findLook, type Appearance } from '../lib/appearance';
   import { readMacros } from '../lib/macros';
   import Dropdown from '../components/Dropdown.svelte';
-  import PickDropdown from '../components/PickDropdown.svelte';
+  import PickDropdown, { type PickSpec } from '../components/PickDropdown.svelte';
   import { holdAction } from '../lib/swipey.svelte';
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
@@ -351,7 +351,6 @@
   // Values (MA3 Layer) tile: tap = next, hold or right-click = the list.
   let layerAt = $state<DOMRect | null>(null);
   // Function tab: which pool object the element holds (MA3 element Object), Pult's Dropdown with a tab per pool.
-  let objAt = $state<DOMRect | null>(null);
   const OBJ_TABS: { id: ElemObjKind; label: string }[] = [{ id: 'group', label: 'Groups' }, { id: 'preset', label: 'Presets' }, { id: 'sequence', label: 'Sequences' },
     { id: 'cue', label: 'Cues' }, { id: 'macro', label: 'Macros' }, { id: 'view', label: 'Views' }, { id: 'matricks', label: 'MAtricks' }];
   /** Gives the picked element another object. A new kind starts over on Default (its old action,
@@ -368,6 +367,61 @@
         ...(keepInto ? { into, ...(intoMode ? { intoMode } : {}) } : {}), ...(same && rel ? { release: rel } : {}) };
     });
   }
+  // ---- Function tab: lit tiles, each opens Pult's Dropdown (Copy as: tap cycles, hold lists).
+  type FnTile = { k: string; v: string; col?: string; wide?: boolean; tap?: () => void; dd: () => PickSpec };
+  let fnList = $state<{ key: string; spec: () => PickSpec; at: DOMRect } | null>(null);
+  let fnHold: DOMRect | null = null;
+  const openFn = (key: string, el: Element, spec: () => PickSpec) => (fnList = { key, spec, at: el.getBoundingClientRect() });
+  const ACTION_NOTE: Partial<Record<ElemAction, string>> = { into: 'merge into a target', load: 'arm for the next Go', release: 'back to default', add: 'keep the rest', flash: 'while held', toggle: 'on / off' };
+  const objSpec = (): PickSpec => {
+    const cur = one1?.obj;
+    return { title: 'Object', tabs: OBJ_TABS, tab: cur?.kind ?? 'group', tabOf: (c) => c.words.split(':')[0],
+      none: true, noneLabel: 'None · a drawing (box or text)', noneOn: !cur,
+      choices: OBJ_TABS.flatMap((t) => objList(t.id).map((o) => ({ words: `${t.id}:${o.id}`, no: String(o.id), name: o.name, on: cur?.kind === t.id && String(cur.id) === String(o.id) }))),
+      onpick: (w) => { if (w === null) { setObject(null); return; } const k = w.indexOf(':'); const kind = w.slice(0, k) as ElemObjKind; const raw = w.slice(k + 1); setObject(kind, kind === 'preset' || kind === 'cue' ? raw : Number(raw)); } };
+  };
+  const defaultDoes = (k: ElemObjKind | 'fixture' | 'box') => (k === 'preset' && pickedItems.every((i) => i.obj?.group !== undefined) ? 'select group, call preset' : DEFAULT_DOES[k]);
+  const actSpec = (): PickSpec => {
+    const k = kinds[0], cur = allSame((i) => i.action ?? 'default');
+    return { title: 'Tap', numbers: false, choices: ACTIONS[k].map((a) => ({ words: a, no: '', name: a === 'default' ? `Default · ${defaultDoes(k)}` : ACTION_LABEL[a].replace('…', ''), note: ACTION_NOTE[a], on: cur === a })),
+      onpick: (w) => w && change((i) => ({ ...i, action: w === 'default' ? undefined : (w as ElemAction) })) };
+  };
+  /** Copy into targets: same pool, not the picked elements themselves (presets: same kind or the All pool). */
+  function intoRows(k: ElemObjKind): { id: string | number; name: string }[] {
+    const self = (id: string | number) => pickedItems.some((i) => String(i.obj?.id) === String(id));
+    if (k === 'group') return (show?.groups ?? []).filter((g) => !self(g.id)).map((g) => ({ id: g.id, name: g.name }));
+    if (k === 'matricks') return mxPool.filter((m) => !self(m.id)).map((m) => ({ id: m.id, name: m.name }));
+    const pk0 = presetOf(String(one1?.obj?.id));
+    return objList('preset').filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !self(o.id));
+  }
+  const intoSpec = (k: ElemObjKind): PickSpec => ({ title: 'Into', choices: intoRows(k).map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: allSame((i) => i.into) === String(r.id) })),
+    onpick: (w) => w && change((i) => ({ ...i, into: w })) });
+  const modeSpec = (): PickSpec => ({ title: 'Copy as', numbers: false, choices: [{ words: 'merge', no: '', name: 'Merge', note: 'only what it sets', on: allSame((i) => i.intoMode ?? 'merge') === 'merge' }, { words: 'overwrite', no: '', name: 'Overwrite', note: 'exact copy', on: allSame((i) => i.intoMode) === 'overwrite' }],
+    onpick: (w) => w && change((i) => ({ ...i, intoMode: w === 'overwrite' ? 'overwrite' : undefined })) });
+  const groupSpec = (): PickSpec => ({ title: 'On group', none: true, noneLabel: 'The selection', noneOn: pickedItems.every((i) => i.obj?.group === undefined),
+    choices: (show?.groups ?? []).map((g) => ({ words: String(g.id), no: String(g.id), name: g.name, on: allSame((i) => i.obj?.group) === g.id })),
+    onpick: (w) => change((i) => ({ ...i, obj: { ...i.obj!, group: w == null ? undefined : Number(w) } })) });
+  const fnTiles = $derived.by((): FnTile[] => {
+    const out: FnTile[] = [];
+    const one = pickedItems.length === 1 && one1 && !isFixture(one1) ? one1 : undefined;
+    if (one) out.push({ k: 'Object', wide: true, col: one.obj ? POOL_COL[one.obj.kind] : undefined, dd: objSpec,
+      v: one.obj ? `${objWords(one.obj)}${objName(one.obj) ? ` · ${objName(one.obj)}` : ''}` : 'None · drawing' });
+    if (kinds.length !== 1) return out;
+    const k = kinds[0], a = allSame((i) => i.action ?? 'default');
+    out.push({ k: 'Tap', wide: true, dd: actSpec, v: a === undefined ? '–' : a === 'default' ? `Default · ${defaultDoes(k)}` : ACTION_LABEL[a].replace('…', '') });
+    if ((k === 'group' || k === 'preset' || k === 'matricks') && a === 'into') {
+      const t = allSame((i) => i.into), r = t !== undefined ? intoRows(k).find((x) => String(x.id) === t) : undefined;
+      out.push({ k: 'Into', col: POOL_COL[k], dd: () => intoSpec(k), v: t === undefined ? (pickedItems.some((i) => i.into) ? '–' : 'Pick a target') : r ? `${r.id} ${r.name}` : t });
+      const m = allSame((i) => i.intoMode ?? 'merge');
+      out.push({ k: 'Copy as', dd: modeSpec, v: m === undefined ? '–' : m === 'overwrite' ? 'Overwrite' : 'Merge',
+        tap: () => change((i) => ({ ...i, intoMode: m === 'merge' ? 'overwrite' : undefined })) });
+    }
+    if (k === 'preset' && a !== 'into') {
+      const g = allSame((i) => i.obj?.group), gg = show?.groups.find((x) => x.id === g);
+      out.push({ k: 'On group', wide: true, col: POOL_COL.group, dd: groupSpec, v: pickedItems.every((i) => i.obj?.group === undefined) ? 'The selection' : gg ? `${gg.id} ${gg.name}` : '–' });
+    }
+    return out;
+  });
   let layerHold: DOMRect | null = null;
   const LAYER_NAMES: [string, string][] = [['off', 'Off'], ['output', 'Output'], ['programmer', 'Programmer'], ['dmx', 'DMX']];
   let dd = $state<{ title: string; at: DOMRect; rows: () => { id: string | number; name: string }[]; isOn: (id: string | number) => boolean;
@@ -1171,53 +1225,17 @@
         </div>
         <div class="edb">
           {#if edTab === 'function'}
-            {#if pickedItems.length === 1 && !isFixture(one1)}
-              <!-- What the element holds (MA3 element Object): Pult's Dropdown, a tab per pool. -->
-              <div class="sec">Object</div>
-              <button type="button" class="ddb" class:pc={!!one1.obj} style={one1.obj ? `--pc:${POOL_COL[one1.obj.kind]}` : ''} onclick={(e) => (objAt = e.currentTarget.getBoundingClientRect())}>
-                <span class="v">{#if one1.obj}{objWords(one1.obj)}{#if objName(one1.obj)}{' '}<span class="dim">{objName(one1.obj)}</span>{/if}{:else}<span class="dim">None · a drawing (box or text)</span>{/if}</span><span class="car">▾</span>
-              </button>
-            {/if}
-            {#if kinds.length === 1}
-              <div class="sec">Action on tap</div>
-              <div class="chips">
-                {#each ACTIONS[kinds[0]] as a (a)}
-                  {@render chip(a === 'default' ? `Default · ${kinds[0] === 'preset' && pickedItems.every((i) => i.obj?.group !== undefined) ? 'select group, call preset' : DEFAULT_DOES[kinds[0]]}` : ACTION_LABEL[a], allSame((i) => i.action ?? 'default') === a, () => change((i) => ({ ...i, action: a === 'default' ? undefined : a })))}
+            <!-- Lit tiles like Sequence settings (Moriz 15 Dec): name big, value small below; a tap opens the Dropdown. -->
+            {#if fnTiles.length}
+              <div class="ftiles">
+                {#each fnTiles as t (t.k)}
+                  <button type="button" class="st" class:wide={t.wide} class:sel={fnList?.key === t.k} style={t.col ? `--pc:${t.col}` : ''} class:pc={!!t.col}
+                    aria-haspopup="listbox" onclick={(e) => (t.tap ? t.tap() : openFn(t.k, e.currentTarget, t.dd))}
+                    use:holdAction={() => fnHold && (fnList = { key: t.k, spec: t.dd, at: fnHold })} onpointerdown={(e) => (fnHold = e.currentTarget.getBoundingClientRect())}>
+                    <span class="big">{t.k}</span><span class="sv">{t.v}</span><span class="ch">›</span></button>
                 {/each}
               </div>
-            {:else}<div class="sec dim">Action: pick elements of one kind to set it.</div>{/if}
-            {#if kinds.length === 1 && kinds[0] === 'group' && allSame((i) => i.action) === 'into'}
-              <div class="sec">Toggle in group</div>
-              {@render pick((show?.groups ?? []).filter((g) => !pickedItems.some((i) => Number(i.obj?.id) === g.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No groups stored yet.', POOL_COL.group, 'Toggle in group')}
-              <div class="sec dim">A tap adds this group's fixtures to it, or takes them out again. Tap several to build it up. Cues using it play the new fixtures straight away; lit while they're in it.</div>
-            {/if}
-            {#if kinds.length === 1 && kinds[0] === 'cue' && allSame((i) => i.action) === 'load'}
-              <div class="sec dim">A tap loads this cue (MA3 Load): the sequence's next Go, Flash or Temp starts there, and every bump plays it until another cue is loaded. While a Flash or Temp holds the sequence it changes at once, with the cue's fade. Lit while loaded.</div>
-            {/if}
-            {#if kinds.length === 1 && kinds[0] === 'matricks' && allSame((i) => i.action) === 'into'}
-              <div class="sec">Into MAtricks</div>
-              {@render pick(mxPool.filter((m) => !pickedItems.some((i) => Number(i.obj?.id) === m.id)), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No MAtricks stored yet.', POOL_COL.matricks, 'Into MAtricks')}
-              <div class="sec dim">A tap puts what this MAtricks sets into the target, feature by feature (grid, Fade, Delay, Speed, Phase). Tap a lit one to take it out again. Lines using the target play it straight away.</div>
-            {/if}
-            {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) === 'into'}
-              {@const pk0 = presetOf(String(one1.obj!.id))}
-              <div class="sec">Into preset</div>
-              {@render pick(objList('preset').filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !pickedItems.some((i) => String(i.obj?.id) === String(o.id))).sort((a, b) => { const [ap, an] = String(a.id).split('.').map(Number), [bp, bn] = String(b.id).split('.').map(Number); return ap - bp || an - bn; }), (id) => allSame((i) => i.into) === String(id), (id) => change((i) => ({ ...i, into: String(id) })), 'No presets of this kind or in the All pool.', POOL_COL.preset, 'Into preset')}
-              <div class="sec dim">A tap merges this preset's values into it (Copy /Merge): presets of the same attributes replace each other. Tap a lit one to take its values out again. Lines using the target play it straight away.</div>
-            {/if}
-            {#if kinds.length === 1 && (kinds[0] === 'group' || kinds[0] === 'preset' || kinds[0] === 'matricks') && allSame((i) => i.action) === 'into'}
-              <div class="sec">Copy as</div>
-              <div class="chips">
-                {@render chip('Merge', allSame((i) => i.intoMode ?? 'merge') === 'merge', () => change((i) => ({ ...i, intoMode: undefined })), 'Replaces only what this object sets, feature by feature')}
-                {@render chip('Overwrite', allSame((i) => i.intoMode) === 'overwrite', () => change((i) => ({ ...i, intoMode: 'overwrite' })), 'The target becomes an exact copy')}
-              </div>
-              <div class="sec dim">Merge: what this object sets replaces the same feature in the target, the rest stays (a Wings button also clears an old Shuffle; a Phase button leaves the grid alone). Overwrite: the target becomes an exact copy. Either way, a tap while the target already holds it takes it out again.</div>
-            {/if}
-            {#if kinds.length === 1 && kinds[0] === 'preset' && allSame((i) => i.action) !== 'into'}
-              <!-- Preset on a group: a tap selects the group and calls the preset; the element lights while the group wears it. -->
-              <div class="sec">On group</div>
-              {@render pick([{ id: '–', name: 'The selection' }, ...(show?.groups ?? [])], (id) => id === '–' ? pickedItems.every((i) => i.obj?.group === undefined) : allSame((i) => i.obj?.group) === id, (id) => change((i) => ({ ...i, obj: { ...i.obj!, group: id === '–' ? undefined : Number(id) } })), '', POOL_COL.group, 'On group')}
-            {/if}
+            {:else}<div class="sec dim">Pick elements of one kind to set what a tap does.</div>{/if}
           {:else if edTab === 'look'}
             {#if pickedItems.every((i) => !isFixture(i) && i.obj)}
               <div class="sec">Shape</div>
@@ -1310,14 +1328,9 @@
     onclose={() => (dd = null)} />
 {/if}
 
-{#if objAt && one1 && !isFixture(one1)}
-  <PickDropdown at={objAt} onclose={() => (objAt = null)} spec={() => {
-    const cur = one1.obj;
-    return { title: 'Object', tabs: OBJ_TABS, tab: cur?.kind ?? 'group', tabOf: (c) => c.words.split(':')[0],
-      none: true, noneLabel: 'None · a drawing (box or text)', noneOn: !cur,
-      choices: OBJ_TABS.flatMap((t) => objList(t.id).map((o) => ({ words: `${t.id}:${o.id}`, no: String(o.id), name: o.name, on: cur?.kind === t.id && String(cur.id) === String(o.id) }))),
-      onpick: (w) => { if (w === null) { setObject(null); return; } const k = w.indexOf(':'); const kind = w.slice(0, k) as ElemObjKind; const raw = w.slice(k + 1); setObject(kind, kind === 'preset' || kind === 'cue' ? raw : Number(raw)); } };
-  }} />
+{#if fnList}
+  {@const f = fnList}
+  <PickDropdown at={f.at} spec={f.spec} onclose={() => (fnList = null)} />
 {/if}
 
 {#if layerAt}
@@ -1369,6 +1382,15 @@
   .tabs { display: flex; gap: 2px; padding: 0 3px 3px; border-bottom: 1px solid var(--line); }
   .tabs .tool { flex: 1; min-width: 0; }
   .edb { flex: 1; overflow: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+  .ftiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-top: 4px; }
+  .ftiles .wide { grid-column: span 2; }
+  .st { position: relative; height: 62px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--text); text-align: left; padding: 7px 10px;
+    display: flex; flex-direction: column; justify-content: space-between; font: inherit; border-radius: 0; min-width: 0; }
+  .st.pc { border-left: 4px solid var(--pc); }
+  .st .big { font-size: 15px; font-weight: 600; color: var(--bright); line-height: 1.2; }
+  .st .sv { font-size: 13px; color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
+  .st .ch { position: absolute; right: 9px; bottom: 7px; color: var(--dim); font-size: 15px; }
+  .st.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .sec { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); margin-top: 6px; }
   .sec.dim { text-transform: none; letter-spacing: 0; font-size: 11px; }
   .chips { display: flex; flex-wrap: wrap; gap: 2px; }
