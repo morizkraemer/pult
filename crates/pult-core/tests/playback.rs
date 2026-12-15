@@ -703,3 +703,61 @@ fn turns_step_cues_and_hold_layer() {
     st.executor_key(&show, 400, 0, false, 0.7).unwrap();
     assert!(st.playbacks.get(&40).is_none_or(|p| p.release.is_some()));
 }
+
+#[test]
+fn crossfade_fader_fades_timeless_cues() {
+    let mut show = sample_show();
+    show.executors[0].fader = FaderFunction::Crossfade;
+    for c in &mut show.sequences[0].cues {
+        c.fade = 0.0;
+    }
+    let mut st = EngineState::default();
+    st.set_fader(&show, 1, 0.5, 0.0).unwrap();
+    assert_eq!(dmx(&show, &st, 0.0, DIM1), 128, "the fader is the fade");
+    st.set_fader(&show, 1, 0.0, 1.0).unwrap();
+    assert_eq!(dmx(&show, &st, 1.0, DIM1), 255);
+}
+
+#[test]
+fn crossfade_fader_blends_phasers_of_timeless_cues() {
+    let mut show = sample_show();
+    // Sequence 3 (FX): cue 1 sways the spots' pan, cue 2 holds them still.
+    let fx = show
+        .executors
+        .iter()
+        .position(|e| e.assignment == Assignment::Sequence(3));
+    let fx = fx.map(|i| &mut show.executors[i]).unwrap();
+    fx.fader = FaderFunction::Crossfade;
+    let exec = fx.id;
+    let s = show.sequences.iter_mut().find(|s| s.id == 3).unwrap();
+    let mut still = s.cues[0].clone();
+    still.number = 2.0;
+    still
+        .lines
+        .retain(|l| l.content != s.cues[0].lines[3].content);
+    s.cues.push(still);
+    let spot = show.groups.iter().find(|g| g.id == 2).unwrap().fixtures[0];
+    // No static pan in these cues: off the phaser it rests at centre.
+    let pan = |st: &EngineState, t: f64| {
+        let r = render(&show, st, t);
+        r.fixtures[&spot]
+            .get(&Attribute::Pan)
+            .copied()
+            .unwrap_or(0.5)
+    };
+
+    let mut st = EngineState::default();
+    st.set_fader(&show, exec, 1.0, 0.0).unwrap();
+    st.set_fader(&show, exec, 0.0, 0.0).unwrap(); // cue 1: swaying
+    let t = 1.0; // pan sway at its far side
+    let full = pan(&st, t) - 0.5;
+    assert!(full.abs() > 0.05, "sway {full}");
+    st.set_fader(&show, exec, 0.5, t).unwrap(); // half way to cue 2
+    let half = pan(&st, t) - 0.5;
+    assert!((half - full / 2.0).abs() < 1e-3, "half {half} of {full}");
+    st.set_fader(&show, exec, 1.0, t).unwrap(); // cue 2 done
+    assert!(
+        (pan(&st, t) - 0.5).abs() < 1e-4,
+        "no stop fade after the fader"
+    );
+}

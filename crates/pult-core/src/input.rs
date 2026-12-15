@@ -1144,7 +1144,11 @@ fn drive(
             // An endless encoder turns the level from where it is, or
             // fires the executor's turn functions (Turns), one per message.
             if let Some(d) = relative_step(b, ev) {
-                if d != 0.0 && st.executor_turn(show, id, if d > 0.0 { 1 } else { -1 }, now).unwrap_or(false) {
+                if d != 0.0
+                    && st
+                        .executor_turn(show, id, if d > 0.0 { 1 } else { -1 }, now)
+                        .unwrap_or(false)
+                {
                     return None;
                 }
                 let _ = st.set_fader(show, id, console + d, now);
@@ -1707,7 +1711,11 @@ impl Profile {
                     out.push(b(
                         note(row * 4 + col),
                         InputTarget::ExecutorKey {
-                            slot: if row == 0 { 101 + c } else { 105 + (row as u16 - 1) * 4 + c },
+                            slot: if row == 0 {
+                                101 + c
+                            } else {
+                                105 + (row as u16 - 1) * 4 + c
+                            },
                             key: 0,
                             page: None,
                         },
@@ -2808,13 +2816,27 @@ mod tests {
         let mut st = EngineState::default();
         let mut rt = InputRuntime::default();
         let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.0);
-        assert_eq!(out, vec![ScreenEvent::CueList { executor: id, goto: false }]);
-        assert!(rt.event(&show, &b, &mut st, &f1_note(1, false), 0.1).is_empty());
+        assert_eq!(
+            out,
+            vec![ScreenEvent::CueList {
+                executor: id,
+                goto: false
+            }]
+        );
+        assert!(rt
+            .event(&show, &b, &mut st, &f1_note(1, false), 0.1)
+            .is_empty());
         assert!(st.playbacks.is_empty(), "Load starts nothing");
         show.executors.iter_mut().find(|e| e.id == id).unwrap().keys =
             vec![crate::model::KeyFunction::Goto];
         let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.2);
-        assert_eq!(out, vec![ScreenEvent::CueList { executor: id, goto: true }]);
+        assert_eq!(
+            out,
+            vec![ScreenEvent::CueList {
+                executor: id,
+                goto: true
+            }]
+        );
         assert_eq!(
             serde_json::to_value(&out[0]).unwrap(),
             serde_json::json!({"target": "cue_list", "executor": id, "goto": true})

@@ -903,8 +903,11 @@ fn sequence_output(
     };
     let (to, from) = (&*to, &*from);
     let elapsed = pb.cue_elapsed(Some(cue), now);
+    let share = pb.manual_share(cue);
     let progress = |(fade, delay): (f32, f32)| -> Option<f32> {
-        if elapsed < delay {
+        if let Some(s) = share {
+            Some(s)
+        } else if elapsed < delay {
             None // not started yet
         } else if fade <= 0.0 {
             Some(1.0)
@@ -1047,6 +1050,8 @@ enum LineWeight {
     /// Gone from this cue: stops as the phaser's On stop says, from the
     /// end of the cue's delay; a fade out takes the cue's fade.
     Out { fade: f32, delay: f32 },
+    /// Set by a crossfade fader on a timeless cue.
+    Fixed(f32),
 }
 
 impl LineWeight {
@@ -1061,6 +1066,7 @@ impl LineWeight {
     ) -> f32 {
         match self {
             LineWeight::Full => 1.0,
+            LineWeight::Fixed(w) => w,
             LineWeight::In { cue } => progress(elapsed, line.timing_of(id, cue)).unwrap_or(0.0),
             LineWeight::Out { fade, delay } => {
                 let Some(p) = phaser_of(show, line) else {
@@ -1196,10 +1202,13 @@ fn sequence_phaser_lines<'a>(
         _ => vec![],
     };
     let same = |a: &CueLine, b: &CueLine| a.target == b.target && a.content == b.content;
+    let share = pb.manual_share(cue);
     let mut out = Vec::new();
     for (l, _) in &to {
         let w = if from.iter().any(|(f, _)| same(f, l)) {
             LineWeight::Full
+        } else if let Some(s) = share {
+            LineWeight::Fixed(s)
         } else {
             LineWeight::In {
                 cue: (cue.fade, cue.delay),
@@ -1209,13 +1218,14 @@ fn sequence_phaser_lines<'a>(
     }
     for (l, _) in &from {
         if !to.iter().any(|(x, _)| same(x, l)) {
-            out.push((
-                *l,
-                LineWeight::Out {
+            let w = match share {
+                Some(s) => LineWeight::Fixed(1.0 - s),
+                None => LineWeight::Out {
                     fade: cue.fade,
                     delay: cue.delay,
                 },
-            ));
+            };
+            out.push((*l, w));
         }
     }
     out

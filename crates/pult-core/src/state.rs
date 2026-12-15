@@ -330,6 +330,14 @@ impl Playback {
         }
     }
 
+    /// A crossfade fader on a cue with no time at all (fade and delay 0):
+    /// the fader itself is the fade, so every value and phaser line moves
+    /// by its position (MA3 X-Fade). `None` otherwise.
+    pub fn manual_share(&self, cue: &Cue) -> Option<f32> {
+        let m = self.manual?;
+        (cue_duration(cue) <= 0.0).then(|| m.progress.clamp(0.0, 1.0))
+    }
+
     pub fn release_level(&self, now: f64) -> f32 {
         match self.release {
             None => 1.0,
@@ -881,6 +889,12 @@ impl EngineState {
             p.manual = None;
             let d = s.cues.get(p.cue).map(cue_duration).unwrap_or(0.0);
             p.started_at = p.time(now) - d / p.rate.max(MIN_RATE) as f64;
+            if d <= 0.0 {
+                // The fader already faded the old cue's phasers out; a
+                // timeless cue would otherwise stop them again by their
+                // own stop fade.
+                p.from_cue = None;
+            }
         } else {
             p.manual = Some(ManualFade { from_end, progress });
         }
@@ -1009,8 +1023,16 @@ impl EngineState {
             .ok_or(StateError::Unknown("executor", exec))?;
         match (e.assignment.clone(), func, pressed) {
             (Assignment::SpeedMaster(m), KeyFunction::Learn, true) => self.tap(show, m, now),
-            (Assignment::SpeedMaster(m), KeyFunction::HalfSpeed | KeyFunction::DoubleSpeed, true) => {
-                let f = if func == KeyFunction::HalfSpeed { 0.5 } else { 2.0 };
+            (
+                Assignment::SpeedMaster(m),
+                KeyFunction::HalfSpeed | KeyFunction::DoubleSpeed,
+                true,
+            ) => {
+                let f = if func == KeyFunction::HalfSpeed {
+                    0.5
+                } else {
+                    2.0
+                };
                 let bpm = self.speed_bpm.get(&m).copied().unwrap_or(60.0) * f;
                 self.speed_bpm.insert(m, bpm.clamp(1.0, 600.0));
                 self.apply_rates(show, now);
@@ -1022,7 +1044,11 @@ impl EngineState {
                 self.set_fader(show, exec, 0.5, now)?
             }
             (Assignment::RateMaster, KeyFunction::HalfSpeed | KeyFunction::DoubleSpeed, true) => {
-                let f = if func == KeyFunction::HalfSpeed { 0.5 } else { 2.0 };
+                let f = if func == KeyFunction::HalfSpeed {
+                    0.5
+                } else {
+                    2.0
+                };
                 let v = self.fader(exec);
                 self.set_fader(show, exec, (v * f).clamp(0.0, 1.0), now)?;
             }

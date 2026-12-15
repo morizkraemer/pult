@@ -211,8 +211,14 @@ fn sequence_settings_edit() {
 #[test]
 fn master_keys_half_double_flash_black() {
     let mut show = sample_show();
-    show.executors.push(Executor { keys: vec![KeyFunction::HalfSpeed, KeyFunction::DoubleSpeed], ..exec(90, Assignment::SpeedMaster(5), FaderFunction::Master) });
-    show.executors.push(Executor { keys: vec![KeyFunction::Flash, KeyFunction::Black], ..exec(91, Assignment::GrandMaster, FaderFunction::Master) });
+    show.executors.push(Executor {
+        keys: vec![KeyFunction::HalfSpeed, KeyFunction::DoubleSpeed],
+        ..exec(90, Assignment::SpeedMaster(5), FaderFunction::Master)
+    });
+    show.executors.push(Executor {
+        keys: vec![KeyFunction::Flash, KeyFunction::Black],
+        ..exec(91, Assignment::GrandMaster, FaderFunction::Master)
+    });
     let mut st = EngineState::default();
     st.executor_key(&show, 90, 0, true, 0.0).unwrap();
     assert_eq!(st.speed_bpm.get(&5), Some(&30.0));
@@ -233,10 +239,23 @@ fn master_keys_half_double_flash_black() {
 #[test]
 fn speed1_and_rate1_reset_to_base() {
     let mut show = sample_show();
-    show.executors.push(Executor { keys: vec![KeyFunction::Speed1], ..exec(90, Assignment::SpeedMaster(5), FaderFunction::Master) });
-    show.executors.push(Executor { keys: vec![KeyFunction::Rate1], ..exec(91, Assignment::RateMaster, FaderFunction::Master) });
-    show.executors.push(Executor { keys: vec![KeyFunction::Speed1, KeyFunction::Rate1], ..exec(92, Assignment::Sequence(3), FaderFunction::Speed) });
-    show.sequences.iter_mut().find(|s| s.id == 3).unwrap().speed_master = Some(6);
+    show.executors.push(Executor {
+        keys: vec![KeyFunction::Speed1],
+        ..exec(90, Assignment::SpeedMaster(5), FaderFunction::Master)
+    });
+    show.executors.push(Executor {
+        keys: vec![KeyFunction::Rate1],
+        ..exec(91, Assignment::RateMaster, FaderFunction::Master)
+    });
+    show.executors.push(Executor {
+        keys: vec![KeyFunction::Speed1, KeyFunction::Rate1],
+        ..exec(92, Assignment::Sequence(3), FaderFunction::Speed)
+    });
+    show.sequences
+        .iter_mut()
+        .find(|s| s.id == 3)
+        .unwrap()
+        .speed_master = Some(6);
     let mut st = EngineState::default();
     // Speed master: 60 BPM, fader in the middle.
     st.speed_bpm.insert(5, 140.0);

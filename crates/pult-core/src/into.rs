@@ -535,11 +535,17 @@ mod tests {
         let (m, _) = merge_matricks(&wings, &m);
         let (m, held) = merge_matricks(&swipe2, &m);
         assert!(!held);
-        assert_eq!((m.x.wings, m.x.delay, m.align), (2, Some([0.0, 2.0]), Align::Edges));
+        assert_eq!(
+            (m.x.wings, m.x.delay, m.align),
+            (2, Some([0.0, 2.0]), Align::Edges)
+        );
         // Wings again takes only the wings out.
         let (m, held) = merge_matricks(&wings, &m);
         assert!(held);
-        assert_eq!((m.x.wings, m.x.delay, m.align), (0, Some([0.0, 2.0]), Align::Edges));
+        assert_eq!(
+            (m.x.wings, m.x.delay, m.align),
+            (0, Some([0.0, 2.0]), Align::Edges)
+        );
     }
 
     #[test]
