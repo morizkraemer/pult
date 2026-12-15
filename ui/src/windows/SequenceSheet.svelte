@@ -10,7 +10,8 @@
   // playback list; with Tap again = Go to, a tap on the selected cue goes there).
   // Size rules from boards 15A/15B: large shows the list beside the panels;
   // medium puts the cue list on top and Lines / Cue settings in tabs below;
-  // small shows the list and opens a cue pop-up with the same tabs.
+  // small shows the list and opens a cue pop-up with the same tabs; with the
+  // Lines toggle on (and room for a few rows) small stacks Lines under the list.
   // "Blind edit" is MA3's Edit Cue: the
   // cue goes into the programmer, Blind is on and Preview shows the cue, so
   // the stage keeps what it had until Store.
@@ -730,8 +731,22 @@
   </div>
 {:else}
   <div class="stack">
-    {@render cueHead(seq)}
-    {@render cueList(show, seq)}
+    {#if showLines && H >= 120}
+      <!-- Small with Lines on (Moriz 15 Dec): stacked like large, cue list on top, Lines under it.
+           Cue settings stay in the cue pop-up (tap a selected cue again). -->
+      <section class="topl" class:tight={H < 260}>
+        {@render cueHead(seq)}
+        {@render cueList(show, seq)}
+      </section>
+      <section class="lines botl" class:tight={H < 260}>
+        <div class="sub"><b>Lines</b><span class="dim">{cue ? `cue ${cue.number}` : 'No cue'} · {cue?.lines.length ?? 0}</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{/if}<span style="flex:1"></span>
+          {#if editing}<span class="yl">Blind edit</span>{/if}</div>
+        {@render linesTable(show)}
+      </section>
+    {:else}
+      {@render cueHead(seq)}
+      {@render cueList(show, seq)}
+    {/if}
   </div>
   {#if pop}
     <!-- The cue pop-up (board 15B): same tabs as the medium layout, over the whole screen like MA3's edit pop-ups. -->
@@ -796,6 +811,9 @@
   /* Stacked (large): the cue list is only as tall as its rows, up to 55 %; Lines take the rest. */
   .topl { flex: 0 1 auto; max-height: 55%; min-height: 90px; display: flex; flex-direction: column; }
   .lines.botl { flex: 1 1 0; min-height: 110px; display: flex; flex-direction: column; border-top: 2px solid #3a3a3a; }
+  /* Small and short: list and Lines split the height, so both keep a few rows. */
+  .topl.tight { flex: 1 1 58%; max-height: none; min-height: 0; }
+  .lines.botl.tight { flex: 1 1 42%; min-height: 0; }
   .cset { flex: none; border-top: 2px solid #3a3a3a; }
   .cs { height: 100%; display: flex; gap: 2px; min-height: 0; }
   .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
