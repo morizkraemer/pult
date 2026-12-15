@@ -8,8 +8,8 @@
   import type { Assignment } from '../lib/types';
   import Dropdown from './Dropdown.svelte';
 
-  let { at, title, current = null, execId = null, onpick, onclose }: {
-    at: DOMRect; title: string; current?: Assignment | null; execId?: number | null;
+  let { at, title, current = null, execId = null, spread = null, onpick, onclose }: {
+    at: DOMRect; title: string; current?: Assignment | null; execId?: number | null; spread?: { name: string; a: Assignment } | null;
     onpick: (a: Assignment) => void; onclose: () => void;
   } = $props();
 
@@ -21,6 +21,8 @@
     const out: Row[] = [];
     if (!sh) return out;
     const add = (r: Omit<Row, 'on'>) => out.push({ ...r, on: key(r.a) === key(current) });
+    // Spread: the sequence of the executor right above / below, first.
+    if (spread) add({ words: 'spread', no: '↕', name: `Spread ${spread.name} here`, a: spread.a, t: 'seq' });
     for (const s of sh.sequences) add({ words: `s${s.id}`, no: String(s.id), name: s.name || `Sequence ${s.id}`, a: { sequence: s.id }, t: 'seq' });
     add({ words: 'gm', no: 'GM', name: 'Grand master', a: 'grand_master', t: 'master' });
     if (!sh.executors.some((x) => x.assignment === 'rate_master' && x.id !== execId)) add({ words: 'rm', no: 'RM', name: 'Rate master', a: 'rate_master', t: 'master' });
