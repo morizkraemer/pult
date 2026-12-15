@@ -114,8 +114,8 @@ Default keys: Go+, Flash, Off. Button executors default to Toggle.
 | Fader | Does |
 |-------|------|
 | Master | Intensity of the sequence; auto start / off at zero apply |
-| Temp | On while up, off at 0, whatever the auto settings |
-| X-Fade | Moving end to end is a Go; the fader is the fade |
+| Temp | On while up, off at 0, whatever the auto settings; the position is how far the cue's fade has run (colour and position too), not a master |
+| X-Fade | Moving end to end is a Go; the fader runs the cue's timing (a 0 s cue fades over the whole travel) |
 | Rate | Fade speed of this sequence, 50 % = normal |
 | Speed | Phaser speed of this sequence, 50 % = normal |
 

@@ -646,11 +646,12 @@ pub fn encode(show: &Show, values: &FixtureValues) -> BTreeMap<u16, Universe> {
 
 /// Level of the master fader that controls a sequence (1.0 if none). With
 /// several executors on one sequence, the one on the current page wins.
+/// A Temp fader is no master: its position is the fade (MA3).
 fn sequence_master(show: &Show, state: &EngineState, seq: SequenceId) -> f32 {
-    let mut candidates = show.executors.iter().filter(|e| {
-        e.assignment == Assignment::Sequence(seq)
-            && matches!(e.fader, FaderFunction::Master | FaderFunction::Temp)
-    });
+    let mut candidates = show
+        .executors
+        .iter()
+        .filter(|e| e.assignment == Assignment::Sequence(seq) && e.fader == FaderFunction::Master);
     let first = candidates.clone().next();
     candidates
         .find(|e| e.page == state.page)

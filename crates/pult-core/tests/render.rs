@@ -589,7 +589,7 @@ fn temp_fader_and_pages() {
     assert_eq!(
         dmx(&show, &st, 1.0, SPOT1 + 4),
         102,
-        "temp fader is the master"
+        "the temp fader is the fade (0 s cue: the fader is the whole fade)"
     );
     st.set_fader(&show, e, 0.0, 2.0).unwrap();
     assert!(st.playbacks.is_empty());

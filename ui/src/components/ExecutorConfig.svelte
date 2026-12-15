@@ -115,7 +115,7 @@
   }
   const FADERS: { id: FaderFunction; label: string; help: string }[] = [
     { id: 'master', label: 'Master', help: 'intensity of the sequence' },
-    { id: 'temp', label: 'Temp', help: 'on while up' },
+    { id: 'temp', label: 'Temp', help: 'on while up; the fader is the fade' },
     { id: 'crossfade', label: 'X-Fade', help: 'end to end is a Go; the fader is the fade' },
     { id: 'rate', label: 'Rate', help: 'fade speed of this sequence, 50% = normal' },
     { id: 'speed', label: 'Speed', help: 'phaser speed of this sequence, 50% = normal' },

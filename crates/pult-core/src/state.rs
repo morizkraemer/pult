@@ -777,7 +777,7 @@ impl EngineState {
 
     /// Moves an executor fader. Sequence masters start their sequence when
     /// leaving 0 (auto start) and turn it off at 0 (auto stop), like MA3;
-    /// Temp faders always do both.
+    /// Temp faders always do both, and in between drive the fade by hand.
     pub fn set_fader(
         &mut self,
         show: &Show,
@@ -794,12 +794,13 @@ impl EngineState {
         // MA3: the master level belongs to the sequence, so every executor
         // that is a handle to the same sequence's master (on other pages)
         // shows and keeps the same level; a page change never jumps it.
+        // A Temp fader is no master (its position is the fade).
         if let Assignment::Sequence(seq) = e.assignment {
-            if matches!(e.fader, FaderFunction::Master | FaderFunction::Temp) {
+            if e.fader == FaderFunction::Master {
                 for o in &show.executors {
                     if o.id != exec
                         && o.assignment == Assignment::Sequence(seq)
-                        && matches!(o.fader, FaderFunction::Master | FaderFunction::Temp)
+                        && o.fader == FaderFunction::Master
                     {
                         self.faders.insert(o.id, v);
                     }
@@ -849,10 +850,37 @@ impl EngineState {
                         self.off(show, seq, now);
                     }
                 }
+                if temp && v > 0.0 {
+                    self.temp_fade(show, seq, v, now);
+                }
             }
             _ => {}
         }
         Ok(())
+    }
+
+    /// MA3 Temp fader: a manual timeline from off into the cue it started.
+    /// The fader position is how far the cue's fade has run (colour and
+    /// position move with it, not just intensity); at the top the cue is
+    /// complete, down again runs it back.
+    fn temp_fade(&mut self, show: &Show, seq: SequenceId, v: f32, now: f64) {
+        let Some(s) = show.sequence(seq) else { return };
+        let Some(p) = self
+            .playbacks
+            .get_mut(&seq)
+            .filter(|p| p.temporary && p.release.is_none() && !p.flash)
+        else {
+            return;
+        };
+        if v < 1.0 {
+            p.manual = Some(ManualFade {
+                from_end: 0.0,
+                progress: v,
+            });
+        } else if p.manual.take().is_some() {
+            let d = s.cues.get(p.cue).map(cue_duration).unwrap_or(0.0);
+            p.started_at = p.time(now) - d / p.rate.max(MIN_RATE) as f64;
+        }
     }
 
     /// Manual crossfade (MA3 X-Fade). Leaving either end of the fader runs

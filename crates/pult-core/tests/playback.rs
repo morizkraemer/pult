@@ -761,3 +761,23 @@ fn crossfade_fader_blends_phasers_of_timeless_cues() {
         "no stop fade after the fader"
     );
 }
+
+#[test]
+fn temp_fader_runs_the_cue_timeline() {
+    let mut show = sample_show();
+    show.executors[0].fader = FaderFunction::Temp;
+    // Sequence 1 cue 1: 2 s fade. Colour moves with the fader too.
+    let mut st = EngineState::default();
+    st.set_fader(&show, 1, 0.0, 0.0).unwrap();
+    st.set_fader(&show, 1, 0.5, 0.0).unwrap();
+    assert!(st.playbacks[&1].temporary);
+    assert_eq!(dmx(&show, &st, 0.0, DIM1), 128, "half way, not squared");
+    assert_eq!(dmx(&show, &st, 50.0, DIM1), 128, "time does not move it");
+    st.set_fader(&show, 1, 1.0, 50.0).unwrap();
+    assert!(st.playbacks[&1].manual.is_none());
+    assert_eq!(dmx(&show, &st, 50.0, DIM1), 255);
+    st.set_fader(&show, 1, 0.25, 51.0).unwrap(); // back down: runs it back
+    assert_eq!(dmx(&show, &st, 51.0, DIM1), 64);
+    st.set_fader(&show, 1, 0.0, 52.0).unwrap();
+    assert!(!st.playbacks.contains_key(&1) || st.playbacks[&1].release.is_some());
+}
