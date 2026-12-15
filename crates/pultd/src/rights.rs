@@ -105,6 +105,9 @@ const PLAYBACK_CMDS: &[&str] = &[
     "rate1",
     // A controller (gamepad, MIDI) on a playback device drives executors.
     "input",
+    "midi_in",
+    "hid_in",
+    "remote_devices",
 ];
 
 /// Commands only Full may send (besides patch edits and `set_ui rights`).

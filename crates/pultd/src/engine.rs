@@ -125,6 +125,8 @@ pub struct Engine {
     pub midi_ports: Vec<crate::input::MidiPort>,
     /// USB HID controllers bridged to MIDI.
     pub hid_ports: Vec<crate::input::MidiPort>,
+    /// Controllers screens read in their browser, by screen (client id).
+    pub remote_ports: Vec<(u64, crate::input::MidiPort)>,
     /// Command keys and encoder turns from controllers, for the UI.
     pub screen_events: Vec<pult_core::input::ScreenEvent>,
     /// Why DMX input is not listening, if it is not.
@@ -202,6 +204,7 @@ impl Engine {
             input: Default::default(),
             midi_ports: Vec::new(),
             hid_ports: Vec::new(),
+            remote_ports: Vec::new(),
             screen_events: Vec::new(),
             input_error: None,
         };
@@ -482,8 +485,14 @@ impl Engine {
     fn input_snapshot(&self) -> Value {
         use pult_core::input::profile_for;
         let now = self.now();
-        let ports: Vec<&crate::input::MidiPort> =
-            self.midi_ports.iter().chain(&self.hid_ports).collect();
+        // A screen's copy of a device first: it is the one that acts.
+        let ports: Vec<&crate::input::MidiPort> = self
+            .remote_ports
+            .iter()
+            .map(|(_, p)| p)
+            .chain(&self.midi_ports)
+            .chain(&self.hid_ports)
+            .collect();
         let mut names: Vec<String> = ports.iter().map(|p| p.name.clone()).collect();
         for n in self
             .input
@@ -519,6 +528,7 @@ impl Engine {
                     "kind": kind,
                     "online": online,
                     "output": port.is_some_and(|p| p.output),
+                    "remote": port.is_some_and(|p| p.remote),
                     "profile": profile_for(n),
                     "bindings": self.show.input.bindings.iter().filter(|b| &b.device == n).count(),
                     "last_seen": seen.map(|s| now - s.last_seen),
@@ -1283,7 +1293,12 @@ impl Engine {
                 let m = speed_master(show, st, Some(master), &ExecRef::default())?;
                 st.set_speed_level(show, m, value, now);
             }
-            Command::Speed1 { master: Some(m), .. } | Command::Rate1 { master: Some(m), .. } => {
+            Command::Speed1 {
+                master: Some(m), ..
+            }
+            | Command::Rate1 {
+                master: Some(m), ..
+            } => {
                 let m = speed_master(show, st, Some(m), &ExecRef::default())?;
                 st.speed1(show, m, now);
             }
@@ -2030,7 +2045,10 @@ mod tests {
         assert_eq!(e.state.speed_levels[&3], 0.75);
         assert!(cmd(&mut e, r#"{"cmd":"speed_bpm","master":17,"bpm":90}"#).is_err());
         cmd(&mut e, r#"{"cmd":"speed1","master":3}"#).unwrap();
-        assert_eq!((e.state.speed_levels[&3], e.state.speed_bpm[&3]), (0.5, 60.0));
+        assert_eq!(
+            (e.state.speed_levels[&3], e.state.speed_bpm[&3]),
+            (0.5, 60.0)
+        );
         cmd(&mut e, r#"{"cmd":"speed_bpm","slot":109,"bpm":140}"#).unwrap();
         cmd(&mut e, r#"{"cmd":"speed1","slot":109}"#).unwrap();
         assert_eq!(e.state.speed_bpm[&1], 60.0);

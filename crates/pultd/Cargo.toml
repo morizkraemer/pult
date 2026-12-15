@@ -27,6 +27,7 @@ if-addrs = "0.16.0"
 axum-server = { version = "0.9", features = ["tls-rustls"] }
 midir = "0.11.2"
 hidapi = "2.6"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [dev-dependencies]
 zip = { version = "9", default-features = false, features = ["deflate"] }

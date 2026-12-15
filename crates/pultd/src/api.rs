@@ -640,6 +640,8 @@ struct ClientGuard(crate::rights::Clients, u64);
 impl Drop for ClientGuard {
     fn drop(&mut self) {
         self.0.lock().unwrap().remove(&self.1);
+        // Controllers this screen read in its browser go back to this machine.
+        crate::input::set_remote(self.1, &[], &[], None);
     }
 }
 
@@ -688,6 +690,14 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
                 if let Some(reply) = screen_command(&state, id, &text) {
                     if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
                         break;
+                    }
+                    continue;
+                }
+                if let Some(reply) = controller_command(id, &text, &late_tx) {
+                    if let Some(r) = reply {
+                        if tx.send(Message::Text(r.to_string().into())).await.is_err() {
+                            break;
+                        }
                     }
                     continue;
                 }
@@ -767,6 +777,81 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
                 Err(err) => Some(json!({ "type": "reply", "id": id, "ok": false, "error": err })),
             }
         }
+    }
+}
+
+/// Controllers a screen reads in its browser (Web MIDI, WebHID):
+/// `remote_devices {midi: [port names], hid: [[vendor, product]]}` says
+/// which (replies with the HID devices' names), `midi_in {device, data}` and
+/// `hid_in {device, report}` forward their input without a reply. Feedback
+/// comes back as `{type: "midi_out"}` / `{type: "hid_out"}`.
+/// Some(reply or none) when the request is one of these.
+fn controller_command(
+    client: u64,
+    text: &str,
+    to_screen: &tokio::sync::mpsc::UnboundedSender<Value>,
+) -> Option<Option<Value>> {
+    if !(text.contains("\"midi_in\"")
+        || text.contains("\"hid_in\"")
+        || text.contains("\"remote_devices\""))
+    {
+        return None;
+    }
+    let raw: Value = serde_json::from_str(text).ok()?;
+    let bytes = |key: &str| -> Vec<u8> {
+        raw.get(key)
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .take(4096)
+                    .filter_map(|v| v.as_u64().and_then(|b| u8::try_from(b).ok()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let device = raw.get("device").and_then(Value::as_str).unwrap_or("");
+    match raw.get("cmd").and_then(Value::as_str)? {
+        "midi_in" => {
+            crate::input::remote_midi(client, device, bytes("data"));
+            Some(None)
+        }
+        "hid_in" => {
+            crate::input::remote_hid(client, device, &bytes("report"));
+            Some(None)
+        }
+        "remote_devices" => {
+            let midi: Vec<String> = raw
+                .get("midi")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .take(64)
+                        .map(|s| s.chars().take(80).collect())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let hid: Vec<(u16, u16)> = raw
+                .get("hid")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .take(16)
+                        .filter_map(|d| {
+                            let n =
+                                |i: usize| d.get(i)?.as_u64().and_then(|v| u16::try_from(v).ok());
+                            Some((n(0)?, n(1)?))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let names = crate::input::set_remote(client, &midi, &hid, Some(to_screen));
+            let id = raw.get("id").cloned().unwrap_or(Value::Null);
+            Some(Some(
+                json!({ "type": "reply", "id": id, "ok": true, "data": { "hid": names } }),
+            ))
+        }
+        _ => None,
     }
 }
 

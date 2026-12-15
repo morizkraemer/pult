@@ -40,19 +40,23 @@ Useful variants:
 | `--fps <n>` | Output rate, default 30 Hz like MA3 (up to 60). |
 | `--artnet-dest <ip>` | Send Art-Net to this node, overriding the show's routes. |
 | `--no-sacn` | Don't send sACN. |
-| `--tls-cert`, `--tls-key` | Also serve HTTPS on port 7443 (needed for tablets, see below). |
+| `--tls-cert`, `--tls-key` | Your own HTTPS certificate. Without them Pult makes a self-signed one in `certs/`. |
+| `--no-https` | Don't serve HTTPS on port 7443. |
 
 On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing extra.
 
 ### On a touchscreen or tablet
 
-- **Touchscreen PC:** `scripts/kiosk.sh` (Linux, macOS) or `scripts\kiosk.ps1`
-  (Windows) opens Pult full screen in Chrome kiosk mode, with pinch zoom and
-  swipe-back turned off. Leave with Alt+F4.
-- **Tablet:** browsers only allow wake lock and "Add to Home Screen" on HTTPS.
-  Run `scripts/make-cert.sh <ip>`, start pultd with
-  `--tls-cert certs/pult.pem --tls-key certs/pult-key.pem` and open
-  `https://<ip>:7443`.
+- **HTTPS:** Pult is always also on `https://<ip>:7443`. Browsers allow
+  controllers plugged into the screen (chapter 10), wake lock and "Add to
+  Home Screen" only there; `localhost` counts as secure too. The certificate
+  is Pult's own, so the browser warns once: choose Advanced > Proceed, or
+  open `https://<ip>:7443/pult.crt` and trust it on that device to never see
+  the warning. `scripts/make-cert.sh <ip>` with mkcert makes one signed by a
+  local CA instead (`--tls-cert certs/pult.pem --tls-key certs/pult-key.pem`).
+- **Touchscreen PC:** `scripts/kiosk.sh https://<ip>:7443` (Linux, macOS) or
+  `scripts\kiosk.ps1` (Windows) opens Pult full screen in Chrome kiosk mode,
+  with pinch zoom and swipe-back turned off. Leave with Alt+F4.
 - **Menu > Network > This screen** shows touch support, wake lock and the
   round trip to the engine.
 

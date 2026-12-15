@@ -52,7 +52,7 @@ proxies `/ws` to `127.0.0.1:7400` and reloads on save.
 Options (`pultd --help`): `--listen`, `--shows <dir>`, `--show <name>`,
 `--show-version <n>`, `--fresh` (ignore the autosave), `--ui <dir>` (default `ui/dist`), `--artnet-dest <ip[:port]>` (overrides the show's
 Art-Net routes), `--artnet-bind <ip>` (send from this interface, overrides the show), `--no-sacn`, `--fps` (default 44),
-`--tls-cert <pem> --tls-key <pem>` (also serve HTTPS on `--https-listen`, default `0.0.0.0:7443`).
+`--tls-cert <pem> --tls-key <pem>` (your own certificate for HTTPS; without them pultd makes a self-signed one in `certs/`), `--https-listen` (default `0.0.0.0:7443`), `--no-https`.
 
 ### On a touchscreen or tablet
 
@@ -61,11 +61,18 @@ Art-Net routes), `--artnet-bind <ip>` (send from this interface, overrides the s
   own profile: full screen, no pinch zoom, no swipe back, no crash bubbles.
   Leave with Alt+F4. The scripts list the OS settings worth changing on a
   show machine (sleep, edge swipes, touch keyboard).
-- **Tablets**: on plain `http://<ip>` a browser withholds wake lock and app
-  install (not a secure context). `scripts/make-cert.sh <ip>` makes a
-  certificate (mkcert if installed, else openssl); start pultd with
-  `--tls-cert certs/pult.pem --tls-key certs/pult-key.pem` and open
-  `https://<ip>:7443`. On iPad, Add to Home Screen then gives a full-screen app.
+- **HTTPS**: pultd always also serves `https://<ip>:7443` with a self-signed
+  certificate it makes in `certs/` (for localhost, the machine's name and
+  every address; remade when an address is new). On plain `http://<ip>` a
+  browser withholds controllers (Web MIDI, WebHID), wake lock and app
+  install. Accept the certificate warning once per screen, or trust
+  `https://<ip>:7443/pult.crt` on the device to skip it for good. For a
+  certificate signed by a local CA use `scripts/make-cert.sh <ip>` (mkcert)
+  and `--tls-cert certs/pult.pem --tls-key certs/pult-key.pem`. On iPad, Add
+  to Home Screen then gives a full-screen app.
+- **Controllers at the screen**: the screen with controller input on reads
+  MIDI and HID controllers plugged into its own computer (Chrome or Edge, over
+  HTTPS) and forwards them to pultd, so pultd can run on a server.
 - Setup → **This screen** shows touch points, secure context, wake lock and
   the round trip to the engine, and has a Fullscreen button.
 

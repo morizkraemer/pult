@@ -43,7 +43,7 @@ if [[ $hot == 1 ]]; then
   trap 'kill $vite 2>/dev/null || true' EXIT INT TERM
   echo "==> UI with hot reload on http://localhost:5173 (built UI also on :7400)"
 else
-  echo "==> open http://localhost:7400"
+  echo "==> open http://localhost:7400 (or https://<this ip>:7443 from other screens; controllers there need HTTPS)"
 fi
 
 # Ctrl-C stops the engine (and Vite with it).

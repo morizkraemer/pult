@@ -18,6 +18,7 @@
   import PresetSettings from './components/PresetSettings.svelte';
   import { ui } from './lib/ui.svelte';
   import { controller } from './lib/controller.svelte';
+  import { webControllers } from './lib/webControllers.svelte';
   import { syncSurfaces } from './lib/surfaceSync.svelte';
   import Calculator from './components/Calculator.svelte';
   import { installCalcInputs } from './lib/calc.svelte';
@@ -29,6 +30,7 @@
   engine.connect();
   engine.onInput = (m) => controller.handle(m);
   controller.start();
+  webControllers.start();
   // Number fields open the calculator on tap (MA3), not the on-screen keyboard.
   installCalcInputs();
   installKeyboardInputs();

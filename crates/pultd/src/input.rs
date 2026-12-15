@@ -1,7 +1,8 @@
 //! Controller input I/O: MIDI in and out (midir; ports are found and
 //! reconnected every two seconds, so controllers can be plugged in while
 //! Pult runs), USB HID controllers bridged to MIDI (see [`crate::hid`]),
-//! Art-Net and sACN as DMX input, and the worker that feeds
+//! Art-Net and sACN as DMX input, controllers a screen reads in the
+//! browser (Web MIDI, WebHID) and forwards, and the worker that feeds
 //! it all into the engine. What a control does lives in
 //! [`pult_core::input`].
 
@@ -11,7 +12,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
@@ -23,6 +24,9 @@ pub struct MidiPort {
     pub output: bool,
     /// "midi", or "hid" for a USB HID device bridged to MIDI.
     pub kind: &'static str,
+    /// Read by a screen's browser and forwarded, not by this machine.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub remote: bool,
 }
 
 /// Where feedback for a device goes.
@@ -32,12 +36,34 @@ enum Out {
     Hid(Sender<Vec<u8>>),
 }
 
+/// A device a screen reads in its browser: feedback goes back to that
+/// screen as `{type: "midi_out"}`, or for a HID device through its bridge
+/// as `{type: "hid_out"}` with the whole output report.
+struct RemoteOut {
+    client: u64,
+    send: tokio::sync::mpsc::UnboundedSender<serde_json::Value>,
+    bridge: Option<Box<dyn crate::hid::Bridge>>,
+}
+
+/// One device name: this machine's port, a screen's, or both. A screen
+/// that forwards a device wins: this machine's copy is ignored meanwhile,
+/// so nothing acts twice when pultd and the browser run on one computer.
+#[derive(Default)]
+struct Port {
+    local: Option<Out>,
+    remote: Option<RemoteOut>,
+}
+
 enum Msg {
-    Midi(String, Vec<u8>),
+    /// Device, bytes, from a screen.
+    Midi(String, Vec<u8>, bool),
     Dmx(&'static str, u16, Vec<u8>),
 }
 
-type Outputs = Arc<Mutex<HashMap<String, Out>>>;
+type Outputs = Arc<Mutex<HashMap<String, Port>>>;
+
+/// For screens forwarding controllers (set once in [`spawn`]).
+static INPUT: OnceLock<(Shared, Sender<Msg>, Outputs)> = OnceLock::new();
 
 const TICK: Duration = Duration::from_millis(20);
 const CLIENT: &str = "Pult";
@@ -45,6 +71,7 @@ const CLIENT: &str = "Pult";
 pub fn spawn(engine: Shared, events: broadcast::Sender<String>) {
     let (tx, rx) = mpsc::channel::<Msg>();
     let outputs: Outputs = Arc::default();
+    let _ = INPUT.set((engine.clone(), tx.clone(), outputs.clone()));
     {
         let (engine, tx, outputs) = (engine.clone(), tx.clone(), outputs.clone());
         std::thread::Builder::new()
@@ -83,9 +110,17 @@ fn worker(engine: Shared, rx: Receiver<Msg>, outputs: Outputs, events: broadcast
             Ok(msg) => {
                 let mut e = crate::engine::lock(&engine);
                 match msg {
-                    Msg::Midi(device, bytes) => {
-                        if let Some(ev) = InputEvent::from_midi(&device, &bytes) {
-                            e.input_event(&ev);
+                    Msg::Midi(device, bytes, remote) => {
+                        let forwarded = !remote
+                            && outputs
+                                .lock()
+                                .unwrap()
+                                .get(&device)
+                                .is_some_and(|p| p.remote.is_some());
+                        if !forwarded {
+                            if let Some(ev) = InputEvent::from_midi(&device, &bytes) {
+                                e.input_event(&ev);
+                            }
                         }
                     }
                     Msg::Dmx(device, universe, data) => {
@@ -125,8 +160,28 @@ fn send_feedback(outputs: &Outputs, fb: Vec<Feedback>) {
         return;
     }
     let mut outs = outputs.lock().unwrap();
+    // HID devices on screens whose LEDs changed: one report each.
+    let mut lit: Vec<String> = Vec::new();
     for f in fb {
-        match outs.get_mut(&f.device) {
+        let Some(port) = outs.get_mut(&f.device) else {
+            continue;
+        };
+        if let Some(r) = &mut port.remote {
+            match &mut r.bridge {
+                Some(b) => {
+                    if b.feedback(&f.midi) && !lit.contains(&f.device) {
+                        lit.push(f.device.clone());
+                    }
+                }
+                None => {
+                    let _ = r.send.send(serde_json::json!({
+                        "type": "midi_out", "device": f.device, "data": f.midi,
+                    }));
+                }
+            }
+            continue;
+        }
+        match &mut port.local {
             Some(Out::Midi(c)) => {
                 if let Err(e) = c.send(&f.midi) {
                     tracing::debug!("MIDI out {}: {e}", f.device);
@@ -138,6 +193,20 @@ fn send_feedback(outputs: &Outputs, fb: Vec<Feedback>) {
             None => {}
         }
     }
+    for d in lit {
+        if let Some(RemoteOut {
+            send,
+            bridge: Some(b),
+            ..
+        }) = outs.get(&d).and_then(|p| p.remote.as_ref())
+        {
+            let _ = send.send(hid_out(&d, b.as_ref()));
+        }
+    }
+}
+
+fn hid_out(device: &str, b: &dyn crate::hid::Bridge) -> serde_json::Value {
+    serde_json::json!({ "type": "hid_out", "device": device, "report": b.lights() })
 }
 
 /// Finds MIDI ports every two seconds; connects new ones, drops gone ones.
@@ -197,7 +266,7 @@ fn scan(
             port,
             "pult-in",
             move |_, msg, _| {
-                let _ = tx.send(Msg::Midi(device.clone(), msg.to_vec()));
+                let _ = tx.send(Msg::Midi(device.clone(), msg.to_vec(), false));
             },
             (),
         ) {
@@ -213,16 +282,21 @@ fn scan(
     let mut new_outputs = Vec::new();
     {
         let mut outs = outputs.lock().unwrap();
-        outs.retain(|n, o| matches!(o, Out::Hid(_)) || out_ports.iter().any(|(m, _)| m == n));
+        for (n, p) in outs.iter_mut() {
+            if matches!(p.local, Some(Out::Midi(_))) && !out_ports.iter().any(|(m, _)| m == n) {
+                p.local = None;
+            }
+        }
+        outs.retain(|_, p| p.local.is_some() || p.remote.is_some());
         for (name, port) in &out_ports {
-            if outs.contains_key(name) {
+            if outs.get(name).is_some_and(|p| p.local.is_some()) {
                 continue;
             }
             let mo = midir::MidiOutput::new(CLIENT).map_err(|e| e.to_string())?;
             match mo.connect(port, "pult-out") {
                 Ok(c) => {
                     tracing::info!("MIDI out: {name}");
-                    outs.insert(name.clone(), Out::Midi(c));
+                    outs.entry(name.clone()).or_default().local = Some(Out::Midi(c));
                     new_outputs.push(name.clone());
                 }
                 Err(e) => tracing::warn!("MIDI out {name}: {e}"),
@@ -237,6 +311,7 @@ fn scan(
             input: true,
             output: out_ports.iter().any(|(m, _)| m == n),
             kind: "midi",
+            remote: false,
         });
     }
     for (n, _) in &out_ports {
@@ -246,6 +321,7 @@ fn scan(
                 input: false,
                 output: true,
                 kind: "midi",
+                remote: false,
             });
         }
     }
@@ -266,13 +342,15 @@ fn hid_scanner(engine: Shared, tx: Sender<Msg>, outputs: Outputs) {
     let (e1, e2, o2) = (engine.clone(), engine, outputs.clone());
     crate::hid::scanner(
         move |device, midi| {
-            let _ = tx.send(Msg::Midi(device.to_string(), midi));
+            let _ = tx.send(Msg::Midi(device.to_string(), midi, false));
         },
         move |opened| {
             outputs
                 .lock()
                 .unwrap()
-                .insert(opened.name.clone(), Out::Hid(opened.send));
+                .entry(opened.name.clone())
+                .or_default()
+                .local = Some(Out::Hid(opened.send));
             let mut e = crate::engine::lock(&e1);
             e.input.resend(&opened.name);
             e.device_connected(&opened.name);
@@ -281,15 +359,187 @@ fn hid_scanner(engine: Shared, tx: Sender<Msg>, outputs: Outputs) {
                 input: true,
                 output: true,
                 kind: "hid",
+                remote: false,
             });
         },
         move |name| {
-            o2.lock().unwrap().remove(name);
+            let mut outs = o2.lock().unwrap();
+            if let Some(p) = outs.get_mut(name) {
+                p.local = None;
+                if p.remote.is_none() {
+                    outs.remove(name);
+                }
+            }
+            drop(outs);
             crate::engine::lock(&e2)
                 .hid_ports
                 .retain(|p| p.name != name);
         },
     );
+}
+
+// ---- Controllers read by a screen's browser ------------------------------
+
+type ToScreen = tokio::sync::mpsc::UnboundedSender<serde_json::Value>;
+
+/// The devices screen `client` reads in its browser (Web MIDI port names,
+/// WebHID devices as vendor and product ids) from now on; none when it
+/// goes. Returns the name each HID device gets (None: not a known device,
+/// or another screen forwards it already). A device another screen already
+/// forwards stays with that screen.
+pub fn set_remote(
+    client: u64,
+    midi: &[String],
+    hid: &[(u16, u16)],
+    send: Option<&ToScreen>,
+) -> Vec<Option<String>> {
+    let Some((engine, _, outputs)) = INPUT.get() else {
+        return vec![None; hid.len()];
+    };
+    let mut wanted: Vec<(String, Option<&crate::hid::Known>)> = Vec::new();
+    for m in midi {
+        if !is_own(m) && !wanted.iter().any(|(w, _)| w == m) {
+            wanted.push((m.clone(), None));
+        }
+    }
+    let mut hid_names = Vec::new();
+    for &(vendor, product) in hid {
+        let Some(k) = crate::hid::KNOWN
+            .iter()
+            .find(|k| k.vendor == vendor && k.product == product)
+        else {
+            hid_names.push(None);
+            continue;
+        };
+        // A second one of the same model gets a number, as on this machine.
+        let mut name = k.name.to_string();
+        let mut n = 2;
+        while wanted.iter().any(|(w, _)| w == &name) {
+            name = format!("{} {n}", k.name);
+            n += 1;
+        }
+        wanted.push((name.clone(), Some(k)));
+        hid_names.push(Some(name));
+    }
+    let send = match send {
+        Some(s) => s,
+        None => {
+            wanted.clear();
+            hid_names.iter_mut().for_each(|n| *n = None);
+            // Never used: nothing is added without a screen to send to.
+            &tokio::sync::mpsc::unbounded_channel().0
+        }
+    };
+
+    let (mut added, mut removed, mut lights) = (Vec::new(), Vec::new(), Vec::new());
+    // Devices this screen forwards now, with their kind.
+    let mut mine: Vec<(String, &'static str)> = Vec::new();
+    {
+        let mut outs = outputs.lock().unwrap();
+        for (name, port) in outs.iter_mut() {
+            if port.remote.as_ref().is_some_and(|r| r.client == client)
+                && !wanted.iter().any(|(w, _)| w == name)
+            {
+                port.remote = None;
+                removed.push(name.clone());
+            }
+        }
+        outs.retain(|_, p| p.local.is_some() || p.remote.is_some());
+        for (name, known) in &wanted {
+            let port = outs.entry(name.clone()).or_default();
+            let kind = if known.is_some() { "hid" } else { "midi" };
+            match &port.remote {
+                Some(r) if r.client == client => mine.push((name.clone(), kind)),
+                Some(_) => {
+                    if let Some(h) = hid_names.iter_mut().find(|h| h.as_ref() == Some(name)) {
+                        *h = None;
+                    }
+                }
+                None => {
+                    let bridge = known.map(|k| (k.make)());
+                    if let Some(b) = &bridge {
+                        // Light up once so the device shows it is connected.
+                        lights.push(hid_out(name, b.as_ref()));
+                    }
+                    port.remote = Some(RemoteOut {
+                        client,
+                        send: send.clone(),
+                        bridge,
+                    });
+                    added.push(name.clone());
+                    mine.push((name.clone(), kind));
+                }
+            }
+        }
+    }
+    for l in lights {
+        let _ = send.send(l);
+    }
+    let mut e = crate::engine::lock(engine);
+    e.remote_ports.retain(|(c, _)| *c != client);
+    for (name, kind) in mine {
+        e.remote_ports.push((
+            client,
+            MidiPort {
+                name,
+                input: true,
+                output: true,
+                kind,
+                remote: true,
+            },
+        ));
+    }
+    for n in &added {
+        tracing::info!("{n}: read by screen {client}");
+        e.input.resend(n);
+        e.device_connected(n);
+    }
+    for n in &removed {
+        tracing::info!("{n}: no longer read by screen {client}");
+        // This machine's own port, if there is one, takes over.
+        e.input.resend(n);
+    }
+    hid_names
+}
+
+/// MIDI bytes from a device screen `client` forwards.
+pub fn remote_midi(client: u64, device: &str, data: Vec<u8>) {
+    let Some((_, tx, outputs)) = INPUT.get() else {
+        return;
+    };
+    let theirs = outputs
+        .lock()
+        .unwrap()
+        .get(device)
+        .and_then(|p| p.remote.as_ref())
+        .is_some_and(|r| r.client == client);
+    if theirs {
+        let _ = tx.send(Msg::Midi(device.to_string(), data, true));
+    }
+}
+
+/// A HID input report (report id first) from a device screen `client`
+/// forwards: through the device's bridge to MIDI.
+pub fn remote_hid(client: u64, device: &str, report: &[u8]) {
+    let Some((_, tx, outputs)) = INPUT.get() else {
+        return;
+    };
+    let msgs = match outputs
+        .lock()
+        .unwrap()
+        .get_mut(device)
+        .and_then(|p| p.remote.as_mut())
+    {
+        Some(RemoteOut {
+            client: c,
+            bridge: Some(b),
+            ..
+        }) if *c == client => b.input(report),
+        _ => return,
+    };
+    for m in msgs {
+        let _ = tx.send(Msg::Midi(device.to_string(), m, true));
+    }
 }
 
 /// Ports Pult itself or the system make that are not controllers.

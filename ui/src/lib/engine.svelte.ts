@@ -23,6 +23,8 @@ class Engine {
   version = $state('');
   /** Controller keys and encoders from the engine (lib/controller). */
   onInput: ((msg: any) => void) | null = null;
+  /** Feedback for controllers this browser reads (lib/webControllers). */
+  onControllerOut: ((msg: any) => void) | null = null;
 
   private ws: WebSocket | null = null;
   private nextId = 1;
@@ -61,6 +63,10 @@ class Engine {
         break;
       case 'input':
         this.onInput?.(msg);
+        break;
+      case 'midi_out':
+      case 'hid_out':
+        this.onControllerOut?.(msg);
         break;
       case 'reply': {
         const p = this.pending.get(msg.id);
@@ -110,6 +116,12 @@ class Engine {
       return new Promise((resolve, reject) => this.pending.set(id, { resolve: (r) => resolve((r as unknown[])?.[0] ?? null), reject }));
     }
     return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+  }
+
+  /** Sends without a request id: the engine does not reply (controller
+   *  input this browser forwards). */
+  post(cmd: Command) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(cmd));
   }
 
   /** Fire and forget, for high-rate input such as faders and encoders. */

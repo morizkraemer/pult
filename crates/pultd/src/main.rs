@@ -7,6 +7,7 @@ mod input;
 mod library;
 mod output;
 mod rights;
+mod tls;
 
 use clap::Parser;
 use engine::{Engine, Shared};
@@ -58,15 +59,16 @@ struct Args {
     /// fixture types, GDTF Share login). Not part of any show.
     #[arg(long, default_value = "library")]
     library: PathBuf,
-    /// HTTPS certificate (PEM). With --tls-key, Pult is also served over
-    /// HTTPS on --https-listen, which tablets need for wake lock and app
-    /// install. scripts/make-cert.sh makes one.
+    /// HTTPS certificate (PEM), with --tls-key. Without it pultd makes its
+    /// own self-signed one in certs/. Pult is always also served over HTTPS
+    /// on --https-listen: browsers allow controllers (Web MIDI, WebHID),
+    /// wake lock and app install only there.
     #[arg(long, requires = "tls_key")]
     tls_cert: Option<PathBuf>,
     /// HTTPS private key (PEM) for --tls-cert.
     #[arg(long, requires = "tls_cert")]
     tls_key: Option<PathBuf>,
-    /// Address for HTTPS when --tls-cert and --tls-key are given.
+    /// Address for HTTPS.
     #[arg(long, default_value = "0.0.0.0:7443")]
     https_listen: SocketAddr,
     /// Output frames per second. 30 like MA3's default DMX refresh rate:
@@ -74,6 +76,9 @@ struct Args {
     /// frame on instead of dropping one in three.
     #[arg(long, default_value_t = 30.0)]
     fps: f64,
+    /// Don't serve HTTPS (and don't make a certificate).
+    #[arg(long)]
+    no_https: bool,
 }
 
 #[tokio::main]
@@ -215,8 +220,33 @@ async fn main() -> anyhow_free::Result {
     input::spawn(app_state.engine.clone(), app_state.events.clone());
     tokio::spawn(api::broadcaster(app_state.clone()));
 
-    let router = api::router(app_state, ui_dir);
-    if let (Some(cert), Some(key)) = (&args.tls_cert, &args.tls_key) {
+    let tls = match (&args.tls_cert, &args.tls_key) {
+        _ if args.no_https => None,
+        (Some(c), Some(k)) => Some((c.clone(), k.clone())),
+        _ => match tls::own_cert() {
+            Ok(p) => Some(p),
+            Err(e) => {
+                tracing::warn!("no HTTPS: {e}");
+                None
+            }
+        },
+    };
+    let mut router = api::router(app_state, ui_dir);
+    if let Some((cert, key)) = &tls {
+        // The certificate, for screens that want to trust it for good.
+        let pem = std::fs::read(cert).unwrap_or_default();
+        router = router.route(
+            "/pult.crt",
+            axum::routing::get(move || async move {
+                (
+                    [(
+                        axum::http::header::CONTENT_TYPE,
+                        "application/x-x509-ca-cert",
+                    )],
+                    pem,
+                )
+            }),
+        );
         let config = axum_server::tls_rustls::RustlsConfig::from_pem_file(cert, key)
             .await
             .map_err(|e| format!("cannot read TLS certificate or key: {e}"))?;
@@ -230,7 +260,10 @@ async fn main() -> anyhow_free::Result {
                     .clone()
                     .into_make_service_with_connect_info::<std::net::SocketAddr>(),
             );
-        tracing::info!("UI also on https://{}/", args.https_listen);
+        tracing::info!(
+            "UI also on https://{}/ (controllers need this)",
+            args.https_listen
+        );
         tokio::spawn(async move {
             if let Err(e) = server.await {
                 tracing::error!("HTTPS server stopped: {e}");

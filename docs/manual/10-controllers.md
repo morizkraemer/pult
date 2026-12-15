@@ -2,8 +2,20 @@
 
 Pult works with any MIDI controller, some HID devices, DMX input and game
 controllers. Nothing is tied to one brand: you map controls to console
-functions yourself. The engine (`pultd`) reads MIDI and HID, so controllers
-plug into the machine that runs the engine.
+functions yourself. Controllers plug into either computer:
+
+- **The screen's computer.** The screen that takes keys and encoders (Menu >
+  Input mapping > This screen) reads MIDI (Web MIDI) and USB HID (WebHID)
+  controllers in its browser and forwards them to the engine, LEDs and motor
+  faders included. Needs Chrome or Edge, opened over HTTPS
+  (`https://<engine ip>:7443`, see Getting started); Safari has neither. MIDI
+  devices are found by themselves after the browser asks once; for a USB
+  controller such as the F1 tap **+ USB controller (F1)** under This browser
+  once and pick it, and the browser remembers it.
+- **The engine's computer.** `pultd` reads MIDI and HID plugged into its own
+  machine too. If a screen forwards a device with the same name, the screen's
+  copy wins and the engine ignores its own, so nothing acts twice when both
+  run on one computer.
 
 | Kind | How it connects | Notes |
 |------|-----------------|-------|
@@ -11,6 +23,9 @@ plug into the machine that runs the engine.
 | HID | Native Instruments Traktor Kontrol F1, over USB directly (no NI driver or MIDI mode). | Pad RGB feedback, 12-bit faders and knobs, Browse as an encoder, display. |
 | DMX in | Art-Net or sACN universes into Pult. | Any channel can be a control. |
 | Gamepad | Through the browser of the screen that takes keys and encoders. | |
+
+Bindings name the device, so they work whichever computer reads it, as long
+as the port name is the same there.
 
 ## Input mapping
 

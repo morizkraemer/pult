@@ -6,6 +6,7 @@
   import { onDestroy } from 'svelte';
   import Window from '../components/Window.svelte';
   import { engine } from '../lib/engine.svelte';
+  import { webControllers } from '../lib/webControllers.svelte';
   import { controller } from '../lib/controller.svelte';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   import { execKeys, execName, keyLabel, visibleExecutor } from '../lib/executors';
@@ -56,6 +57,16 @@
     try { await engine.send({ cmd: 'input_reset_device', device: name }); err = ''; }
     catch (e) { err = (e as Error).message; }
   }
+  // Controllers this browser reads and forwards (lib/webControllers).
+  const webText = $derived.by(() => {
+    const w = webControllers;
+    if (!controller.takesInput) return 'Reads no controllers (keys and encoders off)';
+    if (w.midi === 'insecure') return 'Needs HTTPS to read controllers';
+    if (w.midi === 'unsupported' && w.hid === 'unsupported') return 'No Web MIDI here (use Chrome or Edge)';
+    if (w.names.length) return `Reads ${w.names.join(', ')}`;
+    return w.midi === 'denied' ? 'MIDI access refused in the browser' : 'Reads MIDI and USB controllers plugged in here';
+  });
+  const httpsUrl = $derived(typeof location === 'undefined' ? '' : `https://${location.hostname}:7443${location.pathname}`);
   let sacnText = $state('');
   $effect(() => { sacnText = (config.sacn_in_universes ?? []).join(' '); });
   function applySacn() {
@@ -267,7 +278,18 @@
         <input class="m" bind:value={sacnText} onchange={applySacn} placeholder="e.g. 10 11" inputmode="numeric" data-calc="off" />
         <span class="dim">This screen</span>
         <button type="button" class="tile c sm" class:sel={controller.takesInput} onclick={() => (controller.takesInput = !controller.takesInput)}>{controller.takesInput ? 'Takes keys and encoders' : 'Ignores keys and encoders'}</button>
+        <span class="dim">This browser</span>
+        <span class="webc">
+          <span class={webControllers.names.length ? 'pb' : 'dim'}>{webText}</span>
+          {#if controller.takesInput && webControllers.hid === 'on'}
+            <button type="button" class="tile c sm" onclick={() => webControllers.addHid()} title="Chrome asks once which USB controller this screen may use">+ USB controller (F1)</button>
+          {/if}
+        </span>
       </div>
+      {#if controller.takesInput && webControllers.midi === 'insecure'}
+        <div class="hint dim">Browsers read controllers only over HTTPS: open <a href={httpsUrl}>{httpsUrl}</a> on this screen.</div>
+      {/if}
+      {#if webControllers.error}<div class="hint err">{webControllers.error}</div>{/if}
       {#if inp?.error}<div class="hint err">{inp.error}</div>{/if}
       <div class="hint dim">A device needs no profile. Plug it in, learn its controls. A profile only adds names and feedback such as motor faders and LEDs. DMX in reads the channels another desk sends (dummy channels on a dot2), with no feedback.</div>
     </div>
@@ -450,6 +472,7 @@
   .dim2 { color: #a8a8a8; }
   .hint { padding: 8px; font-size: 11px; line-height: 1.5; }
   .opts { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 8px; font-size: 12px; }
+  .webc { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding-top: 2px; }
   .sm { height: 30px; font-size: 11px; }
   input { height: 30px; background: #101010; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font: inherit; min-width: 0; }
   tbody tr { cursor: pointer; }
