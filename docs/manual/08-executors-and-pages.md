@@ -42,6 +42,8 @@ Executors stacked directly on top of each other in one column of a surface (for 
 | Take executors off again | Drag the edge back (one **Oops** undoes a whole drag) |
 | Spread from the list | **Setup**, tap the empty slot under or over the sequence, pick **Spread … here** |
 
+With **Display only** the spread is one display over the whole strip. Executor settings of any executor in a spread show the whole strip: one Display part (the top executor's), then each knob, fader and key of the strip with its number; tap one to change it.
+
 New executors in the spread get the next key function the sequence doesn't use yet: Go+, Go-, Flash, Pause, Top, Off. A red frame while dragging means another executor is in the way, and nothing changes.
 
 ## Executor settings

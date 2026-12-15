@@ -16,6 +16,7 @@
   import SequenceSettings from './SequenceSettings.svelte';
   import { setTapValue, tapOf } from '../lib/execTap';
   import AssignList from './AssignList.svelte';
+  import { spreadRun } from '../lib/spread';
 
   let { onClose }: { onClose?: () => void } = $props();
 
@@ -44,7 +45,18 @@
   // Medium and small: one column, one tab per MA3 group.
   type Tab = 'exec' | 'playback' | 'master';
   let tab = $state<Tab>('playback');
-  $effect(() => { void ui.selectedExecutor; pane = 'settings'; });
+  // A part of another executor in the spread: select that executor, then open the part's pane.
+  let nextPane: Pane | null = null;
+  $effect(() => { void ui.selectedExecutor; pane = nextPane ?? 'settings'; nextPane = null; });
+  function partOf(id: number, p: Pane) {
+    if (id === e?.id) { pane = JSON.stringify(pane) === JSON.stringify(p) ? 'settings' : p; return; }
+    nextPane = p;
+    ui.selectedExecutor = id;
+  }
+  // Spread: the executors of the strip holding the same sequence, one handle (display once on the top one).
+  const run = $derived(spreadRun(show, e));
+  const spread = $derived(run.length > 1);
+  const head = $derived(spread ? run[0].exec : e);
   const back = () => (pane = 'settings');
   const isKey = (p: Pane): p is { key: number } => typeof p === 'object' && 'key' in p;
   const isTurn = (p: Pane): p is TurnPane => typeof p === 'object' && 'layer' in p;
@@ -145,7 +157,35 @@
 </script>
 
 {#snippet handle()}
-  {#if e}
+  {#if e && spread && head}
+    <!-- The whole spread, drawn like the strip: one display (the top executor's), then every control in order. -->
+    <div class="sec">
+      <div class="exec">
+        <button type="button" class="tile part dpart" class:sel={pane === 'display' && e.id === head.id} onclick={() => partOf(head.id, 'display')}>
+          <span class="n">Display · {head.page}.{head.slot}</span><span class="v">{EXEC_DISPLAYS.find((d) => d.id === displayOf(show, head.id))?.label}</span>
+          <span class="tp">Tap: {keyLabel(tapOf(show, head.id)) || 'Nothing'}</span>
+        </button>
+        {#each run as m (m.slot)}
+          {@const mk = execKeys(m.exec)[0]}
+          {@const mine = m.exec.id === e.id}
+          {@const kAbove = !!m.key && !!m.main && m.key.y < m.main.y}
+          {#snippet mkey()}
+            {#if m.key || m.kind === 'key'}<button type="button" class="tile part sp" class:sel={mine && isKey(pane)} onclick={() => partOf(m.exec.id, { key: 0 })}>
+              <span class="n">{m.exec.page}.{m.slot} key</span><span class="v">{keyLabel(mk) || 'Empty'}</span></button>{/if}
+          {/snippet}
+          {#if kAbove}{@render mkey()}{/if}
+          {#if m.kind !== 'key'}
+            <button type="button" class="tile part fader sp" class:knob={m.kind === 'knob'} class:sel={mine && (pane === 'fader' || isTurn(pane))} onclick={() => partOf(m.exec.id, 'fader')}>
+              <span class="n">{m.exec.page}.{m.slot} {m.kind === 'knob' ? 'knob' : 'fader'}</span><span class="v">{faderLabel(m.exec.fader)}</span>
+              {#if m.kind === 'knob'}<span class="dial" aria-hidden="true"></span>{:else}<span class="track" aria-hidden="true"></span>{/if}
+            </button>
+          {/if}
+          {#if !kAbove}{@render mkey()}{/if}
+        {/each}
+        <div class="dim note">Spread over {run.length} executors. Change it by dragging its edge in Setup.</div>
+      </div>
+    </div>
+  {:else if e}
     <!-- Drawn like the executor on its surface: display on top, then the
          fader / knob and the key in their hardware order. -->
     <div class="sec">
@@ -302,7 +342,7 @@
     {#if wide}
       <div class="cols wide">
         <div class="left">
-          <div class="ch1">This executor<span>{e.page}.{e.slot} only</span></div>
+          <div class="ch1">{spread ? 'This strip' : 'This executor'}<span>{spread ? `${run[0].exec.page}.${run[0].slot}–${run[run.length - 1].slot}, spread` : `${e.page}.${e.slot} only`}</span></div>
           {@render handle()}
         </div>
         <div class="right">
@@ -380,6 +420,7 @@
   .part.sel .v { color: var(--sel); }
   .fader { height: 96px; position: relative; justify-content: flex-start; }
   .fader.knob { height: 72px; }
+  .part.sp { height: 38px; }
   .dpart { background: #101010; height: 60px; }
   .dpart .tp { font-size: 10px; color: #9a9a9a; }
   .dial { position: absolute; right: 10px; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; border: 4px solid #3a3a3a; border-bottom-color: transparent; transform: rotate(0deg); }

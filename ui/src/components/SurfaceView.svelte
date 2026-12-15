@@ -89,6 +89,11 @@
     }
     return { runs, body, inRun };
   });
+  // Display only: a spread is one display, on its top executor, over the whole run.
+  const infoArea = (e: (typeof placed)[number]) => {
+    const r = spread.runs.find((q) => q.slots[0] === e.slot);
+    return r ? { row: r.row, col: r.col, rows: r.rows, cols: 1 } : e;
+  };
   /** An empty slot right under or over a sequence executor in its column: offer to spread that sequence onto it. */
   function spreadOffer(slot: number): { name: string; seq: number; keys: string[] } | null {
     const e = g.execs.find((x) => x.slot === slot);
@@ -198,8 +203,8 @@
   {/each}
   {#each placed as e (e.slot)}
     {@const x = views.get(e.slot)}
-    {#if x}
-      <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key && !spread.inRun.has(e.slot)} class:inrun={spread.inRun.has(e.slot)} class:body={spread.body.has(e.slot)} style="{area(e)};--rail:{(!spread.inRun.has(e.slot) && rails(x)) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined} data-slot={e.slot}>
+    {#if x && !(display === 'info' && spread.body.has(e.slot))}
+      <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key && !spread.inRun.has(e.slot)} class:inrun={spread.inRun.has(e.slot)} class:body={spread.body.has(e.slot)} style="{area(display === 'info' ? infoArea(e) : e)};--rail:{(!spread.inRun.has(e.slot) && rails(x)) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined} data-slot={e.slot}>
         {#if display === 'info'}<InfoTile {x} {page} />
         {:else if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} keyOnly={spread.body.has(e.slot)} />
