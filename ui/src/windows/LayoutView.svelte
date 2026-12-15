@@ -380,6 +380,22 @@
       choices: OBJ_TABS.flatMap((t) => objList(t.id).map((o) => ({ words: `${t.id}:${o.id}`, no: String(o.id), name: o.name, on: cur?.kind === t.id && String(cur.id) === String(o.id) }))),
       onpick: (w) => { if (w === null) { setObject(null); return; } const k = w.indexOf(':'); const kind = w.slice(0, k) as ElemObjKind; const raw = w.slice(k + 1); setObject(kind, kind === 'preset' || kind === 'cue' ? raw : Number(raw)); } };
   };
+  /** A menu element's objects: toggles in its own pool; one left = a plain element again. */
+  const menuObjSpec = (): PickSpec => {
+    const it = one1, kind = it?.obj?.kind;
+    if (!it || !kind) return { title: '', choices: [], onpick: () => {} };
+    const ids = it.menu ?? [it.obj!.id];
+    return { title: 'Menu objects', multi: true, choices: objList(kind).map((o) => ({ words: String(o.id), no: String(o.id), name: o.name, on: ids.some((x) => String(x) === String(o.id)) })),
+      onpick: (w) => {
+        if (w === null) return;
+        const o = objList(kind).find((x) => String(x.id) === w);
+        if (!o) return;
+        const has = ids.some((x) => String(x) === w);
+        if (has && ids.length === 1) return;
+        const next = has ? ids.filter((x) => String(x) !== w) : [...ids, o.id];
+        change((i) => ({ ...i, obj: { ...i.obj!, id: next[0] }, menu: next.length > 1 ? next : undefined }));
+      } };
+  };
   const defaultDoes = (k: ElemObjKind | 'fixture' | 'box') => (k === 'preset' && pickedItems.every((i) => i.obj?.group !== undefined) ? 'select group, call preset' : DEFAULT_DOES[k]);
   const actSpec = (): PickSpec => {
     const k = kinds[0], cur = allSame((i) => i.action ?? 'default');
@@ -404,7 +420,9 @@
   const fnTiles = $derived.by((): FnTile[] => {
     const out: FnTile[] = [];
     const one = pickedItems.length === 1 && one1 && !isFixture(one1) ? one1 : undefined;
-    if (one) out.push({ k: 'Object', wide: true, col: one.obj ? POOL_COL[one.obj.kind] : undefined, dd: objSpec,
+    if (one && (one.menu?.length ?? 0) > 1) out.push({ k: 'Object', wide: true, col: POOL_COL[one.obj!.kind], dd: menuObjSpec,
+      sub: `Menu · ${one.menu!.length}`, v: one.menu!.map((x) => objName({ kind: one.obj!.kind, id: x }) ?? String(x)).join(', ') });
+    else if (one) out.push({ k: 'Object', wide: true, col: one.obj ? POOL_COL[one.obj.kind] : undefined, dd: objSpec,
       sub: one.obj ? objWords(one.obj) : undefined, v: one.obj ? objName(one.obj) || objWords(one.obj) : 'None (drawing)' });
     if (kinds.length !== 1) return out;
     const k = kinds[0], a = allSame((i) => i.action ?? 'default');
