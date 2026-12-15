@@ -8,7 +8,7 @@
   import { startDrag } from '../lib/drag';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { cycleBeats, layerValue, motionEnd, setStarts, stepStarts, timeline } from '../lib/phaser';
-  import { SHORT } from '../lib/attributes';
+  import { SHORT, groupOf } from '../lib/attributes';
   import type { Phaser } from '../lib/types';
 
   let { small = false }: { small?: boolean } = $props();
@@ -61,7 +61,10 @@
     if (drag || e.button !== 0) return;
     pe.step = i;
     // The other ticked attributes move with it, in the same layer.
-    const others = pe.on(row.a) ? rows.filter((r) => r.a !== row.a && r.rel === row.rel && pe.on(r.a)).map((r) => ({ ...r, vals: r.vals.slice() })) : [];
+    // MA3: a drag moves the ticked attributes of the same feature (Pan
+    // with Tilt); another feature (Dimmer) never comes along, ticked or not.
+    const fg = groupOf(row.a).name;
+    const others = pe.on(row.a) ? rows.filter((r) => r.a !== row.a && r.rel === row.rel && pe.on(r.a) && groupOf(r.a).name === fg).map((r) => ({ ...r, vals: r.vals.slice() })) : [];
     const el = e.currentTarget as Element;
     drag = { row, i, x0: e.clientX, y0: e.clientY, v0: row.vals[i], timed: false, others, el };
     startDrag(el, e, { move, end: () => { drag = null; pe.flush(); } });
@@ -79,9 +82,9 @@
       pe.putAt(q, i, row.a, row.rel, v);
       for (const o of others) pe.putAt(q, i, o.a, o.rel, Math.round((o.vals[i] + (v - drag!.v0)) * 100) / 100);
       if (timed && i > 0) {
-        // MA3: unticked attributes are left alone, their timing too (Width
-        // per attribute). All ticked: the step moves for every attribute.
-        const moving = [row.a, ...pe.attrs.filter((a) => a !== row.a && pe.on(a) && pe.on(row.a))];
+        // MA3: unticked attributes and other features keep their timing (Width
+        // per attribute). Nothing else in the phaser: the step moves for all.
+        const moving = [row.a, ...pe.attrs.filter((a) => a !== row.a && pe.on(a) && pe.on(row.a) && groupOf(a).name === groupOf(row.a).name)];
         const alone = pe.attrs.some((a) => !moving.includes(a));
         const st = stepStarts(q, row.a);
         st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? motionEnd(q)) - 0.01, Math.round(x * 200) / 200));
