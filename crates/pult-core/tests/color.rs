@@ -136,3 +136,25 @@ fn wheel_preset_on_rgb() {
     st.apply_preset(&show, 1).unwrap();
     assert_eq!(render(&show, &st, 0.0).universes[&1][0..3], [0, 255, 0]);
 }
+
+/// MA3 preset modes: selective data is valid only for the fixtures stored in
+/// it. Calling the preset on another fixture gives that fixture nothing.
+#[test]
+fn selective_colour_stays_on_its_fixtures() {
+    let mut show = show();
+    show.fixtures.push(fixture(4, "rgb", 30));
+    let red = [(Attribute::ColorR, 1.0), (Attribute::ColorG, 0.0), (Attribute::ColorB, 0.0)];
+    // Selective on fixture 1 only.
+    let mut p = preset(&[]);
+    p.per_fixture.insert(fid(1), red.iter().cloned().collect());
+    let out = p.resolve(&show, &[fid(1), fid(2), fid(3), fid(4)]);
+    assert_eq!(value(&out, 1, &Attribute::ColorR), Some(1.0));
+    for f in [2, 3, 4] {
+        assert!(out.iter().all(|(id, _, _)| *id != fid(f)), "fixture {f} got values: {out:?}");
+    }
+    // Selective dimmer the same way.
+    let mut p = preset(&[]);
+    p.kind = PresetKind::All;
+    p.per_fixture.insert(fid(1), [(Attribute::ColorR, 0.5)].into());
+    assert!(p.resolve(&show, &[fid(4)]).is_empty());
+}

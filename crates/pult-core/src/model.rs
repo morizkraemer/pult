@@ -1345,7 +1345,9 @@ impl Preset {
     }
 
     /// The colour this preset shows on a unit: from the unit's own layers
-    /// (fixture → type → global), else from any layer that holds a colour.
+    /// (fixture → type → global), else converted from the universal layer or
+    /// a fixture type's layer in another colour system. Selective data never
+    /// colours another fixture (MA3: valid only for the fixtures stored).
     fn rgb_for(&self, show: &Show, u: &Unit) -> Option<color::Rgb> {
         let own = |a: &Attribute| self.value_for(u.id, &u.fixture.fixture_type, a);
         let layer = |vals: &AttributeValues, unit: Option<Unit>| {
@@ -1359,11 +1361,6 @@ impl Preset {
                     let f = show.fixtures.iter().find(|f| f.fixture_type == *t)?;
                     layer(vals, show.unit(f.id))
                 })
-            })
-            .or_else(|| {
-                self.per_fixture
-                    .iter()
-                    .find_map(|(id, vals)| layer(vals, show.unit(*id)))
             })
     }
 }
