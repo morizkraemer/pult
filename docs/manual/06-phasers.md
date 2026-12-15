@@ -115,7 +115,11 @@ Pan/Tilt shape.
 ## Phaser forms and shapes
 
 - *Phaser forms*: tap a form and the edited attributes get new steps that
-  draw it (MA3 Forms).
+  draw it (MA3 Forms). Circle and Figure 8 draw on Pan and Tilt; the other
+  forms go onto each edited attribute alone, so Sine on Pan is a Pan-only
+  sine (two steps). With no phaser yet, the form starts one on the picked
+  attribute: the encoder you tapped last, else the attributes that hold
+  values, else Pan (Sine, Cosine, Sawtooth, Line) or Pan and Tilt.
 - *Shapes* pool: MA3 shapes, the timing curve of a phaser's steps (12 built
   in: Linear, Sine, Ease in, Ease out, Snap, Swing, Saw up, Saw down…). `Shape 3` links the edited
   phaser's timing and curves to shape 3; `Store Shape 13 "Kick"` stores them;

@@ -1,8 +1,8 @@
 <script lang="ts">
   // Forms window (board 19A): MA3-style shapes for the edited phaser. Tap a
-  // form: the attributes the editor shows (Pan + Tilt in 2D) get new steps
-  // in the edited layer; speed and phase stay. With no phaser yet, it
-  // starts one on the selection first.
+  // form: the attributes the editor edits get new steps in the edited
+  // layer; speed and phase stay. With no phaser yet, it starts one drawn by
+  // the form on the picked attribute (focused encoder or touched values).
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -20,12 +20,16 @@
   async function tap(id: number) {
     const f = FORMS[id - 1];
     if (!f) return;
-    if (!pe.phaser) {
+    // No phaser on the encoder bar's feature group in the programmer: the
+    // form starts one, on the picked attribute only (see pe.startForm).
+    const editsPreset = pe.ref !== null && 'preset' in pe.ref && pe.chosen !== null;
+    if (!pe.phaser || (!pe.hasFeaturePhaser && !editsPreset)) {
       if (!hasSel) { ui.echo = { text: 'Select fixtures first: a form starts a phaser on the selection', error: true }; return; }
-      await pe.startNew();
+      await pe.startForm(f);
+    } else {
+      pe.form(f);
+      pe.flush();
     }
-    pe.form(f);
-    pe.flush();
     last = f;
   }
 </script>

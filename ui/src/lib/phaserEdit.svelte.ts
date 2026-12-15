@@ -14,7 +14,8 @@ import { speedLevel } from './executors';
 import { attributes, circle, rate, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
 import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
-import { applyForm, rotate, type Form } from './phaserForms';
+import { applyForm, rotate, PAN_TILT_FORMS, type Form } from './phaserForms';
+import { focus } from './focus.svelte';
 import { FEATURE_GROUPS, groupOf, lineFixtures, type FeatureGroup } from './attributes';
 import { untrack } from 'svelte';
 import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep } from './types';
@@ -255,13 +256,19 @@ class PhaserEdit {
    * group's first attribute) on the selection and edits it. It stays in the
    * programmer until stored.
    */
+  /** Attributes of the feature group that hold programmer values on the selection. */
+  #touched(): string[] {
+    const feat = this.featureGroup.attributes;
+    const pr = engine.snap?.state.programmer;
+    const sel = new Set((pr?.selection ?? []).map((f) => String(mainOf(f))));
+    return feat.filter((x) => Object.entries(pr?.values ?? {}).some(([f, v]) => sel.has(String(mainOf(f as unknown as FixtureId))) && v[x] !== undefined));
+  }
+
   async startNew(): Promise<number> {
     const feat = this.featureGroup.attributes;
     // MA3: a phaser moves what you touched. Attributes of this feature
     // group that hold programmer values on the selection decide it.
-    const pr = engine.snap?.state.programmer;
-    const sel = new Set((pr?.selection ?? []).map((f) => String(mainOf(f))));
-    const touched = feat.filter((x) => Object.entries(pr?.values ?? {}).some(([f, v]) => sel.has(String(mainOf(f as unknown as FixtureId))) && v[x] !== undefined));
+    const touched = this.#touched();
     const a = touched[0] ?? feat[0] ?? 'Dimmer';
     const [lo, hi] = defaultSwing(a, false);
     // Position: a relative circle around where the fixtures point (MA3
@@ -280,6 +287,11 @@ class PhaserEdit {
         phaser.steps = [-r, r].map((v) => ({ values: { [only[0]]: v }, accel: -1, decel: -1, width: 2 }));
       }
     } else phaser = wave(0, '', a, lo, hi);
+    return this.#apply(phaser, a);
+  }
+
+  /** Sends a new programmer phaser and edits it. */
+  async #apply(phaser: Phaser, a: string): Promise<number> {
     const r = await engine.send({ cmd: 'apply_phaser', phaser });
     const id = Number(r?.id ?? 0);
     this.chosen = { prog: id };
@@ -287,6 +299,32 @@ class PhaserEdit {
     this.chosenAttr = a;
     this.step = 0;
     return id;
+  }
+
+  /**
+   * Starts a new phaser drawn by `f` (Forms pool with no phaser for the
+   * feature group). The form goes onto the picked attribute: the focused
+   * encoder if it belongs to the feature group, else the attributes with
+   * programmer values (MA3: what is active), else Pan + Tilt for 2D forms
+   * and Pan alone for the others on Position, the group's first attribute
+   * elsewhere. Built whole and sent once, so nothing waits on a snapshot.
+   */
+  async startForm(f: Form): Promise<number> {
+    const feat = this.featureGroup.attributes;
+    const fid = focus.cur?.id ?? '';
+    const focused = fid.startsWith('enc:') ? fid.slice(4) : '';
+    const pos = feat.includes('Pan') && feat.includes('Tilt');
+    let attrs = feat.includes(focused) ? [focused] : this.#touched();
+    if (pos && PAN_TILT_FORMS.includes(f)) attrs = ['Pan', 'Tilt'];
+    if (!attrs.length) attrs = pos ? (['Rectangle', 'Random'].includes(f) ? ['Pan', 'Tilt'] : ['Pan']) : [feat[0] ?? 'Dimmer'];
+    // Position: relative around where the fixtures point, 20 BPM, a 4-beat
+    // cycle (the MA3 circle's 12 s). Else an absolute wave, a beat a cycle.
+    const rel = attrs.every((a) => a === 'Pan' || a === 'Tilt');
+    const base: Phaser = rel ? { ...circle(0, ''), steps: [] } : wave(0, '', attrs[0], 0, 0);
+    const [lo, hi] = defaultSwing(attrs[0], rel);
+    base.steps = [lo, hi].map((v) => ({ values: Object.fromEntries(attrs.map((a) => [a, v])), accel: -1, decel: -1, ...(rel ? { width: 2 } : {}) }));
+    applyForm(base, f, attrs, rel);
+    return this.#apply(base, attrs[0]);
   }
 
   /** The phaser as the editor shows it: local edits first, then the engine's. */
@@ -727,7 +765,12 @@ class PhaserEdit {
   addPoint(rel: boolean) { this.#layer = rel ? 'rel' : 'abs'; this.addStep(); }
   /** MA3 Forms: new steps for the edited attributes in the edited layer. */
   form(f: Form) {
-    const attrs = (this.view === '2d' ? ['Pan', 'Tilt'] : this.view === 'curve' ? this.attrs : [this.attr]).filter((a) => this.on(a)), rel = this.relative;
+    // 2D: Circle / Figure 8 draw on Pan + Tilt; other forms only go onto
+    // the axes the phaser moves (MA3: a generic shape lands on the active
+    // attributes), so Sine on a Pan-only phaser stays Pan only.
+    const moved = ['Pan', 'Tilt'].filter((a) => this.attrs.includes(a));
+    const twoD = PAN_TILT_FORMS.includes(f) || !moved.length ? ['Pan', 'Tilt'] : moved;
+    const attrs = (this.view === '2d' ? twoD : this.view === 'curve' ? this.attrs : [this.attr]).filter((a) => this.on(a)), rel = this.relative;
     if (!attrs.length) return;
     // New steps with their own curves: a linked shape would write over them.
     this.update((q) => { if (!rel && q.mode === 'relative') toLayered(q); unlinkShape(q); applyForm(q, f, attrs, rel); });

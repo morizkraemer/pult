@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyForm, rotate } from './phaserForms';
+import { applyForm, formSteps, rotate } from './phaserForms';
 import { circle, cycleBeats, layerValue, value, wave } from './phaser';
 
 const radius = (p: ReturnType<typeof circle>, rel = true) => {
@@ -44,5 +44,21 @@ describe('phaser forms', () => {
     expect(p.steps.length).toBe(8);
     expect(Math.abs(value(p, 'Tilt', 0.25)!)).toBeLessThan(0.01);
     expect(value(p, 'Tilt', 0.125)!).toBeCloseTo(0.05, 2);
+  });
+  it('sine on Pan alone is two steps on Pan only', () => {
+    const st = formSteps('Sine', ['Pan'], {}, 0.1);
+    expect(st.length).toBe(2);
+    expect(st.every((s) => Object.keys(s.values).join() === 'Pan')).toBe(true);
+    expect(st.map((s) => s.values.Pan)).toEqual([-0.1, 0.1]);
+  });
+  it('sine on a Pan-only phaser adds no Tilt', () => {
+    const p = wave(1, '', 'Pan', -0.1, 0.1);
+    p.mode = 'relative';
+    applyForm(p, 'Sine', ['Pan'], true);
+    expect(p.steps.length).toBe(2);
+    expect(p.steps.some((s) => s.values.Tilt !== undefined || s.relative?.Tilt !== undefined)).toBe(false);
+  });
+  it('circle on one attribute falls back to a sine', () => {
+    expect(formSteps('Circle', ['Dimmer'], { Dimmer: 0.5 }, 0.5).length).toBe(2);
   });
 });

@@ -33,33 +33,41 @@ export function smoothSteps(fns: Record<string, Fn>, n: number): PhaserStep[] {
 }
 const round = (v: number) => Math.round(v * 10000) / 10000;
 
+/** Forms that draw a 2D figure: they need Pan and Tilt together. */
+export const PAN_TILT_FORMS: readonly Form[] = ['Circle', 'Figure 8'];
+
 /**
  * Steps for `form` on `attrs` around `mid` with amplitude `amp` (relative:
- * mid 0). One attribute gets the form on it; Pan + Tilt get the 2D shape.
+ * mid 0). Circle and Figure 8 draw on Pan + Tilt (one attribute alone gets
+ * a sine); Rectangle on Pan + Tilt is a square. Every other form goes onto
+ * each attribute alike (MA3: a generic shape lands on all the active
+ * attributes), so Sine on Pan alone is a Pan-only sine.
  */
 export function formSteps(form: Form, attrs: string[], mid: Record<string, number>, amp: number): PhaserStep[] {
   const two = attrs.includes('Pan') && attrs.includes('Tilt');
-  const [a, b] = two ? ['Pan', 'Tilt'] : [attrs[0], ''];
   const m = (x: string) => mid[x] ?? 0;
   const lin = (vals: number[], tr?: number[]) => vals.map((v, i) => ({
-    values: { [a]: round(m(a) + v * amp), ...(two ? { [b]: round(m(b)) } : {}) }, accel: 0, decel: 0,
+    values: Object.fromEntries(attrs.map((x) => [x, round(m(x) + v * amp)])), accel: 0, decel: 0,
     ...(tr ? { transition: tr[i] } : {}),
   })) as PhaserStep[];
+  const sin = (t: number) => Math.sin(TAU * t);
   switch (form) {
     case 'Circle':
-      return smoothSteps(two ? { [a]: (t) => m(a) + amp * Math.sin(TAU * t), [b]: (t) => m(b) + amp * Math.cos(TAU * t) }
-        : { [a]: (t) => m(a) + amp * Math.sin(TAU * t) }, 4);
+      if (!two) return formSteps('Sine', attrs, mid, amp);
+      return smoothSteps({ Pan: (t) => m('Pan') + amp * sin(t), Tilt: (t) => m('Tilt') + amp * Math.cos(TAU * t) }, 4);
+    // One attribute needs two steps: low and high, eased flat at both ends
+    // (Accel/Decel -100 %), the MA3 two-step wave. Cosine starts high.
     case 'Sine':
-      return smoothSteps({ [a]: (t) => m(a) + amp * Math.sin(TAU * t), ...(two ? { [b]: () => m(b) } : {}) }, 4);
+      return lin([-1, 1]).map((s) => ({ ...s, accel: -1, decel: -1 }));
     case 'Cosine':
-      return smoothSteps({ [a]: (t) => m(a) + amp * Math.cos(TAU * t), ...(two ? { [b]: () => m(b) } : {}) }, 4);
+      return lin([1, -1]).map((s) => ({ ...s, accel: -1, decel: -1 }));
     case 'Figure 8':
-      return smoothSteps(two ? { [a]: (t) => m(a) + amp * Math.sin(TAU * t), [b]: (t) => m(b) + (amp / 2) * Math.sin(2 * TAU * t) }
-        : { [a]: (t) => m(a) + amp * Math.sin(TAU * t) }, 8);
+      if (!two) return formSteps('Sine', attrs, mid, amp);
+      return smoothSteps({ Pan: (t) => m('Pan') + amp * sin(t), Tilt: (t) => m('Tilt') + (amp / 2) * Math.sin(2 * TAU * t) }, 8);
     case 'Rectangle':
       if (two) {
         const c: [number, number][] = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
-        return c.map(([x, y]) => ({ values: { [a]: round(m(a) + x * amp), [b]: round(m(b) + y * amp) }, accel: 0, decel: 0 }));
+        return c.map(([x, y]) => ({ values: { Pan: round(m('Pan') + x * amp), Tilt: round(m('Tilt') + y * amp) }, accel: 0, decel: 0 }));
       }
       return lin([1, -1], [0, 0]);
     case 'Sawtooth':
@@ -71,7 +79,7 @@ export function formSteps(form: Form, attrs: string[], mid: Record<string, numbe
       const out: PhaserStep[] = [];
       for (let k = 0; k < 8; k++) {
         const values: Record<string, number> = {};
-        for (const x of two ? [a, b] : [a]) values[x] = round(m(x) + (Math.random() * 2 - 1) * amp);
+        for (const x of attrs) values[x] = round(m(x) + (Math.random() * 2 - 1) * amp);
         out.push({ values, accel: -1, decel: -1 });
       }
       return out;
