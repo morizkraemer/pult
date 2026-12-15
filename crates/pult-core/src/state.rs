@@ -748,6 +748,8 @@ pub enum StateError {
     UnknownPreset(String),
     #[error("programmer is empty")]
     EmptyProgrammer,
+    #[error("preset {0} holds no values for the selected fixtures")]
+    PresetNotForSelection(String),
     #[error("nothing stored: the {} pool only takes {} values (the programmer holds {})", .0.label(), .0.label(), crate::attribute::PresetKind::list(.1))]
     NothingFits(
         crate::attribute::PresetKind,
@@ -2504,6 +2506,11 @@ impl EngineState {
         }
         if pr.phaser.is_some() {
             return self.place_phaser(show, LineContent::Preset(preset), now);
+        }
+        // MA3: a preset with nothing for the selection (selective data for
+        // other fixtures, another fixture type) can't be called on it.
+        if !pr.fits(show, &self.programmer.selection) {
+            return Err(StateError::PresetNotForSelection(pr.address()));
         }
         // Step 2 and later: the preset's values go into the step.
         if self.preset_into_steps(show, preset, now)? {

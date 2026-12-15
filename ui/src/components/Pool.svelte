@@ -236,6 +236,8 @@
   .grid.cells .tile.run { background: #1b261d; }
   .grid.cells .tile.emp { background: #141414; border-color: #141414; opacity: 1; }
   .grid.cells .tile.emp .n { color: #4d4d4d; }
+  /* MA3: a preset that holds nothing for the selection is greyed out. */
+  .tile.nofit, .lrow.nofit { opacity: .35; }
   /* Names wrap onto a second line (MA3 pool objects do), breaking long words only when they must. */
   .grid.cells .tile:not(.title) .l { white-space: normal; overflow-wrap: anywhere; line-height: 1.15;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }

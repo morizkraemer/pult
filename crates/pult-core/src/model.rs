@@ -1284,6 +1284,13 @@ impl Preset {
             .collect()
     }
 
+    /// Whether calling this preset on `fixtures` gives any of them a value
+    /// (MA3 greys out presets that don't). A phaser preset runs on any
+    /// selection; an empty preset fits nothing.
+    pub fn fits(&self, show: &Show, fixtures: &[FixtureId]) -> bool {
+        self.phaser.is_some() || !self.resolve(show, fixtures).is_empty()
+    }
+
     /// What applying this preset to `targets` puts on stage, per unit,
     /// with the sub-fixture rules of [`Show::expand`].
     pub fn resolve(&self, show: &Show, targets: &[FixtureId]) -> Vec<(FixtureId, Attribute, f32)> {
