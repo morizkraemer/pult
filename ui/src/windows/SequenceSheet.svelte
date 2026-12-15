@@ -26,11 +26,11 @@
   import { isRecipe, matricksText } from '../lib/recipe';
   import { tick } from 'svelte';
   import RecipeLine from '../components/RecipeLine.svelte';
-  import Dropdown from '../components/Dropdown.svelte';
   import PickDropdown, { type PickSpec } from '../components/PickDropdown.svelte';
+  import LineCellDropdown from '../components/LineCellDropdown.svelte';
   import { appearanceSpec } from '../lib/pickSpecs';
   import { holdAction } from '../lib/swipey.svelte';
-  import { cellChoices, clearCell, withCell, type LineCell } from '../lib/lineCells';
+  import { clearCell, withCell, type LineCell } from '../lib/lineCells';
   import { recook, why } from '../lib/recook.svelte';
   import { calc } from '../lib/calc.svelte';
   import { focus as valueFocus, stepper } from '../lib/focus.svelte';
@@ -363,12 +363,11 @@
   const CELL_OF: Record<string, LineCell> = { target: 'sel', content: 'val', mx: 'mx' };
   const CELL_TITLE: Record<LineCell, string> = { sel: 'Selection', val: 'Values', mx: 'MAtricks' };
   let cellPick = $state<{ i: number; cell: LineCell; at: DOMRect } | null>(null);
-  let cellFilter = $state('');
   function editLineCell(i: number, target: Element | null | undefined) {
     const td = target?.closest<HTMLElement>('td[data-k]');
     const cell = td ? CELL_OF[td.dataset.k ?? ''] : undefined;
     selLine = i;
-    if (cell && td) { cellFilter = ''; cellPick = { i, cell, at: td.getBoundingClientRect() }; }
+    if (cell && td) { cellPick = { i, cell, at: td.getBoundingClientRect() }; }
     else lineEdit = true;
   }
   function openCell(i: number, cell: LineCell) {
@@ -376,7 +375,7 @@
     const td = document.querySelector<HTMLElement>(`tr.ln[data-sel="${i}"] td[data-k="${k}"]`)
       ?? document.querySelector<HTMLElement>(`tr.ln[data-sel="${i}"]`);
     if (!td) return;
-    selLine = i; cellFilter = ''; cellPick = { i, cell, at: td.getBoundingClientRect() };
+    selLine = i; cellPick = { i, cell, at: td.getBoundingClientRect() };
   }
   async function pickCell(words: string | null) {
     const cp = cellPick;
@@ -768,9 +767,9 @@
 
 {#if cueDd && cue}<PickDropdown at={cueDd.at} spec={cueDd.make} onclose={() => (cueDd = null)} />{/if}
 {#if cellPick && cue && engine.show && cue.lines[cellPick.i]}
-  <Dropdown at={cellPick.at} title="Line {cellPick.i + 1} · {CELL_TITLE[cellPick.cell]}" bind:filter={cellFilter}
-    choices={cellChoices(engine.show, cue.lines[cellPick.i], cellPick.cell, cellFilter)} none={cellPick.cell === 'mx' && cue.lines[cellPick.i].matricks_pool !== undefined}
-    onpick={pickCell} ontype={pickCell} onclose={() => { cellPick = null; freshLine = null; }} />
+  {#key `${cellPick.i}:${cellPick.cell}`}<LineCellDropdown at={cellPick.at} title="Line {cellPick.i + 1} · {CELL_TITLE[cellPick.cell]}" show={engine.show} line={cue.lines[cellPick.i]} cell={cellPick.cell}
+    none={cellPick.cell === 'mx' && cue.lines[cellPick.i].matricks_pool !== undefined}
+    onpick={pickCell} ontype={pickCell} onclose={() => { cellPick = null; freshLine = null; }} />{/key}
 {/if}
 {#if lineEdit && line && cue && seq && show && selLine !== null}
   <RecipeLine {show} sequence={seq.id} number={cue.number} index={selLine} {line} count={cue.lines.length} compact={size !== 'large'}

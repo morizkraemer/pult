@@ -2,7 +2,7 @@
 // what each cell can hold, as a list to pick from, and the line after a pick.
 // Shared by the Sequence sheet's line rows (edit a cell in the list) and the
 // line editor pop-up.
-import { presetAddress, type CueLine, type Show } from './types';
+import { PRESET_POOLS, presetAddress, type CueLine, type Show } from './types';
 
 export type LineCell = 'sel' | 'val' | 'mx';
 export interface Choice {
@@ -25,6 +25,21 @@ export function cellChoices(show: Show, line: CueLine, cell: LineCell, q = ''): 
     : (show.matricks ?? []).map((m) => ({ words: String(m.id), no: String(m.id), name: m.name, on: line.matricks_pool === m.id }));
   const t = q.trim().toLowerCase();
   return t ? all.filter((c) => c.no.startsWith(t) || c.name.toLowerCase().includes(t)) : all;
+}
+
+/** Tabs for a cell's list, one per pool (Values: one per preset pool, MA3 1 Dimmer .. 21 All); none = one plain list. */
+export function cellTabs(cell: LineCell): { id: string; label: string }[] {
+  return cell === 'val' ? PRESET_POOLS.map((p) => ({ id: String(p.pool), label: `${p.pool} ${p.short}` })) : [];
+}
+/** The tab a choice sits in (a preset's pool number). */
+export const cellTabOf = (cell: LineCell, c: Choice) => (cell === 'val' ? c.no.split('.')[0] : '');
+/** The tab to open on: the current pick's, else the first one with something in it. */
+export function cellStartTab(cell: LineCell, all: Choice[]): string {
+  const tabs = cellTabs(cell);
+  if (!tabs.length) return '';
+  const cur = all.find((c) => c.on);
+  if (cur) return cellTabOf(cell, cur);
+  return tabs.find((t) => all.some((c) => cellTabOf(cell, c) === t.id))?.id ?? tabs[0].id;
 }
 
 /** The line with `words` (a group number, Fixture 101, a preset address, a MAtricks number) in the cell; null = not taken. */
