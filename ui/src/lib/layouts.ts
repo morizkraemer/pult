@@ -13,7 +13,9 @@ export const cueRef = (id: number | string) => { const [a, ...b] = String(id).sp
 export type ElemAction = 'default' | 'select' | 'add' | 'go' | 'toggle' | 'flash' | 'off' | 'release' | 'none' | 'load'
   /** Copy into the pool object `into` of the same kind: a group toggles its fixtures in / out of it,
    * a preset replaces its values (name kept), a MAtricks merges what it sets. Lit while the target holds it. */
-  | 'into';
+  | 'into'
+  /** Sequence: a tap opens its cue list; a pick runs Goto (MA3 executor key Goto pop-up). */
+  | 'goto';
 /**
  * One layout element (MA3 layout element). A fixture element has `fixture`;
  * every other element has its own number `e` and maybe a pool object; one
@@ -51,6 +53,9 @@ export interface LayoutItem {
   /** Action 'into': Merge (missing) replaces only what the source sets, by
    * feature; Overwrite makes the target an exact copy (MA3 Copy /Overwrite). */
   intoMode?: 'overwrite';
+  /** Menu element (Pult addition): every object of `obj.kind` it offers, `obj.id` first.
+   * A tap opens the list; a pick runs the element's action on that object. The face shows the lit one. */
+  menu?: (number | string)[];
   /** Made by Grid of elements: grid number and row (Edit grid / Update grid find it by this). */
   grid?: { id: number; row: number };
 }

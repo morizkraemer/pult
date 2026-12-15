@@ -380,6 +380,22 @@
       choices: OBJ_TABS.flatMap((t) => objList(t.id).map((o) => ({ words: `${t.id}:${o.id}`, no: String(o.id), name: o.name, on: cur?.kind === t.id && String(cur.id) === String(o.id) }))),
       onpick: (w) => { if (w === null) { setObject(null); return; } const k = w.indexOf(':'); const kind = w.slice(0, k) as ElemObjKind; const raw = w.slice(k + 1); setObject(kind, kind === 'preset' || kind === 'cue' ? raw : Number(raw)); } };
   };
+  /** A menu element's objects: toggles in its own pool; one left = a plain element again. */
+  const menuObjSpec = (): PickSpec => {
+    const it = one1, kind = it?.obj?.kind;
+    if (!it || !kind) return { title: '', choices: [], onpick: () => {} };
+    const ids = it.menu ?? [it.obj!.id];
+    return { title: 'Menu objects', multi: true, choices: objList(kind).map((o) => ({ words: String(o.id), no: String(o.id), name: o.name, on: ids.some((x) => String(x) === String(o.id)) })),
+      onpick: (w) => {
+        if (w === null) return;
+        const o = objList(kind).find((x) => String(x.id) === w);
+        if (!o) return;
+        const has = ids.some((x) => String(x) === w);
+        if (has && ids.length === 1) return;
+        const next = has ? ids.filter((x) => String(x) !== w) : [...ids, o.id];
+        change((i) => ({ ...i, obj: { ...i.obj!, id: next[0] }, menu: next.length > 1 ? next : undefined }));
+      } };
+  };
   const defaultDoes = (k: ElemObjKind | 'fixture' | 'box') => (k === 'preset' && pickedItems.every((i) => i.obj?.group !== undefined) ? 'select group, call preset' : DEFAULT_DOES[k]);
   const actSpec = (): PickSpec => {
     const k = kinds[0], cur = allSame((i) => i.action ?? 'default');
@@ -404,7 +420,9 @@
   const fnTiles = $derived.by((): FnTile[] => {
     const out: FnTile[] = [];
     const one = pickedItems.length === 1 && one1 && !isFixture(one1) ? one1 : undefined;
-    if (one) out.push({ k: 'Object', wide: true, col: one.obj ? POOL_COL[one.obj.kind] : undefined, dd: objSpec,
+    if (one && (one.menu?.length ?? 0) > 1) out.push({ k: 'Object', wide: true, col: POOL_COL[one.obj!.kind], dd: menuObjSpec,
+      sub: `Menu · ${one.menu!.length}`, v: one.menu!.map((x) => objName({ kind: one.obj!.kind, id: x }) ?? String(x)).join(', ') });
+    else if (one) out.push({ k: 'Object', wide: true, col: one.obj ? POOL_COL[one.obj.kind] : undefined, dd: objSpec,
       sub: one.obj ? objWords(one.obj) : undefined, v: one.obj ? objName(one.obj) || objWords(one.obj) : 'None (drawing)' });
     if (kinds.length !== 1) return out;
     const k = kinds[0], a = allSame((i) => i.action ?? 'default');
@@ -616,9 +634,9 @@
   // ---- tap actions (MA3 element Action)
   const ACTIONS: Record<ElemObjKind | 'fixture' | 'box', ElemAction[]> = {
     fixture: ['default', 'none'], group: ['default', 'add', 'into', 'release', 'none'], preset: ['default', 'into', 'none'],
-    sequence: ['default', 'go', 'toggle', 'flash', 'off', 'none'], cue: ['default', 'load', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], matricks: ['default', 'into', 'none'], box: ['none'] };
+    sequence: ['default', 'go', 'toggle', 'flash', 'off', 'goto', 'none'], cue: ['default', 'load', 'toggle', 'none'], macro: ['default', 'none'], view: ['default', 'none'], matricks: ['default', 'into', 'none'], box: ['none'] };
   const DEFAULT_DOES: Record<ElemObjKind | 'fixture' | 'box', string> = { fixture: 'select fixture', group: 'select group', preset: 'call preset', sequence: 'select sequence', cue: 'goto cue', macro: 'run macro', view: 'call view', matricks: 'call MAtricks', box: 'nothing' };
-  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', into: 'Copy into…', load: 'Load' };
+  const ACTION_LABEL: Record<ElemAction, string> = { default: 'Default', select: 'Select', add: 'Add to selection', go: 'Go+', toggle: 'Toggle', flash: 'Flash', off: 'Off', release: 'Release (✕)', none: 'Nothing', into: 'Copy into…', load: 'Load', goto: 'Goto ▾' };
   const kindOf = (i: LayoutItem): ElemObjKind | 'fixture' | 'box' => (isFixture(i) ? 'fixture' : i.obj?.kind ?? 'box');
   function press(i: LayoutItem) {
     const o = i.obj;
@@ -692,6 +710,64 @@
   }
   /** Same values (the target holds what this element would copy). */
   /** Group g is exactly the selection. */
+  // ---- menu elements (Pult addition): one element offers several objects; a tap opens the list.
+  const isMenu = (i: LayoutItem) => !!i.obj && ((i.menu?.length ?? 0) > 1 || (i.obj.kind === 'sequence' && i.action === 'goto'));
+  const withId = (i: LayoutItem, id: number | string): LayoutItem => ({ ...i, obj: { ...i.obj!, id }, menu: undefined });
+  /** The element is lit for this object (same rules as the tile's outline). */
+  function litOf(i: LayoutItem): boolean {
+    const o = i.obj;
+    if (!o) return false;
+    if (i.action === 'into' && i.into) {
+      if (o.kind === 'matricks') return mxHolds(Number(o.id), Number(i.into), i.intoMode);
+      if (o.kind === 'preset') return presetHolds(presetOf(String(o.id)), presetOf(i.into));
+      if (o.kind === 'group') { const d = show?.groups.find((g) => g.id === Number(i.into)), s = show?.groups.find((g) => g.id === Number(o.id)); return !!s && !!d && s.fixtures.length > 0 && s.fixtures.every((f) => d.fixtures.includes(f)); }
+    }
+    if (o.kind === 'sequence') return !!playOf(Number(o.id));
+    if (o.kind === 'cue') { const r = cueRef(o.id); return playOf(r.seq)?.cue_number === r.cue; }
+    return relevance(o) === 'all';
+  }
+  /** What a menu element shows: the lit object (the first one when none is). */
+  function face(i: LayoutItem): LayoutItem {
+    if (!i.obj || (i.menu?.length ?? 0) < 2) return i;
+    const id = i.menu!.find((x) => litOf(withId(i, x)));
+    return { ...i, obj: { ...i.obj, id: id ?? i.menu![0] }, ...(id === undefined ? { menuIdle: true } : {}) } as LayoutItem;
+  }
+  let menuAt = $state<{ key: string; at: DOMRect } | null>(null);
+  function menuSpec(): PickSpec {
+    const it = menuAt ? itemOf(menuAt.key) : undefined;
+    const o = it?.obj;
+    if (!it || !o) return { title: '', choices: [], onpick: () => {} };
+    if (o.kind === 'sequence' && it.action === 'goto') {
+      const sq = show?.sequences.find((q) => q.id === Number(o.id));
+      const cur = playOf(Number(o.id))?.cue_number;
+      return { title: `Goto · ${sq?.name ?? `Sequence ${o.id}`}`, choices: (sq?.cues ?? []).map((c) => ({ words: String(c.number), no: cueNum(c.number), name: c.name || '', on: cur === c.number })),
+        onpick: (w) => w && gotoCue(`${o.id}.${w}`) };
+    }
+    const KIND: Record<ElemObjKind, string> = { group: 'Group', preset: 'Preset', sequence: 'Sequence', cue: 'Cue', macro: 'Macro', view: 'View', matricks: 'MAtricks' };
+    return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), choices: it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)) })),
+      onpick: (w) => { if (w === null) return; const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
+  }
+  /** Setup: the picked elements of one kind become one menu element (the first keeps its place, look and action). */
+  function combinePicked() {
+    const els = pickedItems.filter((i) => !isFixture(i) && i.obj);
+    if (els.length < 2 || new Set(els.map((i) => i.obj!.kind)).size > 1) return;
+    const first = els[0];
+    // Pool order (presets "4.11" by pool, then number).
+    const key = (x: number | string) => String(x).split('.').map(Number);
+    const ids = [...new Set(els.flatMap((i) => i.menu ?? [i.obj!.id]))].sort((a, b) => { const [p, q] = [key(a), key(b)]; return p[0] - q[0] || (p[1] ?? 0) - (q[1] ?? 0); });
+    const gone = new Set(els.slice(1).map(itemKey));
+    saveOne({ ...stored!, items: stored!.items.filter((i) => !gone.has(itemKey(i))).map((i) => (itemKey(i) === itemKey(first) ? { ...i, menu: [...new Set(ids)], obj: { ...i.obj!, id: ids[0] } } : i)) });
+    picked = [itemKey(first)];
+  }
+  /** Setup: a menu element back into one element per object, in a row under it. */
+  function splitPicked() {
+    const m = pickedItems.find((i) => (i.menu?.length ?? 0) > 1);
+    if (!m) return;
+    const sz = sizeOf(m);
+    let e = nextElem(stored!);
+    const extra = m.menu!.slice(1).map((x, k) => ({ ...withId(m, x), e: e++, x: m.x + (k + 1) * (sz.w + 0.5) }));
+    saveOne({ ...stored!, items: [...stored!.items.map((i) => (itemKey(i) === itemKey(m) ? withId(m, m.menu![0]) : i)), ...extra] });
+  }
   const release = (i: LayoutItem) => { if (i.obj?.kind === 'sequence' && i.action === 'flash') engine.fire({ cmd: 'off', sequence: Number(i.obj.id) }); };
 
   // ---- values on elements (MA3 Layer + Value / Bar)
@@ -773,7 +849,7 @@
     if (key === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
     const it = itemOf(key)!;
     // Outside Setup a pool element acts on press (Flash needs the release).
-    if (!edit && !isFixture(it)) press(it);
+    if (!edit && !isFixture(it)) { if (isMenu(it)) menuAt = { key, at: (e.currentTarget as Element).getBoundingClientRect() }; else press(it); }
     // In Setup, dragging a picked element moves every picked one with it;
     // outside Setup, dragging a selected fixture moves nothing (it lassoes).
     const group = edit ? (pickedSet.has(key) ? items.filter((i) => pickedSet.has(itemKey(i))) : [it]) : [it];
@@ -950,6 +1026,11 @@
       <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange ▾</button>
       <button type="button" class="tile c tool" disabled={!pickedItems.some((i) => !isFixture(i))} title="Copies of the picked elements, placed right of them" onclick={duplicatePicked}>Duplicate</button>
       <button type="button" class="tile c tool" disabled={!picked.length || layouts.length < 2} title="Copies of the picked elements into another layout" onclick={(e) => (dd = { title: `Copy ${picked.length} to layout`, at: e.currentTarget.getBoundingClientRect(), rows: () => layouts.filter((l) => l.id !== stored.id).map((l) => ({ id: l.id, name: l.name })), isOn: () => false, fn: (n) => copyPickedTo(Number(n)), multi: false, empty: 'No other layout yet.' })}>Copy to ▾</button>
+      {#if pickedItems.length === 1 && (pickedItems[0].menu?.length ?? 0) > 1}
+        <button type="button" class="tile c tool" title="One element per object again" onclick={splitPicked}>Split menu</button>
+      {:else if pickedItems.length > 1 && pickedItems.every((i) => i.obj && i.obj.kind === pickedItems[0].obj?.kind)}
+        <button type="button" class="tile c tool" title="The picked elements become one element; a tap opens the list" onclick={combinePicked}>Make menu</button>
+      {/if}
       <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
       <span style="flex:1"></span>
       <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout ▾</button>
@@ -1032,7 +1113,8 @@
       <!-- The grid covers the whole window, not only the fitted box (meet leaves bands left/right or top/bottom). -->
       {#if gridStyle !== 'off'}{@const pad = Math.max(box.w, box.h) * 4}<rect x={box.x - pad} y={box.y - pad} width={box.w + 2 * pad} height={box.h + 2 * pad} fill="url(#{gridStyle}-{id})" />{/if}
       {#if stored.canvas}<rect class="canvas" x="0" y="0" width={stored.canvas.w} height={stored.canvas.h} />{/if}
-      {#each items as it (itemKey(it))}
+      {#each items as raw (itemKey(raw))}
+        {@const it = face(raw)}
         {@const k = itemKey(it)}
         {@const sz = sizeOf(it)}
         {@const pk = edit && pickedSet.has(k)}
@@ -1184,6 +1266,7 @@
               {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
               {#if flag('name', it) && !nameOut(it)}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}{@render nm(name, sz.w - 0.3, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, pl ? pl.y : sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
+              {#if (raw.menu?.length ?? 0) > 1}<path d="M {sz.w / 2} {sz.h / 2 - 0.3} L {sz.w / 2} {sz.h / 2} L {sz.w / 2 - 0.3} {sz.h / 2} z" fill={rel === 'all' ? '#e3c04d' : '#9a9a9a'} />{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
               {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
               {#if prInto && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
@@ -1359,6 +1442,10 @@
 {#if fnList}
   {@const f = fnList}
   <PickDropdown at={f.at} spec={f.spec} onclose={() => (fnList = null)} />
+{/if}
+
+{#if menuAt}
+  <PickDropdown at={menuAt.at} onclose={() => (menuAt = null)} spec={menuSpec} />
 {/if}
 
 {#if layerAt}
