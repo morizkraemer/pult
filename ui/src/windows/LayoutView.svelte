@@ -350,6 +350,24 @@
   /** The open dropdown (see the `pick` snippet). */
   // Values (MA3 Layer) tile: tap = next, hold or right-click = the list.
   let layerAt = $state<DOMRect | null>(null);
+  // Function tab: which pool object the element holds (MA3 element Object), Pult's Dropdown with a tab per pool.
+  let objAt = $state<DOMRect | null>(null);
+  const OBJ_TABS: { id: ElemObjKind; label: string }[] = [{ id: 'group', label: 'Groups' }, { id: 'preset', label: 'Presets' }, { id: 'sequence', label: 'Sequences' },
+    { id: 'cue', label: 'Cues' }, { id: 'macro', label: 'Macros' }, { id: 'view', label: 'Views' }, { id: 'matricks', label: 'MAtricks' }];
+  /** Gives the picked element another object. A new kind starts over on Default (its old action,
+   * Copy-into target and preset group don't fit it); the same kind keeps them where they still fit. */
+  function setObject(kind: ElemObjKind | null, id?: number | string) {
+    change((i) => {
+      const { obj, action, into, intoMode, release: rel, ...rest } = i;
+      if (kind === null) return { ...rest, ...(rest.text ? {} : { text: obj ? objName(obj) ?? 'Box' : 'Box' }) };
+      const same = obj?.kind === kind;
+      if (!obj && rest.text === 'Box') delete rest.text; // a box's placeholder text would hide the object's name
+      const keepInto = same && action === 'into' && into !== undefined && String(into) !== String(id);
+      return { ...rest, obj: { kind, id: id!, ...(same && kind === 'preset' && obj?.group !== undefined ? { group: obj.group } : {}) },
+        ...(same && action && (action !== 'into' || keepInto) ? { action } : {}),
+        ...(keepInto ? { into, ...(intoMode ? { intoMode } : {}) } : {}), ...(same && rel ? { release: rel } : {}) };
+    });
+  }
   let layerHold: DOMRect | null = null;
   const LAYER_NAMES: [string, string][] = [['off', 'Off'], ['output', 'Output'], ['programmer', 'Programmer'], ['dmx', 'DMX']];
   let dd = $state<{ title: string; at: DOMRect; rows: () => { id: string | number; name: string }[]; isOn: (id: string | number) => boolean;
@@ -1153,6 +1171,13 @@
         </div>
         <div class="edb">
           {#if edTab === 'function'}
+            {#if pickedItems.length === 1 && !isFixture(one1)}
+              <!-- What the element holds (MA3 element Object): Pult's Dropdown, a tab per pool. -->
+              <div class="sec">Object</div>
+              <button type="button" class="ddb" class:pc={!!one1.obj} style={one1.obj ? `--pc:${POOL_COL[one1.obj.kind]}` : ''} onclick={(e) => (objAt = e.currentTarget.getBoundingClientRect())}>
+                <span class="v">{#if one1.obj}{objWords(one1.obj)}{#if objName(one1.obj)}{' '}<span class="dim">{objName(one1.obj)}</span>{/if}{:else}<span class="dim">None · a drawing (box or text)</span>{/if}</span><span class="car">▾</span>
+              </button>
+            {/if}
             {#if kinds.length === 1}
               <div class="sec">Action on tap</div>
               <div class="chips">
@@ -1283,6 +1308,16 @@
     choices={d.rows().map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: d.isOn(r.id) })).filter((c) => !ddFilter.trim() || c.no.startsWith(ddFilter.trim()) || c.name.toLowerCase().includes(ddFilter.trim().toLowerCase()))}
     onpick={(w) => { const r = d.rows().find((x) => String(x.id) === w); if (r) d.fn(r.id); if (!d.multi) dd = null; }}
     onclose={() => (dd = null)} />
+{/if}
+
+{#if objAt && one1 && !isFixture(one1)}
+  <PickDropdown at={objAt} onclose={() => (objAt = null)} spec={() => {
+    const cur = one1.obj;
+    return { title: 'Object', tabs: OBJ_TABS, tab: cur?.kind ?? 'group', tabOf: (c) => c.words.split(':')[0],
+      none: true, noneLabel: 'None · a drawing (box or text)', noneOn: !cur,
+      choices: OBJ_TABS.flatMap((t) => objList(t.id).map((o) => ({ words: `${t.id}:${o.id}`, no: String(o.id), name: o.name, on: cur?.kind === t.id && String(cur.id) === String(o.id) }))),
+      onpick: (w) => { if (w === null) { setObject(null); return; } const k = w.indexOf(':'); const kind = w.slice(0, k) as ElemObjKind; const raw = w.slice(k + 1); setObject(kind, kind === 'preset' || kind === 'cue' ? raw : Number(raw)); } };
+  }} />
 {/if}
 
 {#if layerAt}
