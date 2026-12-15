@@ -173,6 +173,13 @@
             {#if m.key || m.kind === 'key'}<button type="button" class="tile part sp" class:sel={mine && isKey(pane)} onclick={() => partOf(m.exec.id, { key: 0 })}>
               <span class="n">{m.exec.page}.{m.slot} key</span><span class="v">{keyLabel(mk) || 'Empty'}</span></button>{/if}
           {/snippet}
+          {#if m.kind !== 'key' && m.exec.id !== head.id}
+            <!-- A fader / knob further down has its own display in the Playbacks window. -->
+            <button type="button" class="tile part dpart" class:sel={mine && pane === 'display'} onclick={() => partOf(m.exec.id, 'display')}>
+              <span class="n">Display · {m.exec.page}.{m.slot}</span><span class="v">{EXEC_DISPLAYS.find((d) => d.id === displayOf(show, m.exec.id))?.label}</span>
+              <span class="tp">Tap: {keyLabel(tapOf(show, m.exec.id)) || 'Nothing'}</span>
+            </button>
+          {/if}
           {#if kAbove}{@render mkey()}{/if}
           {#if m.kind !== 'key'}
             <button type="button" class="tile part fader sp" class:knob={m.kind === 'knob'} class:sel={mine && (pane === 'fader' || isTurn(pane))} onclick={() => partOf(m.exec.id, 'fader')}>
