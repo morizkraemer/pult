@@ -25,6 +25,11 @@ html, body, #app { margin: 0; height: 100%; background: var(--bg); color: var(--
   overscroll-behavior: none; touch-action: pan-x pan-y; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
 #app { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
+/* Number fields open the calculator on tap (lib/calc): no spinner arrows that
+   look draggable but only open it. Keyboard arrows still step the value. */
+input[type=number]:not([data-calc="off"]) { -moz-appearance: textfield; appearance: textfield; }
+input[type=number]:not([data-calc="off"])::-webkit-inner-spin-button,
+input[type=number]:not([data-calc="off"])::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 img, svg { -webkit-user-drag: none; }
 button { touch-action: manipulation; }
 button { font: inherit; color: inherit; cursor: pointer; }

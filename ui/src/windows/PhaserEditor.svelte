@@ -154,8 +154,13 @@
   // The pad is square: as big as the window allows, the rest goes to the side column.
   // The tool rows under it take the height they need (they wrap), measured.
   let wrapH = $state(0);
+  // The pad (size + 2 px border) and the wrap's 6 px padding must fit the
+  // wrap exactly: 8 px left it 6 px too tall, so the wrap scrolled, its
+  // scrollbars took height, the pad shrank, the bars went, the pad grew,
+  // ~90 times a second (the editor shook with classic scrollbars). The wrap
+  // no longer scrolls either.
   const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40)
-    : Math.min(W * (mode === 'large' ? 0.52 : 0.55), (wrapH || H - 40) - 8)));
+    : Math.min(W * (mode === 'large' ? 0.52 : 0.55), (wrapH || H - 40) - 14)));
   const formSpec = (): PickSpec => ({ title: `Form · replaces the ${twoD ? 'Pan and Tilt' : attr} steps`, numbers: false,
     choices: FORMS.map((f) => ({ words: f, no: '', name: f, on: false })), onpick: (f) => { if (f) { pe.form(f as (typeof FORMS)[number]); pe.flush(); } } });
   let transpose = $state(false);
@@ -549,7 +554,7 @@
   .tile.ed { border-color: var(--sel-edge); }
   .tile.ed input { height: 22px; width: 100%; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font-size: 13px; }
   .note { padding: 8px; font-size: 11px; line-height: 1.4; background: var(--win); flex: 1; }
-  .padwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; overflow-y: auto; }
+  .padwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; overflow: hidden; }
   .tools { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 4px; }
   .padwrap .tools { padding: 0; }
   .toolrows { flex: none; display: flex; flex-direction: column; gap: 2px; }
