@@ -23,7 +23,7 @@
     onpick: (words: string | null) => void; onclose: () => void;
   } = $props();
 
-  const W = $derived(Math.max(tabs.length ? 320 : 240, Math.min(480, at.width)));
+  const W = $derived(Math.max(tabs.length > 4 ? 440 : tabs.length ? 320 : 240, Math.min(480, at.width)));
   // Number column as wide as the longest number (1 → narrow, 21.20 → wider).
   const nw = $derived(Math.max(2, ...choices.map((c) => c.no.length)) + 1);
   const left = $derived(Math.max(4, Math.min(innerWidth - W - 4, at.left)));
