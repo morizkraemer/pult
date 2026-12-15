@@ -24,8 +24,10 @@ views, recalled from view buttons.
 ## Windows
 
 - **Add a window:** tap an empty grid cell (or drag across empty cells to
-  draw its size). The Add window pop-up lists window types by tab (Common,
-  Pools, Presets, Playback, Tools, All).
+  draw its size). The Add window pop-up lists window types by tab as on MA3
+  (Common, Pools, Presets, Tools, More, All), with MA3's names on the tiles.
+  MA3's Data Pools and Pools are one Pools tab, A-Z; **All** lists every
+  window A-Z with a filter.
 - **Move:** drag the title bar. **Resize:** drag the bottom-right corner.
   Windows never overlap; a window only grows into free space.
 - **Settings:** tap the window's title tile. Each window type has its own

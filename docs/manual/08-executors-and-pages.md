@@ -44,6 +44,10 @@ The pop-up follows MA3's Assign menu:
 - **Holds**: what is on it. The list has Sequences, Masters (Grand master,
   Rate master; only one executor can hold the rate master), Group masters
   and Speed masters.
+- **Display**: what the executor's label shows: **Name** (name and current
+  → next cue), **Cue stack** (current cue and the ones after it), **Next
+  cue** (current and next cue with its timing) or **Value** (name and the
+  level, big). Masters offer Name and Value.
 - **This executor** (left): its key and, when its surface gives it one, its
   fader or knob. Tap the key or the fader to choose its function. Below: the
   surface it sits on.
@@ -51,7 +55,8 @@ The pop-up follows MA3's Assign menu:
   (Priority), **Speed** (Speed master, Rate master), **Protect** (Exclusive
   group, Off when overridden) and **MIB** (Move in black).
 
-Lists open in the right pane; **Done** goes back. The *Executor config*
+Lists open in the right pane; **Done** goes back. Tiles that cycle on a tap
+(Priority, Restart) open their list on hold or right-click. The *Executor config*
 window shows the same for the selected executor.
 
 ### Key functions
