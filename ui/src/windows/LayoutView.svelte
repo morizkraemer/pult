@@ -368,7 +368,7 @@
     });
   }
   // ---- Function tab: lit tiles, each opens Pult's Dropdown (Copy as: tap cycles, hold lists).
-  type FnTile = { k: string; v: string; col?: string; wide?: boolean; tap?: () => void; dd: () => PickSpec };
+  type FnTile = { k: string; v: string; sub?: string; col?: string; wide?: boolean; tap?: () => void; dd: () => PickSpec };
   let fnList = $state<{ key: string; spec: () => PickSpec; at: DOMRect } | null>(null);
   let fnHold: DOMRect | null = null;
   const openFn = (key: string, el: Element, spec: () => PickSpec) => (fnList = { key, spec, at: el.getBoundingClientRect() });
@@ -405,20 +405,20 @@
     const out: FnTile[] = [];
     const one = pickedItems.length === 1 && one1 && !isFixture(one1) ? one1 : undefined;
     if (one) out.push({ k: 'Object', wide: true, col: one.obj ? POOL_COL[one.obj.kind] : undefined, dd: objSpec,
-      v: one.obj ? `${objWords(one.obj)}${objName(one.obj) ? ` · ${objName(one.obj)}` : ''}` : 'None · drawing' });
+      sub: one.obj ? objWords(one.obj) : undefined, v: one.obj ? objName(one.obj) || objWords(one.obj) : 'None (drawing)' });
     if (kinds.length !== 1) return out;
     const k = kinds[0], a = allSame((i) => i.action ?? 'default');
-    out.push({ k: 'Tap', wide: true, dd: actSpec, v: a === undefined ? '–' : a === 'default' ? `Default · ${defaultDoes(k)}` : ACTION_LABEL[a].replace('…', '') });
+    out.push({ k: 'Tap', wide: true, dd: actSpec, sub: a === 'default' ? 'Default' : undefined, v: a === undefined ? '–' : a === 'default' ? defaultDoes(k)[0].toUpperCase() + defaultDoes(k).slice(1) : ACTION_LABEL[a].replace('…', '') });
     if ((k === 'group' || k === 'preset' || k === 'matricks') && a === 'into') {
       const t = allSame((i) => i.into), r = t !== undefined ? intoRows(k).find((x) => String(x.id) === t) : undefined;
-      out.push({ k: 'Into', col: POOL_COL[k], dd: () => intoSpec(k), v: t === undefined ? (pickedItems.some((i) => i.into) ? '–' : 'Pick a target') : r ? `${r.id} ${r.name}` : t });
+      out.push({ k: 'Into', col: POOL_COL[k], dd: () => intoSpec(k), sub: r ? String(r.id) : undefined, v: t === undefined ? (pickedItems.some((i) => i.into) ? '–' : 'Pick…') : r ? r.name || String(r.id) : t });
       const m = allSame((i) => i.intoMode ?? 'merge');
       out.push({ k: 'Copy as', dd: modeSpec, v: m === undefined ? '–' : m === 'overwrite' ? 'Overwrite' : 'Merge',
         tap: () => change((i) => ({ ...i, intoMode: m === 'merge' ? 'overwrite' : undefined })) });
     }
     if (k === 'preset' && a !== 'into') {
       const g = allSame((i) => i.obj?.group), gg = show?.groups.find((x) => x.id === g);
-      out.push({ k: 'On group', wide: true, col: POOL_COL.group, dd: groupSpec, v: pickedItems.every((i) => i.obj?.group === undefined) ? 'The selection' : gg ? `${gg.id} ${gg.name}` : '–' });
+      out.push({ k: 'On group', wide: true, col: POOL_COL.group, dd: groupSpec, sub: gg ? `Group ${gg.id}` : undefined, v: pickedItems.every((i) => i.obj?.group === undefined) ? 'The selection' : gg ? gg.name || `Group ${gg.id}` : '–' });
     }
     return out;
   });
@@ -1232,7 +1232,7 @@
                   <button type="button" class="st" class:wide={t.wide} class:sel={fnList?.key === t.k} style={t.col ? `--pc:${t.col}` : ''} class:pc={!!t.col}
                     aria-haspopup="listbox" onclick={(e) => (t.tap ? t.tap() : openFn(t.k, e.currentTarget, t.dd))}
                     use:holdAction={() => fnHold && (fnList = { key: t.k, spec: t.dd, at: fnHold })} onpointerdown={(e) => (fnHold = e.currentTarget.getBoundingClientRect())}>
-                    <span class="big">{t.k}</span><span class="sv">{t.v}</span><span class="ch">›</span></button>
+                    <span class="lbl">{t.k}{#if t.sub}<span class="sub">{t.sub}</span>{/if}</span><span class="vv">{t.v}</span><span class="ch">›</span></button>
                 {/each}
               </div>
             {:else}<div class="sec dim">Pick elements of one kind to set what a tap does.</div>{/if}
@@ -1387,8 +1387,9 @@
   .st { position: relative; height: 62px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--text); text-align: left; padding: 7px 10px;
     display: flex; flex-direction: column; justify-content: space-between; font: inherit; border-radius: 0; min-width: 0; }
   .st.pc { border-left: 4px solid var(--pc); }
-  .st .big { font-size: 15px; font-weight: 600; color: var(--bright); line-height: 1.2; }
-  .st .sv { font-size: 13px; color: #bdbdbd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
+  .st .lbl { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); display: flex; gap: 6px; white-space: nowrap; overflow: hidden; }
+  .st .lbl .sub { text-transform: none; letter-spacing: 0; color: #9a9a9a; font-family: var(--mono, monospace); }
+  .st .vv { font-size: 18px; font-weight: 600; color: var(--bright); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 16px; }
   .st .ch { position: absolute; right: 9px; bottom: 7px; color: var(--dim); font-size: 15px; }
   .st.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .sec { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); margin-top: 6px; }
