@@ -312,7 +312,7 @@
 
 <div class="pew" bind:clientHeight={rawPH}>
 {#if p && mode !== 'small'}<div class="toolbar">{@render toolRow()}</div>{/if}
-<div class="pe {mode}" class:pool={showPool} bind:clientWidth={rawW} bind:clientHeight={rawH}
+<div class="pe {mode}" class:pool={showPool} class:bare={!p} bind:clientWidth={rawW} bind:clientHeight={rawH}
   style:grid-template-columns={twoD && mode !== 'small' ? `${showPool ? '200px ' : ''}${padSize + 14}px minmax(0, 1fr)` : null}>
   {#if showPool}
     <section class="poolcol" aria-label="Phaser pool">
@@ -510,6 +510,9 @@
   .pe.medium { grid-template-columns: minmax(0, 1fr) minmax(250px, 46%); grid-template-areas: 'main side'; }
   .pe.large { grid-template-columns: minmax(0, 1fr) minmax(360px, 46%); grid-template-areas: 'main side'; }
   .pe.large.pool { grid-template-columns: 200px minmax(0, 1fr) minmax(360px, 42%); grid-template-areas: 'pool main side'; }
+  /* No phaser: nothing goes in the side column, so the message fills the window (no black half). */
+  .pe.bare { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main'; }
+  .pe.bare.pool { grid-template-columns: 200px minmax(0, 1fr); grid-template-areas: 'pool main'; }
   section, .side { background: var(--win); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .poolcol { grid-area: pool; }
   .main { grid-area: main; }

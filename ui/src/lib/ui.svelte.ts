@@ -96,7 +96,11 @@ class Ui {
     const i = FEATURE_GROUPS.indexOf(this.#featureGroup);
     this.featureGroup = FEATURE_GROUPS[(i + dir + FEATURE_GROUPS.length) % FEATURE_GROUPS.length];
   }
-  set featureGroup(g: FeatureGroup) { this.#featureGroup = g; this.presetPool = g.kind; phaserEdit.featureGroup = g; }
+  set featureGroup(g: FeatureGroup) {
+    this.#featureGroup = g; this.presetPool = g.kind; phaserEdit.featureGroup = g;
+    // The Phaser editor follows the feature: an attribute picked on another feature lets go.
+    if (phaserEdit.chosenAttr && !g.attributes.includes(phaserEdit.chosenAttr)) phaserEdit.chosenAttr = null;
+  }
 
   context(): Context | null {
     const show = engine.show, st = engine.snap?.state;

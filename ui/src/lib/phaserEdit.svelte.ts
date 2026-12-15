@@ -417,8 +417,12 @@ class PhaserEdit {
   layerName(i: number): string {
     const p = this.phaser, s = p?.steps[i];
     if (!p || !s) return '';
-    const rel = p.mode === 'relative' ? Object.keys(s.values).length > 0 : Object.keys(s.relative ?? {}).length > 0;
-    const abs = p.mode !== 'relative' && Object.keys(s.values).length > 0;
+    // Only the attributes shown (2D: Pan / Tilt): a Dimmer value in the same step is not a Pan/Tilt Abs point.
+    const shown = this.view === '2d' ? ['Pan', 'Tilt'] : [this.attr];
+    const has = (m: Record<string, number> | undefined) => shown.some((a) => m?.[a] !== undefined);
+    const fx = Object.values(s.fixtures ?? {}).some((v) => has(v));
+    const rel = p.mode === 'relative' ? has(s.values) : has(s.relative);
+    const abs = p.mode !== 'relative' && (has(s.values) || fx);
     return abs && rel ? 'Abs+Rel' : rel ? 'Rel' : 'Abs';
   }
   readonly starts: number[] = $derived.by(() => { const p = this.phaser; return p ? stepStarts(p) : []; });
@@ -796,8 +800,18 @@ class PhaserEdit {
     // attributes), so Sine on a Pan-only phaser stays Pan only.
     const moved = ['Pan', 'Tilt'].filter((a) => this.attrs.includes(a));
     const twoD = PAN_TILT_FORMS.includes(f) || !moved.length ? ['Pan', 'Tilt'] : moved;
-    const attrs = (this.view === '2d' ? twoD : this.view === 'curve' ? this.attrs : [this.attr]).filter((a) => this.on(a)), rel = this.relative;
+    // 1D: only the encoder bar's feature group (a Sine picked on Position
+    // must not reshape the Dimmer steps of the same phaser), and 2D forms
+    // always go onto Pan + Tilt.
+    const feat = this.featureGroup.attributes;
+    const inFeat = this.attrs.filter((a) => feat.includes(a));
+    const oneD = inFeat.length ? inFeat : [this.attr];
+    const pick = this.view === '2d' || PAN_TILT_FORMS.includes(f) ? twoD : this.view === 'curve' ? oneD : [this.attr];
+    const attrs = pick.filter((a) => this.on(a));
     if (!attrs.length) return;
+    // The layer those attributes run in (a dimmer absolute, a position relative).
+    const moving = attrs.filter((a) => this.attrs.includes(a));
+    const rel = this.view === '2d' ? this.relative : moving.length ? this.relOf(moving[0]) : attrs.every((a) => a === 'Pan' || a === 'Tilt');
     // New steps with their own curves: a linked shape would write over them.
     this.update((q) => { if (!rel && q.mode === 'relative') toLayered(q); unlinkShape(q); applyForm(q, f, attrs, rel); });
     this.step = 0;
@@ -1024,13 +1038,39 @@ class PhaserEdit {
     const p = this.phaser;
     if (!p) return;
     const i = this.selStep ?? p.steps.length - 1, rel = this.relative;
-    const mids = this.edited.map((a) => { const v = this.valuesOf(a); return [a, (v[i] + v[(i + 1) % v.length]) / 2] as const; });
+    // The new point sits on the curve halfway through step i (MA3: adding
+    // a point keeps the shape), for every attribute and layer; not on the
+    // straight line between the two points (a circle got a dent).
+    const [starts, durs] = timeline(p);
+    const t = starts[i] + durs[i] / 2, flat = { ...p, size: 1 } as Phaser;
+    const on = (a: string, r: boolean) => layerValue(flat, a, t, r);
+    const mids = this.edited.map((a) => { const v = on(a, rel) ?? (() => { const w = this.valuesOf(a); return (w[i] + w[(i + 1) % w.length]) / 2; })(); return [a, v] as const; });
+    const own = p.mode === 'relative';
+    const others = attributes(p).filter((a) => !this.edited.includes(a));
     this.update((q) => {
       const s = q.steps[i];
       s.width = stepWidth(q, i) / 2;
       const copy = structuredClone(s);
       q.steps.splice(i + 1, 0, copy);
-      for (const [a, v] of mids) putLayer(q, i + 1, a, rel, v);
+      for (const [a, v] of mids) putLayer(q, i + 1, a, rel, round3(v));
+      // Other attributes (and the other layer) keep their curve too.
+      for (const a of attributes(p)) {
+        for (const r of own ? [true] : [false, true]) {
+          if (this.edited.includes(a) && r === rel) continue;
+          const had = r && !own ? copy.relative?.[a] !== undefined : copy.values[a] !== undefined;
+          const v = on(a, r);
+          if (!had || v === undefined) continue;
+          if (r && !own) copy.relative![a] = round3(v);
+          else if (others.includes(a) || r !== rel) copy.values[a] = round3(v);
+        }
+        // Per-fixture values (a fan): halfway between the two points.
+        const nx = q.steps[(i + 2) % q.steps.length];
+        if (!others.includes(a)) continue;
+        for (const [u, vals] of Object.entries(copy.fixtures ?? {})) {
+          const b = nx.fixtures?.[u as never]?.[a] ?? nx.values[a];
+          if (vals[a] !== undefined && b !== undefined) vals[a] = round3((vals[a] + b) / 2);
+        }
+      }
     });
     this.step = i + 1;
   }
@@ -1140,6 +1180,7 @@ class PhaserEdit {
   }
 }
 
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
 /** Turns a relative-mode phaser into an absolute one whose steps keep their values in the relative layer. */
 function toLayered(q: Phaser) {
   if (q.mode !== 'relative') return;
