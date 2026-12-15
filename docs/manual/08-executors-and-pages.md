@@ -32,6 +32,18 @@ assigned. All surfaces follow the page.
 
 The same sequence can sit on several executors; they share one master level.
 
+### Spread a sequence down a strip
+
+Executors stacked directly on top of each other in one column of a surface (for example an F1 strip: knob, pads, fader) that hold the same sequence are drawn as **one tile**: one frame in the sequence's colour, the name and cue once at the top, and the executors under it show only their key function or fader. Each stays its own executor with its own settings. A gap (an empty or other executor) splits the tile. MA3 stretches executors across columns; spreading down a column is a Pult addition.
+
+| To | Do |
+|----|----|
+| Spread by dragging | **Setup** in the Playbacks title bar, then drag the gold handle on the tile's top or bottom edge over the slots; let go |
+| Take executors off again | Drag the edge back (one **Oops** undoes a whole drag) |
+| Spread from the list | **Setup**, tap the empty slot under or over the sequence, pick **Spread … here** |
+
+New executors in the spread get the next key function the sequence doesn't use yet: Go+, Go-, Flash, Pause, Top, Off. A red frame while dragging means another executor is in the way, and nothing changes.
+
 ## Executor settings
 
 Open them by holding the executor's label, right-clicking the executor, or
