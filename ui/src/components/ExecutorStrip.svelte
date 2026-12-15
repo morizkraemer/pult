@@ -1,6 +1,7 @@
 <script lang="ts">
   // One executor column: label, Go / Flash / Off, fader. The label tap
-  // selects it, or completes the command line (Store, Assign, Delete …).
+  // does its Display tap function (Select by default), or completes the
+  // command line (Store, Assign, Delete …).
   import Look from './Look.svelte';
   import { darkText, execLook } from '../lib/appearance';
   import { engine } from '../lib/engine.svelte';
@@ -13,6 +14,7 @@
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
   import { screenKey, seqOfExec } from '../lib/cueList.svelte';
+  import { displayTap, holdsTap } from '../lib/execTap';
 
   // keysShown: how many of the executor's keys fit (the Playbacks window drops keys when executors get narrow).
   // keyBelow: the key sits under the fader (as on the surface's hardware).
@@ -28,9 +30,7 @@
 
   const words = $derived(`Executor ${e?.fixed ? e.page : page}.${x.slot}`);
   const typing = () => !!ui.line.trim() || !!ui.pick;
-  function label() {
-    ui.object(words, () => { if (e) ui.selectedExecutor = selected ? null : e.id; });
-  }
+  const tap = displayTap(() => e, () => words);
   function fader(v: number) {
     if (!e) return;
     if (e.assignment === 'grand_master') engine.fire({ cmd: 'grand_master', value: v });
@@ -68,8 +68,9 @@
 
 <!-- Right-click anywhere on the executor (label, keys, fader) opens its settings. -->
 <div class="col" class:kb={keyBelow} data-fslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
-  <button type="button" class="lcd" class:stack={stack && !compact} class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} class:lk={!!look} class:dk={darkText(look)} onclick={label}
-    use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}>
+  <button type="button" class="lcd" class:stack={stack && !compact} class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} class:lk={!!look} class:dk={darkText(look)} onclick={tap.click}
+    onpointerdown={tap.down} onpointerup={tap.up} onpointerleave={tap.up} onpointercancel={tap.up}
+    use:holdAction={e && rights.canProgram && !holdsTap(engine.show, e) ? () => openExecutor(e.id) : null}>
     {#if look}<Look {look} inset={4} below={16} />{/if}
     <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}{#if xg}<span class="xg" title="Exclusive group {xg}: a Go here turns the others in the group off">X{xg}</span>{/if}</span>
     <span class="name">{x.name || ' '}</span>

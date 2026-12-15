@@ -2,8 +2,8 @@
   // Display only (Playbacks / playback bar setting): an executor as a
   // label, no keys or knobs, so all of the tile shows what the executor's
   // Display mode asks for. Wide tiles put the name on the left and the cue
-  // stack / next cue / value on the right. Tap selects (or completes a
-  // typed command), hold or right-click opens its settings.
+  // stack / next cue / value on the right. Tap does its Display tap function
+  // (Select by default) or completes a typed command, hold or right-click opens its settings.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
   import { modeFor } from '../lib/execDisplay';
@@ -12,6 +12,7 @@
   import { executorMenu, openExecutor } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
   import ExecBody from './ExecBody.svelte';
+  import { displayTap, holdsTap } from '../lib/execTap';
   let { x, page }: { x: ExecView; page: number } = $props();
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty');
@@ -23,12 +24,13 @@
   let w = $state(0), h = $state(0);
   const short = $derived(h > 0 && h < 44);
   const wide = $derived(w >= 260 && mode !== 'name');
-  function tap() { ui.object(words, () => { if (e) ui.selectedExecutor = selected ? null : e.id; }); }
+  const tap = displayTap(() => e, () => words);
 </script>
 
 <button type="button" class="it" class:wide class:off={!on} class:run={x.running} class:sel={selected} class:short
-  bind:clientWidth={w} bind:clientHeight={h} onclick={tap}
-  use:holdAction={e && rights.canProgram ? () => openExecutor(e.id) : null}
+  bind:clientWidth={w} bind:clientHeight={h} onclick={tap.click}
+  onpointerdown={tap.down} onpointerup={tap.up} onpointerleave={tap.up} onpointercancel={tap.up}
+  use:holdAction={e && rights.canProgram && !holdsTap(engine.show, e) ? () => openExecutor(e.id) : null}
   oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   <div class="l">
     <div class="hd"><span class="m num">{w > 0 && w < 70 ? x.slot : `${page}.${x.slot}`}</span>{#if short}<span class="nm1">{x.name}</span>{:else if on && !(w > 0 && w < 90)}<span class="m fn">{fn}</span>{/if}{#if on && !(w > 0 && w < 90)}<span class="m pc">{Math.round(x.level * 100)}%</span>{/if}</div>

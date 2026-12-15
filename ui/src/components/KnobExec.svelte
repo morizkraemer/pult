@@ -18,6 +18,7 @@
   import { modeFor } from '../lib/execDisplay';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
   import { holdAction } from '../lib/swipey.svelte';
+  import { displayTap, holdsTap } from '../lib/execTap';
   // MA3: with a command typed (Delete, Store, Edit …) touching the knob or its key completes it with this executor.
   const typing = () => !!ui.line.trim() || !!ui.pick;
   const words = () => `Executor ${x.exec?.fixed ? x.exec.page : page}.${x.slot}`;
@@ -44,26 +45,40 @@
   const stepping = $derived(layer?.kind === 'keys');
   // Touch: hold the knob still (no drag) to open its settings, like holding
   // a fader's label (MA3 long-press = editor). A mouse right-clicks.
-  const settings = $derived(e && !second && rights.canProgram ? () => openExecutor(e.id) : null);
+  // Display tap (Executor settings > Display > Tap): a tap that does not
+  // move the knob fires it (Select by default). Flash / Temp / Swap act
+  // while held, so the body then neither drags nor opens the settings.
+  const tap = displayTap(() => (second ? null : e), words);
+  const tapHolds = $derived(!second && holdsTap(engine.show, e));
+  const settings = $derived(e && !second && rights.canProgram && !tapHolds ? () => openExecutor(e.id) : null);
+  let t0 = 0, moved = false;
+  const isTap = (ev: PointerEvent | null, cancelled: boolean) => !second && !cancelled && !!ev && !moved && performance.now() - t0 < 450;
   const turn = (steps: number) => e && engine.fire({ cmd: 'exec_turn', executor: e.id, steps });
   function down(ev: PointerEvent) {
     if (isMenuPress(ev)) return;
     if (typing() && !second) { ui.object(words()); return; }
     if (!on || drag || ev.button !== 0) return;
+    t0 = performance.now(); moved = false;
+    const y00 = ev.clientY;
+    if (tapHolds) {
+      tap.down(ev);
+      drag = startDrag(ev.currentTarget as Element, ev, { end: () => { tap.up(); drag = null; } });
+      return;
+    }
     if (stepping) {
       let done = 0;
       const y0 = ev.clientY;
       drag = startDrag(ev.currentTarget as Element, ev, {
-        move: (m) => { const n = Math.trunc((y0 - m.clientY) / 28); if (n !== done) { turn(n - done); done = n; } },
-        end: () => { drag = null; },
+        move: (m) => { if (Math.abs(m.clientY - y00) > 4) moved = true; const n = Math.trunc((y0 - m.clientY) / 28); if (n !== done) { turn(n - done); done = n; } },
+        end: (m, c) => { drag = null; if (isTap(m, c)) tap.click(); },
       });
       return;
     }
     if (pressed && e?.turns?.hold) turn(0); // moving the value with the key held uses up its tap
     start = { y: ev.clientY, v }; held = v;
     drag = startDrag(ev.currentTarget as Element, ev, {
-      move: (m) => { held = Math.max(0, Math.min(1, start.v + (start.y - m.clientY) / 160)); out.push(held); },
-      end: () => { out.flush(); held = null; drag = null; },
+      move: (m) => { if (Math.abs(m.clientY - y00) > 4) moved = true; if (!moved) return; held = Math.max(0, Math.min(1, start.v + (start.y - m.clientY) / 160)); out.push(held); },
+      end: (m, c) => { out.flush(); held = null; drag = null; if (isTap(m, c)) tap.click(); },
     });
   }
   function wheel(ev: WheelEvent) {
@@ -94,8 +109,8 @@
 </script>
 
 {#if look === 'dial' && !(h > 0 && h < (stack && mode !== 'value' ? 150 : 100))}
-  <div class="kd" bind:clientHeight={h} class:s={size === 'S'} class:off={!on} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
-    <div class="lab" use:holdAction={settings}>{#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
+  <div class="kd" class:sel={!second && !!e && ui.selectedExecutor === e.id} bind:clientHeight={h} class:s={size === 'S'} class:off={!on} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
+    <div class="lab" role="button" tabindex="-1" use:holdAction={settings} onclick={() => !second && tap.click()} onpointerdown={(ev) => !second && tap.down(ev)} onpointerup={tap.up} onpointerleave={tap.up} onpointercancel={tap.up} onkeydown={() => {}}>{#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
     {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if on && size !== 'S'}<span class="m fnk">{fn}</span><span class="m pc2">{pct}</span>{/if}</div>
       {#if size !== 'S'}<div class="nmr">{x.name}</div>{/if}
       {#if stack && mode !== 'value'}<div class="stk"><ExecBody {x} {mode} small /></div>{/if}{/if}</div>
@@ -113,7 +128,7 @@
 {:else}
   <!-- Tile: header (number, function, value), name, a level bar; the key
        only when there is room. Works from one slim row up. -->
-  <div class="kt" bind:clientHeight={h} bind:clientWidth={kw} class:tiny={h > 0 && h < 40} class:off={!on} class:run={x.running} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
+  <div class="kt" bind:clientHeight={h} bind:clientWidth={kw} class:tiny={h > 0 && h < 40} class:off={!on} class:run={x.running} class:sel={!second && !!e && ui.selectedExecutor === e.id} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
     <div class="body" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel} use:holdAction={settings}>
       <div class="hd">
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>
@@ -153,6 +168,7 @@
   .val { fill: none; stroke-width: 9; stroke-linecap: round; }
   /* dial */
   .kd { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; background: #141414; border: 1px solid var(--tile-line); border-radius: 2px; padding: 2px; }
+  .kd.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .kd .lab { flex: none; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .kd .top { display: flex; gap: 6px; align-items: baseline; min-width: 0; padding: 0 3px; height: 14px; }
   .kd .dial { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; justify-content: center; align-items: center; touch-action: none; cursor: ns-resize; }
@@ -174,6 +190,7 @@
   /* tile */
   .kt { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px; overflow: hidden; }
   .kt.run { border-top: 2px solid var(--run); }
+  .kt.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .kt .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding: 3px 5px 4px; touch-action: none; cursor: ns-resize; overflow: hidden; }
   .kt .hd { display: flex; align-items: center; gap: 5px; min-width: 0; line-height: 1.2; flex: none; }
   .kt .mini { margin-left: auto; width: 22px; height: 22px; flex: none; align-self: center; }
