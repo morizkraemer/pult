@@ -1015,6 +1015,12 @@ impl EngineState {
                 self.speed_bpm.insert(m, bpm.clamp(1.0, 600.0));
                 self.apply_rates(show, now);
             }
+            (Assignment::SpeedMaster(m), KeyFunction::Speed1 | KeyFunction::Rate1, true) => {
+                self.speed1(show, m, now)
+            }
+            (Assignment::RateMaster, KeyFunction::Rate1, true) => {
+                self.set_fader(show, exec, 0.5, now)?
+            }
             (Assignment::RateMaster, KeyFunction::HalfSpeed | KeyFunction::DoubleSpeed, true) => {
                 let f = if func == KeyFunction::HalfSpeed { 0.5 } else { 2.0 };
                 let v = self.fader(exec);
@@ -1033,6 +1039,72 @@ impl EngineState {
                 } else if let Some(v) = self.master_held.remove(&exec) {
                     self.set_fader(show, exec, v, now)?;
                 }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Sets a speed master's fader level (0..1, 0.5 = normal) on every
+    /// executor it is assigned to, or without one.
+    pub fn set_speed_level(&mut self, show: &Show, m: SpeedMasterId, v: f32, now: f64) {
+        let v = if v.is_finite() { clamp01(v) } else { 0.5 };
+        self.speed_levels.insert(m, v);
+        for e in &show.executors {
+            if e.assignment == Assignment::SpeedMaster(m) {
+                self.faders.insert(e.id, v);
+            }
+        }
+        self.apply_rates(show, now);
+    }
+
+    /// MA3 Speed1: the speed master back to its base speed, 60 BPM with
+    /// the fader in the middle.
+    pub fn speed1(&mut self, show: &Show, m: SpeedMasterId, now: f64) {
+        self.speed_bpm.insert(m, 60.0);
+        self.set_speed_level(show, m, 0.5, now);
+    }
+
+    /// MA3 Speed1 / Rate1 on an executor. Speed master: 60 BPM, fader in
+    /// the middle (both). Rate master (Rate1): fader in the middle.
+    /// Sequence: Speed1 resets its speed master and its own Speed fader
+    /// and knob; Rate1 its own Rate fader and knob, and its rate master
+    /// (a speed master) when it has one.
+    pub fn executor_reset_speed(
+        &mut self,
+        show: &Show,
+        exec: ExecutorId,
+        rate: bool,
+        now: f64,
+    ) -> Result<(), StateError> {
+        let e = show
+            .executor(exec)
+            .ok_or(StateError::Unknown("executor", exec))?;
+        match e.assignment {
+            Assignment::SpeedMaster(m) => self.speed1(show, m, now),
+            Assignment::RateMaster if rate => self.set_fader(show, exec, 0.5, now)?,
+            Assignment::Sequence(seq) => {
+                let s = show
+                    .sequence(seq)
+                    .ok_or(StateError::Unknown("sequence", seq))?;
+                let (fader, knob, master) = if rate {
+                    (FaderFunction::Rate, KnobFunction::Rate, s.rate_master)
+                } else {
+                    (FaderFunction::Speed, KnobFunction::Speed, s.speed_master)
+                };
+                if let Some(m) = master {
+                    self.speed1(show, m, now);
+                }
+                let own: Vec<ExecutorId> = show
+                    .executors
+                    .iter()
+                    .filter(|o| o.assignment == Assignment::Sequence(seq) && o.fader == fader)
+                    .map(|o| o.id)
+                    .collect();
+                for id in own {
+                    self.set_fader(show, id, 0.5, now)?;
+                }
+                self.set_knob(show, knob, seq, 0.5, now);
             }
             _ => {}
         }
@@ -3585,6 +3657,8 @@ impl EngineState {
                 | KeyFunction::Black,
                 true,
             ) => {}
+            (KeyFunction::Speed1, true) => self.executor_reset_speed(show, exec, false, now)?,
+            (KeyFunction::Rate1, true) => self.executor_reset_speed(show, exec, true, now)?,
         }
         Ok(())
     }

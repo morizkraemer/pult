@@ -2488,6 +2488,12 @@ pub enum KeyFunction {
     /// master's level, halves / doubles.
     HalfSpeed,
     DoubleSpeed,
+    /// MA3 Speed1: a speed master back to 60 BPM with its fader in the
+    /// middle; on a sequence, its speed master and its own speed.
+    Speed1,
+    /// MA3 Rate1: rate back to 1:1 (rate master fader in the middle; on a
+    /// sequence, its own rate).
+    Rate1,
     /// MA3 Black: a master (grand, group) at 0 while held.
     Black,
     Empty,

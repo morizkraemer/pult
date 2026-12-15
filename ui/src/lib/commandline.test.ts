@@ -730,6 +730,13 @@ describe('speed masters (MA3 Master 3.x)', () => {
   it('learns on a master', () => {
     expect(run('Learn Master 3.16').commands).toEqual([{ cmd: 'learn', master: 16 }]);
   });
+  it('resets speed and rate (MA3 Speed1 / Rate1)', () => {
+    expect(run('Speed1 Master 3.2').commands).toEqual([{ cmd: 'speed1', master: 2 }]);
+    expect(run('Spee Executor 1.5').commands).toEqual([{ cmd: 'speed1', page: 1, slot: 5 }]);
+    expect(run('Rate1 Master 3.1').commands).toEqual([{ cmd: 'rate1', master: 1 }]);
+    expect(run('Rate1').commands).toEqual([{ cmd: 'rate1' }]);
+    expect(() => run('Speed1 Group 1')).toThrow(/Speed1 Master/);
+  });
   it('refuses other master categories and numbers', () => {
     expect(() => run('Master 2.1 At 50')).toThrow(/speed masters/);
     expect(() => run('Master 3.17 At 50')).toThrow(/3.1 to 3.16/);

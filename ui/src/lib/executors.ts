@@ -119,6 +119,8 @@ export const KEY_FUNCTIONS: { id: KeyFunction; label: string; help: string }[] =
   { id: 'learn', label: 'Learn', help: 'tap tempo on a speed master; Go on a sequence' },
   { id: 'half_speed', label: 'Half', help: 'half speed (MA3 HalfSpeed)' },
   { id: 'double_speed', label: 'Double', help: 'double speed (MA3 DoubleSpeed)' },
+  { id: 'speed1', label: 'Speed1', help: 'back to 60 BPM, fader in the middle (MA3 Speed1)' },
+  { id: 'rate1', label: 'Rate1', help: 'rate back to 1:1 (MA3 Rate1)' },
   { id: 'black', label: 'Black', help: 'master at 0 while held' },
   { id: 'empty', label: '', help: 'does nothing' },
 ];
@@ -131,15 +133,15 @@ export function keysFor(a: Assignment, old: KeyFunction[] | undefined): KeyFunct
 }
 /** Key functions that do something for what the executor holds (MA3 greys
  *  out the rest): sequences get the playback keys, speed masters Learn /
- *  Half / Double, the rate master Half / Double, grand and group masters
+ *  Half / Double / Speed1, the rate master Half / Double / Rate1, grand and group masters
  *  Flash / Black. Select works on everything. */
 export function keyFunctionsFor(a: Assignment | null | undefined): typeof KEY_FUNCTIONS {
   const pick = (ids: KeyFunction[]) => ids.map((id) => KEY_FUNCTIONS.find((f) => f.id === id)!);
   if (!a || a === 'empty') return pick(['empty']);
   if (typeof a === 'object' && 'sequence' in a)
     return KEY_FUNCTIONS.filter((f) => f.id !== 'half_speed' && f.id !== 'double_speed' && f.id !== 'black');
-  if (typeof a === 'object' && 'speed_master' in a) return pick(['learn', 'half_speed', 'double_speed', 'select_executor', 'empty']);
-  if (a === 'rate_master') return pick(['half_speed', 'double_speed', 'select_executor', 'empty']);
+  if (typeof a === 'object' && 'speed_master' in a) return pick(['learn', 'half_speed', 'double_speed', 'speed1', 'select_executor', 'empty']);
+  if (a === 'rate_master') return pick(['half_speed', 'double_speed', 'rate1', 'select_executor', 'empty']);
   return pick(['flash', 'black', 'select_executor', 'empty']);
 }
 export const keyLabel = (k: KeyFunction) => KEY_FUNCTIONS.find((x) => x.id === k)?.label ?? k;

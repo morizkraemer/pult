@@ -168,7 +168,7 @@ export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =
   | { sequence: number } | { group_master: number } | { speed_master: number } | 'grand_master' | 'rate_master' | 'empty';
 export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate' | 'speed';
-export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'select_executor' | 'solo' | 'learn' | 'half_speed' | 'double_speed' | 'black' | 'empty';
+export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'select_executor' | 'solo' | 'learn' | 'half_speed' | 'double_speed' | 'speed1' | 'rate1' | 'black' | 'empty';
 export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[]; /** MA3 Fix: shown at its slot on every page. */ fixed?: boolean;
   /** Turning its encoder / screen knob (MA3 encoder left / right), and with its key held. */ turns?: Turns }
 export type TurnAction = { kind: 'value' } | { kind: 'keys'; left: KeyFunction; right: KeyFunction };

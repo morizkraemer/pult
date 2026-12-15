@@ -460,6 +460,24 @@ pub enum Command {
         at: ExecRef,
         bpm: Option<f32>,
     },
+    /// MA3 Speed1: a speed master (`master` 1-16) back to 60 BPM with
+    /// its fader in the middle; or an executor (speed master, or a
+    /// sequence: its speed master and own speed).
+    Speed1 {
+        #[serde(default)]
+        master: Option<pult_core::model::SpeedMasterId>,
+        #[serde(flatten)]
+        at: ExecRef,
+    },
+    /// MA3 Rate1: rate back to 1:1. `master` (1-16, a speed master used
+    /// as rate master), an executor (rate master, speed master, or a
+    /// sequence: its own rate), or neither = the rate master executors.
+    Rate1 {
+        #[serde(default)]
+        master: Option<pult_core::model::SpeedMasterId>,
+        #[serde(flatten)]
+        at: ExecRef,
+    },
     /// Sets a speed master's level without an executor (MA3 `Master 3.n
     /// At 50`): 0..1, 0.5 = normal speed.
     SpeedLevel {

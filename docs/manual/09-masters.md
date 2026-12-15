@@ -32,6 +32,8 @@ its fader scales it (50 % = the tempo, 100 % = twice as fast).
 | Tap the tempo | **Learn** key on its executor, or `Learn Master 3.1` |
 | Type the tempo | `Master 3.1 At BPM 120`, or the BPM field in its settings |
 | Set the fader from the command line | `Master 3.1 At 50` |
+| Back to normal (60 BPM, fader in the middle) | **Speed1** key on its executor, or `Speed1 Master 3.1`, `Speed1 Executor 1.110` |
+| Rate master back to 1:1 | **Rate1** key on its executor, or `Rate1` |
 | Clear the tempo | **Clear BPM** in its settings |
 
 ### Who follows which speed master

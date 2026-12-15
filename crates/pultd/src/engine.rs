@@ -1277,18 +1277,34 @@ impl Engine {
             }
             Command::SpeedLevel { master, value } => {
                 let m = speed_master(show, st, Some(master), &ExecRef::default())?;
-                let v = if value.is_finite() {
-                    value.clamp(0.0, 1.0)
-                } else {
-                    0.5
-                };
-                st.speed_levels.insert(m, v);
-                for e in &show.executors {
-                    if e.assignment == Assignment::SpeedMaster(m) {
-                        st.faders.insert(e.id, v);
+                st.set_speed_level(show, m, value, now);
+            }
+            Command::Speed1 { master: Some(m), .. } | Command::Rate1 { master: Some(m), .. } => {
+                let m = speed_master(show, st, Some(m), &ExecRef::default())?;
+                st.speed1(show, m, now);
+            }
+            Command::Speed1 { master: None, at } => {
+                let id = exec_id(show, st, &at)?;
+                st.executor_reset_speed(show, id, false, now).map_err(e)?;
+            }
+            Command::Rate1 { master: None, at } => {
+                if at.executor.is_none() && at.slot.is_none() {
+                    let ids: Vec<_> = show
+                        .executors
+                        .iter()
+                        .filter(|x| x.assignment == Assignment::RateMaster)
+                        .map(|x| x.id)
+                        .collect();
+                    if ids.is_empty() {
+                        return Err("no rate master is assigned to an executor".into());
                     }
+                    for id in ids {
+                        st.set_fader(show, id, 0.5, now).map_err(e)?;
+                    }
+                } else {
+                    let id = exec_id(show, st, &at)?;
+                    st.executor_reset_speed(show, id, true, now).map_err(e)?;
                 }
-                st.apply_rates(show, now);
             }
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
@@ -2008,6 +2024,14 @@ mod tests {
         cmd(&mut e, r#"{"cmd":"speed_level","master":3,"value":0.75}"#).unwrap();
         assert_eq!(e.state.speed_levels[&3], 0.75);
         assert!(cmd(&mut e, r#"{"cmd":"speed_bpm","master":17,"bpm":90}"#).is_err());
+        cmd(&mut e, r#"{"cmd":"speed1","master":3}"#).unwrap();
+        assert_eq!((e.state.speed_levels[&3], e.state.speed_bpm[&3]), (0.5, 60.0));
+        cmd(&mut e, r#"{"cmd":"speed_bpm","slot":109,"bpm":140}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"speed1","slot":109}"#).unwrap();
+        assert_eq!(e.state.speed_bpm[&1], 60.0);
+        assert!(cmd(&mut e, r#"{"cmd":"speed1","master":17}"#).is_err());
+        cmd(&mut e, r#"{"cmd":"rate1","master":3}"#).unwrap();
+        e.state.speed_bpm.clear();
         cmd(&mut e, r#"{"cmd":"speed_bpm","slot":109,"bpm":null}"#).unwrap();
         assert!(e.state.speed_bpm.is_empty());
         cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();

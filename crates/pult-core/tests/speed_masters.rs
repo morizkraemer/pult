@@ -229,3 +229,37 @@ fn master_keys_half_double_flash_black() {
     st.executor_key(&show, 91, 0, false, 0.3).unwrap();
     assert!((st.grand_master - 0.4).abs() < 1e-6);
 }
+
+#[test]
+fn speed1_and_rate1_reset_to_base() {
+    let mut show = sample_show();
+    show.executors.push(Executor { keys: vec![KeyFunction::Speed1], ..exec(90, Assignment::SpeedMaster(5), FaderFunction::Master) });
+    show.executors.push(Executor { keys: vec![KeyFunction::Rate1], ..exec(91, Assignment::RateMaster, FaderFunction::Master) });
+    show.executors.push(Executor { keys: vec![KeyFunction::Speed1, KeyFunction::Rate1], ..exec(92, Assignment::Sequence(3), FaderFunction::Speed) });
+    show.sequences.iter_mut().find(|s| s.id == 3).unwrap().speed_master = Some(6);
+    let mut st = EngineState::default();
+    // Speed master: 60 BPM, fader in the middle.
+    st.speed_bpm.insert(5, 140.0);
+    st.set_fader(&show, 90, 0.9, 0.0).unwrap();
+    st.executor_key(&show, 90, 0, true, 0.0).unwrap();
+    assert_eq!(st.speed_bpm.get(&5), Some(&60.0));
+    assert_eq!(st.speed_level(5), 0.5);
+    assert_eq!(st.fader(90), 0.5);
+    assert_eq!(st.speed_factor(5), 1.0);
+    // Rate master: 1:1.
+    st.set_fader(&show, 91, 0.2, 0.0).unwrap();
+    st.executor_key(&show, 91, 0, true, 0.0).unwrap();
+    assert_eq!(st.fader(91), 0.5);
+    // Sequence: Speed1 resets its speed master and own speed fader/knob.
+    st.speed_bpm.insert(6, 200.0);
+    st.set_fader(&show, 92, 1.0, 0.0).unwrap();
+    st.set_knob(&show, KnobFunction::Speed, 3, 0.8, 0.0);
+    st.set_knob(&show, KnobFunction::Rate, 3, 0.8, 0.0);
+    st.executor_key(&show, 92, 0, true, 0.0).unwrap();
+    assert_eq!(st.speed_bpm.get(&6), Some(&60.0));
+    assert_eq!(st.fader(92), 0.5);
+    assert_eq!(st.sequence_speed(&show, 3), 1.0);
+    assert_eq!(st.knob(KnobFunction::Rate, 3), 0.8);
+    st.executor_key(&show, 92, 1, true, 0.0).unwrap();
+    assert_eq!(st.knob(KnobFunction::Rate, 3), 0.5);
+}

@@ -18,7 +18,7 @@ export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | '
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto' | 'load'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
-  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'set' | 'lock' | 'unlock';
+  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'speed1' | 'rate1' | 'set' | 'lock' | 'unlock';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -113,6 +113,9 @@ add(['master', 'mast', 'mas'], { obj: 'master' });
 // MA3 Appearance (short form Ap): Assign Appearance 3 At Group 1, Edit / Delete / Label Appearance 3.
 add(['appearance', 'appearanc', 'appear', 'appea', 'app', 'ap'], { obj: 'appearance' });
 add(['learn', 'lea'], { verb: 'learn' });
+// MA3 Speed1 (short Spee) / Rate1: back to 60 BPM / 1:1, fader in the middle.
+add(['speed1', 'spee'], { verb: 'speed1' });
+add(['rate1'], { verb: 'rate1' });
 add(['bpm'], { word: 'bpm' });
 add(['store', 'sto', 'st'], { verb: 'store' });
 add(['update', 'upd', 'up'], { verb: 'update' });
@@ -1297,6 +1300,19 @@ export function plan(p: Parsed, ctx: Context): Plan {
       if (first?.kind === 'master') return { commands: [{ cmd: 'learn', master: speedMaster(first) }] };
       if (first?.kind === 'executor') return { commands: [{ cmd: 'learn', ...execRef(ctx, first.spans[0].from) }] };
       throw new Error('Learn Master 3.<n> or Learn Executor <n>');
+    }
+
+    case 'speed1': case 'rate1': {
+      // MA3 Speed1 Master 3.1 / Speed1 Executor 201: 60 BPM, fader in the
+      // middle (on a sequence: its speed master and own speed). Rate1: 1:1;
+      // Rate1 alone = the rate master.
+      const cmd = p.verb;
+      const name = cmd === 'speed1' ? 'Speed1' : 'Rate1';
+      if (first?.kind === 'master') return { commands: [{ cmd, master: speedMaster(first) }] };
+      if (first?.kind === 'executor') return { commands: first.spans.map((s) => ({ cmd, ...execRef(ctx, s.from) })) };
+      if (!first && cmd === 'rate1') return { commands: [{ cmd }] };
+      if (!first && ctx.selectedExecutor != null) return { commands: [{ cmd, executor: ctx.selectedExecutor }] };
+      throw new Error(`${name} Master 3.<n> or ${name} Executor <n>`);
     }
 
     case 'go': case 'goback': case 'off': case 'pause': {

@@ -100,6 +100,8 @@ const PLAYBACK_CMDS: &[&str] = &[
     "learn",
     "speed_bpm",
     "speed_level",
+    "speed1",
+    "rate1",
     // A controller (gamepad, MIDI) on a playback device drives executors.
     "input",
 ];

@@ -72,12 +72,15 @@ window shows the same for the selected executor.
 | Solo | Go here, Off on every other sequence |
 | Learn | Tap tempo on a speed master; Go on a sequence |
 | Half / Double | Speed master: half / double its BPM. Rate master: half / double its level (MA3 HalfSpeed / DoubleSpeed) |
+| Speed1 | Speed master: back to 60 BPM with its fader in the middle. Sequence: its speed master too, and its own Speed fader and knob back to the middle (MA3 Speed1) |
+| Rate1 | Rate master: fader back to the middle (1:1). Sequence: its own Rate fader and knob back to the middle, and its Rate master if it has one (MA3 Rate1) |
 | Black | Grand or group master at 0 while held |
 | Empty | Nothing (a controller LED for it stays dark) |
 
 The key list only offers what fits the executor's object (MA3 greys the
-rest out): sequences get the playback keys; a **speed master** Learn,
-Half, Double; the **rate master** Half, Double; the **grand master** and
+rest out): sequences get the playback keys (Speed1 and Rate1 included); a
+**speed master** Learn, Half, Double, Speed1; the **rate master** Half,
+Double, Rate1; the **grand master** and
 **group masters** Flash (full while held) and Black. Select and Empty fit
 everything. Assigning a master gives its key the first one that fits
 (Learn, Half, Flash).
