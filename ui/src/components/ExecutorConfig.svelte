@@ -14,6 +14,7 @@
   import { execKeys, execName, keyFunctionsFor, keysFor, keyLabel, speedMasterOf, speedMasterText } from '../lib/executors';
   import type { Assignment, FaderFunction, KeyFunction, Priority, TurnAction, Turns } from '../lib/types';
   import SequenceSettings from './SequenceSettings.svelte';
+  import { setTapValue, tapOf } from '../lib/execTap';
   import AssignList from './AssignList.svelte';
 
   let { onClose }: { onClose?: () => void } = $props();
@@ -28,6 +29,8 @@
   let err = $state('');
 
   const setDisplay = (d: ExecDisplay) => e && send({ cmd: 'set_ui', key: 'exec_display', value: setDisplayValue(engine.show, e.id, d) });
+  // Tapping the display: any key function (Pult; MA3's label tap only selects).
+  const setTap = (f: KeyFunction) => e && send({ cmd: 'set_ui', key: 'exec_tap', value: setTapValue(engine.show, e.id, f) });
   async function send(cmd: Record<string, unknown>) {
     err = '';
     try { await engine.send(cmd as never); } catch (x) { err = (x as Error).message; }
@@ -150,6 +153,7 @@
         {#if e.assignment !== 'empty'}
           <button type="button" class="tile part dpart" class:sel={pane === 'display'} onclick={() => (pane = pane === 'display' ? 'settings' : 'display')}>
             <span class="n">Display</span><span class="v">{EXEC_DISPLAYS.find((d) => d.id === displayOf(show, e.id))?.label}</span>
+            <span class="tp">Tap: {keyLabel(tapOf(show, e.id)) || 'Nothing'}</span>
           </button>
         {/if}
         {#if keyAbove}{@render keyPart()}{/if}
@@ -209,15 +213,23 @@
 {#snippet picker()}
   {#if e}
     <div class="ph2">
-      <span class="pt">{#if isTurn(pane)}{pane.layer === 'hold' ? 'Key held + turn' : 'Turn'} {pane.side} does{:else if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'display'}Its label shows{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{/if}</span>
+      <span class="pt">{#if isTurn(pane)}{pane.layer === 'hold' ? 'Key held + turn' : 'Turn'} {pane.side} does{:else if isKey(pane)}Key {pane.key + 1} does{:else if pane === 'display'}Display{:else if pane === 'fader'}{hw?.kind === 'knob' ? 'Knob' : 'Fader'} does{/if}</span>
       <button type="button" class="tile c bk" onclick={isTurn(pane) ? backTurn : back}>{isTurn(pane) ? 'Back' : 'Done'}</button>
     </div>
     {#if pane === 'display'}
+      <div class="sh hk">Shows</div>
       <div class="list">
         {#each EXEC_DISPLAYS.filter((d) => seq || !d.seq) as d}
-          <button type="button" class="tile" class:sel={displayOf(show, e.id) === d.id} onclick={() => { setDisplay(d.id); back(); }}><span class="l">{d.label}</span><span class="n">{d.hint}</span></button>
+          <button type="button" class="tile" class:sel={displayOf(show, e.id) === d.id} onclick={() => setDisplay(d.id)}><span class="l">{d.label}</span><span class="n">{d.hint}</span></button>
         {/each}
       </div>
+      <div class="sh hk">Tap does</div>
+      <div class="list">
+        {#each keyFunctionsFor(e.assignment, show, e.fader) as f}
+          <button type="button" class="tile" class:sel={tapOf(show, e.id) === f.id} onclick={() => setTap(f.id)}><span class="l">{f.label || 'Nothing'}</span><span class="n">{f.id === 'empty' ? 'the tap does nothing' : f.help}</span></button>
+        {/each}
+      </div>
+      <div class="dim note">A typed command (Edit, Store, Assign, Label …) still takes the tap first. With Flash, Temp or Swap, holding the display fires it, so right-click or Setup opens the settings.</div>
     {:else if isTurn(pane)}
       {@const tp = pane}
       {@const cur = sideOf(tp.layer, tp.side)}
@@ -368,7 +380,8 @@
   .part.sel .v { color: var(--sel); }
   .fader { height: 96px; position: relative; justify-content: flex-start; }
   .fader.knob { height: 72px; }
-  .dpart { background: #101010; height: 52px; }
+  .dpart { background: #101010; height: 60px; }
+  .dpart .tp { font-size: 10px; color: #9a9a9a; }
   .dial { position: absolute; right: 10px; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; border: 4px solid #3a3a3a; border-bottom-color: transparent; transform: rotate(0deg); }
   .fader:disabled .v { color: #777; }
   .lr { display: flex; gap: 2px; }

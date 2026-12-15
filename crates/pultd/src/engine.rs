@@ -1243,6 +1243,10 @@ impl Engine {
                 let id = exec_id(show, st, &at)?;
                 st.executor_key(show, id, key, pressed, now).map_err(e)?
             }
+            Command::ExecutorFn { at, func, pressed } => {
+                let id = exec_id(show, st, &at)?;
+                st.key_function(show, id, func, pressed, now).map_err(e)?
+            }
             Command::Fader { at, value } => {
                 let id = exec_id(show, st, &at)?;
                 st.set_fader(show, id, value, now).map_err(e)?

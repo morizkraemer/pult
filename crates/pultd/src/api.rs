@@ -423,6 +423,14 @@ pub enum Command {
         key: usize,
         pressed: bool,
     },
+    /// Press or release of one key function on an executor, without a
+    /// key (what tapping its display does: Executor settings > Display).
+    ExecutorFn {
+        #[serde(flatten)]
+        at: ExecRef,
+        func: pult_core::KeyFunction,
+        pressed: bool,
+    },
     Fader {
         #[serde(flatten)]
         at: ExecRef,
