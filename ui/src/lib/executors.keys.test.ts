@@ -10,12 +10,13 @@ describe('Speed1 / Rate1 keys (MA3)', () => {
     expect(ids({ speed_master: 1 })).toContain('speed1');
     expect(ids('rate_master')).toContain('rate1');
   });
-  it('are on a sequence only with something to reset', () => {
+  it('are on a sequence only with a Speed / Rate fader', () => {
     expect(ids({ sequence: 1 }, show, 'master')).not.toContain('speed1');
     expect(ids({ sequence: 1 }, show, 'master')).not.toContain('rate1');
     expect(ids({ sequence: 1 }, show, 'speed')).toContain('speed1');
     expect(ids({ sequence: 1 }, show, 'rate')).toContain('rate1');
-    expect(ids({ sequence: 2 }, show, 'master')).toContain('speed1');
-    expect(ids({ sequence: 3 }, show, 'master')).toEqual(expect.arrayContaining(['rate1']));
+    // A speed / rate master the sequence follows is not reset (MA3).
+    expect(ids({ sequence: 2 }, show, 'master')).not.toContain('speed1');
+    expect(ids({ sequence: 3 }, show, 'master')).not.toContain('rate1');
   });
 });

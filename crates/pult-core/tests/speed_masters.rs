@@ -250,15 +250,16 @@ fn speed1_and_rate1_reset_to_base() {
     st.set_fader(&show, 91, 0.2, 0.0).unwrap();
     st.executor_key(&show, 91, 0, true, 0.0).unwrap();
     assert_eq!(st.fader(91), 0.5);
-    // Sequence: Speed1 resets its speed master and own speed fader/knob.
+    // Sequence: Speed1 resets its own speed fader/knob, not its speed master.
     st.speed_bpm.insert(6, 200.0);
     st.set_fader(&show, 92, 1.0, 0.0).unwrap();
     st.set_knob(&show, KnobFunction::Speed, 3, 0.8, 0.0);
     st.set_knob(&show, KnobFunction::Rate, 3, 0.8, 0.0);
     st.executor_key(&show, 92, 0, true, 0.0).unwrap();
-    assert_eq!(st.speed_bpm.get(&6), Some(&60.0));
+    assert_eq!(st.speed_bpm.get(&6), Some(&200.0));
     assert_eq!(st.fader(92), 0.5);
     assert_eq!(st.sequence_speed(&show, 3), 1.0);
+    assert_eq!(st.knob(KnobFunction::Speed, 3), 0.5);
     assert_eq!(st.knob(KnobFunction::Rate, 3), 0.8);
     st.executor_key(&show, 92, 1, true, 0.0).unwrap();
     assert_eq!(st.knob(KnobFunction::Rate, 3), 0.5);

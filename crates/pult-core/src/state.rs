@@ -1067,9 +1067,8 @@ impl EngineState {
 
     /// MA3 Speed1 / Rate1 on an executor. Speed master: 60 BPM, fader in
     /// the middle (both). Rate master (Rate1): fader in the middle.
-    /// Sequence: Speed1 resets its speed master and its own Speed fader
-    /// and knob; Rate1 its own Rate fader and knob, and its rate master
-    /// (a speed master) when it has one.
+    /// Sequence: Speed1 resets its own Speed fader and knob, Rate1 its
+    /// own Rate fader and knob; speed masters it follows stay as they are.
     pub fn executor_reset_speed(
         &mut self,
         show: &Show,
@@ -1084,17 +1083,13 @@ impl EngineState {
             Assignment::SpeedMaster(m) => self.speed1(show, m, now),
             Assignment::RateMaster if rate => self.set_fader(show, exec, 0.5, now)?,
             Assignment::Sequence(seq) => {
-                let s = show
-                    .sequence(seq)
-                    .ok_or(StateError::Unknown("sequence", seq))?;
-                let (fader, knob, master) = if rate {
-                    (FaderFunction::Rate, KnobFunction::Rate, s.rate_master)
+                // MA3: only the sequence's own speed / rate; a speed master
+                // it follows is left alone (Moriz tested on MA3).
+                let (fader, knob) = if rate {
+                    (FaderFunction::Rate, KnobFunction::Rate)
                 } else {
-                    (FaderFunction::Speed, KnobFunction::Speed, s.speed_master)
+                    (FaderFunction::Speed, KnobFunction::Speed)
                 };
-                if let Some(m) = master {
-                    self.speed1(show, m, now);
-                }
                 let own: Vec<ExecutorId> = show
                     .executors
                     .iter()

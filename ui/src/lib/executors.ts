@@ -133,18 +133,17 @@ export function keysFor(a: Assignment, old: KeyFunction[] | undefined, show?: Sh
 }
 /** Key functions that do something for what the executor holds (MA3 greys
  *  out the rest): sequences get the playback keys (Speed1 / Rate1 only
- *  with a Speed / Rate fader or a speed / rate master), speed masters Learn /
+ *  with a Speed / Rate fader), speed masters Learn /
  *  Half / Double / Speed1, the rate master Half / Double / Rate1, grand and group masters
  *  Flash / Black. Select works on everything. */
-export function keyFunctionsFor(a: Assignment | null | undefined, show?: Show | null, fader?: FaderFunction): typeof KEY_FUNCTIONS {
+export function keyFunctionsFor(a: Assignment | null | undefined, _show?: Show | null, fader?: FaderFunction): typeof KEY_FUNCTIONS {
   const pick = (ids: KeyFunction[]) => ids.map((id) => KEY_FUNCTIONS.find((f) => f.id === id)!);
   if (!a || a === 'empty') return pick(['empty']);
   if (typeof a === 'object' && 'sequence' in a) {
-    // Speed1 / Rate1 only where the sequence has a speed or rate to reset:
-    // a Speed / Rate fader on this executor, or a Speed / Rate master.
-    const s = show?.sequences.find((x) => x.id === a.sequence);
-    const speed = fader === 'speed' || s?.speed_master != null;
-    const rate = fader === 'rate' || s?.rate_master != null;
+    // Speed1 / Rate1 reset the sequence's own Speed / Rate fader (MA3
+    // leaves a speed master it follows alone), so only with that fader.
+    const speed = fader === 'speed';
+    const rate = fader === 'rate';
     return KEY_FUNCTIONS.filter((f) => f.id !== 'half_speed' && f.id !== 'double_speed' && f.id !== 'black'
       && (f.id !== 'speed1' || speed) && (f.id !== 'rate1' || rate));
   }

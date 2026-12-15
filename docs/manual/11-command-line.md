@@ -56,7 +56,7 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Pause | | Pause fades and triggers | `Pause Executor 1.5` |
 | Fix | | Show an executor on every page (toggles) | `Fix Executor 1.105`, `Fix Executor 1.101 Thru 1.105 /on` |
 | Learn | `Lea` | Tap tempo | `Learn Master 3.1`, `Learn Executor 1.11` |
-| Speed1 | `Spee` | Speed master back to 60 BPM, fader in the middle; on a sequence executor also its own speed | `Speed1 Master 3.1`, `Speed1 Executor 1.201` |
+| Speed1 | `Spee` | Speed master back to 60 BPM, fader in the middle; on a sequence executor its own Speed fader | `Speed1 Master 3.1`, `Speed1 Executor 1.201` |
 | Rate1 | | Rate back to 1:1; alone = the rate master | `Rate1`, `Rate1 Executor 1.201`, `Rate1 Master 3.2` |
 | Clear | `Clr` | Clear the programmer (selection, active, all) | `Clear` |
 | Oops | | Undo the last show change | `Oops` |
