@@ -166,7 +166,7 @@ for:
 | Preset | call on the selection | Copy into…, Nothing | with **On group**: that group wears it; Copy into: bulb while the target holds it |
 | MAtricks | call | Copy into…, Nothing | Copy into: the target holds it |
 | Preset on group | select the group, call the preset | Nothing | bulb lit = programmer, outlined = a running cue |
-| Sequence | select | Go+, Toggle, Flash, Off, Nothing | running (cue, next cue, fade bar) |
+| Sequence | select | Go+, Toggle, Flash, Off, Goto ▾, Nothing | running (cue, next cue, fade bar) |
 | Cue | Goto | Load, Toggle (Goto / Off), Nothing | current cue (green), a Load element while its cue is loaded; next cue dashed |
 | Macro | run | Nothing | |
 | View | call | Nothing | |
@@ -190,6 +190,16 @@ Delay, Speed and Phase each replace only themselves, so a swipe (Delay +
 Align) and Wings combine. Cues that use the target
 update at once. Typed: `Copy Group 6 At 20 /Into`, and the same for `Preset`
 and `MAtricks`. See [How do I bump any fixtures in any colour?](12-how-do-i.md#bump-any-fixtures-in-any-colour-from-the-layout).
+
+**Menu elements** (Pult addition) put several objects of one kind into one
+element. A tap opens a list of them, with the active one lit, and a pick runs
+the element's action (Default, Copy into, Load...) on that object. The element
+shows the active object's name and has a small corner wedge. To make one, pick
+the elements in Setup and tap **Make menu**. **Split menu** turns it back into
+one element per object. In the editor, the **Object** tile lists the menu's
+objects, and its list adds or removes them. A sequence element with the
+**Goto ▾** action lists the sequence's cues, so a tap and a pick goes to that
+cue (MA3's executor key Goto pop-up).
 
 **Setup** (MA3 Setup): the element editor stays open as a sidebar beside the
 plan the whole time; tap or lasso picks elements to edit, in four tabs: **Function** (action, target, On
