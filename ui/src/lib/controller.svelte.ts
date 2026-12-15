@@ -51,6 +51,12 @@ class Controller {
   /** `{type: "input", target: "key"|"encoder", …}` from the engine. */
   handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number; text?: string; executor?: number; goto?: boolean }) {
     if (!this.takesInput) return;
+    // An open Dropdown (cue list, pickers) takes the browse encoder and the
+    // list cursor; the encoder push (Calc), Please and Cursor tap pick.
+    if (cursor.modal) {
+      if (msg.target === 'encoder' && (msg.index === 0 || msg.index === LIST_CURSOR) && msg.delta) { cursor.modal.move(msg.delta > 0 ? 1 : -1); return; }
+      if (msg.target === 'key' && msg.pressed && (msg.key === 'Calc' || msg.key === 'Please' || msg.key === 'Cursor tap')) { cursor.modal.press(); return; }
+    }
     if (msg.target === 'object' && msg.text) {
       // An executor key or pad pressed with a command typed: as a tap on it.
       void ui.object(msg.text, () => {});

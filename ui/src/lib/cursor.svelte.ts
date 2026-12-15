@@ -44,6 +44,9 @@ interface Ctl { move: (steps: number) => void; press: () => void; show: (on: boo
 
 class Cursor {
   active: Ctl | null = null;
+  /** An open Dropdown's list: while it is open the browse encoder moves its
+   *  cursor and the encoder push (Calc) / Please / Cursor tap picks. */
+  modal: Ctl | null = null;
   activate(c: Ctl) {
     if (this.active === c) return;
     this.active?.show(false);
@@ -73,6 +76,9 @@ export interface ListCursorOptions {
   press?: (el: HTMLElement) => void;
   /** Gets the list's cursor, for a search field's arrow keys and Enter. */
   ref?: (c: ListCursorRef) => void;
+  /** A pop-up list (Dropdown): takes the cursor and the browse encoder while
+   *  it is open, starting on its `.on` item, and gives them back on close. */
+  modal?: boolean;
 }
 export interface ListCursorRef { move: (steps: number) => void; press: () => void; first: () => void; activate: () => void }
 
@@ -164,6 +170,16 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
   const mo = new MutationObserver(() => { if (shown) { mo.disconnect(); paint(); mo.observe(node, { childList: true, subtree: true }); } });
   mo.observe(node, { childList: true, subtree: true });
   const host = box();
+  let before: Ctl | null = null;
+  if (o.modal) {
+    before = cursor.active;
+    const items = all();
+    const on = items.find((e) => e.classList.contains('on')) ?? items[0];
+    cur = on ? o.key(on) : undefined;
+    cursor.modal = ctl;
+    cursor.activate(ctl);
+    if (on) queueMicrotask(() => reveal(box(), on));
+  }
   host.addEventListener('wheel', wheel, { passive: false });
   node.addEventListener('pointerdown', down, true);
   return {
@@ -172,7 +188,8 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
       mo.disconnect();
       host.removeEventListener('wheel', wheel);
       node.removeEventListener('pointerdown', down, true);
-      if (cursor.active === ctl) cursor.active = null;
+      if (cursor.modal === ctl) cursor.modal = null;
+      if (cursor.active === ctl) { cursor.active = null; if (before) cursor.activate(before); }
     },
   };
 }

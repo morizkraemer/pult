@@ -46,7 +46,7 @@
       onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
   </div>
   {#if tabs.length}<div class="tb" role="tablist">{#each tabs as t (t.id)}<button type="button" role="tab" class="tile c" class:sel={tab === t.id} aria-selected={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>{/each}</div>{/if}
-  <div class="ls" class:plain={!numbers} style="--nw:{nw}ch" role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '' }}>
+  <div class="ls" class:plain={!numbers} style="--nw:{nw}ch" role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '', modal: true }}>
     {#each actions as a (a.label)}<button type="button" role="option" aria-selected="false" class="opt act" data-k={'@' + a.label} onclick={a.run}><span class="m n">›</span><span class="nm">{a.label}</span></button>{/each}
     {#if none}<button type="button" role="option" aria-selected={noneOn} class="opt" class:on={noneOn} data-k="" onclick={() => onpick(null)}><span class="m n">–</span><span class="nm" class:dim={!noneOn}>{noneLabel}</span></button>{/if}
     {#each choices as c (c.words)}
