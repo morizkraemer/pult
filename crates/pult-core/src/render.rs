@@ -241,9 +241,10 @@ fn resolve_inner(
             continue;
         };
         let level = sequence_level(show, state, *seq_id, pb, now);
-        if level <= 0.0 {
-            continue;
-        }
+        // Master at 0 (MA3): the master only scales intensity, so the
+        // sequence still holds its positions, colours, ... but takes no
+        // part in intensity (a closed fader never takes fixtures over).
+        let dark = level <= 0.0;
         // Swap held elsewhere: this sequence keeps its looks but goes dark.
         let level = if !state.swap.is_empty() && !state.swap.contains(seq_id) {
             0.0
@@ -254,6 +255,9 @@ fn resolve_inner(
         let (values, prep) = sequence_output(show, seq, pb, t, cache);
         mib_prep.extend(prep);
         for ((fid, attr), v) in values {
+            if dark && attr.is_intensity() {
+                continue;
+            }
             let above = owner
                 .insert((fid, attr.clone()), seq.priority)
                 .is_some_and(|o| o < seq.priority);
@@ -287,6 +291,13 @@ fn resolve_inner(
             continue;
         }
         for (line, weight) in sequence_phaser_lines(show, seq, pb) {
+            let moves_intensity = || {
+                line.phaser(show)
+                    .is_some_and(|p| phaser::attributes(p).iter().any(|a| a.is_intensity()))
+            };
+            if dark && moves_intensity() {
+                continue;
+            }
             seq_phasers.push((*seq_id, seq.priority, line, weight, level, t, elapsed));
         }
     }

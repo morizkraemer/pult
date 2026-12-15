@@ -3004,7 +3004,10 @@ mod range_tests {
     fn learned_range_stretches_absolute_values() {
         let b = Binding {
             device: "F1".into(),
-            control: Control::Cc { channel: 0, number: 1 },
+            control: Control::Cc {
+                channel: 0,
+                number: 1,
+            },
             target: InputTarget::GrandMaster,
             mode: InputMode::Auto,
             feedback: None,
@@ -3013,7 +3016,12 @@ mod range_tests {
             color: None,
             range: Some([0.01, 0.9]),
         };
-        let ev = |v: f32| InputEvent { device: "F1".into(), control: b.control.clone(), value: v, raw: 0 };
+        let ev = |v: f32| InputEvent {
+            device: "F1".into(),
+            control: b.control.clone(),
+            value: v,
+            raw: 0,
+        };
         assert_eq!(b.ranged(&ev(0.0002)).value, 0.0);
         assert_eq!(b.ranged(&ev(0.95)).value, 1.0);
         assert!((b.ranged(&ev(0.455)).value - 0.5).abs() < 1e-4);
