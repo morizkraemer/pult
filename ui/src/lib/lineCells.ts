@@ -27,20 +27,25 @@ export function cellChoices(show: Show, line: CueLine, cell: LineCell, q = ''): 
   return t ? all.filter((c) => c.no.startsWith(t) || c.name.toLowerCase().includes(t)) : all;
 }
 
-/** Tabs for a cell's list, one per pool (Values: one per preset pool, MA3 1 Dimmer .. 21 All); none = one plain list. */
-export function cellTabs(cell: LineCell): { id: string; label: string }[] {
-  return cell === 'val' ? PRESET_POOLS.map((p) => ({ id: String(p.pool), label: `${p.pool} ${p.short}` })) : [];
-}
-/** The tab a choice sits in (a preset's pool number). */
-export const cellTabOf = (cell: LineCell, c: Choice) => (cell === 'val' ? c.no.split('.')[0] : '');
-/** The tab to open on: the current pick's, else the first one with something in it. */
-export function cellStartTab(cell: LineCell, all: Choice[]): string {
-  const tabs = cellTabs(cell);
-  if (!tabs.length) return '';
+/** One tab per preset pool (MA3 1 Dimmer .. 21 All), for any list of presets numbered by address ("4.2"). */
+export const PRESET_TABS = PRESET_POOLS.map((p) => ({ id: String(p.pool), label: `${p.pool} ${p.short}` }));
+/** The preset pool tab of a choice numbered "pool.n". */
+export const presetTabOf = (c: { no: string }) => c.no.split('.')[0];
+/** Tabs for a PickSpec of presets: tap a pool, typing still searches them all. */
+export const presetTabs = { tabs: PRESET_TABS, tabOf: presetTabOf };
+/** The tab to open a preset list on: the current pick's, else the first pool with something in it. */
+export function presetStartTab(all: { no: string; on?: boolean }[]): string {
   const cur = all.find((c) => c.on);
-  if (cur) return cellTabOf(cell, cur);
-  return tabs.find((t) => all.some((c) => cellTabOf(cell, c) === t.id))?.id ?? tabs[0].id;
+  if (cur) return presetTabOf(cur);
+  return PRESET_TABS.find((t) => all.some((c) => presetTabOf(c) === t.id))?.id ?? PRESET_TABS[0].id;
 }
+
+/** Tabs for a cell's list (Values: the preset pools); none = one plain list. */
+export const cellTabs = (cell: LineCell) => (cell === 'val' ? PRESET_TABS : []);
+/** The tab a choice sits in. */
+export const cellTabOf = (cell: LineCell, c: Choice) => (cell === 'val' ? presetTabOf(c) : '');
+/** The tab to open on. */
+export const cellStartTab = (cell: LineCell, all: Choice[]) => (cell === 'val' ? presetStartTab(all) : '');
 
 /** The line with `words` (a group number, Fixture 101, a preset address, a MAtricks number) in the cell; null = not taken. */
 export function withCell(show: Show, line: CueLine, cell: LineCell, words: string): CueLine | null {

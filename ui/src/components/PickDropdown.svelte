@@ -23,12 +23,18 @@
   let { at, spec: make, onclose }: { at: DOMRect; spec: PickSpec | (() => PickSpec); onclose: () => void } = $props();
   const spec = $derived(typeof make === 'function' ? make() : make);
   let filter = $state('');
-  // Open on the tab of the current pick.
-  let tab = $state(untrack(() => { const cur = spec.choices.find((c) => c.on); return spec.tab ?? (spec.tabOf && cur ? spec.tabOf(cur) : spec.tabs?.[0]?.id ?? ''); }));
+  // Open on the tab of the current pick, else the first tab with something in it.
+  let tab = $state(untrack(() => {
+    const cur = spec.choices.find((c) => c.on);
+    if (spec.tab) return spec.tab;
+    if (spec.tabOf && cur) return spec.tabOf(cur);
+    return spec.tabs?.find((t) => spec.choices.some((c) => spec.tabOf?.(c) === t.id))?.id ?? spec.tabs?.[0]?.id ?? '';
+  }));
+  // Typing searches every tab.
   const shown = $derived.by(() => {
     const f = filter.trim().toLowerCase();
-    const inTab = spec.tabs?.length && spec.tabOf ? spec.choices.filter((c) => spec.tabOf!(c) === tab) : spec.choices;
-    return f ? inTab.filter((c) => c.no.toLowerCase().startsWith(f) || c.name.toLowerCase().includes(f)) : inTab;
+    if (f) return spec.choices.filter((c) => c.no.toLowerCase().startsWith(f) || c.name.toLowerCase().includes(f));
+    return spec.tabs?.length && spec.tabOf ? spec.choices.filter((c) => spec.tabOf!(c) === tab) : spec.choices;
   });
   const actions = $derived((spec.actions ?? []).map((a) => ({ label: a.label, run: () => { onclose(); a.run(); } })));
 </script>

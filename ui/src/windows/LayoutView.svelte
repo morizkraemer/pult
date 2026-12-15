@@ -26,6 +26,7 @@
   import { readMacros } from '../lib/macros';
   import Dropdown from '../components/Dropdown.svelte';
   import PickDropdown, { type PickSpec } from '../components/PickDropdown.svelte';
+  import { PRESET_TABS, presetStartTab, presetTabOf, presetTabs } from '../lib/lineCells';
   import { holdAction } from '../lib/swipey.svelte';
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
@@ -385,7 +386,7 @@
     const it = one1, kind = it?.obj?.kind;
     if (!it || !kind) return { title: '', choices: [], onpick: () => {} };
     const ids = it.menu ?? [it.obj!.id];
-    return { title: 'Menu objects', multi: true, choices: objList(kind).map((o) => ({ words: String(o.id), no: String(o.id), name: o.name, on: ids.some((x) => String(x) === String(o.id)) })),
+    return { title: 'Menu objects', multi: true, ...(kind === 'preset' ? presetTabs : {}), choices: objList(kind).map((o) => ({ words: String(o.id), no: String(o.id), name: o.name, on: ids.some((x) => String(x) === String(o.id)) })),
       onpick: (w) => {
         if (w === null) return;
         const o = objList(kind).find((x) => String(x.id) === w);
@@ -410,7 +411,7 @@
     const pk0 = presetOf(String(one1?.obj?.id));
     return objList('preset').filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !self(o.id));
   }
-  const intoSpec = (k: ElemObjKind): PickSpec => ({ title: 'Into', choices: intoRows(k).map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: allSame((i) => i.into) === String(r.id) })),
+  const intoSpec = (k: ElemObjKind): PickSpec => ({ title: 'Into', ...(k === 'preset' ? presetTabs : {}), choices: intoRows(k).map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: allSame((i) => i.into) === String(r.id) })),
     onpick: (w) => w && change((i) => ({ ...i, into: w })) });
   const modeSpec = (): PickSpec => ({ title: 'Copy as', numbers: false, choices: [{ words: 'merge', no: '', name: 'Merge', note: 'only what it sets', on: allSame((i) => i.intoMode ?? 'merge') === 'merge' }, { words: 'overwrite', no: '', name: 'Overwrite', note: 'exact copy', on: allSame((i) => i.intoMode) === 'overwrite' }],
     onpick: (w) => w && change((i) => ({ ...i, intoMode: w === 'overwrite' ? 'overwrite' : undefined })) });
@@ -443,9 +444,16 @@
   let layerHold: DOMRect | null = null;
   const LAYER_NAMES: [string, string][] = [['off', 'Off'], ['output', 'Output'], ['programmer', 'Programmer'], ['dmx', 'DMX']];
   let dd = $state<{ title: string; at: DOMRect; rows: () => { id: string | number; name: string }[]; isOn: (id: string | number) => boolean;
-    fn: (id: string | number) => void; multi: boolean; empty: string } | null>(null);
+    fn: (id: string | number) => void; multi: boolean; empty: string; presets?: boolean } | null>(null);
   let ddFilter = $state('');
+  /** Preset lists get a tab per preset pool. */
+  let ddTab = $state('');
   $effect(() => { if (!dd) ddFilter = ''; });
+  // A preset list opens on the pool of the current pick, else the first pool with presets.
+  $effect(() => {
+    const d = dd;
+    if (d?.presets) untrack(() => (ddTab = presetStartTab(d.rows().map((r) => ({ no: String(r.id), on: d.isOn(r.id) })))));
+  });
   const cueOf = (id: number | string) => { const r = cueRef(id); const sq = show?.sequences.find((q) => q.id === r.seq); const i = sq?.cues.findIndex((c) => c.number === r.cue) ?? -1; return { ...r, sq, i, c: i >= 0 ? sq!.cues[i] : undefined }; };
   /** A cue's colour: the first colour preset its lines call (MA3 cue appearance comes later). */
   function cueColor(lines: CueLine[] | undefined): string | undefined {
@@ -1041,7 +1049,7 @@
       <div class="bar sub">
         <button type="button" class="tile c tool" onclick={() => { addSelection(); menu = null; }}>Selection</button>
         {#each ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'] as const as k (k)}
-          <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.` })}>{k[0].toUpperCase() + k.slice(1)} ▾</button>
+          <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.`, presets: k === 'preset' })}>{k[0].toUpperCase() + k.slice(1)} ▾</button>
         {/each}
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}>Text</button>
@@ -1434,8 +1442,9 @@
 {/if}
 {#if dd}
   {@const d = dd}
-  <Dropdown at={d.at} title={d.title} bind:filter={ddFilter}
-    choices={d.rows().map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: d.isOn(r.id) })).filter((c) => !ddFilter.trim() || c.no.startsWith(ddFilter.trim()) || c.name.toLowerCase().includes(ddFilter.trim().toLowerCase()))}
+  {@const all = d.rows().map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: d.isOn(r.id) }))}
+  <Dropdown at={d.at} title={d.title} bind:filter={ddFilter} tabs={d.presets ? PRESET_TABS : []} bind:tab={ddTab}
+    choices={ddFilter.trim() ? all.filter((c) => c.no.startsWith(ddFilter.trim()) || c.name.toLowerCase().includes(ddFilter.trim().toLowerCase())) : d.presets ? all.filter((c) => presetTabOf(c) === ddTab) : all}
     onpick={(w) => { const r = d.rows().find((x) => String(x.id) === w); if (r) d.fn(r.id); if (!d.multi) dd = null; }}
     onclose={() => (dd = null)} />
 {/if}
