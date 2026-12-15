@@ -27,6 +27,7 @@
   import { dragRing, gridWidth, ringFirst, ringCol, ringDrag, ringRow, rings, type ShownRing } from '../lib/ring.svelte';
   import type { WindowSettings } from '../lib/layout';
   import { cueNum } from '../lib/execDisplay';
+  import { screenKey } from '../lib/cueList.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -150,6 +151,7 @@
   function down(ev: PointerEvent, v: ExecView) {
     if (isMenuPress(ev)) return; // right-click opens the settings, never fires
     if (typing() || !v.exec) { ui.object(words(v), () => {}); return; }
+    if (screenKey(v.exec, execKeys(v.exec)[0], (ev.currentTarget as Element).getBoundingClientRect())) return;
     held = v.slot; heldExec = v.exec.id;
     engine.fire({ cmd: 'executor_key', executor: v.exec.id, key: 0, pressed: true });
   }

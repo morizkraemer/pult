@@ -470,6 +470,12 @@ pub enum ScreenEvent {
     Select {
         executor: crate::model::ExecutorId,
     },
+    /// An executor key with MA3's Load or Goto function: the screen opens
+    /// the list of the sequence's cues; a pick loads it (`goto`: plays it).
+    CueList {
+        executor: crate::model::ExecutorId,
+        goto: bool,
+    },
 }
 
 /// A message to send back to a device.
@@ -1252,9 +1258,20 @@ fn drive(
                         .and_then(|id| show.executor(id))
                         .zip(key)
                         .and_then(|(e, k)| e.keys.get(k).copied());
-                    if let (Some(id), Some(crate::model::KeyFunction::Select)) = (id, func) {
-                        s.named = true;
-                        return Some(ScreenEvent::Select { executor: id });
+                    use crate::model::KeyFunction as K;
+                    match (id, func) {
+                        (Some(id), Some(K::Select)) => {
+                            s.named = true;
+                            return Some(ScreenEvent::Select { executor: id });
+                        }
+                        (Some(id), Some(f @ (K::Load | K::Goto))) => {
+                            s.named = true;
+                            return Some(ScreenEvent::CueList {
+                                executor: id,
+                                goto: f == K::Goto,
+                            });
+                        }
+                        _ => {}
                     }
                 }
                 if !down && std::mem::take(&mut s.named) {
@@ -2776,6 +2793,32 @@ mod tests {
         // Old shows: "select" is still SelectFixtures.
         let k: crate::model::KeyFunction = serde_json::from_str("\"select\"").unwrap();
         assert_eq!(k, crate::model::KeyFunction::SelectFixtures);
+    }
+
+    #[test]
+    fn load_and_goto_keys_ask_the_screen_for_the_cue_list() {
+        let (mut show, b) = ring_show();
+        let e = show
+            .executors
+            .iter_mut()
+            .find(|e| e.page == 1 && e.slot == 102)
+            .unwrap();
+        e.keys = vec![crate::model::KeyFunction::Load];
+        let id = e.id;
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.0);
+        assert_eq!(out, vec![ScreenEvent::CueList { executor: id, goto: false }]);
+        assert!(rt.event(&show, &b, &mut st, &f1_note(1, false), 0.1).is_empty());
+        assert!(st.playbacks.is_empty(), "Load starts nothing");
+        show.executors.iter_mut().find(|e| e.id == id).unwrap().keys =
+            vec![crate::model::KeyFunction::Goto];
+        let out = rt.event(&show, &b, &mut st, &f1_note(1, true), 0.2);
+        assert_eq!(out, vec![ScreenEvent::CueList { executor: id, goto: true }]);
+        assert_eq!(
+            serde_json::to_value(&out[0]).unwrap(),
+            serde_json::json!({"target": "cue_list", "executor": id, "goto": true})
+        );
     }
 
     #[test]

@@ -6,6 +6,7 @@
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';
   import { executorMenu, isMenuPress } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
+  import { screenKey } from '../lib/cueList.svelte';
   import { ui } from '../lib/ui.svelte';
   import ExecBody from './ExecBody.svelte';
   import { modeFor } from '../lib/execDisplay';
@@ -23,6 +24,7 @@
     // MA3: with a command typed (Delete, Store, Edit …) the key completes it with this executor.
     if (ui.line.trim() || ui.pick) { ui.object(`Executor ${e?.fixed ? e.page : page}.${x.slot}`); return; }
     if (!e || !on) return;
+    if (screenKey(e, execKeys(e)[key], (ev.currentTarget as Element).getBoundingClientRect())) return;
     pressed = true;
     engine.fire({ cmd: 'executor_key', executor: e.id, key, pressed: true });
   }

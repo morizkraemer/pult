@@ -2496,6 +2496,12 @@ pub enum KeyFunction {
     Rate1,
     /// MA3 Black: a master (grand, group) at 0 while held.
     Black,
+    /// MA3 Load: the screen opens a list of the sequence's cues; the
+    /// picked one is loaded (the next Go / Flash / Temp starts there).
+    /// Screen-side: the engine only tells the screen.
+    Load,
+    /// MA3 Goto: the same list; the picked cue is played at once.
+    Goto,
     Empty,
 }
 

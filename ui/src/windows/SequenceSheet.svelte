@@ -573,7 +573,7 @@
       {#each q.cues as c, i (c.number)}
         <tr class:cur={pb?.cue_index === i} class:lrn={picked.includes(c.number)} data-sel={String(c.number)}>
           {#each cueCols as k (k)}
-            {#if k === 'no'}<td class="m">{#if recook.isStale(q.id, c.number)}<span class="ood" title="Out of date: {why(s, [recook.of(q.id, c.number)!])}">!</span>{/if}{cueNum(c.number)}</td>
+            {#if k === 'no'}<td class="m">{#if recook.isStale(q.id, c.number)}<span class="ood" title="Out of date: {why(s, [recook.of(q.id, c.number)!])}">!</span>{/if}{#if snap?.state.loaded?.[String(q.id)] === c.number}<span class="ld" title="Loaded: the next Go / Flash / Temp starts here (MA3 Load)">L</span>{/if}{cueNum(c.number)}</td>
             {:else if k === 'name'}<td class="nm" data-k="name">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
             {:else if k === 'trig'}<td class="ed" data-k="trig" class:edt={!tapGoto && picked.includes(c.number)}>{trig(c.trigger)}</td>
             {:else if k === 'fade' || k === 'delay'}<td class="m ed" data-k={k} class:edt={!tapGoto && picked.includes(c.number)}>{cueCols.includes(k === 'fade' ? 'out_fade' : 'out_delay') ? num(c[k]) : tsplit(c, k)}</td>
@@ -844,6 +844,8 @@
   /* Out of date: a group or preset changed since the cue was cooked (kept on purpose). */
   .ood { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-right: 5px; border-radius: 2px;
     background: #e0a030; color: #111; font: 700 10px/1 var(--mono, monospace); vertical-align: 1px; }
+  .ld { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-right: 5px; border-radius: 2px;
+    background: #4fb3d9; color: #111; font: 700 10px/1 var(--mono, monospace); vertical-align: 1px; }
   .oodc { color: #e8c070; }
   .oodbar { display: inline-flex; align-items: center; gap: 6px; color: #e8c070; font-size: 11px; }
   .oodbar .tb { height: 22px; padding: 0 8px; font-size: 11px; }

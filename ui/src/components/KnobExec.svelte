@@ -9,6 +9,7 @@
   // right, the key as a strip at the bottom.
   import { engine } from '../lib/engine.svelte';
   import { execKeys, keyLabel, type ExecView } from '../lib/executors';
+  import { screenKey } from '../lib/cueList.svelte';
   import { startDrag, type Drag } from '../lib/drag';
   import { latest } from '../lib/frame';
   import { ui } from '../lib/ui.svelte';
@@ -72,7 +73,7 @@
     const n = Math.max(0, Math.min(1, v - Math.sign(ev.deltaY) * 0.02));
     if (second) second.set(n); else engine.fire({ cmd: 'fader', page, slot: x.slot, value: n });
   }
-  function kdown(ev: PointerEvent) { if (isMenuPress(ev)) return; if (typing()) { ui.object(words()); return; } if (!e || !on) return; pressed = true; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true }); }
+  function kdown(ev: PointerEvent) { if (isMenuPress(ev)) return; if (typing()) { ui.object(words()); return; } if (!e || !on) return; if (screenKey(e, execKeys(e)[0], (ev.currentTarget as Element).getBoundingClientRect())) return; pressed = true; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true }); }
   function kup() { if (!e || !pressed) return; pressed = false; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: false }); }
 
   // Arc from 225° (7 o'clock) clockwise to -45° (5 o'clock): 270° sweep.

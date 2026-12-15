@@ -10,6 +10,7 @@ import { cursor, LIST_CURSOR } from './cursor.svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
+import { openCueList } from './cueList.svelte';
 import { ui } from './ui.svelte';
 import { commandKey, HOLD_MS } from './commandKeys';
 import { gamepadChanges } from './input';
@@ -48,7 +49,7 @@ class Controller {
   }
 
   /** `{type: "input", target: "key"|"encoder", …}` from the engine. */
-  handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number; text?: string; executor?: number }) {
+  handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number; text?: string; executor?: number; goto?: boolean }) {
     if (!this.takesInput) return;
     if (msg.target === 'object' && msg.text) {
       // An executor key or pad pressed with a command typed: as a tap on it.
@@ -56,6 +57,9 @@ class Controller {
     } else if (msg.target === 'select' && msg.executor != null) {
       // An executor key with MA3's Select function.
       ui.selectedExecutor = msg.executor;
+    } else if (msg.target === 'cue_list' && msg.executor != null) {
+      // An executor key with MA3's Load or Goto function: the cue list.
+      openCueList(msg.executor, !!msg.goto);
     } else if (msg.target === 'key' && msg.key) {
       const k = commandKey(msg.key);
       if (msg.pressed) {

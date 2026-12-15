@@ -20,3 +20,11 @@ describe('Speed1 / Rate1 keys (MA3)', () => {
     expect(ids({ sequence: 3 }, show, 'master')).not.toContain('rate1');
   });
 });
+
+describe('Load / Goto keys (MA3)', () => {
+  it('are on sequences only', () => {
+    expect(ids({ sequence: 1 }, show, 'master')).toEqual(expect.arrayContaining(['load', 'goto']));
+    expect(ids({ speed_master: 1 })).not.toContain('load');
+    expect(ids('grand_master')).not.toContain('goto');
+  });
+});

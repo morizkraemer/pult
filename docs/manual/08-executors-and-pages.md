@@ -80,6 +80,8 @@ window shows the same for the selected executor.
 | Speed1 | Speed master: back to 60 BPM with its fader in the middle. Sequence with a Speed fader: that fader and its Speed knob back to the middle; a speed master it follows stays as it is (MA3 Speed1) |
 | Rate1 | Rate master: fader back to the middle (1:1). Sequence with a Rate fader: that fader and its Rate knob back to the middle (MA3 Rate1) |
 | Black | Grand or group master at 0 while held |
+| Load | Opens a list of the sequence's cues; the cue you pick is loaded: the next Go, Flash or Temp starts there. The loaded cue gets an **L** in the Sequence sheet and the key lights (MA3 Load) |
+| Goto | The same cue list; the cue you pick plays at once with its own fade (MA3 Goto) |
 | Empty | Nothing (a controller LED for it stays dark) |
 
 The key list only offers what fits the executor's object (MA3 greys the

@@ -3647,6 +3647,8 @@ impl EngineState {
             (
                 KeyFunction::Empty
                 | KeyFunction::Select
+                | KeyFunction::Load
+                | KeyFunction::Goto
                 | KeyFunction::HalfSpeed
                 | KeyFunction::DoubleSpeed
                 | KeyFunction::Black,

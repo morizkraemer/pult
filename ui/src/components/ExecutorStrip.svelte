@@ -12,6 +12,7 @@
   import { holdAction } from '../lib/swipey.svelte';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
+  import { screenKey, seqOfExec } from '../lib/cueList.svelte';
 
   // keysShown: how many of the executor's keys fit (the Playbacks window drops keys when executors get narrow).
   // keyBelow: the key sits under the fader (as on the surface's hardware).
@@ -48,8 +49,8 @@
     // controller keys and pads), also on an empty executor.
     if (typing()) { ui.object(words); return; }
     if (!e) return;
-    // MA3 Select: this executor (and its sequence) becomes the selected one.
-    if (keys[i] === 'select_executor') { ui.selectedExecutor = e.id; return; }
+    // MA3 Select / Load / Goto: the screen does them (select, cue list).
+    if (screenKey(e, keys[i], (ev.currentTarget as Element).getBoundingClientRect())) return;
     held = i; heldExec = e.id;
     engine.fire({ cmd: 'executor_key', executor: e.id, key: i, pressed: true });
   }
@@ -60,6 +61,8 @@
   }
   // The engine runs keys on sequence executors; on masters only Learn on an
   // speed master (tap tempo) does something.
+  // A Load key is lit while its sequence has a cue loaded.
+  const loaded = $derived.by(() => { const s = seqOfExec(e); return s != null && engine.snap?.state.loaded?.[String(s)] != null; });
   const usable = (k: string) => !!e && k !== 'empty' && keyFunctionsFor(e.assignment, engine.show, e.fader).some((f) => f.id === k);
 </script>
 
@@ -75,7 +78,7 @@
   {#if !compact}
     {#if keys.length}<div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
       {#each keys as k, i}
-        <button type="button" class="tile c {(k === 'go' && x.running) || (k === 'select_executor' && selected) ? 'run' : ''} {held === i ? 'sel' : ''}" disabled={!usable(k) && !typing()}
+        <button type="button" class="tile c {(k === 'go' && x.running) || (k === 'select_executor' && selected) || (k === 'load' && loaded) ? 'run' : ''} {held === i ? 'sel' : ''}" disabled={!usable(k) && !typing()}
           onpointerdown={(ev) => press(ev, i)} onpointerup={() => release(i)} onpointerleave={() => release(i)} onpointercancel={() => release(i)}>{keyLabel(k)}</button>
       {/each}
     </div>{/if}

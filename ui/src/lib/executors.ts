@@ -122,6 +122,8 @@ export const KEY_FUNCTIONS: { id: KeyFunction; label: string; help: string }[] =
   { id: 'speed1', label: 'Speed1', help: 'back to 60 BPM, fader in the middle (MA3 Speed1)' },
   { id: 'rate1', label: 'Rate1', help: 'rate back to 1:1 (MA3 Rate1)' },
   { id: 'black', label: 'Black', help: 'master at 0 while held' },
+  { id: 'load', label: 'Load', help: 'pick a cue from a list; the next Go / Flash / Temp starts there (MA3 Load)' },
+  { id: 'goto', label: 'Goto', help: 'pick a cue from a list and play it at once (MA3 Goto)' },
   { id: 'empty', label: '', help: 'does nothing' },
 ];
 /** Keys for a new assignment: the old keys where they still fit, else the
