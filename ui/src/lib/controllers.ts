@@ -26,6 +26,8 @@ export interface Ctl {
   control?: InputControl;
   mode?: InputMode;
   name?: string;
+  /** Learned travel of a fader / knob (0..1 as the hardware sends it): at or below range[0] = 0, at or above range[1] = full. */
+  range?: [number, number];
 }
 /** What an extra control plays: a fixed target, or `key:<label>`, `enc:<n>`, `page:<n>`, `ring:<cols>:<rows>`. */
 export type ExtraPlay = string;
@@ -226,6 +228,24 @@ export function surfaceGrid(c: Controller): SurfaceGrid {
   };
 }
 
+// --------------------------------------------------------------- range ----
+
+/** Margin over what Learn saw at each end: a fader that jitters there still
+ *  reaches 0 / full. About 1 % of the travel. */
+export const RANGE_MARGIN = 0.01;
+
+/** The range Learn keeps from the lowest and highest values seen; `undefined`
+ *  when the control already reaches both ends (or nothing useful was seen). */
+export function learnedRange(lo: number, hi: number): [number, number] | undefined {
+  if (!(hi - lo > 0.2)) return undefined;
+  const a = lo <= 0.001 ? 0 : Math.min(1, lo + RANGE_MARGIN);
+  const b = hi >= 0.999 ? 1 : Math.max(0, hi - RANGE_MARGIN);
+  if (a <= 0 && b >= 1) return undefined;
+  return [Math.round(a * 10000) / 10000, Math.round(b * 10000) / 10000];
+}
+
+export const rangeText = (r: [number, number] | undefined) => (r ? `${(r[0] * 100).toFixed(1)} – ${(r[1] * 100).toFixed(1)} %` : 'Full');
+
 // -------------------------------------------------------------- bindings ----
 
 /** The hardware bindings of a surface: faders / knobs = executor fader, keys = executor key, extras = what they play. */
@@ -235,7 +255,7 @@ export function bindingsFor(c: Controller): Binding[] {
   const add = (k: Ctl, target: InputTarget | null, color: string) => {
     if (!k.control || !target) return;
     const mode = k.mode && k.mode !== 'auto' ? k.mode : undefined;
-    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
+    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
   };
   for (const e of surfaceExecs(c)) {
     const col = execGroup(c, e)?.color ?? EXEC_COLOR;

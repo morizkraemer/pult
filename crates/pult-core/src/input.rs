@@ -376,6 +376,11 @@ pub struct Binding {
     /// LEDs light faintly instead of off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<[u8; 3]>,
+    /// Learned travel of a fader or knob (Menu > Controllers, Learn range):
+    /// at or below `[0]` counts as 0, at or above `[1]` as full, in between
+    /// stretched. For controls that stop short of their ends or jitter there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<[f32; 2]>,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
@@ -391,6 +396,17 @@ impl Binding {
     /// Faders without feedback (no motor) pick up.
     pub fn pickup(&self) -> bool {
         !self.feedback_on()
+    }
+    /// `ev` with its value stretched over the learned range (absolute
+    /// controls only; relative encoders and buttons pass as they are).
+    pub fn ranged(&self, ev: &InputEvent) -> InputEvent {
+        let mut e = ev.clone();
+        if let (Some([lo, hi]), InputMode::Auto) = (self.range, self.mode) {
+            if hi > lo {
+                e.value = ((ev.value - lo) / (hi - lo)).clamp(0.0, 1.0);
+            }
+        }
+        e
     }
 }
 
@@ -797,7 +813,7 @@ impl InputRuntime {
                     let s = self.states.entry(key.clone()).or_default();
                     let had = s.held_by;
                     let was_down = s.last_hw.is_some_and(|v| v >= 0.5);
-                    if let Some(e) = drive(show, st, b, s, ev, now, self.typing) {
+                    if let Some(e) = drive(show, st, b, s, &b.ranged(ev), now, self.typing) {
                         out.push(e);
                     }
                     if pressed(ev) && !was_down {
@@ -1606,6 +1622,7 @@ fn edit_message(
                 name: None,
                 surface: None,
                 color: None,
+                range: None,
             };
             feedback_message(&b, Look::light(light), true)
         }
@@ -1688,6 +1705,7 @@ impl Profile {
             feedback: None,
             surface: None,
             color: None,
+            range: None,
         };
         let note = |number| Control::Note { channel: 1, number };
         let key = |k: &str| InputTarget::Key { key: k.into() };
@@ -2119,6 +2137,7 @@ mod tests {
             name: None,
             surface: None,
             color: None,
+            range: None,
         }
     }
 
@@ -2974,5 +2993,37 @@ mod tests {
             InputTarget::GrandMaster,
         );
         assert!(!nano.feedback_on() && nano.pickup());
+    }
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+
+    #[test]
+    fn learned_range_stretches_absolute_values() {
+        let b = Binding {
+            device: "F1".into(),
+            control: Control::Cc {
+                channel: 0,
+                number: 1,
+            },
+            target: InputTarget::GrandMaster,
+            mode: InputMode::Auto,
+            feedback: None,
+            name: None,
+            surface: None,
+            color: None,
+            range: Some([0.01, 0.9]),
+        };
+        let ev = |v: f32| InputEvent {
+            device: "F1".into(),
+            control: b.control.clone(),
+            value: v,
+            raw: 0,
+        };
+        assert_eq!(b.ranged(&ev(0.0002)).value, 0.0);
+        assert_eq!(b.ranged(&ev(0.95)).value, 1.0);
+        assert!((b.ranged(&ev(0.455)).value - 0.5).abs() < 1e-4);
     }
 }

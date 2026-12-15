@@ -219,7 +219,7 @@ export type InputTarget =
   | { kind: 'executor_knob'; slot: number; func: 'speed' | 'rate'; page?: number }
   | { kind: 'ring_pad'; index: number } | { kind: 'ring_fader'; index: number } | { kind: 'ring_move'; cols?: number; rows?: number } | { kind: 'pads_mode' };
 export type InputMode = 'auto' | 'relative_twos' | 'relative_signed' | 'relative_offset' | 'rate' | 'toggle';
-export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string; /** Made by a controller (Menu > Surfaces); re-applying it replaces these. */ surface?: string; /** Section colour [r, g, b] (lights). */ color?: [number, number, number] }
+export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string; /** Made by a controller (Menu > Surfaces); re-applying it replaces these. */ surface?: string; /** Section colour [r, g, b] (lights). */ color?: [number, number, number]; /** Learned travel [lo, hi] of a fader / knob. */ range?: [number, number] }
 /** A device's ring: the box of button executors its pads play. */
 export interface Ring { device: string; area?: 'buttons' | 'faders'; origin: number; cols: number; rows: number; faders?: number; color?: string }
 export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[]; rings?: Ring[]; button_grid?: number; /** First executor of the surface the rings move on (the Buttons surface). */ ring_first?: number; /** Controller rings off: pads play their own bindings. */ rings_off?: boolean }

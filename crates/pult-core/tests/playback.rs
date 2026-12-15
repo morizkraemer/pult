@@ -793,3 +793,29 @@ fn crossfade_completes_a_step_short_of_the_end() {
     st.set_fader(&show, 1, 0.5, 2.0).unwrap();
     assert_eq!(st.playbacks[&1].cue, 1, "the next move is a new Go");
 }
+
+#[test]
+fn master_at_zero_keeps_positions_but_no_intensity() {
+    let show = sample_show();
+    let ex = show
+        .executors
+        .iter()
+        .find(|e| e.assignment == Assignment::Sequence(2) && e.fader == FaderFunction::Master)
+        .unwrap()
+        .id;
+    let mut st = EngineState::default();
+    st.go(&show, 2, 0.0).unwrap();
+    st.tick(&show, 0.0);
+    let spot = show.groups.iter().find(|g| g.id == 2).unwrap().fixtures[0];
+    let lit = render(&show, &st, 0.1).fixtures[&spot].clone();
+    st.set_fader(&show, ex, 0.0, 0.2).unwrap();
+    // Started again by Go with the master closed: values stay, no light.
+    st.go(&show, 2, 0.3).unwrap();
+    let dark = &render(&show, &st, 0.4).fixtures[&spot];
+    assert_eq!(dark.get(&Attribute::Dimmer).copied().unwrap_or(0.0), 0.0);
+    for (a, v) in &lit {
+        if !a.is_intensity() {
+            assert_eq!(dark.get(a), Some(v), "{a:?} kept");
+        }
+    }
+}
