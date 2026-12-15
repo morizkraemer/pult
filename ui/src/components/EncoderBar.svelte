@@ -80,6 +80,8 @@
     }
   }
   const touched = $derived(show && prog ? programmerAttributes(show, prog.lines, prog.values) : new Map());
+  // Without Release lines: an attribute in `touched` but not here is released (MA3 Release, no value).
+  const touchedValues = $derived(show && prog ? programmerAttributes(show, prog.lines.filter((l) => !('release' in l.content)), prog.values) : new Map());
   // MA3 markers: what the programmer holds, per kind (lib/marks).
   const marks = $derived(show ? programmerMarks(show, prog) : new Map());
   /** Kinds a feature group holds anywhere in the programmer (MA3: as long as there are active values). */
@@ -173,6 +175,7 @@
   const unitsWith = (a: string) => (show ? expandUnits(show, selection, a) : []);
   const isActive = (a: string) => unitsWith(a).some((id) => touched.get(id)?.has(a));
   const isParked = (a: string) => unitsWith(a).some((id) => parked.get(id)?.has(a));
+  const isReleased = (a: string) => { const u = unitsWith(a); return u.some((id) => touched.get(id)?.has(a)) && !u.some((id) => touchedValues.get(id)?.has(a)); };
 
   type Enc = { a: string; name: string; value: number | undefined; text?: string; format?: (v: number) => string; active: boolean; inactive: boolean;
     fn: string; ranges: boolean; kinds: MarkKind[]; steps?: { text: string; on: boolean; ghost: boolean; more?: boolean }[]; phased: boolean; idle: boolean; color?: string };
@@ -222,6 +225,10 @@
           return { ...base, name: `${base.name} · step ${sb.cur + 1}`, value: v, text: v === undefined ? 'empty' : undefined, format: fmt, steps, idle: false };
         }
         if (sb.cur > 0 && !sb.all) return { ...base, name: `${base.name} · step ${sb.cur + 1}`, value: live, text: 'empty', steps, idle: false };
+        // Released: the programmer holds a Release, not a value (Store Cue
+        // writes a Release; a preset leaves the attribute out). The dial
+        // still shows what comes through.
+        if (isReleased(a)) return { ...base, value: live, text: 'Release', steps: undefined, idle: false };
         const deg = degrees(ch, 0) !== undefined && ui.readout === 'natural';
         // Fanned values, or Align on (the first fixture may not move at
         // all): show first › last instead of the first fixture alone, and

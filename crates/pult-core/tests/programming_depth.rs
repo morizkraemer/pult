@@ -216,3 +216,28 @@ fn a_fade_fan_on_fixtures_with_cells_stays_one_line() {
         "cells share their fixture's time"
     );
 }
+
+#[test]
+fn a_released_attribute_stays_out_of_a_stored_preset() {
+    use pult_core::edit::PresetScope;
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([31]), SelectMode::Add);
+    st.set_attribute(&show, Attribute::Pan, 0.3).unwrap();
+    st.set_attribute(&show, Attribute::Tilt, 0.7).unwrap();
+    st.release(&show, vec![Attribute::Tilt]).unwrap();
+    let id = pult_core::state::store_preset(
+        &mut show,
+        &st,
+        &PresetRef::Address("2.40".into()),
+        None,
+        None,
+        Some(PresetScope::Global),
+        None,
+    )
+    .unwrap();
+    let p = show.preset(id).unwrap();
+    let all = || p.global.iter().chain(p.per_type.values().flatten()).chain(p.per_fixture.values().flatten());
+    assert!(all().any(|(a, v)| *a == Attribute::Pan && *v == 0.3));
+    assert!(!all().any(|(a, _)| *a == Attribute::Tilt), "Release is not stored as 0");
+}
