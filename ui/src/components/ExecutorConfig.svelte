@@ -164,10 +164,6 @@
     <!-- The whole spread, drawn like the strip: one display (the top executor's), then every control in order. -->
     <div class="sec">
       <div class="exec">
-        <button type="button" class="tile part dpart" class:sel={pane === 'display' && e.id === head.id} onclick={() => partOf(head.id, 'display')}>
-          <span class="n">Display · {head.page}.{head.slot}</span><span class="v">{EXEC_DISPLAYS.find((d) => d.id === displayOf(show, head.id))?.label}</span>
-          <span class="tp">Tap: {keyLabel(tapOf(show, head.id)) || 'Nothing'}</span>
-        </button>
         {#each run as m (m.slot)}
           {@const mk = execKeys(m.exec)[0]}
           {@const mine = m.exec.id === e.id}
@@ -176,8 +172,14 @@
             {#if m.key || m.kind === 'key'}<button type="button" class="tile part sp" class:sel={mine && isKey(pane)} onclick={() => partOf(m.exec.id, { key: 0 })}>
               <span class="n">{m.exec.page}.{m.slot} key</span><span class="v">{keyLabel(mk) || 'Empty'}</span></button>{/if}
           {/snippet}
-          {#if m.kind !== 'key' && m.exec.id !== head.id}
-            <!-- Its own display is optional (None by default): the spread has one on its fader. -->
+          <div class="mgrp">
+          <!-- In strip order: each knob / fader with its display on top (None by default except the spread's display executor). -->
+          {#if m.exec.id === head.id}
+            <button type="button" class="tile part dpart" class:sel={mine && pane === 'display'} onclick={() => partOf(m.exec.id, 'display')}>
+              <span class="n">Display · {m.exec.page}.{m.slot}</span><span class="v">{EXEC_DISPLAYS.find((d) => d.id === displayOf(show, m.exec.id))?.label}</span>
+              <span class="tp">Tap: {keyLabel(tapOf(show, m.exec.id)) || 'Nothing'}</span>
+            </button>
+          {:else if m.kind !== 'key'}
             <button type="button" class="tile part dpart sm" class:sel={mine && pane === 'display'} onclick={() => partOf(m.exec.id, 'display')}>
               <span class="n">Display · {m.exec.page}.{m.slot}</span><span class="v">{EXEC_DISPLAYS.find((d) => d.id === displayOf(show, m.exec.id, 'none'))?.label}</span>
             </button>
@@ -190,6 +192,7 @@
             </button>
           {/if}
           {#if !kAbove}{@render mkey()}{/if}
+          </div>
         {/each}
         <div class="dim note">Spread over {run.length} executors. Change it by dragging its edge in Setup.</div>
       </div>
@@ -431,6 +434,11 @@
   .fader.knob { height: 72px; }
   .part.sp { height: 38px; }
   .dpart.sm { height: 38px; }
+  /* One executor of the spread (display, knob / fader, key) close together; executors apart. */
+  .mgrp { display: flex; flex-direction: column; gap: 2px; }
+  .mgrp + .mgrp { margin-top: 6px; }
+  .one .mgrp { flex: 1; min-width: 0; }
+  .one .mgrp + .mgrp { margin: 0 0 0 6px; }
   .dpart { background: #101010; height: 60px; }
   .dpart .tp { font-size: 10px; color: #9a9a9a; }
   .dial { position: absolute; right: 10px; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; border: 4px solid #3a3a3a; border-bottom-color: transparent; transform: rotate(0deg); }
