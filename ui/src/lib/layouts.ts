@@ -39,6 +39,9 @@ export interface LayoutItem {
   release?: string;
   w?: number; h?: number; rot?: number;
   text?: string; textPos?: 'center' | 'above' | 'below' | 'left' | 'right'; textSize?: number;
+  /** Text › Inside / Outside (Moriz 15 Dec): inside, Above / Below mean top / bottom of the element.
+   * Missing = old rule (tiles: unset or Center inside, else outside; drawings: Above / Below outside). */
+  textIn?: boolean;
   color?: string; border?: string;
   /** MA3 Arrangement toggles (Name, ID, Value, Bar, Border); missing = element default. */
   show?: { name?: boolean; id?: boolean; value?: boolean; bar?: boolean; border?: boolean; edge?: boolean; action?: boolean };

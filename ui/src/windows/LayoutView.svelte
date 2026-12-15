@@ -833,14 +833,24 @@
    * A fixture's text sits below by default. Center = the text replaces the name inside. */
   /** What Text › Position / Size act on: the custom text, else (pool elements) the name while Show name is on. */
   const label = (i: LayoutItem): string | undefined => i.text || (i.obj && !isFixture(i) && flag('name', i) ? objName(i.obj) : undefined);
-  /** Text placed outside the element (Above / Below / Left / Right); a drawing keeps Left / Right inside, aligned.
-   * A fixture's text sits below by default. Center = inside (custom text replaces the name). */
+  /** Text › Inside / Outside applies to tile elements (rect / square pool objects, cues) and drawings;
+   * fixtures and round elements keep the old rule (Center inside, the rest beside). */
+  const tileEl = (i: LayoutItem) => !isFixture(i) && i.shape !== 'round';
+  const inMode = (i: LayoutItem) => i.textIn ?? (i.obj ? !i.textPos || i.textPos === 'center' : i.textPos !== 'above' && i.textPos !== 'below');
+  /** Where the text sits inside a tile element; undefined = its usual corner (drawings: the middle). */
+  const inPos = (i: LayoutItem) => (tileEl(i) && inMode(i) ? i.textPos : undefined);
+  /** Text placed outside the element (Above / Below / Left / Right). A fixture's text sits below by default. */
   const outPos = (i: LayoutItem): 'above' | 'below' | 'left' | 'right' | null => {
     if (!label(i)) return null;
+    if (tileEl(i)) return inMode(i) ? null : !i.textPos || i.textPos === 'center' ? 'below' : i.textPos;
     const p = i.textPos ?? (isFixture(i) ? 'below' : 'center');
-    if (p === 'center') return null;
-    if (!isFixture(i) && !i.obj && (p === 'left' || p === 'right')) return null;
-    return p;
+    return p === 'center' ? null : p;
+  };
+  /** A name / text drawn inside at Text › Position: x, anchor and nm's y (baseline of the last line). */
+  const placeIn = (pos: string, s: string, w: number, h: number, size: number) => {
+    const f = fitName(s, w - 0.3, size), lh = f.size * 1.1, n = f.lines.length;
+    const first = pos === 'above' ? -h / 2 + 0.1 + f.size * 0.8 : pos === 'below' ? h / 2 - 0.2 - (n - 1) * lh : -((n - 1) * lh) / 2 + f.size * 0.35;
+    return { x: pos === 'left' ? -w / 2 + 0.22 : pos === 'right' ? w / 2 - 0.15 : 0, y: first + (n - 1) * lh, anchor: (pos === 'left' ? 'start' : pos === 'right' ? 'end' : 'middle') as 'start' | 'middle' | 'end' };
   };
   /** The custom text shown inside instead of the name (at Center). */
   const inText = (i: LayoutItem) => (outPos(i) ? undefined : i.text);
@@ -868,7 +878,7 @@
     <span class="v">{#if on.length}{on.map((r) => (String(r.id) === '–' ? r.name : `${r.id} ${r.name}`)).join(', ')}{:else}<span class="dim">{rows.length ? `${title}…` : empty}</span>{/if}</span><span class="car">▾</span>
   </button>
 {/snippet}
-{#snippet nm(text: string, w: number, size: number, x: number, y: number, cls: string, fill: string | undefined, anchor: 'start' | 'middle' = 'start', down = false)}
+{#snippet nm(text: string, w: number, size: number, x: number, y: number, cls: string, fill: string | undefined, anchor: 'start' | 'middle' | 'end' = 'start', down = false)}
   <!-- A name that shrinks, then wraps to two lines, before it is cut (Moriz 13 Dec). y = the last line's baseline (down: the first's). -->
   {@const f = fitName(text, w, size)}
   <text {x} y={down ? y : y - (f.lines.length - 1) * f.size * 1.1} class={cls} {fill} text-anchor={anchor} style="font-size:{f.size}px">{#each f.lines as l, i (i)}<tspan {x} dy={i ? f.size * 1.1 : 0}>{l}</tspan>{/each}</text>
@@ -1082,7 +1092,8 @@
             {#if ppu * sz.h > 22}
               <text x={-sz.w / 2 + 0.16} y={-sz.h / 2 + 0.5} class="cnum" fill={cur ? '#b9e0bb' : '#e6e6e6'}>{q.cue}</text>
               <text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.44} text-anchor="end" class="oid">S{q.seq}{(it.action ?? 'default') !== 'default' && flag('action', it) ? ` · ${ACTION_LABEL[it.action ?? 'default']}` : ''}</text>
-              {#if !nameOut(it)}{@render nm(inText(it) || q.c?.name || '(no cue)', sz.w - 0.3, nameSize(it, 0.3), it.shape === 'square' ? 0 : -sz.w / 2 + 0.16, sz.h / 2 - 0.2, 'oname', cur ? '#b9e0bb' : '#cfcfcf', it.shape === 'square' ? 'middle' : 'start')}{/if}
+              {#if !nameOut(it)}{@const cn = inText(it) || q.c?.name || '(no cue)'}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, cn, sz.w, sz.h, nameSize(it, 0.3)) : null}
+                {@render nm(cn, sz.w - 0.3, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.16, pl ? pl.y : sz.h / 2 - 0.2, 'oname', cur ? '#b9e0bb' : '#cfcfcf', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
             {/if}
             {#if cur && pb?.crossfade != null}<rect x={-sz.w / 2 + 0.08} y={sz.h / 2 - 0.1} width={(sz.w - 0.16) * pb.crossfade} height="0.06" fill="#7fb383" />{/if}
           </g>
@@ -1111,13 +1122,14 @@
           {#if showText}
             {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
             {#if o.kind === 'sequence'}
-              {#if !nameOut(it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.56} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'} style="font-size:{nameSize(it, 0.3)}px">{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>{/if}
-              {#if sz.h >= 1.2}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.9} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${cueNum(pb.cue_number)} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
-                {#if pb?.next_cue_number != null && sz.h >= 1.4}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${cueNum(pb.next_cue_number)} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
+              {@const ip = inPos(it)}{@const pl = ip && !nameOut(it) ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}
+              {#if !nameOut(it)}<text x={pl ? pl.x : -sz.w / 2 + 0.22} y={pl ? pl.y : -sz.h / 2 + 0.56} text-anchor={pl ? pl.anchor : 'start'} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'} style="font-size:{nameSize(it, 0.3)}px">{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>{/if}
+              {#if sz.h >= 1.2}<text x={pl && ip !== 'below' ? pl.x : -sz.w / 2 + 0.22} y={pl && ip !== 'below' ? pl.y + 0.3 : -sz.h / 2 + 0.56 + (pl ? 0 : 0.34)} text-anchor={pl && ip !== 'below' ? pl.anchor : 'start'} class="ocue" fill={pb ? '#7fb383' : '#8f8f8f'}>{pb ? fit(`${cueNum(pb.cue_number)} ${pb.cue_name}`, sz.w - 0.3, 0.24) : 'Off'}</text>
+                {#if pb?.next_cue_number != null && sz.h >= 1.4 && !pl}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 1.16} class="onext">{fit(`next ${cueNum(pb.next_cue_number)} ${pb.next_cue_name ?? ''}`, sz.w - 0.3, 0.2)}</text>{/if}{/if}
               {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
               {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
-              {#if flag('name', it) && !nameOut(it)}{@render nm(name, sz.w - 0.3, nameSize(it, 0.3), it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', it.shape === 'square' ? 'middle' : 'start')}{/if}
+              {#if flag('name', it) && !nameOut(it)}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}{@render nm(name, sz.w - 0.3, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, pl ? pl.y : sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
               {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
               {#if prInto && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
@@ -1129,7 +1141,7 @@
           {@const bord = flag('border', it)}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.04" fill={it.color || 'none'} pointer-events="all" stroke={bord ? (it.border ?? '#3a3a3a') : 'none'} stroke-width="0.03" />
           {#if elk}<LookSvg look={elk} x={-sz.w / 2} y={-sz.h / 2} w={sz.w} h={sz.h} rx={0.04} below={it.text ? 0.4 : 0} uid="{id}-{k}" />{/if}
-          {#if inText(it) && ppu * Math.min(sz.h, 1) > 12}<text x={it.textPos === 'left' ? -sz.w / 2 + 0.15 : it.textPos === 'right' ? sz.w / 2 - 0.15 : 0} y={0.1 * (it.textSize ?? 1)} text-anchor={it.textPos === 'left' ? 'start' : it.textPos === 'right' ? 'end' : 'middle'} class="ctext" style="font-size:{0.32 * (it.textSize ?? 1)}px">{it.text}</text>{/if}
+          {#if inText(it) && ppu * Math.min(sz.h, 1) > 12}{@const pl = placeIn(it.textPos ?? 'center', it.text ?? '', sz.w, sz.h, 0.32 * (it.textSize ?? 1))}{@render nm(it.text ?? '', sz.w - 0.3, 0.32 * (it.textSize ?? 1), pl.x, pl.y, 'ctext', undefined, pl.anchor)}{/if}
         {/if}
         {#if outPos(it)}
           {@const op = outPos(it)}
@@ -1277,12 +1289,28 @@
             <div class="sec">Custom text</div>
             <input class="txt" type="text" value={allSame((i) => i.text ?? '') ?? ''} placeholder={pickedItems.length > 1 ? '(differs)' : 'e.g. Truss 1, Downstage'} oninput={(e) => change((i) => ({ ...i, text: (e.currentTarget as HTMLInputElement).value || undefined }))} />
             <div class="sec">Position</div>
+            {#if pickedItems.every(tileEl)}
+              <!-- Inside / Outside (Moriz 15 Dec): the same chips place the text in the element or beside it. -->
+              {@const inside = allSame(inMode)}
+              <!-- One tile, tap toggles (Moriz: no switches, no On/Off pairs): name big, value below. -->
+              <button type="button" class="vtile" onclick={() => { const out = inside !== false; change((i) => out ? { ...i, textIn: false, textPos: !i.textPos || i.textPos === 'center' ? 'below' : i.textPos } : { ...i, textIn: true }); }}>
+                <span class="big">Text</span><span class="sv">{inside === undefined ? 'differs' : inside ? 'Inside' : 'Outside'}</span></button>
+              <div class="chips">
+                {#each (inside === false ? [['above', 'Above'], ['below', 'Below'], ['left', 'Left'], ['right', 'Right']] : [['center', 'Center'], ['above', 'Top'], ['below', 'Bottom'], ['left', 'Left'], ['right', 'Right']]) as [p, l] (p)}
+                  {@const on = allSame((i) => (inMode(i) ? i.textPos ?? (i.obj ? undefined : 'center') : i.textPos ?? 'below')) === p}
+                  <!-- Inside, a lit chip tapped again puts the name back in its usual corner. -->
+                  {@render chip(l, on, () => change((i) => ({ ...i, textIn: inside ?? inMode(i), textPos: on && i.obj && inMode(i) ? undefined : (p as 'center') })))}
+                {/each}
+              </div>
+              <div class="sec dim">Acts on the custom text, or on the name when there is none (custom text replaces the name). Inside with no chip lit: the name sits in its usual corner.</div>
+            {:else}
             <div class="chips">
               {#each ['center', 'above', 'below', 'left', 'right'] as p (p)}
                 {@render chip(p[0].toUpperCase() + p.slice(1), (allSame((i) => i.textPos ?? (isFixture(i) ? 'below' : 'center'))) === p, () => change((i) => ({ ...i, textPos: p as 'center' })))}
               {/each}
             </div>
-            <div class="sec dim">Position and Size act on the custom text, or on the name when there is none. Center: inside (custom text replaces the name). Above / Below / Left / Right: beside the element (a box keeps Left / Right inside).</div>
+            <div class="sec dim">Position and Size act on the custom text, or on the name when there is none. Center: inside (custom text replaces the name). Above / Below / Left / Right: beside the element.</div>
+            {/if}
             <div class="sec">Size</div>
             <div class="chips">
               {#each [[0.75, 'S'], [1, 'M'], [1.5, 'L'], [2, 'XL']] as [v, l] (l)}
@@ -1372,6 +1400,9 @@
   .sec { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--dim); margin-top: 6px; }
   .sec.dim { text-transform: none; letter-spacing: 0; font-size: 11px; }
   .chips { display: flex; flex-wrap: wrap; gap: 2px; }
+  .vtile { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: 50%; min-width: 120px; height: 56px; padding: 6px 10px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .vtile .big { font-size: 16px; font-weight: 600; color: var(--bright); line-height: 1.2; }
+  .vtile .sv { font-size: 13px; color: #bdbdbd; }
   .dd { flex: none; padding: 3px; }
   .ddb { flex: none; display: flex; align-items: center; gap: 6px; width: 100%; max-width: 380px; height: 36px; padding: 0 8px; text-align: left;
     background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--text); font: inherit; cursor: pointer; }
