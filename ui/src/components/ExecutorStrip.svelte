@@ -19,7 +19,8 @@
   // keysShown: how many of the executor's keys fit (the Playbacks window drops keys when executors get narrow).
   // keyBelow: the key sits under the fader (as on the surface's hardware).
   // shape: draw a greyed fader even when empty (the Surfaces editor preview shows the console's shape).
-  let { x, page, compact = false, keysShown = 4, narrow, shape = false, keyBelow = false }: { x: ExecView; page: number; compact?: boolean; keysShown?: number; narrow?: boolean; shape?: boolean; keyBelow?: boolean } = $props();
+  // bare: in a spread whose display is on another executor: only keys and fader here.
+  let { x, page, compact = false, keysShown = 4, narrow, shape = false, keyBelow = false, bare = false }: { x: ExecView; page: number; compact?: boolean; keysShown?: number; narrow?: boolean; shape?: boolean; keyBelow?: boolean; bare?: boolean } = $props();
   const e = $derived(x.exec);
   const selected = $derived(e != null && ui.selectedExecutor === e.id);
   const ref = $derived({ page, slot: x.slot });
@@ -68,14 +69,14 @@
 
 <!-- Right-click anywhere on the executor (label, keys, fader) opens its settings. -->
 <div class="col" class:kb={keyBelow} data-fslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
-  <button type="button" class="lcd" class:stack={stack && !compact} class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} class:lk={!!look} class:dk={darkText(look)} onclick={tap.click}
+  {#if !bare}<button type="button" class="lcd" class:stack={stack && !compact} class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} class:lk={!!look} class:dk={darkText(look)} onclick={tap.click}
     onpointerdown={tap.down} onpointerup={tap.up} onpointerleave={tap.up} onpointercancel={tap.up}
     use:holdAction={e && rights.canProgram && !holdsTap(engine.show, e) ? () => openExecutor(e.id) : null}>
     {#if look}<Look {look} inset={4} below={16} />{/if}
     <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}{#if xg}<span class="xg" title="Exclusive group {xg}: a Go here turns the others in the group off">X{xg}</span>{/if}</span>
     <span class="name">{x.name || ' '}</span>
     {#if stack && !compact}<ExecBody {x} {mode} />{:else}<span class="info">{x.info}</span>{/if}
-  </button>
+  </button>{/if}
   {#if !compact}
     {#if keys.length}<div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
       {#each keys as k, i}

@@ -23,6 +23,8 @@
   import KnobExec from './KnobExec.svelte';
   import InfoTile from './InfoTile.svelte';
   import StripKey from './StripKey.svelte';
+  import { spreadOwner } from '../lib/spread';
+  import { displayOf } from '../lib/execDisplay';
 
   // narrow: executors under 84 layout px (slim faders, tile knobs); tiny: under 56 (keys drop the name).
   // shape: preview in the Surfaces editor, empty faders still look like faders.
@@ -63,7 +65,7 @@
   // Spread: executors stacked in one column that hold the same sequence draw
   // as one tile (one frame and name; the ones under the top show only their
   // key function). Each stays its own executor with its own settings.
-  type Run = { col: number; row: number; rows: number; seq: number; slots: number[] };
+  type Run = { col: number; row: number; rows: number; seq: number; slots: number[]; owner: number };
   const spread = $derived.by(() => {
     const runs: Run[] = [], body = new Set<number>(), inRun = new Set<number>();
     const byCol = new Map<number, typeof placed>();
@@ -74,8 +76,15 @@
       const flush = () => {
         if (run.length > 1) {
           const a = run[0], z = run[run.length - 1];
-          runs.push({ col: a.col, row: a.row, rows: z.row + z.rows - a.row, seq: views.get(a.slot)!.sequence!, slots: run.map((e) => e.slot) });
-          run.forEach((e, i) => { inRun.add(e.slot); if (i) body.add(e.slot); });
+          // One display per spread, on its fader (else its top executor); the others show only their control.
+          const owner = spreadOwner(run)!.slot;
+          runs.push({ col: a.col, row: a.row, rows: z.row + z.rows - a.row, seq: views.get(a.slot)!.sequence!, slots: run.map((e) => e.slot), owner });
+          // Others in the spread have no display unless one is set for them (Executor settings > Display).
+          run.forEach((e) => {
+            inRun.add(e.slot);
+            const id = views.get(e.slot)?.exec?.id;
+            if (displayOf(engine.show, id, e.slot === owner ? 'name' : 'none') === 'none' && (e.kind !== 'key' || e.slot !== owner)) body.add(e.slot);
+          });
         }
         run = [];
       };
@@ -91,7 +100,7 @@
   });
   // Display only: a spread is one display, on its top executor, over the whole run.
   const infoArea = (e: (typeof placed)[number]) => {
-    const r = spread.runs.find((q) => q.slots[0] === e.slot);
+    const r = spread.runs.find((q) => q.owner === e.slot);
     return r ? { row: r.row, col: r.col, rows: r.rows, cols: 1 } : e;
   };
   /** An empty slot right under or over a sequence executor in its column: offer to spread that sequence onto it. */
@@ -208,9 +217,9 @@
         {#if display === 'info'}<InfoTile {x} {page} />
         {:else if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} keyOnly={spread.body.has(e.slot)} />
-          {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} fader={e.kind === 'fader'} />{/if}
-        {:else if e.kind === 'fader'}<ExecutorStrip {x} {page} keysShown={e.key ? 1 : 0} {narrow} {shape} keyBelow={!!e.key && !!e.main && e.key.y > e.main.y} />
-        {:else if e.kind === 'knob'}<KnobExec {x} {page} look={narrow ? 'tile' : 'dial'} size={narrow ? 'S' : 'M'} noKey={!e.key} />
+          {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} fader={e.kind === 'fader'} bare={spread.body.has(e.slot)} />{/if}
+        {:else if e.kind === 'fader'}<ExecutorStrip {x} {page} keysShown={e.key ? 1 : 0} {narrow} {shape} keyBelow={!!e.key && !!e.main && e.key.y > e.main.y} bare={spread.body.has(e.slot)} />
+        {:else if e.kind === 'knob'}<KnobExec {x} {page} look={narrow ? 'tile' : 'dial'} size={narrow ? 'S' : 'M'} noKey={!e.key} bare={spread.body.has(e.slot)} />
         {:else}<StripKey {x} {page} small={tiny} keyOnly={spread.body.has(e.slot)} />{/if}
         {#if ui.execSetup && !shape}
           <!-- Setup mode (gear in the title bar): a tap opens this executor's settings. -->
@@ -258,7 +267,6 @@
   .spread { position: relative; border: 1px solid color-mix(in srgb, var(--sc) 55%, transparent); border-top: 3px solid var(--sc); border-radius: 4px;
     background: color-mix(in srgb, var(--sc) 5%, transparent); pointer-events: none; z-index: 0; box-sizing: border-box; }
   .spread .sn { position: absolute; right: 4px; top: 1px; font: 8px 'JetBrains Mono', ui-monospace, monospace; color: var(--sc); opacity: .8; }
-  .ex.body :global(.name), .ex.body :global(.inf), .ex.body :global(.info), .ex.body :global(.nmr) { visibility: hidden; }
   .ex.inrun { z-index: 1; margin: 0 3px; border-top: 0; }
   /* Inside the spread's frame: clear of its 3 px top and 1 px sides / bottom. */
   .ex.inrun.rfirst { margin-top: 5px; }

@@ -9,25 +9,28 @@
 import type { Show } from './types';
 import type { ExecView } from './executors';
 
-export type ExecDisplay = 'name' | 'cues' | 'next' | 'value';
-export const EXEC_DISPLAYS: { id: ExecDisplay; label: string; hint: string; seq?: boolean }[] = [
+export type ExecDisplay = 'name' | 'cues' | 'next' | 'value' | 'none';
+export const EXEC_DISPLAYS: { id: ExecDisplay; label: string; hint: string; seq?: boolean; spread?: boolean }[] = [
   { id: 'name', label: 'Name', hint: 'name and current → next cue' },
   { id: 'cues', label: 'Cue stack', hint: 'the current cue and the cues after it', seq: true },
   { id: 'next', label: 'Next cue', hint: 'current cue, next cue and its timing', seq: true },
   { id: 'value', label: 'Value', hint: 'the name and the level, big' },
+  // Spread only: a knob / fader of a spread without its own display (the default there, except on the spread's display executor).
+  { id: 'none', label: 'None', hint: 'no display, just the control (the spread shows one)', spread: true },
 ];
 
-export function displayOf(show: Show | null | undefined, id: number | null | undefined): ExecDisplay {
-  if (id == null) return 'name';
+/** dflt: what an unset executor shows ('none' for the extra knobs / faders of a spread). */
+export function displayOf(show: Show | null | undefined, id: number | null | undefined, dflt: ExecDisplay = 'name'): ExecDisplay {
+  if (id == null) return dflt;
   const m = show?.ui?.exec_display as Record<string, ExecDisplay> | undefined;
   const raw = m?.[String(id)] as string | undefined;
   const v = (raw === 'big' ? 'value' : raw) as ExecDisplay | undefined; // 'big' (Big name) merged into Value
-  return EXEC_DISPLAYS.some((d) => d.id === v) ? v! : 'name';
+  return EXEC_DISPLAYS.some((d) => d.id === v) ? v! : dflt;
 }
 
-export function setDisplayValue(show: Show | null | undefined, id: number, d: ExecDisplay): Record<string, ExecDisplay> | null {
+export function setDisplayValue(show: Show | null | undefined, id: number, d: ExecDisplay, dflt: ExecDisplay = 'name'): Record<string, ExecDisplay> | null {
   const m = { ...((show?.ui?.exec_display as Record<string, ExecDisplay> | undefined) ?? {}) };
-  if (d === 'name') delete m[String(id)]; else m[String(id)] = d;
+  if (d === dflt) delete m[String(id)]; else m[String(id)] = d;
   return Object.keys(m).length ? m : null;
 }
 
@@ -45,6 +48,7 @@ export function cueStack(show: Show | null | undefined, x: ExecView, n = 12): St
 export function modeFor(show: Show | null | undefined, x: ExecView): ExecDisplay {
   if (!x.exec || x.exec.assignment === 'empty') return 'name';
   const d = displayOf(show, x.exec.id);
+  if (d === 'none') return 'name';
   return EXEC_DISPLAYS.find((m) => m.id === d)?.seq && !x.isSequence ? 'name' : d;
 }
 

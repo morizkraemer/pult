@@ -34,7 +34,7 @@ The same sequence can sit on several executors; they share one master level.
 
 ### Spread a sequence down a strip
 
-Executors stacked directly on top of each other in one column of a surface (for example an F1 strip: knob, pads, fader) that hold the same sequence are drawn as **one tile**: one frame in the sequence's colour, the name and cue once at the top, and the executors under it show only their key function or fader. Each stays its own executor with its own settings. A gap (an empty or other executor) splits the tile. MA3 stretches executors across columns; spreading down a column is a Pult addition.
+Executors stacked directly on top of each other in one column of a surface (for example an F1 strip: knob, pads, fader) that hold the same sequence are drawn as **one tile**: one frame in the sequence's colour and one display, on the strip's fader (or its top executor when it has no fader); the other executors show only their key, knob or fader. A knob or fader can still have its own display: set its **Display** from **None** to a mode in Executor settings. Each stays its own executor with its own settings. A gap (an empty or other executor) splits the tile. MA3 stretches executors across columns; spreading down a column is a Pult addition.
 
 | To | Do |
 |----|----|
@@ -42,7 +42,7 @@ Executors stacked directly on top of each other in one column of a surface (for 
 | Take executors off again | Drag the edge back (one **Oops** undoes a whole drag) |
 | Spread from the list | **Setup**, tap the empty slot under or over the sequence, pick **Spread … here** |
 
-With **Display only** the spread is one display over the whole strip. Executor settings of any executor in a spread show the whole strip: one Display part (the top executor's), then each knob, fader and key of the strip with its number; tap one to change it.
+With **Display only** the spread is one display over the whole strip. Executor settings of any executor in a spread show the whole strip: the strip's Display part, then each knob (with its own Display, None by default), fader and key of the strip with its number; tap one to change it.
 
 New executors in the spread get the next key function the sequence doesn't use yet: Go+, Go-, Flash, Pause, Top, Off. A red frame while dragging means another executor is in the way, and nothing changes.
 

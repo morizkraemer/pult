@@ -16,7 +16,7 @@
   import SequenceSettings from './SequenceSettings.svelte';
   import { setTapValue, tapOf } from '../lib/execTap';
   import AssignList from './AssignList.svelte';
-  import { spreadRun } from '../lib/spread';
+  import { spreadOwner, spreadRun } from '../lib/spread';
 
   let { onClose }: { onClose?: () => void } = $props();
 
@@ -29,7 +29,9 @@
   const keyAbove = $derived(!!on?.exec.key && !!on.exec.main && on.exec.key.y < on.exec.main.y);
   let err = $state('');
 
-  const setDisplay = (d: ExecDisplay) => e && send({ cmd: 'set_ui', key: 'exec_display', value: setDisplayValue(engine.show, e.id, d) });
+  // In a spread only its display executor shows one by default; the other knobs / faders default to None.
+  const dfltOf = (id: number): ExecDisplay => spread && head && id !== head.id ? 'none' : 'name';
+  const setDisplay = (d: ExecDisplay) => e && send({ cmd: 'set_ui', key: 'exec_display', value: setDisplayValue(engine.show, e.id, d, dfltOf(e.id)) });
   // Tapping the display: any key function (Pult; MA3's label tap only selects).
   const setTap = (f: KeyFunction) => e && send({ cmd: 'set_ui', key: 'exec_tap', value: setTapValue(engine.show, e.id, f) });
   async function send(cmd: Record<string, unknown>) {
@@ -56,7 +58,8 @@
   // Spread: the executors of the strip holding the same sequence, one handle (display once on the top one).
   const run = $derived(spreadRun(show, e));
   const spread = $derived(run.length > 1);
-  const head = $derived(spread ? run[0].exec : e);
+  // The spread's one display: on its fader, else its top executor.
+  const head = $derived(spread ? spreadOwner(run)!.exec : e);
   const back = () => (pane = 'settings');
   const isKey = (p: Pane): p is { key: number } => typeof p === 'object' && 'key' in p;
   const isTurn = (p: Pane): p is TurnPane => typeof p === 'object' && 'layer' in p;
@@ -174,10 +177,9 @@
               <span class="n">{m.exec.page}.{m.slot} key</span><span class="v">{keyLabel(mk) || 'Empty'}</span></button>{/if}
           {/snippet}
           {#if m.kind !== 'key' && m.exec.id !== head.id}
-            <!-- A fader / knob further down has its own display in the Playbacks window. -->
-            <button type="button" class="tile part dpart" class:sel={mine && pane === 'display'} onclick={() => partOf(m.exec.id, 'display')}>
-              <span class="n">Display · {m.exec.page}.{m.slot}</span><span class="v">{EXEC_DISPLAYS.find((d) => d.id === displayOf(show, m.exec.id))?.label}</span>
-              <span class="tp">Tap: {keyLabel(tapOf(show, m.exec.id)) || 'Nothing'}</span>
+            <!-- Its own display is optional (None by default): the spread has one on its fader. -->
+            <button type="button" class="tile part dpart sm" class:sel={mine && pane === 'display'} onclick={() => partOf(m.exec.id, 'display')}>
+              <span class="n">Display · {m.exec.page}.{m.slot}</span><span class="v">{EXEC_DISPLAYS.find((d) => d.id === displayOf(show, m.exec.id, 'none'))?.label}</span>
             </button>
           {/if}
           {#if kAbove}{@render mkey()}{/if}
@@ -266,8 +268,8 @@
     {#if pane === 'display'}
       <div class="sh hk">Shows</div>
       <div class="list">
-        {#each EXEC_DISPLAYS.filter((d) => seq || !d.seq) as d}
-          <button type="button" class="tile" class:sel={displayOf(show, e.id) === d.id} onclick={() => setDisplay(d.id)}><span class="l">{d.label}</span><span class="n">{d.hint}</span></button>
+        {#each EXEC_DISPLAYS.filter((d) => (seq || !d.seq) && (spread || !d.spread)) as d}
+          <button type="button" class="tile" class:sel={displayOf(show, e.id, dfltOf(e.id)) === d.id} onclick={() => setDisplay(d.id)}><span class="l">{d.label}</span><span class="n">{d.hint}</span></button>
         {/each}
       </div>
       <div class="sh hk">Tap does</div>
@@ -428,6 +430,7 @@
   .fader { height: 96px; position: relative; justify-content: flex-start; }
   .fader.knob { height: 72px; }
   .part.sp { height: 38px; }
+  .dpart.sm { height: 38px; }
   .dpart { background: #101010; height: 60px; }
   .dpart .tp { font-size: 10px; color: #9a9a9a; }
   .dial { position: absolute; right: 10px; top: 50%; width: 30px; height: 30px; margin-top: -15px; border-radius: 50%; border: 4px solid #3a3a3a; border-bottom-color: transparent; transform: rotate(0deg); }

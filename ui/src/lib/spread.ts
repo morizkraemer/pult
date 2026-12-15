@@ -25,3 +25,8 @@ export function spreadRun(show: Show | null | undefined, e: Executor | null | un
   while (hi < col.length - 1 && col[hi].row + col[hi].rows === col[hi + 1].row && seqOf(at(col[hi + 1].slot)) === seq) hi++;
   return col.slice(lo, hi + 1).map((x) => ({ ...x, exec: at(x.slot)! }));
 }
+
+/** The executor whose display a spread shows: its first fader, else its top executor. */
+export function spreadOwner<T extends { kind: string; slot: number }>(run: T[]): T | undefined {
+  return run.find((m) => m.kind === 'fader') ?? run[0];
+}

@@ -26,7 +26,7 @@
   // second: the knob is a second function of the same executor: no key,
   // the function name instead of the executor's number and name.
   // fader: a fader shown as a tile (Labels display): the little icon is a fader, not a knob.
-  let { x, page, look = 'dial', size = 'L', second, noKey = false, fader = false }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S'; noKey?: boolean; fader?: boolean;
+  let { x, page, look = 'dial', size = 'L', second, noKey = false, fader = false, bare = false }: { x: ExecView; page: number; look?: 'dial' | 'tile'; size?: 'L' | 'M' | 'S'; noKey?: boolean; fader?: boolean; bare?: boolean;
     second?: { fn: string; value: number; text: (v: number) => string; set: (v: number) => void } } = $props();
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty' && (!second || x.isSequence));
@@ -102,7 +102,8 @@
   let kw = $state(0);
   // Narrow tiles: the icon gets its own row at the bottom.
   const slim = $derived(kw > 0 && kw < 70 && !(h > 0 && h < 40));
-  const mode = $derived(second ? 'name' : modeFor(engine.show, x));
+  // bare: in a spread whose display is on another executor: number, function, value and the control only.
+  const mode = $derived(second || bare ? 'name' : modeFor(engine.show, x));
   const stack = $derived(mode !== 'name');
   const pct = $derived(second ? second.text(v) : `${Math.round(v * 100)}%`);
   const col = $derived(x.running ? 'var(--run)' : '#e2b93b');
@@ -112,7 +113,7 @@
   <div class="kd" class:sel={!second && !!e && ui.selectedExecutor === e.id} bind:clientHeight={h} class:s={size === 'S'} class:off={!on} data-kslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && !second && rights.canProgram ? e.id : null)}>
     <div class="lab" role="button" tabindex="-1" use:holdAction={settings} onclick={() => !second && tap.click()} onpointerdown={(ev) => !second && tap.down(ev)} onpointerup={tap.up} onpointerleave={tap.up} onpointercancel={tap.up} onkeydown={() => {}}>{#if second}<div class="top"><span class="m fn2">{on ? second.fn : ''}</span>{#if on}<span class="m pc2">{pct}</span>{/if}</div>
     {:else}<div class="top"><span class="m num">{page}.{x.slot}</span>{#if on && size !== 'S'}<span class="m fnk">{fn}</span><span class="m pc2">{pct}</span>{/if}</div>
-      {#if size !== 'S'}<div class="nmr">{x.name}</div>{/if}
+      {#if size !== 'S' && !bare}<div class="nmr">{x.name}</div>{/if}
       {#if stack && mode !== 'value'}<div class="stk"><ExecBody {x} {mode} small /></div>{/if}{/if}</div>
     <div class="dial" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel} use:holdAction={settings}>
       <svg viewBox="0 0 100 100">
@@ -132,10 +133,10 @@
     <div class="body" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel} use:holdAction={settings}>
       <div class="hd">
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>
-        {:else}<span class="m num">{kw > 0 && kw < 70 ? x.slot : `${page}.${x.slot}`}</span>{#if h > 0 && h < 40}<span class="nm1">{x.name}</span>{:else if on}<span class="m fn">{fn}</span>{/if}{/if}
+        {:else}<span class="m num">{kw > 0 && kw < 70 ? x.slot : `${page}.${x.slot}`}</span>{#if h > 0 && h < 40 && !bare}<span class="nm1">{x.name}</span>{:else if on}<span class="m fn">{fn}</span>{/if}{/if}
         {#if !slim && !(mode === 'value' && !(h > 0 && h < 40))}{@render icon()}{/if}
       </div>
-      {#if !second && !(h > 0 && h < 40)}
+      {#if !second && !bare && !(h > 0 && h < 40)}
         <span class="name">{x.name || ' '}</span>
         {#if mode === 'value' && !fader && !slim}<div class="bigk"><svg viewBox="0 0 100 100"><path d={arc(40, 1)} class="track" />{#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}</svg><span class="m bp">{on ? pct : ''}</span></div>
         {:else if mode === 'value' && !slim}<ExecBody {x} {mode} small />
