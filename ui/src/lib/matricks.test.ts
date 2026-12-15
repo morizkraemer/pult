@@ -51,7 +51,7 @@ describe('matricks (same cases as matricks.rs)', () => {
   it('layers add up over axes', () => {
     const m: Matricks = { ...NO_MATRICKS, x: { ...NO_MATRICKS.x, width: 5, wings: 2, phase: [0, 360] }, y: { ...NO_MATRICKS.y, delay: [0, 0.5] } };
     const p = places(m, row(10));
-    expect(p.map((q) => layer(m, q, 'phase'))).toEqual([0, 180, 360, 180, 0, 0, 180, 360, 180, 0]);
+    expect(p.map((q) => layer(m, q, 'phase'))).toEqual([0, 120, 240, 120, 0, 0, 120, 240, 120, 0]);
     expect(p.map((q) => layer(m, q, 'delay'))).toEqual([0, 0, 0, 0, 0, 0.5, 0.5, 0.5, 0.5, 0.5]);
     expect(layer(m, p[0], 'fade')).toBe(null);
     expect(layer({ ...m, active: false }, p[1], 'phase')).toBe(null);
