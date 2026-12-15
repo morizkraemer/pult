@@ -34,14 +34,34 @@ export function setDisplayValue(show: Show | null | undefined, id: number, d: Ex
   return Object.keys(m).length ? m : null;
 }
 
-export interface StackRow { number: number; name: string; cur: boolean }
+export interface StackRow {
+  number: number; name: string; cur: boolean;
+  /** The cue a fader-driven fade (X-Fade, Temp) comes from, shown above the current one. */
+  from?: boolean;
+  /** How far a fader-driven fade into this (current) cue has run, 0-1. */
+  progress?: number;
+}
 
-/** The cue stack from the current cue on (or from the first cue when off), at most `n` rows. */
+/** The cue stack from the current cue on (or from the first cue when off),
+ *  at most `n` rows; wrapping sequences go round to their first cues. While
+ *  a fader drives the fade, the cue it comes from sits above the current one. */
 export function cueStack(show: Show | null | undefined, x: ExecView, n = 12): StackRow[] {
   const seq = x.sequence != null ? show?.sequences.find((s) => s.id === x.sequence) : undefined;
   if (!seq) return [];
-  const at = x.playback ? Math.max(0, seq.cues.findIndex((c) => c.number === x.playback!.cue_number)) : 0;
-  return seq.cues.slice(at, at + n).map((c, i) => ({ number: c.number, name: c.name, cur: !!x.playback && i === 0 }));
+  const pb = x.playback;
+  const at = pb ? Math.max(0, seq.cues.findIndex((c) => c.number === pb.cue_number)) : 0;
+  const order = seq.wrap ? [...seq.cues.slice(at), ...seq.cues.slice(0, at)] : seq.cues.slice(at);
+  const fading = pb?.crossfade != null;
+  const rows: StackRow[] = order.slice(0, n).map((c, i) => ({
+    number: c.number, name: c.name, cur: !!pb && i === 0,
+    ...(i === 0 && fading ? { progress: pb!.crossfade! } : {}),
+  }));
+  const from = fading && pb!.from_cue_number != null ? seq.cues.find((c) => c.number === pb!.from_cue_number) : undefined;
+  if (from && from.number !== pb!.cue_number) {
+    const rest = rows.filter((r) => r.number !== from.number);
+    return [{ number: from.number, name: from.name, cur: false, from: true }, ...rest].slice(0, n);
+  }
+  return rows;
 }
 
 /** The mode an executor's label uses: sequence-only modes fall back to the name on masters. */

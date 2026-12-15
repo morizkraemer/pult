@@ -1348,6 +1348,7 @@ impl Engine {
                     "flash": pb.flash,
                     "rate": pb.rate,
                     "crossfade": pb.manual.map(|m| m.progress),
+                    "from_cue_number": pb.from_cue.and_then(|i| seq.cues.get(i)).map(|c| c.number),
                     "priority": seq.priority,
                     "mib": seq.mib,
                 }))
