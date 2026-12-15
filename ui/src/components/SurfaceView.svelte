@@ -100,6 +100,57 @@
     return { name: n.name, seq: n.sequence!, keys: [['go', 'go_back', 'flash', 'pause', 'top', 'off'].find((k) => !used.includes(k as never)) ?? 'toggle'] };
   }
 
+  // Setup mode: drag the top or bottom edge of a sequence's tile over the
+  // slots above / below it in its column to spread it (MA3 drags an
+  // executor wider; here it goes down the strip). Dragging back takes them off.
+  type Item = (typeof placed)[number];
+  const runOf = (slot: number) => spread.runs.find((r) => r.slots.includes(slot));
+  const edgeOf = (e: Item, x: ExecView | undefined) => {
+    if (x?.sequence == null || !x.exec) return { top: false, bottom: false };
+    const r = runOf(e.slot);
+    return { top: !r || r.slots[0] === e.slot, bottom: !r || r.slots[r.slots.length - 1] === e.slot };
+  };
+  let drag = $state<{ seq: number; col: number; fixed: number; slots: number[]; span: { row: number; rows: number }; add: number[]; drop: number[]; bad: boolean } | null>(null);
+  function startDrag(ev: PointerEvent, e: Item, side: 'top' | 'bottom') {
+    ev.preventDefault(); ev.stopPropagation();
+    const x = views.get(e.slot)!;
+    const r = runOf(e.slot);
+    const members = r ? placed.filter((p) => r.slots.includes(p.slot)) : [e];
+    // The far end stays put; the dragged edge follows the pointer.
+    const fixedItem = side === 'bottom' ? members[0] : members[members.length - 1];
+    const col = placed.filter((p) => p.col === e.col && p.cols === 1).sort((a, b) => a.row - b.row);
+    const move = (m: PointerEvent) => {
+      // The farthest slot in the drag direction whose middle the pointer passed.
+      let at = fixedItem;
+      for (const p of col) {
+        const box = el?.querySelector(`[data-slot="${p.slot}"]`)?.getBoundingClientRect();
+        if (!box) continue;
+        if (side === 'bottom' && p.row > at.row && m.clientY >= box.top + box.height / 2) at = p;
+        if (side === 'top' && p.row < fixedItem.row && m.clientY <= box.bottom - box.height / 2 && (at === fixedItem || p.row < at.row)) at = p;
+      }
+      const lo = Math.min(fixedItem.row, at.row), hi = Math.max(fixedItem.row + fixedItem.rows, at.row + at.rows);
+      const inside = col.filter((p) => p.row >= lo && p.row + p.rows <= hi);
+      const bad = inside.some((p) => { const v = views.get(p.slot); return !!v?.exec && v.exec.assignment !== 'empty' && v.sequence !== x.sequence; });
+      drag = { seq: x.sequence!, col: e.col, fixed: fixedItem.slot, slots: inside.map((p) => p.slot), span: { row: lo, rows: hi - lo }, bad,
+        add: inside.filter((p) => views.get(p.slot)?.sequence !== x.sequence).map((p) => p.slot),
+        drop: members.filter((p) => !inside.includes(p)).map((p) => p.slot) };
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      const d = drag; drag = null;
+      if (!d || d.bad || (!d.add.length && !d.drop.length)) return;
+      const order = ['go', 'go_back', 'flash', 'pause', 'top', 'off'];
+      const used = g.execs.filter((p) => views.get(p.slot)?.sequence === d.seq).flatMap((p) => views.get(p.slot)?.exec?.keys ?? []) as string[];
+      const edits = [
+        ...d.add.map((slot) => { const k = order.find((o) => !used.includes(o)) ?? 'toggle'; used.push(k); return { op: 'assign', page, slot, assignment: { sequence: d.seq }, fader: 'master', keys: [k] }; }),
+        ...d.drop.map((slot) => ({ op: 'clear_slot', page, slot })),
+      ];
+      engine.send({ cmd: 'edit_batch', edits } as never).catch(() => {});
+    };
+    move(ev);
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  }
+
   // An extra tapped on screen does what its control does (command keys, pages, blackout).
   function extraTap(p: string) {
     if (p.startsWith('key:')) [...COMMAND_KEYS, ...CONTROLLER_KEYS].find((k) => k.l === p.slice(4))?.act();
@@ -148,7 +199,7 @@
   {#each placed as e (e.slot)}
     {@const x = views.get(e.slot)}
     {#if x}
-      <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key && !spread.inRun.has(e.slot)} class:inrun={spread.inRun.has(e.slot)} class:body={spread.body.has(e.slot)} style="{area(e)};--rail:{(!spread.inRun.has(e.slot) && rails(x)) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined}>
+      <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key && !spread.inRun.has(e.slot)} class:inrun={spread.inRun.has(e.slot)} class:body={spread.body.has(e.slot)} style="{area(e)};--rail:{(!spread.inRun.has(e.slot) && rails(x)) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined} data-slot={e.slot}>
         {#if display === 'info'}<InfoTile {x} {page} />
         {:else if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} keyOnly={spread.body.has(e.slot)} />
@@ -160,10 +211,17 @@
           <!-- Setup mode (gear in the title bar): a tap opens this executor's settings. -->
           <button type="button" class="setup" class:empty={!x.exec} aria-label="{x.exec ? 'Settings of' : 'Assign to'} executor {page}.{e.slot}"
             onclick={(ev) => (x.exec ? openExecutor(x.exec.id) : openAssign(e.slot, ev.currentTarget.getBoundingClientRect()))}>{#if !x.exec}<span class="pl">+</span>{/if}</button>
+          {@const ed = edgeOf(e, x)}
+          {#if ed.top}<span class="edge top" role="slider" tabindex="-1" aria-label="Spread up" aria-valuenow={e.slot} onpointerdown={(ev) => startDrag(ev, e, 'top')}></span>{/if}
+          {#if ed.bottom}<span class="edge bottom" role="slider" tabindex="-1" aria-label="Spread down" aria-valuenow={e.slot} onpointerdown={(ev) => startDrag(ev, e, 'bottom')}></span>{/if}
         {/if}
       </div>
     {/if}
   {/each}
+  {#if drag}
+    <div class="dragspan" class:bad={drag.bad} style="grid-row:{drag.span.row + 1} / span {drag.span.rows};grid-column:{drag.col + 1};--sc:{PALETTE[(drag.seq + 2) % PALETTE.length]}">
+      <span class="dn">{drag.bad ? 'something else is in the way' : `${drag.slots.length} executor${drag.slots.length > 1 ? 's' : ''}`}</span></div>
+  {/if}
   {#each slim ? [] : g.extras as k (k.ctl.id)}
     {#if k.play !== 'none'}
       <button type="button" class="xt" style={area(k)} disabled={!tappable(k.play)} onclick={() => extraTap(k.play)}>
@@ -198,6 +256,13 @@
   .ex.body :global(.name), .ex.body :global(.inf), .ex.body :global(.info), .ex.body :global(.nmr) { visibility: hidden; }
   .ex.inrun { z-index: 1; margin: 0 3px; border-top: 0; }
   .ex.inrun :global(.sk), .ex.inrun :global(.col) { background: transparent; }
+  .edge { position: absolute; left: 50%; width: 44px; height: 14px; margin-left: -22px; z-index: 5; cursor: ns-resize; touch-action: none;
+    display: flex; align-items: center; justify-content: center; }
+  .edge::after { content: ''; width: 28px; height: 4px; border-radius: 2px; background: var(--sel); box-shadow: 0 0 0 1px #000; }
+  .edge.top { top: -4px; } .edge.bottom { bottom: -4px; }
+  .dragspan { position: relative; z-index: 4; border: 2px dashed var(--sc); border-radius: 4px; margin: -2px; pointer-events: none; background: color-mix(in srgb, var(--sc) 12%, transparent); }
+  .dragspan.bad { border-color: #d44; background: rgba(220, 60, 60, .12); }
+  .dragspan .dn { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); font-size: 11px; background: #111; padding: 1px 6px; border-radius: 2px; color: #eee; white-space: nowrap; }
   .setup { position: absolute; inset: 0; z-index: 3; background: rgba(255, 200, 60, .05); border: 1px dashed var(--sel); border-radius: 4px; cursor: pointer; padding: 0; }
   .setup:active { background: rgba(255, 200, 60, .15); }
   .setup.empty { border-color: rgba(255, 200, 60, .35); background: transparent; display: flex; align-items: center; justify-content: center; }
