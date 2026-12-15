@@ -14,8 +14,8 @@
   import { ui } from '../lib/ui.svelte';
   import { isOff, isRecipe, lineFan, targetFixtures } from '../lib/recipe';
   import { linePhaser } from '../lib/phaser';
-  import { cellChoices, withCell } from '../lib/lineCells';
-  import Dropdown from './Dropdown.svelte';
+  import { withCell } from '../lib/lineCells';
+  import LineCellDropdown from './LineCellDropdown.svelte';
   import { toMatricks, type CueLine, type FixtureId, type LineMatricks, type MatricksAxis, type Show } from '../lib/types';
 
   let { show, sequence, number, index, line, count, compact = false, fresh = false, label, onclose, onnav, onput }: {
@@ -66,11 +66,9 @@
   const takeWords = (box: Box, words: string): CueLine | null => withCell(show, line, box, words);
   /** Where the armed box's dropdown hangs (Moriz 13 Dec: pick from a dropdown; pool tiles still work). */
   let ddAt = $state<DOMRect | null>(null);
-  let ddFilter = $state('');
   function arm(box: Box, el?: HTMLElement) {
     // Tap the armed box again: reopen its list if it was closed, else disarm.
     if (armed === box && ddAt) return disarm();
-    ddFilter = '';
     ddAt = el?.getBoundingClientRect() ?? document.querySelector<HTMLElement>(`.pop button.ing[data-box="${box}"]`)?.getBoundingClientRect() ?? null;
     armed = box;
     typed = '';
@@ -89,8 +87,6 @@
       },
     };
   }
-  /** What the armed box can take, filtered by what is typed. */
-  const choices = $derived(armed ? cellChoices(show, line, armed, ddFilter) : []);
   function choose(words: string) {
     if (!armed) return;
     const box = armed;
@@ -248,12 +244,12 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && !editing) { if (armed) disarm(); else onclose(); } }} />
 
 {#if armed && ddAt}
-  <Dropdown at={ddAt} title={{ sel: 'Selection', val: 'Values', mx: 'MAtricks' }[armed]} bind:filter={ddFilter} {choices}
+  {#key armed}<LineCellDropdown at={ddAt} title={{ sel: 'Selection', val: 'Values', mx: 'MAtricks' }[armed]} {show} {line} cell={armed}
     none={armed === 'mx' && line.matricks_pool !== undefined}
     actions={armed === 'sel' ? [{ label: 'Use selection', run: useSelection }] : []}
     ontype={(t) => { typed = t; enter(); }}
     onpick={(w) => { if (w === null) { const l = { ...line }; delete l.matricks_pool; put(l); disarm(); } else choose(w); }}
-    onclose={() => (ddAt = null)} />
+    onclose={() => (ddAt = null)} />{/key}
 {/if}
 
 <style>
