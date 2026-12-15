@@ -335,6 +335,8 @@ export interface PlaybackView {
   rate?: number;
   /** Progress 0-1 while a crossfade fader drives the fade. */
   crossfade?: number | null;
+  /** The cue the current one fades from (set while a fade runs). */
+  from_cue_number?: number | null;
   priority?: Priority; mib?: boolean;
 }
 export interface Snapshot {
