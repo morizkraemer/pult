@@ -3,8 +3,8 @@
   // on the beats, a check box per attribute (the editor's At Filter: a
   // greyed attribute is left alone by shared edits). Drag a step up / down
   // to change that attribute's value alone (Moriz, 15 Dec). Drag sideways
-  // (past 10 px) to move the step in time: the ticked attributes move,
-  // unticked ones keep their timing (Width per attribute).
+  // (past 10 px) to move that attribute's step in time alone (Width per
+  // attribute).
   import { startDrag } from '../lib/drag';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { cycleBeats, layerValue, motionEnd, setStarts, stepStarts, timeline } from '../lib/phaser';
@@ -80,10 +80,10 @@
       pe.putAt(q, i, row.a, row.rel, v);
       for (const o of others) pe.putAt(q, i, o.a, o.rel, Math.round((o.vals[i] + (v - drag!.v0)) * 100) / 100);
       if (timed && i > 0) {
-        // Timing is shared: the ticked attributes move in time, unticked ones
-        // keep theirs (Width per attribute). All ticked: one timing for all.
-        const moving = [row.a, ...pe.attrs.filter((a) => a !== row.a && pe.on(a) && pe.on(row.a))];
-        const alone = pe.attrs.some((a) => !moving.includes(a));
+        // Only this attribute moves in time (Moriz, 15 Dec); the others keep
+        // their timing (Width per attribute).
+        const moving = [row.a];
+        const alone = pe.attrs.length > 1;
         const st = stepStarts(q, row.a);
         st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? motionEnd(q)) - 0.01, Math.round(x * 200) / 200));
         setStarts(q, st, alone ? [...new Set(moving)] : undefined);
