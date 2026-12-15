@@ -49,3 +49,37 @@ fn an_attribute_with_its_own_widths_keeps_the_others_timing() {
     let back: Phaser = serde_json::from_str(&json).unwrap();
     assert_eq!(back, p);
 }
+
+/// Moriz, 15 Dec: the encoder bar's Width layer on Tilt changes Tilt's
+/// timing only when the phaser also moves the dimmer.
+#[test]
+fn the_width_encoder_sets_its_own_attribute() {
+    use pult_core::sample::sample_show;
+    use pult_core::steps::{PhaserLayer, StepMove};
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+    st.set_attribute(&show, Attribute::Dimmer, 0.0).unwrap();
+    st.set_attribute(&show, Attribute::Tilt, 0.3).unwrap();
+    st.move_step(&show, StepMove::Next);
+    st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
+    st.set_attribute(&show, Attribute::Tilt, 0.7).unwrap();
+    st.move_step(&show, StepMove::Prev);
+    st.nudge_layer(&show, PhaserLayer::Width, &Attribute::Tilt, 0.5)
+        .unwrap();
+    let p = st
+        .programmer
+        .lines
+        .iter()
+        .find_map(|l| match &l.content {
+            LineContent::Phaser(p) => Some(p.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(p.steps[0].widths.get(&Attribute::Tilt), Some(&1.5));
+    assert!(!p.steps[0].widths.contains_key(&Attribute::Dimmer));
+    let (dim, _) = pult_core::phaser::timeline_of(&p, &Attribute::Dimmer);
+    let (tilt, _) = pult_core::phaser::timeline_of(&p, &Attribute::Tilt);
+    assert!((dim[1] - 0.5).abs() < 1e-5, "{dim:?}");
+    assert!((tilt[1] - 0.6).abs() < 1e-5, "{tilt:?}");
+}

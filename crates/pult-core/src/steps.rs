@@ -968,10 +968,20 @@ impl EngineState {
                     }
                 }
                 PhaserLayer::Width => {
+                    // MA3 Width per attribute: in a phaser that moves more
+                    // than this attribute, only its own timing changes.
                     let base = p.width;
+                    let alone = crate::phaser::attributes(p).iter().any(|a| a != attr);
                     for s in which {
                         let st = &mut p.steps[s];
-                        st.width = Some(to(st.width.unwrap_or(base)).clamp(0.0, 16.0));
+                        let cur = st.width.unwrap_or(base);
+                        if alone {
+                            let w = st.widths.get(attr).copied().unwrap_or(cur);
+                            st.widths.insert(attr.clone(), to(w).clamp(0.0, 16.0));
+                        } else {
+                            st.width = Some(to(cur).clamp(0.0, 16.0));
+                            st.widths.clear();
+                        }
                         st.own.insert(crate::model::StepField::Width);
                     }
                 }

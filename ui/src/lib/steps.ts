@@ -155,7 +155,7 @@ export function layerValue(show: Show, prog: Programmer | undefined, unit: Fixtu
     case 'measure': return p.measure ?? p.steps.reduce((t, _, i) => t + stepWidth(p, i), 0);
     case 'accel': case 'decel': { const k = layer === 'accel' ? 0 : 1; return st ? st.ease?.[attr]?.[k] ?? (k ? st.decel : st.accel) ?? 0 : 0; }
     case 'transition': return st?.transition ?? p.transition ?? 1;
-    case 'width': { const i = stepsOf(p, prog?.phaser_step ?? 0, !!prog?.all_steps)[0]; return i === undefined ? 1 : stepWidth(p, i); }
+    case 'width': { const i = stepsOf(p, prog?.phaser_step ?? 0, !!prog?.all_steps)[0]; return i === undefined ? 1 : p.steps[i].widths?.[attr] ?? stepWidth(p, i); }
     case 'relative': return (p.mode === 'relative' ? st?.values[attr] : st?.relative?.[attr]) ?? 0;
     default: return null;
   }
@@ -208,7 +208,7 @@ export function layerReadout(show: Show, prog: Programmer | undefined, unit: Fix
       return { value: vs[0] ?? 0, text: range(vs, pct) };
     }
     case 'width': {
-      const vs = at.map((i) => stepWidth(p, i));
+      const vs = at.map((i) => p.steps[i].widths?.[attr] ?? stepWidth(p, i));
       return { value: Math.min(1, (vs[0] ?? 0) / 4), text: range(vs, pct) };
     }
     case 'relative': {
