@@ -204,7 +204,7 @@
   {#each placed as e (e.slot)}
     {@const x = views.get(e.slot)}
     {#if x && !(display === 'info' && spread.body.has(e.slot))}
-      <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key && !spread.inRun.has(e.slot)} class:inrun={spread.inRun.has(e.slot)} class:body={spread.body.has(e.slot)} style="{area(display === 'info' ? infoArea(e) : e)};--rail:{(!spread.inRun.has(e.slot) && rails(x)) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined} data-slot={e.slot}>
+      <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key && !spread.inRun.has(e.slot)} class:inrun={spread.inRun.has(e.slot)} class:body={spread.body.has(e.slot)} class:rfirst={spread.runs.some((r) => r.slots[0] === e.slot)} class:rlast={spread.runs.some((r) => r.slots[r.slots.length - 1] === e.slot) || (display === 'info' && spread.inRun.has(e.slot))} style="{area(display === 'info' ? infoArea(e) : e)};--rail:{(!spread.inRun.has(e.slot) && rails(x)) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined} data-slot={e.slot}>
         {#if display === 'info'}<InfoTile {x} {page} />
         {:else if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} keyOnly={spread.body.has(e.slot)} />
@@ -256,10 +256,13 @@
   .sv { position: relative; height: 100%; min-height: 0; display: grid; gap: 4px; padding: 3px; box-sizing: border-box; overflow: hidden; }
   .ex { position: relative; min-width: 0; min-height: 0; display: flex; border-top: 3px solid var(--rail); }
   .spread { position: relative; border: 1px solid color-mix(in srgb, var(--sc) 55%, transparent); border-top: 3px solid var(--sc); border-radius: 4px;
-    background: color-mix(in srgb, var(--sc) 5%, transparent); margin: -2px; pointer-events: none; z-index: 0; }
+    background: color-mix(in srgb, var(--sc) 5%, transparent); pointer-events: none; z-index: 0; box-sizing: border-box; }
   .spread .sn { position: absolute; right: 4px; top: 1px; font: 8px 'JetBrains Mono', ui-monospace, monospace; color: var(--sc); opacity: .8; }
   .ex.body :global(.name), .ex.body :global(.inf), .ex.body :global(.info), .ex.body :global(.nmr) { visibility: hidden; }
   .ex.inrun { z-index: 1; margin: 0 3px; border-top: 0; }
+  /* Inside the spread's frame: clear of its 3 px top and 1 px sides / bottom. */
+  .ex.inrun.rfirst { margin-top: 5px; }
+  .ex.inrun.rlast { margin-bottom: 3px; }
   .ex.inrun :global(.sk), .ex.inrun :global(.col) { background: transparent; }
   .edge { position: absolute; left: 50%; width: 44px; height: 14px; margin-left: -22px; z-index: 5; cursor: ns-resize; touch-action: none;
     display: flex; align-items: center; justify-content: center; }
