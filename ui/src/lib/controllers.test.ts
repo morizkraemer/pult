@@ -86,3 +86,22 @@ describe('surfaces', () => {
     expect(pickSurface(show, '')).toBeNull();
   });
 });
+
+import { learnedRange } from './controllers';
+describe('learnedRange', () => {
+  it('a control that reaches both ends needs none', () => {
+    expect(learnedRange(0, 1)).toBeUndefined();
+  });
+  it('one step short of 0 (F1 knob) counts as reaching it', () => {
+    expect(learnedRange(0.0002, 1)).toBeUndefined();
+  });
+  it('stops short at the bottom: 0 point just above what it sent', () => {
+    expect(learnedRange(0.02, 1)).toEqual([0.03, 1]);
+  });
+  it('both ends short, jittery', () => {
+    expect(learnedRange(0.03, 0.95)).toEqual([0.04, 0.94]);
+  });
+  it('barely moved: nothing learned', () => {
+    expect(learnedRange(0.4, 0.5)).toBeUndefined();
+  });
+});

@@ -21,6 +21,7 @@
   import {
     bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, groupsOf, nextGroupColor, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
     readControllers, surfaceExecs, TEMPLATES, type Controller, type Ctl, type CtlKind, type ExtraPlay, type Section,
+    learnedRange, rangeText,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
 
@@ -213,6 +214,29 @@
     return { on: h.ago < 0.4 || (button && h.value >= 0.5), level: button || rel ? null : h.value };
   }
   const one = $derived(sel.length === 1 ? c?.ctls.find((k) => k.id === sel[0]) ?? null : null);
+
+  // ---- learn range ---------------------------------------------------------
+  // A fader / knob that stops short of its ends (or jitters there): move it
+  // to both ends, Pult keeps the lowest and highest values it saw (plus a
+  // small margin) as that control's 0 and full.
+  let rangeL = $state<{ id: string; lo: number; hi: number } | null>(null);
+  $effect(() => {
+    const r = rangeL;
+    if (!r || !c?.device) return;
+    const k = c.ctls.find((x) => x.id === r.id);
+    const h = k?.control ? hw.get(controlKey(c.device, k.control)) : undefined;
+    if (!h) return;
+    untrack(() => {
+      if (rangeL && (h.value < rangeL.lo || h.value > rangeL.hi)) rangeL = { ...rangeL, lo: Math.min(rangeL.lo, h.value), hi: Math.max(rangeL.hi, h.value) };
+    });
+  });
+  const rangeOk = (k: Ctl) => !c?.touch && !!k.control && (k.kind === 'fader' || k.kind === 'knob') && (!k.mode || k.mode === 'auto');
+  function rangeDone() {
+    if (!rangeL) return;
+    const r = learnedRange(rangeL.lo, rangeL.hi);
+    setCtl(rangeL.id, { range: r });
+    rangeL = null;
+  }
   const setCtl = (id: string, patch: Partial<Ctl>) => update((k) => ({ ...k, ctls: k.ctls.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
 
   // ---- learn -------------------------------------------------------------
@@ -449,6 +473,19 @@
                 <Select label="Mode" value={one.mode ?? 'auto'} onchange={(v) => setCtl(one.id, { mode: v === 'auto' ? undefined : v })}
                   options={MODES.filter((m) => m.for.includes('encoder')).map((m) => ({ value: m.id, label: m.id === 'auto' ? 'Absolute' : m.label }))} />
               {/if}
+              {#if rangeOk(one)}
+                <span class="rg">
+                {#if rangeL?.id === one.id}
+                  <span class="rl">Move it to both ends<span class="m">{rangeL.hi >= rangeL.lo ? `${(rangeL.lo * 100).toFixed(1)} – ${(rangeL.hi * 100).toFixed(1)} %` : '…'}</span></span>
+                  <button type="button" class="tile c xs" disabled={!(rangeL.hi - rangeL.lo > 0.2)} onclick={rangeDone}>Done</button>
+                  <button type="button" class="tile c xs" onclick={() => (rangeL = null)}>Cancel</button>
+                {:else}
+                  <span class="dim">Range</span><span class="m rv">{rangeText(one.range)}</span>
+                  <button type="button" class="tile c xs" title="Move the control to both ends; Pult takes them as 0 and full" onclick={() => (rangeL = { id: one.id, lo: 1, hi: 0 })}>Learn range</button>
+                  {#if one.range}<button type="button" class="tile c xs" onclick={() => setCtl(one.id, { range: undefined })}>Full range</button>{/if}
+                {/if}
+                </span>
+              {/if}
               {#if one.control}<button type="button" class="tile c xs" onclick={() => setCtl(one.id, { control: undefined })}>Forget {controlLabel(one.control)}</button>{/if}
             {/if}
           {:else}
@@ -558,6 +595,9 @@
   input { height: 28px; background: #101010; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 6px; font: inherit; font-size: 12px; min-width: 0; }
   input.n { width: 56px; }
   .nmi { width: 180px; }
+  .rl { display: inline-flex; gap: 8px; align-items: baseline; color: var(--sel, #e6b84a); font-size: 12px; }
+  .rv { font-size: 12px; color: #d8d8d8; }
+  .rg { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
   .tpl { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px; padding: 3px; }
   .tp { min-height: 76px; padding: 8px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; }
   .tp .row { display: flex; justify-content: space-between; width: 100%; gap: 8px; }
