@@ -426,13 +426,13 @@
       sub: one.obj ? objWords(one.obj) : undefined, v: one.obj ? objName(one.obj) || objWords(one.obj) : 'None (drawing)' });
     if (kinds.length !== 1) return out;
     const k = kinds[0], a = allSame((i) => i.action ?? 'default');
-    out.push({ k: 'Tap', wide: true, dd: actSpec, sub: a === 'default' ? 'Default' : undefined, v: a === undefined ? '–' : a === 'default' ? defaultDoes(k)[0].toUpperCase() + defaultDoes(k).slice(1) : ACTION_LABEL[a].replace('…', '') });
+    out.push({ k: 'Tap', wide: !((k === 'group' || k === 'preset' || k === 'matricks') && a === 'into'), dd: actSpec, sub: a === 'default' ? 'Default' : undefined, v: a === undefined ? '–' : a === 'default' ? defaultDoes(k)[0].toUpperCase() + defaultDoes(k).slice(1) : ACTION_LABEL[a].replace('…', '') });
     if ((k === 'group' || k === 'preset' || k === 'matricks') && a === 'into') {
       const t = allSame((i) => i.into), r = t !== undefined ? intoRows(k).find((x) => String(x.id) === t) : undefined;
-      out.push({ k: 'Into', col: POOL_COL[k], dd: () => intoSpec(k), sub: r ? String(r.id) : undefined, v: t === undefined ? (pickedItems.some((i) => i.into) ? '–' : 'Pick…') : r ? r.name || String(r.id) : t });
       const m = allSame((i) => i.intoMode ?? 'merge');
       out.push({ k: 'Copy as', dd: modeSpec, v: m === undefined ? '–' : m === 'overwrite' ? 'Overwrite' : 'Merge',
         tap: () => change((i) => ({ ...i, intoMode: m === 'merge' ? 'overwrite' : undefined })) });
+      out.push({ k: 'Into', wide: true, col: POOL_COL[k], dd: () => intoSpec(k), sub: r ? String(r.id) : undefined, v: t === undefined ? (pickedItems.some((i) => i.into) ? '–' : 'Pick…') : r ? r.name || String(r.id) : t });
     }
     if (k === 'preset' && a !== 'into') {
       const g = allSame((i) => i.obj?.group), gg = show?.groups.find((x) => x.id === g);
@@ -1324,7 +1324,7 @@
             {#if fnTiles.length}
               <div class="ftiles">
                 {#each fnTiles as t (t.k)}
-                  <button type="button" class="st" class:wide={t.wide} class:sel={fnList?.key === t.k} style={t.col ? `--pc:${t.col}` : ''} class:pc={!!t.col}
+                  <button type="button" class="st" class:wide={t.wide} class:w3={!t.wide && t.k === 'Tap'} class:w2={!t.wide && t.k !== 'Tap'} class:sel={fnList?.key === t.k} style={t.col ? `--pc:${t.col}` : ''} class:pc={!!t.col}
                     aria-haspopup="listbox" onclick={(e) => (t.tap ? t.tap() : openFn(t.k, e.currentTarget, t.dd))}
                     use:holdAction={() => fnHold && (fnList = { key: t.k, spec: t.dd, at: fnHold })} onpointerdown={(e) => (fnHold = e.currentTarget.getBoundingClientRect())}>
                     <span class="lbl">{t.k}{#if t.sub}<span class="sub">{t.sub}</span>{/if}</span><span class="vv">{t.v}</span><span class="ch">›</span></button>
@@ -1497,8 +1497,13 @@
   .tabs { display: flex; gap: 2px; padding: 0 3px 3px; border-bottom: 1px solid var(--line); }
   .tabs .tool { flex: 1; min-width: 0; }
   .edb { flex: 1; overflow: auto; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
-  .ftiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-top: 4px; }
-  .ftiles .wide { grid-column: span 2; }
+  .ftiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; margin-top: 4px; }
+  .ftiles .wide { grid-column: span 5; }
+  .ftiles .w3 { grid-column: span 3; }
+  .ftiles .w2 { grid-column: span 2; }
+  .ftiles .w2, .ftiles .w3 { padding: 7px 8px; }
+  .ftiles .w2 .vv, .ftiles .w3 .vv { font-size: 16px; padding-right: 0; }
+  .ftiles .w2 .ch, .ftiles .w3 .ch { display: none; }
   .st { position: relative; height: 62px; background: var(--tile); border: 1px solid var(--tile-line); color: var(--text); text-align: left; padding: 7px 10px;
     display: flex; flex-direction: column; justify-content: space-between; font: inherit; border-radius: 0; min-width: 0; }
   .st.pc { border-left: 4px solid var(--pc); }
