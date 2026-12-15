@@ -159,16 +159,23 @@ function mergeSteps(p: Phaser, fresh: PhaserStep[], attrs: string[], rel: boolea
   const at = starts ?? fresh.map((_, k) => k / fresh.length);
   const others = new Set<string>();
   for (const s of p.steps) for (const k of [...Object.keys(s.values), ...Object.keys(s.relative ?? {})]) if (!attrs.includes(k)) others.add(k);
+  const oldStarts = p.steps.length ? timeline(old)[0] : [];
+  const oldAt = (x: number) => { let i = 0; for (let k = 0; k < oldStarts.length; k++) if (oldStarts[k] <= x + 1e-9) i = k; return i; };
   const keepAbs = rel && p.mode !== 'relative';
   const keepRel = !rel && p.mode !== 'relative';
   const steps: PhaserStep[] = fresh.map((st, k) => {
     const out: PhaserStep = { values: {}, accel: st.accel, decel: st.decel, ...(st.transition !== undefined ? { transition: st.transition } : {}) };
-    if (st.ease) out.ease = st.ease;
+    if (st.ease) out.ease = { ...st.ease };
     for (const [a, v] of Object.entries(st.values)) {
       if (own || !rel) out.values[a] = v;
       else (out.relative ??= {})[a] = v;
     }
     for (const a of others) {
+      // Keep their Accel / Decel too, so a linear dimmer ramp stays linear
+      // (the new steps would give them the form's ease).
+      const j = oldAt(at[k]), exact = Math.abs(oldStarts[j] - at[k]) < 1e-6;
+      const sj = p.steps[j], sd = exact ? sj : p.steps[(j + 1) % p.steps.length];
+      (out.ease ??= {})[a] = [sj.ease?.[a]?.[0] ?? sj.accel ?? -1, sd.ease?.[a]?.[1] ?? sd.decel ?? -1];
       const av = layerValue(old, a, at[k], false), rv = layerValue(old, a, at[k], true);
       if (p.mode === 'relative') { if (rv !== undefined) out.values[a] = round(rv); continue; }
       if (av !== undefined) out.values[a] = round(av);

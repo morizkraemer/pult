@@ -264,6 +264,18 @@ class PhaserEdit {
     return feat.filter((x) => Object.entries(pr?.values ?? {}).some(([f, v]) => sel.has(String(mainOf(f as unknown as FixtureId))) && v[x] !== undefined));
   }
 
+  /** Programmer phaser (its own, not a called preset) running on the selection; newest first. */
+  #selectionPhaser(): number | null {
+    const show = engine.show, pr = engine.snap?.state.programmer;
+    if (!show || !pr) return null;
+    const sel = new Set(pr.selection.map((f) => String(mainOf(f))));
+    for (const l of [...pr.lines].reverse()) {
+      if (!('phaser' in l.content)) continue;
+      if (lineFixtures(show, l).some((f) => sel.has(String(mainOf(f))))) return l.content.phaser.id;
+    }
+    return null;
+  }
+
   async startNew(): Promise<number> {
     const feat = this.featureGroup.attributes;
     // MA3: a phaser moves what you touched. Attributes of this feature
@@ -320,8 +332,21 @@ class PhaserEdit {
     // Position: relative around where the fixtures point, 20 BPM, a 4-beat
     // cycle (the MA3 circle's 12 s). Else an absolute wave, a beat a cycle.
     const rel = attrs.every((a) => a === 'Pan' || a === 'Tilt');
-    const base: Phaser = rel ? { ...circle(0, ''), steps: [] } : wave(0, '', attrs[0], 0, 0);
     const [lo, hi] = defaultSwing(attrs[0], rel);
+    // MA3 has one phaser in the programmer: a programmer phaser already on
+    // the selection (e.g. Dimmer steps) takes the form, on its own timing.
+    // Its other attributes are read again at the form's step starts.
+    const own = this.#selectionPhaser();
+    if (own !== null) {
+      this.chosen = { prog: own };
+      this.#layer = null; this.#view = null; this.#both = null;
+      this.chosenAttr = attrs[0];
+      this.update((q) => { if (!rel) toLayered(q); unlinkShape(q); applyForm(q, f, attrs, rel, (hi - lo) / 2); });
+      this.flush();
+      this.step = 0;
+      return own;
+    }
+    const base: Phaser = rel ? { ...circle(0, ''), steps: [] } : wave(0, '', attrs[0], 0, 0);
     base.steps = [lo, hi].map((v) => ({ values: Object.fromEntries(attrs.map((a) => [a, v])), accel: -1, decel: -1, ...(rel ? { width: 2 } : {}) }));
     applyForm(base, f, attrs, rel);
     return this.#apply(base, attrs[0]);
