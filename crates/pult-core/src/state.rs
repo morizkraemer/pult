@@ -8,6 +8,9 @@ use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// How close to 0 or 1 an executor fader counts as at that end.
+const FADER_END: f32 = 0.002;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EngineState {
     pub programmer: Programmer,
@@ -788,7 +791,14 @@ impl EngineState {
         let e = show
             .executor(exec)
             .ok_or(StateError::Unknown("executor", exec))?;
-        let v = clamp01(v);
+        // Controllers often stop a step short of the ends (the F1's knobs
+        // bottom out at 1/4096): that last step counts as the end, or an
+        // X-Fade never completes its cue and auto start/stop never fire.
+        let v = match clamp01(v) {
+            v if v <= FADER_END => 0.0,
+            v if v >= 1.0 - FADER_END => 1.0,
+            v => v,
+        };
         let old = self.fader(exec);
         self.faders.insert(exec, v);
         // MA3: the master level belongs to the sequence, so every executor

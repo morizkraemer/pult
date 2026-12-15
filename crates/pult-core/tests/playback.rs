@@ -781,3 +781,15 @@ fn temp_fader_runs_the_cue_timeline() {
     st.set_fader(&show, 1, 0.0, 52.0).unwrap();
     assert!(!st.playbacks.contains_key(&1) || st.playbacks[&1].release.is_some());
 }
+
+#[test]
+fn crossfade_completes_a_step_short_of_the_end() {
+    let mut show = sample_show();
+    show.executors[0].fader = FaderFunction::Crossfade;
+    let mut st = EngineState::default();
+    st.set_fader(&show, 1, 0.5, 0.0).unwrap();
+    st.set_fader(&show, 1, 1.0 / 4096.0, 1.0).unwrap(); // a 14-bit knob's bottom
+    assert!(st.playbacks[&1].manual.is_none(), "cue 1 done");
+    st.set_fader(&show, 1, 0.5, 2.0).unwrap();
+    assert_eq!(st.playbacks[&1].cue, 1, "the next move is a new Go");
+}
