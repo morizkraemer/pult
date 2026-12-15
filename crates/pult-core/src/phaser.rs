@@ -192,6 +192,48 @@ pub fn timeline(p: &Phaser) -> (Vec<f32>, Vec<f32>) {
     (s, d)
 }
 
+/// [`timeline`] for one attribute: its own step widths (MA3 Width per
+/// attribute) where it has any. Without a Measure they are scaled to the
+/// phaser's cycle, so the attribute keeps the phaser's speed.
+pub fn timeline_of(p: &Phaser, attr: &Attribute) -> (Vec<f32>, Vec<f32>) {
+    if !p.steps.iter().any(|s| s.widths.contains_key(attr)) {
+        return timeline(p);
+    }
+    let beats = p.cycle_beats();
+    let ws: Vec<f32> = (0..p.steps.len())
+        .map(|i| {
+            p.steps[i]
+                .widths
+                .get(attr)
+                .copied()
+                .unwrap_or_else(|| p.step_width(i))
+                .max(0.0)
+        })
+        .collect();
+    let sum: f32 = ws.iter().sum();
+    let k = if p.measure.is_none() && sum > 0.0 {
+        beats / sum
+    } else {
+        1.0
+    };
+    let n = ws.len();
+    let mut s = Vec::with_capacity(n);
+    let mut d = Vec::with_capacity(n);
+    let mut at = 0.0;
+    for (i, w) in ws.iter().enumerate() {
+        let w = w * k;
+        if beats > 0.0 {
+            s.push((at / beats).min(1.0));
+            d.push((w / beats).min((1.0 - at / beats).max(0.0)));
+        } else {
+            s.push(i as f32 / n as f32);
+            d.push(0.0);
+        }
+        at += w;
+    }
+    (s, d)
+}
+
 /// Start of every step in the cycle (0..1).
 pub fn step_starts(p: &Phaser) -> Vec<f32> {
     timeline(p).0
@@ -355,7 +397,7 @@ pub fn unit_layer_value(
     }
 
     let x = x.rem_euclid(1.0);
-    let (starts, durs) = timeline(p);
+    let (starts, durs) = timeline_of(p, attr);
     // Steps that fill the cycle can add up a hair short of 1 in f32: no
     // rest then (it would flash intensity to 0 for a frame).
     let end = starts[n - 1] + durs[n - 1];
@@ -478,7 +520,7 @@ fn turning_points(p: &Phaser, attr: &Attribute, unit: Option<FixtureId>) -> Vec<
         vals.push(last);
     }
     let n = vals.len();
-    let (starts, durs) = timeline(p);
+    let (starts, durs) = timeline_of(p, attr);
     let end = starts[n - 1] + durs[n - 1];
     let rest = (end < 1.0 - 1e-4).then(|| {
         if attr.is_intensity() && !rel {

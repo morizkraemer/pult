@@ -425,9 +425,9 @@ class PhaserEdit {
     const abs = p.mode !== 'relative' && (has(s.values) || fx);
     return abs && rel ? 'Abs+Rel' : rel ? 'Rel' : 'Abs';
   }
-  readonly starts: number[] = $derived.by(() => { const p = this.phaser; return p ? stepStarts(p) : []; });
+  readonly starts: number[] = $derived.by(() => { const p = this.phaser; return p ? stepStarts(p, this.attr) : []; });
   /** Where the steps sit on the curve, Width applied (MA3: narrow steps follow on sooner). */
-  readonly shown: number[] = $derived.by(() => { const p = this.phaser; return p ? timeline(p)[0] : []; });
+  readonly shown: number[] = $derived.by(() => { const p = this.phaser; return p ? timeline(p, this.attr)[0] : []; });
   /** Where the motion ends in the cycle (1 at full width). */
   readonly end: number = $derived.by(() => {
     const p = this.phaser;

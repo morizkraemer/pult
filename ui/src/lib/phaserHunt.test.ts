@@ -55,3 +55,23 @@ describe('phaser editor', () => {
     }
   });
 });
+
+import { setStarts, stepStarts } from './phaser';
+describe('Width per attribute', () => {
+  it('moving Tilt in time alone leaves the dimmer curve', () => {
+    const p = { id: 1, name: '', bpm: 60, timing: 2, width: 1, steps: [
+      { values: { Dimmer: 0 }, relative: { Tilt: 0 }, accel: 0, decel: 0 },
+      { values: { Dimmer: 1 }, relative: { Tilt: -0.23 }, accel: 0, decel: 0 }] } as unknown as Phaser;
+    const dim = [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => at(p, 'Dimmer', t, false));
+    const st = stepStarts(p, 'Tilt');
+    st[1] = 0.8;
+    setStarts(p, st, ['Tilt']);
+    expect([0.1, 0.3, 0.5, 0.7, 0.9].map((t) => at(p, 'Dimmer', t, false))).toEqual(dim);
+    expect(stepStarts(p, 'Tilt')[1]).toBeCloseTo(0.8, 5);
+    expect(at(p, 'Tilt', 0.8, true)).toBeCloseTo(-0.23, 4);
+    // All ticked again: one timing for every attribute.
+    setStarts(p, stepStarts(p, 'Tilt'));
+    expect(stepStarts(p, 'Dimmer')[1]).toBeCloseTo(0.8, 5);
+    expect(p.steps.every((s) => s.widths === undefined)).toBe(true);
+  });
+});

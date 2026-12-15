@@ -579,6 +579,9 @@ impl Show {
                 if let Some(sw) = &mut st.width {
                     time(sw, || w("step width"), &mut out);
                 }
+                for sw in st.widths.values_mut() {
+                    time(sw, || w("step width"), &mut out);
+                }
             }
         }
         out
@@ -1755,6 +1758,11 @@ pub struct PhaserStep {
     /// phaser's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<f32>,
+    /// MA3 Width per attribute: an attribute's own width for this step
+    /// (beats), over `width`. Without a Measure an attribute's widths are
+    /// scaled to the phaser's cycle (phaser::timeline_of).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub widths: BTreeMap<Attribute, f32>,
     /// Overrides the phaser's transition for this step (the fade out of
     /// this step into the next).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1810,6 +1818,7 @@ impl PhaserStep {
             relative: AttributeValues::new(),
             legacy_length: 1.0,
             width: None,
+            widths: BTreeMap::new(),
             transition: None,
             accel: SMOOTH,
             decel: SMOOTH,
@@ -1833,6 +1842,8 @@ impl<'de> Deserialize<'de> for PhaserStep {
             length: f32,
             #[serde(default)]
             width: Option<f32>,
+            #[serde(default)]
+            widths: BTreeMap<Attribute, f32>,
             #[serde(default)]
             transition: Option<f32>,
             #[serde(default)]
@@ -1867,6 +1878,7 @@ impl<'de> Deserialize<'de> for PhaserStep {
                 relative: f.relative,
                 legacy_length: f.length,
                 width: f.width,
+                widths: f.widths,
                 transition: f.transition,
                 accel: f.accel.unwrap_or(f.curve_out.accel()),
                 decel: f.decel.unwrap_or(f.curve_in.accel()),

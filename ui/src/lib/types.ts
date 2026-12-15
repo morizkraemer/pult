@@ -55,6 +55,8 @@ export interface PhaserStep {
   relative?: AttributeValues;
   /** This step's width in beats (MA3 Width, 1 = 100 %); missing = the phaser's. Transition overrides the phaser's. */
   width?: number | null; transition?: number | null;
+  /** MA3 Width per attribute: this attribute's own step width (beats), over the step's; set by moving one attribute's step in time with the others unticked. */
+  widths?: Record<string, number>;
   /** MA3 Accel / Decel (proportional): -1 = eased (default), 0 = linear, 2 = abrupt. */
   accel?: number; decel?: number;
   /** Accel / Decel per attribute, over the step's (a circle eases Pan and Tilt apart). */

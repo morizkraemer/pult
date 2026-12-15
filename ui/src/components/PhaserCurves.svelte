@@ -7,7 +7,7 @@
   // (past 10 px) to move the step in time.
   import { startDrag } from '../lib/drag';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
-  import { cycleBeats, layerValue, motionEnd, setStarts, stepStarts } from '../lib/phaser';
+  import { cycleBeats, layerValue, motionEnd, setStarts, stepStarts, timeline } from '../lib/phaser';
   import { SHORT } from '../lib/attributes';
   import type { Phaser } from '../lib/types';
 
@@ -26,7 +26,7 @@
   const beats = $derived(p ? cycleBeats(p) : 1);
   const beatLines = $derived(Array.from({ length: Math.max(0, Math.min(64, Math.round(beats * 4)) - 1) }, (_, k) => ({ x: (k + 1) / (beats * 4), bold: (k + 1) % 4 === 0 })));
 
-  type Row = { key: string; a: string; rel: boolean; vals: number[]; lo: number; hi: number; path: string; out?: string };
+  type Row = { key: string; a: string; rel: boolean; at: number[]; vals: number[]; lo: number; hi: number; path: string; out?: string };
   const rows = $derived.by<Row[]>(() => {
     if (!p || !W) return [];
     const flat = { ...p, size: 1 } as Phaser;
@@ -49,7 +49,7 @@
         d += `${k ? 'L' : 'M'}${X(k / N).toFixed(1)} ${yIn(v, lo, hi).toFixed(1)}`;
         if (both) out += `${k ? 'L' : 'M'}${X(k / N).toFixed(1)} ${yIn(Math.max(0, Math.min(1, v + (layerValue(flat, a, k / N, true) ?? 0))), lo, hi).toFixed(1)}`;
       }
-      return { key: `${a}:${rel}`, a, rel, vals, lo, hi, path: d, out: both ? out : undefined };
+      return { key: `${a}:${rel}`, a, rel, at: timeline(p, a)[0], vals, lo, hi, path: d, out: both ? out : undefined };
     });
   });
   function yIn(v: number, lo: number, hi: number) { return HEAD + PADY + (1 - (v - lo) / (hi - lo)) * Math.max(1, plotH - 2 * PADY); }
@@ -79,9 +79,13 @@
       pe.putAt(q, i, row.a, row.rel, v);
       for (const o of others) pe.putAt(q, i, o.a, o.rel, Math.round((o.vals[i] + (v - drag!.v0)) * 100) / 100);
       if (timed && i > 0) {
-        const st = stepStarts(q);
+        // MA3: unticked attributes are left alone, their timing too (Width
+        // per attribute). All ticked: the step moves for every attribute.
+        const moving = [row.a, ...pe.attrs.filter((a) => a !== row.a && pe.on(a) && pe.on(row.a))];
+        const alone = pe.attrs.some((a) => !moving.includes(a));
+        const st = stepStarts(q, row.a);
         st[i] = Math.max(st[i - 1] + 0.01, Math.min((st[i + 1] ?? motionEnd(q)) - 0.01, Math.round(x * 200) / 200));
-        setStarts(q, st);
+        setStarts(q, st, alone ? [...new Set(moving)] : undefined);
       }
     });
   }
@@ -98,7 +102,7 @@
         {#if r.rel}<line x1={PADX} x2={W - PADX} y1={yIn(0, r.lo, r.hi)} y2={yIn(0, r.lo, r.hi)} class="zero" />{/if}
         <path d={r.path} class="line" class:under={!!r.out} />
         {#if r.out}<path d={r.out} class="out" />{/if}
-        {#each pe.shown as s, i}
+        {#each r.at as s, i}
           <circle cx={X(s)} cy={yIn(r.vals[i], r.lo, r.hi)} r="14" class="hit" role="slider" tabindex="-1" aria-label="{r.a} {r.rel ? 'Rel' : 'Abs'} step {i + 1}"
             aria-valuenow={Math.round(r.vals[i] * 100)} onpointerdown={(e) => grab(e, r, i)} />
           <rect x={X(s) - 4} y={yIn(r.vals[i], r.lo, r.hi) - 4} width="8" height="8" class="sq" class:rel={r.rel} class:on={pe.picked(i)} pointer-events="none" />

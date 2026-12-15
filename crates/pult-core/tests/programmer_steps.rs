@@ -444,7 +444,10 @@ fn a_dimmer_step_joins_a_relative_position_phaser() {
     assert_eq!(p.mode, PhaserMode::Absolute);
     let attrs = pult_core::phaser::attributes(p);
     assert!(attrs.contains(&Attribute::Pan) && attrs.contains(&Attribute::Dimmer));
-    assert!(p.steps.iter().all(|s| !s.values.contains_key(&Attribute::Pan)));
+    assert!(p
+        .steps
+        .iter()
+        .all(|s| !s.values.contains_key(&Attribute::Pan)));
     let after: Vec<f32> = (0..8)
         .map(|k| val(&show, &st, k as f64 * 0.37, 31, Attribute::Pan))
         .collect();

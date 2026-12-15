@@ -106,11 +106,17 @@ export function phaserPresets(show: Show) {
  * step lasts its Width in beats, steps follow each other, the cycle is
  * Measure beats (else all widths). Port of phaser.rs timeline().
  */
-export function timeline(p: Phaser): [number[], number[]] {
+export function timeline(p: Phaser, attr?: string): [number[], number[]] {
   const beats = cycleBeats(p), n = p.steps.length, s: number[] = [], d: number[] = [];
+  // An attribute with its own step widths (phaser.rs timeline_of): without
+  // a Measure they are scaled to the phaser's cycle, so it keeps its speed.
+  const own = attr !== undefined && p.steps.some((st) => st.widths?.[attr] !== undefined);
+  const ws = p.steps.map((st, i) => (own ? Math.max(0, st.widths?.[attr!] ?? stepWidth(p, i)) : stepWidth(p, i)));
+  const sum = ws.reduce((a, b) => a + b, 0);
+  const k = own && p.measure == null && sum > 0 ? beats / sum : 1;
   let at = 0;
   for (let i = 0; i < n; i++) {
-    const w = stepWidth(p, i);
+    const w = ws[i] * k;
     if (beats > 0) {
       s.push(Math.min(1, at / beats));
       d.push(Math.min(w / beats, Math.max(0, 1 - at / beats)));
@@ -121,8 +127,8 @@ export function timeline(p: Phaser): [number[], number[]] {
 }
 
 /** Start of every step in the cycle (0..1). */
-export function stepStarts(p: Phaser): number[] {
-  return timeline(p)[0];
+export function stepStarts(p: Phaser, attr?: string): number[] {
+  return timeline(p, attr)[0];
 }
 
 /**
@@ -130,11 +136,15 @@ export function stepStarts(p: Phaser): number[] {
  * cycle, ascending, first 0). The motion still ends where it did (a rest
  * before the measure ends stays a rest); the cycle keeps its beats.
  */
-export function setStarts(p: Phaser, starts: number[]) {
+export function setStarts(p: Phaser, starts: number[], attrs?: string[]) {
   const beats = cycleBeats(p) || p.steps.length;
   const end = motionEnd(p);
   p.steps.forEach((s, i) => {
-    s.width = Math.max(0.001, ((i + 1 < starts.length ? starts[i + 1] : end) - starts[i]) * beats);
+    const w = Math.max(0.001, ((i + 1 < starts.length ? starts[i + 1] : end) - starts[i]) * beats);
+    // MA3 Width per attribute: only `attrs` move, the others keep their timing.
+    if (attrs) { s.widths = { ...(s.widths ?? {}) }; for (const a of attrs) s.widths[a] = w; return; }
+    s.width = w;
+    delete s.widths;
   });
 }
 
@@ -246,7 +256,7 @@ export function layerValue(p: Phaser, attr: string, x: number, rel: boolean, uni
   const vals = p.steps.map((s) => (last = layerOf(p, s, attr, rel, unit) ?? (rel ? 0 : last!)));
 
   x = mod1(x);
-  const [starts, durs] = timeline(p);
+  const [starts, durs] = timeline(p, attr);
   // After the last step (a rest before the measure ends): intensity off, others rest at step 1.
   const end = starts[n - 1] + durs[n - 1];
   // Steps that fill the cycle can add up a hair short of 1: no rest then (phaser.rs).
