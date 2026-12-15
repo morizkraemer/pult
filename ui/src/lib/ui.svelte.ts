@@ -12,7 +12,7 @@ import { patchDraft } from './patchDraft.svelte';
 import { help } from './help.svelte';
 import { putMacro, readMacros, waitSeconds, type Macro } from './macros';
 import type { AppearanceAction, LayoutAction } from './commandline';
-import { POOLS, copyInList, deleteInList, followInLayouts, followLooks, labelInList, netMoves, shiftMoves, type Follow, type PoolAction, type PoolKind } from './pools';
+import { POOLS, copyInList, copyManyInList, deleteInList, followInLayouts, followLooks, labelInList, netMoves, shiftMoves, type Follow, type PoolAction, type PoolKind } from './pools';
 import { withLook } from './appearance';
 import { matricks } from './matricksState.svelte';
 import { arrange, copyElements, freeRow, nextElem, place, readLayouts, type Layout, type LayoutItem } from './layouts';
@@ -239,6 +239,11 @@ class Ui {
     if (a.kind === 'view') {
       if (a.op === 'delete') return screens.deleteViews(a.ids);
       if (a.op === 'label') return screens.label(a.id, a.name);
+      if (a.ids && a.ids.length > 1) {
+        const moves = screens.copyViews(a.ids, a.to, a.op === 'move', a.overwrite);
+        if (moves.length) await this.follow({ kind: 'view', moves: moves.map(([x, y]) => [String(x), String(y)]) });
+        return;
+      }
       const ids = screens.views.map((v) => v.id);
       const moves: [number, number][] = a.op === 'move' && a.id !== a.to ? (ids.includes(a.to) ? netMoves(shiftMoves(ids, a.id, a.to, Math.max(...ids) + 1)) : [[a.id, a.to]]) : [];
       screens.copyView(a.id, a.to, a.op === 'move', a.overwrite);
@@ -249,7 +254,7 @@ class Ui {
     const L = this.uiLists[a.kind] as unknown as { list: () => { id: number; name?: string }[]; save: (l: { id: number; name?: string }[]) => Promise<unknown> };
     if (a.op === 'delete') return void (await L.save(deleteInList(L.list(), word, a.ids)));
     if (a.op === 'label') return void (await L.save(labelInList(L.list(), word, a.id, a.name || (a.kind === 'layout' ? `Layout ${a.id}` : ''))));
-    const r = copyInList(L.list(), word, a.id, a.to, a.op === 'move', a.overwrite);
+    const r = a.ids && a.ids.length > 1 ? copyManyInList(L.list(), word, a.ids, a.to, a.op === 'move', a.overwrite) : copyInList(L.list(), word, a.id, a.to, a.op === 'move', a.overwrite);
     await L.save(r.list);
     if (r.moves.length) await this.follow({ kind: a.kind, moves: r.moves.map(([x, y]) => [String(x), String(y)]) });
   }
@@ -534,6 +539,14 @@ class Ui {
     const verb0 = toks[0]?.toLowerCase() ?? '';
     const copying = ['copy', 'cop', 'co', 'move', 'mov', 'mo'].includes(verb0);
     const hasAt = toks.some((t) => /^(at|@)$/i.test(t));
+    // Copy, tap, Thru (or + / -), tap: the tap ends the range of sources
+    // (MA3); the next tap is the target.
+    const kind = words.split(/\s+/)[0]?.toLowerCase();
+    if (copying && !hasAt && toks.length > 2 && /^(thru|through|t|\+|-)$/i.test(toks[toks.length - 1]) && !!kind && kind.startsWith(toks[1].toLowerCase())) {
+      this.type(words.split(/\s+/).slice(1).join(' '));
+      this.echo = { text: `${this.line}: now tap where they go`, error: false };
+      return;
+    }
     if (copying && toks.length > 1 && !hasAt) this.type('At');
     // MA3 Assign, tap an appearance, tap the object: At goes in between and it runs.
     if (/^ass\w*\s+(appearance|ap\w*)\s+\d+$/i.test(this.line.trim()) && !/^Appearance /.test(words)) {

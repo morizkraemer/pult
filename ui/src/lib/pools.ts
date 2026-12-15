@@ -72,7 +72,7 @@ export type PoolAction =
   | { kind: PoolKind; op: 'store'; id?: number; name?: string }
   | { kind: PoolKind; op: 'delete'; ids: number[] }
   | { kind: PoolKind; op: 'label'; id: number; name: string }
-  | { kind: PoolKind; op: 'copy' | 'move'; id: number; to: number; overwrite?: boolean };
+  | { kind: PoolKind; op: 'copy' | 'move'; id: number; to: number; overwrite?: boolean; /** several objects (MA3 Thru / +); `id` is the first */ ids?: number[] };
 
 /** A Move renumbered these (ids as words: "3", presets "4.3"): references in the ui map follow. */
 export interface Follow { kind: PoolKind; moves: [string, string][] }
@@ -95,6 +95,75 @@ export function shiftMoves(used: Iterable<number>, from: number, to: number, tem
   for (const c of [...chain].reverse()) out.push([c, c + 1]);
   out.push([ring ? temp : from, to]);
   return out;
+}
+
+/** MA3 Copy / Move of several objects: they land from `to` on and keep
+ * their spacing (Group 1 + 3 At 10 gives 10 and 12). */
+export function spacedTargets(srcs: number[], to: number): number[] {
+  const lo = Math.min(...srcs);
+  return srcs.map((s) => to + s - lo);
+}
+
+/**
+ * Move several objects at once, the MA3 way: they land spaced from `to`;
+ * objects in the way shift on, each to the next slot that is free (the
+ * movers' old slots count as free). Returns single moves into empty slots,
+ * in order (through a free slot past the end where a chain closes in a ring).
+ */
+export function multiMoves(used: Iterable<number>, srcs: number[], to: number): [number, number][] {
+  const all = [...new Set(used)];
+  const S = [...new Set(srcs)].sort((a, b) => a - b);
+  const T = spacedTargets(S, to);
+  if (T.some((t) => t < 1)) throw new Error('pool slots start at 1');
+  if (S.length === 1) return S[0] === to ? [] : shiftMoves(all, S[0], to, Math.max(...all, to) + 1);
+  const want = new Map<number, number>(S.map((s, i) => [s, T[i]]));
+  const blocked = new Set(T);
+  for (const o of all.filter((x) => !want.has(x)).sort((a, b) => a - b)) {
+    let n = o;
+    while (blocked.has(n)) n++;
+    blocked.add(n);
+    if (n !== o) want.set(o, n);
+  }
+  const pending = [...want].filter(([a, b]) => a !== b);
+  const occ = new Set(all);
+  let temp = Math.max(...all, ...want.values()) + 1;
+  const out: [number, number][] = [];
+  while (pending.length) {
+    const i = pending.findIndex(([, b]) => !occ.has(b));
+    const [a, b] = i >= 0 ? pending.splice(i, 1)[0] : pending.shift()!;
+    const dest = i >= 0 ? b : temp++;
+    out.push([a, dest]);
+    occ.delete(a); occ.add(dest);
+    if (dest !== b) pending.push([dest, b]);
+  }
+  return out;
+}
+
+/** Copy several objects: [from, to] pairs, spaced from `to`, in an order
+ * where no source is overwritten before it is read. */
+export function copyPairs(srcs: number[], to: number): [number, number][] {
+  const S = [...new Set(srcs)].sort((a, b) => a - b);
+  const T = spacedTargets(S, to);
+  if (T.some((t) => t < 1)) throw new Error('pool slots start at 1');
+  const pairs = S.map((s, i): [number, number] => [s, T[i]]).filter(([a, b]) => a !== b);
+  return to > S[0] ? pairs.reverse() : pairs;
+}
+
+/** Pool slot numbers an object names: Thru takes the objects in between
+ * (open Thru to the end), + adds, - takes out. Only objects that exist. */
+export function expandSlots(spans: { from: string; to?: string; sign: 1 | -1 }[], used: number[], word: string, name: (n: number) => string = (n) => `${word} ${n}`): number[] {
+  const have = new Set(used);
+  const out = new Set<number>();
+  for (const s of spans) {
+    const a = Number(s.from), b = s.to === undefined ? a : Number(s.to);
+    if (!Number.isFinite(a) || Number.isNaN(b)) throw new Error(`${word} numbers, such as ${word} 1 Thru 4`);
+    const [lo, hi] = a <= b ? [a, b] : [b, a];
+    const hit = s.to === undefined ? (have.has(a) ? [a] : []) : used.filter((x) => x >= lo && x <= hi);
+    if (s.to === undefined && !hit.length && s.sign === 1) throw new Error(`no ${name(a)}`);
+    for (const x of hit) (s.sign === 1 ? out.add(x) : out.delete(x));
+  }
+  if (!out.size) throw new Error(`no ${word} there`);
+  return [...out].sort((a, b) => a - b);
 }
 
 /** The whole Move as old -> new numbers (a chain through `temp` collapses). */
@@ -131,6 +200,24 @@ export function copyInList<T extends Item>(list: T[], word: string, id: number, 
   }
   if (!moving) return { list: put(list, { ...fresh(src), id: to }), moves: [] };
   return { list: put(list.filter((x) => x.id !== id), { ...src, id: to }), moves: [[id, to]] };
+}
+
+/** Copy / Move several objects inside a ui-map list (MA3 spacing and shifting, see multiMoves). */
+export function copyManyInList<T extends Item>(list: T[], word: string, ids: number[], to: number, moving: boolean, overwrite = false, fresh: (x: T) => T = (x) => x): { list: T[]; moves: [number, number][] } {
+  for (const id of ids) if (!list.some((x) => x.id === id)) throw new Error(`no ${word} ${id}`);
+  const put = (l: T[], x: T) => [...l.filter((y) => y.id !== x.id), x].sort((a, b) => a.id - b.id);
+  if (moving) {
+    const moves = multiMoves(list.map((x) => x.id), ids, to);
+    let l = list;
+    for (const [f, t] of moves) { const x = l.find((y) => y.id === f)!; l = put(l.filter((y) => y.id !== f), { ...x, id: t }); }
+    return { list: l, moves: netMoves(moves) };
+  }
+  const pairs = copyPairs(ids, to);
+  const taken = pairs.filter(([, b]) => list.some((x) => x.id === b));
+  if (taken.length && !overwrite) throw new Error(`${word} ${taken.map(([, b]) => b).join(', ')} not empty: add /Overwrite`);
+  let l = list;
+  for (const [f, t] of pairs) l = put(l, { ...fresh(l.find((y) => y.id === f)!), id: t });
+  return { list: l, moves: [] };
 }
 
 export function deleteInList<T extends Item>(list: T[], word: string, ids: number[]): T[] {

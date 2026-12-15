@@ -9,7 +9,7 @@ import { toMatricks, PRESET_POOLS, presetAddress, type Align, type Command, type
 import { MAX_PAGE, visibleExecutor } from './executors';
 import { allSlots, readControllers } from './controllers';
 import { readLayouts } from './layouts';
-import { POOLS, isPool, poolItems, shiftMoves, netMoves, type CopyOption, type Follow, type PoolAction, type PoolKind, type UiPools } from './pools';
+import { POOLS, isPool, poolItems, shiftMoves, netMoves, multiMoves, copyPairs, expandSlots, type CopyOption, type Follow, type PoolAction, type PoolKind, type UiPools } from './pools';
 export { shiftMoves, type CopyOption };
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
@@ -405,6 +405,8 @@ export function parse(text: string): Parsed {
       const last = current?.spans[current.spans.length - 1];
       // Cue 3 Thru (MA3): open-ended, up to the last cue of the sequence.
       if (last && current?.kind === 'cue' && !num(toks[i + 1])) { last.to = 'Infinity'; i++; continue; }
+      // Preset 4.3 Thru At 4.11, Group 5 Thru (MA3): to the last object of the pool.
+      if (last && current && isPool(current.kind) && !num(toks[i + 1])) { last.to = 'Infinity'; i++; continue; }
       if (!last || !num(toks[i + 1])) throw new Error('Thru needs a number on both sides');
       last.to = toks[i + 1]; i += 2; continue;
     }
@@ -814,6 +816,78 @@ function planCueCopy(p: Parsed, ctx: Context, first: ObjRef, opt: CopyOption | u
   const ordered = [...pairs.filter(([, t]) => !taken(t)), ...pairs.filter(([, t]) => taken(t))];
   if (ordered.length === 1) return { commands: [{ cmd: 'edit', ...edit(ordered[0]) }] };
   return { commands: [{ cmd: 'edit_batch', edits: ordered.map(edit) }] };
+}
+
+/**
+ * Copy / Move of several pool objects (MA3 Thru, open Thru, + and - lists).
+ * They land from the target on and keep their spacing. Move shifts what is
+ * in the way on; Copy onto taken slots asks Merge / Overwrite once for all.
+ * One edit batch, so one Oops; references follow each single move.
+ */
+function planPoolMany(p: Parsed, ctx: Context, first: ObjRef, opt: CopyOption | undefined, ask: (target: string, options: CopyOption[]) => Plan): Plan {
+  const k = first.kind as PoolKind, def = POOLS[k];
+  const Verb = p.verb === 'copy' ? 'Copy' : 'Move', moving = p.verb === 'move';
+  const askTaken = (taken: string[]) => ask(taken.length > 3 ? `${taken.slice(0, 3).join(', ')} …` : taken.join(', '), def.copyOver);
+  if (k === 'preset') {
+    const addr0 = String(poolRef(first.spans[0].from.includes('.') ? first.spans[0].from : parseInt(first.spans[0].from), ctx.presetKind));
+    const pool = addr0.split('.')[0];
+    const part = (x: string) => {
+      if (!x.includes('.')) return x;
+      const [a, b] = x.split('.');
+      if (a !== pool) throw new Error(`${Verb} takes presets of one pool, such as Preset ${pool}.1 Thru ${pool}.5`);
+      return b;
+    };
+    const inPool = ctx.show.presets.filter((x) => presetAddress(x).split('.')[0] === pool);
+    const numOf = (x: Preset) => Number(presetAddress(x).split('.')[1]);
+    const idAt = new Map(inPool.map((x) => [numOf(x), x.id]));
+    const srcs = expandSlots(first.spans.map((s) => ({ ...s, from: part(s.from), to: s.to === undefined ? undefined : part(s.to) })), [...idAt.keys()], 'Preset', (n) => `Preset ${pool}.${n}`);
+    let to: number | undefined;
+    const tRaw = p.at && 'preset' in p.at ? String(poolRef(p.at.preset, ctx.presetKind)) : p.at && 'level' in p.at ? (p.at.raw ?? String(p.at.level)) : undefined;
+    if (tRaw !== undefined) {
+      if (tRaw.includes('.') && tRaw.split('.')[0] !== pool) throw new Error(`a preset stays in its pool: ${Verb} … At ${pool}.<n>`);
+      to = Number(tRaw.includes('.') ? tRaw.split('.')[1] : tRaw);
+    }
+    if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} Preset ${pool}.1 Thru ${pool}.5 At <n>`);
+    const addr = (n: number) => `${pool}.${n}`;
+    if (moving) {
+      const moves = multiMoves(idAt.keys(), srcs, to);
+      if (!moves.length) throw new Error('the presets are there already');
+      const at = new Map(idAt);
+      const edits = moves.map(([a, b]) => { const id = at.get(a)!; at.delete(a); at.set(b, id); return { op: 'move_pool_item', pool: 'preset', from: id, to: b }; });
+      return { commands: [{ cmd: 'edit_batch', edits }], follow: { kind: 'preset', moves: netMoves(moves).map(([a, b]): [string, string] => [addr(a), addr(b)]) } };
+    }
+    const pairs = copyPairs(srcs, to);
+    const taken = pairs.filter(([, b]) => idAt.has(b));
+    if (taken.length && (!opt || !def.copyOver.includes(opt))) return askTaken(taken.map(([, b]) => `Preset ${addr(b)}`));
+    const edits = pairs.map(([a, b]) => ({ op: 'copy_pool_item', pool: 'preset', from: idAt.get(a)!, to: b, ...(idAt.has(b) ? { mode: opt } : {}) }));
+    return { commands: [{ cmd: 'edit_batch', edits }] };
+  }
+  const to = p.atObject?.kind === k ? single(p.atObject) : p.at && 'level' in p.at ? p.at.level : undefined;
+  if (to === undefined || !Number.isInteger(to) || to < 1) throw new Error(`${Verb} ${def.word} 1 Thru 4 At <n>`);
+  const items = poolItems(k, ctx.show, ctx.pools);
+  if (def.home === 'ui') {
+    // Views, macros, layouts: the screen moves them; it checks there when it has no list here.
+    const used = items?.map((x) => x.id);
+    const ids = used ? expandSlots(first.spans, used, def.word) : first.spans.filter((s) => s.sign === 1 && s.to === undefined).map((s) => Number(s.from));
+    if (!ids.length) throw new Error(`${Verb} ${def.word} 1 Thru 4 At <n>`);
+    if (!moving && used && opt !== 'overwrite') {
+      const taken = copyPairs(ids, to).filter(([, b]) => used.includes(b));
+      if (taken.length) return askTaken(taken.map(([, b]) => `${def.word} ${b}`));
+    }
+    return { commands: [], pool: { kind: k, op: moving ? 'move' : 'copy', id: ids[0], to, ids, ...(opt === 'overwrite' ? { overwrite: true } : {}) } };
+  }
+  const used = items!.map((x) => x.id);
+  const srcs = expandSlots(first.spans, used, def.word);
+  if (moving) {
+    const moves = multiMoves(used, srcs, to);
+    if (!moves.length) throw new Error(`the ${def.word.toLowerCase()}s are there already`);
+    return { commands: [{ cmd: 'edit_batch', edits: moves.map(([a, b]) => ({ op: 'move_pool_item', pool: k, from: a, to: b })) }],
+      follow: { kind: k, moves: netMoves(moves).map(([a, b]): [string, string] => [String(a), String(b)]) } };
+  }
+  const pairs = copyPairs(srcs, to);
+  const taken = pairs.filter(([, b]) => used.includes(b));
+  if (taken.length && (!opt || !def.copyOver.includes(opt))) return askTaken(taken.map(([, b]) => `${def.word} ${b}`));
+  return { commands: [{ cmd: 'edit_batch', edits: pairs.map(([a, b]) => ({ op: 'copy_pool_item', pool: k, from: a, to: b, ...(used.includes(b) ? { mode: opt } : {}) })) }] };
 }
 
 /** Cue numbers an object names, read against the sequence's cues (Thru takes every cue in between). */
@@ -1348,6 +1422,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const Verb = p.verb === 'copy' ? 'Copy' : 'Move';
       if (first && isPool(first.kind)) {
         const k = first.kind, def = POOLS[k];
+        // Several objects: Move Preset 4.1 Thru 4.5 At 4.11, Copy Group 1 + 3 At 10.
+        if (first.spans.length > 1 || first.spans.some((s) => s.to !== undefined)) return planPoolMany(p, ctx, first, opt, ask);
         const atSame = p.atObject?.kind === k ? single(p.atObject) : undefined;
         if (k === 'preset') {
           const ref = poolRef(presetRef(first), ctx.presetKind) as string;

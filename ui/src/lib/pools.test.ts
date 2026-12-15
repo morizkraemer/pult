@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { POOLS, POOL_KINDS, copyInList, deleteInList, followInLayouts, followLooks, labelInList, netMoves, shiftMoves } from './pools';
+import { POOLS, POOL_KINDS, copyInList, copyManyInList, copyPairs, expandSlots, multiMoves, spacedTargets, deleteInList, followInLayouts, followLooks, labelInList, netMoves, shiftMoves } from './pools';
 import { parse, plan, type Context } from './commandline';
 import type { Show } from './types';
 
@@ -82,5 +82,50 @@ describe('command line: every pool the same', () => {
   it('Label checks the object exists in show pools', () => {
     expect(run('Label Appearance 2 "Hot"').commands[0]).toMatchObject({ op: 'rename', pool: 'appearance' });
     expect(() => run('Label Appearance 9 "Hot"')).toThrow(/no Appearance 9/);
+  });
+});
+
+describe('several objects at once (MA3 Thru / +)', () => {
+  // Plays single moves on a slot map, checking each lands in an empty slot.
+  const play = (slots: Record<number, string>, moves: [number, number][]) => {
+    const m = new Map(Object.entries(slots).map(([k, v]) => [Number(k), v]));
+    for (const [a, b] of moves) {
+      expect(m.has(a)).toBe(true);
+      expect(m.has(b)).toBe(false);
+      m.set(b, m.get(a)!); m.delete(a);
+    }
+    return Object.fromEntries([...m].sort((x, y) => x[0] - y[0]));
+  };
+  it('keeps spacing into empty slots', () => {
+    expect(spacedTargets([1, 3], 10)).toEqual([10, 12]);
+    expect(play({ 1: 'a', 2: 'b', 3: 'c' }, multiMoves([1, 2, 3], [1, 3], 10))).toEqual({ 2: 'b', 10: 'a', 12: 'c' });
+  });
+  it('shifts what is in the way on', () => {
+    // 4 and 5 sit where 1..2 go; they shift to the next free slots.
+    expect(play({ 1: 'a', 2: 'b', 4: 'x', 5: 'y', 7: 'z' }, multiMoves([1, 2, 4, 5, 7], [1, 2], 4))).toEqual({ 4: 'a', 5: 'b', 6: 'x', 7: 'y', 8: 'z' });
+    // Movers' old slots count as free; overlapping ranges work.
+    expect(play({ 1: 'a', 2: 'b', 3: 'c' }, multiMoves([1, 2, 3], [1, 2, 3], 2))).toEqual({ 2: 'a', 3: 'b', 4: 'c' });
+    expect(play({ 3: 'a', 4: 'b', 5: 'c' }, multiMoves([3, 4, 5], [4, 5], 3))).toEqual({ 3: 'b', 4: 'c', 5: 'a' });
+    expect(netMoves(multiMoves([1, 2], [1, 2], 2))).toEqual([[2, 3], [1, 2]]);
+    expect(() => multiMoves([3, 5], [3, 5], 0)).toThrow(/start at 1/);
+  });
+  it('copies so no source is overwritten before it is read', () => {
+    expect(copyPairs([1, 2, 3], 2)).toEqual([[3, 4], [2, 3], [1, 2]]);
+    expect(copyPairs([5, 7], 1)).toEqual([[5, 1], [7, 3]]);
+  });
+  it('expands Thru, open Thru, + and - against what exists', () => {
+    const used = [1, 2, 4, 7, 9];
+    expect(expandSlots([{ from: '1', to: '7', sign: 1 }], used, 'Group')).toEqual([1, 2, 4, 7]);
+    expect(expandSlots([{ from: '4', to: 'Infinity', sign: 1 }], used, 'Group')).toEqual([4, 7, 9]);
+    expect(expandSlots([{ from: '1', sign: 1 }, { from: '9', sign: 1 }], used, 'Group')).toEqual([1, 9]);
+    expect(expandSlots([{ from: '1', to: '9', sign: 1 }, { from: '4', sign: -1 }], used, 'Group')).toEqual([1, 2, 7, 9]);
+    expect(() => expandSlots([{ from: '3', sign: 1 }, { from: '4', sign: 1 }], used, 'Group')).toThrow(/no Group 3/);
+  });
+  it('copies and moves several in a ui list', () => {
+    const l = [{ id: 1, name: 'a' }, { id: 2, name: 'b' }, { id: 5, name: 'c' }];
+    expect(copyManyInList(l, 'Macro', [1, 2], 5, true).list.map((x) => `${x.id}${x.name}`)).toEqual(['5a', '6b', '7c']);
+    expect(copyManyInList(l, 'Macro', [1, 2], 10, false).list.map((x) => x.id)).toEqual([1, 2, 5, 10, 11]);
+    expect(() => copyManyInList(l, 'Macro', [1, 2], 4, false)).toThrow(/not empty/);
+    expect(copyManyInList(l, 'Macro', [1, 2], 4, false, true).list.map((x) => `${x.id}${x.name}`)).toEqual(['1a', '2b', '4a', '5b']);
   });
 });

@@ -558,6 +558,39 @@ describe('Copy … /Into (Layout busking)', () => {
   });
 });
 
+describe('Copy / Move several pool objects (MA3 Thru, +)', () => {
+  const g = (from: number, to: number, mode?: string) => ({ op: 'copy_pool_item', pool: 'group', from, to, ...(mode ? { mode } : {}) });
+  const mv = (from: number, to: number) => ({ op: 'move_pool_item', pool: 'group', from, to });
+  it('groups: Thru, + lists, open Thru keep spacing', () => {
+    expect(run('Copy Group 1 Thru 2 At 10').commands).toEqual([{ cmd: 'edit_batch', edits: [g(2, 11), g(1, 10)] }]);
+    expect(run('Copy Group 1 + 2 At Group 10').commands).toEqual([{ cmd: 'edit_batch', edits: [g(2, 11), g(1, 10)] }]);
+    expect(run('Move Group 1 Thru At 5')).toEqual({ commands: [{ cmd: 'edit_batch', edits: [mv(1, 5), mv(2, 6)] }], follow: { kind: 'group', moves: [['1', '5'], ['2', '6']] } });
+  });
+  it('Copy onto taken slots asks once; Move shifts', () => {
+    expect(run('Copy Group 1 Thru 2 At 2')).toEqual({ commands: [], copyAsk: { target: 'Group 2', options: ['merge', 'overwrite'] } });
+    expect(run('Copy Group 1 Thru 2 At 2 /Overwrite').commands).toEqual([{ cmd: 'edit_batch', edits: [g(2, 3), g(1, 2, 'overwrite')] }]);
+    expect(run('Move Group 1 Thru 2 At 2').follow).toEqual({ kind: 'group', moves: [['2', '3'], ['1', '2']] });
+    expect(() => run('Move Group 3 + 4 At 5')).toThrow(/no Group 3/);
+  });
+  it('presets stay in one pool', () => {
+    const many = { ...show, presets: [1, 2, 3, 4, 5].map((n) => ({ id: 20 + n, name: `C${n}`, kind: 'color', number: n })) } as never;
+    expect(run('Move Preset 4.1 Thru 4.3 At 4.11', { show: many })).toEqual({ commands: [{ cmd: 'edit_batch', edits: [
+      { op: 'move_pool_item', pool: 'preset', from: 21, to: 11 }, { op: 'move_pool_item', pool: 'preset', from: 22, to: 12 }, { op: 'move_pool_item', pool: 'preset', from: 23, to: 13 }] }],
+    follow: { kind: 'preset', moves: [['4.1', '4.11'], ['4.2', '4.12'], ['4.3', '4.13']] } });
+    expect(run('Move Preset 4.4 Thru At 4.20', { show: many }).follow?.moves).toEqual([['4.4', '4.20'], ['4.5', '4.21']]);
+    expect(run('Copy Preset 4.1 + 4.3 At Preset 4.10', { show: many }).commands[0]).toEqual({ cmd: 'edit_batch', edits: [
+      { op: 'copy_pool_item', pool: 'preset', from: 23, to: 12 }, { op: 'copy_pool_item', pool: 'preset', from: 21, to: 10 }] });
+    expect(run('Copy Preset 4.1 Thru 4.2 At 4.5', { show: many }).copyAsk?.target).toBe('Preset 4.5');
+    expect(() => run('Move Preset 4.1 + 5.2 At 4.9', { show: many })).toThrow(/one pool/);
+    expect(() => run('Move Preset 4.1 Thru 4.2 At 5.9', { show: many })).toThrow(/stays in its pool/);
+  });
+  it('views and macros go to the screen with every id', () => {
+    const pools = { view: [{ id: 1 }, { id: 2 }, { id: 3 }] };
+    expect(run('Move View 1 Thru 2 At 6', { pools }).pool).toEqual({ kind: 'view', op: 'move', id: 1, to: 6, ids: [1, 2] });
+    expect(run('Copy View 1 + 3 At 2', { pools }).copyAsk).toEqual({ target: 'View 2', options: ['overwrite'] });
+  });
+});
+
 describe('Copy / Move onto a taken slot (MA3)', () => {
   it('Copy asks Merge or Overwrite, and runs with the option', () => {
     expect(run('Copy Group 1 At Group 2')).toEqual({ commands: [], copyAsk: { target: 'Group 2', options: ['merge', 'overwrite'] } });

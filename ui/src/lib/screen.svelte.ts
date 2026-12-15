@@ -4,6 +4,7 @@
 
 import { withLook } from './appearance';
 import { shiftMoves } from './commandline';
+import { copyPairs, multiMoves, netMoves } from './pools';
 import { engine } from './engine.svelte';
 import {
   firstFreeView, readScreen, readViews, scaleWindows, screenFromQuery, screenKey, storeView, newWindowId, NEW_WINDOW_SETTINGS,
@@ -221,6 +222,24 @@ class Screens {
       if (!s.buttons.includes(id) && s.view !== id) continue;
       this.saveScreen({ ...s, buttons: s.buttons.map((b) => (b === id ? to : b)), view: s.view === id ? to : s.view }, n);
     }
+  }
+
+  /** Copy / Move several views (MA3 Thru, +): spaced from `to`; a Move
+   * shifts what is in the way on. Returns the Move's renumbering. */
+  copyViews(ids: number[], to: number, moving: boolean, overwrite = false): [number, number][] {
+    for (const id of ids) if (!this.views.some((v) => v.id === id)) throw new Error(`no view ${id}`);
+    if (moving) {
+      const moves = multiMoves(this.views.map((v) => v.id), ids, to);
+      this.refuseLocked(moves.map(([a]) => a).filter((a) => this.views.some((v) => v.id === a)), 'move'); // all or nothing
+      for (const [a, b] of moves) this.copyView(a, b, true);
+      return netMoves(moves);
+    }
+    const pairs = copyPairs(ids, to);
+    const taken = pairs.filter(([, b]) => this.views.some((v) => v.id === b)).map(([, b]) => b);
+    if (taken.length && !overwrite) throw new Error(`view ${taken.join(', ')} not empty: add /Overwrite`);
+    this.refuseLocked(taken, 'overwrite');
+    for (const [a, b] of pairs) this.copyView(a, b, false, true);
+    return [];
   }
 
   /** A Move renumbered layouts: Layout windows set to one follow, in every view and on every screen. */
