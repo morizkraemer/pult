@@ -316,6 +316,21 @@ fn slot(a: &AxisMatricks, u: usize, units: usize) -> (usize, usize, usize, usize
     (i, cnt, group, wing)
 }
 
+/// Fan position of a fixture for a layer. A Phase range that is a whole
+/// circle (0 > 360, 360 > 0, 0 > 720) wraps: the last fixture would land
+/// on the first one's phase, so the fixtures share the circle out evenly
+/// instead (3 fixtures 0 > 360: 0, 120, 240), as MA3 does with Phase
+/// 0 Thru 360.
+fn layer_t(l: Layer, from: f32, to: f32, pl: &Place) -> f32 {
+    let (i, cnt) = pl.slot;
+    let span = (to - from).abs();
+    if l == Layer::Phase && cnt > 1 && span >= 360.0 && (span % 360.0).abs() < 1e-3 {
+        i as f32 / cnt as f32
+    } else {
+        pl.t
+    }
+}
+
 impl Matricks {
     /// Plain: nothing splits or spreads the selection (Active off counts).
     pub fn is_off(&self) -> bool {
@@ -442,7 +457,7 @@ impl Matricks {
                 Layer::Phase => a.phase,
             };
             if let Some([from, to]) = r {
-                *v.get_or_insert(0.0) += from + (to - from) * pl.t;
+                *v.get_or_insert(0.0) += from + (to - from) * layer_t(l, from, to, pl);
             }
         }
         v
@@ -639,7 +654,7 @@ mod tests {
             .collect();
         assert_eq!(
             ph,
-            vec![0.0, 180.0, 360.0, 180.0, 0.0, 0.0, 180.0, 360.0, 180.0, 0.0]
+            vec![0.0, 120.0, 240.0, 120.0, 0.0, 0.0, 120.0, 240.0, 120.0, 0.0]
         );
         let d: Vec<f32> = p
             .iter()
@@ -651,6 +666,37 @@ mod tests {
         m.active = false;
         assert_eq!(m.layer(&p[0], Layer::Phase), None);
         assert!(m.is_off());
+    }
+
+    #[test]
+    fn full_circle_phase_does_not_double_up() {
+        // MA3 Phase 0 Thru 360 over 3 fixtures: 0, 120, 240 (not 0, 180, 0).
+        for r in [[0.0, 360.0], [360.0, 0.0], [0.0, 720.0]] {
+            let m = x(AxisMatricks {
+                phase: Some(r),
+                ..Default::default()
+            });
+            let ph: Vec<f32> = m
+                .places(&Matricks::row(3))
+                .iter()
+                .map(|p| m.layer(p, Layer::Phase).unwrap().rem_euclid(360.0))
+                .collect();
+            let mut s = ph.clone();
+            s.sort_by(f32::total_cmp);
+            s.dedup();
+            assert_eq!(s.len(), 3, "{r:?} gave {ph:?}");
+        }
+        // A half range still runs first to last.
+        let m = x(AxisMatricks {
+            phase: Some([0.0, 180.0]),
+            ..Default::default()
+        });
+        let ph: Vec<f32> = m
+            .places(&Matricks::row(3))
+            .iter()
+            .map(|p| m.layer(p, Layer::Phase).unwrap())
+            .collect();
+        assert_eq!(ph, vec![0.0, 90.0, 180.0]);
     }
 
     #[test]

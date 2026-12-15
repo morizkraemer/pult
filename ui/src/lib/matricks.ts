@@ -101,11 +101,19 @@ export function places(m: Matricks, cells: Cell[]): [Place, Place, Place][] {
 /** In the Y and Z steps (X: the programmer's step)? */
 export const inYZStep = (m: Matricks, p: Place[]) => !m.active || ([[m.y, p[1]], [m.z, p[2]]] as const).every(([a, pl]) => a.step == null || pl.unit === a.step);
 
+/** Fan position for a layer. A whole-circle Phase range (0 > 360) wraps, so the fixtures share
+ *  the circle out evenly (3 fixtures: 0, 120, 240) instead of the last landing on the first (MA3). */
+function layerT(l: MatricksLayer, from: number, to: number, p: Place): number {
+  const [i, cnt] = p.slot;
+  const span = Math.abs(to - from);
+  return l === 'phase' && cnt > 1 && span >= 360 && Math.abs(span % 360) < 1e-3 ? i / cnt : p.t;
+}
+
 /** A layer's value: each axis that sets it adds From + (To - From) * position. Null when none does. */
 export function layer(m: Matricks, p: Place[], l: MatricksLayer): number | null {
   if (!m.active) return null;
   let v: number | null = null;
-  axes(m).forEach((a, k) => { const r = a[l]; if (r) v = (v ?? 0) + r[0] + (r[1] - r[0]) * p[k].t; });
+  axes(m).forEach((a, k) => { const r = a[l]; if (r) v = (v ?? 0) + r[0] + (r[1] - r[0]) * layerT(l, r[0], r[1], p[k]); });
   return v;
 }
 

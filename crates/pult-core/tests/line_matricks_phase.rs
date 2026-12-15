@@ -1,5 +1,7 @@
 //! A cue line that follows a MAtricks pool object with a Phase layer rolls
 //! its phaser across the fixtures, over the phaser's own (zero) phase.
+//! A whole circle (0 > 360) shares the circle out: the last fixture does
+//! not land back on the first.
 use pult_core::edit::{apply, Edit};
 use pult_core::model::{CueLine, LineContent, MatricksObject};
 use pult_core::sample::sample_show;
@@ -34,5 +36,5 @@ fn pool_phase_layer_spreads_a_phaser_line() {
         .iter()
         .map(|f| live.phase.get(f).copied().unwrap_or(-1.0))
         .collect();
-    assert_eq!(phases, vec![0.0, 120.0, 240.0, 0.0]);
+    assert_eq!(phases, vec![0.0, 90.0, 180.0, 270.0]);
 }
