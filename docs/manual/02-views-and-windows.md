@@ -87,6 +87,13 @@ to **List cursor** moves the cursor of the list used last, and the **Cursor
 tap** key taps the row under it (see [chapter 10](10-controllers.md)). Tile
 pools keep normal wheel scrolling.
 
+**Selecting rows on touch** (Fixture sheet, Patch, Sequence sheet): one
+finger taps or swipes across rows to select them, two fingers scroll the
+list (as in MA3). The second finger can land anywhere over the list, on the
+header or empty space too. A swipe starts selecting only after a short
+moment (0.15 s) without a second finger, so putting two fingers down never
+selects rows by accident.
+
 ## Views
 
 A view is the arrangement of windows on one screen, with every window's
