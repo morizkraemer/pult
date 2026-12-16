@@ -226,6 +226,11 @@ pub struct Playback {
     /// previous cue's values. Runtime only (tuple keys don't serialise).
     #[serde(skip)]
     pub from_values: Option<BTreeMap<(FixtureId, Attribute), f32>>,
+    /// During a manual crossfade: where values this cue releases fade to
+    /// (what shows without this sequence). Without one they are held to the
+    /// end of the fade. Runtime only.
+    #[serde(skip)]
+    pub release_to: BTreeMap<(FixtureId, Attribute), f32>,
     /// Per-attribute LTP (MA3): the trigger order at which this sequence
     /// last sent each value. Only values sent before the current cue are
     /// listed (tracked values the last Go did not send again); every other
@@ -238,8 +243,9 @@ fn one() -> f32 {
     1.0
 }
 
-/// A fade driven by a crossfade fader: it started at fader end `from_end`
-/// (0 or 1) and is `progress` (0-1) of the way to the cue.
+/// A fade driven by a crossfade fader: it started at fader position
+/// `from_end` (0 or 1, or in between after a cue change by key) and is
+/// `progress` (0-1) of the way to the cue.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ManualFade {
     pub from_end: f32,
@@ -258,6 +264,8 @@ pub struct PlaybackKeys {
     pub key_order: Vec<(FixtureId, Attribute, u64)>,
     #[serde(default)]
     pub from_values: Option<Vec<(FixtureId, Attribute, f32)>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub release_to: Vec<(FixtureId, Attribute, f32)>,
 }
 
 impl EngineState {
@@ -276,6 +284,11 @@ impl EngineState {
                             .from_values
                             .as_ref()
                             .map(|m| m.iter().map(|((f, a), v)| (*f, a.clone(), *v)).collect()),
+                        release_to: p
+                            .release_to
+                            .iter()
+                            .map(|((f, a), v)| (*f, a.clone(), *v))
+                            .collect(),
                     };
                     (*id, keys)
                 })
@@ -294,6 +307,11 @@ impl EngineState {
                 .key_order
                 .into_iter()
                 .map(|(f, a, o)| ((f, a), o))
+                .collect();
+            p.release_to = k
+                .release_to
+                .into_iter()
+                .map(|(f, a, v)| ((f, a), v))
                 .collect();
             p.from_values = k
                 .from_values
@@ -896,7 +914,9 @@ impl EngineState {
     }
 
     /// Manual crossfade (MA3 X-Fade). Leaving either end of the fader runs
-    /// a Go whose fade follows the fader; reaching the other end completes it.
+    /// a Go whose fade follows the fader; reaching the other end completes
+    /// it. When a key changed the cue with the fader in between, the next
+    /// move starts a new crossfade from there, over the travel that is left.
     fn crossfade(
         &mut self,
         show: &Show,
@@ -912,14 +932,21 @@ impl EngineState {
             .and_then(|p| p.manual);
         let from_end = match manual {
             Some(m) => m.from_end,
-            None if old <= 0.0 && v > 0.0 => 0.0,
-            None if old >= 1.0 && v < 1.0 => 1.0,
+            None if old != v => old,
             None => return Ok(()),
         };
         if manual.is_none() {
             self.go(show, seq, now)?;
+            let (from, to) = crate::render::crossfade_ends(show, self, seq, now);
+            let p = self.playbacks.get_mut(&seq).expect("running after go");
+            p.from_values.get_or_insert_default().extend(from);
+            p.release_to = to;
         }
-        let progress = (v - from_end).abs();
+        let progress = if v >= from_end {
+            (v - from_end) / (1.0 - from_end).max(f32::EPSILON)
+        } else {
+            (from_end - v) / from_end
+        };
         let Some(s) = show.sequence(seq) else {
             return Ok(());
         };
@@ -1469,6 +1496,7 @@ impl EngineState {
                 rate,
                 manual: None,
                 from_values,
+                release_to: BTreeMap::new(),
                 key_order,
             },
         );
@@ -1844,6 +1872,7 @@ impl EngineState {
             if let Some(m) = &mut pb.from_values {
                 m.retain(|(f, _), _| new.unit(*f).is_some());
             }
+            pb.release_to.retain(|(f, _), _| new.unit(*f).is_some());
         }
         for seq in gone {
             self.playbacks.remove(&seq);
@@ -3511,6 +3540,7 @@ impl EngineState {
                         rate: 1.0,
                         manual: None,
                         from_values: None,
+                        release_to: BTreeMap::new(),
                         key_order: BTreeMap::new(),
                     },
                 );
