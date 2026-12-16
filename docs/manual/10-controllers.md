@@ -143,6 +143,26 @@ What a ring shows follows what the encoder does on its executor:
 While the executor's key is held and the knob has a *Key held + turn*
 layer, the ring shows that layer instead.
 
+### Encoders mode (knobs turn the encoder bar)
+
+One key switches chosen knobs from their executors to the programmer's
+encoder bar, so you can set attributes from the hardware (MA3's encoders
+under the screen always do this; Pult's knobs are executors too, so a
+switch).
+
+1. In *Menu > Surfaces*, select the knobs and set **Encoders mode** to
+   *Encoders 1-n, left to right* (or one *Encoder n* per knob). Knobs left on
+   *Stays executor* don't change.
+2. Make a button an extra and set it to **Encoders mode** (also in *Input
+   mapping*). Tap = on until tapped again, hold = on while held. Its LED is
+   lit while on.
+
+While on, knob n turns encoder n of the encoder bar on the screen with
+controller input on (the tiles of its current page, on the layer it is on).
+Faders, pads and other knobs keep playing their executors. The rings charge
+up when the mode turns on, then stay full; a ring blinks while its
+attribute has a value in the programmer.
+
 The **Kontrol F1** template, as surface 1:
 knobs with the pad under them = 101-104, the other 12 pads = 105-116, faders
 with the Stop button under them = 117-120 (the F1's own defaults use the same

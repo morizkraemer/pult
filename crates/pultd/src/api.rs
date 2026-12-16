@@ -583,6 +583,10 @@ pub enum Command {
         /// executor for it instead of pressing it.
         #[serde(default)]
         typing: bool,
+        /// Encoder bar encoders (1-6) whose attribute has a programmer
+        /// value: their knobs' rings blink in Encoders mode.
+        #[serde(default)]
+        encoders: Vec<u8>,
     },
 }
 

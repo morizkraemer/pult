@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { scrollbar } from '../lib/scrollbar';
@@ -531,6 +532,13 @@
     if (inWindow && screens.screen.bars.encoderBar) return;
     controller.encoders = fns;
     return () => { if (controller.encoders === fns) controller.encoders = []; };
+  });
+  // Encoders whose attribute has a programmer value: their knob rings blink in Encoders mode.
+  $effect(() => {
+    if (inWindow && screens.screen.bars.encoderBar) return;
+    const marked = timeLayer || twoD || layer === 'gridpos' || !selection.length ? [] : encs.flatMap((e, i) => (e.kinds.length ? [i + 1] : []));
+    if (JSON.stringify(marked) !== JSON.stringify(untrack(() => controller.marked))) controller.marked = marked;
+    return () => { controller.marked = []; };
   });
   const layerStyle = (l: Layer) => {
     const k = layerInfo(l).kind;

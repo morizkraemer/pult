@@ -30,6 +30,8 @@ export interface Ctl {
   range?: [number, number];
   /** How its LED ring is reached; unset = Auto (the device profile's). */
   ring?: RingOut;
+  /** Encoder bar encoder (1-6) this knob turns while Encoders mode is on; unset = stays its executor. */
+  enc?: number;
 }
 /** What an extra control plays: a fixed target, or `key:<label>`, `enc:<n>`, `page:<n>`, `ring:<cols>:<rows>`. */
 export type ExtraPlay = string;
@@ -263,7 +265,7 @@ export function bindingsFor(c: Controller): Binding[] {
   const add = (k: Ctl, target: InputTarget | null, color: string) => {
     if (!k.control || !target) return;
     const mode = k.mode && k.mode !== 'auto' ? k.mode : undefined;
-    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), ...(k.ring ? { ring: k.ring } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
+    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), ...(k.ring ? { ring: k.ring } : {}), ...(k.enc ? { alt: { kind: 'encoder', index: k.enc } } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
   };
   for (const e of surfaceExecs(c)) {
     const col = execGroup(c, e)?.color ?? EXEC_COLOR;
@@ -290,7 +292,7 @@ export function extraTarget(p: ExtraPlay): InputTarget | null {
     case 'key': return { kind: 'key', key: p.slice(4) };
     case 'page': return { kind: 'page', page: Number(a) };
     case 'ring': return { kind: 'ring_move', cols: Number(a), rows: Number(b) };
-    case 'page_prev': case 'page_next': case 'grand_master': case 'blackout': case 'pads_mode': return { kind: k };
+    case 'page_prev': case 'page_next': case 'grand_master': case 'blackout': case 'pads_mode': case 'encoders_mode': return { kind: k };
     default: return null;
   }
 }
@@ -308,6 +310,7 @@ export function extraPlays(turn: boolean, keys: string[]): { id: ExtraPlay; labe
     none, { id: 'page_prev', label: 'Page −' }, { id: 'page_next', label: 'Page +' },
     ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: `page:${n}`, label: `Page ${n}` })),
     { id: 'blackout', label: 'Blackout' }, { id: 'pads_mode', label: 'Pads mode (ring)' },
+    { id: 'encoders_mode', label: 'Encoders mode (knobs turn the encoder bar)' },
     ...([[0, -1, '▲ 1 row'], [0, 1, '▼ 1 row'], [-1, 0, '◀ 1 column'], [1, 0, '▶ 1 column'], [0, -4, '▲ 4 rows'], [0, 4, '▼ 4 rows']] as const)
       .map(([c, r, l]) => ({ id: `ring:${c}:${r}`, label: `Ring ${l}` })),
     ...keys.map((k) => ({ id: `key:${k}`, label: `Key ${k}` })),
@@ -329,6 +332,7 @@ export function extraLabel(p: ExtraPlay): string {
     case 'grand_master': return 'Grand master';
     case 'blackout': return 'Blackout';
     case 'pads_mode': return 'Pads mode';
+    case 'encoders_mode': return 'Encoders';
     default: return '';
   }
 }

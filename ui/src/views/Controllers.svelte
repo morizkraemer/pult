@@ -499,6 +499,15 @@
                 value={shared(modeCtls.map((k) => k.ring ?? 'auto'))} onchange={(v) => setCtls(modeCtls.map((k) => k.id), { ring: v === 'auto' ? undefined : v })}
                 options={[{ value: 'auto', label: `Auto · ${autos.length === 1 ? RING_LABEL[autos[0]] : 'from profile'}` }, ...(['none', 'value', 'mackie'] as const).map((r) => ({ value: r, label: RING_LABEL[r] }))]} />
             {/if}
+            {#if modeCtls.length}
+              {@const many = modeCtls.length > 1}
+              {@const order = [...modeCtls].sort((p, q) => p.y - q.y || p.x - q.x)}
+              {@const inOrder = order.every((k, i) => k.enc === i + 1)}
+              <Select label={many ? `Encoders mode, ${modeCtls.length} knobs` : 'Encoders mode'} title="What the knob turns while the Encoders mode key is on (give a key Encoders mode under Extras)" placeholder="Mixed"
+                value={many ? (inOrder ? 'order' : shared(modeCtls.map((k) => String(k.enc ?? 0)))) : String(modeCtls[0].enc ?? 0)}
+                onchange={(v) => update((k) => ({ ...k, ctls: k.ctls.map((x) => { const i = order.findIndex((o) => o.id === x.id); if (i < 0) return x; const n = v === 'order' ? i + 1 : Number(v); return { ...x, enc: n && n <= 6 ? n : undefined }; }) }))}
+                options={[{ value: '0', label: 'Stays executor' }, ...(many ? [{ value: 'order', label: `Encoders 1-${Math.min(6, modeCtls.length)}, left to right` }] : []), ...[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: `Encoder ${n}` }))]} />
+            {/if}
             {#if rangeCtls.length}
               {@const many = rangeCtls.length > 1}
               <span class="rg">

@@ -36,6 +36,7 @@ export function targetLabel(t: InputTarget, show?: Show | null, page = 1): strin
     case 'ring_fader': return `Ring fader ${t.index + 1}`;
     case 'ring_move': return `Ring ${moveLabel(t.cols ?? 0, t.rows ?? 0)}`;
     case 'pads_mode': return 'Pads mode (ring)';
+    case 'encoders_mode': return 'Encoders mode';
   }
 }
 
@@ -70,7 +71,7 @@ export function behaviourLabel(b: Binding, feedback: boolean): string {
   }
   if (mode === 'toggle') return 'Toggle';
   const t = b.target;
-  if (t.kind === 'pads_mode') return 'Tap latches, hold is momentary';
+  if (t.kind === 'pads_mode' || t.kind === 'encoders_mode') return 'Tap latches, hold is momentary';
   const held = t.kind === 'blackout' || t.kind === 'executor_key' || t.kind === 'ring_pad';
   return held ? 'Press and release' : 'Press';
 }
@@ -83,6 +84,7 @@ export function feedbackLabel(b: Binding, feedback: boolean): string {
     case 'blackout': return 'LED = on';
     case 'ring_pad': return 'LED = running';
     case 'pads_mode': return 'LED = pads mode on';
+    case 'encoders_mode': return 'LED = encoders mode on';
     case 'key': return b.mode === 'toggle' ? 'LED = on' : 'none';
     default: return 'none';
   }

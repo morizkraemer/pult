@@ -31,6 +31,8 @@ class Controller {
   #takes = $state<boolean | null>(initial());
   /** Encoder bar's encoders, left to right (set by EncoderBar). */
   encoders: ((delta: number) => void)[] = [];
+  /** Encoders (1-6) whose attribute has a programmer value (set by EncoderBar). */
+  marked = $state<number[]>([]);
   /** Command keys held on a controller: the on-screen key shows pressed. */
   held = new SvelteSet<string>();
   /** Encoder (1-6) a controller just turned, for a short flash. */
@@ -136,10 +138,11 @@ class Controller {
         const lights = keyLights(labels, this.lightState);
         // A typed command: executor keys and pads complete it instead of pressing.
         const typing = !!ui.line.trim() || !!ui.pick;
-        const j = JSON.stringify([lights, typing]);
+        const encoders = this.marked;
+        const j = JSON.stringify([lights, typing, encoders]);
         if (j === last) return;
         last = j;
-        engine.fire({ cmd: 'key_lights', lights, typing });
+        engine.fire({ cmd: 'key_lights', lights, typing, encoders });
       });
     });
   }

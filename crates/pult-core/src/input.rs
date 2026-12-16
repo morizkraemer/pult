@@ -310,6 +310,10 @@ pub enum InputTarget {
     /// bindings and their other bindings. A tap latches, a hold is
     /// momentary (on while held).
     PadsMode,
+    /// Encoders mode: knobs with an encoder set for it (Binding.alt) turn
+    /// the programmer's encoder bar instead of their executor. One mode
+    /// for all devices. A tap latches, a hold is momentary.
+    EncodersMode,
 }
 
 impl InputTarget {
@@ -385,6 +389,10 @@ pub struct Binding {
     /// what the device's profile knows (Auto), else no ring.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ring: Option<RingOut>,
+    /// What the control does while Encoders mode is on (an encoder bar
+    /// encoder); None = it keeps its target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alt: Option<InputTarget>,
 }
 
 /// How Pult talks to an encoder's LED ring. What the ring shows comes
@@ -640,6 +648,14 @@ pub struct InputRuntime {
     displays: BTreeMap<String, Vec<u8>>,
     /// Pads mode per device.
     pub pads: BTreeMap<String, PadsState>,
+    /// Encoders mode (all devices): knobs with `alt` turn the encoder bar.
+    pub encoders: PadsState,
+    /// Encoder bar encoders (1-6) whose attribute has a value in the
+    /// programmer, as the screen with controller input on says: their
+    /// rings blink in Encoders mode.
+    pub encoders_marked: Vec<u8>,
+    /// 0..1 while the rings charge up after Encoders mode turns on.
+    charge: f32,
     /// A command is typed on the screen with controller input on (Store,
     /// Move, Label …): executor keys and ring pads name their executor
     /// for it instead of pressing it.
@@ -896,6 +912,22 @@ impl InputRuntime {
                         }
                     }
                 }
+                InputTarget::EncodersMode => {
+                    let was = self.states.get(&key).and_then(|s| s.last_hw);
+                    if let Some(down) = edge(ev, was) {
+                        let p = &mut self.encoders;
+                        if down {
+                            p.held = true;
+                            p.used = false;
+                            p.pressed_at = now;
+                        } else {
+                            p.held = false;
+                            if !p.used && now - p.pressed_at < TAP_SECONDS {
+                                p.latched = !p.latched;
+                            }
+                        }
+                    }
+                }
                 InputTarget::RingMove { cols, rows } => {
                     let was = self.states.get(&key).and_then(|s| s.last_hw);
                     if edge(ev, was) == Some(true) {
@@ -903,6 +935,20 @@ impl InputRuntime {
                     }
                 }
                 _ => {
+                    // Encoders mode: the knob turns its encoder instead.
+                    let alt;
+                    let b = match &b.alt {
+                        Some(t) if self.encoders.on() => {
+                            self.encoders.used |= self.encoders.held;
+                            alt = Binding {
+                                target: t.clone(),
+                                alt: None,
+                                ..b.clone()
+                            };
+                            &alt
+                        }
+                        _ => b,
+                    };
                     let s = self.states.entry(key.clone()).or_default();
                     let had = s.held_by;
                     let was_down = s.last_hw.is_some_and(|v| v >= 0.5);
@@ -1009,6 +1055,11 @@ impl InputRuntime {
         let mut fb = Vec::new();
         self.clock += dt as f64;
         let blink_on = ((self.clock * BLINK_HZ * 2.0) as u64).is_multiple_of(2);
+        self.charge = if self.encoders.on() {
+            (self.charge + dt / CHARGE_SECONDS).min(1.0)
+        } else {
+            0.0
+        };
         if self.grab_left > 0.0 {
             self.grab_left -= dt;
             if self.grab_left <= 0.0 {
@@ -1090,7 +1141,28 @@ impl InputRuntime {
             s.settle = (s.settle - dt).max(0.0);
             s.motor_left = (s.motor_left - dt).max(0.0);
             let ring = b.ring_out() != RingOut::None;
+            // On the encoder bar (Moriz 16 Dec): the ring charges up when
+            // Encoders mode turns on, then stays full; it blinks while its
+            // attribute has a value in the programmer.
+            let on_bar = match &b.alt {
+                Some(InputTarget::Encoder { index }) if self.encoders.on() => Some(*index),
+                _ => None,
+            };
             let look = match &b.target {
+                _ if on_bar.is_some() => {
+                    if !ring {
+                        continue;
+                    }
+                    let index = on_bar.unwrap_or_default();
+                    Some(Look::Ring(if self.charge < 1.0 {
+                        RingLook::Fill(self.charge)
+                    } else if self.encoders_marked.contains(&index) && !blink_on {
+                        RingLook::Off
+                    } else {
+                        RingLook::Fill(1.0)
+                    }))
+                }
+                InputTarget::EncodersMode => Some(Look::on_off(self.encoders.on(), Light::Dim)),
                 t if ring => ring_target_look(show, st, &b.device, t, s).map(Look::Ring),
                 InputTarget::PadsMode => Some(Look::on_off(ring_on, Light::Dim)),
                 InputTarget::RingPad { index } => {
@@ -1618,6 +1690,9 @@ pub enum RingLook {
     Side(bool),
 }
 
+/// How long the rings take to charge up when Encoders mode turns on.
+const CHARGE_SECONDS: f32 = 0.5;
+
 /// How long a step's side flash lasts, seconds.
 const RING_FLASH: f32 = 0.15;
 
@@ -1780,7 +1855,9 @@ fn target_look(
         // dim until a screen has said anything.
         InputTarget::Key { key } => Look::light(keys.get(key).copied().unwrap_or(Light::Dim)),
         InputTarget::Encoder { .. } => return None,
-        InputTarget::PadsMode | InputTarget::RingMove { .. } => Look::light(Light::Dim),
+        InputTarget::PadsMode | InputTarget::EncodersMode | InputTarget::RingMove { .. } => {
+            Look::light(Light::Dim)
+        }
         // Worked out in `tick` (needs the device's ring).
         InputTarget::RingPad { .. } | InputTarget::RingFader { .. } => return None,
     })
@@ -1982,6 +2059,7 @@ fn edit_message(
                 color: None,
                 range: None,
                 ring: None,
+                alt: None,
             };
             feedback_message(&b, Look::light(light), true)
         }
@@ -2066,6 +2144,7 @@ impl Profile {
             color: None,
             range: None,
             ring: None,
+            alt: None,
         };
         let note = |number| Control::Note { channel: 1, number };
         let key = |k: &str| InputTarget::Key { key: k.into() };
@@ -2549,6 +2628,7 @@ mod tests {
             color: None,
             range: None,
             ring: None,
+            alt: None,
         }
     }
 
@@ -3347,6 +3427,92 @@ mod tests {
     }
 
     #[test]
+    fn encoders_mode_turns_knobs_into_encoder_bar_encoders() {
+        let show = sample_show();
+        let (slot, _) = first_exec(&show);
+        let knob = Binding {
+            mode: InputMode::RelativeTwos,
+            alt: Some(InputTarget::Encoder { index: 2 }),
+            ..bind(
+                Control::Cc {
+                    channel: 1,
+                    number: 19,
+                },
+                InputTarget::ExecutorFader { slot, page: None },
+            )
+        };
+        let mode = bind(
+            Control::Note {
+                channel: 1,
+                number: 40,
+            },
+            InputTarget::EncodersMode,
+        );
+        let b = vec![knob, mode];
+        let note = |on: bool| {
+            InputEvent::from_midi("nano", &[0x90, 40, if on { 127 } else { 0 }]).unwrap()
+        };
+        let turn = InputEvent::from_midi("nano", &[0xb0, 19, 3]).unwrap();
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        // Off: the knob plays its executor.
+        assert!(rt.event(&show, &b, &mut st, &turn, 0.0).is_empty());
+        // Tap the key: latched on, the knob is encoder 2.
+        rt.event(&show, &b, &mut st, &note(true), 0.1);
+        rt.event(&show, &b, &mut st, &note(false), 0.2);
+        assert!(rt.encoders.on());
+        let out = rt.event(&show, &b, &mut st, &turn, 0.3);
+        assert!(matches!(out[..], [ScreenEvent::Encoder { index: 2, delta }] if delta > 0.0));
+        // Tap again: off.
+        rt.event(&show, &b, &mut st, &note(true), 0.4);
+        rt.event(&show, &b, &mut st, &note(false), 0.5);
+        assert!(!rt.encoders.on());
+        // Hold + turn: on only while held, release does not latch.
+        rt.event(&show, &b, &mut st, &note(true), 1.0);
+        let out = rt.event(&show, &b, &mut st, &turn, 1.1);
+        assert_eq!(out.len(), 1);
+        rt.event(&show, &b, &mut st, &note(false), 1.2);
+        assert!(!rt.encoders.on());
+    }
+
+    #[test]
+    fn encoders_mode_rings_charge_up_then_blink_on_programmer_values() {
+        let show = sample_show();
+        let (slot, _) = first_exec(&show);
+        let knob = Binding {
+            mode: InputMode::RelativeTwos,
+            ring: Some(RingOut::Mackie),
+            alt: Some(InputTarget::Encoder { index: 1 }),
+            ..bind(
+                Control::Cc {
+                    channel: 1,
+                    number: 16,
+                },
+                InputTarget::ExecutorFader { slot, page: None },
+            )
+        };
+        let b = vec![knob.clone()];
+        let st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        rt.encoders.latched = true;
+        let ring = |rt: &mut InputRuntime, dt: f32| {
+            let (_, fb) = rt.tick(&show, &b, &st, dt, &|_| true);
+            fb.into_iter().map(|f| f.midi).last()
+        };
+        let full = ring_message(&knob, RingLook::Fill(1.0));
+        assert_ne!(ring(&mut rt, 0.1), full, "charging");
+        assert_eq!(ring(&mut rt, 1.0), full);
+        rt.encoders_marked = vec![1];
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            if let Some(m) = ring(&mut rt, 0.05) {
+                seen.push(m);
+            }
+        }
+        assert!(seen.contains(&ring_message(&knob, RingLook::Off).unwrap()), "blinks");
+    }
+
+    #[test]
     fn a_popup_borrows_the_controls_of_the_executor_that_opened_it() {
         let mut show = sample_show();
         let (slot, id) = first_exec(&show);
@@ -3815,6 +3981,7 @@ mod range_tests {
             color: None,
             range: Some([0.01, 0.9]),
             ring: None,
+            alt: None,
         };
         let ev = |v: f32| InputEvent {
             device: "F1".into(),
