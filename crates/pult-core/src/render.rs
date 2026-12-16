@@ -850,6 +850,70 @@ pub(crate) fn fade_source(
     Some(src)
 }
 
+/// The missing ends of a manual crossfade that just started on `seq`: the
+/// values its cue brings in without a start (on dark fixtures a Go snaps
+/// them), and the values its cue releases. Both fade from / to what shows
+/// without the sequence (other sequences, else the default), as the fader
+/// is the fade. Fixtures the sequence itself fades up from or down to dark
+/// are left out: their position and colour do not slide in or out.
+pub(crate) fn crossfade_ends(
+    show: &Show,
+    state: &EngineState,
+    seq_id: SequenceId,
+    now: f64,
+) -> (BTreeMap<Key, f32>, BTreeMap<Key, f32>) {
+    let (mut start, mut end) = (BTreeMap::new(), BTreeMap::new());
+    let (Some(seq), Some(pb)) = (show.sequence(seq_id), state.playbacks.get(&seq_id)) else {
+        return (start, end);
+    };
+    let none = BTreeMap::new();
+    let from = pb.from_values.as_ref().unwrap_or(&none);
+    let to = cue_values_shared(show, state, seq, pb.cue);
+    let lit = |keys: &mut dyn Iterator<Item = (&Key, f32)>| -> BTreeSet<FixtureId> {
+        keys.filter(|(k, v)| k.1.is_intensity() && *v > 0.0)
+            .map(|(k, _)| k.0.main())
+            .collect()
+    };
+    let lit_from = lit(&mut from.iter().map(|(k, v)| (k, *v)));
+    let lit_to = lit(&mut to.iter().map(|(k, c)| (k, c.v)));
+    let fades = |f: FixtureId, here: &BTreeSet<FixtureId>, there: &BTreeSet<FixtureId>| {
+        here.contains(&f.main()) || !there.contains(&f.main())
+    };
+    let new: Vec<&Key> = to
+        .keys()
+        .filter(|k| !k.1.is_intensity() && !from.contains_key(k))
+        .filter(|k| fades(k.0, &lit_from, &lit_to))
+        .collect();
+    let gone: Vec<&Key> = from
+        .keys()
+        .filter(|k| !k.1.is_intensity() && !to.contains_key(k))
+        .filter(|k| fades(k.0, &lit_to, &lit_from))
+        .collect();
+    if new.is_empty() && gone.is_empty() {
+        return (start, end);
+    }
+    let mut without = state.clone();
+    without.playbacks.remove(&seq_id);
+    without.programmer = Default::default();
+    let mut local = RenderCache::default();
+    let mut shared = state.render_cache.as_ref().map(|c| c.lock());
+    let cache = shared.as_deref_mut().unwrap_or(&mut local);
+    let under = resolve_inner(show, &without, now, cache, false, false, None);
+    let value = |k: &Key| {
+        under
+            .get(&k.0)
+            .and_then(|vals| vals.get(&k.1))
+            .copied()
+            .or_else(|| show.unit(k.0).map(|u| u.default(&k.1)))
+    };
+    start.extend(new.into_iter().filter_map(|k| Some((k.clone(), value(k)?))));
+    end.extend(
+        gone.into_iter()
+            .filter_map(|k| Some((k.clone(), value(k)?))),
+    );
+    (start, end)
+}
+
 /// Cue values through the engine's shared cache when it has one.
 pub(crate) fn cue_values_shared(
     show: &Show,
@@ -974,6 +1038,10 @@ fn sequence_output(
                 // New LTP value: snaps in once its delay is over.
                 (None, Some(b), Some(_)) => Some(b),
                 (None, Some(_), None) => None,
+                // Released by a manual crossfade: fades to what is under it.
+                (Some(a), None, Some(p)) if p < 1.0 && pb.release_to.contains_key(key) => {
+                    Some(a + (pb.release_to[key] - a) * p)
+                }
                 // Value released by this cue: held until the fade ends,
                 // and the out fade too, so a fixture fading out with a
                 // split fade (0/5) keeps its colour while it dims.

@@ -819,3 +819,93 @@ fn master_at_zero_keeps_positions_but_no_intensity() {
         }
     }
 }
+
+/// Two cues on an X-Fade fader: Pan 0.7, then Pan 0.7 and Tilt 0.2 (Moriz,
+/// 16 Dec: Seq Pos 1 on executor 1.107, fixtures dark).
+fn xfade_positions() -> Show {
+    let mut show = sample_show();
+    show.executors[0].fader = FaderFunction::Crossfade;
+    show.executors[0].keys = vec![KeyFunction::Top];
+    let at = |v: &[(Attribute, f32)]| vec![line(Target::Fixtures(vec![fid(31)]), v)];
+    show.sequences[0].wrap = true;
+    show.sequences[0].cues = vec![
+        cue(1.0, 0.0, at(&[(Attribute::Pan, 0.7)])),
+        cue(
+            2.0,
+            0.0,
+            at(&[(Attribute::Pan, 0.7), (Attribute::Tilt, 0.2)]),
+        ),
+    ];
+    show
+}
+
+fn tilt(show: &Show, st: &EngineState, t: f64) -> f32 {
+    let default = show.unit(fid(31)).unwrap().default(&Attribute::Tilt);
+    pult_core::render::resolve(show, st, t)
+        .get(&fid(31))
+        .and_then(|v| v.get(&Attribute::Tilt))
+        .copied()
+        .unwrap_or(default)
+}
+
+#[test]
+fn crossfade_fades_a_value_only_one_cue_has() {
+    let mut show = xfade_positions();
+    let f = show.fixtures.iter_mut().find(|f| f.id == fid(31)).unwrap();
+    f.defaults
+        .entry(0)
+        .or_default()
+        .insert(Attribute::Tilt, 0.6);
+    let mut st = EngineState::default();
+    st.set_fader(&show, 1, 0.0, 0.0).unwrap();
+    st.goto(&show, 1, 0, 0.0).unwrap();
+    for (v, want) in [
+        (0.25, 0.5),
+        (0.5, 0.4),
+        (1.0, 0.2),
+        (0.5, 0.4),
+        (0.25, 0.5),
+        (0.0, 0.6),
+    ] {
+        st.set_fader(&show, 1, v, 1.0).unwrap();
+        let is = tilt(&show, &st, 1.0);
+        assert!((is - want).abs() < 1e-4, "fader {v}: tilt {is}, not {want}");
+    }
+    assert_eq!(st.playbacks[&1].cue, 0, "back on cue 1");
+}
+
+#[test]
+fn crossfade_does_not_slide_a_fixture_in_from_dark() {
+    let mut show = xfade_positions();
+    let LineContent::Values(v) = &mut show.sequences[0].cues[1].lines[0].content else {
+        unreachable!()
+    };
+    v.insert(Attribute::Dimmer, 1.0);
+    let mut st = EngineState::default();
+    st.set_fader(&show, 1, 0.0, 0.0).unwrap();
+    st.goto(&show, 1, 0, 0.0).unwrap();
+    st.set_fader(&show, 1, 0.5, 1.0).unwrap();
+    assert!((tilt(&show, &st, 1.0) - 0.2).abs() < 1e-4);
+}
+
+#[test]
+fn crossfade_goes_on_after_a_key_halfway() {
+    let show = xfade_positions();
+    let mut st = EngineState::default();
+    st.set_fader(&show, 1, 0.0, 0.0).unwrap();
+    st.goto(&show, 1, 0, 0.0).unwrap();
+    st.set_fader(&show, 1, 0.5, 1.0).unwrap();
+    st.executor_key(&show, 1, 0, true, 2.0).unwrap(); // Top
+    st.executor_key(&show, 1, 0, false, 2.0).unwrap();
+    assert_eq!(st.playbacks[&1].cue, 0);
+    let start = tilt(&show, &st, 2.0);
+    // Half of the travel left = half of the fade, either way.
+    for v in [0.75, 0.25] {
+        st.set_fader(&show, 1, v, 3.0).unwrap();
+        assert_eq!(st.playbacks[&1].cue, 1, "one Go");
+        assert!((tilt(&show, &st, 3.0) - (start + 0.2) / 2.0).abs() < 1e-4);
+    }
+    st.set_fader(&show, 1, 1.0, 4.0).unwrap();
+    assert!(st.playbacks[&1].manual.is_none(), "done at the end");
+    assert!((tilt(&show, &st, 4.0) - 0.2).abs() < 1e-4);
+}
