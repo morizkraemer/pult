@@ -17,13 +17,14 @@
   import { rights } from '../lib/rights.svelte';
   import { ui } from '../lib/ui.svelte';
   import AssignList from './AssignList.svelte';
-  import { keysFor } from '../lib/executors';
+  import { execKeys, keysFor } from '../lib/executors';
+  import type { Assignment, KeyFunction } from '../lib/types';
   import { openExecutor } from '../lib/executorPopup';
   import ExecutorStrip from './ExecutorStrip.svelte';
   import KnobExec from './KnobExec.svelte';
   import InfoTile from './InfoTile.svelte';
   import StripKey from './StripKey.svelte';
-  import { spreadOwner } from '../lib/spread';
+  import { spreadKind, spreadOwner } from '../lib/spread';
   import { displayOf } from '../lib/execDisplay';
 
   // narrow: executors under 84 layout px (slim faders, tile knobs); tiny: under 56 (keys drop the name).
@@ -62,10 +63,12 @@
     return (x: ExecView | undefined) => (x?.sequence != null && (count.get(x.sequence) ?? 0) > 1 ? PALETTE[(x.sequence + 2) % PALETTE.length] : '');
   });
 
-  // Spread: executors stacked in one column that hold the same sequence draw
-  // as one tile (one frame and name; the ones under the top show only their
-  // key function). Each stays its own executor with its own settings.
-  type Run = { col: number; row: number; rows: number; seq: number; slots: number[]; owner: number };
+  // Spread: executors stacked in one column that hold the same sequence (or
+  // speed master, or the rate master) draw as one tile (one frame and name;
+  // the ones under the top show only their key function). Each stays its own
+  // executor with its own settings.
+  type Run = { col: number; row: number; rows: number; hue: number; slots: number[]; owner: number };
+  const kindAt = (slot: number) => spreadKind(views.get(slot)?.exec?.assignment);
   const spread = $derived.by(() => {
     const runs: Run[] = [], body = new Set<number>(), inRun = new Set<number>();
     const byCol = new Map<number, typeof placed>();
@@ -78,7 +81,7 @@
           const a = run[0], z = run[run.length - 1];
           // One display per spread, on its fader (else its top executor); the others show only their control.
           const owner = spreadOwner(run)!.slot;
-          runs.push({ col: a.col, row: a.row, rows: z.row + z.rows - a.row, seq: views.get(a.slot)!.sequence!, slots: run.map((e) => e.slot), owner });
+          runs.push({ col: a.col, row: a.row, rows: z.row + z.rows - a.row, hue: kindAt(a.slot)!.hue, slots: run.map((e) => e.slot), owner });
           // Others in the spread have no display unless one is set for them (Executor settings > Display).
           run.forEach((e) => {
             inRun.add(e.slot);
@@ -89,9 +92,9 @@
         run = [];
       };
       for (const e of list) {
-        const seq = views.get(e.slot)?.sequence ?? null;
+        const seq = kindAt(e.slot)?.id ?? null;
         const prev = run[run.length - 1];
-        if (prev && seq != null && seq === views.get(prev.slot)?.sequence && e.row === prev.row + prev.rows) run.push(e);
+        if (prev && seq != null && seq === kindAt(prev.slot)?.id && e.row === prev.row + prev.rows) run.push(e);
         else { flush(); if (seq != null) run = [e]; }
       }
       flush();
@@ -103,15 +106,21 @@
     const r = spread.runs.find((q) => q.owner === e.slot);
     return r ? { row: r.row, col: r.col, rows: r.rows, cols: 1 } : e;
   };
-  /** An empty slot right under or over a sequence executor in its column: offer to spread that sequence onto it. */
-  function spreadOffer(slot: number): { name: string; seq: number; keys: string[] } | null {
+  /** The key a new member of a spread gets: the next of its kind's keys not yet used by that spread's executors here. */
+  function nextKey(id: string, used: string[]): KeyFunction {
+    const k = g.execs.map((x) => kindAt(x.slot)).find((q) => q?.id === id)!;
+    return k.keys.find((o) => !used.includes(o)) ?? k.fallback;
+  }
+  const usedKeys = (id: string) => g.execs.filter((x) => kindAt(x.slot)?.id === id).flatMap((x) => execKeys(views.get(x.slot)?.exec ?? null)) as string[];
+  /** An empty slot right under or over a sequence / speed master executor in its column: offer to spread it onto it. */
+  function spreadOffer(slot: number): { name: string; a: Assignment; id: string; keys: KeyFunction[] } | null {
     const e = g.execs.find((x) => x.slot === slot);
     if (!e) return null;
     const near = g.execs.filter((x) => x.col === e.col && x.cols === 1 && (x.row + x.rows === e.row || e.row + e.rows === x.row));
-    const n = near.map((x) => views.get(x.slot)).find((v) => v?.sequence != null);
-    if (!n) return null;
-    const used = g.execs.filter((x) => views.get(x.slot)?.sequence === n.sequence).flatMap((x) => views.get(x.slot)?.exec?.keys ?? []);
-    return { name: n.name, seq: n.sequence!, keys: [['go', 'go_back', 'flash', 'pause', 'top', 'off'].find((k) => !used.includes(k as never)) ?? 'toggle'] };
+    const n = near.map((x) => views.get(x.slot)).find((v) => spreadKind(v?.exec?.assignment));
+    if (!n?.exec) return null;
+    const id = spreadKind(n.exec.assignment)!.id;
+    return { name: n.name, a: n.exec.assignment, id, keys: [nextKey(id, usedKeys(id))] };
   }
 
   // Setup mode: drag the top or bottom edge of a sequence's tile over the
@@ -120,14 +129,15 @@
   type Item = (typeof placed)[number];
   const runOf = (slot: number) => spread.runs.find((r) => r.slots.includes(slot));
   const edgeOf = (e: Item, x: ExecView | undefined) => {
-    if (x?.sequence == null || !x.exec) return { top: false, bottom: false };
+    if (!x?.exec || !spreadKind(x.exec.assignment)) return { top: false, bottom: false };
     const r = runOf(e.slot);
     return { top: !r || r.slots[0] === e.slot, bottom: !r || r.slots[r.slots.length - 1] === e.slot };
   };
-  let drag = $state<{ seq: number; col: number; fixed: number; slots: number[]; span: { row: number; rows: number }; add: number[]; drop: number[]; bad: boolean } | null>(null);
+  let drag = $state<{ id: string; a: Assignment; hue: number; col: number; fixed: number; slots: number[]; span: { row: number; rows: number }; add: number[]; drop: number[]; bad: boolean } | null>(null);
   function startDrag(ev: PointerEvent, e: Item, side: 'top' | 'bottom') {
     ev.preventDefault(); ev.stopPropagation();
     const x = views.get(e.slot)!;
+    const kind = spreadKind(x.exec!.assignment)!;
     const r = runOf(e.slot);
     const members = r ? placed.filter((p) => r.slots.includes(p.slot)) : [e];
     // The far end stays put; the dragged edge follows the pointer.
@@ -144,19 +154,18 @@
       }
       const lo = Math.min(fixedItem.row, at.row), hi = Math.max(fixedItem.row + fixedItem.rows, at.row + at.rows);
       const inside = col.filter((p) => p.row >= lo && p.row + p.rows <= hi);
-      const bad = inside.some((p) => { const v = views.get(p.slot); return !!v?.exec && v.exec.assignment !== 'empty' && v.sequence !== x.sequence; });
-      drag = { seq: x.sequence!, col: e.col, fixed: fixedItem.slot, slots: inside.map((p) => p.slot), span: { row: lo, rows: hi - lo }, bad,
-        add: inside.filter((p) => views.get(p.slot)?.sequence !== x.sequence).map((p) => p.slot),
+      const bad = inside.some((p) => { const v = views.get(p.slot); return !!v?.exec && v.exec.assignment !== 'empty' && kindAt(p.slot)?.id !== kind.id; });
+      drag = { id: kind.id, a: x.exec!.assignment, hue: kind.hue, col: e.col, fixed: fixedItem.slot, slots: inside.map((p) => p.slot), span: { row: lo, rows: hi - lo }, bad,
+        add: inside.filter((p) => kindAt(p.slot)?.id !== kind.id).map((p) => p.slot),
         drop: members.filter((p) => !inside.includes(p)).map((p) => p.slot) };
     };
     const up = () => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
       const d = drag; drag = null;
       if (!d || d.bad || (!d.add.length && !d.drop.length)) return;
-      const order = ['go', 'go_back', 'flash', 'pause', 'top', 'off'];
-      const used = g.execs.filter((p) => views.get(p.slot)?.sequence === d.seq).flatMap((p) => views.get(p.slot)?.exec?.keys ?? []) as string[];
+      const used = usedKeys(d.id);
       const edits = [
-        ...d.add.map((slot) => { const k = order.find((o) => !used.includes(o)) ?? 'toggle'; used.push(k); return { op: 'assign', page, slot, assignment: { sequence: d.seq }, fader: 'master', keys: [k] }; }),
+        ...d.add.map((slot) => { const k = nextKey(d.id, used); used.push(k); return { op: 'assign', page, slot, assignment: d.a, fader: 'master', keys: [k] }; }),
         ...d.drop.map((slot) => ({ op: 'clear_slot', page, slot })),
       ];
       engine.send({ cmd: 'edit_batch', edits } as never).catch(() => {});
@@ -208,7 +217,7 @@
 <div class="sv" class:labels={slim} bind:this={el} bind:clientWidth={w} bind:clientHeight={h}
   style="grid-template-columns:{colsCss};grid-template-rows:{rowsCss}">
   {#each spread.runs as r (r.slots[0])}
-    <div class="spread" style="{area(r)};--sc:{PALETTE[(r.seq + 2) % PALETTE.length]}"><span class="sn">{page}.{r.slots[0]}–{r.slots[r.slots.length - 1]}</span></div>
+    <div class="spread" style="{area(r)};--sc:{PALETTE[(r.hue + 2) % PALETTE.length]}"><span class="sn">{page}.{r.slots[0]}–{r.slots[r.slots.length - 1]}</span></div>
   {/each}
   {#each placed as e (e.slot)}
     {@const x = views.get(e.slot)}
@@ -233,7 +242,7 @@
     {/if}
   {/each}
   {#if drag}
-    <div class="dragspan" class:bad={drag.bad} style="grid-row:{drag.span.row + 1} / span {drag.span.rows};grid-column:{drag.col + 1};--sc:{PALETTE[(drag.seq + 2) % PALETTE.length]}">
+    <div class="dragspan" class:bad={drag.bad} style="grid-row:{drag.span.row + 1} / span {drag.span.rows};grid-column:{drag.col + 1};--sc:{PALETTE[(drag.hue + 2) % PALETTE.length]}">
       <span class="dn">{drag.bad ? 'something else is in the way' : `${drag.slots.length} executor${drag.slots.length > 1 ? 's' : ''}`}</span></div>
   {/if}
   {#each slim ? [] : g.extras as k (k.ctl.id)}
@@ -256,9 +265,9 @@
   {@const A = assignAt}
   {@const S = spreadOffer(A.slot)}
   <AssignList at={A.at} title="Assign to {page}.{A.slot}" onclose={() => (assignAt = null)}
-    spread={S ? { name: S.name, a: { sequence: S.seq } } : null}
+    spread={S ? { name: S.name, a: S.a } : null}
     onpick={(a) => engine.send({ cmd: 'edit', op: 'assign', page, slot: A.slot, assignment: a, fader: 'master',
-      keys: S && typeof a === 'object' && 'sequence' in a && a.sequence === S.seq ? S.keys : keysFor(a, undefined) } as never).catch(() => {})} />
+      keys: S && spreadKind(a)?.id === S.id ? S.keys : keysFor(a, undefined) } as never).catch(() => {})} />
 {/if}
 
 <style>
