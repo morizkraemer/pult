@@ -91,15 +91,6 @@
   function kdown(ev: PointerEvent) { if (isMenuPress(ev)) return; if (typing()) { ui.object(words()); return; } if (!e || !on) return; if (screenKey(e, execKeys(e)[0], (ev.currentTarget as Element).getBoundingClientRect())) return; pressed = true; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: true }); }
   function kup() { if (!e || !pressed) return; pressed = false; engine.fire({ cmd: 'executor_key', executor: e.id, key: 0, pressed: false }); }
 
-  // PROTOTYPE: look variant for the screenshot round (localStorage pult.faderLook).
-  const flat = (() => { try { return localStorage.getItem('pult.faderLook') ?? ''; } catch { return ''; } })();
-  const endDot = (r: number, frac: number) => { const a = (225 * Math.PI) / 180 - frac * 1.5 * Math.PI; return { x: 50 + r * Math.cos(a), y: 50 - r * Math.sin(a) }; };
-  // Pie from 12 o'clock clockwise (look C).
-  function pie(r: number, frac: number) {
-    if (frac >= 0.999) return `M 50 ${50 - r} A ${r} ${r} 0 1 1 49.99 ${50 - r} Z`;
-    const a = frac * 2 * Math.PI;
-    return `M 50 50 L 50 ${50 - r} A ${r} ${r} 0 ${frac > 0.5 ? 1 : 0} 1 ${50 + r * Math.sin(a)} ${50 - r * Math.cos(a)} Z`;
-  }
   // Arc from 225° (7 o'clock) clockwise to -45° (5 o'clock): 270° sweep.
   function arc(r: number, frac: number) {
     const a0 = (225 * Math.PI) / 180, a1 = a0 - frac * 1.5 * Math.PI;
@@ -128,9 +119,8 @@
       <svg viewBox="0 0 100 100">
         <path d={arc(40, 1)} class="track" />
         {#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}
-        {#if !flat}<circle cx="50" cy="50" r="29" class="cap" />
-        {#if on}<line x1="50" y1="50" x2={50 + 26 * Math.cos((225 - v * 270) * Math.PI / 180)} y2={50 - 26 * Math.sin((225 - v * 270) * Math.PI / 180)} class="ptr" />{/if}
-        {:else if on}{#if flat === 'B'}{@const d = endDot(40, v)}<circle cx={d.x} cy={d.y} r="7" class="dot" />{/if}<text x="50" y="57" class="vt">{Math.round(v * 100)}</text>{/if}
+        <!-- Flat software knob (no cap or pointer): the arc and the value in the middle. -->
+        {#if on}<text x="50" y="57" class="vt">{Math.round(v * 100)}</text>{/if}
       </svg>
     </div>
     {#if !second && !noKey}<button type="button" class="tile c key" class:sel={pressed} class:run={x.running && key === 'Go+'} class:dis={!on}
@@ -164,16 +154,10 @@
         <!-- The value as a little knob (or fader): drag the tile up / down (or the wheel) moves it. -->
         {#if fader}
           <svg viewBox="0 0 40 100" class="mini mf" role="img" aria-label={on ? pct : 'empty'}><title>{on ? pct : ''}</title><rect x="17" y="6" width="6" height="88" rx="3" class="ft" />{#if on}<rect x="17" y={94 - v * 88} width="6" height={v * 88} rx="3" style="fill:{col}" /><rect x="6" y={88 - v * 76} width="28" height="12" rx="2" class="fk" />{/if}</svg>
-        {:else if flat === 'C'}<svg viewBox="0 0 100 100" class="mini fl" role="img" aria-label={on ? pct : 'empty'}><title>{on ? pct : ''}</title>
-          <circle cx="50" cy="50" r="42" class="pt" />{#if on}<path d={pie(42, v)} style="fill:{col}" />{/if}</svg>
-        {:else if flat}<svg viewBox="0 0 100 100" class="mini fl" role="img" aria-label={on ? pct : 'empty'}><title>{on ? pct : ''}</title>
-          <path d={arc(38, 1)} class="track" />
-          {#if on}<path d={arc(38, Math.max(0.001, v))} style="stroke:{col}" class="val" />{#if flat === 'B'}{@const d = endDot(38, v)}<circle cx={d.x} cy={d.y} r="11" style="fill:#eee" />{/if}{/if}</svg>
         {:else}<svg viewBox="0 0 100 100" class="mini" role="img" aria-label={on ? pct : 'empty'}><title>{on ? pct : ''}</title>
-          <path d={arc(40, 1)} class="track" />
-          {#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}
-          <circle cx="50" cy="50" r="24" class="cap" />
-          {#if on}<line x1="50" y1="50" x2={50 + 20 * Math.cos((225 - v * 270) * Math.PI / 180)} y2={50 - 20 * Math.sin((225 - v * 270) * Math.PI / 180)} class="ptr" />{/if}
+          <!-- Flat software knob: an open ring that fills clockwise. -->
+          <path d={arc(38, 1)} class="track" />
+          {#if on}<path d={arc(38, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}
         </svg>{/if}
 {/snippet}
 
@@ -194,8 +178,6 @@
   .kd .nmr { flex: none; padding: 0 3px; font-size: 13px; font-weight: 600; color: #eee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
   .pc2 { font-size: 10px; color: #e2b93b; margin-left: auto; }
   .fn2 { font-size: 10px; color: #c9b36a; letter-spacing: .02em; }
-  .kd .cap { fill: #262626; stroke: #333; stroke-width: 1.5; }
-  .kd .ptr { stroke: #ddd; stroke-width: 4; stroke-linecap: round; }
   .kd .key { height: 46px; font-size: 11px; touch-action: none; } /* as tall as a fader's key */
   .kd .key.dis { color: #8a8a8a; }
   .kd.off .dial { cursor: default; }
@@ -210,14 +192,9 @@
   .kt .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding: 3px 5px 4px; touch-action: none; cursor: ns-resize; overflow: hidden; }
   .kt .hd { display: flex; align-items: center; gap: 5px; min-width: 0; line-height: 1.2; flex: none; }
   .kt .mini { margin-left: auto; width: 22px; height: 22px; flex: none; align-self: center; }
-  .kt .mini .val, .kt .mini .track { stroke-width: 12; }
-  .kt .mini .cap { fill: #262626; stroke: #3a3a3a; stroke-width: 3; }
-  .kt .mini .ptr { stroke: #ddd; stroke-width: 9; stroke-linecap: round; }
+  .kt .mini .val, .kt .mini .track { stroke-width: 16; stroke-linecap: butt; }
   .kt.tiny .mini { width: 18px; height: 18px; }
   .kt .mini.mf { width: 12px; }
-  .kt .mini.fl .val, .kt .mini.fl .track { stroke-width: 16; stroke-linecap: butt; }
-  .kt .mini .pt { fill: #2c2c2c; }
-  .kd .dot { fill: #eee; }
   .kd .vt { fill: #e8e8e8; font-size: 20px; text-anchor: middle; font-family: var(--mono); }
   .kt .mf .ft { fill: #2c2c2c; }
   .kt .mf .fk { fill: #cfcfcf; }
