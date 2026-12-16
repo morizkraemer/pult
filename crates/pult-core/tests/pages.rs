@@ -33,6 +33,7 @@ fn bind(number: u8, target: InputTarget) -> Binding {
         surface: None,
         color: None,
         range: None,
+        ring: None,
     }
 }
 
@@ -226,6 +227,7 @@ fn motor_faders_follow_the_page() {
         surface: None,
         color: None,
         range: None,
+        ring: None,
     }];
     let mut rt = InputRuntime::default();
     let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);

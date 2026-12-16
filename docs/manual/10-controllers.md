@@ -114,6 +114,23 @@ executors (MA3 way), for example on a fader and on a button.
    select one or several, the change goes to all of them. *Learn range* with
    several selected: move each one to both ends, in any order, then *Done*;
    the ones you did not move keep their range.
+8. **Ring** of knobs and encoders: how Pult reaches the LED ring around
+   it. *Auto* takes what the device profile knows (the X-Touch in MC mode:
+   Mackie V-Pot), *Value on its CC* sends 0-127 back on the knob's own CC
+   (most other controllers; the device draws dot or fill itself), *Mackie
+   V-Pot* sends CC + 32 with the ring mode, *None* sends nothing.
+
+What a ring shows follows what the encoder does on its executor:
+
+| Executor function | Ring |
+|---|---|
+| Master, Temp, X-Fade; grand master, group masters | Filled from the left: the level |
+| Speed, Rate; speed masters, rate master | Lit from the centre: centre = normal, left slower, right faster |
+| Turn set to keys (Go- / Go+ …) | One dot at the current cue's place in the sequence; each click flashes that side |
+| Nothing assigned, Empty | Dark |
+
+While the executor's key is held and the knob has a *Key held + turn*
+layer, the ring shows that layer instead.
 
 The **Kontrol F1** template, as surface 1:
 knobs with the pad under them = 101-104, the other 12 pads = 105-116, faders

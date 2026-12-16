@@ -13,7 +13,7 @@
 // Kept in the show's ui map (`controllers`), so it is saved with the show.
 // Pure data and functions, no Svelte, so it can be tested.
 
-import type { Binding, InputControl, InputMode, InputTarget, Show } from './types';
+import type { Binding, InputControl, InputMode, InputTarget, RingOut, Show } from './types';
 
 /** key and pad are both buttons; pad is only the look (a square pad). */
 export type CtlKind = 'knob' | 'fader' | 'key' | 'pad' | 'encoder';
@@ -28,6 +28,8 @@ export interface Ctl {
   name?: string;
   /** Learned travel of a fader / knob (0..1 as the hardware sends it): at or below range[0] = 0, at or above range[1] = full. */
   range?: [number, number];
+  /** How its LED ring is reached; unset = Auto (the device profile's). */
+  ring?: RingOut;
 }
 /** What an extra control plays: a fixed target, or `key:<label>`, `enc:<n>`, `page:<n>`, `ring:<cols>:<rows>`. */
 export type ExtraPlay = string;
@@ -248,6 +250,12 @@ export const rangeText = (r: [number, number] | undefined) => (r ? `${(r[0] * 10
 
 // -------------------------------------------------------------- bindings ----
 
+export const RING_LABEL: Record<RingOut, string> = { none: 'None', value: 'Value on its CC', mackie: 'Mackie V-Pot' };
+/** The ring a device profile gives a control (Auto), as the engine's Profile::ring_out. */
+export function autoRing(profile: string | undefined, c: InputControl | undefined): RingOut {
+  return profile === 'xtouch' && c?.type === 'cc' && c.channel === 1 && c.number >= 16 && c.number <= 23 ? 'mackie' : 'none';
+}
+
 /** The hardware bindings of a surface: faders / knobs = executor fader, keys = executor key, extras = what they play. */
 export function bindingsFor(c: Controller): Binding[] {
   if (!c.device || c.touch) return [];
@@ -255,7 +263,7 @@ export function bindingsFor(c: Controller): Binding[] {
   const add = (k: Ctl, target: InputTarget | null, color: string) => {
     if (!k.control || !target) return;
     const mode = k.mode && k.mode !== 'auto' ? k.mode : undefined;
-    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
+    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), ...(k.ring ? { ring: k.ring } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
   };
   for (const e of surfaceExecs(c)) {
     const col = execGroup(c, e)?.color ?? EXEC_COLOR;

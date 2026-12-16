@@ -381,6 +381,25 @@ pub struct Binding {
     /// stretched. For controls that stop short of their ends or jitter there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<[f32; 2]>,
+    /// How the LED ring around this encoder/knob is reached. `None` =
+    /// what the device's profile knows (Auto), else no ring.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ring: Option<RingOut>,
+}
+
+/// How Pult talks to an encoder's LED ring. What the ring shows comes
+/// from the executor function (see [`RingLook`]), not from the device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RingOut {
+    /// No ring.
+    None,
+    /// 0-127 back on the control's own CC; the device draws the ring in
+    /// its own style (dot or fill, set on the device).
+    Value,
+    /// Mackie Control V-Pot ring: CC + 32 with the ring mode bits, so
+    /// Pult switches dot / fill / centre itself.
+    Mackie,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
@@ -390,7 +409,16 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
 impl Binding {
     pub fn feedback_on(&self) -> bool {
         self.feedback.unwrap_or_else(|| {
-            profile_for(&self.device).is_some_and(|p| p.feedback(&self.control).is_some())
+            self.ring_out() != RingOut::None
+                || profile_for(&self.device).is_some_and(|p| p.feedback(&self.control).is_some())
+        })
+    }
+    /// The ring this control has: its own setting, else the profile's.
+    pub fn ring_out(&self) -> RingOut {
+        self.ring.unwrap_or_else(|| {
+            profile_for(&self.device)
+                .and_then(|p| p.ring_out(&self.control))
+                .unwrap_or(RingOut::None)
         })
     }
     /// Faders without feedback (no motor) pick up.
@@ -541,6 +569,10 @@ struct BindState {
     held_key: usize,
     /// The press went to the command line: its release does nothing.
     named: bool,
+    /// A turn fired a key function: the ring flashes that side (right =
+    /// true) for `flash_left` seconds.
+    flash_right: bool,
+    flash_left: f32,
 }
 
 /// Pads mode of one device.
@@ -982,7 +1014,10 @@ impl InputRuntime {
                 continue;
             }
             let s = self.states.entry(key).or_default();
+            s.flash_left = (s.flash_left - dt).max(0.0);
+            let ring = b.ring_out() != RingOut::None;
             let look = match &b.target {
+                t if ring => ring_target_look(show, st, &b.device, t, s).map(Look::Ring),
                 InputTarget::PadsMode => Some(Look::on_off(ring_on, Light::Dim)),
                 InputTarget::RingPad { index } => {
                     let pad = show.input.ring(&b.device).pad(*index, show.input.grid());
@@ -1186,6 +1221,8 @@ fn drive(
                         .executor_turn(show, id, if d > 0.0 { 1 } else { -1 }, now)
                         .unwrap_or(false)
                 {
+                    s.flash_right = d > 0.0;
+                    s.flash_left = RING_FLASH;
                     return None;
                 }
                 let _ = st.set_fader(show, id, console + d, now);
@@ -1421,6 +1458,120 @@ pub enum Look {
         light: Light,
         color: Option<[u8; 3]>,
     },
+    /// An encoder's LED ring.
+    Ring(RingLook),
+}
+
+/// What an encoder's LED ring shows, from what the encoder does on its
+/// executor (Moriz 16 Dec; canvas S9eqbkrJsCs8xpi5dawQdD).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RingLook {
+    /// Nothing to turn: dark.
+    Off,
+    /// A level, filled from the left (Master, Temp, X-Fade, masters).
+    Fill(f32),
+    /// 0.5 = normal, lit from the centre (Speed, Rate, speed masters).
+    Centre(f32),
+    /// One dot: where you are (the current cue when turning steps cues).
+    Dot(f32),
+    /// A turn fired a key function: that half lights (right = true).
+    Side(bool),
+}
+
+/// How long a step's side flash lasts, seconds.
+const RING_FLASH: f32 = 0.15;
+
+/// The ring look of an encoder/knob binding, from its executor function.
+fn ring_target_look(
+    show: &Show,
+    st: &EngineState,
+    device: &str,
+    t: &InputTarget,
+    s: &BindState,
+) -> Option<RingLook> {
+    use crate::Assignment as A;
+    let exec = match t {
+        InputTarget::ExecutorFader { slot, page } => exec_for(show, st, *slot, *page),
+        InputTarget::RingFader { index } => show
+            .input
+            .ring(device)
+            .fader_slot(*index)
+            .and_then(|slot| exec_for(show, st, slot, None)),
+        InputTarget::ExecutorKnob { slot, func, page } => {
+            return Some(
+                match exec_for(show, st, *slot, *page)
+                    .and_then(|id| show.executor(id))
+                    .map(|e| &e.assignment)
+                {
+                    Some(A::Sequence(q)) => RingLook::Centre(st.knob(*func, *q)),
+                    _ => RingLook::Off,
+                },
+            );
+        }
+        InputTarget::GrandMaster => return Some(RingLook::Fill(st.grand_master)),
+        _ => return None,
+    };
+    let Some(e) = exec.and_then(|id| show.executor(id)) else {
+        return Some(RingLook::Off);
+    };
+    if s.flash_left > 0.0 {
+        return Some(RingLook::Side(s.flash_right));
+    }
+    // The key held with a hold + turn layer: that layer's look.
+    let action = match (st.held_turn.contains_key(&e.id), e.turns.hold) {
+        (true, Some(h)) => h,
+        _ => e.turns.turn,
+    };
+    let level = fader_level(show, st, e.id);
+    Some(match (action, &e.assignment) {
+        (_, A::Empty) => RingLook::Off,
+        (crate::TurnAction::Keys { .. }, A::Sequence(q)) => {
+            let n = show.sequence(*q).map_or(0, |q| q.cues.len());
+            match st.playbacks.get(q) {
+                Some(p) if n > 1 => RingLook::Dot(p.cue as f32 / (n - 1) as f32),
+                Some(_) => RingLook::Dot(0.0),
+                None => RingLook::Off,
+            }
+        }
+        (crate::TurnAction::Keys { .. }, _) => RingLook::Off,
+        (_, A::Sequence(_)) => match e.fader {
+            crate::FaderFunction::Speed | crate::FaderFunction::Rate => RingLook::Centre(level),
+            _ => RingLook::Fill(level),
+        },
+        (_, A::SpeedMaster(_) | A::FxSpeed | A::RateMaster) => RingLook::Centre(level),
+        (_, A::GroupMaster(_) | A::GrandMaster) => RingLook::Fill(level),
+    })
+}
+
+/// A ring look as the device's messages.
+fn ring_message(b: &Binding, r: RingLook) -> Option<Vec<u8>> {
+    let Control::Cc { channel, number } = b.control else {
+        return None;
+    };
+    let pos = |v: f32| (v.clamp(0.0, 1.0) * 10.0).round() as u8 + 1;
+    Some(match b.ring_out() {
+        RingOut::None => return None,
+        RingOut::Value => {
+            let v = match r {
+                RingLook::Off | RingLook::Side(false) => 0.0,
+                RingLook::Side(true) => 1.0,
+                RingLook::Fill(v) | RingLook::Centre(v) | RingLook::Dot(v) => v.clamp(0.0, 1.0),
+            };
+            vec![0xb0 | (channel - 1), number, (v * 127.0).round() as u8]
+        }
+        // Mackie V-Pot ring byte: mode in bits 4-5 (0 dot, 1 from the
+        // centre, 2 fill from the left), position 1-11 in bits 0-3, 0 dark.
+        RingOut::Mackie => {
+            let byte = match r {
+                RingLook::Off => 0,
+                RingLook::Fill(v) => 0x20 | (v.clamp(0.0, 1.0) * 11.0).round() as u8,
+                RingLook::Centre(v) => 0x10 | pos(v),
+                RingLook::Dot(v) => pos(v),
+                RingLook::Side(right) => 0x10 | if right { 11 } else { 1 },
+            };
+            vec![0xb0 | (channel - 1), number.wrapping_add(32) & 0x7f, byte]
+        }
+    })
 }
 
 impl Look {
@@ -1514,6 +1665,9 @@ fn exec_key_look(show: &Show, st: &EngineState, slot: u16, page: Option<u16>, ke
 /// The message that shows `look` on a control, from its profile.
 /// `blink_on`: the blink clock's phase.
 fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> {
+    if let Look::Ring(r) = look {
+        return ring_message(b, r);
+    }
     // In a controller layout section: four levels in its colour. Faint =
     // belongs to the section (nothing there), mid = assigned, full = playing.
     if let (Some([r, g, bl]), Look::Light { light, .. }) = (b.color, &look) {
@@ -1575,6 +1729,7 @@ fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> 
     let as_light = |l: f32| if l >= 0.5 { Light::On } else { Light::Off };
     let level = match look {
         Look::Level(l) => l.clamp(0.0, 1.0),
+        Look::Ring(_) => return None,
         Look::Light { light, .. } => {
             if led(light, 1, 0, 0) == 1 {
                 1.0
@@ -1584,16 +1739,6 @@ fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> 
         }
     };
     Some(match (&b.control, style) {
-        (Control::Cc { channel, number }, FeedbackStyle::VpotRing) => {
-            // Mode 2 (bits 4-6): filled from the left; position 1-11, 0 dark.
-            let ring = match look {
-                Look::Light {
-                    light: Light::Off, ..
-                } => 0,
-                _ => 0x20 | (1 + (level * 10.0).round() as u8),
-            };
-            vec![0xb0 | (channel - 1), number + 32, ring]
-        }
         (Control::Cc { channel, number }, _) => {
             vec![0xb0 | (channel - 1), *number, (level * 127.0).round() as u8]
         }
@@ -1605,6 +1750,7 @@ fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> 
             let light = match look {
                 Look::Level(l) => as_light(l),
                 Look::Light { light, .. } => light,
+                Look::Ring(_) => return None,
             };
             let (ch, vel) = match style {
                 FeedbackStyle::Led {
@@ -1645,7 +1791,7 @@ fn edit_message(
         return Some(m);
     }
     match p.feedback(c)? {
-        FeedbackStyle::Echo | FeedbackStyle::VpotRing => None,
+        FeedbackStyle::Echo => None,
         FeedbackStyle::Led { .. } => {
             let b = Binding {
                 device: device.to_string(),
@@ -1657,6 +1803,7 @@ fn edit_message(
                 surface: None,
                 color: None,
                 range: None,
+                ring: None,
             };
             feedback_message(&b, Look::light(light), true)
         }
@@ -1670,8 +1817,6 @@ fn edit_message(
 pub enum FeedbackStyle {
     /// Send the value back on the same message (motor fader, CC LED ring).
     Echo,
-    /// Mackie V-Pot LED ring: CC 48-55 for the encoder on CC 16-23.
-    VpotRing,
     /// Note LED: velocity for on, dim and off, optionally on another
     /// channel (APC mini mk2 sets brightness by channel). Blink is done
     /// by switching between on and off.
@@ -1742,6 +1887,7 @@ impl Profile {
             surface: None,
             color: None,
             range: None,
+            ring: None,
         };
         let note = |number| Control::Note { channel: 1, number };
         let key = |k: &str| InputTarget::Key { key: k.into() };
@@ -1964,19 +2110,27 @@ impl Profile {
         }
     }
 
-    /// Feedback the device has for a control, if any.
-    pub fn feedback(&self, c: &Control) -> Option<FeedbackStyle> {
+    /// The LED ring a known encoder of the device has (Mackie V-Pots on
+    /// the X-Touch in MC mode).
+    pub fn ring_out(&self, c: &Control) -> Option<RingOut> {
         match (self.id, c) {
-            // Mackie Control: motor faders on pitch bend 1-9, LEDs on the
-            // buttons' own notes (127 on, 0 off).
-            ("xtouch", Control::PitchBend { channel: 1..=9 }) => Some(FeedbackStyle::Echo),
             (
                 "xtouch",
                 Control::Cc {
                     channel: 1,
                     number: 16..=23,
                 },
-            ) => Some(FeedbackStyle::VpotRing),
+            ) => Some(RingOut::Mackie),
+            _ => None,
+        }
+    }
+
+    /// Feedback the device has for a control, if any.
+    pub fn feedback(&self, c: &Control) -> Option<FeedbackStyle> {
+        match (self.id, c) {
+            // Mackie Control: motor faders on pitch bend 1-9, LEDs on the
+            // buttons' own notes (127 on, 0 off).
+            ("xtouch", Control::PitchBend { channel: 1..=9 }) => Some(FeedbackStyle::Echo),
             ("xtouch", Control::Note { channel: 1, .. }) => Some(FeedbackStyle::Led {
                 on: 127,
                 dim: 0,
@@ -2202,6 +2356,7 @@ mod tests {
             surface: None,
             color: None,
             range: None,
+            ring: None,
         }
     }
 
@@ -3141,6 +3296,74 @@ mod tests {
     }
 
     #[test]
+    fn ring_look_follows_the_executor_function() {
+        let mut show = sample_show();
+        let (slot, id) = first_exec(&show);
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let turn = |v: u8| InputEvent::from_midi("X-TOUCH", &[0xb0, 16, v]).unwrap();
+        let b = vec![Binding {
+            device: "X-TOUCH".into(),
+            mode: InputMode::RelativeSigned,
+            ..bind(
+                Control::Cc {
+                    channel: 1,
+                    number: 16,
+                },
+                InputTarget::ExecutorFader { slot, page: None },
+            )
+        }];
+        assert_eq!(b[0].ring_out(), RingOut::Mackie);
+        let mut rt = InputRuntime::default();
+        let ring = |rt: &mut InputRuntime, show: &Show, st: &EngineState, b: &[Binding]| {
+            let (_, fb) = rt.tick(show, b, st, 0.02, &|_| true);
+            fb.last().map(|f| f.midi[2])
+        };
+        // Speed on the fader: lit from the centre, 50 % = centre LED.
+        show.executors.iter_mut().find(|e| e.id == id).unwrap().fader = crate::FaderFunction::Speed;
+        st.set_fader(&show, id, 0.5, 0.0).unwrap();
+        assert_eq!(ring(&mut rt, &show, &st, &b), Some(0x10 | 6));
+        // Turn set to keys: one dot at the current cue; a click flashes its side.
+        let e = show.executors.iter_mut().find(|e| e.id == id).unwrap();
+        e.turns.turn = crate::TurnAction::Keys {
+            left: crate::KeyFunction::GoBack,
+            right: crate::KeyFunction::Go,
+        };
+        assert_eq!(ring(&mut rt, &show, &st, &b), Some(0));
+        rt.event(&show, &b, &mut st, &turn(1), 0.0);
+        assert_eq!(ring(&mut rt, &show, &st, &b), Some(0x10 | 11));
+        let mut last = None;
+        for _ in 0..10 {
+            last = ring(&mut rt, &show, &st, &b).or(last);
+        }
+        let seq = match show.executor(id).unwrap().assignment {
+            crate::Assignment::Sequence(q) => q,
+            _ => unreachable!(),
+        };
+        let n = show.sequence(seq).unwrap().cues.len();
+        let cue = st.playbacks[&seq].cue;
+        let want = (cue as f32 / (n.max(2) - 1) as f32 * 10.0).round() as u8 + 1;
+        assert_eq!(last, Some(want));
+        // A plain CC device with Ring = Value: the value on its own CC.
+        let v = vec![Binding {
+            ring: Some(RingOut::Value),
+            mode: InputMode::RelativeTwos,
+            ..bind(
+                Control::Cc {
+                    channel: 1,
+                    number: 5,
+                },
+                InputTarget::GrandMaster,
+            )
+        }];
+        st.set_grand_master(1.0);
+        let (_, fb) = rt.tick(&show, &v, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, vec![0xb0, 5, 127]);
+    }
+
+    #[test]
     fn learn_settles_once_the_encoder_turned_both_ways() {
         let show = sample_show();
         let mut st = EngineState::default();
@@ -3182,6 +3405,7 @@ mod range_tests {
             surface: None,
             color: None,
             range: Some([0.01, 0.9]),
+            ring: None,
         };
         let ev = |v: f32| InputEvent {
             device: "F1".into(),

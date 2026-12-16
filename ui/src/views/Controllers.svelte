@@ -21,7 +21,7 @@
   import {
     bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, groupsOf, nextGroupColor, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
     readControllers, surfaceExecs, TEMPLATES, type Controller, type Ctl, type CtlKind, type ExtraPlay, type Section,
-    learnedRange, rangeText,
+    learnedRange, rangeText, autoRing, RING_LABEL,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
 
@@ -490,6 +490,14 @@
               <Select label={many ? `Mode of ${modeCtls.length} knobs` : 'Mode'} title={many ? `Mode of ${modeCtls.length} knobs` : 'Mode'} placeholder="Mixed modes"
                 value={shared(modeCtls.map((k) => k.mode ?? 'auto'))} onchange={(v) => setCtls(modeCtls.map((k) => k.id), { mode: v === 'auto' ? undefined : v })}
                 options={MODES.filter((m) => m.for.includes('encoder')).map((m) => ({ value: m.id, label: m.id === 'auto' ? 'Absolute' : m.label }))} />
+            {/if}
+            {#if modeCtls.length}
+              {@const many = modeCtls.length > 1}
+              {@const prof = (inp?.devices ?? []).find((d) => d.name === c?.device)?.profile?.id}
+              {@const autos = [...new Set(modeCtls.map((k) => autoRing(prof, k.control)))]}
+              <Select label={many ? `Ring of ${modeCtls.length} knobs` : 'Ring'} title="LED ring: how Pult reaches it. What it shows follows the executor function." placeholder="Mixed rings"
+                value={shared(modeCtls.map((k) => k.ring ?? 'auto'))} onchange={(v) => setCtls(modeCtls.map((k) => k.id), { ring: v === 'auto' ? undefined : v })}
+                options={[{ value: 'auto', label: `Auto · ${autos.length === 1 ? RING_LABEL[autos[0]] : 'from profile'}` }, ...(['none', 'value', 'mackie'] as const).map((r) => ({ value: r, label: RING_LABEL[r] }))]} />
             {/if}
             {#if rangeCtls.length}
               {@const many = rangeCtls.length > 1}
