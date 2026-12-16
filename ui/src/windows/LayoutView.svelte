@@ -794,6 +794,8 @@
   let pw = $state(0), ph = $state(0);
   /** Screen pixels per plan unit: text hides when an element gets too small to read. */
   const ppu = $derived(box.w > 0 && box.h > 0 ? Math.min(pw / box.w, ph / box.h) : 50);
+  /** Smallest tap target in screen pixels (about a fingertip on a touchscreen). */
+  const TOUCH_PX = 44;
 
   // ---- Layout encoder bar (MA3): Pos X / Y, Width, Height, Scale, Rotate
   const turn: Record<string, number> = {};
@@ -845,6 +847,17 @@
     return { x: p.x, y: p.y };
   }
   const itemOf = (k: string) => items.find((i) => itemKey(i) === k);
+  /** The element nearest to plan point p whose box is within half a fingertip of it, or null. */
+  function nearItem(p: { x: number; y: number }): { i: number } | null {
+    const reach = TOUCH_PX / 2 / (ppu || 50);
+    let best: { i: number; d: number } | null = null;
+    items.forEach((it, i) => {
+      const sz = sizeOf(it);
+      const d = Math.hypot(Math.max(0, Math.abs(p.x - it.x) - sz.w / 2), Math.max(0, Math.abs(p.y - it.y) - sz.h / 2));
+      if (d <= reach && (!best || d < best.d)) best = { i, d };
+    });
+    return best;
+  }
   function down(e: PointerEvent, key?: string) {
     if ((e.button === 1 || e.button === 2) && stored) { e.stopPropagation(); e.preventDefault(); panDown(e); return; }
     if (e.button !== 0 || drag || !svg || pinch) return;
@@ -853,10 +866,14 @@
     one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
     msg = '';
     if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: p.x, y: p.y }); return; }
+    // A press near an element (within a fingertip, TOUCH_PX) counts as a press
+    // on the nearest one: small or round elements were hard to hit on a touchscreen.
+    let at: Element | null = e.currentTarget as Element | null;
+    if (key === undefined) { const n = nearItem(p); if (n) { key = itemKey(items[n.i]); at = svg.querySelectorAll('g.el')[n.i] ?? at; } }
     if (key === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
     const it = itemOf(key)!;
     // Outside Setup a pool element acts on press (Flash needs the release).
-    if (!edit && !isFixture(it)) { if (isMenu(it)) menuAt = { key, at: (e.currentTarget as Element).getBoundingClientRect() }; else press(it); }
+    if (!edit && !isFixture(it)) { if (isMenu(it)) menuAt = { key, at: (at ?? svg).getBoundingClientRect() }; else press(it); }
     // In Setup, dragging a picked element moves every picked one with it;
     // outside Setup, dragging a selected fixture moves nothing (it lassoes).
     const group = edit ? (pickedSet.has(key) ? items.filter((i) => pickedSet.has(itemKey(i))) : [it]) : [it];
@@ -1128,6 +1145,8 @@
         {@const elk = elemLook(it)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <g class="el" class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
+        <!-- The whole box takes taps, not only the drawn shape (circles left the corners dead). -->
+        <rect class="hit" x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} />
         {#if isFixture(it)}
           {@const v = snapState?.fixtures?.[it.fixture]}
           {@const lk = look(v, dimmer.get(it.fixture) ?? false)}
@@ -1483,6 +1502,8 @@
   .plan.editing { background: #0d0d0b; }
   .canvas { fill: #101010; stroke: #2e2e2e; stroke-width: 0.04; pointer-events: none; }
   .el { cursor: pointer; }
+  /* pointer-events: fill, not all: "all" also hits the (unpainted) 1-unit default stroke. */
+  .hit { fill: none; stroke: none; pointer-events: fill; cursor: pointer; }
   .lbl { font-size: 0.34px; font-family: var(--mono); paint-order: stroke; stroke: #000; stroke-width: 0.06px; pointer-events: none; }
   .val { font-size: 0.22px; font-family: var(--mono); fill: #cfcfcf; paint-order: stroke; stroke: #000; stroke-width: 0.05px; pointer-events: none; }
   .xn { font-size: 0.2px; font-family: var(--mono); fill: #0b0b0b; font-weight: 600; pointer-events: none; }
