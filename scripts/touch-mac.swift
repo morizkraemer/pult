@@ -254,13 +254,13 @@ func drag(to p: CGPoint, from old: CGPoint) {
     if p != old { post(.leftMouseDragged, p) }
 }
 
-/// Report 6: id, contact count, then 8 bytes per finger:
-/// tip (bit 0), contact id, X and Y (16 bit little endian), 2 unused.
+/// Report 6: id, contact count, then 10 bytes per finger:
+/// tip (bit 0), contact id, X and Y (16 bit little endian), 4 unused.
 /// Every report lists all fingers; unused slots are zero.
 func handle(_ r: UnsafeBufferPointer<UInt8>) {
     guard r.count >= 10, r[0] == 6 else { return }
     var fingers: [UInt8: CGPoint] = [:]
-    for o in stride(from: 2, through: r.count - 8, by: 8) where r[o] & 1 == 1 {
+    for o in stride(from: 2, through: r.count - 10, by: 10) where r[o] & 1 == 1 {
         let x = Int(r[o + 2]) | Int(r[o + 3]) << 8, y = Int(r[o + 4]) | Int(r[o + 5]) << 8
         if let p = screenPoint(x, y) { fingers[r[o + 1]] = p }
     }
