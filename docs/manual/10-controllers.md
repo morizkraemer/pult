@@ -152,7 +152,9 @@ switch).
 
 1. In *Menu > Surfaces*, select the knobs and set **Encoders mode** to
    *Encoders 1-n, left to right* (or one *Encoder n* per knob). Knobs left on
-   *Stays executor* don't change.
+   *Stays executor* don't change. *Select encoder* makes the knob the select
+   encoder instead: it turns the value you touched last (an encoder tile, a
+   fader, a Color picker fader), and its push opens that value's calculator.
 2. Make a button an extra and set it to **Encoders mode** (also in *Input
    mapping*). Tap = on until tapped again, hold = on while held. Its LED is
    lit while on.

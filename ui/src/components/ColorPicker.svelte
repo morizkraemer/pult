@@ -13,6 +13,8 @@
   import type { Rgb } from '../lib/color';
   import type { FixtureId } from '../lib/types';
   import { startDrag, type Drag } from '../lib/drag';
+  import { focus } from '../lib/focus.svelte';
+  import { calc } from '../lib/calc.svelte';
 
   let { mode = 'hsb', onMode }: { mode?: PickerMode; onMode?: (m: PickerMode) => void } = $props();
 
@@ -157,6 +159,36 @@
     if (hasW) rows.push({ n: 'Q', v: picker.quality, grad: 'linear-gradient(to right,#1a1a1a,#5a5a5a)', set: setQ, raw: true });
     return rows;
   });
+  // ---- select encoder (focused value): a touched fader is the value the
+  // browse / select encoder turns (lib/focus), like the encoder tiles.
+  const me = `cp${Math.random().toString(36).slice(2, 7)}`;
+  const rowOf = (n: string) => [...rgbRows, ...cmyRows, ...hsbRows, ...emitterRows].find((r) => r.n === n);
+  let tBase = 0, tAt = 0, tN = '', tTimer: ReturnType<typeof setTimeout> | undefined;
+  function turnRow(n: string, d: number) {
+    const r = rowOf(n);
+    if (!r || !units.length) return;
+    const now = performance.now();
+    // Quick turns build on the value sent last: the fixtures' answer may not be back yet.
+    if (now - tAt > 400 || tN !== n) {
+      if (!r.raw) picker.hsb = cur;
+      tBase = r.v;
+    }
+    tAt = now; tN = n;
+    if (!r.raw) { dragging = true; clearTimeout(tTimer); tTimer = setTimeout(() => (dragging = false), 400); }
+    tBase = n === 'H' ? (((tBase + d) % 1) + 1) % 1 : Math.max(0, Math.min(1, tBase + d));
+    r.set(tBase);
+  }
+  function focusRow(n: string, el?: Element) {
+    const at = el?.getBoundingClientRect();
+    const hue = n === 'H';
+    focus.set({ id: `${me}:${n}`, label: `Colour ${n}`, text: () => { const r = rowOf(n); return r ? (r.txt ?? `${fmt(r.v)} %`) : '–'; },
+      turn: (d) => turnRow(n, d),
+      calc: () => { const r = rowOf(n); if (!r) return; calc.open({ title: `Colour ${n}`, value: hue ? Math.round(r.v * 360) : fmt(r.v), min: 0, max: hue ? 360 : 100, unit: hue ? '°' : '%', anchor: at,
+        apply: (v) => rowOf(n)?.set(Math.max(0, Math.min(1, v / (hue ? 360 : 100)))) }); } });
+  }
+  const foc = (n: string) => focus.is(`${me}:${n}`);
+  $effect(() => () => { clearTimeout(tTimer); if (focus.cur?.id.startsWith(`${me}:`)) focus.clear(); });
+
   const faderGroups = $derived(size === 'L'
     ? [['RGB', rgbRows], ['CMY', cmyRows], ['HSB', hsbRows], ['Emitters', emitterRows]] as const
     : size === 'M' ? [['RGB', rgbRows], ['HSB', hsbRows]] as const : [['HSB', hsbRows]] as const);
@@ -235,15 +267,15 @@
       </div>
       <div class="vf" class:thin={size === 'S'}>
         {#if size !== 'S'}<span class="nm">B</span>{/if}
-        <div class="tr" role="slider" tabindex="0" aria-label="Brightness" aria-valuenow={fmt(cur[2])} style="background:linear-gradient({hueCss(cur[0], cur[1])},#000)"
-          onpointerdown={(e) => drag(e, true, setB)}><span class="kn" style="top:{pctY(cur[2])}"></span></div>
+        <div class="tr" class:foc={foc('B')} role="slider" tabindex="0" aria-label="Brightness" aria-valuenow={fmt(cur[2])} style="background:linear-gradient({hueCss(cur[0], cur[1])},#000)"
+          onpointerdown={(e) => { focusRow('B', e.currentTarget); drag(e, true, setB); }}><span class="kn" style="top:{pctY(cur[2])}"></span></div>
         {#if size !== 'S'}<span class="v m">{fmt(cur[2])}</span>{/if}
       </div>
       {#if size === 'L' && hasW}
         <div class="vf">
           <span class="nm" title="MA3 Quality: 100 = R G B only, lower = more white emitter">Q</span>
-          <div class="tr" role="slider" tabindex="0" aria-label="Quality" aria-valuenow={fmt(picker.quality)} style="background:linear-gradient(#5a5a5a,#1a1a1a)"
-            onpointerdown={(e) => drag(e, true, setQ, false)}><span class="kn" style="top:{pctY(picker.quality)}"></span></div>
+          <div class="tr" class:foc={foc('Q')} role="slider" tabindex="0" aria-label="Quality" aria-valuenow={fmt(picker.quality)} style="background:linear-gradient(#5a5a5a,#1a1a1a)"
+            onpointerdown={(e) => { focusRow('Q', e.currentTarget); drag(e, true, setQ, false); }}><span class="kn" style="top:{pctY(picker.quality)}"></span></div>
           <span class="v m">{fmt(picker.quality)}</span>
         </div>
       {/if}
@@ -257,7 +289,7 @@
             {#each rows as r (r.n)}
               <div class="fr">
                 <span class="n">{r.n}</span>
-                <div class="tk" role="slider" tabindex="0" aria-label={r.n} aria-valuenow={fmt(r.v)} style="background:{r.grad}" onpointerdown={(e) => drag(e, false, r.set, !r.raw)}>
+                <div class="tk" class:foc={foc(r.n)} role="slider" tabindex="0" aria-label={r.n} aria-valuenow={fmt(r.v)} style="background:{r.grad}" onpointerdown={(e) => { focusRow(r.n, e.currentTarget); drag(e, false, r.set, !r.raw); }}>
                   <span class="kn" style="left:{r.v * 100}%"></span>
                 </div>
                 <span class="v m">{r.txt ?? fmt(r.v)}</span>
@@ -383,6 +415,7 @@
   .vf.thin { width: 20px; }
   .vf .tr { flex: 1; width: 26px; position: relative; border: 1px solid #333; border-radius: 2px; touch-action: none; cursor: ns-resize; }
   .vf.thin .tr { width: 14px; }
+  .tr.foc, .tk.foc { border-color: var(--sel); outline: 1px solid var(--sel); outline-offset: 1px; }
   .vf .kn { position: absolute; left: -5px; right: -5px; height: 8px; margin-top: -4px; background: #e6e6e6; border: 1px solid #000; border-radius: 2px; pointer-events: none; }
   .vf .nm { font-size: 10px; color: var(--dim); }
   .vf .v { font-size: 11px; color: var(--bright); }
