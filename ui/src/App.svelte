@@ -140,7 +140,7 @@
 
 <style>
   /* The docked screen keyboard takes the bottom of the screen; the desk shrinks above it. */
-  .app { height: 100%; box-sizing: border-box; padding-bottom: var(--kb-h, 0px); display: flex; flex-direction: column; gap: 2px; }
+  .app { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; }
   header { height: 36px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 10px; background: #141414;
     border-bottom: 1px solid var(--line); font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; }
   .brand { color: #d6d6d6; font-weight: 600; font-size: 12px; }
