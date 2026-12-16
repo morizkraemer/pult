@@ -1515,7 +1515,10 @@ fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> 
         }
         if let (
             Some(FeedbackStyle::Led {
-                on, off, channel, ..
+                on,
+                dim,
+                off,
+                channel,
             }),
             Control::Note {
                 channel: ch,
@@ -1526,7 +1529,8 @@ fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> 
             &b.control,
         ) {
             // Brightness LEDs (F1 buttons): the same four levels in brightness.
-            if on >= 64 {
+            // LEDs that can't dim (X-Touch: dim = off) are only on or off, below.
+            if on >= 64 && dim != off {
                 let vel = match lit {
                     Light::Off => (on / 20).max(off + 1),
                     Light::Dim => on / 4,
@@ -2436,6 +2440,41 @@ mod tests {
                 midi: vec![0x90, 22, 0]
             }]
         );
+    }
+
+    #[test]
+    fn surface_keys_on_an_x_touch_are_on_or_off() {
+        // Its LEDs can't dim: any brightness in between would show as on.
+        let show = sample_show();
+        let st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let b = vec![Binding {
+            device: "X-TOUCH COMPACT".into(),
+            color: Some([155, 107, 214]),
+            ..bind(
+                Control::Note {
+                    channel: 1,
+                    number: 94,
+                },
+                InputTarget::Key {
+                    key: "Clear".into(),
+                },
+            )
+        }];
+        let mut rt = InputRuntime::default();
+        for (light, vel) in [
+            (Light::Dim, 0),
+            (Light::On, 127),
+            (Light::Off, 0),
+            (Light::On, 127),
+            (Light::Dim, 0),
+        ] {
+            rt.key_lights.insert("Clear".into(), light);
+            let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+            assert_eq!(fb[0].midi, vec![0x90, 94, vel], "{light:?}");
+        }
     }
 
     #[test]

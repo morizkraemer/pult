@@ -127,7 +127,8 @@ learning a control plays nothing); controls light up live in the drawing as
 you touch them, and the selected ones blink on the hardware.
 
 **Lights**: executor controls light green, extras purple, at four levels:
-faint = nothing there, mid = assigned, full = playing.
+faint = nothing there, mid = assigned, full = playing. Keys
+that can't dim (X-Touch) are lit only at full and dark otherwise.
 
 **Old shows** (from before surfaces) open with their executors removed
 (reassign them) and their controller drawings turned into surfaces, plus
