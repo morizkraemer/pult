@@ -185,9 +185,9 @@ a second tap takes it back out. Groups add up their fixtures, in tap order. A
 preset replaces every feature it touches in the target, so a row of colours
 works like radio buttons while colour and dimmer sit side by side. The target
 can be in the same pool or in the All pool. A MAtricks merges only the
-features it sets: the grid (Blocks, Groups, Wings, Shuffle...), Align, Fade,
-Delay, Speed and Phase each replace only themselves, so a swipe (Delay +
-Align) and Wings combine. Cues that use the target
+settings it has: Block, Group, Wings, Width, Shuffle, Shift, Invert, Align,
+Fade, Delay, Speed and Phase each replace only themselves, so Group 2 and
+Block 2 combine while Group 4 replaces Group 2. Cues that use the target
 update at once. Typed: `Copy Group 6 At 20 /Into`, and the same for `Preset`
 and `MAtricks`. See [How do I bump any fixtures in any colour?](12-how-do-i.md#bump-any-fixtures-in-any-colour-from-the-layout).
 

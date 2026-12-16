@@ -682,9 +682,9 @@
   /** Preset b holds everything preset a has. */
   const presetHolds = (a?: Preset, b?: Preset) => !!a && !!b && !emptyPreset(a) && holdsVals(a.global, b.global) && holdsMap(a.per_type, b.per_type) && holdsMap(a.per_fixture, b.per_fixture)
     && (!a.phaser || JSON.stringify(a.phaser) === JSON.stringify(b.phaser));
-  /** MAtricks features (into.rs): the grid, or one layer, on any axis. */
+  /** MAtricks features (into.rs family()): every setting is its own, on any axis; a mode goes with its setting. */
   const MX_LAYERS = ['fade', 'delay', 'speed', 'phase'];
-  const mxFam = (k: string) => (MX_LAYERS.includes(k) ? k : 'grid');
+  const mxFam = (k: string) => (k === 'shuffle_mode' ? 'shuffle' : k === 'invert_style' ? 'invert' : k);
   const mxPlain = (k: string) => (MX_LAYERS.includes(k) || k === 'step' ? null : (NO_AXIS as unknown as Record<string, unknown>)[k] ?? null);
   const mxVal = (m: StoredMatricks['matricks'], ax: 'x' | 'y' | 'z', k: string) => JSON.stringify((m[ax] as unknown as Record<string, unknown>)[k] ?? mxPlain(k));
   /** What a MAtricks object sets: the fields that differ from plain (layers that are set). */
@@ -694,16 +694,14 @@
     const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b);
     const top = ['shuffle_mode', 'invert_style', 'transform', 'align'] as const;
     const tv = (m: StoredMatricks['matricks'], k: string) => JSON.stringify((m as unknown as Record<string, unknown>)[k] ?? (NO_MATRICKS as unknown as Record<string, unknown>)[k]);
-    // Settings on top count as the grid, except Align: its own feature (pult-core into.rs family()).
-    const topFam = (k: string) => (k === 'align' ? 'align' : 'grid');
     if (!s || !d) return false;
     const topSet = top.filter((k) => tv(s.matricks, k) !== tv(NO_MATRICKS, k));
     if (mxSet(s.matricks).length === 0 && topSet.length === 0) return false;
-    const fams = new Set([...mxSet(s.matricks).map(({ k }) => mxFam(k)), ...topSet.map(topFam)]);
+    const fams = new Set([...mxSet(s.matricks).map(({ k }) => mxFam(k)), ...topSet.map(mxFam)]);
     const keys = (['x', 'y', 'z'] as const).flatMap((ax) => [...new Set([...Object.keys(s.matricks[ax]), ...Object.keys(d.matricks[ax]), ...MX_LAYERS])].map((k) => ({ ax, k })));
     if (mode === 'overwrite') return top.every((k) => tv(s.matricks, k) === tv(d.matricks, k)) && keys.every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k));
     return keys.filter(({ k }) => fams.has(mxFam(k))).every(({ ax, k }) => mxVal(s.matricks, ax, k) === mxVal(d.matricks, ax, k))
-      && top.filter((k) => fams.has(topFam(k))).every((k) => tv(s.matricks, k) === tv(d.matricks, k));
+      && top.filter((k) => fams.has(mxFam(k))).every((k) => tv(s.matricks, k) === tv(d.matricks, k));
   };
   /** Copy into (pult-core into.rs): the engine merges the element's object into the
    * target, or takes it out when the target holds it already, and updates the cues that use it. */

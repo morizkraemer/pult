@@ -296,14 +296,14 @@ fn set_fields(m: &Matricks) -> Vec<(String, String, Value)> {
     out
 }
 
-/// The MAtricks feature a field belongs to: the grid (Blocks, Groups,
-/// Wings, Width, Shuffle, Shift, Invert and the settings on top), Align,
-/// or one layer (Fade, Delay, Speed, Phase), on any axis. Align is its own
-/// feature, so a swipe (Delay + Align) and a Wings button combine.
+/// The MAtricks feature a field belongs to, on any axis: every setting is
+/// its own (Block, Group, Wings, Phase, Align, ...), so Block and Group
+/// buttons combine. Only the modes go with the setting they change.
 fn family(field: &str) -> &str {
     match field {
-        "fade" | "delay" | "speed" | "phase" | "align" => field,
-        _ => "grid",
+        "shuffle_mode" => "shuffle",
+        "invert_style" => "invert",
+        _ => field,
     }
 }
 
@@ -343,10 +343,9 @@ fn family_fields(m: &Value, plain: &Value, fams: &[String]) -> Vec<(String, Stri
     out
 }
 
-/// Merges `src` into `dst` by feature: each family the source sets (the
-/// grid, Fade, Delay, Speed, Phase) replaces that whole family in the
-/// target, so a Wings button also clears an old Shuffle, while a Phase
-/// button leaves the grid and the fades alone. When `dst` already holds
+/// Merges `src` into `dst` by feature: each family the source sets (Block,
+/// Group, Wings, Fade, Phase, ...) replaces that family in the target, on
+/// every axis, and leaves the others alone. When `dst` already holds
 /// those families as the source has them, they are reset instead.
 /// Returns the result and whether it was held.
 pub fn merge_matricks(src: &Matricks, dst: &Matricks) -> (Matricks, bool) {
@@ -494,9 +493,34 @@ mod tests {
     }
 
     #[test]
-    fn matricks_merge_replaces_whole_features() {
-        // The target has an old Shuffle and a Phase; a Wings source clears
-        // the Shuffle (same feature: the grid) and keeps the Phase.
+    fn matricks_merge_block_and_group() {
+        // Every setting is its own feature: Block and Group buttons combine,
+        // two Group buttons replace each other.
+        let grid = |block, group| {
+            let mut m = Matricks::default();
+            (m.x.block, m.x.group) = (block, group);
+            m
+        };
+        let mut dst = grid(0, 0);
+        dst.x.phase = Some([0.0, 360.0]);
+        let mut tap = |src: Matricks| {
+            let (m, held) = merge_matricks(&src, &dst);
+            dst = m;
+            assert_eq!(dst.x.phase, Some([0.0, 360.0]));
+            (dst.x.block, dst.x.group, held)
+        };
+        assert_eq!(tap(grid(2, 0)), (2, 0, false));
+        assert_eq!(tap(grid(0, 2)), (2, 2, false));
+        assert_eq!(tap(grid(0, 4)), (2, 4, false));
+        assert_eq!(tap(grid(2, 0)), (0, 4, true), "takes out only the Block");
+        // A button with both sets both, and takes both out.
+        assert_eq!(tap(grid(4, 2)), (4, 2, false));
+        assert_eq!(tap(grid(4, 2)), (0, 0, true));
+    }
+
+    #[test]
+    fn matricks_merge_replaces_only_its_settings() {
+        // The target has an old Shuffle and a Phase; Wings keeps both.
         let mut dst = Matricks::default();
         dst.x.shuffle = 11022;
         dst.x.phase = Some([0.0, 360.0]);
@@ -506,15 +530,15 @@ mod tests {
         assert!(!held);
         assert_eq!(
             (m.x.wings, m.x.shuffle, m.x.phase),
-            (2, 0, Some([0.0, 360.0]))
+            (2, 11022, Some([0.0, 360.0]))
         );
-        // A new Phase replaces the old one, leaves the grid.
+        // A new Phase replaces the old one, leaves the Wings.
         let mut half = Matricks::default();
         half.x.phase = Some([0.0, 180.0]);
         let (m, held) = merge_matricks(&half, &m);
         assert!(!held);
         assert_eq!((m.x.wings, m.x.phase), (2, Some([0.0, 180.0])));
-        // Again: taken out, the grid stays.
+        // Again: taken out, the Wings stay.
         let (m, held) = merge_matricks(&half, &m);
         assert!(held);
         assert_eq!((m.x.wings, m.x.phase), (2, None));
@@ -522,7 +546,7 @@ mod tests {
 
     #[test]
     fn swipe_with_align_keeps_wings() {
-        // A swipe sets Delay and Align; Wings sets the grid. Each keeps the other.
+        // A swipe sets Delay and Align; Wings is its own feature. Each keeps the other.
         use crate::matricks::Align;
         let mut swipe = Matricks::default();
         swipe.x.delay = Some([0.0, 1.0]);
