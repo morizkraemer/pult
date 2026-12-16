@@ -49,6 +49,17 @@ class Cursor {
   /** An open Dropdown's list: while it is open the browse encoder moves its
    *  cursor and the encoder push (Calc) / Please / Cursor tap picks. */
   modal: Ctl | null = null;
+  /** The executor the open pop-up list came from (its key opened it, by
+   *  hand or on screen). While the list is open that executor's controller
+   *  controls work it: turn = cursor, key = pick (pultd input_grab; see
+   *  lib/controller.svelte.ts). Generic: call `openedBy` before opening any
+   *  pop-up list from an executor. */
+  owner = $state<number | null>(null);
+  /** A pop-up list is open (reactive twin of `modal`). */
+  modalOpen = $state(false);
+  /** Set by `openedBy`, taken by the next pop-up list that opens. */
+  next: number | null = null;
+  openedBy(executor: number | null) { this.next = executor; }
   activate(c: Ctl) {
     if (this.active === c) return;
     this.active?.show(false);
@@ -187,6 +198,9 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
     const on = items.find((e) => e.classList.contains('on')) ?? items[0];
     cur = on ? o.key(on) : undefined;
     cursor.modal = ctl;
+    cursor.modalOpen = true;
+    cursor.owner = cursor.next;
+    cursor.next = null;
     cursor.activate(ctl);
     if (on) queueMicrotask(() => reveal(box(), on));
   }
@@ -200,7 +214,7 @@ export function listCursor(node: HTMLElement, opts: ListCursorOptions) {
       mo.disconnect();
       host.removeEventListener('wheel', wheel);
       node.removeEventListener('pointerdown', down, true);
-      if (cursor.modal === ctl) cursor.modal = null;
+      if (cursor.modal === ctl) { cursor.modal = null; cursor.modalOpen = false; cursor.owner = null; }
       if (cursor.active === ctl) { cursor.active = null; if (before) cursor.activate(before); }
     },
   };

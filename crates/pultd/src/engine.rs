@@ -1162,6 +1162,7 @@ impl Engine {
             }
             Command::InputLearn { on } => self.input.learn(on),
             Command::InputEdit { lights } => self.input.set_edit(lights),
+            Command::InputGrab { executor } => self.input.set_grab(executor),
             Command::KeyLights { lights, typing } => {
                 self.input.key_lights = lights;
                 self.input.typing = typing;

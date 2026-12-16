@@ -659,6 +659,13 @@ pub struct InputRuntime {
     edit_sent: BTreeMap<(String, Control), Vec<u8>>,
     /// Lights the editor lit, to turn off when it closes.
     edit_off: Vec<(String, Control)>,
+    /// A pop-up opened from this executor is open on the screen: its
+    /// controls work the pop-up instead (turn = list cursor, key = pick)
+    /// until it closes. Pult rule, not MA3 (MA3 has its screen encoder).
+    grab: Option<ExecutorId>,
+    /// Seconds the grab stays without a refresh (a closed or crashed screen
+    /// must not leave the executor dead).
+    grab_left: f32,
 }
 
 /// One control's light while Menu > Controllers is open: its section
@@ -712,6 +719,18 @@ impl InputRuntime {
             }
             None => self.end_edit(),
         }
+    }
+
+    /// A pop-up opened from executor `exec` is open (None = closed): that
+    /// executor's controls work the pop-up. Refresh within 5 s.
+    pub fn set_grab(&mut self, exec: Option<ExecutorId>) {
+        self.grab = exec;
+        self.grab_left = if exec.is_some() { 5.0 } else { 0.0 };
+    }
+
+    /// The executor whose controls work an open pop-up.
+    pub fn grabbed(&self) -> Option<ExecutorId> {
+        self.grab.filter(|_| self.grab_left > 0.0)
     }
 
     fn end_edit(&mut self) {
@@ -887,7 +906,14 @@ impl InputRuntime {
                     let s = self.states.entry(key.clone()).or_default();
                     let had = s.held_by;
                     let was_down = s.last_hw.is_some_and(|v| v >= 0.5);
-                    if let Some(e) = drive(show, st, b, s, &b.ranged(ev), now, self.typing) {
+                    let grabbed = self.grab.filter(|_| self.grab_left > 0.0);
+                    let e = match grabbed
+                        .filter(|&g| exec_of(show, st, &ev.device, &b.target) == Some(g))
+                    {
+                        Some(_) => drive_popup(b, s, &b.ranged(ev)),
+                        None => drive(show, st, b, s, &b.ranged(ev), now, self.typing),
+                    };
+                    if let Some(e) = e {
                         out.push(e);
                     }
                     s.settle = SETTLE;
@@ -983,6 +1009,12 @@ impl InputRuntime {
         let mut fb = Vec::new();
         self.clock += dt as f64;
         let blink_on = ((self.clock * BLINK_HZ * 2.0) as u64).is_multiple_of(2);
+        if self.grab_left > 0.0 {
+            self.grab_left -= dt;
+            if self.grab_left <= 0.0 {
+                self.grab = None;
+            }
+        }
         if self.edit_left > 0.0 {
             self.edit_left -= dt;
             if self.edit_left <= 0.0 {
@@ -1243,6 +1275,52 @@ fn pressed(ev: &InputEvent) -> bool {
         Control::Axis { .. } => ev.value.abs() >= 0.5,
         _ => ev.value >= 0.5 || (ev.value > 0.0 && matches!(ev.control, Control::Note { .. })),
     }
+}
+
+/// The executor a binding works on now (page and ring followed).
+fn exec_of(show: &Show, st: &EngineState, device: &str, t: &InputTarget) -> Option<ExecutorId> {
+    match t {
+        InputTarget::ExecutorFader { slot, page }
+        | InputTarget::ExecutorKnob { slot, page, .. }
+        | InputTarget::ExecutorKey { slot, page, .. } => exec_for(show, st, *slot, *page),
+        InputTarget::RingFader { index } => show
+            .input
+            .ring(device)
+            .fader_slot(*index)
+            .and_then(|slot| exec_for(show, st, slot, None)),
+        InputTarget::RingPad { index } => show
+            .input
+            .ring(device)
+            .pad(*index, show.input.grid())
+            .and_then(|(slot, _)| exec_for(show, st, slot, None)),
+        _ => None,
+    }
+}
+
+/// A control of the executor whose pop-up is open: a turn moves the list
+/// cursor (encoder 9), a key press picks (Cursor tap). Nothing reaches the
+/// executor meanwhile.
+fn drive_popup(b: &Binding, s: &mut BindState, ev: &InputEvent) -> Option<ScreenEvent> {
+    let key = matches!(
+        b.target,
+        InputTarget::ExecutorKey { .. } | InputTarget::RingPad { .. }
+    );
+    if key {
+        let down = edge(ev, s.last_hw)?;
+        // The press that opened the list may still be held: its release
+        // must not count, and must not reach the executor later.
+        s.named = false;
+        s.held = None;
+        return down.then(|| ScreenEvent::Key {
+            key: "Cursor tap".into(),
+            pressed: true,
+        });
+    }
+    let delta = match relative_step(b, ev) {
+        Some(d) => d,
+        None => ev.value - s.last_hw?,
+    };
+    (delta != 0.0).then_some(ScreenEvent::Encoder { index: 9, delta })
 }
 
 /// Drives one binding's target from a hardware value.
@@ -3266,6 +3344,77 @@ mod tests {
             serde_json::to_value(&out[0]).unwrap(),
             serde_json::json!({"target": "cue_list", "executor": id, "goto": true})
         );
+    }
+
+    #[test]
+    fn a_popup_borrows_the_controls_of_the_executor_that_opened_it() {
+        let mut show = sample_show();
+        let (slot, id) = first_exec(&show);
+        show.executors.iter_mut().find(|e| e.id == id).unwrap().keys =
+            vec![crate::model::KeyFunction::Load];
+        let key = bind(
+            Control::Note {
+                channel: 1,
+                number: 35,
+            },
+            InputTarget::ExecutorKey {
+                slot,
+                key: 0,
+                page: None,
+            },
+        );
+        let knob = Binding {
+            mode: InputMode::RelativeTwos,
+            ..bind(
+                Control::Cc {
+                    channel: 1,
+                    number: 19,
+                },
+                InputTarget::ExecutorFader { slot, page: None },
+            )
+        };
+        let b = vec![key, knob];
+        let note = |on: bool| {
+            InputEvent::from_midi("nano", &[0x90, 35, if on { 127 } else { 0 }]).unwrap()
+        };
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        let out = rt.event(&show, &b, &mut st, &note(true), 0.0);
+        assert_eq!(
+            out,
+            vec![ScreenEvent::CueList {
+                executor: id,
+                goto: false
+            }]
+        );
+        // The screen opened the list from this executor.
+        rt.set_grab(Some(id));
+        assert!(rt.event(&show, &b, &mut st, &note(false), 0.1).is_empty());
+        let level = st.fader(id);
+        let out = rt.event(&show, &b, &mut st, &cc(19, 1), 0.2);
+        assert_eq!(out.len(), 1);
+        assert!(matches!(out[0], ScreenEvent::Encoder { index: 9, delta } if delta > 0.0));
+        let out = rt.event(&show, &b, &mut st, &cc(19, 127), 0.3);
+        assert!(matches!(out[0], ScreenEvent::Encoder { index: 9, delta } if delta < 0.0));
+        assert_eq!(st.fader(id), level, "the fader did not move");
+        let out = rt.event(&show, &b, &mut st, &note(true), 0.4);
+        assert_eq!(
+            out,
+            vec![ScreenEvent::Key {
+                key: "Cursor tap".into(),
+                pressed: true
+            }]
+        );
+        assert!(rt.event(&show, &b, &mut st, &note(false), 0.5).is_empty());
+        assert!(st.playbacks.is_empty());
+        // Closed: the knob moves the fader again.
+        rt.set_grab(None);
+        assert!(rt.event(&show, &b, &mut st, &cc(19, 123), 0.6).is_empty());
+        assert_ne!(st.fader(id), level, "fader {level}");
+        // A screen that stops refreshing lets go after 5 s.
+        rt.set_grab(Some(id));
+        rt.tick(&show, &b, &st, 6.0, &|_| true);
+        assert_eq!(rt.grabbed(), None);
     }
 
     #[test]

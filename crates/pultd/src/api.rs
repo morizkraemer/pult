@@ -528,6 +528,13 @@ pub enum Command {
     InputEdit {
         lights: Option<Vec<pult_core::input::EditLight>>,
     },
+    /// A pop-up opened from this executor is open on the screen (None =
+    /// closed): its controls turn the list cursor and pick until it
+    /// closes. Refresh within 5 s.
+    InputGrab {
+        #[serde(default)]
+        executor: Option<pult_core::model::ExecutorId>,
+    },
     /// Replace the whole controller setup.
     SetInput {
         input: pult_core::input::InputConfig,

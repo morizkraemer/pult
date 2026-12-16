@@ -108,6 +108,23 @@ class Controller {
   /** Sends the lights of keys bound to a controller to the engine, which
    *  shows them on the hardware. Only this screen if it takes input, only
    *  on change, and again after a reconnect. */
+  /** While a pop-up list opened from an executor is open, that executor's
+   *  controls work the list (pultd input_grab: turn = encoder 9, key =
+   *  Cursor tap, which `handle` gives the open list). Refreshed every 2 s;
+   *  pultd lets go by itself 5 s after the last refresh. */
+  private publishGrab() {
+    $effect.root(() => {
+      $effect(() => {
+        const owner = cursor.modalOpen && this.takesInput && engine.connected ? cursor.owner : null;
+        if (owner == null) { engine.fire({ cmd: 'input_grab', executor: null }); return; }
+        const send = () => engine.fire({ cmd: 'input_grab', executor: owner });
+        send();
+        const t = setInterval(send, 2000);
+        return () => clearInterval(t);
+      });
+    });
+  }
+
   private publishLights() {
     let last = '';
     $effect.root(() => {
@@ -129,6 +146,7 @@ class Controller {
 
   start() {
     this.publishLights();
+    this.publishGrab();
     if (typeof window === 'undefined' || !('getGamepads' in navigator)) return;
     const update = () => {
       this.gamepads = navigator.getGamepads().filter((g): g is Gamepad => !!g).map((g) => g.id);

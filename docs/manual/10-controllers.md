@@ -228,6 +228,14 @@ the row under the cursor. **Cursor up / Cursor down** keys step it too. While a 
 **Please** or **Cursor tap** picks. See
 [List cursor](02-views-and-windows.md#windows).
 
+**A pop-up borrows the executor that opened it.** When an executor's key
+opens a list (Load, Goto), on the hardware or on screen, that executor's
+own controls work the list while it is open: its knob (or fader) moves the
+cursor one row per tick and its key picks the row. When the list closes
+(pick, tap outside, Escape) they play the executor again. With a knob and
+its push linked into one executor (Menu > Surfaces), push opens the list,
+turn browses, push picks.
+
 > **Pult addition:** MA3 has no focused value and no list cursor.
 
 ## Controller ring (pad controllers)

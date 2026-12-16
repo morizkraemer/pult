@@ -6,7 +6,7 @@
   // a title bar to move, drag the corner to resize, double tap a title bar to
   // fill the free space, ≡ opens the window's settings. Windows never overlap.
   import { engine } from '../lib/engine.svelte';
-  import { startDrag } from '../lib/drag';
+  import { TAP_SLOP, startDrag } from '../lib/drag';
   import { screens } from '../lib/screen.svelte';
   import { growFrom, maximize, placeMoved, placeResized, fits, type Rect, type WindowSpec } from '../lib/layout';
   import { windowDef } from '../windows/registry';
@@ -68,7 +68,10 @@
     const c = cellSize();
     const dx = Math.round((e.clientX - drag.px) / c.w), dy = Math.round((e.clientY - drag.py) / c.h);
     if (drag.kind === 'move') {
-      if (Math.abs(e.clientX - drag.px) + Math.abs(e.clientY - drag.py) > 6) drag.moved = true;
+      // A finger wobbles more than a mouse: a press is still a tap (settings on a
+      // pool title, double tap on a title bar) until it travels TAP_SLOP px or
+      // reaches another cell.
+      if (dx || dy || Math.abs(e.clientX - drag.px) + Math.abs(e.clientY - drag.py) > TAP_SLOP) drag.moved = true;
       if (!drag.moved) return;
       const want = { ...drag.start, x: drag.start.x + dx, y: drag.start.y + dy };
       const r = placeMoved(want, g, others(drag.id));
