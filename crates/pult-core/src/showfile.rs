@@ -188,6 +188,35 @@ impl ShowStore {
         }
     }
 
+    /// The raw bytes of a saved version (latest when `version` is None),
+    /// exactly as on disk, for downloading.
+    pub fn read(
+        &self,
+        name: &str,
+        version: Option<u32>,
+    ) -> Result<(Vec<u8>, VersionInfo), ShowFileError> {
+        let versions = self.versions(name)?;
+        let info = match version {
+            None => versions.last().cloned(),
+            Some(v) => versions.into_iter().find(|i| i.version == v),
+        }
+        .ok_or_else(|| ShowFileError::NoVersions(name.to_string()))?;
+        Ok((fs::read(&info.path)?, info))
+    }
+
+    /// Stores a show file from elsewhere (a download, another Pult, an
+    /// `autosave.json`) as the next version of the show it names. Nothing
+    /// is loaded and nothing is overwritten: a show with the same name gets
+    /// a new version, otherwise a new show folder.
+    pub fn import(&self, bytes: &[u8]) -> Result<(Show, VersionInfo), ShowFileError> {
+        let mut show = parse_show_file(bytes)?;
+        show.sanitize();
+        show.tidy_cues();
+        show.refresh_cooked();
+        let info = self.save(&show)?;
+        Ok((show, info))
+    }
+
     /// Replaces `autosave.json` atomically: a crash mid-write leaves the
     /// previous autosave in place, never a half-written file.
     pub fn write_autosave(&self, json: &[u8]) -> Result<(), ShowFileError> {
@@ -277,6 +306,17 @@ impl ShowStore {
         }
         Ok((show, info))
     }
+}
+
+/// A show from a file: a version file (the show itself) or an autosave
+/// (the show under `show`).
+pub fn parse_show_file(bytes: &[u8]) -> Result<Show, ShowFileError> {
+    let v: serde_json::Value = serde_json::from_slice(bytes)?;
+    let v = match v.get("show") {
+        Some(inner) if v.get("state").is_some() => inner.clone(),
+        _ => v,
+    };
+    Ok(serde_json::from_value(v)?)
 }
 
 /// File-system safe name: lowercase ASCII letters, digits and dashes.

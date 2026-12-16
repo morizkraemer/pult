@@ -20,6 +20,9 @@ Masters > Grand master.
 `Assign Group 2 At Executor 1.109`, or Holds > Group masters: the fader scales the intensity of that
 group's fixtures (and their cells), whatever plays them.
 
+A sequence's own master at 0 takes out only its intensity (and intensity
+phasers), as on MA3; its positions and colours stay.
+
 ## Speed masters 3.1 - 3.16
 
 As on MA3 there are 16 global speed masters, **Master 3.1** to **Master 3.16**.

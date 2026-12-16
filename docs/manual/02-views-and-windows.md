@@ -77,6 +77,9 @@ number finds objects from that number on, words find names; ↑ ↓ move the
 list cursor, Enter taps the object under it, Esc clears the search. Use it to put two windows of
 the same pool side by side, each on its own range.
 
+Scroll positions, list cursors and the open Menu page come back after a
+reload (per screen, in this browser).
+
 **List cursor** (Pult addition): every list (list pools, sheets) has a
 cursor, a white frame on the row. The mouse wheel over a list moves it one
 row per click, and tapping a row puts it there. A controller encoder mapped

@@ -46,6 +46,17 @@ pub enum Command {
     },
     /// All saved shows: slug, name, latest version.
     ListShows,
+    /// A saved version's file as it is on disk (latest when no version),
+    /// for downloading: `{name, version, file}` with the file as text.
+    ReadShow {
+        name: String,
+        version: Option<u32>,
+    },
+    /// Stores an uploaded show file (version file or autosave, as text) as
+    /// the next version of the show it names. Does not load it.
+    ImportShow {
+        file: String,
+    },
     /// This machine's IPv4 interfaces, for picking the output interface.
     ListInterfaces,
     /// What happens when a group or preset change leaves cooked cues out

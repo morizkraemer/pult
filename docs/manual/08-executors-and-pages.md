@@ -62,6 +62,11 @@ The pop-up follows MA3's Assign menu:
   → next cue), **Cue stack** (current cue and the ones after it), **Next
   cue** (current and next cue with its timing) or **Value** (name and the
   level, big). Masters offer Name and Value.
+  The cue stack also shows a running X-Fade or Temp fade: the cue it leaves
+  dimmed above, the current row filling with the fader and its %.
+- **Tap does**: what tapping the executor's display does (Pult addition;
+  MA3's label tap only selects): any key function, Select by default. A
+  typed command (Edit, Store, Assign, Label…) still takes the tap first.
 - **This executor** (left): its key and, when its surface gives it one, its
   fader or knob. Tap the key or the fader to choose its function. Below: the
   surface it sits on.
