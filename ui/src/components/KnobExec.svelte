@@ -31,8 +31,6 @@
     second?: { fn: string; value: number; text: (v: number) => string; set: (v: number) => void } } = $props();
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty' && (!second || x.isSequence));
-  const FN: Record<string, string> = { master: 'MST', crossfade: 'XF', rate: 'RATE', speed: 'SPD', temp: 'TMP' };
-  const fn = $derived(!e ? '' : typeof e.assignment === 'object' && 'speed_master' in e.assignment ? 'SPEED' : FN[e.fader] ?? 'MST');
   const key = $derived(keyLabel(execKeys(e)[0]));
   let held = $state<number | null>(null);
   let pressed = $state(false);
@@ -161,8 +159,6 @@
 {/snippet}
 
 <style>
-  .num { font-size: 9px; color: var(--dim); }
-  .name { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e0e0e0; }
   .track { fill: none; stroke: #2c2c2c; stroke-width: 9; stroke-linecap: round; }
   .val { fill: none; stroke-width: 9; stroke-linecap: round; }
   /* dial */
@@ -175,8 +171,6 @@
   .kd .dial { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; justify-content: center; align-items: center; touch-action: none; cursor: ns-resize; }
   .kd svg { height: 100%; max-height: 92px; max-width: 100%; aspect-ratio: 1; }
   .kd .key { flex: none; }
-  .kd .fnk { font-size: 9px; color: #c9b36a; }
-  .kd .nmr { flex: none; padding: 0 3px; font-size: 13px; font-weight: 600; color: #eee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
   .pc2 { font-size: 10px; color: #e2b93b; margin-left: auto; }
   .fn2 { font-size: 10px; color: #c9b36a; letter-spacing: .02em; }
   .kd .key { height: 46px; font-size: 11px; touch-action: none; } /* as tall as a fader's key */
@@ -185,7 +179,6 @@
   .kd.off .top, .kd.off .dial { opacity: .55; }
   .kd.s .top { height: 12px; }
   .kd.s .key { height: 22px; font-size: 9px; }
-  .kd.s .num { font-size: 8px; }
   /* tile */
   .kt { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px; overflow: hidden; }
   .kt.run { border-top: 2px solid var(--run); }
@@ -204,14 +197,11 @@
   .kt .bigk .bp { position: absolute; font-size: 12px; color: #e8e8e8; }
   .kt .iconrow { margin-top: auto; display: flex; justify-content: center; flex: none; }
   .kt .iconrow .mini { margin: 0; }
-  .kt .nm1 { font-size: 11px; color: #e0e0e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .kt .name { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; font-size: 12px; line-height: 1.2; flex: none; overflow: hidden; }
   .kt .inf { font-size: 9px; color: #a8a8a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
   .kt.tiny .body { justify-content: center; padding: 1px 5px 3px; }
-  .kt .fn { color: #c9b36a; font-size: 9px; }
   .kt .key { height: 26px; flex: none; border: 0; border-top: 1px solid #2a2a2a; background: #232323; color: #ddd; font-size: 11px; touch-action: none; }
   .kt .key.sel { background: var(--sel-bg); }
   .kt .key.dis { color: #888; }
-  .kt.off .hd, .kt.off .name { opacity: .55; }
+  .kt.off .hd { opacity: .55; }
   .kt.off .body { cursor: default; }
 </style>
