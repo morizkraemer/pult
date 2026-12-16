@@ -3253,7 +3253,8 @@ impl EngineState {
     }
 
     /// What MA3 Store Default takes: the selection's active programmer
-    /// values, per unit.
+    /// values, per unit: typed values and what its lines give (presets
+    /// called into the programmer, MAtricks-spread values).
     pub fn default_values(&self, show: &Show) -> BTreeMap<FixtureId, AttributeValues> {
         let units: BTreeSet<FixtureId> = self
             .programmer
@@ -3261,12 +3262,23 @@ impl EngineState {
             .into_iter()
             .flat_map(|f| show.with_cells(f))
             .collect();
-        self.programmer
-            .values
-            .iter()
-            .filter(|(f, v)| units.contains(f) && !v.is_empty())
-            .map(|(f, v)| (*f, v.clone()))
-            .collect()
+        let mut out: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+        for l in &self.programmer.lines {
+            for (f, a, v) in crate::render::line_values(show, l) {
+                if units.contains(&f) {
+                    out.entry(f).or_default().insert(a, v);
+                }
+            }
+        }
+        for (f, vals) in &self.programmer.values {
+            if units.contains(f) {
+                for (a, v) in vals {
+                    out.entry(*f).or_default().insert(a.clone(), *v);
+                }
+            }
+        }
+        out.retain(|_, v| !v.is_empty());
+        out
     }
 
     pub fn release(&mut self, show: &Show, attrs: Vec<Attribute>) -> Result<(), StateError> {
