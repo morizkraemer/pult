@@ -4,6 +4,7 @@
 // screen handles itself. Touch keys call `screenKey`; controller keys arrive
 // as a `cue_list` screen event (lib/controller.svelte.ts).
 import { engine } from './engine.svelte';
+import { cursor } from './cursor.svelte';
 import { ui } from './ui.svelte';
 import { cueNum } from './execDisplay';
 import type { Executor, KeyFunction } from './types';
@@ -21,6 +22,8 @@ export function screenMiddle(): DOMRect {
 }
 
 export function openCueList(executor: number, goto: boolean, at: DOMRect = screenMiddle()) {
+  // The executor's own knob scrolls the list and its key picks (lib/cursor).
+  cursor.openedBy(executor);
   cueList.open = { executor, goto, at };
 }
 
