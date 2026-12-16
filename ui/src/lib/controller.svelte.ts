@@ -33,6 +33,8 @@ class Controller {
   encoders: ((delta: number) => void)[] = [];
   /** Encoders (1-6) whose attribute has a programmer value (set by EncoderBar). */
   marked = $state<number[]>([]);
+  /** Encoder bar's calculators, left to right (set by EncoderBar): a knob's push in Encoders mode. */
+  calcs: (() => void)[] = [];
   /** Command keys held on a controller: the on-screen key shows pressed. */
   held = new SvelteSet<string>();
   /** Encoder (1-6) a controller just turned, for a short flash. */
@@ -68,6 +70,9 @@ class Controller {
     } else if (msg.target === 'cue_list' && msg.executor != null) {
       // An executor key with MA3's Load or Goto function: the cue list.
       openCueList(msg.executor, !!msg.goto);
+    } else if (msg.target === 'key' && msg.key && /^Calc [1-6]$/.test(msg.key)) {
+      // A knob's push in Encoders mode: its encoder's calculator; pushed again = Please.
+      if (msg.pressed) { if (calc.req) calc.please?.(); else this.calcs[Number(msg.key.slice(5)) - 1]?.(); }
     } else if (msg.target === 'key' && msg.key) {
       const k = commandKey(msg.key);
       if (msg.pressed) {

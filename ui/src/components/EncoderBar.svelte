@@ -531,7 +531,9 @@
         : shownAttrs.map((a) => nudge(a));
     if (inWindow && screens.screen.bars.encoderBar) return;
     controller.encoders = fns;
-    return () => { if (controller.encoders === fns) controller.encoders = []; };
+    const calcs = timeLayer || twoD || layer === 'gridpos' ? [] : shownAttrs.map((a) => () => doubleEnc(a));
+    controller.calcs = calcs;
+    return () => { if (controller.encoders === fns) controller.encoders = []; if (controller.calcs === calcs) controller.calcs = []; };
   });
   // Encoders whose attribute has a programmer value: their knob rings blink in Encoders mode.
   $effect(() => {

@@ -262,15 +262,17 @@ export function autoRing(profile: string | undefined, c: InputControl | undefine
 export function bindingsFor(c: Controller): Binding[] {
   if (!c.device || c.touch) return [];
   const out: Binding[] = [];
-  const add = (k: Ctl, target: InputTarget | null, color: string) => {
+  const add = (k: Ctl, target: InputTarget | null, color: string, alt?: InputTarget) => {
     if (!k.control || !target) return;
     const mode = k.mode && k.mode !== 'auto' ? k.mode : undefined;
-    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), ...(k.ring ? { ring: k.ring } : {}), ...(k.enc ? { alt: { kind: 'encoder', index: k.enc } } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
+    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), ...(k.ring ? { ring: k.ring } : {}), ...(alt ? { alt } : k.enc ? { alt: { kind: 'encoder', index: k.enc } } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
   };
   for (const e of surfaceExecs(c)) {
     const col = execGroup(c, e)?.color ?? EXEC_COLOR;
     if (e.main) add(e.main, { kind: 'executor_fader', slot: e.slot }, col);
-    if (e.key) add(e.key, { kind: 'executor_key', slot: e.slot, key: 0 }, col);
+    // In Encoders mode a knob's own key (its push) opens that encoder's calculator.
+    const calc: InputTarget | undefined = e.main?.enc && e.key ? { kind: 'key', key: `Calc ${e.main.enc}` } : undefined;
+    if (e.key) add(e.key, { kind: 'executor_key', slot: e.slot, key: 0 }, col, calc);
   }
   for (const s of c.sections) {
     if (s.kind !== 'extras') continue;
