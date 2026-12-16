@@ -282,6 +282,11 @@ as 2D or one row; what a Setup lasso picks), **Plan** (grid, snap, align to elem
 
 Align works in the picker: the fan goes across the selection in HSB.
 
+Touching a fader (or the B and Q bars in HSB) also makes it the focused
+value, with a yellow frame: the select encoder (a browse knob, or a knob set
+to *Select encoder* in Encoders mode) then turns it, 1 % per step (Hue wraps
+round). Its push opens the calculator for it.
+
 > **Differs from MA3:** no CIE mode (Pult has no emitter data), no Lee/Rosco
 > books (copyright).
 

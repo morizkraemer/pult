@@ -24,6 +24,19 @@ describe('surfaces', () => {
     expect(bindingsFor(tpl('f1'))).toEqual([]);
   });
 
+  it('Encoders mode: a knob set to Encoder n turns it and its push is Calc n; Select encoder = encoder 0, push Calc', () => {
+    const c = tpl('f1', 'Traktor Kontrol F1');
+    const ex = surfaceExecs(c);
+    c.ctls = c.ctls.map((k) => (k.id === ex[0].main!.id ? { ...k, enc: 0 } : k.id === ex[1].main!.id ? { ...k, enc: 2 } : k));
+    const b = bindingsFor(c);
+    const of = (id: string) => b.find((x) => JSON.stringify(x.control) === JSON.stringify(c.ctls.find((k) => k.id === id)!.control))!;
+    expect(of(ex[0].main!.id).alt).toEqual({ kind: 'encoder', index: 0 });
+    expect(of(ex[0].key!.id).alt).toEqual({ kind: 'key', key: 'Calc' });
+    expect(of(ex[1].main!.id).alt).toEqual({ kind: 'encoder', index: 2 });
+    expect(of(ex[1].key!.id).alt).toEqual({ kind: 'key', key: 'Calc 2' });
+    expect(of(ex[2].main!.id).alt).toBeUndefined();
+  });
+
   it('a fader takes the key below, else the key above; other keys stand alone (nanoKONTROL2)', () => {
     const c = tpl('nano', 'nanoKONTROL2', 3);
     const ex = surfaceExecs(c);
