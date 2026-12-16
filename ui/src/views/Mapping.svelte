@@ -378,7 +378,7 @@
           <button type="button" class="tile c t foc" class:sel={target?.kind === 'pads_mode'} onclick={() => pick({ kind: 'pads_mode' })}>Pads mode<span class="n">tap: pads play the ring until tapped again · hold: while held</span></button>
         {:else if kind === 'encoder'}
           <div class="g6">
-            {#each [1, 2, 3, 4, 5, 6] as n}
+            {#each [1, 2, 3, 4, 5] as n}
               <button type="button" class="tile c t" class:sel={isT({ kind: 'encoder', index: n })} onclick={() => pick({ kind: 'encoder', index: n })}>{n}</button>
             {/each}
           </div>

@@ -30,7 +30,7 @@ export interface Ctl {
   range?: [number, number];
   /** How its LED ring is reached; unset = Auto (the device profile's). */
   ring?: RingOut;
-  /** Encoder bar encoder (1-6) this knob turns while Encoders mode is on, 0 = the select encoder (focused value); unset = stays its executor. */
+  /** Encoder bar encoder (1-5) this knob turns while Encoders mode is on, 0 = the select encoder (focused value); unset = stays its executor. */
   enc?: number;
 }
 /** What an extra control plays: a fixed target, or `key:<label>`, `enc:<n>`, `page:<n>`, `ring:<cols>:<rows>`. */
@@ -308,7 +308,7 @@ export function extraPlays(turn: boolean, keys: string[]): { id: ExtraPlay; labe
   if (turn) return [
     none, { id: 'grand_master', label: 'Grand master' }, { id: 'focus', label: 'Select encoder (turns the value tapped last)' },
     { id: 'cursor', label: 'List cursor (list or pool used last)' },
-    ...[1, 2, 3, 4, 5, 6].map((n) => ({ id: `enc:${n}`, label: `Encoder ${n} (encoder bar)` })),
+    ...[1, 2, 3, 4, 5].map((n) => ({ id: `enc:${n}`, label: `Encoder ${n} (encoder bar)` })),
   ];
   return [
     none, { id: 'page_prev', label: 'Page −' }, { id: 'page_next', label: 'Page +' },

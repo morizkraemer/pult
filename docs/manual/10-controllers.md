@@ -36,7 +36,7 @@ Surfaces (below) write the executor bindings for you; Input mapping is for
 anything else and for fine-tuning.
 
 1. Pick a **Console target**: **Fader exec** (executor fader by slot), **Button
-   exec** (keys of the ring surface), **Ring**, **Encoder** (encoder 1-6 or the *Select encoder*), **Key**
+   exec** (keys of the ring surface), **Ring**, **Encoder** (encoder 1-5 or the *Select encoder*), **Key**
    (any command key, such as Store, Clear, Go+, Next Step, Calc, Feature +), or
    **Master** (Grand master, Blackout, Page −, Page +, Page 1-8).
 2. Move or press the control on the hardware (the **Learn** panel listens). Or **Bind a run** to bind a
@@ -106,7 +106,7 @@ executors (MA3 way), for example on a fader and on a button.
    (bottom pads, faders, Stop).
 4. **Extras**: select controls and **Make extras**: they play no executor but
    a command key, Page −/+, Grand master, Blackout, the focused value,
-   encoders 1-6, the list cursor or ring moves (chosen on the right). Extras
+   encoders 1-5, the list cursor or ring moves (chosen on the right). Extras
    are hardware only; set one to **On screen** to also get a button for it in
    Playbacks and the playback bar.
 5. **Preview**: a small preview of the whole surface sits in the drawing's
