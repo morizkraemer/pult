@@ -89,6 +89,8 @@ export type ViewAction =
   | { op: 'assign'; id: number; screen?: number; button: number }
   | { op: 'copy' | 'move'; id: number; to: number; overwrite?: boolean }
   | { op: 'lock'; ids: number[]; lock: boolean }
+  /** Move / Copy ViewButton 1.3 At 1.5: the view goes to another button (the view's number stays). */
+  | { op: 'moveButton' | 'copyButton'; from: { screen?: number; button: number }; to: { screen?: number; button: number } }
   | { op: 'edit'; id: number };
 
 export const DEFAULT_GRID: Grid = { cols: 20, rows: 11 };

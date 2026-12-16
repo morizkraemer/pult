@@ -36,6 +36,8 @@ class Ui {
   execSetup = $state(false);
   /** Last result: what ran, or what went wrong. */
   echo = $state<{ text: string; error: boolean }>({ text: '', error: false });
+  /** Extra words for the echo of the line that just ran (Move View, Move ViewButton). */
+  private note: string | undefined;
   history = $state<string[]>([]);
   #exec = $state<number | null>(null);
   #seq = $state<number | null>(null);
@@ -138,7 +140,8 @@ class Ui {
     try {
       for (const c of p.commands) await engine.send(c);
       if (p.follow) await this.follow(p.follow);
-      if (p.view) screens.act(p.view);
+      this.note = undefined;
+      if (p.view) this.note = screens.act(p.view) || undefined;
       if (p.pool) await this.pool(p.pool, depth);
       if (p.layout) await this.layout(p.layout);
       if (p.appearance) await this.appearance(p.appearance, p.lookGone);
@@ -161,7 +164,8 @@ class Ui {
         phaserEdit.choose({ preset: p.editPhaser }, true);
         screens.popup = { kind: 'phaser' };
       }
-      this.echo = { text, error: false };
+      this.echo = { text: this.note ? `${text}: ${this.note}` : text, error: false };
+      this.note = undefined;
       if (p.patch) {
         const n = patchDraft.stagePatch(p.patch.fixtures, p.patch.address);
         this.echo = { text: `${n} change${n === 1 ? '' : 's'} staged: Apply in Patch`, error: false };
@@ -250,8 +254,14 @@ class Ui {
       }
       const ids = screens.views.map((v) => v.id);
       const moves: [number, number][] = a.op === 'move' && a.id !== a.to ? (ids.includes(a.to) ? netMoves(shiftMoves(ids, a.id, a.to, Math.max(...ids) + 1)) : [[a.id, a.to]]) : [];
+      const onButton = screens.screen.buttons.indexOf(a.id);
       screens.copyView(a.id, a.to, a.op === 'move', a.overwrite);
       if (moves.length) await this.follow({ kind: 'view', moves: moves.map(([x, y]) => [String(x), String(y)]) });
+      // Move View renumbers the view in the pool; its view button keeps it, so the
+      // view bar looks the same. Say so, and how to move the button instead.
+      if (a.op === 'move' && moves.length) {
+        this.note = `now View ${a.to} in the pool${onButton >= 0 ? `, still on ViewButton ${screens.number}.${onButton + 1}. To move the button: Move ViewButton ${screens.number}.${onButton + 1} At <button>, or Move, tap the button, tap the other` : ''}`;
+      }
       return;
     }
     if (a.kind !== 'macro' && a.kind !== 'layout') throw new Error(`${word}: not a screen pool`);

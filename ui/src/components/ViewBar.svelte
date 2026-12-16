@@ -4,7 +4,8 @@
   // Store, then tap) stores this screen there. With Assign View n typed, a
   // tap puts that view on the button; Delete + tap empties the button,
   // unless its view is locked (MA3 Lock): then Delete is dropped and the
-  // tap just switches to the view.
+  // tap just switches to the view. Move (or Copy), tap, tap: the view goes
+  // to the other button (swaps with what is there; the view keeps its number).
   import Look from './Look.svelte';
   import { darkText, findLook } from '../lib/appearance';
   import { engine } from '../lib/engine.svelte';
@@ -41,6 +42,20 @@
         screens.recall(id!);
         ui.echo = { text: `View ${id} is locked: Delete dropped, switched to it`, error: false };
         return;
+      }
+      // MA3 Move / Copy: tap the button whose view goes, then the button it goes to.
+      if (['move', 'mov', 'mo', 'copy', 'cop', 'co'].includes(verb)) {
+        const here = `${screens.number}.${i + 1}`;
+        if (toks.length === 1) {
+          if (id == null) { ui.echo = { text: `ViewButton ${here} is empty: tap a button with a view`, error: true }; return; }
+          ui.type(`ViewButton ${here}`);
+          ui.echo = { text: `${ui.line}: now tap where it goes`, error: false };
+          return;
+        }
+        if (toks[1]?.startsWith('viewb') || toks[1] === 'vb') {
+          if (!toks.some((t) => t === 'at' || t === '@')) ui.type('At');
+          ui.type(here); ui.run(); return;
+        }
       }
       if (verb.startsWith('ass')) { ui.type(`At ViewButton ${screens.number}.${i + 1}`); ui.run(); return; }
       if (verb.startsWith('lab') && id != null) { ui.line = ''; ui.askLabel?.(`View ${id}`, screens.views.find((v) => v.id === id)?.name ?? ''); return; }

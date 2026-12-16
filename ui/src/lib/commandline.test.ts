@@ -268,6 +268,12 @@ describe('views', () => {
     expect(v('Assign View 2 At ViewButton 1.4')).toEqual({ op: 'assign', id: 2, screen: 1, button: 4 });
     expect(v('Assign View 2 At ViewButton 6')).toEqual({ op: 'assign', id: 2, button: 6 });
   });
+  it('Move / Copy ViewButton moves the view to another button', () => {
+    expect(v('Move ViewButton 1.3 At 1.5')).toEqual({ op: 'moveButton', from: { screen: 1, button: 3 }, to: { screen: 1, button: 5 } });
+    expect(v('Move ViewButton 3 At ViewButton 2.5')).toEqual({ op: 'moveButton', from: { button: 3 }, to: { screen: 2, button: 5 } });
+    expect(v('Copy ViewButton 1.3 At 7')).toEqual({ op: 'copyButton', from: { screen: 1, button: 3 }, to: { button: 7 } });
+    expect(() => plan(parse('Move ViewButton 1.3'), ctx)).toThrow(/At/);
+  });
   it('MA3 Lock / Unlock / Edit View', () => {
     expect(v('Lock View 3')).toEqual({ op: 'lock', ids: [3], lock: true });
     expect(v('Unlock View 2 Thru 3')).toEqual({ op: 'lock', ids: [2, 3], lock: false });

@@ -276,8 +276,38 @@ class Screens {
     this.saveScreen({ ...s, buttons }, screen);
   }
 
+  /** Move / Copy ViewButton: the view on one button goes to another (any
+   * screen). Move onto a full button swaps the two; Copy puts the same view
+   * there too (the view on it before stays in the Views pool). The views
+   * themselves keep their numbers. Returns the echo. */
+  moveButton(from: { screen?: number; button: number }, to: { screen?: number; button: number }, copy = false): string {
+    const fs = from.screen ?? this.number, ts = to.screen ?? this.number;
+    const a = this.screenOf(fs), name = (n: number, b: number) => `ViewButton ${n}.${b}`;
+    if (from.button > a.buttons.length) throw new Error(`no view button ${fs}.${from.button}`);
+    const id = a.buttons[from.button - 1];
+    if (id == null) throw new Error(`${name(fs, from.button)} is empty: nothing to ${copy ? 'copy' : 'move'}`);
+    if (fs === ts && from.button === to.button) throw new Error(`that is the same view button`);
+    const b = fs === ts ? a : this.screenOf(ts);
+    if (to.button > b.buttons.length) throw new Error(`no view button ${ts}.${to.button}`);
+    const there = b.buttons[to.button - 1];
+    if (fs === ts) {
+      const buttons = [...a.buttons];
+      buttons[to.button - 1] = id;
+      if (!copy) buttons[from.button - 1] = there ?? null;
+      this.saveScreen({ ...a, buttons }, fs);
+    } else {
+      const tb = [...b.buttons];
+      tb[to.button - 1] = id;
+      this.saveScreen({ ...b, buttons: tb }, ts);
+      if (!copy) { const fb = [...a.buttons]; fb[from.button - 1] = there ?? null; this.saveScreen({ ...a, buttons: fb }, fs); }
+    }
+    const v = `View ${id}`;
+    if (copy) return `${v} is on ${name(ts, to.button)} too`;
+    return there != null && there !== id ? `${v} on ${name(ts, to.button)}, View ${there} on ${name(fs, from.button)} (swapped)` : `${v} moved to ${name(ts, to.button)}`;
+  }
+
   /** Runs a view command from the command line. */
-  act(a: ViewAction) {
+  act(a: ViewAction): string | void {
     switch (a.op) {
       case 'recall': return this.recall(a.id);
       case 'store': {
@@ -291,6 +321,7 @@ class Screens {
       case 'assign': return this.assignButton(a.id, a.button - 1, a.screen ?? this.number);
       case 'copy': case 'move': return this.copyView(a.id, a.to, a.op === 'move', a.overwrite);
       case 'lock': return this.lockViews(a.ids, a.lock);
+      case 'moveButton': case 'copyButton': return this.moveButton(a.from, a.to, a.op === 'copyButton');
       case 'edit':
         if (!this.views.some((v) => v.id === a.id)) throw new Error(`no view ${a.id}`);
         this.popup = { kind: 'view', id: a.id };

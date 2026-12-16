@@ -104,6 +104,8 @@ settings.
 | Store a view | Hold a view button, or **Store** then tap a view button, or `Store View 7 "Busk"` |
 | Recall a view | Tap its view button, or `View 7` |
 | Put a view on a button | `Assign View 7 At ViewButton 1.3`, or type `Assign View 7` and tap the button |
+| Move a view to another button | **Move**, tap its view button, tap the other button (a full button swaps with it), or `Move ViewButton 1.3 At 1.5`. **Copy** the same way puts the view on a second button. The view keeps its number |
+| Renumber a view in the Views pool | `Move View 3 At 9`, or **Move** and tap two tiles in the Views pool. Its view buttons keep showing it, so the view bar looks the same |
 | Rename | **Label** then tap the view button, or `Label View 7 "Busk"` |
 | Clear a button | **Delete** then tap the view button (a locked view's button stays and just switches to the view) |
 | Lock a view | View settings (`Edit View 7`, or Settings in the Views pool's long-press menu, or **View 7 settings** in Store view) > Lock, or `Lock View 7` / `Unlock View 7` |

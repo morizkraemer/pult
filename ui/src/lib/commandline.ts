@@ -1382,6 +1382,18 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (p.verb === 'move' && from.every((f) => f.layout === to)) throw new Error(`the elements are in layout ${to} already`);
         return { commands: [], layout: { op: 'copyElements', move: p.verb === 'move', from, to } };
       }
+      // Move ViewButton 1.3 At 1.5 (or At 5, At ViewButton 2.5): the view on
+      // button 3 goes to button 5; onto a full button the two swap. Copy puts
+      // the same view on button 5 too. The view keeps its pool number.
+      if (first?.kind === 'viewbutton') {
+        const Vb = p.verb === 'copy' ? 'Copy' : 'Move';
+        const btn = (r: string) => { const [a, b] = r.split('.'); const n = parseInt(b ?? a); if (!Number.isInteger(n) || n < 1) throw new Error(`no view button ${r}`); return { ...(b ? { screen: parseInt(a) } : {}), button: n }; };
+        const toRaw = p.atObject?.kind === 'viewbutton' ? p.atObject.spans[0]?.from
+          : p.at && 'level' in p.at ? (p.at.raw ?? String(p.at.level))
+          : p.objects[1]?.kind === 'viewbutton' ? p.objects[1].spans[0]?.from : undefined;
+        if (first.spans.length !== 1 || first.spans[0].to !== undefined || toRaw === undefined) throw new Error(`${Vb} ViewButton <screen>.<button> At <screen>.<button>`);
+        return { commands: [], view: { op: p.verb === 'copy' ? 'copyButton' : 'moveButton', from: btn(first.spans[0].from), to: btn(String(toRaw)) } };
+      }
       // Copy Page 1 At 3, Move Page 1 At 3. Onto a page that holds
       // executors: Copy asks to overwrite, Move shifts the pages on (MA3).
       if (first?.kind === 'page') {
