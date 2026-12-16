@@ -30,7 +30,7 @@ export interface Ctl {
   range?: [number, number];
   /** How its LED ring is reached; unset = Auto (the device profile's). */
   ring?: RingOut;
-  /** Encoder bar encoder (1-5) this knob turns while Encoders mode is on, 0 = the select encoder (focused value); unset = stays its executor. */
+  /** Encoder bar encoder (1-5) this knob turns while Encoders mode is on, 0 = the select encoder (focused value), -1 = nothing (switched over with its bank, does nothing); unset = stays its executor. */
   enc?: number;
 }
 /** What an extra control plays: a fixed target, or `key:<label>`, `enc:<n>`, `page:<n>`, `ring:<cols>:<rows>`. */
@@ -265,7 +265,7 @@ export function bindingsFor(c: Controller): Binding[] {
   const add = (k: Ctl, target: InputTarget | null, color: string, alt?: InputTarget) => {
     if (!k.control || !target) return;
     const mode = k.mode && k.mode !== 'auto' ? k.mode : undefined;
-    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), ...(k.ring ? { ring: k.ring } : {}), ...(alt ? { alt } : k.enc != null ? { alt: { kind: 'encoder', index: k.enc } } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
+    out.push({ device: c.device, control: k.control, target, ...(mode ? { mode } : {}), ...(!mode && k.range ? { range: k.range } : {}), ...(k.ring ? { ring: k.ring } : {}), ...(alt ? { alt } : k.enc != null ? { alt: k.enc < 0 ? { kind: 'nothing' } : { kind: 'encoder', index: k.enc } } : {}), name: k.name || ctlName(c, k), color: rgbOf(color) });
   };
   for (const e of surfaceExecs(c)) {
     const col = execGroup(c, e)?.color ?? EXEC_COLOR;
@@ -273,7 +273,7 @@ export function bindingsFor(c: Controller): Binding[] {
     // In Encoders mode a knob's own key (its push) opens that encoder's calculator.
     // The select encoder's push = Calc (the focused value's calculator).
     const enc = e.main?.enc;
-    const calc: InputTarget | undefined = enc != null && e.key ? { kind: 'key', key: enc ? `Calc ${enc}` : 'Calc' } : undefined;
+    const calc: InputTarget | undefined = enc != null && e.key ? (enc < 0 ? { kind: 'nothing' } : { kind: 'key', key: enc ? `Calc ${enc}` : 'Calc' }) : undefined;
     if (e.key) add(e.key, { kind: 'executor_key', slot: e.slot, key: 0 }, col, calc);
   }
   for (const s of c.sections) {

@@ -502,11 +502,11 @@
             {#if modeCtls.length}
               {@const many = modeCtls.length > 1}
               {@const order = [...modeCtls].sort((p, q) => p.y - q.y || p.x - q.x)}
-              {@const inOrder = order.every((k, i) => k.enc === i + 1)}
+              {@const inOrder = order.every((k, i) => k.enc === (i < 5 ? i + 1 : -1))}
               <Select label={many ? `Encoders mode, ${modeCtls.length} knobs` : 'Encoders mode'} title="What the knob turns while the Encoders mode key is on (give a key Encoders mode under Extras)" placeholder="Mixed"
                 value={many ? (inOrder ? 'order' : shared(modeCtls.map((k) => String(k.enc ?? 'off')))) : String(modeCtls[0].enc ?? 'off')}
-                onchange={(v) => update((k) => ({ ...k, ctls: k.ctls.map((x) => { const i = order.findIndex((o) => o.id === x.id); if (i < 0) return x; const n = v === 'order' ? i + 1 : v === 'off' ? -1 : Number(v); return { ...x, enc: n >= 0 && n <= 5 ? n : undefined }; }) }))}
-                options={[{ value: 'off', label: 'Stays executor' }, { value: '0', label: 'Select encoder' }, ...(many ? [{ value: 'order', label: `Encoders 1-${Math.min(5, modeCtls.length)}, left to right` }] : []), ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `Encoder ${n}` }))]} />
+                onchange={(v) => update((k) => ({ ...k, ctls: k.ctls.map((x) => { const i = order.findIndex((o) => o.id === x.id); if (i < 0) return x; const n = v === 'order' ? (i < 5 ? i + 1 : -1) : v === 'off' ? undefined : Number(v); return { ...x, enc: n != null && n >= -1 && n <= 5 ? n : undefined }; }) }))}
+                options={[{ value: 'off', label: 'Stays executor' }, { value: '-1', label: 'Nothing (switched off)' }, { value: '0', label: 'Select encoder' }, ...(many ? [{ value: 'order', label: modeCtls.length > 5 ? 'Encoders 1-5, left to right, the rest nothing' : `Encoders 1-${modeCtls.length}, left to right` }] : []), ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `Encoder ${n}` }))]} />
             {/if}
             {#if rangeCtls.length}
               {@const many = rangeCtls.length > 1}

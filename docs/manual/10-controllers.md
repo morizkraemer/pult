@@ -155,6 +155,10 @@ switch).
    *Stays executor* don't change. *Select encoder* makes the knob the select
    encoder instead: it turns the value you touched last (an encoder tile, a
    fader, a Color picker fader), and its push opens that value's calculator.
+   To switch a whole bank over, select all its knobs and pick *Encoders 1-5,
+   left to right, the rest nothing*: knobs past the fifth get *Nothing* (they
+   do nothing while the mode is on, ring dark). Then pick single knobs and
+   change them, for example one to *Select encoder*.
 2. Make a button an extra and set it to **Encoders mode** (also in *Input
    mapping*). Tap = on until tapped again, hold = on while held. Its LED is
    lit while on.
@@ -168,6 +172,8 @@ attribute has a value in the programmer.
 A knob's own key (the button linked to it in the same executor) opens that
 encoder's calculator while the mode is on; pushing it again sets the value
 (Please). A push that isn't linked to its knob keeps playing its executor.
+Push twice quickly to switch every encoder between Coarse and Fine (the
+encoder bar's RES; also on the select encoder and in the Color picker).
 
 The **Kontrol F1** template, as surface 1:
 knobs with the pad under them = 101-104, the other 12 pads = 105-116, faders

@@ -221,7 +221,7 @@ export type InputTarget =
   | { kind: 'encoder'; index: number } | { kind: 'key'; key: string }
   | { kind: 'grand_master' } | { kind: 'page_next' } | { kind: 'page_prev' } | { kind: 'page'; page: number } | { kind: 'blackout' }
   | { kind: 'executor_knob'; slot: number; func: 'speed' | 'rate'; page?: number }
-  | { kind: 'ring_pad'; index: number } | { kind: 'ring_fader'; index: number } | { kind: 'ring_move'; cols?: number; rows?: number } | { kind: 'pads_mode' } | { kind: 'encoders_mode' };
+  | { kind: 'ring_pad'; index: number } | { kind: 'ring_fader'; index: number } | { kind: 'ring_move'; cols?: number; rows?: number } | { kind: 'pads_mode' } | { kind: 'encoders_mode' } | { kind: 'nothing' };
 export type InputMode = 'auto' | 'relative_twos' | 'relative_signed' | 'relative_offset' | 'rate' | 'toggle';
 export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string; /** Made by a controller (Menu > Surfaces); re-applying it replaces these. */ surface?: string; /** Section colour [r, g, b] (lights). */ color?: [number, number, number]; /** Learned travel [lo, hi] of a fader / knob. */ range?: [number, number]; /** How its LED ring is reached; none = the profile's (Auto). */ ring?: RingOut; /** What it does while Encoders mode is on (an encoder bar encoder). */ alt?: InputTarget }
 /** How Pult talks to an encoder's LED ring (what it shows follows the executor function). */

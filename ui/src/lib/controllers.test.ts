@@ -35,6 +35,11 @@ describe('surfaces', () => {
     expect(of(ex[1].main!.id).alt).toEqual({ kind: 'encoder', index: 2 });
     expect(of(ex[1].key!.id).alt).toEqual({ kind: 'key', key: 'Calc 2' });
     expect(of(ex[2].main!.id).alt).toBeUndefined();
+    c.ctls = c.ctls.map((k) => (k.id === ex[2].main!.id ? { ...k, enc: -1 } : k));
+    const b2 = bindingsFor(c);
+    const of2 = (id: string) => b2.find((x) => JSON.stringify(x.control) === JSON.stringify(c.ctls.find((k) => k.id === id)!.control))!;
+    expect(of2(ex[2].main!.id).alt).toEqual({ kind: 'nothing' });
+    expect(of2(ex[2].key!.id).alt).toEqual({ kind: 'nothing' });
   });
 
   it('a fader takes the key below, else the key above; other keys stand alone (nanoKONTROL2)', () => {

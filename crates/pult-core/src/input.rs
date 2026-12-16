@@ -314,6 +314,9 @@ pub enum InputTarget {
     /// the programmer's encoder bar instead of their executor. One mode
     /// for all devices. A tap latches, a hold is momentary.
     EncodersMode,
+    /// Does nothing: a knob switched off in Encoders mode (the rest of
+    /// its bank turns the encoder bar, this one leaves its executor alone).
+    Nothing,
 }
 
 impl InputTarget {
@@ -1148,7 +1151,15 @@ impl InputRuntime {
                 Some(InputTarget::Encoder { index }) if self.encoders.on() => Some(*index),
                 _ => None,
             };
+            // Switched off in Encoders mode: dark, the executor isn't played.
+            let dead = self.encoders.on() && b.alt == Some(InputTarget::Nothing);
             let look = match &b.target {
+                _ if dead => {
+                    if !ring {
+                        continue;
+                    }
+                    Some(Look::Ring(RingLook::Off))
+                }
                 _ if on_bar.is_some() => {
                     if !ring {
                         continue;
@@ -1854,7 +1865,7 @@ fn target_look(
         // As the screen with controller input on says (see `key_lights`);
         // dim until a screen has said anything.
         InputTarget::Key { key } => Look::light(keys.get(key).copied().unwrap_or(Light::Dim)),
-        InputTarget::Encoder { .. } => return None,
+        InputTarget::Encoder { .. } | InputTarget::Nothing => return None,
         InputTarget::PadsMode | InputTarget::EncodersMode | InputTarget::RingMove { .. } => {
             Look::light(Light::Dim)
         }
@@ -3424,6 +3435,56 @@ mod tests {
             serde_json::to_value(&out[0]).unwrap(),
             serde_json::json!({"target": "cue_list", "executor": id, "goto": true})
         );
+    }
+
+    #[test]
+    fn encoders_mode_nothing_switches_a_knob_off() {
+        let show = sample_show();
+        let (slot, id) = first_exec(&show);
+        let knob = Binding {
+            mode: InputMode::RelativeTwos,
+            alt: Some(InputTarget::Nothing),
+            ..bind(
+                Control::Cc {
+                    channel: 1,
+                    number: 19,
+                },
+                InputTarget::ExecutorFader { slot, page: None },
+            )
+        };
+        let mode = bind(
+            Control::Note {
+                channel: 1,
+                number: 40,
+            },
+            InputTarget::EncodersMode,
+        );
+        let b = vec![knob, mode];
+        let turn = InputEvent::from_midi("nano", &[0xb0, 19, 3]).unwrap();
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        rt.event(
+            &show,
+            &b,
+            &mut st,
+            &InputEvent::from_midi("nano", &[0x90, 40, 127]).unwrap(),
+            0.1,
+        );
+        rt.event(
+            &show,
+            &b,
+            &mut st,
+            &InputEvent::from_midi("nano", &[0x90, 40, 0]).unwrap(),
+            0.2,
+        );
+        assert!(rt.encoders.on());
+        let before = fader_level(&show, &st, id);
+        for i in 0..5 {
+            assert!(rt
+                .event(&show, &b, &mut st, &turn, 0.3 + i as f64 * 0.01)
+                .is_empty());
+        }
+        assert_eq!(fader_level(&show, &st, id), before);
     }
 
     #[test]

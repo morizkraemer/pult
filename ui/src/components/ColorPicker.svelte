@@ -15,6 +15,7 @@
   import { startDrag, type Drag } from '../lib/drag';
   import { focus } from '../lib/focus.svelte';
   import { calc } from '../lib/calc.svelte';
+  import { ui } from '../lib/ui.svelte';
 
   let { mode = 'hsb', onMode }: { mode?: PickerMode; onMode?: (m: PickerMode) => void } = $props();
 
@@ -175,6 +176,7 @@
     }
     tAt = now; tN = n;
     if (!r.raw) { dragging = true; clearTimeout(tTimer); tTimer = setTimeout(() => (dragging = false), 400); }
+    if (ui.resolution === 'fine') d /= 10;
     tBase = n === 'H' ? (((tBase + d) % 1) + 1) % 1 : Math.max(0, Math.min(1, tBase + d));
     r.set(tBase);
   }

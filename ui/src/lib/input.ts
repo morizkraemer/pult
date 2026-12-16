@@ -37,6 +37,7 @@ export function targetLabel(t: InputTarget, show?: Show | null, page = 1): strin
     case 'ring_move': return `Ring ${moveLabel(t.cols ?? 0, t.rows ?? 0)}`;
     case 'pads_mode': return 'Pads mode (ring)';
     case 'encoders_mode': return 'Encoders mode';
+    case 'nothing': return 'Nothing';
   }
 }
 

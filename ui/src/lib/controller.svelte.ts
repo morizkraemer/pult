@@ -16,6 +16,9 @@ import { commandKey, HOLD_MS } from './commandKeys';
 import { gamepadChanges } from './input';
 import { focus } from './focus.svelte';
 import { calc } from './calc.svelte';
+
+/** Two knob pushes within this = Coarse / Fine. */
+const DOUBLE_MS = 350;
 import { keyLights, type LightState } from './keyLights';
 
 const STORAGE_KEY = 'pult.controllerInput';
@@ -31,6 +34,7 @@ class Controller {
   #takes = $state<boolean | null>(initial());
   /** Encoder bar's encoders, left to right (set by EncoderBar). */
   encoders: ((delta: number) => void)[] = [];
+  private lastCalc = 0;
   /** Encoders (1-6) whose attribute has a programmer value (set by EncoderBar). */
   marked = $state<number[]>([]);
   /** Encoder bar's calculators, left to right (set by EncoderBar): a knob's push in Encoders mode. */
@@ -60,6 +64,19 @@ class Controller {
     if (cursor.modal) {
       if (msg.target === 'encoder' && (msg.index === 0 || msg.index === LIST_CURSOR) && msg.delta) { cursor.modal.move(msg.delta > 0 ? 1 : -1); return; }
       if (msg.target === 'key' && msg.pressed && (msg.key === 'Calc' || msg.key === 'Please' || msg.key === 'Cursor tap')) { cursor.modal.press(); return; }
+    }
+    // Double push of an encoder knob (Calc, Calc n): Coarse / Fine for every
+    // encoder (the bar's RES); the calculator the first push opened closes.
+    if (msg.target === 'key' && msg.pressed && msg.key && /^Calc( [1-6])?$/.test(msg.key)) {
+      const now = Date.now();
+      if (now - this.lastCalc < DOUBLE_MS) {
+        this.lastCalc = 0;
+        calc.close();
+        ui.resolution = ui.resolution === 'fine' ? 'coarse' : 'fine';
+        ui.echo = { text: ui.resolution === 'fine' ? 'Encoders: Fine' : 'Encoders: Coarse', error: false };
+        return;
+      }
+      this.lastCalc = now;
     }
     if (msg.target === 'object' && msg.text) {
       // An executor key or pad pressed with a command typed: as a tap on it.
