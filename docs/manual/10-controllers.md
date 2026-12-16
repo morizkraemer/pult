@@ -163,6 +163,10 @@ Faders, pads and other knobs keep playing their executors. The rings charge
 up when the mode turns on, then stay full; a ring blinks while its
 attribute has a value in the programmer.
 
+A knob's own key (the button linked to it in the same executor) opens that
+encoder's calculator while the mode is on; pushing it again sets the value
+(Please). A push that isn't linked to its knob keeps playing its executor.
+
 The **Kontrol F1** template, as surface 1:
 knobs with the pad under them = 101-104, the other 12 pads = 105-116, faders
 with the Stop button under them = 117-120 (the F1's own defaults use the same
