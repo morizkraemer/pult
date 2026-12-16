@@ -16,7 +16,7 @@ use crate::model::ExecutorId;
 use crate::state::EngineState;
 use crate::Show;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Controller setup saved with the show.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -573,11 +573,15 @@ struct BindState {
     /// true) for `flash_left` seconds.
     flash_right: bool,
     flash_left: f32,
-    /// Level this (absolute) control itself set last. Not sent back: a
-    /// motor fader would be pulled to where it was a moment ago, and one
-    /// that reports while its motor travels would stop short (X-Touch at
-    /// -70 dB instead of the bottom).
+    /// Level this (absolute) control itself set, until it is sent back.
+    /// Not while it moves (the motor would lag behind the hand), but once
+    /// it rests or is let go: a Mackie fader returns to the last position
+    /// it was sent when released.
     echo: Option<f32>,
+    /// Seconds until the control counts as resting.
+    settle: f32,
+    /// Seconds its motor may still travel to a level the console sent.
+    motor_left: f32,
 }
 
 /// Pads mode of one device.
@@ -618,6 +622,10 @@ pub struct InputRuntime {
     pub learning: bool,
     pub learned: Option<Learned>,
     learn_values: Vec<i32>,
+    /// Motor faders a hand is on, for devices that say so.
+    touched: BTreeSet<(String, Control)>,
+    /// Devices that reported a fader touch so far.
+    touch_seen: BTreeSet<String>,
     /// Devices that sent something.
     pub seen: BTreeMap<String, DeviceSeen>,
     /// Last DMX seen per (device, universe), to only act on changes.
@@ -784,6 +792,25 @@ impl InputRuntime {
             self.hw
                 .insert((ev.device.clone(), ev.control.clone()), (ev.value, now));
         }
+        let key = (ev.device.clone(), ev.control.clone());
+        if let Some(fader) = profile_for(&ev.device).and_then(|p| p.touched_fader(&ev.control)) {
+            if !bindings
+                .iter()
+                .any(|b| b.device == ev.device && b.control == ev.control)
+            {
+                let fader = (ev.device.clone(), fader);
+                self.touch_seen.insert(ev.device.clone());
+                if pressed(ev) {
+                    self.touched.insert(fader);
+                } else {
+                    if let Some(s) = self.states.get_mut(&fader) {
+                        s.settle = 0.0;
+                    }
+                    self.touched.remove(&fader);
+                }
+                return vec![];
+            }
+        }
         if self.learning {
             self.learn_event(ev);
             return vec![];
@@ -792,8 +819,15 @@ impl InputRuntime {
         if self.editing() {
             return vec![];
         }
+        // The motor reports where it passes (or stops a little short): that
+        // is not a hand moving the fader.
+        if self.touch_seen.contains(&ev.device)
+            && !self.touched.contains(&key)
+            && self.states.get(&key).is_some_and(|s| s.motor_left > 0.0)
+        {
+            return vec![];
+        }
         let mut out = Vec::new();
-        let key = (ev.device.clone(), ev.control.clone());
         let held_by = self.states.get(&key).and_then(|s| s.held_by);
         let releasing = !pressed(ev);
         let ring_on = !show.input.rings_off && self.ring_on(bindings, &ev.device);
@@ -856,6 +890,7 @@ impl InputRuntime {
                     if let Some(e) = drive(show, st, b, s, &b.ranged(ev), now, self.typing) {
                         out.push(e);
                     }
+                    s.settle = SETTLE;
                     if pressed(ev) && !was_down {
                         s.held_by = Some(i);
                     } else if releasing && had.is_some() {
@@ -1020,6 +1055,8 @@ impl InputRuntime {
             }
             let s = self.states.entry(key).or_default();
             s.flash_left = (s.flash_left - dt).max(0.0);
+            s.settle = (s.settle - dt).max(0.0);
+            s.motor_left = (s.motor_left - dt).max(0.0);
             let ring = b.ring_out() != RingOut::None;
             let look = match &b.target {
                 t if ring => ring_target_look(show, st, &b.device, t, s).map(Look::Ring),
@@ -1047,17 +1084,23 @@ impl InputRuntime {
             let Some(msg) = feedback_message(b, look, blink_on) else {
                 continue;
             };
+            let mut own = false;
             if let (Look::Level(l), InputMode::Auto) = (look, b.mode) {
-                match s.echo {
-                    Some(v) if (v - l).abs() < 0.001 => {
-                        s.fb = Some(msg);
-                        continue;
-                    }
-                    _ => s.echo = None,
+                own = s.echo.is_some_and(|v| (v - l).abs() < 0.001);
+                if s.echo.is_some() {
+                    // It is no longer where it was last sent.
+                    s.fb = None;
                 }
+                if own && s.settle > 0.0 {
+                    continue;
+                }
+                s.echo = None;
             }
             if s.fb.as_ref() != Some(&msg) {
                 s.fb = Some(msg.clone());
+                if !own && matches!(b.control, Control::PitchBend { .. }) {
+                    s.motor_left = MOTOR_TRAVEL;
+                }
                 fb.push(Feedback {
                     device: b.device.clone(),
                     midi: msg,
@@ -1499,6 +1542,12 @@ pub enum RingLook {
 
 /// How long a step's side flash lasts, seconds.
 const RING_FLASH: f32 = 0.15;
+
+/// A control that reported nothing for this long rests, seconds.
+const SETTLE: f32 = 0.2;
+
+/// A motor fader is where it was sent after this long, seconds.
+const MOTOR_TRAVEL: f32 = 1.0;
 
 /// The ring look of an encoder/knob binding, from its executor function.
 fn ring_target_look(
@@ -2157,6 +2206,20 @@ impl Profile {
                     number: 1,
                 },
             ) => Some(InputMode::RelativeTwos),
+            _ => None,
+        }
+    }
+
+    /// The motor fader whose touch `c` reports (Mackie: notes 104-112).
+    fn touched_fader(&self, c: &Control) -> Option<Control> {
+        match (self.id, c) {
+            (
+                "xtouch",
+                Control::Note {
+                    channel: 1,
+                    number: n @ 104..=112,
+                },
+            ) => Some(Control::PitchBend { channel: n - 103 }),
             _ => None,
         }
     }
@@ -3095,8 +3158,16 @@ mod tests {
         assert_eq!(page_step_light(&show, &st, false), Light::Dim);
         assert_eq!(page_step_light(&show, &st, true), Light::On);
         st.page = 4;
-        assert_eq!(page_step_light(&show, &st, true), Light::Dim, "nothing right");
-        assert_eq!(page_step_light(&show, &st, false), Light::On, "pages 1-2 left");
+        assert_eq!(
+            page_step_light(&show, &st, true),
+            Light::Dim,
+            "nothing right"
+        );
+        assert_eq!(
+            page_step_light(&show, &st, false),
+            Light::On,
+            "pages 1-2 left"
+        );
     }
 
     #[test]
@@ -3403,7 +3474,11 @@ mod tests {
             fb.last().map(|f| f.midi[2])
         };
         // Speed on the fader: lit from the centre, 50 % = centre LED.
-        show.executors.iter_mut().find(|e| e.id == id).unwrap().fader = crate::FaderFunction::Speed;
+        show.executors
+            .iter_mut()
+            .find(|e| e.id == id)
+            .unwrap()
+            .fader = crate::FaderFunction::Speed;
         st.set_fader(&show, id, 0.5, 0.0).unwrap();
         assert_eq!(ring(&mut rt, &show, &st, &b), Some(0x10 | 6));
         // Turn set to keys: one dot at the current cue; a click flashes its side.
@@ -3444,45 +3519,108 @@ mod tests {
         assert_eq!(fb[0].midi, vec![0xb0, 5, 127]);
     }
 
+    /// Runs `seconds` of ticks; what was sent to the device.
+    fn run(
+        rt: &mut InputRuntime,
+        show: &Show,
+        b: &[Binding],
+        st: &EngineState,
+        seconds: f32,
+    ) -> Vec<Vec<u8>> {
+        (0..(seconds / 0.02).round() as usize)
+            .flat_map(|_| rt.tick(show, b, st, 0.02, &|_| true).1)
+            .map(|f| f.midi)
+            .collect()
+    }
+
+    fn motor_fader(slot: u16) -> Vec<Binding> {
+        vec![Binding {
+            device: "X-TOUCH".into(),
+            ..bind(
+                Control::PitchBend { channel: 1 },
+                InputTarget::ExecutorFader { slot, page: None },
+            )
+        }]
+    }
+    fn xt(midi: [u8; 3]) -> InputEvent {
+        InputEvent::from_midi("X-TOUCH", &midi).unwrap()
+    }
+
+    /// Moriz, 16 Dec: faders went back to 0 after every move. A released
+    /// Mackie fader goes to the last position it was sent.
     #[test]
-    fn motor_fader_is_not_sent_its_own_value_back() {
+    fn motor_fader_stays_where_the_hand_left_it() {
         let show = sample_show();
         let (slot, id) = first_exec(&show);
         let mut st = EngineState {
             page: 1,
             ..Default::default()
         };
-        let b = vec![Binding {
-            device: "X-TOUCH".into(),
-            ..bind(
-                Control::PitchBend { channel: 1 },
-                InputTarget::ExecutorFader { slot, page: None },
-            )
-        }];
-        let pb = |v: u16| {
-            InputEvent::from_midi("X-TOUCH", &[0xe0, (v & 0x7f) as u8, (v >> 7) as u8]).unwrap()
-        };
+        let b = motor_fader(slot);
         let mut rt = InputRuntime::default();
-        let mut sent = |rt: &mut InputRuntime, st: &EngineState| {
-            let (_, fb) = rt.tick(&show, &b, st, 0.02, &|_| true);
-            fb.into_iter().map(|f| f.midi).collect::<Vec<_>>()
-        };
-        st.set_fader(&show, id, 0.8, 0.0).unwrap();
-        assert_eq!(sent(&mut rt, &st).len(), 1);
-        // Moved by hand: nothing goes back to the motor.
-        rt.event(&show, &b, &mut st, &pb(8000), 0.0);
-        assert!(sent(&mut rt, &st).is_empty());
-        // Sent to the bottom; it reports on its way down: not pulled there.
         st.set_fader(&show, id, 0.0, 0.0).unwrap();
-        assert_eq!(sent(&mut rt, &st), vec![vec![0xe0, 0, 0]]);
-        rt.event(&show, &b, &mut st, &pb(300), 0.0);
-        assert!(sent(&mut rt, &st).is_empty());
-        rt.event(&show, &b, &mut st, &pb(0), 0.0);
-        assert!(sent(&mut rt, &st).is_empty());
+        run(&mut rt, &show, &b, &st, 2.0);
+        // No touch reported: nothing while it moves, its position at rest.
+        for msb in [20, 40, 60] {
+            rt.event(&show, &b, &mut st, &xt([0xe0, 0, msb]), 0.0);
+            assert!(run(&mut rt, &show, &b, &st, 0.1).is_empty());
+        }
+        assert_eq!(run(&mut rt, &show, &b, &st, 1.0), vec![vec![0xe0, 0, 60]]);
+        // Let go while moving: sent at once.
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 127]), 0.0);
+        rt.event(&show, &b, &mut st, &xt([0xe0, 0, 80]), 0.0);
+        assert!(run(&mut rt, &show, &b, &st, 0.04).is_empty());
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 0]), 0.0);
+        assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 80]]);
+        // The console moves it back to where it was sent before the hand.
+        rt.event(&show, &b, &mut st, &xt([0xe0, 0, 100]), 0.0);
+        run(&mut rt, &show, &b, &st, 0.04);
+        st.set_fader(&show, id, (80 << 7) as f32 / 16383.0, 0.0)
+            .unwrap();
+        assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 80]]);
+    }
+
+    #[test]
+    fn motor_travel_does_not_move_the_console() {
+        let show = sample_show();
+        let (slot, id) = first_exec(&show);
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let b = motor_fader(slot);
+        let mut rt = InputRuntime::default();
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 127]), 0.0);
+        rt.event(&show, &b, &mut st, &xt([0xe0, 0, 100]), 0.0);
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 0]), 0.0);
+        run(&mut rt, &show, &b, &st, 2.0);
+        // Sent to the bottom; reports on the way and stops just above it.
+        st.set_fader(&show, id, 0.0, 0.0).unwrap();
+        assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 0]]);
+        for msb in [60, 20, 2] {
+            rt.event(&show, &b, &mut st, &xt([0xe0, 0, msb]), 0.0);
+            assert!(run(&mut rt, &show, &b, &st, 0.06).is_empty());
+        }
         assert_eq!(st.fader(id), 0.0);
-        // Back to where the hand left it before: sent again.
-        st.set_fader(&show, id, 0.8, 0.0).unwrap();
-        assert_eq!(sent(&mut rt, &st).len(), 1);
+        // A hand on it counts at once, also while the motor runs.
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 127]), 0.0);
+        rt.event(&show, &b, &mut st, &xt([0xe0, 0, 64]), 0.0);
+        assert!((st.fader(id) - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn learn_takes_the_fader_not_its_touch() {
+        let show = sample_show();
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        rt.learn(true);
+        rt.event(&show, &[], &mut st, &xt([0x90, 104, 127]), 0.0);
+        assert!(rt.learned.is_none());
+        rt.event(&show, &[], &mut st, &xt([0xe0, 0, 20]), 0.0);
+        assert_eq!(
+            rt.learned.unwrap().control,
+            Control::PitchBend { channel: 1 }
+        );
     }
 
     #[test]

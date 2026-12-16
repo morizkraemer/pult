@@ -43,6 +43,11 @@ anything else and for fine-tuning.
    row of consecutive notes/CCs to consecutive targets in one go.
 3. Set behaviour (absolute / relative encoder, feedback on or off, motor).
 
+Motor faders stay where you leave them: Pult sends the motor the fader's
+position when you let go or stop moving it. On an X-Touch that reports
+touch, positions the motor passes on its way to a level Pult sent are
+ignored unless your hand is on the fader.
+
 Executor targets are by slot on the current page, so a controller follows
 the page.
 
