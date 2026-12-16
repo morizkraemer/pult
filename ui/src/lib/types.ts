@@ -225,7 +225,9 @@ export interface Binding { device: string; control: InputControl; target: InputT
 /** A device's ring: the box of button executors its pads play. */
 export interface Ring { device: string; area?: 'buttons' | 'faders'; origin: number; cols: number; rows: number; faders?: number; color?: string }
 export interface InputConfig { bindings: Binding[]; artnet_in?: boolean; sacn_in?: boolean; sacn_in_universes?: number[]; rings?: Ring[]; button_grid?: number; /** First executor of the surface the rings move on (the Buttons surface). */ ring_first?: number; /** Controller rings off: pads play their own bindings. */ rings_off?: boolean }
-export interface Learned { device: string; control: InputControl; label: string; name: string | null; detected: 'button' | 'fader' | 'encoder' | 'stick'; mode: InputMode; min: number; max: number }
+export interface Learned { device: string; control: InputControl; label: string; name: string | null; detected: 'button' | 'fader' | 'encoder' | 'stick'; mode: InputMode;
+  /** The mode is certain (an endless encoder was turned both ways). Older engines don't say. */
+  settled?: boolean; min: number; max: number }
 export interface InputDevice {
   name: string; kind: 'midi' | 'hid' | 'dmx' | 'gamepad'; online: boolean; output: boolean;
   profile: { id: string; name: string; adds: string } | null; bindings: number; last_seen: number | null;

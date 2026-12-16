@@ -512,6 +512,9 @@ pub struct Learned {
     /// "button", "fader", "encoder" (relative) or "stick".
     pub detected: &'static str,
     pub mode: InputMode,
+    /// `mode` is certain. The first messages of a CC can't tell a knob
+    /// from an endless encoder, nor (turned one way only) which kind.
+    pub settled: bool,
     pub min: i32,
     pub max: i32,
 }
@@ -867,7 +870,12 @@ impl InputRuntime {
         if self.learn_values.len() > 64 {
             self.learn_values.remove(0);
         }
-        let (detected, mode) = detect(&ev.control, &self.learn_values);
+        let known = profile_for(&ev.device).and_then(|p| p.encoder_mode(&ev.control));
+        let (detected, mode) = match known {
+            Some(m) => ("encoder", m),
+            None => detect(&ev.control, &self.learn_values),
+        };
+        let settled = known.is_some() || settled(&ev.control, mode, &self.learn_values);
         let (min, max) = self
             .learn_values
             .iter()
@@ -883,6 +891,7 @@ impl InputRuntime {
             name: profile_for(&ev.device).and_then(|p| p.name(&ev.control)),
             detected,
             mode,
+            settled,
             min,
             max,
         });
@@ -1070,6 +1079,18 @@ fn detect(c: &Control, values: &[i32]) -> (&'static str, InputMode) {
             }
         }
     }
+}
+
+/// Whether `detect` has seen enough to be sure of `mode`: three messages
+/// of a CC, and for an endless encoder a turn each way (1, 1, 1 is +1 in
+/// two formats; only the other direction tells them apart).
+fn settled(c: &Control, mode: InputMode, values: &[i32]) -> bool {
+    if !matches!(c, Control::Cc { .. }) {
+        return true;
+    }
+    values.len() >= 3
+        && (mode == InputMode::Auto
+            || (values.iter().any(|&v| v < 64) && values.iter().any(|&v| v > 64)))
 }
 
 /// Whether a binding acts now. Ring pads play while pads mode is on;
@@ -1439,11 +1460,10 @@ fn target_look(
     keys: &BTreeMap<String, Light>,
 ) -> Option<Look> {
     Some(match t {
-        InputTarget::ExecutorFader { slot, page } => Look::Level(
-            exec_for(show, st, *slot, *page)
-                .map(|id| fader_level(show, st, id))
-                .unwrap_or(0.0),
-        ),
+        InputTarget::ExecutorFader { slot, page } => match exec_for(show, st, *slot, *page) {
+            Some(id) => Look::Level(fader_level(show, st, id)),
+            None => Look::light(Light::Off),
+        },
         InputTarget::GrandMaster => Look::Level(st.grand_master),
         InputTarget::ExecutorKnob { slot, func, page } => Look::Level(
             exec_for(show, st, *slot, *page)
@@ -1564,6 +1584,16 @@ fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> 
         }
     };
     Some(match (&b.control, style) {
+        (Control::Cc { channel, number }, FeedbackStyle::VpotRing) => {
+            // Mode 2 (bits 4-6): filled from the left; position 1-11, 0 dark.
+            let ring = match look {
+                Look::Light {
+                    light: Light::Off, ..
+                } => 0,
+                _ => 0x20 | (1 + (level * 10.0).round() as u8),
+            };
+            vec![0xb0 | (channel - 1), number + 32, ring]
+        }
         (Control::Cc { channel, number }, _) => {
             vec![0xb0 | (channel - 1), *number, (level * 127.0).round() as u8]
         }
@@ -1583,7 +1613,7 @@ fn feedback_message(b: &Binding, look: Look, blink_on: bool) -> Option<Vec<u8>> 
                     off,
                     channel: c,
                 } => (c.unwrap_or(*channel), led(light, on, dim, off)),
-                FeedbackStyle::Echo => (*channel, led(light, 127, 0, 0)),
+                _ => (*channel, led(light, 127, 0, 0)),
             };
             vec![0x90 | (ch - 1), *number, vel]
         }
@@ -1615,7 +1645,7 @@ fn edit_message(
         return Some(m);
     }
     match p.feedback(c)? {
-        FeedbackStyle::Echo => None,
+        FeedbackStyle::Echo | FeedbackStyle::VpotRing => None,
         FeedbackStyle::Led { .. } => {
             let b = Binding {
                 device: device.to_string(),
@@ -1640,6 +1670,8 @@ fn edit_message(
 pub enum FeedbackStyle {
     /// Send the value back on the same message (motor fader, CC LED ring).
     Echo,
+    /// Mackie V-Pot LED ring: CC 48-55 for the encoder on CC 16-23.
+    VpotRing,
     /// Note LED: velocity for on, dim and off, optionally on another
     /// channel (APC mini mk2 sets brightness by channel). Blink is done
     /// by switching between on and off.
@@ -1667,7 +1699,7 @@ pub const PROFILES: &[Profile] = &[
     Profile {
         id: "xtouch",
         name: "Behringer X-Touch (MC mode)",
-        adds: "Motor faders, key LEDs",
+        adds: "Motor faders, key LEDs, encoder rings",
         matches: &["x-touch", "xtouch"],
     },
     Profile {
@@ -1911,12 +1943,40 @@ impl Profile {
         }
     }
 
+    /// How a known endless encoder of the device counts.
+    pub fn encoder_mode(&self, c: &Control) -> Option<InputMode> {
+        match (self.id, c) {
+            (
+                "xtouch",
+                Control::Cc {
+                    channel: 1,
+                    number: 16..=23,
+                },
+            ) => Some(InputMode::RelativeSigned),
+            (
+                "kontrol-f1",
+                Control::Cc {
+                    channel: 1,
+                    number: 1,
+                },
+            ) => Some(InputMode::RelativeTwos),
+            _ => None,
+        }
+    }
+
     /// Feedback the device has for a control, if any.
     pub fn feedback(&self, c: &Control) -> Option<FeedbackStyle> {
         match (self.id, c) {
             // Mackie Control: motor faders on pitch bend 1-9, LEDs on the
             // buttons' own notes (127 on, 0 off).
             ("xtouch", Control::PitchBend { channel: 1..=9 }) => Some(FeedbackStyle::Echo),
+            (
+                "xtouch",
+                Control::Cc {
+                    channel: 1,
+                    number: 16..=23,
+                },
+            ) => Some(FeedbackStyle::VpotRing),
             ("xtouch", Control::Note { channel: 1, .. }) => Some(FeedbackStyle::Led {
                 on: 127,
                 dim: 0,
@@ -3032,6 +3092,74 @@ mod tests {
             InputTarget::GrandMaster,
         );
         assert!(!nano.feedback_on() && nano.pickup());
+    }
+
+    #[test]
+    fn xtouch_encoder_turns_both_ways_and_lights_its_ring() {
+        let show = sample_show();
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let (slot, id) = first_exec(&show);
+        let turn = |v: u8| InputEvent::from_midi("X-TOUCH COMPACT", &[0xb0, 16, v]).unwrap();
+        // Learn knows it from the first click.
+        let mut rt = InputRuntime::default();
+        rt.learn(true);
+        rt.event(&show, &[], &mut st, &turn(1), 0.0);
+        let l = rt.learned.clone().unwrap();
+        assert_eq!(
+            (l.detected, l.mode, l.settled),
+            ("encoder", InputMode::RelativeSigned, true)
+        );
+        rt.learn(false);
+        let on = |slot| {
+            vec![Binding {
+                device: l.device.clone(),
+                mode: l.mode,
+                ..bind(
+                    l.control.clone(),
+                    InputTarget::ExecutorFader { slot, page: None },
+                )
+            }]
+        };
+        let b = on(slot);
+        st.set_fader(&show, id, 0.5, 0.0).unwrap();
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, vec![0xb0, 48, 0x26]);
+        rt.event(&show, &b, &mut st, &turn(1), 0.0);
+        assert!((st.fader(id) - 0.51).abs() < 1e-5);
+        rt.event(&show, &b, &mut st, &turn(65), 0.0);
+        rt.event(&show, &b, &mut st, &turn(65), 0.0);
+        assert!((st.fader(id) - 0.49).abs() < 1e-5);
+        st.set_fader(&show, id, 1.0, 0.0).unwrap();
+        let (_, fb) = rt.tick(&show, &b, &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, vec![0xb0, 48, 0x2b]);
+        // No executor there: dark.
+        let (_, fb) = rt.tick(&show, &on(9999), &st, 0.02, &|_| true);
+        assert_eq!(fb[0].midi, vec![0xb0, 48, 0]);
+    }
+
+    #[test]
+    fn learn_settles_once_the_encoder_turned_both_ways() {
+        let show = sample_show();
+        let mut st = EngineState::default();
+        let mut rt = InputRuntime::default();
+        let mut learn = |values: &[u8]| {
+            rt.learn(true);
+            for v in values {
+                let ev = InputEvent::from_midi("Some encoder", &[0xb0, 5, *v]).unwrap();
+                rt.event(&show, &[], &mut st, &ev, 0.0);
+            }
+            let l = rt.learned.clone().unwrap();
+            (l.mode, l.settled)
+        };
+        assert!(!learn(&[1]).1);
+        assert!(!learn(&[1, 1, 1]).1);
+        assert_eq!(learn(&[1, 1, 65]), (InputMode::RelativeSigned, true));
+        assert_eq!(learn(&[1, 1, 127]), (InputMode::RelativeTwos, true));
+        assert_eq!(learn(&[65, 65, 63]), (InputMode::RelativeOffset, true));
+        assert_eq!(learn(&[20, 30, 40]), (InputMode::Auto, true));
     }
 }
 

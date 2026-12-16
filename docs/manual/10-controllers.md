@@ -19,7 +19,7 @@ functions yourself. Controllers plug into either computer:
 
 | Kind | How it connects | Notes |
 |------|-----------------|-------|
-| MIDI | Any class-compliant device. Rescanned every 2 s, so hot-plugging works. | Profiles with feedback for Behringer X-Touch (motor faders, LEDs) and Akai APC mini mk2 (pad colours). Others work without feedback; faders pick up. |
+| MIDI | Any class-compliant device. Rescanned every 2 s, so hot-plugging works. | Profiles with feedback for Behringer X-Touch (MC mode: motor faders, LEDs, encoder rings) and Akai APC mini mk2 (pad colours). Others work without feedback; faders pick up. |
 | HID | Native Instruments Traktor Kontrol F1, over USB directly (no NI driver or MIDI mode). | Pad RGB feedback, 12-bit faders and knobs, Browse as an encoder, display. |
 | DMX in | Art-Net or sACN universes into Pult. | Any channel can be a control. |
 | Gamepad | Through the browser of the screen that takes keys and encoders. | |
@@ -107,6 +107,13 @@ executors (MA3 way), for example on a fader and on a button.
    selected it learns only those. Learning a fader or knob also takes its
    travel (both ends, plus a 1 % margin), so a control that stops short of
    its ends still reaches 0 and full.
+   An endless encoder may have to turn left and right before Learn takes it
+   (Pult has to see how it counts); the X-Touch's are known from the first
+   click.
+7. **Mode** and **Range** of knobs and encoders, and the range of faders:
+   select one or several, the change goes to all of them. *Learn range* with
+   several selected: move each one to both ends, in any order, then *Done*;
+   the ones you did not move keep their range.
 
 The **Kontrol F1** template, as surface 1:
 knobs with the pad under them = 101-104, the other 12 pads = 105-116, faders

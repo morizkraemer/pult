@@ -216,34 +216,48 @@
   const one = $derived(sel.length === 1 ? c?.ctls.find((k) => k.id === sel[0]) ?? null : null);
 
   // ---- learn range ---------------------------------------------------------
-  // A fader / knob that stops short of its ends (or jitters there): move it
-  // to both ends, Pult keeps the lowest and highest values it saw (plus a
+  // Faders / knobs that stop short of their ends (or jitter there): move them
+  // to both ends (one or all selected, in any order), Pult keeps the lowest and highest values it saw (plus a
   // small margin) as that control's 0 and full.
-  let rangeL = $state<{ id: string; lo: number; hi: number } | null>(null);
+  let rangeL = $state<{ id: string; lo: number; hi: number }[] | null>(null);
   $effect(() => {
-    const r = rangeL;
-    if (!r || !c?.device) return;
-    const k = c.ctls.find((x) => x.id === r.id);
-    const h = k?.control ? hw.get(controlKey(c.device, k.control)) : undefined;
-    if (!h) return;
+    if (!rangeL || !c?.device) return;
+    const at = new Map(c.ctls.filter((k) => k.control).map((k) => [k.id, hw.get(controlKey(c.device, k.control!))?.value]));
     untrack(() => {
-      if (rangeL && (h.value < rangeL.lo || h.value > rangeL.hi)) rangeL = { ...rangeL, lo: Math.min(rangeL.lo, h.value), hi: Math.max(rangeL.hi, h.value) };
+      const next = rangeL!.map((r) => { const v = at.get(r.id); return v == null ? r : { ...r, lo: Math.min(r.lo, v), hi: Math.max(r.hi, v) }; });
+      if (next.some((r, i) => r.lo !== rangeL![i].lo || r.hi !== rangeL![i].hi)) rangeL = next;
     });
   });
   const rangeOk = (k: Ctl) => !c?.touch && !!k.control && (k.kind === 'fader' || k.kind === 'knob') && (!k.mode || k.mode === 'auto');
+  /** Moved far enough to take its range. */
+  const rangeMoved = $derived((rangeL ?? []).filter((r) => r.hi - r.lo > 0.2));
   function rangeDone() {
-    if (!rangeL) return;
-    const r = learnedRange(rangeL.lo, rangeL.hi);
-    setCtl(rangeL.id, { range: r });
+    const got = new Map(rangeMoved.map((r) => [r.id, learnedRange(r.lo, r.hi)]));
     rangeL = null;
+    // Controls that were not moved keep the range they had.
+    if (got.size) update((k) => ({ ...k, ctls: k.ctls.map((x) => (got.has(x.id) ? { ...x, range: got.get(x.id) } : x)) }));
   }
-  const setCtl = (id: string, patch: Partial<Ctl>) => update((k) => ({ ...k, ctls: k.ctls.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+  const setCtls = (ids: string[], patch: Partial<Ctl>) => update((k) => ({ ...k, ctls: k.ctls.map((x) => (ids.includes(x.id) ? { ...x, ...patch } : x)) }));
+  const setCtl = (id: string, patch: Partial<Ctl>) => setCtls([id], patch);
+  // Mode and Range act on every selected control that has them.
+  const modeCtls = $derived(c && !c.touch ? c.ctls.filter((k) => sel.includes(k.id) && (k.kind === 'encoder' || k.kind === 'knob')) : []);
+  const rangeCtls = $derived((c?.ctls ?? []).filter((k) => sel.includes(k.id) && rangeOk(k)));
+  /** The value all of them share, else undefined (mixed). */
+  const shared = <T,>(list: T[]): T | undefined => (list.every((v) => v === list[0]) ? list[0] : undefined);
+  // Another selection: the range being learned was for the old one.
+  $effect(() => { const ids = sel; untrack(() => { if (rangeL?.some((r) => !ids.includes(r.id))) rangeL = null; }); });
 
   // ---- learn -------------------------------------------------------------
   /** Controls still to learn, in order; each control moved goes to the first. */
   let queue = $state<string[]>([]);
   let lastTaken: string | null = null;
   let justLearned: string | null = null;
+  /** The knob being learned has to turn (both ways) until its mode is certain. */
+  const unsure = $derived.by(() => {
+    const l = inp?.learned, k = c?.ctls.find((x) => x.id === queue[0]);
+    return !!l && l.settled === false && (k?.kind === 'encoder' || k?.kind === 'knob') && l.device === (c?.device || l.device)
+      && !c?.ctls.some((x) => x.control && !queue.includes(x.id) && JSON.stringify(x.control) === JSON.stringify(l.control));
+  });
   const learn = (on: boolean) => engine.fire({ cmd: 'input_learn', on });
   function learnStart(ids: string[]) {
     if (!c || !ids.length) return;
@@ -268,6 +282,7 @@
       // the queue give theirs up, so a selection can be learned again.
       const owner = c.ctls.find((k) => k.control && !queue.includes(k.id) && c.device === l.device && JSON.stringify(k.control) === JSON.stringify(l.control));
       if (owner) { lastTaken = key; if (owner.id !== justLearned) err = `${l.label ?? 'That control'} is already on ${label(owner)}: move another one.`; return; }
+      if (unsure) return;
       lastTaken = key;
       const id = queue[0];
       const same = (x: { control?: InputControl }) => !!x.control && JSON.stringify(x.control) === JSON.stringify(l.control);
@@ -414,7 +429,7 @@
           <span class="sp"></span>
           {#if !c.touch && c.device}
             {#if queue.length}
-              <span class="m wait">Move: {label(c.ctls.find((k) => k.id === queue[0])!)} ({queue.length} left)</span>
+              <span class="m wait">Move: {label(c.ctls.find((k) => k.id === queue[0])!)} ({queue.length} left){unsure ? ' · turn it left and right' : ''}</span>
               <button type="button" class="tile c xs" onclick={() => { queue = queue.slice(1); if (!queue.length) learn(false); }}>Skip</button>
               <button type="button" class="tile c xs" onclick={learnStop}>Stop learning</button>
             {:else}
@@ -469,23 +484,28 @@
             {#if one}
               <span class="sp"></span>
               <input class="nmi" value={one.name ?? ''} placeholder={label(one)} aria-label="Control name" onchange={(e) => setCtl(one.id, { name: e.currentTarget.value || undefined })} />
-              {#if !c.touch && (one.kind === 'encoder' || one.kind === 'knob')}
-                <Select label="Mode" value={one.mode ?? 'auto'} onchange={(v) => setCtl(one.id, { mode: v === 'auto' ? undefined : v })}
-                  options={MODES.filter((m) => m.for.includes('encoder')).map((m) => ({ value: m.id, label: m.id === 'auto' ? 'Absolute' : m.label }))} />
+            {/if}
+            {#if modeCtls.length}
+              {@const many = modeCtls.length > 1}
+              <Select label={many ? `Mode of ${modeCtls.length} knobs` : 'Mode'} title={many ? `Mode of ${modeCtls.length} knobs` : 'Mode'} placeholder="Mixed modes"
+                value={shared(modeCtls.map((k) => k.mode ?? 'auto'))} onchange={(v) => setCtls(modeCtls.map((k) => k.id), { mode: v === 'auto' ? undefined : v })}
+                options={MODES.filter((m) => m.for.includes('encoder')).map((m) => ({ value: m.id, label: m.id === 'auto' ? 'Absolute' : m.label }))} />
+            {/if}
+            {#if rangeCtls.length}
+              {@const many = rangeCtls.length > 1}
+              <span class="rg">
+              {#if rangeL}
+                <span class="rl">Move {rangeL.length > 1 ? 'each' : 'it'} to both ends<span class="m">{rangeL.length > 1 ? `${rangeMoved.length} of ${rangeL.length}` : rangeL[0].hi >= rangeL[0].lo ? rangeText([rangeL[0].lo, rangeL[0].hi]) : '…'}</span></span>
+                <button type="button" class="tile c xs" disabled={!rangeMoved.length} onclick={rangeDone}>Done</button>
+                <button type="button" class="tile c xs" onclick={() => (rangeL = null)}>Cancel</button>
+              {:else}
+                <span class="dim">Range</span><span class="m rv">{shared(rangeCtls.map((k) => rangeText(k.range))) ?? 'Mixed'}</span>
+                <button type="button" class="tile c xs" title="Move the control to both ends; Pult takes them as 0 and full" onclick={() => (rangeL = rangeCtls.map((k) => ({ id: k.id, lo: 1, hi: 0 })))}>{many ? `Learn ${rangeCtls.length} ranges` : 'Learn range'}</button>
+                {#if rangeCtls.some((k) => k.range)}<button type="button" class="tile c xs" onclick={() => setCtls(rangeCtls.map((k) => k.id), { range: undefined })}>Full range</button>{/if}
               {/if}
-              {#if rangeOk(one)}
-                <span class="rg">
-                {#if rangeL?.id === one.id}
-                  <span class="rl">Move it to both ends<span class="m">{rangeL.hi >= rangeL.lo ? `${(rangeL.lo * 100).toFixed(1)} – ${(rangeL.hi * 100).toFixed(1)} %` : '…'}</span></span>
-                  <button type="button" class="tile c xs" disabled={!(rangeL.hi - rangeL.lo > 0.2)} onclick={rangeDone}>Done</button>
-                  <button type="button" class="tile c xs" onclick={() => (rangeL = null)}>Cancel</button>
-                {:else}
-                  <span class="dim">Range</span><span class="m rv">{rangeText(one.range)}</span>
-                  <button type="button" class="tile c xs" title="Move the control to both ends; Pult takes them as 0 and full" onclick={() => (rangeL = { id: one.id, lo: 1, hi: 0 })}>Learn range</button>
-                  {#if one.range}<button type="button" class="tile c xs" onclick={() => setCtl(one.id, { range: undefined })}>Full range</button>{/if}
-                {/if}
-                </span>
-              {/if}
+              </span>
+            {/if}
+            {#if one}
               {#if one.control}<button type="button" class="tile c xs" onclick={() => setCtl(one.id, { control: undefined })}>Forget {controlLabel(one.control)}</button>{/if}
             {/if}
           {:else}
