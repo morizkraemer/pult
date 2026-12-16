@@ -60,7 +60,9 @@ On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing
 - **iiyama ProLite T2234 on a Mac:** macOS has no driver for it. Build and
   start the one in `scripts/touch-mac.swift` (commands at the top of the file)
   and allow it under Privacy & Security > Accessibility. One finger works as
-  the mouse; for multi-touch use a Linux or Windows PC.
+  the mouse, two fingers scroll. In the window `scripts/kiosk.sh` opens, every
+  finger is a real touch (several faders at once, pinch).
+  `scripts/make-mac-app.sh http://<ip>:7400` makes a Pult app that opens it.
 - **Menu > Network > This screen** shows touch support, wake lock and the
   round trip to the engine.
 
