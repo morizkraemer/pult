@@ -85,19 +85,32 @@
   function setFader(f: FaderFunction) {
     if (!e) return;
     back();
+    // A knob does one thing: picking a value function takes it off Keys.
+    if (turnKeys) send({ cmd: 'edit', op: 'executor_turns', page: e.page, slot: e.slot, turns: { turn: { kind: 'value' }, ...(turns.hold ? { hold: turns.hold } : {}) } });
     send({ cmd: 'edit', op: 'assign', page: e.page, slot: e.slot, assignment: e.assignment, fader: f, keys });
+  }
+  /** Knob does Keys: turning fires Go- / Go+ (editable per side) instead of moving a value. */
+  function setKnobKeys() {
+    if (!e || turnKeys) return;
+    send({ cmd: 'edit', op: 'executor_turns', page: e.page, slot: e.slot, turns: { turn: { kind: 'keys', left: 'go_back', right: 'go' }, ...(turns.hold ? { hold: turns.hold } : {}) } });
   }
   // MA3 encoder left / right: each direction of the knob fires any key
   // function, or the knob moves its value; a second layer while its key is
   // held (Pult). One side on Value makes the whole layer Value.
   const turns = $derived<Turns>(e?.turns ?? {});
+  const turnKeys = $derived(turns.turn?.kind === 'keys');
+  /** What the knob / fader tile names: its value function, or its two keys. */
+  const knobLabel = (x: { fader: FaderFunction; turns?: Turns }, knob: boolean) => {
+    const t = x.turns?.turn;
+    return knob && t?.kind === 'keys' ? `${keyLabel(t.left) || 'Empty'} ◂ ▸ ${keyLabel(t.right) || 'Empty'}` : faderLabel(x.fader);
+  };
   const layerOf = (layer: 'turn' | 'hold'): TurnAction | null => layer === 'turn' ? turns.turn ?? { kind: 'value' } : turns.hold ?? null;
   /** What one side shows: 'value', 'none' (hold layer off) or a key function. */
   function sideOf(layer: 'turn' | 'hold', side: 'left' | 'right'): KeyFunction | 'value' | 'none' {
     const a = layerOf(layer);
     return !a ? 'none' : a.kind === 'value' ? 'value' : a[side];
   }
-  const sideLabel = (v: KeyFunction | 'value' | 'none') => v === 'value' ? 'Value' : v === 'none' ? 'Nothing' : keyLabel(v) || 'Empty';
+  const sideLabel = (v: KeyFunction | 'value' | 'none') => v === 'value' ? (e ? faderLabel(e.fader) : 'Value') : v === 'none' ? 'Nothing' : keyLabel(v) || 'Empty';
   const backTurn = () => (pane = 'fader');
   function setSide(layer: 'turn' | 'hold', side: 'left' | 'right', v: KeyFunction | 'value' | 'none') {
     if (!e) return;
@@ -187,7 +200,7 @@
           {#if kAbove}{@render mkey()}{/if}
           {#if m.kind !== 'key'}
             <button type="button" class="tile part fader sp" class:knob={m.kind === 'knob'} class:sel={mine && (pane === 'fader' || isTurn(pane))} onclick={() => partOf(m.exec.id, 'fader')}>
-              <span class="n">{m.exec.page}.{m.slot} {m.kind === 'knob' ? 'knob' : 'fader'}</span><span class="v">{faderLabel(m.exec.fader)}</span>
+              <span class="n">{m.exec.page}.{m.slot} {m.kind === 'knob' ? 'knob' : 'fader'}</span><span class="v">{knobLabel(m.exec, m.kind === 'knob')}</span>
               {#if m.kind === 'knob'}<span class="dial" aria-hidden="true"></span>{:else}<span class="track" aria-hidden="true"></span>{/if}
             </button>
           {/if}
@@ -211,7 +224,7 @@
         {#if keyAbove}{@render keyPart()}{/if}
         {#if hw?.kind !== 'key'}
           <button type="button" class="tile part fader" class:knob={hw?.kind === 'knob'} class:sel={pane === 'fader' || isTurn(pane)} disabled={!seq} onclick={() => (pane = pane === 'fader' ? 'settings' : 'fader')}>
-            <span class="n">{hw?.kind === 'knob' ? 'Knob' : 'Fader'}</span><span class="v">{seq ? faderLabel(e.fader) : sm != null ? 'Speed' : 'Master'}</span>
+            <span class="n">{hw?.kind === 'knob' ? 'Knob' : 'Fader'}</span><span class="v">{seq ? knobLabel(e, hw?.kind === 'knob') : sm != null ? 'Speed' : 'Master'}</span>
             {#if hw?.kind === 'knob'}<span class="dial" aria-hidden="true"></span>{:else}<span class="track" aria-hidden="true"></span>{/if}
           </button>
         {/if}
@@ -288,8 +301,8 @@
       <div class="list">
         {#if tp.layer === 'hold'}
           <button type="button" class="tile" class:sel={cur === 'none'} onclick={() => setSide(tp.layer, tp.side, 'none')}><span class="l">Nothing</span><span class="n">no second layer; the key works as usual</span></button>
+          <button type="button" class="tile" class:sel={cur === 'value'} onclick={() => setSide(tp.layer, tp.side, 'value')}><span class="l">{faderLabel(e.fader)}</span><span class="n">turning moves {faderLabel(e.fader)}, both ways</span></button>
         {/if}
-        <button type="button" class="tile" class:sel={cur === 'value'} onclick={() => setSide(tp.layer, tp.side, 'value')}><span class="l">Value</span><span class="n">turning moves the {hw?.kind === 'knob' ? 'knob' : 'fader'} function, both ways</span></button>
         {#each keyFunctionsFor(e.assignment, show, e.fader) as f}
           <button type="button" class="tile" class:sel={cur === f.id} onclick={() => setSide(tp.layer, tp.side, f.id)}><span class="l">{f.label || 'Empty'}</span><span class="n">{f.help}</span></button>
         {/each}
@@ -303,13 +316,17 @@
         {/each}
       </div>
     {:else if pane === 'fader'}
+      {@const knob = hw?.kind === 'knob'}
       <div class="list">
         {#each FADERS as f}
-          <button type="button" class="tile" class:sel={e.fader === f.id} onclick={() => setFader(f.id)}><span class="l">{f.label}</span><span class="n">{f.help}</span></button>
+          <button type="button" class="tile" class:sel={e.fader === f.id && !(knob && turnKeys)} onclick={() => setFader(f.id)}><span class="l">{f.label}</span><span class="n">{f.help}</span></button>
         {/each}
+        {#if knob}
+          <button type="button" class="tile" class:sel={turnKeys} onclick={setKnobKeys}><span class="l">Keys ◂ ▸</span><span class="n">each notch left / right fires a key function (Go- / Go+), no value</span></button>
+        {/if}
       </div>
-      {#if hw?.kind === 'knob'}
-      {#each [['turn', 'Turn'], ['hold', 'Key held + turn']] as [layer, title]}
+      {#if knob}
+      {#each (turnKeys ? [['turn', 'Turn'], ['hold', 'Key held + turn']] : [['hold', 'Key held + turn']]) as [layer, title]}
         {@const l = layer as 'turn' | 'hold'}
         <div class="sh hk">{title}</div>
         <div class="lr">
