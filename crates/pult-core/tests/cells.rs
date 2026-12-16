@@ -28,6 +28,7 @@ fn show() -> Show {
         invert_tilt: false,
         dmx_curves: Default::default(),
         defaults: Default::default(),
+        default_presets: Default::default(),
     });
     show.fixture_types.push(ft);
     assert!(show.validate().is_empty(), "{:?}", show.validate());

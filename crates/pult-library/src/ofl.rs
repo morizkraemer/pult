@@ -881,6 +881,7 @@ mod tests {
             invert_tilt: false,
             dmx_curves: Default::default(),
             defaults: Default::default(),
+            default_presets: Default::default(),
         });
         assert!(show.validate().is_empty(), "{:?}", show.validate());
         let mut st = EngineState::default();

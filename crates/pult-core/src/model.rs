@@ -1041,6 +1041,15 @@ pub struct Fixture {
         deserialize_with = "cell_keys"
     )]
     pub defaults: BTreeMap<u16, AttributeValues>,
+    /// MA3 Parameter List "Default Preset": the preset a stored default
+    /// came from, per unit and attribute (the value in `defaults` is what
+    /// the preset gave then).
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "cell_keys"
+    )]
+    pub default_presets: BTreeMap<u16, BTreeMap<Attribute, PresetId>>,
     /// MA3 Parameter List "DMX Curve": this fixture's own curve per
     /// attribute (all its units), over the fixture type's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1050,10 +1059,10 @@ pub struct Fixture {
 /// Cell-keyed maps read through string keys: JSON keys are strings, and
 /// inside an edit (an internally tagged enum, buffered by serde) a plain
 /// `u16` key refuses "0".
-fn cell_keys<'de, D: serde::Deserializer<'de>>(
+fn cell_keys<'de, D: serde::Deserializer<'de>, V: Deserialize<'de>>(
     d: D,
-) -> Result<BTreeMap<u16, AttributeValues>, D::Error> {
-    let raw = BTreeMap::<String, AttributeValues>::deserialize(d)?;
+) -> Result<BTreeMap<u16, V>, D::Error> {
+    let raw = BTreeMap::<String, V>::deserialize(d)?;
     raw.into_iter()
         .map(|(k, v)| {
             k.parse::<u16>()

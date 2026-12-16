@@ -122,11 +122,18 @@ pub enum Edit {
     /// (merged into what they had).
     StoreDefault {
         values: BTreeMap<FixtureId, AttributeValues>,
+        /// The preset each value came from (MA3 "Default Preset"); a value
+        /// without one drops the old link.
+        #[serde(default)]
+        presets: BTreeMap<FixtureId, BTreeMap<Attribute, PresetId>>,
     },
     /// MA3 Store Default /Remove: the units' own defaults go (a fixture id
     /// takes its cells with it); the fixture type's apply again.
+    /// `attributes` empty = all of them.
     RemoveDefault {
         fixtures: Vec<FixtureId>,
+        #[serde(default)]
+        attributes: Vec<Attribute>,
     },
     /// Renames a group, preset or sequence.
     Rename {
@@ -873,6 +880,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     invert_tilt: false,
                     dmx_curves: Default::default(),
                     defaults: Default::default(),
+                    default_presets: Default::default(),
                 });
                 ids.push(id);
             }
@@ -969,29 +977,63 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 }
             }
             remove(&mut show.presets, |p| p.id == id);
+            // Stored defaults keep their values; only the link goes.
+            for f in &mut show.fixtures {
+                for m in f.default_presets.values_mut() {
+                    m.retain(|_, p| *p != id);
+                }
+                f.default_presets.retain(|_, m| !m.is_empty());
+            }
         }
         Edit::PutShape { shape } => upsert(&mut show.shapes, shape, |s| s.id),
-        Edit::StoreDefault { values } => {
+        Edit::StoreDefault { values, presets } => {
             for (id, vals) in values {
                 let f = show
                     .fixtures
                     .iter_mut()
                     .find(|f| f.id == id.main())
                     .ok_or_else(|| unknown("fixture", id.main().fixture))?;
+                let links = presets.get(&id);
                 let d = f.defaults.entry(id.cell).or_default();
+                let l = f.default_presets.entry(id.cell).or_default();
                 for (a, v) in vals {
+                    match links.and_then(|m| m.get(&a)) {
+                        Some(p) => l.insert(a.clone(), *p),
+                        None => l.remove(&a),
+                    };
                     d.insert(a, v.clamp(0.0, 1.0));
                 }
+                f.default_presets.retain(|_, m| !m.is_empty());
             }
         }
-        Edit::RemoveDefault { fixtures } => {
+        Edit::RemoveDefault {
+            fixtures,
+            attributes,
+        } => {
             for id in fixtures {
                 if let Some(f) = show.fixtures.iter_mut().find(|f| f.id == id.main()) {
-                    if id.cell == 0 {
-                        f.defaults.clear();
+                    let cells: Vec<u16> = if id.cell == 0 {
+                        f.defaults
+                            .keys()
+                            .chain(f.default_presets.keys())
+                            .copied()
+                            .collect()
                     } else {
-                        f.defaults.remove(&id.cell);
+                        vec![id.cell]
+                    };
+                    for c in cells {
+                        if attributes.is_empty() {
+                            f.defaults.remove(&c);
+                            f.default_presets.remove(&c);
+                        } else {
+                            for a in &attributes {
+                                f.defaults.get_mut(&c).map(|d| d.remove(a));
+                                f.default_presets.get_mut(&c).map(|d| d.remove(a));
+                            }
+                        }
                     }
+                    f.defaults.retain(|_, m| !m.is_empty());
+                    f.default_presets.retain(|_, m| !m.is_empty());
                 }
             }
         }

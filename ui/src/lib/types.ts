@@ -31,6 +31,8 @@ export interface Fixture {
   dmx_curves?: Record<string, number>;
   /** MA3 Store Default: own default values per unit (key = cell, 0 = main unit). */
   defaults?: Record<string, Record<string, number>>;
+  /** MA3 Parameter List "Default Preset": the preset a stored default came from (same keys). */
+  default_presets?: Record<string, Record<string, number>>;
 }
 export interface Group { id: number; name: string; fixtures: FixtureId[]; /** MA3 Appearance (pool number). */ appearance?: number | null; }
 export type PresetKind = 'dimmer' | 'position' | 'gobo' | 'color' | 'beam' | 'focus' | 'control' | 'all';

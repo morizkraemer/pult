@@ -98,6 +98,25 @@ To change it for some fixtures (for example heads that should rest at Tilt
 50 %, or a fixture's internal dimmer curve channel set to Linear), see
 [Store Default](05-presets.md#store-default).
 
+### Parameter list
+
+Select a fixture in the Patch table and tap **Parameter list** (or tap the
+**Own defaults** cell of a selected row). Like MA3's Patch > Parameter List,
+it shows one row per attribute and unit: DMX address, the type's default, the
+fixture's own **Default** and the **Default preset** it came from (when
+`Store Default` took it from a called preset). The Patch table's **Own
+defaults** column shows which fixtures have any.
+
+- Tap a Default to type one (percent, degrees for Pan and Tilt).
+- **Reset** puts one attribute back on the type's default; **Reset all to
+  type defaults** does every attribute of the selection.
+- With several fixtures of one type and mode selected, a change goes to all
+  of them. Changes are staged like the rest of the patch: press **Apply**.
+
+> **Differs from MA3:** the default keeps the value the preset gave when you
+> stored it; editing the preset later does not change the default. Deleting
+> the preset keeps the value and drops the link.
+
 > **Differs from MA3:** no DMX tester, no Patch "Live patch" mode switch (Pult
 > always stages), no Universe pool, no stage 3D in the patch. Fixture types
 > converted from OFL may lack some channel sets.

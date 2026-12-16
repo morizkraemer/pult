@@ -136,6 +136,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                 invert_tilt: false,
                 dmx_curves: Default::default(),
                 defaults: Default::default(),
+                default_presets: Default::default(),
             }
         })
         .collect();

@@ -37,6 +37,7 @@ fn fixture(id: u32, name: &str, ty: &str, mode: &str, address: u16) -> Fixture {
         invert_tilt: false,
         dmx_curves: Default::default(),
         defaults: Default::default(),
+        default_presets: Default::default(),
     }
 }
 

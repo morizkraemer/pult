@@ -3283,8 +3283,16 @@ impl EngineState {
 
     /// What MA3 Store Default takes: the selection's active programmer
     /// values, per unit: typed values and what its lines give (presets
-    /// called into the programmer, MAtricks-spread values).
-    pub fn default_values(&self, show: &Show) -> BTreeMap<FixtureId, AttributeValues> {
+    /// called into the programmer, MAtricks-spread values), plus the preset
+    /// each value came from (typed values have none).
+    #[allow(clippy::type_complexity)]
+    pub fn default_values(
+        &self,
+        show: &Show,
+    ) -> (
+        BTreeMap<FixtureId, AttributeValues>,
+        BTreeMap<FixtureId, BTreeMap<Attribute, PresetId>>,
+    ) {
         let units: BTreeSet<FixtureId> = self
             .programmer
             .active_selection()
@@ -3292,9 +3300,18 @@ impl EngineState {
             .flat_map(|f| show.with_cells(f))
             .collect();
         let mut out: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+        let mut links: BTreeMap<FixtureId, BTreeMap<Attribute, PresetId>> = BTreeMap::new();
         for l in &self.programmer.lines {
+            let preset = match l.content {
+                LineContent::Preset(p) => Some(p),
+                _ => None,
+            };
             for (f, a, v) in crate::render::line_values(show, l) {
                 if units.contains(&f) {
+                    match preset {
+                        Some(p) => links.entry(f).or_default().insert(a.clone(), p),
+                        None => links.entry(f).or_default().remove(&a),
+                    };
                     out.entry(f).or_default().insert(a, v);
                 }
             }
@@ -3302,12 +3319,14 @@ impl EngineState {
         for (f, vals) in &self.programmer.values {
             if units.contains(f) {
                 for (a, v) in vals {
+                    links.entry(*f).or_default().remove(a);
                     out.entry(*f).or_default().insert(a.clone(), *v);
                 }
             }
         }
         out.retain(|_, v| !v.is_empty());
-        out
+        links.retain(|_, v| !v.is_empty());
+        (out, links)
     }
 
     pub fn release(&mut self, show: &Show, attrs: Vec<Attribute>) -> Result<(), StateError> {

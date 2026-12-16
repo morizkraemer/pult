@@ -974,13 +974,14 @@ impl Engine {
                 let edit = if remove {
                     pult_core::edit::Edit::RemoveDefault {
                         fixtures: self.state.programmer.active_selection(),
+                        attributes: Vec::new(),
                     }
                 } else {
-                    let values = self.state.default_values(&self.show);
+                    let (values, presets) = self.state.default_values(&self.show);
                     if values.is_empty() {
                         return Err("no values in the programmer to store as default".into());
                     }
-                    pult_core::edit::Edit::StoreDefault { values }
+                    pult_core::edit::Edit::StoreDefault { values, presets }
                 };
                 return self.apply_inner(Command::Edit { edit });
             }
@@ -2729,6 +2730,32 @@ mod tests {
         cmd(&mut e, r#"{"cmd":"store_default"}"#).unwrap();
         let f = e.show.fixtures.iter().find(|f| f.id == fid(31)).unwrap();
         assert_eq!(f.defaults[&0][&Attribute::Tilt], 0.3);
+        let pid = e
+            .show
+            .presets
+            .iter()
+            .find(|p| p.address() == "2.40")
+            .unwrap()
+            .id;
+        assert_eq!(f.default_presets[&0][&Attribute::Tilt], pid);
+        // A typed value drops the link.
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Tilt","value":0.6}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"store_default"}"#).unwrap();
+        let f = e.show.fixtures.iter().find(|f| f.id == fid(31)).unwrap();
+        assert_eq!(f.defaults[&0][&Attribute::Tilt], 0.6);
+        assert!(f.default_presets.is_empty());
+        // Parameter List reset of one attribute.
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"remove_default","fixtures":[31],"attributes":["Tilt"]}"#,
+        )
+        .unwrap();
+        let f = e.show.fixtures.iter().find(|f| f.id == fid(31)).unwrap();
+        assert!(f.defaults.is_empty());
     }
 
     #[test]

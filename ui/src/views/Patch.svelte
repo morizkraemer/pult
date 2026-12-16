@@ -17,6 +17,8 @@
   import { cellCount, mainOf } from '../lib/fixtureId';
   import { applyCurve, curveOf, curvePath, isMonotonic, SHAPES } from '../lib/dmxCurve';
   import type { CurveShape, DmxCurve } from '../lib/types';
+  import { presetAddress } from '../lib/types';
+  import { valueText } from '../lib/channels';
 
   const show = $derived(engine.show);
   const types = $derived(show?.fixture_types ?? []);
@@ -30,7 +32,7 @@
   let sel = $state<number[]>([]);
   let universe = $state(1);
   let typeSel = $state('');
-  let panel = $state<'fixture' | 'add' | 'library' | 'curves'>('fixture');
+  let panel = $state<'fixture' | 'add' | 'library' | 'curves' | 'params'>('fixture');
   let editing = $state<string | null>(null);
   let note = $state<{ text: string; error: boolean } | null>(null);
   const fail = (text: string) => (note = { text, error: true });
@@ -74,10 +76,11 @@
   // range, Ctrl/Cmd adds, Shift extends; tap a selected row again (or
   // right-click) edits the column that was tapped, for all selected fixtures.
   let anchor: string | null = null;
-  const COL_EDIT = ['fid', 'name', 'type', 'mode', 'patch'];
+  const COL_EDIT = ['fid', 'name', 'type', 'mode', 'patch', '', '', 'params'];
   function editCol(target: Element) {
     const td = target.closest('td');
     const key = td ? COL_EDIT[td.cellIndex] : undefined;
+    if (key === 'params') { panel = 'params'; editing = null; return; }
     panel = 'fixture';
     if (key === 'type' || key === 'mode') editing = key;
     else if (key) startEdit(key);
@@ -87,10 +90,10 @@
     tap: (k, m, target) => {
       const r = tapSel(rowSel.order(), { keys: sel.map(String), anchor }, k, m);
       if (r.edit) { editCol(target); return; }
-      editing = null; if (panel !== 'curves') panel = 'fixture';
+      editing = null; if (panel !== 'curves' && panel !== 'params') panel = 'fixture';
       sel = r.sel.keys.map(Number); anchor = r.sel.anchor;
     },
-    drag: (range, _a, start) => { editing = null; if (panel !== 'curves') panel = 'fixture'; sel = range.map(Number); anchor = start; },
+    drag: (range, _a, start) => { editing = null; if (panel !== 'curves' && panel !== 'params') panel = 'fixture'; sel = range.map(Number); anchor = start; },
     edit: (k, target) => {
       if (!sel.includes(Number(k))) { sel = [Number(k)]; anchor = k; }
       editCol(target);
@@ -334,6 +337,69 @@
     if (!selType || !selMode) return fail('Select fixtures of one type and mode');
     engine.send({ cmd: 'edit', op: 'set_dmx_curve', fixture_type: selType, mode: selMode, attribute: curveAttr, curve: id }).catch((e) => fail(e.message));
   }
+  // ── Parameter list (MA3 Patch > Parameter List: Default, Default Preset) ──
+  // A fixture's own defaults (Store Default, or typed here) are part of the
+  // fixture, so changes here are staged with the rest of the patch.
+  /** Attributes with an own default, over all units of the fixture. */
+  const ownDefaults = (f: Fixture) => [...new Set(Object.values(f.defaults ?? {}).flatMap((d) => Object.keys(d)))];
+  const selOwn = $derived([...new Set(selected.flatMap(ownDefaults))]);
+  const sameKind = $derived(!!selType && !!selMode);
+  type Param = { cell: number; attr: string; ch: NonNullable<ReturnType<typeof modeOf>>['channels'][number] };
+  const params = $derived.by((): Param[] => {
+    const m = one ? modeOf(one) : sameKind ? modeOf(selected[0]) : undefined;
+    return (m?.channels ?? []).map((ch) => ({ cell: ch.cell ?? 0, attr: ch.attribute, ch }));
+  });
+  const ownOf = (f: Fixture, p: Param) => f.defaults?.[String(p.cell)]?.[p.attr];
+  const linkOf = (f: Fixture, p: Param) => f.default_presets?.[String(p.cell)]?.[p.attr];
+  const presetLabel = (id: number | undefined) => {
+    if (id === undefined) return '';
+    const pr = show?.presets.find((x) => x.id === id);
+    if (!pr) return '';
+    const a = presetAddress(pr);
+    return pr.name && pr.name !== `Preset ${a}` ? `${a} ${pr.name}` : a;
+  };
+  /** One value for the whole selection, `undefined` = none of them, `null` = they differ. */
+  const across = <T,>(xs: (T | undefined)[]) => (xs.every((x) => x === xs[0]) ? xs[0] : null);
+  let paramEdit = $state<string | null>(null);
+  let paramText = $state('');
+  const pkey = (p: Param) => `${p.cell}:${p.attr}`;
+  /** What you type: degrees for Pan/Tilt, else percent. */
+  const toInput = (p: Param, v: number) => (p.ch.physical ? Math.round(p.ch.physical[0] + (p.ch.physical[1] - p.ch.physical[0]) * v) : Math.round(v * 1000) / 10);
+  function startParam(p: Param) {
+    const v = across(selected.map((f) => ownOf(f, p)));
+    paramEdit = pkey(p);
+    paramText = String(toInput(p, typeof v === 'number' ? v : p.ch.default));
+  }
+  function setOwn(p: Param, v: number | null) {
+    touch();
+    const k = String(p.cell);
+    for (const f of selected) {
+      const d = { ...(f.defaults ?? {}) }, l = { ...(f.default_presets ?? {}) };
+      const dc = { ...(d[k] ?? {}) }, lc = { ...(l[k] ?? {}) };
+      if (v === null) delete dc[p.attr]; else dc[p.attr] = v;
+      delete lc[p.attr];
+      if (Object.keys(dc).length) d[k] = dc; else delete d[k];
+      if (Object.keys(lc).length) l[k] = lc; else delete l[k];
+      if (Object.keys(d).length) f.defaults = d; else delete f.defaults;
+      if (Object.keys(l).length) f.default_presets = l; else delete f.default_presets;
+    }
+  }
+  function commitParam(p: Param) {
+    if (paramEdit !== pkey(p)) return;
+    paramEdit = null;
+    const n = parseFloat(paramText.replace(',', '.'));
+    if (!Number.isFinite(n)) return;
+    const ph = p.ch.physical;
+    const v = ph ? (n - ph[0]) / (ph[1] - ph[0]) : n / 100;
+    setOwn(p, Math.min(1, Math.max(0, v)));
+  }
+  function resetAll() {
+    if (!selected.length) return;
+    touch();
+    for (const f of selected) { delete f.defaults; delete f.default_presets; }
+  }
+  const dmxAt = (f: Fixture, p: Param) => (f.patch ? `${f.patch.universe}.${String(f.patch.address + p.ch.offset).padStart(3, '0')}` : '–');
+  const unitName = (f: Fixture, p: Param) => (p.cell ? `${f.id}.${p.cell}` : String(f.id));
   const pct = (v: number) => Math.round(v * 100);
   const dmx = (v: number) => Math.round(v * 255);
   let probe = $state(0.1);
@@ -362,21 +428,21 @@
     <div class="pt">
       <div class="scroll" use:scrollbar>
         <table>
-          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Groups</th><th></th></tr></thead>
+          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th></th></tr></thead>
           <tbody use:listSelect={rowSel}>
             {#each sorted as f (f)}
               {@const st = rowState(f)}
               {@const bad = problems.get(f.id)}
               <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
                 <td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
-                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td>{groupsOf(f.id)}</td>
+                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td class="od">{ownDefaults(f).join(', ')}</td><td>{groupsOf(f.id)}</td>
                 <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
               </tr>
             {/each}
             {#each deleted as f (f.id)}
-              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
+              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
             {/each}
-            {#if !pd.draft.length && !deleted.length}<tr><td colspan="9" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
           </tbody>
         </table>
       </div>
@@ -468,6 +534,45 @@
           {/if}
         {/if}
       </Window>
+    {:else if panel === 'params'}
+      <Window title="Parameter list" info={one ? `Fixture ${one.id} · ${one.name}` : selected.length ? `${selected.length} fixtures` : ''} style="flex:1">
+        {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
+        {#if !selected.length}
+          <div class="help">Select fixtures in the table to see their parameters and defaults.</div>
+        {:else if !params.length}
+          <div class="help">Select fixtures of one type and mode to see their parameters together.</div>
+        {:else}
+          <div class="plist" use:scrollbar>
+            <table>
+              <thead><tr><th>Unit</th><th>Attribute</th><th>DMX</th><th>Type</th><th>Default</th><th>Default preset</th><th></th></tr></thead>
+              <tbody>
+                {#each params as p (pkey(p))}
+                  {@const own = across(selected.map((f) => ownOf(f, p)))}
+                  {@const link = across(selected.map((f) => linkOf(f, p)))}
+                  <tr class:own={own !== undefined}>
+                    <td class="m">{one ? unitName(one, p) : p.cell ? `.${p.cell}` : ''}</td>
+                    <td>{p.attr}</td>
+                    <td class="m dim">{one ? dmxAt(one, p) : `+${p.ch.offset + 1}`}</td>
+                    <td class="m dim">{valueText(p.ch, p.ch.default)}</td>
+                    {#if paramEdit === pkey(p)}
+                      <td class="ed"><input class="m" bind:value={paramText} use:autofocus onblur={() => commitParam(p)}
+                        onkeydown={(e) => { if (e.key === 'Enter') commitParam(p); if (e.key === 'Escape') paramEdit = null; }} />{p.ch.physical ? '°' : '%'}</td>
+                    {:else}
+                      <td class="m dv" onclick={() => startParam(p)}>{own === null ? 'mixed' : own === undefined ? '' : valueText(p.ch, own)}</td>
+                    {/if}
+                    <td class:dim={link === null}>{link === null ? 'mixed' : presetLabel(link)}</td>
+                    <td class="rs">{#if own !== undefined}<button type="button" class="kind" onclick={() => setOwn(p, null)} aria-label="Back to the type's default">Reset</button>{/if}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          <div class="acts">
+            <button type="button" class="tile c" disabled={!selected.some((f) => ownDefaults(f).length)} onclick={resetAll}>Reset all to type defaults<small>staged, Apply</small></button>
+          </div>
+          <div class="help">Tap a Default to type one ({'%'}, degrees for Pan and Tilt). <b>Store Default</b> on the command line stores the programmer's values here; <b>At Default</b> calls them. Empty = the fixture type's default.</div>
+        {/if}
+      </Window>
     {:else if panel === 'add'}
       <Window title="Add fixtures" info={typeName(typeSel)} style="flex:1">
         <div class="tiles">
@@ -513,6 +618,8 @@
             {/each}
             <button type="button" class="tile" onclick={() => { curveAttr = 'Dimmer'; const c = one ? curveOf(one, modeOf(one), 'Dimmer') : null; if (c) curveSel = c.id; panel = 'curves'; }}>
               <span class="n">DIMMER CURVE</span><span class="l">{selCurve ?? 'mixed'}</span></button>
+            <button type="button" class="tile" class:sel={selOwn.length > 0} onclick={() => { panel = 'params'; editing = null; }}>
+              <span class="n">PARAMETER LIST</span><span class="l">{selOwn.length ? `Own default: ${selOwn.join(', ')}` : 'Type defaults'}</span></button>
             {#if one && cellsOf(one)}
               <div class="tile ro"><span class="n">CELLS</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
             {/if}
@@ -602,5 +709,15 @@
   .assign b { color: var(--bright); }
   .acts .tile small { display: block; font-size: 10px; color: #8a8a8a; font-weight: 400; }
   td.dim { color: #7a7a7a; }
+  td.od { color: var(--bright); max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plist { flex: 1; min-height: 0; overflow: auto; }
+  .plist tr { cursor: default; }
+  .plist tr.own td { color: var(--bright); }
+  .plist tr.own td.dv { color: var(--sel); }
+  .plist td.dv { cursor: text; min-width: 56px; }
+  .plist td.ed input { width: 56px; height: 22px; background: #0d0d0d; border: 1px solid var(--sel-edge); color: var(--bright); border-radius: 2px; padding: 0 4px; font-size: 12px; }
+  .plist td.rs { width: 1%; padding-top: 0; padding-bottom: 0; }
+  .plist td.rs .kind { height: 22px; }
+  .plist td { height: 26px; }
   .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }
 </style>
