@@ -283,3 +283,16 @@ fn speed1_and_rate1_reset_to_base() {
     st.executor_key(&show, 92, 1, true, 0.0).unwrap();
     assert_eq!(st.knob(KnobFunction::Rate, 3), 0.5);
 }
+
+#[test]
+fn a_spread_rate_master_is_one_level() {
+    // Two executors holding the rate master (a spread): moving either
+    // moves both, so the one the engine reads is never left behind.
+    let mut show = sample_show();
+    show.executors.push(exec(90, Assignment::RateMaster, FaderFunction::Master));
+    show.executors.push(exec(91, Assignment::RateMaster, FaderFunction::Master));
+    let mut st = EngineState::default();
+    st.set_fader(&show, 91, 0.25, 0.0).unwrap();
+    assert_eq!(st.fader(90), 0.25);
+    assert_eq!(st.fader(91), 0.25);
+}
