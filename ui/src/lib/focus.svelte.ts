@@ -1,5 +1,5 @@
 // The focused value (calculator canvas, board D): the encoder tile or
-// number field touched last. A controller encoder bound to "Focused value"
+// number field touched last. A controller encoder bound to "Select encoder" (encoder 0)
 // (Input mapping, encoder index 0; the Traktor F1's Browse knob) turns it,
 // the Calc key opens the calculator for it, Focus next / prev move along.
 // Not MA3: its screen encoder walks windows; this reaches any value with one knob.

@@ -25,7 +25,7 @@ export function targetLabel(t: InputTarget, show?: Show | null, page = 1): strin
       return `Executor ${t.slot} · Key ${t.key + 1}${e && f ? ` (${keyLabel(f)})` : ''}${at(t.page)}`;
     }
     case 'executor_knob': return `Executor ${t.slot} · Knob ${t.func === 'rate' ? 'Rate' : 'Speed'}${at(t.page)}`;
-    case 'encoder': return t.index === 0 ? 'Focused value' : t.index === 9 ? 'List cursor' : `Encoder ${t.index}`;
+    case 'encoder': return t.index === 0 ? 'Select encoder' : t.index === 9 ? 'List cursor' : `Encoder ${t.index}`;
     case 'key': return `Key · ${t.key}`;
     case 'grand_master': return 'Grand master';
     case 'page_next': return 'Page +';

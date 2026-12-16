@@ -306,7 +306,7 @@ export function extraTarget(p: ExtraPlay): InputTarget | null {
 export function extraPlays(turn: boolean, keys: string[]): { id: ExtraPlay; label: string }[] {
   const none = { id: 'none', label: 'Nothing' };
   if (turn) return [
-    none, { id: 'grand_master', label: 'Grand master' }, { id: 'focus', label: 'Focused value (the value tapped last)' },
+    none, { id: 'grand_master', label: 'Grand master' }, { id: 'focus', label: 'Select encoder (turns the value tapped last)' },
     { id: 'cursor', label: 'List cursor (list or pool used last)' },
     ...[1, 2, 3, 4, 5, 6].map((n) => ({ id: `enc:${n}`, label: `Encoder ${n} (encoder bar)` })),
   ];
@@ -329,7 +329,7 @@ export function extraLabel(p: ExtraPlay): string {
     case 'enc': return `Encoder ${a}`;
     case 'page': return `Page ${a}`;
     case 'ring': return `Ring ${Number(b) ? (Number(b) < 0 ? '▲' : '▼') : Number(a) < 0 ? '◀' : '▶'}`;
-    case 'focus': return 'Focused value';
+    case 'focus': return 'Select encoder';
     case 'cursor': return 'List cursor';
     case 'page_prev': return 'Page −';
     case 'page_next': return 'Page +';

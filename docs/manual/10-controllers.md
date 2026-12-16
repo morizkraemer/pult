@@ -36,7 +36,7 @@ Surfaces (below) write the executor bindings for you; Input mapping is for
 anything else and for fine-tuning.
 
 1. Pick a **Console target**: **Fader exec** (executor fader by slot), **Button
-   exec** (keys of the ring surface), **Ring**, **Encoder** (encoder 1-6 or the *Focused value*), **Key**
+   exec** (keys of the ring surface), **Ring**, **Encoder** (encoder 1-6 or the *Select encoder*), **Key**
    (any command key, such as Store, Clear, Go+, Next Step, Calc, Feature +), or
    **Master** (Grand master, Blackout, Page −, Page +, Page 1-8).
 2. Move or press the control on the hardware (the **Learn** panel listens). Or **Bind a run** to bind a
@@ -243,7 +243,7 @@ display*, **Playback bar** picks the surface, **Bar display**
 
 Tap an encoder tile (or a fader, cue time, MAtricks value) to make it the
 **focused value**: a yellow frame, and a chip on the command line. A
-hardware encoder bound to *Focused value* turns it; its push opens the
+hardware encoder bound to *Select encoder* turns it; its push opens the
 calculator. **Focus next / Focus prev** keys move the focus. On the F1 the
 Browse encoder does this by default (Shift = fine).
 
