@@ -228,9 +228,13 @@ times like `0/5`.
 
 ## On-screen keyboard
 
-Name fields and the command line's **ABC** open Pult's QWERTY keyboard. It can
-be full width (docked, the desk moves up), compact inside the pop-up, or
-hidden when a real keyboard is attached. ÄÖÜ and symbols are on layer keys.
+Name fields and the command line's **ABC** open Pult's QWERTY keyboard. It
+floats over the desk and never moves it: drag it by its title bar, which also
+shows what you are typing, and it stays where you put it. If it would cover the
+field you tapped, it moves out of the way. **✕** puts it away. It comes in Full
+and Compact sizes (the size key), sits inside the Label pop-up when compact, and
+can be hidden when a real keyboard is attached. ÄÖÜ and symbols are on layer
+keys. Number fields open the calculator instead.
 
 ## Swipey: press and hold on a tile
 

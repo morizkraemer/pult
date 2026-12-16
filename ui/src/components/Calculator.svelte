@@ -155,7 +155,7 @@
         <button type="button" class="ro" onclick={readout} title="Readout: tap to change">{roLabel}{#if size === 'large'}<small>readout</small>{/if}</button>
       {/if}
       <input bind:this={input} class="in m" bind:value={text} inputmode="none" autocomplete="off" spellcheck="false"
-        aria-label="Value" onkeydown={key} oninput={() => (calc.error = '')} data-calc="off" />
+        aria-label="Value" data-osk="off" onkeydown={key} oninput={() => (calc.error = '')} data-calc="off" />
     </div>
     {#if calc.error}<div class="err m">{calc.error}</div>{/if}
     <div class="body">

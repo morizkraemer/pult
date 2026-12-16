@@ -144,9 +144,6 @@
     {/if}
   </div>
 </div>
-{#if dock}
-  <div class="dock" class:full={mode === 'full'}><ScreenKeyboard size={mode === 'full' ? 'full' : 'compact'} /></div>
-{/if}
 
 <style>
   .veil { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .45); }
@@ -184,8 +181,6 @@
   .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .btn:disabled { opacity: .5; }
   .kbt { display: flex; align-items: center; justify-content: center; padding: 0; }
-  .dock { position: fixed; z-index: 32; left: 0; right: 0; bottom: 0; height: min(250px, 42vh); border-top: 1px solid #3a3a3a; }
-  .dock.full { height: min(330px, 42vh); }
   @media (max-width: 600px) {
     .rows { grid-template-columns: 1fr; }
     .foot { flex-wrap: wrap; }

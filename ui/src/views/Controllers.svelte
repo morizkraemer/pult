@@ -410,7 +410,7 @@
       <div class="ed">
         <div class="bar">
           <span class="dim">Surface</span>
-          <input class="n" type="number" min="1" max="99" value={c.number} aria-label="Surface number" data-calc="off" onchange={(e) => setNumber(e.currentTarget.value)} />
+          <input class="n" type="number" min="1" max="99" value={c.number} aria-label="Surface number" onchange={(e) => setNumber(e.currentTarget.value)} />
           <input class="nmi" value={c.name} aria-label="Surface name" onchange={(e) => update((k) => ({ ...k, name: e.currentTarget.value || k.name }))} />
           <Select label="Numbering" value={c.numbering ?? 'reading'} onchange={(v) => update((k) => ({ ...k, numbering: v === 'strips' ? 'strips' : undefined }))}
             options={[{ value: 'reading', label: 'Numbers in reading order' }, { value: 'strips', label: 'Strips: a column keeps its last digit' }]} />
@@ -423,7 +423,7 @@
         </div>
         <div class="bar">
           <span class="dim">Add a row of</span>
-          <input class="n" type="number" min="1" max="32" bind:value={rowCount} aria-label="How many" data-calc="off" />
+          <input class="n" type="number" min="1" max="32" bind:value={rowCount} aria-label="How many" />
           <Select label="Kind" value={rowKind} onchange={(v) => (rowKind = v)} options={KINDS.map((k) => ({ value: k.id, label: `${k.label}s` }))} />
           <button type="button" class="tile c xs" onclick={addRow}>Add row</button>
           <span class="sp"></span>

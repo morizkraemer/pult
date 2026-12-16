@@ -1,8 +1,8 @@
 <script lang="ts">
   // The Label pop-up (canvas "Label pop-up + screen keyboard"): name field
   // with the old name selected, OK, Cancel, Clear and the keyboard key.
-  // Full keyboard docks along the bottom of the screen, Compact sits in the
-  // pop-up (docked too on a phone), Hidden types with a hardware keyboard.
+  // Full keyboard is the shared floating one (KeyboardDock), Compact sits in the
+  // pop-up (floating too on a phone), Hidden types with a hardware keyboard.
   import { onDestroy, tick } from 'svelte';
   import { swipey } from '../lib/swipey.svelte';
   import { keyboard } from '../lib/keyboard.svelte';
@@ -80,9 +80,6 @@
   </div>
   {#if inPop}<div class="kbin"><ScreenKeyboard size="compact" /></div>{/if}
 </form>
-{#if dock}
-  <div class="dock" class:full={mode === 'full'}><ScreenKeyboard size={mode === 'full' ? 'full' : 'compact'} /></div>
-{/if}
 
 <style>
   .veil { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .45); }
@@ -104,6 +101,4 @@
   .kbt svg { display: block; }
   .ar { font-size: 10px; }
   .kbin { height: 220px; border-top: 1px solid #3a3a3a; }
-  .dock { position: fixed; z-index: 32; left: 0; right: 0; bottom: 0; height: min(250px, 42vh); border-top: 1px solid #3a3a3a; }
-  .dock.full { height: min(330px, 42vh); }
 </style>

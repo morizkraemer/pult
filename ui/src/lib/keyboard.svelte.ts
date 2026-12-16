@@ -122,8 +122,17 @@ function isTextField(t: EventTarget | null): t is Field {
   if (t instanceof HTMLTextAreaElement) return t.dataset.osk !== 'off' && !t.readOnly;
   if (!(t instanceof HTMLInputElement)) return false;
   if (t.dataset.osk === 'off' || t.readOnly || t.disabled) return false;
-  return ['text', 'search', ''].includes(t.type) && !['decimal', 'numeric'].includes(t.inputMode);
+  if (!['text', 'search', ''].includes(t.type)) return false;
+  // Number fields open the calculator; one opted out of it types here.
+  return !['decimal', 'numeric'].includes(t.inputMode) || t.dataset.calc === 'off';
 }
+
+/** A press on the keyboard itself, just now. On touch, a tap on a key (or
+ * between keys) can move the focus off the field although the key cancels
+ * its pointerdown; that must not put the keyboard away. */
+let pressedKeyboard = 0;
+export function keyboardPressed() { pressedKeyboard = performance.now(); }
+const justPressed = () => performance.now() - pressedKeyboard < 800;
 
 let installed = false;
 /** Every text field on a touchscreen types with the screen keyboard (docked), unless it is hidden. */
@@ -133,6 +142,7 @@ export function installKeyboardInputs() {
   document.addEventListener('focusin', (e) => {
     const t = e.target;
     if (!device.touch || !isTextField(t) || keyboard.mode === 'hidden') return;
+    if (keyboard.target === t) return;
     // No OS keyboard over the desk: Pult's keys type.
     t.inputMode = 'none';
     keyboard.attach(t, { dock: true });
@@ -142,6 +152,15 @@ export function installKeyboardInputs() {
     if (!isTextField(t) || keyboard.target !== t) return;
     // Keys keep the focus (pointerdown is cancelled), so losing it means the
     // operator moved on: put the keyboard away.
-    setTimeout(() => { if (document.activeElement !== t) keyboard.detach(t); }, 0);
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (a === t || keyboard.target !== t) return;
+      // Focus went to the keyboard (or nowhere) from a key press: give it back.
+      if (t.isConnected && (justPressed() || (a instanceof Element && a.closest('[data-osk-root]')))) {
+        t.focus({ preventScroll: true });
+        return;
+      }
+      keyboard.detach(t);
+    }, 0);
   });
 }

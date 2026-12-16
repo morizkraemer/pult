@@ -1,7 +1,7 @@
 <script lang="ts">
   // The screen keyboard's keys (canvas board A full, B1 compact). Keys never
   // take the focus, so the text field keeps its cursor and selection.
-  import { keyboard } from '../lib/keyboard.svelte';
+  import { keyboard, keyboardPressed } from '../lib/keyboard.svelte';
   import { keyRows, rowUnits, type Key } from '../lib/keyLayout';
 
   let { size }: { size: 'full' | 'compact' } = $props();
@@ -39,10 +39,18 @@
     repeat = setTimeout(step, 450);
   }
   function up() { if (repeat) clearTimeout(repeat); repeat = null; }
-  function click(k: Key) { if (!repeated) run(k); repeated = false; }
+  function click(k: Key) {
+    if (!repeated) run(k);
+    repeated = false;
+    // A tap on touch can still take the focus to the key: the field keeps it.
+    const t = keyboard.target;
+    if (t && t.isConnected && document.activeElement !== t) t.focus({ preventScroll: true });
+  }
 </script>
 
-<div class="kb {size}" role="group" aria-label="Screen keyboard">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div class="kb {size}" role="group" aria-label="Screen keyboard" data-osk-root
+  onpointerdowncapture={(e) => { keyboardPressed(); e.preventDefault(); }} onmousedown={(e) => e.preventDefault()}>
   {#each rows as row, r (r)}
     <div class="kr" style="grid-template-columns: repeat({rowUnits(row) * 4}, minmax(0, 1fr))">
       {#each row as k, i (i)}
