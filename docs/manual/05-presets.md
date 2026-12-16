@@ -71,6 +71,13 @@ As on MA3, a preset stores values at one of three levels:
 - Type `/selective`, `/global` or `/universal` to use another mode for one
   Store.
 - Change a preset's mode: hold its tile, **Settings**.
+- A preset with nothing for the selection is greyed out and a call is
+  refused, as on MA3: a Selective preset needs one of its stored fixtures, a
+  Global one a fixture of a stored type. A Selective colour preset colours
+  only its stored fixtures.
+
+Every list that picks a preset (cue line Values cell, Layout and Add >
+Preset, menu elements, Copy into) has a tab per preset pool.
 
 ## Update
 

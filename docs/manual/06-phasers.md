@@ -66,9 +66,12 @@ encoder bar (MA3). At large sizes it has:
 - **Step bar** with step selection.
 - **2D view** for Pan/Tilt: drag points, **Move handles** for the curve
   handles, **Select / lasso**, Mirror X/Y/Time, Swap XY, Flip, Reset spline.
-- **1D view** stacked per attribute, with a row of attribute ticks (MA3 At
-  Filter): dragging one moves the other ticked attributes too (in the same
-  layer). An attribute with both layers gets an **Abs** and a **Rel** row.
+- **1D view** stacked per attribute. Dragging a point up or down changes
+  that attribute alone; dragging sideways moves that attribute's step in time
+  without the others (MA3 Width per attribute). The row of attribute ticks
+  (MA3 At Filter) only filters the shared step timing: with all ticked, a
+  time drag moves the step for every attribute. The encoder bar's **Width**
+  layer likewise sets only its attribute's step width. An attribute with both layers gets an **Abs** and a **Rel** row.
 - **Abs** and **Rel** layers together (absolute values plus a relative move).
   When a phaser has both on Pan/Tilt, the 2D view opens on **Abs+Rel**, so
   neither layer is hidden; tap **Abs** or **Rel** to edit one alone.
@@ -120,6 +123,9 @@ Pan/Tilt shape.
   sine (two steps). With no phaser yet, the form starts one on the picked
   attribute: the encoder you tapped last, else the attributes that hold
   values, else Pan (Sine, Cosine, Sawtooth, Line) or Pan and Tilt.
+  A form joins the programmer phaser already on the selection (one phaser,
+  as on MA3) and keeps the other attributes' Accel/Decel; dimmer steps on a
+  relative position phaser join it too.
 - *Shapes* pool: MA3 shapes, the timing curve of a phaser's steps (12 built
   in: Linear, Sine, Ease in, Ease out, Snap, Swing, Saw up, Saw down…). `Shape 3` links the edited
   phaser's timing and curves to shape 3; `Store Shape 13 "Kick"` stores them;

@@ -104,7 +104,9 @@ executors (MA3 way), for example on a fader and on a button.
    or *Labels*).
 6. **Learn** (hardware): *Learn in order* asks for every control without a
    message, top-left first: move each one on the hardware. With controls
-   selected it learns only those.
+   selected it learns only those. Learning a fader or knob also takes its
+   travel (both ends, plus a 1 % margin), so a control that stops short of
+   its ends still reaches 0 and full.
 
 The **Kontrol F1** template, as surface 1:
 knobs with the pad under them = 101-104, the other 12 pads = 105-116, faders
@@ -185,7 +187,9 @@ Browse encoder does this by default (Shift = fine).
 
 An encoder mapped to **List cursor** browses the list or pool used last,
 one row per tick; map a key (or the encoder's push) to **Cursor tap** to tap
-the row under the cursor. **Cursor up / Cursor down** keys step it too. See
+the row under the cursor. **Cursor up / Cursor down** keys step it too. While a dropdown list is open
+(cue list, pickers), the Browse encoder moves through it and its push,
+**Please** or **Cursor tap** picks. See
 [List cursor](02-views-and-windows.md#windows).
 
 > **Pult addition:** MA3 has no focused value and no list cursor.
