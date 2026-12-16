@@ -1626,8 +1626,9 @@ fn target_look(
         ),
         InputTarget::ExecutorKey { slot, page, key } => exec_key_look(show, st, *slot, *page, *key),
         InputTarget::Blackout => Look::on_off(st.blackout, Light::Dim),
-        InputTarget::Page { page } => Look::on_off(st.page == *page, Light::Dim),
-        InputTarget::PageNext | InputTarget::PagePrev => Look::light(Light::Dim),
+        InputTarget::Page { page } => Look::light(page_light(show, st, *page)),
+        InputTarget::PageNext => Look::light(page_step_light(show, st, true)),
+        InputTarget::PagePrev => Look::light(page_step_light(show, st, false)),
         InputTarget::Key { .. } if mode == InputMode::Toggle => Look::on_off(s.toggled, Light::Dim),
         // As the screen with controller input on says (see `key_lights`);
         // dim until a screen has said anything.
@@ -1637,6 +1638,37 @@ fn target_look(
         // Worked out in `tick` (needs the device's ring).
         InputTarget::RingPad { .. } | InputTarget::RingFader { .. } => return None,
     })
+}
+
+/// Whether any page `pages` picks has executors. Fixed executors belong
+/// to every page, so they don't count.
+fn pages_used(show: &Show, pages: impl Fn(u16) -> bool) -> bool {
+    show.executors
+        .iter()
+        .any(|e| pages(e.page) && !e.fixed && e.assignment != crate::Assignment::Empty)
+}
+
+/// A Page n key: on = the current page, dim = executors on it (dark on
+/// LEDs that can't dim), dark = empty.
+fn page_light(show: &Show, st: &EngineState, page: u16) -> Light {
+    if st.page == page {
+        Light::On
+    } else if pages_used(show, |p| p == page) {
+        Light::Dim
+    } else {
+        Light::Off
+    }
+}
+
+/// Page + / Page - keys: on when a page that way has executors, else dim
+/// (dark on LEDs that can't dim, like the X-Touch).
+fn page_step_light(show: &Show, st: &EngineState, next: bool) -> Light {
+    let cur = st.page;
+    if pages_used(show, |p| if next { p > cur } else { p < cur }) {
+        Light::On
+    } else {
+        Light::Dim
+    }
 }
 
 /// MA3: dark with nothing on it, dim with a sequence, on running. A key
@@ -3016,6 +3048,36 @@ mod tests {
         ev(&mut st, 19, true, 2.0);
         ev(&mut st, 19, false, 3.0);
         assert!(!rt.ring_on(&b, "Traktor Kontrol F1"));
+    }
+
+    #[test]
+    fn page_keys_show_what_their_page_holds() {
+        let (mut show, _) = ring_show();
+        // Page 2 has one sequence, page 3 only a fixed one, page 4 nothing.
+        for (id, page, fixed) in [(600u32, 2u16, false), (601, 3, true)] {
+            show.executors.push(crate::model::Executor {
+                id,
+                page,
+                slot: 201,
+                assignment: crate::Assignment::Sequence(500),
+                fader: Default::default(),
+                keys: vec![crate::model::KeyFunction::Flash],
+                fixed,
+                turns: Default::default(),
+            });
+        }
+        let mut st = EngineState::default();
+        st.page = 1;
+        assert_eq!(page_light(&show, &st, 1), Light::On, "current page");
+        assert_eq!(page_light(&show, &st, 2), Light::Dim, "has executors");
+        assert_eq!(page_light(&show, &st, 3), Light::Off, "fixed only");
+        assert_eq!(page_light(&show, &st, 4), Light::Off, "empty");
+        // Page + / -: from page 1, page 2 lies right; nothing left.
+        assert_eq!(page_step_light(&show, &st, false), Light::Dim);
+        assert_eq!(page_step_light(&show, &st, true), Light::On);
+        st.page = 4;
+        assert_eq!(page_step_light(&show, &st, true), Light::Dim, "nothing right");
+        assert_eq!(page_step_light(&show, &st, false), Light::On, "pages 1-2 left");
     }
 
     #[test]
