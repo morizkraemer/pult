@@ -847,6 +847,15 @@ impl EngineState {
                 }
             }
         }
+        // The rate master likewise (a spread rate master: every fader of it
+        // is the same level).
+        if e.assignment == Assignment::RateMaster {
+            for o in &show.executors {
+                if o.assignment == Assignment::RateMaster {
+                    self.faders.insert(o.id, v);
+                }
+            }
+        }
         match e.assignment {
             Assignment::GrandMaster => self.grand_master = v,
             Assignment::RateMaster | Assignment::SpeedMaster(_) => self.apply_rates(show, now),
