@@ -1078,6 +1078,22 @@ impl Engine {
                 let shows = self.store.list_shows().map_err(|e| e.to_string())?;
                 return Ok(json!(shows));
             }
+            Command::ReadShow { name, version } => {
+                let (bytes, info) = self.store.read(&name, version).map_err(|e| e.to_string())?;
+                let file = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+                return Ok(json!({ "name": name, "version": info.version, "file": file }));
+            }
+            Command::ImportShow { file } => {
+                let (show, info) = self
+                    .store
+                    .import(file.as_bytes())
+                    .map_err(|e| format!("not a Pult show file: {e}"))?;
+                return Ok(json!({
+                    "name": show.name,
+                    "slug": pult_core::showfile::slug(&show.name),
+                    "version": info.version,
+                }));
+            }
             Command::SetRecook { ask } => {
                 self.ask_recook = ask;
                 if !ask {
@@ -2087,6 +2103,33 @@ mod tests {
         cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
         let shows = cmd(&mut e, r#"{"cmd":"list_shows"}"#).unwrap();
         assert_eq!(shows[0]["latest"], 1);
+    }
+
+    #[test]
+    fn download_and_upload_show_files() {
+        let mut e = engine();
+        let run = |e: &mut Engine, v: Value| e.apply(serde_json::from_value(v).unwrap());
+        cmd(&mut e, r#"{"cmd":"save_show"}"#).unwrap();
+        let name = e.show.name.clone();
+        let got = run(&mut e, json!({"cmd":"read_show","name":name})).unwrap();
+        assert_eq!(got["version"], 1);
+        let file = got["file"].as_str().unwrap().to_string();
+        // Uploading it again adds version 2 of the same show, not loaded.
+        let up = run(&mut e, json!({"cmd":"import_show","file":file})).unwrap();
+        assert_eq!(up["version"], 2);
+        assert_eq!(e.version, Some(1));
+        // A renamed copy becomes a new show; an autosave wrapper works too.
+        let mut v: Value = serde_json::from_str(&file).unwrap();
+        v["name"] = json!("Other Show");
+        let auto = json!({"state": {}, "show": v}).to_string();
+        let up = run(&mut e, json!({"cmd":"import_show","file":auto})).unwrap();
+        assert_eq!(up["name"], "Other Show");
+        assert_eq!(up["version"], 1);
+        let shows = cmd(&mut e, r#"{"cmd":"list_shows"}"#).unwrap();
+        assert_eq!(shows.as_array().unwrap().len(), 2);
+        // Junk is refused.
+        assert!(run(&mut e, json!({"cmd":"import_show","file":"{}"})).is_err());
+        assert!(run(&mut e, json!({"cmd":"import_show","file":"nope"})).is_err());
     }
 
     #[test]
