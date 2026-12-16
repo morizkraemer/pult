@@ -22,6 +22,7 @@
 
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
+  let veilDown = false;
 
   // ---- Add window (tabs and sections as on MA3, see PICKER)
   let tab = $state<PickTab>('Common');
@@ -88,7 +89,10 @@
 
 {#if p}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="veil" onclick={close}></div>
+  <!-- Close only on a press that started on the veil. Window settings open on
+       the pool title's pointerup; on touch the browser's click comes after it and
+       lands on the fresh veil, which closed the pop-up at once. -->
+  <div class="veil" onpointerdown={() => (veilDown = true)} onclick={() => { if (veilDown) close(); veilDown = false; }}></div>
 {/if}
 
 {#if p?.kind === 'add'}

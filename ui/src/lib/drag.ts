@@ -27,6 +27,12 @@
 // Each call follows one pointer id, so several faders can move at once
 // under several fingers.
 
+/** How far (px, x + y) a press may travel and still count as a tap. A finger
+ *  on a touchscreen wobbles 10-20 px; 6 px made pool title taps (window
+ *  settings) almost impossible on touch. Moving a window needs half a cell
+ *  (~34 px), so this never gets in the way of a drag. */
+export const TAP_SLOP = 24;
+
 export type DragEnd = (e: PointerEvent | null, cancelled: boolean) => void;
 
 export interface DragHandlers {
