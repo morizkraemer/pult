@@ -83,6 +83,8 @@
   const showSel = $derived(settings.showsel !== false);
   // Snap Off (0) = free placement; Alt / Option held while dragging does the same once.
   const snapOff = $derived(settings.snap === 0 || settings.snap === 'off');
+  // Align to elements (window setting 'guides', on by default): Off = grid snap only, no blue guides.
+  const alignOn = $derived(settings.guides !== false);
   const snapStep = $derived([0.25, 0.5, 1].includes(Number(settings.snap)) ? Number(settings.snap) : 0.5);
   /** Grid drawn on every snap point; every 2nd / 4th when the dots would be closer than ~12 px. */
   const gridGap = $derived.by(() => { const ppu = Math.min((W || 800) / (box.w || 1), (H || 500) / (box.h || 1)); let g = snapStep; while (g * ppu < 12 && g < 8) g *= 2; return g; });
@@ -903,7 +905,7 @@
     // up with other elements (guides), else with the grid. Alt = no snapping.
     const keys = new Set(drag.start.map(itemKey));
     const free = snapOff || e.altKey;
-    const s = free ? { dx, dy, guides: [] } : snapMove(drag.start, items.filter((i) => !keys.has(itemKey(i))), dx, dy, snapStep, 8 * unitPx());
+    const s = free ? { dx, dy, guides: [] } : snapMove(drag.start, alignOn ? items.filter((i) => !keys.has(itemKey(i))) : [], dx, dy, snapStep, 8 * unitPx());
     guides = s.guides;
     const r4 = (v: number) => Math.round(v * 10000) / 10000;
     moving = drag.start.map((i) => ({ ...i, x: r4(i.x + s.dx), y: r4(i.y + s.dy) }));

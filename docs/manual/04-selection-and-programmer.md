@@ -216,7 +216,8 @@ another element's edges or centre when they come close (a blue guide shows
 it), otherwise its left edge, centre or right edge (top, middle, bottom) goes
 onto the grid. Several picked elements move as one block. Grid of elements and
 Arrange (Line, Grid) put every element's left and top edge on the same snap grid. Hold Alt (Option)
-to place freely, or set **Snap** to Off in the window settings. The Setup row is
+to place freely, or set **Snap** to Off in the window settings. Set **Align to
+elements** to Off there to drop the blue guides and snap to the grid only. The Setup row is
 **+ Add ▾** (the selection, a pool object, a cue, a box or text; or type
 `Assign Group 3` or `Assign Sequence 6 Cue 2` and tap the plan), **Arrange ▾**
 (Line, Grid, Circle, Align), **Duplicate** (copies of the picked elements, new numbers, placed right of them and picked so you can drag them on; fixtures have one spot per layout so they are skipped), **Remove**, **Layout ▾** (Rename, Grid of
@@ -259,7 +260,7 @@ Window settings, grouped: **Layout** (which one it shows: **Selected** follows
 the Layouts pool and `Layout n`, a number keeps that layout), **Live** (**Lock**:
 play only, with no Setup key, no moving elements and no zoom or pan; Show
 selection, Fixture values, Show MAtricks), **Lasso** (into the selection grid
-as 2D or one row; what a Setup lasso picks), **Plan** (grid, snap, fit) and
+as 2D or one row; what a Setup lasso picks), **Plan** (grid, snap, align to elements, fit) and
 **Window** (title bar, font size).
 `Layout 2` shows layout 2, `Store Layout 2` stores the selection into it,
 `Assign Group 3 At Layout 1` adds an element.
