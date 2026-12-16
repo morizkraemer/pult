@@ -766,6 +766,8 @@ pub enum StateError {
     UnknownPreset(String),
     #[error("programmer is empty")]
     EmptyProgrammer,
+    #[error("nothing removed: preset {0} holds none of the programmer's active attributes for these fixtures")]
+    NothingToRemove(String),
     #[error("preset {0} holds no values for the selected fixtures")]
     PresetNotForSelection(String),
     #[error("nothing stored: the {} pool only takes {} values (the programmer holds {})", .0.label(), .0.label(), crate::attribute::PresetKind::list(.1))]
@@ -4442,8 +4444,8 @@ fn programmer_spread(
 /// (MA3 preset modes): selective = per fixture, global = per fixture type,
 /// universal = one value for every fixture; for the shared layers the
 /// first fixture (by id) gives the value. `mode` on an existing preset:
-/// merge (default), overwrite (drop its old values first), remove (take
-/// these attributes out of that layer), create (refuse). Returns the id.
+/// merge (default), overwrite (drop its old values first), remove (see
+/// [`remove_from_preset`]), create (refuse). Returns the id.
 pub fn store_preset(
     show: &mut Show,
     state: &EngineState,
@@ -4459,6 +4461,9 @@ pub fn store_preset(
         return Err(StateError::Invalid(
             "release is a cue store option, not a preset one".into(),
         ));
+    }
+    if mode == Some(StoreMode::Remove) {
+        return remove_from_preset(show, state, preset, scope);
     }
     // A phaser in the programmer (its own, or a phaser preset it runs)
     // goes into the preset too, MA3 style. The last one applied wins.
@@ -4531,9 +4536,6 @@ pub fn store_preset(
             .iter()
             .position(|p| p.id == id)
             .expect("resolved"),
-        None if mode == Some(StoreMode::Remove) => {
-            return Err(StateError::UnknownPreset(preset_label(preset)))
-        }
         None => {
             let (id, kind, number) = match preset {
                 PresetRef::Id(id) => (*id, kind.unwrap_or_default(), None),
@@ -4590,36 +4592,30 @@ pub fn store_preset(
         p.phaser = None;
         p.spread = None;
     }
-    let remove = mode == Some(StoreMode::Remove);
     if let Some(mut ph) = prog_phaser {
         // Only the attributes the pool takes (all for the All pool).
         for st in &mut ph.steps {
             st.values.retain(|a, _| fits(a));
         }
         if ph.steps.iter().any(|st| !st.values.is_empty()) {
-            if remove {
-                p.phaser = None;
-                p.spread = None;
-            } else {
-                ph.id = 0;
-                ph.from_preset = None;
-                if ph.name.is_empty() {
-                    ph.name = p.name.clone();
-                }
-                p.phaser = Some(Box::new(ph));
-                // Selective and Global keep each fixture's place (MA3 Global
-                // adds selective data where fixtures of a type differ);
-                // Universal has no per-fixture data, only the MAtricks.
-                p.spread = prog_spread
-                    .map(|mut s| {
-                        if scope == PresetScope::Universal {
-                            s.slots.clear();
-                            s.phase.clear();
-                        }
-                        s
-                    })
-                    .filter(|s| !s.is_empty());
+            ph.id = 0;
+            ph.from_preset = None;
+            if ph.name.is_empty() {
+                ph.name = p.name.clone();
             }
+            p.phaser = Some(Box::new(ph));
+            // Selective and Global keep each fixture's place (MA3 Global
+            // adds selective data where fixtures of a type differ);
+            // Universal has no per-fixture data, only the MAtricks.
+            p.spread = prog_spread
+                .map(|mut s| {
+                    if scope == PresetScope::Universal {
+                        s.slots.clear();
+                        s.phase.clear();
+                    }
+                    s
+                })
+                .filter(|s| !s.is_empty());
         }
     }
     // Values per layer key; for the shared layers the first fixture (by id)
@@ -4650,16 +4646,92 @@ pub fn store_preset(
             _ => &mut p.global,
         };
         for (a, v) in vals {
-            if remove {
-                layer.remove(&a);
-            } else {
-                layer.insert(a, v);
-            }
+            layer.insert(a, v);
         }
     }
     p.per_fixture.retain(|_, v| !v.is_empty());
     p.per_type.retain(|_, v| !v.is_empty());
     Ok(p.id)
+}
+
+/// MA3 Store /Remove on a preset: every attribute that is active in the
+/// programmer for a fixture (typed values, and values from presets or
+/// lines the programmer runs) is taken out of the preset for that fixture.
+/// The preset stays in the pool, empty if nothing is left. Selective data
+/// for the fixture always goes; the preset's mode (or the typed one) also
+/// takes the fixture type's value (Global) or the shared one (Universal).
+/// A programmer phaser takes the preset's phaser out. Refuses when nothing
+/// in the preset matched, so the Store does not look like it worked.
+fn remove_from_preset(
+    show: &mut Show,
+    state: &EngineState,
+    preset: &PresetRef,
+    scope: Option<crate::edit::PresetScope>,
+) -> Result<PresetId, StateError> {
+    use crate::attribute::PresetKind;
+    use crate::edit::PresetScope;
+    let id = show
+        .resolve_preset(preset)
+        .map(|p| p.id)
+        .ok_or_else(|| StateError::UnknownPreset(preset_label(preset)))?;
+    let prog = &state.programmer;
+    let mut active: BTreeSet<(FixtureId, crate::Attribute)> = BTreeSet::new();
+    let mut phaser = false;
+    for l in &prog.lines {
+        if l.phaser(show).is_some() {
+            phaser = true;
+        }
+        for (f, a, _) in crate::render::line_values(show, l) {
+            active.insert((f, a));
+        }
+    }
+    for (f, vals) in &prog.values {
+        for a in vals.keys() {
+            active.insert((*f, a.clone()));
+        }
+    }
+    if prog.lines.is_empty() && prog.values.is_empty() {
+        return Err(StateError::EmptyProgrammer);
+    }
+    let types: BTreeMap<FixtureId, FixtureTypeId> = show
+        .fixtures
+        .iter()
+        .map(|f| (f.id, f.fixture_type.clone()))
+        .collect();
+    let p = show
+        .presets
+        .iter_mut()
+        .find(|p| p.id == id)
+        .expect("resolved");
+    let scope = scope.unwrap_or_else(|| p.effective_mode());
+    let kind = p.kind;
+    let fits = |a: &crate::Attribute| kind == PresetKind::All || a.family() == kind;
+    let mut removed = 0usize;
+    for (f, a) in active.iter().filter(|(_, a)| fits(a)) {
+        if let Some(l) = p.per_fixture.get_mut(f) {
+            removed += l.remove(a).is_some() as usize;
+        }
+        match scope {
+            PresetScope::Selective => {}
+            PresetScope::Global => {
+                if let Some(l) = types.get(&f.main()).and_then(|t| p.per_type.get_mut(t)) {
+                    removed += l.remove(a).is_some() as usize;
+                }
+            }
+            PresetScope::Universal => removed += p.global.remove(a).is_some() as usize,
+        }
+    }
+    if phaser && p.phaser.is_some() {
+        p.phaser = None;
+        p.spread = None;
+        removed += 1;
+    }
+    p.per_fixture.retain(|_, v| !v.is_empty());
+    p.per_type.retain(|_, v| !v.is_empty());
+    if removed == 0 {
+        return Err(StateError::NothingToRemove(p.address()));
+    }
+    Ok(id)
 }
 
 /// MA3 Sequence Update Mode.

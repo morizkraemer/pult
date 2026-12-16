@@ -886,3 +886,81 @@ fn update_cue_sets_and_links_out_times() {
     assert_eq!(show2.sequences[0].cues[0].out_fade, None);
     assert_eq!(show2.sequences[0].cues[0].out_timing(), (3.0, 2.0));
 }
+
+#[test]
+fn store_remove_takes_active_attributes_out_and_keeps_the_preset() {
+    use pult_core::state::StateError;
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    let addr = |s: &str| PresetRef::Address(s.into());
+    st.select(pult_core::fids([21, 22]));
+    st.set_attribute(&show, Attribute::ColorR, 1.0).unwrap();
+    st.set_attribute(&show, Attribute::ColorG, 0.5).unwrap();
+    store_preset(&mut show, &st, &addr("4.30"), None, None, None, None).unwrap();
+    let id = show.resolve_preset(&addr("4.30")).unwrap().id;
+
+    // Colour comes from the preset itself (no typed values): Remove still
+    // takes it out for the selected fixture, the other keeps it.
+    st.clear_all();
+    st.select(pult_core::fids([21]));
+    st.apply_preset(&show, id).unwrap();
+    assert!(st.programmer.values.is_empty());
+    store_preset(
+        &mut show,
+        &st,
+        &addr("4.30"),
+        None,
+        None,
+        None,
+        Some(StoreMode::Remove),
+    )
+    .unwrap();
+    let p = show.preset(id).unwrap();
+    assert!(!p.per_fixture.contains_key(&pult_core::fid(21)));
+    assert_eq!(p.per_fixture[&pult_core::fid(22)][&Attribute::ColorR], 1.0);
+
+    // Only the active attributes go.
+    st.clear_all();
+    st.select(pult_core::fids([22]));
+    st.set_attribute(&show, Attribute::ColorR, 0.0).unwrap();
+    store_preset(
+        &mut show,
+        &st,
+        &addr("4.30"),
+        None,
+        None,
+        None,
+        Some(StoreMode::Remove),
+    )
+    .unwrap();
+    let p = show.preset(id).unwrap();
+    assert!(!p.per_fixture[&pult_core::fid(22)].contains_key(&Attribute::ColorR));
+    assert_eq!(p.per_fixture[&pult_core::fid(22)][&Attribute::ColorG], 0.5);
+    st.set_attribute(&show, Attribute::ColorG, 0.0).unwrap();
+    store_preset(
+        &mut show,
+        &st,
+        &addr("4.30"),
+        None,
+        None,
+        None,
+        Some(StoreMode::Remove),
+    )
+    .unwrap();
+    // Empty, but still in the pool.
+    let p = show.preset(id).unwrap();
+    assert!(p.per_fixture.is_empty() && p.global.is_empty() && p.per_type.is_empty());
+
+    // Nothing left to remove: said so, not a silent success.
+    let err = store_preset(
+        &mut show,
+        &st,
+        &addr("4.30"),
+        None,
+        None,
+        None,
+        Some(StoreMode::Remove),
+    )
+    .unwrap_err();
+    assert_eq!(err, StateError::NothingToRemove("4.30".into()));
+}

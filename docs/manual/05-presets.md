@@ -45,6 +45,17 @@ pop-up): **Merge** (add the programmer), **Overwrite** (replace),
 **Remove** (take the programmer's attributes out), **Cancel**. Type the
 option to skip the question: `Store Preset 4.5 /merge`.
 
+### Empty a preset but keep it in the pool
+
+Select the fixtures, put their attributes in the programmer (any value: tap
+the preset itself, or tap the feature group twice on the encoder bar so its
+attributes turn active), then **Store**, tap the preset, choose **Remove**
+(or `Store Preset 4.5 /remove`). Only *which* fixtures and attributes are
+active counts, not the values. The preset keeps its number, name and look;
+with nothing left it stays in the pool as an empty tile. If the preset held
+none of those attributes for those fixtures, the command line says
+"nothing removed".
+
 ## Apply a preset
 
 Select fixtures, then tap the tile, or `Preset 4.5`, or `Group 2 Preset 4.5`,
