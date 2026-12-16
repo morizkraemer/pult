@@ -6,9 +6,10 @@
   import { darkText, execLook } from '../lib/appearance';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { exclusiveGroup, execKeys, keyFunctionsFor, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
+  import { execKeys, keyFunctionsFor, keyLabel, speedMasterOf, type ExecView } from '../lib/executors';
   import Fader from './Fader.svelte';
   import ExecBody from './ExecBody.svelte';
+  import ExecLabel from './ExecLabel.svelte';
   import { modeFor } from '../lib/execDisplay';
   import { holdAction } from '../lib/swipey.svelte';
   import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
@@ -24,7 +25,6 @@
   const e = $derived(x.exec);
   const selected = $derived(e != null && ui.selectedExecutor === e.id);
   const ref = $derived({ page, slot: x.slot });
-  const xg = $derived(exclusiveGroup(engine.show, e));
   const look = $derived(execLook(engine.show, e));
   const mode = $derived(modeFor(engine.show, x));
   const stack = $derived(mode !== 'name');
@@ -73,9 +73,8 @@
     onpointerdown={tap.down} onpointerup={tap.up} onpointerleave={tap.up} onpointercancel={tap.up}
     use:holdAction={e && rights.canProgram && !holdsTap(engine.show, e) ? () => openExecutor(e.id) : null}>
     {#if look}<Look {look} inset={4} below={16} />{/if}
-    <span class="m num">{e?.fixed ? e.page : page}.{x.slot}{#if e?.fixed}<span class="fx">FIX</span>{/if}{#if xg}<span class="xg" title="Exclusive group {xg}: a Go here turns the others in the group off">X{xg}</span>{/if}</span>
-    <span class="name">{x.name || ' '}</span>
-    {#if stack && !compact}<ExecBody {x} {mode} />{:else}<span class="info">{x.info}</span>{/if}
+    <ExecLabel {x} {page} level={false} />
+    {#if stack && !compact}<ExecBody {x} {mode} />{/if}
   </button>{/if}
   {#if !compact}
     {#if keys.length}<div class="keys" style="grid-template-columns:repeat({Math.min(keys.length, 4)},minmax(0,1fr))">
@@ -96,28 +95,20 @@
 
 <style>
   .col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .lcd { height: 62px; flex: none; text-align: left; padding: 4px 6px; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px;
+  .lcd { height: 48px; flex: none; text-align: left; padding: 4px 6px; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px;
     display: flex; flex-direction: column; color: #e0e0e0; min-width: 0; }
   .lcd.run { border-top: 3px solid var(--run); }
   .lcd.stack { height: 112px; gap: 1px; }
   /* MA3: the executor label shows its sequence's appearance. */
   .lcd.lk { position: relative; overflow: hidden; }
-  .lcd.lk > span { position: relative; text-shadow: 0 0 2px #000, 0 0 3px #000; }
-  .lcd.lk .name { color: #fff; }
-  .lcd.lk.dk > span { color: #111; text-shadow: 0 0 2px rgba(255, 255, 255, .6); }
+  .lcd.lk > :global(*) { position: relative; text-shadow: 0 0 2px #000, 0 0 3px #000; }
+  .lcd.lk.dk > :global(*) { color: #111; text-shadow: 0 0 2px rgba(255, 255, 255, .6); }
   .lcd.lk.sel { box-shadow: inset 0 0 0 2px var(--sel); }
   .lcd.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .lcd.empty { opacity: .4; }
   .ghost { flex: 1; min-height: 0; display: flex; flex-direction: column; opacity: .55; pointer-events: none; }
   /* Fixed executors show on every page (board 13: dashed frame, FIX tag). */
   .lcd.fix { border-style: dashed; border-color: #6a6a6a; }
-  .xg { margin-left: 4px; padding: 0 3px; font-size: 8px; color: #9fc4e8; border: 1px solid #4a6a8a; border-radius: 1px; }
-  .fx { margin-left: 4px; padding: 0 3px; font-size: 8px; color: #111; background: #9a9a9a; border-radius: 1px; }
-  .num { font-size: 9px; color: var(--dim); }
-  .name, .info { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .name { font-size: 12px; }
-  .info { font-size: 10px; color: #a8a8a8; }
-  .run .info { color: var(--run); }
   .keys { display: grid; gap: 2px; }
   .col.kb .keys { order: 2; }
   .keys .tile { height: 46px; font-size: 11px; touch-action: none; } /* a slide must not cancel a flash */
