@@ -3509,7 +3509,10 @@ mod tests {
                 seen.push(m);
             }
         }
-        assert!(seen.contains(&ring_message(&knob, RingLook::Off).unwrap()), "blinks");
+        assert!(
+            seen.contains(&ring_message(&knob, RingLook::Off).unwrap()),
+            "blinks"
+        );
     }
 
     #[test]

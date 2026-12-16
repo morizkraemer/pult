@@ -2713,6 +2713,25 @@ mod tests {
     }
 
     #[test]
+    fn store_default_takes_called_presets() {
+        use pult_core::{fid, Attribute};
+        let mut e = engine();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[31]}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"set_attribute","attribute":"Tilt","value":0.3}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"store_preset","preset":"2.40"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"clear_all"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"select","fixtures":[31]}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"apply_preset","preset":"2.40"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"store_default"}"#).unwrap();
+        let f = e.show.fixtures.iter().find(|f| f.id == fid(31)).unwrap();
+        assert_eq!(f.defaults[&0][&Attribute::Tilt], 0.3);
+    }
+
+    #[test]
     fn programming_depth_commands() {
         let mut e = engine();
         cmd(&mut e, r#"{"cmd":"select_group","group":2}"#).unwrap();
