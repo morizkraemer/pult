@@ -47,11 +47,10 @@ Executor targets are by slot on the current page, so a controller follows
 the page.
 
 Page keys light up to show where your pages are. **Page −** and **Page +**
-are lit when a page in that direction has executors, blink when something
-on such a page is playing, and are dark (or dim, where the controller can
-dim) when there is nothing that way. A **Page n** key is lit on the current
-page, blinks while something on its page plays, and is dim when its page
-has executors. Fixed executors belong to every page and don't count. Bindings are stored in the show. **Reset to <profile> defaults**
+are lit when a page in that direction has executors, and dark (or dim,
+where the controller can dim) when there is nothing that way. A **Page n**
+key is lit on the current page and dim when its page has executors. Fixed
+executors belong to every page and don't count. Bindings are stored in the show. **Reset to <profile> defaults**
 (tap twice) restores a known device's default layout.
 
 Command keys and encoders from a controller act on the screen set to

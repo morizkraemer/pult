@@ -1640,48 +1640,34 @@ fn target_look(
     })
 }
 
-/// What a page holds: (any executor on it, anything on it playing).
-/// Fixed executors belong to every page, so they don't count.
-fn page_content(show: &Show, st: &EngineState, pages: impl Fn(u16) -> bool) -> (bool, bool) {
-    let mut used = false;
-    for e in show.executors.iter().filter(|e| pages(e.page) && !e.fixed) {
-        match e.assignment {
-            crate::Assignment::Empty => {}
-            crate::Assignment::Sequence(q) => {
-                if st.playbacks.get(&q).is_some_and(|p| p.release.is_none()) {
-                    return (true, true);
-                }
-                used = true;
-            }
-            _ => used = true,
-        }
-    }
-    (used, false)
+/// Whether any page `pages` picks has executors. Fixed executors belong
+/// to every page, so they don't count.
+fn pages_used(show: &Show, pages: impl Fn(u16) -> bool) -> bool {
+    show.executors
+        .iter()
+        .any(|e| pages(e.page) && !e.fixed && e.assignment != crate::Assignment::Empty)
 }
 
-/// A Page n key: on = the current page, blink = something on that page is
-/// playing, dim = executors on it (dark on LEDs that can't dim), dark =
-/// empty.
+/// A Page n key: on = the current page, dim = executors on it (dark on
+/// LEDs that can't dim), dark = empty.
 fn page_light(show: &Show, st: &EngineState, page: u16) -> Light {
     if st.page == page {
-        return Light::On;
-    }
-    match page_content(show, st, |p| p == page) {
-        (_, true) => Light::Blink,
-        (true, _) => Light::Dim,
-        _ => Light::Off,
+        Light::On
+    } else if pages_used(show, |p| p == page) {
+        Light::Dim
+    } else {
+        Light::Off
     }
 }
 
-/// Page + / Page - keys show what lies that way: blink = something there
-/// is playing, on = pages with executors, dim = nothing (dark on LEDs that
-/// can't dim, like the X-Touch).
+/// Page + / Page - keys: on when a page that way has executors, else dim
+/// (dark on LEDs that can't dim, like the X-Touch).
 fn page_step_light(show: &Show, st: &EngineState, next: bool) -> Light {
     let cur = st.page;
-    match page_content(show, st, |p| if next { p > cur } else { p < cur }) {
-        (_, true) => Light::Blink,
-        (true, _) => Light::On,
-        _ => Light::Dim,
+    if pages_used(show, |p| if next { p > cur } else { p < cur }) {
+        Light::On
+    } else {
+        Light::Dim
     }
 }
 
@@ -3086,13 +3072,8 @@ mod tests {
         assert_eq!(page_light(&show, &st, 2), Light::Dim, "has executors");
         assert_eq!(page_light(&show, &st, 3), Light::Off, "fixed only");
         assert_eq!(page_light(&show, &st, 4), Light::Off, "empty");
-        st.go(&show, 500, 0.0).unwrap();
-        assert_eq!(page_light(&show, &st, 2), Light::Blink, "playing");
-        assert_eq!(page_light(&show, &st, 1), Light::On, "current wins");
         // Page + / -: from page 1, page 2 lies right; nothing left.
-        assert_eq!(page_step_light(&show, &st, true), Light::Blink);
         assert_eq!(page_step_light(&show, &st, false), Light::Dim);
-        st.playbacks.remove(&500);
         assert_eq!(page_step_light(&show, &st, true), Light::On);
         st.page = 4;
         assert_eq!(page_step_light(&show, &st, true), Light::Dim, "nothing right");
