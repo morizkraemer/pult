@@ -573,6 +573,11 @@ struct BindState {
     /// true) for `flash_left` seconds.
     flash_right: bool,
     flash_left: f32,
+    /// Level this (absolute) control itself set last. Not sent back: a
+    /// motor fader would be pulled to where it was a moment ago, and one
+    /// that reports while its motor travels would stop short (X-Touch at
+    /// -70 dB instead of the bottom).
+    echo: Option<f32>,
 }
 
 /// Pads mode of one device.
@@ -1042,6 +1047,15 @@ impl InputRuntime {
             let Some(msg) = feedback_message(b, look, blink_on) else {
                 continue;
             };
+            if let (Look::Level(l), InputMode::Auto) = (look, b.mode) {
+                match s.echo {
+                    Some(v) if (v - l).abs() < 0.001 => {
+                        s.fb = Some(msg);
+                        continue;
+                    }
+                    _ => s.echo = None,
+                }
+            }
             if s.fb.as_ref() != Some(&msg) {
                 s.fb = Some(msg.clone());
                 fb.push(Feedback {
@@ -1207,6 +1221,7 @@ fn drive(
             if pick_up(b, s, Some(id), console, level) {
                 let _ = st.set_fader(show, id, level, now);
                 s.sent = Some((Some(id), fader_level(show, st, id)));
+                s.echo = s.sent.map(|x| x.1);
             }
             None
         }
@@ -1227,6 +1242,7 @@ fn drive(
                 }
                 let _ = st.set_fader(show, id, console + d, now);
                 s.sent = Some((Some(id), fader_level(show, st, id)));
+                s.echo = s.sent.map(|x| x.1);
             } else if pick_up(b, s, Some(id), console, level) {
                 // Moved while its key is held: the key's tap is used up.
                 if let Some(t) = st.held_turn.get_mut(&id) {
@@ -1234,6 +1250,7 @@ fn drive(
                 }
                 let _ = st.set_fader(show, id, level, now);
                 s.sent = Some((Some(id), fader_level(show, st, id)));
+                s.echo = s.sent.map(|x| x.1);
             }
             None
         }
@@ -1250,12 +1267,14 @@ fn drive(
                 st.set_knob(show, *func, seq, level, now);
             }
             s.sent = Some((Some(id), st.knob(*func, seq)));
+            s.echo = s.sent.map(|x| x.1);
             None
         }
         InputTarget::GrandMaster => {
             if pick_up(b, s, None, st.grand_master, level) {
                 st.set_grand_master(level);
                 s.sent = Some((None, st.grand_master));
+                s.echo = s.sent.map(|x| x.1);
             }
             None
         }
@@ -3423,6 +3442,47 @@ mod tests {
         st.set_grand_master(1.0);
         let (_, fb) = rt.tick(&show, &v, &st, 0.02, &|_| true);
         assert_eq!(fb[0].midi, vec![0xb0, 5, 127]);
+    }
+
+    #[test]
+    fn motor_fader_is_not_sent_its_own_value_back() {
+        let show = sample_show();
+        let (slot, id) = first_exec(&show);
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let b = vec![Binding {
+            device: "X-TOUCH".into(),
+            ..bind(
+                Control::PitchBend { channel: 1 },
+                InputTarget::ExecutorFader { slot, page: None },
+            )
+        }];
+        let pb = |v: u16| {
+            InputEvent::from_midi("X-TOUCH", &[0xe0, (v & 0x7f) as u8, (v >> 7) as u8]).unwrap()
+        };
+        let mut rt = InputRuntime::default();
+        let mut sent = |rt: &mut InputRuntime, st: &EngineState| {
+            let (_, fb) = rt.tick(&show, &b, st, 0.02, &|_| true);
+            fb.into_iter().map(|f| f.midi).collect::<Vec<_>>()
+        };
+        st.set_fader(&show, id, 0.8, 0.0).unwrap();
+        assert_eq!(sent(&mut rt, &st).len(), 1);
+        // Moved by hand: nothing goes back to the motor.
+        rt.event(&show, &b, &mut st, &pb(8000), 0.0);
+        assert!(sent(&mut rt, &st).is_empty());
+        // Sent to the bottom; it reports on its way down: not pulled there.
+        st.set_fader(&show, id, 0.0, 0.0).unwrap();
+        assert_eq!(sent(&mut rt, &st), vec![vec![0xe0, 0, 0]]);
+        rt.event(&show, &b, &mut st, &pb(300), 0.0);
+        assert!(sent(&mut rt, &st).is_empty());
+        rt.event(&show, &b, &mut st, &pb(0), 0.0);
+        assert!(sent(&mut rt, &st).is_empty());
+        assert_eq!(st.fader(id), 0.0);
+        // Back to where the hand left it before: sent again.
+        st.set_fader(&show, id, 0.8, 0.0).unwrap();
+        assert_eq!(sent(&mut rt, &st).len(), 1);
     }
 
     #[test]
