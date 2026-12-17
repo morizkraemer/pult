@@ -233,7 +233,7 @@ which one (setting *Surface*). *Display* **Auto** shows faders, dials and
 keys when they fit, else slim labels (one tile per executor, drag a fader or
 knob tile up/down to move it); or set *Controls*, *Labels* or *Display only* (label tiles with no keys or
 knobs; wide tiles show the name left and the cue stack, next cue or value
-right, per the executor's Display). Extras set to *On screen*
+right, per the executor's Display; a small grey mark after the level says whether it is a fader, knob or key). Extras set to *On screen*
 sit where they are on the hardware (tap = their key). Executors holding the same
 sequence get a rail in one colour. Wide windows with faders add B.O. and the
 Grand master.

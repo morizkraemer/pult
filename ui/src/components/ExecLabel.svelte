@@ -9,10 +9,9 @@
 
   // level: show the level (off where a fader or dial right next to it shows it).
   // one: one row (short tiles); otherwise two.
-  // kind: draw a tiny mark of the control (fader, knob or key) — PROTOTYPE,
-  // localStorage pult.kindMark = 'a' (before the name) | 'b' (after the level).
+  // kind: a tiny mark of the control (fader, knob or key) at the end of
+  // row 1 (Display-only tiles, where no fader or dial shows it).
   let { x, page, level = true, one = false, kind }: { x: ExecView; page: number; level?: boolean; one?: boolean; kind?: 'fader' | 'knob' | 'key' } = $props();
-  const markAt = (typeof localStorage !== 'undefined' && localStorage.getItem('pult.kindMark')) || 'a';
   const L = $derived(execLabel(engine.show, engine.snap, x));
   const e = $derived(x.exec);
   const xg = $derived(exclusiveGroup(engine.show, e));
@@ -28,13 +27,12 @@
 <div class="el" class:one class:narrow bind:clientWidth={w}>
   <div class="r1">
     {#if typing || !e}<span class="m num" class:lit={typing}>{narrow ? x.slot : num}</span>{/if}
-    {#if kind && markAt === 'a'}{@render mark()}{/if}
     <span class="nm">{L.name}</span>
     {#if one && L.line && !(L.line.tone === 'dim' && L.line.text !== 'off')}{@render line(true)}{/if}
     {#if e?.fixed && !narrow}<span class="tag fx">FIX</span>{/if}
     {#if xg && !narrow}<span class="tag xg" title="Exclusive group {xg}">X{xg}</span>{/if}
     {#if lv}<span class="m lv" class:full={L.full}>{#if L.fn}<span class="fn">{L.fn}</span>{/if}{L.level}</span>{/if}
-    {#if kind && markAt === 'b'}<span class="mkb" class:solo={!lv}>{@render mark()}</span>{/if}
+    {#if kind}<span class="mkb" class:solo={!lv}>{@render mark()}</span>{/if}
   </div>
   {#if !one}
     {#if L.line}{@render line(false)}{:else}<div class="r2 empty"></div>{/if}
