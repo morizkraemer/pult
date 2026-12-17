@@ -5,6 +5,7 @@
   // the current step). Used as the Color picker window and the encoder bar
   // pop-up; both share lib/pickerState.
   import { engine } from '../lib/engine.svelte';
+  import { staticContent } from '../lib/presetSteps';
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { picker, PICKER_MODES, WHEEL_MIX, type PickerMode } from '../lib/pickerState.svelte';
   import { PULT_BOOK, colorUnits, hexOf, hsbRgb, parseGels, pickerSize, rgbCss, rgbHsb, unitRgb, wheelPairs, wheelsOf, type Gel, type Hsb } from '../lib/picker';
@@ -230,7 +231,7 @@
       while (used.has(n)) n++;
       used.add(n);
       const r3 = (v: number) => Math.round(v * 1000) / 1000;
-      return { op: 'put_preset', preset: { id: id++, name: g.name, kind: 'color', number: n, global: { ColorR: r3(g.rgb[0]), ColorG: r3(g.rgb[1]), ColorB: r3(g.rgb[2]) } } };
+      return { op: 'put_preset', preset: { id: id++, name: g.name, kind: 'color', number: n, content: staticContent({ ColorR: r3(g.rgb[0]), ColorG: r3(g.rgb[1]), ColorB: r3(g.rgb[2]) }) } };
     });
     engine.fire({ cmd: 'edit_batch', edits });
     note = `${edits.length} colours stored in Presets 4 Color.`;

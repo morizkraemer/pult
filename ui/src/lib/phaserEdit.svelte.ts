@@ -11,7 +11,7 @@
 
 import { engine } from './engine.svelte';
 import { speedLevel } from './executors';
-import { attributes, circle, rate, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
+import { attributes, circle, rate, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, presetPhaser, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
 import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
 import { applyForm, rotate, PAN_TILT_FORMS, type Form } from './phaserForms';
@@ -105,7 +105,7 @@ class PhaserEdit {
     const show = engine.show;
     if (!show) return null;
     const c = this.chosen;
-    if (c && 'preset' in c && show.presets.some((p) => p.id === c.preset && p.phaser)) return c;
+    if (c && 'preset' in c && show.presets.some((p) => p.id === c.preset && presetPhaser(p))) return c;
     const all = this.programmerLines;
     const feat = this.featureGroup.attributes;
     const forFeature = [...all].reverse().find((x) => attributes(x.phaser).some((a) => feat.includes(a)));
@@ -125,7 +125,7 @@ class PhaserEdit {
       const c = l.content;
       let ref: PhaserRef, phaser: Phaser | null | undefined;
       if ('phaser' in c) { ref = { prog: c.phaser.id }; phaser = c.phaser; }
-      else if ('preset' in c) { ref = { preset: c.preset }; phaser = show?.presets.find((p) => p.id === c.preset)?.phaser; }
+      else if ('preset' in c) { ref = { preset: c.preset }; const pr = show?.presets.find((p) => p.id === c.preset); phaser = pr ? presetPhaser(pr) ?? undefined : undefined; }
       else continue;
       if (phaser && !out.some((x) => sameRef(x.ref, ref))) out.push({ ref, phaser });
     }
@@ -357,7 +357,7 @@ class PhaserEdit {
     const r = this.ref;
     if (!r) return null;
     if (this.#local && sameRef(this.#local.ref, r)) return this.#local.phaser;
-    if ('preset' in r) return engine.show?.presets.find((p) => p.id === r.preset)?.phaser ?? null;
+    if ('preset' in r) { const pr = engine.show?.presets.find((p) => p.id === r.preset); return pr ? presetPhaser(pr) : null; }
     return this.programmerLines.find((x) => sameRef(x.ref, r))?.phaser ?? null;
   });
 
@@ -736,7 +736,7 @@ class PhaserEdit {
     } else if (this.#editPreset === r.preset) {
       // Edit Preset: the preset itself changes (MA3 edit mode).
       const pr = engine.show?.presets.find((p) => p.id === r.preset);
-      if (pr) engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...$state.snapshot(pr), phaser } }).catch((e) => console.warn('put_preset', e.message));
+      if (pr) engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...$state.snapshot(pr), content: phaser } }).catch((e) => console.warn('put_preset', e.message));
     } else {
       // A called preset (MA3): the change goes into the programmer, cooked
       // from the preset; the preset stays until Update / Store.

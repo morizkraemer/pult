@@ -22,7 +22,7 @@
       if (s.speed_master) out.add(s.speed_master);
       if (s.rate_master) out.add(s.rate_master);
     }
-    if (show) for (const p of phaserPresets(show)) if (p.phaser?.speed_master) out.add(p.phaser.speed_master);
+    if (show) for (const p of phaserPresets(show)) if (p.content.speed_master) out.add(p.content.speed_master);
     return out;
   });
   const strips = $derived.by<Strip[]>(() => {

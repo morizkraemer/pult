@@ -5,7 +5,8 @@
   // per fixture, Global = per fixture type, Universal = every fixture).
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { presetAddress, presetMode } from '../lib/types';
+  import { presetAddress } from '../lib/types';
+  import { presetMode } from '../lib/presetSteps';
   import type { PresetRef, PresetScope } from '../lib/commandline';
   import type { PresetKind } from '../lib/types';
   import { FEATURE_GROUPS } from '../lib/attributes';

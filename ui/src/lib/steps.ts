@@ -9,7 +9,7 @@
 import type { CueLine, FixtureId, Phaser, Programmer, Show } from './types';
 import { lineFixtures } from './attributes';
 import { expandUnits, mainOf } from './fixtureId';
-import { linePhaser, lineSlot, movesAbsolute, phaseRange, stepWidth, unitSteps, attributes } from './phaser';
+import { hasAbsolute, linePhaser, lineSlot, movesAbsolute, moving, phaseRange, stepWidth, unitSteps, attributes } from './phaser';
 
 export type Layer = 'absolute' | 'relative' | 'fade' | 'delay' | 'speed' | 'phase' | 'measure' | 'accel' | 'decel' | 'transition' | 'width' | 'gridpos' | 'twod';
 
@@ -87,8 +87,11 @@ const holds = (show: Show, line: CueLine, unit: FixtureId) =>
 /** The programmer phaser that moves `attr` on `unit` (absolute values
  * first, as the engine picks it), with the unit's place on its line. */
 export function phaserOf(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string, absolute = false) {
-  const all = phaserLines(show, prog).filter(({ line, p }) => holds(show, line, unit) && attributes(p).includes(attr));
-  const hit = all.find(({ p }) => movesAbsolute(p, attr)) ?? (absolute ? undefined : all[0]);
+  // A called preset drives only what its steps move (a value in one step is
+  // its fixed value); an own phaser holds every attribute in its steps (steps.rs drives).
+  const preset = (line: CueLine) => 'preset' in line.content;
+  const all = phaserLines(show, prog).filter(({ line, p }) => holds(show, line, unit) && (preset(line) ? moving(p) : attributes(p)).includes(attr));
+  const hit = all.find(({ line, p }) => (preset(line) ? movesAbsolute(p, attr) : hasAbsolute(p, attr))) ?? (absolute ? undefined : all[0]);
   if (!hit) return null;
   const units = expandUnits(show, lineFixtures(show, hit.line), attr);
   return { ...hit, index: Math.max(0, units.indexOf(unit)), count: units.length };

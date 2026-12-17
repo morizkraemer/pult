@@ -7,7 +7,7 @@ import { phaserEdit as pe } from './phaserEdit.svelte';
 import type { Phaser } from './types';
 
 const wave: Phaser = { id: 0, name: 'Pulse', bpm: 60, timing: 2, steps: [{ values: { Dimmer: 1 } }, { values: { Dimmer: 0 } }] } as unknown as Phaser;
-const preset = { id: 7, name: 'Pulse', kind: 'dimmer', number: 20, global: {}, per_type: {}, per_fixture: {}, phaser: wave };
+const preset = { id: 7, name: 'Pulse', kind: 'dimmer', number: 20, content: wave };
 
 function state(lines: unknown[]) {
   engine.show = { presets: [preset], fixtures: [], groups: [], sequences: [], shapes: [] } as never;

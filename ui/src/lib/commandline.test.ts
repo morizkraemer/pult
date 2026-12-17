@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { staticContent } from './presetSteps';
 import { currentName, firstFreeSequence, numberedNames, parse, pressFunction, plan, shiftMoves, tokenize, type Context } from './commandline';
 import { NO_MATRICKS, type Show } from './types';
 
@@ -6,7 +7,7 @@ const show: Show = {
   format_version: 1, name: 'T', fixture_types: [],
   fixtures: [1, 2, 3, 4, 5, 11, 12].map((id) => ({ id, name: `F${id}`, fixture_type: 't', mode: 'm', patch: null })),
   groups: [{ id: 1, name: 'All', fixtures: [1, 2, 3] }, { id: 2, name: 'Pars', fixtures: [11, 12] }],
-  presets: [{ id: 4, name: 'Red', kind: 'color' }, { id: 9, name: 'Wide', kind: 'beam', number: 2 }],
+  presets: [{ id: 4, name: 'Red', kind: 'color', content: staticContent() }, { id: 9, name: 'Wide', kind: 'beam', number: 2, content: staticContent() }],
   sequences: [{ id: 1, name: 'Main', tracking: false, wrap: true, off_fade: 0, auto_start: true, auto_stop: true,
     cues: [1, 2, 3.5].map((number) => ({ number, name: '', fade: 0, delay: 0, trigger: { kind: 'go' as const }, lines: [] })) }],
   executors: [{ id: 7, page: 1, slot: 1, assignment: { sequence: 1 }, fader: 'master' },
@@ -72,7 +73,7 @@ describe('selection', () => {
     expect(() => run('Phaser 2')).toThrow();
   });
   it('Edit Preset opens a phaser preset in the editor', () => {
-    const withPh = { ...show, presets: [...show.presets, { id: 12, name: 'Wave', kind: 'all' as const, number: 3, phaser: { id: 0, name: 'Wave', bpm: 60, steps: [{ values: { Dimmer: 1 } }] } }] };
+    const withPh = { ...show, presets: [...show.presets, { id: 12, name: 'Wave', kind: 'all' as const, number: 3, content: { id: 0, name: 'Wave', bpm: 60, steps: [{ values: { Dimmer: 1 } }, { values: { Dimmer: 0 } }] } }] };
     expect(plan(parse('Edit Preset 21.3'), ctx({ show: withPh }))).toEqual({ commands: [], editPhaser: 12 });
     expect(() => run('Edit Preset 4.4')).toThrow('holds no phaser');
     expect(() => run('Edit Preset 4.9')).toThrow('no preset');

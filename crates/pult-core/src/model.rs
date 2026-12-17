@@ -1517,18 +1517,16 @@ impl Preset {
     }
 
     /// The preset's mode; for one saved before presets had a mode, the
-    /// level its values are on when that is a single one, else selective.
+    /// level its fixed values are on when that is a single one, else
+    /// selective.
     pub fn effective_mode(&self) -> crate::edit::PresetScope {
         use crate::edit::PresetScope::*;
         self.mode.unwrap_or_else(|| {
-            let steps = &self.content.steps;
-            let sel = steps
-                .iter()
-                .any(|s| s.fixtures.values().any(|v| !v.is_empty()));
-            let glob = steps
-                .iter()
-                .any(|s| s.types.values().any(|v| !v.is_empty()));
-            let uni = steps.iter().any(|s| !s.values.is_empty());
+            let fixed = self.fixed_entries();
+            let on = |f: fn(&Level) -> bool| fixed.iter().any(|(l, _, _)| f(l));
+            let sel = on(|l| matches!(l, Level::Fixture(_)));
+            let glob = on(|l| matches!(l, Level::Type(_)));
+            let uni = on(|l| matches!(l, Level::Shared));
             match (uni, glob, sel) {
                 (true, false, false) => Universal,
                 (false, true, false) => Global,

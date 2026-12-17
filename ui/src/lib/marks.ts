@@ -6,6 +6,7 @@
 import type { FixtureId, Programmer, Show } from './types';
 import { programmerAttributes } from './attributes';
 import { expandUnits, parseFid } from './fixtureId';
+import { attributes, movesAbsolute, presetPhaser } from './phaser';
 
 export type MarkKind = 'abs' | 'rel' | 'preset' | 'phaser' | 'fade' | 'delay';
 export const MARK_ORDER: MarkKind[] = ['abs', 'rel', 'preset', 'phaser', 'fade', 'delay'];
@@ -41,7 +42,8 @@ export function programmerMarks(show: Show, prog: Programmer | undefined): Marks
     let kinds: (a: string) => MarkKind[] = () => ['abs'];
     if ('preset' in c) {
       const p = show.presets.find((x) => x.id === c.preset);
-      const moving = new Set(p?.phaser && p.phaser.steps.length > 1 ? p.phaser.steps.flatMap((s) => Object.keys(s.values)) : []);
+      const ph = p ? presetPhaser(p) : null;
+      const moving = new Set(ph ? attributes(ph).filter((a) => movesAbsolute(ph, a)) : []);
       kinds = (a) => (moving.has(a) ? ['preset', 'phaser'] : ['preset']);
     } else if ('phaser' in c) {
       const ph = c.phaser;

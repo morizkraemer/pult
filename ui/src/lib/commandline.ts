@@ -13,6 +13,7 @@ import { POOLS, isPool, poolItems, shiftMoves, netMoves, multiMoves, copyPairs, 
 export { shiftMoves, type CopyOption };
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
+import { presetPhaser } from './phaser';
 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout' | 'master' | 'matricks' | 'appearance';
 export type Verb =
@@ -1099,7 +1100,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const ref = poolRef(presetRef(first), ctx.presetKind);
       const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);
       if (!hit) throw new Error(`no preset ${ref}`);
-      if (!hit.phaser) throw new Error(`preset ${ref} holds no phaser; apply it, change values and Update to edit it`);
+      if (!presetPhaser(hit)) throw new Error(`preset ${ref} holds no phaser; apply it, change values and Update to edit it`);
       return { commands: [], editPhaser: hit.id };
     }
 
