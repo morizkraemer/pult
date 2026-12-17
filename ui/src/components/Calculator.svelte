@@ -8,6 +8,7 @@
   import { untrack } from 'svelte';
   import { formatTime, parseCalc, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
   import { stepper } from '../lib/focus.svelte';
+  import GoboDisc from './GoboDisc.svelte';
 
   const r = $derived(calc.req);
   let input = $state<HTMLInputElement | null>(null);
@@ -191,7 +192,7 @@
       {#if tabs.length && (size === 'large' || size === 'medium' || more)}
         <div class="side">
           <div class="tabs">{#each tabs as [id, name]}<button type="button" class="tab" class:on={tab === id} onclick={() => (tab = id)}>{name}</button>{/each}</div>
-          <div class="tp">{#each keysOf(tab) as k}<button type="button" class="k sp" onclick={() => special(k)}>{#if k.sub}<small>{k.sub}</small>{/if}{k.label}</button>{/each}</div>
+          <div class="tp">{#each keysOf(tab) as k}<button type="button" class="k sp" class:img={k.image} onclick={() => special(k)}>{#if k.image}<GoboDisc src={k.image} size={32} /><span class="st">{#if k.sub}<small>{k.sub}</small>{/if}{k.label}</span>{:else}{#if k.sub}<small>{k.sub}</small>{/if}{k.label}{/if}</button>{/each}</div>
         </div>
       {/if}
     </div>
@@ -257,5 +258,8 @@
   .medium .tp, .small .tp { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 140px; }
   .sp { font-size: 11px; padding: 2px 4px; line-height: 1.15; text-align: left; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
   .sp small { font-family: var(--mono); font-size: 9px; color: var(--dim); }
+  /* Gobo slot: picture left, text right. */
+  .sp.img { flex-direction: row; align-items: center; justify-content: flex-start; gap: 5px; padding-left: 4px; }
+  .sp.img .st { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
   .sm { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-rows: 46px; gap: 3px; padding: 0 6px 6px; }
 </style>

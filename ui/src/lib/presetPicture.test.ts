@@ -51,3 +51,25 @@ describe('wheel colours on the tile', () => {
     expect(presetPicture(wheelShow, p)).toEqual({ kind: 'color', bands: ['rgb(0,255,0)'] });
   });
 });
+
+describe('gobo pictures on the tile', () => {
+  const gobos = [{ from: 0, to: 0.1, name: 'Open' }, { from: 0.1, to: 0.2, name: 'Stars', image: 'data:stars' }];
+  const goboShow = {
+    fixtures: [{ id: 1, fixture_type: 'spot', mode: 'm' }],
+    fixture_types: [{ id: 'spot', manufacturer: 'M', name: 'Spot', modes: [{ name: 'm', footprint: 4, channels: [
+      { attribute: 'Gobo', offset: 0, default: 0, ranges: gobos },
+      { attribute: 'ColorR', offset: 1, default: 0 }, { attribute: 'ColorG', offset: 2, default: 0 }, { attribute: 'ColorB', offset: 3, default: 0 },
+    ] }] }],
+    presets: [],
+  } as unknown as Show;
+  it('shows the slot picture, white without a colour', () => {
+    expect(presetPicture(goboShow, preset({ global: { Gobo: 0.15 } }))).toEqual({ kind: 'gobo', src: 'data:stars', tint: '#ffffff' });
+  });
+  it('lights the gobo in the preset colour', () => {
+    const pic = presetPicture(goboShow, preset({ global: { Gobo: 0.15, ColorR: 1, ColorG: 0, ColorB: 0 } }));
+    expect(pic).toEqual({ kind: 'gobo', src: 'data:stars', tint: 'rgb(255,0,0)' });
+  });
+  it('falls back when the slot has no picture (Open)', () => {
+    expect(presetPicture(goboShow, preset({ global: { Gobo: 0.05, Dimmer: 1 } }))?.kind).toBe('dimmer');
+  });
+});

@@ -35,11 +35,52 @@ pub struct Converter<'a> {
     fixture: &'a Map<String, Value>,
     channels: &'a Map<String, Value>,
     templates: Option<&'a Map<String, Value>>,
+    /// Gobo pictures (data URLs) by OFL resource name ("gobos/rays").
+    images: &'a HashMap<String, String>,
 }
 
 /// Parses an OFL fixture file. `manufacturer` is the display name from
 /// `manufacturers.json` (fixture files only carry the manufacturer key).
 pub fn convert(json: &[u8], manufacturer: &str) -> Result<FixtureType, OflError> {
+    convert_with_images(json, manufacturer, &HashMap::new())
+}
+
+/// Gobo resources the fixture's wheel slots name ("gobos/rays"), to fetch
+/// before [`convert_with_images`].
+pub fn gobo_resources(json: &[u8]) -> Vec<String> {
+    let Ok(v) = serde_json::from_slice::<Value>(json) else {
+        return vec![];
+    };
+    let mut out: Vec<String> = v
+        .get("wheels")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|w| w.values())
+        .filter_map(|w| w.get("slots")?.as_array())
+        .flatten()
+        .filter_map(|s| s.get("resource")?.as_str())
+        .filter(|r| valid_resource(r))
+        .map(String::from)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// "gobos/name" or "gobos/aliases/…": safe to put into a URL.
+fn valid_resource(r: &str) -> bool {
+    r.starts_with("gobos/")
+        && !r.contains("..")
+        && r.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/' | '.'))
+}
+
+/// [`convert`], with gobo slot pictures by resource name.
+pub fn convert_with_images(
+    json: &[u8],
+    manufacturer: &str,
+    images: &HashMap<String, String>,
+) -> Result<FixtureType, OflError> {
     let v: Value = serde_json::from_slice(json).map_err(|e| OflError::Json(e.to_string()))?;
     let fixture = v
         .as_object()
@@ -60,6 +101,7 @@ pub fn convert(json: &[u8], manufacturer: &str) -> Result<FixtureType, OflError>
             .and_then(Value::as_object)
             .unwrap_or(&empty),
         templates: fixture.get("templateChannels").and_then(Value::as_object),
+        images,
     };
     let mut modes = Vec::new();
     for m in fixture
@@ -291,7 +333,7 @@ impl<'a> Converter<'a> {
             by_key.insert(key.clone(), channels.len());
             channels.push(ChannelDef {
                 default: default_of(found.def, &attribute),
-                ranges: ranges_of(self.fixture, &found.origin, found.def),
+                ranges: ranges_of(self.fixture, self.images, &found.origin, found.def),
                 physical: physical_of(found.def, &attribute),
                 attribute,
                 offset: i as u16,
@@ -525,6 +567,7 @@ fn resolution_max(def: &Map<String, Value>) -> f64 {
 /// comment or type.
 fn ranges_of(
     fixture: &Map<String, Value>,
+    images: &HashMap<String, String>,
     key: &str,
     def: &Map<String, Value>,
 ) -> Vec<ChannelRange> {
@@ -549,6 +592,9 @@ fn ranges_of(
             to: (hi / max).clamp(0.0, 1.0) as f32,
             name,
             color,
+            image: slot_resource(fixture, key, c)
+                .and_then(|r| images.get(r))
+                .cloned(),
         });
     }
     out.sort_by(|a, b| a.from.total_cmp(&b.from));
@@ -569,23 +615,7 @@ fn capability_name(
             .map(String::from)
     };
     if ty == "WheelSlot" {
-        let wheel = match c.get("wheel") {
-            Some(Value::String(w)) => Some(w.as_str()),
-            Some(Value::Array(a)) => a.first().and_then(Value::as_str),
-            _ => None,
-        }
-        .unwrap_or(key);
-        let slots = fixture
-            .get("wheels")
-            .and_then(|w| w.get(wheel)?.get("slots")?.as_array())
-            .or_else(|| {
-                // Without `wheel`, the wheel is named like the channel; the
-                // only wheel is a good guess too.
-                let wheels = fixture.get("wheels")?.as_object()?;
-                (wheels.len() == 1)
-                    .then(|| wheels.values().next()?.get("slots")?.as_array())
-                    .flatten()
-            });
+        let slots = wheel_slots(fixture, key, c);
         let slot_name = |n: f64| -> Option<(String, Option<String>)> {
             let slot = slots?.get((n as usize).checked_sub(1)?)?.as_object()?;
             let ty = slot.get("type").and_then(Value::as_str).unwrap_or("");
@@ -637,6 +667,54 @@ fn capability_name(
         .map(String::from)
         .unwrap_or_else(|| split_camel(ty));
     (name, color)
+}
+
+/// Slots of the wheel a WheelSlot capability points at.
+fn wheel_slots<'a>(
+    fixture: &'a Map<String, Value>,
+    key: &'a str,
+    c: &'a Map<String, Value>,
+) -> Option<&'a Vec<Value>> {
+    let wheel = match c.get("wheel") {
+        Some(Value::String(w)) => Some(w.as_str()),
+        Some(Value::Array(a)) => a.first().and_then(Value::as_str),
+        _ => None,
+    }
+    .unwrap_or(key);
+    fixture
+        .get("wheels")
+        .and_then(|w| w.get(wheel)?.get("slots")?.as_array())
+        .or_else(|| {
+            // Without `wheel`, the wheel is named like the channel; the
+            // only wheel is a good guess too.
+            let wheels = fixture.get("wheels")?.as_object()?;
+            (wheels.len() == 1)
+                .then(|| wheels.values().next()?.get("slots")?.as_array())
+                .flatten()
+        })
+}
+
+/// Gobo resource of a capability that selects one whole wheel slot.
+fn slot_resource<'a>(
+    fixture: &'a Map<String, Value>,
+    key: &'a str,
+    c: &'a Map<String, Value>,
+) -> Option<&'a str> {
+    if c.get("type").and_then(Value::as_str) != Some("WheelSlot") {
+        return None;
+    }
+    let n = c
+        .get("slotNumber")
+        .or(c.get("slotNumberStart"))
+        .and_then(Value::as_f64)
+        .filter(|n| n.fract() == 0.0)?;
+    if let Some(end) = c.get("slotNumberEnd").and_then(Value::as_f64) {
+        if end != n {
+            return None;
+        }
+    }
+    let slot = wheel_slots(fixture, key, c)?.get((n as usize).checked_sub(1)?)?;
+    slot.get("resource")?.as_str()
 }
 
 /// OFL colour names on ColorIntensity capabilities → hex (only the few
@@ -733,6 +811,46 @@ mod tests {
     fn load(name: &str, man: &str) -> FixtureType {
         let path = format!("{}/tests/ofl/{name}.json", env!("CARGO_MANIFEST_DIR"));
         convert(&std::fs::read(path).unwrap(), man).unwrap()
+    }
+
+    #[test]
+    fn gobo_slots_get_their_resource_pictures() {
+        let json = std::fs::read(format!(
+            "{}/tests/ofl/stairville_mh-x50.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        let res = gobo_resources(&json);
+        assert_eq!(res.len(), 7);
+        assert!(res.contains(&"gobos/biohazard".to_string()));
+        let images: HashMap<String, String> = res
+            .iter()
+            .map(|r| (r.clone(), format!("data:{r}")))
+            .collect();
+        let ft = convert_with_images(&json, "Stairville", &images).unwrap();
+        let gobo = ft.modes[0]
+            .channels
+            .iter()
+            .find(|c| c.attribute == Attribute::Gobo)
+            .unwrap();
+        let with: Vec<_> = gobo
+            .ranges
+            .iter()
+            .filter_map(|r| Some((r.name.as_str(), r.image.as_deref()?)))
+            .collect();
+        assert!(with.len() >= 7, "{with:?}");
+        assert!(with.iter().any(|(_, i)| *i == "data:gobos/biohazard"));
+        // Open, shake and scroll ranges have none.
+        assert!(gobo.ranges[0].image.is_none());
+        // Without pictures the type is the same, minus images.
+        let plain = convert(&json, "Stairville").unwrap();
+        assert!(plain.modes[0]
+            .channels
+            .iter()
+            .all(|c| c.ranges.iter().all(|r| r.image.is_none())));
+        assert!(
+            !valid_resource("gobos/../x") && !valid_resource("x/y") && !valid_resource("gobos/a b")
+        );
     }
 
     fn attrs(m: &Mode) -> Vec<(String, u16, Option<u16>)> {

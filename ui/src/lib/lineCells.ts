@@ -7,8 +7,8 @@ import { PRESET_POOLS, presetAddress, type CueLine, type Show } from './types';
 export type LineCell = 'sel' | 'val' | 'mx';
 export interface Choice {
   words: string; no: string; name: string; on: boolean;
-  /** Optional look drawn left of the name (appearances), a colour chip, small mark dots, a dim note on the right. */
-  look?: import('./appearance').Appearance; color?: string; dots?: string[]; note?: string;
+  /** Optional look drawn left of the name (appearances), a colour chip or a gobo picture, small mark dots, a dim note on the right. */
+  look?: import('./appearance').Appearance; color?: string; image?: string; dots?: string[]; note?: string;
 }
 
 const byAddress = (a: string, b: string) => {

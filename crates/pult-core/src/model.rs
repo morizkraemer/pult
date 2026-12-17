@@ -961,6 +961,10 @@ pub struct ChannelRange {
     /// Colour the range shows ("#rrggbb"): colour wheel slots, macros.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Picture of the range as a data URL: gobo wheel slots (GDTF
+    /// `MediaFileName`, OFL gobo resource), shrunk on import.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 impl ChannelRange {

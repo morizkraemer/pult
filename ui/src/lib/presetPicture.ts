@@ -3,10 +3,11 @@
 // Pult draws what the phaser does over one cycle, so Soft and Snap look different.
 // Everything is in a 0..100 box; the tile scales it to fit.
 
-import type { Phaser, Preset, Show } from './types';
+import type { FixtureId, Phaser, Preset, Show } from './types';
 import { isIntensity, layerValue, moving, presetPhaser } from './phaser';
 import { fixedLevels } from './presetSteps';
 import { presetColor, rgbOf, unitWith } from './color';
+import { channelOf, rangeAt } from './channels';
 
 export type Picture =
   /** Dimmer: white under the curve, dark above (a static level is a flat line). */
@@ -16,7 +17,10 @@ export type Picture =
   /** Position phaser: the Pan/Tilt path, `start` = step 1. */
   | { kind: 'path'; d: string; start: [number, number] }
   /** Any other attribute: its curve as a line. */
-  | { kind: 'curve'; d: string };
+  | { kind: 'curve'; d: string }
+  /** Gobo: the wheel slot's picture from the fixture file, lit in the
+   *  preset's colour (white without one). */
+  | { kind: 'gobo'; src: string; tint: string };
 
 const N = 48;
 const xs = Array.from({ length: N + 1 }, (_, i) => i / N);
@@ -40,11 +44,34 @@ function staticValue(p: Preset, attr: string): number | undefined {
 // value 0 at the bottom, 1 at the top.
 const curvePoints = (f: (x: number) => number) => xs.map((x) => [r1(x * 100), r1(100 - Math.max(0, Math.min(1, f(x))) * 100)] as const);
 
+const isGobo = (a: string) => /^Gobo\d*$/.test(a);
+
+/** Picture of the first gobo wheel slot the preset's fixed values pick
+ *  (shared values look it up on the first fixture that has the wheel). */
+export function goboImage(show: Show, p: Preset): string | undefined {
+  const f = fixedLevels(p);
+  const look = (vals: Record<string, number>, unit: (a: string) => FixtureId | undefined) => {
+    for (const [a, v] of Object.entries(vals)) {
+      if (!isGobo(a)) continue;
+      const id = unit(a);
+      const img = id === undefined ? undefined : rangeAt(channelOf(show, id, a), v)?.image;
+      if (img) return img;
+    }
+    return undefined;
+  };
+  const firstOfType = (t: string) => show.fixtures.find((x) => x.fixture_type === t)?.id;
+  return look(f.shared, (a) => unitWith(show, [a]))
+    ?? Object.entries(f.types).map(([t, v]) => look(v, () => firstOfType(t))).find(Boolean)
+    ?? Object.entries(f.fixtures).map(([id, v]) => look(v, () => (/\./.test(id) ? id : Number(id)))).find(Boolean);
+}
+
 export function presetPicture(show: Show, p: Preset): Picture | undefined {
   const ph = presetPhaser(p);
   if (!ph) {
     const dim = staticValue(p, 'Dimmer');
     const col = presetColor(show, p);
+    const gobo = goboImage(show, p);
+    if (gobo) return { kind: 'gobo', src: gobo, tint: col ?? '#ffffff' };
     if (col) return { kind: 'color', bands: [col] };
     if (dim !== undefined) return { kind: 'dimmer', fill: `M0 ${r1(100 - dim * 100)} H100 V100 H0 Z`, level: dim };
     return undefined;

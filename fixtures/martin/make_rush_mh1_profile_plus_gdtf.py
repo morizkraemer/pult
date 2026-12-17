@@ -1,5 +1,5 @@
 """Builds Martin@Rush_MH_1_Profile_Plus.gdtf (GDTF 1.2) from the Martin user manual rev E DMX protocol."""
-import sys, uuid, zipfile, colorsys
+import os, sys, uuid, zipfile, colorsys
 from xml.sax.saxutils import quoteattr as q
 
 OUT = sys.argv[1]
@@ -180,18 +180,28 @@ w('      </Attributes>')
 w('    </AttributeDefinitions>')
 
 w('    <Wheels>')
-def wheel(name, slots):
+# Gobo pictures (wheels/<name>.png): stand-ins from QLC+'s gobo set as
+# linked by QLC+'s Rush MH1 Profile (Apache 2.0); Martin publishes no
+# gobo designs. See rush_mh1_gobos/README.md.
+GOBO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rush_mh1_gobos")
+MEDIA = {}
+def wheel(name, slots, media=None):
     w(f'      <Wheel Name="{name}">')
-    for s in slots:
+    for i, s in enumerate(slots):
         if isinstance(s, tuple):
             w(f'        <Slot Color="{hex_to_xyY(s[1])}" Name={q(s[0])}/>')
         else:
-            w(f'        <Slot Color="0.312700,0.329000,100.000000" Name={q(s)}/>')
+            pic = f"{media}_{i}" if media and i > 0 else None
+            if pic and os.path.exists(os.path.join(GOBO_DIR, pic + ".png")):
+                MEDIA[pic] = os.path.join(GOBO_DIR, pic + ".png")
+                w(f'        <Slot Color="0.312700,0.329000,100.000000" MediaFileName="{pic}" Name={q(s)}/>')
+            else:
+                w(f'        <Slot Color="0.312700,0.329000,100.000000" Name={q(s)}/>')
     w('      </Wheel>')
 wheel("Color Wheel 1", CW1)
 wheel("Color Wheel 2", CW2)
-wheel("Gobo Wheel 1", GW1)
-wheel("Gobo Wheel 2", GW2)
+wheel("Gobo Wheel 1", GW1, "gobo1")
+wheel("Gobo Wheel 2", GW2, "gobo2")
 w('      <Wheel Name="Prism">')
 w('        <Slot Color="0.312700,0.329000,100.000000" Name="3-facet">')
 for i in range(3):
@@ -266,4 +276,6 @@ w('</GDTF>')
 xml = "\n".join(x).replace(' BeamRadius_note=""', "") + "\n"
 with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("description.xml", xml)
+    for pic, path in sorted(MEDIA.items()):
+        z.write(path, f"wheels/{pic}.png")
 print("wrote", OUT, len(xml), "bytes xml")

@@ -60,6 +60,7 @@ fn show() -> Show {
         to,
         name: name.into(),
         color: Some(c.into()),
+        image: None,
     };
     wheel_ch.ranges = vec![
         r(0.0, 0.1, "Open", "#ffffff"),

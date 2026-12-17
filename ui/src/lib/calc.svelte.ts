@@ -5,7 +5,8 @@
 import { parseCalc, parseCalcSplit, type CalcKind } from './calcParse';
 import { focus, stepper } from './focus.svelte';
 
-export type CalcKey = { label: string; sub?: string; run: () => void };
+/** `image`: a wheel slot picture (gobo) drawn left of the label. */
+export type CalcKey = { label: string; sub?: string; image?: string; run: () => void };
 
 export type CalcRequest = {
   /** "Edit <title>" in the title bar, as on MA3. */
