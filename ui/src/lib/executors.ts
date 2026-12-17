@@ -1,3 +1,4 @@
+import { bpmSources } from './bpmSource.svelte';
 import type { Assignment, Executor, FaderFunction, KeyFunction, PlaybackView, Show, Snapshot } from './types';
 import { cueNum } from './execDisplay';
 
@@ -11,7 +12,7 @@ export const speedLevel = (snap: Snapshot | null | undefined, n: number) => snap
 /** A speed master's current speed: "128 bpm" when it has a BPM, else "x1.00". */
 export function speedMasterText(snap: Snapshot | null | undefined, n: number): string {
   const level = speedLevel(snap, n);
-  const bpm = snap?.state.speed_bpm?.[String(n)];
+  const bpm = bpmSources.bpm(n) ?? snap?.state.speed_bpm?.[String(n)];
   return bpm ? `${Math.round(bpm * level * 2)} bpm` : `x${(level * 2).toFixed(2)}`;
 }
 /** Executors speed master `n` is assigned to ("1.11", …). */

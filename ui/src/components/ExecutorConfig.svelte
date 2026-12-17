@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { bpmSources } from '../lib/bpmSource.svelte';
   // Settings of the selected executor, laid out like MA3's Assign menu and
   // Sequence Settings: what the executor holds (Object), its keys and fader
   // (Handle), and the settings of the sequence it holds, in MA3's groups
@@ -243,9 +244,18 @@
   {:else if sm != null}
     <div class="sec">
       <div class="r">{@render row('Speed', '')}<span class="ro">{speedMasterText(engine.snap, sm)}{bpm ? ` · ${Math.round(bpm)} BPM at 50%` : ''}</span></div>
+      <div class="r">{@render row('BPM from', 'where the tempo comes from')}
+        <div class="seg">
+          <button type="button" class="tile c" class:sel={bpmSources.of(sm) === 'manual'} onclick={() => bpmSources.set(sm, 'manual')}>Manual</button>
+          <button type="button" class="tile c" class:sel={bpmSources.of(sm) === 'link'} onclick={() => bpmSources.set(sm, 'link')}>Ableton Link</button>
+        </div>
+      </div>
+      {#if bpmSources.of(sm) === 'link'}
+        <div class="r">{@render row('', '')}<span class="ro link">{!bpmSources.linkOn ? 'Link is off in Menu > Network: holds the last BPM' : bpmSources.peers.length ? `Following ${bpmSources.tempo.toFixed(1)} BPM from ${bpmSources.peers.join(', ')}. Learn or typing a BPM switches back to Manual.` : 'No Link peers: holds the last BPM'}</span></div>
+      {/if}
       <div class="r">{@render row('Tempo', 'tap Learn on the beat, or type it')}
         <div class="seg">
-          <button type="button" class="tile c" onclick={() => send({ cmd: 'learn', master: sm })}>Learn (tap)</button>
+          <button type="button" class="tile c" onclick={() => { bpmSources.set(sm, 'manual'); send({ cmd: 'learn', master: sm }); }}>Learn (tap)</button>
           <input class="bpm" inputmode="decimal" placeholder="BPM" bind:value={bpmText} data-calc-title="Speed master 3.{sm} BPM" min="0" data-calc-unit="BPM"
             onchange={() => { if (Number(bpmText) > 0) { send({ cmd: 'speed_bpm', master: sm, bpm: Number(bpmText) }); bpmText = ''; } }}
             onkeydown={(ev) => { if (ev.key === 'Enter' && Number(bpmText) > 0) { send({ cmd: 'speed_bpm', master: sm, bpm: Number(bpmText) }); bpmText = ''; } }} />
@@ -426,6 +436,7 @@
   .val .sub { color: #8f8f8f; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
   .val .ch { margin-left: auto; color: #8a8a8a; font-size: 16px; }
   .ro { color: #f0f0f0; font-size: 13px; }
+  .ro.link { font-size: 12px; color: #9fd89f; }
   .exec { display: flex; flex-direction: column; gap: 2px; }
   .part { height: 44px; justify-content: center; }
   .part .v { font-size: 16px; font-weight: 600; color: var(--bright); }

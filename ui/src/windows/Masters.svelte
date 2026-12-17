@@ -5,6 +5,7 @@
   // sequence or phaser links it); "+ Speed master" assigns the next free
   // number to a free slot.
   import { engine } from '../lib/engine.svelte';
+  import { bpmSources } from '../lib/bpmSource.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { execName, masterInfo, SPEED_MASTERS, speedLevel, speedMasterExecs, speedMasterOf, speedMasterText } from '../lib/executors';
   import { phaserPresets } from '../lib/phaser';
@@ -86,9 +87,11 @@
           <span class="m dim" style="font-size:9px">{s.e ? `${s.e.page}.${s.e.slot}` : 'no exec'}</span>
           <span class="nm">{nameOf(s)}</span>
           <span class="m info">{s.speed != null ? speedMasterText(snap, s.speed) : s.e!.assignment === 'grand_master' ? `${Math.round(v * 100)}%` : masterInfo(s.e!, snap, v)}</span>
+          {#if s.speed != null && bpmSources.of(s.speed) === 'link'}<span class="tag">LINK</span>{/if}
         </div>
         {#if s.speed != null}
-          <button type="button" class="tile c learn" onclick={() => engine.send({ cmd: 'learn', master: s.speed })}>Learn</button>
+          <button type="button" class="tile c learn" onclick={() => { bpmSources.set(s.speed!, 'manual'); engine.send({ cmd: 'learn', master: s.speed }); }}>Learn</button>
+          <button type="button" class="tile c lk" class:on={bpmSources.of(s.speed) === 'link'} onclick={() => bpmSources.set(s.speed!, bpmSources.of(s.speed!) === 'link' ? 'manual' : 'link')}>Link</button>
         {:else if s.e!.assignment === 'rate_master'}
           <button type="button" class="tile c learn" onclick={() => set(s, 0.5)}>Normal</button>
         {:else}
@@ -117,6 +120,9 @@
   .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .info { font-size: 10px; color: var(--sel); white-space: nowrap; }
   .learn { height: 40px; }
+  .lk { height: 32px; }
+  .lk.on { background: #1d3322; border-color: #3d6e45; color: #d9f5dc; }
+  .tag { align-self: flex-start; font-size: 9px; color: #111; background: #7fd07f; padding: 0 3px; border-radius: 2px; margin-top: 2px; }
   .add { display: flex; gap: 2px; align-items: center; }
   .add .tile { height: 32px; padding: 0 10px; flex: 0 1 auto; min-width: 0; }
   p { margin: 8px; }

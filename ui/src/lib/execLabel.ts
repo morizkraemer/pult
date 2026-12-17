@@ -12,6 +12,7 @@
 //   rate master         ×1.00
 //   grand master        (one row; Blackout when on)
 import type { Show, Snapshot } from './types';
+import { bpmSources } from './bpmSource.svelte';
 import { speedMasterOf, speedMasterText, type ExecView } from './executors';
 import { cueNum } from './execDisplay';
 
@@ -49,7 +50,7 @@ export function execLabel(show: Show | null | undefined, snap: Snapshot | null |
   const pct = Math.round(x.level * 100);
   const base = { name: x.name, fn, level: String(pct), full: !fn && pct >= 100 };
   const sm = speedMasterOf(a);
-  if (sm != null) return { ...base, fn: '', level: '', full: true, line: { text: speedMasterText(snap, sm), tone: 'value' } };
+  if (sm != null) return { ...base, fn: '', level: '', full: true, line: { text: speedMasterText(snap, sm) + (bpmSources.of(sm) === 'link' ? ' · Link' : ''), tone: 'value' } };
   if (a === 'rate_master') return { ...base, fn: '', level: '', full: true, line: { text: `×${(x.level * 2).toFixed(2)}`, tone: 'value' } };
   if (a === 'grand_master') return { ...base, fn: '', line: snap?.state.blackout ? { text: 'Blackout', tone: 'warn' } : null };
   if (typeof a === 'object' && 'group_master' in a) {

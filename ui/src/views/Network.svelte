@@ -1,6 +1,7 @@
 <script lang="ts">
   // MA3 Menu > Network: the engine (session host), the screens connected to it with their rights, and this device.
   import { engine } from '../lib/engine.svelte';
+  import { bpmSources } from '../lib/bpmSource.svelte';
   import { device } from '../lib/device.svelte';
   import Window from '../components/Window.svelte';
   import { screens } from '../lib/screen.svelte';
@@ -83,6 +84,17 @@
         <span class="dim">Address</span><span class="m">{location.host}</span>
         <span class="dim">Engine version</span><span class="m">{engine.version}</span>
         <span class="dim">Engine time</span><span class="m">{engine.connected && snap ? `${snap.time.toFixed(1)} s` : '–'}</span>
+      </div>
+    </Window>
+    <Window title="Ableton Link" info="tempo from DJ software and apps on this network; speed masters set to Link follow it" style="flex:none">
+      <div class="kv">
+        <span class="dim">Link</span><span class={bpmSources.linkOn ? 'pb' : 'dim'}>{bpmSources.linkOn ? 'on, pultd is in the session' : 'off'}</span>
+        <span class="dim">Peers</span><span class="m">{bpmSources.linkOn ? (bpmSources.peers.length ? `${bpmSources.peers.length}: ${bpmSources.peers.join(', ')}` : 'none found') : '–'}</span>
+        <span class="dim">Session tempo</span><span class="m">{bpmSources.linkOn && bpmSources.peers.length ? `${bpmSources.tempo.toFixed(1)} BPM` : '–'}</span>
+        <span class="dim">Followed by</span><span class="m">{bpmSources.followers().map((n) => `Speed 3.${n}`).join(', ') || 'no speed master'}</span>
+      </div>
+      <div class="btns">
+        <button type="button" class="tile c" class:sel={bpmSources.linkOn} onclick={() => (bpmSources.linkOn = !bpmSources.linkOn)}>{bpmSources.linkOn ? 'Link on' : 'Link off'}</button>
       </div>
     </Window>
     <Window title="This screen" info="touch, wake lock and latency of this device" style="flex:1">
