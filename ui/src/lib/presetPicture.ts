@@ -6,7 +6,7 @@
 import type { Phaser, Preset, Show } from './types';
 import { isIntensity, layerValue, moving, presetPhaser } from './phaser';
 import { fixedLevels } from './presetSteps';
-import { presetColor, rgbOf } from './color';
+import { presetColor, rgbOf, unitWith } from './color';
 
 export type Picture =
   /** Dimmer: white under the curve, dark above (a static level is a flat line). */
@@ -64,9 +64,11 @@ export function presetPicture(show: Show, p: Preset): Picture | undefined {
   }
   const color = attrs.filter((a) => a.startsWith('Color'));
   if (color.length) {
+    // Wheel values need a unit's slot colours (else every band is grey).
+    const unit = unitWith(show, color.filter((a) => a === 'ColorWheel' || /^Color\d+$/.test(a)));
     const bands = xs.slice(0, N).map((x) => {
       const vals = Object.fromEntries(color.flatMap((a) => { const v = both(ph, a, x); return v === undefined ? [] : [[a, v]]; }));
-      const rgb = rgbOf(vals);
+      const rgb = rgbOf(vals, unit === undefined ? undefined : { show, id: unit });
       const c = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
       return rgb ? `rgb(${c(rgb[0])},${c(rgb[1])},${c(rgb[2])})` : '#555';
     });
