@@ -119,19 +119,23 @@ unlocked.
 New shows start with views 1 Program, 2 Playback, 3 Phaser, 4 Cues,
 5 Tracking and 6 Shapes.
 
-**Menu > Configure display** (per screen): screen number, grid size, which bars
-are shown (header, windows, view bar, command line, encoder bar, playback bar),
-which surface the playback bar shows (with Auto/Labels/Controls and a height of
-1-4 rows), lock. Any mix works: with **Windows** off the playback bar, else the
-encoder bar, fills the screen, so a small screen can be an encoder bar only, or
-executor displays over the encoders. With Header and View bar both off, a small
-Menu tab sits in the top right corner.
-**Grand master** off hides the encoder bar's Grand Master fader and the B.O.
-key. **Auto panel**: encoder bar and playback bar share one place of 3-5 rows;
-the **Encoders** / **Playbacks** keys on the command line turn each on (both =
-both bars, double height); selecting fixtures shows the encoders, an empty
-selection the playbacks. Menu, ShCuts, Keys and ABC sit in the header; without
-a header they go back under the view bar and onto the command line.
+**Menu > Configure display** (per screen): screen number, grid size, lock.
+Opening it on one screen opens it on every screen (each with its own settings);
+closing it closes it everywhere.
+
+- **Show**: Header, Windows, View bar, Command line, Grand master, in any mix.
+  Without Windows the bottom panel fills the screen (e.g. an encoder-only
+  screen). Without Header and View bar a small Menu tab sits in the top right
+  corner. Grand master off hides the Grand Master fader and B.O.
+- **Bottom panel**: None, Encoder bar, Playback bar, Both or Auto. Auto: the two
+  bars take turns at one height (3-5 rows); the **Encoders** / **Playbacks**
+  keys on the command line switch (both on = both bars), selecting fixtures
+  shows the encoders, an empty selection the playbacks.
+- **Playback bar**: which surface it shows, Auto/Labels/Controls/Display only,
+  height 1-4 rows.
+
+Menu, ShCuts, Keys and ABC sit in the header; without a header they go back
+under the view bar and onto the command line.
 
 > **Differs from MA3:** a view covers one screen; multi-screen views and views
 > on executors are not built. Views live in the show, not in a user profile.
