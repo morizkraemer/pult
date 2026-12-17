@@ -5,7 +5,7 @@
   // when the bar is tall enough for them, else slim labels.
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
-  import { pickSurface, surfaceGrid } from '../lib/controllers';
+  import { fitDisplay, pickSurface, surfaceGrid } from '../lib/controllers';
   import PageSelector from './PageSelector.svelte';
   import SurfaceView from './SurfaceView.svelte';
   import ExecSetupToggle from './ExecSetupToggle.svelte';
@@ -16,9 +16,8 @@
   const surface = $derived(pickSurface(engine.show, bars.playbackSurface));
   const rows = $derived(bars.playbackRows ?? 1);
   const height = $derived(fill ? fillH : rows * 64);
-  const NEED = { fader: 170, knob: 72, key: 36 } as const;
-  const needs = $derived(surface ? surfaceGrid(surface).rowKind.reduce((n, k) => n + NEED[k], 6) : 0);
-  const display = $derived(bars.playbackDisplay && bars.playbackDisplay !== 'auto' ? bars.playbackDisplay : height >= needs ? 'controls' : 'labels');
+  // Controls (or Auto) when they fit, else labels (lib/controllers fitDisplay).
+  const display = $derived(fitDisplay(bars.playbackDisplay, surface ? surfaceGrid(surface) : null, fillH || height));
 </script>
 
 <section class="pbar" class:fill aria-label="Playback bar" style={fill ? '' : `height:${height}px`} bind:clientHeight={fillH}>

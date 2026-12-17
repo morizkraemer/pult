@@ -208,6 +208,18 @@ export interface SurfaceGrid {
   execs: (SurfaceExec & { col: number; row: number; cols: number; rows: number })[];
   extras: { ctl: Ctl; play: ExtraPlay; col: number; row: number }[];
 }
+/** Height (px) a row needs for its controls to show whole: a fader with its
+ * label and key, a knob tile with its key, a key with a two-row label. */
+export const CONTROL_ROW_PX: Record<ExecKind, number> = { fader: 150, knob: 72, key: 44 };
+/** Height a surface needs to show as controls (faders, knobs, keys); shorter shows as labels. */
+export function controlsNeed(g: SurfaceGrid): number {
+  return g.rowKind.reduce((n, k) => n + CONTROL_ROW_PX[k], 6) + 4 * Math.max(0, g.rowKind.length - 1);
+}
+/** The display a surface really gets: Controls (or Auto) falls back to Labels when it doesn't fit, so nothing is cut off. */
+export function fitDisplay(want: unknown, g: SurfaceGrid | null, h: number): 'controls' | 'labels' | 'info' {
+  if (want === 'labels' || want === 'info') return want;
+  return g && h > 0 && h < controlsNeed(g) ? 'labels' : 'controls';
+}
 export function surfaceGrid(c: Controller): SurfaceGrid {
   const extras = extraIds(c);
   const secs = c.sections.filter((s) => s.kind === 'extras');

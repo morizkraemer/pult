@@ -10,7 +10,7 @@
   import { cellsContext, layoutPx } from '../lib/winSize';
   import Fader from '../components/Fader.svelte';
   import SurfaceView from '../components/SurfaceView.svelte';
-  import { pickSurface, readControllers, surfaceExecs, surfaceGrid, type Controller } from '../lib/controllers';
+  import { fitDisplay, pickSurface, readControllers, surfaceExecs, surfaceGrid, type Controller } from '../lib/controllers';
   import { rights } from '../lib/rights.svelte';
   import type { WindowSettings } from '../lib/layout';
 
@@ -25,10 +25,9 @@
   const winCells = cellsContext();
   const W = $derived(layoutPx(winCells, rawW, 0).w);
   const H = $derived(layoutPx(winCells, 0, rawH).h);
-  const NEED = { fader: 170, knob: 72, key: 36 } as const;
   const g = $derived(surface ? surfaceGrid(surface) : null);
-  const needs = $derived(g ? g.rowKind.reduce((n, k) => n + NEED[k], 6) : 0);
-  const display = $derived(settings.display === 'labels' || settings.display === 'controls' || settings.display === 'info' ? settings.display : H > 0 && H < needs ? 'labels' : 'controls');
+  // Controls (or Auto) when they fit, else labels, so nothing is cut off.
+  const display = $derived(fitDisplay(settings.display, g, H));
   const per = $derived(g && g.xs.length ? W / g.xs.length : 999);
   const gm = $derived(display === 'controls' && W >= 560 && settings.master !== false && !!g?.execs.some((e) => e.kind === 'fader'));
   const short = $derived(H > 0 && H < 300);

@@ -20,6 +20,11 @@
   let pressed = $state(false);
   const mode = $derived(modeFor(engine.show, x));
   const stack = $derived(mode !== 'name');
+  // Short tiles (labels rows, short bars): one-row label, no key line; the
+  // cue stack / value only when there is room under the label and key line.
+  let h = $state(0);
+  const one = $derived(small || (h > 0 && h < 46));
+  const body = $derived(stack && !one && h >= 80);
   function down(ev: PointerEvent) {
     if (isMenuPress(ev)) return; // right-click opens the settings, never fires
     // MA3: with a command typed (Delete, Store, Edit …) the key completes it with this executor.
@@ -36,22 +41,25 @@
   }
 </script>
 
-<button type="button" class="sk" class:stack class:small class:off={!on} class:run={x.running} class:sel={pressed}
+<button type="button" class="sk" bind:clientHeight={h} class:stack={body} class:small={one} class:off={!on} class:run={x.running} class:sel={pressed}
   onpointerdown={down} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   {#if keyOnly}<span class="ko">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
   {:else}
-    <ExecLabel {x} {page} level={false} one={small} />
-    {#if stack && !small}<ExecBody {x} {mode} small />{/if}
-    {#if !small}<span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>{/if}
+    <ExecLabel {x} {page} level={false} {one} />
+    {#if body}<div class="bd"><ExecBody {x} {mode} small /></div>{/if}
+    {#if !one}<span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>{/if}
   {/if}
 </button>
 
 <style>
   .sk { flex: none; height: auto; min-height: 40px; max-height: 100%; min-width: 0; display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; text-align: left;
     background: #1d1d1d; border: 1px solid var(--tile-line); border-radius: 2px; padding: 1px 4px 2px; color: #ddd; touch-action: none; overflow: hidden; }
-  .sk.small { height: 26px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 5px; padding: 0 5px; }
+  .sk.small { min-height: 0; flex-direction: row; align-items: center; justify-content: flex-start; gap: 5px; padding: 0 5px; }
   .sk.stack { justify-content: flex-start; gap: 1px; }
+  .sk.small > :global(.el) { flex: 1 1 auto; min-width: 0; }
   .sk.stack .k { margin-top: auto; }
+  .bd { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .k { flex: none; }
   .sk.run { border-top: 2px solid var(--run); }
   .sk.sel { background: var(--sel-bg); }
   .sk.off { opacity: .45; }

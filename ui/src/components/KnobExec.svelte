@@ -111,6 +111,12 @@
   const stack = $derived(mode !== 'name');
   const pct = $derived(second ? second.text(v) : `${Math.round(v * 100)}%`);
   const col = $derived(x.running ? 'var(--run)' : '#e2b93b');
+  // Tile: the key (26 px) only from 64 px; the label goes to one row when the
+  // rest is under 38 px; the cue stack only when 26 px are left under the label.
+  const keyRoom = $derived(!second && !noKey && !(h > 0 && h < 64));
+  const inner = $derived(h > 0 ? h - (keyRoom ? 27 : 0) - 7 : 999);
+  const oneRow = $derived((h > 0 && h < 40) || bare || inner < 38);
+  const stackRoom = $derived(inner - (oneRow ? 18 : 37) >= 26);
 </script>
 
 {#if look === 'dial' && !(h > 0 && h < (stack && mode !== 'value' ? 150 : 100))}
@@ -136,18 +142,19 @@
     <div class="body" role="slider" tabindex="-1" aria-label="Knob {page}.{x.slot}" aria-valuenow={Math.round(v * 100)} onpointerdown={down} onwheel={wheel} use:holdAction={settings}>
       <div class="hd">
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>
-        {:else}<div class="elw"><ExecLabel {x} {page} one={(h > 0 && h < 40) || bare} /></div>{/if}
-        {#if !slim && !(mode === 'value' && !(h > 0 && h < 40))}{@render icon()}{/if}
+        {:else}<div class="elw"><ExecLabel {x} {page} one={oneRow} /></div>{/if}
+        <!-- One-row tile under 110 px: the name gets the room, the icon goes (drag still turns it). -->
+        {#if !slim && !(mode === 'value' && !(h > 0 && h < 40)) && !(h > 0 && h < 40 && kw > 0 && kw < 110)}{@render icon()}{/if}
       </div>
       {#if !second && !bare && !(h > 0 && h < 40)}
         {#if mode === 'value' && !fader && !slim}<div class="bigk"><svg viewBox="0 0 100 100"><path d={arc(40, 1)} class="track" />{#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}</svg><span class="m bp">{on ? pct : ''}</span></div>
         {:else if mode === 'value' && !slim}<ExecBody {x} {mode} small />
         {:else if mode === 'value'}<span class="m inf">{on ? pct : ''}</span>
-        {:else if stack}<ExecBody {x} {mode} small />{/if}
+        {:else if stack && stackRoom}<ExecBody {x} {mode} small />{/if}
       {/if}
       {#if slim}<div class="iconrow">{@render icon()}</div>{/if}
     </div>
-    {#if !second && !noKey && !(h > 0 && h < 64)}<button type="button" class="key" class:sel={pressed} class:dis={!on}
+    {#if keyRoom}<button type="button" class="key" class:sel={pressed} class:dis={!on}
       onpointerdown={kdown} onpointerup={kup} onpointerleave={kup} onpointercancel={kup}>{key}</button>{/if}
   </div>
 {/if}
