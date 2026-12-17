@@ -423,7 +423,7 @@
   const groupSpec = (): PickSpec => ({ title: 'On group', none: true, noneLabel: 'The selection', noneOn: pickedItems.every((i) => i.obj?.group === undefined),
     choices: (show?.groups ?? []).map((g) => ({ words: String(g.id), no: String(g.id), name: g.name, on: allSame((i) => i.obj?.group) === g.id })),
     onpick: (w) => change((i) => ({ ...i, obj: { ...i.obj!, group: w == null ? undefined : Number(w) } })) });
-  const menuShowSpec = (): PickSpec => ({ title: 'Menu shows', numbers: false, choices: [{ words: 'list', no: '', name: 'List', note: 'rows, small picture', on: one1?.menuShow !== 'tiles' }, { words: 'tiles', no: '', name: 'Tiles', note: 'like pool tiles', on: one1?.menuShow === 'tiles' }],
+  const menuShowSpec = (): PickSpec => ({ title: 'Menu shows', numbers: false, choices: [{ words: 'list', no: '', name: 'List', note: 'rows, small picture', on: pickedItems.every((i) => i.menuShow !== 'tiles') }, { words: 'tiles', no: '', name: 'Tiles', note: 'like pool tiles', on: pickedItems.every((i) => i.menuShow === 'tiles') }],
     onpick: (w) => w && change((i) => ({ ...i, menuShow: w === 'tiles' ? 'tiles' : undefined })) });
   const fnTiles = $derived.by((): FnTile[] => {
     const out: FnTile[] = [];
@@ -432,8 +432,12 @@
       sub: `Menu · ${one.menu!.length}`, v: one.menu!.map((x) => objName({ kind: one.obj!.kind, id: x }) ?? String(x)).join(', ') });
     else if (one) out.push({ k: 'Object', wide: true, col: one.obj ? POOL_COL[one.obj.kind] : undefined, dd: objSpec,
       sub: one.obj ? objWords(one.obj) : undefined, v: one.obj ? objName(one.obj) || objWords(one.obj) : 'None (drawing)' });
-    if (one && isMenu(one)) out.push({ k: 'Menu', dd: menuShowSpec, v: one.menuShow === 'tiles' ? 'Tiles' : 'List',
-      tap: () => change((i) => ({ ...i, menuShow: i.menuShow === 'tiles' ? undefined : 'tiles' })) });
+    // Every picked element a menu: one Menu tile sets them all (mixed shows –, a tap makes them all Tiles).
+    if (pickedItems.length && pickedItems.every((i) => !isFixture(i) && isMenu(i))) {
+      const m = allSame((i) => i.menuShow ?? 'list');
+      out.push({ k: 'Menu', dd: menuShowSpec, v: m === undefined ? '–' : m === 'tiles' ? 'Tiles' : 'List',
+        tap: () => change((i) => ({ ...i, menuShow: m === 'tiles' ? undefined : 'tiles' })) });
+    }
     if (kinds.length !== 1) return out;
     const k = kinds[0], a = allSame((i) => i.action ?? 'default');
     out.push({ k: 'Tap', wide: !((k === 'group' || k === 'preset' || k === 'matricks') && a === 'into'), dd: actSpec, sub: a === 'default' ? 'Default' : undefined, v: a === undefined ? '–' : a === 'default' ? defaultDoes(k)[0].toUpperCase() + defaultDoes(k).slice(1) : ACTION_LABEL[a].replace('…', '') });
