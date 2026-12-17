@@ -14,7 +14,7 @@
   import ExecBody from './ExecBody.svelte';
   import ExecLabel from './ExecLabel.svelte';
   import { displayTap, holdsTap } from '../lib/execTap';
-  let { x, page }: { x: ExecView; page: number } = $props();
+  let { x, page, kind }: { x: ExecView; page: number; kind?: 'fader' | 'knob' | 'key' } = $props();
   const e = $derived(x.exec);
   const on = $derived(!!e && e.assignment !== 'empty');
   const selected = $derived(e != null && ui.selectedExecutor === e.id);
@@ -32,7 +32,7 @@
   use:holdAction={e && rights.canProgram && !holdsTap(engine.show, e) ? () => openExecutor(e.id) : null}
   oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   <div class="l">
-    <ExecLabel {x} {page} one={short} />
+    <ExecLabel {x} {page} one={short} {kind} />
     {#if !short && mode !== 'name' && !wide && h >= 70}<ExecBody {x} {mode} small />{/if}
   </div>
   {#if wide && !short}<div class="r"><ExecBody {x} {mode} small={h < 70} /></div>{/if}

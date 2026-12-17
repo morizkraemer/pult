@@ -223,7 +223,7 @@
     {@const x = views.get(e.slot)}
     {#if x && !(display === 'info' && spread.body.has(e.slot))}
       <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key && !spread.inRun.has(e.slot)} class:inrun={spread.inRun.has(e.slot)} class:body={spread.body.has(e.slot)} class:rfirst={spread.runs.some((r) => r.slots[0] === e.slot)} class:rlast={spread.runs.some((r) => r.slots[r.slots.length - 1] === e.slot) || (display === 'info' && spread.inRun.has(e.slot))} style="{area(display === 'info' ? infoArea(e) : e)};--rail:{(!spread.inRun.has(e.slot) && rails(x)) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined} data-slot={e.slot}>
-        {#if display === 'info'}<InfoTile {x} {page} />
+        {#if display === 'info'}<InfoTile {x} {page} kind={e.kind} />
         {:else if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} keyOnly={spread.body.has(e.slot)} />
           {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} fader={e.kind === 'fader'} bare={spread.body.has(e.slot)} />{/if}
