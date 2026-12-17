@@ -7,11 +7,17 @@
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { decksMock, type Deck } from '../lib/decksMock.svelte';
 
+  let { mode = 'all' }: { mode?: 'all' | 'single' } = $props();
   let rawW = $state(0), rawH = $state(0);
+  // Single mode: one deck big; Auto follows the tempo master.
+  let pick = $state<'auto' | number>('auto');
   const winCells = cellsContext();
   const sz = $derived(layoutPx(winCells, rawW, rawH));
   const players = $derived(decksMock.decks.filter((d) => d.kind === 'player'));
-  const laneH = $derived(players.length ? (sz.h - 26) / players.length : 0);
+  const shown = $derived(mode === 'single'
+    ? players.filter((d) => (pick === 'auto' ? d.master : d.number === pick)).slice(0, 1)
+    : players);
+  const laneH = $derived(shown.length ? (sz.h - 26 - (mode === 'single' ? 34 : 0)) / shown.length : 0);
   const size = $derived(sz.w < 300 || laneH < 34 ? 'S' : sz.w < 800 || laneH < 60 ? 'M' : 'L');
   const master = $derived(players.find((d) => d.master));
 
@@ -86,15 +92,26 @@
 
 <div class="body {size}" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if !decksMock.found}
-    <div class="none"><b>linkscope not found</b><span class="dim">Looking at {decksMock.address}. Start linkscope on the DJ network, or change the address in the window settings. Speed masters on Link keep their tempo.</span></div>
+    <div class="none"><b>linkscope not found</b><span class="dim">Searching the network… Start linkscope on the DJ network (it announces itself), or type its address in the window settings. Speed masters on Link keep their tempo.</span></div>
   {:else}
     <div class="status">
-      <span class="dot"></span>{#if size !== 'S'}<span class="dim">linkscope {decksMock.address}</span>{/if}
+      <span class="dot"></span>{#if size !== 'S'}<span class="dim">linkscope on {decksMock.host}</span>{/if}
       {#if master}<span class="mb">Master <b>{master.number}</b> · <b class="m">{master.bpm.toFixed(2)}</b> BPM</span>{/if}
       {#if size !== 'S'}<span class="dim right">Mixer {decksMock.mixerAir.map((a, i) => (a ? i + 1 : '')).filter(Boolean).join(' ')} on air</span>{/if}
     </div>
+    {#if mode === 'single'}
+      <div class="pick">
+        <button type="button" class="tile c" class:sel={pick === 'auto'} onclick={() => (pick = 'auto')}>Auto</button>
+        {#each players as d (d.number)}
+          <button type="button" class="tile c" class:sel={pick === d.number} onclick={() => (pick = d.number)}>
+            <b>{d.number}</b>{#if size !== 'S'} <span class="m">{d.track ? d.bpm.toFixed(1) : '–'}</span>{/if}
+            {#if d.master}<span class="chip master">M</span>{/if}{#if d.onAir && size !== 'S'}<span class="chip air">Air</span>{/if}{#if d.playing}<span class="pl">▶</span>{/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
     <div class="lanes">
-      {#each players as d (d.number)}
+      {#each shown as d (d.number)}
         {@const beat = beatOf(d)}
         <div class="lane" class:air={d.onAir}>
           <div class="info">
@@ -132,6 +149,9 @@
   .status .right { margin-left: auto; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: #3ddc84; flex: none; }
   .mb b { color: var(--bright, #fff); }
+  .pick { display: flex; gap: 2px; height: 32px; flex: none; }
+  .pick .tile { flex: 1; height: 32px; display: flex; flex-direction: row; flex-wrap: nowrap; gap: 5px; align-items: center; justify-content: center; font-size: 12px; white-space: nowrap; overflow: hidden; }
+  .pick .pl { color: #3ddc84; font-size: 10px; }
   .lanes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
   .lane { flex: 1 1 0; min-height: 0; display: flex; background: #1c1c1c; border: 1px solid #333; }
   .lane.air { border-color: #8a5a5a; }

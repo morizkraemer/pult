@@ -35,6 +35,8 @@ function deck(number: number, o: Partial<Deck>): Deck {
 class DecksMock {
   found = $state(true);
   address = '192.168.1.2:8080';
+  /** Found by mDNS (_linkscope._tcp). */
+  host = 'Moriz-MacBook';
   t0 = performance.now();
   mixerAir = [true, true, false, false];
   decks: Deck[] = [
