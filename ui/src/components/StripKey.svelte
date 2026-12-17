@@ -22,7 +22,7 @@
   const stack = $derived(mode !== 'name');
   // Short tiles (labels rows, short bars): one-row label, no key line; the
   // cue stack / value only when there is room under the label and key line.
-  let h = $state(0);
+  let h = $state(0), kw = $state(0);
   const one = $derived(small || (h > 0 && h < 46));
   const body = $derived(stack && !one && h >= 80);
   function down(ev: PointerEvent) {
@@ -41,12 +41,13 @@
   }
 </script>
 
-<button type="button" class="sk" bind:clientHeight={h} class:stack={body} class:small={one} class:off={!on} class:run={x.running} class:sel={pressed}
+<button type="button" class="sk" bind:clientHeight={h} bind:clientWidth={kw} class:stack={body} class:small={one} class:off={!on} class:run={x.running} class:sel={pressed}
   onpointerdown={down} onpointerup={up} onpointerleave={up} onpointercancel={up} oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   {#if keyOnly}<span class="ko">{on ? keyLabel(execKeys(e)[key]) : ''}</span>
   {:else}
     <ExecLabel {x} {page} level={false} {one} />
     {#if body}<div class="bd"><ExecBody {x} {mode} small /></div>{/if}
+    {#if one && on && !small && kw >= 110}<span class="m k1">{keyLabel(execKeys(e)[key])}</span>{/if}
     {#if !one}<span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>{/if}
   {/if}
 </button>
@@ -60,6 +61,8 @@
   .sk.stack .k { margin-top: auto; }
   .bd { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
   .k { flex: none; }
+  /* One row: the key's function at the end, small. */
+  .k1 { flex: none; font-size: 9px; color: #c9b36a; }
   .sk.run { border-top: 2px solid var(--run); }
   .sk.sel { background: var(--sel-bg); }
   .sk.off { opacity: .45; }

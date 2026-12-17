@@ -143,8 +143,7 @@
       <div class="hd">
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>
         {:else}<div class="elw"><ExecLabel {x} {page} one={oneRow} /></div>{/if}
-        <!-- One-row tile under 110 px: the name gets the room, the icon goes (drag still turns it). -->
-        {#if !slim && !(mode === 'value' && !(h > 0 && h < 40)) && !(h > 0 && h < 40 && kw > 0 && kw < 110)}{@render icon()}{/if}
+        {#if !slim && !(mode === 'value' && !(h > 0 && h < 40))}{@render icon()}{/if}
       </div>
       {#if !second && !bare && !(h > 0 && h < 40)}
         {#if mode === 'value' && !fader && !slim}<div class="bigk"><svg viewBox="0 0 100 100"><path d={arc(40, 1)} class="track" />{#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}</svg><span class="m bp">{on ? pct : ''}</span></div>
