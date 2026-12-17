@@ -121,6 +121,7 @@ mod tests {
         );
         s.executors.push(crate::model::Executor {
             release: Default::default(),
+            travel: Default::default(),
             id: 1,
             page: 1,
             slot: 1,

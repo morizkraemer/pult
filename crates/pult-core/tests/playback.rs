@@ -66,6 +66,7 @@ fn seq(id: SequenceId, priority: Priority, cues: Vec<Cue>) -> Sequence {
 fn exec(id: ExecutorId, slot: u16, a: Assignment, fader: FaderFunction) -> Executor {
     Executor {
         release: Default::default(),
+        travel: Default::default(),
         id,
         page: 1,
         slot,

@@ -1565,7 +1565,11 @@ impl EngineState {
         if let Some(c) = show.sequence(seq).and_then(|s| s.cues.get(cue)) {
             self.last_cue.insert(seq, c.number);
             // Playing the loaded cue uses the load up (MA3 Load).
-            if self.loaded.get(&seq).is_some_and(|n| (n - c.number).abs() < 1e-4) {
+            if self
+                .loaded
+                .get(&seq)
+                .is_some_and(|n| (n - c.number).abs() < 1e-4)
+            {
                 self.loaded.remove(&seq);
             }
         }

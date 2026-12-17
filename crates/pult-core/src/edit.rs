@@ -337,6 +337,13 @@ pub enum Edit {
         slot: u16,
         release: crate::model::FaderRelease,
     },
+    /// Pult addition: share of a hardware fader's travel that goes from 0
+    /// to full (1 = all, 0.5 = full halfway up).
+    ExecutorTravel {
+        page: u16,
+        slot: u16,
+        travel: f32,
+    },
     ClearSlot {
         page: u16,
         slot: u16,
@@ -1429,10 +1436,12 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             );
             let turns = existing.map(|e| e.turns).unwrap_or_default();
             let release = existing.map(|e| e.release).unwrap_or_default();
+            let travel = existing.map(|e| e.travel).unwrap_or_default();
             upsert(
                 &mut show.executors,
                 Executor {
                     release,
+                    travel,
                     id,
                     page,
                     slot,
@@ -1474,6 +1483,14 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 .find(|e| e.page == page && e.slot == slot)
                 .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
             e.release = release;
+        }
+        Edit::ExecutorTravel { page, slot, travel } => {
+            let e = show
+                .executors
+                .iter_mut()
+                .find(|e| e.page == page && e.slot == slot)
+                .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
+            e.travel = crate::model::Travel::new(travel);
         }
         Edit::ClearSlot { page, slot } => {
             remove(&mut show.executors, |e| e.page == page && e.slot == slot)

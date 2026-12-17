@@ -176,7 +176,8 @@ export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate' | 'speed';
 export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'select_executor' | 'solo' | 'learn' | 'half_speed' | 'double_speed' | 'link' | 'speed1' | 'speed_x1' | 'rate1' | 'black' | 'load' | 'goto' | 'empty';
 export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[]; /** MA3 Fix: shown at its slot on every page. */ fixed?: boolean;
   /** Turning its encoder / screen knob (MA3 encoder left / right), and with its key held. */ turns?: Turns;
-  /** Pult: where the fader goes when let go (touch faders, motor faders that report touch). Missing = stay. */ release?: FaderRelease }
+  /** Pult: where the fader goes when let go (touch faders, motor faders that report touch). Missing = stay. */ release?: FaderRelease;
+  /** Pult: share of a hardware fader's travel that goes from 0 to full. Missing = 1 (all). */ travel?: number }
 export type FaderRelease = 'stay' | 'middle' | 'zero';
 export type TurnAction = { kind: 'value' } | { kind: 'keys'; left: KeyFunction; right: KeyFunction };
 export interface Turns { turn?: TurnAction; hold?: TurnAction | null }

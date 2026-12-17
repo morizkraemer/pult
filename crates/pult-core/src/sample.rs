@@ -427,6 +427,7 @@ pub fn sample_show() -> Show {
     show.executors = vec![
         Executor {
             release: Default::default(),
+            travel: Default::default(),
             id: 1,
             page: 1,
             slot: 101,
@@ -438,6 +439,7 @@ pub fn sample_show() -> Show {
         },
         Executor {
             release: Default::default(),
+            travel: Default::default(),
             id: 2,
             page: 1,
             slot: 102,
@@ -449,6 +451,7 @@ pub fn sample_show() -> Show {
         },
         Executor {
             release: Default::default(),
+            travel: Default::default(),
             id: 9,
             page: 1,
             slot: 108,
@@ -460,6 +463,7 @@ pub fn sample_show() -> Show {
         },
         Executor {
             release: Default::default(),
+            travel: Default::default(),
             id: 10,
             page: 1,
             slot: 110,
@@ -471,6 +475,7 @@ pub fn sample_show() -> Show {
         },
         Executor {
             release: Default::default(),
+            travel: Default::default(),
             id: 3,
             page: 1,
             slot: 103,
@@ -482,6 +487,7 @@ pub fn sample_show() -> Show {
         },
         Executor {
             release: Default::default(),
+            travel: Default::default(),
             id: 11,
             page: 1,
             slot: 109,
@@ -493,6 +499,7 @@ pub fn sample_show() -> Show {
         },
         Executor {
             release: Default::default(),
+            travel: Default::default(),
             id: 21,
             page: 2,
             slot: 101,
@@ -736,6 +743,7 @@ pub fn default_show() -> Show {
     ];
     let exec = |id, page, slot, assignment, fader, keys: Vec<KeyFunction>| Executor {
         release: Default::default(),
+        travel: Default::default(),
         id,
         page,
         slot,

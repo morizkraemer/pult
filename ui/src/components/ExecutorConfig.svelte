@@ -1,5 +1,4 @@
 <script lang="ts">
-  let protoTravel: Record<string, number> = $state({});
   import { bpmSources } from '../lib/bpmSource.svelte';
   // Settings of the selected executor, laid out like MA3's Assign menu and
   // Sequence Settings: what the executor holds (Object), its keys and fader
@@ -244,16 +243,16 @@
       </div>
     </div>
     {#if hw?.kind !== 'knob'}
-      <!-- PROTOTYPE (fader travel proposal): local only, no engine yet. -->
+      <!-- Pult addition: hardware faders reach full part of the way up. -->
       <div class="r">{@render row('Hardware travel', 'how much of a hardware fader goes from 0 to full')}
         <div class="seg">
-          {#each [[1, 'Full'], [0.75, '3/4'], [0.66, '2/3'], [0.5, '1/2']] as [t, label]}
-            <button type="button" class="tile c" class:sel={(protoTravel[e.id] ?? 0.5) === t} onclick={() => (protoTravel[e.id] = t as number)}>{label}</button>
+          {#each [[1, 'Full'], [0.75, '3/4'], [2 / 3, '2/3'], [0.5, '1/2']] as [t, label]}
+            <button type="button" class="tile c" class:sel={Math.abs((e.travel ?? 1) - (t as number)) < 0.005} onclick={() => send({ cmd: 'edit', op: 'executor_travel', page: e.page, slot: e.slot, travel: t })}>{label}</button>
           {/each}
         </div>
       </div>
-      {#if (protoTravel[e.id] ?? 0.5) < 1}
-        <div class="r">{@render row('', '')}<span class="ro">Full at {Math.round((protoTravel[e.id] ?? 0.5) * 100)} % of the way up. Above it stays full; a motor fader glides back to that point when you let go. Screen faders keep their whole length.</span></div>
+      {#if (e.travel ?? 1) < 1}
+        <div class="r">{@render row('', '')}<span class="ro">Full at {Math.round((e.travel ?? 1) * 100)} % of the way up. Above it stays full; a motor fader glides back to that point when you let go. Screen faders keep their whole length.</span></div>
       {/if}
     {/if}
     {#if (e.release ?? 'stay') !== 'stay'}

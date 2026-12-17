@@ -300,6 +300,7 @@ fn sequence_off_takes_its_phaser_out_with_the_off_fade() {
     .unwrap();
     show.executors.push(Executor {
         release: Default::default(),
+        travel: Default::default(),
         id: 50,
         page: 1,
         slot: 50,

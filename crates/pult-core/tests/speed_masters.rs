@@ -13,6 +13,7 @@ fn dmx(show: &Show, st: &EngineState, t: f64, addr: usize) -> u8 {
 fn exec(id: ExecutorId, a: Assignment, fader: FaderFunction) -> Executor {
     Executor {
         release: Default::default(),
+        travel: Default::default(),
         id,
         page: 1,
         slot: id as u16,

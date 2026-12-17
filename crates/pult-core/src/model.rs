@@ -2838,6 +2838,40 @@ pub struct Executor {
     /// motor faders that report touch). Hardware without touch stays.
     #[serde(default, skip_serializing_if = "is_default")]
     pub release: FaderRelease,
+    /// Pult addition: how much of a hardware fader's travel goes from 0 to
+    /// full (1 = all of it, 0.5 = full halfway up; above stays full).
+    /// Screen faders keep their whole length.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub travel: Travel,
+}
+
+/// Share of a hardware fader's travel that goes from 0 to full (0.25..=1).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Travel(pub f32);
+
+impl Default for Travel {
+    fn default() -> Self {
+        Travel(1.0)
+    }
+}
+
+impl Travel {
+    pub fn new(t: f32) -> Self {
+        Travel(if t.is_finite() {
+            t.clamp(0.25, 1.0)
+        } else {
+            1.0
+        })
+    }
+    /// Fader value from a hardware position (0..1).
+    pub fn value(self, pos: f32) -> f32 {
+        (pos / self.0.max(0.25)).clamp(0.0, 1.0)
+    }
+    /// Hardware position that shows a fader value.
+    pub fn pos(self, value: f32) -> f32 {
+        (value * self.0).clamp(0.0, 1.0)
+    }
 }
 
 /// Where an executor's fader goes when the hand leaves it.

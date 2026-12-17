@@ -1177,6 +1177,7 @@ impl InputRuntime {
             if !active(bindings, b, ring_on) {
                 continue;
             }
+            let touched = self.touched.contains(&key);
             let s = self.states.entry(key).or_default();
             s.flash_left = (s.flash_left - dt).max(0.0);
             s.settle = (s.settle - dt).max(0.0);
@@ -1234,11 +1235,14 @@ impl InputRuntime {
             let Some(look) = look else {
                 continue;
             };
-            let Some(msg) = feedback_message(b, look, blink_on) else {
-                continue;
-            };
             let mut own = false;
+            let mut look = look;
             if let (Look::Level(l), InputMode::Auto) = (look, b.mode) {
+                // A motor fader a hand is on gets nothing: the motor would
+                // push against the finger.
+                if touched {
+                    continue;
+                }
                 own = s.echo.is_some_and(|v| (v - l).abs() < 0.001);
                 if s.echo.is_some() {
                     // It is no longer where it was last sent.
@@ -1248,10 +1252,26 @@ impl InputRuntime {
                     continue;
                 }
                 s.echo = None;
+                // Where the hardware shows the value: the executor's travel,
+                // then the learned range. Its own value on a fader that
+                // can't say when it is let go goes back where the hand
+                // left it (the motor must not pull at a resting hand).
+                let pos = match (own, s.last_hw) {
+                    (true, Some(hw)) if !self.touch_seen.contains(&b.device) => hw,
+                    _ => hw_pos(show, st, b, l),
+                };
+                look = Look::Level(pos);
             }
+            let Some(msg) = feedback_message(b, look, blink_on) else {
+                continue;
+            };
             if s.fb.as_ref() != Some(&msg) {
                 s.fb = Some(msg.clone());
-                if !own && matches!(b.control, Control::PitchBend { .. }) {
+                let moves = !own
+                    || s.last_hw
+                        .zip(level_of(&look))
+                        .is_some_and(|(h, p)| (h - p).abs() > 0.01);
+                if moves && matches!(b.control, Control::PitchBend { .. }) {
                     s.motor_left = MOTOR_TRAVEL;
                 }
                 fb.push(Feedback {
@@ -1378,6 +1398,34 @@ fn edge(ev: &InputEvent, last: Option<f32>) -> Option<bool> {
     (down != was).then_some(down)
 }
 
+/// The executor's hardware fader travel (full when it has none).
+fn travel_of(show: &Show, id: ExecutorId) -> crate::model::Travel {
+    show.executor(id).map(|e| e.travel).unwrap_or_default()
+}
+
+/// The hardware position (0..1 as the control sends it) that shows level
+/// `l` of a binding's target: the executor's travel, then the learned range.
+fn hw_pos(show: &Show, st: &EngineState, b: &Binding, l: f32) -> f32 {
+    let id = match &b.target {
+        InputTarget::ExecutorFader { .. } | InputTarget::RingFader { .. } => {
+            exec_of(show, st, &b.device, &b.target)
+        }
+        _ => None,
+    };
+    let p = id.map_or(l, |id| travel_of(show, id).pos(l));
+    match b.range {
+        Some([lo, hi]) if hi > lo => lo + p * (hi - lo),
+        _ => p,
+    }
+}
+
+fn level_of(look: &Look) -> Option<f32> {
+    match look {
+        Look::Level(l) => Some(*l),
+        _ => None,
+    }
+}
+
 fn exec_for(show: &Show, st: &EngineState, slot: u16, page: Option<u16>) -> Option<ExecutorId> {
     st.executor_at(show, page, slot).ok()
 }
@@ -1460,6 +1508,7 @@ fn drive(
             let slot = show.input.ring(&b.device).fader_slot(*index)?;
             let id = exec_for(show, st, slot, None)?;
             let console = fader_level(show, st, id);
+            let level = travel_of(show, id).value(level);
             if pick_up(b, s, Some(id), console, level) {
                 let _ = st.set_fader(show, id, level, now);
                 s.sent = Some((Some(id), fader_level(show, st, id)));
@@ -1485,7 +1534,9 @@ fn drive(
                 let _ = st.set_fader(show, id, console + d, now);
                 s.sent = Some((Some(id), fader_level(show, st, id)));
                 s.echo = s.sent.map(|x| x.1);
-            } else if pick_up(b, s, Some(id), console, level) {
+            } else if let Some(level) = Some(travel_of(show, id).value(level))
+                .filter(|&l| pick_up(b, s, Some(id), console, l))
+            {
                 // Moved while its key is held: the key's tap is used up.
                 if let Some(t) = st.held_turn.get_mut(&id) {
                     *t = true;
@@ -3260,6 +3311,7 @@ mod tests {
             show.sequences.push(s);
             show.executors.push(crate::model::Executor {
                 release: Default::default(),
+                travel: Default::default(),
                 id: 500 + i as u32,
                 page: 1,
                 slot: 201 + i,
@@ -3350,6 +3402,7 @@ mod tests {
         for (id, page, fixed) in [(600u32, 2u16, false), (601, 3, true)] {
             show.executors.push(crate::model::Executor {
                 release: Default::default(),
+                travel: Default::default(),
                 id,
                 page,
                 slot: 201,
@@ -4028,6 +4081,64 @@ mod tests {
         rt.event(&show, &b, &mut st, &xt([0x90, 104, 127]), 0.0);
         rt.event(&show, &b, &mut st, &xt([0xe0, 0, 64]), 0.0);
         assert!((st.fader(id) - 0.5).abs() < 0.01);
+    }
+
+    /// Moriz, 17 Dec: a dimmer at half travel is full halfway up; pushed
+    /// higher it stays full, and let go the motor takes it back to the line.
+    /// Nothing goes to the motor while the hand is on it.
+    #[test]
+    fn half_travel_is_full_halfway_and_glides_back() {
+        let mut show = sample_show();
+        let (slot, id) = first_exec(&show);
+        show.executors
+            .iter_mut()
+            .find(|e| e.id == id)
+            .unwrap()
+            .travel = crate::model::Travel::new(0.5);
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let b = motor_fader(slot);
+        let mut rt = InputRuntime::default();
+        st.set_fader(&show, id, 0.0, 0.0).unwrap();
+        run(&mut rt, &show, &b, &st, 1.0);
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 127]), 0.0);
+        // A quarter of the way up = half.
+        rt.event(&show, &b, &mut st, &xt([0xe0, 0, 32]), 0.0);
+        assert!((st.fader(id) - 0.5).abs() < 0.01);
+        // Above the line: full, and the motor is left alone while held.
+        rt.event(&show, &b, &mut st, &xt([0xe0, 0, 100]), 0.0);
+        assert_eq!(st.fader(id), 1.0);
+        assert!(run(&mut rt, &show, &b, &st, 1.0).is_empty());
+        // Let go: back to the line (half of 16383).
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 0]), 0.0);
+        assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 64]]);
+        // The motor passing on its way down is not a hand.
+        for msb in [90, 75, 64] {
+            rt.event(&show, &b, &mut st, &xt([0xe0, 0, msb]), 0.0);
+            assert!(run(&mut rt, &show, &b, &st, 0.04).is_empty());
+        }
+        assert_eq!(st.fader(id), 1.0);
+        // The console sets half: the motor goes a quarter up.
+        st.set_fader(&show, id, 0.5, 0.0).unwrap();
+        assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 32]]);
+    }
+
+    /// A learned range also places the motor (it used to go only one way).
+    #[test]
+    fn learned_range_places_the_motor() {
+        let show = sample_show();
+        let (slot, id) = first_exec(&show);
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let mut b = motor_fader(slot);
+        b[0].range = Some([0.0, 0.5]);
+        let mut rt = InputRuntime::default();
+        st.set_fader(&show, id, 1.0, 0.0).unwrap();
+        assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 64]]);
     }
 
     /// Executor On release: the X-Touch's touch notes say when the hand

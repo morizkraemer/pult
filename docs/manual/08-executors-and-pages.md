@@ -146,6 +146,15 @@ works on faders and knobs on screen, and on motor faders that report touch
 fader back. Other hardware faders can't tell Pult that you let go and stay
 where they are: use the **Fader 50 %** key for those.
 
+**Hardware travel** (just below On release): **Full**, **3/4**, **2/3** or
+**1/2** of a hardware fader's way goes from 0 to full. Pult addition for long
+faders (X-Touch): a dimmer set to 1/2 is full halfway up; pushed higher it
+stays full, and a motor fader that reports touch glides back to the halfway
+line when you let go. The motor shows every level on the shorter way (full
+parks at the line) and never pushes while your hand is on the fader. It
+belongs to the executor, so it changes with the page. Faders on screen keep
+their whole length.
+
 ## Priority
 
 Every sequence has a priority: **Lowest, Low, Normal, High, Highest**.
