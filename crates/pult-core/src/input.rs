@@ -882,6 +882,8 @@ impl InputRuntime {
             return vec![];
         }
         let mut out = Vec::new();
+        let touch_dev = self.touch_seen.contains(&ev.device);
+        let touched = self.touched.contains(&key);
         let held_by = self.states.get(&key).and_then(|s| s.held_by);
         let releasing = !pressed(ev);
         let ring_on = !show.input.rings_off && self.ring_on(bindings, &ev.device);
@@ -981,7 +983,10 @@ impl InputRuntime {
                     if let Some(e) = e {
                         out.push(e);
                     }
-                    s.settle = SETTLE;
+                    // A fader that says when the hand is on it rests as
+                    // soon as it is let go: a last report after the touch
+                    // ends must not hold back the motor (Moriz 17 Dec).
+                    s.settle = if touch_dev && !touched { 0.0 } else { SETTLE };
                     if pressed(ev) && !was_down {
                         s.held_by = Some(i);
                     } else if releasing && had.is_some() {
@@ -4113,6 +4118,13 @@ mod tests {
         assert!(run(&mut rt, &show, &b, &st, 1.0).is_empty());
         // Let go: back to the line (half of 16383).
         rt.event(&show, &b, &mut st, &xt([0x90, 104, 0]), 0.0);
+        assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 64]]);
+        // A last report after the hand left doesn't hold the motor back.
+        assert!(run(&mut rt, &show, &b, &st, 1.5).is_empty());
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 127]), 0.0);
+        rt.event(&show, &b, &mut st, &xt([0xe0, 0, 110]), 0.0);
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 0]), 0.0);
+        rt.event(&show, &b, &mut st, &xt([0xe0, 0, 111]), 0.0);
         assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 64]]);
         // The motor passing on its way down is not a hand.
         for msb in [90, 75, 64] {
