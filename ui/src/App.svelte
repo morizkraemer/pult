@@ -185,4 +185,10 @@
   .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel-line); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
   .mode.err { border-color: var(--warn); color: var(--warn); background: #241414; }
   .hl { background: none; border: 0; padding: 0; color: var(--dim); font-size: 11px; }
+  /* Header keys are small to look at but take the whole header height and
+     half the gap on each side as touch area (Moriz: hard to hit). */
+  header button { position: relative; overflow: visible; }
+  header button::after { content: ''; position: absolute; top: -6px; bottom: -6px; left: -7px; right: -7px; }
+  .hl::after { top: -12px; bottom: -12px; }
+  header button:last-child::after { right: -10px; }
 </style>

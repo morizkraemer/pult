@@ -31,7 +31,9 @@
 
 <style>
   .abc { height: 32px; padding: 0 12px; flex: none; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
-  .abc.small { height: 26px; padding: 0 10px; }
+  .abc.small { height: 26px; padding: 0 10px; position: relative; overflow: visible; }
+  /* In the header: the whole header height and half the gap on each side are touch area. */
+  .abc.small::after { content: ''; position: absolute; top: -6px; bottom: -6px; left: -7px; right: -7px; }
   .abc.sus { border-color: #6b2f2f; color: var(--warn); background: #2a1616; }
   .abc.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
 </style>
