@@ -66,13 +66,16 @@ The pop-up follows MA3's Assign menu:
   → next cue), **Cue stack** (current cue and the ones after it), **Next
   cue** (current and next cue with its timing) or **Value** (name and the
   level, big). Masters offer Name and Value.
-  Every label starts with two rows: the name and the level (no %, grey for
-  a Master fader at full; XF/TMP/SPD in front for other fader functions;
-  left out where the fader or dial shows it), then what the executor does:
-  cue number, cue name and `› next` for a sequence (only the cue name for a
-  one-cue sequence, "off" or "5 loaded" when off), "group master", the
-  speed or rate value, or Blackout on the grand master. Short tiles put both
-  rows on one line. The executor number shows only while you type a command
+  Every label has two rows, and what the executor is doing is the big
+  one. While a sequence runs, the big row is the cue number and cue name
+  and the small row above is the executor name with `› next`; when it is
+  off, the name is big and the small row says "off" (or "group master").
+  A loaded cue, a speed or rate value and Blackout are big too. The level
+  sits small at the end of the small row (XF/TMP/SPD in front for other
+  fader functions; left out for a Master fader at full and where the fader
+  or dial shows it). Tiles under 38 px put it on one line: the name small
+  and the cue big, or under 130 px wide the name and cue number.
+  The executor number shows only while you type a command
   (Pult addition), and always on empty executors.
   The cue stack also shows a running X-Fade or Temp fade: the cue it leaves
   dimmed above, the current row filling with the fader and its %.
