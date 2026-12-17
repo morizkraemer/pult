@@ -126,6 +126,12 @@ which surface the playback bar shows (with Auto/Labels/Controls and a height of
 encoder bar, fills the screen, so a small screen can be an encoder bar only, or
 executor displays over the encoders. With Header and View bar both off, a small
 Menu tab sits in the top right corner.
+**Grand master** off hides the encoder bar's Grand Master fader and the B.O.
+key. **Auto panel**: encoder bar and playback bar share one place of 3-5 rows;
+the **Encoders** / **Playbacks** keys on the command line turn each on (both =
+both bars, double height); selecting fixtures shows the encoders, an empty
+selection the playbacks. Menu, ShCuts, Keys and ABC sit in the header; without
+a header they go back under the view bar and onto the command line.
 
 > **Differs from MA3:** a view covers one screen; multi-screen views and views
 > on executors are not built. Views live in the show, not in a user profile.
