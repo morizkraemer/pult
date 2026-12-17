@@ -22,18 +22,33 @@ export function hexRgb(s: string | undefined): Rgb | undefined {
   return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-/** The colour a set of values shows (`wheelOf` = channel for a wheel value). */
+/** The colour a set of values shows. With a unit, wheel values show their
+ *  slot colour; the first wheel (`ColorWheel`) and every further wheel
+ *  (`Color2`, `Color3` …) multiply, like light through both wheels. */
 export function rgbOf(vals: Record<string, number>, wheel?: { show: Show; id: FixtureId }): Rgb | undefined {
+  let base: Rgb | undefined;
   const add = ['ColorR', 'ColorG', 'ColorB', 'ColorW', 'ColorA'].map((a) => vals[a]);
+  const cmy = ['C', 'M', 'Y'].map((c) => vals[`ColorSub_${c}`]);
   if (add.some((v) => v !== undefined)) {
     const [r, g, b, w, a] = add.map((v) => v ?? 0);
-    return [Math.min(1, r + w + a), Math.min(1, g + w + 0.5 * a), Math.min(1, b + w)];
+    base = [Math.min(1, r + w + a), Math.min(1, g + w + 0.5 * a), Math.min(1, b + w)];
+  } else if (cmy.some((v) => v !== undefined)) base = cmy.map((v) => 1 - (v ?? 0)) as Rgb;
+  if (!wheel) return base;
+  const wheels = Object.keys(vals).filter((a) => a === 'ColorWheel' || /^Color\d+$/.test(a)).sort();
+  for (const a of wheels) {
+    const c = hexRgb(rangeAt(channelOf(wheel.show, wheel.id, a), vals[a])?.color);
+    if (c) base = (base ?? [1, 1, 1]).map((v, i) => v * c[i]) as Rgb;
   }
-  const cmy = ['C', 'M', 'Y'].map((c) => vals[`ColorSub_${c}`]);
-  if (cmy.some((v) => v !== undefined)) return cmy.map((v) => 1 - (v ?? 0)) as Rgb;
-  const v = vals.ColorWheel;
-  if (v === undefined || !wheel) return undefined;
-  return hexRgb(rangeAt(channelOf(wheel.show, wheel.id, 'ColorWheel'), v)?.color);
+  return base;
+}
+
+/** First unit in the show that has one of `attrs` (for slot colours of a shared value). */
+export function unitWith(show: Show, attrs: string[]): FixtureId | undefined {
+  for (const f of show.fixtures) {
+    const ids: FixtureId[] = [f.id, ...((modeOf(show, f.id)?.channels ?? []).map((c) => c.cell ?? 0).filter((c, i, a) => c && a.indexOf(c) === i).map((c) => `${f.id}.${c}`))];
+    for (const id of ids) if (unitAttributes(show, id).some((a) => attrs.includes(a))) return id;
+  }
+  return undefined;
 }
 
 /** Attributes a converted colour lands on for one unit. */
@@ -55,7 +70,8 @@ export function convertTargets(show: Show, id: FixtureId): string[] {
 export function presetColor(show: Show, p: Preset): string | undefined {
   const firstOfType = (t: string) => show.fixtures.find((f) => f.fixture_type === t)?.id;
   const f = fixedLevels(p);
-  const rgb = rgbOf(f.shared)
+  const sharedUnit = unitWith(show, Object.keys(f.shared).filter((a) => a === 'ColorWheel' || /^Color\d+$/.test(a)));
+  const rgb = rgbOf(f.shared, sharedUnit === undefined ? undefined : { show, id: sharedUnit })
     ?? Object.entries(f.types).map(([t, v]) => {
       const id = firstOfType(t);
       return rgbOf(v, id === undefined ? undefined : { show, id });

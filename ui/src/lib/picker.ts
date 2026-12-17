@@ -100,18 +100,9 @@ export function parseGels(text: string): Gel[] {
   return out;
 }
 
-/** The colour a unit shows from values (wheels: slot colour, both wheels multiplied). */
+/** The colour a unit shows from values (wheels: slot colour, all wheels multiplied). */
 export function unitRgb(show: Show, id: FixtureId, vals: Record<string, number> | undefined): Rgb | undefined {
-  if (!vals) return undefined;
-  const base = rgbOf(vals, { show, id });
-  const ch2 = channelOf(show, id, 'Color2');
-  const v2 = vals.Color2;
-  if (ch2 && v2 !== undefined) {
-    const r = ch2.ranges?.find((x) => x.from <= v2 + 0.002 && v2 <= x.to + 0.002);
-    const c2 = hexRgb(r?.color);
-    if (c2) return (base ?? [1, 1, 1]).map((v, i) => v * c2[i]) as Rgb;
-  }
-  return base;
+  return vals ? rgbOf(vals, { show, id }) : undefined;
 }
 
 /** A colour wheel of a unit: the first (`ColorWheel`) or `Color2`, `Color3` …. */

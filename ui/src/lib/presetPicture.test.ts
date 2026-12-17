@@ -32,3 +32,22 @@ describe('presetPicture', () => {
     expect(presetPicture(show, preset({ global: { Zoom: 0.3 } }))).toBeUndefined();
   });
 });
+
+describe('wheel colours on the tile', () => {
+  const slots = (c2: string) => [{ from: 0, to: 0.1, name: 'Open', color: '#ffffff' }, { from: 0.2, to: 0.3, name: 'Slot', color: c2 }];
+  const wheelShow = {
+    fixtures: [{ id: 1, fixture_type: 'rush', mode: 'm' }],
+    fixture_types: [{ id: 'rush', manufacturer: 'M', name: 'Rush', modes: [{ name: 'm', footprint: 2, channels: [
+      { attribute: 'ColorWheel', offset: 0, default: 0, ranges: slots('#00ff00') },
+      { attribute: 'Color2', offset: 1, default: 0, ranges: slots('#ff0000') },
+    ] }] }],
+    presets: [],
+  } as unknown as Show;
+  it('shows the colour of wheel 2 when wheel 1 is open', () => {
+    expect(presetPicture(wheelShow, preset({ global: { ColorWheel: 0, Color2: 0.25 } }))).toEqual({ kind: 'color', bands: ['rgb(255,0,0)'] });
+  });
+  it('multiplies both wheels and reads type-level values', () => {
+    const p: Preset = { id: 2, name: 'y', kind: 'all', content: { id: 0, name: '', steps: [{ values: {}, types: { rush: { ColorWheel: 0.25, Color2: 0 } } }], bpm: 60, timing: 2 } as unknown as Phaser };
+    expect(presetPicture(wheelShow, p)).toEqual({ kind: 'color', bands: ['rgb(0,255,0)'] });
+  });
+});
