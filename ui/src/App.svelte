@@ -27,6 +27,7 @@
   import KeyboardDock from './components/KeyboardDock.svelte';
   import KeysPopup from './components/KeysPopup.svelte';
   import { cueNum } from './lib/execDisplay';
+  import ShortcutKeys from './components/ShortcutKeys.svelte';
 
   engine.connect();
   engine.onInput = (m) => controller.handle(m);
@@ -85,8 +86,20 @@
   });
   // Screen settings Show: a screen can drop the header and the window area.
   // Without windows the playback bar (else the encoder bar) takes the free height.
-  const encOn = $derived(scr.bars.encoderBar && rights.canProgram);
-  const fill = $derived(scr.bars.windows !== false ? null : scr.bars.playbackBar ? 'playback' : encOn ? 'encoder' : null);
+  // Auto panel: encoder bar and playback bar share one slot (command line keys switch).
+  const shared = $derived(!!scr.bars.autoPanel && scr.bars.encoderBar && scr.bars.playbackBar && rights.canProgram);
+  const encOn = $derived(scr.bars.encoderBar && rights.canProgram && (!shared || screens.panel === 'encoder'));
+  const pbOn = $derived(scr.bars.playbackBar && (!shared || screens.panel === 'playback'));
+  const fill = $derived(scr.bars.windows !== false ? null : pbOn ? 'playback' : encOn ? 'encoder' : null);
+  // A new selection (Fixture sheet, groups, Layout, command line, any screen)
+  // brings the encoders up; an empty selection goes back to the playbacks.
+  let panelSel = '';
+  $effect(() => {
+    const s = (engine.snap?.state.programmer.selection ?? []).join(',');
+    if (s === panelSel) return;
+    panelSel = s;
+    if (shared) screens.panel = s ? 'encoder' : 'playback';
+  });
   const inputs = $derived(snap?.input?.devices ?? []);
   let clock = $state(new Date());
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
@@ -113,7 +126,8 @@
     <button type="button" class="hl" onclick={() => (screens.menu = 'output')}><span class="m">{#if snap && engine.connected}{snap.output.fps.toFixed(0)} Hz{:else}– Hz{/if}</span></button>
     <button type="button" class="hl" onclick={() => (screens.menu = 'network')}><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span></button>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-    {#if !scr.bars.viewBar}<button type="button" class="hm" onclick={() => (screens.menu = screens.menu ? null : 'display')}>Menu</button>{/if}
+    <ShortcutKeys small />
+    <button type="button" class="hm" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>
   </header>
   {:else if !scr.bars.viewBar}<button type="button" class="hm corner" onclick={() => (screens.menu = screens.menu ? null : 'display')} aria-label="Menu">Menu</button>{/if}
 
@@ -132,7 +146,7 @@
   {#if scr.bars.commandLine && rights.canProgram}<CommandLine />{/if}
   <!-- The Menu is settings, not programming: it gets the encoder bar's and playback bar's room. The command line stays. -->
   {#if encOn && !screens.menu && fill !== 'encoder'}<EncoderBar />{/if}
-  {#if scr.bars.playbackBar && !screens.menu && fill !== 'playback'}<PlaybackBar />{/if}
+  {#if pbOn && !screens.menu && fill !== 'playback'}<PlaybackBar />{/if}
 </div>
 <ScreenPopups />
 <CueListPopup />
@@ -155,6 +169,7 @@
   .bright { color: #d6d6d6; }
   .body { flex: 1; min-height: 0; display: flex; gap: 2px; }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .hm.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
   .hm.corner { position: fixed; top: 0; right: 0; z-index: 5; height: 22px; padding: 0 8px; font-size: 10px; opacity: .75; border-radius: 0 0 0 4px; }

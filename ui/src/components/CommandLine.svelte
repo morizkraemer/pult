@@ -4,20 +4,23 @@
   import { device } from '../lib/device.svelte';
   import { keyboard } from '../lib/keyboard.svelte';
   import { focus } from '../lib/focus.svelte';
-  import { keysPopup } from '../lib/keysPopup.svelte';
   import { shortcuts, keyText, doesText } from '../lib/shortcuts.svelte';
   import { screens } from '../lib/screen.svelte';
-  import { holdAction } from '../lib/swipey.svelte';
   import CmdKey from './CmdKey.svelte';
+  import { cmdKeys } from '../lib/cmdKeys.svelte';
+  import ShortcutKeys from './ShortcutKeys.svelte';
   let input = $state<HTMLInputElement>()!;
   let hist = -1;
-  let vw = $state(1440);
   // On a touchscreen the on-screen command keys do the typing, so tapping the
   // line must not bring up the OS keyboard over half the desk. A hardware
   // keyboard still types. ABC docks Pult's screen keyboard under the desk
   // (canvas board B4); it stays while objects are tapped, until ABC again.
   // With the screen keyboard set to hidden, ABC opens the OS keyboard instead.
   let osKeyboard = $state(false);
+  // Header on: ShCuts, Keys and ABC sit in the header (lib/cmdKeys); here only without it.
+  const inHeader = $derived(screens.screen.bars.header !== false);
+  const bars = $derived(screens.screen.bars);
+  const autoPanel = $derived(bars.autoPanel && bars.encoderBar && bars.playbackBar);
   const pult = $derived(keyboard.target === input && keyboard.docked);
   const mode = $derived(device.touch && !osKeyboard ? 'none' : 'text');
   function abc() {
@@ -30,6 +33,9 @@
     if (osKeyboard) tick().then(() => input.focus());
     else input.blur();
   }
+
+  $effect(() => { cmdKeys.abc = abc; return () => { cmdKeys.abc = null; }; });
+  $effect(() => { cmdKeys.abcOn = osKeyboard || pult; });
 
   function key(e: KeyboardEvent) {
     if (e.key === 'Enter') { hist = -1; ui.run(); }
@@ -54,8 +60,6 @@
   });
 </script>
 
-<!-- A phone has no PC keyboard to make shortcuts of and no room: ShCuts hides (F10 still works). -->
-<svelte:window bind:innerWidth={vw} />
 <div class="cl" data-cmdline-bar>
   <label for="cmdline" class="m dim">Pult&gt;</label>
   <input id="cmdline" class="m" bind:this={input} bind:value={ui.line} onkeydown={key} onblur={() => (osKeyboard = false)} inputmode={mode} data-osk="off" autocomplete="off" spellcheck="false"
@@ -65,22 +69,16 @@
     <!-- What a browse encoder turns (calculator canvas, board D); tap to let go. -->
     <button type="button" class="foc m" title="The browse encoder turns this. Tap to let go." onclick={() => focus.clear()}>◎ {focus.cur.label} · {focus.cur.text()}</button>
   {/if}
-  <!-- MA3 ShCuts (F10): the PC keyboard's letters press command keys. Yellow = on,
-       red = on but standing aside while a name pop-up / calculator / other field takes typing. -->
-  {#if !(device.touch && vw < 700)}
-  <button type="button" class="abc sc" class:on={shortcuts.on && !shortcuts.suspended} class:sus={shortcuts.suspended}
-    onpointerdown={(e) => e.preventDefault()} onclick={() => shortcuts.toggle()} use:holdAction={() => (screens.menu = 'shortcuts')} aria-pressed={shortcuts.on}
-    title={shortcuts.suspended ? 'Keyboard shortcuts paused while typing elsewhere (F10)' : shortcuts.on ? `Keyboard shortcuts on: ${hint} (F10, right-click or hold to edit)` : 'Keyboard shortcuts off: the keyboard types commands (F10, right-click or hold to edit)'}>ShCuts</button>
+  <!-- Auto panel: which bar the shared slot shows; a new selection switches to Encoders. -->
+  {#if autoPanel}
+    <span class="pan">
+      <button type="button" class="abc" class:on={screens.panel === 'encoder'} onpointerdown={(e) => e.preventDefault()} onclick={() => (screens.panel = 'encoder')}>Encoders</button>
+      <button type="button" class="abc" class:on={screens.panel === 'playback'} onpointerdown={(e) => e.preventDefault()} onclick={() => (screens.panel = 'playback')}>Playbacks</button>
+    </span>
   {/if}
   <!-- Clear shortcut (Moriz, 10 Dec): the Clear key itself, MA3's three steps, lit when there is something to clear. -->
   <span class="clr"><CmdKey l="Clear" /></span>
-  <!-- The command section as a pop-up (Command keys window's keys). -->
-  <button type="button" class="abc" class:on={keysPopup.open} onpointerdown={(e) => e.preventDefault()} onclick={() => keysPopup.toggle()}
-    aria-label="Show the command keys" title="Command keys pop-up">Keys</button>
-  {#if device.touch}
-    <button type="button" class="abc" class:on={osKeyboard || pult} onpointerdown={(e) => e.preventDefault()} onclick={abc}
-      aria-label="Show the on-screen keyboard">ABC</button>
-  {/if}
+  {#if !inHeader}<ShortcutKeys />{/if}
 </div>
 
 <style>
@@ -89,9 +87,9 @@
   input::placeholder { color: #444; }
   label { font-size: 11px; }
   .abc { height: 32px; padding: 0 12px; flex: none; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
+  .pan { display: flex; gap: 2px; flex: none; }
   .clr { height: 32px; width: 64px; flex: none; display: flex; }
   .clr :global(.k) { width: 100%; font-size: 11px; }
-  .abc.sus { border-color: #6b2f2f; color: var(--warn); background: #2a1616; }
   .abc.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .foc { height: 30px; flex: none; max-width: 32%; padding: 0 10px; background: var(--sel-bg); border: 1px solid var(--sel); border-radius: 2px;
     color: var(--sel); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

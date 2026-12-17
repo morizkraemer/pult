@@ -81,7 +81,8 @@
     </button>
   {/each}
   </div>
-  <button type="button" class="vb menu" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>
+  <!-- Menu sits in the header; here only when the screen has no header. -->
+  {#if screens.screen.bars.header === false}<button type="button" class="vb menu" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>{/if}
 </nav>
 
 <style>

@@ -57,6 +57,8 @@ class Screens {
   selLayout = $state<number | null>((() => { try { const n = parseInt(localStorage.getItem('pult.selLayout') ?? ''); return Number.isFinite(n) ? n : null; } catch { return null; } })());
   selectLayout(n: number) { this.selLayout = n; try { localStorage.setItem('pult.selLayout', String(n)); } catch { /* private mode */ } }
   menu = $state<Menu>(null);
+  /** Auto panel: which bar the shared slot shows on this browser window. */
+  panel = $state<'encoder' | 'playback'>('playback');
   private pending = $state<Record<string, Pending>>({});
 
   /** The show's ui map with our own unconfirmed writes on top. */

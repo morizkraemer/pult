@@ -14,6 +14,7 @@
   const BARS: { key: keyof Bars; label: string }[] = [
     { key: 'header', label: 'Header' }, { key: 'windows', label: 'Windows' }, { key: 'viewBar', label: 'View bar' }, { key: 'commandLine', label: 'Command line' },
     { key: 'encoderBar', label: 'Encoder bar' }, { key: 'playbackBar', label: 'Playback bar' },
+    { key: 'grandMaster', label: 'Grand master' }, { key: 'autoPanel', label: 'Auto panel' },
   ];
   const clamp = (n: number) => Math.max(2, Math.min(MAX_GRID, n));
   const surfaces = $derived(readControllers(engine.show));
@@ -38,8 +39,8 @@
     <span class="dim">Cells stretch with the window. Windows are scaled to the new grid.</span>
   </div>
   <div class="row"><span class="k">Bars</span>
-    {#each BARS as b}{@const on = s.bars[b.key] !== false}<button type="button" class="btn" class:on onclick={() => screens.setBars({ [b.key]: !on })}>{b.label}</button>{/each}
-    <span class="dim">Any combination. Without Windows the playback bar, else the encoder bar, fills the screen. Without Header and View bar a small Menu key sits in the top right corner. Bars belong to the screen; recalling a view keeps them.</span>
+    {#each BARS as b}{@const on = b.key === 'autoPanel' ? !!s.bars.autoPanel : s.bars[b.key] !== false}<button type="button" class="btn" class:on onclick={() => screens.setBars({ [b.key]: !on })}>{b.label}</button>{/each}
+    <span class="dim">Any combination. Without Windows the playback bar, else the encoder bar, fills the screen. Without Header and View bar a small Menu key sits in the top right corner. Grand master off hides the Grand Master fader and B.O. Auto panel: encoder bar and playback bar take turns in one place; keys on the command line switch, and selecting fixtures brings up the encoders. Bars belong to the screen; recalling a view keeps them.</span>
   </div>
   {#if s.bars.playbackBar}
   <div class="row"><span class="k">Playback bar</span>

@@ -29,7 +29,7 @@
   </div>
   <div class="rt">
   <div class="gs"><ExecSetupToggle size="fill" /></div>
-  <button type="button" class="tile c bo" class:on={engine.snap?.state.blackout} onclick={() => engine.fire({ cmd: 'blackout', on: !engine.snap?.state.blackout })}>B.O.</button>
+  {#if bars.grandMaster !== false}<button type="button" class="tile c bo" class:on={engine.snap?.state.blackout} onclick={() => engine.fire({ cmd: 'blackout', on: !engine.snap?.state.blackout })}>B.O.</button>{/if}
   </div>
 </section>
 

@@ -653,7 +653,7 @@
   {/if}
 {/snippet}
 
-<section class="win bar s{size}" class:inwin={inWindow} class:fill aria-label="Encoder bar" bind:clientWidth={rawW} bind:clientHeight={rawH}>
+<section class="win bar s{size}" class:nogm={screens.screen.bars.grandMaster === false} class:inwin={inWindow} class:fill aria-label="Encoder bar" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if size === 'L'}
     <div class="lg">
       <div class="setcol">{@render settings(true)}</div>
@@ -677,10 +677,10 @@
           <button type="button" class="set c" onclick={(e) => (pop = { kind: 'sel', ...popAt(e) })}><span class="n">SELECTION</span>{selText}</button>
         </div>
       </div>
-      <div class="gm">
+      {#if screens.screen.bars.grandMaster !== false}<div class="gm">
         <div class="set c gmh">Grand Master</div>
         <div class="gmf"><Fader value={gm} label="Grand Master" onChange={(v) => engine.fire({ cmd: 'grand_master', value: v })} /></div>
-      </div>
+      </div>{/if}
     </div>
   {:else}
     <div class="top">
@@ -733,6 +733,7 @@
   .r3 { grid-column: 2; grid-row: 3; display: flex; gap: 2px; min-height: 0; }
   .r3 .encs { flex: 1; }
   .side { width: 140px; flex: none; display: grid; grid-template-rows: 1fr 1fr; gap: 2px; }
+  .bar.nogm .lg { grid-template-columns: 92px minmax(0, 1fr); }
   .gm { grid-column: 3; grid-row: 1 / span 3; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
   .gm .gmh { height: 34px; flex: none; font-size: 10px; }
   .gmf { flex: 1; min-height: 0; display: flex; }
