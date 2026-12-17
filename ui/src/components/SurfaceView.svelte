@@ -31,6 +31,7 @@
   // shape: preview in the Surfaces editor, empty faders still look like faders.
   let { surface, display = 'controls', narrow = false, tiny = false, shape = false }: { surface: Controller; display?: 'controls' | 'labels' | 'info'; narrow?: boolean; tiny?: boolean; shape?: boolean } = $props();
 
+  const labelProto = typeof localStorage !== 'undefined' && localStorage.getItem('pult.labelProto') === 'v2';
   const snap = $derived(engine.snap);
   const page = $derived(snap?.state.page ?? 1);
   const g = $derived(surfaceGrid(surface));
@@ -42,8 +43,11 @@
   const anchorRow = (e: (typeof g.execs)[number]) => g.ys.indexOf((e.main ?? e.key)!.y);
   const labelRows = $derived.by(() => {
     const used = [...new Set(g.execs.map(anchorRow))].sort((a, b) => a - b);
-    const fit = Math.max(1, Math.floor((h || 9999) / (display === 'info' ? 34 : 26)));
-    const rank = (r: number) => ({ fader: 0, knob: 1, key: 2 })[g.rowKind[r]];
+    // Prototype (pult.labelProto = 'v2'): Display tiles keep two rows (40 px a row with gap and rail),
+    // and of rows of one kind, the one with fewest executors assigned on this page goes first.
+    const fit = Math.max(1, Math.floor((h || 9999) / (display === 'info' ? (labelProto ? 40 : 34) : 26)));
+    const unused = (r: number) => labelProto ? g.execs.filter((e) => anchorRow(e) === r && (views.get(e.slot)?.exec?.assignment ?? 'empty') === 'empty').length : 0;
+    const rank = (r: number) => ({ fader: 0, knob: 1, key: 2 })[g.rowKind[r]] * 100 + unused(r);
     const keep = new Set([...used].sort((a, b) => rank(a) - rank(b) || a - b).slice(0, fit));
     return used.filter((r) => keep.has(r));
   });

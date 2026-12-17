@@ -11,7 +11,8 @@
   // one: one row (short tiles); otherwise two.
   // kind: a tiny mark of the control (fader, knob or key) at the end of
   // row 1 (Display-only tiles, where no fader or dial shows it).
-  let { x, page, level = true, one = false, kind }: { x: ExecView; page: number; level?: boolean; one?: boolean; kind?: 'fader' | 'knob' | 'key' } = $props();
+  // compact: two small rows for short tiles (30-44 px). proto: the label-rules prototype (pult.labelProto).
+  let { x, page, level = true, one = false, kind, compact = false, proto = false }: { x: ExecView; page: number; level?: boolean; one?: boolean; kind?: 'fader' | 'knob' | 'key'; compact?: boolean; proto?: boolean } = $props();
   const L = $derived(execLabel(engine.show, engine.snap, x));
   const e = $derived(x.exec);
   const xg = $derived(exclusiveGroup(engine.show, e));
@@ -20,21 +21,27 @@
   const narrow = $derived(w > 0 && w < 90);
   const wide = $derived(w >= 200);
   const num = $derived(`${e?.fixed ? e.page : page}.${x.slot}`);
-  const lv = $derived(level && L.level !== '' && !(narrow && one));
+  // Prototype: a Master at full shows no level (nothing to look at). Narrower than 120 px:
+  // tags, the control mark and › next go, then the name and cue text ellipsize.
+  const tight = $derived(proto && w > 0 && w < 120);
+  const lv = $derived(level && L.level !== '' && !(narrow && one) && !(proto && L.full));
+  // Two rows (prototype): row 1 is the name, the level goes to the end of row 2.
+  const lvDown = $derived(proto && !one && lv && !!L.line);
+  const showNext = $derived(!narrow && !(proto ? tight : false));
   const p = $derived(L.line?.progress != null ? `${Math.round(L.line.progress * 100)}%` : null);
 </script>
 
-<div class="el" class:one class:narrow bind:clientWidth={w}>
+<div class="el" class:one class:narrow class:compact class:proto bind:clientWidth={w}>
   <div class="r1">
     {#if typing || !e}<span class="m num" class:lit={typing}>{narrow ? x.slot : num}</span>{/if}
     <span class="nm">{L.name}</span>
     {#if one && L.line && !(L.line.tone === 'dim' && L.line.text !== 'off')}{@render line(true)}{/if}
-    {#if e?.fixed && !narrow}<span class="tag fx">FIX</span>{/if}
-    {#if xg && !narrow}<span class="tag xg" title="Exclusive group {xg}">X{xg}</span>{/if}
-    {#if lv}<span class="m lv" class:full={L.full}>{#if L.fn}<span class="fn">{L.fn}</span>{/if}{L.level}</span>{/if}
-    {#if kind}<span class="mkb" class:solo={!lv}>{@render mark()}</span>{/if}
+    {#if e?.fixed && !narrow && !tight}<span class="tag fx">FIX</span>{/if}
+    {#if xg && !narrow && !tight}<span class="tag xg" title="Exclusive group {xg}">X{xg}</span>{/if}
+    {#if lv && !lvDown}<span class="m lv" class:full={L.full}>{#if L.fn}<span class="fn">{L.fn}</span>{/if}{L.level}</span>{/if}
+    {#if kind && !tight}<span class="mkb" class:solo={!lv || lvDown}>{@render mark()}</span>{/if}
   </div>
-  {#if !one}
+  {#if !one && !(proto && !e)}
     {#if L.line}{@render line(false)}{:else}<div class="r2 empty"></div>{/if}
   {/if}
 </div>
@@ -43,9 +50,12 @@
   <div class="r2 {L.line?.tone ?? ''}" class:inline class:fading={p != null} style:--p={p}>
     {#if L.line?.num}<span class="m cn">{L.line.num}</span>{/if}
     {#if !(inline && narrow && L.line?.num)}<span class="ct">{L.line?.text}</span>{/if}
-    {#if L.line?.next && !narrow}<span class="nx"><span class="m">› {L.line.next}</span>{#if wide && !inline && L.line.nextName}<span class="nn">{L.line.nextName}</span>{/if}</span>{/if}
+    {#if L.line?.next && showNext}<span class="nx"><span class="m">› {L.line.next}</span>{#if wide && !inline && L.line.nextName}<span class="nn">{L.line.nextName}</span>{/if}</span>{/if}
+    {#if !inline && lvDown}{@render lvl()}{/if}
   </div>
 {/snippet}
+
+{#snippet lvl()}<span class="m lv" class:full={L.full}>{#if L.fn}<span class="fn">{L.fn}</span>{/if}{L.level}</span>{/snippet}
 
 {#snippet mark()}
   <svg class="mk" viewBox="0 0 10 12" aria-label={kind}>
@@ -89,5 +99,15 @@
   .r2.load .cn, .r2.load .ct { color: #e2b93b; }
   .r2.warn .ct { color: #e8775a; }
   .r2.value .ct { color: #e2b93b; font-family: var(--mono); }
+  .compact { gap: 1px; }
+  .compact .r1 { height: 15px; }
+  .compact .nm { font-size: 12px; }
+  .compact .r2 { height: 13px; font-size: 10px; }
+  .compact .cn, .compact .nx { font-size: 9px; }
+  .compact .lv { font-size: 10px; }
+  /* One row (prototype): the name keeps its width, the cue chip gives way first. */
+  .proto.one .nm { flex: 0 0 auto; max-width: 100%; }
+  .proto.one .r2.inline { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  .nx ~ .lv { margin-left: 6px; }
   .r2.fading { background: linear-gradient(to right, color-mix(in srgb, var(--run) 45%, transparent) var(--p), color-mix(in srgb, var(--run) 8%, transparent) var(--p)); }
 </style>

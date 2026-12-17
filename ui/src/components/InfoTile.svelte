@@ -21,18 +21,21 @@
   const mode = $derived(modeFor(engine.show, x));
   const words = $derived(`Executor ${e?.fixed ? e.page : page}.${x.slot}`);
   let w = $state(0), h = $state(0);
-  const short = $derived(h > 0 && h < 44);
+  // Prototype (localStorage pult.labelProto = 'v2'): two compact rows down to 30 px, one row only below.
+  const proto = typeof localStorage !== 'undefined' && localStorage.getItem('pult.labelProto') === 'v2';
+  const short = $derived(h > 0 && h < (proto ? 30 : 44));
+  const compact = $derived(proto && h > 0 && h < 44);
   const wide = $derived(w >= 260 && mode !== 'name');
   const tap = displayTap(() => e, () => words);
 </script>
 
-<button type="button" class="it" class:wide class:off={!on} class:run={x.running} class:sel={selected} class:short
+<button type="button" class="it" class:wide class:off={!on} class:run={x.running} class:sel={selected} class:short class:compact
   bind:clientWidth={w} bind:clientHeight={h} onclick={tap.click}
   onpointerdown={tap.down} onpointerup={tap.up} onpointerleave={tap.up} onpointercancel={tap.up}
   use:holdAction={e && rights.canProgram && !holdsTap(engine.show, e) ? () => openExecutor(e.id) : null}
   oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   <div class="l">
-    <ExecLabel {x} {page} one={short} {kind} />
+    <ExecLabel {x} {page} one={short} {compact} {proto} {kind} />
     {#if !short && mode !== 'name' && !wide && h >= 70}<ExecBody {x} {mode} small />{/if}
   </div>
   {#if wide && !short}<div class="r"><ExecBody {x} {mode} small={h < 70} /></div>{/if}
@@ -49,4 +52,6 @@
   .r { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-left: 1px solid #2a2a2a; padding-left: 8px; }
   .short { align-items: center; padding: 2px 6px; }
   .short .l { justify-content: center; }
+  .compact { padding: 2px 6px; }
+  .compact .l { justify-content: center; }
 </style>
