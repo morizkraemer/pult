@@ -10,16 +10,18 @@
   import SurfaceView from './SurfaceView.svelte';
   import ExecSetupToggle from './ExecSetupToggle.svelte';
 
+  let { fill = false }: { fill?: boolean } = $props();
   const bars = $derived(screens.screen.bars);
+  let fillH = $state(0);
   const surface = $derived(pickSurface(engine.show, bars.playbackSurface));
   const rows = $derived(bars.playbackRows ?? 1);
-  const height = $derived(rows * 64);
+  const height = $derived(fill ? fillH : rows * 64);
   const NEED = { fader: 170, knob: 72, key: 36 } as const;
   const needs = $derived(surface ? surfaceGrid(surface).rowKind.reduce((n, k) => n + NEED[k], 6) : 0);
   const display = $derived(bars.playbackDisplay && bars.playbackDisplay !== 'auto' ? bars.playbackDisplay : height >= needs ? 'controls' : 'labels');
 </script>
 
-<section class="pbar" aria-label="Playback bar" style="height:{height}px">
+<section class="pbar" class:fill aria-label="Playback bar" style={fill ? '' : `height:${height}px`} bind:clientHeight={fillH}>
   <div class="pg"><PageSelector size="tile" /></div>
   <div class="lb">
     {#if surface}<SurfaceView {surface} {display} narrow />
@@ -33,6 +35,7 @@
 
 <style>
   .pbar { flex: none; display: flex; gap: 2px; }
+  .pbar.fill { flex: 1; min-height: 0; }
   .pg { width: 84px; flex: none; }
   .lb { flex: 1; min-width: 0; min-height: 0; }
   .lb :global(.sv) { padding: 0; }

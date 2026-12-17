@@ -9,8 +9,10 @@
 
   const s = $derived(screens.screen);
   let other = $state('');
+  // Any combination: e.g. Encoder bar alone = an encoder screen; Playback bar
+  // (Display only) + Encoder bar = executor displays over the encoders.
   const BARS: { key: keyof Bars; label: string }[] = [
-    { key: 'viewBar', label: 'View bar' }, { key: 'commandLine', label: 'Command line' },
+    { key: 'header', label: 'Header' }, { key: 'windows', label: 'Windows' }, { key: 'viewBar', label: 'View bar' }, { key: 'commandLine', label: 'Command line' },
     { key: 'encoderBar', label: 'Encoder bar' }, { key: 'playbackBar', label: 'Playback bar' },
   ];
   const clamp = (n: number) => Math.max(2, Math.min(MAX_GRID, n));
@@ -36,8 +38,8 @@
     <span class="dim">Cells stretch with the window. Windows are scaled to the new grid.</span>
   </div>
   <div class="row"><span class="k">Bars</span>
-    {#each BARS as b}<button type="button" class="btn" class:on={s.bars[b.key]} onclick={() => screens.setBars({ [b.key]: !s.bars[b.key] })}>{b.label}</button>{/each}
-    <span class="dim">Bars belong to the screen; recalling a view keeps them.</span>
+    {#each BARS as b}{@const on = s.bars[b.key] !== false}<button type="button" class="btn" class:on onclick={() => screens.setBars({ [b.key]: !on })}>{b.label}</button>{/each}
+    <span class="dim">Any combination. Without Windows the playback bar, else the encoder bar, fills the screen. Without Header and View bar a small Menu key sits in the top right corner. Bars belong to the screen; recalling a view keeps them.</span>
   </div>
   {#if s.bars.playbackBar}
   <div class="row"><span class="k">Playback bar</span>
@@ -50,7 +52,8 @@
     {/each}
     <span class="sep"></span>
     <span class="k2">Height</span>
-    {#each [1, 2, 3, 4] as n}<button type="button" class="btn" class:on={(s.bars.playbackRows ?? 1) === n} onclick={() => screens.setBars({ playbackRows: n })}>{n} row{n === 1 ? '' : 's'}</button>{/each}
+    {#if s.bars.windows === false}<span class="dim2">fills the screen</span>{:else}
+    {#each [1, 2, 3, 4] as n}<button type="button" class="btn" class:on={(s.bars.playbackRows ?? 1) === n} onclick={() => screens.setBars({ playbackRows: n })}>{n} row{n === 1 ? '' : 's'}</button>{/each}{/if}
     <span class="dim">Auto: faders, dials and keys when the bar is tall enough, else slim labels. Display only: no keys or knobs, just what each executor shows.</span>
   </div>
   {/if}
@@ -69,6 +72,7 @@
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 56px; border-bottom: 1px solid #242424; padding: 6px 12px; }
   .sep { width: 16px; }
   .k2 { color: #a8a8a8; }
+  .dim2 { color: var(--dim); }
   .k { width: 130px; flex: none; color: #a8a8a8; }
   .val { min-width: 70px; color: var(--bright); font-size: 14px; }
   .btn { height: 44px; min-width: 44px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }

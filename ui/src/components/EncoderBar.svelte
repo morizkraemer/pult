@@ -48,10 +48,11 @@
   const winCells = cellsContext();
   const W = $derived(layoutPx(winCells, rawW, 0).w);
   const H = $derived(layoutPx(winCells, 0, rawH).h);
-  let { inWindow = false }: { inWindow?: boolean } = $props();
+  // fill: the screen has no window area, so the bar takes the free height.
+  let { inWindow = false, fill = false }: { inWindow?: boolean; fill?: boolean } = $props();
   // Board B: large ≥ 1100 px, medium ≥ 620 px, else small.
   // A short window (2 rows) has no room for the three large rows.
-  const size = $derived<'L' | 'M' | 'S'>((W === 0 || W >= 1100) && (!inWindow || H === 0 || H >= 170) ? 'L' : W >= 620 ? 'M' : 'S');
+  const size = $derived<'L' | 'M' | 'S'>((W === 0 || W >= 1100) && (!(inWindow || fill) || H === 0 || H >= 170) ? 'L' : W >= 620 ? 'M' : 'S');
   const PER_PAGE = $derived(size === 'L' ? 5 : size === 'M' ? 4 : 2);
   let menu = $state<'set' | 'more' | null>(null);
   $effect(() => { if (size === 'L') menu = null; });
@@ -652,7 +653,7 @@
   {/if}
 {/snippet}
 
-<section class="win bar s{size}" class:inwin={inWindow} aria-label="Encoder bar" bind:clientWidth={rawW} bind:clientHeight={rawH}>
+<section class="win bar s{size}" class:inwin={inWindow} class:fill aria-label="Encoder bar" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if size === 'L'}
     <div class="lg">
       <div class="setcol">{@render settings(true)}</div>
@@ -715,6 +716,7 @@
   .bar.sL { height: 200px; }
   .bar.sM, .bar.sS { height: 160px; flex-direction: column; gap: 3px; }
   .bar.inwin { height: 100%; border: 0; }
+  .bar.fill { flex: 1; min-height: 0; height: auto; }
   .lg { flex: 1; min-height: 0; display: grid; gap: 3px; grid-template-columns: 92px minmax(0, 1fr) 72px; grid-template-rows: 34px 34px minmax(0, 1fr); }
   .setcol { grid-column: 1; grid-row: 1 / span 3; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); row-gap: 3px; }
   .r1, .r2 { grid-column: 2; display: flex; gap: 2px; min-width: 0; }

@@ -59,6 +59,10 @@ export interface View {
 
 export interface Bars {
   viewBar: boolean; commandLine: boolean; encoderBar: boolean; playbackBar: boolean;
+  /** The status header along the top (MA3 Show Control Bar). Off: the view bar, or a small corner key, opens the Menu. */
+  header?: boolean;
+  /** The window area. Off: the playback bar (else the encoder bar) takes the free height, e.g. an encoder-only screen. */
+  windows?: boolean;
   /** The surface the playback bar shows (Menu > Surfaces id); unset = the first touch fader surface, else the first. */
   playbackSurface?: string;
   /** auto: controls when they fit, else labels. */
@@ -351,6 +355,8 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
       viewBar: bars.viewBar !== false, commandLine: bars.commandLine !== false,
       encoderBar: typeof bars.encoderBar === 'boolean' ? bars.encoderBar : d.bars.encoderBar,
       playbackBar: bars.playbackBar !== false,
+      ...(bars.header === false ? { header: false } : {}),
+      ...(bars.windows === false ? { windows: false } : {}),
       ...(typeof bars.playbackSurface === 'string' ? { playbackSurface: bars.playbackSurface } : {}),
       ...(bars.playbackDisplay === 'labels' || bars.playbackDisplay === 'controls' || bars.playbackDisplay === 'info' ? { playbackDisplay: bars.playbackDisplay } : {}),
       ...(typeof bars.playbackRows === 'number' ? { playbackRows: Math.max(1, Math.min(4, Math.round(bars.playbackRows))) } : {}),

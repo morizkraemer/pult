@@ -83,12 +83,17 @@
     if (snap.state.blind) sawBlind = true;
     else if (sawBlind) { ui.editing = null; sawBlind = false; }
   });
+  // Screen settings Show: a screen can drop the header and the window area.
+  // Without windows the playback bar (else the encoder bar) takes the free height.
+  const encOn = $derived(scr.bars.encoderBar && rights.canProgram);
+  const fill = $derived(scr.bars.windows !== false ? null : scr.bars.playbackBar ? 'playback' : encOn ? 'encoder' : null);
   const inputs = $derived(snap?.input?.devices ?? []);
   let clock = $state(new Date());
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
 </script>
 
 <div class="app">
+  {#if scr.bars.header !== false}
   <header>
     <span class="brand">Pult</span>
     <button type="button" class="hl" onclick={() => (screens.menu = 'backup')}>Show <span class="m bright">{snap?.show.name ?? '…'}{snap?.show.version ? `.v${String(snap.show.version).padStart(4, '0')}` : ''}{snap?.show.dirty ? ' *' : ''}</span></button>
@@ -110,12 +115,15 @@
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
     {#if !scr.bars.viewBar}<button type="button" class="hm" onclick={() => (screens.menu = screens.menu ? null : 'display')}>Menu</button>{/if}
   </header>
+  {:else if !scr.bars.viewBar}<button type="button" class="hm corner" onclick={() => (screens.menu = screens.menu ? null : 'display')} aria-label="Menu">Menu</button>{/if}
 
   <div class="body">
     <main>
       {#if !engine.show}
         <div class="wait dim">Waiting for the engine…</div>
       {:else if screens.menu}<Menu />
+      {:else if fill === 'encoder'}<EncoderBar fill />
+      {:else if fill === 'playback'}<PlaybackBar fill />
       {:else}<ScreenGrid />{/if}
     </main>
     {#if scr.bars.viewBar}<ViewBar />{/if}
@@ -123,8 +131,8 @@
   <!-- Command line above the encoder bar (Moriz, 9 Dec); MA3 has it below. -->
   {#if scr.bars.commandLine && rights.canProgram}<CommandLine />{/if}
   <!-- The Menu is settings, not programming: it gets the encoder bar's and playback bar's room. The command line stays. -->
-  {#if scr.bars.encoderBar && rights.canProgram && !screens.menu}<EncoderBar />{/if}
-  {#if scr.bars.playbackBar && !screens.menu}<PlaybackBar />{/if}
+  {#if encOn && !screens.menu && fill !== 'encoder'}<EncoderBar />{/if}
+  {#if scr.bars.playbackBar && !screens.menu && fill !== 'playback'}<PlaybackBar />{/if}
 </div>
 <ScreenPopups />
 <CueListPopup />
@@ -149,6 +157,7 @@
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
+  .hm.corner { position: fixed; top: 0; right: 0; z-index: 5; height: 22px; padding: 0 8px; font-size: 10px; opacity: .75; border-radius: 0 0 0 4px; }
   .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel-line); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
   .mode.err { border-color: var(--warn); color: var(--warn); background: #241414; }
   .hl { background: none; border: 0; padding: 0; color: var(--dim); font-size: 11px; }
