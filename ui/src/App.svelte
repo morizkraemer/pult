@@ -14,6 +14,7 @@
   import { rights, RIGHTS } from './lib/rights.svelte';
   import StoreOptions from './components/StoreOptions.svelte';
   import CopyOptions from './components/CopyOptions.svelte';
+  import DeleteAsk from './components/DeleteAsk.svelte';
   import RecookPopup from './components/RecookPopup.svelte';
   import StoreSettings from './components/StoreSettings.svelte';
   import PresetSettings from './components/PresetSettings.svelte';
@@ -181,6 +182,7 @@
 <Swipey />
 <StoreOptions />
 <CopyOptions />
+<DeleteAsk />
 <RecookPopup />
 <StoreSettings />
 <PresetSettings />

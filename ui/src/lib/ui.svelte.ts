@@ -4,7 +4,7 @@
 import { storePrefs } from './storePrefs.svelte';
 import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
-import { currentName, parse, pressFunction, plan, tokenize, type Context, type CopyAsk, type CopyOption, type StoreAsk, type PresetScope } from './commandline';
+import { currentName, parse, pressFunction, plan, tokenize, type Context, type CopyAsk, type CopyOption, type DeleteAsk, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import type { Executor, PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
@@ -72,6 +72,8 @@ class Ui {
   storeAsk = $state<StoreAsk | null>(null);
   /** Copy / Move onto a taken slot: the line and what the pop-up offers. */
   copyAsk = $state<(CopyAsk & { text: string; verb: string }) | null>(null);
+  /** Delete of sequences on executors or running: the pop-up asks first. */
+  deleteAsk = $state<(DeleteAsk & { text: string }) | null>(null);
   /** Preset whose settings pop-up is open (Swipey Settings on a preset tile). */
   presetSettings = $state<number | null>(null);
   /** Cue being edited in Blind (Edit Cue). */
@@ -120,6 +122,7 @@ class Ui {
       stepped: this.stepHeld,
       storeDefaults: storePrefs.get(),
       pools: { view: screens.views, macro: this.macros, layout: readLayouts(show.ui) },
+      running: engine.snap?.playbacks.map((pb) => pb.sequence) ?? [],
     };
   }
 
@@ -153,6 +156,12 @@ class Ui {
       if (p.copyAsk) {
         this.copyAsk = { ...p.copyAsk, text: text.replace(/\s+\/(merge|overwrite|swap)\b/gi, ''), verb: tokenize(text)[0]?.toLowerCase().startsWith('mo') ? 'Move' : 'Copy' };
         this.echo = { text: `${text}: ${p.copyAsk.target} is not empty`, error: false };
+        if (!quiet && this.line.trim() === text) this.line = '';
+        return true;
+      }
+      if (p.deleteAsk) {
+        this.deleteAsk = { ...p.deleteAsk, text };
+        this.echo = { text: `${text}: changes the stage output`, error: false };
         if (!quiet && this.line.trim() === text) this.line = '';
         return true;
       }
@@ -495,6 +504,14 @@ class Ui {
     const a = this.copyAsk;
     this.copyAsk = null;
     if (a && option) await this.run(`${a.text} /${option}`);
+  }
+
+  /** Carries out the Delete pop-up's choice. */
+  async deleteWith(ok: boolean) {
+    const a = this.deleteAsk;
+    this.deleteAsk = null;
+    if (a && ok) await this.run(`${a.text} /force`);
+    else if (a) this.echo = { text: `${a.text}: cancelled`, error: false };
   }
 
   private fail(msg: string) {

@@ -789,3 +789,16 @@ describe('Copy / Move Layout elements', () => {
     expect(() => plan(parse('Copy Layout 1.3'), ctx())).toThrow();
   });
 });
+
+describe('Delete Sequence asks before it changes the stage output (MA3)', () => {
+  const two = { ...show, sequences: [...show.sequences, { ...show.sequences[0], id: 2, name: 'Idle' }, { ...show.sequences[0], id: 3, name: 'Chase' }] };
+  it('asks for a sequence on an executor or running, lists only those', () => {
+    expect(run('Delete Sequence 1', { show: two })).toEqual({ commands: [], deleteAsk: { sequences: [{ id: 1, name: 'Main', executors: ['1.1'], running: false }] } });
+    expect(run('Delete Sequence 1 Thru 3', { show: two, running: [3] }).deleteAsk?.sequences.map((s) => s.id)).toEqual([1, 3]);
+  });
+  it('deletes straight away when nothing plays it, or with /force or /NoConfirmation', () => {
+    expect(run('Delete Sequence 2', { show: two }).commands).toEqual([{ cmd: 'edit', op: 'delete_sequence', id: 2 }]);
+    for (const o of ['force', 'NoConfirmation', 'nc'])
+      expect(run(`Delete Sequence 1 /${o}`, { show: two }).commands).toEqual([{ cmd: 'edit', op: 'delete_sequence', id: 1, force: true }]);
+  });
+});

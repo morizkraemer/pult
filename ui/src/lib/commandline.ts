@@ -548,6 +548,8 @@ export interface Context {
   storeDefaults?: StoreDefaults;
   /** Views, macros and layouts as the screen has them (kept in the ui map, not the show), for taken slots and names. */
   pools?: UiPools;
+  /** Sequences playing now, so Delete can ask before it changes the stage output. */
+  running?: number[];
 }
 
 export type Shield = 'off' | 'up_from_zero' | 'above_zero';
@@ -600,6 +602,8 @@ export interface Plan {
   storeAsk?: StoreAsk;
   /** Copy / Move onto an occupied slot: ask which option to run it with (MA3 pop-up). */
   copyAsk?: CopyAsk;
+  /** Delete of sequences that are on executors or running: ask first (MA3 asks before Delete changes the stage output). */
+  deleteAsk?: DeleteAsk;
   /** Edit Cue: load the cue into the programmer and work in Blind. */
   editCue?: { sequence: number; number: number };
   /** MA3 Help: open the manual (with a search for the rest of the line). */
@@ -614,6 +618,13 @@ export type LayoutAction =
 /** Copy or Move onto a slot that holds something: the pop-up re-runs the
  * line with one of these options. */
 export interface CopyAsk { target: string; options: CopyOption[] }
+
+/** A sequence Delete would take off executors or stop: the pop-up lists them,
+ * Delete re-runs the line with /force. */
+export interface DeleteAsk { sequences: { id: number; name: string; executors: string[]; running: boolean }[] }
+
+/** Options that skip the Delete pop-up: Pult's /force and MA3's /NoConfirmation (/nc, /n). */
+const NO_CONFIRM = ['force', 'noconfirmation', 'nc', 'n'];
 const COPY_OPTIONS: CopyOption[] = ['merge', 'overwrite', 'swap'];
 
 /** Appearances: open the editor, label, or set the look of ui-map objects
@@ -1198,9 +1209,17 @@ export function plan(p: Parsed, ctx: Context): Plan {
 
     case 'delete': {
       if (!first) throw new Error('Delete what?');
-      const force = p.options.includes('force');
+      const force = p.options.some((o) => NO_CONFIRM.includes(o));
       if (isPool(first.kind) && first.kind !== 'preset') {
         const def = POOLS[first.kind], ids = expand(first);
+        if (first.kind === 'sequence' && !force) {
+          const sequences = ctx.show.sequences.filter((s) => ids.includes(s.id)).map((s) => ({
+            id: s.id, name: s.name,
+            executors: ctx.show.executors.filter((e) => typeof e.assignment === 'object' && e.assignment && 'sequence' in e.assignment && e.assignment.sequence === s.id).map((e) => `${e.page}.${e.slot}`),
+            running: !!ctx.running?.includes(s.id),
+          })).filter((x) => x.executors.length || x.running);
+          if (sequences.length) return { commands: [], deleteAsk: { sequences } };
+        }
         if (def.home === 'ui') return { commands: [], pool: { kind: first.kind, op: 'delete', ids } };
         const commands = def.remove!(ids, force).map((e) => ({ cmd: 'edit', ...e }));
         // Objects in the ui map (macros, views, layouts) lose a deleted appearance too.
