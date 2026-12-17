@@ -21,7 +21,7 @@
   import { presetPhaser, stripFixed } from '../lib/phaser';
   import { unitExists } from '../lib/fixtureId';
   import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
-  import { isNeutral, places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
+  import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks } from '../lib/types';
   import LookSvg from '../components/LookSvg.svelte';
   import AppearanceField from '../components/AppearanceField.svelte';
@@ -706,7 +706,6 @@
   /** What a MAtricks object sets: the fields that differ from plain (layers that are set). */
   const mxSet = (m: StoredMatricks['matricks']) => (['x', 'y', 'z'] as const).flatMap((ax) => Object.entries(m[ax]).filter(([k, v]) => v !== null && v !== undefined && JSON.stringify(v) !== JSON.stringify(mxPlain(k))).map(([k, v]) => ({ ax, k, v })));
   /** The target holds the source: Merge, every feature the source sets is in the target as the source has it; Overwrite, the same settings. */
-  const mxNeutral = (id: number) => { const m = mxPool.find((x) => x.id === id); return !!m && isNeutral(toMatricks(m.matricks)); };
   const mxHolds = (a: number, b: number, mode?: 'overwrite') => {
     const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b);
     const top = ['shuffle_mode', 'invert_style', 'transform', 'align'] as const;
@@ -741,8 +740,7 @@
     const o = i.obj;
     if (!o) return false;
     if (i.action === 'into' && i.into) {
-      // An off object (Wings off, Phase off, …) never lights its element: choosing it turns the element off.
-      if (o.kind === 'matricks') return !mxNeutral(Number(o.id)) && mxHolds(Number(o.id), Number(i.into), i.intoMode);
+      if (o.kind === 'matricks') return mxHolds(Number(o.id), Number(i.into), i.intoMode);
       if (o.kind === 'preset') return presetHolds(presetOf(String(o.id)), presetOf(i.into));
       if (o.kind === 'group') { const d = show?.groups.find((g) => g.id === Number(i.into)), s = show?.groups.find((g) => g.id === Number(o.id)); return !!s && !!d && s.fixtures.length > 0 && s.fixtures.every((f) => d.fixtures.includes(f)); }
     }
@@ -755,9 +753,7 @@
     if (!i.obj || (i.menu?.length ?? 0) < 2) return i;
     const id = i.menu!.find((x) => litOf(withId(i, x)));
     // Lit: the active object's name (the element's own text gives way); none lit: the element's text.
-    // None lit: the element's text, else the first entry that is not an off object.
-    const first = (i.obj.kind === 'matricks' && i.menu!.find((x) => !mxNeutral(Number(x)))) || i.menu![0];
-    return id === undefined ? { ...i, obj: { ...i.obj, id: first } } : { ...i, obj: { ...i.obj, id }, text: undefined };
+    return id === undefined ? { ...i, obj: { ...i.obj, id: i.menu![0] } } : { ...i, obj: { ...i.obj, id }, text: undefined };
   }
   /** A preset's picture (as on its pool tile), for lists of presets. */
   const picOf = (kind: ElemObjKind, id: number | string) => { if (kind !== 'preset' || !show) return undefined; const p = presetOf(String(id)); return p ? presetPicture(show, p) : undefined; };

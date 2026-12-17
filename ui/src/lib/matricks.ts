@@ -30,8 +30,6 @@ export const hasLayers = (m: Matricks) => m.active && axes(m).some(hasLayersOf);
 export const axisUsed = (a: MatricksAxis) => !gridOff(a) || a.invert || hasLayersOf(a);
 /** Any setting at all, also with Active off (the window's Reset / pool). */
 export const anyUsed = (m: Matricks) => axes(m).some(axisUsed) || m.align !== 'off';
-/** Neutral: an "off" pool object (Wings 1, Shuffle 0, Phase 0→0, Fade 0→0, …): set, but it splits and spreads nothing. */
-export const isNeutral = (m: Matricks) => axes(m).every((a) => gridOff(a) && LAYERS.every(({ id }) => !a[id] || (a[id] as number[]).every((v) => !v)));
 
 /** Fisher-Yates with the engine's xorshift (u64): same seed, same order. */
 export function shuffled(seed: number, n: number): number[] {
