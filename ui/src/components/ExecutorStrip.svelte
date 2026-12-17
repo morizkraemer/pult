@@ -98,7 +98,9 @@
   .lcd { height: 48px; flex: none; text-align: left; padding: 4px 6px; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px;
     display: flex; flex-direction: column; color: #e0e0e0; min-width: 0; }
   .lcd.run { border-top: 3px solid var(--run); }
-  .lcd.stack { height: 112px; gap: 1px; }
+  /* Short tile: the cue stack / level display gives way first (down to the plain label), then the fader, so the key always shows. */
+  .lcd.stack { height: 112px; flex-shrink: 1000; min-height: 48px; overflow: hidden; gap: 1px; }
+  .col.col > :global(.fader) { flex: 1 1 40px; }
   /* MA3: the executor label shows its sequence's appearance. */
   .lcd.lk { position: relative; overflow: hidden; }
   .lcd.lk > :global(*) { position: relative; text-shadow: 0 0 2px #000, 0 0 3px #000; }
