@@ -118,8 +118,8 @@ MA3's Store Default changes what a fixture rests at when nothing controls it
 (its default value), for the selected fixtures only.
 
 1. Select the fixtures.
-2. Give them the values that should become their defaults (encoder, preset,
-   `At`).
+2. Give them the values that should become their defaults (encoder,
+   `At`, or a called preset).
 3. `Store Default`.
 
 From then on those values are what Release, `At Default` and an idle fixture

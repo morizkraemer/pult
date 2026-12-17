@@ -106,6 +106,9 @@ the engine dot for Network.
 - **Shows** lists saved shows (**Load latest**, tap twice).
 - **Versions** lists every saved version of this show (**Load**, tap twice).
   Loading resets playback and the programmer.
+- **Download** saves the show (or a version from the lists) as a file on the
+  device the browser runs on; **Upload** sends a show file to Pult as a new
+  version without loading it (load it from Shows). MA3's Save/Load to USB.
 
 **Autosave:** every change is written to `shows/autosave.json` within a second.
 After a crash or restart Pult comes back exactly where it was, including what

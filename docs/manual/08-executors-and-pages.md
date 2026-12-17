@@ -42,6 +42,10 @@ Executors stacked directly on top of each other in one column of a surface (for 
 | Take executors off again | Drag the edge back (one **Oops** undoes a whole drag) |
 | Spread from the list | **Setup**, tap the empty slot under or over the sequence, pick **Spread … here** |
 
+Speed masters and the rate master spread the same way: dragging the edge in
+Setup adds executors with the next of Learn, Half, Double, Speed1 (rate
+master: Half, Double, Rate1), and all faders of one master stay at one level.
+
 With **Display only** the spread is one display over the whole strip. Executor settings of any executor in a spread show the whole strip: the strip's Display part, then each knob (with its own Display, None by default), fader and key of the strip with its number; tap one to change it.
 
 New executors in the spread get the next key function the sequence doesn't use yet: Go+, Go-, Flash, Pause, Top, Off. A red frame while dragging means another executor is in the way, and nothing changes.
