@@ -316,8 +316,19 @@ impl EngineState {
                 .find(|l| matches!(&l.content, LineContent::Phaser(q) if q.id == id))
                 .map(|l| show.line_targets(l))
                 .unwrap_or_default();
+            // Only fixed values changed in this edit: the editor sends the
+            // whole preset each time, and must not undo encoder changes.
+            let stored: BTreeSet<_> = show
+                .preset(preset)
+                .map(|pr| crate::phaser::fixed_values(show, &pr.content, &targets))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(u, a, v)| (u, a, v.to_bits()))
+                .collect();
             for (u, a, v) in crate::phaser::fixed_values(show, &p, &targets) {
-                self.programmer.values.entry(u).or_default().insert(a, v);
+                if !stored.contains(&(u.clone(), a.clone(), v.to_bits())) {
+                    self.programmer.values.entry(u).or_default().insert(a, v);
+                }
             }
             crate::phaser::strip_fixed(&mut p);
             self.edit_programmer_phaser(p);

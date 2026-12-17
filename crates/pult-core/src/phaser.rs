@@ -60,7 +60,7 @@ pub fn has_absolute(p: &Phaser, attr: &Attribute) -> bool {
     p.mode != PhaserMode::Relative && p.steps.iter().any(|s| step_has_absolute(s, attr))
 }
 
-fn step_has_absolute(s: &crate::model::PhaserStep, attr: &Attribute) -> bool {
+pub(crate) fn step_has_absolute(s: &crate::model::PhaserStep, attr: &Attribute) -> bool {
     s.values.contains_key(attr)
         || s.types.values().any(|v| v.contains_key(attr))
         || s.fixtures.values().any(|v| v.contains_key(attr))

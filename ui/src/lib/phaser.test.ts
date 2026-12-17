@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { circle, cycleBeats, cyclePosition, layerValue, rate, setStarts, spreadSlot, stepStarts, unitPosition, value, wave } from './phaser';
+import { circle, cycleBeats, cyclePosition, layerValue, rate, setStarts, spreadSlot, stepStarts, unitPosition, unitSteps, value, wave } from './phaser';
 import type { Phaser } from './types';
 
 /** One cycle a beat (Measure 1); `width` = share of it the steps fill (as the engine tests). */
@@ -92,5 +92,13 @@ describe('phaser maths', () => {
     const p = ph([1, 0], 0, 1);
     expect(unitPosition(p, { phase: { '1': 180 } }, 1, 0, 4, 0, 1)).toBeCloseTo(0.5);
     expect(unitPosition(p, { phase: {} }, 2, 1, 4, 0, 1)).toBeCloseTo(0.25);
+  });
+});
+
+describe('unit values by fixture type', () => {
+  it('reads a step\'s per-type value for a unit of that type', () => {
+    const p = { ...wave(1, 't', 'Dimmer', 0, 1), steps: [{ values: { Dimmer: 0.2 }, types: { viper: { Dimmer: 0.9 } } }, { values: { Dimmer: 0.4 } }] } as Phaser;
+    expect(unitSteps(p, 'Dimmer', 1, 'viper')).toEqual([0.9, 0.4]);
+    expect(unitSteps(p, 'Dimmer', 1, 'other')).toEqual([0.2, 0.4]);
   });
 });

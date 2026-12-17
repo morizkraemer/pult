@@ -12,7 +12,7 @@
   import { startDrag } from '../lib/drag';
   import { ui } from '../lib/ui.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
-  import { expandSlots, mainOf } from '../lib/fixtureId';
+  import { expandSlots, mainOf, typeOf } from '../lib/fixtureId';
   import { cycleBeats, isIntensity, layerValue, motionEnd, phaserPresets, setStarts, speedText, stepStarts, unitPosition } from '../lib/phaser';
   import { inherited } from '../lib/shapes';
   import type { StepField } from '../lib/types';
@@ -79,7 +79,7 @@
     const t = pe.previewTime(attr, now, speed);
     return fx.map(([id, k]) => {
       const x = unitPosition(p, line, id, k, count, t, speed, attr);
-      const abs = layerValue(p, attr, x, false, id), rel = layerValue(p, attr, x, true, id);
+      const abs = layerValue(p, attr, x, false, id, show ? typeOf(show, id) : undefined), rel = layerValue(p, attr, x, true, id);
       const offsets = p.mode === 'relative';
       const v = (offsets ? under(id) + (abs ?? 0) : (abs ?? under(id))) + (rel ?? 0);
       return { id, h: Math.max(0, Math.min(1, v)) };

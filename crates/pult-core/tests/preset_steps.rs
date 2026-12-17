@@ -212,3 +212,43 @@ fn a_value_in_one_step_of_a_phaser_is_fixed() {
         "{fixed:?}"
     );
 }
+
+#[test]
+fn an_old_static_value_stays_where_the_phaser_gives_none() {
+    // Pan moves on fixture 1 only: fixture 2 kept showing the static Pan.
+    let json = r#"{
+        "id": 3, "name": "Part", "kind": "all",
+        "global": {"Pan": 0.5},
+        "phaser": {"bpm": 60, "timing": 2, "steps": [
+            {"values": {}, "fixtures": {"1": {"Pan": 0.2}}},
+            {"values": {}, "fixtures": {"1": {"Pan": 0.8}}}]}
+    }"#;
+    let p: Preset = serde_json::from_str(json).unwrap();
+    assert_eq!(p.content.steps[0].values[&Attribute::Pan], 0.5);
+    assert_eq!(p.content.steps[0].fixtures[&fid(1)][&Attribute::Pan], 0.2);
+}
+
+#[test]
+fn an_old_static_dimmer_beside_a_phaser_with_a_rest_stays_on() {
+    // Tilt runs 2 beats in a 4-beat Measure: the rest must not turn the
+    // static Dimmer off.
+    let json = r#"{
+        "id": 4, "name": "Rest", "kind": "all",
+        "global": {"Dimmer": 1},
+        "phaser": {"bpm": 60, "timing": 2, "measure": 4, "steps": [
+            {"values": {"Tilt": 0.2}}, {"values": {"Tilt": 0.8}}]}
+    }"#;
+    let p: Preset = serde_json::from_str(json).unwrap();
+    assert!(!phaser::moves_absolute(&p.content, &Attribute::Dimmer));
+    assert!(phaser::moves_absolute(&p.content, &Attribute::Tilt));
+    let mut show = sample_show();
+    let mut p = p;
+    p.id = 900;
+    show.presets.push(p);
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([21]), SelectMode::Replace);
+    st.apply_preset(&show, 900).unwrap();
+    for t in [0.1, 1.5, 2.5, 3.5] {
+        assert_eq!(dimmer(&show, &st, t, 21), 1.0, "at {t} s");
+    }
+}

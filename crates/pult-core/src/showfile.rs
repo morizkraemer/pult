@@ -264,8 +264,9 @@ impl ShowStore {
         // autosave overwrites the old file: keep one untouched copy first.
         if has_preset_layers(&bytes) {
             let keep = self.root.join(AUTOSAVE_BEFORE_STEPS);
+            // Only a convenience: a failed copy must not stop the restore.
             if !keep.exists() {
-                fs::write(&keep, &bytes)?;
+                let _ = fs::write(&keep, &bytes);
             }
         }
         // An autosave from before phasers became presets: the programmer's

@@ -4644,6 +4644,13 @@ pub fn store_preset(
     }
     let kind = p.kind;
     let fits = |a: &crate::Attribute| kind == PresetKind::All || a.family() == kind;
+    // The level a fixture's value is stored on.
+    let level_of = |fid: FixtureId| match scope {
+        PresetScope::Selective => Some(Level::Fixture(fid)),
+        // A cell (1.3) has its fixture's type.
+        PresetScope::Global => types.get(&fid.main()).map(|t| Level::Type(t.clone())),
+        PresetScope::Universal => Some(Level::Shared),
+    };
     if mode == Some(StoreMode::Overwrite) {
         p.content = Preset::empty_content();
         p.spread = None;
@@ -4660,9 +4667,24 @@ pub fn store_preset(
             st.prune();
         }
         if !crate::phaser::is_moving(&ph) {
-            // Nothing moves: its values are fixed ones.
+            // Nothing moves: its values are fixed ones, on the store's
+            // level like typed values (first fixture by id wins).
+            let mut fixed: BTreeMap<Level, AttributeValues> = BTreeMap::new();
             for (level, a, v) in crate::phaser::fixed_entries(&ph) {
-                p.put_fixed(&level, &a, v);
+                let level = match (level, scope) {
+                    (Level::Fixture(f), _) => match level_of(f) {
+                        Some(l) => l,
+                        None => continue,
+                    },
+                    (Level::Type(_), PresetScope::Universal) => Level::Shared,
+                    (l, _) => l,
+                };
+                fixed.entry(level).or_default().entry(a).or_insert(v);
+            }
+            for (level, vals) in fixed {
+                for (a, v) in vals {
+                    p.put_fixed(&level, &a, v);
+                }
             }
         } else {
             ph.id = 0;
@@ -4691,14 +4713,8 @@ pub fn store_preset(
     // both).
     let mut writes: BTreeMap<Level, AttributeValues> = BTreeMap::new();
     for (fid, vals) in &state.programmer.values {
-        let level = match scope {
-            PresetScope::Selective => Level::Fixture(*fid),
-            // A cell (1.3) has its fixture's type.
-            PresetScope::Global => match types.get(&fid.main()) {
-                Some(t) => Level::Type(t.clone()),
-                None => continue,
-            },
-            PresetScope::Universal => Level::Shared,
+        let Some(level) = level_of(*fid) else {
+            continue;
         };
         let w = writes.entry(level).or_default();
         for (a, v) in vals.iter().filter(|(a, _)| fits(a)) {

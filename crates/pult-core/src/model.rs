@@ -1357,29 +1357,18 @@ impl Preset {
             }
             None => Preset::empty_content(),
         };
-        let covered: BTreeSet<Attribute> = crate::phaser::attributes(&c)
+        let entries = global
             .into_iter()
-            .filter(|a| crate::phaser::has_absolute(&c, a))
-            .collect();
-        let keep = |vals: AttributeValues| -> AttributeValues {
-            vals.into_iter()
-                .filter(|(a, _)| !covered.contains(a))
-                .collect()
-        };
-        let step = &mut c.steps[0];
-        step.values.extend(keep(global));
-        for (t, vals) in per_type {
-            let vals = keep(vals);
-            if !vals.is_empty() {
-                step.types.entry(t).or_default().extend(vals);
-            }
-        }
-        for (f, vals) in per_fixture {
-            let vals = keep(vals);
-            if !vals.is_empty() {
-                step.fixtures.entry(f).or_default().extend(vals);
-            }
-        }
+            .map(|(a, v)| (Level::Shared, a, v))
+            .chain(per_type.into_iter().flat_map(|(t, vals)| {
+                vals.into_iter()
+                    .map(move |(a, v)| (Level::Type(t.clone()), a, v))
+            }))
+            .chain(per_fixture.into_iter().flat_map(|(f, vals)| {
+                vals.into_iter()
+                    .map(move |(a, v)| (Level::Fixture(f), a, v))
+            }));
+        keep_fixed(&mut c, entries);
         c
     }
 
@@ -1438,6 +1427,7 @@ impl Preset {
             first.layer_mut(&l).entry(a.clone()).or_insert(old);
         }
         first.layer_mut(level).insert(a.clone(), v);
+        hold_through_rest(&mut self.content, a);
         true
     }
 
@@ -1465,11 +1455,7 @@ impl Preset {
         }
         let fixed = self.fixed_entries();
         self.content = phaser;
-        for (level, a, v) in fixed {
-            if !crate::phaser::has_absolute(&self.content, &a) {
-                self.first_step_mut().layer_mut(&level).insert(a, v);
-            }
-        }
+        keep_fixed(&mut self.content, fixed);
     }
 
     /// Takes the phaser out: only the fixed values stay, in one step.
@@ -2187,6 +2173,50 @@ pub enum Level {
     Shared,
     Type(FixtureTypeId),
     Fixture(FixtureId),
+}
+
+/// Puts fixed values into step 1 of `c` where its steps give that level
+/// no absolute value of the attribute: a shared value is covered by the
+/// steps' shared values, a per-type or per-fixture value also by values
+/// of that same type or fixture. A value covered there would never show.
+fn keep_fixed(c: &mut Phaser, entries: impl IntoIterator<Item = (Level, Attribute, f32)>) {
+    let covered = |c: &Phaser, level: &Level, a: &Attribute| {
+        c.steps.iter().any(|s| {
+            s.values.contains_key(a)
+                || match level {
+                    Level::Shared => false,
+                    Level::Type(t) => s.types.get(t).is_some_and(|v| v.contains_key(a)),
+                    Level::Fixture(f) => s.fixtures.get(f).is_some_and(|v| v.contains_key(a)),
+                }
+        })
+    };
+    let had: BTreeSet<Attribute> = crate::phaser::attributes(c).into_iter().collect();
+    let mut added = BTreeSet::new();
+    for (level, a, v) in entries {
+        if !covered(c, &level, &a) {
+            c.steps[0].layer_mut(&level).insert(a.clone(), v);
+            if !had.contains(&a) {
+                added.insert(a);
+            }
+        }
+    }
+    for a in &added {
+        hold_through_rest(c, a);
+    }
+}
+
+/// A fixed intensity in a cycle with a rest would go out in the rest:
+/// step 1 then lasts the whole Measure for that attribute, so it stays.
+/// Only for an attribute held in step 1 alone.
+fn hold_through_rest(c: &mut Phaser, a: &Attribute) {
+    let alone = !c
+        .steps
+        .iter()
+        .skip(1)
+        .any(|s| crate::phaser::step_has_absolute(s, a));
+    if let (true, Some(m)) = (alone && crate::phaser::moves_absolute(c, a), c.measure) {
+        c.steps[0].widths.insert(a.clone(), m);
+    }
 }
 
 impl PhaserStep {

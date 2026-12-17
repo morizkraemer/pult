@@ -11,7 +11,7 @@
 
 import { engine } from './engine.svelte';
 import { speedLevel } from './executors';
-import { attributes, circle, rate, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, presetPhaser, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
+import { attributes, stripFixed, circle, rate, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, presetPhaser, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
 import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
 import { applyForm, rotate, PAN_TILT_FORMS, type Form } from './phaserForms';
@@ -745,7 +745,7 @@ class PhaserEdit {
         const id = Number(res?.id ?? 0);
         if (!id) return;
         const to: PhaserRef = { prog: id };
-        if (this.#local && sameRef(this.#local.ref, r)) this.#local = { ref: to, phaser: { ...this.#local.phaser, id, from_preset: r.preset } };
+        if (this.#local && sameRef(this.#local.ref, r)) this.#local = { ref: to, phaser: { ...stripFixed(this.#local.phaser), id, from_preset: r.preset } };
         if (sameRef(this.chosen, r) || this.chosen === null || sameRef(this.ref, r)) this.chosen = to;
       }).catch((e) => console.warn('edit_preset_phaser', e.message));
     }

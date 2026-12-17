@@ -8,7 +8,7 @@
 
 import type { CueLine, FixtureId, Phaser, Programmer, Show } from './types';
 import { lineFixtures } from './attributes';
-import { expandUnits, mainOf } from './fixtureId';
+import { expandUnits, mainOf, typeOf } from './fixtureId';
 import { hasAbsolute, linePhaser, lineSlot, movesAbsolute, moving, phaseRange, stepWidth, unitSteps, attributes } from './phaser';
 
 export type Layer = 'absolute' | 'relative' | 'fade' | 'delay' | 'speed' | 'phase' | 'measure' | 'accel' | 'decel' | 'transition' | 'width' | 'gridpos' | 'twod';
@@ -101,7 +101,7 @@ export function phaserOf(show: Show, prog: Programmer | undefined, unit: Fixture
  * absolute values (a static value is step 1 alone). */
 export function unitStepValues(show: Show, prog: Programmer | undefined, unit: FixtureId, attr: string): (number | undefined)[] | null {
   const hit = phaserOf(show, prog, unit, attr, true);
-  return hit ? unitSteps(hit.p, attr, unit) : null;
+  return hit ? unitSteps(hit.p, attr, unit, typeOf(show, unit)) : null;
 }
 
 /** Phase of a unit on its phaser line, in degrees: its own (Change Phase),
