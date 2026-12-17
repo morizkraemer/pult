@@ -112,7 +112,7 @@ window shows the same for the selected executor.
 | Fader 50 % | Speed master: its fader back to the middle (x1); the BPM, tapped or from Link, stays (Pult addition) |
 | Rate1 | Rate master: fader back to the middle (1:1). Sequence with a Rate fader: that fader and its Rate knob back to the middle (MA3 Rate1) |
 | Black | Grand or group master at 0 while held |
-| Load | Opens a list of the sequence's cues; the cue you pick is loaded: the next Go, Flash or Temp starts there. The loaded cue gets an **L** in the Sequence sheet and the key lights (MA3 Load) |
+| Load | Opens a list of the sequence's cues; the cue you pick is loaded: the next Go, Flash or Temp starts there. The loaded cue gets an **L** in the Sequence sheet and the key lights until the cue plays (MA3 Load) |
 | Goto | The same cue list; the cue you pick plays at once with its own fade (MA3 Goto). While the list is open the executor's own knob or fader scrolls it and its key picks ([Controllers](10-controllers.md)) |
 | Empty | Nothing (a controller LED for it stays dark) |
 

@@ -147,8 +147,9 @@ Make the bump sequence one cue per colour (each cue: the group At its colour,
 with a fade) and put it on a **Flash** or **Temp** key. On a layout, add those
 cues as cue elements with the action **Load**. Tap a colour: it lights, but
 nothing goes on stage, the cue is only loaded. Hold the key: the bump plays that colour. Tap another
-colour while holding: it fades over with that cue's fade. Let go: the colour
-stays loaded for the next bump.
+colour while holding: it fades over with that cue's fade. Playing a loaded cue
+uses the load up (like MA3), so set the sequence's **Restart** to **Current cue**:
+then the next bump plays the last colour again.
 → [Playback](07-cues-and-sequences.md)
 
 ### …name a page and jump to it?

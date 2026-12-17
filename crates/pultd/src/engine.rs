@@ -1709,18 +1709,39 @@ mod tests {
         // Load on an off sequence: nothing starts.
         cmd(&mut e, r#"{"cmd":"load","sequence":1,"number":3}"#).unwrap();
         assert!(e.state.playbacks.get(&1).is_none());
-        // A flash starts at the loaded cue, and keeps it loaded.
+        // A flash starts at the loaded cue and uses the load up (MA3).
         cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":true}"#).unwrap();
         assert_eq!(current(&e), 3.0);
-        // Load while the flash holds: plays it at once.
+        assert!(e.state.loaded.is_empty());
+        // Load while the flash holds: plays it at once, nothing stays loaded.
         cmd(&mut e, r#"{"cmd":"load","sequence":1,"number":2}"#).unwrap();
         assert_eq!(current(&e), 2.0);
+        assert!(e.state.loaded.is_empty());
         cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":false}"#).unwrap();
         assert!(e.state.playbacks.get(&1).is_none());
         cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":true}"#).unwrap();
-        assert_eq!(current(&e), 2.0, "next bump plays the loaded cue again");
+        assert_eq!(current(&e), 1.0, "Restart Mode First: back to cue 1");
         cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":false}"#).unwrap();
-        // A Go from off starts there too and uses the load up.
+        // Restart Mode Current: the next bump replays the last loaded cue.
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"update_sequence","id":1,"restart":"current"}"#,
+        )
+        .unwrap();
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":true}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"load","sequence":1,"number":3}"#).unwrap();
+        assert_eq!(current(&e), 3.0);
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":false}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":true}"#).unwrap();
+        assert_eq!(current(&e), 3.0, "Current replays the last loaded cue");
+        cmd(&mut e, r#"{"cmd":"flash","sequence":1,"on":false}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"edit","op":"update_sequence","id":1,"restart":"first"}"#,
+        )
+        .unwrap();
+        // A Go from off starts at a loaded cue and uses the load up.
+        cmd(&mut e, r#"{"cmd":"load","sequence":1,"number":2}"#).unwrap();
         cmd(&mut e, r#"{"cmd":"go","sequence":1}"#).unwrap();
         assert_eq!(current(&e), 2.0);
         assert!(e.state.loaded.is_empty());

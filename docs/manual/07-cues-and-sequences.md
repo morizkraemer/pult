@@ -337,7 +337,7 @@ don't visibly move while fading up. MIB runs as soon as the cue's fade ends.
 | `Go`, **Go+** | Next cue of the selected executor (or selected sequence) |
 | `Go-` | Previous cue |
 | `Goto Cue 5` | Jump to cue 5 (sends everything) |
-| `Load Cue 5` | Load cue 5 (MA3 Load): the next Go goes there, and a Go, Flash or Temp from off starts there. Flash and Temp keep it loaded, so every bump plays it; a Go or Goto uses it up. While a Flash or Temp holds the sequence, Load plays the cue at once (Pult addition). An off executor shows `→ 5 loaded`. |
+| `Load Cue 5` | Load cue 5 (MA3 Load): the next Go goes there, and a Go, Flash or Temp from off starts there. Playing the loaded cue uses it up, whichever key plays it (like MA3), and a Go or Goto always does; to bump the same cue again, set Restart to Current cue. While a Flash or Temp holds the sequence, Load plays the cue at once (Pult addition). An off executor shows `→ 5 loaded`. |
 | `Off` | Turn off, over the off fade |
 | `Pause` | Freeze fades and triggers; Go+ resumes |
 | `Go Sequence 3`, `Go Executor 1.105` | A specific one |
