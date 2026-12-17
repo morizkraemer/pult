@@ -86,18 +86,15 @@ pub fn big_show(n: u32, cues: usize) -> Show {
     let mut show = Show::empty("Bench");
     show.fixture_types = vec![viper_type()];
     let vals = |pairs: &[(Attribute, f32)]| -> AttributeValues { pairs.iter().cloned().collect() };
-    let preset = |id, kind, global| Preset {
-        appearance: None,
-        id,
-        number: None,
-        name: format!("P{id}"),
-        kind,
-        global,
-        per_type: Default::default(),
-        per_fixture: Default::default(),
-        phaser: None,
-        mode: None,
-        spread: None,
+    let preset = |id, kind, global| {
+        Preset::with_values(
+            id,
+            format!("P{id}"),
+            kind,
+            global,
+            Default::default(),
+            Default::default(),
+        )
     };
     show.presets = vec![
         preset(1, PresetKind::Dimmer, vals(&[(Attribute::Dimmer, 1.0)])),
@@ -117,8 +114,8 @@ pub fn big_show(n: u32, cues: usize) -> Show {
     let ph = sample
         .preset(sample.phaser_presets()[0])
         .unwrap()
-        .phaser
-        .clone();
+        .phaser()
+        .cloned();
     show.fixtures = (1..=n)
         .map(|i| {
             let idx = (i - 1) as u16;
@@ -210,7 +207,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
         note: Default::default(),
         lines: vec![CueLine {
             target: Target::Group(1),
-            content: LineContent::Phaser(ph.clone().unwrap()),
+            content: LineContent::Phaser(Box::new(ph.clone().unwrap())),
             fade: None,
             delay: None,
             ..Default::default()

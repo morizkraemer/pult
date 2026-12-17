@@ -623,7 +623,7 @@ impl Engine {
             // Editing a phaser preset (the editor's drags).
             Command::Edit {
                 edit: pult_core::edit::Edit::PutPreset { preset },
-            } if preset.phaser.is_some() => Some((0, preset.id)),
+            } if preset.phaser().is_some() => Some((0, preset.id)),
             // Editing a shape (the shape editor's drags).
             Command::Edit {
                 edit: pult_core::edit::Edit::PutShape { shape },
@@ -2030,7 +2030,7 @@ mod tests {
         )
         .unwrap();
         let p = e.show.preset(r["preset"].as_u64().unwrap() as u32).unwrap();
-        assert_eq!(p.global[&Attribute::ColorR], 0.3);
+        assert_eq!(p.shared_values()[&Attribute::ColorR], 0.3);
         assert!(cmd(
             &mut e,
             r#"{"cmd":"store_preset","preset":"4.40","mode":"create"}"#
@@ -2540,20 +2540,20 @@ mod tests {
             e.show
                 .presets
                 .iter()
-                .find(|p| p.phaser.is_some())
+                .find(|p| p.phaser().is_some())
                 .unwrap()
                 .clone()
         };
         let mut p = wave(&e);
-        let bpm0 = p.phaser.as_ref().unwrap().bpm;
+        let bpm0 = p.phaser().unwrap().bpm;
         for bpm in [70.0, 80.0, 90.0] {
-            p.phaser.as_mut().unwrap().bpm = bpm;
+            p.content.bpm = bpm;
             let c = serde_json::json!({"cmd": "edit", "op": "put_preset", "preset": p});
             cmd(&mut e, &c.to_string()).unwrap();
         }
         assert_eq!(e.history.len(), depth + 1);
         cmd(&mut e, r#"{"cmd":"oops"}"#).unwrap();
-        assert_eq!(wave(&e).phaser.unwrap().bpm, bpm0);
+        assert_eq!(wave(&e).phaser().cloned().unwrap().bpm, bpm0);
     }
 
     #[test]

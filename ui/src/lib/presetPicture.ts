@@ -3,8 +3,9 @@
 // Pult draws what the phaser does over one cycle, so Soft and Snap look different.
 // Everything is in a 0..100 box; the tile scales it to fit.
 
-import type { Preset, Show } from './types';
-import { attributes, isIntensity, layerValue } from './phaser';
+import type { Phaser, Preset, Show } from './types';
+import { isIntensity, layerValue, moving, presetPhaser } from './phaser';
+import { fixedLevels } from './presetSteps';
 import { presetColor, rgbOf } from './color';
 
 export type Picture =
@@ -22,14 +23,15 @@ const xs = Array.from({ length: N + 1 }, (_, i) => i / N);
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Absolute + relative value of `attr` at cycle position `x` (missing layer = 0). */
-function both(p: NonNullable<Preset['phaser']>, attr: string, x: number): number | undefined {
+function both(p: Phaser, attr: string, x: number): number | undefined {
   const a = layerValue(p, attr, x, false), r = layerValue(p, attr, x, true);
   return a === undefined && r === undefined ? undefined : (a ?? 0) + (r ?? 0);
 }
 
-/** First value of `attr` in any layer of a static preset. */
+/** First fixed value of `attr` on any level. */
 function staticValue(p: Preset, attr: string): number | undefined {
-  const layers = [p.global, ...Object.values(p.per_type ?? {}), ...Object.values(p.per_fixture ?? {})];
+  const f = fixedLevels(p);
+  const layers = [f.shared, ...Object.values(f.types), ...Object.values(f.fixtures)];
   for (const l of layers) if (l && l[attr] !== undefined) return l[attr];
   return undefined;
 }
@@ -39,7 +41,7 @@ function staticValue(p: Preset, attr: string): number | undefined {
 const curvePoints = (f: (x: number) => number) => xs.map((x) => [r1(x * 100), r1(100 - Math.max(0, Math.min(1, f(x))) * 100)] as const);
 
 export function presetPicture(show: Show, p: Preset): Picture | undefined {
-  const ph = p.phaser;
+  const ph = presetPhaser(p);
   if (!ph) {
     const dim = staticValue(p, 'Dimmer');
     const col = presetColor(show, p);
@@ -47,7 +49,8 @@ export function presetPicture(show: Show, p: Preset): Picture | undefined {
     if (dim !== undefined) return { kind: 'dimmer', fill: `M0 ${r1(100 - dim * 100)} H100 V100 H0 Z`, level: dim };
     return undefined;
   }
-  const attrs = attributes(ph);
+  // What the phaser moves; fixed values (one step) do not draw.
+  const attrs = moving(ph);
   if (attrs.includes('Pan') || attrs.includes('Tilt')) {
     const pts = xs.map((x) => [both(ph, 'Pan', x) ?? 0, both(ph, 'Tilt', x) ?? 0]);
     const [x0, x1] = [Math.min(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[0]))];

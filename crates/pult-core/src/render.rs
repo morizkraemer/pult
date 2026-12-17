@@ -1453,10 +1453,23 @@ fn apply_phaser(
             if held.is_none() && span > 0.0 {
                 if let Some(before) = phaser::place(p, cycles - span, phase, shot.map(|s| s - span))
                 {
-                    x = phaser::catch_extreme(p, attr, Some(id), before, x, span);
+                    x = phaser::catch_extreme(
+                        p,
+                        attr,
+                        Some(phaser::UnitKey::of(&u)),
+                        before,
+                        x,
+                        span,
+                    );
                 }
             }
-            let abs = phaser::unit_layer_value(p, attr, x, false, Some(id));
+            // A value set in one step only is fixed: it comes in as a
+            // static value (line_values), not from the phaser.
+            let abs = if phaser::moves_absolute(p, attr) {
+                phaser::unit_layer_value(p, attr, x, false, Some(phaser::UnitKey::of(&u)))
+            } else {
+                None
+            };
             let rel = phaser::layer_value(p, attr, x, true);
             if abs.is_none() && rel.is_none() {
                 continue;
@@ -1546,6 +1559,11 @@ pub fn line_values(show: &Show, line: &CueLine) -> Vec<(FixtureId, Attribute, f3
                     .collect(),
             }
         }
+        // A phaser's fixed values (set in one step only) are static.
+        LineContent::Phaser(p) if !p.legacy_ref => phaser::fixed_values(show, p, &targets)
+            .into_iter()
+            .filter(|(f, a, _)| !line.excepts(*f, a))
+            .collect(),
         LineContent::Phaser(_) | LineContent::Release(_) => vec![],
     }
 }

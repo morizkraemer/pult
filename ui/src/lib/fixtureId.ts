@@ -65,6 +65,11 @@ export function fixtureOf(show: Show, fixture: number) {
   return index(show).byId.get(fixture);
 }
 
+/** A unit's fixture type (cells have their fixture's). */
+export function typeOf(show: Show, unit: FixtureId): string | undefined {
+  return fixtureOf(show, mainOf(unit))?.fixture_type;
+}
+
 export function modeOf(show: Show, fixture: number): Mode | undefined {
   const ix = index(show);
   if (ix.modes.has(fixture)) return ix.modes.get(fixture);

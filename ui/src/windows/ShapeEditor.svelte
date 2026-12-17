@@ -26,7 +26,7 @@
   const usedBy = $derived.by(() => {
     const show = engine.show, id = se.id;
     if (!show || id === null) return '';
-    const pr = show.presets.filter((p) => p.phaser?.shape === id).length;
+    const pr = show.presets.filter((p) => p.content.shape === id).length;
     const cues = show.sequences.reduce((n, s) => n + s.cues.reduce((m, c) => m + c.lines.filter((l) => 'phaser' in l.content && l.content.phaser.shape === id).length, 0), 0);
     return `${pr} preset${pr === 1 ? '' : 's'} · ${cues} cue line${cues === 1 ? '' : 's'}`;
   });

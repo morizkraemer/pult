@@ -188,7 +188,9 @@ fn presets_by_pool_address() {
     let p = show.preset(id).unwrap();
     assert_eq!(p.kind, PresetKind::Color);
     assert_eq!(p.address(), "4.20");
-    assert!(!p.per_fixture[&pult_core::fid(11)].contains_key(&Attribute::Dimmer));
+    assert!(!p
+        .fixture_values(pult_core::fid(11))
+        .contains_key(&Attribute::Dimmer));
     assert!(show.validate().is_empty());
     assert!(store_preset(
         &mut show,
@@ -243,9 +245,9 @@ fn update_writes_only_what_the_cue_holds() {
     // Its values are all universal, so it is a Universal preset (MA3:
     // Update writes in the preset's mode).
     let p = show.preset(2).unwrap();
-    assert_eq!(p.global[&Attribute::ColorR], 0.4);
-    assert!(!p.global.contains_key(&Attribute::Dimmer));
-    assert!(p.per_fixture.is_empty());
+    assert_eq!(p.shared_values()[&Attribute::ColorR], 0.4);
+    assert!(!p.shared_values().contains_key(&Attribute::Dimmer));
+    assert!(p.fixtures().is_empty());
 }
 
 #[test]

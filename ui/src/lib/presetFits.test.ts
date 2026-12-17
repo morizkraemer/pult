@@ -5,7 +5,9 @@ import type { Preset, Show } from './types';
 const ty = (id: string, attrs: string[]) => ({ id, manufacturer: 'T', name: id, modes: [{ name: 'm', footprint: attrs.length, virtual_dimmer: false, channels: attrs.map((attribute, offset) => ({ attribute, offset, ranges: [] })) }] });
 const fx = (id: number, t: string) => ({ id, name: `F${id}`, fixture_type: t, mode: 'm', patch: null, position: null });
 const show = { fixture_types: [ty('dim', ['Dimmer']), ty('rgb', ['Dimmer', 'ColorR', 'ColorG', 'ColorB'])], fixtures: [fx(1, 'dim'), fx(2, 'dim'), fx(3, 'rgb')], presets: [], groups: [] } as unknown as Show;
-const preset = (p: Partial<Preset>) => ({ id: 1, name: 'p', kind: 'dimmer', global: {}, per_type: {}, per_fixture: {}, ...p }) as Preset;
+type Levels = { global?: Record<string, number>; per_type?: Record<string, Record<string, number>>; per_fixture?: Record<string, Record<string, number>> };
+// A static preset: one step with these levels.
+const preset = (l: Levels) => ({ id: 1, name: 'p', kind: 'dimmer', content: { id: 0, name: '', bpm: 60, steps: [{ values: l.global ?? {}, types: l.per_type, fixtures: l.per_fixture }] } }) as Preset;
 
 describe('presetFits', () => {
   it('selective fits only its stored fixtures', () => {

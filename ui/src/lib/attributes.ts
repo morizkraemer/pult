@@ -4,6 +4,8 @@
 import type { CueLine, FixtureId, PresetKind, Show } from './types';
 import { expandUnits, fixtureOf, mainOf, parseFid, reachableAttributes } from './fixtureId';
 import { CANDIDATES, convertTargets, isColorSource } from './color';
+import { fixedLevels } from './presetSteps';
+import { attributes, movesAbsolute, presetPhaser } from './phaser';
 
 export interface FeatureGroup { name: string; kind: PresetKind; attributes: string[] }
 
@@ -82,12 +84,14 @@ export function programmerAttributes(show: Show, lines: CueLine[], values: Recor
     if ('preset' in line.content) {
       const p = show.presets.find((x) => x.id === (line.content as { preset: number }).preset);
       if (p) {
-        const moving = new Set(p.phaser?.steps.flatMap((s) => Object.keys(s.values)) ?? []);
-        attrs = [...new Set([...Object.keys(p.global ?? {}), ...Object.values(p.per_type ?? {}).flatMap(Object.keys), ...Object.values(p.per_fixture ?? {}).flatMap(Object.keys), ...moving])];
+        const ph = presetPhaser(p);
+        const moving = new Set(ph ? attributes(ph).filter((a) => movesAbsolute(ph, a)) : []);
+        const f = fixedLevels(p);
+        attrs = [...new Set([...Object.keys(f.shared), ...Object.values(f.types).flatMap(Object.keys), ...Object.values(f.fixtures).flatMap(Object.keys), ...moving])];
         gives = (id, a) => {
           if (moving.has(a)) return true;
           const type = fixtureOf(show, mainOf(id))?.fixture_type ?? '';
-          return a in (p.global ?? {}) || a in (p.per_type?.[type] ?? {}) || a in (p.per_fixture?.[String(id)] ?? {}) || a in (p.per_fixture?.[String(mainOf(id))] ?? {});
+          return a in f.shared || a in (f.types[type] ?? {}) || a in (f.fixtures[String(id)] ?? {}) || a in (f.fixtures[String(mainOf(id))] ?? {});
         };
       }
     } else if ('values' in line.content) {

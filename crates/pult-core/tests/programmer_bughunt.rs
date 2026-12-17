@@ -28,9 +28,16 @@ fn givers(show: &Show, st: &EngineState, f: u32, a: &Attribute) -> usize {
         .filter(|l| show.resolve_target(&l.target).contains(&fid(f)))
         .filter(|l| {
             l.phaser(show).is_some_and(|p| {
-                p.steps
-                    .iter()
-                    .any(|s| pult_core::phaser::step_value(p, s, a, false, Some(fid(f))).is_some())
+                p.steps.iter().any(|s| {
+                    pult_core::phaser::step_value(
+                        p,
+                        s,
+                        a,
+                        false,
+                        Some(pult_core::phaser::UnitKey { id: fid(f), ty: "" }),
+                    )
+                    .is_some()
+                })
             })
         })
         .count()
@@ -161,7 +168,13 @@ fn step_one_and_encoders_ignore_highlight_and_masters() {
         .iter()
         .find_map(|l| l.phaser(&show))
         .unwrap();
-    let first = pult_core::phaser::step_value(p, &p.steps[0], &d, false, Some(fid(1)));
+    let first = pult_core::phaser::step_value(
+        p,
+        &p.steps[0],
+        &d,
+        false,
+        Some(pult_core::phaser::UnitKey { id: fid(1), ty: "" }),
+    );
     assert_eq!(first, Some(0.0));
     // The frame hands the encoders the selection's value before them.
     st.highlight = false;

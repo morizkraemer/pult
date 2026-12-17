@@ -520,47 +520,12 @@ pub fn renumber_fixtures(show: &mut Show, map: &[(FixtureId, FixtureId)]) -> Res
         g.fixtures.iter_mut().for_each(re);
     }
     for p in &mut show.presets {
-        p.per_fixture = std::mem::take(&mut p.per_fixture)
-            .into_iter()
-            .map(|(mut id, v)| {
-                re(&mut id);
-                (id, v)
-            })
-            .collect();
-        if let Some(sp) = &mut p.spread {
-            sp.slots = std::mem::take(&mut sp.slots)
-                .into_iter()
-                .map(|(mut id, v)| {
-                    re(&mut id);
-                    (id, v)
-                })
-                .collect();
-            sp.phase = std::mem::take(&mut sp.phase)
-                .into_iter()
-                .map(|(mut id, v)| {
-                    re(&mut id);
-                    (id, v)
-                })
-                .collect();
-        }
+        p.renumber(&re);
     }
     for s in &mut show.sequences {
         for c in &mut s.cues {
             for l in &mut c.lines {
                 l.renumber(&re);
-            }
-        }
-    }
-    for p in &mut show.presets {
-        if let Some(ph) = &mut p.phaser {
-            for st in &mut ph.steps {
-                st.fixtures = std::mem::take(&mut st.fixtures)
-                    .into_iter()
-                    .map(|(mut id, v)| {
-                        re(&mut id);
-                        (id, v)
-                    })
-                    .collect();
             }
         }
     }
@@ -580,11 +545,7 @@ fn drop_missing_cells(show: &mut Show, fixture: FixtureId) {
         g.fixtures.retain(|f| !gone(f));
     }
     for p in &mut show.presets {
-        p.per_fixture.retain(|f, _| !gone(f));
-        if let Some(sp) = &mut p.spread {
-            sp.slots.retain(|f, _| !gone(f));
-            sp.phase.retain(|f, _| !gone(f));
-        }
+        p.forget_fixtures(&gone);
     }
     for s in &mut show.sequences {
         for c in &mut s.cues {
@@ -918,11 +879,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 g.fixtures.retain(|f| !gone(f));
             }
             for p in &mut show.presets {
-                p.per_fixture.retain(|f, _| !gone(f));
-                if let Some(sp) = &mut p.spread {
-                    sp.slots.retain(|f, _| !gone(f));
-                    sp.phase.retain(|f, _| !gone(f));
-                }
+                p.forget_fixtures(&gone);
             }
             for s in &mut show.sequences {
                 for c in &mut s.cues {
@@ -1705,16 +1662,14 @@ fn copy_pool_item(
                     return Err(taken("preset"));
                 }
                 if mode == CopyMode::Merge {
-                    t.global.extend(src.global);
-                    for (k, v) in src.per_type {
-                        t.per_type.entry(k).or_default().extend(v);
+                    // A phaser in the source replaces the target's; the
+                    // source's fixed values win over the target's.
+                    if src.phaser().is_some() {
+                        t.set_phaser(src.content.clone());
+                        t.spread = src.spread.clone();
                     }
-                    for (k, v) in src.per_fixture {
-                        t.per_fixture.entry(k).or_default().extend(v);
-                    }
-                    if src.phaser.is_some() {
-                        t.phaser = src.phaser;
-                        t.spread = src.spread;
+                    for (level, a, v) in src.fixed_entries() {
+                        t.put_fixed(&level, &a, v);
                     }
                 } else {
                     let name = if src.name.is_empty() {
@@ -1777,9 +1732,7 @@ fn copy_pool_item(
                     }
                 };
                 for p in &mut show.presets {
-                    if let Some(ph) = &mut p.phaser {
-                        follow(ph);
-                    }
+                    follow(&mut p.content);
                 }
                 for_lines(show, |l| {
                     if let LineContent::Phaser(ph) = &mut l.content {
@@ -2089,7 +2042,7 @@ pub fn unlink_preset_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
         return vec![line.clone()];
     };
     let mut out = Vec::new();
-    // Static values (a phaser preset's static values sit under its phaser).
+    // Fixed values (set in one step) become value lines.
     let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
     for (f, a, v) in crate::render::line_values(show, line) {
         per.entry(f).or_default().insert(a, v);
@@ -2134,9 +2087,12 @@ pub fn unlink_preset_line(show: &Show, line: &CueLine) -> Vec<CueLine> {
             });
         }
     }
-    if let Some(ph) = &preset.phaser {
+    if let Some(ph) = preset.phaser() {
+        // What moves becomes the line's own phaser.
+        let mut ph = ph.clone();
+        crate::phaser::strip_fixed(&mut ph);
         let mut l = CueLine {
-            content: LineContent::Phaser(ph.clone()),
+            content: LineContent::Phaser(Box::new(ph)),
             ..line.clone()
         };
         if let Some(sp) = &preset.spread {
@@ -2620,7 +2576,7 @@ mod tests {
             .find(|x| x.kind == p.kind && x.pool_number() == 98)
             .unwrap();
         assert_ne!(copy.id, p.id);
-        assert_eq!(copy.global, p.global);
+        assert_eq!(copy.shared_values(), p.shared_values());
         assert!(edit(
             &mut show,
             &format!(
@@ -2678,8 +2634,9 @@ mod tests {
     fn renumber_fixtures_everywhere() {
         let mut show = sample_show();
         show.presets[0]
-            .per_fixture
-            .insert(crate::fid(31), Default::default());
+            .first_step_mut()
+            .fixtures
+            .insert(crate::fid(31), [(crate::Attribute::Dimmer, 1.0)].into());
         show.sequences[0].cues[0].lines.push(CueLine {
             target: Target::Fixtures(crate::fids([31, 1])),
             content: LineContent::Values(Default::default()),
@@ -2694,7 +2651,7 @@ mod tests {
         .unwrap();
         assert!(show.fixture(40).is_some() && show.fixture(31).is_none());
         assert_eq!(show.group(2).unwrap().fixtures, vec![40, 41]);
-        assert!(show.presets[0].per_fixture.contains_key(&crate::fid(40)));
+        assert!(show.presets[0].fixtures().contains(&crate::fid(40)));
         assert_eq!(
             show.sequences[0].cues[0].lines.last().unwrap().target,
             Target::Fixtures(crate::fids([40, 1]))

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { convertTargets, presetColor, rgbOf } from './color';
 import { programmerAttributes } from './attributes';
 import type { Show } from './types';
+import { staticContent } from './presetSteps';
 
 const ty = (id: string, attrs: string[]) => ({
   id, manufacturer: 'T', name: id,
@@ -13,7 +14,7 @@ const show = {
     { id: 1, name: 'A', fixture_type: 'rgb', mode: 'm', patch: null },
     { id: 2, name: 'B', fixture_type: 'cmy', mode: 'm', patch: null },
   ],
-  presets: [{ id: 1, name: 'Red', kind: 'color', global: { ColorR: 1, ColorG: 0, ColorB: 0 } }],
+  presets: [{ id: 1, name: 'Red', kind: 'color', content: staticContent({ ColorR: 1, ColorG: 0, ColorB: 0 }) }],
   groups: [], phasers: [], sequences: [], executors: [],
 } as unknown as Show;
 

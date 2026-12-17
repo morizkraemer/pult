@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { presetPicture } from './presetPicture';
 import { circle, wave } from './phaser';
-import type { Preset, Show } from './types';
+import type { Phaser, Preset, Show } from './types';
+import { staticContent } from './presetSteps';
 
 const show = { fixtures: [], fixture_types: [], presets: [] } as unknown as Show;
-const preset = (p: Partial<Preset>): Preset => ({ id: 1, name: 'x', kind: 'all', ...p });
+const preset = (p: { global?: Record<string, number>; phaser?: Phaser }): Preset => ({ id: 1, name: 'x', kind: 'all', content: p.phaser ?? staticContent(p.global) });
 
 describe('presetPicture', () => {
   it('fills a static dimmer to its level', () => {

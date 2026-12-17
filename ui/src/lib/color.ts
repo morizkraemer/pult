@@ -6,6 +6,7 @@
 import { channelOf, rangeAt } from './channels';
 import { modeOf, parts, unitAttributes } from './fixtureId';
 import type { FixtureId, Mode, Preset, Show } from './types';
+import { fixedLevels } from './presetSteps';
 
 export type Rgb = [number, number, number];
 
@@ -50,15 +51,16 @@ export function convertTargets(show: Show, id: FixtureId): string[] {
   return wheel?.ranges?.some((r) => r.color) ? ['ColorWheel'] : [];
 }
 
-/** Swatch colour of a preset: global layer, else any type or fixture layer. */
+/** Swatch colour of a preset: its shared fixed values, else any type or fixture level. */
 export function presetColor(show: Show, p: Preset): string | undefined {
   const firstOfType = (t: string) => show.fixtures.find((f) => f.fixture_type === t)?.id;
-  const rgb = rgbOf(p.global ?? {})
-    ?? Object.entries(p.per_type ?? {}).map(([t, v]) => {
+  const f = fixedLevels(p);
+  const rgb = rgbOf(f.shared)
+    ?? Object.entries(f.types).map(([t, v]) => {
       const id = firstOfType(t);
       return rgbOf(v, id === undefined ? undefined : { show, id });
     }).find(Boolean)
-    ?? Object.entries(p.per_fixture ?? {}).map(([id, v]) => rgbOf(v, { show, id: /\./.test(id) ? id : Number(id) })).find(Boolean);
+    ?? Object.entries(f.fixtures).map(([id, v]) => rgbOf(v, { show, id: /\./.test(id) ? id : Number(id) })).find(Boolean);
   if (!rgb) return undefined;
   const c = (v: number) => Math.round(v * 255);
   return `rgb(${c(rgb[0])},${c(rgb[1])},${c(rgb[2])})`;

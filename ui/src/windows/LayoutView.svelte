@@ -16,6 +16,8 @@
   import type { WindowSettings } from '../lib/layout';
   import { PRESET_POOLS, presetNumber, type CueLine, type FixtureId, type Preset } from '../lib/types';
   import { presetColor } from '../lib/color';
+  import { fixedLevels, presetAttributes, presetIsEmpty } from '../lib/presetSteps';
+  import { presetPhaser, stripFixed } from '../lib/phaser';
   import { unitExists } from '../lib/fixtureId';
   import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
@@ -522,10 +524,8 @@
   const playOf = (seq: number) => snapState?.playbacks.find((p) => p.sequence === seq && !p.releasing);
 
   // ---- busking elements (MA3 colour / effect grid)
-  /** Attributes a preset writes (static layers, else its phaser's steps). */
-  const presetAttrs = (p: Preset): string[] => [...new Set([
-    ...Object.keys(p.global ?? {}), ...Object.values(p.per_type ?? {}).flatMap(Object.keys), ...Object.values(p.per_fixture ?? {}).flatMap(Object.keys),
-    ...(p.phaser?.steps ?? []).flatMap((st) => [...Object.keys(st.values ?? {}), ...Object.keys(st.relative ?? {})])])];
+  /** Attributes a preset writes, fixed or moving. */
+  const presetAttrs = presetAttributes;
   /** Group g At Preset p: the group becomes the selection and gets the preset (as a link). */
   function busk(g: number, ref: string) {
     engine.fire({ cmd: 'select_group', group: g, mode: 'replace' });
@@ -680,10 +680,15 @@
   /** One edit plus Update for the cues it touches, in one batch: no "Update cues?" for these on purpose. */
   const holdsVals = (a: Vals | undefined, b: Vals | undefined) => Object.entries(a ?? {}).every(([k, v]) => b?.[k] === v);
   const holdsMap = (a: Record<string, Vals> | undefined, b: Record<string, Vals> | undefined) => Object.entries(a ?? {}).every(([k, v]) => holdsVals(v, b?.[k]));
-  const emptyPreset = (a: Preset) => !Object.keys(a.global ?? {}).length && !Object.keys(a.per_type ?? {}).length && !Object.keys(a.per_fixture ?? {}).length && !a.phaser;
-  /** Preset b holds everything preset a has. */
-  const presetHolds = (a?: Preset, b?: Preset) => !!a && !!b && !emptyPreset(a) && holdsVals(a.global, b.global) && holdsMap(a.per_type, b.per_type) && holdsMap(a.per_fixture, b.per_fixture)
-    && (!a.phaser || JSON.stringify(a.phaser) === JSON.stringify(b.phaser));
+  /** What moves in a preset (its steps without the fixed values), to tell phasers apart (into.rs moving_part). */
+  const movingPart = (p: Preset) => { const ph = presetPhaser(p); return ph ? JSON.stringify({ ...stripFixed(ph), name: '', id: 0 }) : null; };
+  /** Preset b holds everything preset a has (into.rs preset_holds). */
+  const presetHolds = (a?: Preset, b?: Preset) => {
+    if (!a || !b || presetIsEmpty(a)) return false;
+    const fa = fixedLevels(a), fb = fixedLevels(b);
+    return holdsVals(fa.shared, fb.shared) && holdsMap(fa.types, fb.types) && holdsMap(fa.fixtures, fb.fixtures)
+      && (!presetPhaser(a) || movingPart(a) === movingPart(b));
+  };
   /** MAtricks features (into.rs family()): every setting is its own, on any axis; a mode goes with its setting. */
   const MX_LAYERS = ['fade', 'delay', 'speed', 'phase'];
   const mxFam = (k: string) => (k === 'shuffle_mode' ? 'shuffle' : k === 'invert_style' ? 'invert' : k);
@@ -1217,7 +1222,7 @@
             {@const lk = litLook(it, on, elk)}
             {#if lk}<LookSvg look={lk} x={-r} y={-r} w={2 * r} h={2 * r} round uid="{id}-{k}" />{/if}
             {#if q && ppu * r > 10}<text y="0.1" text-anchor="middle" class="lbl" fill={sw ? '#000' : '#e6e6e6'} style="font-size:{0.3 * r / 0.46}px">{q.cue}</text>{/if}
-            {#if p?.phaser}
+            {#if p && presetPhaser(p)}
               {@const ic = fxIcon(p)}
               <g transform="scale({r / 0.46})" fill="none" stroke="#e6e6e6" stroke-width="0.06" stroke-linecap="round">
                 {#if ic === 'wave'}<path d="M -0.26 0.05 Q -0.13 -0.25 0 0.05 T 0.26 0.05" />

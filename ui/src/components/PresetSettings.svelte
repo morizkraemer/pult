@@ -4,15 +4,19 @@
   // use. It wins over the Store settings' default.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { presetAddress, presetMode, type Preset } from '../lib/types';
+  import { presetAddress, type Preset } from '../lib/types';
+  import { fixedLevels, presetMode } from '../lib/presetSteps';
 
   const p = $derived(ui.presetSettings == null ? undefined : engine.show?.presets.find((x) => x.id === ui.presetSettings));
   const close = () => (ui.presetSettings = null);
   type Mode = NonNullable<Preset['mode']>;
   const MODES: { v: Mode; l: string }[] = [{ v: 'selective', l: 'Selective' }, { v: 'global', l: 'Global' }, { v: 'universal', l: 'Universal' }];
-  const any = (o?: Record<string, object>) => Object.values(o ?? {}).some((v) => Object.keys(v).length > 0);
-  // Which layers hold values: universal, global (per type), selective (per fixture).
-  const held = $derived(p ? [Object.keys(p.global ?? {}).length > 0 && 'universal', any(p.per_type) && 'global', any(p.per_fixture) && 'selective'].filter(Boolean) as string[] : []);
+  // Which levels hold fixed values: universal, global (per type), selective (per fixture).
+  const held = $derived.by(() => {
+    if (!p) return [] as string[];
+    const f = fixedLevels(p);
+    return [Object.keys(f.shared).length > 0 && 'universal', Object.keys(f.types).length > 0 && 'global', Object.keys(f.fixtures).length > 0 && 'selective'].filter(Boolean) as string[];
+  });
   function set(m: Mode) {
     if (!p) return;
     engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...$state.snapshot(p), mode: m } }).catch((e) => (ui.echo = { text: e.message, error: true }));

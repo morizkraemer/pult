@@ -37,7 +37,7 @@ fn an_old_phaser_pool_becomes_presets() {
         .resolve_preset(&PresetRef::Address("1.1".into()))
         .unwrap();
     assert_eq!(wave.name, "Wave");
-    assert_eq!(wave.phaser.as_ref().unwrap().bpm, 60.0);
+    assert_eq!(wave.phaser().unwrap().bpm, 60.0);
     let mix = show
         .resolve_preset(&PresetRef::Address("21.1".into()))
         .unwrap();
@@ -95,7 +95,7 @@ fn a_programmer_phaser_stores_into_a_preset_and_runs_from_it() {
     .unwrap();
     let p = show.preset(pid).unwrap();
     assert_eq!(p.kind, PresetKind::Dimmer);
-    assert_eq!(p.phaser.as_ref().unwrap().name, "Pulse");
+    assert_eq!(p.phaser().unwrap().name, "Pulse");
 
     let mut play = EngineState::default();
     play.select_fixtures(&show, fids([1, 2]), SelectMode::Replace);
@@ -137,7 +137,7 @@ fn a_preset_pool_only_takes_its_own_attributes() {
         None,
     )
     .unwrap();
-    assert!(show.preset(r).unwrap().phaser.is_some());
+    assert!(show.preset(r).unwrap().phaser().is_some());
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn an_autosave_from_the_phaser_pool_days_keeps_its_programmer_phaser() {
         .iter()
         .find(|p| p.name == "Wings wave")
         .expect("Phaser 3 became a preset");
-    assert!(wings.phaser.is_some());
+    assert!(wings.phaser().is_some());
     let l = &a.state.programmer.lines[0];
     assert_eq!(l.content, LineContent::Preset(wings.id));
     std::fs::remove_dir_all(&dir).ok();

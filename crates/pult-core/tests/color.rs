@@ -78,19 +78,14 @@ fn show() -> Show {
 }
 
 fn preset(global: &[(Attribute, f32)]) -> Preset {
-    Preset {
-        appearance: None,
-        id: 1,
-        name: "p".into(),
-        kind: PresetKind::Color,
-        number: None,
-        global: global.iter().cloned().collect(),
-        per_type: Default::default(),
-        per_fixture: Default::default(),
-        phaser: None,
-        mode: None,
-        spread: None,
-    }
+    Preset::with_values(
+        1,
+        "p",
+        PresetKind::Color,
+        global.iter().cloned().collect(),
+        Default::default(),
+        Default::default(),
+    )
 }
 
 fn value(out: &[(FixtureId, Attribute, f32)], f: u32, a: &Attribute) -> Option<f32> {
@@ -121,7 +116,7 @@ fn rgb_preset_on_cmy_and_wheel() {
 fn wheel_preset_on_rgb() {
     let show = show();
     let mut p = preset(&[]);
-    p.per_type.insert(
+    p.first_step_mut().types.insert(
         "wheel".into(),
         [(Attribute::ColorWheel, 0.25)].into_iter().collect(),
     );
@@ -151,7 +146,9 @@ fn selective_colour_stays_on_its_fixtures() {
     ];
     // Selective on fixture 1 only.
     let mut p = preset(&[]);
-    p.per_fixture.insert(fid(1), red.iter().cloned().collect());
+    p.first_step_mut()
+        .fixtures
+        .insert(fid(1), red.iter().cloned().collect());
     let out = p.resolve(&show, &[fid(1), fid(2), fid(3), fid(4)]);
     assert_eq!(value(&out, 1, &Attribute::ColorR), Some(1.0));
     for f in [2, 3, 4] {
@@ -163,7 +160,8 @@ fn selective_colour_stays_on_its_fixtures() {
     // Selective dimmer the same way.
     let mut p = preset(&[]);
     p.kind = PresetKind::All;
-    p.per_fixture
+    p.first_step_mut()
+        .fixtures
         .insert(fid(1), [(Attribute::ColorR, 0.5)].into());
     assert!(p.resolve(&show, &[fid(4)]).is_empty());
 }

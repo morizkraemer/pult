@@ -4,6 +4,11 @@ A preset is a named set of values (or a phaser) you apply to fixtures. Cues
 that use a preset keep a link to it: change the preset and every cue using it
 changes.
 
+Like MA3, a preset holds its values in steps. A plain preset is one step. A
+value set in one step only is fixed; a value set in two or more steps moves
+(a phaser). An attribute is either fixed or moving, never both, so a phaser
+preset can't hide a fixed value under its phaser.
+
 ## Preset pools
 
 Numbered as on MA3: **Preset pool.number**.

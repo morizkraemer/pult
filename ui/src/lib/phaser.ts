@@ -2,38 +2,82 @@
 // to draw the curve and to preview the spread across the group without
 // waiting for the engine. Keep the two in step.
 
-import type { CueLine, FixtureId, Phaser, PhaserStep, Show } from './types';
+import type { CueLine, FixtureId, Phaser, PhaserStep, Preset, Show } from './types';
 import { PRESET_POOLS, presetNumber } from './types';
 import { mainOf } from './fixtureId';
 
 const INTENSITY = new Set(['Dimmer']);
 export const isIntensity = (a: string) => INTENSITY.has(a);
 
-/** Attributes the phaser drives (either layer), in first-seen order. */
+/** Every attribute set in any step (either layer, any level), in first-seen order. */
 export function attributes(p: Phaser): string[] {
   return [...new Set(p.steps.flatMap((s) => [
-    ...Object.keys(s.values), ...Object.keys(s.relative ?? {}), ...Object.values(s.fixtures ?? {}).flatMap((v) => Object.keys(v)),
+    ...Object.keys(s.values), ...Object.keys(s.relative ?? {}),
+    ...Object.values(s.types ?? {}).flatMap((v) => Object.keys(v)),
+    ...Object.values(s.fixtures ?? {}).flatMap((v) => Object.keys(v)),
   ]))];
 }
 
-/** True if `p` has absolute values for `attr` (phaser.rs moves_absolute). */
-export function movesAbsolute(p: Phaser, attr: string): boolean {
-  return p.mode !== 'relative' && p.steps.some((s) => s.values[attr] !== undefined || Object.values(s.fixtures ?? {}).some((v) => v[attr] !== undefined));
+const stepHasAbsolute = (s: PhaserStep, attr: string) =>
+  s.values[attr] !== undefined || Object.values(s.types ?? {}).some((v) => v[attr] !== undefined) || Object.values(s.fixtures ?? {}).some((v) => v[attr] !== undefined);
+
+/** True if `p` has absolute values for `attr` in any step, fixed or moving (phaser.rs has_absolute). */
+export function hasAbsolute(p: Phaser, attr: string): boolean {
+  return p.mode !== 'relative' && p.steps.some((s) => stepHasAbsolute(s, attr));
 }
 
+/** True if the steps move `attr`'s absolute value (phaser.rs moves_absolute, MA3): set in one step it
+ * stays put (fixed), set in more it moves. An intensity in one step still moves when the cycle has a rest. */
+export function movesAbsolute(p: Phaser, attr: string): boolean {
+  if (p.mode === 'relative') return false;
+  const n = p.steps.filter((s) => stepHasAbsolute(s, attr)).length;
+  if (n === 0) return false;
+  if (n > 1) return true;
+  if (!isIntensity(attr)) return false;
+  const [starts, durs] = timeline(p, attr);
+  const k = starts.length;
+  return k > 0 && starts[k - 1] + durs[k - 1] < 1 - 1e-4;
+}
+
+/** True if `attr` has a relative layer (relative mode: any value). */
+export function movesRelative(p: Phaser, attr: string): boolean {
+  return p.steps.some((s) => s.relative?.[attr] !== undefined || (p.mode === 'relative' && s.values[attr] !== undefined));
+}
+
+/** A copy without the fixed values (absolute, one step only): what moves (phaser.rs strip_fixed). */
+export function stripFixed(p: Phaser): Phaser {
+  const fixed = attributes(p).filter((a) => hasAbsolute(p, a) && !movesAbsolute(p, a));
+  const drop = (v: Record<string, number> | undefined) => { if (!v) return v; const o = { ...v }; for (const a of fixed) delete o[a]; return o; };
+  const level = (m: Record<string, Record<string, number>> | undefined) => {
+    if (!m) return m;
+    const o: Record<string, Record<string, number>> = {};
+    for (const [k, v] of Object.entries(m)) { const d = drop(v)!; if (Object.keys(d).length) o[k] = d; }
+    return o;
+  };
+  return { ...p, steps: p.steps.map((s) => ({ ...s, values: drop(s.values)!, types: level(s.types), fixtures: level(s.fixtures) })) };
+}
+
+/** Attributes the steps move (phaser.rs moving). */
+export function moving(p: Phaser): string[] {
+  return attributes(p).filter((a) => movesAbsolute(p, a) || movesRelative(p, a));
+}
+
+/** True if anything moves: a phaser, not a static look. */
+export const isMoving = (p: Phaser) => moving(p).length > 0;
+
 /** One unit's own absolute value in a step (MA3 programmer steps), a cell falling back to its fixture's. */
-function unitOwn(s: PhaserStep, attr: string, unit: FixtureId): number | undefined {
+/** A unit's own absolute value: its fixture's, else its fixture type's (`ty`; phaser.rs layer_of_unit). */
+function unitOwn(s: PhaserStep, attr: string, unit: FixtureId, ty?: string): number | undefined {
   const f = s.fixtures;
-  if (!f) return undefined;
-  return f[String(unit)]?.[attr] ?? f[String(mainOf(unit))]?.[attr];
+  return f?.[String(unit)]?.[attr] ?? f?.[String(mainOf(unit))]?.[attr] ?? (ty === undefined ? undefined : s.types?.[ty]?.[attr]);
 }
 
 /** One layer's value in a step: absolute or relative (a relative-mode phaser keeps `values` relative).
- * With `unit`, the unit's own absolute value wins (phaser.rs step_value). */
-export function layerOf(p: Phaser, s: PhaserStep, attr: string, rel: boolean, unit?: FixtureId): number | undefined {
+ * With `unit` (and its fixture type `ty`), the unit's own absolute value wins (phaser.rs step_value). */
+export function layerOf(p: Phaser, s: PhaserStep, attr: string, rel: boolean, unit?: FixtureId, ty?: string): number | undefined {
   const ownRel = p.mode === 'relative';
   if (!rel && !ownRel && unit !== undefined) {
-    const v = unitOwn(s, attr, unit);
+    const v = unitOwn(s, attr, unit, ty);
     if (v !== undefined) return v;
   }
   if (rel) return s.relative?.[attr] ?? (ownRel ? s.values[attr] : undefined);
@@ -48,13 +92,14 @@ export function shownOf(p: Phaser, s: PhaserStep, attr: string, rel: boolean): n
     const x = s.fixtures![k][attr];
     if (x !== undefined) return x;
   }
+  for (const vals of Object.values(s.types ?? {})) if (vals[attr] !== undefined) return vals[attr];
   return undefined;
 }
 
 /** Values of `attr` per step for one unit, gaps holding the step before (steps.rs filled). */
-export function unitSteps(p: Phaser, attr: string, unit: FixtureId): (number | undefined)[] {
-  let last = p.steps.map((s) => layerOf(p, s, attr, false, unit)).find((v) => v !== undefined);
-  return p.steps.map((s) => (last = layerOf(p, s, attr, false, unit) ?? last));
+export function unitSteps(p: Phaser, attr: string, unit: FixtureId, ty?: string): (number | undefined)[] {
+  let last = p.steps.map((s) => layerOf(p, s, attr, false, unit, ty)).find((v) => v !== undefined);
+  return p.steps.map((s) => (last = layerOf(p, s, attr, false, unit, ty) ?? last));
 }
 
 /** Phase spread (from, to) in degrees for `attr`: its own layer's, else the phaser's. */
@@ -86,11 +131,14 @@ export function speedText(p: Phaser, speed = 1): { bpm: string; hz: string; sec:
   return { bpm: `${+p.bpm.toFixed(1)} BPM`, hz: `${+r.toFixed(2)} Hz`, sec: r > 0 ? `${+(1 / r).toFixed(2)} s` : '∞' };
 }
 
+/** A preset's phaser: its content, when anything in it moves (model.rs Preset::phaser). */
+export const presetPhaser = (p: Preset): Phaser | null => (isMoving(p.content) ? p.content : null);
+
 /** The phaser a line runs: held inline, or in the preset it calls (engine CueLine::phaser). */
 export function linePhaser(show: Show, line: CueLine): Phaser | null {
   const c = line.content;
   if ('phaser' in c) return c.phaser;
-  if ('preset' in c) return show.presets.find((p) => p.id === c.preset)?.phaser ?? null;
+  if ('preset' in c) { const p = show.presets.find((p) => p.id === c.preset); return p ? presetPhaser(p) : null; }
   return null;
 }
 
@@ -98,7 +146,7 @@ const pool = (p: { kind: string }) => PRESET_POOLS.find((x) => x.kind === p.kind
 
 /** Presets that hold a phaser, in pool order. */
 export function phaserPresets(show: Show) {
-  return show.presets.filter((p) => p.phaser).sort((a, b) => pool(a) - pool(b) || presetNumber(a) - presetNumber(b));
+  return show.presets.filter((p) => presetPhaser(p)).sort((a, b) => pool(a) - pool(b) || presetNumber(a) - presetNumber(b));
 }
 
 /**
@@ -247,13 +295,13 @@ export function value(p: Phaser, attr: string, x: number): number | undefined {
 }
 
 /** Value of `attr` at `x` in the absolute (`rel` false) or relative layer (phaser.rs layer_value). */
-export function layerValue(p: Phaser, attr: string, x: number, rel: boolean, unit?: FixtureId): number | undefined {
+export function layerValue(p: Phaser, attr: string, x: number, rel: boolean, unit?: FixtureId, ty?: string): number | undefined {
   const n = p.steps.length;
   let last: number | undefined;
-  for (const s of p.steps) { last = layerOf(p, s, attr, rel, unit); if (last !== undefined) break; }
+  for (const s of p.steps) { last = layerOf(p, s, attr, rel, unit, ty); if (last !== undefined) break; }
   if (last === undefined) return undefined;
   // Gaps: absolute holds the step before; relative adds nothing (offset 0, phaser.rs).
-  const vals = p.steps.map((s) => (last = layerOf(p, s, attr, rel, unit) ?? (rel ? 0 : last!)));
+  const vals = p.steps.map((s) => (last = layerOf(p, s, attr, rel, unit, ty) ?? (rel ? 0 : last!)));
 
   x = mod1(x);
   const [starts, durs] = timeline(p, attr);

@@ -27,6 +27,7 @@
   import { toMatricks, presetAddress, type ChannelDef, type FixtureId, type Preset } from '../lib/types';
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
+  import { fixedHas } from '../lib/presetSteps';
   import { focus, stepper, type FocusTarget } from '../lib/focus.svelte';
   import {
     LAYERS, LAYER_GROUPS, layerGroupOf, type LayerGroup, LAYER_COLOR, LAYER_SCALE, MEASURE_STEP_TURN, LAYER_TINT, isPhaserLayer, layerInfo, layerReadout, LAYER_CALC, layerValue, stepBar, stepStrip, stepsText, unitStepValues, type Layer,
@@ -293,8 +294,7 @@
       },
     };
   }
-  const hasAttr = (p: Preset, a: string) =>
-    !!(p.global?.[a] !== undefined || Object.values(p.per_type ?? {}).some((v) => v[a] !== undefined) || Object.values(p.per_fixture ?? {}).some((v) => v[a] !== undefined));
+  const hasAttr = fixedHas;
   const r3 = (v: number) => String(Math.round(v * 1000) / 1000);
   /** MA3 calculator for an attribute: % / natural / DMX readouts, Specials, Presets, Channel sets. */
   function attrCalc(a: string, at?: Element) {

@@ -237,15 +237,12 @@ fn a_released_attribute_stays_out_of_a_stored_preset() {
     )
     .unwrap();
     let p = show.preset(id).unwrap();
-    let all = || {
-        p.global
-            .iter()
-            .chain(p.per_type.values().flatten())
-            .chain(p.per_fixture.values().flatten())
-    };
-    assert!(all().any(|(a, v)| *a == Attribute::Pan && *v == 0.3));
+    let all = p.fixed_entries();
+    assert!(all
+        .iter()
+        .any(|(_, a, v)| *a == Attribute::Pan && *v == 0.3));
     assert!(
-        !all().any(|(a, _)| *a == Attribute::Tilt),
+        !all.iter().any(|(_, a, _)| *a == Attribute::Tilt),
         "Release is not stored as 0"
     );
 }

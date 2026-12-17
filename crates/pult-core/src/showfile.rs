@@ -71,6 +71,20 @@ pub struct AutosaveRef<'a> {
 }
 
 pub const AUTOSAVE: &str = "autosave.json";
+/// Untouched copy of an autosave whose presets were still in the old
+/// static + phaser layout (versioned files are never rewritten anyway).
+pub const AUTOSAVE_BEFORE_STEPS: &str = "autosave.before-steps.json";
+
+/// Whether an autosave file holds presets in the layout from before steps
+/// (no `content`).
+fn has_preset_layers(bytes: &[u8]) -> bool {
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return false;
+    };
+    v.pointer("/show/presets")
+        .and_then(|p| p.as_array())
+        .is_some_and(|ps| ps.iter().any(|p| p.get("content").is_none()))
+}
 
 pub struct ShowStore {
     root: PathBuf,
@@ -246,6 +260,15 @@ impl ShowStore {
             Err(e) => return Err(e.into()),
         };
         let mut a: Autosave = serde_json::from_slice(&bytes)?;
+        // Presets from before steps (Dec 2026) convert on load and the next
+        // autosave overwrites the old file: keep one untouched copy first.
+        if has_preset_layers(&bytes) {
+            let keep = self.root.join(AUTOSAVE_BEFORE_STEPS);
+            // Only a convenience: a failed copy must not stop the restore.
+            if !keep.exists() {
+                let _ = fs::write(&keep, &bytes);
+            }
+        }
         // An autosave from before phasers became presets: the programmer's
         // phaser lines follow their phasers into the new presets.
         let (_, map) = a.show.migrate_legacy_phasers_map();
@@ -353,6 +376,47 @@ mod tests {
         ));
         fs::create_dir_all(&p).unwrap();
         p
+    }
+
+    #[test]
+    fn autosave_with_old_presets_is_kept_once() {
+        let store = ShowStore::new(tmp());
+        let show = sample_show();
+        let json = serde_json::to_vec(&AutosaveRef {
+            based_on: None,
+            dirty: true,
+            clock: 0.0,
+            state: &EngineState::default(),
+            show: &show,
+            runtime: Default::default(),
+        })
+        .unwrap();
+        // New layout: no copy.
+        store.write_autosave(&json).unwrap();
+        store.read_autosave().unwrap().unwrap();
+        let keep = store.root().join(AUTOSAVE_BEFORE_STEPS);
+        assert!(!keep.exists());
+        // Old layout: the file is kept as it was, and not replaced later.
+        let mut v: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let first = v["show"]["presets"][0].as_object_mut().unwrap();
+        first.remove("content");
+        first.insert("global".into(), serde_json::json!({"ColorR": 1.0}));
+        let old = serde_json::to_vec(&v).unwrap();
+        store.write_autosave(&old).unwrap();
+        let a = store.read_autosave().unwrap().unwrap();
+        assert_eq!(fs::read(&keep).unwrap(), old);
+        assert_eq!(
+            a.show.presets[0]
+                .shared_values()
+                .get(&crate::Attribute::ColorR),
+            Some(&1.0)
+        );
+        v["show"]["presets"][0]["name"] = "Blue".into();
+        store
+            .write_autosave(&serde_json::to_vec(&v).unwrap())
+            .unwrap();
+        store.read_autosave().unwrap().unwrap();
+        assert_eq!(fs::read(&keep).unwrap(), old);
     }
 
     #[test]

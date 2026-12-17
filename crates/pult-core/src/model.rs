@@ -313,19 +313,8 @@ impl Show {
             let old_id = p.id;
             p.id = 0;
             p.legacy_ref = false;
-            let preset = Preset {
-                appearance: None,
-                id,
-                name: p.name.clone(),
-                kind,
-                number: Some(number as u16),
-                global: Default::default(),
-                per_type: Default::default(),
-                per_fixture: Default::default(),
-                phaser: Some(Box::new(p)),
-                mode: None,
-                spread: None,
-            };
+            let mut preset = Preset::with_phaser(id, p.name.clone(), kind, p);
+            preset.number = Some(number as u16);
             out.push(format!(
                 "phaser {old_id} is now preset {}",
                 preset.address()
@@ -354,27 +343,22 @@ impl Show {
     pub fn phaser_presets(&self) -> Vec<PresetId> {
         self.presets
             .iter()
-            .filter(|p| p.phaser.is_some())
+            .filter(|p| p.phaser().is_some())
             .map(|p| p.id)
             .collect()
     }
 
-    /// The phaser of preset `id`, to change it.
+    /// The phaser of preset `id`, to change it (its content, when it
+    /// moves).
     pub fn preset_phaser_mut(&mut self, id: PresetId) -> Option<&mut Phaser> {
-        self.presets
-            .iter_mut()
-            .find(|p| p.id == id)?
-            .phaser
-            .as_deref_mut()
+        let p = self.presets.iter_mut().find(|p| p.id == id)?;
+        crate::phaser::is_moving(&p.content).then_some(&mut p.content)
     }
 
-    /// Every phaser the show holds: in presets and inside cue lines.
+    /// Every set of steps the show holds: presets' (static ones too) and
+    /// cue lines' own phasers.
     pub fn phasers_mut(&mut self) -> Vec<&mut Phaser> {
-        let mut out: Vec<&mut Phaser> = self
-            .presets
-            .iter_mut()
-            .filter_map(|p| p.phaser.as_deref_mut())
-            .collect();
+        let mut out: Vec<&mut Phaser> = self.presets.iter_mut().map(|p| &mut p.content).collect();
         for s in &mut self.sequences {
             for c in &mut s.cues {
                 for l in &mut c.lines {
@@ -765,9 +749,11 @@ impl Show {
             }
         }
         for pr in &self.presets {
-            if let Some(p) = &pr.phaser {
-                self.check_phaser(p, &format!("preset {} phaser", pr.address()), &mut errs);
-            }
+            self.check_phaser(
+                &pr.content,
+                &format!("preset {} steps", pr.address()),
+                &mut errs,
+            );
         }
         for e in &self.executors {
             let bad = match &e.assignment {
@@ -1143,11 +1129,18 @@ pub struct MatricksObject {
 
 // -------------------------------------------------------------- presets ----
 
-/// A preset holds attribute values at three levels. When a fixture uses a
-/// preset the most specific level wins per attribute:
-/// fixture → fixture type → global. Global values let one "Red" preset work on
-/// any fixture that has red, which is what recipes need.
+/// A preset holds its values in steps, like MA3: one step is a static
+/// preset, more steps make it a phaser. A value set in only one step
+/// stays where it is (see [`crate::phaser::moves_absolute`]); a value set
+/// in several steps, or any relative value, moves.
+///
+/// Every step holds values at three levels (MA3 Selective / Global /
+/// Universal). When a fixture uses a preset the most specific level wins
+/// per attribute: fixture → fixture type → shared. Shared values let one
+/// "Red" preset work on any fixture that has red, which is what recipes
+/// need.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "PresetIn")]
 pub struct Preset {
     pub id: PresetId,
     pub name: String,
@@ -1159,17 +1152,9 @@ pub struct Preset {
     /// Number inside its pool (`Preset 4.11` → 11). Defaults to the id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub number: Option<u16>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub global: AttributeValues,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub per_type: BTreeMap<FixtureTypeId, AttributeValues>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub per_fixture: BTreeMap<FixtureId, AttributeValues>,
-    /// MA3: a preset can hold a phaser (values that move). Applying the
-    /// preset runs it on the selection; its static values, if any, sit
-    /// under it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub phaser: Option<Box<Phaser>>,
+    /// The values, in steps (at least one). Never in relative mode: a
+    /// step's `values` are absolute, offsets are in its `relative` layer.
+    pub content: Phaser,
     /// MA3 preset mode: how a Store or Update without a typed option writes
     /// into this preset. Set when the preset is first stored; none (older
     /// shows) = selective.
@@ -1179,6 +1164,61 @@ pub struct Preset {
     /// the per-fixture result of MAtricks and Change Phase in the preset).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spread: Option<PresetSpread>,
+}
+
+/// A preset as read from a file. Shows from before presets held steps
+/// (Dec 2026) kept static values in `global` / `per_type` / `per_fixture`
+/// and a phaser beside them; they become step 1 of `content` here (see
+/// [`Preset::from_layers`]).
+#[derive(Deserialize)]
+struct PresetIn {
+    id: PresetId,
+    name: String,
+    #[serde(default)]
+    appearance: Option<crate::appearance::AppearanceId>,
+    #[serde(default)]
+    kind: PresetKind,
+    #[serde(default)]
+    number: Option<u16>,
+    #[serde(default)]
+    content: Option<Phaser>,
+    #[serde(default)]
+    mode: Option<crate::edit::PresetScope>,
+    #[serde(default)]
+    spread: Option<PresetSpread>,
+    #[serde(default)]
+    global: AttributeValues,
+    #[serde(default)]
+    per_type: BTreeMap<FixtureTypeId, AttributeValues>,
+    #[serde(default)]
+    per_fixture: BTreeMap<FixtureId, AttributeValues>,
+    #[serde(default)]
+    phaser: Option<Box<Phaser>>,
+}
+
+impl From<PresetIn> for Preset {
+    fn from(f: PresetIn) -> Self {
+        let content = match f.content {
+            Some(mut c) => {
+                crate::phaser::to_layered(&mut c);
+                if c.steps.is_empty() {
+                    c.steps.push(PhaserStep::new(AttributeValues::new()));
+                }
+                c
+            }
+            None => Preset::from_layers(f.global, f.per_type, f.per_fixture, f.phaser.map(|p| *p)),
+        };
+        Preset {
+            id: f.id,
+            name: f.name,
+            appearance: f.appearance,
+            kind: f.kind,
+            number: f.number,
+            content,
+            mode: f.mode,
+            spread: f.spread,
+        }
+    }
 }
 
 /// How a phaser preset's phaser spreads over the fixtures, kept from the
@@ -1242,14 +1282,238 @@ impl PresetSpread {
 }
 
 impl Preset {
+    /// A new preset with one empty step.
+    pub fn new(id: PresetId, name: impl Into<String>, kind: PresetKind) -> Preset {
+        Preset {
+            id,
+            name: name.into(),
+            appearance: None,
+            kind,
+            number: None,
+            content: Preset::empty_content(),
+            mode: None,
+            spread: None,
+        }
+    }
+
+    /// One empty step.
+    pub fn empty_content() -> Phaser {
+        Phaser {
+            steps: vec![PhaserStep::new(AttributeValues::new())],
+            ..Phaser::default()
+        }
+    }
+
+    /// A static preset from values per level (shared, per fixture type,
+    /// per fixture).
+    pub fn with_values(
+        id: PresetId,
+        name: impl Into<String>,
+        kind: PresetKind,
+        global: AttributeValues,
+        per_type: BTreeMap<FixtureTypeId, AttributeValues>,
+        per_fixture: BTreeMap<FixtureId, AttributeValues>,
+    ) -> Preset {
+        let mut p = Preset::new(id, name, kind);
+        p.content = Preset::from_layers(global, per_type, per_fixture, None);
+        p
+    }
+
+    /// A preset that runs `phaser` (made absolute + relative layers).
+    pub fn with_phaser(
+        id: PresetId,
+        name: impl Into<String>,
+        kind: PresetKind,
+        phaser: Phaser,
+    ) -> Preset {
+        let mut p = Preset::new(id, name, kind);
+        p.content = Preset::from_layers(
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Some(phaser),
+        );
+        p
+    }
+
+    /// Content from static values per level and a phaser, as presets were
+    /// stored before they held steps: the phaser's steps, with the static
+    /// values in step 1 (MA3: a static value is step 1). A static value
+    /// under absolute phaser values for the same attribute never showed
+    /// (the phaser covered it), so it is dropped, not kept hidden.
+    pub fn from_layers(
+        global: AttributeValues,
+        per_type: BTreeMap<FixtureTypeId, AttributeValues>,
+        per_fixture: BTreeMap<FixtureId, AttributeValues>,
+        phaser: Option<Phaser>,
+    ) -> Phaser {
+        let mut c = match phaser {
+            Some(mut p) => {
+                crate::phaser::to_layered(&mut p);
+                if p.steps.is_empty() {
+                    p.steps.push(PhaserStep::new(AttributeValues::new()));
+                }
+                p
+            }
+            None => Preset::empty_content(),
+        };
+        let entries = global
+            .into_iter()
+            .map(|(a, v)| (Level::Shared, a, v))
+            .chain(per_type.into_iter().flat_map(|(t, vals)| {
+                vals.into_iter()
+                    .map(move |(a, v)| (Level::Type(t.clone()), a, v))
+            }))
+            .chain(per_fixture.into_iter().flat_map(|(f, vals)| {
+                vals.into_iter()
+                    .map(move |(a, v)| (Level::Fixture(f), a, v))
+            }));
+        keep_fixed(&mut c, entries);
+        c
+    }
+
+    /// The preset's phaser: its content, when anything in it moves.
+    pub fn phaser(&self) -> Option<&Phaser> {
+        crate::phaser::is_moving(&self.content).then_some(&self.content)
+    }
+
+    /// True if the preset holds no value at all.
+    pub fn is_empty(&self) -> bool {
+        crate::phaser::attributes(&self.content).is_empty()
+    }
+
+    /// Step 1, where a static value lives (there is always one).
+    pub fn first_step(&self) -> &PhaserStep {
+        &self.content.steps[0]
+    }
+
+    pub fn first_step_mut(&mut self) -> &mut PhaserStep {
+        if self.content.steps.is_empty() {
+            self.content
+                .steps
+                .push(PhaserStep::new(AttributeValues::new()));
+        }
+        &mut self.content.steps[0]
+    }
+
+    /// Every fixed value (set in one step only) with its level.
+    pub fn fixed_entries(&self) -> Vec<(Level, Attribute, f32)> {
+        crate::phaser::fixed_entries(&self.content)
+    }
+
+    /// Sets a fixed value on one level (step 1, MA3). Refused (false)
+    /// when the steps move the attribute's absolute value: a value is
+    /// fixed or moving, never both.
+    pub fn put_fixed(&mut self, level: &Level, a: &Attribute, v: f32) -> bool {
+        if crate::phaser::moves_absolute(&self.content, a) {
+            return false;
+        }
+        // A fixed value set in a later step moves to step 1 first, so the
+        // attribute stays in one step.
+        let later: Vec<(Level, f32)> = self
+            .fixed_entries()
+            .into_iter()
+            .filter(|(_, b, _)| b == a)
+            .map(|(l, _, v)| (l, v))
+            .collect();
+        for s in self.content.steps.iter_mut().skip(1) {
+            for l in s.layers_mut() {
+                l.remove(a);
+            }
+            s.prune();
+        }
+        let first = self.first_step_mut();
+        for (l, old) in later {
+            first.layer_mut(&l).entry(a.clone()).or_insert(old);
+        }
+        first.layer_mut(level).insert(a.clone(), v);
+        hold_through_rest(&mut self.content, a);
+        true
+    }
+
+    /// Takes a fixed value off one level. True if there was one.
+    pub fn remove_fixed(&mut self, level: &Level, a: &Attribute) -> bool {
+        if crate::phaser::moves_absolute(&self.content, a) {
+            return false;
+        }
+        let mut hit = false;
+        for s in &mut self.content.steps {
+            hit |= s
+                .layer_get_mut(level)
+                .is_some_and(|l| l.remove(a).is_some());
+            s.prune();
+        }
+        hit
+    }
+
+    /// Runs `phaser` from now on: it replaces the preset's steps. Fixed
+    /// values the new phaser does not hold absolutely stay in step 1.
+    pub fn set_phaser(&mut self, mut phaser: Phaser) {
+        crate::phaser::to_layered(&mut phaser);
+        if phaser.steps.is_empty() {
+            phaser.steps.push(PhaserStep::new(AttributeValues::new()));
+        }
+        let fixed = self.fixed_entries();
+        self.content = phaser;
+        keep_fixed(&mut self.content, fixed);
+    }
+
+    /// Takes the phaser out: only the fixed values stay, in one step.
+    pub fn drop_phaser(&mut self) {
+        let fixed = self.fixed_entries();
+        let mut c = Preset::empty_content();
+        c.name = std::mem::take(&mut self.content.name);
+        self.content = c;
+        for (level, a, v) in fixed {
+            self.first_step_mut().layer_mut(&level).insert(a, v);
+        }
+        self.spread = None;
+    }
+
+    /// Follows a fixture renumbering: per-fixture values in every step and
+    /// the stored spread.
+    pub fn renumber(&mut self, re: &dyn Fn(&mut FixtureId)) {
+        fn keys<V>(m: &mut BTreeMap<FixtureId, V>, re: &dyn Fn(&mut FixtureId)) {
+            *m = std::mem::take(m)
+                .into_iter()
+                .map(|(mut id, v)| {
+                    re(&mut id);
+                    (id, v)
+                })
+                .collect();
+        }
+        for st in &mut self.content.steps {
+            keys(&mut st.fixtures, re);
+        }
+        if let Some(sp) = &mut self.spread {
+            keys(&mut sp.slots, re);
+            keys(&mut sp.phase, re);
+        }
+    }
+
+    /// Drops per-fixture values and spread of units that are gone.
+    pub fn forget_fixtures(&mut self, gone: &dyn Fn(&FixtureId) -> bool) {
+        for st in &mut self.content.steps {
+            st.fixtures.retain(|f, _| !gone(f));
+        }
+        if let Some(sp) = &mut self.spread {
+            sp.slots.retain(|f, _| !gone(f));
+            sp.phase.retain(|f, _| !gone(f));
+        }
+    }
+
     /// The preset's mode; for one saved before presets had a mode, the
-    /// level its values are on when that is a single one, else selective.
+    /// level its fixed values are on when that is a single one, else
+    /// selective.
     pub fn effective_mode(&self) -> crate::edit::PresetScope {
         use crate::edit::PresetScope::*;
         self.mode.unwrap_or_else(|| {
-            let sel = self.per_fixture.values().any(|v| !v.is_empty());
-            let glob = self.per_type.values().any(|v| !v.is_empty());
-            match (!self.global.is_empty(), glob, sel) {
+            let fixed = self.fixed_entries();
+            let on = |f: fn(&Level) -> bool| fixed.iter().any(|(l, _, _)| f(l));
+            let sel = on(|l| matches!(l, Level::Fixture(_)));
+            let glob = on(|l| matches!(l, Level::Type(_)));
+            let uni = on(|l| matches!(l, Level::Shared));
+            match (uni, glob, sel) {
                 (true, false, false) => Universal,
                 (false, true, false) => Global,
                 _ => Selective,
@@ -1267,33 +1531,30 @@ impl Preset {
         format!("{}.{}", self.kind.pool(), self.pool_number())
     }
 
-    /// Every attribute the preset holds a value for, at any level.
+    /// Every attribute the preset holds a value for, in any step and level.
     pub fn attributes(&self) -> BTreeSet<Attribute> {
-        let mut out: BTreeSet<Attribute> = self.global.keys().cloned().collect();
-        for layer in self.per_type.values().chain(self.per_fixture.values()) {
-            out.extend(layer.keys().cloned());
-        }
-        if let Some(p) = &self.phaser {
-            out.extend(crate::phaser::attributes(p));
-        }
-        out
+        crate::phaser::attributes(&self.content)
+            .into_iter()
+            .collect()
     }
 
-    /// The value this preset gives one unit (fixture or cell) for one
-    /// attribute: unit → fixture type → global, most specific wins.
+    /// The fixed value this preset gives one unit (fixture or cell) for
+    /// one attribute: unit → fixture type → shared, most specific wins.
+    /// `None` when the steps move the attribute's absolute value.
     /// Does not check that the unit has the attribute.
     pub fn value_for(&self, unit: FixtureId, fixture_type: &str, a: &Attribute) -> Option<f32> {
-        self.per_fixture
-            .get(&unit)
-            .and_then(|v| v.get(a))
-            .or_else(|| self.per_fixture.get(&unit.main()).and_then(|v| v.get(a)))
-            .or_else(|| self.per_type.get(fixture_type).and_then(|v| v.get(a)))
-            .or_else(|| self.global.get(a))
-            .copied()
+        crate::phaser::fixed_value(
+            &self.content,
+            a,
+            crate::phaser::UnitKey {
+                id: unit,
+                ty: fixture_type,
+            },
+        )
     }
 
-    /// Values this preset gives one unit, restricted to attributes the
-    /// unit actually has.
+    /// Fixed values this preset gives one unit, restricted to attributes
+    /// the unit actually has.
     pub fn values_for(&self, unit: &Unit) -> AttributeValues {
         self.attributes()
             .into_iter()
@@ -1309,21 +1570,14 @@ impl Preset {
     /// (MA3 greys out presets that don't). A phaser preset runs on any
     /// selection; an empty preset fits nothing.
     pub fn fits(&self, show: &Show, fixtures: &[FixtureId]) -> bool {
-        self.phaser.is_some() || !self.resolve(show, fixtures).is_empty()
+        self.phaser().is_some() || !self.resolve(show, fixtures).is_empty()
     }
 
-    /// What applying this preset to `targets` puts on stage, per unit,
-    /// with the sub-fixture rules of [`Show::expand`].
+    /// The fixed values applying this preset to `targets` puts on stage,
+    /// per unit, with the sub-fixture rules of [`Show::expand`]. Moving
+    /// values come from the phaser (see [`Preset::phaser`]).
     pub fn resolve(&self, show: &Show, targets: &[FixtureId]) -> Vec<(FixtureId, Attribute, f32)> {
-        let mut out = Vec::new();
-        for a in self.attributes() {
-            for id in show.expand(targets, &a) {
-                let Some(u) = show.unit(id) else { continue };
-                if let Some(v) = self.value_for(id, &u.fixture.fixture_type, &a) {
-                    out.push((id, a.clone(), v));
-                }
-            }
-        }
+        let mut out = crate::phaser::fixed_values(show, &self.content, targets);
         self.convert_colors(show, targets, &mut out);
         out
     }
@@ -1372,8 +1626,59 @@ impl Preset {
         }
     }
 
+    /// Fixed shared values (MA3 Universal data).
+    pub fn shared_values(&self) -> AttributeValues {
+        self.fixed_layer(|s| Some(&s.values))
+    }
+
+    /// Fixed values of one fixture type (MA3 Global data).
+    pub fn type_values(&self, t: &str) -> AttributeValues {
+        self.fixed_layer(|s| s.types.get(t))
+    }
+
+    /// Fixed values of one unit itself (MA3 Selective data).
+    pub fn fixture_values(&self, f: FixtureId) -> AttributeValues {
+        self.fixed_layer(|s| s.fixtures.get(&f))
+    }
+
+    /// Fixture types that have values of their own in any step.
+    pub fn types(&self) -> BTreeSet<FixtureTypeId> {
+        self.content
+            .steps
+            .iter()
+            .flat_map(|s| s.types.keys().cloned())
+            .collect()
+    }
+
+    /// Units that have values of their own in any step.
+    pub fn fixtures(&self) -> BTreeSet<FixtureId> {
+        self.content
+            .steps
+            .iter()
+            .flat_map(|s| s.fixtures.keys().copied())
+            .collect()
+    }
+
+    fn fixed_layer<'a>(
+        &'a self,
+        layer: impl Fn(&'a PhaserStep) -> Option<&'a AttributeValues>,
+    ) -> AttributeValues {
+        let c = &self.content;
+        let mut out = AttributeValues::new();
+        for s in &c.steps {
+            if let Some(vals) = layer(s) {
+                for (a, v) in vals {
+                    if !crate::phaser::moves_absolute(c, a) {
+                        out.entry(a.clone()).or_insert(*v);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// The colour this preset shows on a unit: from the unit's own layers
-    /// (fixture → type → global), else converted from the universal layer or
+    /// (fixture → type → shared), else converted from the shared layer or
     /// a fixture type's layer in another colour system. Selective data never
     /// colours another fixture (MA3: valid only for the fixtures stored).
     fn rgb_for(&self, show: &Show, u: &Unit) -> Option<color::Rgb> {
@@ -1383,11 +1688,11 @@ impl Preset {
             color::rgb_of(&get, unit.as_ref().map(|u| (u.mode, u.id.cell)))
         };
         color::rgb_of(&own, Some((u.mode, u.id.cell)))
-            .or_else(|| layer(&self.global, None))
+            .or_else(|| layer(&self.shared_values(), None))
             .or_else(|| {
-                self.per_type.iter().find_map(|(t, vals)| {
-                    let f = show.fixtures.iter().find(|f| f.fixture_type == *t)?;
-                    layer(vals, show.unit(f.id))
+                self.types().into_iter().find_map(|t| {
+                    let f = show.fixtures.iter().find(|f| f.fixture_type == t)?;
+                    layer(&self.type_values(&t), show.unit(f.id))
                 })
             })
     }
@@ -1821,6 +2126,10 @@ pub struct PhaserStep {
     /// step written with the encoders on a fanned selection keeps its fan.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fixtures: BTreeMap<FixtureId, AttributeValues>,
+    /// MA3 Global data: absolute values per fixture type, between a
+    /// unit's own (`fixtures`) and the shared `values`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub types: BTreeMap<FixtureTypeId, AttributeValues>,
 }
 
 /// A per-step value a shape can give (see [`PhaserStep::own`]).
@@ -1852,7 +2161,94 @@ impl PhaserStep {
             free_rel: BTreeMap::new(),
             own: Default::default(),
             fixtures: BTreeMap::new(),
+            types: BTreeMap::new(),
         }
+    }
+}
+
+/// One level of a step's absolute values (MA3 Universal / Global /
+/// Selective data).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    Shared,
+    Type(FixtureTypeId),
+    Fixture(FixtureId),
+}
+
+/// Puts fixed values into step 1 of `c` where its steps give that level
+/// no absolute value of the attribute: a shared value is covered by the
+/// steps' shared values, a per-type or per-fixture value also by values
+/// of that same type or fixture. A value covered there would never show.
+fn keep_fixed(c: &mut Phaser, entries: impl IntoIterator<Item = (Level, Attribute, f32)>) {
+    let covered = |c: &Phaser, level: &Level, a: &Attribute| {
+        c.steps.iter().any(|s| {
+            s.values.contains_key(a)
+                || match level {
+                    Level::Shared => false,
+                    Level::Type(t) => s.types.get(t).is_some_and(|v| v.contains_key(a)),
+                    Level::Fixture(f) => s.fixtures.get(f).is_some_and(|v| v.contains_key(a)),
+                }
+        })
+    };
+    let had: BTreeSet<Attribute> = crate::phaser::attributes(c).into_iter().collect();
+    let mut added = BTreeSet::new();
+    for (level, a, v) in entries {
+        if !covered(c, &level, &a) {
+            c.steps[0].layer_mut(&level).insert(a.clone(), v);
+            if !had.contains(&a) {
+                added.insert(a);
+            }
+        }
+    }
+    for a in &added {
+        hold_through_rest(c, a);
+    }
+}
+
+/// A fixed intensity in a cycle with a rest would go out in the rest:
+/// step 1 then lasts the whole Measure for that attribute, so it stays.
+/// Only for an attribute held in step 1 alone.
+fn hold_through_rest(c: &mut Phaser, a: &Attribute) {
+    let alone = !c
+        .steps
+        .iter()
+        .skip(1)
+        .any(|s| crate::phaser::step_has_absolute(s, a));
+    if let (true, Some(m)) = (alone && crate::phaser::moves_absolute(c, a), c.measure) {
+        c.steps[0].widths.insert(a.clone(), m);
+    }
+}
+
+impl PhaserStep {
+    /// The absolute values of one level, made if missing.
+    pub fn layer_mut(&mut self, level: &Level) -> &mut AttributeValues {
+        match level {
+            Level::Shared => &mut self.values,
+            Level::Type(t) => self.types.entry(t.clone()).or_default(),
+            Level::Fixture(f) => self.fixtures.entry(*f).or_default(),
+        }
+    }
+
+    /// The absolute values of one level, if it has any.
+    pub fn layer_get_mut(&mut self, level: &Level) -> Option<&mut AttributeValues> {
+        match level {
+            Level::Shared => Some(&mut self.values),
+            Level::Type(t) => self.types.get_mut(t),
+            Level::Fixture(f) => self.fixtures.get_mut(f),
+        }
+    }
+
+    /// Every absolute level.
+    pub fn layers_mut(&mut self) -> impl Iterator<Item = &mut AttributeValues> {
+        std::iter::once(&mut self.values)
+            .chain(self.types.values_mut())
+            .chain(self.fixtures.values_mut())
+    }
+
+    /// Drops empty per-type and per-fixture levels.
+    pub fn prune(&mut self) {
+        self.types.retain(|_, v| !v.is_empty());
+        self.fixtures.retain(|_, v| !v.is_empty());
     }
 }
 
@@ -1885,6 +2281,8 @@ impl<'de> Deserialize<'de> for PhaserStep {
             own: std::collections::BTreeSet<StepField>,
             #[serde(default)]
             fixtures: BTreeMap<FixtureId, AttributeValues>,
+            #[serde(default)]
+            types: BTreeMap<FixtureTypeId, AttributeValues>,
             // Before Accel/Decel: sine or linear halves.
             #[serde(default)]
             curve_in: Curve,
@@ -1894,7 +2292,7 @@ impl<'de> Deserialize<'de> for PhaserStep {
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum Repr {
-            Full(Full),
+            Full(Box<Full>),
             Bare(AttributeValues),
         }
         Ok(match Repr::deserialize(d)? {
@@ -1912,6 +2310,7 @@ impl<'de> Deserialize<'de> for PhaserStep {
                 free_rel: f.free_rel,
                 own: f.own,
                 fixtures: f.fixtures,
+                types: f.types,
             },
             Repr::Bare(values) => PhaserStep::new(values),
         })
@@ -2397,7 +2796,7 @@ impl CueLine {
     pub fn phaser<'a>(&'a self, show: &'a Show) -> Option<&'a Phaser> {
         match &self.content {
             LineContent::Phaser(p) if !p.legacy_ref => Some(p),
-            LineContent::Preset(id) => show.preset(*id)?.phaser.as_deref(),
+            LineContent::Preset(id) => show.preset(*id)?.phaser(),
             _ => None,
         }
     }
