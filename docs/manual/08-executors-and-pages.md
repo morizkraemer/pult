@@ -75,6 +75,12 @@ The pop-up follows MA3's Assign menu:
   fader functions; left out for a Master fader at full and where the fader
   or dial shows it). Tiles under 38 px put it on one line: the name small
   and the cue big, or under 130 px wide the name and cue number.
+  In Display only, a tile with room left shows a small map of its
+  controls in the bottom-right corner: one line per fader, knob or key
+  (all of a spread's), in the order they sit on the console, each with
+  its function (Master 100, Speed 50, Flash, Learn …) and its symbol in a
+  column on the right. It only shows; press the controller or use a
+  touch surface to play them.
   The executor number shows only while you type a command
   (Pult addition), and always on empty executors.
   The cue stack also shows a running X-Fade or Temp fade: the cue it leaves

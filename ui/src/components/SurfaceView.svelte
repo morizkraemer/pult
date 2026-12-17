@@ -17,7 +17,7 @@
   import { rights } from '../lib/rights.svelte';
   import { ui } from '../lib/ui.svelte';
   import AssignList from './AssignList.svelte';
-  import { execKeys, keysFor } from '../lib/executors';
+  import { execKeys, keyLabel, keysFor, speedMasterOf } from '../lib/executors';
   import type { Assignment, KeyFunction } from '../lib/types';
   import { openExecutor } from '../lib/executorPopup';
   import ExecutorStrip from './ExecutorStrip.svelte';
@@ -107,6 +107,25 @@
     const r = spread.runs.find((q) => q.owner === e.slot);
     return r ? { row: r.row, col: r.col, rows: r.rows, cols: 1 } : e;
   };
+  // Display only: a map of the hardware under the tile (Moriz, canvas
+  // 5JpQ4S7mMz9wuDD2Wt44q3 P2): one line per control of the executor (or of
+  // every member of its spread), in console order, top to bottom, a fader's
+  // key under or over it as on the surface. Read-only.
+  const FADER_FN: Record<string, string> = { master: 'Master', crossfade: 'X-Fade', temp: 'Temp', rate: 'Rate', speed: 'Speed' };
+  function controlMap(e: Item): { kind: 'fader' | 'knob' | 'key'; text: string }[] {
+    const r = spread.runs.find((q) => q.owner === e.slot);
+    const members = (r ? placed.filter((p) => r.slots.includes(p.slot)) : [e]).sort((a, b) => a.row - b.row);
+    return members.flatMap((m) => {
+      const v = views.get(m.slot), ex = v?.exec;
+      if (!ex || ex.assignment === 'empty') return [];
+      const a = ex.assignment;
+      const fn = speedMasterOf(a) != null ? 'Speed' : a === 'rate_master' ? 'Rate' : a === 'grand_master' ? 'Grand' : FADER_FN[ex.fader] ?? 'Master';
+      const ctls: { y: number; kind: 'fader' | 'knob' | 'key'; text: string }[] = [];
+      if (m.main && m.kind !== 'key') ctls.push({ y: m.main.y, kind: m.kind, text: `${fn} ${Math.round((v?.level ?? 0) * 100)}` });
+      if (m.key) ctls.push({ y: m.key.y, kind: 'key', text: keyLabel(execKeys(ex)[0]) });
+      return ctls.sort((p, q) => p.y - q.y).map(({ kind, text }) => ({ kind, text }));
+    });
+  }
   /** The key a new member of a spread gets: the next of its kind's keys not yet used by that spread's executors here. */
   function nextKey(id: string, used: string[]): KeyFunction {
     const k = g.execs.map((x) => kindAt(x.slot)).find((q) => q?.id === id)!;
@@ -266,7 +285,7 @@
     {@const x = views.get(e.slot)}
     {#if x && !(display === 'info' && spread.body.has(e.slot))}
       <div class="ex {e.kind}" class:grp={e.kind !== 'key' && !!e.key && !spread.inRun.has(e.slot)} class:inrun={spread.inRun.has(e.slot)} class:body={spread.body.has(e.slot)} class:rfirst={spread.runs.some((r) => r.slots[0] === e.slot)} class:rlast={spread.runs.some((r) => r.slots[r.slots.length - 1] === e.slot) || (display === 'info' && spread.inRun.has(e.slot))} style="{area(display === 'info' ? infoArea(e) : e)};--rail:{(!spread.inRun.has(e.slot) && rails(x)) || 'transparent'}" data-bslot={isRing && e.kind === 'key' ? e.slot : undefined} data-slot={e.slot}>
-        {#if display === 'info'}<InfoTile {x} {page} kind={e.kind} />
+        {#if display === 'info'}<InfoTile {x} {page} kind={e.kind} map={controlMap(e)} />
         {:else if display === 'labels'}
           {#if e.kind === 'key'}<StripKey {x} {page} small={tiny} keyOnly={spread.body.has(e.slot)} />
           {:else}<KnobExec {x} {page} look="tile" size="S" noKey={!e.key} fader={e.kind === 'fader'} bare={spread.body.has(e.slot)} />{/if}
