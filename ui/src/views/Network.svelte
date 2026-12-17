@@ -2,6 +2,7 @@
   // MA3 Menu > Network: the engine (session host), the screens connected to it with their rights, and this device.
   import { engine } from '../lib/engine.svelte';
   import { bpmSources } from '../lib/bpmSource.svelte';
+  import { decks } from '../lib/decks.svelte';
   import { device } from '../lib/device.svelte';
   import Window from '../components/Window.svelte';
   import { screens } from '../lib/screen.svelte';
@@ -11,6 +12,11 @@
   // Connected screens, refreshed while this page is open.
   let clients = $state<ClientInfo[]>([]);
   let rightsMsg = $state('');
+  // Look for linkscope while this page is open, to show what was found.
+  $effect(() => decks.use());
+  const ls = $derived(decks.status);
+  const lsText = $derived(ls.state === 'connected' ? `connected${ls.host ? ` to ${ls.host}` : ''} (${ls.address}), ${decks.players.length} player${decks.players.length === 1 ? '' : 's'}`
+    : ls.state === 'searching' ? 'searching the network…' : ls.state === 'connecting' ? `connecting to ${ls.host ?? ls.address}…` : `${ls.address}: ${ls.error}`);
   $effect(() => {
     if (!engine.connected) return;
     const load = () => engine.send({ cmd: 'list_clients' }).then((c) => (clients = c)).catch(() => (clients = []));
@@ -96,6 +102,15 @@
       <div class="btns">
         <button type="button" class="tile c" class:sel={bpmSources.linkOn} onclick={() => bpmSources.setLinkOn(!bpmSources.linkOn)}>{bpmSources.linkOn ? 'Link on' : 'Link off'}</button>
         <span class="dim note">Pult only listens: it doesn't show up as a Link app and never changes the tempo.</span>
+      </div>
+    </Window>
+    <Window title="linkscope" info="Pro DJ Link players for the DJ decks window; linkscope runs as its own app on the DJ network" style="flex:none">
+      <div class="kv">
+        <span class="dim">linkscope</span><span class={ls.state === 'connected' ? 'pb' : ls.state === 'error' ? 'err' : 'dim'}>{lsText}</span>
+        <span class="dim">Address</span><span><input class="m" value={decks.address} placeholder="find on the network" onchange={(e) => decks.setAddress(e.currentTarget.value)} autocomplete="off" spellcheck="false" data-calc="off" aria-label="linkscope address" /></span>
+      </div>
+      <div class="btns">
+        <span class="dim note">Empty = Pult finds linkscope on its own. Or type host:port, e.g. 192.168.1.20:8080.</span>
       </div>
     </Window>
     <Window title="This screen" info="touch, wake lock and latency of this device" style="flex:1">

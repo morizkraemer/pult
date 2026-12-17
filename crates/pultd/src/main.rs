@@ -1,6 +1,7 @@
 //! pultd: the Pult engine daemon.
 
 mod api;
+mod decks;
 mod engine;
 mod hid;
 mod input;
@@ -217,9 +218,11 @@ async fn main() -> anyhow_free::Result {
         clients: Default::default(),
         events,
         library,
+        decks: decks::Decks::new(),
     };
     input::spawn(app_state.engine.clone(), app_state.events.clone());
     link::spawn(app_state.engine.clone());
+    decks::spawn(app_state.engine.clone(), app_state.decks.clone());
     tokio::spawn(api::broadcaster(app_state.clone()));
 
     let tls = match (&args.tls_cert, &args.tls_key) {

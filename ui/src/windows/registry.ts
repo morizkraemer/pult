@@ -19,7 +19,7 @@ import Playbacks from './Playbacks.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
 import History from './History.svelte';
 import Clock from './Clock.svelte';
-import Decks from './Decks.svelte';
+import Decks from './DecksLazy.svelte';
 import PhaserEditor from './PhaserEditor.svelte';
 import PhaserForms from './PhaserForms.svelte';
 import ShapesPool from './ShapesPool.svelte';

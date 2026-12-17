@@ -1379,6 +1379,17 @@ impl Engine {
             .unwrap_or(false)
     }
 
+    /// Where linkscope is (show setting `ui.linkscope`, Menu > Network);
+    /// empty = find it on the network.
+    pub fn linkscope_address(&self) -> String {
+        self.show
+            .ui
+            .get("linkscope")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string()
+    }
+
     /// The Link listener's news: speed masters on Link take the tempo.
     pub fn set_link(&mut self, status: crate::link::LinkStatus) {
         if status.enabled {

@@ -614,6 +614,8 @@ pub struct AppState {
     pub clients: crate::rights::Clients,
     pub events: broadcast::Sender<String>,
     pub library: std::sync::Arc<pult_library::Library>,
+    /// linkscope relay for DJ decks windows (`decks.rs`).
+    pub decks: std::sync::Arc<crate::decks::Decks>,
 }
 
 /// `/ws` is the API, `/debug` the bare debug page. Everything else is the
@@ -622,12 +624,38 @@ pub fn router(state: AppState, ui_dir: Option<std::path::PathBuf>) -> Router {
     let debug = || async { Html(include_str!("../static/debug.html")) };
     let r = Router::new()
         .route("/ws", get(ws_handler))
-        .route("/debug", get(debug));
+        .route("/debug", get(debug))
+        .route("/decks/asset/{*path}", get(decks_asset));
     let r = match ui_dir {
         Some(dir) => r.fallback_service(tower_http::services::ServeDir::new(dir)),
         None => r.route("/", get(debug)),
     };
     r.with_state(state)
+}
+
+/// A waveform/track file of linkscope's, for the DJ decks window.
+async fn decks_asset(
+    axum::extract::Path(path): axum::extract::Path<String>,
+    State(state): State<AppState>,
+) -> axum::response::Response {
+    let decks = state.decks.clone();
+    match tokio::task::spawn_blocking(move || decks.asset(&path)).await {
+        Ok(Ok((kind, body))) => (
+            [
+                (axum::http::header::CONTENT_TYPE, kind),
+                (
+                    axum::http::header::CACHE_CONTROL,
+                    "max-age=3600".to_string(),
+                ),
+            ],
+            body,
+        )
+            .into_response(),
+        Ok(Err(code)) => axum::http::StatusCode::from_u16(code)
+            .unwrap_or(axum::http::StatusCode::BAD_GATEWAY)
+            .into_response(),
+        Err(_) => axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 /// Pushes state snapshots (25 Hz) and show changes to all clients.
@@ -694,6 +722,9 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
     let _guard = ClientGuard(state.clients.clone(), id);
     let (mut tx, mut rx) = socket.split();
     let mut events = state.events.subscribe();
+    // DJ decks feed: only to screens with a DJ decks window open.
+    let mut decks_rx = state.decks.tx.subscribe();
+    let mut watch = DecksWatch(state.decks.clone(), false);
 
     let hello = {
         let e = crate::engine::lock(&state.engine);
@@ -719,6 +750,18 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
                     Message::Close(_) => break,
                     _ => continue,
                 };
+                if let Some(on) = decks_watch(&text) {
+                    if on != watch.1 {
+                        watch.1 = on;
+                        decks_rx = decks_rx.resubscribe();
+                        if let Some(last) = state.decks.watch(on) {
+                            if tx.send(Message::Text(last.into())).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    continue;
+                }
                 if let Some(reply) = screen_command(&state, id, &text) {
                     if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
                         break;
@@ -745,6 +788,15 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
                     break;
                 }
             }
+            ev = decks_rx.recv(), if watch.1 => match ev {
+                Ok(text) => {
+                    if tx.send(Message::Text(text.into())).await.is_err() {
+                        break;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => break,
+            },
             Some(reply) = late_rx.recv() => {
                 if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
                     break;
@@ -762,6 +814,27 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
             },
         }
     }
+}
+
+/// Stops counting a screen as a DJ decks watcher when it goes away.
+struct DecksWatch(std::sync::Arc<crate::decks::Decks>, bool);
+impl Drop for DecksWatch {
+    fn drop(&mut self) {
+        if self.1 {
+            self.0.watch(false);
+        }
+    }
+}
+
+/// `{cmd: "decks_watch", on}`: Some(on) when the request is this one. No
+/// reply; the feed follows as `{type: "decks"}` messages.
+fn decks_watch(text: &str) -> Option<bool> {
+    if !text.contains("decks_watch") {
+        return None;
+    }
+    let raw: Value = serde_json::from_str(text).ok()?;
+    (raw.get("cmd")? == "decks_watch")
+        .then(|| raw.get("on").and_then(Value::as_bool).unwrap_or(false))
 }
 
 /// `identify` and `list_clients`, and the rights check for everything else:

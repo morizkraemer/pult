@@ -210,6 +210,11 @@ Turn **Link on** in Menu > Network, then set the speed master's **BPM from** to
 The DJ software or app has to have Link switched on and be on the same network.
 → [Tempo from Ableton Link](09-masters.md#tempo-from-ableton-link)
 
+### …see what the DJ is playing?
+
+Run linkscope on the DJ network and open a **DJ decks** window (Add window >
+More > Playback). → [DJ decks window](09-masters.md#dj-decks-window)
+
 ## Show and setup
 
 ### …store and clear with single keys on my laptop keyboard?

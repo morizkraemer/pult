@@ -8,7 +8,7 @@ export default defineConfig({
     host: true,
     // The Help window reads the manual from ../docs/manual.
     fs: { allow: ['..'] },
-    proxy: { '/ws': { target: 'ws://127.0.0.1:7400', ws: true } },
+    proxy: { '/ws': { target: 'ws://127.0.0.1:7400', ws: true }, '/decks': 'http://127.0.0.1:7400' },
   },
   test: { include: ['src/**/*.test.ts'] },
 });

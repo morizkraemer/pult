@@ -57,6 +57,24 @@ and executor displays read "128 bpm · Link".
 Pult only listens: it does not show up as a Link app, does not change the
 session's tempo and follows the tempo only, not the beat or bar.
 
+### DJ decks window
+
+To see what the DJ plays, open a **DJ decks** window (Add window > More >
+Playback). It shows the Pro DJ Link players (CDJs) as **linkscope** sees them:
+tempo, pitch, Play/Cue, Master, On air, Sync, the beat in the bar and the
+scrolling colour waveform with beat grid and cues. linkscope is a separate app
+on a computer on the DJ network; Pult finds it on its own when linkscope
+announces itself, or reads the address typed in Menu > Network > linkscope
+(host:port). The window only shows: the tempo still reaches speed masters over
+Ableton Link.
+
+Sizes: small = one row per player with no waveform, medium = a waveform lane
+per player, large = also title, artist, time left and the whole-track
+overview. The window setting **Show: Single deck** shows one deck big, with
+tabs to pick it; **Auto** follows the master deck. pultd reads linkscope only
+while a DJ decks window (or Menu > Network) is open, and the waveforms move
+only while the window is on screen and a deck plays.
+
 ### Who follows which speed master
 
 - **Sequence setting Speed master** (executor settings > Speed, or the sequence

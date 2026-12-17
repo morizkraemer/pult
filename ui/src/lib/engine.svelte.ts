@@ -23,6 +23,8 @@ class Engine {
   version = $state('');
   /** Controller keys and encoders from the engine (lib/controller). */
   onInput: ((msg: any) => void) | null = null;
+  /** DJ decks feed (lib/decks), only while this screen watches it. */
+  onDecks: ((msg: any) => void) | null = null;
   /** Feedback for controllers this browser reads (lib/webControllers). */
   onControllerOut: ((msg: any) => void) | null = null;
 
@@ -63,6 +65,9 @@ class Engine {
         break;
       case 'input':
         this.onInput?.(msg);
+        break;
+      case 'decks':
+        this.onDecks?.(msg);
         break;
       case 'midi_out':
       case 'hid_out':
