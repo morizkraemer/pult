@@ -48,6 +48,12 @@ position when you let go or stop moving it. On an X-Touch that reports
 touch, positions the motor passes on its way to a level Pult sent are
 ignored unless your hand is on the fader.
 
+**Touch** (fader bindings, when editing one): for a touch-sensitive motor
+fader without a profile, tap **Learn touch** and touch the fader; the note it
+sends becomes its touch message. Pult then knows when your hand is on it and
+when you let go (needed for the executor's **On release**). The X-Touch
+profile knows its touch notes already.
+
 Executor targets are by slot on the current page, so a controller follows
 the page.
 

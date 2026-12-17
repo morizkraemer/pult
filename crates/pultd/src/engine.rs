@@ -1287,6 +1287,10 @@ impl Engine {
                 let id = exec_id(show, st, &at)?;
                 st.set_fader(show, id, value, now).map_err(e)?
             }
+            Command::FaderRelease { at } => {
+                let id = exec_id(show, st, &at)?;
+                st.release_fader(show, id, now).map_err(e)?;
+            }
             Command::ExecKnob { at, func, value } => {
                 let id = exec_id(show, st, &at)?;
                 match show.executor(id).map(|e| e.assignment.clone()) {
@@ -2186,6 +2190,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(e.state.bpm_source(1), pult_core::model::BpmSource::Manual);
+
+        // Fader 50 %: the fader back to x1, BPM and Link kept.
+        cmd(&mut e, r#"{"cmd":"bpm_source","master":1,"source":"link"}"#).unwrap();
+        e.set_link(link(Some(128.0)));
+        cmd(&mut e, r#"{"cmd":"speed_level","master":1,"value":0.8}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"executor_fn","executor":11,"func":"speed_x1","pressed":true}"#,
+        )
+        .unwrap();
+        assert_eq!(e.state.speed_levels[&1], 0.5);
+        assert_eq!(e.state.speed_bpm[&1], 128.0);
+        assert_eq!(e.state.bpm_source(1), pult_core::model::BpmSource::Link);
     }
 
     #[test]

@@ -447,6 +447,12 @@ pub enum Command {
         at: ExecRef,
         value: f32,
     },
+    /// The finger left a touch fader: it goes where the executor's On
+    /// release setting says (Pult addition).
+    FaderRelease {
+        #[serde(flatten)]
+        at: ExecRef,
+    },
     /// A strip knob: the Speed or Rate of the executor's sequence (0..1,
     /// 0.5 = normal).
     ExecKnob {

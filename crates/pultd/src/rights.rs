@@ -96,6 +96,7 @@ const PLAYBACK_CMDS: &[&str] = &[
     "executor_fn",
     "exec_turn",
     "fader",
+    "fader_release",
     "page",
     "grand_master",
     "blackout",

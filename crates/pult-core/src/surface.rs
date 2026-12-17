@@ -120,6 +120,7 @@ mod tests {
                 "sections": [{ "id": "strips", "kind": "strips" }, { "id": "extras", "kind": "extras", "ctls": [] }] }]),
         );
         s.executors.push(crate::model::Executor {
+            release: Default::default(),
             id: 1,
             page: 1,
             slot: 1,

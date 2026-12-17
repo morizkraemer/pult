@@ -109,6 +109,7 @@ window shows the same for the selected executor.
 | Learn | Tap tempo on a speed master; Go on a sequence |
 | Half / Double | Speed master: half / double its BPM. Rate master: half / double its level (MA3 HalfSpeed / DoubleSpeed) |
 | Speed1 | Speed master: back to 60 BPM with its fader in the middle. Sequence with a Speed fader: that fader and its Speed knob back to the middle; a speed master it follows stays as it is (MA3 Speed1) |
+| Fader 50 % | Speed master: its fader back to the middle (x1); the BPM, tapped or from Link, stays (Pult addition) |
 | Rate1 | Rate master: fader back to the middle (1:1). Sequence with a Rate fader: that fader and its Rate knob back to the middle (MA3 Rate1) |
 | Black | Grand or group master at 0 while held |
 | Load | Opens a list of the sequence's cues; the cue you pick is loaded: the next Go, Flash or Temp starts there. The loaded cue gets an **L** in the Sequence sheet and the key lights (MA3 Load) |
@@ -135,6 +136,15 @@ Default keys: Go+, Flash, Off. Button executors default to Toggle.
 | X-Fade | Moving end to end is a Go; the fader runs the cue's timing (a 0 s cue fades over the whole travel). A value only one of the two cues has fades from / to what shows without the sequence, e.g. the default. After a key such as Top halfway, the next move fades on from there |
 | Rate | Fade speed of this sequence, 50 % = normal |
 | Speed | Phaser speed of this sequence, 50 % = normal |
+
+**On release** (executor settings, Fader page; speed, rate and group
+masters on their settings page): **Stay**, **Back to 50 %** or **Back to 0**
+when you let go of the fader or knob. Pult addition, e.g. a speed master
+that springs back to ×1 after you push it, keeping the tapped or Link BPM. It
+works on faders and knobs on screen, and on motor faders that report touch
+(X-Touch, or a **Touch** learned in Input mapping); the motor drives the
+fader back. Other hardware faders can't tell Pult that you let go and stay
+where they are: use the **Fader 50 %** key for those.
 
 ## Priority
 

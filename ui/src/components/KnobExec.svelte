@@ -77,7 +77,12 @@
     start = { y: ev.clientY, v }; held = v;
     drag = startDrag(ev.currentTarget as Element, ev, {
       move: (m) => { if (Math.abs(m.clientY - y00) > 4) moved = true; if (!moved) return; held = Math.max(0, Math.min(1, start.v + (start.y - m.clientY) / 160)); out.push(held); },
-      end: (m, c) => { out.flush(); held = null; drag = null; if (isTap(m, c)) tap.click(); },
+      end: (m, c) => {
+        out.flush(); held = null; drag = null;
+        if (isTap(m, c)) tap.click();
+        // Executor On release: the finger left the knob.
+        else if (moved && !second && e?.release && e.release !== 'stay') engine.fire({ cmd: 'fader_release', executor: e.id });
+      },
     });
   }
   function wheel(ev: WheelEvent) {

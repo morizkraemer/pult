@@ -172,9 +172,11 @@ export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =
   | { sequence: number } | { group_master: number } | { speed_master: number } | 'grand_master' | 'rate_master' | 'empty';
 export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate' | 'speed';
-export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'select_executor' | 'solo' | 'learn' | 'half_speed' | 'double_speed' | 'link' | 'speed1' | 'rate1' | 'black' | 'load' | 'goto' | 'empty';
+export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'select_executor' | 'solo' | 'learn' | 'half_speed' | 'double_speed' | 'link' | 'speed1' | 'speed_x1' | 'rate1' | 'black' | 'load' | 'goto' | 'empty';
 export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[]; /** MA3 Fix: shown at its slot on every page. */ fixed?: boolean;
-  /** Turning its encoder / screen knob (MA3 encoder left / right), and with its key held. */ turns?: Turns }
+  /** Turning its encoder / screen knob (MA3 encoder left / right), and with its key held. */ turns?: Turns;
+  /** Pult: where the fader goes when let go (touch faders, motor faders that report touch). Missing = stay. */ release?: FaderRelease }
+export type FaderRelease = 'stay' | 'middle' | 'zero';
 export type TurnAction = { kind: 'value' } | { kind: 'keys'; left: KeyFunction; right: KeyFunction };
 export interface Turns { turn?: TurnAction; hold?: TurnAction | null }
 /** A named executor page (MA3 Page pool). */
@@ -223,7 +225,7 @@ export type InputTarget =
   | { kind: 'executor_knob'; slot: number; func: 'speed' | 'rate'; page?: number }
   | { kind: 'ring_pad'; index: number } | { kind: 'ring_fader'; index: number } | { kind: 'ring_move'; cols?: number; rows?: number } | { kind: 'pads_mode' } | { kind: 'encoders_mode' } | { kind: 'nothing' };
 export type InputMode = 'auto' | 'relative_twos' | 'relative_signed' | 'relative_offset' | 'rate' | 'toggle';
-export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string; /** Made by a controller (Menu > Surfaces); re-applying it replaces these. */ surface?: string; /** Section colour [r, g, b] (lights). */ color?: [number, number, number]; /** Learned travel [lo, hi] of a fader / knob. */ range?: [number, number]; /** How its LED ring is reached; none = the profile's (Auto). */ ring?: RingOut; /** What it does while Encoders mode is on (an encoder bar encoder). */ alt?: InputTarget }
+export interface Binding { device: string; control: InputControl; target: InputTarget; mode?: InputMode; feedback?: boolean; name?: string; /** Touch-sensitive fader: its touch message (executor On release). */ touch?: InputControl; /** Made by a controller (Menu > Surfaces); re-applying it replaces these. */ surface?: string; /** Section colour [r, g, b] (lights). */ color?: [number, number, number]; /** Learned travel [lo, hi] of a fader / knob. */ range?: [number, number]; /** How its LED ring is reached; none = the profile's (Auto). */ ring?: RingOut; /** What it does while Encoders mode is on (an encoder bar encoder). */ alt?: InputTarget }
 /** How Pult talks to an encoder's LED ring (what it shows follows the executor function). */
 export type RingOut = 'none' | 'value' | 'mackie';
 /** A device's ring: the box of button executors its pads play. */

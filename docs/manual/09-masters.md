@@ -36,6 +36,7 @@ its fader scales it (50 % = the tempo, 100 % = twice as fast).
 | Type the tempo | `Master 3.1 At BPM 120`, or the BPM field in its settings |
 | Set the fader from the command line | `Master 3.1 At 50` |
 | Back to normal (60 BPM, fader in the middle) | **Speed1** key on its executor, or `Speed1 Master 3.1`, `Speed1 Executor 1.110` |
+| Fader back to the middle (x1), keep the tapped or Link BPM | **Fader 50 %** key on its executor (Pult addition; MA3's Speed1 drops the tap), or `Master 3.1 At 50` |
 | Rate master back to 1:1 | **Rate1** key on its executor, or `Rate1` |
 | Clear the tempo | **Clear BPM** in its settings |
 | Follow Ableton Link | **BPM from: Ableton Link** in its settings, the **Link** tile in the Masters window, a **Link** key, or `Set Master 3.1 Property "BPMSource" "Link"` |

@@ -808,6 +808,25 @@ impl EngineState {
     /// Moves an executor fader. Sequence masters start their sequence when
     /// leaving 0 (auto start) and turn it off at 0 (auto stop), like MA3;
     /// Temp faders always do both, and in between drive the fade by hand.
+    /// The hand left the executor's fader (touch fader lifted, motor
+    /// fader touch released): it goes where its On release setting says.
+    /// True if it moved.
+    pub fn release_fader(
+        &mut self,
+        show: &Show,
+        exec: ExecutorId,
+        now: f64,
+    ) -> Result<bool, StateError> {
+        let e = show
+            .executor(exec)
+            .ok_or(StateError::Unknown("executor", exec))?;
+        let Some(v) = e.release.level() else {
+            return Ok(false);
+        };
+        self.set_fader(show, exec, v, now)?;
+        Ok(true)
+    }
+
     pub fn set_fader(
         &mut self,
         show: &Show,
@@ -1130,6 +1149,9 @@ impl EngineState {
             }
             (Assignment::SpeedMaster(m), KeyFunction::Speed1 | KeyFunction::Rate1, true) => {
                 self.speed1(show, m, now)
+            }
+            (Assignment::SpeedMaster(m), KeyFunction::SpeedX1, true) => {
+                self.set_speed_level(show, m, 0.5, now)
             }
             (Assignment::RateMaster, KeyFunction::Rate1, true) => {
                 self.set_fader(show, exec, 0.5, now)?
@@ -3844,6 +3866,7 @@ impl EngineState {
                 | KeyFunction::HalfSpeed
                 | KeyFunction::DoubleSpeed
                 | KeyFunction::Link
+                | KeyFunction::SpeedX1
                 | KeyFunction::Black,
                 true,
             ) => {}

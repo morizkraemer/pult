@@ -24,6 +24,7 @@ fn edit(show: &mut Show, json: &str) -> Result<serde_json::Value, edit::EditErro
 
 fn bind(number: u8, target: InputTarget) -> Binding {
     Binding {
+        touch: None,
         device: "pad".into(),
         control: Control::Note { channel: 1, number },
         target,
@@ -213,6 +214,7 @@ fn motor_faders_follow_the_page() {
     st.set_fader(&show, e1, 1.0, 0.0).unwrap();
     // A CC fader with feedback forced on: echo = motor fader / LED ring.
     let b = vec![Binding {
+        touch: None,
         device: "pad".into(),
         control: Control::Cc {
             channel: 1,

@@ -121,6 +121,7 @@ export const KEY_FUNCTIONS: { id: KeyFunction; label: string; help: string }[] =
   { id: 'double_speed', label: 'Double', help: 'double speed (MA3 DoubleSpeed)' },
   { id: 'link', label: 'Link', help: 'speed master follows the Ableton Link tempo, or back to manual (Pult)' },
   { id: 'speed1', label: 'Speed1', help: 'back to 60 BPM, fader in the middle (MA3 Speed1)' },
+  { id: 'speed_x1', label: 'Fader 50 %', help: 'fader back to the middle (x1), keeps the tapped or Link BPM (Pult)' },
   { id: 'rate1', label: 'Rate1', help: 'rate back to 1:1 (MA3 Rate1)' },
   { id: 'black', label: 'Black', help: 'master at 0 while held' },
   { id: 'load', label: 'Load', help: 'pick a cue from a list; the next Go / Flash / Temp starts there (MA3 Load)' },
@@ -150,7 +151,7 @@ export function keyFunctionsFor(a: Assignment | null | undefined, _show?: Show |
     return KEY_FUNCTIONS.filter((f) => f.id !== 'half_speed' && f.id !== 'double_speed' && f.id !== 'black'
       && (f.id !== 'speed1' || speed) && (f.id !== 'rate1' || rate));
   }
-  if (typeof a === 'object' && 'speed_master' in a) return pick(['learn', 'half_speed', 'double_speed', 'speed1', 'link', 'select_executor', 'empty']);
+  if (typeof a === 'object' && 'speed_master' in a) return pick(['learn', 'half_speed', 'double_speed', 'speed1', 'speed_x1', 'link', 'select_executor', 'empty']);
   if (a === 'rate_master') return pick(['half_speed', 'double_speed', 'rate1', 'select_executor', 'empty']);
   return pick(['flash', 'black', 'select_executor', 'empty']);
 }

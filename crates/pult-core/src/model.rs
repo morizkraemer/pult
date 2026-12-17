@@ -2431,6 +2431,31 @@ pub struct Executor {
     /// with its key held (MA3 encoder left / right handles).
     #[serde(default, skip_serializing_if = "Turns::is_default")]
     pub turns: Turns,
+    /// Pult addition: where its fader goes when let go (touch faders, and
+    /// motor faders that report touch). Hardware without touch stays.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub release: FaderRelease,
+}
+
+/// Where an executor's fader goes when the hand leaves it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaderRelease {
+    #[default]
+    Stay,
+    /// 50 % (a speed or rate master's x1).
+    Middle,
+    Zero,
+}
+
+impl FaderRelease {
+    pub fn level(self) -> Option<f32> {
+        match self {
+            FaderRelease::Stay => None,
+            FaderRelease::Middle => Some(0.5),
+            FaderRelease::Zero => Some(0.0),
+        }
+    }
 }
 
 /// One way of turning an executor's encoder: move its value (the fader
@@ -2531,6 +2556,9 @@ pub enum KeyFunction {
     /// MA3 Speed1: a speed master back to 60 BPM with its fader in the
     /// middle; on a sequence, its speed master and its own speed.
     Speed1,
+    /// Pult addition: a speed master's fader back to 50 % (x1), keeping
+    /// its BPM (tapped or from Link). MA3 has none: Speed1 drops the tap.
+    SpeedX1,
     /// MA3 Rate1: rate back to 1:1 (rate master fader in the middle; on a
     /// sequence, its own rate).
     Rate1,

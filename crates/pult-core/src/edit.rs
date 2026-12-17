@@ -331,6 +331,12 @@ pub enum Edit {
         slot: u16,
         turns: crate::model::Turns,
     },
+    /// Pult addition: where the executor's fader goes when let go.
+    ExecutorRelease {
+        page: u16,
+        slot: u16,
+        release: crate::model::FaderRelease,
+    },
     ClearSlot {
         page: u16,
         slot: u16,
@@ -1465,9 +1471,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 }),
             );
             let turns = existing.map(|e| e.turns).unwrap_or_default();
+            let release = existing.map(|e| e.release).unwrap_or_default();
             upsert(
                 &mut show.executors,
                 Executor {
+                    release,
                     id,
                     page,
                     slot,
@@ -1497,6 +1505,18 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 .find(|e| e.page == page && e.slot == slot)
                 .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
             e.turns = turns;
+        }
+        Edit::ExecutorRelease {
+            page,
+            slot,
+            release,
+        } => {
+            let e = show
+                .executors
+                .iter_mut()
+                .find(|e| e.page == page && e.slot == slot)
+                .ok_or_else(|| unknown("executor at page/slot", format!("{page}.{slot}")))?;
+            e.release = release;
         }
         Edit::ClearSlot { page, slot } => {
             remove(&mut show.executors, |e| e.page == page && e.slot == slot)

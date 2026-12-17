@@ -12,7 +12,7 @@
   import { focus } from '../lib/focus.svelte';
   // narrow: the window decides from its layout size (grid cells, lib/winSize), so a fader
   // slims the same on every screen; without it the fader's own width in px decides.
-  let { value, onChange, label = '', narrow: slim, running = false }: { value: number; onChange: (v: number) => void; label?: string; narrow?: boolean; running?: boolean } = $props();
+  let { value, onChange, onRelease, label = '', narrow: slim, running = false }: { value: number; onChange: (v: number) => void; /** The finger left the fader (executor On release). */ onRelease?: () => void; label?: string; narrow?: boolean; running?: boolean } = $props();
   let fw = $state(0);
   const narrow = $derived(slim ?? (fw > 0 && fw <= 84));
   let track: HTMLDivElement;
@@ -39,6 +39,7 @@
   function end() {
     out.flush();
     start = null; held = null; drag = null;
+    onRelease?.();
   }
   $effect(() => () => drag?.stop());
   // The number under the fader opens the calculator (MA3 fader pop-up: tap = calculator).

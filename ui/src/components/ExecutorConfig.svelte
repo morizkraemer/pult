@@ -233,6 +233,21 @@
   {/if}
 {/snippet}
 
+{#snippet onRelease()}
+  {#if e && hw?.kind !== 'key'}
+    <div class="r">{@render row('On release', 'where the fader or knob goes when you let go')}
+      <div class="seg">
+        {#each [['stay', 'Stay'], ['middle', 'Back to 50 %'], ['zero', 'Back to 0']] as [id, label]}
+          <button type="button" class="tile c" class:sel={(e.release ?? 'stay') === id} onclick={() => send({ cmd: 'edit', op: 'executor_release', page: e.page, slot: e.slot, release: id })}>{label}</button>
+        {/each}
+      </div>
+    </div>
+    {#if (e.release ?? 'stay') !== 'stay'}
+      <div class="r">{@render row('', '')}<span class="ro">Faders and knobs on screen, and motor faders that report touch (X-Touch, or a touch learned in Input mapping). Other hardware faders and knobs stay.</span></div>
+    {/if}
+  {/if}
+{/snippet}
+
 {#snippet row(label: string, help: string)}
   <span class="k">{label}{#if help && !narrow}<span class="h">{help}</span>{/if}</span>
 {/snippet}
@@ -262,11 +277,14 @@
           <button type="button" class="tile c" disabled={!bpm} onclick={() => send({ cmd: 'speed_bpm', master: sm, bpm: null })}>Clear BPM</button>
         </div>
       </div>
+      {@render onRelease()}
     </div>
   {:else if e && (e.assignment === 'grand_master' || e.assignment === 'rate_master')}
     <p class="dim">{MASTER_HELP[e.assignment]}</p>
+    {#if e.assignment === 'rate_master'}<div class="sec">{@render onRelease()}</div>{/if}
   {:else if gm != null}
     <p class="dim">Group master: the fader scales the intensity of the fixtures in {show?.groups.find((g) => g.id === gm)?.name || `Group ${gm}`}, wherever their intensity comes from.</p>
+    <div class="sec">{@render onRelease()}</div>
   {:else}
     <p class="dim">{holds === 'Nothing' ? 'Nothing assigned. Tap Holds to pick a sequence, master or group, or type Assign Sequence 3 At Executor ' + (e ? `${e.page}.${e.slot}` : '1.1') + '.' : 'No settings for this object yet.'}</p>
   {/if}
@@ -318,6 +336,7 @@
           <button type="button" class="tile" class:sel={e.fader === f.id} onclick={() => setFader(f.id)}><span class="l">{f.label}</span><span class="n">{f.help}</span></button>
         {/each}
       </div>
+      <div class="sec">{@render onRelease()}</div>
       {#if hw?.kind === 'knob'}
       {#each [['turn', 'Turn'], ['hold', 'Key held + turn']] as [layer, title]}
         {@const l = layer as 'turn' | 'hold'}

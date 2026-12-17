@@ -84,7 +84,7 @@
       {/each}
     </div>{/if}
     {#if e && e.assignment !== 'empty'}
-      <Fader value={x.level} onChange={fader} label="Executor {page}.{x.slot} fader" {narrow} running={x.running} />
+      <Fader value={x.level} onChange={fader} onRelease={e?.release && e.release !== 'stay' ? () => engine.fire({ cmd: 'fader_release', ...ref }) : undefined} label="Executor {page}.{x.slot} fader" {narrow} running={x.running} />
     {:else if shape}
       <div class="ghost" aria-hidden="true"><Fader value={0} onChange={() => {}} label="Executor {page}.{x.slot} fader (empty)" narrow /></div>
     {:else}

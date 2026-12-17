@@ -84,6 +84,9 @@
   let mode = $state<InputMode>('auto');
   let modeTouched = false;
   let feedback = $state<boolean | undefined>(undefined);
+  /** A touch-sensitive fader's touch message (executor On release). */
+  let touch = $state<InputControl | undefined>(undefined);
+  let touchLearn = $state(false);
   let fixedPage = $state(false);
   let err = $state('');
   const learned = $derived(inp?.learned ?? null);
@@ -101,6 +104,20 @@
   });
 
   const learn = (on: boolean) => engine.fire({ cmd: 'input_learn', on });
+  // Learn touch: the next note from the fader's device is its touch message.
+  $effect(() => {
+    if (!touchLearn || !learned || editing === null) return;
+    const b = bindings[editing];
+    if (!b || learned.device !== b.device || learned.control.type !== 'note') return;
+    touch = learned.control;
+    touchLearn = false;
+    learn(false);
+  });
+  function learnTouch() {
+    if (touchLearn) { touchLearn = false; learn(false); return; }
+    touchLearn = true;
+    learn(true);
+  }
   // Leaving the view ends learn, so a control moved later still works.
   onDestroy(() => { if (engine.snap?.input?.learning) learn(false); });
 
@@ -131,6 +148,7 @@
     mode = b.mode ?? 'auto';
     modeTouched = true;
     feedback = b.feedback;
+    touch = b.touch ?? undefined; touchLearn = false;
     fixedPage = b.target.kind.startsWith('executor') && 'page' in b.target && b.target.page != null;
     kind = b.target.kind === 'executor_key' && b.target.slot >= BUTTON_SLOT && b.target.slot < BUTTON_SLOT + 99 ? 'button' : b.target.kind.startsWith('executor') ? 'executor' : b.target.kind === 'encoder' ? 'encoder' : b.target.kind === 'key' ? 'key'
       : b.target.kind === 'ring_pad' || b.target.kind === 'ring_move' || b.target.kind === 'pads_mode' ? 'ring' : 'master';
@@ -140,7 +158,7 @@
     if (inp?.learning) learn(false);
   }
   function reset() {
-    editing = null; target = null; mode = 'auto'; modeTouched = false; feedback = undefined; err = ''; run = 0;
+    editing = null; target = null; mode = 'auto'; modeTouched = false; feedback = undefined; touch = undefined; touchLearn = false; err = ''; run = 0;
     if (inp?.learning) learn(false);
   }
   async function bind() {
@@ -149,6 +167,7 @@
     const binding: Binding = {
       device: hw.device, control: hw.control, target, ...(mode !== 'auto' ? { mode } : {}),
       ...(feedback !== undefined ? { feedback } : {}), ...(hw.name ? { name: hw.name } : {}),
+      ...(touch && target.kind === 'executor_fader' ? { touch } : {}),
     };
     try {
       // Learned a new control for an existing binding: it moves there.
@@ -440,6 +459,13 @@
           {#if cls === 'fader'}
             <span class="dim">Without motor</span><span>{fbEffective ? 'Motor follows the console' : 'Pick up at the console level'}</span>
           {/if}
+          {#if cls === 'fader' && editing !== null}
+            <span class="dim">Touch</span>
+            <span class="seg2">
+              <button type="button" class="tile c sm" class:sel={touchLearn} onclick={learnTouch}>{touchLearn ? 'Touch the fader…' : touch ? controlLabel(touch) : 'Learn touch'}</button>
+              {#if touch && !touchLearn}<button type="button" class="tile c sm" onclick={() => (touch = undefined)}>Clear</button>{/if}
+            </span>
+          {/if}
           <span class="dim">Feedback</span>
           <button type="button" class="tile c sm" onclick={() => (feedback = feedback === undefined ? !fbAuto : feedback === !fbAuto ? fbAuto : undefined)}>
             {feedback === undefined ? (fbAuto ? 'From profile' : 'None on this device') : feedback ? 'On' : 'Off'}
@@ -509,4 +535,5 @@
   .swc { width: 28px; height: 28px; border-radius: 2px; border: 2px solid transparent; }
   .swc.on { border-color: #e6e6e6; }
   .rn { display: block; font-size: 9px; color: #8f8f8f; }
+  .seg2 { display: flex; gap: 4px; }
 </style>

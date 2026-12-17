@@ -370,6 +370,11 @@ pub struct Binding {
     /// device profile has feedback for this control.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback: Option<bool>,
+    /// A touch-sensitive fader's touch message (learned in Input mapping):
+    /// pressed = hand on, released = let go (executor On release). Profiles
+    /// that know their touch notes (X-Touch) need none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touch: Option<Control>,
     /// Hardware name of the control, e.g. "Fader 1" (from the profile or
     /// typed in).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -831,23 +836,34 @@ impl InputRuntime {
                 .insert((ev.device.clone(), ev.control.clone()), (ev.value, now));
         }
         let key = (ev.device.clone(), ev.control.clone());
-        if let Some(fader) = profile_for(&ev.device).and_then(|p| p.touched_fader(&ev.control)) {
-            if !bindings
-                .iter()
-                .any(|b| b.device == ev.device && b.control == ev.control)
-            {
-                let fader = (ev.device.clone(), fader);
-                self.touch_seen.insert(ev.device.clone());
-                if pressed(ev) {
-                    self.touched.insert(fader);
-                } else {
-                    if let Some(s) = self.states.get_mut(&fader) {
-                        s.settle = 0.0;
-                    }
-                    self.touched.remove(&fader);
+        // A fader's touch message: learned on its binding, else the profile's.
+        let learned_touch = bindings
+            .iter()
+            .find(|b| b.device == ev.device && b.touch.as_ref() == Some(&ev.control))
+            .map(|b| b.control.clone());
+        let profile_touch = || {
+            profile_for(&ev.device)
+                .and_then(|p| p.touched_fader(&ev.control))
+                .filter(|_| {
+                    !bindings
+                        .iter()
+                        .any(|b| b.device == ev.device && b.control == ev.control)
+                })
+        };
+        if let Some(fader) = learned_touch.or_else(profile_touch) {
+            let fader = (ev.device.clone(), fader);
+            self.touch_seen.insert(ev.device.clone());
+            if pressed(ev) {
+                self.touched.insert(fader);
+            } else {
+                if let Some(s) = self.states.get_mut(&fader) {
+                    s.settle = 0.0;
                 }
-                return vec![];
+                if self.touched.remove(&fader) && !self.learning {
+                    self.let_go(show, bindings, st, &fader, now);
+                }
             }
+            return vec![];
         }
         if self.learning {
             self.learn_event(ev);
@@ -994,6 +1010,28 @@ impl InputRuntime {
             .iter()
             .any(|b| b.device == device && b.target == InputTarget::PadsMode);
         !has_key || self.pads.get(device).is_some_and(|p| p.on())
+    }
+
+    /// The hand left a touch-sensitive fader: executors with an On release
+    /// setting go there (the motor follows by feedback).
+    fn let_go(
+        &mut self,
+        show: &Show,
+        bindings: &[Binding],
+        st: &mut EngineState,
+        fader: &(String, Control),
+        now: f64,
+    ) {
+        for b in bindings
+            .iter()
+            .filter(|b| b.device == fader.0 && b.control == fader.1)
+        {
+            if let InputTarget::ExecutorFader { slot, page } = &b.target {
+                if let Some(id) = exec_for(show, st, *slot, *page) {
+                    let _ = st.release_fader(show, id, now);
+                }
+            }
+        }
     }
 
     fn learn_event(&mut self, ev: &InputEvent) {
@@ -2060,6 +2098,7 @@ fn edit_message(
         FeedbackStyle::Echo => None,
         FeedbackStyle::Led { .. } => {
             let b = Binding {
+                touch: None,
                 device: device.to_string(),
                 control: c.clone(),
                 target: InputTarget::Blackout,
@@ -2145,6 +2184,7 @@ impl Profile {
     /// that has no bindings for it. Empty for profiles without one.
     pub fn default_bindings(&self, device: &str) -> Vec<Binding> {
         let b = |control: Control, target: InputTarget, mode: InputMode| Binding {
+            touch: None,
             device: device.to_string(),
             name: self.name(&control),
             control,
@@ -2629,6 +2669,7 @@ mod tests {
 
     fn bind(control: Control, target: InputTarget) -> Binding {
         Binding {
+            touch: None,
             device: "nano".into(),
             control,
             target,
@@ -3218,6 +3259,7 @@ mod tests {
             s.id = 500 + i as u32;
             show.sequences.push(s);
             show.executors.push(crate::model::Executor {
+                release: Default::default(),
                 id: 500 + i as u32,
                 page: 1,
                 slot: 201 + i,
@@ -3307,6 +3349,7 @@ mod tests {
         // Page 2 has one sequence, page 3 only a fixed one, page 4 nothing.
         for (id, page, fixed) in [(600u32, 2u16, false), (601, 3, true)] {
             show.executors.push(crate::model::Executor {
+                release: Default::default(),
                 id,
                 page,
                 slot: 201,
@@ -3987,6 +4030,87 @@ mod tests {
         assert!((st.fader(id) - 0.5).abs() < 0.01);
     }
 
+    /// Executor On release: the X-Touch's touch notes say when the hand
+    /// leaves; the fader goes back to 50 % and the motor follows.
+    #[test]
+    fn motor_fader_goes_back_on_release() {
+        let mut show = sample_show();
+        let (slot, id) = first_exec(&show);
+        show.executors
+            .iter_mut()
+            .find(|e| e.id == id)
+            .unwrap()
+            .release = crate::model::FaderRelease::Middle;
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let b = motor_fader(slot);
+        let mut rt = InputRuntime::default();
+        st.set_fader(&show, id, 0.5, 0.0).unwrap();
+        run(&mut rt, &show, &b, &st, 2.0);
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 127]), 0.0);
+        rt.event(&show, &b, &mut st, &xt([0xe0, 0, 110]), 0.0);
+        assert!(st.fader(id) > 0.8);
+        rt.event(&show, &b, &mut st, &xt([0x90, 104, 0]), 0.0);
+        assert_eq!(st.fader(id), 0.5);
+        let sent = run(&mut rt, &show, &b, &st, 0.05);
+        assert_eq!(
+            sent.last().map(|m| m[2]),
+            Some(64),
+            "motor sent to the middle"
+        );
+    }
+
+    /// Any controller: a fader binding's learned touch message does the same.
+    #[test]
+    fn learned_touch_releases_a_fader() {
+        let mut show = sample_show();
+        let (slot, id) = first_exec(&show);
+        show.executors
+            .iter_mut()
+            .find(|e| e.id == id)
+            .unwrap()
+            .release = crate::model::FaderRelease::Zero;
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let mut b = bind(
+            Control::Cc {
+                channel: 1,
+                number: 0,
+            },
+            InputTarget::ExecutorFader { slot, page: None },
+        );
+        b.touch = Some(Control::Note {
+            channel: 1,
+            number: 5,
+        });
+        let b = vec![b];
+        let mut rt = InputRuntime::default();
+        let note = |v: u8| InputEvent::from_midi("nano", &[0x90, 5, v]).unwrap();
+        st.set_fader(&show, id, 0.0, 0.0).unwrap();
+        rt.event(&show, &b, &mut st, &note(127), 0.0);
+        rt.event(&show, &b, &mut st, &cc(0, 0), 0.0);
+        rt.event(&show, &b, &mut st, &cc(0, 90), 0.0);
+        assert!(st.fader(id) > 0.6);
+        rt.event(&show, &b, &mut st, &note(0), 0.0);
+        assert_eq!(st.fader(id), 0.0);
+        // Stay (the default): letting go changes nothing.
+        show.executors
+            .iter_mut()
+            .find(|e| e.id == id)
+            .unwrap()
+            .release = crate::model::FaderRelease::Stay;
+        rt.event(&show, &b, &mut st, &note(127), 0.0);
+        rt.event(&show, &b, &mut st, &cc(0, 10), 0.0);
+        rt.event(&show, &b, &mut st, &cc(0, 60), 0.0);
+        let at = st.fader(id);
+        rt.event(&show, &b, &mut st, &note(0), 0.0);
+        assert_eq!(st.fader(id), at);
+    }
+
     #[test]
     fn learn_takes_the_fader_not_its_touch() {
         let show = sample_show();
@@ -4032,6 +4156,7 @@ mod range_tests {
     #[test]
     fn learned_range_stretches_absolute_values() {
         let b = Binding {
+            touch: None,
             device: "F1".into(),
             control: Control::Cc {
                 channel: 0,
