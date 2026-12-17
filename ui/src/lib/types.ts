@@ -380,6 +380,8 @@ export interface Snapshot {
   input?: InputState;
   /** Menu > Configure display is open on every screen (pultd display_config, runtime only). */
   display_config?: boolean;
+  /** The one screen (pultd client id) that acts on controller keys and encoders (input_claim). */
+  input_owner?: number | null;
   /** The Ableton Link session pultd listens to (Menu > Network). */
   link?: { enabled: boolean; peers: number; tempo: number | null; error: string | null };
 }

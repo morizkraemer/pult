@@ -708,10 +708,12 @@ async fn ws_handler(
 static NEXT_CLIENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// Removes the client from the list when its connection ends.
-struct ClientGuard(crate::rights::Clients, u64);
+struct ClientGuard(crate::rights::Clients, u64, Shared);
 impl Drop for ClientGuard {
     fn drop(&mut self) {
         self.0.lock().unwrap().remove(&self.1);
+        // Keys and encoders go back to the screen that claimed them before.
+        crate::engine::lock(&self.2).claim_input(self.1, false, false);
         // Controllers this screen read in its browser go back to this machine.
         crate::input::set_remote(self.1, &[], &[], None);
     }
@@ -731,7 +733,7 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
             rights: Rights::Full,
         },
     );
-    let _guard = ClientGuard(state.clients.clone(), id);
+    let _guard = ClientGuard(state.clients.clone(), id, state.engine.clone());
     let (mut tx, mut rx) = socket.split();
     let mut events = state.events.subscribe();
     // DJ decks feed: only to screens with a DJ decks window open.
@@ -857,9 +859,19 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
     let ok = |data: Value| Some(json!({ "type": "reply", "id": id, "ok": true, "data": data }));
     let cmd = raw.get("cmd").and_then(Value::as_str).unwrap_or("");
     // Lock order: engine, then clients.
-    let engine = crate::engine::lock(&state.engine);
+    let mut engine = crate::engine::lock(&state.engine);
     let mut clients = state.clients.lock().unwrap();
     match cmd {
+        // `input_claim {on, take}`: this screen wants controller keys and
+        // encoders or lets them go; one screen acts on them (see
+        // Engine::claim_input). Replies with this screen's client id and
+        // the owner now.
+        "input_claim" => {
+            clients.get(&client)?;
+            let flag = |k: &str| raw.get(k).and_then(Value::as_bool).unwrap_or(false);
+            engine.claim_input(client, flag("on"), flag("take"));
+            ok(json!({ "client": client, "owner": engine.input_owner() }))
+        }
         "identify" => {
             let c = clients.get_mut(&client)?;
             c.screen = raw

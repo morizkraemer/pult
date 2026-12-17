@@ -2,9 +2,12 @@
 // passes on from bound hardware, and gamepads, which only the browser can
 // read (Gamepad API), forwarded to the engine as input.
 //
-// Only a screen with "controller input" on acts on keys and encoders and
-// forwards gamepads, so two open screens never run a key twice. It is a
-// setting of this browser; on by default on screen 1.
+// Exactly one screen acts on keys and encoders, MA3-like: every screen
+// with "controller input" on asks pultd (input_claim), pultd picks one (the
+// screen where it was turned on last; a screen that connects or reloads
+// never takes it from another) and sends each key and turn to that screen
+// only (`to`). It is a setting of this browser per screen number; on by
+// default on screen 1.
 
 import { cursor, LIST_CURSOR } from './cursor.svelte';
 import { SvelteSet } from 'svelte/reactivity';
@@ -21,17 +24,23 @@ import { calc } from './calc.svelte';
 const DOUBLE_MS = 350;
 import { keyLights, type LightState } from './keyLights';
 
-const STORAGE_KEY = 'pult.controllerInput';
+/** Per screen number: two windows of one browser on screens 1 and 2 must
+ *  not share it. */
+const storageKey = (screen: number) => `pult.controllerInput.${screen}`;
 
-function initial(): boolean | null {
+function stored(screen: number): boolean | null {
   try {
-    const v = localStorage.getItem(STORAGE_KEY);
+    // Before 17 Dec one setting for all screens of a browser: screen 1 keeps it.
+    const v = localStorage.getItem(storageKey(screen)) ?? (screen === 1 ? localStorage.getItem('pult.controllerInput') : null);
     return v === null ? null : v === '1';
   } catch { return null; }
 }
 
 class Controller {
-  #takes = $state<boolean | null>(initial());
+  /** Bumped when this browser's setting changes (localStorage isn't reactive). */
+  #rev = $state(0);
+  /** This screen's connection, as pultd numbers it (input_claim reply). */
+  #client = $state<number | null>(null);
   /** Encoder bar's encoders, left to right (set by EncoderBar). */
   encoders: ((delta: number) => void)[] = [];
   private lastCalc = 0;
@@ -50,15 +59,49 @@ class Controller {
   private last = new Map<number, { buttons: number[]; axes: number[] }>();
   private polling = false;
 
-  get takesInput(): boolean { return this.#takes ?? screens.number === 1; }
+  /** This screen is set to take keys and encoders (this browser, this screen number). */
+  get wantsInput(): boolean {
+    void this.#rev;
+    return stored(screens.number) ?? screens.number === 1;
+  }
+  /** This screen acts on keys and encoders: it wants them and pultd picked
+   *  it (snapshot `input_owner`), so two screens never run a turn twice. */
+  get takesInput(): boolean {
+    if (!this.wantsInput) return false;
+    const owner = engine.snap?.input_owner;
+    return owner == null || owner === this.#client;
+  }
+  /** Another screen has them although this one wants them. */
+  get otherTakes(): boolean { return this.wantsInput && !this.takesInput; }
+  /** On: this screen takes them now (from any other screen). Off: lets go. */
   set takesInput(on: boolean) {
-    this.#takes = on;
-    try { localStorage.setItem(STORAGE_KEY, on ? '1' : '0'); } catch { /* private mode */ }
+    try { localStorage.setItem(storageKey(screens.number), on ? '1' : '0'); } catch { /* private mode */ }
+    this.#rev++;
+    this.claim(on, on);
+  }
+
+  private claim(on: boolean, take: boolean) {
+    if (!engine.connected) return;
+    engine.send({ cmd: 'input_claim', on, take })
+      .then((r: { client?: number }) => { if (typeof r?.client === 'number') this.#client = r.client; })
+      .catch((e) => console.warn('input_claim', e.message));
+  }
+
+  /** Tells pultd on every (re)connect and screen renumber whether this
+   *  screen wants keys and encoders; never takes them from another screen. */
+  private publishClaim() {
+    $effect.root(() => {
+      $effect(() => {
+        const want = this.wantsInput;
+        if (engine.connected) this.claim(want, false);
+      });
+    });
   }
 
   /** `{type: "input", target: "key"|"encoder", …}` from the engine. */
-  handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number; text?: string; executor?: number; goto?: boolean }) {
-    if (!this.takesInput) return;
+  handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number; text?: string; executor?: number; goto?: boolean; to?: number | null }) {
+    // pultd names the one screen that acts (older pultd: none named).
+    if (msg.to != null ? msg.to !== this.#client || !this.wantsInput : !this.takesInput) return;
     // An open Dropdown (cue list, pickers) takes the browse encoder and the
     // list cursor; the encoder push (Calc), Please and Cursor tap pick.
     if (cursor.modal) {
@@ -170,6 +213,7 @@ class Controller {
   }
 
   start() {
+    this.publishClaim();
     this.publishLights();
     this.publishGrab();
     if (typeof window === 'undefined' || !('getGamepads' in navigator)) return;

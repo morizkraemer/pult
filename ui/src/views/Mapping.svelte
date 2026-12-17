@@ -60,7 +60,7 @@
   // Controllers this browser reads and forwards (lib/webControllers).
   const webText = $derived.by(() => {
     const w = webControllers;
-    if (!controller.takesInput) return 'Reads no controllers (keys and encoders off)';
+    if (!controller.wantsInput) return 'Reads no controllers (keys and encoders off)';
     if (w.midi === 'insecure') return 'Needs HTTPS to read controllers';
     if (w.midi === 'unsupported' && w.hid === 'unsupported') return 'No Web MIDI here (use Chrome or Edge)';
     if (w.names.length) return `Reads ${w.names.join(', ')}`;
@@ -296,16 +296,16 @@
         <span class="dim">sACN universes</span>
         <input class="m" bind:value={sacnText} onchange={applySacn} placeholder="e.g. 10 11" inputmode="numeric" data-calc="off" />
         <span class="dim">This screen</span>
-        <button type="button" class="tile c sm" class:sel={controller.takesInput} onclick={() => (controller.takesInput = !controller.takesInput)}>{controller.takesInput ? 'Takes keys and encoders' : 'Ignores keys and encoders'}</button>
+        <button type="button" class="tile c sm" class:sel={controller.takesInput} onclick={() => (controller.takesInput = !controller.takesInput)} title={controller.otherTakes ? 'Tap: this screen takes them from the other screen' : ''}>{controller.takesInput ? 'Takes keys and encoders' : controller.otherTakes ? 'Another screen takes keys and encoders' : 'Ignores keys and encoders'}</button>
         <span class="dim">This browser</span>
         <span class="webc">
           <span class={webControllers.names.length ? 'pb' : 'dim'}>{webText}</span>
-          {#if controller.takesInput && webControllers.hid === 'on'}
+          {#if controller.wantsInput && webControllers.hid === 'on'}
             <button type="button" class="tile c sm" onclick={() => webControllers.addHid()} title="Chrome asks once which USB controller this screen may use">+ USB controller (F1)</button>
           {/if}
         </span>
       </div>
-      {#if controller.takesInput && webControllers.midi === 'insecure'}
+      {#if controller.wantsInput && webControllers.midi === 'insecure'}
         <div class="hint dim">Browsers read controllers only over HTTPS: open <a href={httpsUrl}>{httpsUrl}</a> on this screen.</div>
       {/if}
       {#if webControllers.error}<div class="hint err">{webControllers.error}</div>{/if}

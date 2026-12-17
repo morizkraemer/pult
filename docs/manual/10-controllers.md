@@ -64,10 +64,16 @@ key is lit on the current page and dim when its page has executors. Fixed
 executors belong to every page and don't count. Bindings are stored in the show. **Reset to <profile> defaults**
 (tap twice) restores a known device's default layout.
 
-Command keys and encoders from a controller act on the screen set to
-**Takes keys and encoders** (Input mapping, *This screen*; screen 1 by
-default), so two open screens never run a key twice. Faders and executor
-keys act in the engine and don't need it.
+Command keys and encoders from a controller act on exactly one screen,
+like the one console in MA3: the screen set to **Takes keys and encoders**
+(Input mapping, *This screen*; screen 1 by default). If several screens
+are set to it, the one where you turned it on last acts; the others show
+**Another screen takes keys and encoders** (tap it to take them over).
+A screen that connects or reloads never takes them from another one, and
+when the acting screen closes, the next one takes over. So two open
+screens never run a key or a turn twice, and the select encoder only turns
+the value tapped on the acting screen. Faders and executor keys act in the
+engine and don't need it.
 
 ## Surfaces define the executors
 

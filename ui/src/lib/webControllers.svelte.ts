@@ -1,8 +1,9 @@
 // Controllers this browser reads and forwards to the engine: MIDI ports
 // (Web MIDI) and USB HID controllers such as the Traktor Kontrol F1
 // (WebHID). So pultd can run on a server while the controllers are plugged
-// into the touchscreen. Only the screen with controller input on
-// (lib/controller) reads them, so two screens never double up.
+// into the touchscreen. Only screens with controller input on
+// (lib/controller) read them; pultd takes each device from one screen and
+// sends its keys and turns to one screen, so nothing doubles up.
 //
 // The engine treats them like its own ports: same device names, bindings,
 // learn, feedback. MIDI feedback comes back as {type: "midi_out"}; a HID
@@ -61,7 +62,7 @@ class WebControllers {
     hid?.addEventListener('disconnect', () => void this.refreshHid());
     $effect.root(() => {
       $effect(() => {
-        const want = controller.takesInput;
+        const want = controller.wantsInput;
         const connected = engine.connected;
         if (want && !this.on) void this.enable();
         else if (!want && this.on) this.disable();

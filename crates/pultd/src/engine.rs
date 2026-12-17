@@ -95,6 +95,10 @@ pub struct Engine {
     render_failures: u32,
     /// Menu > Configure display open on all screens (Command::DisplayConfig).
     pub display_config: bool,
+    /// Screens (WebSocket client ids) that asked to take controller keys
+    /// and encoders, oldest first. Only the newest one acts on them, so two
+    /// screens never run a turn twice (`input_claim`, snapshot `input_owner`).
+    pub input_claims: Vec<u64>,
     /// Tests: make the next command ("apply") or every render ("frame")
     /// panic.
     #[cfg(test)]
@@ -195,6 +199,7 @@ impl Engine {
             stats: OutputStats::default(),
             render_failures: 0,
             display_config: false,
+            input_claims: Vec::new(),
             #[cfg(test)]
             crash: None,
             render_cache: Default::default(),
@@ -1496,7 +1501,29 @@ impl Engine {
             "link": self.link,
             "input": self.input_snapshot(),
             "display_config": self.display_config,
+            "input_owner": self.input_owner(),
         })
+    }
+}
+
+impl Engine {
+    /// The screen that acts on controller keys and encoders: the newest
+    /// that claimed them and is still connected.
+    pub fn input_owner(&self) -> Option<u64> {
+        self.input_claims.last().copied()
+    }
+
+    /// A screen wants controller keys and encoders (`on`) or lets them go.
+    /// `take`: it becomes the owner (the operator asked on that screen);
+    /// without, it only takes them when no other screen has them (a screen
+    /// that connects or reloads never steals them).
+    pub fn claim_input(&mut self, client: u64, on: bool, take: bool) {
+        self.input_claims.retain(|&c| c != client);
+        if on && (take || self.input_claims.is_empty()) {
+            self.input_claims.push(client);
+        } else if on {
+            self.input_claims.insert(0, client);
+        }
     }
 }
 
@@ -1601,6 +1628,27 @@ mod tests {
     fn cmd(e: &mut Engine, json: &str) -> Result<Value, String> {
         let c: Command = serde_json::from_str(json).map_err(|e| e.to_string())?;
         e.apply(c)
+    }
+
+    #[test]
+    fn one_screen_takes_controller_input() {
+        // Two screens both want keys and encoders: only the newest acts, and
+        // the other takes over when it lets go or disconnects.
+        let mut e = engine();
+        assert_eq!(e.snapshot()["input_owner"], Value::Null);
+        e.claim_input(1, true, false);
+        // A screen connecting later doesn't steal them.
+        e.claim_input(2, true, false);
+        assert_eq!(e.input_owner(), Some(1));
+        // Asked for on screen 2: it takes them.
+        e.claim_input(2, true, true);
+        assert_eq!(e.input_owner(), Some(2));
+        assert_eq!(e.snapshot()["input_owner"], 2);
+        // Screen 2 lets go (or disconnects): back to screen 1.
+        e.claim_input(2, false, false);
+        assert_eq!(e.input_owner(), Some(1));
+        e.claim_input(1, false, false);
+        assert_eq!(e.input_owner(), None);
     }
 
     #[test]

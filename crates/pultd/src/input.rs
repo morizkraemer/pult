@@ -146,10 +146,15 @@ fn worker(engine: Shared, rx: Receiver<Msg>, outputs: Outputs, events: broadcast
             vec![]
         };
         send_feedback(&outputs, feedback);
-        let screen = std::mem::take(&mut crate::engine::lock(&engine).screen_events);
+        let (screen, owner) = {
+            let mut e = crate::engine::lock(&engine);
+            (std::mem::take(&mut e.screen_events), e.input_owner())
+        };
         for ev in screen {
             let mut v = serde_json::to_value(&ev).unwrap_or_default();
             v["type"] = "input".into();
+            // Only this screen acts on it (Engine::input_claims).
+            v["to"] = owner.into();
             let _ = events.send(v.to_string());
         }
     }
