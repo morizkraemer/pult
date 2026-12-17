@@ -6,8 +6,9 @@
   import type { Choice } from '../lib/lineCells';
   import Look from './Look.svelte';
   import GoboDisc from './GoboDisc.svelte';
+  import PresetPicture from './PresetPicture.svelte';
 
-  let { at, title, choices, filter = $bindable(''), tabs = [], tab = $bindable(''), focus = true, none = false, noneLabel = 'None', noneOn = false, numbers = true, actions = [], ontype, onpick, onclose }: {
+  let { at, title, choices, filter = $bindable(''), tabs = [], tab = $bindable(''), focus = true, none = false, noneLabel = 'None', noneOn = false, numbers = true, tiles = false, actions = [], ontype, onpick, onclose }: {
     at: DOMRect; title: string; choices: Choice[]; filter?: string; none?: boolean;
     /** Text of the None row (e.g. "None · own Speed fader") and whether it is the current pick. */
     noneLabel?: string; noneOn?: boolean;
@@ -17,6 +18,8 @@
     focus?: boolean;
     /** false: no number column (plain options). */
     numbers?: boolean;
+    /** true: the choices as a grid of tiles (picture or look filling the tile, number and name on it) instead of rows. */
+    tiles?: boolean;
     /** Extra rows above the list (e.g. "Use selection"). */
     actions?: { label: string; run: () => void }[];
     /** Enter with nothing matching: try the typed text as it is (e.g. "Fixture 101"). */
@@ -24,7 +27,10 @@
     onpick: (words: string | null) => void; onclose: () => void;
   } = $props();
 
-  const W = $derived(Math.max(tabs.length > 4 ? 440 : tabs.length ? 320 : 240, Math.min(480, at.width)));
+  // Tiles: up to 5 columns of 84 px, never wider than the screen.
+  const TW = 84;
+  const cols = $derived(Math.max(1, Math.min(5, choices.length, Math.floor((innerWidth - 16) / TW))));
+  const W = $derived(tiles ? Math.max(240, cols * TW + 10) : Math.max(tabs.length > 4 ? 440 : tabs.length ? 320 : 240, Math.min(480, at.width)));
   // Number column as wide as the longest number (1 → narrow, 21.20 → wider).
   const nw = $derived(Math.max(2, ...choices.map((c) => c.no.length)) + 1);
   const left = $derived(Math.max(4, Math.min(innerWidth - W - 4, at.left)));
@@ -47,11 +53,15 @@
       onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
   </div>
   {#if tabs.length}<div class="tb" role="tablist">{#each tabs as t (t.id)}<button type="button" role="tab" class="tile c" class:sel={tab === t.id} aria-selected={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>{/each}</div>{/if}
-  <div class="ls" class:plain={!numbers} style="--nw:{nw}ch" role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '', modal: true }}>
+  <div class="ls" class:plain={!numbers} class:tl={tiles} style="--nw:{nw}ch;--cols:{cols}" role="listbox" aria-label={title} use:listCursor={{ items: '.opt', key: (e: HTMLElement) => e.dataset.k ?? '', modal: true }}>
     {#each actions as a (a.label)}<button type="button" role="option" aria-selected="false" class="opt act" data-k={'@' + a.label} onclick={a.run}><span class="m n">›</span><span class="nm">{a.label}</span></button>{/each}
     {#if none}<button type="button" role="option" aria-selected={noneOn} class="opt" class:on={noneOn} data-k="" onclick={() => onpick(null)}><span class="m n">–</span><span class="nm" class:dim={!noneOn}>{noneLabel}</span></button>{/if}
     {#each choices as c (c.words)}
-      <button type="button" role="option" class="opt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}><span class="m n">{c.no}</span><span class="nm">{#if c.look}<span class="lk"><Look look={c.look} inset={1} /></span>{:else if c.image}<GoboDisc src={c.image} size={26} />{:else if c.color}<span class="sw" style="background:{c.color}"></span>{/if}<span class="tx">{c.name || '—'}</span>{#if c.dots?.length}<span class="dots">{#each c.dots as d, i (i)}<i style="background:{d}"></i>{/each}</span>{/if}{#if c.note}<span class="nt">{c.note}</span>{/if}</span></button>
+      {#if tiles}
+      <button type="button" role="option" class="opt tt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}>{#if c.look}<Look look={c.look} below={14} />{/if}{#if c.pic}<span class="tp"><PresetPicture pic={c.pic} uid={'dd' + c.words} fill /></span>{:else if c.image}<span class="tp"><GoboDisc src={c.image} size={40} /></span>{:else if c.color}<span class="tp sw" style="background:{c.color}"></span>{/if}{#if numbers}<span class="m tn">{c.no}</span>{/if}<span class="tnm">{c.name || '—'}</span></button>
+      {:else}
+      <button type="button" role="option" class="opt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}><span class="m n">{c.no}</span><span class="nm">{#if c.pic}<span class="pp"><PresetPicture pic={c.pic} uid={'dl' + c.words} fill /></span>{:else if c.look}<span class="lk"><Look look={c.look} inset={1} /></span>{:else if c.image}<GoboDisc src={c.image} size={26} />{:else if c.color}<span class="sw" style="background:{c.color}"></span>{/if}<span class="tx">{c.name || '—'}</span>{#if c.dots?.length}<span class="dots">{#each c.dots as d, i (i)}<i style="background:{d}"></i>{/each}</span>{/if}{#if c.note}<span class="nt">{c.note}</span>{/if}</span></button>
+      {/if}
     {:else}<div class="dim none">{filter.trim() ? (ontype ? 'nothing matches · Enter takes it as typed' : 'nothing matches') : 'nothing stored yet'}</div>{/each}
   </div>
 </div>
@@ -82,4 +92,15 @@
   .opt .nt { flex: none; color: var(--dim); font-size: 11px; }
   .act .nm { color: var(--bright); }
   .none { padding: 8px; }
+  .opt .pp { position: relative; flex: none; width: 24px; height: 24px; }
+  /* Tiles: a pool-tile grid; the picture fills the tile above the name. */
+  .ls.tl { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 2px; padding: 4px; max-height: calc(4 * 80px + 8px); }
+  .ls.tl .opt.act, .ls.tl .none { grid-column: 1 / -1; }
+  .opt.tt { position: relative; display: block; height: 78px; padding: 0; background: #262626; border: 1px solid #333; text-align: center; overflow: hidden; }
+  .opt.tt:hover { background: #2e2e2e; }
+  .opt.tt.on { background: #262626; outline: 2px solid var(--sel); outline-offset: -2px; color: var(--bright); }
+  .tt .tp { position: absolute; left: 50%; top: 15px; width: 40px; height: 40px; transform: translateX(-50%); display: grid; place-items: center; }
+  .tt .tp.sw { border-radius: 50%; border: 1px solid #0008; }
+  .tt .tn { position: absolute; left: 4px; top: 2px; font-size: 11px; color: var(--dim); }
+  .tt .tnm { position: absolute; left: 2px; right: 2px; bottom: 3px; font-size: 12px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; }
 </style>

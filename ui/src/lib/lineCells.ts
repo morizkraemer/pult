@@ -2,6 +2,7 @@
 // what each cell can hold, as a list to pick from, and the line after a pick.
 // Shared by the Sequence sheet's line rows (edit a cell in the list) and the
 // line editor pop-up.
+import { presetPicture } from './presetPicture';
 import { PRESET_POOLS, presetAddress, type CueLine, type Show } from './types';
 
 export type LineCell = 'sel' | 'val' | 'mx';
@@ -9,6 +10,8 @@ export interface Choice {
   words: string; no: string; name: string; on: boolean;
   /** Optional look drawn left of the name (appearances), a colour chip or a gobo picture, small mark dots, a dim note on the right. */
   look?: import('./appearance').Appearance; color?: string; image?: string; dots?: string[]; note?: string;
+  /** A preset's picture (the disc its pool tile shows). */
+  pic?: import('./presetPicture').Picture;
 }
 
 const byAddress = (a: string, b: string) => {
@@ -20,7 +23,7 @@ const byAddress = (a: string, b: string) => {
 export function cellChoices(show: Show, line: CueLine, cell: LineCell, q = ''): Choice[] {
   const all: Choice[] =
     cell === 'sel' ? show.groups.map((g) => ({ words: String(g.id), no: String(g.id), name: g.name, on: 'group' in line.target && line.target.group === g.id }))
-    : cell === 'val' ? show.presets.map((p) => ({ words: presetAddress(p), no: presetAddress(p), name: p.name, on: 'preset' in line.content && line.content.preset === p.id }))
+    : cell === 'val' ? show.presets.map((p) => ({ words: presetAddress(p), no: presetAddress(p), name: p.name, on: 'preset' in line.content && line.content.preset === p.id, pic: presetPicture(show, p) }))
       .sort((a, b) => byAddress(a.no, b.no))
     : (show.matricks ?? []).map((m) => ({ words: String(m.id), no: String(m.id), name: m.name, on: line.matricks_pool === m.id }));
   const t = q.trim().toLowerCase();

@@ -56,6 +56,8 @@ export interface LayoutItem {
   /** Menu element (Pult addition): every object of `obj.kind` it offers, `obj.id` first.
    * A tap opens the list; a pick runs the element's action on that object. The face shows the lit one. */
   menu?: (number | string)[];
+  /** How a menu element's list opens (Goto lists too): rows (default) or tiles like a pool. */
+  menuShow?: 'tiles';
   /** Made by Grid of elements: grid number and row (Edit grid / Update grid find it by this). */
   grid?: { id: number; row: number };
 }

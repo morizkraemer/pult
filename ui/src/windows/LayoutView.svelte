@@ -16,6 +16,7 @@
   import type { WindowSettings } from '../lib/layout';
   import { PRESET_POOLS, presetNumber, type CueLine, type FixtureId, type Preset } from '../lib/types';
   import { presetColor } from '../lib/color';
+  import { presetPicture } from '../lib/presetPicture';
   import { fixedLevels, presetAttributes, presetIsEmpty } from '../lib/presetSteps';
   import { presetPhaser, stripFixed } from '../lib/phaser';
   import { unitExists } from '../lib/fixtureId';
@@ -382,7 +383,7 @@
     const cur = one1?.obj;
     return { title: 'Object', tabs: OBJ_TABS, tab: cur?.kind ?? 'group', tabOf: (c) => c.words.split(':')[0],
       none: true, noneLabel: 'None · a drawing (box or text)', noneOn: !cur,
-      choices: OBJ_TABS.flatMap((t) => objList(t.id).map((o) => ({ words: `${t.id}:${o.id}`, no: String(o.id), name: o.name, on: cur?.kind === t.id && String(cur.id) === String(o.id) }))),
+      choices: OBJ_TABS.flatMap((t) => objList(t.id).map((o) => ({ words: `${t.id}:${o.id}`, no: String(o.id), name: o.name, on: cur?.kind === t.id && String(cur.id) === String(o.id), pic: picOf(t.id, o.id) }))),
       onpick: (w) => { if (w === null) { setObject(null); return; } const k = w.indexOf(':'); const kind = w.slice(0, k) as ElemObjKind; const raw = w.slice(k + 1); setObject(kind, kind === 'preset' || kind === 'cue' ? raw : Number(raw)); } };
   };
   /** A menu element's objects: toggles in its own pool; one left = a plain element again. */
@@ -390,7 +391,7 @@
     const it = one1, kind = it?.obj?.kind;
     if (!it || !kind) return { title: '', choices: [], onpick: () => {} };
     const ids = it.menu ?? [it.obj!.id];
-    return { title: 'Menu objects', multi: true, ...(kind === 'preset' ? presetTabs : {}), choices: objList(kind).map((o) => ({ words: String(o.id), no: String(o.id), name: o.name, on: ids.some((x) => String(x) === String(o.id)) })),
+    return { title: 'Menu objects', multi: true, ...(kind === 'preset' ? presetTabs : {}), choices: objList(kind).map((o) => ({ words: String(o.id), no: String(o.id), name: o.name, on: ids.some((x) => String(x) === String(o.id)), pic: picOf(kind, o.id) })),
       onpick: (w) => {
         if (w === null) return;
         const o = objList(kind).find((x) => String(x.id) === w);
@@ -415,13 +416,15 @@
     const pk0 = presetOf(String(one1?.obj?.id));
     return objList('preset').filter((o) => (presetOf(o.id)?.kind === pk0?.kind || presetOf(o.id)?.kind === 'all') && !self(o.id));
   }
-  const intoSpec = (k: ElemObjKind): PickSpec => ({ title: 'Into', ...(k === 'preset' ? presetTabs : {}), choices: intoRows(k).map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: allSame((i) => i.into) === String(r.id) })),
+  const intoSpec = (k: ElemObjKind): PickSpec => ({ title: 'Into', ...(k === 'preset' ? presetTabs : {}), choices: intoRows(k).map((r) => ({ words: String(r.id), no: String(r.id), name: r.name, on: allSame((i) => i.into) === String(r.id), pic: picOf(k, r.id) })),
     onpick: (w) => w && change((i) => ({ ...i, into: w })) });
   const modeSpec = (): PickSpec => ({ title: 'Copy as', numbers: false, choices: [{ words: 'merge', no: '', name: 'Merge', note: 'only what it sets', on: allSame((i) => i.intoMode ?? 'merge') === 'merge' }, { words: 'overwrite', no: '', name: 'Overwrite', note: 'exact copy', on: allSame((i) => i.intoMode) === 'overwrite' }],
     onpick: (w) => w && change((i) => ({ ...i, intoMode: w === 'overwrite' ? 'overwrite' : undefined })) });
   const groupSpec = (): PickSpec => ({ title: 'On group', none: true, noneLabel: 'The selection', noneOn: pickedItems.every((i) => i.obj?.group === undefined),
     choices: (show?.groups ?? []).map((g) => ({ words: String(g.id), no: String(g.id), name: g.name, on: allSame((i) => i.obj?.group) === g.id })),
     onpick: (w) => change((i) => ({ ...i, obj: { ...i.obj!, group: w == null ? undefined : Number(w) } })) });
+  const menuShowSpec = (): PickSpec => ({ title: 'Menu shows', numbers: false, choices: [{ words: 'list', no: '', name: 'List', note: 'rows, small picture', on: one1?.menuShow !== 'tiles' }, { words: 'tiles', no: '', name: 'Tiles', note: 'like pool tiles', on: one1?.menuShow === 'tiles' }],
+    onpick: (w) => w && change((i) => ({ ...i, menuShow: w === 'tiles' ? 'tiles' : undefined })) });
   const fnTiles = $derived.by((): FnTile[] => {
     const out: FnTile[] = [];
     const one = pickedItems.length === 1 && one1 && !isFixture(one1) ? one1 : undefined;
@@ -429,6 +432,8 @@
       sub: `Menu · ${one.menu!.length}`, v: one.menu!.map((x) => objName({ kind: one.obj!.kind, id: x }) ?? String(x)).join(', ') });
     else if (one) out.push({ k: 'Object', wide: true, col: one.obj ? POOL_COL[one.obj.kind] : undefined, dd: objSpec,
       sub: one.obj ? objWords(one.obj) : undefined, v: one.obj ? objName(one.obj) || objWords(one.obj) : 'None (drawing)' });
+    if (one && isMenu(one)) out.push({ k: 'Menu', dd: menuShowSpec, v: one.menuShow === 'tiles' ? 'Tiles' : 'List',
+      tap: () => change((i) => ({ ...i, menuShow: i.menuShow === 'tiles' ? undefined : 'tiles' })) });
     if (kinds.length !== 1) return out;
     const k = kinds[0], a = allSame((i) => i.action ?? 'default');
     out.push({ k: 'Tap', wide: !((k === 'group' || k === 'preset' || k === 'matricks') && a === 'into'), dd: actSpec, sub: a === 'default' ? 'Default' : undefined, v: a === undefined ? '–' : a === 'default' ? defaultDoes(k)[0].toUpperCase() + defaultDoes(k).slice(1) : ACTION_LABEL[a].replace('…', '') });
@@ -746,6 +751,8 @@
     // Lit: the active object's name (the element's own text gives way); none lit: the element's text.
     return id === undefined ? { ...i, obj: { ...i.obj, id: i.menu![0] } } : { ...i, obj: { ...i.obj, id }, text: undefined };
   }
+  /** A preset's picture (as on its pool tile), for lists of presets. */
+  const picOf = (kind: ElemObjKind, id: number | string) => { if (kind !== 'preset' || !show) return undefined; const p = presetOf(String(id)); return p ? presetPicture(show, p) : undefined; };
   let menuAt = $state<{ key: string; at: DOMRect } | null>(null);
   function menuSpec(): PickSpec {
     const it = menuAt ? itemOf(menuAt.key) : undefined;
@@ -754,11 +761,11 @@
     if (o.kind === 'sequence' && it.action === 'goto') {
       const sq = show?.sequences.find((q) => q.id === Number(o.id));
       const cur = playOf(Number(o.id))?.cue_number;
-      return { title: `Goto · ${sq?.name ?? `Sequence ${o.id}`}`, choices: (sq?.cues ?? []).map((c) => ({ words: String(c.number), no: cueNum(c.number), name: c.name || '', on: cur === c.number })),
+      return { title: `Goto · ${sq?.name ?? `Sequence ${o.id}`}`, tiles: it.menuShow === 'tiles', choices: (sq?.cues ?? []).map((c) => ({ words: String(c.number), no: cueNum(c.number), name: c.name || '', on: cur === c.number, look: findLook(show, c.appearance) })),
         onpick: (w) => w && gotoCue(`${o.id}.${w}`) };
     }
     const KIND: Record<ElemObjKind, string> = { group: 'Group', preset: 'Preset', sequence: 'Sequence', cue: 'Cue', macro: 'Macro', view: 'View', matricks: 'MAtricks' };
-    return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), choices: it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)) })),
+    return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices: it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x) })),
       onpick: (w) => { if (w === null) return; const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
   }
   /** Setup: the picked elements of one kind become one menu element (the first keeps its place, look and action). */

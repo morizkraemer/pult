@@ -9,6 +9,8 @@
     tabs?: { id: string; label: string }[]; tabOf?: (c: Choice) => string; tab?: string;
     /** Toggles (e.g. Break feature groups): a pick doesn't close the list. */
     multi?: boolean;
+    /** Show the choices as tiles instead of rows. */
+    tiles?: boolean;
   };
 </script>
 
@@ -39,6 +41,6 @@
   const actions = $derived((spec.actions ?? []).map((a) => ({ label: a.label, run: () => { onclose(); a.run(); } })));
 </script>
 
-<Dropdown {at} title={spec.title} bind:filter tabs={spec.tabs ?? []} bind:tab focus={false} choices={shown} numbers={spec.numbers ?? true}
+<Dropdown {at} title={spec.title} bind:filter tabs={spec.tabs ?? []} bind:tab focus={false} choices={shown} numbers={spec.numbers ?? true} tiles={!!spec.tiles}
   none={!!spec.none && !filter.trim()} noneLabel={spec.noneLabel} noneOn={spec.noneOn} {actions}
   onpick={(w) => { spec.onpick(w); if (!spec.multi) onclose(); }} {onclose} />
