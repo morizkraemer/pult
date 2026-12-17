@@ -20,6 +20,18 @@ pub type SpeedMasterId = u32;
 /// MA3 has 16 speed masters.
 pub const SPEED_MASTERS: SpeedMasterId = 16;
 
+/// Where a speed master's BPM comes from (Pult addition; MA3 only takes
+/// BPM by command, e.g. over OSC).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BpmSource {
+    /// Learn (tap), a typed BPM, Speed1, Half / Double.
+    #[default]
+    Manual,
+    /// The tempo of the Ableton Link session on the network.
+    Link,
+}
+
 /// Attribute values, normalised `0.0..=1.0`.
 pub type AttributeValues = BTreeMap<Attribute, f32>;
 
@@ -2513,6 +2525,9 @@ pub enum KeyFunction {
     /// master's level, halves / doubles.
     HalfSpeed,
     DoubleSpeed,
+    /// Pult addition: a speed master follows Ableton Link, or goes back
+    /// to Manual (toggle).
+    Link,
     /// MA3 Speed1: a speed master back to 60 BPM with its fader in the
     /// middle; on a sequence, its speed master and its own speed.
     Speed1,

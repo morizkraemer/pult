@@ -38,6 +38,24 @@ its fader scales it (50 % = the tempo, 100 % = twice as fast).
 | Back to normal (60 BPM, fader in the middle) | **Speed1** key on its executor, or `Speed1 Master 3.1`, `Speed1 Executor 1.110` |
 | Rate master back to 1:1 | **Rate1** key on its executor, or `Rate1` |
 | Clear the tempo | **Clear BPM** in its settings |
+| Follow Ableton Link | **BPM from: Ableton Link** in its settings, the **Link** tile in the Masters window, a **Link** key, or `Set Master 3.1 Property "BPMSource" "Link"` |
+
+### Tempo from Ableton Link
+
+DJ software and apps on the same network (Traktor, Rekordbox, Ableton Live,
+CDJs through Pioneer's PRO DJ LINK Bridge, your own show control app) can share
+their tempo with Ableton Link. Turn **Link on** in Menu > Network: pultd then
+listens to the Link session and shows how many Link apps it sees and their
+tempo. A speed master set to **Ableton Link** takes that tempo as its BPM and
+follows every change; its fader still scales it as usual. With no Link app on
+the network, or Link off, it keeps the last BPM.
+
+Learn, a typed BPM, Half, Double or Speed1 switch the master back to
+**Manual**. The Masters window marks masters on Link with a green **LINK** tag,
+and executor displays read "128 bpm · Link".
+
+Pult only listens: it does not show up as a Link app, does not change the
+session's tempo and follows the tempo only, not the beat or bar.
 
 ### Who follows which speed master
 
@@ -56,7 +74,8 @@ only the sequence's own **Rate** fader. A global rate master executor, where
 the show has one, scales every cue fade, delay and wait (Holds > Masters >
 Rate master; one executor at a time).
 
-> **Differs from MA3:** values are BPM only (no Hz or seconds entry); Speed
+> **Differs from MA3:** MA3 has no Ableton Link (it takes a BPM by command, for
+> example over OSC from ShowKontrol); Link is a Pult addition. Values are BPM only (no Hz or seconds entry); Speed
 > Scale, Rate Scale, Speed from Rate, master names and master 16 as the sound
 > master are not built. MA3's timing masters and playback masters are not
 > built.

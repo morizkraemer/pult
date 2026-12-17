@@ -731,6 +731,9 @@ describe('speed masters (MA3 Master 3.x)', () => {
   });
   it('sets a speed master by BPM or fader level', () => {
     expect(run('Master 3.1 At BPM 128').commands).toEqual([{ cmd: 'speed_bpm', master: 1, bpm: 128 }]);
+    expect(run('Set Master 3.2 Property "BPMSource" "Link"').commands).toEqual([{ cmd: 'bpm_source', master: 2, source: 'link' }]);
+    expect(run('Set Master 3.2 Property BPMSource Manual').commands).toEqual([{ cmd: 'bpm_source', master: 2, source: 'manual' }]);
+    expect(() => run('Set Master 3.2 Property "BPMSource" "MIDI"')).toThrow(/Manual or Link/);
     expect(run('Master 3.4 At 100').commands).toEqual([{ cmd: 'speed_level', master: 4, value: 1 }]);
   });
   it('learns on a master', () => {

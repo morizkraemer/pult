@@ -90,7 +90,7 @@
           {#if s.speed != null && bpmSources.of(s.speed) === 'link'}<span class="tag">LINK</span>{/if}
         </div>
         {#if s.speed != null}
-          <button type="button" class="tile c learn" onclick={() => { bpmSources.set(s.speed!, 'manual'); engine.send({ cmd: 'learn', master: s.speed }); }}>Learn</button>
+          <button type="button" class="tile c learn" onclick={() => engine.send({ cmd: 'learn', master: s.speed })}>Learn</button>
           <button type="button" class="tile c lk" class:on={bpmSources.of(s.speed) === 'link'} onclick={() => bpmSources.set(s.speed!, bpmSources.of(s.speed!) === 'link' ? 'manual' : 'link')}>Link</button>
         {:else if s.e!.assignment === 'rate_master'}
           <button type="button" class="tile c learn" onclick={() => set(s, 0.5)}>Normal</button>

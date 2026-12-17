@@ -203,6 +203,13 @@ sequence's **Speed master** to 3.1 (executor settings > Speed). Tap **Learn**
 on the speed master's executor on the beat, or `Master 3.1 At BPM 128`. →
 [Speed masters](09-masters.md#speed-masters-31---316)
 
+### …follow the DJ's tempo?
+
+Turn **Link on** in Menu > Network, then set the speed master's **BPM from** to
+**Ableton Link** (executor settings, or the **Link** tile in the Masters window).
+The DJ software or app has to have Link switched on and be on the same network.
+→ [Tempo from Ableton Link](09-masters.md#tempo-from-ableton-link)
+
 ## Show and setup
 
 ### …store and clear with single keys on my laptop keyboard?

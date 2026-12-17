@@ -101,6 +101,7 @@ const PLAYBACK_CMDS: &[&str] = &[
     "blackout",
     "learn",
     "speed_bpm",
+    "bpm_source",
     "speed_level",
     "speed1",
     "rate1",

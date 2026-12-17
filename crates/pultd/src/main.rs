@@ -5,6 +5,7 @@ mod engine;
 mod hid;
 mod input;
 mod library;
+mod link;
 mod output;
 mod rights;
 mod tls;
@@ -218,6 +219,7 @@ async fn main() -> anyhow_free::Result {
         library,
     };
     input::spawn(app_state.engine.clone(), app_state.events.clone());
+    link::spawn(app_state.engine.clone());
     tokio::spawn(api::broadcaster(app_state.clone()));
 
     let tls = match (&args.tls_cert, &args.tls_key) {

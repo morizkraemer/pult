@@ -479,6 +479,16 @@ pub enum Command {
         at: ExecRef,
         bpm: Option<f32>,
     },
+    /// Where a speed master's BPM comes from: `manual` (Learn, typed
+    /// BPM) or `link` (Ableton Link tempo). `master` (1-16) or an
+    /// executor it is assigned to.
+    BpmSource {
+        #[serde(default)]
+        master: Option<pult_core::model::SpeedMasterId>,
+        #[serde(flatten)]
+        at: ExecRef,
+        source: pult_core::model::BpmSource,
+    },
     /// MA3 Speed1: a speed master (`master` 1-16) back to 60 BPM with
     /// its fader in the middle; or an executor (speed master, or a
     /// sequence: its speed master and own speed).

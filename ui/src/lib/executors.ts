@@ -1,4 +1,3 @@
-import { bpmSources } from './bpmSource.svelte';
 import type { Assignment, Executor, FaderFunction, KeyFunction, PlaybackView, Show, Snapshot } from './types';
 import { cueNum } from './execDisplay';
 
@@ -12,7 +11,7 @@ export const speedLevel = (snap: Snapshot | null | undefined, n: number) => snap
 /** A speed master's current speed: "128 bpm" when it has a BPM, else "x1.00". */
 export function speedMasterText(snap: Snapshot | null | undefined, n: number): string {
   const level = speedLevel(snap, n);
-  const bpm = bpmSources.bpm(n) ?? snap?.state.speed_bpm?.[String(n)];
+  const bpm = snap?.state.speed_bpm?.[String(n)];
   return bpm ? `${Math.round(bpm * level * 2)} bpm` : `x${(level * 2).toFixed(2)}`;
 }
 /** Executors speed master `n` is assigned to ("1.11", …). */
@@ -120,6 +119,7 @@ export const KEY_FUNCTIONS: { id: KeyFunction; label: string; help: string }[] =
   { id: 'learn', label: 'Learn', help: 'tap tempo on a speed master; Go on a sequence' },
   { id: 'half_speed', label: 'Half', help: 'half speed (MA3 HalfSpeed)' },
   { id: 'double_speed', label: 'Double', help: 'double speed (MA3 DoubleSpeed)' },
+  { id: 'link', label: 'Link', help: 'speed master follows the Ableton Link tempo, or back to manual (Pult)' },
   { id: 'speed1', label: 'Speed1', help: 'back to 60 BPM, fader in the middle (MA3 Speed1)' },
   { id: 'rate1', label: 'Rate1', help: 'rate back to 1:1 (MA3 Rate1)' },
   { id: 'black', label: 'Black', help: 'master at 0 while held' },
@@ -150,7 +150,7 @@ export function keyFunctionsFor(a: Assignment | null | undefined, _show?: Show |
     return KEY_FUNCTIONS.filter((f) => f.id !== 'half_speed' && f.id !== 'double_speed' && f.id !== 'black'
       && (f.id !== 'speed1' || speed) && (f.id !== 'rate1' || rate));
   }
-  if (typeof a === 'object' && 'speed_master' in a) return pick(['learn', 'half_speed', 'double_speed', 'speed1', 'select_executor', 'empty']);
+  if (typeof a === 'object' && 'speed_master' in a) return pick(['learn', 'half_speed', 'double_speed', 'speed1', 'link', 'select_executor', 'empty']);
   if (a === 'rate_master') return pick(['half_speed', 'double_speed', 'rate1', 'select_executor', 'empty']);
   return pick(['flash', 'black', 'select_executor', 'empty']);
 }

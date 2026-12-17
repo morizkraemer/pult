@@ -88,13 +88,14 @@
     </Window>
     <Window title="Ableton Link" info="tempo from DJ software and apps on this network; speed masters set to Link follow it" style="flex:none">
       <div class="kv">
-        <span class="dim">Link</span><span class={bpmSources.linkOn ? 'pb' : 'dim'}>{bpmSources.linkOn ? 'on, pultd is in the session' : 'off'}</span>
-        <span class="dim">Peers</span><span class="m">{bpmSources.linkOn ? (bpmSources.peers.length ? `${bpmSources.peers.length}: ${bpmSources.peers.join(', ')}` : 'none found') : '–'}</span>
-        <span class="dim">Session tempo</span><span class="m">{bpmSources.linkOn && bpmSources.peers.length ? `${bpmSources.tempo.toFixed(1)} BPM` : '–'}</span>
+        <span class="dim">Link</span><span class={bpmSources.error ? 'err' : bpmSources.linkOn ? 'pb' : 'dim'}>{bpmSources.error ?? (bpmSources.linkOn ? 'on, listening to the Link session' : 'off')}</span>
+        <span class="dim">Link apps</span><span class="m">{bpmSources.linkOn ? (bpmSources.peers ? bpmSources.peers : 'none found') : '–'}</span>
+        <span class="dim">Session tempo</span><span class="m">{bpmSources.linkOn && bpmSources.tempo != null ? `${bpmSources.tempo.toFixed(1)} BPM` : '–'}</span>
         <span class="dim">Followed by</span><span class="m">{bpmSources.followers().map((n) => `Speed 3.${n}`).join(', ') || 'no speed master'}</span>
       </div>
       <div class="btns">
-        <button type="button" class="tile c" class:sel={bpmSources.linkOn} onclick={() => (bpmSources.linkOn = !bpmSources.linkOn)}>{bpmSources.linkOn ? 'Link on' : 'Link off'}</button>
+        <button type="button" class="tile c" class:sel={bpmSources.linkOn} onclick={() => bpmSources.setLinkOn(!bpmSources.linkOn)}>{bpmSources.linkOn ? 'Link on' : 'Link off'}</button>
+        <span class="dim note">Pult only listens: it doesn't show up as a Link app and never changes the tempo.</span>
       </div>
     </Window>
     <Window title="This screen" info="touch, wake lock and latency of this device" style="flex:1">
@@ -120,6 +121,7 @@
   .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; padding: 10px; font-size: 12px; }
   .btns { display: flex; gap: 2px; align-items: center; padding: 0 3px 3px; }
   .btns .tile { width: 140px; height: 46px; }
+  .note { font-size: 11px; padding: 0 8px; }
   .rt { display: flex; gap: 2px; }
   .rb { height: 40px; padding: 0 10px; width: auto; }
   .legend { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; padding: 14px 10px; font-size: 12px; }

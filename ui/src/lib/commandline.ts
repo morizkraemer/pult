@@ -1556,6 +1556,14 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (['off', 'no', 'false', '0', 'disabled'].includes(v)) return false;
         throw new Error(`${p.property!.name} is On or Off`);
       };
+      if (obj('master')) {
+        // Pult addition: Set Master 3.1 Property "BPMSource" "Link" / "Manual".
+        const m = speedMaster(obj('master')!);
+        if (name !== 'bpmsource') throw new Error(`Set Master knows the property BPMSource, not "${p.property.name}"`);
+        const src = v === 'link' || v === 'abletonlink' ? 'link' : v === 'manual' ? 'manual' : null;
+        if (!src) throw new Error('BPMSource is Manual or Link');
+        return { commands: [{ cmd: 'bpm_source', master: m, source: src }] };
+      }
       if (obj('cue')) {
         const sequence = cueSequence(ctx, p);
         const seq = ctx.show.sequences.find((q) => q.id === sequence);

@@ -131,6 +131,8 @@ pub struct Engine {
     pub screen_events: Vec<pult_core::input::ScreenEvent>,
     /// Why DMX input is not listening, if it is not.
     pub input_error: Option<String>,
+    /// The Ableton Link session pultd listens to (see `link.rs`).
+    pub link: crate::link::LinkStatus,
 }
 
 /// Puts on the same phaser closer together than this are one Oops step.
@@ -207,6 +209,7 @@ impl Engine {
             remote_ports: Vec::new(),
             screen_events: Vec::new(),
             input_error: None,
+            link: Default::default(),
         };
         e.recook();
         e
@@ -1306,11 +1309,19 @@ impl Engine {
             }
             Command::SpeedBpm { master, at, bpm } => {
                 let m = speed_master(show, st, master, &at)?;
+                st.set_bpm_source(m, pult_core::model::BpmSource::Manual);
                 match bpm.filter(|b| b.is_finite() && *b > 0.0) {
                     Some(b) => st.speed_bpm.insert(m, b.clamp(1.0, 600.0)),
                     None => st.speed_bpm.remove(&m),
                 };
                 st.apply_rates(show, now);
+            }
+            Command::BpmSource { master, at, source } => {
+                let m = speed_master(show, st, master, &at)?;
+                st.set_bpm_source(m, source);
+                if source == pult_core::model::BpmSource::Link && self.link.enabled {
+                    st.follow_link(show, self.link.tempo.map(|t| t as f32), now);
+                }
             }
             Command::SpeedLevel { master, value } => {
                 let m = speed_master(show, st, Some(master), &ExecRef::default())?;
@@ -1358,6 +1369,26 @@ impl Engine {
     }
 
     /// Everything a UI needs to draw the current state.
+    /// Listening to Ableton Link is on (show setting `ui.link`, Menu >
+    /// Network).
+    pub fn link_enabled(&self) -> bool {
+        self.show
+            .ui
+            .get("link")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    /// The Link listener's news: speed masters on Link take the tempo.
+    pub fn set_link(&mut self, status: crate::link::LinkStatus) {
+        if status.enabled {
+            let now = self.now();
+            self.state
+                .follow_link(&self.show, status.tempo.map(|t| t as f32), now);
+        }
+        self.link = status;
+    }
+
     pub fn snapshot(&self) -> Value {
         let playbacks: Vec<Value> = self
             .state
@@ -1443,6 +1474,7 @@ impl Engine {
             "ask_recook": self.ask_recook,
             "dmx": dmx,
             "output": self.stats,
+            "link": self.link,
             "input": self.input_snapshot(),
         })
     }
@@ -2090,6 +2122,59 @@ mod tests {
         )
         .unwrap();
         assert!(e.show.sequence(1).unwrap().mib);
+    }
+
+    #[test]
+    fn speed_master_follows_ableton_link() {
+        use crate::link::LinkStatus;
+        let mut e = engine();
+        let link = |tempo: Option<f64>| LinkStatus {
+            enabled: true,
+            peers: tempo.is_some() as usize,
+            tempo,
+            error: None,
+        };
+        assert!(!e.link_enabled());
+        cmd(&mut e, r#"{"cmd":"set_ui","key":"link","value":true}"#).unwrap();
+        assert!(e.link_enabled());
+        cmd(&mut e, r#"{"cmd":"speed_bpm","master":1,"bpm":90}"#).unwrap();
+        // Manual masters ignore Link.
+        e.set_link(link(Some(127.5)));
+        assert_eq!(e.state.speed_bpm[&1], 90.0);
+        // On Link: takes the tempo at once, then follows it.
+        cmd(&mut e, r#"{"cmd":"bpm_source","master":1,"source":"link"}"#).unwrap();
+        assert_eq!(e.state.speed_bpm[&1], 127.5);
+        e.set_link(link(Some(140.0)));
+        assert_eq!(e.state.speed_bpm[&1], 140.0);
+        assert_eq!(e.snapshot()["link"]["tempo"], 140.0);
+        // Peers gone: keeps the last BPM.
+        e.set_link(link(None));
+        assert_eq!(e.state.speed_bpm[&1], 140.0);
+        // Learn, a typed BPM or Speed1 go back to Manual.
+        cmd(&mut e, r#"{"cmd":"speed_bpm","master":1,"bpm":100}"#).unwrap();
+        assert_eq!(e.state.bpm_source(1), pult_core::model::BpmSource::Manual);
+        e.set_link(link(Some(127.5)));
+        assert_eq!(e.state.speed_bpm[&1], 100.0);
+        cmd(&mut e, r#"{"cmd":"bpm_source","slot":109,"source":"link"}"#).unwrap();
+        assert_eq!(e.state.bpm_source(1), pult_core::model::BpmSource::Link);
+        cmd(&mut e, r#"{"cmd":"learn","master":1}"#).unwrap();
+        assert_eq!(e.state.bpm_source(1), pult_core::model::BpmSource::Manual);
+        cmd(&mut e, r#"{"cmd":"bpm_source","master":1,"source":"link"}"#).unwrap();
+        cmd(&mut e, r#"{"cmd":"speed1","master":1}"#).unwrap();
+        assert_eq!(e.state.bpm_source(1), pult_core::model::BpmSource::Manual);
+        assert!(cmd(
+            &mut e,
+            r#"{"cmd":"bpm_source","master":17,"source":"link"}"#
+        )
+        .is_err());
+        // The Link key toggles it.
+        cmd(&mut e, r#"{"cmd":"bpm_source","master":1,"source":"link"}"#).unwrap();
+        cmd(
+            &mut e,
+            r#"{"cmd":"executor_fn","executor":11,"func":"link","pressed":true}"#,
+        )
+        .unwrap();
+        assert_eq!(e.state.bpm_source(1), pult_core::model::BpmSource::Manual);
     }
 
     #[test]

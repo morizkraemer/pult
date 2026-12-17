@@ -59,6 +59,10 @@ pub struct EngineState {
     /// BPM learned (tapped) or set per speed master (1-16).
     #[serde(default)]
     pub speed_bpm: BTreeMap<SpeedMasterId, f32>,
+    /// Where a speed master's BPM comes from; missing = Manual (Learn,
+    /// typed BPM). A master on Link follows the Ableton Link session.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bpm_source: BTreeMap<SpeedMasterId, BpmSource>,
     /// Fader level per speed master (1-16), from any executor it is
     /// assigned to. Missing = 50% (normal speed).
     #[serde(default)]
@@ -173,6 +177,7 @@ impl Default for EngineState {
             programmer_fade: 0.0,
             transitions: BTreeMap::new(),
             speed_bpm: BTreeMap::new(),
+            bpm_source: BTreeMap::new(),
             speed_levels: BTreeMap::new(),
             master_held: BTreeMap::new(),
             seq_speed: BTreeMap::new(),
@@ -1113,7 +1118,15 @@ impl EngineState {
                 };
                 let bpm = self.speed_bpm.get(&m).copied().unwrap_or(60.0) * f;
                 self.speed_bpm.insert(m, bpm.clamp(1.0, 600.0));
+                self.bpm_source.remove(&m);
                 self.apply_rates(show, now);
+            }
+            (Assignment::SpeedMaster(m), KeyFunction::Link, true) => {
+                let src = match self.bpm_source(m) {
+                    BpmSource::Link => BpmSource::Manual,
+                    BpmSource::Manual => BpmSource::Link,
+                };
+                self.set_bpm_source(m, src);
             }
             (Assignment::SpeedMaster(m), KeyFunction::Speed1 | KeyFunction::Rate1, true) => {
                 self.speed1(show, m, now)
@@ -1166,7 +1179,42 @@ impl EngineState {
     /// the fader in the middle.
     pub fn speed1(&mut self, show: &Show, m: SpeedMasterId, now: f64) {
         self.speed_bpm.insert(m, 60.0);
+        self.bpm_source.remove(&m);
         self.set_speed_level(show, m, 0.5, now);
+    }
+
+    /// Speed masters on Link take the session tempo (`None`: no session,
+    /// they keep their last BPM). True if a BPM changed.
+    pub fn follow_link(&mut self, show: &Show, tempo: Option<f32>, now: f64) -> bool {
+        let Some(t) = tempo.filter(|t| t.is_finite() && *t > 0.0) else {
+            return false;
+        };
+        let t = t.clamp(1.0, 600.0);
+        let mut changed = false;
+        for (&m, src) in &self.bpm_source {
+            if *src == BpmSource::Link
+                && self.speed_bpm.get(&m).is_none_or(|b| (b - t).abs() > 0.001)
+            {
+                self.speed_bpm.insert(m, t);
+                changed = true;
+            }
+        }
+        if changed {
+            self.apply_rates(show, now);
+        }
+        changed
+    }
+
+    /// Sets where a speed master's BPM comes from.
+    pub fn set_bpm_source(&mut self, m: SpeedMasterId, src: BpmSource) {
+        match src {
+            BpmSource::Manual => self.bpm_source.remove(&m),
+            s => self.bpm_source.insert(m, s),
+        };
+    }
+
+    pub fn bpm_source(&self, m: SpeedMasterId) -> BpmSource {
+        self.bpm_source.get(&m).copied().unwrap_or_default()
     }
 
     /// MA3 Speed1 / Rate1 on an executor. Speed master: 60 BPM, fader in
@@ -1212,6 +1260,7 @@ impl EngineState {
 
     /// Learn on a speed master: the BPM follows the last few taps.
     pub fn tap(&mut self, show: &Show, master: SpeedMasterId, now: f64) {
+        self.bpm_source.remove(&master);
         let taps = self.taps.entry(master).or_default();
         if taps.last().is_some_and(|t| now - t > 2.0 || now <= *t) {
             taps.clear();
@@ -3794,6 +3843,7 @@ impl EngineState {
                 | KeyFunction::Goto
                 | KeyFunction::HalfSpeed
                 | KeyFunction::DoubleSpeed
+                | KeyFunction::Link
                 | KeyFunction::Black,
                 true,
             ) => {}

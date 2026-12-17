@@ -172,7 +172,7 @@ export type Priority = 'lowest' | 'low' | 'normal' | 'high' | 'highest';
 export type Assignment =
   | { sequence: number } | { group_master: number } | { speed_master: number } | 'grand_master' | 'rate_master' | 'empty';
 export type FaderFunction = 'master' | 'crossfade' | 'temp' | 'rate' | 'speed';
-export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'select_executor' | 'solo' | 'learn' | 'half_speed' | 'double_speed' | 'speed1' | 'rate1' | 'black' | 'load' | 'goto' | 'empty';
+export type KeyFunction = 'go' | 'go_back' | 'flash' | 'temp' | 'toggle' | 'swap' | 'top' | 'pause' | 'off' | 'select' | 'select_executor' | 'solo' | 'learn' | 'half_speed' | 'double_speed' | 'link' | 'speed1' | 'rate1' | 'black' | 'load' | 'goto' | 'empty';
 export interface Executor { id: number; page: number; slot: number; assignment: Assignment; fader: FaderFunction; keys?: KeyFunction[]; /** MA3 Fix: shown at its slot on every page. */ fixed?: boolean;
   /** Turning its encoder / screen knob (MA3 encoder left / right), and with its key held. */ turns?: Turns }
 export type TurnAction = { kind: 'value' } | { kind: 'keys'; left: KeyFunction; right: KeyFunction };
@@ -323,6 +323,8 @@ export interface EngineState {
   speed_bpm?: Record<string, number>;
   /** Fader level per speed master number 1-16; missing = 0.5 (normal). */
   speed_levels?: Record<string, number>;
+  /** Speed masters whose BPM follows Ableton Link (missing = manual). */
+  bpm_source?: Record<string, 'manual' | 'link'>;
   /** Programmer modes (MA3 Blind, Highlight, Freeze, Preview, programmer time). */
   blind?: boolean;
   highlight?: boolean;
@@ -373,6 +375,8 @@ export interface Snapshot {
     overrides?: { artnet_dest: string | null; interface: string | null; no_sacn: boolean };
   };
   input?: InputState;
+  /** The Ableton Link session pultd listens to (Menu > Network). */
+  link?: { enabled: boolean; peers: number; tempo: number | null; error: string | null };
 }
 
 /** A command as the WebSocket API takes it: `{cmd, ...fields}`. */

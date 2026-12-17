@@ -251,11 +251,11 @@
         </div>
       </div>
       {#if bpmSources.of(sm) === 'link'}
-        <div class="r">{@render row('', '')}<span class="ro link">{!bpmSources.linkOn ? 'Link is off in Menu > Network: holds the last BPM' : bpmSources.peers.length ? `Following ${bpmSources.tempo.toFixed(1)} BPM from ${bpmSources.peers.join(', ')}. Learn or typing a BPM switches back to Manual.` : 'No Link peers: holds the last BPM'}</span></div>
+        <div class="r">{@render row('', '')}<span class="ro link" class:warn={!bpmSources.linkOn || !bpmSources.peers}>{bpmSources.status()}</span></div>
       {/if}
       <div class="r">{@render row('Tempo', 'tap Learn on the beat, or type it')}
         <div class="seg">
-          <button type="button" class="tile c" onclick={() => { bpmSources.set(sm, 'manual'); send({ cmd: 'learn', master: sm }); }}>Learn (tap)</button>
+          <button type="button" class="tile c" onclick={() => send({ cmd: 'learn', master: sm })}>Learn (tap)</button>
           <input class="bpm" inputmode="decimal" placeholder="BPM" bind:value={bpmText} data-calc-title="Speed master 3.{sm} BPM" min="0" data-calc-unit="BPM"
             onchange={() => { if (Number(bpmText) > 0) { send({ cmd: 'speed_bpm', master: sm, bpm: Number(bpmText) }); bpmText = ''; } }}
             onkeydown={(ev) => { if (ev.key === 'Enter' && Number(bpmText) > 0) { send({ cmd: 'speed_bpm', master: sm, bpm: Number(bpmText) }); bpmText = ''; } }} />
@@ -437,6 +437,7 @@
   .val .ch { margin-left: auto; color: #8a8a8a; font-size: 16px; }
   .ro { color: #f0f0f0; font-size: 13px; }
   .ro.link { font-size: 12px; color: #9fd89f; }
+  .ro.link.warn { color: var(--yl, #e0c060); }
   .exec { display: flex; flex-direction: column; gap: 2px; }
   .part { height: 44px; justify-content: center; }
   .part .v { font-size: 16px; font-weight: 600; color: var(--bright); }
