@@ -39,8 +39,8 @@
     <span class="dim">Cells stretch with the window. Windows are scaled to the new grid.</span>
   </div>
   <div class="row"><span class="k">Bars</span>
-    {#each BARS as b}{@const on = b.key === 'autoPanel' ? !!s.bars.autoPanel : s.bars[b.key] !== false}<button type="button" class="btn" class:on onclick={() => screens.setBars({ [b.key]: !on })}>{b.label}</button>{/each}
-    <span class="dim">Any combination. Without Windows the playback bar, else the encoder bar, fills the screen. Without Header and View bar a small Menu key sits in the top right corner. Grand master off hides the Grand Master fader and B.O. Auto panel: encoder bar and playback bar take turns in one place; keys on the command line switch, and selecting fixtures brings up the encoders. Bars belong to the screen; recalling a view keeps them.</span>
+    {#each BARS as b}{@const on = b.key === 'autoPanel' ? !!s.bars.autoPanel : s.bars[b.key] !== false}<button type="button" class="btn" class:on onclick={() => screens.setBars(b.key === 'autoPanel' && !on ? { autoPanel: true, encoderBar: true, playbackBar: true } : { [b.key]: !on })}>{b.label}</button>{/each}
+    <span class="dim">Any combination. Without Windows the playback bar, else the encoder bar, fills the screen. Without Header and View bar a small Menu key sits in the top right corner. Grand master off hides the Grand Master fader and B.O. Auto panel (turns both bars on): encoder bar and playback bar take turns in one place; keys on the command line switch, and selecting fixtures brings up the encoders. Bars belong to the screen; recalling a view keeps them.</span>
   </div>
   {#if s.bars.playbackBar}
   <div class="row"><span class="k">Playback bar</span>
@@ -53,7 +53,7 @@
     {/each}
     <span class="sep"></span>
     <span class="k2">Height</span>
-    {#if s.bars.windows === false}<span class="dim2">fills the screen</span>{:else}
+    {#if s.bars.windows === false}<span class="dim2">fills the screen</span>{:else if s.bars.autoPanel}<span class="dim2">set under Auto panel</span>{:else}
     {#each [1, 2, 3, 4] as n}<button type="button" class="btn" class:on={(s.bars.playbackRows ?? 1) === n} onclick={() => screens.setBars({ playbackRows: n })}>{n} row{n === 1 ? '' : 's'}</button>{/each}{/if}
     <span class="dim">Auto: faders, dials and keys when the bar is tall enough, else slim labels. Display only: no keys or knobs, just what each executor shows.</span>
   </div>

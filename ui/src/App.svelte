@@ -90,6 +90,8 @@
   const shared = $derived(!!scr.bars.autoPanel && scr.bars.encoderBar && scr.bars.playbackBar && rights.canProgram);
   const encOn = $derived(scr.bars.encoderBar && rights.canProgram && (!shared || screens.panel.encoder));
   const pbOn = $derived(scr.bars.playbackBar && (!shared || screens.panel.playback));
+  // The Menu hides the bars, except Configure display, so its bar settings show their effect.
+  const barsHidden = $derived(!!screens.menu && screens.menu !== 'display');
   const fill = $derived(scr.bars.windows !== false ? null : pbOn ? 'playback' : encOn ? 'encoder' : null);
   // A new selection (Fixture sheet, groups, Layout, command line, any screen)
   // brings the encoders up; an empty selection goes back to the playbacks.
@@ -146,14 +148,14 @@
   <!-- Command line above the encoder bar (Moriz, 9 Dec); MA3 has it below. -->
   {#if scr.bars.commandLine && rights.canProgram}<CommandLine />{/if}
   <!-- The Menu is settings, not programming: it gets the encoder bar's and playback bar's room. The command line stays. -->
-  {#if shared && !fill && !screens.menu}
+  {#if shared && !fill && !barsHidden}
     <!-- Auto panel: one fixed height for both bars, so switching never moves anything. -->
     <!-- Both keys on: both bars, each at that height (double). -->
     {#if encOn}<div class="slot" style="height:{(scr.bars.panelRows ?? 3) * 64}px"><EncoderBar fill /></div>{/if}
     {#if pbOn}<div class="slot" style="height:{(scr.bars.panelRows ?? 3) * 64}px"><PlaybackBar fill /></div>{/if}
   {:else}
-  {#if encOn && !screens.menu && fill !== 'encoder'}<EncoderBar />{/if}
-  {#if pbOn && !screens.menu && fill !== 'playback'}<PlaybackBar />{/if}
+  {#if encOn && !barsHidden && fill !== 'encoder'}<EncoderBar />{/if}
+  {#if pbOn && !barsHidden && fill !== 'playback'}<PlaybackBar />{/if}
   {/if}
 </div>
 <ScreenPopups />
