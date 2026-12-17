@@ -109,6 +109,7 @@ const PLAYBACK_CMDS: &[&str] = &[
     // A controller (gamepad, MIDI) on a playback device drives executors.
     "input",
     "input_grab",
+    "display_config",
     "midi_in",
     "hid_in",
     "remote_devices",

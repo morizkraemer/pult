@@ -547,6 +547,12 @@ pub enum Command {
     /// A pop-up opened from this executor is open on the screen (None =
     /// closed): its controls turn the list cursor and pick until it
     /// closes. Refresh within 5 s.
+    /// Configure display open on one screen opens it on every screen (each
+    /// with its own settings); closing it closes it everywhere. Runtime
+    /// only, not saved: snapshot `display_config`.
+    DisplayConfig {
+        open: bool,
+    },
     InputGrab {
         #[serde(default)]
         executor: Option<pult_core::model::ExecutorId>,

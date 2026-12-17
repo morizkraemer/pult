@@ -377,6 +377,8 @@ export interface Snapshot {
     overrides?: { artnet_dest: string | null; interface: string | null; no_sacn: boolean };
   };
   input?: InputState;
+  /** Menu > Configure display is open on every screen (pultd display_config, runtime only). */
+  display_config?: boolean;
   /** The Ableton Link session pultd listens to (Menu > Network). */
   link?: { enabled: boolean; peers: number; tempo: number | null; error: string | null };
 }

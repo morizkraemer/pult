@@ -93,6 +93,8 @@ pub struct Engine {
     pub stats: OutputStats,
     /// Renders in a row that panicked (watchdog, see `frame`).
     render_failures: u32,
+    /// Menu > Configure display open on all screens (Command::DisplayConfig).
+    pub display_config: bool,
     /// Tests: make the next command ("apply") or every render ("frame")
     /// panic.
     #[cfg(test)]
@@ -192,6 +194,7 @@ impl Engine {
             blind_programming: None,
             stats: OutputStats::default(),
             render_failures: 0,
+            display_config: false,
             #[cfg(test)]
             crash: None,
             render_cache: Default::default(),
@@ -1166,6 +1169,7 @@ impl Engine {
             }
             Command::InputLearn { on } => self.input.learn(on),
             Command::InputEdit { lights } => self.input.set_edit(lights),
+            Command::DisplayConfig { open } => self.display_config = open,
             Command::InputGrab { executor } => self.input.set_grab(executor),
             Command::KeyLights {
                 lights,
@@ -1491,6 +1495,7 @@ impl Engine {
             "output": self.stats,
             "link": self.link,
             "input": self.input_snapshot(),
+            "display_config": self.display_config,
         })
     }
 }

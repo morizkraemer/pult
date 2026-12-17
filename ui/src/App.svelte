@@ -44,6 +44,24 @@
   uiMemory.setScreen(screens.number);
   if (uiMemory.menu) screens.menu = uiMemory.menu as MenuPage;
   $effect(() => { uiMemory.setScreen(screens.number); uiMemory.setMenu(screens.menu); });
+  // Configure display opens and closes on every screen at once (Moriz, 17 Dec),
+  // each showing its own settings, so screens without a Menu key can be set up too.
+  let menuWas = screens.menu;
+  $effect(() => {
+    const m = screens.menu;
+    if (m === menuWas) return;
+    if (m === 'display') engine.fire({ cmd: 'display_config', open: true });
+    else if (menuWas === 'display') engine.fire({ cmd: 'display_config', open: false });
+    menuWas = m;
+  });
+  let cfgWas: boolean | undefined;
+  $effect(() => {
+    const on = engine.snap?.display_config;
+    if (on === undefined || on === cfgWas) return;
+    cfgWas = on;
+    if (on && screens.menu !== 'display') { menuWas = 'display'; screens.menu = 'display'; }
+    else if (!on && screens.menu === 'display') { menuWas = null; screens.menu = null; }
+  });
   // A latched Step (presets fill one step each) lets go on Clear and on a new
   // selection: MA3's Step is held, so it never outlives what it was for.
   let stepSel = '';
@@ -90,8 +108,8 @@
   const shared = $derived(!!scr.bars.autoPanel && scr.bars.encoderBar && scr.bars.playbackBar && rights.canProgram);
   const encOn = $derived(scr.bars.encoderBar && rights.canProgram && (!shared || screens.panel.encoder));
   const pbOn = $derived(scr.bars.playbackBar && (!shared || screens.panel.playback));
-  // The Menu hides the bars, except Configure display, so its bar settings show their effect.
-  const barsHidden = $derived(!!screens.menu && screens.menu !== 'display');
+  // The Menu takes the bars' room (only the command line stays).
+  const barsHidden = $derived(!!screens.menu);
   const fill = $derived(scr.bars.windows !== false ? null : pbOn ? 'playback' : encOn ? 'encoder' : null);
   // A new selection (Fixture sheet, groups, Layout, command line, any screen)
   // brings the encoders up; an empty selection goes back to the playbacks.
@@ -132,7 +150,7 @@
     <ShortcutKeys small />
     <button type="button" class="hm" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>
   </header>
-  {:else if !scr.bars.viewBar}<button type="button" class="hm corner" onclick={() => (screens.menu = screens.menu ? null : 'display')} aria-label="Menu">Menu</button>{/if}
+  {:else if !scr.bars.viewBar && !screens.menu}<button type="button" class="hm corner" onclick={() => (screens.menu = screens.menu ? null : 'display')} aria-label="Menu">Menu</button>{/if}
 
   <div class="body">
     <main>
