@@ -105,7 +105,7 @@
   let h = $state(0);
   let kw = $state(0);
   // Narrow tiles: the icon gets its own row at the bottom.
-  const slim = $derived(kw > 0 && kw < 70 && !(h > 0 && h < 40));
+  const slim = $derived(kw > 0 && kw < 70 && !(h > 0 && h < 38));
   // bare: in a spread whose display is on another executor: number, function, value and the control only.
   const mode = $derived(second || bare ? 'name' : modeFor(engine.show, x));
   const stack = $derived(mode !== 'name');
@@ -114,9 +114,9 @@
   // Tile: the key (26 px) only from 64 px; the label goes to one row when the
   // rest is under 38 px; the cue stack only when 26 px are left under the label.
   const keyRoom = $derived(!second && !noKey && !(h > 0 && h < 64));
-  const inner = $derived(h > 0 ? h - (keyRoom ? 27 : 0) - 7 : 999);
-  const oneRow = $derived((h > 0 && h < 40) || bare || inner < 38);
-  const stackRoom = $derived(inner - (oneRow ? 18 : 37) >= 26);
+  const inner = $derived(h > 0 ? h - (keyRoom ? 27 : 0) - 5 : 999);
+  const oneRow = $derived((h > 0 && h < 38) || bare || inner < 34);
+  const stackRoom = $derived(inner - (oneRow ? 18 : 35) >= 26);
 </script>
 
 {#if look === 'dial' && !(h > 0 && h < (stack && mode !== 'value' ? 150 : 100))}
@@ -143,9 +143,9 @@
       <div class="hd">
         {#if second}<span class="m fn2">{on ? second.fn : ''}</span>
         {:else}<div class="elw"><ExecLabel {x} {page} one={oneRow} /></div>{/if}
-        {#if !slim && !(mode === 'value' && !(h > 0 && h < 40))}{@render icon()}{/if}
+        {#if !slim && !(mode === 'value' && !(h > 0 && h < 38))}{@render icon()}{/if}
       </div>
-      {#if !second && !bare && !(h > 0 && h < 40)}
+      {#if !second && !bare && !(h > 0 && h < 38)}
         {#if mode === 'value' && !fader && !slim}<div class="bigk"><svg viewBox="0 0 100 100"><path d={arc(40, 1)} class="track" />{#if on}<path d={arc(40, Math.max(0.001, v))} style="stroke:{col}" class="val" />{/if}</svg><span class="m bp">{on ? pct : ''}</span></div>
         {:else if mode === 'value' && !slim}<ExecBody {x} {mode} small />
         {:else if mode === 'value'}<span class="m inf">{on ? pct : ''}</span>
@@ -194,7 +194,7 @@
   .kt { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #1b1b1b; border: 1px solid var(--tile-line); border-radius: 2px; overflow: hidden; }
   .kt.run { border-top: 2px solid var(--run); }
   .kt.sel { border-color: var(--sel-line); background: var(--sel-bg); }
-  .kt .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding: 3px 5px 4px; touch-action: none; cursor: ns-resize; overflow: hidden; }
+  .kt .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; padding: 2px 5px 3px; touch-action: none; cursor: ns-resize; overflow: hidden; }
   .kt .hd { display: flex; align-items: center; gap: 5px; min-width: 0; line-height: 1.2; flex: none; }
   .kt .mini { margin-left: auto; width: 22px; height: 22px; flex: none; align-self: center; }
   .kt .mini .val, .kt .mini .track { stroke-width: 16; stroke-linecap: butt; }
