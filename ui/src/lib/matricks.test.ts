@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { active, activeOf, layer, places, positions, positionsOf, shuffled, stepCount, transformCells, units, weight, row, type Cell } from './matricks';
+import { active, activeOf, isNeutral, layer, places, positions, positionsOf, shuffled, stepCount, transformCells, units, weight, row, type Cell } from './matricks';
 import { NO_MATRICKS, toMatricks, type Matricks, type MatricksAxis } from './types';
 
 const x = (a: Partial<MatricksAxis>): Matricks => ({ ...NO_MATRICKS, x: { ...NO_MATRICKS.x, ...a } });
@@ -75,5 +75,16 @@ describe('MAtricks transformation (selection grid view)', () => {
     expect(transformCells(b, places(b, row(4))).map((c) => c.x)).toEqual([0, 0, 1, 1]);
     const g = x({ group: 3 });
     expect(transformCells(g, places(g, row(6)))).toEqual([0, 1, 2, 0, 1, 2].map((v, i) => ({ x: v, y: Math.floor(i / 3) })));
+  });
+});
+
+describe('isNeutral (off pool objects in layout menus)', () => {
+  it('off objects are neutral', () => {
+    for (const m of [x({ wings: 1 }), x({ group: 1 }), x({ block: 1 }), { ...NO_MATRICKS, shuffle_mode: 'unlinked' as const },
+      x({ phase: [0, 0] }), x({ fade: [0, 0] }), x({ delay: [0, 0] }), NO_MATRICKS]) expect(isNeutral(m)).toBe(true);
+  });
+  it('anything that splits or spreads is not', () => {
+    for (const m of [x({ wings: 2 }), x({ group: 4 }), x({ block: 2 }), x({ shuffle: 31522 }), x({ phase: [0, 360] }), x({ fade: [1, 1] }), x({ delay: [0, 0.5] })])
+      expect(isNeutral(m)).toBe(false);
   });
 });
