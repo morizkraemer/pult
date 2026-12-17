@@ -203,10 +203,11 @@ objects, and its list adds or removes them. A sequence element with the
 cue (MA3's executor key Goto pop-up). The **Menu** tile in the Function tab
 sets how the list opens: **List** (rows) or **Tiles** (a grid like a pool).
 Presets show their pool-tile picture (colour, dimmer curve, position path,
-gobo) in both, and in every other list of presets. A MAtricks menu with
-**Copy into** starts with **Off**: it turns off what the lit entry set in the
-target (the same as tapping that entry again), so the setting is back to plain
-(Fade and Delay: the cue's own times again). Off is marked while nothing is lit.
+gobo) in both, and in every other list of presets. A menu with **Copy
+into** starts with **Off**: it takes the lit entry back out of the target (the
+same as tapping that entry again). A MAtricks setting is back to plain (Fade
+and Delay: the cue's own times again); a preset or group is removed. Off is
+marked while nothing is lit.
 
 **Setup** (MA3 Setup): the element editor stays open as a sidebar beside the
 plan the whole time; tap or lasso picks elements to edit, in four tabs: **Function** (lit tiles **Object**,

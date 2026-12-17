@@ -769,9 +769,10 @@
         onpick: (w) => w && gotoCue(`${o.id}.${w}`) };
     }
     const KIND: Record<ElemObjKind, string> = { group: 'Group', preset: 'Preset', sequence: 'Sequence', cue: 'Cue', macro: 'Macro', view: 'View', matricks: 'MAtricks' };
-    // MAtricks Into menus start with Off: it taps the lit entry again, which Into turns off (the target's setting back to plain).
+    // Copy into menus start with Off: it taps the lit entry again, which Into takes back out of the target
+    // (a MAtricks setting back to plain, a preset or group removed).
     const lit = it.menu!.find((x) => litOf(withId(it, x)));
-    const off = o.kind === 'matricks' && it.action === 'into' && !!it.into && it.intoMode !== 'overwrite';
+    const off = it.action === 'into' && !!it.into && it.intoMode !== 'overwrite';
     return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices: it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x) })),
       none: off, noneLabel: 'Off', noneOn: off && lit === undefined,
       onpick: (w) => { if (w === null) { if (off && lit !== undefined) press(withId(it, lit)); return; } const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
