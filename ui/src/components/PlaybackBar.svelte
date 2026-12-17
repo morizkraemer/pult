@@ -38,6 +38,8 @@
   .ps { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .ps > :global(*) { flex: 1; min-height: 0; }
   .gs > :global(*) { width: 100%; }
+  /* Setup as tall as the page arrows (Moriz: too small at 24 px). */
+  .pg .gs { height: clamp(28px, 30%, 48px); }
   /* One row: no room above the page tile, so Setup stands beside it. */
   .pg.short { width: 124px; flex-direction: row; }
   .pg.short .gs { width: 38px; height: auto; }
