@@ -312,6 +312,7 @@ mod tests {
             to,
             name: name.into(),
             color: Some(c.into()),
+            image: None,
         };
         ch.ranges = vec![
             r(0.0, 0.1, "Open", "#ffffff"),
@@ -383,6 +384,7 @@ mod tests {
             to,
             name: name.into(),
             color: Some(c.into()),
+            image: None,
         };
         let mut w1 = ChannelDef::new(Attribute::ColorWheel, 0);
         w1.ranges = vec![

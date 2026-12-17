@@ -28,7 +28,7 @@ use pult_core::showfile::slug;
 use pult_core::FixtureType;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
@@ -601,7 +601,8 @@ impl Library {
                             .and_then(|m| m.get(man_key).cloned())
                             .unwrap_or_else(|| pretty_key(man_key)),
                     };
-                    let ft = ofl::convert(&bytes, &man)?;
+                    let images = self.ofl_gobos(&ofl::gobo_resources(&bytes)).await;
+                    let ft = ofl::convert_with_images(&bytes, &man, &images)?;
                     return self.save(
                         ft,
                         Source {
@@ -678,6 +679,48 @@ impl Library {
             .await
             .map_err(|e| LibError::Network(e.to_string()))?
             .to_vec())
+    }
+
+    /// Gobo pictures for OFL wheel slots, by resource name. Missing ones
+    /// are left out (the slot just has no picture).
+    async fn ofl_gobos(&self, resources: &[String]) -> HashMap<String, String> {
+        let mut out = HashMap::new();
+        let mut aliases: HashMap<String, serde_json::Value> = HashMap::new();
+        for r in resources {
+            // "gobos/aliases/qlcplus/Chauvet/gobo00045.svg" → aliases/qlcplus.json.
+            let name = match r
+                .strip_prefix("gobos/aliases/")
+                .and_then(|a| a.split_once('/'))
+            {
+                Some((set, key)) => {
+                    if !aliases.contains_key(set) {
+                        let v = self
+                            .get(&format!("{OFL_RAW}/resources/gobos/aliases/{set}.json"))
+                            .await
+                            .ok()
+                            .and_then(|b| serde_json::from_slice(&b).ok())
+                            .unwrap_or_default();
+                        aliases.insert(set.to_string(), v);
+                    }
+                    match aliases[set].get(key).and_then(|v| v.as_str()) {
+                        Some(n) => n.to_string(),
+                        None => continue,
+                    }
+                }
+                None => r.trim_start_matches("gobos/").to_string(),
+            };
+            for ext in ["svg", "png", "jpg"] {
+                let file = format!("{name}.{ext}");
+                let Ok(b) = self.get(&format!("{OFL_RAW}/resources/gobos/{file}")).await else {
+                    continue;
+                };
+                if let Some(url) = pult_gdtf::slot_image(&file, &b) {
+                    out.insert(r.clone(), url);
+                }
+                break;
+            }
+        }
+        out
     }
 
     async fn ofl_manufacturers(&self) -> Result<BTreeMap<String, String>, LibError> {
@@ -1147,6 +1190,25 @@ mod online {
             .unwrap();
         assert_eq!(e.fixture_type.manufacturer, "cameo"); // OFL spells it that way
         assert_eq!(e.fixture_type.name, "Flat Pro 18");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn downloads_ofl_gobo_pictures() {
+        let d = std::env::temp_dir().join(format!("pult-library-gobos-{}", std::process::id()));
+        let lib = Library::new(&d);
+        let e = lib
+            .fetch(SourceKind::Ofl, "stairville/mh-x50")
+            .await
+            .unwrap();
+        let pics = e.fixture_type.modes[0]
+            .channels
+            .iter()
+            .flat_map(|c| &c.ranges)
+            .filter(|r| r.image.is_some())
+            .count();
+        assert!(pics >= 7, "{pics}");
         let _ = std::fs::remove_dir_all(d);
     }
 

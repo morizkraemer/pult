@@ -321,7 +321,7 @@
     const presets: CalcKey[] = show.presets.filter((x) => hasAttr(x, a))
       .map((x) => ({ label: x.name || `Preset ${presetAddress(x)}`, sub: presetAddress(x), run: () => void ui.run(`At Preset ${presetAddress(x)}`) }));
     const channelSets: CalcKey[] = (ch?.ranges ?? []).map((r) => ({
-      label: r.name, sub: `${Math.round(r.from * 100)}–${Math.round(r.to * 100)} %`,
+      label: r.name, sub: `${Math.round(r.from * 100)}–${Math.round(r.to * 100)} %`, image: r.image,
       run: () => engine.fire({ cmd: 'set_attribute', attribute: a, value: (r.from + r.to) / 2 }),
     }));
     const n = selection.length;
@@ -410,7 +410,7 @@
   let dd = $state<{ make: () => PickSpec; at: DOMRect; k: string } | null>(null);
   const openDd = (e: MouseEvent, k: string, make: () => PickSpec) => { menu = null; dd = { make, at: (e.currentTarget as HTMLElement).getBoundingClientRect(), k }; };
   const rangeSpec = (a: string): PickSpec => ({ title: `${SHORT[a] ?? a} functions`, numbers: false,
-    choices: (chOf(a)?.ranges ?? []).map((r, i) => ({ words: String(i), no: '', name: r.name, color: r.color, note: `${Math.round(r.from * 255)}–${Math.round(r.to * 255)}`, on: false })),
+    choices: (chOf(a)?.ranges ?? []).map((r, i) => ({ words: String(i), no: '', name: r.name, color: r.color, image: r.image, note: `${Math.round(r.from * 255)}–${Math.round(r.to * 255)}`, on: false })),
     onpick: (w) => { const r = w == null ? null : chOf(a)?.ranges?.[Number(w)]; if (r) pickRange(a, r.from, r.to); } });
   const fgSpec = (): PickSpec => ({ title: 'Feature group', numbers: false,
     choices: FEATURE_GROUPS.map((g) => ({ words: g.name, no: '', name: g.name, on: ui.featureGroup === g,

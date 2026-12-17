@@ -13,6 +13,10 @@
       <path d={pic.fill} fill="#f2f2f2" />
     {:else if pic.kind === 'color'}
       {#each pic.bands as c, i}<rect x={(i * 100) / pic.bands.length} width={100 / pic.bands.length + 0.6} height="100" fill={c} />{/each}
+    {:else if pic.kind === 'gobo'}
+      <!-- Slot pictures are light (white) on metal (black or see-through):
+           multiply lights the open parts in the preset's colour. -->
+      <g style="isolation:isolate"><rect width="100" height="100" fill={pic.tint} /><image href={pic.src} width="100" height="100" style="mix-blend-mode:multiply" /></g>
     {:else if pic.kind === 'path'}
       <path d={pic.d} class="ln" /><circle cx={pic.start[0]} cy={pic.start[1]} r="6" class="dot" />
     {:else}

@@ -7,7 +7,7 @@
 //! - geometry references (pixel bars) and repeated geometries (ten lamps,
 //!   each with its own Dimmer) become cells (`301.1` …),
 //! - channel functions/sets become named ranges (wheel slots with their
-//!   colour), Pan/Tilt PhysicalFrom/To become degrees.
+//!   colour and picture), Pan/Tilt PhysicalFrom/To become degrees.
 
 use pult_core::{Attribute, ChannelDef, ChannelRange, FixtureType, Mode};
 use std::collections::HashMap;
@@ -23,7 +23,7 @@ pub enum GdtfError {
     Invalid(String),
 }
 
-/// Reads a `.gdtf` file.
+/// Reads a `.gdtf` file, with the wheel slot pictures in `wheels/`.
 pub fn import(gdtf: &[u8]) -> Result<FixtureType, GdtfError> {
     let mut zip =
         zip::ZipArchive::new(Cursor::new(gdtf)).map_err(|e| GdtfError::Zip(e.to_string()))?;
@@ -32,11 +32,76 @@ pub fn import(gdtf: &[u8]) -> Result<FixtureType, GdtfError> {
         .map_err(|e| GdtfError::Zip(e.to_string()))?
         .read_to_string(&mut xml)
         .map_err(|e| GdtfError::Zip(e.to_string()))?;
-    parse_description(&xml)
+    let mut media = HashMap::new();
+    for i in 0..zip.len() {
+        let Ok(mut f) = zip.by_index(i) else { continue };
+        let Ok(name) = f.name().map(|n| n.to_string()) else {
+            continue;
+        };
+        let Some(file) = name.strip_prefix("wheels/").filter(|n| !n.contains('/')) else {
+            continue;
+        };
+        if f.size() > MAX_MEDIA_BYTES {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        if f.read_to_end(&mut bytes).is_err() {
+            continue;
+        }
+        if let Some(url) = slot_image(file, &bytes) {
+            let file = file.to_ascii_lowercase();
+            if let Some((stem, _)) = file.rsplit_once('.') {
+                media.insert(stem.to_string(), url.clone());
+            }
+            media.insert(file, url);
+        }
+    }
+    parse(&xml, &media)
 }
 
-/// Parses `description.xml` on its own.
+/// Parses `description.xml` on its own (no slot pictures).
 pub fn parse_description(xml: &str) -> Result<FixtureType, GdtfError> {
+    parse(xml, &HashMap::new())
+}
+
+/// Wheel slot pictures bigger than this are skipped.
+const MAX_MEDIA_BYTES: u64 = 4 << 20;
+/// Edge length of slot pictures kept in the fixture type (the show
+/// carries them, so they stay small; tiles draw them at ~50 px).
+const THUMB: u32 = 96;
+
+/// A wheel slot picture as a small data URL: SVG kept as is (up to 64
+/// KB), PNG/JPEG shrunk to 96 px PNG (grey when the picture is grey). `None` for anything else.
+pub fn slot_image(file_name: &str, bytes: &[u8]) -> Option<String> {
+    use base64::Engine;
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let lower = file_name.to_ascii_lowercase();
+    if lower.ends_with(".svg") {
+        let text = std::str::from_utf8(bytes).ok()?;
+        return (bytes.len() <= 64 << 10 && text.contains("<svg"))
+            .then(|| format!("data:image/svg+xml;base64,{}", b64(bytes)));
+    }
+    let img = image::load_from_memory(bytes).ok()?;
+    let img = if img.width() > THUMB || img.height() > THUMB {
+        img.resize(THUMB, THUMB, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    let rgba = img.to_rgba8();
+    let img = if rgba.pixels().all(|p| p[0] == p[1] && p[1] == p[2]) {
+        image::DynamicImage::ImageLumaA8(img.to_luma_alpha8())
+    } else {
+        image::DynamicImage::ImageRgba8(rgba)
+    };
+    let mut png = Vec::new();
+    img.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+        .ok()?;
+    Some(format!("data:image/png;base64,{}", b64(&png)))
+}
+
+/// `media`: slot picture data URLs by lower-case file name, with and
+/// without extension (GDTF `MediaFileName` usually leaves it out).
+fn parse(xml: &str, media: &HashMap<String, String>) -> Result<FixtureType, GdtfError> {
     let doc = roxmltree::Document::parse(xml).map_err(|e| GdtfError::Xml(e.to_string()))?;
     let ft = doc
         .descendants()
@@ -104,7 +169,7 @@ pub fn parse_description(xml: &str) -> Result<FixtureType, GdtfError> {
             let geometry = ch.attribute("Geometry").unwrap_or("").to_string();
             let attribute = map_attribute(attr);
             let (ranges, physical) = logical
-                .map(|l| ranges_of(wheels, l, bytes, &attribute))
+                .map(|l| ranges_of(wheels, media, l, bytes, &attribute))
                 .unwrap_or_default();
             match refs.get(&geometry) {
                 // A template channel: one copy per geometry reference,
@@ -302,6 +367,7 @@ fn assign_cells(raw: Vec<RawChannel>, parent_of: &HashMap<String, String>) -> Ve
 /// function without named sets is one range. Fewer than two ranges = none.
 fn ranges_of(
     wheels: Option<roxmltree::Node>,
+    media: &HashMap<String, String>,
     logical: roxmltree::Node,
     bytes: usize,
     attribute: &Attribute,
@@ -368,6 +434,11 @@ fn ranges_of(
                 to,
                 name: name.to_string(),
                 color: slot.and_then(|s| s.attribute("Color")).and_then(cie_to_hex),
+                image: slot
+                    .and_then(|s| s.attribute("MediaFileName"))
+                    .filter(|m| !m.is_empty())
+                    .and_then(|m| media.get(&m.to_ascii_lowercase()))
+                    .cloned(),
             });
         }
         if out.len() == before {
@@ -381,6 +452,7 @@ fn ranges_of(
                 to: f_to,
                 name,
                 color: None,
+                image: None,
             });
         }
     }
@@ -566,13 +638,84 @@ mod tests {
     }
 
     fn gdtf_zip(xml: &str) -> Vec<u8> {
+        gdtf_zip_with(xml, &[])
+    }
+
+    fn gdtf_zip_with(xml: &str, files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut buf = Cursor::new(Vec::new());
         let mut w = zip::ZipWriter::new(&mut buf);
         w.start_file("description.xml", zip::write::SimpleFileOptions::default())
             .unwrap();
         w.write_all(xml.as_bytes()).unwrap();
+        for (name, bytes) in files {
+            w.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            w.write_all(bytes).unwrap();
+        }
         w.finish().unwrap();
         buf.into_inner()
+    }
+
+    fn png(size: u32) -> Vec<u8> {
+        let img = image::GrayImage::from_fn(size, size, |x, _| image::Luma([(x % 256) as u8]));
+        let mut out = Vec::new();
+        img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn gobo_slots_keep_their_pictures() {
+        let xml = r#"<GDTF DataVersion="1.2"><FixtureType Name="G" Manufacturer="M">
+  <Wheels><Wheel Name="Gobo1">
+    <Slot Name="Open"/>
+    <Slot Name="Stars" MediaFileName="stars"/>
+    <Slot Name="Ring" MediaFileName="Ring.svg"/>
+    <Slot Name="Lost" MediaFileName="missing"/>
+  </Wheel></Wheels>
+  <DMXModes><DMXMode Name="M"><DMXChannels>
+    <DMXChannel Offset="1" Geometry="Head"><LogicalChannel Attribute="Gobo1">
+      <ChannelFunction Name="Gobo" Attribute="Gobo1" DMXFrom="0/1" Wheel="Gobo1">
+        <ChannelSet Name="" DMXFrom="0/1" WheelSlotIndex="1"/>
+        <ChannelSet Name="" DMXFrom="10/1" WheelSlotIndex="2"/>
+        <ChannelSet Name="" DMXFrom="20/1" WheelSlotIndex="3"/>
+        <ChannelSet Name="" DMXFrom="30/1" WheelSlotIndex="4"/>
+      </ChannelFunction>
+    </LogicalChannel></DMXChannel>
+  </DMXChannels></DMXMode></DMXModes></FixtureType></GDTF>"#;
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>"#;
+        let big = png(600);
+        let ft = import(&gdtf_zip_with(
+            xml,
+            &[("wheels/stars.png", &big), ("wheels/Ring.svg", svg)],
+        ))
+        .unwrap();
+        let r = &ft.modes[0].channels[0].ranges;
+        assert_eq!(r[0].image, None);
+        let stars = r[1].image.as_deref().unwrap();
+        assert!(stars.starts_with("data:image/png;base64,"));
+        // Shrunk to a thumbnail.
+        assert!(stars.len() < big.len(), "{} vs {}", stars.len(), big.len());
+        assert!(r[2]
+            .image
+            .as_deref()
+            .unwrap()
+            .starts_with("data:image/svg+xml;base64,"));
+        assert_eq!(r[3].image, None);
+        // Without the zip there are no pictures.
+        let plain = parse_description(xml).unwrap();
+        assert!(plain.modes[0].channels[0]
+            .ranges
+            .iter()
+            .all(|r| r.image.is_none()));
+    }
+
+    #[test]
+    fn slot_image_rejects_garbage() {
+        assert_eq!(slot_image("a.png", b"nope"), None);
+        assert_eq!(slot_image("a.svg", b"not svg"), None);
+        let small = slot_image("a.png", &png(16)).unwrap();
+        assert!(small.starts_with("data:image/png;base64,"));
     }
 
     #[test]

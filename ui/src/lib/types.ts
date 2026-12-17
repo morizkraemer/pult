@@ -7,8 +7,9 @@ export type FixtureId = number | string;
 export type AttributeValues = Record<string, number>;
 
 /** `cell`: 0 or missing = the fixture itself, 1.. = cell (sub-fixture). */
-/** A named part of a channel's range (wheel slot, strobe); from/to 0..1. */
-export interface ChannelRange { from: number; to: number; name: string; color?: string }
+/** A named part of a channel's range (wheel slot, strobe); from/to 0..1.
+ *  `image`: the slot's picture (gobo) as a data URL, from the fixture file. */
+export interface ChannelRange { from: number; to: number; name: string; color?: string; image?: string }
 export interface ChannelDef {
   attribute: string; offset: number; fine?: number; default: number; cell?: number;
   ranges?: ChannelRange[];

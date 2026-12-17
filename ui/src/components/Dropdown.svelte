@@ -5,6 +5,7 @@
   import { listCursor } from '../lib/cursor.svelte';
   import type { Choice } from '../lib/lineCells';
   import Look from './Look.svelte';
+  import GoboDisc from './GoboDisc.svelte';
 
   let { at, title, choices, filter = $bindable(''), tabs = [], tab = $bindable(''), focus = true, none = false, noneLabel = 'None', noneOn = false, numbers = true, actions = [], ontype, onpick, onclose }: {
     at: DOMRect; title: string; choices: Choice[]; filter?: string; none?: boolean;
@@ -50,7 +51,7 @@
     {#each actions as a (a.label)}<button type="button" role="option" aria-selected="false" class="opt act" data-k={'@' + a.label} onclick={a.run}><span class="m n">›</span><span class="nm">{a.label}</span></button>{/each}
     {#if none}<button type="button" role="option" aria-selected={noneOn} class="opt" class:on={noneOn} data-k="" onclick={() => onpick(null)}><span class="m n">–</span><span class="nm" class:dim={!noneOn}>{noneLabel}</span></button>{/if}
     {#each choices as c (c.words)}
-      <button type="button" role="option" class="opt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}><span class="m n">{c.no}</span><span class="nm">{#if c.look}<span class="lk"><Look look={c.look} inset={1} /></span>{:else if c.color}<span class="sw" style="background:{c.color}"></span>{/if}<span class="tx">{c.name || '—'}</span>{#if c.dots?.length}<span class="dots">{#each c.dots as d, i (i)}<i style="background:{d}"></i>{/each}</span>{/if}{#if c.note}<span class="nt">{c.note}</span>{/if}</span></button>
+      <button type="button" role="option" class="opt" class:on={c.on} aria-selected={c.on} data-k={c.words} onclick={() => onpick(c.words)}><span class="m n">{c.no}</span><span class="nm">{#if c.look}<span class="lk"><Look look={c.look} inset={1} /></span>{:else if c.image}<GoboDisc src={c.image} size={26} />{:else if c.color}<span class="sw" style="background:{c.color}"></span>{/if}<span class="tx">{c.name || '—'}</span>{#if c.dots?.length}<span class="dots">{#each c.dots as d, i (i)}<i style="background:{d}"></i>{/each}</span>{/if}{#if c.note}<span class="nt">{c.note}</span>{/if}</span></button>
     {:else}<div class="dim none">{filter.trim() ? (ontype ? 'nothing matches · Enter takes it as typed' : 'nothing matches') : 'nothing stored yet'}</div>{/each}
   </div>
 </div>
