@@ -67,6 +67,8 @@ export interface Bars {
   grandMaster?: boolean;
   /** Auto panel: encoder bar and playback bar share one slot; a command line key switches, a new selection shows the encoders. */
   autoPanel?: boolean;
+  /** Auto panel height in rows of 64 px (3-5, default 3): the same for both bars, so switching never moves the windows. */
+  panelRows?: number;
   /** The surface the playback bar shows (Menu > Surfaces id); unset = the first touch fader surface, else the first. */
   playbackSurface?: string;
   /** auto: controls when they fit, else labels. */
@@ -363,6 +365,7 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
       ...(bars.windows === false ? { windows: false } : {}),
       ...(bars.grandMaster === false ? { grandMaster: false } : {}),
       ...(bars.autoPanel === true ? { autoPanel: true } : {}),
+      ...(typeof bars.panelRows === 'number' ? { panelRows: Math.max(3, Math.min(5, Math.round(bars.panelRows))) } : {}),
       ...(typeof bars.playbackSurface === 'string' ? { playbackSurface: bars.playbackSurface } : {}),
       ...(bars.playbackDisplay === 'labels' || bars.playbackDisplay === 'controls' || bars.playbackDisplay === 'info' ? { playbackDisplay: bars.playbackDisplay } : {}),
       ...(typeof bars.playbackRows === 'number' ? { playbackRows: Math.max(1, Math.min(4, Math.round(bars.playbackRows))) } : {}),

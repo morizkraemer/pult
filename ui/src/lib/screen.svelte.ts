@@ -57,8 +57,13 @@ class Screens {
   selLayout = $state<number | null>((() => { try { const n = parseInt(localStorage.getItem('pult.selLayout') ?? ''); return Number.isFinite(n) ? n : null; } catch { return null; } })());
   selectLayout(n: number) { this.selLayout = n; try { localStorage.setItem('pult.selLayout', String(n)); } catch { /* private mode */ } }
   menu = $state<Menu>(null);
-  /** Auto panel: which bar the shared slot shows on this browser window. */
-  panel = $state<'encoder' | 'playback'>('playback');
+  /** Auto panel: which bars show on this browser window (both = stacked, double height). */
+  panel = $state<{ encoder: boolean; playback: boolean }>({ encoder: false, playback: true });
+  /** Auto panel key: tap turns that bar on or off; at least one stays on. */
+  togglePanel(k: 'encoder' | 'playback') {
+    const p = { ...this.panel, [k]: !this.panel[k] };
+    if (p.encoder || p.playback) this.panel = p;
+  }
   private pending = $state<Record<string, Pending>>({});
 
   /** The show's ui map with our own unconfirmed writes on top. */

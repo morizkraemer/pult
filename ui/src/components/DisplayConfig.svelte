@@ -58,6 +58,13 @@
     <span class="dim">Auto: faders, dials and keys when the bar is tall enough, else slim labels. Display only: no keys or knobs, just what each executor shows.</span>
   </div>
   {/if}
+  {#if s.bars.autoPanel && s.bars.encoderBar && s.bars.playbackBar && s.bars.windows !== false}
+  <div class="row"><span class="k">Auto panel</span>
+    <span class="k2">Height</span>
+    {#each [3, 4, 5] as n}<button type="button" class="btn" class:on={(s.bars.panelRows ?? 3) === n} onclick={() => screens.setBars({ panelRows: n })}>{n} rows</button>{/each}
+    <span class="dim">Encoder bar and playback bar both get this height, so switching between them doesn't move the windows. With both keys on, both show, at double height. At least 3 rows, so the encoder bar always has its full layout.</span>
+  </div>
+  {/if}
   <div class="row"><span class="k">Windows</span>
     <button type="button" class="btn" class:on={s.locked} onclick={() => screens.setLocked(!s.locked)}>{s.locked ? 'Locked' : 'Lock windows'}</button>
     <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>

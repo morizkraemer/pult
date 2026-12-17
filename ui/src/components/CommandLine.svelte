@@ -72,8 +72,8 @@
   <!-- Auto panel: which bar the shared slot shows; a new selection switches to Encoders. -->
   {#if autoPanel}
     <span class="pan">
-      <button type="button" class="abc" class:on={screens.panel === 'encoder'} onpointerdown={(e) => e.preventDefault()} onclick={() => (screens.panel = 'encoder')}>Encoders</button>
-      <button type="button" class="abc" class:on={screens.panel === 'playback'} onpointerdown={(e) => e.preventDefault()} onclick={() => (screens.panel = 'playback')}>Playbacks</button>
+      <button type="button" class="abc" class:on={screens.panel.encoder} onpointerdown={(e) => e.preventDefault()} onclick={() => screens.togglePanel('encoder')}>Encoders</button>
+      <button type="button" class="abc" class:on={screens.panel.playback} onpointerdown={(e) => e.preventDefault()} onclick={() => screens.togglePanel('playback')}>Playbacks</button>
     </span>
   {/if}
   <!-- Clear shortcut (Moriz, 10 Dec): the Clear key itself, MA3's three steps, lit when there is something to clear. -->

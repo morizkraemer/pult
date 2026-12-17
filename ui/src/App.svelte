@@ -88,8 +88,8 @@
   // Without windows the playback bar (else the encoder bar) takes the free height.
   // Auto panel: encoder bar and playback bar share one slot (command line keys switch).
   const shared = $derived(!!scr.bars.autoPanel && scr.bars.encoderBar && scr.bars.playbackBar && rights.canProgram);
-  const encOn = $derived(scr.bars.encoderBar && rights.canProgram && (!shared || screens.panel === 'encoder'));
-  const pbOn = $derived(scr.bars.playbackBar && (!shared || screens.panel === 'playback'));
+  const encOn = $derived(scr.bars.encoderBar && rights.canProgram && (!shared || screens.panel.encoder));
+  const pbOn = $derived(scr.bars.playbackBar && (!shared || screens.panel.playback));
   const fill = $derived(scr.bars.windows !== false ? null : pbOn ? 'playback' : encOn ? 'encoder' : null);
   // A new selection (Fixture sheet, groups, Layout, command line, any screen)
   // brings the encoders up; an empty selection goes back to the playbacks.
@@ -98,7 +98,8 @@
     const s = (engine.snap?.state.programmer.selection ?? []).join(',');
     if (s === panelSel) return;
     panelSel = s;
-    if (shared) screens.panel = s ? 'encoder' : 'playback';
+    // Both on (stacked) stays as it is; with one bar the selection picks it.
+    if (shared && !(screens.panel.encoder && screens.panel.playback)) screens.panel = { encoder: !!s, playback: !s };
   });
   const inputs = $derived(snap?.input?.devices ?? []);
   let clock = $state(new Date());
@@ -145,8 +146,15 @@
   <!-- Command line above the encoder bar (Moriz, 9 Dec); MA3 has it below. -->
   {#if scr.bars.commandLine && rights.canProgram}<CommandLine />{/if}
   <!-- The Menu is settings, not programming: it gets the encoder bar's and playback bar's room. The command line stays. -->
+  {#if shared && !fill && !screens.menu}
+    <!-- Auto panel: one fixed height for both bars, so switching never moves anything. -->
+    <!-- Both keys on: both bars, each at that height (double). -->
+    {#if encOn}<div class="slot" style="height:{(scr.bars.panelRows ?? 3) * 64}px"><EncoderBar fill /></div>{/if}
+    {#if pbOn}<div class="slot" style="height:{(scr.bars.panelRows ?? 3) * 64}px"><PlaybackBar fill /></div>{/if}
+  {:else}
   {#if encOn && !screens.menu && fill !== 'encoder'}<EncoderBar />{/if}
   {#if pbOn && !screens.menu && fill !== 'playback'}<PlaybackBar />{/if}
+  {/if}
 </div>
 <ScreenPopups />
 <CueListPopup />
@@ -172,6 +180,7 @@
   .hm.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
+  .slot { flex: none; display: flex; flex-direction: column; min-height: 0; }
   .hm.corner { position: fixed; top: 0; right: 0; z-index: 5; height: 22px; padding: 0 8px; font-size: 10px; opacity: .75; border-radius: 0 0 0 4px; }
   .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel-line); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
   .mode.err { border-color: var(--warn); color: var(--warn); background: #241414; }
