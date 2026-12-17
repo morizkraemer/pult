@@ -79,8 +79,9 @@ pub struct EngineState {
     pub seq_rate: BTreeMap<SequenceId, f32>,
     /// MA3 Load: the cue (number) a sequence is loaded with. A Go, Flash
     /// or Temp that starts the sequence from off starts there; a Go on the
-    /// running sequence goes there. Flash and Temp keep it (each bump plays
-    /// it again), a Go or Goto uses it up.
+    /// running sequence goes there. Playing the loaded cue uses it up (any
+    /// key, like MA3), and so does a Go or Goto; to bump the same cue again,
+    /// set the sequence's Restart Mode to Current.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub loaded: BTreeMap<SequenceId, f64>,
     /// Number of the cue each sequence last played (MA3 Restart Mode
@@ -1361,7 +1362,7 @@ impl EngineState {
     /// MA3 Load: loads cue `number`, so the sequence starts there next
     /// (see [`EngineState::loaded`]). On a sequence a Flash or Temp holds
     /// on, the cue plays at once with its fade (Pult addition: change a
-    /// bump's look while it is held), and stays loaded for the next bump.
+    /// bump's look while it is held), which uses the load up like any play.
     pub fn load(
         &mut self,
         show: &Show,
@@ -1381,12 +1382,19 @@ impl EngineState {
             .playbacks
             .get(&seq)
             .is_some_and(|p| p.release.is_none() && p.temporary);
-        if held && self.playbacks[&seq].cue != idx {
-            let from = self.playbacks.get(&seq).map(|p| p.cue);
-            self.start_cue(show, seq, from, idx, now);
-            self.playbacks.get_mut(&seq).unwrap().temporary = true;
+        if held {
+            if self.playbacks[&seq].cue != idx {
+                let from = self.playbacks.get(&seq).map(|p| p.cue);
+                self.start_cue(show, seq, from, idx, now);
+                self.playbacks.get_mut(&seq).unwrap().temporary = true;
+            }
+            // Played at once: nothing left loaded (Restart Mode Current
+            // brings it back on the next bump).
+            self.loaded.remove(&seq);
+            self.last_cue.insert(seq, s.cues[idx].number);
+        } else {
+            self.loaded.insert(seq, s.cues[idx].number);
         }
-        self.loaded.insert(seq, s.cues[idx].number);
         Ok(())
     }
 
@@ -1556,6 +1564,10 @@ impl EngineState {
         let key_order = self.kept_orders(show, seq, from, cue, assert);
         if let Some(c) = show.sequence(seq).and_then(|s| s.cues.get(cue)) {
             self.last_cue.insert(seq, c.number);
+            // Playing the loaded cue uses the load up (MA3 Load).
+            if self.loaded.get(&seq).is_some_and(|n| (n - c.number).abs() < 1e-4) {
+                self.loaded.remove(&seq);
+            }
         }
         self.trigger_counter += 1;
         // A held flash survives a Go; anything else starts fresh.
