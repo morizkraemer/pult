@@ -132,8 +132,22 @@
   const edgeOf = (e: Item, x: ExecView | undefined) => {
     if (!x?.exec || !spreadKind(x.exec.assignment)) return { top: false, bottom: false };
     const r = runOf(e.slot);
+    // Display only draws a spread as one tile on its owner, over the whole run: both handles go there.
+    if (r && display === 'info' && r.owner === e.slot) return { top: true, bottom: true };
     return { top: !r || r.slots[0] === e.slot, bottom: !r || r.slots[r.slots.length - 1] === e.slot };
   };
+  // Where a slot sits on screen. Display only doesn't draw the lower members of a
+  // spread (one tile covers the run), so their box comes from the grid rows.
+  function slotBox(p: Item): { top: number; bottom: number; height: number } | null {
+    const box = el?.querySelector(`[data-slot="${p.slot}"]`)?.getBoundingClientRect();
+    if (box && !(display === 'info' && spread.inRun.has(p.slot))) return box;
+    if (!el || !slim || !labelRows.length) return box ?? null;
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el), gap = parseFloat(cs.rowGap) || 0;
+    const pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+    const ch = (r.height - pt - pb - gap * (labelRows.length - 1)) / labelRows.length;
+    const top = r.top + pt + p.row * (ch + gap);
+    return { top, bottom: top + ch * p.rows + gap * (p.rows - 1), height: ch * p.rows + gap * (p.rows - 1) };
+  }
   let drag = $state<{ id: string; a: Assignment; hue: number; col: number; fixed: number; slots: number[]; span: { row: number; rows: number }; add: number[]; drop: number[]; bad: boolean } | null>(null);
   function startDrag(ev: PointerEvent, e: Item, side: 'top' | 'bottom') {
     ev.preventDefault(); ev.stopPropagation();
@@ -148,7 +162,7 @@
       // The farthest slot in the drag direction whose middle the pointer passed.
       let at = fixedItem;
       for (const p of col) {
-        const box = el?.querySelector(`[data-slot="${p.slot}"]`)?.getBoundingClientRect();
+        const box = slotBox(p);
         if (!box) continue;
         if (side === 'bottom' && p.row > at.row && m.clientY >= box.top + box.height / 2) at = p;
         if (side === 'top' && p.row < fixedItem.row && m.clientY <= box.bottom - box.height / 2 && (at === fixedItem || p.row < at.row)) at = p;
