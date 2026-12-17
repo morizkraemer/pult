@@ -120,8 +120,12 @@ New shows start with views 1 Program, 2 Playback, 3 Phaser, 4 Cues,
 5 Tracking and 6 Shapes.
 
 **Menu > Configure display** (per screen): screen number, grid size, which bars
-are shown (view bar, command line, encoder bar, playback bar), which surface
-the playback bar shows (with Auto/Labels/Controls and a height of 1-4 rows), lock.
+are shown (header, windows, view bar, command line, encoder bar, playback bar),
+which surface the playback bar shows (with Auto/Labels/Controls and a height of
+1-4 rows), lock. Any mix works: with **Windows** off the playback bar, else the
+encoder bar, fills the screen, so a small screen can be an encoder bar only, or
+executor displays over the encoders. With Header and View bar both off, a small
+Menu tab sits in the top right corner.
 
 > **Differs from MA3:** a view covers one screen; multi-screen views and views
 > on executors are not built. Views live in the show, not in a user profile.
