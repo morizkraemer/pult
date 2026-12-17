@@ -19,6 +19,7 @@ import Playbacks from './Playbacks.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
 import History from './History.svelte';
 import Clock from './Clock.svelte';
+import Decks from './Decks.svelte';
 import PhaserEditor from './PhaserEditor.svelte';
 import PhaserForms from './PhaserForms.svelte';
 import ShapesPool from './ShapesPool.svelte';
@@ -236,6 +237,8 @@ export const WINDOWS: WindowDef[] = [
   // MA3 Help window (Add Window > More > Help): the user manual.
   { type: 'help', name: 'Help (manual)', min: { w: 4, h: 3 }, body: Help, title: () => 'Help' },
   { type: 'clock', name: 'Clock', min: { w: 2, h: 1 }, body: Clock },
+  // Pult addition: the DJ's Pro DJ Link players, as linkscope sees them.
+  { type: 'decks', name: 'DJ decks', min: { w: 3, h: 2 }, body: Decks },
 ];
 
 // Pult addition (Moriz, 12 Dec): any pool can show its objects as a list, one per row, with columns.
@@ -300,7 +303,7 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
   ],
   'More': [
     { name: 'Bars', items: [{ type: 'encoder-bar' }, { type: 'command-keys', pult: true }] },
-    { name: 'Playback', items: [{ type: 'masters', ma3: 'Custom Master Section' }, { type: 'running-playbacks' }, { type: 'playbacks' },
+    { name: 'Playback', items: [{ type: 'masters', ma3: 'Custom Master Section' }, { type: 'running-playbacks' }, { type: 'playbacks' }, { type: 'decks', pult: true },
       { type: 'executor-config', label: 'Executor settings', pult: true }] },
     { name: 'Info and System', items: [{ type: 'history' }, { type: 'help', label: 'Help' }] },
   ],
