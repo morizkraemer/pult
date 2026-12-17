@@ -31,9 +31,9 @@
   .sz-bar .tile { height: 20px; font-size: 11px; }
   .sz-bar .ar { width: 26px; }
   .sz-bar .mid { max-width: 220px; line-height: 18px; }
-  .sz-tile { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 28px; height: 100%; }
+  .sz-tile { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) clamp(28px, 45%, 56px); height: 100%; }
   .sz-tile .mid { grid-column: 1 / -1; grid-row: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 4px 5px; }
-  .sz-tile .ar { grid-row: 2; }
+  .sz-tile .ar { grid-row: 2; font-size: 22px; }
   .sz-tile .n { font-size: 9px; color: var(--dim); }
   .sz-tile .nm { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .sz-fill { height: 100%; padding: 3px; box-sizing: border-box; }

@@ -22,21 +22,26 @@
 </script>
 
 <section class="pbar" class:fill aria-label="Playback bar" style={fill ? '' : `height:${height}px`} bind:clientHeight={fillH}>
-  <div class="pg"><PageSelector size="tile" /></div>
+  <!-- Setup sits over the page column (Moriz, 17 Dec); the right column is only for B.O. -->
+  <div class="pg" class:short={height < 100}><div class="gs"><ExecSetupToggle size="fill" /></div><div class="ps"><PageSelector size="tile" /></div></div>
   <div class="lb">
     {#if surface}<SurfaceView {surface} {display} narrow />
     {:else}<span class="dim none">No surface: build one in Menu, Surfaces, and pick it in this screen's settings.</span>{/if}
   </div>
-  <div class="rt">
-  <div class="gs"><ExecSetupToggle size="fill" /></div>
-  {#if bars.grandMaster !== false}<button type="button" class="tile c bo" class:on={engine.snap?.state.blackout} onclick={() => engine.fire({ cmd: 'blackout', on: !engine.snap?.state.blackout })}>B.O.</button>{/if}
-  </div>
+  {#if bars.grandMaster !== false}<div class="rt"><button type="button" class="tile c bo" class:on={engine.snap?.state.blackout} onclick={() => engine.fire({ cmd: 'blackout', on: !engine.snap?.state.blackout })}>B.O.</button></div>{/if}
 </section>
 
 <style>
   .pbar { flex: none; display: flex; gap: 2px; }
   .pbar.fill { flex: 1; min-height: 0; }
-  .pg { width: 84px; flex: none; }
+  .pg { width: 84px; flex: none; display: flex; flex-direction: column; gap: 2px; }
+  .ps { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .ps > :global(*) { flex: 1; min-height: 0; }
+  .gs > :global(*) { width: 100%; }
+  /* One row: no room above the page tile, so Setup stands beside it. */
+  .pg.short { width: 124px; flex-direction: row; }
+  .pg.short .gs { width: 38px; height: auto; }
+  .pg.short .ps { flex: 1; min-width: 0; }
   .lb { flex: 1; min-width: 0; min-height: 0; }
   .lb :global(.sv) { padding: 0; }
   .none { display: block; padding: 8px; font-size: 11px; }

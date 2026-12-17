@@ -26,6 +26,7 @@
   import StripKey from './StripKey.svelte';
   import { spreadKind, spreadOwner } from '../lib/spread';
   import { displayOf } from '../lib/execDisplay';
+  import { TAP_SLOP } from '../lib/drag';
 
   // narrow: executors under 84 layout px (slim faders, tile knobs); tiny: under 56 (keys drop the name).
   // shape: preview in the Surfaces editor, empty faders still look like faders.
@@ -210,6 +211,34 @@
 
   // Setup mode, empty slot: Pult's dropdown list of what it can hold
   // (sequences first, then masters); typing filters, the list scrolls.
+  // Setup mode: drag an executor onto another slot to move it there (onto
+  // a taken one = the two swap), the same as Move Executor a At b /swap.
+  let mv = $state<{ from: number; to: number | null; x: number; y: number; on: boolean } | null>(null);
+  let mvClick = false;
+  function startMove(ev: PointerEvent, slot: number) {
+    if (!rights.canProgram || ev.button > 0) return;
+    const x0 = ev.clientX, y0 = ev.clientY;
+    mv = { from: slot, to: null, x: x0, y: y0, on: false };
+    const move = (e: PointerEvent) => {
+      if (!mv) return;
+      const on = mv.on || Math.hypot(e.clientX - x0, e.clientY - y0) > TAP_SLOP;
+      const hit = on ? (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-slot]') : null;
+      const to = hit && el?.contains(hit) ? Number(hit.dataset.slot) : null;
+      mv = { ...mv, on, to: to === mv.from ? null : to, x: e.clientX, y: e.clientY };
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      const m = mv; mv = null;
+      if (!m?.on) return;
+      mvClick = true; setTimeout(() => (mvClick = false), 0);
+      if (m.to != null) void ui.run(`Move Executor ${page}.${m.from} At Executor ${page}.${m.to}${views.get(m.to)?.exec ? " /swap" : ""}`, true);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
   let assignAt = $state<{ slot: number; at: DOMRect } | null>(null);
   const openAssign = (slot: number, at: DOMRect) => { assignAt = { slot, at }; };
 </script>
@@ -232,8 +261,10 @@
         {:else}<StripKey {x} {page} small={tiny} keyOnly={spread.body.has(e.slot)} />{/if}
         {#if ui.execSetup && !shape}
           <!-- Setup mode (gear in the title bar): a tap opens this executor's settings. -->
-          <button type="button" class="setup" class:empty={!x.exec} aria-label="{x.exec ? 'Settings of' : 'Assign to'} executor {page}.{e.slot}"
-            onclick={(ev) => (x.exec ? openExecutor(x.exec.id) : openAssign(e.slot, ev.currentTarget.getBoundingClientRect()))}>{#if !x.exec}<span class="pl">+</span>{/if}</button>
+          <button type="button" class="setup" class:empty={!x.exec} class:mvfrom={mv?.on && mv.from === e.slot} class:mvto={mv?.on && mv.to === e.slot}
+            aria-label="{x.exec ? 'Settings of' : 'Assign to'} executor {page}.{e.slot}; drag to move it"
+            onpointerdown={(ev) => { if (x.exec) startMove(ev, e.slot); }}
+            onclick={(ev) => { if (mvClick) return; if (x.exec) openExecutor(x.exec.id); else openAssign(e.slot, ev.currentTarget.getBoundingClientRect()); }}>{#if !x.exec}<span class="pl">+</span>{/if}</button>
           {@const ed = edgeOf(e, x)}
           {#if ed.top}<span class="edge top" role="slider" tabindex="-1" aria-label="Spread up" aria-valuenow={e.slot} onpointerdown={(ev) => startDrag(ev, e, 'top')}></span>{/if}
           {#if ed.bottom}<span class="edge bottom" role="slider" tabindex="-1" aria-label="Spread down" aria-valuenow={e.slot} onpointerdown={(ev) => startDrag(ev, e, 'bottom')}></span>{/if}
@@ -241,6 +272,7 @@
       </div>
     {/if}
   {/each}
+  {#if mv?.on}<div class="mvghost" style="left:{mv.x}px;top:{mv.y}px">{page}.{mv.from} {mv.to != null ? `→ ${page}.${mv.to}${views.get(mv.to)?.exec ? ' (swap)' : ''}` : '→ drop on an executor'}</div>{/if}
   {#if drag}
     <div class="dragspan" class:bad={drag.bad} style="grid-row:{drag.span.row + 1} / span {drag.span.rows};grid-column:{drag.col + 1};--sc:{PALETTE[(drag.hue + 2) % PALETTE.length]}">
       <span class="dn">{drag.bad ? 'something else is in the way' : `${drag.slots.length} executor${drag.slots.length > 1 ? 's' : ''}`}</span></div>
@@ -289,6 +321,11 @@
   .dragspan.bad { border-color: #d44; background: rgba(220, 60, 60, .12); }
   .dragspan .dn { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); font-size: 11px; background: #111; padding: 1px 6px; border-radius: 2px; color: #eee; white-space: nowrap; }
   .setup { position: absolute; inset: 0; z-index: 3; background: rgba(255, 200, 60, .05); border: 1px dashed var(--sel); border-radius: 4px; cursor: pointer; padding: 0; }
+  .setup { touch-action: none; }
+  .setup.mvfrom { opacity: .45; }
+  .setup.mvto { background: rgba(255, 200, 60, .22); border: 2px solid var(--sel); }
+  .mvghost { position: fixed; z-index: 50; pointer-events: none; transform: translate(12px, -50%); padding: 4px 8px; border-radius: 2px;
+    background: var(--sel-bg); border: 1px solid var(--sel); color: var(--sel); font-size: 11px; white-space: nowrap; }
   .setup:active { background: rgba(255, 200, 60, .15); }
   .setup.empty { border-color: rgba(255, 200, 60, .35); background: transparent; display: flex; align-items: center; justify-content: center; }
   .setup .pl { font-size: 20px; color: rgba(255, 200, 60, .6); font-weight: 300; }
