@@ -21,7 +21,7 @@
   const mode = $derived(modeFor(engine.show, x));
   const words = $derived(`Executor ${e?.fixed ? e.page : page}.${x.slot}`);
   let w = $state(0), h = $state(0);
-  const short = $derived(h > 0 && h < 44);
+  const short = $derived(h > 0 && h < 38);
   const wide = $derived(w >= 260 && mode !== 'name');
   const tap = displayTap(() => e, () => words);
 </script>
@@ -48,5 +48,7 @@
   .wide .l { flex: 0 1 45%; }
   .r { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-left: 1px solid #2a2a2a; padding-left: 8px; }
   .short { align-items: center; padding: 2px 6px; }
+  /* Two-row label from 38 px: tighter padding so it fits. */
+  .it:not(.short) { padding-block: 2px; }
   .short .l { justify-content: center; }
 </style>

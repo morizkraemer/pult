@@ -23,7 +23,9 @@
   // Short tiles (labels rows, short bars): one-row label, no key line; the
   // cue stack / value only when there is room under the label and key line.
   let h = $state(0), kw = $state(0);
-  const one = $derived(small || (h > 0 && h < 46));
+  const one = $derived(small || (h > 0 && h < 38));
+  // Two-row label from 38 px; the key line under it from 50 px.
+  const keyLine = $derived(!one && !(h > 0 && h < 50));
   const body = $derived(stack && !one && h >= 80);
   function down(ev: PointerEvent) {
     if (isMenuPress(ev)) return; // right-click opens the settings, never fires
@@ -47,8 +49,8 @@
   {:else}
     <ExecLabel {x} {page} level={false} {one} />
     {#if body}<div class="bd"><ExecBody {x} {mode} small /></div>{/if}
-    {#if one && on && !small && kw >= 110}<span class="m k1">{keyLabel(execKeys(e)[key])}</span>{/if}
-    {#if !one}<span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>{/if}
+    {#if !keyLine && on && !small && kw >= 110 && one}<span class="m k1">{keyLabel(execKeys(e)[key])}</span>{/if}
+    {#if keyLine}<span class="m k">{on ? keyLabel(execKeys(e)[key]) : ''}</span>{/if}
   {/if}
 </button>
 

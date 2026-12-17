@@ -1,6 +1,7 @@
 <script lang="ts">
   // The executor's display text, shared by every executor style (lib/execLabel):
-  // two rows (name + level, then cue / state), or one row when short.
+  // design C: small row (name or state + level, › next) over the headline
+  // (cue when live, else the name), or one row when short.
   // The executor number shows only while a command is typed.
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -20,64 +21,50 @@
   const narrow = $derived(w > 0 && w < 90);
   const wide = $derived(w >= 200);
   const num = $derived(`${e?.fixed ? e.page : page}.${x.slot}`);
-  const lvWant = $derived(level && L.level !== '');
-  // One row: fill the width with as much as fits instead of dropping things
-  // (Moriz: a bit crowded beats missing info). Name keeps ~5 letters; then
-  // the cue number, the level, the cue text / "off" (ellipsized), › next;
-  // the name takes what is left.
-  const fit = $derived.by(() => {
-    const all = { num: true, lv: lvWant, text: true, next: !narrow, chipMax: 9999 };
-    if (!one || w <= 0 || typeof document === 'undefined') return all;
-    const sans = getComputedStyle(document.body).fontFamily, mono = getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace';
-    const nmFont = `600 ${narrow ? 11 : 13}px ${sans}`;
-    let rem = w - 13 - (typing || !e ? tw(narrow ? String(x.slot) : num, `9px ${mono}`) + 5 : 0) - (kind ? 12 : 0) - (e?.fixed && !narrow ? 22 : 0) - (xg && !narrow ? 22 : 0);
-    rem -= Math.min(tw(L.name, nmFont), tw(L.name.slice(0, 5) + '…', nmFont));
-    const out = { num: false, lv: false, text: false, next: false };
-    const ln = L.line;
-    let chip = false, textPx = 0;
-    const take = (px: number) => { if (px <= rem) { rem -= px; return true; } return false; };
-    if (ln?.num && take(15 + tw(ln.num, `10px ${mono}`))) { out.num = true; chip = true; }
-    if (lvWant) out.lv = take(5 + tw((L.fn ? L.fn + ' ' : '') + L.level, `11px ${mono}`));
-    // Cue text: whole if it fits, else ellipsized but never under ~5 letters (no "o…").
-    if (ln?.text) {
-      const full = tw(ln.text, `11px ${sans}`) + 5, min = Math.min(full, tw(ln.text.slice(0, 5) + '…', `11px ${sans}`) + 5);
-      if (rem >= (chip ? 0 : 15) + min) { if (!chip) { rem -= 15; chip = true; } out.text = true; textPx = Math.min(rem, full); rem -= textPx; }
-    }
-    if (ln?.next && chip && !narrow) out.next = take(8 + tw('› ' + ln.next, `10px ${mono}`));
-    return { ...out, chipMax: w - 13 - Math.min(tw(L.name, nmFont), tw(L.name.slice(0, 5) + '…', nmFont)) - (out.lv ? 5 + tw((L.fn ? L.fn + ' ' : '') + L.level, `11px ${mono}`) : 0) - (kind ? 12 : 0) };
-  });
-  const lv = $derived(fit.lv);
-  let cv: CanvasRenderingContext2D | null = null;
-  function tw(t: string, font: string): number {
-    cv ??= document.createElement('canvas').getContext('2d');
-    if (!cv) return t.length * 7;
-    cv.font = font;
-    return Math.ceil(cv.measureText(t).width);
-  }
+  // Design C (canvas 5JpQ4S7mMz9wuDD2Wt44q3, Moriz 17 Dec): what the
+  // executor is doing is the headline. Live (running, loaded, a value,
+  // a warning): the cue number + cue name big, the executor name small above.
+  // Off: the name big, "off" small above. Level (when not a Master at full),
+  // › next and tags sit small at the end of the small row.
+  // One row under 130 px: the name and the cue number only.
+  const cramp = $derived(one && w > 0 && w < 130);
+  const live = $derived(!!L.line && L.line.tone !== 'dim');
+  const lv = $derived(level && L.level !== '' && !L.full && !(one && live && w > 0 && w < 130));
   const p = $derived(L.line?.progress != null ? `${Math.round(L.line.progress * 100)}%` : null);
 </script>
 
-<div class="el" class:one class:narrow bind:clientWidth={w}>
-  <div class="r1">
-    {#if typing || !e}<span class="m num" class:lit={typing}>{narrow ? x.slot : num}</span>{/if}
-    <span class="nm">{L.name}</span>
-    {#if one && L.line && (fit.num || fit.text)}{@render line(true)}{/if}
-    {#if e?.fixed && !narrow}<span class="tag fx">FIX</span>{/if}
-    {#if xg && !narrow}<span class="tag xg" title="Exclusive group {xg}">X{xg}</span>{/if}
-    {#if lv}<span class="m lv" class:full={L.full}>{#if L.fn}<span class="fn">{L.fn}</span>{/if}{L.level}</span>{/if}
-    {#if kind}<span class="mkb" class:solo={!lv}>{@render mark()}</span>{/if}
-  </div>
-  {#if !one}
-    {#if L.line}{@render line(false)}{:else}<div class="r2 empty"></div>{/if}
+<div class="el" class:one class:narrow class:live bind:clientWidth={w}>
+  {#if one}
+    <!-- One row: a running cue = small name, then cue number + name big (the name gives way first, never below ~3 letters); otherwise the name big, with a state like on / ×1.00 small after it. -->
+    <div class="r1">
+      {#if typing || !e}<span class="m num" class:lit={typing}>{narrow ? x.slot : num}</span>{/if}
+      {#if cramp}<span class="nm">{L.name}</span>{#if live && L.line?.num}<span class="m cn ccn" class:ld={L.line.tone === 'load'}>{L.line.num}</span>{:else if L.line?.tone === 'value' || L.line?.tone === 'warn'}<span class="st {L.line.tone}">{L.line.text}</span>{/if}
+      {:else if live && L.line?.num}<span class="sm">{L.name}</span>{@render head()}
+      {:else}<span class="nm">{L.name}</span>{#if live}<span class="st {L.line?.tone ?? ''}">{L.line?.text}</span>{/if}{/if}
+      {@render tail(false)}
+    </div>
+  {:else}
+    <div class="r0">
+      {#if typing || !e}<span class="m num" class:lit={typing}>{narrow ? x.slot : num}</span>{/if}
+      <span class="sm">{live ? L.name : L.line?.text ?? ''}</span>
+      {@render tail(true)}
+    </div>
+    <div class="r1">{#if live}{@render head()}{:else}<span class="nm">{L.name}</span>{/if}</div>
   {/if}
 </div>
 
-{#snippet line(inline: boolean)}
-  <div class="r2 {L.line?.tone ?? ''}" class:inline class:fading={p != null} style:--p={p} style:max-width={inline ? `${Math.max(0, fit.chipMax)}px` : null}>
-    {#if L.line?.num && (!inline || fit.num)}<span class="m cn">{L.line.num}</span>{/if}
-    {#if !(inline && narrow && L.line?.num) && (!inline || fit.text)}<span class="ct">{L.line?.text}</span>{/if}
-    {#if L.line?.next && !narrow && (!inline || fit.next)}<span class="nx"><span class="m">› {L.line.next}</span>{#if wide && !inline && L.line.nextName}<span class="nn">{L.line.nextName}</span>{/if}</span>{/if}
-  </div>
+{#snippet head()}
+  <span class="hd {L.line?.tone ?? ''}" class:fading={p != null} style:--p={p}>
+    {#if L.line?.num}<span class="m cn">{L.line.num}</span>{/if}<span class="ct">{L.line?.text}</span>
+  </span>
+{/snippet}
+
+{#snippet tail(next: boolean)}
+  {#if e?.fixed && !narrow}<span class="tag fx">FIX</span>{/if}
+  {#if xg && !narrow}<span class="tag xg" title="Exclusive group {xg}">X{xg}</span>{/if}
+  {#if lv}<span class="m lv">{#if L.fn}<span class="fn">{L.fn}</span>{/if}{L.level}</span>{/if}
+  {#if next && live && L.line?.next && !narrow}<span class="m nx">› {L.line.next}{#if wide && L.line.nextName}<span class="nn">{L.line.nextName}</span>{/if}</span>{/if}
+  {#if kind}<span class="mkb">{@render mark()}</span>{/if}
 {/snippet}
 
 {#snippet mark()}
@@ -93,36 +80,46 @@
   .mk .cap { fill: #8a8a8a; }
   .mk .arc, .mk .ptr { fill: none; stroke: #7a7a7a; stroke-width: 1.6; stroke-linecap: round; }
   .mk .sq { fill: none; stroke: #7a7a7a; stroke-width: 1.4; }
-  .mkb { flex: none; display: flex; align-self: center; margin-left: 2px; }
-  .mkb.solo { margin-left: auto; }
-  .el { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: none; }
-  .r1 { display: flex; align-items: baseline; gap: 5px; min-width: 0; height: 17px; }
-  .one .r1 { align-items: center; height: auto; overflow: hidden; }
-  .one .nm { min-width: 2em; flex: 1 1 auto; }
-  .one .r2.inline { min-width: 0; }
+  .mkb { flex: none; display: flex; align-self: center; }
+  .el { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: none; }
+  /* Small row: executor name (live) or state (off), then tags, level, › next, mark at the end. */
+  .r0 { display: flex; align-items: center; gap: 5px; min-width: 0; height: 14px; overflow: hidden; }
+  .sm { flex: 1 1 auto; min-width: 0; font-size: 10px; color: #8f8f8f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Big row: the cue (live) or the name (off). */
+  .r1 { display: flex; align-items: center; gap: 5px; min-width: 0; height: 19px; overflow: hidden; }
+  .one .r1 { height: auto; }
+  .one .sm { flex: 0 100 auto; min-width: 3.2em; font-size: 11px; }
+  .st { flex: 0 1 auto; min-width: 0; font-size: 11px; color: #cfcfcf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st.load, .st.value { color: #e2b93b; }
+  .st.value { font-family: var(--mono); }
+  .st.warn { color: #e8775a; }
+  .one .nm { flex: 0 1 auto; }
+  .one .st { margin-left: auto; }
+  .ccn { font-size: 12px; }
+  .one .mkb { margin-left: auto; }
+  .one .lv ~ .mkb, .one .st ~ .mkb { margin-left: 0; }
+  .ccn.ld { color: #e2b93b; }
+  .nm { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 600; color: #f2f2f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .one .nm, .narrow .nm { font-size: 13px; }
+  .one.narrow .nm { font-size: 11px; }
+  .hd { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 4px; font-size: 14px; font-weight: 600; color: #f2f2f2;
+    white-space: nowrap; overflow: hidden; padding: 0 3px; margin: 0 -3px; border-radius: 2px; }
+  .one .hd { flex: 0 1 auto; font-size: 12px; }
+  .narrow .hd { font-size: 12px; }
+  .cn { flex: none; color: var(--run); font-weight: 700; }
+  .ct { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .hd.load .cn, .hd.load .ct { color: #e2b93b; }
+  .hd.warn .ct { color: #e8775a; }
+  .hd.value .ct { color: #e2b93b; font-family: var(--mono); font-weight: 500; }
+  .hd.fading { background: linear-gradient(to right, color-mix(in srgb, var(--run) 40%, transparent) var(--p), transparent var(--p)); }
   .num { flex: none; font-size: 9px; color: var(--dim); }
-  .num.lit { color: #111; background: #c9b36a; padding: 0 3px; border-radius: 1px; align-self: center; }
-  .nm { flex: 0 1 auto; min-width: 2.5em; font-size: 13px; font-weight: 600; color: #f2f2f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .narrow .nm { font-size: 11px; }
-  .lv { flex: none; margin-left: auto; font-size: 11px; color: #e2b93b; }
-  .lv.full { color: #6f6f6f; }
+  .num.lit { color: #111; background: #c9b36a; padding: 0 3px; border-radius: 1px; }
+  .lv { flex: none; margin-left: auto; font-size: 10px; color: #e2b93b; }
+  .one .lv { font-size: 11px; }
   .fn { font-size: 8px; color: #c9b36a; margin-right: 3px; letter-spacing: .03em; }
-  .tag { flex: none; padding: 0 3px; font-size: 8px; border-radius: 1px; align-self: center; }
+  .nx { flex: none; font-size: 10px; color: #8a8a8a; white-space: nowrap; }
+  .nn { margin-left: 5px; color: #777; font-family: system-ui, sans-serif; }
+  .tag { flex: none; padding: 0 3px; font-size: 8px; border-radius: 1px; }
   .fx { color: #111; background: #9a9a9a; }
   .xg { color: #9fc4e8; border: 1px solid #4a6a8a; }
-  .r2 { display: flex; align-items: baseline; gap: 5px; min-width: 0; height: 16px; font-size: 11px; color: #d6d6d6; padding: 0 4px; margin: 0 -4px; border-radius: 2px; }
-  .r2.empty { height: 16px; }
-  .r2.inline { flex: none; overflow: hidden; height: auto; margin: 0 0 0 auto; padding: 1px 5px; background: color-mix(in srgb, var(--run) 16%, transparent); }
-  .r2.inline ~ .lv, .r2.inline ~ .tag { margin-left: 2px; }
-  .r2.inline.dim { background: none; }
-  .cn { flex: none; font-size: 10px; color: var(--run); }
-  .ct { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .nx { flex: none; margin-left: auto; font-size: 10px; color: #8a8a8a; white-space: nowrap; }
-  .inline .nx { margin-left: 2px; }
-  .nn { margin-left: 5px; font-size: 11px; color: #777; }
-  .r2.dim { color: #707070; }
-  .r2.load .cn, .r2.load .ct { color: #e2b93b; }
-  .r2.warn .ct { color: #e8775a; }
-  .r2.value .ct { color: #e2b93b; font-family: var(--mono); }
-  .r2.fading { background: linear-gradient(to right, color-mix(in srgb, var(--run) 45%, transparent) var(--p), color-mix(in srgb, var(--run) 8%, transparent) var(--p)); }
 </style>
