@@ -57,7 +57,11 @@ cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 
 Pool tiles are colour-coded by a title block in the pool's colour. Preset
 tiles show a small picture of what they hold, as on MA3: a dimmer disc, the
-colour (a disc, or bands for several colours) or the position path.
+colour (a disc, or bands for several colours), the position path, or the
+gobo. Gobo pictures come from the fixture file (GDTF wheel slot pictures,
+OFL gobo images) and also show in the encoder's function list and the
+calculator's Channel sets; a gobo lights up in the preset's colour. Fixture
+types imported before December 2026 need importing again to get them.
 
 Every pool has a **Display** window setting: **Tiles** (default) or **List**,
 one object per row with columns (a group's fixtures, a sequence's cues, its
