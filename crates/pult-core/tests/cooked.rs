@@ -95,7 +95,7 @@ fn group_change_is_reported_and_the_cue_keeps_its_fixtures() {
 fn preset_values_stay_linked_without_asking() {
     let mut show = cooked();
     let mut p = show.preset(2).unwrap().clone();
-    p.global.insert(Attribute::ColorR, 0.5);
+    p.put_fixed(&Level::Shared, &Attribute::ColorR, 0.5);
     edit(&mut show, Edit::PutPreset { preset: p });
     assert!(show.refresh_cooked().is_empty());
     assert_eq!(dmx(&show, 1, 1, RGB1_R), 128);
@@ -107,7 +107,7 @@ fn preset_attributes_added_or_removed_are_reported() {
     assert_eq!(dmx(&show, 1, 1, WASH1_W), 255);
     // White loses W: the cue keeps the W it was cooked with.
     let mut p = show.preset(4).unwrap().clone();
-    p.global.remove(&Attribute::ColorW);
+    p.remove_fixed(&Level::Shared, &Attribute::ColorW);
     edit(&mut show, Edit::PutPreset { preset: p.clone() });
     let stale = show.refresh_cooked();
     assert!(stale
@@ -119,7 +119,7 @@ fn preset_attributes_added_or_removed_are_reported() {
     assert_eq!(dmx(&show, 1, 1, WASH1_W), 0);
 
     // White gains a dimmer: not played until updated.
-    p.global.insert(Attribute::Dimmer, 0.2);
+    p.put_fixed(&Level::Shared, &Attribute::Dimmer, 0.2);
     edit(&mut show, Edit::PutPreset { preset: p });
     assert!(!show.refresh_cooked().is_empty());
     assert_eq!(dmx(&show, 1, 1, WASH1_DIM), 255);
@@ -161,7 +161,7 @@ fn taking_one_key_out_keeps_the_rest_linked() {
     assert_eq!(dmx(&show, 1, 1, RGB1_R), 0, "taken out");
     // The rest follows the preset.
     let mut p = show.preset(2).unwrap().clone();
-    p.global.insert(Attribute::ColorG, 1.0);
+    p.put_fixed(&Level::Shared, &Attribute::ColorG, 1.0);
     edit(&mut show, Edit::PutPreset { preset: p });
     assert_eq!(dmx(&show, 1, 1, RGB1_G), 255);
     assert_eq!(dmx(&show, 1, 1, RGB4_R), 255);

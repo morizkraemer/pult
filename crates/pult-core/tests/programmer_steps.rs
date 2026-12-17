@@ -34,7 +34,13 @@ fn own(st: &EngineState) -> Vec<&Phaser> {
 }
 
 fn step_val(p: &Phaser, k: usize, f: u32, a: &Attribute) -> Option<f32> {
-    pult_core::phaser::step_value(p, &p.steps[k], a, false, Some(fid(f)))
+    pult_core::phaser::step_value(
+        p,
+        &p.steps[k],
+        a,
+        false,
+        Some(pult_core::phaser::UnitKey { id: fid(f), ty: "" }),
+    )
 }
 
 #[test]

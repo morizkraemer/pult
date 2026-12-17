@@ -206,8 +206,8 @@ fn preset_scopes() {
     )
     .unwrap();
     let p = show.preset(id).unwrap();
-    assert_eq!(p.global[&Attribute::ColorR], 0.7);
-    assert!(p.per_fixture.is_empty() && p.per_type.is_empty());
+    assert_eq!(p.shared_values()[&Attribute::ColorR], 0.7);
+    assert!(p.fixtures().is_empty() && p.types().is_empty());
 
     // Global = per fixture type.
     st.set_attribute(&show, Attribute::ColorR, 0.4).unwrap();
@@ -222,9 +222,9 @@ fn preset_scopes() {
     )
     .unwrap();
     let p = show.preset(id).unwrap();
-    assert_eq!(p.per_type["generic/rgbw-dim"][&Attribute::ColorR], 0.4);
+    assert_eq!(p.type_values("generic/rgbw-dim")[&Attribute::ColorR], 0.4);
     assert_eq!(
-        p.global[&Attribute::ColorR],
+        p.shared_values()[&Attribute::ColorR],
         0.7,
         "merge keeps other layers"
     );
@@ -241,7 +241,10 @@ fn preset_scopes() {
         Some(StoreMode::Merge),
     )
     .unwrap();
-    assert_eq!(show.preset(id).unwrap().global[&Attribute::ColorR], 0.1);
+    assert_eq!(
+        show.preset(id).unwrap().shared_values()[&Attribute::ColorR],
+        0.1
+    );
 
     // Remove takes the attribute out of that layer only.
     store_preset(
@@ -255,8 +258,8 @@ fn preset_scopes() {
     )
     .unwrap();
     let p = show.preset(id).unwrap();
-    assert!(p.per_type.is_empty());
-    assert!(p.global.contains_key(&Attribute::ColorR));
+    assert!(p.types().is_empty());
+    assert!(p.shared_values().contains_key(&Attribute::ColorR));
 
     // Overwrite drops everything first.
     store_preset(
@@ -270,8 +273,8 @@ fn preset_scopes() {
     )
     .unwrap();
     let p = show.preset(id).unwrap();
-    assert!(p.global.is_empty());
-    assert_eq!(p.per_fixture.len(), 2);
+    assert!(p.shared_values().is_empty());
+    assert_eq!(p.fixtures().len(), 2);
 
     // Create refuses an existing preset.
     assert!(store_preset(

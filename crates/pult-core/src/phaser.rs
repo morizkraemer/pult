@@ -4,7 +4,24 @@
 use crate::attribute::Attribute;
 use crate::model::{FixtureId, Phaser, PhaserDirection, PhaserMode};
 
-/// Attributes a phaser drives (any attribute set in any step, either layer).
+/// One unit (fixture or cell) as the step layers see it: its id and its
+/// fixture's type (a step's Global layer is per fixture type).
+#[derive(Debug, Clone, Copy)]
+pub struct UnitKey<'a> {
+    pub id: FixtureId,
+    pub ty: &'a str,
+}
+
+impl<'a> UnitKey<'a> {
+    pub fn of(u: &'a crate::model::Unit<'a>) -> Self {
+        UnitKey {
+            id: u.id,
+            ty: &u.fixture.fixture_type,
+        }
+    }
+}
+
+/// Every attribute set in any step, in either layer.
 pub fn attributes(p: &Phaser) -> Vec<Attribute> {
     let mut out: Vec<Attribute> = p
         .steps
@@ -13,6 +30,7 @@ pub fn attributes(p: &Phaser) -> Vec<Attribute> {
             s.values
                 .keys()
                 .chain(s.relative.keys())
+                .chain(s.types.values().flat_map(|v| v.keys()))
                 .chain(s.fixtures.values().flat_map(|v| v.keys()))
                 .cloned()
         })
@@ -22,13 +40,141 @@ pub fn attributes(p: &Phaser) -> Vec<Attribute> {
     out
 }
 
-/// True if `p` has absolute values for `attr` (a relative layer alone
-/// moves the attribute around whatever value it has).
+/// Attributes the steps move: a relative layer, or absolute values that
+/// change from step to step (see [`moves_absolute`]).
+pub fn moving(p: &Phaser) -> Vec<Attribute> {
+    attributes(p)
+        .into_iter()
+        .filter(|a| moves_absolute(p, a) || moves_relative(p, a))
+        .collect()
+}
+
+/// True if any attribute moves: the content is a phaser, not a static look.
+pub fn is_moving(p: &Phaser) -> bool {
+    !moving(p).is_empty()
+}
+
+/// True if `p` has absolute values for `attr` in any step (fixed or
+/// moving).
+pub fn has_absolute(p: &Phaser, attr: &Attribute) -> bool {
+    p.mode != PhaserMode::Relative && p.steps.iter().any(|s| step_has_absolute(s, attr))
+}
+
+fn step_has_absolute(s: &crate::model::PhaserStep, attr: &Attribute) -> bool {
+    s.values.contains_key(attr)
+        || s.types.values().any(|v| v.contains_key(attr))
+        || s.fixtures.values().any(|v| v.contains_key(attr))
+}
+
+/// True if the steps move `attr`'s absolute value (MA3: a value in one
+/// step stays put, values in more steps run through them). An intensity
+/// set in one step still moves when the cycle has a rest (it goes out
+/// there). A relative layer alone moves the attribute around whatever
+/// value it has; see [`moves_relative`].
 pub fn moves_absolute(p: &Phaser, attr: &Attribute) -> bool {
-    p.mode != PhaserMode::Relative
-        && p.steps.iter().any(|s| {
-            s.values.contains_key(attr) || s.fixtures.values().any(|v| v.contains_key(attr))
-        })
+    if p.mode == PhaserMode::Relative {
+        return false;
+    }
+    match p
+        .steps
+        .iter()
+        .filter(|s| step_has_absolute(s, attr))
+        .count()
+    {
+        0 => false,
+        1 => attr.is_intensity() && has_rest(p, attr),
+        _ => true,
+    }
+}
+
+/// True if `attr` has a relative layer (in relative mode: any value).
+pub fn moves_relative(p: &Phaser, attr: &Attribute) -> bool {
+    p.steps.iter().any(|s| {
+        s.relative.contains_key(attr)
+            || (p.mode == PhaserMode::Relative && s.values.contains_key(attr))
+    })
+}
+
+/// True if the cycle ends before its Measure (a rest).
+fn has_rest(p: &Phaser, attr: &Attribute) -> bool {
+    let (starts, durs) = timeline_of(p, attr);
+    let n = starts.len();
+    n > 0 && starts[n - 1] + durs[n - 1] < 1.0 - 1e-4
+}
+
+/// The fixed absolute value the steps give one unit for `attr`: set in
+/// one step only (see [`moves_absolute`]). Unit's own value, then its
+/// fixture's, its fixture type's, then the shared one.
+pub fn fixed_value(p: &Phaser, attr: &Attribute, unit: UnitKey) -> Option<f32> {
+    if p.mode == PhaserMode::Relative || moves_absolute(p, attr) {
+        return None;
+    }
+    p.steps
+        .iter()
+        .find_map(|s| layer_of_unit(p, s, attr, false, Some(unit)))
+}
+
+/// Every fixed value the steps put on `targets`, per unit, with the
+/// sub-fixture rules of [`crate::model::Show::expand`].
+pub fn fixed_values(
+    show: &crate::model::Show,
+    p: &Phaser,
+    targets: &[FixtureId],
+) -> Vec<(FixtureId, Attribute, f32)> {
+    let mut out = Vec::new();
+    for a in attributes(p) {
+        if !has_absolute(p, &a) || moves_absolute(p, &a) {
+            continue;
+        }
+        for id in show.expand(targets, &a) {
+            let Some(u) = show.unit(id) else { continue };
+            if let Some(v) = fixed_value(p, &a, UnitKey::of(&u)) {
+                out.push((id, a.clone(), v));
+            }
+        }
+    }
+    out
+}
+
+/// Every fixed value (absolute, set in one step only) with its level.
+pub fn fixed_entries(p: &Phaser) -> Vec<(crate::model::Level, Attribute, f32)> {
+    use crate::model::Level;
+    let mut out = Vec::new();
+    if p.mode == PhaserMode::Relative {
+        return out;
+    }
+    for s in &p.steps {
+        let layers = std::iter::once((Level::Shared, &s.values))
+            .chain(s.types.iter().map(|(t, v)| (Level::Type(t.clone()), v)))
+            .chain(s.fixtures.iter().map(|(f, v)| (Level::Fixture(*f), v)));
+        for (level, vals) in layers {
+            for (a, v) in vals {
+                if !moves_absolute(p, a) {
+                    out.push((level.clone(), a.clone(), *v));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Takes the fixed values (absolute, set in one step only) out of the
+/// steps, leaving what moves.
+pub fn strip_fixed(p: &mut Phaser) {
+    let fixed: Vec<Attribute> = attributes(p)
+        .into_iter()
+        .filter(|a| has_absolute(p, a) && !moves_absolute(p, a))
+        .collect();
+    for s in &mut p.steps {
+        for a in &fixed {
+            s.values.remove(a);
+            for v in s.types.values_mut().chain(s.fixtures.values_mut()) {
+                v.remove(a);
+            }
+        }
+        s.types.retain(|_, v| !v.is_empty());
+        s.fixtures.retain(|_, v| !v.is_empty());
+    }
 }
 
 /// The values of one layer in a step: absolute (`rel` false) or relative.
@@ -38,14 +184,14 @@ fn layer_of(p: &Phaser, s: &crate::model::PhaserStep, attr: &Attribute, rel: boo
 }
 
 /// [`layer_of`] for one unit: its own absolute value in the step (MA3
-/// programmer steps hold a value per fixture; a cell falls back to its
-/// fixture's), else the step's.
+/// steps hold a value per fixture; a cell falls back to its fixture's),
+/// then its fixture type's, else the step's shared one.
 pub fn step_value(
     p: &Phaser,
     s: &crate::model::PhaserStep,
     attr: &Attribute,
     rel: bool,
-    unit: Option<FixtureId>,
+    unit: Option<UnitKey>,
 ) -> Option<f32> {
     layer_of_unit(p, s, attr, rel, unit)
 }
@@ -55,15 +201,16 @@ fn layer_of_unit(
     s: &crate::model::PhaserStep,
     attr: &Attribute,
     rel: bool,
-    unit: Option<FixtureId>,
+    unit: Option<UnitKey>,
 ) -> Option<f32> {
     if !rel && p.mode != PhaserMode::Relative {
         if let Some(u) = unit {
             let own = s
                 .fixtures
-                .get(&u)
+                .get(&u.id)
                 .and_then(|v| v.get(attr))
-                .or_else(|| s.fixtures.get(&u.main()).and_then(|v| v.get(attr)));
+                .or_else(|| s.fixtures.get(&u.id.main()).and_then(|v| v.get(attr)))
+                .or_else(|| s.types.get(u.ty).and_then(|v| v.get(attr)));
             if let Some(v) = own {
                 return Some(*v);
             }
@@ -276,6 +423,7 @@ pub fn to_layered(p: &mut Phaser) {
             s.free_rel.entry(a).or_insert(h);
         }
         s.fixtures.clear();
+        s.types.clear();
     }
     p.mode = PhaserMode::Absolute;
 }
@@ -374,7 +522,7 @@ pub fn unit_layer_value(
     attr: &Attribute,
     x: f32,
     rel: bool,
-    unit: Option<FixtureId>,
+    unit: Option<UnitKey>,
 ) -> Option<f32> {
     let n = p.steps.len();
     let first = p
@@ -466,7 +614,7 @@ pub fn unit_layer_value(
 pub fn catch_extreme(
     p: &Phaser,
     attr: &Attribute,
-    unit: Option<FixtureId>,
+    unit: Option<UnitKey>,
     before: f32,
     now: f32,
     span: f64,
@@ -499,7 +647,7 @@ pub fn catch_extreme(
 /// is a peak or a dip against its neighbours, and the start of a rest
 /// whose value differs from the cycle around it. Uses the absolute layer
 /// when the phaser has one for the attribute, else the relative layer.
-fn turning_points(p: &Phaser, attr: &Attribute, unit: Option<FixtureId>) -> Vec<f32> {
+fn turning_points(p: &Phaser, attr: &Attribute, unit: Option<UnitKey>) -> Vec<f32> {
     let rel = !p
         .steps
         .iter()
@@ -558,7 +706,7 @@ pub fn first_absolute(p: &Phaser, attr: &Attribute) -> Option<f32> {
 }
 
 /// [`first_absolute`] for one unit (its own step values first).
-pub fn unit_first_absolute(p: &Phaser, attr: &Attribute, unit: FixtureId) -> Option<f32> {
+pub fn unit_first_absolute(p: &Phaser, attr: &Attribute, unit: UnitKey) -> Option<f32> {
     p.steps
         .iter()
         .find_map(|s| layer_of_unit(p, s, attr, false, Some(unit)))

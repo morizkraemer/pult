@@ -2615,7 +2615,7 @@ impl EngineState {
         if self.programmer.selection.is_empty() {
             return Err(StateError::NoSelection);
         }
-        if pr.phaser.is_some() {
+        if pr.phaser().is_some() {
             return self.place_phaser(show, LineContent::Preset(preset), now);
         }
         // MA3: a preset with nothing for the selection (selective data for
@@ -2630,13 +2630,7 @@ impl EngineState {
         let kind = pr.kind;
         // MA3: a static preset replaces the absolute layer of programmer
         // phasers on its attributes for the selected fixtures.
-        let attrs: BTreeSet<Attribute> = pr
-            .global
-            .keys()
-            .chain(pr.per_type.values().flat_map(|v| v.keys()))
-            .chain(pr.per_fixture.values().flat_map(|v| v.keys()))
-            .cloned()
-            .collect();
+        let attrs: BTreeSet<Attribute> = pr.attributes();
         if !attrs.is_empty() {
             let ids: BTreeSet<FixtureId> = self
                 .programmer
@@ -2858,10 +2852,15 @@ impl EngineState {
         for (_, line, _, _) in self.running_phasers(show, now) {
             let Some(p) = line.phaser(show) else { continue };
             let targets = show.line_targets(&line);
-            for a in crate::phaser::attributes(p).into_iter().filter(|a| keep(a)) {
+            for a in crate::phaser::moving(p).into_iter().filter(|a| keep(a)) {
                 for id in show.expand(&targets, &a) {
                     if hit(id) {
-                        let step1 = crate::phaser::unit_first_absolute(p, &a, id);
+                        let Some(u) = show.unit(id) else { continue };
+                        let step1 = crate::phaser::unit_first_absolute(
+                            p,
+                            &a,
+                            crate::phaser::UnitKey::of(&u),
+                        );
                         stomped.insert((id, a.clone()), step1);
                     }
                 }
@@ -4577,7 +4576,7 @@ pub fn store_preset(
         let any_value = state.programmer.values.values().any(|v| v.keys().any(fits));
         let any_phaser = prog_phaser
             .as_ref()
-            .is_some_and(|ph| ph.steps.iter().any(|st| st.values.keys().any(fits)));
+            .is_some_and(|ph| crate::phaser::attributes(ph).iter().any(fits));
         if !any_value && !any_phaser {
             let mut held: Vec<PresetKind> = Vec::new();
             let all = state
@@ -4585,11 +4584,8 @@ pub fn store_preset(
                 .values
                 .values()
                 .flat_map(|v| v.keys())
-                .chain(
-                    prog_phaser
-                        .iter()
-                        .flat_map(|ph| ph.steps.iter().flat_map(|st| st.values.keys())),
-                );
+                .cloned()
+                .chain(prog_phaser.iter().flat_map(crate::phaser::attributes));
             for a in all {
                 let f = a.family();
                 if !held.contains(&f) {
@@ -4621,20 +4617,10 @@ pub fn store_preset(
                     (id, pool_kind, Some(n))
                 }
             };
-            let mut p = Preset {
-                appearance: None,
-                id,
-                name: String::new(),
-                kind,
-                number,
-                global: Default::default(),
-                per_type: Default::default(),
-                per_fixture: Default::default(),
-                phaser: None,
-                // MA3: a new preset takes the mode it is stored in.
-                mode: Some(scope.unwrap_or_default()),
-                spread: None,
-            };
+            let mut p = Preset::new(id, String::new(), kind);
+            p.number = number;
+            // MA3: a new preset takes the mode it is stored in.
+            p.mode = Some(scope.unwrap_or_default());
             p.name = name
                 .clone()
                 .unwrap_or_else(|| format!("Preset {}", p.address()));
@@ -4659,24 +4645,32 @@ pub fn store_preset(
     let kind = p.kind;
     let fits = |a: &crate::Attribute| kind == PresetKind::All || a.family() == kind;
     if mode == Some(StoreMode::Overwrite) {
-        p.global.clear();
-        p.per_type.clear();
-        p.per_fixture.clear();
-        p.phaser = None;
+        p.content = Preset::empty_content();
         p.spread = None;
     }
     if let Some(mut ph) = prog_phaser {
         // Only the attributes the pool takes (all for the All pool).
+        crate::phaser::to_layered(&mut ph);
         for st in &mut ph.steps {
             st.values.retain(|a, _| fits(a));
+            st.relative.retain(|a, _| fits(a));
+            for l in st.types.values_mut().chain(st.fixtures.values_mut()) {
+                l.retain(|a, _| fits(a));
+            }
+            st.prune();
         }
-        if ph.steps.iter().any(|st| !st.values.is_empty()) {
+        if !crate::phaser::is_moving(&ph) {
+            // Nothing moves: its values are fixed ones.
+            for (level, a, v) in crate::phaser::fixed_entries(&ph) {
+                p.put_fixed(&level, &a, v);
+            }
+        } else {
             ph.id = 0;
             ph.from_preset = None;
             if ph.name.is_empty() {
                 ph.name = p.name.clone();
             }
-            p.phaser = Some(Box::new(ph));
+            p.set_phaser(ph);
             // Selective and Global keep each fixture's place (MA3 Global
             // adds selective data where fixtures of a type differ);
             // Universal has no per-fixture data, only the MAtricks.
@@ -4691,39 +4685,31 @@ pub fn store_preset(
                 .filter(|s| !s.is_empty());
         }
     }
-    // Values per layer key; for the shared layers the first fixture (by id)
-    // gives the value.
-    let mut writes: BTreeMap<Option<String>, AttributeValues> = BTreeMap::new();
+    // Values per level; for the shared levels the first fixture (by id)
+    // gives the value. They go into step 1 as fixed values, except where
+    // the steps move the attribute (a value is fixed or moving, never
+    // both).
+    let mut writes: BTreeMap<Level, AttributeValues> = BTreeMap::new();
     for (fid, vals) in &state.programmer.values {
-        let key = match scope {
-            PresetScope::Selective => Some(fid.to_string()),
+        let level = match scope {
+            PresetScope::Selective => Level::Fixture(*fid),
             // A cell (1.3) has its fixture's type.
             PresetScope::Global => match types.get(&fid.main()) {
-                Some(t) => Some(t.clone()),
+                Some(t) => Level::Type(t.clone()),
                 None => continue,
             },
-            PresetScope::Universal => None,
+            PresetScope::Universal => Level::Shared,
         };
-        let w = writes.entry(key).or_default();
+        let w = writes.entry(level).or_default();
         for (a, v) in vals.iter().filter(|(a, _)| fits(a)) {
             w.entry(a.clone()).or_insert(*v);
         }
     }
-    for (key, vals) in writes {
-        let layer = match (scope, key) {
-            (PresetScope::Selective, Some(k)) => p
-                .per_fixture
-                .entry(k.parse().expect("fixture id"))
-                .or_default(),
-            (PresetScope::Global, Some(t)) => p.per_type.entry(t).or_default(),
-            _ => &mut p.global,
-        };
+    for (level, vals) in writes {
         for (a, v) in vals {
-            layer.insert(a, v);
+            p.put_fixed(&level, &a, v);
         }
     }
-    p.per_fixture.retain(|_, v| !v.is_empty());
-    p.per_type.retain(|_, v| !v.is_empty());
     Ok(p.id)
 }
 
@@ -4781,26 +4767,21 @@ fn remove_from_preset(
     let fits = |a: &crate::Attribute| kind == PresetKind::All || a.family() == kind;
     let mut removed = 0usize;
     for (f, a) in active.iter().filter(|(_, a)| fits(a)) {
-        if let Some(l) = p.per_fixture.get_mut(f) {
-            removed += l.remove(a).is_some() as usize;
-        }
+        removed += p.remove_fixed(&Level::Fixture(*f), a) as usize;
         match scope {
             PresetScope::Selective => {}
             PresetScope::Global => {
-                if let Some(l) = types.get(&f.main()).and_then(|t| p.per_type.get_mut(t)) {
-                    removed += l.remove(a).is_some() as usize;
+                if let Some(t) = types.get(&f.main()) {
+                    removed += p.remove_fixed(&Level::Type(t.clone()), a) as usize;
                 }
             }
-            PresetScope::Universal => removed += p.global.remove(a).is_some() as usize,
+            PresetScope::Universal => removed += p.remove_fixed(&Level::Shared, a) as usize,
         }
     }
-    if phaser && p.phaser.is_some() {
-        p.phaser = None;
-        p.spread = None;
+    if phaser && p.phaser().is_some() {
+        p.drop_phaser();
         removed += 1;
     }
-    p.per_fixture.retain(|_, v| !v.is_empty());
-    p.per_type.retain(|_, v| !v.is_empty());
     if removed == 0 {
         return Err(StateError::NothingToRemove(p.address()));
     }
@@ -5003,16 +4984,12 @@ pub fn update_preset(
         let held = p.values_for(&u);
         for (a, v) in vals {
             if held.get(a).is_some_and(|old| old != v) {
-                let layer = match mode {
-                    crate::edit::PresetScope::Selective => p.per_fixture.entry(*fid).or_default(),
-                    crate::edit::PresetScope::Global => p
-                        .per_type
-                        .entry(u.fixture.fixture_type.clone())
-                        .or_default(),
-                    crate::edit::PresetScope::Universal => &mut p.global,
+                let level = match mode {
+                    crate::edit::PresetScope::Selective => Level::Fixture(*fid),
+                    crate::edit::PresetScope::Global => Level::Type(u.fixture.fixture_type.clone()),
+                    crate::edit::PresetScope::Universal => Level::Shared,
                 };
-                layer.insert(a.clone(), *v);
-                changed += 1;
+                changed += p.put_fixed(&level, a, *v) as usize;
             }
         }
     }
@@ -5027,13 +5004,18 @@ pub fn update_preset(
             LineContent::Phaser(ph) if ph.from_preset == Some(id) => Some((l, ph)),
             _ => None,
         });
-    if let (Some(old), Some((_, ph))) = (p.phaser.as_deref(), cooked) {
+    if let (Some(old), Some((_, ph))) = (p.phaser().cloned(), cooked) {
+        // The cooked phaser holds what moves; the preset's fixed values
+        // stay (see Preset::set_phaser).
+        let mut moving = old.clone();
+        crate::phaser::strip_fixed(&mut moving);
         let mut new = (**ph).clone();
         new.id = old.id;
         new.name = old.name.clone();
         new.from_preset = None;
-        if new != *old {
-            p.phaser = Some(Box::new(new));
+        crate::phaser::to_layered(&mut new);
+        if new != moving {
+            p.set_phaser(new);
             changed += 1;
         }
     }
@@ -5044,7 +5026,7 @@ pub fn update_preset(
         Some((l, _)) => phaser_key(l),
         None => Some(format!("s{id}")),
     };
-    if p.phaser.is_some() && state.programmer.lines.iter().any(|l| phaser_key(l) == key) {
+    if p.phaser().is_some() && state.programmer.lines.iter().any(|l| phaser_key(l) == key) {
         let mut new = programmer_spread(&snapshot, state, &key);
         let old = p.spread.clone().unwrap_or_default();
         let mut sp = old.clone();

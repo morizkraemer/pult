@@ -61,12 +61,12 @@ fn setup() -> (Show, PresetId) {
 #[test]
 fn editing_a_called_phaser_preset_cooks_it_and_leaves_the_preset_alone() {
     let (mut show, pid) = setup();
-    let stored = show.preset(pid).unwrap().phaser.clone().unwrap();
+    let stored = show.preset(pid).unwrap().phaser().cloned().unwrap();
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1, 2]), SelectMode::Replace);
     st.apply_preset(&show, pid).unwrap();
 
-    let mut faster = (*stored).clone();
+    let mut faster = stored.clone();
     faster.bpm = 240.0;
     let id = st.edit_preset_phaser(&show, pid, faster.clone()).unwrap();
     // The programmer now runs its own phaser, linked to the preset.
@@ -79,17 +79,14 @@ fn editing_a_called_phaser_preset_cooks_it_and_leaves_the_preset_alone() {
     assert_eq!(st.edit_preset_phaser(&show, pid, faster.clone()), Some(id));
     assert_eq!(st.programmer.lines.len(), 1);
     // The preset and the cue that uses it are unchanged.
-    assert_eq!(
-        show.preset(pid).unwrap().phaser.as_ref().unwrap().bpm,
-        stored.bpm
-    );
+    assert_eq!(show.preset(pid).unwrap().phaser().unwrap().bpm, stored.bpm);
     let mut play = EngineState::default();
     play.go(&show, 50, 0.0).unwrap();
     let before = dim(&show, &play, 0.3, 1);
 
     // Update writes the cooked phaser back into the preset; the cue follows.
     update_preset(&mut show, &st, &PresetRef::Id(pid)).unwrap();
-    let now = show.preset(pid).unwrap().phaser.clone().unwrap();
+    let now = show.preset(pid).unwrap().phaser().cloned().unwrap();
     assert_eq!(now.bpm, 120.0);
     assert_eq!(
         (now.id, now.name.as_str(), now.from_preset),
@@ -106,7 +103,7 @@ fn editing_a_called_phaser_preset_cooks_it_and_leaves_the_preset_alone() {
 fn a_preset_that_is_not_called_cannot_be_cooked() {
     let (show, pid) = setup();
     let mut st = EngineState::default();
-    let ph = (*show.preset(pid).unwrap().phaser.clone().unwrap()).clone();
+    let ph = show.preset(pid).unwrap().phaser().cloned().unwrap();
     assert_eq!(st.edit_preset_phaser(&show, pid, ph), None);
 }
 
@@ -116,7 +113,7 @@ fn a_cooked_phaser_stores_into_a_cue_as_its_own_phaser() {
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1, 2]), SelectMode::Replace);
     st.apply_preset(&show, pid).unwrap();
-    let mut ph = (*show.preset(pid).unwrap().phaser.clone().unwrap()).clone();
+    let mut ph = show.preset(pid).unwrap().phaser().cloned().unwrap();
     ph.bpm = 30.0;
     st.edit_preset_phaser(&show, pid, ph).unwrap();
     store_cue(
@@ -150,16 +147,11 @@ fn a_cooked_phaser_stores_into_a_cue_as_its_own_phaser() {
     )
     .unwrap();
     assert_eq!(
-        show.preset(other)
-            .unwrap()
-            .phaser
-            .as_ref()
-            .unwrap()
-            .from_preset,
+        show.preset(other).unwrap().phaser().unwrap().from_preset,
         None
     );
     // The preset it came from is still as stored.
-    assert_ne!(show.preset(pid).unwrap().phaser.as_ref().unwrap().bpm, 30.0);
+    assert_ne!(show.preset(pid).unwrap().phaser().unwrap().bpm, 30.0);
 }
 
 #[test]
@@ -167,7 +159,7 @@ fn encoder_changes_on_a_called_phaser_preset_also_update_back() {
     // The encoder bar cooks the preset too (steps.rs): the preset stays,
     // Update finds the link and writes the change back.
     let (mut show, pid) = setup();
-    let stored = show.preset(pid).unwrap().phaser.clone().unwrap();
+    let stored = show.preset(pid).unwrap().phaser().cloned().unwrap();
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1, 2]), SelectMode::Replace);
     st.apply_preset(&show, pid).unwrap();
@@ -181,7 +173,10 @@ fn encoder_changes_on_a_called_phaser_preset_also_update_back() {
     assert!(
         matches!(&st.programmer.lines[0].content, LineContent::Phaser(p) if p.from_preset == Some(pid))
     );
-    assert_eq!(show.preset(pid).unwrap().phaser, Some(stored.clone()));
+    assert_eq!(
+        show.preset(pid).unwrap().phaser().cloned(),
+        Some(stored.clone())
+    );
     update_preset(&mut show, &st, &PresetRef::Id(pid)).unwrap();
-    assert_ne!(show.preset(pid).unwrap().phaser, Some(stored));
+    assert_ne!(show.preset(pid).unwrap().phaser().cloned(), Some(stored));
 }

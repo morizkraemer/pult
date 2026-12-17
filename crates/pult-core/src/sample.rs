@@ -42,19 +42,7 @@ fn fixture(id: u32, name: &str, ty: &str, mode: &str, address: u16) -> Fixture {
 }
 
 fn preset(id: PresetId, name: &str, kind: PresetKind, global: AttributeValues) -> Preset {
-    Preset {
-        appearance: None,
-        id,
-        number: None,
-        name: name.into(),
-        kind,
-        global,
-        per_type: BTreeMap::new(),
-        per_fixture: BTreeMap::new(),
-        phaser: None,
-        mode: None,
-        spread: None,
-    }
+    Preset::with_values(id, name, kind, global, BTreeMap::new(), BTreeMap::new())
 }
 
 fn line(group: GroupId, content: LineContent) -> CueLine {

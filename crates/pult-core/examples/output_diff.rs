@@ -1,6 +1,6 @@
 //! Records what a show puts out, so a refactor can be checked for "same
 //! output": `cargo run --release -p pult-core --example output_diff --
-//! <show or autosave.json | sample | default> <out.jsonl>`, once on the old code and once on
+//! <show or autosave.json | sample | default> <out.jsonl> [resaved.json]`, once on the old code and once on
 //! the new, then `scripts/output-diff.py old.jsonl new.jsonl`.
 //!
 //! Scenarios (each a few frames over time, DMX of every universe):
@@ -16,6 +16,8 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let input = args.next().expect("show or autosave file");
     let out = args.next().expect("output file");
+    // Optional: write the show back as loaded (round trip check).
+    let resave = args.next();
     // "sample" / "default": Pult's built-in shows.
     let bytes = match input.as_str() {
         "sample" => serde_json::to_vec(&pult_core::sample::sample_show()).unwrap(),
@@ -30,13 +32,22 @@ fn main() {
     std::fs::create_dir_all(&dir).unwrap();
     let (show, live) = if is_autosave {
         std::fs::write(dir.join("autosave.json"), &bytes).unwrap();
-        let a = ShowStore::new(&dir).read_autosave().expect("load autosave").expect("autosave");
+        let a = ShowStore::new(&dir)
+            .read_autosave()
+            .expect("load autosave")
+            .expect("autosave");
+        if let Some(path) = &resave {
+            std::fs::write(path, serde_json::to_vec(&a).unwrap()).unwrap();
+        }
         (a.show, Some((a.state, a.clock)))
     } else {
         let mut show = pult_core::showfile::parse_show_file(&bytes).expect("parse show");
         show.sanitize();
         show.tidy_cues();
         show.refresh_cooked();
+        if let Some(path) = &resave {
+            std::fs::write(path, serde_json::to_vec(&show).unwrap()).unwrap();
+        }
         (show, None)
     };
     let _ = std::fs::remove_dir_all(&dir);

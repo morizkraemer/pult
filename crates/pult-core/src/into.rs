@@ -164,37 +164,28 @@ fn finish(show: &mut Show, pool: IntoPool, to: u32, now_in: bool) -> Result<bool
     Ok(now_in)
 }
 
-fn levels(p: &Preset) -> impl Iterator<Item = &AttributeValues> {
-    std::iter::once(&p.global)
-        .chain(p.per_type.values())
-        .chain(p.per_fixture.values())
-}
-
-fn is_empty(p: &Preset) -> bool {
-    levels(p).all(|v| v.is_empty()) && p.phaser.is_none()
+/// What moves in a preset (its steps without the fixed values), to tell
+/// phasers apart.
+fn moving_part(p: &Preset) -> Option<Phaser> {
+    let mut ph = p.phaser()?.clone();
+    crate::phaser::strip_fixed(&mut ph);
+    ph.name.clear();
+    ph.id = 0;
+    Some(ph)
 }
 
 /// The target holds every value (and the phaser) of the source.
 pub fn preset_holds(src: &Preset, dst: &Preset) -> bool {
-    let has = |a: &AttributeValues, b: Option<&AttributeValues>| {
-        a.iter().all(|(k, v)| b.and_then(|b| b.get(k)) == Some(v))
-    };
-    !is_empty(src)
-        && has(&src.global, Some(&dst.global))
-        && src
-            .per_type
-            .iter()
-            .all(|(t, v)| has(v, dst.per_type.get(t)))
-        && src
-            .per_fixture
-            .iter()
-            .all(|(f, v)| has(v, dst.per_fixture.get(f)))
-        && (src.phaser.is_none() || src.phaser == dst.phaser)
+    let held = dst.fixed_entries();
+    !src.is_empty()
+        && src.fixed_entries().iter().all(|e| held.contains(e))
+        && (src.phaser().is_none() || moving_part(src) == moving_part(dst))
 }
 
+/// Feature groups of the source's fixed values.
 fn features(p: &Preset) -> Vec<PresetKind> {
     let mut out: Vec<PresetKind> = vec![];
-    for k in levels(p).flat_map(|v| v.keys()) {
+    for (_, k, _) in p.fixed_entries() {
         let f = k.family();
         if !out.contains(&f) {
             out.push(f);
@@ -205,72 +196,43 @@ fn features(p: &Preset) -> Vec<PresetKind> {
 
 fn put_in(src: &Preset, dst: &mut Preset) {
     let touched = features(src);
-    let clear = |v: &mut AttributeValues| v.retain(|k, _| !touched.contains(&k.family()));
-    clear(&mut dst.global);
-    dst.per_type.values_mut().for_each(clear);
-    dst.per_fixture.values_mut().for_each(clear);
-    dst.global
-        .extend(src.global.iter().map(|(k, v)| (k.clone(), *v)));
-    for (t, v) in &src.per_type {
-        dst.per_type
-            .entry(t.clone())
-            .or_default()
-            .extend(v.iter().map(|(k, v)| (k.clone(), *v)));
+    for (level, a, _) in dst.fixed_entries() {
+        if touched.contains(&a.family()) {
+            dst.remove_fixed(&level, &a);
+        }
     }
-    for (f, v) in &src.per_fixture {
-        dst.per_fixture
-            .entry(*f)
-            .or_default()
-            .extend(v.iter().map(|(k, v)| (k.clone(), *v)));
-    }
-    if src.phaser.is_some() {
-        dst.phaser = src.phaser.clone();
+    if let Some(ph) = moving_part(src) {
+        dst.set_phaser(ph);
         dst.spread = src.spread.clone();
     }
-    tidy(dst);
+    for (level, a, v) in src.fixed_entries() {
+        dst.put_fixed(&level, &a, v);
+    }
 }
 
 fn take_out(src: &Preset, dst: &mut Preset) {
-    let drop = |a: &AttributeValues, b: Option<&mut AttributeValues>| {
-        if let Some(b) = b {
-            b.retain(|k, _| !a.contains_key(k));
-        }
-    };
-    drop(&src.global, Some(&mut dst.global));
-    for (t, v) in &src.per_type {
-        drop(v, dst.per_type.get_mut(t));
+    for (level, a, _) in src.fixed_entries() {
+        dst.remove_fixed(&level, &a);
     }
-    for (f, v) in &src.per_fixture {
-        drop(v, dst.per_fixture.get_mut(f));
+    if src.phaser().is_some() && moving_part(src) == moving_part(dst) {
+        dst.drop_phaser();
     }
-    if src.phaser.is_some() && src.phaser == dst.phaser {
-        dst.phaser = None;
-        dst.spread = None;
-    }
-    tidy(dst);
 }
 
 /// Same values and phaser (Overwrite: the target already is the source).
 fn same_values(src: &Preset, dst: &Preset) -> bool {
-    !is_empty(src)
-        && src.global == dst.global
-        && src.per_type == dst.per_type
-        && src.per_fixture == dst.per_fixture
-        && src.phaser == dst.phaser
+    let mut a = src.content.clone();
+    a.name = dst.content.name.clone();
+    a.id = dst.content.id;
+    !src.is_empty() && a == dst.content
 }
 
 /// The target's values and phaser become the source's (None: emptied).
 fn overwrite(src: Option<&Preset>, dst: &mut Preset) {
-    dst.global = src.map(|s| s.global.clone()).unwrap_or_default();
-    dst.per_type = src.map(|s| s.per_type.clone()).unwrap_or_default();
-    dst.per_fixture = src.map(|s| s.per_fixture.clone()).unwrap_or_default();
-    dst.phaser = src.and_then(|s| s.phaser.clone());
+    dst.content = src
+        .map(|s| s.content.clone())
+        .unwrap_or_else(Preset::empty_content);
     dst.spread = src.and_then(|s| s.spread.clone());
-}
-
-fn tidy(p: &mut Preset) {
-    p.per_type.retain(|_, v| !v.is_empty());
-    p.per_fixture.retain(|_, v| !v.is_empty());
 }
 
 /// What a MAtricks object sets: (axis or "", field) → value, for every field
@@ -406,7 +368,7 @@ mod tests {
         let mut p: Preset =
             serde_json::from_value(serde_json::json!({"id": id, "name": "", "kind": kind}))
                 .unwrap();
-        p.global = vals.iter().cloned().collect();
+        p.first_step_mut().values = vals.iter().cloned().collect();
         p
     }
 
@@ -464,7 +426,7 @@ mod tests {
         copy_into(&mut show, IntoPool::Preset, 1, 9, IntoMode::Merge).unwrap();
         copy_into(&mut show, IntoPool::Preset, 3, 9, IntoMode::Merge).unwrap();
         copy_into(&mut show, IntoPool::Preset, 2, 9, IntoMode::Merge).unwrap();
-        let t = &show.preset(9).unwrap().global;
+        let t = &show.preset(9).unwrap().shared_values();
         assert_eq!(
             t.len(),
             2,
@@ -472,7 +434,7 @@ mod tests {
         );
         assert_eq!(t.get(&Attribute::ColorWheel), Some(&0.3));
         assert!(!copy_into(&mut show, IntoPool::Preset, 3, 9, IntoMode::Merge).unwrap());
-        assert_eq!(show.preset(9).unwrap().global.len(), 1);
+        assert_eq!(show.preset(9).unwrap().shared_values().len(), 1);
         // A colour preset can't go into a dimmer preset.
         assert!(copy_into(&mut show, IntoPool::Preset, 1, 3, IntoMode::Merge).is_err());
     }
@@ -659,7 +621,7 @@ mod store_empty {
             None,
         )
         .unwrap();
-        assert!(show.preset(id).unwrap().global.is_empty());
+        assert!(show.preset(id).unwrap().shared_values().is_empty());
         assert!(store_preset(
             &mut show,
             &st,

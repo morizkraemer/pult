@@ -101,18 +101,40 @@ fn holds(show: &Show, line: &CueLine, unit: FixtureId) -> bool {
         .any(|f| *f == unit || *f == unit.main())
 }
 
+/// One unit as the step layers see it.
+fn key(show: &Show, unit: FixtureId) -> crate::phaser::UnitKey<'_> {
+    crate::phaser::UnitKey {
+        id: unit,
+        ty: show
+            .fixture(unit.main())
+            .map(|f| f.fixture_type.as_str())
+            .unwrap_or_default(),
+    }
+}
+
+/// True if line `l`'s phaser `p` drives `attr`'s absolute value: an own
+/// phaser holds the attribute in its steps; a called preset only when its
+/// steps move it (a value in one step is the preset's fixed value).
+fn drives(l: &CueLine, p: &Phaser, attr: &Attribute) -> bool {
+    match &l.content {
+        LineContent::Preset(_) => crate::phaser::moves_absolute(p, attr),
+        _ => crate::phaser::has_absolute(p, attr),
+    }
+}
+
 /// The value one unit has in each step, gaps filled from the step before
 /// (MA3: a step without the attribute keeps the previous value).
-fn filled(p: &Phaser, attr: &Attribute, unit: FixtureId) -> Vec<Option<f32>> {
+fn filled(show: &Show, p: &Phaser, attr: &Attribute, unit: FixtureId) -> Vec<Option<f32>> {
+    let k = Some(key(show, unit));
     let first = p
         .steps
         .iter()
-        .find_map(|s| crate::phaser::step_value(p, s, attr, false, Some(unit)));
+        .find_map(|s| crate::phaser::step_value(p, s, attr, false, k));
     let mut last = first;
     p.steps
         .iter()
         .map(|s| {
-            if let Some(v) = crate::phaser::step_value(p, s, attr, false, Some(unit)) {
+            if let Some(v) = crate::phaser::step_value(p, s, attr, false, k) {
                 last = Some(v);
             }
             last
@@ -124,10 +146,11 @@ fn filled(p: &Phaser, attr: &Attribute, unit: FixtureId) -> Vec<Option<f32>> {
 /// line can hold a unit without giving it the attribute: the other
 /// fixtures of its target took it into their steps while this one runs it
 /// on another line.
-fn gives(p: &Phaser, attr: &Attribute, unit: FixtureId) -> bool {
+fn gives(show: &Show, p: &Phaser, attr: &Attribute, unit: FixtureId) -> bool {
+    let k = Some(key(show, unit));
     p.steps
         .iter()
-        .any(|s| crate::phaser::step_value(p, s, attr, false, Some(unit)).is_some())
+        .any(|s| crate::phaser::step_value(p, s, attr, false, k).is_some())
 }
 
 /// A new step: MA3 linear (Accel and Decel 0 %), no values.
@@ -283,6 +306,20 @@ impl EngineState {
             let mut p = phaser.clone();
             p.id = id;
             p.from_preset = Some(preset);
+            // Fixed values (one step only) are programmer values once
+            // cooked; the programmer's phaser holds what moves.
+            let targets: Vec<FixtureId> = self
+                .programmer
+                .lines
+                .iter()
+                .chain(&self.programmer.inactive_lines)
+                .find(|l| matches!(&l.content, LineContent::Phaser(q) if q.id == id))
+                .map(|l| show.line_targets(l))
+                .unwrap_or_default();
+            for (u, a, v) in crate::phaser::fixed_values(show, &p, &targets) {
+                self.programmer.values.entry(u).or_default().insert(a, v);
+            }
+            crate::phaser::strip_fixed(&mut p);
             self.edit_programmer_phaser(p);
         }
         Some(last)
@@ -296,15 +333,18 @@ impl EngineState {
             let LineContent::Preset(id) = l.content else {
                 continue;
             };
-            let Some(ph) = show.preset(id).and_then(|p| p.phaser.as_deref()) else {
+            let Some(ph) = show.preset(id).and_then(|p| p.phaser()) else {
                 continue;
             };
             if !pick(l) {
                 continue;
             }
+            // The preset's fixed values become programmer values, its
+            // moving ones the programmer's own phaser.
             statics.extend(crate::render::line_values(show, l));
             let old = phaser_key(l);
             let mut own = ph.clone();
+            crate::phaser::strip_fixed(&mut own);
             own.id = next;
             own.from_preset = Some(id);
             next += 1;
@@ -347,9 +387,7 @@ impl EngineState {
     fn phased(&self, show: &Show, unit: FixtureId, attr: &Attribute) -> bool {
         self.programmer.lines.iter().any(|l| {
             l.phaser(show).is_some_and(|p| {
-                crate::phaser::moves_absolute(p, attr)
-                    && holds(show, l, unit)
-                    && gives(p, attr, unit)
+                drives(l, p, attr) && holds(show, l, unit) && gives(show, p, attr, unit)
             })
         })
     }
@@ -411,9 +449,8 @@ impl EngineState {
             let mut li = self.programmer.lines.iter().position(|l| {
                 absolute(l)
                     && holds(show, l, *unit)
-                    && l.phaser(show).is_some_and(|p| {
-                        crate::phaser::moves_absolute(p, attr) && gives(p, attr, *unit)
-                    })
+                    && l.phaser(show)
+                        .is_some_and(|p| drives(l, p, attr) && gives(show, p, attr, *unit))
             });
             if li.is_none() {
                 // 2. The programmer phaser of the selection target that
@@ -494,7 +531,7 @@ impl EngineState {
             while p.steps.len() <= step && !all {
                 p.steps.push(empty_step());
             }
-            let have = filled(p, attr, *unit);
+            let have = filled(show, p, attr, *unit);
             let which: Vec<usize> = if all {
                 (0..p.steps.len()).collect()
             } else {
@@ -656,7 +693,8 @@ impl EngineState {
                     l.phaser(show).is_some_and(|p| {
                         holds(show, l, *u)
                             && p.steps.get(k).is_some_and(|s| {
-                                crate::phaser::step_value(p, s, a, false, Some(*u)).is_some()
+                                crate::phaser::step_value(p, s, a, false, Some(key(show, *u)))
+                                    .is_some()
                             })
                     })
                 })
@@ -792,7 +830,7 @@ impl EngineState {
             let targets = show.line_targets(&l);
             for a in crate::phaser::attributes(p) {
                 for u in show.expand(&targets, &a) {
-                    if let Some(v) = crate::phaser::unit_first_absolute(p, &a, u) {
+                    if let Some(v) = crate::phaser::unit_first_absolute(p, &a, key(show, u)) {
                         statics.push((u, a.clone(), v));
                     }
                 }

@@ -573,18 +573,15 @@ fn skip_tracked_does_nothing_without_tracking() {
 fn skip_tracked_compares_the_source_not_only_the_number() {
     let mut show = skip_show(true);
     let pid = 900;
-    let mk = |id: u32| Preset {
-        appearance: None,
-        id,
-        name: format!("P{id}"),
-        kind: PresetKind::Position,
-        number: None,
-        global: [(PAN, 0.4), (TILT, 0.6)].into_iter().collect(),
-        per_type: Default::default(),
-        per_fixture: Default::default(),
-        phaser: None,
-        mode: None,
-        spread: None,
+    let mk = |id: u32| {
+        Preset::with_values(
+            id,
+            format!("P{id}"),
+            PresetKind::Position,
+            [(PAN, 0.4), (TILT, 0.6)].into_iter().collect(),
+            Default::default(),
+            Default::default(),
+        )
     };
     show.presets.push(mk(pid));
     show.presets.push(mk(pid + 1));

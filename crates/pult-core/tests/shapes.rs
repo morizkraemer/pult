@@ -55,30 +55,18 @@ fn editing_a_shape_moves_linked_phasers_in_presets() {
     let mut show = sample_show();
     let mut p = wave();
     link_shape(&mut p, show.shape(2).unwrap());
-    let pr = Preset {
-        appearance: None,
-        id: 900,
-        name: "Wave".into(),
-        kind: PresetKind::All,
-        number: None,
-        global: Default::default(),
-        per_type: Default::default(),
-        per_fixture: Default::default(),
-        phaser: Some(Box::new(p)),
-        mode: None,
-        spread: None,
-    };
+    let pr = Preset::with_phaser(900, "Wave", PresetKind::All, p);
     apply_all(&mut show, vec![Edit::PutPreset { preset: pr }]).unwrap();
     let mut sine = show.shape(2).unwrap().clone();
     sine.steps[0].accel = 0.0;
     sine.steps[1].width = 3.0;
     apply_all(&mut show, vec![Edit::PutShape { shape: sine }]).unwrap();
-    let ph = show.preset(900).unwrap().phaser.as_ref().unwrap();
+    let ph = show.preset(900).unwrap().phaser().unwrap();
     assert_eq!(ph.steps[0].accel, 0.0);
     assert_eq!(ph.steps[1].width, Some(3.0));
     // Deleting the shape unlinks, values stay.
     apply_all(&mut show, vec![Edit::DeleteShape { id: 2 }]).unwrap();
-    let ph = show.preset(900).unwrap().phaser.as_ref().unwrap();
+    let ph = show.preset(900).unwrap().phaser().unwrap();
     assert_eq!(ph.shape, None);
     assert_eq!(ph.steps[1].width, Some(3.0));
 }

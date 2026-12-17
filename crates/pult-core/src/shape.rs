@@ -275,9 +275,7 @@ impl Show {
             }
         };
         for pr in &mut self.presets {
-            if let Some(p) = &mut pr.phaser {
-                fix(p);
-            }
+            fix(&mut pr.content);
         }
         for seq in &mut self.sequences {
             for c in &mut seq.cues {

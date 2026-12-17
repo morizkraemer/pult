@@ -304,11 +304,11 @@ fn recipes_resolve_live() {
     assert_eq!(dmx(&show, &st, 5.0, 23), 255);
 
     // Editing the preset changes the running cue.
-    show.presets[1].global.insert(Attribute::ColorG, 1.0);
+    show.presets[1].put_fixed(&Level::Shared, &Attribute::ColorG, 1.0);
     assert_eq!(dmx(&show, &st, 5.0, RGB1 + 1), 255);
 
     // Per-fixture preset values win over global ones.
-    show.presets[1].per_fixture.insert(
+    show.presets[1].first_step_mut().fixtures.insert(
         pult_core::fid(11),
         [(Attribute::ColorR, 0.5)].into_iter().collect(),
     );
@@ -383,11 +383,11 @@ fn store_preset_from_programmer() {
     .unwrap();
     let p = show.preset(50).unwrap();
     assert_eq!(
-        p.per_fixture[&pult_core::fid(31)].len(),
+        p.fixture_values(pult_core::fid(31)).len(),
         1,
         "only position attributes stored"
     );
-    assert_eq!(p.per_fixture[&pult_core::fid(31)][&Attribute::Pan], 0.1);
+    assert_eq!(p.fixture_values(pult_core::fid(31))[&Attribute::Pan], 0.1);
 }
 
 #[test]
@@ -916,8 +916,11 @@ fn store_remove_takes_active_attributes_out_and_keeps_the_preset() {
     )
     .unwrap();
     let p = show.preset(id).unwrap();
-    assert!(!p.per_fixture.contains_key(&pult_core::fid(21)));
-    assert_eq!(p.per_fixture[&pult_core::fid(22)][&Attribute::ColorR], 1.0);
+    assert!(!p.fixtures().contains(&pult_core::fid(21)));
+    assert_eq!(
+        p.fixture_values(pult_core::fid(22))[&Attribute::ColorR],
+        1.0
+    );
 
     // Only the active attributes go.
     st.clear_all();
@@ -934,8 +937,13 @@ fn store_remove_takes_active_attributes_out_and_keeps_the_preset() {
     )
     .unwrap();
     let p = show.preset(id).unwrap();
-    assert!(!p.per_fixture[&pult_core::fid(22)].contains_key(&Attribute::ColorR));
-    assert_eq!(p.per_fixture[&pult_core::fid(22)][&Attribute::ColorG], 0.5);
+    assert!(!p
+        .fixture_values(pult_core::fid(22))
+        .contains_key(&Attribute::ColorR));
+    assert_eq!(
+        p.fixture_values(pult_core::fid(22))[&Attribute::ColorG],
+        0.5
+    );
     st.set_attribute(&show, Attribute::ColorG, 0.0).unwrap();
     store_preset(
         &mut show,
@@ -949,7 +957,7 @@ fn store_remove_takes_active_attributes_out_and_keeps_the_preset() {
     .unwrap();
     // Empty, but still in the pool.
     let p = show.preset(id).unwrap();
-    assert!(p.per_fixture.is_empty() && p.global.is_empty() && p.per_type.is_empty());
+    assert!(p.fixtures().is_empty() && p.shared_values().is_empty() && p.types().is_empty());
 
     // Nothing left to remove: said so, not a silent success.
     let err = store_preset(
