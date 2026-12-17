@@ -5,10 +5,13 @@
   // S: one row per player, no waveform. M: lanes with the scrolling waveform.
   // L: lanes with track info and the whole-track overview.
   // Mode 'single': one deck big; Auto follows the tempo master.
+  // Waveform 'overview': only the whole-track overview, at M and L.
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { decks, type Asset, type Deck } from '../lib/decks.svelte';
 
-  let { mode = 'all' }: { mode?: 'all' | 'single' } = $props();
+  let { mode = 'all', wave: waveMode = 'both' }: { mode?: 'all' | 'single'; wave?: 'both' | 'overview' } = $props();
+  // Overview only: the whole track per deck, no scrolling waveform (lighter).
+  const ovOnly = $derived(waveMode === 'overview');
   let rawW = $state(0), rawH = $state(0);
   let pick = $state<'auto' | number>('auto');
   let el = $state<HTMLElement>();
@@ -47,7 +50,9 @@
     now = performance.now();
     if (!moving) return;
     let raf = 0, last = 0;
-    const tick = (t: number) => { if (t - last > 32) { now = t; last = t; } raf = requestAnimationFrame(tick); };
+    // The overview moves a pixel every second or so: 5 fps is plenty.
+    const every = ovOnly ? 200 : 32;
+    const tick = (t: number) => { if (t - last > every) { now = t; last = t; } raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   });
@@ -156,7 +161,12 @@
     const { W, H, dpr, g } = fit(canvas);
     g.clearRect(0, 0, W, H);
     const a = decks.asset(d), p = a?.preview, dur = (d.track?.duration ?? 0) * 1000;
-    if (!a || !p || !p.heights.length || !W || !H) return;
+    if (!W || !H) return;
+    if (!a || !p || !p.heights.length) {
+      // The big overview (Overview only) says why it is empty.
+      if (H > 30 * dpr) { g.fillStyle = '#777'; g.font = `${11 * dpr}px system-ui`; g.textAlign = 'center'; g.fillText(!d.track ? 'No track' : a ? 'No waveform for this track' : 'Loading track…', W / 2, H / 2 + 4 * dpr); g.textAlign = 'start'; }
+      return;
+    }
     if (!a.overview || a.overview.W !== W || a.overview.H !== H) {
       const cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
@@ -169,7 +179,13 @@
     }
     g.drawImage(a.overview.cv, 0, 0);
     if (!dur) return;
-    for (const c of a.cues) { g.fillStyle = c.hot ? (c.color || HOT) : MEMORY; g.fillRect(Math.round(c.start_ms / dur * W), 0, dpr, 4 * dpr); }
+    const big = H > 30 * dpr;
+    for (const c of a.cues) {
+      const x = Math.round(c.start_ms / dur * W);
+      g.fillStyle = c.hot ? (c.color || HOT) : MEMORY;
+      g.fillRect(x, 0, dpr, 4 * dpr);
+      if (big) { g.globalAlpha = 0.35; g.fillRect(x, 0, dpr, H); g.globalAlpha = 1; }
+    }
     const px = Math.min(W, decks.pos(d, now) / dur * W);
     g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(0, 0, px, H);
     g.fillStyle = '#fff'; g.fillRect(px, 0, Math.max(1, dpr), H);
@@ -239,8 +255,12 @@
           </div>
           {#if size !== 'S'}
             <div class="waves">
-              <canvas class="detail" use:wave={d}></canvas>
-              {#if size === 'L'}<canvas class="overview" use:overview={d}></canvas>{/if}
+              {#if ovOnly}
+                <canvas class="overview big" use:overview={d}></canvas>
+              {:else}
+                <canvas class="detail" use:wave={d}></canvas>
+                {#if size === 'L'}<canvas class="overview" use:overview={d}></canvas>{/if}
+              {/if}
             </div>
           {/if}
         </div>
@@ -290,5 +310,6 @@
   canvas { display: block; width: 100%; }
   .detail { flex: 1 1 0; min-height: 0; }
   .overview { height: 22px; border-top: 1px solid #333; flex: none; }
+  .overview.big { height: auto; flex: 1 1 0; min-height: 0; border-top: 0; }
   .none { margin: auto; max-width: 360px; display: flex; flex-direction: column; gap: 6px; text-align: center; padding: 10px; }
 </style>

@@ -71,7 +71,9 @@ Ableton Link.
 Sizes: small = one row per player with no waveform, medium = a waveform lane
 per player, large = also title, artist, time left and the whole-track
 overview. The window setting **Show: Single deck** shows one deck big, with
-tabs to pick it; **Auto** follows the master deck. pultd reads linkscope only
+tabs to pick it; **Auto** follows the master deck. **Waveform: Overview only**
+shows just the whole-track waveform per deck, with cues and the played part
+dimmed, instead of the scrolling one (lighter, it redraws a few times a second). pultd reads linkscope only
 while a DJ decks window (or Menu > Network) is open, and the waveforms move
 only while the window is on screen and a deck plays.
 

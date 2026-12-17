@@ -239,9 +239,11 @@ export const WINDOWS: WindowDef[] = [
   { type: 'clock', name: 'Clock', min: { w: 2, h: 1 }, body: Clock },
   // Pult addition: the DJ's Pro DJ Link players, as linkscope sees them.
   { type: 'decks', name: 'DJ decks', min: { w: 3, h: 2 }, body: Decks,
-    props: (w) => ({ mode: w.settings?.mode ?? 'all' }),
+    props: (w) => ({ mode: w.settings?.mode ?? 'all', wave: w.settings?.wave ?? 'both' }),
     settings: [{ key: 'mode', label: 'Show', default: 'all',
-      choices: () => [{ value: 'all', label: 'All decks' }, { value: 'single', label: 'Single deck' }] }] },
+      choices: () => [{ value: 'all', label: 'All decks' }, { value: 'single', label: 'Single deck' }] },
+    { key: 'wave', label: 'Waveform', default: 'both',
+      choices: () => [{ value: 'both', label: 'Scrolling + overview' }, { value: 'overview', label: 'Overview only' }] }] },
 ];
 
 // Pult addition (Moriz, 12 Dec): any pool can show its objects as a list, one per row, with columns.
