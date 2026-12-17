@@ -769,8 +769,12 @@
         onpick: (w) => w && gotoCue(`${o.id}.${w}`) };
     }
     const KIND: Record<ElemObjKind, string> = { group: 'Group', preset: 'Preset', sequence: 'Sequence', cue: 'Cue', macro: 'Macro', view: 'View', matricks: 'MAtricks' };
+    // MAtricks Into menus start with Off: it taps the lit entry again, which Into turns off (the target's setting back to plain).
+    const lit = it.menu!.find((x) => litOf(withId(it, x)));
+    const off = o.kind === 'matricks' && it.action === 'into' && !!it.into && it.intoMode !== 'overwrite';
     return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices: it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x) })),
-      onpick: (w) => { if (w === null) return; const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
+      none: off, noneLabel: 'Off', noneOn: off && lit === undefined,
+      onpick: (w) => { if (w === null) { if (off && lit !== undefined) press(withId(it, lit)); return; } const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
   }
   /** Setup: the picked elements of one kind become one menu element (the first keeps its place, look and action). */
   function combinePicked() {
