@@ -145,6 +145,7 @@ fill one, press **Store** and tap it (or type `Store Macro 3`).
 | `/dimmer` `/position` `/gobo` `/color` `/beam` `/focus` `/control` | Store Cue, Store Preset | Only that feature group (cue) or that pool (preset) |
 | `/selective`, `/global`, `/universal` | Store Preset | Preset mode for this store |
 | `/force` | Delete | Delete even if it is used |
+| `/NoConfirmation` | Delete | Skip the confirmation pop-up (Delete Sequence) |
 | `/on`, `/off` | Fix | Force on or off |
 | `/swap` | Move Executor | Swap with the executor there |
 

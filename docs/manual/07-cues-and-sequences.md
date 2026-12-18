@@ -357,7 +357,7 @@ don't visibly move while fading up. MIB runs as soon as the cue's fade ends.
 | Name a cue | `Label Cue 3 "Chorus"` |
 | Copy a sequence | `Copy Sequence 1 At 5` (onto a used number: Merge or Overwrite) |
 | Move a sequence | `Move Sequence 1 At 5` (sequences in the way shift one on) |
-| Delete a sequence | `Delete Sequence 5` (`/force` if it sits on an executor) |
+| Delete a sequence | `Delete Sequence 5`. If it sits on an executor or is running, a pop-up lists them and asks first (MA3); **Delete** there goes ahead. `/NoConfirmation` skips the question. |
 | Name a sequence | `Label Sequence 5 "Band"` |
 
 `Sequence 2 Cue 3` names cue 3 of sequence 2 for every command.

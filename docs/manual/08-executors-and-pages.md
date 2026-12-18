@@ -256,7 +256,8 @@ page, other pages) and the level. **Off all** turns everything off.
 
 `Copy Executor 1.105 At 1.108`, `Move Executor 1.201 At 1.101` (the key goes
 along). The target must be on a surface. Onto a taken executor, Copy asks to overwrite and Move
-offers to swap the two.
+offers to swap the two. On screen: in **Setup** mode, drag an executor onto
+another to move it there, or swap the two.
 
 > **Not built yet (MA3 has):** editing several executors at once, Kill,
 > executor Time, GoFast, Black, a Speed Scale per sequence.
