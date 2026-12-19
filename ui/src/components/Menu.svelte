@@ -12,6 +12,7 @@
   import DisplayConfig from './DisplayConfig.svelte';
   import { storePrefs } from '../lib/storePrefs.svelte';
   import Help from './Help.svelte';
+  import { lock } from '../lib/lock.svelte';
 
   const TABS: { id: Exclude<Menu, null>; name: string }[] = [
     // Order and names follow MA3's Menu: Backup (show files), Patch, Output configuration (DMX protocols), Network (session).
@@ -28,6 +29,8 @@
     {#each TABS as t}<button type="button" class="tab" class:on={screens.menu === t.id} onclick={() => (screens.menu = t.id)}>{t.name}</button>{/each}
     <!-- MA3 Store Settings is a pop-up, not a Menu page: it opens over the screen. -->
     <button type="button" class="tab" onclick={() => { screens.menu = null; storePrefs.open = true; }}>Store settings</button>
+    <!-- MA3 locks from the power menu; Pult has none, so Lock sits here (and in the header). -->
+    <button type="button" class="tab" onclick={() => { screens.menu = null; lock.open = true; }}>Lock</button>
     <span style="flex:1"></span>
     <button type="button" class="tab" onclick={() => (screens.menu = null)} aria-label="Close menu">✕ Close</button>
   </div>

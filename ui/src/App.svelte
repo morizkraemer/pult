@@ -30,6 +30,8 @@
   import { cueNum } from './lib/execDisplay';
   import { encoderBarPx } from './lib/layout';
   import ShortcutKeys from './components/ShortcutKeys.svelte';
+  import LockScreen from './components/LockScreen.svelte';
+  import { lock } from './lib/lock.svelte';
 
   engine.connect();
   engine.onInput = (m) => controller.handle(m);
@@ -159,6 +161,7 @@
     {#if snap?.state.freeze}<button type="button" class="mode err" onclick={() => engine.fire({ cmd: 'freeze', on: false })}>FREEZE</button>{/if}
     {#if snap?.state.programmer_fade}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'programmer_fade', seconds: 0 })}>Prog time {snap.state.programmer_fade}s</button>{/if}
     {#if snap?.state.blackout}<span class="err">BLACKOUT</span>{/if}
+    {#if lock.controls && !lock.screens}<button type="button" class="mode err" onclick={() => (lock.open = true)}>CONTROLS LOCKED</button>{/if}
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
     <span style="flex:1"></span>
     {#if inputs.length}<button type="button" class="hl" onclick={() => (screens.menu = 'mapping')}>Inputs <span class="bright">{inputs.length} device{inputs.length === 1 ? '' : 's'}</span> <span class={inputs.some((d) => d.online) ? 'pb' : 'dim'}>●</span></button>{/if}
@@ -166,6 +169,7 @@
     <button type="button" class="hl" onclick={() => (screens.menu = 'network')}><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span></button>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
     <ShortcutKeys small />
+    <button type="button" class="hm lk" class:on={lock.open} onclick={() => (lock.open = !lock.open)} aria-label="Lock" title="Lock screens and controls (F9)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="1.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg></button>
     <button type="button" class="hm" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>
   </header>
   {:else if !scr.bars.viewBar && !screens.menu}
@@ -221,6 +225,7 @@
 <Calculator />
 <KeyboardDock />
 <KeysPopup />
+<LockScreen />
 
 <style>
   /* The docked screen keyboard takes the bottom of the screen; the desk shrinks above it. */
@@ -238,6 +243,8 @@
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
+  .hm.lk { padding: 0 7px; display: flex; align-items: center; }
+  .hm.lk svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
   .wait { margin: auto; }
   .slot { flex: none; display: flex; flex-direction: column; min-height: 0; }
   .corner { position: fixed; top: 0; right: 0; z-index: 5; }

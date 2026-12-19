@@ -384,6 +384,8 @@ export interface Snapshot {
   input?: InputState;
   /** Menu > Configure display is open on every screen (pultd display_config, runtime only). */
   display_config?: boolean;
+  /** Lock pop-up (pultd lock, runtime only): screens and/or controllers locked. */
+  lock?: { screens: boolean; controls: boolean };
   /** The one screen (pultd client id) that acts on controller keys and encoders (input_claim). */
   input_owner?: number | null;
   /** Screen that gets the command keys (a screen with a command line when the owner has none). */

@@ -110,6 +110,8 @@ const PLAYBACK_CMDS: &[&str] = &[
     "input",
     "input_grab",
     "display_config",
+    // Anyone may lock and unlock (MA3 desk lock needs no rights).
+    "lock",
     "midi_in",
     "hid_in",
     "remote_devices",

@@ -95,6 +95,9 @@ pub struct Engine {
     render_failures: u32,
     /// Menu > Configure display open on all screens (Command::DisplayConfig).
     pub display_config: bool,
+    /// Lock pop-up: screens locked (Command::Lock); controls live in
+    /// `input.locked`.
+    pub lock_screens: bool,
     /// Screens (WebSocket client ids) that asked to take controller keys
     /// and encoders, oldest first. Only the newest one acts on them, so two
     /// screens never run a turn twice (`input_claim`, snapshot `input_owner`).
@@ -203,6 +206,7 @@ impl Engine {
             stats: OutputStats::default(),
             render_failures: 0,
             display_config: false,
+            lock_screens: false,
             input_claims: Vec::new(),
             cmdline_screens: Vec::new(),
             #[cfg(test)]
@@ -1188,6 +1192,10 @@ impl Engine {
             Command::InputLearn { on } => self.input.learn(on),
             Command::InputEdit { lights } => self.input.set_edit(lights),
             Command::DisplayConfig { open } => self.display_config = open,
+            Command::Lock { screens, controls } => {
+                self.lock_screens = screens;
+                self.input.locked = controls;
+            }
             Command::InputGrab { executor } => self.input.set_grab(executor),
             Command::KeyLights {
                 lights,
@@ -1520,6 +1528,7 @@ impl Engine {
             "link": self.link,
             "input": self.input_snapshot(),
             "display_config": self.display_config,
+            "lock": { "screens": self.lock_screens, "controls": self.input.locked },
             "input_owner": self.input_owner(),
             "input_keys": self.input_keys(),
         })

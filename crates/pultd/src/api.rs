@@ -561,6 +561,16 @@ pub enum Command {
     DisplayConfig {
         open: bool,
     },
+    /// Lock (MA3 desk lock, Pult split): `screens` = every screen shows the
+    /// lock and takes no touches or keys (unlock: four corners or F9 on a
+    /// screen); `controls` = controllers do nothing. Both false = unlocked.
+    /// Runtime only, not saved: snapshot `lock`.
+    Lock {
+        #[serde(default)]
+        screens: bool,
+        #[serde(default)]
+        controls: bool,
+    },
     InputGrab {
         #[serde(default)]
         executor: Option<pult_core::model::ExecutorId>,

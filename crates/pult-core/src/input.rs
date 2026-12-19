@@ -636,6 +636,11 @@ pub struct InputRuntime {
     states: BTreeMap<(String, Control), BindState>,
     /// Learn is on: the next control that moves is reported in `learned`.
     pub learning: bool,
+    /// Controls lock (Lock pop-up, MA3 desk lock): hardware moves do
+    /// nothing in the console. Positions are still tracked, so a fader
+    /// moved while locked picks up again; a key held when the lock came
+    /// still gets its release.
+    pub locked: bool,
     pub learned: Option<Learned>,
     learn_values: Vec<i32>,
     /// Motor faders a hand is on, for devices that say so.
@@ -872,6 +877,13 @@ impl InputRuntime {
         // Menu > Controllers open: the hardware only shows up there.
         if self.editing() {
             return vec![];
+        }
+        if self.locked {
+            let held = self.states.get(&key).and_then(|s| s.held_by).is_some();
+            if pressed(ev) || !held {
+                self.states.entry(key).or_default().last_hw = Some(ev.value);
+                return vec![];
+            }
         }
         // The motor reports where it passes (or stops a little short): that
         // is not a hand moving the fader.
@@ -3168,6 +3180,33 @@ mod tests {
             [key(Light::Off), key(Light::Dim), key(Light::On)],
             [6, 31, 127]
         );
+    }
+
+    #[test]
+    fn controls_lock_blocks_input() {
+        let show = sample_show();
+        let mut st = EngineState::default();
+        let dev = "Traktor Kontrol F1";
+        let b = vec![Binding {
+            device: dev.into(),
+            ..bind(
+                Control::Note {
+                    channel: 1,
+                    number: 0,
+                },
+                InputTarget::Blackout,
+            )
+        }];
+        let mut rt = InputRuntime::default();
+        rt.locked = true;
+        let press = InputEvent::from_midi(dev, &[0x90, 0, 127]).unwrap();
+        let release = InputEvent::from_midi(dev, &[0x80, 0, 0]).unwrap();
+        rt.event(&show, &b, &mut st, &press, 0.0);
+        rt.event(&show, &b, &mut st, &release, 0.1);
+        assert!(!st.blackout, "a locked controller does nothing");
+        rt.locked = false;
+        rt.event(&show, &b, &mut st, &press, 0.2);
+        assert!(st.blackout, "unlocked it works again");
     }
 
     #[test]
