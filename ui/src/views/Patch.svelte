@@ -52,6 +52,22 @@
   // Groups holding the fixture or one of its cells.
   const groupsOf = (id: number) => (show?.groups ?? []).filter((g) => g.fixtures.some((x) => mainOf(x) === id)).map((g) => g.name).join(', ');
   const cellsOf = (f: Fixture) => cellCount(modesOf(f.fixture_type).find((m) => m.name === f.mode));
+  // Sub-fixtures fold under their fixture (MA3 patch hierarchy): an arrow
+  // left of the name unfolds one row per cell with the cell's own address
+  // and channel count. Folded by default; cell rows are read only.
+  let unfolded = $state(new Set<number>());
+  const flipCells = (id: number) => { const s = new Set(unfolded); if (s.has(id)) s.delete(id); else s.add(id); unfolded = s; };
+  function cellRows(f: Fixture) {
+    const m = modesOf(f.fixture_type).find((x) => x.name === f.mode);
+    const n = cellCount(m);
+    return Array.from({ length: n }, (_, i) => {
+      const chs = (m?.channels ?? []).filter((c) => c.cell === i + 1);
+      const offs = chs.flatMap((c) => (c.fine !== undefined ? [c.offset, c.fine] : [c.offset]));
+      const first = offs.length ? Math.min(...offs) : 0;
+      const addr = f.patch && offs.length ? { universe: f.patch.universe, address: f.patch.address + first } : null;
+      return { id: `${f.id}.${i + 1}`, name: `${f.name} ${i + 1}`, addr, ch: offs.length };
+    });
+  }
   const universesUsed = $derived(new Set(pd.draft.flatMap((f) => (f.patch ? [f.patch.universe] : []))));
   const rowState = (f: DraftFixture) => {
     const o = live.find((x) => x.id === f.from);
@@ -433,11 +449,17 @@
             {#each sorted as f (f)}
               {@const st = rowState(f)}
               {@const bad = problems.get(f.id)}
+              {@const nc = cellsOf(f)}
               <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
-                <td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
+                <td class="m">{f.id}</td><td class="nm">{#if nc}<button type="button" class="fold" class:open={unfolded.has(f.id)} onclick={() => flipCells(f.id)} aria-expanded={unfolded.has(f.id)} aria-label="{unfolded.has(f.id) ? 'Fold' : 'Unfold'} {nc} cells of {f.name}"></button>{/if}{f.name}{#if nc && !unfolded.has(f.id)}<span class="kids">{nc}</span>{/if}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
                 <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td class="od">{ownDefaults(f).join(', ')}</td><td>{groupsOf(f.id)}</td>
                 <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
               </tr>
+              {#if unfolded.has(f.id)}
+                {#each cellRows(f) as c (c.id)}
+                  <tr class="sub"><td class="m">{c.id}</td><td class="nm">{c.name}</td><td></td><td></td><td class="m">{fmtAddress(c.addr)}</td><td class="m">{c.ch}</td><td></td><td></td><td></td><td></td></tr>
+                {/each}
+              {/if}
             {/each}
             {#each deleted as f (f.id)}
               <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
@@ -719,5 +741,15 @@
   .plist td.rs { width: 1%; padding-top: 0; padding-bottom: 0; }
   .plist td.rs .kind { height: 22px; }
   .plist td { height: 26px; }
+  /* Sub-fixture fold (same look as the Fixture sheet). */
+  td.nm { position: relative; padding-left: 28px; }
+  tr.sub td { color: #8a8a8a; cursor: default; }
+  tr.sub td:first-child { padding-left: 16px; }
+  tr.sub td.nm { padding-left: 40px; }
+  .fold { position: absolute; left: 0; top: 0; bottom: 0; width: 26px; min-height: 0; padding: 0; border: 0; background: none; color: #8a8a8a; cursor: pointer; }
+  .fold::before { content: ''; position: absolute; left: 9px; top: 50%; margin-top: -5px; border-left: 7px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform .12s; }
+  .fold.open::before { transform: rotate(90deg); }
+  .fold:hover { color: #d0d0d0; }
+  .kids { margin-left: 6px; font-size: 11px; color: #6a6a6a; }
   .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }
 </style>

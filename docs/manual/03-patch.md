@@ -56,6 +56,15 @@ A fixture with several instances (LED bars, Sunstrip lamps, pixel heads) has
 to the fixture's main instance if it has that attribute, else to all its
 cells. Group masters on 301 scale its cells.
 
+In the **Fixture sheet** and the **Patch** list a fixture's cells are
+**folded** under it by default, like MA3: tap the arrow left of the name to
+unfold them (the number beside the name says how many cells it has, and
+"3/16" how many of them are selected). A folded row shows the cells' values
+in the columns only cells have: one value, or lowest–highest in italics. The
+Fixture sheet's title bar key **Unfold all** / **Fold all** opens or closes
+every fixture; the window remembers what is unfolded. Window setting
+**Sub-fixtures: Hide** leaves the cells out altogether (MA3 Hide Subfixtures).
+
 ## DMX curves
 
 > MA3 Patch > DMX Curves.

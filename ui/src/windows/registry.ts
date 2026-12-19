@@ -6,6 +6,7 @@ import type { Component } from 'svelte';
 import type { WindowSettings, WindowSpec, WindowType } from '../lib/layout';
 import { PRESET_POOLS, type Show } from '../lib/types';
 import FixtureSheet from '../components/FixtureSheet.svelte';
+import FixtureSheetBar from './FixtureSheetBar.svelte';
 import ExecutorConfig from '../components/ExecutorConfig.svelte';
 import { ui } from '../lib/ui.svelte';
 import { execName } from '../lib/executors';
@@ -83,7 +84,12 @@ const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR): Wi
   ({ type, name, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 
 export const WINDOWS: WindowDef[] = [
-  { type: 'fixture-sheet', name: 'Fixture sheet', min: { w: 3, h: 2 }, body: FixtureSheet },
+  // Sub-fixtures (cells) fold under their fixture, MA3 style (arrow left of
+  // the name, folded by default); `open` = unfolded fixtures, "all" or "301,302".
+  { type: 'fixture-sheet', name: 'Fixture sheet', min: { w: 3, h: 2 }, body: FixtureSheet, bar: FixtureSheetBar,
+    props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
+    settings: [{ key: 'cells', label: 'Sub-fixtures', default: 'fold',
+      choices: () => [{ value: 'fold', label: 'Fold' }, { value: 'hide', label: 'Hide' }] }] },
   { type: 'layout', name: 'Layout view', min: { w: 4, h: 3 }, body: LayoutView,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // MA3 Layout View Settings, grouped by what you do with them.
