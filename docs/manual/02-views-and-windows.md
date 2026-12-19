@@ -123,15 +123,27 @@ unlocked.
 New shows start with views 1 Program, 2 Playback, 3 Phaser, 4 Cues,
 5 Tracking and 6 Shapes.
 
-**Menu > Configure display** (per screen): screen number, grid size, lock.
+**Menu > Configure display** (per screen): screen number, screen type, grid size, lock.
 Opening it on one screen opens it on every screen (each with its own settings);
 closing it closes it everywhere.
 
-- **Show**: Header, Windows, View bar, Command line, Grand master, in any mix.
-  Without Windows the bottom panel fills the screen (e.g. an encoder-only
-  screen). Without Header and View bar a small Menu tab sits in the top right
+- **Screen type** (like MA3's workspace screens 1-5 and letterbox screens 8-12):
+  **Workspace** (windows on a grid plus bars), **Encoder screen** (the encoder
+  bar fills it), **Playback screen** (the playback bar fills it) or **Encoders +
+  playbacks** (both bars share it, e.g. a small screen under the desk). The
+  letterbox types turn header, view bar and command line off (switch them back
+  on under Show) and only list the settings they use.
+- **Show**: Header, View bar, Command line, Grand master, in any mix.
+  Without Header and View bar a small Menu tab sits in the top right
   corner. Grand master off hides the Grand Master fader and B.O.
-- **Bottom panel**: None, Encoder bar, Playback bar, Both or Auto. Auto: the two
+- **Order** (Both, Auto, Encoders + playbacks): Encoders on top or Playbacks on top.
+- **Encoder bar height**: Standard (200 px) or 3-8 rows of 64 px. On Encoders +
+  playbacks this is the divide; the playback bar takes the rest. The bar's two
+  key rows grow with it (up to 80 px), the encoders get what is left.
+- **Page keys**: where Setup and the page selector sit: a column at the left of
+  the playback bar, a strip over it (**Top**), or **Off** (no room taken; hold
+  any executor for Setup).
+- **Bottom panel** (Workspace): None, Encoder bar, Playback bar, Both or Auto. Auto: the two
   bars take turns at one height (3-5 rows); the **Encoders** / **Playbacks**
   keys on the command line switch (both on = both bars), selecting fixtures
   shows the encoders, an empty selection the playbacks.
@@ -261,8 +273,8 @@ one of the keys that appear around your finger, then let go: **Assign, Store,
 Edit, Copy, Label, Move, Delete, Settings**. Right-click with a mouse does
 **Edit**. Copy, Move and Assign then wait for a tap on the target.
 
-Executors have no Swipey: hold the executor's label (or right-click) to open
-its settings.
+Executors have no Swipey: hold an executor to turn on Setup mode (then tap it
+to open its settings), or right-click it to open its settings straight away.
 
 ## Colours
 

@@ -52,9 +52,14 @@ New executors in the spread get the next key function the sequence doesn't use y
 
 ## Executor settings
 
-Open them by holding the executor's label, right-clicking the executor, or
+Open them by tapping the executor in **Setup** mode, right-clicking the executor, or
 typing `Edit Executor 1.5` (also **Edit** then the executor's key). Right-click
 never fires the executor.
+
+**Setup** mode: the Setup key by the page selector, or hold any executor (or an
+empty slot, or a knob) in the playback bar or Playbacks window. While it is on,
+a bar floats at the top of the screen; tap **Done** on it, or press Esc, to leave.
+In Setup, tapping an executor opens its settings and dragging moves it.
 
 The pop-up follows MA3's Assign menu:
 
