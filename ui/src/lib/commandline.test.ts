@@ -147,6 +147,16 @@ describe('store', () => {
       { cmd: 'store_cue', sequence: 2 },
       { cmd: 'edit', op: 'assign', page: 1, slot: 5, assignment: { sequence: 2 }, fader: 'master' }]);
   });
+  it('asks Create second cue or Merge when the executor\'s sequence holds one cue (MA3)', () => {
+    const one = { ...show, sequences: [{ ...show.sequences[0], cues: [show.sequences[0].cues[0]] }] };
+    expect(run('Store Executor 1', { show: one })).toEqual({ commands: [], storeAsk: { kind: 'cue', sequence: 1, number: 1, second: true } });
+    expect(run('Store Sequence 1', { show: one }).storeAsk).toEqual({ kind: 'cue', sequence: 1, number: 1, second: true });
+    expect(run('Store Executor 1 /CreateSecondCue', { show: one }).commands).toEqual([{ cmd: 'store_cue', sequence: 1 }]);
+    expect(run('Store Executor 1 /c', { show: one }).commands).toEqual([{ cmd: 'store_cue', sequence: 1 }]);
+    expect(run('Store Executor 1 /merge', { show: one }).commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 1, mode: 'merge' }]);
+    // More than one cue: the next whole cue, no question (MA3).
+    expect(run('Store Executor 1').commands).toEqual([{ cmd: 'store_cue', sequence: 1 }]);
+  });
   it('takes the lowest free sequence number for a new sequence, like MA3', () => {
     const seq = (id: number) => ({ ...show.sequences[0], id });
     const gaps = { ...show, sequences: [seq(1), seq(2), seq(5), seq(9)] };

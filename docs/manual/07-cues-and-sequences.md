@@ -32,7 +32,8 @@ Before you pick one, the sequence on executor 1.1 is selected.
 | `Store Cue 5 "Verse"` | With a name |
 | `Store Cue 2.5` | A cue between 2 and 3 |
 | `Store Sequence 4 Cue 1` | Into sequence 4 (made if new) |
-| **Store**, tap an executor | Next cue in the sequence on that executor. On an empty executor: a new sequence, assigned there |
+| **Store**, tap an executor | Next cue in the sequence on that executor. If that sequence holds only one cue, the Store options pop-up asks first (**Create second cue**, or Merge / Overwrite / Remove into that cue), as MA3 does. On an empty executor: a new sequence, assigned there |
+| `Store Executor 1 /CreateSecondCue` (or `/c`) | Cue 2 without the question |
 | **Store**, tap a row in the *Sequence sheet* | Into that cue |
 | `Store Cue 5 /color /position` | Only those feature groups (filter) |
 | `Store Cue 5 /cueonly` | The change doesn't track into cue 6 |
@@ -51,6 +52,7 @@ pop-up:
 | **Merge** | `/merge` | Adds the programmer to the cue. Values already in the cue are changed in place. |
 | **Overwrite** | `/overwrite` | The cue holds only the programmer from now on. |
 | **Remove** | `/remove` | Takes every attribute the programmer holds *out of* the cue (the values themselves don't matter, only which fixtures and attributes). Also cuts them out of preset and group lines; the rest of a line stays. |
+| **Create second cue** | `/CreateSecondCue`, `/c` | Only when you Store onto an executor (or `Store Sequence n` without a cue number) whose sequence holds one cue: stores the next whole cue. |
 | **Cancel** | | Stores nothing. |
 | Release | `/release` | Not in the pop-up: typed, or set as the Store settings default. Strips what the programmer holds from the cue like Remove, and stores release values instead, so those attributes stop tracking in. |
 

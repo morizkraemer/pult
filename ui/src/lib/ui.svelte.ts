@@ -499,14 +499,15 @@ class Ui {
   }
 
   /** Carries out the Store options pop-up's choice. */
-  async store(ask: StoreAsk, mode: 'merge' | 'overwrite' | 'remove', opts: { cueOnly?: boolean; skipTracked?: boolean; scope?: PresetScope; filter?: PresetKind[] } = {}) {
+  async store(ask: StoreAsk, mode: 'merge' | 'overwrite' | 'remove' | 'second', opts: { cueOnly?: boolean; skipTracked?: boolean; scope?: PresetScope; filter?: PresetKind[] } = {}) {
     try {
       if (ask.kind === 'cue') {
-        await engine.send({ cmd: 'store_cue', sequence: ask.sequence, number: ask.number, mode,
+        // Create second cue: no number, the engine stores the next whole cue.
+        await engine.send({ cmd: 'store_cue', sequence: ask.sequence, ...(mode === 'second' ? {} : { number: ask.number, mode }),
           ...(opts.cueOnly ? { cue_only: true } : {}), ...(opts.skipTracked ? { skip_tracked: true } : {}), ...(shieldOf()), ...(opts.filter?.length ? { filter: opts.filter } : {}), ...(ask.name ? { name: ask.name } : {}) });
         const e = this.editing;
         if (e && e.sequence === ask.sequence && e.number === ask.number) await this.endEdit();
-        this.echo = { text: `Store Cue ${ask.number} /${mode}${opts.cueOnly ? ' /cueonly' : ''}${opts.skipTracked ? ' /skiptracked' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };
+        this.echo = { text: `${mode === 'second' ? `Store Sequence ${ask.sequence} /CreateSecondCue` : `Store Cue ${ask.number} /${mode}`}${opts.cueOnly ? ' /cueonly' : ''}${opts.skipTracked ? ' /skiptracked' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };
       } else {
         await engine.send({ cmd: 'store_preset', preset: ask.preset, mode, ...(opts.scope ? { scope: opts.scope } : {}), ...(ask.name ? { name: ask.name } : {}) });
         this.echo = { text: `Store Preset ${ask.preset} /${mode}${opts.scope ? ` /${opts.scope}` : ''}`, error: false };

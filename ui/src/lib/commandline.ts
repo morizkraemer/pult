@@ -565,11 +565,14 @@ export interface StoreDefaults {
 
 /** Store into something that exists without an option: the Store options pop-up asks. */
 export type StoreAsk =
-  | { kind: 'cue'; sequence: number; number: number; name?: string; cueOnly?: boolean; skipTracked?: boolean; filter?: PresetKind[] }
+  /** second: Store on an executor / sequence whose sequence holds one cue (MA3 offers Create Second Cue). */
+  | { kind: 'cue'; sequence: number; number: number; name?: string; cueOnly?: boolean; skipTracked?: boolean; filter?: PresetKind[]; second?: boolean }
   | { kind: 'preset'; preset: PresetRef; name?: string; scope?: PresetScope };
 export type PresetScope = 'selective' | 'global' | 'universal';
 const SCOPES: PresetScope[] = ['selective', 'global', 'universal'];
 const STORE_MODES = ['merge', 'overwrite', 'remove', 'create'];
+/** MA3 /CreateSecondCue (/C): store the next whole cue into a sequence that holds one cue. */
+const SECOND_CUE = ['createsecondcue', 'c'];
 
 export interface Plan {
   commands: Command[];
@@ -1138,6 +1141,19 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const filter = p.options.filter((o) => o !== 'all' && (PRESET_KINDS as string[]).includes(o)) as PresetKind[];
       const f = filter.length ? { filter } : {};
       const mode = typedMode;
+      // MA3: Store on an executor (or a sequence without a cue number) whose
+      // sequence holds just one cue doesn't know what is meant, so it asks:
+      // Create Second Cue, or Merge / Overwrite / Remove into that cue.
+      // /CreateSecondCue (/C) or a typed mode answers; so does "If not empty".
+      const second = p.options.some((o) => SECOND_CUE.includes(o));
+      const oneCue = (sequence: number): Plan | null => {
+        const cues = ctx.show.sequences.find((s) => s.id === sequence)?.cues ?? [];
+        if (cues.length !== 1 || second) return null;
+        const number = cues[0].number;
+        const m = mode ?? (d && d.ifNotEmpty !== 'ask' ? d.ifNotEmpty : undefined);
+        if (m) return { commands: [{ cmd: 'store_cue', sequence, number, mode: m, ...cueOpts, ...(p.label ? { name: p.label } : {}), ...f }] };
+        return { commands: [], storeAsk: { kind: 'cue', sequence, number, second: true, ...(p.label ? { name: p.label } : {}), ...(typedCueOnly ? { cueOnly: true } : {}), ...(typedSkip !== undefined ? { skipTracked: typedSkip } : {}), ...f } };
+      };
       switch (first.kind) {
         case 'cue': case 'sequence': {
           // Store Cue 5, Store Cue 5 Sequence 2, Store Sequence 2 Cue 5;
@@ -1147,6 +1163,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const editing = ctx.editing && !cue?.spans.length && !obj('sequence') ? ctx.editing : null;
           const sequence = editing ? editing.sequence : cueSequence(ctx, p);
           const number = editing ? editing.number : cue?.spans.length ? single(cue) : undefined;
+          if (number === undefined) { const one = oneCue(sequence); if (one) return one; }
           const exists = number !== undefined && !!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number);
           // Store settings "If not empty" answers instead of the pop-up.
           const m = mode ?? (exists && d && d.ifNotEmpty !== 'ask' ? d.ifNotEmpty : undefined);
@@ -1158,7 +1175,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
           const e = findExecutor(ctx, ref);
           const seq = execSequence(ctx, e);
           if (e && seq == null) throw new Error(`executor ${ref} holds no sequence`);
-          if (seq != null) return { commands: [{ cmd: 'store_cue', sequence: seq, ...(mode ? { mode } : {}), ...cueOpts, ...f }] };
+          if (seq != null) return oneCue(seq) ?? { commands: [{ cmd: 'store_cue', sequence: seq, ...(mode ? { mode } : {}), ...cueOpts, ...(p.label ? { name: p.label } : {}), ...f }] };
           // Empty slot: a new sequence on the lowest free number (MA3 fills gaps), then put it on the executor.
           const id = firstFreeSequence(ctx.show.sequences);
           const { page, slot } = execRef(ctx, ref);

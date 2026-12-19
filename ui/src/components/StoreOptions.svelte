@@ -37,7 +37,7 @@
   const preset = $derived(ask?.kind === 'preset' ? show?.presets.find((p) => presetAddress(p) === ask.preset) : undefined);
   const close = () => (ui.storeAsk = null);
   function presetModeOf(a: PresetRef): PresetScope { const p = show?.presets.find((x) => presetAddress(x) === a || x.id === a); return p ? presetMode(p) : 'selective'; }
-  const go = (mode: 'merge' | 'overwrite' | 'remove') => ask && ui.store(ask, mode, ask.kind === 'cue' ? { cueOnly, skipTracked, filter } : { scope });
+  const go = (mode: 'merge' | 'overwrite' | 'remove' | 'second') => ask && ui.store(ask, mode, ask.kind === 'cue' ? { cueOnly, skipTracked, filter } : { scope });
   const SCOPES: { v: PresetScope; l: string; d: string }[] = [
     { v: 'selective', l: 'Selective', d: 'these fixtures' },
     { v: 'global', l: 'Global', d: 'per fixture type' },
@@ -56,10 +56,13 @@
   <div class="veil" onclick={close}></div>
   <div class="pop" role="dialog" aria-label="Store options">
     <div class="ph">Store options
-      <span class="dim">{#if ask.kind === 'cue'}Cue {cueNum(ask.number)}{cue?.name ? ` ${cue.name}` : ''} · {seq?.id} {seq?.name} exists{:else}Preset {ask.preset}{preset ? ` ${preset.name}` : ''} exists{/if}</span>
+      <span class="dim">{#if ask.kind === 'cue'}{#if ask.second}Sequence {seq?.id} {seq?.name} holds one cue{:else}Cue {cueNum(ask.number)}{cue?.name ? ` ${cue.name}` : ''} · {seq?.id} {seq?.name} exists{/if}{:else}Preset {ask.preset}{preset ? ` ${preset.name}` : ''} exists{/if}</span>
       <span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
-    <div class="modes">
-      <button type="button" class="tile" onclick={() => go('merge')}><span class="l">Merge</span><span class="n">add the programmer</span></button>
+    <div class="modes" class:five={ask.kind === 'cue' && ask.second}>
+      {#if ask.kind === 'cue' && ask.second}
+        <button type="button" class="tile" onclick={() => go('second')}><span class="l">Create second cue</span><span class="n">store cue {cueNum(Math.floor(ask.number) + 1)}</span></button>
+      {/if}
+      <button type="button" class="tile" onclick={() => go('merge')}><span class="l">Merge</span><span class="n">{ask.kind === 'cue' && ask.second ? `into cue ${cueNum(ask.number)}` : 'add the programmer'}</span></button>
       <button type="button" class="tile" onclick={() => go('overwrite')}><span class="l">Overwrite</span><span class="n">replace what it holds</span></button>
       <button type="button" class="tile" onclick={() => go('remove')}><span class="l">Remove</span><span class="n">take the programmer out</span></button>
       <button type="button" class="tile" onclick={close}><span class="l">Cancel</span><span class="n">store nothing</span></button>
@@ -97,6 +100,7 @@
   .ph .dim { font-weight: 400; font-size: 11px; }
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
   .modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px; }
+  .modes.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .modes .tile { height: 64px; }
   .modes .l { font-size: 13px; }
   .row { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px; }
