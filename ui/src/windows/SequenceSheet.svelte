@@ -8,10 +8,10 @@
   // so a tap meant for a cue never changes the whole sequence.
   // Window setting Panels: all, Lines only, or the cue list only (the calm
   // playback list; with Tap again = Go to, a tap on the selected cue goes there).
-  // Size rules from boards 15A/15B: large shows the list beside the panels;
-  // medium puts the cue list on top and Lines / Cue settings in tabs below;
-  // small shows the list and opens a cue pop-up with the same tabs; with the
-  // Lines toggle on (and room for a few rows) small stacks Lines under the list.
+  // Always stacked (Moriz 19 Dec): cue list on top, Lines under it. Large adds
+  // the cue settings row at the bottom; small shows the list and opens a cue
+  // pop-up with Lines / Cue settings tabs; with the Lines toggle on (and room
+  // for a few rows) small stacks Lines under the list too.
   // "Blind edit" is MA3's Edit Cue: the
   // cue goes into the programmer, Blind is on and Preview shows the cue, so
   // the stage keeps what it had until Store.
@@ -537,10 +537,9 @@
   const winCells = cellsContext();
   const W = $derived(layoutPx(winCells, rawW, 0).w);
   const H = $derived(layoutPx(winCells, 0, rawH).h);
-  // Medium stacks list, keys, tabs and a panel, so it needs more height than most windows.
-  // Wide and short (a strip across the screen): list and Lines side by side instead of stacked.
-  const wide = $derived(W >= 640 && H >= 120 && H < 400);
-  const size = $derived(wide ? 'large' : sizeClass(W, H, 340));
+  // No side-by-side or tabbed layout any more: what was medium (and a wide,
+  // short strip) is stacked like large.
+  const size = $derived(sizeClass(W, H, 340) === 'small' ? 'small' : 'large');
   type Tab = 'lines' | 'cue';
   let tab = $state<Tab>('lines');
   let pop = $state(false);
@@ -576,7 +575,7 @@
     return order.filter((k) => keep.has(k));
   };
   // Width each table gets: the whole window (the panels are stacked); the pop-up is about 640 px.
-  const listW = $derived(wide && (showLines || showCueSet) ? W / 2 : W);
+  const listW = $derived(W);
   const cueCols = $derived(pickCols(CUE_ORDER, CUE_PRIO, listW, allCues));
   const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, pop ? 640 : listW, allLines));
 </script>
@@ -704,23 +703,6 @@
     {@render cueHead(seq)}
     {@render cueList(show, seq)}
   </div>
-{:else if wide}
-  <!-- Wide, short window: cue list left; the selected cue's Lines and Cue settings right. -->
-  <div class="cs">
-    <section class="col sl">
-      {@render cueHead(seq)}
-      {@render cueList(show, seq)}
-    </section>
-    <div class="col sr">
-      <!-- Short: Lines and Cue settings share the height as tabs (the medium size's tabs). -->
-      {#if showLines}
-        {@render tabbed(show, seq, Math.max(2, Math.min(cueTiles.length, Math.floor(W / 2 / 130))))}
-      {:else}
-        <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : ''}</span></div>
-        <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, Math.max(2, Math.min(cueTiles.length, Math.floor(W / 2 / 130))))}</div>
-      {/if}
-    </div>
-  </div>
 {:else if size === 'large'}
   <!-- Large (Moriz 13 Dec, layout B): cue list on top, the selected cue's Lines under it, its Cue settings as one row at the bottom. -->
   <div class="stack">
@@ -742,12 +724,6 @@
       
     </section>
     {/if}
-  </div>
-{:else if size === 'medium'}
-  <div class="stack">
-    {@render cueHead(seq)}
-    <div class="half">{@render cueList(show, seq)}</div>
-    {@render tabbed(show, seq, W >= 600 ? 4 : 3)}
   </div>
 {:else}
   <div class="stack">
@@ -804,7 +780,6 @@
 <style>
   .root { height: 100%; min-height: 0; }
   .stack { height: 100%; display: flex; flex-direction: column; min-height: 0; }
-  .half { flex: 1 1 42%; min-height: 72px; display: flex; flex-direction: column; }
   .tabs { display: flex; gap: 2px; padding: 3px 3px 0; flex: none; }
   .tab { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--tile-line); border-bottom: 0; background: #151515; color: var(--dim);
     font-size: 11px; border-radius: 2px 2px 0 0; white-space: nowrap; text-overflow: ellipsis; }
@@ -835,10 +810,6 @@
   .topl.tight { flex: 1 1 58%; max-height: none; min-height: 0; }
   .lines.botl.tight { flex: 1 1 42%; min-height: 0; }
   .cset { flex: none; border-top: 2px solid #3a3a3a; }
-  .cs { height: 100%; display: flex; gap: 2px; min-height: 0; }
-  .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .sl { flex: 1 1 50%; }
-  .sr { flex: 1 1 50%; border-left: 2px solid #3a3a3a; }
   .lines { flex: 1; min-height: 140px; }
   .sub { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px; background: #171717; font-size: 11px; white-space: nowrap; overflow: hidden; }
   .sub b { color: #d6d6d6; font-weight: 600; }

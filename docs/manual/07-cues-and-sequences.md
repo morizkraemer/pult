@@ -223,13 +223,13 @@ tap the **Label** tile): when their names differ the field starts empty
 (**Mixed**) and only what you type goes to all of them. Leaving a name field
 without changing it stores nothing.
 
-Large windows stack them: the cue list on top, the selected cue's Lines under
-it, its Cue settings as one row at the bottom (like MA3, where recipes sit
-under the cues). Medium ones put
-Lines and Cue settings in tabs under the list; small ones stack the list and
-its Lines (when **Lines** is on) and keep Cue settings in the **Edit cue**
-pop-up. Wide but short windows (from 640 px wide) put the list
-and Lines side by side, with Lines and Cue settings as tabs.
+The sheet is always stacked: the cue list on top, the selected cue's Lines
+under it (like MA3, where recipes sit under the cues). Large windows add the
+cue's Cue settings as one row at the bottom; smaller ones keep Cue settings in
+the **Edit cue** pop-up (tap a selected cue again).
+
+A line's **Fade** or **Delay** cell opens the calculator on the first tap, so
+you can time several lines one after the other.
 
 Window settings:
 
