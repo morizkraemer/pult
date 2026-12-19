@@ -1,4 +1,8 @@
 <script lang="ts">
+  // The pop-up can open on the pointerdown of an executor key (Store, tap):
+  // that press's click must not land on the veil and close it again, so the
+  // veil only closes on a press that started on it (as LabelPopup does).
+  let veilDown = false;
   // MA3 asks before a Delete changes the stage output: deleting a sequence
   // that sits on an executor or is running. Delete re-runs the line with
   // /force; /NoConfirmation (or /force) typed on the line skips this.
@@ -19,7 +23,7 @@
 
 {#if ask}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="veil" onclick={() => ui.deleteWith(false)}></div>
+  <div class="veil" onpointerdown={() => (veilDown = true)} onclick={() => { if (veilDown) ui.deleteWith(false); veilDown = false; }}></div>
   <div class="pop" role="dialog" aria-label={title}>
     <div class="ph">{title}
       <span class="dim">changes the stage output</span>

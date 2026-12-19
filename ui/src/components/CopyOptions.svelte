@@ -1,4 +1,8 @@
 <script lang="ts">
+  // The pop-up can open on the pointerdown of an executor key (Store, tap):
+  // that press's click must not land on the veil and close it again, so the
+  // veil only closes on a press that started on it (as LabelPopup does).
+  let veilDown = false;
   // MA3 asks before Copy writes into a pool slot that holds something:
   // Merge (add the source to it) or Overwrite (replace it). A Move onto
   // an executor that holds something asks to swap the two.
@@ -20,7 +24,7 @@
 
 {#if ask}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="veil" onclick={() => ui.copyWith(null)}></div>
+  <div class="veil" onpointerdown={() => (veilDown = true)} onclick={() => { if (veilDown) ui.copyWith(null); veilDown = false; }}></div>
   <div class="pop" role="dialog" aria-label="{ask.verb} options">
     <div class="ph">{ask.verb} options
       <span class="dim">{ask.target} is not empty</span>

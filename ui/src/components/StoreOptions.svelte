@@ -1,4 +1,8 @@
 <script lang="ts">
+  // The pop-up can open on the pointerdown of an executor key (Store, tap):
+  // that press's click must not land on the veil and close it again, so the
+  // veil only closes on a press that started on it (as LabelPopup does).
+  let veilDown = false;
   // MA3's Store options pop-up: storing into a cue or preset that exists
   // asks Merge, Overwrite or Remove. Cues add Cue only (tracking sequences
   // keep the next cue as it was); presets add the preset mode (Selective =
@@ -53,7 +57,7 @@
 
 {#if ask}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="veil" onclick={close}></div>
+  <div class="veil" onpointerdown={() => (veilDown = true)} onclick={() => { if (veilDown) close(); veilDown = false; }}></div>
   <div class="pop" role="dialog" aria-label="Store options">
     <div class="ph">Store options
       <span class="dim">{#if ask.kind === 'cue'}{#if ask.second}Sequence {seq?.id} {seq?.name} holds one cue{:else}Cue {cueNum(ask.number)}{cue?.name ? ` ${cue.name}` : ''} · {seq?.id} {seq?.name} exists{/if}{:else}Preset {ask.preset}{preset ? ` ${preset.name}` : ''} exists{/if}</span>
