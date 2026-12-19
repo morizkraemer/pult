@@ -842,6 +842,14 @@ impl Engine {
             } => st.set_layer(show, layer, &attribute, value).map_err(e)?,
             Command::ProgrammerSync { on } => st.set_programmer_sync(on),
             Command::ProgrammerSingleStep { on } => st.programmer.single_step = on,
+            Command::ProgrammerFeature { feature, pool } => {
+                if feature.is_some() {
+                    st.programmer.feature = feature;
+                }
+                if pool.is_some() {
+                    st.programmer.preset_pool = pool;
+                }
+            }
             Command::RemoveValues { attributes } => st.remove_values(show, &attributes),
             Command::ApplyPresetStepped { preset } => {
                 let id = show

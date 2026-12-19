@@ -251,6 +251,14 @@ pub enum Command {
     ProgrammerSingleStep {
         on: bool,
     },
+    /// Encoder bar feature group and dynamic preset pool, shared by every
+    /// screen. A field left out stays as it is.
+    ProgrammerFeature {
+        #[serde(default)]
+        feature: Option<String>,
+        #[serde(default)]
+        pool: Option<String>,
+    },
     /// MA3 feature group tapped again: the selection's plain values of
     /// these attributes leave the programmer.
     RemoveValues {

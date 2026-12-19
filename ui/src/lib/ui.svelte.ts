@@ -6,7 +6,8 @@ import { engine } from './engine.svelte';
 import { screens } from './screen.svelte';
 import { currentName, parse, pressFunction, plan, tokenize, type Context, type CopyAsk, type CopyOption, type DeleteAsk, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
-import type { Executor, PresetKind } from './types';
+import { untrack } from 'svelte';
+import { PRESET_POOLS, type Executor, type PresetKind } from './types';
 import { phaserEdit } from './phaserEdit.svelte';
 import { patchDraft } from './patchDraft.svelte';
 import { help } from './help.svelte';
@@ -91,20 +92,37 @@ class Ui {
    * from the step bar, or held from a mapped key. */
   stepHeld = $state(false);
   #featureGroup = $state.raw<FeatureGroup>(FEATURE_GROUPS[0]);
-  /** Preset pool shown in Program; follows the feature group, as on MA3. */
-  presetPool = $state<PresetKind>(FEATURE_GROUPS[0].kind);
+  #presetPool = $state<PresetKind>(FEATURE_GROUPS[0].kind);
 
   get featureGroup() { return this.#featureGroup; }
+  /** Preset pool the dynamic preset pools show; follows the feature group, as on MA3. */
+  get presetPool() { return this.#presetPool; }
+  /** Picked on this screen: every screen follows (the engine keeps it, like MA3's user profile). */
+  set presetPool(k: PresetKind) {
+    this.#presetPool = k;
+    engine.fire({ cmd: 'programmer_feature', pool: k });
+  }
   /** Feature group step from a controller key (wraps). */
   stepFeatureGroup(dir: number) {
     const i = FEATURE_GROUPS.indexOf(this.#featureGroup);
     this.featureGroup = FEATURE_GROUPS[(i + dir + FEATURE_GROUPS.length) % FEATURE_GROUPS.length];
   }
+  /** Picked on this screen: every screen follows (the engine keeps it, like MA3's user profile). */
   set featureGroup(g: FeatureGroup) {
-    this.#featureGroup = g; this.presetPool = g.kind; phaserEdit.featureGroup = g;
-    // The Phaser editor follows the feature: an attribute picked on another feature lets go.
-    if (phaserEdit.chosenAttr && !g.attributes.includes(phaserEdit.chosenAttr)) phaserEdit.chosenAttr = null;
+    this.followFeature(g.name, g.kind);
+    engine.fire({ cmd: 'programmer_feature', feature: g.name, pool: g.kind });
   }
+  /** Takes the feature group and dynamic pool the engine holds (picked on
+   * this or another screen) without sending them back. */
+  followFeature(name?: string, pool?: string) { untrack(() => {
+    const g = FEATURE_GROUPS.find((x) => x.name === name);
+    if (g && g !== this.#featureGroup) {
+      this.#featureGroup = g; phaserEdit.featureGroup = g;
+      // The Phaser editor follows the feature: an attribute picked on another feature lets go.
+      if (phaserEdit.chosenAttr && !g.attributes.includes(phaserEdit.chosenAttr)) phaserEdit.chosenAttr = null;
+    }
+    if (pool && PRESET_POOLS.some((p) => p.kind === pool)) this.#presetPool = pool as PresetKind;
+  }); }
 
   context(): Context | null {
     const show = engine.show, st = engine.snap?.state;

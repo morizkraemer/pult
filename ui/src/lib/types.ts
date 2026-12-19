@@ -272,6 +272,9 @@ export interface Programmer {
   sync_off?: boolean;
   /** MA3 Single Step: programmer phasers stand on the step bar's step. */
   single_step?: boolean;
+  /** Encoder bar feature group (name) and dynamic preset pool, shared by every screen. */
+  feature?: string;
+  preset_pool?: string;
 }
 /** `<` rise, `>` fall, `><` edges, `<>` centre. */
 export type Align = 'off' | 'fan' | 'rise' | 'fall' | 'edges' | 'centre';

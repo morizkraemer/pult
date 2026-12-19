@@ -455,6 +455,15 @@ pub struct Programmer {
     /// the step the step bar shows, so each step can be set on its own.
     #[serde(default)]
     pub single_step: bool,
+    /// Encoder bar feature group (its name), shared by every screen like
+    /// MA3's user profile: dynamic preset pools on all screens follow it.
+    /// Kept by Clear (a working preference).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<String>,
+    /// Preset pool the dynamic preset pools show (a preset kind); follows
+    /// `feature`, and a pool's kind buttons can pick another one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset_pool: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -3266,10 +3275,14 @@ impl EngineState {
         let cursor_mode = self.programmer.cursor_mode;
         let sync_off = self.programmer.sync_off;
         let single_step = self.programmer.single_step;
+        let feature = self.programmer.feature.take();
+        let preset_pool = self.programmer.preset_pool.take();
         self.programmer = Programmer {
             cursor_mode,
             sync_off,
             single_step,
+            feature,
+            preset_pool,
             ..Programmer::default()
         };
     }

@@ -26,7 +26,10 @@ Numbered as on MA3: **Preset pool.number**.
 
 The *Presets* window shows one pool, or **dynamic**: it follows the feature
 group picked on the encoder bar. With Color picked, `Preset 3` means 4.3, as
-tapping tile 3 in the dynamic pool does.
+tapping tile 3 in the dynamic pool does. The feature group belongs to the
+programmer, not to one screen: pick Position on any screen and the encoder
+bars and dynamic pools on every screen go to Position too (as on MA3, where
+it is part of the user profile).
 
 Tiles show the preset's mode letter (S, G or U, see below) and ∿ when the
 preset holds a phaser. The pool title shows the Store settings' default mode

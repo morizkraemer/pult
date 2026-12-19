@@ -87,6 +87,12 @@
     hadActive = active;
   });
 
+  // The feature group and dynamic preset pool live in the engine, so a pick
+  // on one screen moves the encoder bar and dynamic pools on every screen.
+  const feature = $derived(engine.snap?.state.programmer.feature);
+  const presetPool = $derived(engine.snap?.state.programmer.preset_pool);
+  $effect(() => { ui.followFeature(feature, presetPool); });
+
   // One browser window is one screen (MA3 screens 1, 2, 3 …): its windows,
   // view buttons and bars come from the show (see lib/screen.svelte.ts).
   const scr = $derived(screens.screen);
