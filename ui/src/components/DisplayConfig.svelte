@@ -29,7 +29,7 @@
     { id: 'workspace', label: 'Workspace', bars: { windows: true, header: true, viewBar: true, commandLine: true }, hint: 'Windows on a grid, with the bars you pick below (MA3 screens 1-5).' },
     { id: 'encoder', label: 'Encoder screen', bars: { ...off, encoderBar: true, playbackBar: false }, hint: 'The encoder bar fills the screen (like MA3 screen 8).' },
     { id: 'playback', label: 'Playback screen', bars: { ...off, encoderBar: false, playbackBar: true }, hint: 'The playback bar fills the screen (like MA3 screen 9).' },
-    { id: 'split', label: 'Encoders + playbacks', bars: { ...off, encoderBar: true, playbackBar: true }, hint: 'Encoder bar and playback bar share the screen (like MA3 screens 10-12). Drag the line between them to divide the height.' },
+    { id: 'split', label: 'Encoders + playbacks', bars: { ...off, encoderBar: true, playbackBar: true }, hint: 'Encoder bar and playback bar share the screen (like MA3 screens 10-12).' },
   ] as const;
   const stype = $derived(s.bars.windows !== false ? 'workspace' : s.bars.encoderBar && s.bars.playbackBar && rights.canProgram ? 'split' : s.bars.encoderBar && !s.bars.playbackBar ? 'encoder' : 'playback');
   const ws = $derived(stype === 'workspace');
@@ -87,7 +87,7 @@
     <span class="k2">Height</span>
     <button type="button" class="btn" class:on={!s.bars.encoderRows} onclick={() => screens.setBars({ encoderRows: undefined })}>Standard</button>
     {#each [3, 4, 5, 6, 7, 8] as n}<button type="button" class="btn" class:on={s.bars.encoderRows === n} onclick={() => screens.setBars({ encoderRows: n })}>{n} rows</button>{/each}
-    <span class="dim">{ws ? 'Taller: bigger keys and encoders.' : 'The divide: the playback bar takes the rest. You can also drag the line between them.'}</span>
+    <span class="dim">{ws ? 'Taller: bigger keys and encoders.' : 'The divide: the playback bar takes the rest.'}</span>
   </div>
   {/if}
   {#if s.bars.playbackBar}

@@ -28,7 +28,7 @@
   import KeyboardDock from './components/KeyboardDock.svelte';
   import KeysPopup from './components/KeysPopup.svelte';
   import { cueNum } from './lib/execDisplay';
-  import { clampEncoderRows, encoderBarPx, ENCODER_ROWS } from './lib/layout';
+  import { encoderBarPx } from './lib/layout';
   import ShortcutKeys from './components/ShortcutKeys.svelte';
 
   engine.connect();
@@ -122,28 +122,6 @@
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
   });
-  // Without windows the playback bar fills and the encoder bar keeps its rows:
-  // the seam between them drags that divide (rows of 64 px).
-  let fillCol = $state<HTMLDivElement | null>(null);
-  let seamDrag = $state(false);
-  function seamDown(e: PointerEvent) {
-    if (!fillCol) return;
-    e.preventDefault();
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    seamDrag = true;
-    const move = (ev: PointerEvent) => {
-      const r = fillCol!.getBoundingClientRect();
-      const h = scr.bars.playbackFirst ? r.bottom - ev.clientY : ev.clientY - r.top;
-      const room = Math.floor((r.height - 64 - 10) / 64);
-      const rows = Math.max(ENCODER_ROWS.min, Math.min(room, clampEncoderRows(h / 64)));
-      if (rows !== (scr.bars.encoderRows ?? 0)) screens.setBars({ encoderRows: rows });
-    };
-    const up = () => { seamDrag = false; el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-  }
   // A new selection (Fixture sheet, groups, Layout, command line, any screen)
   // brings the encoders up; an empty selection goes back to the playbacks.
   let panelSel = '';
@@ -159,10 +137,6 @@
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
 </script>
 
-{#snippet seam()}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="seam" class:on={seamDrag} onpointerdown={seamDown} title="Drag: encoder bar height">{#if seamDrag}<span>Encoder bar {scr.bars.encoderRows ?? 3} rows</span>{/if}</div>
-{/snippet}
 
 <div class="app">
   {#if scr.bars.header !== false}
@@ -203,10 +177,10 @@
       {:else if screens.menu}<Menu />
       {:else if fill === 'encoder'}<EncoderBar fill />
       {:else if fill === 'playback'}
-        <div class="fillcol" bind:this={fillCol}>
-          {#if encOn && !scr.bars.playbackFirst}<EncoderBar height={encPx} />{@render seam()}{/if}
+        <div class="fillcol">
+          {#if encOn && !scr.bars.playbackFirst}<EncoderBar height={encPx} /><div class="rule"></div>{/if}
           <PlaybackBar fill />
-          {#if encOn && scr.bars.playbackFirst}{@render seam()}<EncoderBar height={encPx} />{/if}
+          {#if encOn && scr.bars.playbackFirst}<div class="rule"></div><EncoderBar height={encPx} />{/if}
         </div>
       {:else}<ScreenGrid />{/if}
     </main>
@@ -253,12 +227,8 @@
   /* No window frame around the encoder bar here: the divide is the only line between the bars. */
   .fillcol > :global(.bar) { border: 0; }
   .fillcol { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  /* The divide between the bars without windows: a slim grip, a 24 px touch strip. */
-  .seam { height: 8px; flex: none; position: relative; cursor: row-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
-  .seam::before { content: ''; width: 64px; height: 3px; border-radius: 2px; background: #3a3a3a; }
-  .seam::after { content: ''; position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; }
-  .seam:hover::before, .seam.on::before { background: var(--sel-line); }
-  .seam span { position: absolute; z-index: 3; background: #262626; border: 1px solid var(--sel-line); color: var(--sel); font-size: 11px; padding: 2px 8px; border-radius: 2px; }
+  /* One line between the two bars. */
+  .rule { height: 1px; flex: none; background: #3d3d3d; margin: 3px 0; }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
