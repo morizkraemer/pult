@@ -10,7 +10,7 @@ use crate::attribute::{Attribute, PresetKind};
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -2287,17 +2287,27 @@ pub fn merge_lines(show: &Show, lines: &mut Vec<CueLine>, new: Vec<CueLine>) {
     for n in new {
         match &n.content {
             LineContent::Values(vals) => {
-                if let Some(LineContent::Values(old)) = lines
-                    .iter_mut()
-                    .find(|l| {
-                        l.target == n.target
-                            && matches!(l.content, LineContent::Values(_))
-                            && (l.fade, l.delay, &l.timing) == (n.fade, n.delay, &n.timing)
-                    })
-                    .map(|l| &mut l.content)
-                {
-                    old.extend(vals.clone());
-                    continue;
+                // Change the values in place (one line per target), unless a
+                // later line also sets one of them: later lines win, so the
+                // merged values then go in as a new line at the end.
+                let at = lines.iter().position(|l| {
+                    l.target == n.target
+                        && matches!(l.content, LineContent::Values(_))
+                        && (l.fade, l.delay, &l.timing) == (n.fade, n.delay, &n.timing)
+                });
+                if let Some(i) = at {
+                    let fixtures: BTreeSet<FixtureId> = show.line_targets(&n).into_iter().collect();
+                    let shadowed = lines[i + 1..].iter().any(|l| {
+                        crate::render::line_values(show, l)
+                            .iter()
+                            .any(|(f, a, _)| fixtures.contains(f) && vals.contains_key(a))
+                    });
+                    if !shadowed {
+                        if let LineContent::Values(old) = &mut lines[i].content {
+                            old.extend(vals.clone());
+                        }
+                        continue;
+                    }
                 }
             }
             LineContent::Preset(_) => {

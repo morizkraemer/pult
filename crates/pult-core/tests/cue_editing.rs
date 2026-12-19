@@ -756,3 +756,98 @@ fn merging_again_changes_what_the_cue_shows() {
     assert_eq!(cue_value(&show, 50, 1.0, 21, Attribute::Dimmer), Some(0.2));
     assert!(show.validate().is_empty());
 }
+
+#[test]
+fn merging_an_off_preset_turns_the_cue_off() {
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    show.presets.push(Preset::with_values(
+        60,
+        "Off",
+        PresetKind::Dimmer,
+        [(Attribute::Dimmer, 0.0)].into_iter().collect(),
+        Default::default(),
+        Default::default(),
+    ));
+    let store = |show: &mut Show, st: &EngineState, mode| {
+        store_cue(
+            show,
+            st,
+            50,
+            Some(1.0),
+            None,
+            None,
+            mode,
+            false,
+            &[],
+            pult_core::tracking::Shield::Off,
+        )
+    };
+    st.select_group(&show, 4).unwrap();
+    st.apply_preset(&show, 1).unwrap(); // Full
+    store(&mut show, &st, StoreMode::Create).unwrap();
+    st.clear_all();
+    st.select_group(&show, 4).unwrap();
+    st.apply_preset(&show, 60).unwrap();
+    let r = store(&mut show, &st, StoreMode::Merge);
+    r.unwrap();
+    assert_eq!(cue_value(&show, 50, 1.0, 1, Attribute::Dimmer), Some(0.0));
+}
+
+#[test]
+fn merging_an_off_preset_by_group_or_fixture_over_preset_or_values() {
+    for variant in 0..3 {
+        let mut show = sample_show();
+        let mut st = EngineState::default();
+        show.presets.push(Preset::with_values(
+            60,
+            "Off",
+            PresetKind::Dimmer,
+            [(Attribute::Dimmer, 0.0)].into_iter().collect(),
+            Default::default(),
+            Default::default(),
+        ));
+        let store = |show: &mut Show, st: &EngineState, mode| {
+            store_cue(
+                show,
+                st,
+                50,
+                Some(1.0),
+                None,
+                None,
+                mode,
+                false,
+                &[],
+                pult_core::tracking::Shield::Off,
+            )
+        };
+        // Cue: group 4 (fixtures 1, 2) at Full, by preset or by hand.
+        st.select_group(&show, 4).unwrap();
+        if variant == 1 {
+            st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
+        } else {
+            st.apply_preset(&show, 1).unwrap();
+        }
+        store(&mut show, &st, StoreMode::Create).unwrap();
+        st.clear_all();
+        st.go(&show, 50, 0.0).unwrap();
+        show.refresh_cooked();
+        assert_eq!(dmx(&show, &st, 10.0, DIM1), 255, "variant {variant} before");
+        // Merge Off, selected by fixture (variant 2) or by group.
+        if variant == 2 {
+            st.select(fids([1, 2]));
+        } else {
+            st.select_group(&show, 4).unwrap();
+        }
+        st.apply_preset(&show, 60).unwrap();
+        store(&mut show, &st, StoreMode::Merge).unwrap();
+        show.refresh_cooked();
+        st.clear_all();
+        assert_eq!(
+            cue_value(&show, 50, 1.0, 1, Attribute::Dimmer),
+            Some(0.0),
+            "variant {variant}"
+        );
+        assert_eq!(dmx(&show, &st, 20.0, DIM1), 0, "variant {variant}");
+    }
+}
