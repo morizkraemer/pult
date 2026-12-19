@@ -129,3 +129,23 @@ faders, Go and views; nothing stored).
 
 > **Differs from MA3:** MA3 has users and user profiles. Pult has screen
 > numbers with rights instead; views and screen layouts live in the show.
+
+## Lock the screens and controllers
+
+Tap the **padlock** in the header (or **Menu > Lock**, or press **F9** or
+**Pause** on a keyboard) to open the Lock pop-up. Pick one:
+
+- **Screens + controls**: nothing works until you unlock.
+- **Screens**: touches and keys do nothing; controllers keep playing.
+- **Controls**: controllers do nothing; the screens work. The header shows
+  **CONTROLS LOCKED**; tap it to unlock.
+
+A lock is on every screen at once and survives a reload (it is not saved in
+the show). Locked screens stay visible, dimmed. To unlock, tap the corners in
+order: top left, bottom right, top right, bottom left (the numbers light up;
+a wrong corner or 5 s starts over), or press F9. Faders without motors that
+moved while locked pick up again instead of jumping.
+
+> **Differs from MA3:** MA3's desk lock always locks everything and shows a
+> plain lock page. Pult can lock screens or controllers alone, and the
+> locked screen stays see-through.
