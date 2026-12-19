@@ -247,11 +247,11 @@
     const id = seq.id, i = selLine;
     sendEdits([cue.number, ...otherCues(i).map((c) => c.number)].map((number) => ({ op: 'delete_cue_line', sequence: id, number, index: i }))).then(() => (selLine = null));
   }
-  function lineTime(key: 'fade' | 'delay', v: string) {
-    if (!cue || !seq || !line || selLine === null) return;
-    const n = v.trim() === '' ? undefined : parseFloat(v);
-    if (n !== undefined && !(n >= 0)) return;
-    const l: CueLine = { ...line };
+  /** A line's own fade or delay; undefined = follow the cue's time again. */
+  function lineTime(i: number, key: 'fade' | 'delay', n: number | undefined) {
+    const l0 = cue?.lines[i];
+    if (!cue || !seq || !l0 || (n !== undefined && !(n >= 0))) return;
+    const l: CueLine = { ...l0 };
     if (n === undefined) delete l[key]; else l[key] = n;
     // The line time replaces per-fixture times of that kind (they would win
     // over it); empty = follow the cue's time again.
@@ -260,7 +260,25 @@
       for (const [f, x] of Object.entries(l.timing)) { const y = { ...x }; delete y[key]; if (Object.keys(y).length) t[f as keyof typeof t] = y; }
       if (Object.keys(t).length) l.timing = t; else delete l.timing;
     }
-    putLine(selLine, line, l);
+    putLine(i, l0, l);
+  }
+  // A line's Fade / Delay cell opens the calculator on the first tap (and
+  // selects the line), so several lines can be timed one after the other.
+  // It is the focused value too: a browse encoder steps it by 0.1 s.
+  function openLineTime(i: number, key: 'fade' | 'delay', at: Element) {
+    if (!cue || !seq) return;
+    selLine = i;
+    const sq = seq.id, num0 = cue.number, steps = stepper(0.01);
+    const many = picked.length > 1 ? ` (${picked.length} cues)` : '';
+    const title = `Line ${i + 1} ${key === 'fade' ? 'Fade' : 'Delay'}${many}`;
+    const here = () => (seq?.id === sq && cue?.number === num0 ? cue.lines[i] : undefined);
+    const cur = () => { const l = here(); return l ? l[key] ?? (parseFloat(tm(l, key)) || (cue?.[key] ?? 0)) : 0; };
+    valueFocus.set({ id: `line:${sq}:${num0}:${i}:${key}`, label: title, text: () => `${num(cur())} s`,
+      turn: (d) => { const n = steps(d); if (n && here()) lineTime(i, key, Math.max(0, Math.round((cur() + n * 0.1) * 100) / 100)); },
+      calc: () => openLineTime(i, key, at) });
+    const clear = { label: 'Cue time', run: () => { if (here()) lineTime(i, key, undefined); } };
+    calc.open({ title, kind: 'time', value: cur(), min: 0, unit: 's', anchor: at.getBoundingClientRect(),
+      apply: (v) => { if (here()) lineTime(i, key, v); }, clear, specials: [clear] });
   }
 
   // ---- settings tiles: tap to type a value, Enter or leaving the field stores it.
@@ -408,7 +426,13 @@
   const lineSel: ListSelectOptions = {
     cursorExtra: '[data-cur]',
     order: () => cue?.lines.map((_, i) => String(i)) ?? [],
-    tap: (k, _m, target) => { const i = Number(k); if (lineCommand(i)) return; if (selLine === i) editLineCell(i, target); else selLine = i; },
+    tap: (k, _m, target) => {
+      const i = Number(k);
+      if (lineCommand(i)) return;
+      const tk = target?.closest<HTMLElement>('td[data-k]');
+      if (tk && (tk.dataset.k === 'fade' || tk.dataset.k === 'delay')) return openLineTime(i, tk.dataset.k, tk);
+      if (selLine === i) editLineCell(i, target); else selLine = i;
+    },
     drag: (range, _a, start) => { selLine = Number(start); dropAt = Number(range.at(-1)); },
     dragEnd: (a, b) => {
       dropAt = null;
@@ -615,10 +639,7 @@
               {:else if k === 'target'}{@const st = seq && cue ? recook.of(seq.id, cue.number) : null}<td class="nm pk" data-k="target" class:oodc={!!st?.lines.includes(i)}>{#if st?.lines.includes(i)}<span class="ood" title="Out of date">!</span>{/if}{#if isRecipe(l)}{@render pot()}{/if}{target(s, l)}</td>
               {:else if k === 'content'}<td class="nm pk" data-k="content" class:phz={!!linePhaser(s, l)}>{content(s, l)}</td>
               {:else if k === 'mx'}<td class="nm pk" data-k="mx">{#if l.matricks_pool !== undefined}<span class="yl">MAtricks {l.matricks_pool} {(s.matricks ?? []).find((x) => x.id === l.matricks_pool)?.name ?? ''}</span>{:else if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
-              {:else if selLine === i}
-                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-                <td onclick={(e) => e.stopPropagation()}><input class="m t" inputmode="decimal" data-calc-kind="time" data-calc-title="Line {i + 1} {k === 'fade' ? 'Fade' : 'Delay'}" data-calc-clear="Cue time" min="0" placeholder={num(k === 'fade' ? cue.fade : cue.delay)} value={l[k] ?? tm(l, k)} onchange={(e) => lineTime(k, e.currentTarget.value)} /></td>
-              {:else}<td class="m">{lineTm(l, k)}</td>{/if}
+              {:else}<td class="m" data-k={k}>{lineTm(l, k)}</td>{/if}
             {/each}
             {#if LINE_ORDER.length > lineCols.length || allLines}<td></td>{/if}
           </tr>
@@ -838,7 +859,6 @@
   .grid4 .tile { height: 50px; }
   .tile.on .l { color: var(--run); }
   .tile input { width: 100%; height: 24px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
-  input.t { width: 60px; height: 22px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 4px; font: inherit; }
   .empty { margin: 20px; }
   /* Out of date: a group or preset changed since the cue was cooked (kept on purpose). */
   .ood { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-right: 5px; border-radius: 2px;
