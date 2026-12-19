@@ -383,6 +383,8 @@ export interface Snapshot {
   display_config?: boolean;
   /** The one screen (pultd client id) that acts on controller keys and encoders (input_claim). */
   input_owner?: number | null;
+  /** Screen that gets the command keys (a screen with a command line when the owner has none). */
+  input_keys?: number | null;
   /** The Ableton Link session pultd listens to (Menu > Network). */
   link?: { enabled: boolean; peers: number; tempo: number | null; error: string | null };
 }

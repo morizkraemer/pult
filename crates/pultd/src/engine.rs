@@ -99,6 +99,10 @@ pub struct Engine {
     /// and encoders, oldest first. Only the newest one acts on them, so two
     /// screens never run a turn twice (`input_claim`, snapshot `input_owner`).
     pub input_claims: Vec<u64>,
+    /// Screens that show a command line (`input_claim` cmdline), by
+    /// connection order: command keys go to one of them when the screen
+    /// that takes the encoders has none (Engine::input_keys).
+    pub cmdline_screens: Vec<u64>,
     /// Tests: make the next command ("apply") or every render ("frame")
     /// panic.
     #[cfg(test)]
@@ -200,6 +204,7 @@ impl Engine {
             render_failures: 0,
             display_config: false,
             input_claims: Vec::new(),
+            cmdline_screens: Vec::new(),
             #[cfg(test)]
             crash: None,
             render_cache: Default::default(),
@@ -1181,9 +1186,15 @@ impl Engine {
                 typing,
                 encoders,
             } => {
-                self.input.key_lights = lights;
-                self.input.typing = typing;
-                self.input.encoders_marked = encoders;
+                if let Some(l) = lights {
+                    self.input.key_lights = l;
+                }
+                if let Some(t) = typing {
+                    self.input.typing = t;
+                }
+                if let Some(m) = encoders {
+                    self.input.encoders_marked = m;
+                }
             }
             Command::SetInput { input } => {
                 self.input_error = None;
@@ -1502,6 +1513,7 @@ impl Engine {
             "input": self.input_snapshot(),
             "display_config": self.display_config,
             "input_owner": self.input_owner(),
+            "input_keys": self.input_keys(),
         })
     }
 }
@@ -1511,6 +1523,36 @@ impl Engine {
     /// that claimed them and is still connected.
     pub fn input_owner(&self) -> Option<u64> {
         self.input_claims.last().copied()
+    }
+
+    /// The screen that gets command keys (Store, Clear, Please …), executor
+    /// keys that complete a typed command and Select: the owner when it
+    /// shows a command line, else a screen with one (one that wants input
+    /// first, newest claim first; else the one connected first), else the
+    /// owner. So routing the encoders to an encoder-only screen doesn't
+    /// take Store and Clear away from the screen you type on.
+    pub fn input_keys(&self) -> Option<u64> {
+        let owner = self.input_owner();
+        if owner.is_some_and(|o| self.cmdline_screens.contains(&o)) {
+            return owner;
+        }
+        self.input_claims
+            .iter()
+            .rev()
+            .find(|c| self.cmdline_screens.contains(c))
+            .or(self.cmdline_screens.first())
+            .copied()
+            .or(owner)
+    }
+
+    /// A screen shows a command line (`on`) or not.
+    pub fn set_cmdline(&mut self, client: u64, on: bool) {
+        let has = self.cmdline_screens.contains(&client);
+        if on && !has {
+            self.cmdline_screens.push(client);
+        } else if !on && has {
+            self.cmdline_screens.retain(|&c| c != client);
+        }
     }
 
     /// A screen wants controller keys and encoders (`on`) or lets them go.
@@ -1649,6 +1691,31 @@ mod tests {
         assert_eq!(e.input_owner(), Some(1));
         e.claim_input(1, false, false);
         assert_eq!(e.input_owner(), None);
+    }
+
+    #[test]
+    fn command_keys_go_to_a_screen_with_a_command_line() {
+        let mut e = engine();
+        // Screen 1 types commands, screen 2 is an encoder screen that took
+        // the controller: encoders to 2, command keys stay on 1.
+        e.set_cmdline(1, true);
+        e.claim_input(2, true, true);
+        assert_eq!(e.input_owner(), Some(2));
+        assert_eq!(e.input_keys(), Some(1));
+        assert_eq!(e.snapshot()["input_keys"], 1);
+        // The owner has a command line too: it gets both.
+        e.set_cmdline(2, true);
+        assert_eq!(e.input_keys(), Some(2));
+        // No screen with a command line: the owner.
+        e.set_cmdline(1, false);
+        e.set_cmdline(2, false);
+        assert_eq!(e.input_keys(), Some(2));
+        // Two other screens with one: the one that wants input wins.
+        e.set_cmdline(3, true);
+        e.set_cmdline(4, true);
+        assert_eq!(e.input_keys(), Some(3));
+        e.claim_input(4, true, false);
+        assert_eq!(e.input_keys(), Some(4));
     }
 
     #[test]

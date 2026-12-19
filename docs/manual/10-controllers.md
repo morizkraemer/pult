@@ -75,6 +75,13 @@ screens never run a key or a turn twice, and the select encoder only turns
 the value tapped on the acting screen. Faders and executor keys act in the
 engine and don't need it.
 
+If the acting screen has no command line (an encoder or playback screen,
+Menu > Configure display), its command keys (Store, Clear, Please …), and
+executor keys that finish a typed command, go to a screen that shows a
+command line instead, so you can route the encoders to a small screen and
+still press Store and Clear for the screen you type on. Encoders, knob
+pushes and cue lists stay on the acting screen.
+
 ## Surfaces define the executors
 
 *Menu > Surfaces* (a Pult addition; MA3's executor rows come from its

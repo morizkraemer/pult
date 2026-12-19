@@ -146,17 +146,31 @@ fn worker(engine: Shared, rx: Receiver<Msg>, outputs: Outputs, events: broadcast
             vec![]
         };
         send_feedback(&outputs, feedback);
-        let (screen, owner) = {
+        let (screen, owner, keys) = {
             let mut e = crate::engine::lock(&engine);
-            (std::mem::take(&mut e.screen_events), e.input_owner())
+            (std::mem::take(&mut e.screen_events), e.input_owner(), e.input_keys())
         };
         for ev in screen {
             let mut v = serde_json::to_value(&ev).unwrap_or_default();
             v["type"] = "input".into();
-            // Only this screen acts on it (Engine::input_claims).
-            v["to"] = owner.into();
+            // Only this screen acts on it (Engine::input_claims): encoders,
+            // knob pushes and cue lists to the one that took the controller,
+            // command keys to the one you type on (Engine::input_keys).
+            v["to"] = if to_keys_screen(&ev) { keys } else { owner }.into();
             let _ = events.send(v.to_string());
         }
+    }
+}
+
+/// Goes to the screen with the command line rather than the one with the
+/// encoders: command keys (not a knob's push, Calc / Calc n, or the list
+/// cursor's tap), executor keys completing a typed command, and Select.
+fn to_keys_screen(ev: &pult_core::input::ScreenEvent) -> bool {
+    use pult_core::input::ScreenEvent as E;
+    match ev {
+        E::Key { key, .. } => !(key == "Calc" || key.starts_with("Calc ") || key == "Cursor tap"),
+        E::Object { .. } | E::Select { .. } => true,
+        E::Encoder { .. } | E::CueList { .. } => false,
     }
 }
 

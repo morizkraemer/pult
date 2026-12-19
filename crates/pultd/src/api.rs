@@ -597,18 +597,21 @@ pub enum Command {
         #[serde(default)]
         off: Option<bool>,
     },
-    /// Command key lights from the screen with controller input on, by
-    /// key label; keys bound to a controller show them.
+    /// Command key lights, by key label, from the screen that gets the
+    /// command keys (`input_keys`); keys bound to a controller show them.
+    /// Each part is left out by a screen that doesn't own it: the encoders
+    /// come from the screen that takes the encoders (`input_owner`).
     KeyLights {
-        lights: std::collections::BTreeMap<String, pult_core::input::Light>,
+        #[serde(default)]
+        lights: Option<std::collections::BTreeMap<String, pult_core::input::Light>>,
         /// A command is typed: executor keys and ring pads name their
         /// executor for it instead of pressing it.
         #[serde(default)]
-        typing: bool,
+        typing: Option<bool>,
         /// Encoder bar encoders (1-6) whose attribute has a programmer
         /// value: their knobs' rings blink in Encoders mode.
         #[serde(default)]
-        encoders: Vec<u8>,
+        encoders: Option<Vec<u8>>,
     },
 }
 
@@ -713,7 +716,10 @@ impl Drop for ClientGuard {
     fn drop(&mut self) {
         self.0.lock().unwrap().remove(&self.1);
         // Keys and encoders go back to the screen that claimed them before.
-        crate::engine::lock(&self.2).claim_input(self.1, false, false);
+        let mut e = crate::engine::lock(&self.2);
+        e.claim_input(self.1, false, false);
+        e.set_cmdline(self.1, false);
+        drop(e);
         // Controllers this screen read in its browser go back to this machine.
         crate::input::set_remote(self.1, &[], &[], None);
     }
@@ -862,15 +868,18 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
     let mut engine = crate::engine::lock(&state.engine);
     let mut clients = state.clients.lock().unwrap();
     match cmd {
-        // `input_claim {on, take}`: this screen wants controller keys and
-        // encoders or lets them go; one screen acts on them (see
-        // Engine::claim_input). Replies with this screen's client id and
+        // `input_claim {on, take, cmdline}`: this screen wants controller
+        // keys and encoders or lets them go; one screen acts on them (see
+        // Engine::claim_input). `cmdline`: it shows a command line, so it
+        // can get the command keys when the owner has none
+        // (Engine::input_keys). Replies with this screen's client id and
         // the owner now.
         "input_claim" => {
             clients.get(&client)?;
             let flag = |k: &str| raw.get(k).and_then(Value::as_bool).unwrap_or(false);
             engine.claim_input(client, flag("on"), flag("take"));
-            ok(json!({ "client": client, "owner": engine.input_owner() }))
+            engine.set_cmdline(client, flag("cmdline"));
+            ok(json!({ "client": client, "owner": engine.input_owner(), "keys": engine.input_keys() }))
         }
         "identify" => {
             let c = clients.get_mut(&client)?;

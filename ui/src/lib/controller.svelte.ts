@@ -8,6 +8,11 @@
 // never takes it from another) and sends each key and turn to that screen
 // only (`to`). It is a setting of this browser per screen number; on by
 // default on screen 1.
+//
+// Command keys (Store, Clear, Please …) go to the screen you type on: when
+// the screen that took the controller shows no command line (an encoder
+// screen), pultd sends them to one that does (`input_keys`), so the other
+// screen keeps its Store and Clear (Moriz, 19 Dec).
 
 import { cursor, LIST_CURSOR } from './cursor.svelte';
 import { SvelteSet } from 'svelte/reactivity';
@@ -19,6 +24,7 @@ import { commandKey, HOLD_MS } from './commandKeys';
 import { gamepadChanges } from './input';
 import { focus } from './focus.svelte';
 import { calc } from './calc.svelte';
+import { rights } from './rights.svelte';
 
 /** Two knob pushes within this = Coarse / Fine. */
 const DOUBLE_MS = 350;
@@ -71,6 +77,16 @@ class Controller {
     const owner = engine.snap?.input_owner;
     return owner == null || owner === this.#client;
   }
+  /** This screen shows a command line (pultd sends it the command keys
+   *  when the screen with the encoders has none). */
+  get hasCmdline(): boolean { return !!screens.screen.bars.commandLine && rights.canProgram; }
+  /** Command keys act here: pultd picked this screen (snapshot
+   *  `input_keys`; older pultd: the screen that takes input). */
+  get takesKeys(): boolean {
+    const snap = engine.snap;
+    if (!snap || !('input_keys' in snap)) return this.takesInput;
+    return snap.input_keys != null && snap.input_keys === this.#client;
+  }
   /** Another screen has them although this one wants them. */
   get otherTakes(): boolean { return this.wantsInput && !this.takesInput; }
   /** On: this screen takes them now (from any other screen). Off: lets go. */
@@ -82,7 +98,7 @@ class Controller {
 
   private claim(on: boolean, take: boolean) {
     if (!engine.connected) return;
-    engine.send({ cmd: 'input_claim', on, take })
+    engine.send({ cmd: 'input_claim', on, take, cmdline: this.hasCmdline })
       .then((r: { client?: number }) => { if (typeof r?.client === 'number') this.#client = r.client; })
       .catch((e) => console.warn('input_claim', e.message));
   }
@@ -93,6 +109,7 @@ class Controller {
     $effect.root(() => {
       $effect(() => {
         const want = this.wantsInput;
+        void this.hasCmdline;
         if (engine.connected) this.claim(want, false);
       });
     });
@@ -101,7 +118,8 @@ class Controller {
   /** `{type: "input", target: "key"|"encoder", …}` from the engine. */
   handle(msg: { target: string; key?: string; pressed?: boolean; index?: number; delta?: number; text?: string; executor?: number; goto?: boolean; to?: number | null }) {
     // pultd names the one screen that acts (older pultd: none named).
-    if (msg.to != null ? msg.to !== this.#client || !this.wantsInput : !this.takesInput) return;
+    // A screen with a command line gets command keys without wanting input.
+    if (msg.to != null ? msg.to !== this.#client || !(this.wantsInput || this.hasCmdline) : !this.takesInput) return;
     // An open Dropdown (cue list, pickers) takes the browse encoder and the
     // list cursor; the encoder push (Calc), Please and Cursor tap pick.
     if (cursor.modal) {
@@ -197,17 +215,23 @@ class Controller {
     $effect.root(() => {
       $effect(() => {
         if (!engine.connected) { last = ''; return; }
-        if (!this.takesInput) return;
-        const labels = new Set<string>();
-        for (const b of engine.show?.input?.bindings ?? []) if (b.target.kind === 'key') labels.add(b.target.key);
-        const lights = keyLights(labels, this.lightState);
-        // A typed command: executor keys and pads complete it instead of pressing.
-        const typing = !!ui.line.trim() || !!ui.pick;
-        const encoders = this.marked;
-        const j = JSON.stringify([lights, typing, encoders]);
+        // Key lights from the screen that gets the command keys, encoder
+        // marks from the one that takes the encoders (may be two screens).
+        const keys = this.takesKeys, encs = this.takesInput;
+        if (!keys && !encs) { last = ''; return; }
+        const msg: { cmd: string; lights?: unknown; typing?: boolean; encoders?: number[] } = { cmd: 'key_lights' };
+        if (keys) {
+          const labels = new Set<string>();
+          for (const b of engine.show?.input?.bindings ?? []) if (b.target.kind === 'key') labels.add(b.target.key);
+          msg.lights = keyLights(labels, this.lightState);
+          // A typed command: executor keys and pads complete it instead of pressing.
+          msg.typing = !!ui.line.trim() || !!ui.pick;
+        }
+        if (encs) msg.encoders = this.marked;
+        const j = JSON.stringify(msg);
         if (j === last) return;
         last = j;
-        engine.fire({ cmd: 'key_lights', lights, typing, encoders });
+        engine.fire(msg);
       });
     });
   }
