@@ -52,8 +52,9 @@
   // fill: the screen has no window area, so the bar takes the free height.
   // height: the docked bar's height in px (Configure display: Encoder bar rows).
   let { inWindow = false, fill = false, height }: { inWindow?: boolean; fill?: boolean; height?: number } = $props();
-  // The two key rows grow with a taller bar (Moriz: too small to hit), 34-56 px.
-  const rowH = $derived(Math.round(Math.max(34, Math.min(56, (rawH || 200) * 0.17))));
+  // The two key rows grow with a taller bar (Moriz: too small to hit), 34-80 px;
+  // they take a bigger share than the encoders (Moriz: less encoder space is fine).
+  const rowH = $derived(Math.round(Math.max(34, Math.min(80, (rawH || 200) * 0.28))));
   // Board B: large ≥ 1100 px, medium ≥ 620 px, else small.
   // A short window (2 rows) has no room for the three large rows.
   const size = $derived<'L' | 'M' | 'S'>((W === 0 || W >= 1100) && (!(inWindow || fill) || H === 0 || H >= 170) ? 'L' : W >= 620 ? 'M' : 'S');
