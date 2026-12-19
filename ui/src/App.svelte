@@ -250,6 +250,8 @@
   .brand { color: #d6d6d6; font-weight: 600; font-size: 12px; }
   .bright { color: #d6d6d6; }
   .body { flex: 1; min-height: 0; display: flex; gap: 2px; }
+  /* No window frame around the encoder bar here: the divide is the only line between the bars. */
+  .fillcol > :global(.bar) { border: 0; }
   .fillcol { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   /* The divide between the bars without windows: a slim grip, a 24 px touch strip. */
   .seam { height: 8px; flex: none; position: relative; cursor: row-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
@@ -265,7 +267,7 @@
   .corner { position: fixed; top: 0; right: 0; z-index: 5; }
   .corner .hm { height: 22px; padding: 0 8px; font-size: 10px; opacity: .75; border-radius: 0 0 0 4px; }
   .setupbar { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 12px;
-    padding: 4px 4px 4px 14px; background: #1d1a10; border: 1px solid var(--sel-line); border-radius: 3px; box-shadow: 0 6px 24px rgba(0, 0, 0, .7); font-size: 12px; color: #d6d6d6; white-space: nowrap; }
+    padding: 4px 4px 4px 14px; background: #171717; border: 1px solid #555; border-radius: 2px; box-shadow: 0 6px 24px rgba(0, 0, 0, .7); font-size: 12px; color: #d6d6d6; white-space: nowrap; }
   .setupbar b { color: var(--sel); font-weight: 600; }
   .setupbar button { height: 40px; min-width: 88px; font-size: 13px; }
   .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel-line); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
