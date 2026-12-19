@@ -546,6 +546,8 @@ export interface Context {
   stepped?: boolean;
   /** Store settings (MA3 Store Settings pop-up): what Store does without options. */
   storeDefaults?: StoreDefaults;
+  /** What the Store options pop-up was answered with per one-cue sequence (MA3 remembers it): no second ask. */
+  oneCueChoice?: Record<number, 'merge' | 'overwrite' | 'remove'>;
   /** Views, macros and layouts as the screen has them (kept in the ui map, not the show), for taken slots and names. */
   pools?: UiPools;
   /** Sequences playing now, so Delete can ask before it changes the stage output. */
@@ -1150,7 +1152,7 @@ export function plan(p: Parsed, ctx: Context): Plan {
         const cues = ctx.show.sequences.find((s) => s.id === sequence)?.cues ?? [];
         if (cues.length !== 1 || second) return null;
         const number = cues[0].number;
-        const m = mode ?? (d && d.ifNotEmpty !== 'ask' ? d.ifNotEmpty : undefined);
+        const m = mode ?? ctx.oneCueChoice?.[sequence] ?? (d && d.ifNotEmpty !== 'ask' ? d.ifNotEmpty : undefined);
         if (m) return { commands: [{ cmd: 'store_cue', sequence, number, mode: m, ...cueOpts, ...(p.label ? { name: p.label } : {}), ...f }] };
         return { commands: [], storeAsk: { kind: 'cue', sequence, number, second: true, ...(p.label ? { name: p.label } : {}), ...(typedCueOnly ? { cueOnly: true } : {}), ...(typedSkip !== undefined ? { skipTracked: typedSkip } : {}), ...f } };
       };

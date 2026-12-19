@@ -154,6 +154,9 @@ describe('store', () => {
     expect(run('Store Executor 1 /CreateSecondCue', { show: one }).commands).toEqual([{ cmd: 'store_cue', sequence: 1 }]);
     expect(run('Store Executor 1 /c', { show: one }).commands).toEqual([{ cmd: 'store_cue', sequence: 1 }]);
     expect(run('Store Executor 1 /merge', { show: one }).commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 1, mode: 'merge' }]);
+    // The pop-up's answer is remembered for that sequence (MA3).
+    expect(run('Store Executor 1', { show: one, oneCueChoice: { 1: 'merge' } }).commands).toEqual([{ cmd: 'store_cue', sequence: 1, number: 1, mode: 'merge' }]);
+    expect(run('Store Executor 1 /c', { show: one, oneCueChoice: { 1: 'merge' } }).commands).toEqual([{ cmd: 'store_cue', sequence: 1 }]);
     // More than one cue: the next whole cue, no question (MA3).
     expect(run('Store Executor 1').commands).toEqual([{ cmd: 'store_cue', sequence: 1 }]);
   });

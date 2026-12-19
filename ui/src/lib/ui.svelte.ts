@@ -71,6 +71,8 @@ class Ui {
   }
   /** Store options pop-up: storing into something that exists. */
   storeAsk = $state<StoreAsk | null>(null);
+  /** Merge / Overwrite / Remove picked for a one-cue sequence: the next Store onto it does the same without asking (MA3). Until reload; /c still makes cue 2. */
+  oneCueChoice: Record<number, 'merge' | 'overwrite' | 'remove'> = {};
   /** Copy / Move onto a taken slot: the line and what the pop-up offers. */
   copyAsk = $state<(CopyAsk & { text: string; verb: string }) | null>(null);
   /** Delete of sequences on executors or running: the pop-up asks first. */
@@ -139,6 +141,7 @@ class Ui {
       matricks: st?.programmer.matricks,
       stepped: this.stepHeld,
       storeDefaults: storePrefs.get(),
+      oneCueChoice: this.oneCueChoice,
       pools: { view: screens.views, macro: this.macros, layout: readLayouts(show.ui) },
       running: engine.snap?.playbacks.map((pb) => pb.sequence) ?? [],
     };
@@ -505,6 +508,7 @@ class Ui {
         // Create second cue: no number, the engine stores the next whole cue.
         await engine.send({ cmd: 'store_cue', sequence: ask.sequence, ...(mode === 'second' ? {} : { number: ask.number, mode }),
           ...(opts.cueOnly ? { cue_only: true } : {}), ...(opts.skipTracked ? { skip_tracked: true } : {}), ...(shieldOf()), ...(opts.filter?.length ? { filter: opts.filter } : {}), ...(ask.name ? { name: ask.name } : {}) });
+        if (ask.second && mode !== 'second') this.oneCueChoice[ask.sequence] = mode;
         const e = this.editing;
         if (e && e.sequence === ask.sequence && e.number === ask.number) await this.endEdit();
         this.echo = { text: `${mode === 'second' ? `Store Sequence ${ask.sequence} /CreateSecondCue` : `Store Cue ${ask.number} /${mode}`}${opts.cueOnly ? ' /cueonly' : ''}${opts.skipTracked ? ' /skiptracked' : ''}${(opts.filter ?? []).map((f) => ` /${f}`).join('')}`, error: false };

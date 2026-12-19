@@ -52,7 +52,7 @@ pop-up:
 | **Merge** | `/merge` | Adds the programmer to the cue. Values already in the cue are changed in place. |
 | **Overwrite** | `/overwrite` | The cue holds only the programmer from now on. |
 | **Remove** | `/remove` | Takes every attribute the programmer holds *out of* the cue (the values themselves don't matter, only which fixtures and attributes). Also cuts them out of preset and group lines; the rest of a line stays. |
-| **Create second cue** | `/CreateSecondCue`, `/c` | Only when you Store onto an executor (or `Store Sequence n` without a cue number) whose sequence holds one cue: stores the next whole cue. |
+| **Create second cue** | `/CreateSecondCue`, `/c` | Only when you Store onto an executor (or `Store Sequence n` without a cue number) whose sequence holds one cue: stores the next whole cue. Merge, Overwrite or Remove picked there is remembered for that sequence (until reload), so the next Store onto it does the same without asking; `/c` still makes cue 2. |
 | **Cancel** | | Stores nothing. |
 | Release | `/release` | Not in the pop-up: typed, or set as the Store settings default. Strips what the programmer holds from the cue like Remove, and stores release values instead, so those attributes stop tracking in. |
 
