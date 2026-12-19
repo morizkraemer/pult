@@ -897,7 +897,9 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
             let flag = |k: &str| raw.get(k).and_then(Value::as_bool).unwrap_or(false);
             engine.claim_input(client, flag("on"), flag("take"));
             engine.set_cmdline(client, flag("cmdline"));
-            ok(json!({ "client": client, "owner": engine.input_owner(), "keys": engine.input_keys() }))
+            ok(
+                json!({ "client": client, "owner": engine.input_owner(), "keys": engine.input_keys() }),
+            )
         }
         "identify" => {
             let c = clients.get_mut(&client)?;

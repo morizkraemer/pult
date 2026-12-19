@@ -4347,7 +4347,15 @@ pub fn store_cue_with(
                     let keys = programmer_keys(&snapshot, &prog_lines, &prog_values);
                     crate::tracking::strip_keys(&snapshot, &mut c.lines, &keys);
                 }
-                _ => crate::edit::merge_lines(&snapshot, &mut c.lines, lines),
+                _ => {
+                    // MA3 Merge: the programmer's values win. Take what it
+                    // holds out of the cue's lines first (a preset line keeps
+                    // its link for the rest), else a hand value merged into an
+                    // earlier values line stays under a later preset line.
+                    let keys = programmer_keys(&snapshot, &prog_lines, &prog_values);
+                    crate::tracking::strip_keys(&snapshot, &mut c.lines, &keys);
+                    crate::edit::merge_lines(&snapshot, &mut c.lines, lines);
+                }
             }
             if let Some(n) = name {
                 c.name = n;

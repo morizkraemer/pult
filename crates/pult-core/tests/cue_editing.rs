@@ -682,3 +682,77 @@ fn old_float_noise_cue_numbers_round_on_load() {
     assert_eq!(show.sequences[0].cues[0].number, 2.1);
     assert_eq!(show.sequences[0].cues[0].track_until, Some(3.0));
 }
+
+/// What a cue shows for one fixture and attribute: the last line holding it wins.
+fn cue_value(show: &Show, seq: u32, cue: f64, f: u32, a: Attribute) -> Option<f32> {
+    let c = show
+        .sequence(seq)
+        .unwrap()
+        .cues
+        .iter()
+        .find(|c| c.number == cue)
+        .unwrap();
+    let mut out = None;
+    for l in &c.lines {
+        for (ff, aa, v) in pult_core::render::line_values(show, l) {
+            if ff == fid(f) && aa == a {
+                out = Some(v);
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn merging_again_changes_what_the_cue_shows() {
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    let store = |show: &mut Show, st: &EngineState, mode| {
+        store_cue(
+            show,
+            st,
+            50,
+            Some(1.0),
+            None,
+            None,
+            mode,
+            false,
+            &[],
+            pult_core::tracking::Shield::Off,
+        )
+        .unwrap();
+    };
+    // Cue 1: Wash 1 dimmer by hand.
+    st.select(fids([21]));
+    st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
+    store(&mut show, &st, StoreMode::Create);
+    // Merge 1: dimmer from a preset (Half).
+    st.clear_all();
+    st.select(fids([21]));
+    st.apply_preset(&show, 6).unwrap();
+    store(&mut show, &st, StoreMode::Merge);
+    assert_eq!(cue_value(&show, 50, 1.0, 21, Attribute::Dimmer), Some(0.5));
+    // Merge 2: dimmer by hand again. The new value must show, not the preset.
+    st.clear_all();
+    st.select(fids([21]));
+    st.set_attribute(&show, Attribute::Dimmer, 0.2).unwrap();
+    store(&mut show, &st, StoreMode::Merge);
+    assert_eq!(cue_value(&show, 50, 1.0, 21, Attribute::Dimmer), Some(0.2));
+    // Merge 3: a colour preset, then a hand colour on top.
+    st.clear_all();
+    st.select(fids([21]));
+    st.apply_preset(&show, 2).unwrap();
+    store(&mut show, &st, StoreMode::Merge);
+    st.clear_all();
+    st.select(fids([21]));
+    st.set_attribute(&show, Attribute::ColorG, 0.7).unwrap();
+    store(&mut show, &st, StoreMode::Merge);
+    assert_eq!(cue_value(&show, 50, 1.0, 21, Attribute::ColorG), Some(0.7));
+    assert_eq!(
+        cue_value(&show, 50, 1.0, 21, Attribute::ColorR),
+        Some(1.0),
+        "the rest of Red stays"
+    );
+    assert_eq!(cue_value(&show, 50, 1.0, 21, Attribute::Dimmer), Some(0.2));
+    assert!(show.validate().is_empty());
+}

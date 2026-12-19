@@ -148,7 +148,11 @@ fn worker(engine: Shared, rx: Receiver<Msg>, outputs: Outputs, events: broadcast
         send_feedback(&outputs, feedback);
         let (screen, owner, keys) = {
             let mut e = crate::engine::lock(&engine);
-            (std::mem::take(&mut e.screen_events), e.input_owner(), e.input_keys())
+            (
+                std::mem::take(&mut e.screen_events),
+                e.input_owner(),
+                e.input_keys(),
+            )
         };
         for ev in screen {
             let mut v = serde_json::to_value(&ev).unwrap_or_default();
