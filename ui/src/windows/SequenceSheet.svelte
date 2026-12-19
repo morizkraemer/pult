@@ -169,6 +169,19 @@
       ...otherCues(i).map((c) => ({ op: 'put_cue_line', sequence: id, number: c.number, index: i, line: changedParts(prev, next, c.lines[i]) }))]);
   }
 
+  // + Add cue / + Add line take two taps (Moriz 19 Dec: too easy to hit): the
+  // first selects the row ("Tap again to add"), the second adds. No pop-up.
+  // MA3 has no one-tap add row. Anything else, or 4 s, takes the arm away.
+  let armed = $state<'cue' | 'line' | null>(null);
+  let armTimer: ReturnType<typeof setTimeout> | undefined;
+  function armed2(k: 'cue' | 'line', run: () => void) {
+    clearTimeout(armTimer);
+    if (armed === k) { armed = null; run(); return; }
+    armed = k;
+    armTimer = setTimeout(() => (armed = null), 4000);
+  }
+  $effect(() => () => clearTimeout(armTimer));
+
   // ---- sequence buttons
   // The "+ Add cue" row (MA3: the empty row at the end of the sheet): the next
   // whole cue number; Store puts the programmer in, or an empty cue when it is empty.
@@ -650,7 +663,7 @@
       </tr>
       {#if !listOnly}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr" data-cur="add" onclick={addCue}><td></td><td colspan={cueCols.length}><span class="plus">+</span> Add cue</td></tr>
+        <tr class="addr" class:arm={armed === 'cue'} data-cur="add" onclick={() => armed2('cue', addCue)}><td></td><td colspan={cueCols.length}><span class="plus">+</span> {armed === 'cue' ? 'Tap again to add a cue' : 'Add cue'}</td></tr>
       {/if}
     </tbody>
   </table></div>
@@ -674,7 +687,7 @@
           </tr>
         {/each}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr" data-cur="add" onclick={() => store('merge')} title="With values in the programmer they go in as a new line; else an empty recipe line (pick a group, preset, MAtricks)"><td></td><td colspan={lineCols.length}><span class="plus">+</span> Add line</td></tr>
+        <tr class="addr" class:arm={armed === 'line'} data-cur="add" onclick={() => armed2('line', () => store('merge'))} title="With values in the programmer they go in as a new line; else an empty recipe line (pick a group, preset, MAtricks)"><td></td><td colspan={lineCols.length}><span class="plus">+</span> {armed === 'line' ? 'Tap again to add a line' : 'Add line'}</td></tr>
       {/if}
     </tbody>
   </table></div>
@@ -731,6 +744,8 @@
   </div>
 {/snippet}
 
+<!-- A tap anywhere else takes the Add arm away. -->
+<svelte:document onpointerdown={(e) => { if (armed && !(e.target as Element).closest?.('tr.addr')) armed = null; }} />
 <div class="root" bind:clientWidth={rawW} bind:clientHeight={rawH}>
 {#if !seq || !show}
   <div class="empty dim">No sequence. Store a cue (Store Cue 1) or pick a sequence in the window settings.</div>
@@ -840,6 +855,7 @@
   /* + Add cue / + Add line: a plain row in white, like MA3's add row (Moriz picked, 13 Dec). */
   tr.addr td { color: #e6e6e6; cursor: pointer; height: 34px; border-top: 1px solid #2a2a2a; border-bottom: 0; }
   tr.addr:hover td { color: var(--sel); }
+  tr.addr.arm td { color: var(--run); background: #16301c; }
   .plus { font-size: 16px; line-height: 1; margin-right: 4px; }
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
   /* Stacked (large): the cue list is only as tall as its rows, up to 35 %; Lines take the rest. */

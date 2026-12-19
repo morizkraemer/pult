@@ -192,7 +192,9 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
     last cue has finished) or **Wait** n s (turn off n s after the last cue
     started). Tap the cell to change it.
   - **+ Add cue**: stores the programmer as a new cue after the last one (an
-    empty programmer makes an empty cue).
+    empty programmer makes an empty cue). **+ Add cue** and **+ Add line**
+    take two taps: the first turns the row green ("Tap again to add"), the
+    second adds. A tap anywhere else, or 4 s, cancels.
 - **Lines** of the selected cue (recipes): target, content, own timing. Tap a
   line to open it in the line editor; drag a line onto another to move it;
   **+ Add line** merges the programmer as a new line. With an empty
