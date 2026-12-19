@@ -15,10 +15,10 @@
   let fillH = $state(0);
   const surface = $derived(pickSurface(engine.show, bars.playbackSurface));
   const rows = $derived(bars.playbackRows ?? 1);
-  const height = $derived(fill ? fillH : rows * 64 + (bars.pageTop ? 42 : 0));
+  const height = $derived(fill ? fillH : rows * 64 + (bars.pageKeys === 'top' ? 42 : 0));
   // Controls (or Auto) when they fit, else labels (lib/controllers fitDisplay).
   // Page keys on top take a 40 px strip from the surface's height.
-  const surfH = $derived((fill ? fillH : height) - (bars.pageTop ? 42 : 0));
+  const surfH = $derived((fill ? fillH : height) - (bars.pageKeys === 'top' ? 42 : 0));
   const display = $derived(fitDisplay(bars.playbackDisplay, surface ? surfaceGrid(surface) : null, surfH));
 </script>
 
@@ -28,8 +28,12 @@
 {/snippet}
 {#snippet bo()}<button type="button" class="tile c bo" class:on={engine.snap?.state.blackout} onclick={() => engine.fire({ cmd: 'blackout', on: !engine.snap?.state.blackout })}>B.O.</button>{/snippet}
 
-<section class="pbar" class:fill class:top={bars.pageTop} aria-label="Playback bar" style={fill ? '' : `height:${height}px`} bind:clientHeight={fillH}>
-  {#if bars.pageTop}
+<section class="pbar" class:fill class:top={bars.pageKeys === 'top'} aria-label="Playback bar" style={fill ? '' : `height:${height}px`} bind:clientHeight={fillH}>
+  {#if bars.pageKeys === 'off'}
+    <!-- Page keys Off: Setup and the page sit beside the Menu key (App). -->
+    <div class="lb">{@render surf()}</div>
+    {#if bars.grandMaster !== false}<div class="rt">{@render bo()}</div>{/if}
+  {:else if bars.pageKeys === 'top'}
     <!-- Page keys as a strip over the surface (Configure display: Page keys Top). -->
     <div class="strip">
       <div class="gs"><ExecSetupToggle size="fill" /></div>

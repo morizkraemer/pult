@@ -28,6 +28,7 @@
   import KeyboardDock from './components/KeyboardDock.svelte';
   import KeysPopup from './components/KeysPopup.svelte';
   import { cueNum } from './lib/execDisplay';
+  import { pageName } from './lib/executors';
   import { clampEncoderRows, encoderBarPx, ENCODER_ROWS } from './lib/layout';
   import ShortcutKeys from './components/ShortcutKeys.svelte';
 
@@ -116,6 +117,10 @@
   // Order of the two bars (Configure display: Encoders on top / Playbacks on top).
   const order = $derived(scr.bars.playbackFirst ? (['playback', 'encoder'] as const) : (['encoder', 'playback'] as const));
   const encPx = $derived(encoderBarPx(scr.bars));
+  // Page keys Off: Page and Setup beside the Menu key, while a playback bar shows.
+  const pageOff = $derived(scr.bars.pageKeys === 'off' && pbOn && !screens.menu);
+  const page = $derived(snap?.state.page ?? 1);
+  const pageNm = $derived(pageName(engine.show, page));
   // Without windows the playback bar fills and the encoder bar keeps its rows:
   // the seam between them drags that divide (rows of 64 px).
   let fillCol = $state<HTMLDivElement | null>(null);
@@ -153,6 +158,10 @@
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
 </script>
 
+{#snippet pageKeys()}
+  <button type="button" class="hm" onclick={() => (screens.popup = { kind: 'pages' })} aria-label="Page {page}: open the Pages pool">Page <span class="m">{page}</span>{#if pageNm} · {pageNm}{/if}</button>
+  {#if rights.canProgram}<button type="button" class="hm" class:on={ui.execSetup} aria-pressed={ui.execSetup} onclick={() => (ui.execSetup = !ui.execSetup)}>Setup</button>{/if}
+{/snippet}
 {#snippet seam()}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="seam" class:on={seamDrag} onpointerdown={seamDown} title="Drag: encoder bar height">{#if seamDrag}<span>Encoder bar {scr.bars.encoderRows ?? 3} rows</span>{/if}</div>
@@ -180,9 +189,15 @@
     <button type="button" class="hl" onclick={() => (screens.menu = 'network')}><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span></button>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
     <ShortcutKeys small />
+    {#if pageOff}{@render pageKeys()}{/if}
     <button type="button" class="hm" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>
   </header>
-  {:else if !scr.bars.viewBar && !screens.menu}<button type="button" class="hm corner" onclick={() => (screens.menu = screens.menu ? null : 'display')} aria-label="Menu">Menu</button>{/if}
+  {:else if (!scr.bars.viewBar || pageOff) && !screens.menu}
+    <div class="corner">
+      {#if pageOff}{@render pageKeys()}{/if}
+      {#if !scr.bars.viewBar}<button type="button" class="hm" onclick={() => (screens.menu = screens.menu ? null : 'display')} aria-label="Menu">Menu</button>{/if}
+    </div>
+  {/if}
 
   <div class="body">
     <main>
@@ -250,7 +265,10 @@
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .wait { margin: auto; }
   .slot { flex: none; display: flex; flex-direction: column; min-height: 0; }
-  .hm.corner { position: fixed; top: 0; right: 0; z-index: 5; height: 22px; padding: 0 8px; font-size: 10px; opacity: .75; border-radius: 0 0 0 4px; }
+  .corner { position: fixed; top: 0; right: 0; z-index: 5; display: flex; gap: 2px; }
+  .corner .hm { height: 22px; padding: 0 8px; font-size: 10px; opacity: .8; border-radius: 0; }
+  .corner .hm:first-child { border-radius: 0 0 0 4px; }
+  .corner .hm.on { opacity: 1; }
   .mode { height: 24px; padding: 0 8px; border: 1px solid var(--sel-line); color: var(--sel); background: var(--sel-bg); border-radius: 2px; font-size: 11px; }
   .mode.err { border-color: var(--warn); color: var(--warn); background: #241414; }
   .hl { background: none; border: 0; padding: 0; color: var(--dim); font-size: 11px; }

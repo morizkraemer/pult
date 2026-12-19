@@ -79,8 +79,9 @@ export interface Bars {
   encoderRows?: number;
   /** Playback bar over the encoder bar (default: encoder bar on top). */
   playbackFirst?: boolean;
-  /** Page selector and Setup as a strip over the playback bar instead of a column at its left. */
-  pageTop?: boolean;
+  /** Setup + page selector of the playback bar: unset = column at its left, top = strip over it,
+   *  off = no column; small Page and Setup keys sit beside the Menu key (header or top-right corner). */
+  pageKeys?: 'top' | 'off';
 }
 
 export interface ScreenState {
@@ -382,7 +383,7 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
       ...(typeof bars.playbackRows === 'number' ? { playbackRows: Math.max(1, Math.min(4, Math.round(bars.playbackRows))) } : {}),
       ...(typeof bars.encoderRows === 'number' ? { encoderRows: clampEncoderRows(bars.encoderRows) } : {}),
       ...(bars.playbackFirst === true ? { playbackFirst: true } : {}),
-      ...(bars.pageTop === true ? { pageTop: true } : {}),
+      ...(bars.pageKeys === 'top' || bars.pageKeys === 'off' ? { pageKeys: bars.pageKeys } : {}),
     },
     locked: s.locked === true,
   };
