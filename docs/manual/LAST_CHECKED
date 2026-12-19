@@ -1,3 +1,3 @@
-16b4626
+3103edf
 # Last main commit whose changes are in the manual. The nightly manual run
 # reads git log <this>..origin/main, updates chapters, then moves this marker.
