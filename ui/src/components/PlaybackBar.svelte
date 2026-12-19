@@ -15,19 +15,35 @@
   let fillH = $state(0);
   const surface = $derived(pickSurface(engine.show, bars.playbackSurface));
   const rows = $derived(bars.playbackRows ?? 1);
-  const height = $derived(fill ? fillH : rows * 64);
+  const height = $derived(fill ? fillH : rows * 64 + (bars.pageTop ? 42 : 0));
   // Controls (or Auto) when they fit, else labels (lib/controllers fitDisplay).
-  const display = $derived(fitDisplay(bars.playbackDisplay, surface ? surfaceGrid(surface) : null, fillH || height));
+  // Page keys on top take a 40 px strip from the surface's height.
+  const surfH = $derived((fill ? fillH : height) - (bars.pageTop ? 42 : 0));
+  const display = $derived(fitDisplay(bars.playbackDisplay, surface ? surfaceGrid(surface) : null, surfH));
 </script>
 
-<section class="pbar" class:fill aria-label="Playback bar" style={fill ? '' : `height:${height}px`} bind:clientHeight={fillH}>
+{#snippet surf()}
+  {#if surface}<SurfaceView {surface} {display} narrow />
+  {:else}<span class="dim none">No surface: build one in Menu, Surfaces, and pick it in this screen's settings.</span>{/if}
+{/snippet}
+{#snippet bo()}<button type="button" class="tile c bo" class:on={engine.snap?.state.blackout} onclick={() => engine.fire({ cmd: 'blackout', on: !engine.snap?.state.blackout })}>B.O.</button>{/snippet}
+
+<section class="pbar" class:fill class:top={bars.pageTop} aria-label="Playback bar" style={fill ? '' : `height:${height}px`} bind:clientHeight={fillH}>
+  {#if bars.pageTop}
+    <!-- Page keys as a strip over the surface (Configure display: Page keys Top). -->
+    <div class="strip">
+      <div class="gs"><ExecSetupToggle size="fill" /></div>
+      <div class="pw"><PageSelector size="fill" /></div>
+      <span class="sp"></span>
+      {#if bars.grandMaster !== false}{@render bo()}{/if}
+    </div>
+    <div class="lb">{@render surf()}</div>
+  {:else}
   <!-- Setup sits over the page column (Moriz, 17 Dec); the right column is only for B.O. -->
   <div class="pg" class:short={height < 100}><div class="gs"><ExecSetupToggle size="fill" /></div><div class="ps"><PageSelector size="tile" /></div></div>
-  <div class="lb">
-    {#if surface}<SurfaceView {surface} {display} narrow />
-    {:else}<span class="dim none">No surface: build one in Menu, Surfaces, and pick it in this screen's settings.</span>{/if}
-  </div>
-  {#if bars.grandMaster !== false}<div class="rt"><button type="button" class="tile c bo" class:on={engine.snap?.state.blackout} onclick={() => engine.fire({ cmd: 'blackout', on: !engine.snap?.state.blackout })}>B.O.</button></div>{/if}
+  <div class="lb">{@render surf()}</div>
+  {#if bars.grandMaster !== false}<div class="rt">{@render bo()}</div>{/if}
+  {/if}
 </section>
 
 <style>
@@ -50,5 +66,12 @@
   .gs { height: 24px; flex: none; }
   .gs:empty { display: none; }
   .bo { flex: 1; min-height: 0; color: var(--warn); border-color: #4a2626; }
+  .pbar.top { flex-direction: column; }
+  .strip { height: 40px; flex: none; display: flex; gap: 2px; }
+  .strip .gs { width: 84px; height: auto; }
+  .strip .pw { width: clamp(220px, 30%, 360px); flex: none; display: flex; }
+  .strip .pw > :global(*) { flex: 1; padding: 0; }
+  .strip .sp { flex: 1; }
+  .strip .bo { width: 84px; flex: none; }
   .bo.on { background: #4a1818; color: #fff; }
 </style>

@@ -28,6 +28,7 @@
   import KeyboardDock from './components/KeyboardDock.svelte';
   import KeysPopup from './components/KeysPopup.svelte';
   import { cueNum } from './lib/execDisplay';
+  import { clampEncoderRows, encoderBarPx, ENCODER_ROWS } from './lib/layout';
   import ShortcutKeys from './components/ShortcutKeys.svelte';
 
   engine.connect();
@@ -112,6 +113,31 @@
   // The Menu takes the bars' room (only the command line stays).
   const barsHidden = $derived(!!screens.menu);
   const fill = $derived(scr.bars.windows !== false ? null : pbOn ? 'playback' : encOn ? 'encoder' : null);
+  // Order of the two bars (Configure display: Encoders on top / Playbacks on top).
+  const order = $derived(scr.bars.playbackFirst ? (['playback', 'encoder'] as const) : (['encoder', 'playback'] as const));
+  const encPx = $derived(encoderBarPx(scr.bars));
+  // Without windows the playback bar fills and the encoder bar keeps its rows:
+  // the seam between them drags that divide (rows of 64 px).
+  let fillCol = $state<HTMLDivElement | null>(null);
+  let seamDrag = $state(false);
+  function seamDown(e: PointerEvent) {
+    if (!fillCol) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    seamDrag = true;
+    const move = (ev: PointerEvent) => {
+      const r = fillCol!.getBoundingClientRect();
+      const h = scr.bars.playbackFirst ? r.bottom - ev.clientY : ev.clientY - r.top;
+      const room = Math.floor((r.height - 64 - 10) / 64);
+      const rows = Math.max(ENCODER_ROWS.min, Math.min(room, clampEncoderRows(h / 64)));
+      if (rows !== (scr.bars.encoderRows ?? 0)) screens.setBars({ encoderRows: rows });
+    };
+    const up = () => { seamDrag = false; el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
   // A new selection (Fixture sheet, groups, Layout, command line, any screen)
   // brings the encoders up; an empty selection goes back to the playbacks.
   let panelSel = '';
@@ -126,6 +152,11 @@
   let clock = $state(new Date());
   $effect(() => { const t = setInterval(() => (clock = new Date()), 1000); return () => clearInterval(t); });
 </script>
+
+{#snippet seam()}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="seam" class:on={seamDrag} onpointerdown={seamDown} title="Drag: encoder bar height">{#if seamDrag}<span>Encoder bar {scr.bars.encoderRows ?? 3} rows</span>{/if}</div>
+{/snippet}
 
 <div class="app">
   {#if scr.bars.header !== false}
@@ -159,7 +190,12 @@
         <div class="wait dim">Waiting for the engine…</div>
       {:else if screens.menu}<Menu />
       {:else if fill === 'encoder'}<EncoderBar fill />
-      {:else if fill === 'playback'}<PlaybackBar fill />
+      {:else if fill === 'playback'}
+        <div class="fillcol" bind:this={fillCol}>
+          {#if encOn && !scr.bars.playbackFirst}<EncoderBar height={encPx} />{@render seam()}{/if}
+          <PlaybackBar fill />
+          {#if encOn && scr.bars.playbackFirst}{@render seam()}<EncoderBar height={encPx} />{/if}
+        </div>
       {:else}<ScreenGrid />{/if}
     </main>
     {#if scr.bars.viewBar}<ViewBar />{/if}
@@ -170,11 +206,15 @@
   {#if shared && !fill && !barsHidden}
     <!-- Auto panel: one fixed height for both bars, so switching never moves anything. -->
     <!-- Both keys on: both bars, each at that height (double). -->
-    {#if encOn}<div class="slot" style="height:{(scr.bars.panelRows ?? 3) * 64}px"><EncoderBar fill /></div>{/if}
-    {#if pbOn}<div class="slot" style="height:{(scr.bars.panelRows ?? 3) * 64}px"><PlaybackBar fill /></div>{/if}
-  {:else}
-  {#if encOn && !barsHidden && fill !== 'encoder'}<EncoderBar />{/if}
-  {#if pbOn && !barsHidden && fill !== 'playback'}<PlaybackBar />{/if}
+    {#each order as b (b)}
+      {#if b === 'encoder' && encOn}<div class="slot" style="height:{(scr.bars.panelRows ?? 3) * 64}px"><EncoderBar fill /></div>
+      {:else if b === 'playback' && pbOn}<div class="slot" style="height:{(scr.bars.panelRows ?? 3) * 64}px"><PlaybackBar fill /></div>{/if}
+    {/each}
+  {:else if !fill && !barsHidden}
+    {#each order as b (b)}
+      {#if b === 'encoder' && encOn}<EncoderBar height={encPx} />
+      {:else if b === 'playback' && pbOn}<PlaybackBar />{/if}
+    {/each}
   {/if}
 </div>
 <ScreenPopups />
@@ -198,6 +238,13 @@
   .brand { color: #d6d6d6; font-weight: 600; font-size: 12px; }
   .bright { color: #d6d6d6; }
   .body { flex: 1; min-height: 0; display: flex; gap: 2px; }
+  .fillcol { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  /* The divide between the bars without windows: a slim grip, a 24 px touch strip. */
+  .seam { height: 8px; flex: none; position: relative; cursor: row-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
+  .seam::before { content: ''; width: 64px; height: 3px; border-radius: 2px; background: #3a3a3a; }
+  .seam::after { content: ''; position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; }
+  .seam:hover::before, .seam.on::before { background: var(--sel-line); }
+  .seam span { position: absolute; z-index: 3; background: #262626; border: 1px solid var(--sel-line); color: var(--sel); font-size: 11px; padding: 2px 8px; border-radius: 2px; }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }

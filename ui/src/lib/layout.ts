@@ -75,6 +75,12 @@ export interface Bars {
   playbackDisplay?: 'auto' | 'labels' | 'controls' | 'info';
   /** Height in rows of 64 px (1-4). */
   playbackRows?: number;
+  /** Encoder bar height in rows of 64 px (3-8); unset = 200 px. Without windows: the divide, the playback bar takes the rest. */
+  encoderRows?: number;
+  /** Playback bar over the encoder bar (default: encoder bar on top). */
+  playbackFirst?: boolean;
+  /** Page selector and Setup as a strip over the playback bar instead of a column at its left. */
+  pageTop?: boolean;
 }
 
 export interface ScreenState {
@@ -341,6 +347,11 @@ export function readViews(ui: Record<string, unknown> | undefined): View[] {
   }).filter((x) => x.id > 0).sort((a, b) => a.id - b.id);
 }
 
+export const ENCODER_ROWS = { min: 3, max: 8 };
+export const clampEncoderRows = (n: number) => Math.max(ENCODER_ROWS.min, Math.min(ENCODER_ROWS.max, Math.round(n)));
+/** Encoder bar height in px: rows of 64 px, unset = the old fixed 200 px. */
+export const encoderBarPx = (b: Bars) => (b.encoderRows ? b.encoderRows * 64 : 200);
+
 export const screenKey = (n: number) => `screen.${n}`;
 
 export function readScreen(ui: Record<string, unknown> | undefined, n: number, views: View[]): ScreenState {
@@ -369,6 +380,9 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
       ...(typeof bars.playbackSurface === 'string' ? { playbackSurface: bars.playbackSurface } : {}),
       ...(bars.playbackDisplay === 'labels' || bars.playbackDisplay === 'controls' || bars.playbackDisplay === 'info' ? { playbackDisplay: bars.playbackDisplay } : {}),
       ...(typeof bars.playbackRows === 'number' ? { playbackRows: Math.max(1, Math.min(4, Math.round(bars.playbackRows))) } : {}),
+      ...(typeof bars.encoderRows === 'number' ? { encoderRows: clampEncoderRows(bars.encoderRows) } : {}),
+      ...(bars.playbackFirst === true ? { playbackFirst: true } : {}),
+      ...(bars.pageTop === true ? { pageTop: true } : {}),
     },
     locked: s.locked === true,
   };

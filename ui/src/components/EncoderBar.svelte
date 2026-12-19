@@ -50,7 +50,10 @@
   const W = $derived(layoutPx(winCells, rawW, 0).w);
   const H = $derived(layoutPx(winCells, 0, rawH).h);
   // fill: the screen has no window area, so the bar takes the free height.
-  let { inWindow = false, fill = false }: { inWindow?: boolean; fill?: boolean } = $props();
+  // height: the docked bar's height in px (Configure display: Encoder bar rows).
+  let { inWindow = false, fill = false, height }: { inWindow?: boolean; fill?: boolean; height?: number } = $props();
+  // The two key rows grow with a taller bar (Moriz: too small to hit), 34-56 px.
+  const rowH = $derived(Math.round(Math.max(34, Math.min(56, (rawH || 200) * 0.17))));
   // Board B: large ≥ 1100 px, medium ≥ 620 px, else small.
   // A short window (2 rows) has no room for the three large rows.
   const size = $derived<'L' | 'M' | 'S'>((W === 0 || W >= 1100) && (!(inWindow || fill) || H === 0 || H >= 170) ? 'L' : W >= 620 ? 'M' : 'S');
@@ -653,7 +656,7 @@
   {/if}
 {/snippet}
 
-<section class="win bar s{size}" class:nogm={screens.screen.bars.grandMaster === false} class:inwin={inWindow} class:fill aria-label="Encoder bar" bind:clientWidth={rawW} bind:clientHeight={rawH}>
+<section class="win bar s{size}" class:nogm={screens.screen.bars.grandMaster === false} class:inwin={inWindow} class:fill style="--rh:{rowH}px{height && !fill && !inWindow ? `;height:${height}px` : ''}" aria-label="Encoder bar" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if size === 'L'}
     <div class="lg">
       <div class="setcol">{@render settings(true)}</div>
@@ -717,7 +720,7 @@
   .bar.sM, .bar.sS { height: 160px; flex-direction: column; gap: 3px; }
   .bar.inwin { height: 100%; border: 0; }
   .bar.fill { flex: 1; min-height: 0; height: auto; }
-  .lg { flex: 1; min-height: 0; display: grid; gap: 3px; grid-template-columns: 92px minmax(0, 1fr) 72px; grid-template-rows: 34px 34px minmax(0, 1fr); }
+  .lg { flex: 1; min-height: 0; display: grid; gap: 3px; grid-template-columns: 92px minmax(0, 1fr) 72px; grid-template-rows: var(--rh) var(--rh) minmax(0, 1fr); }
   .setcol { grid-column: 1; grid-row: 1 / span 3; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); row-gap: 3px; }
   .r1, .r2 { grid-column: 2; display: flex; gap: 2px; min-width: 0; }
   .r1 { grid-row: 1; } .r2 { grid-row: 2; }
@@ -735,7 +738,7 @@
   .side { width: 140px; flex: none; display: grid; grid-template-rows: 1fr 1fr; gap: 2px; }
   .bar.nogm .lg { grid-template-columns: 92px minmax(0, 1fr); }
   .gm { grid-column: 3; grid-row: 1 / span 3; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
-  .gm .gmh { height: 34px; flex: none; font-size: 10px; }
+  .gm .gmh { height: var(--rh); flex: none; font-size: 10px; }
   .gmf { flex: 1; min-height: 0; display: flex; }
   .gmf :global(> *) { flex: 1; }
   .encs { min-width: 0; min-height: 0; display: grid; gap: 2px; position: relative; }
@@ -768,7 +771,7 @@
   .step.cur.held { background: var(--sel); color: #000; }
   .step.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .step:disabled { opacity: .4; }
-  .top { height: 34px; flex: none; display: flex; gap: 2px; min-width: 0; }
+  .top { height: var(--rh); flex: none; display: flex; gap: 2px; min-width: 0; }
   .top .dd { min-width: 0; flex: 0 1 130px; position: relative; }
   .top .ico { width: 40px; flex: none; }
   .top .sp { flex: 1; }

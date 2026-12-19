@@ -19,7 +19,7 @@
     { id: 'none', label: 'None', bars: { encoderBar: false, playbackBar: false, autoPanel: false }, hint: 'No encoder bar and no playback bar on this screen.' },
     { id: 'encoder', label: 'Encoder bar', bars: { encoderBar: true, playbackBar: false, autoPanel: false }, hint: 'The encoder bar along the bottom.' },
     { id: 'playback', label: 'Playback bar', bars: { encoderBar: false, playbackBar: true, autoPanel: false }, hint: 'The playback bar along the bottom.' },
-    { id: 'both', label: 'Both', bars: { encoderBar: true, playbackBar: true, autoPanel: false }, hint: 'Encoder bar over the playback bar.' },
+    { id: 'both', label: 'Both', bars: { encoderBar: true, playbackBar: true, autoPanel: false }, hint: 'Both bars, stacked. Order picks which one is on top.' },
     { id: 'auto', label: 'Auto', bars: { encoderBar: true, playbackBar: true, autoPanel: true }, hint: 'Encoder bar and playback bar take turns at one height. The Encoders and Playbacks keys on the command line switch; selecting fixtures brings up the encoders; both keys on shows both.' },
   ] as const;
   const panel = $derived(s.bars.encoderBar && s.bars.playbackBar ? (s.bars.autoPanel ? 'auto' : 'both') : s.bars.encoderBar ? 'encoder' : s.bars.playbackBar ? 'playback' : 'none');
@@ -57,6 +57,21 @@
     {/if}
     <span class="dim">{PANELS.find((p) => p.id === panel)?.hint}</span>
   </div>
+  {#if panel === 'both' || panel === 'auto'}
+  <div class="row"><span class="k">Order</span>
+    <button type="button" class="btn" class:on={!s.bars.playbackFirst} onclick={() => screens.setBars({ playbackFirst: false })}>Encoders on top</button>
+    <button type="button" class="btn" class:on={!!s.bars.playbackFirst} onclick={() => screens.setBars({ playbackFirst: true })}>Playbacks on top</button>
+  </div>
+  {/if}
+  {#if s.bars.encoderBar && panel !== 'auto'}
+  <div class="row"><span class="k">Encoder bar</span>
+    <span class="k2">Height</span>
+    {#if s.bars.windows === false && !s.bars.playbackBar}<span class="dim2">fills the screen</span>{:else}
+    <button type="button" class="btn" class:on={!s.bars.encoderRows} onclick={() => screens.setBars({ encoderRows: undefined })}>Standard</button>
+    {#each [3, 4, 5, 6, 7, 8] as n}<button type="button" class="btn" class:on={s.bars.encoderRows === n} onclick={() => screens.setBars({ encoderRows: n })}>{n} rows</button>{/each}{/if}
+    <span class="dim">Taller: bigger keys and encoders. Without windows this is the divide: the playback bar takes the rest, and you can drag the line between them.</span>
+  </div>
+  {/if}
   {#if s.bars.playbackBar}
   <div class="row"><span class="k">Playback bar</span>
     {#each surfaces as c (c.id)}<button type="button" class="btn" class:on={barSurface?.id === c.id} onclick={() => screens.setBars({ playbackSurface: c.id })}>{c.number} {c.name}</button>{/each}
@@ -71,6 +86,11 @@
     {#if s.bars.windows === false}<span class="dim2">fills the screen</span>{:else if panel === 'auto'}<span class="dim2">set under Bottom panel</span>{:else}
     {#each [1, 2, 3, 4] as n}<button type="button" class="btn" class:on={(s.bars.playbackRows ?? 1) === n} onclick={() => screens.setBars({ playbackRows: n })}>{n} row{n === 1 ? '' : 's'}</button>{/each}{/if}
     <span class="dim">Auto: faders, dials and keys when the bar is tall enough, else slim labels. Display only: no keys or knobs, just what each executor shows.</span>
+  </div>
+  <div class="row"><span class="k">Page keys</span>
+    <button type="button" class="btn" class:on={!s.bars.pageTop} onclick={() => screens.setBars({ pageTop: false })}>Left</button>
+    <button type="button" class="btn" class:on={!!s.bars.pageTop} onclick={() => screens.setBars({ pageTop: true })}>Top</button>
+    <span class="dim">Where Setup and the page selector sit: a column at the left of the playback bar, or a strip over it.</span>
   </div>
   {/if}
   <div class="row"><span class="k">Windows</span>
