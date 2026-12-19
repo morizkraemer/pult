@@ -803,12 +803,12 @@
   tr.addr:hover td { color: var(--sel); }
   .plus { font-size: 16px; line-height: 1; margin-right: 4px; }
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
-  /* Stacked (large): the cue list is only as tall as its rows, up to 55 %; Lines take the rest. */
-  .topl { flex: 0 1 auto; max-height: 55%; min-height: 90px; display: flex; flex-direction: column; }
+  /* Stacked (large): the cue list is only as tall as its rows, up to 35 %; Lines take the rest. */
+  .topl { flex: 0 1 auto; max-height: 35%; min-height: 90px; display: flex; flex-direction: column; }
   .lines.botl { flex: 1 1 0; min-height: 110px; display: flex; flex-direction: column; border-top: 2px solid #3a3a3a; }
   /* Small and short: list and Lines split the height, so both keep a few rows. */
-  .topl.tight { flex: 1 1 58%; max-height: none; min-height: 0; }
-  .lines.botl.tight { flex: 1 1 42%; min-height: 0; }
+  .topl.tight { flex: 1 1 40%; max-height: none; min-height: 0; }
+  .lines.botl.tight { flex: 1 1 60%; min-height: 0; }
   .cset { flex: none; border-top: 2px solid #3a3a3a; }
   .lines { flex: 1; min-height: 140px; }
   .sub { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px; background: #171717; font-size: 11px; white-space: nowrap; overflow: hidden; }
