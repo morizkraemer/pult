@@ -11,7 +11,7 @@
   let other = $state('');
   // Show: any combination of the screen's parts.
   const BARS: { key: keyof Bars; label: string }[] = [
-    { key: 'header', label: 'Header' }, { key: 'windows', label: 'Windows' }, { key: 'viewBar', label: 'View bar' },
+    { key: 'header', label: 'Header' }, { key: 'viewBar', label: 'View bar' },
     { key: 'commandLine', label: 'Command line' }, { key: 'grandMaster', label: 'Grand master' },
   ];
   // Bottom panel: one choice over encoderBar / playbackBar / autoPanel.
@@ -22,6 +22,17 @@
     { id: 'both', label: 'Both', bars: { encoderBar: true, playbackBar: true, autoPanel: false }, hint: 'Both bars, stacked. Order picks which one is on top.' },
     { id: 'auto', label: 'Auto', bars: { encoderBar: true, playbackBar: true, autoPanel: true }, hint: 'Encoder bar and playback bar take turns at one height. The Encoders and Playbacks keys on the command line switch; selecting fixtures brings up the encoders; both keys on shows both.' },
   ] as const;
+  // Screen type (MA3: workspace screens 1-5 vs letterbox screens 8-12 with a fixed job).
+  // Read from the bars, so every screen has one; picking one sets them.
+  const off = { header: false, viewBar: false, commandLine: false, windows: false, autoPanel: false };
+  const TYPES = [
+    { id: 'workspace', label: 'Workspace', bars: { windows: true, header: true, viewBar: true, commandLine: true }, hint: 'Windows on a grid, with the bars you pick below (MA3 screens 1-5).' },
+    { id: 'encoder', label: 'Encoder screen', bars: { ...off, encoderBar: true, playbackBar: false }, hint: 'The encoder bar fills the screen (like MA3 screen 8).' },
+    { id: 'playback', label: 'Playback screen', bars: { ...off, encoderBar: false, playbackBar: true }, hint: 'The playback bar fills the screen (like MA3 screen 9).' },
+    { id: 'split', label: 'Encoders + playbacks', bars: { ...off, encoderBar: true, playbackBar: true }, hint: 'Encoder bar and playback bar share the screen (like MA3 screens 10-12). Drag the line between them to divide the height.' },
+  ] as const;
+  const stype = $derived(s.bars.windows !== false ? 'workspace' : s.bars.encoderBar && s.bars.playbackBar && rights.canProgram ? 'split' : s.bars.encoderBar && !s.bars.playbackBar ? 'encoder' : 'playback');
+  const ws = $derived(stype === 'workspace');
   const panel = $derived(s.bars.encoderBar && s.bars.playbackBar ? (s.bars.autoPanel ? 'auto' : 'both') : s.bars.encoderBar ? 'encoder' : s.bars.playbackBar ? 'playback' : 'none');
   const clamp = (n: number) => Math.max(2, Math.min(MAX_GRID, n));
   const surfaces = $derived(readControllers(engine.show));
@@ -36,6 +47,11 @@
     <span class="dim">Devices on the same screen number show the same windows. Open a window as a fixed screen with ?screen=2 in the address.</span>
   </div>
   {#if rights.canProgram}
+  <div class="row"><span class="k">Screen type</span>
+    {#each TYPES as t}<button type="button" class="btn" class:on={stype === t.id} onclick={() => screens.setBars(t.bars)}>{t.label}</button>{/each}
+    <span class="dim">{TYPES.find((t) => t.id === stype)?.hint}</span>
+  </div>
+  {#if ws}
   <div class="row"><span class="k">Grid</span>
     <span class="m val">{s.grid.cols} × {s.grid.rows}</span>
     <button type="button" class="btn" onclick={() => grid(-1, 0)} aria-label="Fewer columns">− col</button>
@@ -45,10 +61,12 @@
     <button type="button" class="btn" onclick={() => screens.setGrid({ ...DEFAULT_GRID })}>Reset</button>
     <span class="dim">Cells stretch with the window. Windows are scaled to the new grid.</span>
   </div>
+  {/if}
   <div class="row"><span class="k">Show</span>
     {#each BARS as b}{@const on = s.bars[b.key] !== false}<button type="button" class="btn" class:on onclick={() => screens.setBars({ [b.key]: !on })}>{b.label}</button>{/each}
-    <span class="dim">Without Windows, the bottom panel fills the screen. Without Header and View bar, a small Menu key sits in the top right corner. Grand master off hides the Grand Master fader and B.O.</span>
+    <span class="dim">Without Header and View bar, a small Menu key sits in the top right corner. Grand master off hides the Grand Master fader and B.O.</span>
   </div>
+  {#if ws}
   <div class="row"><span class="k">Bottom panel</span>
     {#each PANELS as p}<button type="button" class="btn" class:on={panel === p.id} onclick={() => screens.setBars(p.bars)}>{p.label}</button>{/each}
     {#if panel === 'auto' && s.bars.windows !== false}
@@ -57,19 +75,19 @@
     {/if}
     <span class="dim">{PANELS.find((p) => p.id === panel)?.hint}</span>
   </div>
-  {#if panel === 'both' || panel === 'auto'}
+  {/if}
+  {#if (ws && (panel === 'both' || panel === 'auto')) || stype === 'split'}
   <div class="row"><span class="k">Order</span>
     <button type="button" class="btn" class:on={!s.bars.playbackFirst} onclick={() => screens.setBars({ playbackFirst: false })}>Encoders on top</button>
     <button type="button" class="btn" class:on={!!s.bars.playbackFirst} onclick={() => screens.setBars({ playbackFirst: true })}>Playbacks on top</button>
   </div>
   {/if}
-  {#if s.bars.encoderBar && panel !== 'auto'}
+  {#if (ws && s.bars.encoderBar && panel !== 'auto') || stype === 'split'}
   <div class="row"><span class="k">Encoder bar</span>
     <span class="k2">Height</span>
-    {#if s.bars.windows === false && !s.bars.playbackBar}<span class="dim2">fills the screen</span>{:else}
     <button type="button" class="btn" class:on={!s.bars.encoderRows} onclick={() => screens.setBars({ encoderRows: undefined })}>Standard</button>
-    {#each [3, 4, 5, 6, 7, 8] as n}<button type="button" class="btn" class:on={s.bars.encoderRows === n} onclick={() => screens.setBars({ encoderRows: n })}>{n} rows</button>{/each}{/if}
-    <span class="dim">Taller: bigger keys and encoders. Without windows this is the divide: the playback bar takes the rest, and you can drag the line between them.</span>
+    {#each [3, 4, 5, 6, 7, 8] as n}<button type="button" class="btn" class:on={s.bars.encoderRows === n} onclick={() => screens.setBars({ encoderRows: n })}>{n} rows</button>{/each}
+    <span class="dim">{ws ? 'Taller: bigger keys and encoders.' : 'The divide: the playback bar takes the rest. You can also drag the line between them.'}</span>
   </div>
   {/if}
   {#if s.bars.playbackBar}
@@ -93,11 +111,13 @@
     <span class="dim">Where Setup and the page selector sit: a column at the left of the playback bar, or a strip over it.</span>
   </div>
   {/if}
+  {#if ws}
   <div class="row"><span class="k">Windows</span>
     <button type="button" class="btn" class:on={s.locked} onclick={() => screens.setLocked(!s.locked)}>{s.locked ? 'Locked' : 'Lock windows'}</button>
     <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
     <span class="dim">Locked: no moving, resizing or adding windows, for the show.</span>
   </div>
+  {/if}
   {:else}
   <div class="row"><span class="k">Rights</span><span>Playback only. A screen with Full rights changes this in Menu, Network, Connected screens.</span></div>
   {/if}
