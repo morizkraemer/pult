@@ -107,7 +107,7 @@
   </div>
   <div class="row"><span class="k">Page keys</span>
     {#each [[undefined, 'Left'], ['top', 'Top'], ['off', 'Off']] as [v, l]}<button type="button" class="btn" class:on={s.bars.pageKeys === v} onclick={() => screens.setBars({ pageKeys: v as 'top' | 'off' | undefined })}>{l}</button>{/each}
-    <span class="dim">Where Setup and the page selector sit: a column at the left of the playback bar, a strip over it, or Off: no room taken, small Page and Setup keys sit next to the Menu key.</span>
+    <span class="dim">Where Setup and the page selector sit: a column at the left of the playback bar, a strip over it, or Off: no room taken; hold any executor for Setup.</span>
   </div>
   {/if}
   {#if ws}

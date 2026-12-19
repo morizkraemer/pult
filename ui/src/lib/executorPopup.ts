@@ -1,6 +1,6 @@
-// Executor settings as a pop-up. MA3: tap and hold an executor's label (in
-// the playback bar), or Edit + tap the executor; on onPC a right-click is
-// Edit. Keys stay momentary: holding one never opens anything, and a
+// Executor settings as a pop-up. MA3: tap the label in Assign mode, or Edit +
+// tap the executor; on onPC a right-click is Edit. Pult: holding an executor
+// turns on Setup mode (tap edits). Keys stay momentary: holding one never opens anything, and a
 // right-click on a key or fader opens the settings without firing it.
 import { ui } from './ui.svelte';
 import { screens } from './screen.svelte';
@@ -28,3 +28,7 @@ export function executorMenu(ev: MouseEvent, id: number | null | undefined) {
   if (id == null || lastPointer !== 'mouse') return;
   openExecutor(id);
 }
+
+/** Holding an executor (or an empty slot) turns on Setup mode: then a tap
+ *  edits, a drag moves. Done on the floating bar, or Esc, leaves it. */
+export function holdSetup() { ui.execSetup = true; }

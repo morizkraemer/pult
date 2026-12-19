@@ -9,7 +9,7 @@
   import { modeFor } from '../lib/execDisplay';
   import type { ExecView } from '../lib/executors';
   import { holdAction } from '../lib/swipey.svelte';
-  import { executorMenu, openExecutor } from '../lib/executorPopup';
+  import { executorMenu, holdSetup } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
   import ExecBody from './ExecBody.svelte';
   import ExecLabel from './ExecLabel.svelte';
@@ -33,7 +33,7 @@
 <button type="button" class="it" class:wide class:off={!on} class:run={x.running} class:sel={selected} class:short
   bind:clientWidth={w} bind:clientHeight={h} onclick={tap.click}
   onpointerdown={tap.down} onpointerup={tap.up} onpointerleave={tap.up} onpointercancel={tap.up}
-  use:holdAction={e && rights.canProgram && !holdsTap(engine.show, e) ? () => openExecutor(e.id) : null}
+  use:holdAction={rights.canProgram && !holdsTap(engine.show, e) ? holdSetup : null}
   oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   <div class="l">
     <ExecLabel {x} {page} one={short} kind={showMap ? undefined : kind} />

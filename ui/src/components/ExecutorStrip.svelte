@@ -12,7 +12,7 @@
   import ExecLabel from './ExecLabel.svelte';
   import { modeFor } from '../lib/execDisplay';
   import { holdAction } from '../lib/swipey.svelte';
-  import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
+  import { executorMenu, isMenuPress, holdSetup } from '../lib/executorPopup';
   import { rights } from '../lib/rights.svelte';
   import { screenKey, seqOfExec } from '../lib/cueList.svelte';
   import { displayTap, holdsTap } from '../lib/execTap';
@@ -71,7 +71,7 @@
 <div class="col" class:kb={keyBelow} data-fslot={x.slot} role="group" oncontextmenu={(ev) => executorMenu(ev, e && rights.canProgram ? e.id : null)}>
   {#if !bare}<button type="button" class="lcd" class:stack={stack && !compact} class:fix={e?.fixed} class:sel={selected} class:run={x.running} class:empty={!e} class:lk={!!look} class:dk={darkText(look)} onclick={tap.click}
     onpointerdown={tap.down} onpointerup={tap.up} onpointerleave={tap.up} onpointercancel={tap.up}
-    use:holdAction={e && rights.canProgram && !holdsTap(engine.show, e) ? () => openExecutor(e.id) : null}>
+    use:holdAction={rights.canProgram && !holdsTap(engine.show, e) ? holdSetup : null}>
     {#if look}<Look {look} inset={4} below={16} />{/if}
     <ExecLabel {x} {page} level={false} />
     {#if stack && !compact}<ExecBody {x} {mode} />{/if}

@@ -17,7 +17,7 @@
   import ExecBody from './ExecBody.svelte';
   import ExecLabel from './ExecLabel.svelte';
   import { modeFor } from '../lib/execDisplay';
-  import { executorMenu, isMenuPress, openExecutor } from '../lib/executorPopup';
+  import { executorMenu, isMenuPress, holdSetup } from '../lib/executorPopup';
   import { holdAction } from '../lib/swipey.svelte';
   import { displayTap, holdsTap } from '../lib/execTap';
   // MA3: with a command typed (Delete, Store, Edit …) touching the knob or its key completes it with this executor.
@@ -42,14 +42,14 @@
   // (e.g. Go- / Go+), or with the key held the hold layer.
   const layer = $derived(second || !e?.turns ? null : pressed && e.turns.hold ? e.turns.hold : e.turns.turn ?? null);
   const stepping = $derived(layer?.kind === 'keys');
-  // Touch: hold the knob still (no drag) to open its settings, like holding
+  // Touch: hold the knob still (no drag) for Setup mode, like holding
   // a fader's label (MA3 long-press = editor). A mouse right-clicks.
   // Display tap (Executor settings > Display > Tap): a tap that does not
   // move the knob fires it (Select by default). Flash / Temp / Swap act
   // while held, so the body then neither drags nor opens the settings.
   const tap = displayTap(() => (second ? null : e), words);
   const tapHolds = $derived(!second && holdsTap(engine.show, e));
-  const settings = $derived(e && !second && rights.canProgram && !tapHolds ? () => openExecutor(e.id) : null);
+  const settings = $derived(!second && rights.canProgram && !tapHolds ? holdSetup : null);
   let t0 = 0, moved = false;
   const isTap = (ev: PointerEvent | null, cancelled: boolean) => !second && !cancelled && !!ev && !moved && performance.now() - t0 < 450;
   const turn = (steps: number) => e && engine.fire({ cmd: 'exec_turn', executor: e.id, steps });

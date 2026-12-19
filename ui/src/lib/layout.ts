@@ -80,7 +80,7 @@ export interface Bars {
   /** Playback bar over the encoder bar (default: encoder bar on top). */
   playbackFirst?: boolean;
   /** Setup + page selector of the playback bar: unset = column at its left, top = strip over it,
-   *  off = no column; small Page and Setup keys sit beside the Menu key (header or top-right corner). */
+   *  off = none (holding any executor turns on Setup mode). */
   pageKeys?: 'top' | 'off';
 }
 
