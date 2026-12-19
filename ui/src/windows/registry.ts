@@ -134,7 +134,7 @@ export const WINDOWS: WindowDef[] = [
   // (recipes) and cue settings. Sequence settings are a pop-up (Settings in the
   // title bar, Edit Sequence n). Panels = cue list only makes the calm playback list.
   { type: 'sequence-sheet', name: 'Sequence sheet', min: { w: 3, h: 2 }, body: SequenceSheet, bar: SequenceSheetBar,
-    props: (w) => ({ settings: w.settings ?? {} }),
+    props: (w) => ({ settings: w.settings ?? {}, winId: w.id }),
     settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
       choices: (show) => [{ value: 'selected', label: 'Selected sequence' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
       { key: 'panels', label: 'Panels', default: 'all',

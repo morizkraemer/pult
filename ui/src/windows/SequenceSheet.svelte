@@ -39,8 +39,9 @@
   import Look from '../components/Look.svelte';
   import { findLook } from '../lib/appearance';
   import { cueNum } from '../lib/execDisplay';
+  import { seqSheet } from '../lib/seqSheet.svelte';
 
-  let { settings = {} }: { settings?: WindowSettings } = $props();
+  let { settings = {}, winId }: { settings?: WindowSettings; winId?: string } = $props();
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
@@ -546,6 +547,35 @@
   let allCues = $state(false), allLines = $state(false);
   $effect(() => { if (size !== 'small') pop = false; });
   $effect(() => { if (!showCueSet) tab = 'lines'; });
+  // Small: no Cue settings row, so the title bar gets a Cue settings button (Moriz 19 Dec).
+  $effect(() => {
+    if (!winId) return;
+    const id = winId;
+    if (seq && showCueSet && size === 'small') seqSheet.noRow[id] = true; else delete seqSheet.noRow[id];
+    return () => { delete seqSheet.noRow[id]; };
+  });
+  // The split between cue list and Lines: drag the handle (Moriz 19 Dec). Window
+  // setting `split` = the list's share of the height, 0 = automatic (rows, up to 35 %).
+  let dragSplit = $state<number | null>(null);
+  const split = $derived(dragSplit ?? (typeof settings.split === 'number' && settings.split > 0 ? settings.split : null));
+  const splitStyle = $derived(split === null ? '' : `flex: 0 0 ${(split * 100).toFixed(1)}%; max-height: none; min-height: 0;`);
+  function splitDown(e: PointerEvent) {
+    const bar = e.currentTarget as HTMLElement, box = bar.parentElement?.getBoundingClientRect();
+    if (!box || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    bar.setPointerCapture(e.pointerId);
+    // Both parts keep at least their header and a row (about 60 px).
+    const m = Math.min(0.45, 60 / box.height);
+    const at = (y: number) => Math.min(1 - m, Math.max(m, (y - box.top) / box.height));
+    const move = (ev: PointerEvent) => { dragSplit = at(ev.clientY); };
+    const up = () => {
+      bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
+      if (dragSplit !== null && winId) screens.setWindowSettings(winId, { split: Math.round(dragSplit * 1000) / 1000 });
+      dragSplit = null;
+    };
+    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+  }
+  $effect(() => { if (winId && seqSheet.open === winId) { seqSheet.open = null; tab = 'cue'; pop = true; } });
 
   // Columns drop by priority (first = most important) when they do not fit;
   // the header's +N shows them all again (the table then scrolls sideways).
@@ -650,6 +680,13 @@
   </table></div>
 {/snippet}
 
+{#snippet splitter()}
+  <!-- Drag to share the height between cue list and Lines; double-click = automatic again. -->
+  <div class="split" class:on={dragSplit !== null} role="separator" aria-orientation="horizontal" aria-label="Drag to resize the cue list"
+    title="Drag to resize · double-click: automatic" onpointerdown={splitDown}
+    ondblclick={() => winId && screens.setWindowSettings(winId, { split: 0 })}><span class="grip"></span></div>
+{/snippet}
+
 {#snippet pot()}
   <svg class="pot" viewBox="0 0 12 11" role="img" aria-label="recipe"><title>Recipe: cooked at Store (group fixtures, preset attributes); preset values stay linked</title><path d="M1 3h10M2 3v5a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V3M0 4.5h1M11 4.5h1M4 1.5c0-1 1-1 1 0M7 1.5c0-1 1-1 1 0" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
 {/snippet}
@@ -706,12 +743,13 @@
 {:else if size === 'large'}
   <!-- Large (Moriz 13 Dec, layout B): cue list on top, the selected cue's Lines under it, its Cue settings as one row at the bottom. -->
   <div class="stack">
-    <section class="topl">
+    <section class="topl" style={showLines ? splitStyle : ''}>
       {@render cueHead(seq)}
       {@render cueList(show, seq)}
     </section>
     {#if showLines}
-    <section class="lines botl">
+    {@render splitter()}
+    <section class="lines botl" class:fill={split !== null}>
       <div class="sub"><b>Lines</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : 'No cue'} · {cue?.lines.length ?? 0} {cue?.lines.length === 1 ? "line" : "lines"}</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{:else}<span class="dim rec">{@render pot()} recipe: cooked at Store, presets stay linked</span>{/if}<span style="flex:1"></span>
         {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}</span>{/if}</div>
       {@render linesTable(show)}
@@ -730,11 +768,12 @@
     {#if showLines && H >= 120}
       <!-- Small with Lines on (Moriz 15 Dec): stacked like large, cue list on top, Lines under it.
            Cue settings stay in the cue pop-up (tap a selected cue again). -->
-      <section class="topl" class:tight={H < 260}>
+      <section class="topl" class:tight={H < 260 && split === null} style={splitStyle}>
         {@render cueHead(seq)}
         {@render cueList(show, seq)}
       </section>
-      <section class="lines botl" class:tight={H < 260}>
+      {@render splitter()}
+      <section class="lines botl" class:tight={H < 260} class:fill={split !== null}>
         <div class="sub"><b>Lines</b><span class="dim">{cue ? `cue ${cue.number}` : 'No cue'} · {cue?.lines.length ?? 0}</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{/if}<span style="flex:1"></span>
           {#if editing}<span class="yl">Blind edit</span>{/if}</div>
         {@render linesTable(show)}
@@ -805,7 +844,13 @@
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
   /* Stacked (large): the cue list is only as tall as its rows, up to 35 %; Lines take the rest. */
   .topl { flex: 0 1 auto; max-height: 35%; min-height: 90px; display: flex; flex-direction: column; }
-  .lines.botl { flex: 1 1 0; min-height: 110px; display: flex; flex-direction: column; border-top: 2px solid #3a3a3a; }
+  .lines.botl { flex: 1 1 0; min-height: 110px; display: flex; flex-direction: column; }
+  .lines.botl.fill { min-height: 0; }
+  /* The split handle: a 10 px touch strip with a grip in the middle. */
+  .split { flex: none; height: 10px; margin: -4px 0; position: relative; z-index: 2; cursor: row-resize; touch-action: none;
+    display: grid; place-items: center; background: linear-gradient(#0000 4px, #3a3a3a 4px, #3a3a3a 6px, #0000 6px); }
+  .split .grip { width: 36px; height: 4px; border-radius: 2px; background: #666; }
+  .split:hover .grip, .split.on .grip { background: var(--sel); }
   /* Small and short: list and Lines split the height, so both keep a few rows. */
   .topl.tight { flex: 1 1 40%; max-height: none; min-height: 0; }
   .lines.botl.tight { flex: 1 1 60%; min-height: 0; }

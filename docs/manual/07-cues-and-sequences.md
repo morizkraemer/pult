@@ -226,7 +226,10 @@ without changing it stores nothing.
 The sheet is always stacked: the cue list on top, the selected cue's Lines
 under it (like MA3, where recipes sit under the cues). Large windows add the
 cue's Cue settings as one row at the bottom; smaller ones keep Cue settings in
-the **Edit cue** pop-up (tap a selected cue again).
+the **Edit cue** pop-up (tap a selected cue again, or **Cue settings** in the
+title bar). Drag the handle between cue list and Lines to share the height
+your way; the window keeps it. Double-click the handle for the automatic split
+again.
 
 A line's **Fade** or **Delay** cell opens the calculator on the first tap, so
 you can time several lines one after the other.
