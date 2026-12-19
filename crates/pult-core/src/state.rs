@@ -2000,11 +2000,11 @@ impl EngineState {
         // Every running phaser line, keyed as the render keys its clocks
         // (one per line, plus one per attribute with its own speed).
         let p = &self.programmer;
-        let mut lines: Vec<(&CueLine, Option<SequenceId>)> = p
+        let mut lines: Vec<(std::borrow::Cow<CueLine>, Option<SequenceId>)> = p
             .inactive_lines
             .iter()
             .chain(&p.lines)
-            .map(|l| (l, None))
+            .map(|l| (std::borrow::Cow::Borrowed(l), None))
             .collect();
         for (id, pb) in &self.playbacks {
             if let Some(seq) = show.sequence(*id) {
@@ -2016,7 +2016,8 @@ impl EngineState {
             }
         }
         let mut out = BTreeMap::new();
-        for (l, seq) in lines {
+        for (l, seq) in &lines {
+            let seq = *seq;
             let (Some(ph), Some(key)) = (l.phaser(show), phaser_line_clock(l, seq)) else {
                 continue;
             };
@@ -3137,7 +3138,12 @@ impl EngineState {
             let level = crate::render::sequence_level(show, self, *id, pb, now);
             let since = now - pb.cue_elapsed(seq.cues.get(pb.cue), now) as f64;
             for l in crate::render::sequence_phaser_lines_now(show, seq, pb) {
-                out.push((PhaserSource::Sequence(*id), l.clone(), level, Some(since)));
+                out.push((
+                    PhaserSource::Sequence(*id),
+                    l.into_owned(),
+                    level,
+                    Some(since),
+                ));
             }
         }
         out

@@ -16,6 +16,7 @@ use crate::attribute::Attribute;
 use crate::model::*;
 use crate::phaser;
 use crate::state::{EngineState, Playback};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Universe = [u8; 512];
@@ -1238,13 +1239,47 @@ pub(crate) fn sequence_level(
 }
 
 /// Phaser lines of a sequence's cue `idx` (tracked ones included).
-fn cue_phaser_lines<'a>(show: &Show, seq: &'a Sequence, idx: usize) -> Vec<(&'a CueLine, usize)> {
-    let mut lines: Vec<(&CueLine, usize)> = Vec::new();
+fn cue_phaser_lines<'a>(
+    show: &Show,
+    seq: &'a Sequence,
+    idx: usize,
+) -> Vec<(Cow<'a, CueLine>, usize)> {
+    let mut lines: Vec<(Cow<'a, CueLine>, usize)> = Vec::new();
     for ci in contributing_cues(seq, idx) {
         let c = &seq.cues[ci];
-        for l in c.lines.iter().filter(|l| l.phaser(show).is_some()) {
-            lines.retain(|(o, _)| o.target != l.target || o.content != l.content);
-            lines.push((l, ci));
+        for l in &c.lines {
+            if l.phaser(show).is_some() {
+                lines.retain(|(o, _)| o.target != l.target || o.content != l.content);
+                lines.push((Cow::Borrowed(l), ci));
+                continue;
+            }
+            if lines.is_empty() {
+                continue;
+            }
+            // Lines are layers, the later one wins: a static line after a
+            // phaser line (in this cue or a later one) takes its keys over.
+            // The phaser stops on them, the rest of it keeps running.
+            let vals = line_values(show, l);
+            for (ph, _) in lines.iter_mut() {
+                let Some(p) = ph.phaser(show) else { continue };
+                let attrs = phaser::attributes(p);
+                let targets: BTreeSet<FixtureId> = show.line_targets(ph).into_iter().collect();
+                let hit: Vec<(FixtureId, Attribute)> = vals
+                    .iter()
+                    .filter(|(f, a, _)| {
+                        attrs.contains(a) && (targets.contains(f) || targets.contains(&f.main()))
+                    })
+                    .filter(|(f, a, _)| !ph.excepts(*f, a))
+                    .map(|(f, a, _)| (*f, a.clone()))
+                    .collect();
+                for (f, a) in hit {
+                    let e = ph.to_mut().except.entry(f).or_default();
+                    if !e.contains(&a) {
+                        e.push(a);
+                        e.sort();
+                    }
+                }
+            }
         }
     }
     lines
@@ -1255,7 +1290,7 @@ pub(crate) fn sequence_phaser_lines_now<'a>(
     show: &Show,
     seq: &'a Sequence,
     pb: &Playback,
-) -> Vec<&'a CueLine> {
+) -> Vec<Cow<'a, CueLine>> {
     if pb.cue >= seq.cues.len() {
         return vec![];
     }
@@ -1272,7 +1307,7 @@ fn sequence_phaser_lines<'a>(
     show: &Show,
     seq: &'a Sequence,
     pb: &Playback,
-) -> Vec<(&'a CueLine, LineWeight)> {
+) -> Vec<(Cow<'a, CueLine>, LineWeight)> {
     let Some(cue) = seq.cues.get(pb.cue) else {
         return vec![];
     };
@@ -1283,9 +1318,17 @@ fn sequence_phaser_lines<'a>(
     };
     let same = |a: &CueLine, b: &CueLine| a.target == b.target && a.content == b.content;
     let share = pb.manual_share(cue);
+    let out_weight = match share {
+        Some(s) => LineWeight::Fixed(1.0 - s),
+        None => LineWeight::Out {
+            fade: cue.fade,
+            delay: cue.delay,
+        },
+    };
     let mut out = Vec::new();
     for (l, _) in &to {
-        let w = if from.iter().any(|(f, _)| same(f, l)) {
+        let before = from.iter().find(|(f, _)| same(f, l));
+        let w = if before.is_some() {
             LineWeight::Full
         } else if let Some(s) = share {
             LineWeight::Fixed(s)
@@ -1294,21 +1337,47 @@ fn sequence_phaser_lines<'a>(
                 cue: (cue.fade, cue.delay),
             }
         };
-        out.push((*l, w));
+        // Keys a static line of this cue took over fade out of the phaser
+        // with the cue, into that static value.
+        if let Some((f, _)) = before {
+            if let Some(gone) = taken_over(show, f, l) {
+                out.push((Cow::Owned(gone), out_weight));
+            }
+        }
+        out.push((l.clone(), w));
     }
     for (l, _) in &from {
         if !to.iter().any(|(x, _)| same(x, l)) {
-            let w = match share {
-                Some(s) => LineWeight::Fixed(1.0 - s),
-                None => LineWeight::Out {
-                    fade: cue.fade,
-                    delay: cue.delay,
-                },
-            };
-            out.push((*l, w));
+            out.push((l.clone(), out_weight));
         }
     }
     out
+}
+
+/// The part of phaser line `before` that `now` (the same line one cue
+/// later) no longer plays: only the keys newly in `now`'s except.
+fn taken_over(show: &Show, before: &CueLine, now: &CueLine) -> Option<CueLine> {
+    if before.except == now.except {
+        return None;
+    }
+    let p = before.phaser(show)?;
+    let attrs = phaser::attributes(p);
+    let mut gone = before.clone();
+    let mut any = false;
+    for f in show.line_targets(before) {
+        for a in &attrs {
+            if now.excepts(f, a) && !before.excepts(f, a) {
+                any = true;
+            } else if !gone.excepts(f, a) {
+                gone.except.entry(f).or_default().push(a.clone());
+            }
+        }
+    }
+    for v in gone.except.values_mut() {
+        v.sort();
+        v.dedup();
+    }
+    any.then_some(gone)
 }
 
 /// Speed multiplier for a phaser (MA3): its own SpeedMaster link wins,
@@ -1406,6 +1475,10 @@ fn apply_phaser(
         let (units, count) = show.expand_slots(&targets, attr);
         for (id, k) in units {
             let Some(u) = show.unit(id) else { continue };
+            // Taken over by a later static line (see cue_phaser_lines).
+            if line.excepts(id, attr) {
+                continue;
+            }
             // MAtricks Speed layer: this fixture runs at its own BPM, on a
             // clock of its own.
             let own_bpm = line

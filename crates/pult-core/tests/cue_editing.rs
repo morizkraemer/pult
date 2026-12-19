@@ -4,6 +4,7 @@ use pult_core::edit::{apply_all, Edit, PresetScope, StoreMode};
 use pult_core::sample::sample_show;
 use pult_core::state::{store_cue, store_preset, update_cues, PreviewCue};
 use pult_core::*;
+use std::collections::BTreeSet;
 
 fn dmx(show: &Show, state: &EngineState, t: f64, addr: usize) -> u8 {
     render(show, state, t).universes[&1][addr - 1]
@@ -849,5 +850,93 @@ fn merging_an_off_preset_by_group_or_fixture_over_preset_or_values() {
             "variant {variant}"
         );
         assert_eq!(dmx(&show, &st, 20.0, DIM1), 0, "variant {variant}");
+    }
+}
+
+/// A dimmer phaser preset from the sample show.
+fn dimmer_phaser(show: &Show) -> PresetId {
+    show.presets
+        .iter()
+        .find(|p| {
+            p.phaser()
+                .is_some_and(|ph| pult_core::phaser::attributes(ph).contains(&Attribute::Dimmer))
+        })
+        .expect("sample has a dimmer phaser")
+        .id
+}
+
+#[test]
+fn a_static_line_after_a_phaser_takes_its_keys_over() {
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    show.presets.push(Preset::with_values(
+        60,
+        "Off",
+        PresetKind::Dimmer,
+        [(Attribute::Dimmer, 0.0)].into_iter().collect(),
+        Default::default(),
+        Default::default(),
+    ));
+    let wave = dimmer_phaser(&show);
+    let store = |show: &mut Show, st: &EngineState, n: f64, mode| {
+        store_cue(
+            show,
+            st,
+            50,
+            Some(n),
+            None,
+            None,
+            mode,
+            false,
+            &[],
+            pult_core::tracking::Shield::Off,
+        )
+        .unwrap();
+    };
+    // Cue 1: the dimmer phaser on group 4 (fixtures 1, 2).
+    st.select_group(&show, 4).unwrap();
+    st.apply_preset(&show, wave).unwrap();
+    store(&mut show, &st, 1.0, StoreMode::Create);
+    // Cue 2: fixture 1 Off, by a static preset. Fixture 2 keeps the phaser (tracking).
+    st.clear_all();
+    st.select(fids([1]));
+    st.apply_preset(&show, 60).unwrap();
+    store(&mut show, &st, 2.0, StoreMode::Create);
+    st.clear_all();
+    show.refresh_cooked();
+    st.go(&show, 50, 0.0).unwrap();
+    let moving = |show: &Show, st: &EngineState, addr| {
+        let v: BTreeSet<u8> = (0..40)
+            .map(|i| dmx(show, st, 10.0 + i as f64 * 0.05, addr))
+            .collect();
+        v.len() > 1
+    };
+    assert!(moving(&show, &st, DIM1), "cue 1: the phaser runs");
+    st.go(&show, 50, 20.0).unwrap();
+    for i in 0..40 {
+        assert_eq!(
+            dmx(&show, &st, 30.0 + i as f64 * 0.05, DIM1),
+            0,
+            "cue 2: fixture 1 is off"
+        );
+    }
+    assert!(moving(&show, &st, 2), "cue 2: fixture 2 keeps the phaser");
+
+    // Same cue: Merge Off over the phaser in cue 1.
+    st.clear_all();
+    st.select_group(&show, 4).unwrap();
+    st.apply_preset(&show, 60).unwrap();
+    store(&mut show, &st, 1.0, StoreMode::Merge);
+    st.clear_all();
+    show.refresh_cooked();
+    let mut st = EngineState::default();
+    st.go(&show, 50, 0.0).unwrap();
+    for i in 0..40 {
+        assert_eq!(
+            dmx(&show, &st, 10.0 + i as f64 * 0.05, DIM1),
+            0,
+            "merged Off beats the phaser"
+        );
+        assert_eq!(dmx(&show, &st, 10.0 + i as f64 * 0.05, 2), 0);
     }
 }
