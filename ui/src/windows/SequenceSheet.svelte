@@ -8,10 +8,12 @@
   // so a tap meant for a cue never changes the whole sequence.
   // Window setting Panels: all, Lines only, or the cue list only (the calm
   // playback list; with Tap again = Go to, a tap on the selected cue goes there).
-  // Always stacked (Moriz 19 Dec): cue list on top, Lines under it. Large adds
-  // the cue settings row at the bottom; small shows the list and opens a cue
-  // pop-up with Lines / Cue settings tabs; with the Lines toggle on (and room
-  // for a few rows) small stacks Lines under the list too.
+  // Layout (Moriz 20 Dec, after MA3's Content sheet): cue list on the left,
+  // a side panel on the right showing the selected cue as Lines (recipes),
+  // Content (fixtures x attributes, what the cue stores and tracks) or Cue
+  // settings. The title bar's Side panel button hides it; the list then takes
+  // the whole width and shows more columns. Drag the divider to share the
+  // width. On a small window the panel slides over the list.
   // "Blind edit" is MA3's Edit Cue: the
   // cue goes into the programmer, Blind is on and Preview shows the cue, so
   // the stage keeps what it had until Store.
@@ -39,7 +41,7 @@
   import Look from '../components/Look.svelte';
   import { findLook } from '../lib/appearance';
   import { cueNum } from '../lib/execDisplay';
-  import { seqSheet } from '../lib/seqSheet.svelte';
+  import CueContent from '../components/CueContent.svelte';
 
   let { settings = {}, winId }: { settings?: WindowSettings; winId?: string } = $props();
 
@@ -51,11 +53,18 @@
   const pb = $derived(snap?.playbacks.find((p) => p.sequence === seqId) ?? null);
   // Window settings: which panels show, and what a tap on a selected cue does.
   const panels = $derived<'all' | 'lines' | 'list'>(settings.panels === 'lines' || settings.panels === 'list' ? settings.panels : 'all');
-  // Title-bar Lines toggle (window setting `lines`): the cue lines editor on or off.
-  const showLines = $derived(panels !== 'list' && settings.lines !== false);
+  // Title-bar Side panel toggle (window setting `lines`, its old name).
+  const side = $derived(panels !== 'list' && settings.lines !== false);
   const listOnly = $derived(panels === 'list');
   const showCueSet = $derived(panels === 'all');
   const tapGoto = $derived(settings.tap === 'goto');
+  // Big touch rows (window setting `rows`, default big).
+  const big = $derived(settings.rows !== 'normal');
+  // What the side panel shows (window setting `view`, kept with the window).
+  type PanelView = 'lines' | 'content' | 'cue';
+  const view = $derived<PanelView>(settings.view === 'content' || (settings.view === 'cue' && showCueSet) ? settings.view : 'lines');
+  const setView = (v: PanelView) => winId && screens.setWindowSettings(winId, { view: v, ...(side ? {} : { lines: true }) });
+  let showTracked = $state(true);
 
   let selNo = $state<number | null>(null);
   let selLine = $state<number | null>(null);
@@ -214,8 +223,7 @@
   function label() {
     if (!cue || !seq) return;
     if (!showCueSet) { ui.line = `Label Sequence ${seq.id} Cue ${cue.number} `; setTimeout(() => document.getElementById('cmdline')?.focus()); return; }
-    field = 'name'; tab = 'cue';
-    if (size === 'small') pop = true;
+    field = 'name'; setView('cue');
   }
 
   // ---- lines
@@ -374,8 +382,7 @@
     });
   }
   // Tap a selected cue again (or right-click it): Fade / Delay open the
-  // calculator for all selected cues, Name labels it; on a small window any
-  // other cell opens the cue pop-up (MA3: tap a selected cell again to edit).
+  // calculator for all selected cues, Name labels it (MA3: tap a selected cell again to edit).
   function editCell(c: Cue, target: Element) {
     const k = target.closest<HTMLElement>('td[data-k]')?.dataset.k;
     const many = picked.length > 1 ? ` (${picked.length} cues)` : '';
@@ -386,7 +393,6 @@
     else if (k === 'assert') updPicked({ assert: nextAssert(c) });
     else if (k === 'release') updPicked({ release: !c.release });
     else if (k === 'brk') cueDd = { make: breakSpec, at: target.getBoundingClientRect(), k: 'BREAK' };
-    else if (size === 'small') pop = true;
   }
   // Lines: one at a time (Up / Down / Edit line act on one); tap it again,
   // or right-click, to edit it.
@@ -551,36 +557,21 @@
   const winCells = cellsContext();
   const W = $derived(layoutPx(winCells, rawW, 0).w);
   const H = $derived(layoutPx(winCells, 0, rawH).h);
-  // No side-by-side or tabbed layout any more: what was medium (and a wide,
-  // short strip) is stacked like large.
+  // Small: the side panel slides over the list instead of sitting next to it.
   const size = $derived(sizeClass(W, H, 340) === 'small' ? 'small' : 'large');
-  type Tab = 'lines' | 'cue';
-  let tab = $state<Tab>('lines');
-  let pop = $state(false);
+  const over = $derived(size === 'small');
   let allCues = $state(false), allLines = $state(false);
-  $effect(() => { if (size !== 'small') pop = false; });
-  $effect(() => { if (!showCueSet) tab = 'lines'; });
-  // Small: no Cue settings row, so the title bar gets a Cue settings button (Moriz 19 Dec).
-  $effect(() => {
-    if (!winId) return;
-    const id = winId;
-    if (seq && showCueSet && size === 'small') seqSheet.noRow[id] = true; else delete seqSheet.noRow[id];
-    return () => { delete seqSheet.noRow[id]; };
-  });
-  // The split between cue list and Lines: drag the handle (Moriz 19 Dec). Window
-  // setting `split` = the list's share of the height, 0 = automatic (rows, up to 35 %).
+  // The divider between list and side panel (window setting `split` = the
+  // list's share of the width, 0 = 36 %). Double-click resets it.
   let dragSplit = $state<number | null>(null);
-  const split = $derived(dragSplit ?? (typeof settings.split === 'number' && settings.split > 0 ? settings.split : null));
-  const splitStyle = $derived(split === null ? '' : `flex: 0 0 ${(split * 100).toFixed(1)}%; max-height: none; min-height: 0;`);
+  const share = $derived(dragSplit ?? (typeof settings.split === 'number' && settings.split > 0 ? Math.min(0.7, Math.max(0.2, settings.split)) : 0.36));
   function splitDown(e: PointerEvent) {
     const bar = e.currentTarget as HTMLElement, box = bar.parentElement?.getBoundingClientRect();
     if (!box || e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     bar.setPointerCapture(e.pointerId);
-    // Both parts keep at least their header and a row (about 60 px).
-    const m = Math.min(0.45, 60 / box.height);
-    const at = (y: number) => Math.min(1 - m, Math.max(m, (y - box.top) / box.height));
-    const move = (ev: PointerEvent) => { dragSplit = at(ev.clientY); };
+    const at = (x: number) => Math.min(0.7, Math.max(0.2, (x - box.left) / box.width));
+    const move = (ev: PointerEvent) => { dragSplit = at(ev.clientX); };
     const up = () => {
       bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
       if (dragSplit !== null && winId) screens.setWindowSettings(winId, { split: Math.round(dragSplit * 1000) / 1000 });
@@ -588,7 +579,6 @@
     };
     bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
   }
-  $effect(() => { if (winId && seqSheet.open === winId) { seqSheet.open = null; tab = 'cue'; pop = true; } });
 
   // Columns drop by priority (first = most important) when they do not fit;
   // the header's +N shows them all again (the table then scrolls sideways).
@@ -617,10 +607,12 @@
     const keep = new Set(fitColumns(prio.filter((c) => order.includes(c.k)), width - 34, 2).map((c) => c.k));
     return order.filter((k) => keep.has(k));
   };
-  // Width each table gets: the whole window (the panels are stacked); the pop-up is about 640 px.
-  const listW = $derived(W);
+  // Width each part gets: the list its share (all of it without the panel,
+  // or under the sliding panel); the panel the rest (86 % when it slides over).
+  const listW = $derived(side && !over ? W * share : W);
+  const panelW = $derived(over ? W * 0.86 : W * (1 - share));
   const cueCols = $derived(pickCols(CUE_ORDER, CUE_PRIO, listW, allCues));
-  const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, pop ? 640 : listW, allLines));
+  const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, panelW, allLines));
 </script>
 
 {#snippet moreCols(hidden: number, all: boolean, flip: () => void)}
@@ -694,9 +686,9 @@
 {/snippet}
 
 {#snippet splitter()}
-  <!-- Drag to share the height between cue list and Lines; double-click = automatic again. -->
-  <div class="split" class:on={dragSplit !== null} role="separator" aria-orientation="horizontal" aria-label="Drag to resize the cue list"
-    title="Drag to resize · double-click: automatic" onpointerdown={splitDown}
+  <!-- Drag to share the width between cue list and side panel; double-click = 36 % again. -->
+  <div class="split" class:on={dragSplit !== null} role="separator" aria-orientation="vertical" aria-label="Drag to resize the cue list"
+    title="Drag to resize · double-click: reset" onpointerdown={splitDown}
     ondblclick={() => winId && screens.setWindowSettings(winId, { split: 0 })}><span class="grip"></span></div>
 {/snippet}
 
@@ -729,93 +721,43 @@
     {#if size !== 'small'}<span class="pb">■</span><span class="dim">current</span><span class="yl">■</span><span class="dim">{editing ? 'being edited' : 'selected'}</span>{/if}</div>
 {/snippet}
 
-{#snippet tabbed(s: Show, q: Sequence, cols: number)}
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" class="tab" class:on={tab === 'lines'} aria-selected={tab === 'lines'} onclick={() => (tab = 'lines')}>Lines{cue ? ` · cue ${cue.number}` : ''}</button>
-    {#if showCueSet}<button type="button" role="tab" class="tab" class:on={tab === 'cue'} aria-selected={tab === 'cue'} onclick={() => (tab = 'cue')}>Cue settings{cue ? ` · cue ${cue.number}` : ''}</button>{/if}
-  </div>
-  <div class="panel">
-    {#if tab === 'lines'}
-      {#if editing}<div class="sub"><span class="yl">Blind edit: output stays {pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}</span></div>{/if}
-      {@render linesTable(s)}
-    {:else}
-      <div class="tscroll" use:scrollbar>{@render tiles(cueTiles, cols)}</div>
-    {/if}
-  </div>
-{/snippet}
 
+
+{#snippet viewPanel(s: Show, q: Sequence)}
+  <div class="vbar">
+    <div class="vtog" role="tablist">
+      <button type="button" role="tab" class="vt" class:on={view === 'lines'} aria-selected={view === 'lines'} onclick={() => setView('lines')}>Lines</button>
+      <button type="button" role="tab" class="vt" class:on={view === 'content'} aria-selected={view === 'content'} onclick={() => setView('content')}>Content</button>
+      {#if showCueSet}<button type="button" role="tab" class="vt" class:on={view === 'cue'} aria-selected={view === 'cue'} onclick={() => setView('cue')}>{panelW < 560 ? 'Cue' : 'Cue settings'}</button>{/if}
+    </div>
+    <span class="vcue">{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}<span class="dim vnm">{cue?.name ?? ''}</span></span>
+    {#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar" title={why(s, [st])}><span class="ood">!</span>out of date</span>{/if}
+    <span style="flex:1"></span>
+    {#if editing}<span class="yl">Blind edit{panelW >= 560 ? `: output stays ${pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}` : ''}</span>{/if}
+    {#if view === 'content'}<button type="button" class="vt sm" class:on={showTracked} aria-pressed={showTracked} onclick={() => (showTracked = !showTracked)}>{panelW < 560 ? 'Tracked' : 'Show tracked'}</button>{/if}
+  </div>
+  {#if view === 'lines'}{@render linesTable(s)}
+  {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracked={showTracked} onshowline={(n, i) => { const c = q.cues.find((x) => x.number === n); if (c) { pick(c); selLine = i; setView('lines'); } }} />
+  {:else}<div class="tscroll" use:scrollbar>{@render tiles(cueTiles, Math.max(2, Math.floor(panelW / 150)))}</div>{/if}
+{/snippet}
 <!-- A tap anywhere else takes the Add arm away. -->
 <svelte:document onpointerdown={(e) => { if (armed && !(e.target as Element).closest?.('tr.addr')) armed = null; }} />
-<div class="root" bind:clientWidth={rawW} bind:clientHeight={rawH}>
+<div class="root" class:big bind:clientWidth={rawW} bind:clientHeight={rawH}>
 {#if !seq || !show}
   <div class="empty dim">No sequence. Store a cue (Store Cue 1) or pick a sequence in the window settings.</div>
-{:else if listOnly || (!showLines && !showCueSet)}
-  <!-- Panels = cue list only: the playback list. -->
-  <div class="stack">
-    {@render cueHead(seq)}
-    {@render cueList(show, seq)}
-  </div>
-{:else if size === 'large'}
-  <!-- Large (Moriz 13 Dec, layout B): cue list on top, the selected cue's Lines under it, its Cue settings as one row at the bottom. -->
-  <div class="stack">
-    <section class="topl" style={showLines ? splitStyle : ''}>
-      {@render cueHead(seq)}
-      {@render cueList(show, seq)}
-    </section>
-    {#if showLines}
-    {@render splitter()}
-    <section class="lines botl" class:fill={split !== null}>
-      <div class="sub"><b>Lines</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : 'No cue'} · {cue?.lines.length ?? 0} {cue?.lines.length === 1 ? "line" : "lines"}</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date · {why(engine.show, [st])}<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{:else}<span class="dim rec">{@render pot()} recipe: cooked at Store, presets stay linked</span>{/if}<span style="flex:1"></span>
-        {#if editing}<span class="yl">Blind edit: output stays {pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}</span>{/if}</div>
-      {@render linesTable(show)}
-    </section>
-    {/if}
-    {#if showCueSet}
-    <section class="cset">
-      <div class="sub"><b>Cue settings</b><span class="dim">{cue ? `of cue ${cue.number} ${cue.name}` : ''}</span></div>
-      {@render tiles(cueTiles, Math.max(4, Math.min(cueTiles.length, Math.floor(W / 150))))}
-      
-    </section>
-    {/if}
-  </div>
 {:else}
-  <div class="stack">
-    {#if showLines && H >= 120}
-      <!-- Small with Lines on (Moriz 15 Dec): stacked like large, cue list on top, Lines under it.
-           Cue settings stay in the cue pop-up (tap a selected cue again). -->
-      <section class="topl" class:tight={H < 260 && split === null} style={splitStyle}>
-        {@render cueHead(seq)}
-        {@render cueList(show, seq)}
-      </section>
-      {@render splitter()}
-      <section class="lines botl" class:tight={H < 260} class:fill={split !== null}>
-        <div class="sub"><b>Lines</b><span class="dim">{cue ? `cue ${cue.number}` : 'No cue'} · {cue?.lines.length ?? 0}</span>{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar"><span class="ood">!</span>Out of date<button type="button" class="tb" onclick={() => recook.update([st])}>Update cue</button></span>{/if}<span style="flex:1"></span>
-          {#if editing}<span class="yl">Blind edit</span>{/if}</div>
-        {@render linesTable(show)}
-      </section>
-    {:else}
+  <div class="side">
+    <section class="left" style={side && !over ? `flex: 0 0 ${(share * 100).toFixed(1)}%` : ''}>
       {@render cueHead(seq)}
       {@render cueList(show, seq)}
+    </section>
+    {#if side}
+      {#if !over}{@render splitter()}{/if}
+      <section class="right" class:over>{@render viewPanel(show, seq)}</section>
     {/if}
   </div>
-  {#if pop}
-    <!-- The cue pop-up (board 15B): same tabs as the medium layout, over the whole screen like MA3's edit pop-ups. -->
-    <div class="veil" role="presentation" onclick={(e) => e.target === e.currentTarget && (pop = false)}>
-      <div class="pop" role="dialog" aria-label="Edit cue {cue?.number ?? ''}">
-        <div class="ph"><b>{cue ? `Cue ${cue.number} ${cue.name}` : 'No cue'}</b><span class="dim">{seq.id} {seq.name}</span><span style="flex:1"></span>
-          {#if cue}
-            {@const i = seq.cues.indexOf(cue)}
-            <button type="button" class="tb" disabled={i <= 0} onclick={() => pick(seq.cues[i - 1])}>◀ Cue {seq.cues[i - 1]?.number ?? ''}</button>
-            <button type="button" class="tb" disabled={i >= seq.cues.length - 1} onclick={() => pick(seq.cues[i + 1])}>Cue {seq.cues[i + 1]?.number ?? ''} ▶</button>
-          {/if}
-          <button type="button" class="tile c x" aria-label="Close" onclick={() => (pop = false)}>✕</button></div>
-        {@render tabbed(show, seq, 4)}
-      </div>
-    </div>
-  {/if}
 {/if}
 </div>
-
 {#if cueDd && cue}<PickDropdown at={cueDd.at} spec={cueDd.make} onclose={() => (cueDd = null)} />{/if}
 {#if cellPick && cue && engine.show && cue.lines[cellPick.i]}
   {#key `${cellPick.i}:${cellPick.cell}`}<LineCellDropdown at={cellPick.at} title="Line {cellPick.i + 1} · {CELL_TITLE[cellPick.cell]}" show={engine.show} line={cue.lines[cellPick.i]} cell={cellPick.cell}
@@ -829,27 +771,35 @@
     onclose={() => (lineEdit = false)} onnav={(i) => (selLine = i)} />
 {/if}
 
-<svelte:window onkeydown={(e) => { if (pop && e.key === 'Escape' && !field && !lineEdit) pop = false; }} />
 
 <style>
-  .root { height: 100%; min-height: 0; }
-  .stack { height: 100%; display: flex; flex-direction: column; min-height: 0; }
-  .tabs { display: flex; gap: 2px; padding: 3px 3px 0; flex: none; }
-  .tab { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--tile-line); border-bottom: 0; background: #151515; color: var(--dim);
-    font-size: 11px; border-radius: 2px 2px 0 0; white-space: nowrap; text-overflow: ellipsis; }
-  .tab.on { background: #1c1c1c; color: var(--sel); border-color: #4a4a4a; }
-  .panel { flex: 1 1 58%; min-height: 110px; display: flex; flex-direction: column; background: #1c1c1c; border-top: 1px solid #4a4a4a; margin: 0 3px 3px; }
+  .root { height: 100%; min-height: 0; position: relative; }
+  /* Cue list left, side panel right (Moriz 20 Dec). */
+  .side { height: 100%; display: flex; min-height: 0; position: relative; }
+  .left { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .right { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #161616; }
+  /* Small: the panel slides over the list, the cue numbers stay visible. */
+  .right.over { position: absolute; top: 0; right: 0; bottom: 0; width: 86%; z-index: 3; border-left: 1px solid #4a4a4a; box-shadow: -8px 0 24px rgba(0, 0, 0, .7); }
+  /* The divider: a 10 px touch strip with a grip in the middle. */
+  .split { flex: none; width: 10px; margin: 0 -4px; position: relative; z-index: 2; cursor: col-resize; touch-action: none;
+    display: grid; place-items: center; background: linear-gradient(90deg, #0000 4px, #3a3a3a 4px, #3a3a3a 6px, #0000 6px); }
+  .split .grip { width: 4px; height: 36px; border-radius: 2px; background: #666; }
+  .split:hover .grip, .split.on .grip { background: var(--sel); }
+  .vbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-bottom: 1px solid #333; background: #1d1d1d; }
+  .vtog { display: flex; gap: 2px; }
+  .vt { height: 30px; padding: 0 14px; border: 1px solid #3a3a3a; background: #222; color: #bdbdbd; border-radius: 2px; font-size: 12px; }
+  .vt.on { background: #2b2a14; color: var(--sel); border-color: #6b6420; }
+  .vt.sm { height: 26px; font-size: 11px; padding: 0 10px; }
+  .vcue { color: #e8e8e8; font-weight: 600; white-space: nowrap; }
+  .vnm { margin-left: 8px; font-weight: 400; }
+  .root.big { --row: 36px; }
+  .root.big :global(td) { height: 36px; font-size: 14px; }
+  .root.big :global(th) { height: 30px; font-size: 12px; }
   .tscroll { flex: 1; min-height: 0; overflow: auto; }
   .tb { height: 20px; padding: 0 7px; border: 1px solid #3a3a3a; background: #262626; color: #d6d6d6; border-radius: 2px; font-size: 10px; flex: none; }
   .tb:disabled { opacity: .35; }
   th.mc { width: 1%; padding: 2px 4px; position: sticky; right: 0; z-index: 2; background: var(--win); }
   td.nm { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
-  .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 50; display: flex; align-items: center; justify-content: center; }
-  .pop { width: min(680px, 94vw); height: min(480px, 80vh); background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7);
-    display: flex; flex-direction: column; font-size: 12px; }
-  .ph { height: 36px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; }
-  .ph b { color: #e0e0e0; }
-  .ph .x { width: 34px; height: 28px; flex: none; }
   tr.offc td { background: #161616; border-top: 1px solid #333; color: #a9a9a9; cursor: pointer; }
   tr.offc td.offn { color: #c98b8b; font-size: 11px; }
   /* + Add cue / + Add line: a plain row in white, like MA3's add row (Moriz picked, 13 Dec). */
@@ -858,20 +808,6 @@
   tr.addr.arm td { color: var(--run); background: #16301c; }
   .plus { font-size: 16px; line-height: 1; margin-right: 4px; }
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
-  /* Stacked (large): the cue list is only as tall as its rows, up to 35 %; Lines take the rest. */
-  .topl { flex: 0 1 auto; max-height: 35%; min-height: 90px; display: flex; flex-direction: column; }
-  .lines.botl { flex: 1 1 0; min-height: 110px; display: flex; flex-direction: column; }
-  .lines.botl.fill { min-height: 0; }
-  /* The split handle: a 10 px touch strip with a grip in the middle. */
-  .split { flex: none; height: 10px; margin: -4px 0; position: relative; z-index: 2; cursor: row-resize; touch-action: none;
-    display: grid; place-items: center; background: linear-gradient(#0000 4px, #3a3a3a 4px, #3a3a3a 6px, #0000 6px); }
-  .split .grip { width: 36px; height: 4px; border-radius: 2px; background: #666; }
-  .split:hover .grip, .split.on .grip { background: var(--sel); }
-  /* Small and short: list and Lines split the height, so both keep a few rows. */
-  .topl.tight { flex: 1 1 40%; max-height: none; min-height: 0; }
-  .lines.botl.tight { flex: 1 1 60%; min-height: 0; }
-  .cset { flex: none; border-top: 2px solid #3a3a3a; }
-  .lines { flex: 1; min-height: 140px; }
   .sub { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px; background: #171717; font-size: 11px; white-space: nowrap; overflow: hidden; }
   .sub b { color: #d6d6d6; font-weight: 600; }
   .scroll { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; }
