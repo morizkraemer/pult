@@ -294,3 +294,76 @@ fn f6_deleted_fixture_leaves_per_fixture_line_data_behind() {
     );
 }
 
+
+// ---------------------------------------------------------------- 7 ----
+// Cause 1 again, in the tracking tools: Cue Only, Break and Tracking
+// Shield compare cue_state (statics only) before and after the change,
+// so a phaser stored into a cue passes them untouched.
+
+/// Tracking sequence 90: cue 1 Pan 0.5, cue 2 and 3 only move Tilt.
+fn pan_then_tilts(break_cue_3: bool) -> Show {
+    let mut show = sample_show();
+    let mut s = seq(90, true, vec![
+        (1.0, vec![line(fx(&[31]), values(Attribute::Pan, 0.5))]),
+        (2.0, vec![line(fx(&[31]), values(Attribute::Tilt, 0.4))]),
+        (3.0, vec![line(fx(&[31]), values(Attribute::Tilt, 0.6))]),
+    ]);
+    if break_cue_3 {
+        s.cues[2].break_on = Some(vec![]); // Break: all
+    }
+    show.sequences.push(s);
+    show
+}
+
+fn store_wave(show: &mut Show, cue: f64, cue_only: bool) {
+    let mut st = EngineState::default();
+    st.select_fixtures(show, fids([31]), SelectMode::Replace);
+    st.apply_phaser(show, pan_wave(0), 0.0).unwrap();
+    pult_core::state::store_cue(show, &st, 90, Some(cue), None, None,
+        pult_core::edit::StoreMode::Merge, cue_only, &[], pult_core::tracking::Shield::Off).unwrap();
+    show.refresh_cooked();
+}
+
+fn pan_in_cue_3(show: &Show) -> (f32, f32) {
+    let mut st = EngineState::default();
+    st.goto(show, 90, 2, 0.0).unwrap();
+    span(show, &st, 1.0, 31, Attribute::Pan)
+}
+
+#[test]
+fn f7a_cue_only_phaser_tracks_on_anyway() {
+    let mut show = pan_then_tilts(false);
+    store_wave(&mut show, 2.0, true);
+    let (lo, hi) = pan_in_cue_3(&show);
+    assert!(hi - lo < 1e-3, "phaser stored Cue Only into cue 2, yet cue 3 runs it: Pan {lo}..{hi}");
+}
+
+#[test]
+fn f7b_break_does_not_stop_a_phaser_from_an_earlier_cue() {
+    let mut show = pan_then_tilts(true);
+    store_wave(&mut show, 1.0, false);
+    let (lo, hi) = pan_in_cue_3(&show);
+    assert!(hi - lo < 1e-3, "cue 3 has Break: All, yet the phaser stored into cue 1 runs there: Pan {lo}..{hi}");
+}
+
+// ---------------------------------------------------------------- 8 ----
+// Cause 3 again: the same two-layer programmer, as Store sees it. Store
+// writes the programmer's lines, then its hand values as the last line,
+// so the cue copies the stage. But the stage was already wrong (f5):
+// the cue keeps 30 % although Full was called last.
+
+#[test]
+fn f8_store_keeps_the_hand_value_under_a_later_preset_call() {
+    let mut show = sample_show();
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([1]), SelectMode::Replace);
+    st.set_attribute(&show, Attribute::Dimmer, 0.3).unwrap();
+    st.apply_preset(&show, 1).unwrap(); // Full
+    pult_core::state::store_cue(&mut show, &st, 90, Some(1.0), None, None,
+        pult_core::edit::StoreMode::Create, false, &[], pult_core::tracking::Shield::Off).unwrap();
+    show.refresh_cooked();
+    let s = pult_core::render::cue_state(&show, show.sequence(90).unwrap(), 0);
+    assert_eq!(s.get(&(fid(1), Attribute::Dimmer)), Some(&1.0), "cue stored {:?}", s.get(&(fid(1), Attribute::Dimmer)));
+}
+
+
