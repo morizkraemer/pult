@@ -746,14 +746,13 @@
 
 
 {#snippet viewPanel(s: Show, q: Sequence)}
-  <!-- Top row (Moriz 20 Dec): one toggle tile Lines <-> Content left (the
-       view big, what a tap gives small), the cue in the middle, Cue settings
-       right (tap again: back to Lines / Content). -->
+  <!-- Top row (Moriz 20 Dec): a double button Lines | Content left, the cue
+       in the middle, Cue settings right (tap again: back to Lines / Content). -->
   <div class="vbar">
-    <button type="button" class="vt vsw" class:off={view === 'cue'} title="Switch between the cue's Lines and its Content"
-      onclick={() => setView(view === 'content' ? 'lines' : view === 'lines' ? 'content' : lastView)}>
-      <b>{view === 'cue' ? (lastView === 'content' ? 'Content' : 'Lines') : view === 'content' ? 'Content' : 'Lines'}</b>
-      <small>{view === 'cue' ? 'back' : view === 'content' ? 'tap: Lines' : 'tap: Content'}</small></button>
+    <div class="vdbl" role="tablist">
+      <button type="button" role="tab" class="vt" class:on={view === 'lines'} aria-selected={view === 'lines'} onclick={() => setView('lines')}>Lines</button>
+      <button type="button" role="tab" class="vt" class:on={view === 'content'} aria-selected={view === 'content'} onclick={() => setView('content')}>Content</button>
+    </div>
     <div class="vcue mid">
       <b>{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="ood" title="Out of date: {why(s, [st])}">!</span>{/if}</b>
       <span class="vnm">{#if editing}<span class="yl">Blind edit{pb ? ` · output on cue ${cueNum(pb.cue_number)}` : ''}</span>{:else}{cue?.name || ' '}{/if}</span>
@@ -818,10 +817,11 @@
   .vcue { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; padding-left: 4px; white-space: nowrap; overflow: hidden; }
   .vcue b { color: #e8e8e8; font-size: 14px; font-weight: 600; }
   .vnm { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
-  .vsw { justify-self: start; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; line-height: 1.1; min-width: 110px; }
-  .vsw b { color: var(--sel); font-weight: 600; font-size: 13px; }
-  .vsw small { color: var(--dim); font-size: 10px; }
-  .vsw.off b { color: #d6d6d6; }
+  /* Double button: two joined halves, the shown one lit. */
+  .vdbl { justify-self: start; display: flex; }
+  .vdbl .vt { min-width: 92px; border-radius: 0; }
+  .vdbl .vt:first-child { border-radius: 2px 0 0 2px; }
+  .vdbl .vt:last-child { border-radius: 0 2px 2px 0; border-left: 0; }
   .vset { justify-self: end; min-width: 110px; }
   .vcue.mid { align-items: center; text-align: center; padding: 0; }
   .vt { height: 34px; padding: 0 12px; border: 1px solid #3a3a3a; background: #222; color: #bdbdbd; border-radius: 2px; font-size: 12px; white-space: nowrap; }
