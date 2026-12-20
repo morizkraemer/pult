@@ -367,3 +367,98 @@ fn f8_store_keeps_the_hand_value_under_a_later_preset_call() {
 }
 
 
+
+// --------------------------------------------------------------- 10 ----
+// Rate (fade speed) vs Speed (phaser speed). A sequence's Rate scales its
+// cue clock; phasers with Sync off take their start from that scaled
+// clock, so the Rate fader also changes their speed. With Sync on it
+// doesn't: the same phaser runs at two speeds depending on Sync.
+
+fn wave_series(sync: bool, rate: f32) -> Vec<f32> {
+    let mut show = sample_show();
+    let mut p = pan_wave(907);
+    p.sync = sync;
+    show.sequences.push(seq(90, false, vec![(1.0, vec![line(fx(&[31]), phaser(p))])]));
+    let mut st = EngineState::default();
+    st.go(&show, 90, 0.0).unwrap();
+    st.playbacks.get_mut(&90).unwrap().rate = rate;
+    (0..40).map(|i| val(&show, &st, 5.0 + i as f64 * 0.05, 31, Attribute::Pan)).collect()
+}
+
+#[test]
+fn f10_rate_changes_phaser_speed_only_with_sync_off() {
+    let normal = wave_series(false, 1.0);
+    let fast_rate = wave_series(false, 2.0);
+    let diff = normal.iter().zip(&fast_rate).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+    assert!(diff < 1e-3, "Sync off phaser changes with the sequence's Rate (max diff {diff:.3}); Sync on: {}",
+        { let s1 = wave_series(true, 1.0); let s2 = wave_series(true, 2.0);
+          s1.iter().zip(&s2).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max) });
+}
+
+#[test]
+fn f7c_tracking_shield_lets_a_phaser_through() {
+    let mut show = sample_show();
+    show.sequences.push(seq(90, true, vec![
+        (1.0, vec![line(fx(&[31]), LineContent::Values(
+            [(Attribute::Dimmer, 0.0), (Attribute::Pan, 0.5)].into_iter().collect()))]),
+        (2.0, vec![line(fx(&[31]), values(Attribute::Dimmer, 1.0))]),
+    ]));
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+    st.apply_phaser(&show, pan_wave(0), 0.0).unwrap();
+    pult_core::state::store_cue(&mut show, &st, 90, Some(1.0), None, None,
+        pult_core::edit::StoreMode::Merge, false, &[], pult_core::tracking::Shield::UpFromZero).unwrap();
+    show.refresh_cooked();
+    let mut st = EngineState::default();
+    st.goto(&show, 90, 1, 0.0).unwrap();
+    let (lo, hi) = span(&show, &st, 1.0, 31, Attribute::Pan);
+    assert!(hi - lo < 1e-3, "Shield up from zero should keep cue 2 (where fixture 31 comes on) at Pan 0.5; it runs the cue 1 phaser {lo}..{hi}");
+}
+
+// --------------------------------------------------------------- 11 ----
+// Cue order: playback, Go and every index assume cues sorted by number
+// with unique numbers. Edits sort, but nothing on load or PutSequence
+// sorts or refuses duplicates, and validate() does not check either.
+
+#[test]
+fn f11_duplicate_or_unsorted_cue_numbers_are_accepted() {
+    let mut show = sample_show();
+    show.sequences.push(seq(90, false, vec![
+        (2.0, vec![line(fx(&[1]), values(Attribute::Dimmer, 0.2))]),
+        (1.0, vec![line(fx(&[1]), values(Attribute::Dimmer, 1.0))]),
+        (1.0, vec![line(fx(&[1]), values(Attribute::Dimmer, 0.5))]),
+    ]));
+    let json = serde_json::to_vec(&show).unwrap();
+    let mut loaded = pult_core::showfile::parse_show_file(&json).unwrap();
+    loaded.sanitize();
+    let errs = loaded.validate();
+    let nums: Vec<f64> = loaded.sequence(90).unwrap().cues.iter().map(|c| c.number).collect();
+    assert!(
+        !errs.is_empty() || nums == vec![1.0, 2.0],
+        "show loads with cue numbers {nums:?} and no complaint; first Go plays cue {}",
+        nums[0]
+    );
+}
+
+// --------------------------------------------------------------- 12 ----
+// Go while the sequence is fading off (Off fade) starts it fresh: the
+// new cue fades up from 0, not from where the off fade had got to.
+
+#[test]
+fn f12_go_during_off_fade_drops_intensity_to_zero() {
+    let mut show = sample_show();
+    let mut s = seq(90, false, vec![(1.0, vec![line(fx(&[1]), values(Attribute::Dimmer, 1.0))])]);
+    s.off_fade = 4.0;
+    s.cues[0].fade = 2.0;
+    show.sequences.push(s);
+    let mut st = EngineState::default();
+    st.go(&show, 90, 0.0).unwrap();
+    st.off(&show, 90, 10.0);
+    let before = val(&show, &st, 12.0, 1, Attribute::Dimmer);
+    st.go(&show, 90, 12.0).unwrap();
+    let after = val(&show, &st, 12.02, 1, Attribute::Dimmer);
+    assert!(
+        after >= before - 0.05,
+        "off fade was at {before:.2}; Go dropped it to {after:.2} and fades up from there"
+    );
+}
