@@ -223,8 +223,8 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
   value). A number is written into the line that holds the value, so the
   cue keeps its lines. **Cue only** (tracking sequences) keeps the next cue
   as it was. Values set by the line selected in **Lines** are marked.
-- The sequence's row above the cue list: **Values** shows or hides the
-  panel on the right (same as the window setting); **Settings** opens the [sequence settings](#sequence-settings)
+- Title bar, right: **Values** shows or hides the panel on the right (same
+  as the window setting). **Settings** above the cue list opens the [sequence settings](#sequence-settings)
   pop-up.
 
 There are no button rows. As in MA3 you press the command key, then tap: 
@@ -246,7 +246,8 @@ without changing it stores nothing.
 
 The cue list sits on the left, the **Values** panel on the right (like MA3's
 Content sheet with its cue list). The panel shows the selected cue as
-**Lines**, **Content** or **Cue settings**; tap one at the top of the panel.
+**Lines**, **Content** or **Cue settings**; tap one at the top left of the panel; the cue sits in the middle, Content's
+**Cue only** and **Tracked** on the right.
 The cue list shows all its columns and scrolls sideways; the cue number
 stays pinned on the left. With **Values** hidden it takes the whole width. Drag the divider between list and panel to share the width your way;
 the window keeps it. Double-click it to go back to 36 %. On a narrow window
@@ -261,7 +262,7 @@ Window settings:
 |---------|---------|
 | Shows | Selected sequence, or one fixed sequence |
 | Panels | Cue list and Values · Cue list and Values without Cue settings · Cue list only (playback) |
-| Values | Show it · Hide it (also the **Values** button above the cue list) |
+| Values | Show it · Hide it (also the **Values** key in the title bar) |
 | Selected cue | Selected (tap a cue) · Last Go (each Go selects the cue it went to, MA3 LastGo) |
 | Rows | Big (touch) · Normal |
 | Tap a selected cue again | Edit the tapped cell · Go to the cue (live) |
