@@ -30,8 +30,8 @@
     /** For each tracked value, the number of the cue that stored it. */
     source?: Record<string, Record<string, number>>;
   }
-  let { sequence, number, tracked = true, cueOnly = false, line = null, onshowline }: {
-    sequence: number; number: number | null; tracked?: boolean; cueOnly?: boolean;
+  let { sequence, number, tracking = false, tracked = $bindable(true), cueOnly = $bindable(false), line = null, onshowline }: {
+    sequence: number; number: number | null; tracking?: boolean; tracked?: boolean; cueOnly?: boolean;
     /** The line selected in Lines: its values get a mark. */
     line?: number | null;
     /** "Show line": the line that set the picked value (cue number, line index). */
@@ -114,7 +114,7 @@
     const byAttr = new Map<string, string[]>();
     for (const x of sel) byAttr.set(x.a, [...(byAttr.get(x.a) ?? []), x.f]);
     const edits = [...byAttr].map(([a, fs]) => ({ op: 'track_edit', sequence, cues: [number], attributes: [a],
-      fixtures: fs.map((f) => parseFid(f) ?? f), value: v, ...(cueOnly ? { cue_only: true } : {}) }));
+      fixtures: fs.map((f) => parseFid(f) ?? f), value: v, ...(cueOnly && tracking ? { cue_only: true } : {}) }));
     try {
       if (edits.length === 1) await engine.send({ cmd: 'edit', ...edits[0] } as never);
       else await engine.send({ cmd: 'edit_batch', edits } as never);
@@ -140,7 +140,7 @@
     const nf = new Set(sel.map((x) => x.f)).size;
     calc.open({
       title: attrs.length === 1 ? (SHORT[attrs[0]] ?? attrs[0]) : `${attrs.length} attributes`,
-      layer: `Cue ${cueNum(number)}${cueOnly ? ' · Cue only' : ''}`,
+      layer: `Cue ${cueNum(number)}${cueOnly && tracking ? ' · Cue only' : ''}`,
       context: sel.length === 1 ? `${first.f} ${name(first.f)}` : `${nf} fixture${nf === 1 ? '' : 's'} · ${sel.length} values`,
       value: sel.length === 1 && own !== undefined ? Math.round(own * 1000) / 10 : null, min: 0, max: 100, unit: '%',
       specials, presets, anchor: at.getBoundingClientRect(),
@@ -182,19 +182,21 @@
     </tbody>
   </table>
 </div>
-{#if sel.length > 1}
-  <div class="from"><b>{sel.length} values</b><span class="dim">tap one of them again to edit them together</span></div>
-{:else if picked && !from && cell(picked.f, picked.a).t !== 'rel'}
-  <div class="from"><b>{picked.f} {name(picked.f)} · {SHORT[picked.a] ?? picked.a}</b><span class="dim">empty · tap again to set a value</span></div>
-{:else if picked && from}
-  <div class="from">
-    <b>{picked.f} {name(picked.f)} · {SHORT[picked.a] ?? picked.a}</b>
-    <span>{from.own ? 'stored in' : 'tracked from'} cue {from.cueNo}, line {from.line + 1}{#if from.preset} · <span class="pn">{from.preset}</span>{/if}</span>
-    <span style="flex:1"></span>
-    <button type="button" class="sl" onclick={(e) => openCalc(e.currentTarget)}>Edit</button>
-    {#if onshowline}<button type="button" class="sl" onclick={() => onshowline?.(from.cueNo, from.line)}>Show line</button>{/if}
-  </div>
-{/if}
+<!-- Bottom bar: where the picked value comes from on the left; Edit, Show
+     line and the Content toggles (lit green = on) on the right. -->
+<div class="from">
+  <span class="info">
+    {#if sel.length > 1}<b>{sel.length} values</b> <span class="dim">tap one of them again to edit them together</span>
+    {:else if picked && from}<b>{picked.f} {name(picked.f)} · {SHORT[picked.a] ?? picked.a}</b> {from.own ? 'stored in' : 'tracked from'} cue {from.cueNo}, line {from.line + 1}{#if from.preset} · <span class="pn">{from.preset}</span>{/if}
+    {:else if picked}<b>{picked.f} {name(picked.f)} · {SHORT[picked.a] ?? picked.a}</b> <span class="dim">{cell(picked.f, picked.a).t === 'rel' ? 'released here' : 'empty · tap again to set a value'}</span>
+    {:else}<span class="dim">Tap a value to see where it comes from; tap it again to edit.</span>{/if}
+  </span>
+  {#if sel.length}<button type="button" class="sl" onclick={(e) => openCalc(e.currentTarget)}>Edit</button>{/if}
+  {#if picked && from && onshowline}<button type="button" class="sl" onclick={() => onshowline?.(from.cueNo, from.line)}>Show line</button>{/if}
+  <span class="gap"></span>
+  {#if tracking}<button type="button" class="sl lit" class:on={cueOnly} aria-pressed={cueOnly} title="Edits keep the next cue as it was (MA3 Cue Only)" onclick={() => (cueOnly = !cueOnly)}>Cue only</button>{/if}
+  <button type="button" class="sl lit" class:on={tracked} aria-pressed={tracked} title="Also show what tracks in from earlier cues" onclick={() => (tracked = !tracked)}>Tracked</button>
+</div>
 
 <style>
   .scroll { flex: 1; min-height: 0; overflow: auto; }
@@ -219,8 +221,13 @@
   /* Set by the line selected in Lines. */
   td.ln { background: #1d2a2e; }
   .dim { color: var(--dim); }
-  .from { flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-top: 1px solid #3a3a3a; background: #1f1f1f; color: #cfcfcf; white-space: nowrap; }
+  .from { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px; min-width: 0; border-top: 1px solid #3a3a3a; background: #1f1f1f; color: #cfcfcf; white-space: nowrap; }
   .from b { color: #f0f0f0; }
   .pn { color: #5fd7f0; }
-  .sl { height: 30px; padding: 0 14px; border: 1px solid #4a4a4a; background: #262626; color: #e8e8e8; border-radius: 2px; }
+  .info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+  .gap { width: 10px; flex: none; }
+  .sl { flex: none; height: 34px; min-width: 84px; padding: 0 12px; border: 1px solid #3a3a3a; background: #222; color: #e8e8e8; border-radius: 2px; font-size: 12px; }
+  /* Toggles: lit green when on (Moriz: lit tiles, not switches). */
+  .sl.lit { color: #bdbdbd; }
+  .sl.lit.on { background: #16201a; color: var(--run); border-color: var(--run-line); }
 </style>

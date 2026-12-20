@@ -744,8 +744,8 @@
 
 
 {#snippet viewPanel(s: Show, q: Sequence)}
-  <!-- Top row (Moriz 20 Dec): the three tabs left, the cue in the middle,
-       the Content toggles right. -->
+  <!-- Top row (Moriz 20 Dec): the three tabs left, the cue in the middle.
+       Content's toggles sit in its bottom bar. -->
   <div class="vbar">
     <div class="vtabs" role="tablist" style="--n:{showCueSet ? 3 : 2}">
       <button type="button" role="tab" class="vt" class:on={view === 'lines'} aria-selected={view === 'lines'} onclick={() => setView('lines')}>Lines</button>
@@ -756,15 +756,10 @@
       <b>{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="ood" title="Out of date: {why(s, [st])}">!</span>{/if}</b>
       <span class="vnm">{#if editing}<span class="yl">Blind edit{pb ? ` · output on cue ${cueNum(pb.cue_number)}` : ''}</span>{:else}{cue?.name || ' '}{/if}</span>
     </div>
-    <div class="vtog">
-      {#if view === 'content'}
-        {#if q.tracking}<button type="button" class="vt lit" class:on={cueOnly} aria-pressed={cueOnly} title="Edits keep the next cue as it was (MA3 Cue Only)" onclick={() => (cueOnly = !cueOnly)}>Cue only</button>{/if}
-        <button type="button" class="vt lit" class:on={showTracked} aria-pressed={showTracked} title="Also show what tracks in from earlier cues" onclick={() => (showTracked = !showTracked)}>Tracked</button>
-      {/if}
-    </div>
+    <div></div>
   </div>
   {#if view === 'lines'}{@render linesTable(s)}
-  {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracked={showTracked} cueOnly={cueOnly && q.tracking} line={selLine} onshowline={(n, i) => { const c = q.cues.find((x) => x.number === n); if (c) { pick(c); selLine = i; setView('lines'); } }} />
+  {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracking={q.tracking} bind:tracked={showTracked} bind:cueOnly line={selLine} onshowline={(n, i) => { const c = q.cues.find((x) => x.number === n); if (c) { pick(c); selLine = i; setView('lines'); } }} />
   {:else}<div class="tscroll" use:scrollbar>{@render tiles(cueTiles, Math.max(2, Math.floor(panelW / 150)))}</div>{/if}
 {/snippet}
 <!-- A tap anywhere else takes the Add arm away. -->
@@ -822,13 +817,9 @@
   .vnm { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
   /* The tabs: one block of equal segments, at the left. */
   .vtabs { justify-self: start; display: grid; grid-template-columns: repeat(var(--n), minmax(84px, 1fr)); gap: 2px; }
-  .vtog { display: flex; gap: 2px; justify-content: flex-end; }
   .vcue.mid { align-items: center; text-align: center; padding: 0; }
   .vt { height: 34px; padding: 0 12px; border: 1px solid #3a3a3a; background: #222; color: #bdbdbd; border-radius: 2px; font-size: 12px; white-space: nowrap; }
-  .vtog .vt { min-width: 84px; }
   .vt.on { background: #2b2a14; color: var(--sel); border-color: #6b6420; }
-  /* Toggles: lit green when on (Moriz: lit tiles, not switches). */
-  .vt.lit.on { background: #16201a; color: var(--run); border-color: var(--run-line); }
   /* Cue number column stays put while the list scrolls sideways. */
   th.pin, td.pin { position: sticky; left: 0; z-index: 1; background: var(--win); }
   th.pin { z-index: 3; background: #171717; }
