@@ -746,19 +746,21 @@
 
 
 {#snippet viewPanel(s: Show, q: Sequence)}
-  <!-- Top row (Moriz 20 Dec): a double button Lines | Content left, the cue
-       in the middle, Cue settings right (tap again: back to Lines / Content). -->
+  <!-- Top row (Moriz 20 Dec): the cue left; Lines | Content and Cue settings
+       together on the right (Cue settings tapped again goes back). -->
   <div class="vbar">
-    <div class="vdbl" role="tablist">
-      <button type="button" role="tab" class="vt" class:on={view === 'lines'} aria-selected={view === 'lines'} onclick={() => setView('lines')}>Lines</button>
-      <button type="button" role="tab" class="vt" class:on={view === 'content'} aria-selected={view === 'content'} onclick={() => setView('content')}>Content</button>
-    </div>
-    <div class="vcue mid">
+    <div class="vcue">
       <b>{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="ood" title="Out of date: {why(s, [st])}">!</span>{/if}</b>
       <span class="vnm">{#if editing}<span class="yl">Blind edit{pb ? ` · output on cue ${cueNum(pb.cue_number)}` : ''}</span>{:else}{cue?.name || ' '}{/if}</span>
     </div>
-    {#if showCueSet}<button type="button" class="vt vset" class:on={view === 'cue'} aria-pressed={view === 'cue'} title="Settings of the selected cue"
-      onclick={() => setView(view === 'cue' ? lastView : 'cue')}>Cue settings</button>{:else}<span></span>{/if}
+    <div class="vbtns">
+      <div class="vdbl" role="tablist">
+        <button type="button" role="tab" class="vt" class:on={view === 'lines'} aria-selected={view === 'lines'} onclick={() => setView('lines')}>Lines</button>
+        <button type="button" role="tab" class="vt" class:on={view === 'content'} aria-selected={view === 'content'} onclick={() => setView('content')}>Content</button>
+      </div>
+      {#if showCueSet}<button type="button" class="vt vset" class:on={view === 'cue'} aria-pressed={view === 'cue'} title="Settings of the selected cue"
+      onclick={() => setView(view === 'cue' ? lastView : 'cue')}>Cue settings</button>{/if}
+    </div>
   </div>
   {#if view === 'lines'}{@render linesTable(s)}
   {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracking={q.tracking} bind:tracked={showTracked} bind:cueOnly line={selLine} onshowline={(n, i) => { const c = q.cues.find((x) => x.number === n); if (c) { pick(c); selLine = i; setView('lines'); } }} />
@@ -812,18 +814,18 @@
   .qhead { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 4px; border-bottom: 1px solid #333; background: #1d1d1d; min-width: 0; }
   .qhead .vcue { flex: 1; margin-right: 6px; }
   .qhead .vt { flex: none; min-width: 76px; }
-  .vbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 10px;
+  .vbar { flex: none; display: flex; align-items: center; gap: 10px;
     height: 44px; padding: 0 4px; border-bottom: 1px solid #333; background: #1d1d1d; }
   .vcue { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; padding-left: 4px; white-space: nowrap; overflow: hidden; }
   .vcue b { color: #e8e8e8; font-size: 14px; font-weight: 600; }
   .vnm { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
   /* Double button: two joined halves, the shown one lit. */
-  .vdbl { justify-self: start; display: flex; }
+  .vbtns { flex: none; display: flex; gap: 6px; }
+  .vdbl { display: flex; }
   .vdbl .vt { min-width: 92px; border-radius: 0; }
   .vdbl .vt:first-child { border-radius: 2px 0 0 2px; }
   .vdbl .vt:last-child { border-radius: 0 2px 2px 0; border-left: 0; }
-  .vset { justify-self: end; min-width: 110px; }
-  .vcue.mid { align-items: center; text-align: center; padding: 0; }
+  .vset { min-width: 110px; }
   .vt { height: 34px; padding: 0 12px; border: 1px solid #3a3a3a; background: #222; color: #bdbdbd; border-radius: 2px; font-size: 12px; white-space: nowrap; }
   .vt.on { background: #2b2a14; color: var(--sel); border-color: #6b6420; }
   /* Cue number column stays put while the list scrolls sideways. */
