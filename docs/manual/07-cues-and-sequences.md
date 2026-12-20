@@ -246,7 +246,9 @@ without changing it stores nothing.
 
 The cue list sits on the left, the **Values** panel on the right (like MA3's
 Content sheet with its cue list). The panel shows the selected cue as
-**Lines**, **Content** or **Cue settings**; tap one at the top left of the panel; the cue sits in the middle. Content's
+**Lines**, **Content** or **Cue settings**; the tile at the top left switches between **Lines** and **Content**
+(big: what shows, small: what a tap gives), **Cue settings** on the right
+opens the settings and, tapped again, goes back. The cue sits in the middle. Content's
 **Cue only** and **Tracked** sit in its bottom bar, next to **Edit** and
 **Show line**.
 The cue list shows all its columns and scrolls sideways; the cue number

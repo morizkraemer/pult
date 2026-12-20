@@ -75,7 +75,9 @@
   // What the Values panel shows (window setting `view`, kept with the window).
   type PanelView = 'lines' | 'content' | 'cue';
   const view = $derived<PanelView>(settings.view === 'content' || (settings.view === 'cue' && showCueSet) ? settings.view : 'lines');
-  const setView = (v: PanelView) => winId && screens.setWindowSettings(winId, { view: v, ...(side ? {} : { lines: true }) });
+  // Lines or Content, whichever was shown last: where Cue settings goes back to.
+  const lastView = $derived<'lines' | 'content'>(settings.lastView === 'content' ? 'content' : 'lines');
+  const setView = (v: PanelView) => winId && screens.setWindowSettings(winId, { view: v, ...(v === 'cue' ? {} : { lastView: v }), ...(side ? {} : { lines: true }) });
   let showTracked = $state(true);
 
   // The selected cue is shared (ui.selectedCue, per sequence): every window
@@ -744,19 +746,20 @@
 
 
 {#snippet viewPanel(s: Show, q: Sequence)}
-  <!-- Top row (Moriz 20 Dec): the three tabs left, the cue in the middle.
-       Content's toggles sit in its bottom bar. -->
+  <!-- Top row (Moriz 20 Dec): one toggle tile Lines <-> Content left (the
+       view big, what a tap gives small), the cue in the middle, Cue settings
+       right (tap again: back to Lines / Content). -->
   <div class="vbar">
-    <div class="vtabs" role="tablist" style="--n:{showCueSet ? 3 : 2}">
-      <button type="button" role="tab" class="vt" class:on={view === 'lines'} aria-selected={view === 'lines'} onclick={() => setView('lines')}>Lines</button>
-      <button type="button" role="tab" class="vt" class:on={view === 'content'} aria-selected={view === 'content'} onclick={() => setView('content')}>Content</button>
-      {#if showCueSet}<button type="button" role="tab" class="vt" class:on={view === 'cue'} aria-selected={view === 'cue'} onclick={() => setView('cue')}>{panelW < 560 ? 'Cue' : 'Cue settings'}</button>{/if}
-    </div>
+    <button type="button" class="vt vsw" class:off={view === 'cue'} title="Switch between the cue's Lines and its Content"
+      onclick={() => setView(view === 'content' ? 'lines' : view === 'lines' ? 'content' : lastView)}>
+      <b>{view === 'cue' ? (lastView === 'content' ? 'Content' : 'Lines') : view === 'content' ? 'Content' : 'Lines'}</b>
+      <small>{view === 'cue' ? 'back' : view === 'content' ? 'tap: Lines' : 'tap: Content'}</small></button>
     <div class="vcue mid">
       <b>{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="ood" title="Out of date: {why(s, [st])}">!</span>{/if}</b>
       <span class="vnm">{#if editing}<span class="yl">Blind edit{pb ? ` · output on cue ${cueNum(pb.cue_number)}` : ''}</span>{:else}{cue?.name || ' '}{/if}</span>
     </div>
-    <div></div>
+    {#if showCueSet}<button type="button" class="vt vset" class:on={view === 'cue'} aria-pressed={view === 'cue'} title="Settings of the selected cue"
+      onclick={() => setView(view === 'cue' ? lastView : 'cue')}>Cue settings</button>{:else}<span></span>{/if}
   </div>
   {#if view === 'lines'}{@render linesTable(s)}
   {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracking={q.tracking} bind:tracked={showTracked} bind:cueOnly line={selLine} onshowline={(n, i) => { const c = q.cues.find((x) => x.number === n); if (c) { pick(c); selLine = i; setView('lines'); } }} />
@@ -815,8 +818,11 @@
   .vcue { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; padding-left: 4px; white-space: nowrap; overflow: hidden; }
   .vcue b { color: #e8e8e8; font-size: 14px; font-weight: 600; }
   .vnm { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
-  /* The tabs: one block of equal segments, at the left. */
-  .vtabs { justify-self: start; display: grid; grid-template-columns: repeat(var(--n), minmax(84px, 1fr)); gap: 2px; }
+  .vsw { justify-self: start; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; line-height: 1.1; min-width: 110px; }
+  .vsw b { color: var(--sel); font-weight: 600; font-size: 13px; }
+  .vsw small { color: var(--dim); font-size: 10px; }
+  .vsw.off b { color: #d6d6d6; }
+  .vset { justify-self: end; min-width: 110px; }
   .vcue.mid { align-items: center; text-align: center; padding: 0; }
   .vt { height: 34px; padding: 0 12px; border: 1px solid #3a3a3a; background: #222; color: #bdbdbd; border-radius: 2px; font-size: 12px; white-space: nowrap; }
   .vt.on { background: #2b2a14; color: var(--sel); border-color: #6b6420; }
