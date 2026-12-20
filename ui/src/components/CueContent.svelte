@@ -4,7 +4,8 @@
   // fixture. Rows = fixtures, columns = attributes under their feature
   // group. Bright = stored in this cue, dim = tracked from an earlier cue,
   // "Rel" = released here. Show Tracked off = only what the cue stores.
-  // PROTOTYPE for the layout mockups: read-only, data from track_sheet.
+  // Read-only for now (data from track_sheet); tap a value to see the cue,
+  // line and preset it comes from, Show line jumps to that line.
   import { engine } from '../lib/engine.svelte';
   import { scrollbar } from '../lib/scrollbar';
   import { groupOf, orderAttributes, SHORT } from '../lib/attributes';

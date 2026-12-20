@@ -210,8 +210,14 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
 - **Cue settings** of the selected cue: Trigger, Fade, Delay, Label, Trig
   time, Note, and in tracking sequences Assert, Release, Break, Block /
   Unblock.
-- Title bar: **Lines** turns the Lines panel on and off (same as the window
-  setting); **Settings** opens the [sequence settings](#sequence-settings)
+- **Content** of the selected cue (MA3 Content sheet): fixtures down,
+  attributes across under their feature groups. Bright values are stored in
+  this cue, dim ones track in from earlier cues, orange *Rel* is a release.
+  Preset values show the preset's name in cyan. **Show tracked** off shows
+  only what the cue itself stores. Tap a value to see where it comes from
+  (cue, line, preset); **Show line** jumps to that line in **Lines**.
+- Title bar: **Side panel** shows or hides the panel on the right (same as
+  the window setting); **Settings** opens the [sequence settings](#sequence-settings)
   pop-up.
 
 There are no button rows. As in MA3 you press the command key, then tap: 
@@ -227,13 +233,13 @@ tap the **Label** tile): when their names differ the field starts empty
 (**Mixed**) and only what you type goes to all of them. Leaving a name field
 without changing it stores nothing.
 
-The sheet is always stacked: the cue list on top, the selected cue's Lines
-under it (like MA3, where recipes sit under the cues). Large windows add the
-cue's Cue settings as one row at the bottom; smaller ones keep Cue settings in
-the **Edit cue** pop-up (tap a selected cue again, or **Cue settings** in the
-title bar). Drag the handle between cue list and Lines to share the height
-your way; the window keeps it. Double-click the handle for the automatic split
-again.
+The cue list sits on the left, the side panel on the right (like MA3's
+Content sheet with its cue list). The panel shows the selected cue as
+**Lines**, **Content** or **Cue settings**; tap one at the top of the panel.
+With the side panel hidden the cue list takes the whole width and shows more
+columns. Drag the divider between list and panel to share the width your way;
+the window keeps it. Double-click it to go back to 36 %. On a small window the
+panel slides over the list; the cue numbers stay visible on the left.
 
 A line's **Fade** or **Delay** cell opens the calculator on the first tap, so
 you can time several lines one after the other.
@@ -243,8 +249,9 @@ Window settings:
 | Setting | Choices |
 |---------|---------|
 | Shows | Selected sequence, or one fixed sequence |
-| Panels | Cue list, Lines and Cue settings · Cue list and Lines · Cue list only (playback) |
-| Lines | Show the Lines panel · Hide it (also the **Lines** key in the title bar) |
+| Panels | Cue list and side panel · Cue list and side panel without Cue settings · Cue list only (playback) |
+| Side panel | Show it · Hide it (also the **Side panel** key in the title bar) |
+| Rows | Big (touch) · Normal |
 | Tap a selected cue again | Edit the tapped cell · Go to the cue (live) |
 | Follow current cue | Auto · Off |
 

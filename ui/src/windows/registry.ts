@@ -130,17 +130,19 @@ export const WINDOWS: WindowDef[] = [
     // MA3 Selection Grid setting "MAtricks Transformation".
     settings: [{ key: 'matricks', label: 'MAtricks view', default: true,
       choices: () => [{ value: true, label: 'On (draw cells where MAtricks put them)' }, { value: false, label: 'Off (cells as arranged)' }] }] },
-  // MA3 Sequence sheet: the cue list of one sequence, the selected cue's lines
-  // (recipes) and cue settings. Sequence settings are a pop-up (Settings in the
+  // MA3 Sequence sheet: the cue list of one sequence and a side panel with the
+  // selected cue's Lines (recipes), Content (MA3 Content sheet) or cue settings. Sequence settings are a pop-up (Settings in the
   // title bar, Edit Sequence n). Panels = cue list only makes the calm playback list.
   { type: 'sequence-sheet', name: 'Sequence sheet', min: { w: 3, h: 2 }, body: SequenceSheet, bar: SequenceSheetBar,
     props: (w) => ({ settings: w.settings ?? {}, winId: w.id }),
     settings: [{ key: 'sequence', label: 'Shows', default: 'selected',
       choices: (show) => [{ value: 'selected', label: 'Selected sequence' }, ...(show?.sequences ?? []).map((s) => ({ value: s.id, label: `${s.id} ${s.name}` }))] },
       { key: 'panels', label: 'Panels', default: 'all',
-        choices: () => [{ value: 'all', label: 'Cue list, Lines and Cue settings' }, { value: 'lines', label: 'Cue list and Lines' }, { value: 'list', label: 'Cue list only (playback)' }] },
-      { key: 'lines', label: 'Lines (also in the title bar)', default: true,
-        choices: () => [{ value: true, label: 'Show the cue lines editor' }, { value: false, label: 'Hide it' }] },
+        choices: () => [{ value: 'all', label: 'Cue list and side panel (Lines, Content, Cue settings)' }, { value: 'lines', label: 'Cue list and side panel without Cue settings' }, { value: 'list', label: 'Cue list only (playback)' }] },
+      { key: 'lines', label: 'Side panel (also in the title bar)', default: true,
+        choices: () => [{ value: true, label: 'Show it' }, { value: false, label: 'Hide it (the list takes the whole width)' }] },
+      { key: 'rows', label: 'Rows', default: 'big',
+        choices: () => [{ value: 'big', label: 'Big (touch)' }, { value: 'normal', label: 'Normal' }] },
       { key: 'tap', label: 'Tap a selected cue again', default: 'edit',
         choices: () => [{ value: 'edit', label: 'Edit the tapped cell' }, { value: 'goto', label: 'Go to the cue (live)' }] },
       { key: 'follow', label: 'Follow current cue', default: 'auto',
