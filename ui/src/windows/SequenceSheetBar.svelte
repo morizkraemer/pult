@@ -16,11 +16,11 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="ssb" onpointerdown={(e) => e.stopPropagation()}>
-  {#if !listOnly}
+  {#if !listOnly && !win?.settings?.view}
     <button type="button" class="tile c" class:sel={lines} aria-pressed={lines} title="Show or hide the cue lines editor"
       onclick={() => win && screens.setWindowSettings(win.id, { lines: !lines })}>Lines</button>
   {/if}
-  {#if win && seqSheet.noRow[win.id]}
+  {#if win && seqSheet.noRow[win.id] && !win.settings?.view}
     <button type="button" class="tile c" title="Settings of the selected cue (the window is too small for the Cue settings row)"
       onclick={() => win && (seqSheet.open = win.id)}>Cue settings</button>
   {/if}

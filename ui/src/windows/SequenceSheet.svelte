@@ -40,6 +40,7 @@
   import { findLook } from '../lib/appearance';
   import { cueNum } from '../lib/execDisplay';
   import { seqSheet } from '../lib/seqSheet.svelte';
+  import CueContent from '../components/CueContent.svelte';
 
   let { settings = {}, winId }: { settings?: WindowSettings; winId?: string } = $props();
 
@@ -56,6 +57,14 @@
   const listOnly = $derived(panels === 'list');
   const showCueSet = $derived(panels === 'all');
   const tapGoto = $derived(settings.tap === 'goto');
+  // PROTOTYPE (layout mockups, 20 Dec): arrangement, lower/right panel and row size.
+  const side = $derived(settings.arrange === 'side');
+  const sideShare = $derived(typeof settings.sideShare === 'number' ? settings.sideShare : 0.4);
+  const big = $derived(settings.rows === 'big');
+  type PanelView = 'lines' | 'content' | 'cue';
+  let view = $state<PanelView>('lines');
+  $effect(() => { if (settings.view === 'content' || settings.view === 'cue' || settings.view === 'lines') view = settings.view; });
+  let showTracked = $state(true);
 
   let selNo = $state<number | null>(null);
   let selLine = $state<number | null>(null);
@@ -618,9 +627,9 @@
     return order.filter((k) => keep.has(k));
   };
   // Width each table gets: the whole window (the panels are stacked); the pop-up is about 640 px.
-  const listW = $derived(W);
+  const listW = $derived(side ? W * sideShare : W);
   const cueCols = $derived(pickCols(CUE_ORDER, CUE_PRIO, listW, allCues));
-  const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, pop ? 640 : listW, allLines));
+  const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, pop ? 640 : side ? W * (1 - sideShare) : listW, allLines));
 </script>
 
 {#snippet moreCols(hidden: number, all: boolean, flip: () => void)}
@@ -744,9 +753,26 @@
   </div>
 {/snippet}
 
+
+{#snippet viewPanel(s: Show, q: Sequence)}
+  <div class="vbar">
+    <div class="vtog" role="tablist">
+      <button type="button" class="vt" class:on={view === 'lines'} onclick={() => (view = 'lines')}>Lines</button>
+      <button type="button" class="vt" class:on={view === 'content'} onclick={() => (view = 'content')}>Content</button>
+      {#if showCueSet}<button type="button" class="vt" class:on={view === 'cue'} onclick={() => (view = 'cue')}>{W < 1000 ? 'Cue' : 'Cue settings'}</button>{/if}
+    </div>
+    <span class="vcue">{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}<span class="dim vnm">{cue?.name ?? ''}</span></span>
+    <span style="flex:1"></span>
+    {#if view === 'content'}<button type="button" class="vt sm" class:on={showTracked} onclick={() => (showTracked = !showTracked)}>{W < 1000 ? 'Tracked' : 'Show tracked'}</button>{/if}
+    {#if editing}<span class="yl">Blind edit</span>{/if}
+  </div>
+  {#if view === 'lines'}{@render linesTable(s)}
+  {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracked={showTracked} />
+  {:else}<div class="tscroll" use:scrollbar>{@render tiles(cueTiles, side ? 2 : Math.max(4, Math.floor(W / 180)))}</div>{/if}
+{/snippet}
 <!-- A tap anywhere else takes the Add arm away. -->
 <svelte:document onpointerdown={(e) => { if (armed && !(e.target as Element).closest?.('tr.addr')) armed = null; }} />
-<div class="root" bind:clientWidth={rawW} bind:clientHeight={rawH}>
+<div class="root" class:big bind:clientWidth={rawW} bind:clientHeight={rawH}>
 {#if !seq || !show}
   <div class="empty dim">No sequence. Store a cue (Store Cue 1) or pick a sequence in the window settings.</div>
 {:else if listOnly || (!showLines && !showCueSet)}
@@ -754,6 +780,25 @@
   <div class="stack">
     {@render cueHead(seq)}
     {@render cueList(show, seq)}
+  </div>
+{:else if side}
+  <!-- PROTOTYPE side by side (MA3 Content sheet in Manual mode): cue list left, Lines / Content / Cue settings right. -->
+  <div class="side">
+    <section class="left" style="flex: 0 0 {(sideShare * 100).toFixed(1)}%">
+      {@render cueHead(seq)}
+      {@render cueList(show, seq)}
+    </section>
+    <section class="right">{@render viewPanel(show, seq)}</section>
+  </div>
+{:else if settings.view}
+  <!-- PROTOTYPE stacked with the Lines / Content toggle. -->
+  <div class="stack">
+    <section class="topl" style={splitStyle}>
+      {@render cueHead(seq)}
+      {@render cueList(show, seq)}
+    </section>
+    {@render splitter()}
+    <section class="lines botl" class:fill={split !== null}>{@render viewPanel(show, seq)}</section>
   </div>
 {:else if size === 'large'}
   <!-- Large (Moriz 13 Dec, layout B): cue list on top, the selected cue's Lines under it, its Cue settings as one row at the bottom. -->
@@ -833,6 +878,20 @@
 
 <style>
   .root { height: 100%; min-height: 0; }
+  /* PROTOTYPE layouts (20 Dec) */
+  .side { height: 100%; display: flex; min-height: 0; }
+  .side .left { display: flex; flex-direction: column; min-width: 0; border-right: 2px solid #333; }
+  .side .right { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #161616; }
+  .vbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-bottom: 1px solid #333; background: #1d1d1d; }
+  .vtog { display: flex; gap: 2px; }
+  .vt { height: 30px; padding: 0 14px; border: 1px solid #3a3a3a; background: #222; color: #bdbdbd; border-radius: 2px; font-size: 12px; }
+  .vt.on { background: #2b2a14; color: var(--sel); border-color: #6b6420; }
+  .vt.sm { height: 26px; font-size: 11px; padding: 0 10px; }
+  .vcue { color: #e8e8e8; font-weight: 600; white-space: nowrap; }
+  .vnm { margin-left: 8px; font-weight: 400; }
+  .root.big { --row: 36px; }
+  .root.big :global(td) { height: 36px; font-size: 14px; }
+  .root.big :global(th) { height: 30px; font-size: 12px; }
   .stack { height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .tabs { display: flex; gap: 2px; padding: 3px 3px 0; flex: none; }
   .tab { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--tile-line); border-bottom: 0; background: #151515; color: var(--dim);
