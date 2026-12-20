@@ -1,31 +1,48 @@
 <script lang="ts">
-  // MA3 Content sheet as a panel of the Sequence sheet (Moriz 20 Dec: a
-  // Lines / Content toggle, not its own window): what ONE cue does to every
-  // fixture. Rows = fixtures, columns = attributes under their feature
-  // group. Bright = stored in this cue, dim = tracked from an earlier cue,
-  // "Rel" = released here. Show Tracked off = only what the cue stores.
-  // Read-only for now (data from track_sheet); tap a value to see the cue,
-  // line and preset it comes from, Show line jumps to that line.
+  // MA3 Content sheet as the Content tab of the Sequence sheet's Values panel
+  // (Moriz 20 Dec): what ONE cue does to every fixture. Rows = fixtures,
+  // columns = attributes under their feature group. Bright = stored in this
+  // cue, dim = tracked from an earlier cue, "Rel" = released here, cyan =
+  // a preset (its name). Show Tracked off = only what the cue stores.
+  // Tap a value to see where it comes from (cue, line, preset; Show line
+  // jumps there); Ctrl/Cmd-tap adds values, Shift-tap a block. Tap a selected
+  // value again: the calculator (MA3), whose value, preset, Release, Remove,
+  // Block or Extract goes back into the cue's lines (engine track_edit: a
+  // plain value is written into the line that holds it). Cue Only keeps the
+  // next cue as it was. The selected line of Lines marks the values it sets.
   import { engine } from '../lib/engine.svelte';
+  import { ui } from '../lib/ui.svelte';
   import { scrollbar } from '../lib/scrollbar';
   import { groupOf, orderAttributes, SHORT } from '../lib/attributes';
   import { cmpFid, parseFid } from '../lib/fixtureId';
+  import { calc, type CalcKey } from '../lib/calc.svelte';
+  import { fixedHas } from '../lib/presetSteps';
+  import { presetAddress } from '../lib/types';
+  import { cueNum } from '../lib/execDisplay';
 
   interface TrackCue {
     number: number;
     own: Record<string, Record<string, number>>;
     tracked: Record<string, Record<string, number>>;
     released: Record<string, string[]>;
-    /** Per value: [line index in its cue, preset id of that line]. */
+    /** Per value: [line index in the cue that set it, preset id of that line]. */
     lines?: Record<string, Record<string, [number, number | null]>>;
+    /** For each tracked value, the number of the cue that stored it. */
     source?: Record<string, Record<string, number>>;
   }
-  let { sequence, number, tracked = true, onshowline }: { sequence: number; number: number | null; tracked?: boolean;
+  let { sequence, number, tracked = true, cueOnly = false, line = null, onshowline }: {
+    sequence: number; number: number | null; tracked?: boolean; cueOnly?: boolean;
+    /** The line selected in Lines: its values get a mark. */
+    line?: number | null;
     /** "Show line": the line that set the picked value (cue number, line index). */
     onshowline?: (cue: number, line: number) => void } = $props();
-  import { presetAddress } from '../lib/types';
-  let picked = $state<{ f: string; a: string } | null>(null);
-  $effect(() => { void number; picked = null; });
+  type Pick = { f: string; a: string };
+  let sel = $state<Pick[]>([]);
+  let anchor: Pick | null = null;
+  let shown = '';
+  $effect(() => { const k = `${sequence}:${number}`; if (k !== shown) { shown = k; sel = []; anchor = null; } });
+  const picked = $derived(sel.length === 1 ? sel[0] : null);
+  const isSel = (f: string, a: string) => sel.some((x) => x.f === f && x.a === a);
 
   const show = $derived(engine.show);
   let sheet = $state<TrackCue[]>([]);
@@ -75,6 +92,64 @@
     if (t !== undefined) return { t: 'trk', v: pn ?? String(Math.round(t * 100)), p: !!pn };
     return { t: '', v: '', p: false };
   }
+  // Tap = only this value; Ctrl/Cmd = add or take away; Shift = the block
+  // from the last tap; tap a selected value again = calculator.
+  function tap(e: MouseEvent, f: string, a: string) {
+    const k = { f, a };
+    if (e.metaKey || e.ctrlKey) { sel = isSel(f, a) ? sel.filter((x) => !(x.f === f && x.a === a)) : [...sel, k]; anchor = k; return; }
+    if (e.shiftKey && anchor) {
+      const r = [rows.indexOf(anchor.f), rows.indexOf(f)].sort((x, y) => x - y);
+      const c = [cols.indexOf(anchor.a), cols.indexOf(a)].sort((x, y) => x - y);
+      sel = rows.slice(r[0], r[1] + 1).flatMap((ff) => cols.slice(c[0], c[1] + 1).map((aa) => ({ f: ff, a: aa })));
+      return;
+    }
+    if (isSel(f, a)) { openCalc(e.currentTarget as Element); return; }
+    sel = [k]; anchor = k;
+  }
+
+  // ---- edits: track_edit per attribute (the fixtures of the selection), one Oops.
+  type Value = number | 'release' | 'remove' | 'block' | 'extract' | { preset: number };
+  async function put(v: Value) {
+    if (number === null || !sel.length) return;
+    const byAttr = new Map<string, string[]>();
+    for (const x of sel) byAttr.set(x.a, [...(byAttr.get(x.a) ?? []), x.f]);
+    const edits = [...byAttr].map(([a, fs]) => ({ op: 'track_edit', sequence, cues: [number], attributes: [a],
+      fixtures: fs.map((f) => parseFid(f) ?? f), value: v, ...(cueOnly ? { cue_only: true } : {}) }));
+    try {
+      if (edits.length === 1) await engine.send({ cmd: 'edit', ...edits[0] } as never);
+      else await engine.send({ cmd: 'edit_batch', edits } as never);
+    } catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
+  }
+  function openCalc(at: Element) {
+    if (!tc || !show || number === null) return;
+    const kinds = sel.map((x) => cell(x.f, x.a).t);
+    const first = sel[0];
+    const own = tc.own[first.f]?.[first.a] ?? tc.tracked[first.f]?.[first.a];
+    const attrs = [...new Set(sel.map((x) => x.a))];
+    const linked = sel.some((x) => tc!.own[x.f]?.[x.a] !== undefined && tc!.lines?.[x.f]?.[x.a]?.[1] != null);
+    const specials: CalcKey[] = [
+      { label: 'Full', sub: '100 %', run: () => void put(1) },
+      { label: 'Zero', sub: '0 %', run: () => void put(0) },
+      { label: 'Release', sub: 'back to default', run: () => void put('release') },
+      ...(kinds.some((t) => t === 'own' || t === 'rel') ? [{ label: 'Remove', sub: 'tracks in again', run: () => void put('remove') }] : []),
+      ...(kinds.some((t) => t === 'trk') ? [{ label: 'Block', sub: 'store what tracks', run: () => void put('block') }] : []),
+      ...(linked ? [{ label: 'Extract', sub: 'preset → values', run: () => void put('extract') }] : []),
+    ];
+    const presets: CalcKey[] = show.presets.filter((p) => attrs.every((a) => fixedHas(p, a)))
+      .map((p) => ({ label: p.name || `Preset ${presetAddress(p)}`, sub: presetAddress(p), run: () => void put({ preset: p.id }) }));
+    const nf = new Set(sel.map((x) => x.f)).size;
+    calc.open({
+      title: attrs.length === 1 ? (SHORT[attrs[0]] ?? attrs[0]) : `${attrs.length} attributes`,
+      layer: `Cue ${cueNum(number)}${cueOnly ? ' · Cue only' : ''}`,
+      context: sel.length === 1 ? `${first.f} ${name(first.f)}` : `${nf} fixture${nf === 1 ? '' : 's'} · ${sel.length} values`,
+      value: sel.length === 1 && own !== undefined ? Math.round(own * 1000) / 10 : null, min: 0, max: 100, unit: '%',
+      specials, presets, anchor: at.getBoundingClientRect(),
+      apply: (x) => void put(x / 100),
+    });
+  }
+  // Values the selected line of Lines sets in this cue.
+  const fromLine = (f: string, a: string) => line !== null && tc?.own[f]?.[a] !== undefined && tc?.lines?.[f]?.[a]?.[0] === line;
+
   // Where the picked value comes from: cue, line, preset.
   const from = $derived.by(() => {
     if (!tc || !picked) return null;
@@ -98,8 +173,8 @@
       {#each rows as f (f)}
         <tr>
           <td class="fx"><span class="id">{f}</span> <span class="nm">{name(f)}</span></td>
-          {#each cols as a (a)}{@const c = cell(f, a)}<td class="m v {c.t}" class:pre={c.p} class:pk={picked?.f === f && picked?.a === a}
-            onclick={() => (picked = c.t && c.t !== 'rel' ? { f, a } : null)}>{c.v}</td>{/each}
+          {#each cols as a (a)}{@const c = cell(f, a)}<td class="m v {c.t}" class:pre={c.p} class:pk={isSel(f, a)} class:ln={fromLine(f, a)}
+            onclick={(e) => tap(e, f, a)}>{c.v}</td>{/each}
         </tr>
       {:else}
         <tr><td class="dim" colspan={cols.length + 1}>{tc ? 'This cue stores nothing.' : 'No cue.'}</td></tr>
@@ -107,11 +182,16 @@
     </tbody>
   </table>
 </div>
-{#if picked && from}
+{#if sel.length > 1}
+  <div class="from"><b>{sel.length} values</b><span class="dim">tap one of them again to edit them together</span></div>
+{:else if picked && !from && cell(picked.f, picked.a).t !== 'rel'}
+  <div class="from"><b>{picked.f} {name(picked.f)} · {SHORT[picked.a] ?? picked.a}</b><span class="dim">empty · tap again to set a value</span></div>
+{:else if picked && from}
   <div class="from">
     <b>{picked.f} {name(picked.f)} · {SHORT[picked.a] ?? picked.a}</b>
     <span>{from.own ? 'stored in' : 'tracked from'} cue {from.cueNo}, line {from.line + 1}{#if from.preset} · <span class="pn">{from.preset}</span>{/if}</span>
     <span style="flex:1"></span>
+    <button type="button" class="sl" onclick={(e) => openCalc(e.currentTarget)}>Edit</button>
     {#if onshowline}<button type="button" class="sl" onclick={() => onshowline?.(from.cueNo, from.line)}>Show line</button>{/if}
   </div>
 {/if}
@@ -136,6 +216,9 @@
   td.v.pre.own { color: #5fd7f0; }
   td.v.pre.trk { color: #2f7280; }
   td.pk { box-shadow: inset 0 0 0 2px var(--sel); }
+  /* Set by the line selected in Lines. */
+  td.ln { background: #1d2a2e; }
+  .dim { color: var(--dim); }
   .from { flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-top: 1px solid #3a3a3a; background: #1f1f1f; color: #cfcfcf; white-space: nowrap; }
   .from b { color: #f0f0f0; }
   .pn { color: #5fd7f0; }

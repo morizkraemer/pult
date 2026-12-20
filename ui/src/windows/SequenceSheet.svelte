@@ -58,6 +58,18 @@
   const listOnly = $derived(panels === 'list');
   const showCueSet = $derived(panels === 'all');
   const tapGoto = $derived(settings.tap === 'goto');
+  // MA3 Link LastGo (window setting `link`): each Go selects the cue it went to.
+  const lastGo = $derived(settings.link === 'lastgo');
+  let lastIdx: number | undefined;
+  $effect(() => {
+    const i = pb?.cue_index;
+    if (!lastGo || i === undefined || i === lastIdx) { lastIdx = i; return; }
+    lastIdx = i;
+    const c = seq?.cues[i];
+    if (c) pick(c);
+  });
+  // Content's Cue Only (MA3 Content sheet toggle): edits keep the next cue as it was.
+  let cueOnly = $state(false);
   // Big touch rows (window setting `rows`, default big).
   const big = $derived(settings.rows !== 'normal');
   // What the Values panel shows (window setting `view`, kept with the window).
@@ -66,19 +78,24 @@
   const setView = (v: PanelView) => winId && screens.setWindowSettings(winId, { view: v, ...(side ? {} : { lines: true }) });
   let showTracked = $state(true);
 
-  let selNo = $state<number | null>(null);
+  // The selected cue is shared (ui.selectedCue, per sequence): every window
+  // showing this sequence follows it (MA3 link Selected).
+  const selNo = {
+    get v(): number | null { return seq ? ui.selectedCue[seq.id] ?? null : null; },
+    set v(n: number | null) { if (seq) ui.selectedCue[seq.id] = n; },
+  };
   let selLine = $state<number | null>(null);
   // The edited cue wins; else keep the tapped cue while it exists; else the running one, else the first.
   const cue = $derived.by<Cue | null>(() => {
     if (!seq) return null;
     const ed = ui.editing?.sequence === seq.id ? ui.editing.number : null;
-    const want = ed ?? selNo;
+    const want = ed ?? selNo.v;
     return seq.cues.find((c) => c.number === want) ?? (pb ? seq.cues[pb.cue_index] : seq.cues[0]) ?? null;
   });
   const editing = $derived(!!ui.editing && ui.editing.sequence === seq?.id && ui.editing.number === cue?.number);
   const line = $derived(cue && selLine !== null ? cue.lines[selLine] ?? null : null);
 
-  function pick(c: Cue) { selNo = c.number; selNos = [c.number]; selLine = null; }
+  function pick(c: Cue) { selNo.v = c.number; selNos = [c.number]; selLine = null; }
   // Several cues can be selected (shared list gestures, lib/listSelect):
   // drag, Ctrl/Cmd, Shift. `cue` stays the one tapped last; Fade and Delay
   // edits go to every selected cue.
@@ -197,7 +214,7 @@
   async function addCue() {
     if (!seq) return;
     const n = Math.floor(seq.cues.at(-1)?.number ?? 0) + 1;
-    try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: n }); selNo = n; selNos = [n]; selLine = null; }
+    try { await engine.send({ cmd: 'store_cue', sequence: seq.id, number: n }); selNo.v = n; selNos = [n]; selLine = null; }
     catch (e) { ui.echo = { text: (e as Error).message, error: true }; }
   }
   // The Off row (MA3 OffCue): its fade is the sequence's off fade; its
@@ -480,21 +497,21 @@
       // every selected cue); right-click or the Label tile renames them all.
       const k0 = target.closest<HTMLElement>('td[data-k]')?.dataset.k;
       if (r.edit && picked.length > 1 && (!k0 || k0 === 'name')) {
-        selNos = [c.number]; anchor = k; selNo = c.number; selLine = null; return;
+        selNos = [c.number]; anchor = k; selNo.v = c.number; selLine = null; return;
       }
       if (r.edit) {
         // Tap again = Go to (the playback list, as the old Sequence sheet did), else edit the cell.
         if (tapGoto) { const i = seq?.cues.indexOf(c) ?? -1; if (seq && i >= 0) void engine.fire({ cmd: 'goto', sequence: seq.id, cue: i }); return; }
-        selNo = c.number; editCell(c, target); return;
+        selNo.v = c.number; editCell(c, target); return;
       }
       selNos = r.sel.keys.map(Number); anchor = r.sel.anchor;
-      if (selNos.length) { selNo = selNos.includes(c.number) ? c.number : selNos.at(-1)!; selLine = null; }
+      if (selNos.length) { selNo.v = selNos.includes(c.number) ? c.number : selNos.at(-1)!; selLine = null; }
     },
-    drag: (range, _a, start) => { selNos = range.map(Number); anchor = start; selNo = selNos.at(-1) ?? selNo; selLine = null; },
+    drag: (range, _a, start) => { selNos = range.map(Number); anchor = start; selNo.v = selNos.at(-1) ?? selNo.v; selLine = null; },
     edit: (k, target) => {
       const c = seq?.cues.find((x) => String(x.number) === k);
       if (!c) return;
-      if (!picked.includes(c.number)) pick(c); else selNo = c.number;
+      if (!picked.includes(c.number)) pick(c); else selNo.v = c.number;
       editCell(c, target);
     },
   };
@@ -624,7 +641,7 @@
 {#snippet cueList(s: Show, q: Sequence)}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scroll" use:scrollbar use:followCurrent={{ key: `${q.id}:${pb?.cue_index}`, auto: settings.follow !== 'off' }}
-    onclick={(e) => { if (e.target === e.currentTarget && picked.length > 1) { const n = selNo ?? picked[0]; selNos = [n]; anchor = String(n); } }}><table>
+    onclick={(e) => { if (e.target === e.currentTarget && picked.length > 1) { const n = selNo.v ?? picked[0]; selNos = [n]; anchor = String(n); } }}><table>
     <thead><tr>{#each cueCols as k (k)}<th>{CUE_HEAD[k]}</th>{/each}{@render moreCols(CUE_ORDER.length - cueCols.length, allCues, () => (allCues = !allCues))}</tr></thead>
     <tbody use:listSelect={cueSel}>
       {#each q.cues as c, i (c.number)}
@@ -734,10 +751,11 @@
     {#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar" title={why(s, [st])}><span class="ood">!</span>out of date</span>{/if}
     <span style="flex:1"></span>
     {#if editing}<span class="yl">Blind edit{panelW >= 560 ? `: output stays ${pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}` : ''}</span>{/if}
+    {#if view === 'content' && q.tracking}<button type="button" class="vt sm" class:on={cueOnly} aria-pressed={cueOnly} title="Edits keep the next cue as it was (MA3 Cue Only)" onclick={() => (cueOnly = !cueOnly)}>Cue only</button>{/if}
     {#if view === 'content'}<button type="button" class="vt sm" class:on={showTracked} aria-pressed={showTracked} onclick={() => (showTracked = !showTracked)}>{panelW < 560 ? 'Tracked' : 'Show tracked'}</button>{/if}
   </div>
   {#if view === 'lines'}{@render linesTable(s)}
-  {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracked={showTracked} onshowline={(n, i) => { const c = q.cues.find((x) => x.number === n); if (c) { pick(c); selLine = i; setView('lines'); } }} />
+  {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracked={showTracked} cueOnly={cueOnly && q.tracking} line={selLine} onshowline={(n, i) => { const c = q.cues.find((x) => x.number === n); if (c) { pick(c); selLine = i; setView('lines'); } }} />
   {:else}<div class="tscroll" use:scrollbar>{@render tiles(cueTiles, Math.max(2, Math.floor(panelW / 150)))}</div>{/if}
 {/snippet}
 <!-- A tap anywhere else takes the Add arm away. -->

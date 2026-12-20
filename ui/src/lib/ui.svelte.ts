@@ -69,6 +69,10 @@ class Ui {
     this.#exec = (on.find((x) => x.page === page) ?? on[0])?.id ?? null;
     this.#seq = id;
   }
+  /** Selected cue of each sequence (MA3 selected cue): sequence id -> cue
+   *  number. Shared by every window, so the Sequence sheet, its Values panel
+   *  and the Tracking sheet show the same cue. Until reload. */
+  selectedCue = $state<Record<number, number | null>>({});
   /** Store options pop-up: storing into something that exists. */
   storeAsk = $state<StoreAsk | null>(null);
   /** Merge / Overwrite / Remove picked for a one-cue sequence: the next Store onto it does the same without asking (MA3). Until reload; /c still makes cue 2. */

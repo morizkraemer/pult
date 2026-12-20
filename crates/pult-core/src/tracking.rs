@@ -260,6 +260,8 @@ fn shield(before: &Show, show: &mut Show, seq: SequenceId, idx: usize, mode: Shi
 pub enum TrackValue {
     Value(f32),
     Word(TrackWord),
+    /// Call a preset for those fixtures (MA3 calculator: pick a preset).
+    Preset { preset: crate::model::PresetId },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -271,10 +273,17 @@ pub enum TrackWord {
     Remove,
     /// Store what tracks in as the cue's own value (MA3 Block).
     Block,
+    /// Turn the cue's own preset values into plain values (MA3 Extract):
+    /// the cue keeps the look but no longer follows the preset.
+    Extract,
 }
 
-/// Track sheet edit: sets `keys` in each of `cues` (numbers) of `seq`.
-/// Returns how many cue values changed.
+/// Track sheet / Content sheet edit: sets `keys` in each of `cues`
+/// (numbers) of `seq`. A plain value (and Extract) is written into the line
+/// that holds it ([`crate::tidy::write_in_place`]), so the cue keeps its
+/// lines; the other edits take the keys out of the cue's lines and add one
+/// line. Works in any sequence; Cue Only needs tracking. Returns how many
+/// cue values changed.
 pub fn track_edit(
     show: &mut Show,
     seq: SequenceId,
@@ -301,17 +310,46 @@ pub fn track_edit(
         let s = show.sequence(seq).expect("checked");
         let idx = s.cues.iter().position(|c| c.number == n).expect("checked");
         let tracked_in = tracked_in(show, s, idx);
-        let snapshot = show.clone();
-        let c = cue_mut(show, seq, n).expect("checked");
-        changed += strip_keys(&snapshot, &mut c.lines, &set);
-        let new: Vec<CueLine> = match value {
+        // In place: a plain value, or Extract (the cue's own values, plain).
+        let writes: Option<BTreeMap<FixtureId, AttributeValues>> = match value {
             TrackValue::Value(v) => {
                 let v = v.clamp(0.0, 1.0);
                 let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
                 for k in keys {
                     per.entry(k.0).or_default().insert(k.1.clone(), v);
                 }
-                group_values(per)
+                Some(per)
+            }
+            TrackValue::Word(TrackWord::Extract) => {
+                let vals = crate::render::cue_values(show, s, idx);
+                let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
+                for k in keys {
+                    if let Some(cv) = vals.get(k).filter(|cv| cv.own) {
+                        if matches!(s.cues[idx].lines.get(cv.line).map(|l| &l.content), Some(LineContent::Preset(_))) {
+                            per.entry(k.0).or_default().insert(k.1.clone(), cv.v);
+                        }
+                    }
+                }
+                Some(per)
+            }
+            _ => None,
+        };
+        let snapshot = show.clone();
+        let c = cue_mut(show, seq, n).expect("checked");
+        if let Some(per) = writes {
+            let count = per.values().map(|v| v.len()).sum::<usize>();
+            if crate::tidy::write_in_place(&snapshot, &mut c.lines, &per) {
+                changed += count;
+            }
+            continue;
+        }
+        changed += strip_keys(&snapshot, &mut c.lines, &set);
+        let new: Vec<CueLine> = match value {
+            TrackValue::Value(_) | TrackValue::Word(TrackWord::Extract) => unreachable!("written in place above"),
+            TrackValue::Preset { preset } => {
+                let mut ids: Vec<FixtureId> = keys.iter().map(|k| k.0).collect();
+                ids.dedup();
+                vec![CueLine::new(crate::model::Target::Fixtures(ids), LineContent::Preset(*preset))]
             }
             TrackValue::Word(TrackWord::Release) => {
                 let mut per: BTreeMap<FixtureId, Vec<Attribute>> = BTreeMap::new();
