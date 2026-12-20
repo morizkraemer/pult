@@ -1,35 +1,45 @@
-// Touch driver for the iiyama ProLite T2234 (eGalax EXC7910) on macOS, which
-// has none of its own. One finger acts as the left mouse button: tap = click,
-// slide = drag. Two fingers scroll. In a Pult window opened with
-// scripts/pult.sh every finger arrives as a real touch instead. Follows the
-// display when it is moved, or rotated to 0 or 180 degrees.
+// Touchscreen driver for macOS, which has none of its own: standard HID
+// digitizers, the iiyama ProLite T2234 (eGalax EXC7910) and the Magedok T101F
+// (single touch). Each finds its own display (see knownDisplays). One finger
+// acts as the left mouse button: tap = click, slide = drag. Two fingers
+// scroll. Built into the Pult app (desktop/), which starts it with --pult:
+// there every finger on a Pult window arrives as a real touch instead.
+// Follows the display when it is moved, or rotated to 0 or 180 degrees.
+// While one touchscreen has fingers down, the others wait.
 //
 //   swiftc -O scripts/touch-mac.swift -o target/touch-mac && target/touch-mac
 //   target/touch-mac --print     log touches, don't click
 //
-// Needs Accessibility permission (System Settings > Privacy & Security) for
-// the app that starts it, e.g. the terminal. Stop with Ctrl+C.
+// Needs Accessibility and Input Monitoring permission (System Settings >
+// Privacy & Security) for the app that starts it: Pult, or the terminal when
+// run by hand. Stop with Ctrl+C.
 import AppKit
 import IOKit.hid
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
-let usbVendor = 0x0EEF, usbProduct = 0xA100
-let iiyamaDisplay: UInt32 = 0x26CD
 let printOnly = CommandLine.arguments.contains("--print")
 
-func touchDisplay() -> CGDirectDisplayID? {
+/// Touch controllers whose display is known: USB vendor -> display vendor.
+/// iiyama ProLite T2234 (eGalax), Magedok T101F.
+let knownDisplays: [Int: UInt32] = [0x0EEF: 0x26CD, 0x0712: 0x2194]
+
+/// The display a touch controller sits on: its known display, else the first
+/// external display that no known touchscreen claims, else the main one.
+func display(for vendor: Int) -> CGDirectDisplayID? {
     var ids = [CGDirectDisplayID](repeating: 0, count: 16)
     var count: UInt32 = 0
     CGGetOnlineDisplayList(16, &ids, &count)
-    return ids.prefix(Int(count)).first { CGDisplayVendorNumber($0) == iiyamaDisplay }
+    let all = Array(ids.prefix(Int(count)))
+    if let v = knownDisplays[vendor], let d = all.first(where: { CGDisplayVendorNumber($0) == v }) { return d }
+    let claimed = Set(knownDisplays.values)
+    return all.first { CGDisplayIsBuiltin($0) == 0 && !claimed.contains(CGDisplayVendorNumber($0)) } ?? CGMainDisplayID()
 }
 
-/// Panel coordinates (0...4095, unrotated) to a global screen point.
-func screenPoint(_ x: Int, _ y: Int) -> CGPoint? {
-    guard let display = touchDisplay() else { return nil }
+/// A point on the panel (0...1 each way, unrotated) to a global screen point.
+func screenPoint(_ u: Double, _ v: Double, on display: CGDirectDisplayID) -> CGPoint {
     let b = CGDisplayBounds(display)
-    var u = Double(x) / 4095, v = Double(y) / 4095
+    var u = min(max(u, 0), 1), v = min(max(v, 0), 1)
     if CGDisplayRotation(display) == 180 { u = 1 - u; v = 1 - v }
     return CGPoint(x: b.minX + u * (b.width - 1), y: b.minY + v * (b.height - 1))
 }
@@ -208,17 +218,106 @@ func drag(to p: CGPoint, from old: CGPoint) {
     if p != old { post(.leftMouseDragged, p) }
 }
 
-/// Report 6: id, contact count, then 10 bytes per finger:
-/// tip (bit 0), contact id, X and Y (16 bit little endian), 4 unused.
-/// Every report lists all fingers; unused slots are zero.
-func handle(_ r: UnsafeBufferPointer<UInt8>) {
-    guard r.count >= 10, r[0] == 6 else { return }
-    var fingers: [UInt8: CGPoint] = [:]
-    for o in stride(from: 2, through: r.count - 10, by: 10) where r[o] & 1 == 1 {
-        let x = Int(r[o + 2]) | Int(r[o + 3]) << 8, y = Int(r[o + 4]) | Int(r[o + 5]) << 8
-        if let p = screenPoint(x, y) { fingers[r[o + 1]] = p }
+/// One finger slot of a standard HID digitizer (usage page 0x0D).
+struct FingerSlot {
+    let report: UInt32
+    let tip: IOHIDElement
+    let id: IOHIDElement?
+    let x: IOHIDElement, y: IOHIDElement
+}
+
+/// One touch controller. Reads the standard digitizer format, plus the
+/// reports of controllers that don't use it:
+/// - eGalax (iiyama T2234) report 6: contact count, then 10 bytes per finger:
+///   tip (bit 0), contact id, X and Y (16 bit little endian, 0...4095).
+/// - Magedok T101F (0712:0010) report 5: an absolute mouse, single touch:
+///   byte 1 bit 0 = touching, X 0...1540 and Y 0...720 (16 bit little
+///   endian) in bytes 2-5. Its 10-finger report 4 never comes; if it ever
+///   does, the standard reader takes it.
+final class Touchscreen {
+    let device: IOHIDDevice
+    let vendor: Int, product: Int
+    let name: String
+    private var slots: [FingerSlot] = []
+    private var contacts: [Int: CGPoint] = [:]
+
+    init(_ device: IOHIDDevice) {
+        self.device = device
+        let prop = { (k: String) in IOHIDDeviceGetProperty(device, k as CFString) }
+        vendor = (prop(kIOHIDVendorIDKey) as? Int) ?? 0
+        product = (prop(kIOHIDProductIDKey) as? Int) ?? 0
+        name = (prop(kIOHIDProductKey) as? String) ?? "touch controller"
+        let elements = (IOHIDDeviceCopyMatchingElements(device, nil, 0) as? [IOHIDElement]) ?? []
+        func usage(_ e: IOHIDElement) -> (Int, Int) { (Int(IOHIDElementGetUsagePage(e)), Int(IOHIDElementGetUsage(e))) }
+        let inputs = elements.filter { IOHIDElementGetType($0).rawValue <= kIOHIDElementTypeInput_ScanCodes.rawValue }
+        // Each finger is a collection holding Tip Switch, Contact Identifier, X, Y.
+        for tip in inputs where usage(tip) == (0x0D, 0x42) {
+            guard let parent = IOHIDElementGetParent(tip) else { continue }
+            let mine = inputs.filter { IOHIDElementGetParent($0).map { CFEqual($0, parent) } ?? false }
+            guard let x = mine.first(where: { usage($0) == (0x01, 0x30) }),
+                  let y = mine.first(where: { usage($0) == (0x01, 0x31) }) else { continue }
+            slots.append(FingerSlot(report: IOHIDElementGetReportID(tip), tip: tip, id: mine.first { usage($0) == (0x0D, 0x51) }, x: x, y: y))
+        }
     }
+
+    private var isEgalax: Bool { vendor == 0x0EEF && product == 0xA100 }
+    private var isMagedok: Bool { vendor == 0x0712 && product == 0x0010 }
+    var wanted: Bool { !slots.isEmpty || isEgalax || isMagedok }
+
+    /// The fingers on the glass after this report, nil if it isn't a touch report.
+    func read(_ id: UInt32, _ r: UnsafeBufferPointer<UInt8>) -> [UInt8: CGPoint]? {
+        guard let disp = display(for: vendor) else { return nil }
+        if isEgalax, id == 6, r.count >= 10, r[0] == 6 {
+            var fingers: [UInt8: CGPoint] = [:]
+            for o in stride(from: 2, through: r.count - 10, by: 10) where r[o] & 1 == 1 {
+                let x = Int(r[o + 2]) | Int(r[o + 3]) << 8, y = Int(r[o + 4]) | Int(r[o + 5]) << 8
+                fingers[r[o + 1]] = screenPoint(Double(x) / 4095, Double(y) / 4095, on: disp)
+            }
+            return fingers
+        }
+        if isMagedok, id == 5, r.count >= 6, r[0] == 5 {
+            guard r[1] & 1 == 1 else { return [:] }
+            let x = Int(r[2]) | Int(r[3]) << 8, y = Int(r[4]) | Int(r[5]) << 8
+            return [0: screenPoint(Double(x) / 1540, Double(y) / 720, on: disp)]
+        }
+        let here = slots.filter { $0.report == id }
+        if here.isEmpty { return nil }
+        // A report may carry only some fingers (hybrid mode): the others stay.
+        for (n, s) in here.enumerated() {
+            let key = s.id.map { Int(value(of: $0)) } ?? n
+            if value(of: s.tip) != 0 {
+                contacts[key] = screenPoint(scaled(s.x), scaled(s.y), on: disp)
+            } else {
+                contacts[key] = nil
+            }
+        }
+        var out: [UInt8: CGPoint] = [:]
+        for (k, p) in contacts { out[UInt8(truncatingIfNeeded: k)] = p }
+        return out
+    }
+
+    private func value(of e: IOHIDElement) -> Int {
+        var v = Unmanaged.passUnretained(IOHIDValueCreateWithIntegerValue(kCFAllocatorDefault, e, 0, 0))
+        guard IOHIDDeviceGetValue(device, e, &v) == kIOReturnSuccess else { return 0 }
+        return IOHIDValueGetIntegerValue(v.takeUnretainedValue())
+    }
+
+    private func scaled(_ e: IOHIDElement) -> Double {
+        let lo = Double(IOHIDElementGetLogicalMin(e)), hi = Double(IOHIDElementGetLogicalMax(e))
+        return hi > lo ? (Double(value(of: e)) - lo) / (hi - lo) : 0
+    }
+}
+
+var screens: [IOHIDDevice: Touchscreen] = [:]
+/// The touchscreen whose fingers drive the gesture now; others wait until it ends.
+var owner: IOHIDDevice?
+
+func handle(_ device: IOHIDDevice, _ id: UInt32, _ r: UnsafeBufferPointer<UInt8>) {
+    guard let t = screens[device], let fingers = t.read(id, r) else { return }
+    if let o = owner, o != device { return }
+    owner = device
     update(fingers)
+    if case .idle = mode { owner = nil }
 }
 
 if !printOnly, !CGPreflightPostEventAccess() {
@@ -233,17 +332,34 @@ if !printOnly, !CGPreflightPostEventAccess() {
     exit(1)
 }
 
+// Every touchscreen: standard digitizers, and the ones that don't say so.
 let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-IOHIDManagerSetDeviceMatching(manager, [kIOHIDVendorIDKey: usbVendor, kIOHIDProductIDKey: usbProduct] as CFDictionary)
-IOHIDManagerRegisterDeviceMatchingCallback(manager, { _, _, _, _ in print("touch controller connected") }, nil)
-IOHIDManagerRegisterDeviceRemovalCallback(manager, { _, _, _, _ in release(); print("touch controller gone") }, nil)
-IOHIDManagerRegisterInputReportCallback(manager, { _, _, _, _, _, report, length in
-    handle(UnsafeBufferPointer(start: report, count: length))
+IOHIDManagerSetDeviceMatchingMultiple(manager, [
+    [kIOHIDDeviceUsagePageKey: 0x0D, kIOHIDDeviceUsageKey: 0x04],
+    [kIOHIDVendorIDKey: 0x0EEF, kIOHIDProductIDKey: 0xA100],
+    [kIOHIDVendorIDKey: 0x0712, kIOHIDProductIDKey: 0x0010],
+] as CFArray)
+IOHIDManagerRegisterDeviceMatchingCallback(manager, { _, _, _, device in
+    let t = Touchscreen(device)
+    guard t.wanted else { return }
+    screens[device] = t
+    print(String(format: "touch controller connected: %@ (%04x:%04x)", t.name, t.vendor, t.product))
+}, nil)
+IOHIDManagerRegisterDeviceRemovalCallback(manager, { _, _, _, device in
+    guard let t = screens.removeValue(forKey: device) else { return }
+    if owner == device { release(); owner = nil }
+    print("touch controller gone: \(t.name)")
+}, nil)
+IOHIDManagerRegisterInputReportCallback(manager, { _, _, sender, _, id, report, length in
+    guard let sender else { return }
+    handle(Unmanaged<IOHIDDevice>.fromOpaque(sender).takeUnretainedValue(), id, UnsafeBufferPointer(start: report, count: length))
 }, nil)
 IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-let opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+// Seized, so macOS doesn't also move the main cursor (the Magedok is a mouse to it).
+var opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
+if opened != kIOReturnSuccess { opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone)) }
 guard opened == kIOReturnSuccess else {
-    print(String(format: "Can't open the touch controller (0x%08x). Allow Input Monitoring in System Settings > Privacy & Security, then start this again.", UInt32(bitPattern: opened)))
+    print(String(format: "Can't open the touch controllers (0x%08x). Allow Input Monitoring in System Settings > Privacy & Security, then start this again.", UInt32(bitPattern: opened)))
     exit(1)
 }
 
