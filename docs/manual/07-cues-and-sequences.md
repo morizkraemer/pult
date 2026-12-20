@@ -247,10 +247,10 @@ without changing it stores nothing.
 The cue list sits on the left, the **Values** panel on the right (like MA3's
 Content sheet with its cue list). The panel shows the selected cue as
 **Lines**, **Content** or **Cue settings**; tap one at the top of the panel.
-With **Values** hidden the cue list takes the whole width and shows more
-columns. Drag the divider between list and panel to share the width your way;
-the window keeps it. Double-click it to go back to 36 %. On a small window the
-panel slides over the list; the cue numbers stay visible on the left.
+The cue list shows all its columns and scrolls sideways; the cue number
+stays pinned on the left. With **Values** hidden it takes the whole width. Drag the divider between list and panel to share the width your way;
+the window keeps it. Double-click it to go back to 36 %. On a narrow window
+the panel slides over the list; the cue numbers stay visible on the left.
 
 A line's **Fade** or **Delay** cell opens the calculator on the first tap, so
 you can time several lines one after the other.
