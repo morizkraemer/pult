@@ -9,9 +9,9 @@
   // Window setting Panels: all, Lines only, or the cue list only (the calm
   // playback list; with Tap again = Go to, a tap on the selected cue goes there).
   // Layout (Moriz 20 Dec, after MA3's Content sheet): cue list on the left,
-  // a side panel on the right showing the selected cue as Lines (recipes),
+  // the Values panel on the right showing the selected cue as Lines (recipes),
   // Content (fixtures x attributes, what the cue stores and tracks) or Cue
-  // settings. The title bar's Side panel button hides it; the list then takes
+  // settings. The title bar's Values button hides it; the list then takes
   // the whole width and shows more columns. Drag the divider to share the
   // width. On a small window the panel slides over the list.
   // "Blind edit" is MA3's Edit Cue: the
@@ -53,14 +53,14 @@
   const pb = $derived(snap?.playbacks.find((p) => p.sequence === seqId) ?? null);
   // Window settings: which panels show, and what a tap on a selected cue does.
   const panels = $derived<'all' | 'lines' | 'list'>(settings.panels === 'lines' || settings.panels === 'list' ? settings.panels : 'all');
-  // Title-bar Side panel toggle (window setting `lines`, its old name).
+  // Title-bar Values toggle (window setting `lines`, its old name).
   const side = $derived(panels !== 'list' && settings.lines !== false);
   const listOnly = $derived(panels === 'list');
   const showCueSet = $derived(panels === 'all');
   const tapGoto = $derived(settings.tap === 'goto');
   // Big touch rows (window setting `rows`, default big).
   const big = $derived(settings.rows !== 'normal');
-  // What the side panel shows (window setting `view`, kept with the window).
+  // What the Values panel shows (window setting `view`, kept with the window).
   type PanelView = 'lines' | 'content' | 'cue';
   const view = $derived<PanelView>(settings.view === 'content' || (settings.view === 'cue' && showCueSet) ? settings.view : 'lines');
   const setView = (v: PanelView) => winId && screens.setWindowSettings(winId, { view: v, ...(side ? {} : { lines: true }) });
@@ -557,11 +557,11 @@
   const winCells = cellsContext();
   const W = $derived(layoutPx(winCells, rawW, 0).w);
   const H = $derived(layoutPx(winCells, 0, rawH).h);
-  // Small: the side panel slides over the list instead of sitting next to it.
+  // Small: the Values panel slides over the list instead of sitting next to it.
   const size = $derived(sizeClass(W, H, 340) === 'small' ? 'small' : 'large');
   const over = $derived(size === 'small');
   let allCues = $state(false), allLines = $state(false);
-  // The divider between list and side panel (window setting `split` = the
+  // The divider between list and Values panel (window setting `split` = the
   // list's share of the width, 0 = 36 %). Double-click resets it.
   let dragSplit = $state<number | null>(null);
   const share = $derived(dragSplit ?? (typeof settings.split === 'number' && settings.split > 0 ? Math.min(0.7, Math.max(0.2, settings.split)) : 0.36));
@@ -686,7 +686,7 @@
 {/snippet}
 
 {#snippet splitter()}
-  <!-- Drag to share the width between cue list and side panel; double-click = 36 % again. -->
+  <!-- Drag to share the width between cue list and Values panel; double-click = 36 % again. -->
   <div class="split" class:on={dragSplit !== null} role="separator" aria-orientation="vertical" aria-label="Drag to resize the cue list"
     title="Drag to resize · double-click: reset" onpointerdown={splitDown}
     ondblclick={() => winId && screens.setWindowSettings(winId, { split: 0 })}><span class="grip"></span></div>
@@ -774,7 +774,7 @@
 
 <style>
   .root { height: 100%; min-height: 0; position: relative; }
-  /* Cue list left, side panel right (Moriz 20 Dec). */
+  /* Cue list left, Values panel right (Moriz 20 Dec). */
   .side { height: 100%; display: flex; min-height: 0; position: relative; }
   .left { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #161616; }
