@@ -7,7 +7,7 @@
 
 use crate::attribute::{Attribute, PresetKind};
 use crate::model::*;
-use crate::render::{cue_state, line_values, release_keys};
+use crate::render::{cue_state, line_values, phaser_holders, phaser_keys, release_keys, same_line};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,7 +81,9 @@ pub fn after_change(before: &Show, show: &mut Show, seq: SequenceId, number: f64
 
 /// Makes cue `number` show for every key passing `keep` what it showed in
 /// `before`: old values are written into the cue, keys it did not have are
-/// released there. Returns how many keys it wrote.
+/// released there, and a phaser that held a key there runs it again (a
+/// phaser that newly reaches a key is stopped by the old value or a
+/// Release). Returns how many keys it wrote.
 pub fn protect_cue(
     before: &Show,
     show: &mut Show,
@@ -100,28 +102,75 @@ pub fn protect_cue(
     };
     let now = cue_state(show, s, idx);
     let was = cue_state(before, old_s, old_idx);
+    let now_ph = phaser_holders(show, s, idx);
+    let was_ph = phaser_holders(before, old_s, old_idx);
     let mut values: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
     let mut release: BTreeMap<FixtureId, Vec<Attribute>> = BTreeMap::new();
-    for k in now.keys().chain(was.keys()).collect::<BTreeSet<_>>() {
+    // Phaser lines to run again, with the keys they get back.
+    let mut restore: Vec<(CueLine, BTreeSet<Key>)> = Vec::new();
+    let keys: BTreeSet<&Key> = now
+        .keys()
+        .chain(was.keys())
+        .chain(now_ph.keys())
+        .chain(was_ph.keys())
+        .collect();
+    for k in keys {
         if !keep(k) {
             continue;
         }
+        let put = |values: &mut BTreeMap<FixtureId, AttributeValues>,
+                   release: &mut BTreeMap<FixtureId, Vec<Attribute>>| {
+            match was.get(k) {
+                Some(a) => {
+                    values.entry(k.0).or_default().insert(k.1.clone(), *a);
+                }
+                None => release.entry(k.0).or_default().push(k.1.clone()),
+            }
+        };
+        // Static values (under a phaser too: a relative one moves around them).
         match (was.get(k), now.get(k)) {
             (Some(a), Some(b)) if (a - b).abs() < 1e-6 => {}
-            (Some(a), _) => {
-                values.entry(k.0).or_default().insert(k.1.clone(), *a);
-            }
-            (None, Some(_)) => release.entry(k.0).or_default().push(k.1.clone()),
+            (None, None) => {}
+            _ => put(&mut values, &mut release),
+        }
+        // The phaser on top.
+        match (was_ph.get(k), now_ph.get(k)) {
+            (Some(a), Some(b)) if same_line(a, b) => {}
+            (Some(a), _) => match restore.iter_mut().find(|(l, _)| same_line(l, a)) {
+                Some((_, ks)) => {
+                    ks.insert(k.clone());
+                }
+                None => restore.push((a.clone(), [k.clone()].into_iter().collect())),
+            },
+            (None, Some(_)) => put(&mut values, &mut release),
             (None, None) => {}
         }
     }
+    for v in release.values_mut() {
+        v.sort();
+        v.dedup();
+    }
     let n = values.values().map(|v| v.len()).sum::<usize>()
-        + release.values().map(|v| v.len()).sum::<usize>();
+        + release.values().map(|v| v.len()).sum::<usize>()
+        + restore.iter().map(|(_, ks)| ks.len()).sum::<usize>();
     if n == 0 {
         return 0;
     }
     let mut lines = group_values(values);
     lines.extend(group_releases(release));
+    // Last, so no value or Release written here stops them again.
+    for (mut l, ks) in restore {
+        for k in phaser_keys(before, &l) {
+            if !ks.contains(&k) {
+                l.except.entry(k.0).or_default().push(k.1);
+            }
+        }
+        for v in l.except.values_mut() {
+            v.sort();
+            v.dedup();
+        }
+        lines.push(l);
+    }
     let snapshot = show.clone();
     if let Some(c) = cue_mut(show, seq, number) {
         crate::edit::merge_lines(&snapshot, &mut c.lines, lines);
@@ -144,6 +193,13 @@ fn shield(before: &Show, show: &mut Show, seq: SequenceId, idx: usize, mode: Shi
         .position(|c| c.number == number)
         .map(|i| cue_state(before, old_s, i))
         .unwrap_or_default();
+    let now_ph = phaser_holders(show, s, idx);
+    let was_ph = old_s
+        .cues
+        .iter()
+        .position(|c| c.number == number)
+        .map(|i| phaser_holders(before, old_s, i))
+        .unwrap_or_default();
     let changed: BTreeSet<Key> = now
         .iter()
         .filter(|(k, v)| !k.1.is_intensity() && was.get(*k) != Some(*v))
@@ -151,6 +207,18 @@ fn shield(before: &Show, show: &mut Show, seq: SequenceId, idx: usize, mode: Shi
         .chain(
             was.keys()
                 .filter(|k| !k.1.is_intensity() && !now.contains_key(*k))
+                .cloned(),
+        )
+        // A phaser that reaches a key, or no longer does.
+        .chain(
+            now_ph
+                .keys()
+                .chain(was_ph.keys())
+                .filter(|k| !k.1.is_intensity())
+                .filter(|k| match (was_ph.get(*k), now_ph.get(*k)) {
+                    (Some(a), Some(b)) => !same_line(a, b),
+                    _ => true,
+                })
                 .cloned(),
         )
         .collect();

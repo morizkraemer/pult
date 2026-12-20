@@ -1664,6 +1664,16 @@ impl EngineState {
                 out.insert(k.clone(), pb.order(k));
             }
         }
+        // Tracked phaser lines the same: their keys keep their order too.
+        let was = crate::render::cue_phaser_lines(show, s, from);
+        for (l, ci) in crate::render::cue_phaser_lines(show, s, cue) {
+            if ci == cue || !was.iter().any(|(w, _)| crate::render::same_line(w, &l)) {
+                continue;
+            }
+            for k in crate::render::phaser_keys(show, &l) {
+                out.insert(k.clone(), pb.order(&k));
+            }
+        }
         out
     }
 

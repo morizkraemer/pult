@@ -264,3 +264,20 @@ MA3 Align modes (operate_align): Off, `/` fan, `<`, `>`, `><`, `<>`; MA2 manual:
 | 140 | + Point / + Step in the Phaser editor put the new point on the straight line between two points (a circle got a dent) and copied the other attributes' step (a dimmer ramp got a flat spot). Fixed: the point sits on the curve for all attributes and layers. | fixed (main 5877922) |
 | 141 | Phaser editor: 2D step table Layer said Abs+Rel when only a Dimmer value was absolute; an attribute picked by a Form stuck after switching feature; with no phaser the window kept an empty black half. | fixed (main 5877922) |
 | 142 | Moving the Tilt step in time in the 1D Phaser editor with Dimmer unticked moved the Dimmer step too (Moriz, 15 Dec): steps had one Width for all attributes. Fixed: MA3 Width per attribute (PhaserStep.widths, phaser::timeline_of; without a Measure an attribute's widths are scaled to the phaser's cycle). A time drag writes the ticked attributes' own widths when any attribute is unticked; all ticked = one timing again. | fixed |
+
+## Engine bug hunt (Moriz, 19-20 Dec: "find the concepts beneath")
+Tests: `crates/pult-core/tests/bughunt_engine.rs` (open ones are `#[ignore]`, run with `-- --ignored`).
+
+| # | Bug | Test | Status |
+|---|---|---|---|
+| 143 | Phasers were a second pass on top of every sequence: a phaser beat a later Go and a higher priority (relative ones rode on the new value), a tracked phaser took keys back on its next Go. | f1a-d | fixed: one layering rule (render::lay_cue), phaser keys take part in LTP (resolve holder map, kept_orders) |
+| 144 | In a tracking sequence a later phaser on the same keys ran on top of the earlier one; a Release in a later cue did not stop a tracked phaser. | f2a, f2b | fixed (lay_cue) |
+| 145 | Off when overridden counted static values only. | f3 | fixed (held_keys) |
+| 146 | Cue Only, Break and Tracking Shield compared static values only, so a phaser leaked past them. | f7a-c | fixed: protect_cue/shield compare phaser holders too, write the old value / Release, or the old phaser line back |
+| 147 | Move Cue range on a running sequence turns it off; Tracking Distance and a loaded cue don't follow a renumber. | f4a-c | open (cue identity) |
+| 148 | Programmer hand values always sit over its lines: Full after 30 % stays 30 %, and Store saves 30 %. | f5, f8 | open |
+| 149 | Delete Fixtures leaves per-fixture line data (timing, phase, spread, except, phaser step values). | f6 | open, low |
+| 150 | Sequence Rate scales the start time of Sync-off phasers, so Rate changes their speed (not Sync-on ones). | f10 | open |
+| 151 | Unsorted or duplicate cue numbers load and validate silently. | f11 | open, low |
+| 152 | Go during a sequence's Off fade restarts it from 0 intensity (dip to dark). Flash/Temp/Back same path, untested. | f12 | open |
+| 153 | Known limit of #143: when a Go takes a key from another sequence's phaser, that phaser stops on it at once and the new value fades from the static value under the phaser, not from where the phaser was. | | open |

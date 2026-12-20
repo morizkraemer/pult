@@ -229,6 +229,9 @@ fn resolve_inner(
     let mut owner: BTreeMap<(FixtureId, Attribute), Priority> = BTreeMap::new();
     // LTP per attribute (MA3): highest priority, then the latest sent.
     let mut ltp: BTreeMap<Key, (Priority, u64)> = BTreeMap::new();
+    // Which sequence holds each of those keys, static value or phaser: a
+    // sequence's phaser only plays the keys it holds (one LTP for both).
+    let mut holder: BTreeMap<Key, SequenceId> = BTreeMap::new();
     let mut seq_phasers = Vec::new();
     let mut mib_prep: Vec<(Key, f32)> = Vec::new();
     // Each sequence's own intensity per key, so its phasers replace only
@@ -283,6 +286,7 @@ fn resolve_inner(
                     releasing.push((k, rank, v, pb.release_level(now)));
                 } else if ltp.get(&k).is_none_or(|r| rank >= *r) {
                     ltp.insert(k.clone(), rank);
+                    holder.insert(k.clone(), *seq_id);
                     slot.insert(k.1, v);
                 }
             }
@@ -290,6 +294,22 @@ fn resolve_inner(
         let elapsed = pb.cue_elapsed(seq.cues.get(pb.cue), t);
         if !phasers {
             continue;
+        }
+        // The keys its current cue's phasers run take part in LTP like
+        // its static values (MA3: a phaser's values are just values).
+        if pb.release.is_none() {
+            for line in sequence_phaser_lines_now(show, seq, pb) {
+                for k in phaser_keys(show, &line) {
+                    if k.1.is_intensity() {
+                        continue;
+                    }
+                    let rank = (seq.priority, pb.order(&k));
+                    if ltp.get(&k).is_none_or(|r| rank >= *r) {
+                        ltp.insert(k.clone(), rank);
+                        holder.insert(k, *seq_id);
+                    }
+                }
+            }
         }
         for (line, weight) in sequence_phaser_lines(show, seq, pb) {
             let moves_intensity = || {
@@ -350,7 +370,7 @@ fn resolve_inner(
             t,
             Some(t - elapsed as f64),
             None,
-            Merge::Htp(&mut layers, &mut phased, seq_id, prio),
+            Merge::Htp(&mut layers, &mut phased, &holder, seq_id, prio),
         );
     }
     // Intensity a phaser moved: HTP again across the sequences at the
@@ -725,28 +745,164 @@ pub(crate) fn cue_values(show: &Show, seq: &Sequence, idx: usize) -> CueValues {
 }
 
 /// Lays the lines of cue `ci` over `out`; `own` = it is the cue being shown.
+/// Static values only (see [`lay_cue`]).
 fn add_cue_lines(show: &Show, cue: &Cue, ci: usize, own: bool, out: &mut CueValues) {
+    lay_cue(show, cue, ci, own, Some(out), None);
+}
+
+/// Phaser lines of a cue with the cue they come from; each holds the keys
+/// no later line took (its `except` lists the rest).
+pub(crate) type PhaserLayers<'a> = Vec<(Cow<'a, CueLine>, usize)>;
+
+/// THE layering rule of cue lines (MA3: a cue holds one value per fixture
+/// attribute; lines are layers, the later one wins). Every reader of what
+/// a cue shows goes through here: static values (`statics`, the tracked
+/// cue values) and phaser lines (`phasers`) are two views of one walk,
+/// so a key is held by exactly the last line that sets it, whatever kind
+/// that line is:
+/// - a static value takes the key over from earlier values and phasers;
+/// - a phaser takes it over from earlier phasers (its own values under
+///   it stay as the base a relative phaser moves around);
+/// - a Release drops it from both.
+///
+/// Either view can be left out (`None`) when the caller does not need it;
+/// the result for the other is the same.
+fn lay_cue<'a>(
+    show: &Show,
+    cue: &'a Cue,
+    ci: usize,
+    own: bool,
+    mut statics: Option<&mut CueValues>,
+    mut phasers: Option<&mut PhaserLayers<'a>>,
+) {
     for line in &cue.lines {
-        let line = &*line.live(show);
         if let Some(r) = release_keys(show, line) {
-            apply_release(out, r);
+            if let Some(out) = statics.as_deref_mut() {
+                apply_release(out, r.clone());
+            }
+            if let Some(ph) = phasers.as_deref_mut() {
+                let (ids, attrs) = r;
+                let units: Vec<(FixtureId, Attribute)> = ph
+                    .iter()
+                    .filter_map(|(l, _)| l.phaser(show))
+                    .flat_map(phaser::attributes)
+                    .filter(|a| attrs.is_empty() || attrs.contains(a))
+                    .flat_map(|a| ids.iter().map(move |f| (*f, a.clone())))
+                    .collect();
+                take_over(show, ph, &units);
+            }
             continue;
         }
-        for (fid, attr, v) in line_values(show, line) {
-            let timing = line.timing_of(fid, cue.in_timing());
-            let out_t = line.timing_of(fid, cue.out_timing());
-            out.insert(
-                (fid, attr),
-                CueValue {
-                    v,
-                    own,
-                    timing,
-                    out: out_t,
-                    src: ci,
-                },
-            );
+        let is_phaser = line.phaser(show).is_some();
+        if let Some(ph) = phasers.as_deref_mut().filter(|_| is_phaser) {
+            // The same phaser line again (stored once more, or written
+            // back by Cue Only / Break): one line, holding what either
+            // holds.
+            let mut line = Cow::Borrowed(line);
+            if let Some(i) = ph.iter().position(|(o, _)| same_line(o, &line)) {
+                let (old, _) = ph.remove(i);
+                let keep: BTreeMap<FixtureId, Vec<Attribute>> = line
+                    .except
+                    .iter()
+                    .filter_map(|(f, attrs)| {
+                        let both: Vec<Attribute> = attrs
+                            .iter()
+                            .filter(|a| old.excepts(*f, a))
+                            .cloned()
+                            .collect();
+                        (!both.is_empty()).then_some((*f, both))
+                    })
+                    .collect();
+                if keep != line.except {
+                    line.to_mut().except = keep;
+                }
+            }
+            take_over(show, ph, &phaser_keys(show, &line));
+            ph.push((line, ci));
+        }
+        // Nothing to take over yet and no values wanted: skip the work
+        // (phaser views walk every tracked cue each frame).
+        let takes_over = !is_phaser && phasers.as_deref().is_some_and(|ph| !ph.is_empty());
+        if statics.is_none() && !takes_over {
+            continue;
+        }
+        let vals = line_values(show, line);
+        if let Some(ph) = phasers.as_deref_mut().filter(|_| takes_over) {
+            let keys: Vec<Key> = vals.iter().map(|(f, a, _)| (*f, a.clone())).collect();
+            take_over(show, ph, &keys);
+        }
+        if let Some(out) = statics.as_deref_mut() {
+            for (fid, attr, v) in vals {
+                let timing = line.timing_of(fid, cue.in_timing());
+                let out_t = line.timing_of(fid, cue.out_timing());
+                out.insert(
+                    (fid, attr),
+                    CueValue {
+                        v,
+                        own,
+                        timing,
+                        out: out_t,
+                        src: ci,
+                    },
+                );
+            }
         }
     }
+}
+
+/// Same target and same content: one phaser line, wherever it is stored.
+pub fn same_line(a: &CueLine, b: &CueLine) -> bool {
+    a.target == b.target && a.content == b.content
+}
+
+/// A later line sets `keys` (units): every phaser line in `ph` that runs
+/// one of them stops there (the key goes into its `except`).
+fn take_over(show: &Show, ph: &mut PhaserLayers<'_>, keys: &[Key]) {
+    if keys.is_empty() {
+        return;
+    }
+    for (l, _) in ph.iter_mut() {
+        let Some(p) = l.phaser(show) else { continue };
+        let attrs = phaser::attributes(p);
+        let targets: BTreeSet<FixtureId> = show.line_targets(l).into_iter().collect();
+        let hit: Vec<&Key> = keys
+            .iter()
+            .filter(|(f, a)| {
+                attrs.contains(a) && (targets.contains(f) || targets.contains(&f.main()))
+            })
+            .filter(|(f, a)| !l.excepts(*f, a))
+            .collect();
+        if hit.is_empty() {
+            continue;
+        }
+        let except = &mut l.to_mut().except;
+        for (f, a) in hit {
+            let e = except.entry(*f).or_default();
+            if !e.contains(a) {
+                e.push(a.clone());
+                e.sort();
+            }
+        }
+    }
+}
+
+/// Keys (unit, attribute) a phaser line runs: its phaser's attributes on
+/// the units of its target that have them, less what later lines took
+/// over. Empty for other lines.
+pub(crate) fn phaser_keys(show: &Show, line: &CueLine) -> Vec<Key> {
+    let Some(p) = line.phaser(show) else {
+        return vec![];
+    };
+    let targets = show.line_targets(line);
+    let mut out = Vec::new();
+    for a in phaser::attributes(p) {
+        for (id, _) in show.expand_slots(&targets, &a).0 {
+            if !line.excepts(id, &a) {
+                out.push((id, a.clone()));
+            }
+        }
+    }
+    out
 }
 
 /// Where a cue starting on `seq` fades from (see `Playback::from_values`):
@@ -928,29 +1084,43 @@ pub(crate) fn cue_values_shared(
     }
 }
 
-/// MA3 Off when Overridden test: every value sequence `seq` holds is
-/// taken by another running sequence (LTP: sent later or higher priority;
-/// intensity merges HTP, so only a higher priority takes it).
+/// Keys a running sequence holds now: its cue's static values and the
+/// keys its phaser lines run.
+fn held_keys(show: &Show, state: &EngineState, seq: &Sequence, pb: &Playback) -> BTreeSet<Key> {
+    let mut keys: BTreeSet<Key> = cue_values_shared(show, state, seq, pb.cue)
+        .keys()
+        .cloned()
+        .collect();
+    for line in sequence_phaser_lines_now(show, seq, pb) {
+        keys.extend(phaser_keys(show, &line));
+    }
+    keys
+}
+
+/// MA3 Off when Overridden test: every value sequence `seq` holds, static
+/// or phaser, is taken by another running sequence (LTP: sent later or
+/// higher priority; intensity merges HTP, so only a higher priority
+/// takes it).
 pub fn overridden(show: &Show, state: &EngineState, seq: SequenceId) -> bool {
     let (Some(s), Some(pb)) = (show.sequence(seq), state.playbacks.get(&seq)) else {
         return false;
     };
-    let mine = cue_values_shared(show, state, s, pb.cue);
+    let mine = held_keys(show, state, s, pb);
     if mine.is_empty() {
         return false;
     }
-    let others: Vec<(&Sequence, &Playback, std::sync::Arc<CueValues>)> = state
+    let others: Vec<(&Sequence, &Playback, BTreeSet<Key>)> = state
         .playbacks
         .iter()
         .filter(|(id, p)| **id != seq && p.release.is_none())
         .filter_map(|(id, p)| {
             let o = show.sequence(*id)?;
-            Some((o, p, cue_values_shared(show, state, o, p.cue)))
+            Some((o, p, held_keys(show, state, o, p)))
         })
         .collect();
-    mine.keys().all(|k| {
-        others.iter().any(|(o, p, vals)| {
-            vals.contains_key(k)
+    mine.iter().all(|k| {
+        others.iter().any(|(o, p, keys)| {
+            keys.contains(k)
                 && if k.1.is_intensity() {
                     o.priority > s.priority
                 } else {
@@ -1238,51 +1408,61 @@ pub(crate) fn sequence_level(
     master * pb.release_level(now)
 }
 
-/// Phaser lines of a sequence's cue `idx` (tracked ones included).
-fn cue_phaser_lines<'a>(
-    show: &Show,
-    seq: &'a Sequence,
-    idx: usize,
-) -> Vec<(Cow<'a, CueLine>, usize)> {
-    let mut lines: Vec<(Cow<'a, CueLine>, usize)> = Vec::new();
+/// Phaser lines of a sequence's cue `idx` (tracked ones included), as
+/// [`lay_cue`] leaves them.
+pub(crate) fn cue_phaser_lines<'a>(show: &Show, seq: &'a Sequence, idx: usize) -> PhaserLayers<'a> {
+    let mut lines = PhaserLayers::new();
     for ci in contributing_cues(seq, idx) {
-        let c = &seq.cues[ci];
-        for l in &c.lines {
-            if l.phaser(show).is_some() {
-                lines.retain(|(o, _)| o.target != l.target || o.content != l.content);
-                lines.push((Cow::Borrowed(l), ci));
-                continue;
-            }
-            if lines.is_empty() {
-                continue;
-            }
-            // Lines are layers, the later one wins: a static line after a
-            // phaser line (in this cue or a later one) takes its keys over.
-            // The phaser stops on them, the rest of it keeps running.
-            let vals = line_values(show, l);
-            for (ph, _) in lines.iter_mut() {
-                let Some(p) = ph.phaser(show) else { continue };
-                let attrs = phaser::attributes(p);
-                let targets: BTreeSet<FixtureId> = show.line_targets(ph).into_iter().collect();
-                let hit: Vec<(FixtureId, Attribute)> = vals
-                    .iter()
-                    .filter(|(f, a, _)| {
-                        attrs.contains(a) && (targets.contains(f) || targets.contains(&f.main()))
-                    })
-                    .filter(|(f, a, _)| !ph.excepts(*f, a))
-                    .map(|(f, a, _)| (*f, a.clone()))
-                    .collect();
-                for (f, a) in hit {
-                    let e = ph.to_mut().except.entry(f).or_default();
-                    if !e.contains(&a) {
-                        e.push(a);
-                        e.sort();
-                    }
-                }
-            }
-        }
+        lay_cue(show, &seq.cues[ci], ci, ci == idx, None, Some(&mut lines));
     }
     lines
+}
+
+/// The phaser line holding each key of cue `idx` (tracked ones included):
+/// what the cue shows on top of its static values. With [`cue_state`],
+/// the whole look of a cue.
+pub fn phaser_holders(show: &Show, seq: &Sequence, idx: usize) -> BTreeMap<Key, CueLine> {
+    let mut out = BTreeMap::new();
+    for (l, _) in cue_phaser_lines(show, seq, idx) {
+        for k in phaser_keys(show, &l) {
+            out.insert(k, l.clone().into_owned());
+        }
+    }
+    out
+}
+
+/// The keys a line holds over earlier lines ([`lay_cue`]): what it sets
+/// (static values or a phaser) or releases.
+pub struct HeldKeys {
+    keys: BTreeSet<Key>,
+    release: Option<(BTreeSet<FixtureId>, Vec<Attribute>)>,
+}
+
+impl HeldKeys {
+    pub fn of(show: &Show, line: &CueLine) -> HeldKeys {
+        if let Some((ids, attrs)) = release_keys(show, line) {
+            return HeldKeys {
+                keys: BTreeSet::new(),
+                release: Some((ids, attrs.to_vec())),
+            };
+        }
+        let mut keys: BTreeSet<Key> = line_values(show, line)
+            .into_iter()
+            .map(|(f, a, _)| (f, a))
+            .collect();
+        keys.extend(phaser_keys(show, line));
+        HeldKeys {
+            keys,
+            release: None,
+        }
+    }
+
+    pub fn contains(&self, k: &Key) -> bool {
+        match &self.release {
+            Some((ids, attrs)) => ids.contains(&k.0) && (attrs.is_empty() || attrs.contains(&k.1)),
+            None => self.keys.contains(k),
+        }
+    }
 }
 
 /// Phaser lines the sequence's current cue runs.
@@ -1418,9 +1598,12 @@ enum Merge<'a> {
     /// Programmer: on top of the stage value (overrides).
     Stage,
     /// A running sequence: moves its own share, HTP with the others.
+    /// The third field: which sequence holds each non-intensity key
+    /// (LTP); a phaser leaves keys another sequence holds alone.
     Htp(
         &'a mut IntensityLayers,
         &'a mut BTreeSet<Key>,
+        &'a BTreeMap<Key, SequenceId>,
         SequenceId,
         Priority,
     ),
@@ -1450,7 +1633,7 @@ fn apply_phaser(
         return;
     }
     let seq = match &merge {
-        Merge::Htp(_, _, seq, _) => Some(*seq),
+        Merge::Htp(_, _, _, seq, _) => Some(*seq),
         Merge::Fading(seq) => *seq,
         Merge::Stage => None,
     };
@@ -1475,9 +1658,16 @@ fn apply_phaser(
         let (units, count) = show.expand_slots(&targets, attr);
         for (id, k) in units {
             let Some(u) = show.unit(id) else { continue };
-            // Taken over by a later static line (see cue_phaser_lines).
+            // Taken over by a later line (see lay_cue).
             if line.excepts(id, attr) {
                 continue;
+            }
+            // Held by another sequence (sent later or higher priority).
+            if let Merge::Htp(_, _, holder, seq, _) = &merge {
+                if !attr.is_intensity() && holder.get(&(id, attr.clone())).is_some_and(|h| h != seq)
+                {
+                    continue;
+                }
             }
             // MAtricks Speed layer: this fixture runs at its own BPM, on a
             // clock of its own.
@@ -1555,7 +1745,7 @@ fn apply_phaser(
             let stage = slot.get(attr).copied().unwrap_or_else(|| u.default(attr));
             let intensity = attr.is_intensity();
             let base = match &merge {
-                Merge::Htp(layers, _, seq, _) if intensity => layers
+                Merge::Htp(layers, _, _, seq, _) if intensity => layers
                     .get(&(id, attr.clone()))
                     .and_then(|m| m.get(seq))
                     .map(|(_, v)| *v)
@@ -1574,7 +1764,7 @@ fn apply_phaser(
             }
             let v = v.clamp(0.0, 1.0);
             match &mut merge {
-                Merge::Htp(layers, phased, seq, prio) if intensity => {
+                Merge::Htp(layers, phased, _, seq, prio) if intensity => {
                     let k = (id, attr.clone());
                     layers
                         .entry(k.clone())

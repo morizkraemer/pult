@@ -271,6 +271,9 @@ Lines are layers: a later line wins over an earlier one for the attributes
 both set. That holds for phasers too: a static line after a phaser line (in
 the same cue, or in a later cue the phaser tracks into) takes over those
 attributes, and the phaser stops there while it keeps running on the rest.
+A later phaser on the same attributes replaces the earlier one, and a Release
+stops a tracked phaser too. Cue Only, Break and Tracking Shield keep phasers
+where they were, like values.
 
 When you change an ingredient so that a cooked line no longer matches its
 recipe (fixtures added to or removed from a group, attributes added to or

@@ -10,7 +10,7 @@ use crate::attribute::{Attribute, PresetKind};
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -2296,11 +2296,14 @@ pub fn merge_lines(show: &Show, lines: &mut Vec<CueLine>, new: Vec<CueLine>) {
                         && (l.fade, l.delay, &l.timing) == (n.fade, n.delay, &n.timing)
                 });
                 if let Some(i) = at {
-                    let fixtures: BTreeSet<FixtureId> = show.line_targets(&n).into_iter().collect();
+                    let keys: Vec<(FixtureId, crate::Attribute)> =
+                        crate::render::line_values(show, &n)
+                            .into_iter()
+                            .map(|(f, a, _)| (f, a))
+                            .collect();
                     let shadowed = lines[i + 1..].iter().any(|l| {
-                        crate::render::line_values(show, l)
-                            .iter()
-                            .any(|(f, a, _)| fixtures.contains(f) && vals.contains_key(a))
+                        let held = crate::render::HeldKeys::of(show, l);
+                        keys.iter().any(|k| held.contains(k))
                     });
                     if !shadowed {
                         if let LineContent::Values(old) = &mut lines[i].content {
