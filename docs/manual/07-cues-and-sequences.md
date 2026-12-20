@@ -216,6 +216,13 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
   Preset values show the preset's name in cyan. **Show tracked** off shows
   only what the cue itself stores. Tap a value to see where it comes from
   (cue, line, preset); **Show line** jumps to that line in **Lines**.
+  Ctrl/Cmd-tap adds values, Shift-tap selects a block. Tap a selected value
+  again (or **Edit**) for the calculator: a number, a preset, **Release**,
+  **Remove** (the cue's own value goes, what tracks in shows), **Block**
+  (store what tracks in) or **Extract** (a preset value becomes a plain
+  value). A number is written into the line that holds the value, so the
+  cue keeps its lines. **Cue only** (tracking sequences) keeps the next cue
+  as it was. Values set by the line selected in **Lines** are marked.
 - Title bar: **Values** shows or hides the panel on the right (same as
   the window setting); **Settings** opens the [sequence settings](#sequence-settings)
   pop-up.
@@ -224,6 +231,10 @@ There are no button rows. As in MA3 you press the command key, then tap:
 **Store**, **Update**, **Edit** (blind edit), **Copy**, **Move**, **Delete**,
 **Label**, **Cook** then a tap on a cue row work on that cue; **Delete** or
 **Cook** then a tap on a line works on that line.
+
+The selected cue is shared: every Sequence sheet of that sequence and the
+Tracking sheet (yellow column; tap a cue number there to select it) show
+the same cue.
 
 With several cues selected, a value you change goes to all of them (one
 Oops). Line edits too: changing, deleting or cooking line 2 does the same to
@@ -251,6 +262,7 @@ Window settings:
 | Shows | Selected sequence, or one fixed sequence |
 | Panels | Cue list and Values · Cue list and Values without Cue settings · Cue list only (playback) |
 | Values | Show it · Hide it (also the **Values** key in the title bar) |
+| Selected cue | Selected (tap a cue) · Last Go (each Go selects the cue it went to, MA3 LastGo) |
 | Rows | Big (touch) · Normal |
 | Tap a selected cue again | Edit the tapped cell · Go to the cue (live) |
 | Follow current cue | Auto · Off |

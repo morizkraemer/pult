@@ -27,6 +27,8 @@
   // Fixed sequence from the settings, else MA3's selected sequence (link "Selected").
   const seqId = $derived(typeof settings.sequence === 'number' ? settings.sequence : ui.selectedSequence);
   const seq = $derived(show?.sequences.find((s) => s.id === seqId) ?? null);
+  // The selected cue of this sequence (shared; tap a cue number to select it).
+  const selCue = $derived(seqId != null ? ui.selectedCue[seqId] ?? null : null);
   const pb = $derived(snap?.playbacks.find((p) => p.sequence === seqId) ?? null);
 
   let sheet = $state<TrackCue[]>([]);
@@ -110,7 +112,8 @@
     <table>
       <thead>
         <tr><th class="fx">{small ? 'FID' : 'Fixture'}</th>{#if showAttr}<th class="at">Attr</th>{/if}
-          {#each sheet as c, i (c.number)}<th class="m" class:curh={pb?.cue_index === i}>{cueNum(c.number)}</th>{/each}</tr>
+          {#each sheet as c, i (c.number)}<th class="m cue" class:curh={pb?.cue_index === i} class:selh={selCue === c.number} title="Select cue {cueNum(c.number)}"
+            onclick={() => seq && (ui.selectedCue[seq.id] = c.number)}>{cueNum(c.number)}</th>{/each}</tr>
       </thead>
       <tbody>
         {#each rows as r (r.fixture + r.attr)}
@@ -119,7 +122,7 @@
             {#if showAttr}<td class="at dim">{SHORT[r.attr] ?? r.attr}</td>{/if}
             {#each sheet as c, i (c.number)}
               {@const x = cell(c, r)}
-              <td class="m v {x.t}" class:curc={pb?.cue_index === i}>{x.v}</td>
+              <td class="m v {x.t}" class:curc={pb?.cue_index === i} class:selc={selCue === c.number}>{x.v}</td>
             {/each}
           </tr>
         {:else}
@@ -147,4 +150,8 @@
   .rel { color: #e0a050; }
   .curh { color: var(--run); }
   .curc { background: #16201a; }
+  /* The selected cue (shared with the Sequence sheet). */
+  th.cue { cursor: pointer; }
+  .selh { color: var(--sel); box-shadow: inset 0 -2px var(--sel); }
+  .selc { background: #221e0f; }
 </style>

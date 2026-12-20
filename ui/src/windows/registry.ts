@@ -141,6 +141,8 @@ export const WINDOWS: WindowDef[] = [
         choices: () => [{ value: 'all', label: 'Cue list and Values (Lines, Content, Cue settings)' }, { value: 'lines', label: 'Cue list and Values without Cue settings' }, { value: 'list', label: 'Cue list only (playback)' }] },
       { key: 'lines', label: 'Values (also in the title bar)', default: true,
         choices: () => [{ value: true, label: 'Show it' }, { value: false, label: 'Hide it (the list takes the whole width)' }] },
+      { key: 'link', label: 'Selected cue', default: 'selected',
+        choices: () => [{ value: 'selected', label: 'Selected (tap a cue; shared with other windows)' }, { value: 'lastgo', label: 'Last Go (each Go selects its cue, MA3 LastGo)' }] },
       { key: 'rows', label: 'Rows', default: 'big',
         choices: () => [{ value: 'big', label: 'Big (touch)' }, { value: 'normal', label: 'Normal' }] },
       { key: 'tap', label: 'Tap a selected cue again', default: 'edit',

@@ -1332,10 +1332,18 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             value,
             cue_only,
         } => {
-            if !show.sequence(sequence).is_some_and(|s| s.tracking) {
+            let Some(seq) = show.sequence(sequence) else {
+                return Err(EditError::Invalid(format!("unknown sequence {sequence}")));
+            };
+            if cue_only && !seq.tracking {
                 return Err(EditError::Invalid(format!(
-                    "sequence {sequence} does not track"
+                    "sequence {sequence} does not track; Cue Only needs tracking"
                 )));
+            }
+            if let crate::tracking::TrackValue::Preset { preset } = &value {
+                if !show.presets.iter().any(|p| p.id == *preset) {
+                    return Err(EditError::Invalid(format!("unknown preset {preset}")));
+                }
             }
             let mut keys = Vec::new();
             for f in &fixtures {
