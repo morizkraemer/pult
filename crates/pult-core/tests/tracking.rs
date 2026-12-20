@@ -610,3 +610,24 @@ fn skip_tracked_compares_the_source_not_only_the_number() {
     store_skip(&mut show, &st, 20, 4.0, StoreMode::Create, true);
     assert_eq!(own(&show, 20, 4.0).len(), 2);
 }
+
+/// Content sheet: every value of a cue names the line that set it (the
+/// later line wins) and the preset that line calls; tracked values name
+/// their line in the source cue.
+#[test]
+fn track_sheet_names_the_line_and_preset_of_each_value() {
+    let mut c1 = cue(1.0, vec![line(1, &[(DIM, 0.5)])]);
+    c1.lines.push(CueLine::new(Target::Fixtures(fids([31])), LineContent::Preset(2)));
+    let c2 = cue(2.0, vec![line(2, &[(DIM, 0.2)]), line(2, &[(DIM, 0.7)])]);
+    let show = show_with(vec![seq(90, true, vec![c1, c2])]);
+    let sheet = track_sheet(&show, show.sequence(90).unwrap());
+    let f = |n: u32| FixtureId::from(n);
+    // Cue 1: fixture 1 from line 0, fixture 31 from the preset line 1.
+    assert_eq!(sheet[0].lines[&f(1)][&DIM], (0, None));
+    assert!(sheet[0].lines[&f(31)].values().all(|v| *v == (1, Some(2))));
+    // Cue 2: the later of two lines wins; fixture 1 tracks from cue 1 line 0.
+    assert_eq!(sheet[1].lines[&f(2)][&DIM], (1, None));
+    assert_eq!(sheet[1].own[&f(2)][&DIM], 0.7);
+    assert_eq!(sheet[1].lines[&f(1)][&DIM], (0, None));
+    assert_eq!(sheet[1].source[&f(1)][&DIM], 1.0);
+}
