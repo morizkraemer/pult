@@ -137,6 +137,8 @@ export interface CueLine {
 export type LineMatricks = Partial<Matricks> & { fade?: [number, number] | null; delay?: [number, number] | null };
 export type Trigger = { kind: 'go' } | { kind: 'follow' } | { kind: 'wait'; seconds: number };
 export interface Cue {
+  /** Stable id within the sequence (survives renumbering); 0 = not assigned yet. */
+  id?: number;
   number: number; name: string; fade: number; delay: number; /** MA3 Appearance (pool number). */ appearance?: number | null;
   /** MA3 Out Fade / Out Delay (intensity going down); missing = same as fade / delay. */
   out_fade?: number | null; out_delay?: number | null;

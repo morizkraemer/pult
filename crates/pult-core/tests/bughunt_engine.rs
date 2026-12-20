@@ -47,6 +47,7 @@ fn seq(id: SequenceId, tracking: bool, cues: Vec<(f64, Vec<CueLine>)>) -> Sequen
     s.cues = cues
         .into_iter()
         .map(|(n, lines)| Cue {
+            id: 0,
             number: n,
             lines,
             ..Default::default()
@@ -305,10 +306,11 @@ fn renumber(n: f64, to: f64) -> Edit {
 }
 
 #[test]
-#[ignore = "open bug (cue identity); run with --ignored"]
+
 fn f4a_move_cue_range_turns_the_running_sequence_off() {
     let mut show = sample_show();
     show.sequences.push(three_cues());
+    show.sanitize(); // as on load: every cue gets its stable id
     let mut st = EngineState::default();
     st.go(&show, 90, 0.0).unwrap();
     st.go(&show, 90, 1.0).unwrap(); // on cue 2
@@ -331,7 +333,7 @@ fn f4a_move_cue_range_turns_the_running_sequence_off() {
 }
 
 #[test]
-#[ignore = "open bug (cue identity); run with --ignored"]
+
 fn f4b_tracking_distance_does_not_follow_a_renumber() {
     let mut show = sample_show();
     let mut s = three_cues();
@@ -361,10 +363,11 @@ fn f4b_tracking_distance_does_not_follow_a_renumber() {
 }
 
 #[test]
-#[ignore = "open bug (cue identity); run with --ignored"]
+
 fn f4c_a_loaded_cue_is_lost_when_it_is_renumbered() {
     let mut show = sample_show();
     show.sequences.push(three_cues());
+    show.sanitize(); // as on load: every cue gets its stable id
     let mut st = EngineState::default();
     st.load(&show, 90, 3.0, 0.0).unwrap();
     let old = show.clone();
@@ -632,8 +635,8 @@ fn f7c_tracking_shield_lets_a_phaser_through() {
 // sorts or refuses duplicates, and validate() does not check either.
 
 #[test]
-#[ignore = "open bug (cue order on load); run with --ignored"]
-fn f11_duplicate_or_unsorted_cue_numbers_are_accepted() {
+
+fn f11_duplicate_or_unsorted_cue_numbers_are_sorted_on_load() {
     let mut show = sample_show();
     show.sequences.push(seq(
         90,
@@ -655,10 +658,11 @@ fn f11_duplicate_or_unsorted_cue_numbers_are_accepted() {
         .iter()
         .map(|c| c.number)
         .collect();
+    // Load sorts the cues and moves a duplicate number up, so no cue is
+    // lost and the first Go plays cue 1.
     assert!(
-        !errs.is_empty() || nums == vec![1.0, 2.0],
-        "show loads with cue numbers {nums:?} and no complaint; first Go plays cue {}",
-        nums[0]
+        errs.is_empty() && nums == vec![1.0, 1.001, 2.0],
+        "show loads with cue numbers {nums:?} (errors {errs:?})"
     );
 }
 

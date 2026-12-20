@@ -529,6 +529,9 @@ impl Show {
         let mut out = Vec::new();
         out.append(&mut migrated);
         for s in &mut self.sequences {
+            out.extend(s.order_cues());
+        }
+        for s in &mut self.sequences {
             let id = s.id;
             time(
                 &mut s.off_fade,
@@ -2450,6 +2453,51 @@ pub struct Sequence {
     pub exclusive_group: Option<u8>,
 }
 
+
+impl Sequence {
+    /// Puts cues in playback order and gives every cue a unique number and
+    /// a stable id (0 or a duplicate id gets the next free one; the first
+    /// cue holding an id keeps it). A duplicate number moves up in 0.001
+    /// steps to the next free number, so no cue is lost. Returns what it
+    /// changed, for the load report.
+    pub fn order_cues(&mut self) -> Vec<String> {
+        let mut out = Vec::new();
+        let sorted = self.cues.windows(2).all(|w| w[0].number <= w[1].number);
+        if !sorted {
+            self.cues.sort_by(|a, b| a.number.total_cmp(&b.number));
+            out.push(format!("sequence {} cues were out of order, now sorted", self.id));
+        }
+        for i in 1..self.cues.len() {
+            if self.cues[i].number <= self.cues[i - 1].number {
+                let was = self.cues[i].number;
+                let mut n = cue_number(self.cues[i - 1].number + 0.001);
+                while self.cues[i + 1..].iter().any(|c| c.number == n) {
+                    n = cue_number(n + 0.001);
+                }
+                self.cues[i].number = n;
+                out.push(format!("sequence {} had cue {was} twice, the second is now {n}", self.id));
+            }
+        }
+        if out.iter().any(|m| m.contains("twice")) {
+            self.cues.sort_by(|a, b| a.number.total_cmp(&b.number));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        let mut next = self.cues.iter().map(|c| c.id).max().unwrap_or(0);
+        for c in &mut self.cues {
+            if c.id == 0 || !seen.insert(c.id) {
+                next += 1;
+                c.id = next;
+                seen.insert(next);
+            }
+        }
+        out
+    }
+
+    /// Index of the cue with this stable id.
+    pub fn cue_index_by_id(&self, id: u32) -> Option<usize> {
+        self.cues.iter().position(|c| c.id == id)
+    }
+}
 /// Number of exclusive groups a sequence can join (1-16).
 pub const EXCLUSIVE_GROUPS: u8 = 16;
 
@@ -2495,6 +2543,13 @@ pub fn de_opt_cue_number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Optio
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Cue {
+    /// Stable identity within its sequence: survives renumbering, Move Cue
+    /// and edits, so playback, loads and links follow the cue rather than
+    /// its number or list position. Unique per sequence, never reused while
+    /// the cue exists; 0 = not assigned yet ([`Show::sanitize`] assigns it,
+    /// also for shows saved before ids existed).
+    #[serde(default)]
+    pub id: u32,
     /// Display number (1, 1.5, 2 …). Order in the list is the playback order.
     /// f64 rounded to 3 decimals like MA3 (see [`cue_number`]), so 2.1
     /// stays 2.1 all the way to the UI.

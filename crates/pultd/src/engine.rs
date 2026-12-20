@@ -2503,6 +2503,7 @@ mod tests {
             )
         };
         let cue = |n: f64, l: CueLine| Cue {
+            id: 0,
             number: n,
             lines: vec![l],
             ..Default::default()

@@ -31,6 +31,7 @@ fn show_with(lines: Vec<CueLine>) -> Show {
         id: 9,
         name: "S9".into(),
         cues: vec![Cue {
+            id: 0,
             number: 1.0,
             lines,
             ..Default::default()

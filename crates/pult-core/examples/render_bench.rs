@@ -183,6 +183,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
                 });
             }
             Cue {
+                id: 0,
                 number: (c + 1) as f64,
                 name: String::new(),
                 fade: 3.0,
@@ -199,6 +200,7 @@ pub fn big_show(n: u32, cues: usize) -> Show {
     fx.id = 2;
     fx.tracking = false;
     fx.cues = vec![Cue {
+        id: 0,
         number: 1.0,
         name: String::new(),
         fade: 0.0,

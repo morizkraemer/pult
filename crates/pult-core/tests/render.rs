@@ -164,6 +164,7 @@ fn ltp_latest_trigger_wins() {
         priority: Priority::Normal,
         mib: false,
         cues: vec![Cue {
+            id: 0,
             note: String::new(),
             number: 1.0,
             name: String::new(),

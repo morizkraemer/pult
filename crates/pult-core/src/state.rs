@@ -1960,7 +1960,12 @@ impl EngineState {
                 continue;
             };
             let map = |i: usize| -> Option<usize> {
-                let num = o.cues.get(i)?.number;
+                let cue = o.cues.get(i)?;
+                // The same cue by its stable id (renumbered, moved, edited).
+                if cue.id != 0 {
+                    return n.cue_index_by_id(cue.id);
+                }
+                let num = cue.number;
                 if let Some(j) = n.cues.iter().position(|c| c.number == num) {
                     return Some(j);
                 }
@@ -1994,6 +1999,22 @@ impl EngineState {
         for seq in gone {
             self.playbacks.remove(&seq);
         }
+        // A loaded cue (kept by number) follows its cue when renumbered.
+        self.loaded.retain(|seq, num| {
+            let (Some(o), Some(n)) = (old.sequence(*seq), new.sequence(*seq)) else {
+                return true;
+            };
+            let Some(id) = o.cues.iter().find(|c| c.number == *num).map(|c| c.id) else {
+                return true;
+            };
+            match n.cue_index_by_id(id) {
+                Some(j) => {
+                    *num = n.cues[j].number;
+                    true
+                }
+                None => id == 0,
+            }
+        });
     }
 
     /// Cycles run by a phaser at time `t` with its current `rate` (cycles
@@ -4375,6 +4396,7 @@ pub fn store_cue_with(
         None if mode == StoreMode::Remove => return Err(StateError::NoCue(number, "remove from")),
         None => {
             s.cues.push(Cue {
+                id: 0,
                 number,
                 name: name.unwrap_or_default(),
                 fade: fade.unwrap_or(0.0).max(0.0),

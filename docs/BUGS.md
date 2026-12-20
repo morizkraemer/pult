@@ -274,10 +274,10 @@ Tests: `crates/pult-core/tests/bughunt_engine.rs` (open ones are `#[ignore]`, ru
 | 144 | In a tracking sequence a later phaser on the same keys ran on top of the earlier one; a Release in a later cue did not stop a tracked phaser. | f2a, f2b | fixed (lay_cue) |
 | 145 | Off when overridden counted static values only. | f3 | fixed (held_keys) |
 | 146 | Cue Only, Break and Tracking Shield compared static values only, so a phaser leaked past them. | f7a-c | fixed: protect_cue/shield compare phaser holders too, write the old value / Release, or the old phaser line back |
-| 147 | Move Cue range on a running sequence turns it off; Tracking Distance and a loaded cue don't follow a renumber. | f4a-c | open (cue identity) |
+| 147 | Move Cue range on a running sequence turns it off; Tracking Distance and a loaded cue don't follow a renumber. | f4a-c | fixed: every cue has a stable `id` (assigned on load/edit by `Sequence::order_cues`); playback and loaded cues follow it, renumber moves Tracking Distance along |
 | 148 | Programmer hand values always sit over its lines: Full after 30 % stays 30 %, and Store saves 30 %. | f5, f8 | open |
 | 149 | Delete Fixtures leaves per-fixture line data (timing, phase, spread, except, phaser step values). | f6 | open, low |
 | 150 | Sequence Rate scales the start time of Sync-off phasers, so Rate changes their speed (not Sync-on ones). | f10 | open |
-| 151 | Unsorted or duplicate cue numbers load and validate silently. | f11 | open, low |
+| 151 | Unsorted or duplicate cue numbers load and validate silently. | f11 | fixed: load sorts cues and moves a duplicate number up by 0.001 (reported, no cue lost) |
 | 152 | Go during a sequence's Off fade restarts it from 0 intensity (dip to dark). Flash/Temp/Back same path, untested. | f12 | open |
 | 153 | Known limit of #143: when a Go takes a key from another sequence's phaser, that phaser stops on it at once and the new value fades from the static value under the phaser, not from where the phaser was. | | open |

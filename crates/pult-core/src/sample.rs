@@ -249,6 +249,7 @@ pub fn sample_show() -> Show {
             mib: false,
             cues: vec![
                 Cue {
+                    id: 0,
                     note: String::new(),
                     number: 1.0,
                     name: "Warm".into(),
@@ -263,6 +264,7 @@ pub fn sample_show() -> Show {
                     ..Default::default()
                 },
                 Cue {
+                    id: 0,
                     note: String::new(),
                     number: 2.0,
                     name: "Blue".into(),
@@ -278,6 +280,7 @@ pub fn sample_show() -> Show {
                     ..Default::default()
                 },
                 Cue {
+                    id: 0,
                     note: String::new(),
                     number: 3.0,
                     name: "Dimmers only".into(),
@@ -308,6 +311,7 @@ pub fn sample_show() -> Show {
             mib: false,
             cues: vec![
                 Cue {
+                    id: 0,
                     note: String::new(),
                     number: 1.0,
                     name: "Red spots".into(),
@@ -321,6 +325,7 @@ pub fn sample_show() -> Show {
                     ..Default::default()
                 },
                 Cue {
+                    id: 0,
                     note: String::new(),
                     number: 2.0,
                     name: "Pan left".into(),
@@ -403,6 +408,7 @@ pub fn sample_show() -> Show {
         priority: Priority::Normal,
         mib: false,
         cues: vec![Cue {
+            id: 0,
             note: String::new(),
             number: 1.0,
             name: "Wave + sway".into(),
@@ -516,6 +522,7 @@ pub fn sample_show() -> Show {
     // speed master 1 (on executor 109).
     for s in &mut show.sequences {
         s.speed_master = Some(1);
+        s.order_cues(); // stable cue ids, as a loaded show has them
     }
     show
 }
@@ -678,6 +685,7 @@ pub fn default_show() -> Show {
     ];
 
     let cue = |number: f64, name: &str, fade: f32, lines: Vec<CueLine>| Cue {
+        id: 0,
         note: String::new(),
         number,
         name: name.into(),
@@ -785,6 +793,7 @@ pub fn default_show() -> Show {
     // speed master 1 (on executor 109).
     for s in &mut show.sequences {
         s.speed_master = Some(1);
+        s.order_cues(); // stable cue ids, as a loaded show has them
     }
     show
 }

@@ -1188,6 +1188,12 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 .find(|c| c.number == number)
                 .ok_or_else(|| unknown("cue", number))?;
             c.number = to;
+            // Tracking Distance points at cue numbers: follow the move.
+            for c in &mut s.cues {
+                if c.track_until == Some(number) {
+                    c.track_until = Some(to);
+                }
+            }
             sort_cues(s);
         }
         Edit::DeleteCue { sequence, number } => {
@@ -1206,6 +1212,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 return Err(EditError::Invalid("cue numbers start above 0".into()));
             }
             let mut cue = cue_mut(show, sequence, number)?.clone();
+            cue.id = 0; // a copy is a new cue
             let dest_id = to_sequence.unwrap_or(sequence);
             if dest_id == sequence && to == number {
                 return Ok(Value::Null);

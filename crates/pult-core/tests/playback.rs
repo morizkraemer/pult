@@ -30,6 +30,7 @@ fn line(target: Target, vals: &[(Attribute, f32)]) -> CueLine {
 
 fn cue(number: f64, fade: f32, lines: Vec<CueLine>) -> Cue {
     Cue {
+        id: 0,
         note: String::new(),
         number,
         name: String::new(),

@@ -105,6 +105,7 @@ fn htp_per_cell_across_sequences() {
         }))
         .unwrap();
         seq.cues.push(Cue {
+            id: 0,
             note: String::new(),
             number: 1.0,
             name: String::new(),

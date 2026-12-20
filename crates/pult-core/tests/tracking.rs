@@ -22,6 +22,7 @@ fn line(f: u32, vals: &[(Attribute, f32)]) -> CueLine {
 
 fn cue(n: f64, lines: Vec<CueLine>) -> Cue {
     Cue {
+        id: 0,
         number: n,
         lines,
         ..Default::default()
