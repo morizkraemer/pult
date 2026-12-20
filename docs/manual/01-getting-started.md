@@ -55,9 +55,13 @@ On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing
   the warning. `scripts/make-cert.sh <ip>` with mkcert makes one signed by a
   local CA instead (`--tls-cert certs/pult.pem --tls-key certs/pult-key.pem`).
 - **Pult app (Mac):** `desktop/make-mac-app.sh` builds `~/Applications/Pult.app`,
-  Pult as its own app (no browser around it). On start it lists the pultd
-  servers announcing themselves on the network, and **This Mac** when a pultd
-  runs on this computer; tap one, it is remembered.
+  Pult as its own app (no browser around it). It starts with a card listing
+  the engines (pultd) announcing themselves on the network, and **This Mac**
+  when one runs on this computer; the last used is selected. Tap one, then
+  **Start**: the card shows the steps and closes once the windows are ready.
+  If the engine doesn't answer, the card says so and keeps trying; pick
+  another, or **Enter address…** when the network hides it (other subnet,
+  VPN, no multicast).
   Every window is one screen: **File > New Window** (Cmd+N) opens the next
   free screen number, and windows come back on their display, in full screen,
   at the next start. Controllers work without the browser's prompts, the

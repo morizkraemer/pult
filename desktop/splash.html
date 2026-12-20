@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Pult</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self'">
+<style>
+  :root { --win: #121212; --line: #2b2b2b; --tile: #191919; --tile-line: #2e2e2e; --text: #cfcfcf; --bright: #e6e6e6; --dim: #8f8f8f;
+    --sel: #e3c04d; --sel-bg: #3b3317; --sel-line: #6b5c28; --run: #7fb383; --warn: #d98080; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--win); color: var(--text); font: 12px/1.3 system-ui, -apple-system, Inter, sans-serif; user-select: none; overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; padding: 0 28px; -webkit-app-region: drag; }
+  button, input { -webkit-app-region: no-drag; }
+  body.start { justify-content: center; gap: 14px; }
+  body.pick { padding-top: 26px; gap: 10px; }
+  .name { font-size: 30px; font-weight: 600; color: var(--bright); letter-spacing: .02em; }
+  body.pick .name { display: none; }
+  .steps { display: grid; gap: 6px; color: var(--dim); }
+  .steps div { display: flex; gap: 8px; align-items: center; }
+  .steps div::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #444; flex: none; }
+  .steps .ok::before { background: var(--run); } .steps .now::before { background: var(--sel); } .steps .bad::before { background: var(--warn); }
+  .steps .now { color: var(--bright); }
+  body.pick .steps { display: none; }
+  .status { font-size: 14px; display: flex; align-items: center; gap: 10px; text-align: center; }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
+  .sub { color: var(--dim); }
+  #list { width: 100%; display: grid; gap: 6px; max-height: 210px; overflow-y: auto; margin-top: 4px; }
+  .row { display: flex; align-items: center; gap: 12px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 3px; padding: 0 14px; min-height: 48px; text-align: left; color: var(--text); font: inherit; width: 100%; cursor: pointer; }
+  .row:hover { border-color: #555; }
+  .row b { color: var(--bright); font-size: 14px; font-weight: 600; display: block; }
+  .row span { color: var(--dim); }
+  .row .tag { margin-left: auto; color: var(--sel); font-size: 11px; }
+  .row.sel { border-color: var(--sel-line); background: var(--sel-bg); }
+  .empty { color: var(--dim); padding: 10px 2px; text-align: center; line-height: 1.4; }
+  .ghost { background: none; border: 0; color: var(--dim); font: inherit; padding: 8px 4px; cursor: pointer; }
+  .ghost:hover { color: var(--bright); }
+  form { display: flex; gap: 6px; width: 100%; }
+  form[hidden], [hidden] { display: none !important; }
+  input { flex: 1; height: 40px; background: #000; border: 1px solid var(--line); border-radius: 3px; color: var(--bright); padding: 0 10px; font: 14px system-ui; }
+  input:focus { outline: none; border-color: var(--sel); }
+  .startbtn { width: 100%; height: 48px; margin-top: 4px; border-radius: 3px; border: 1px solid var(--sel); background: var(--sel); color: #000; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .startbtn:disabled { background: var(--tile); border-color: var(--tile-line); color: #555; cursor: default; }
+  .go { height: 40px; padding: 0 16px; border-radius: 3px; border: 1px solid var(--sel); background: var(--sel); color: #000; font: inherit; font-size: 13px; font-weight: 600; }
+  .x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; font-size: 16px; line-height: 1; }
+  .foot { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; color: #5a5a5a; font-size: 11px; }
+</style></head>
+<body class="start">
+  <button class="ghost x" id="x" hidden aria-label="Close">×</button>
+  <img src="logo.svg" id="logo" width="96" height="96" alt="">
+  <div class="name">Pult</div>
+  <div class="steps" id="steps"></div>
+  <div id="pick" hidden style="width:100%;display:flex;flex-direction:column;align-items:center;gap:8px">
+    <div class="status" id="problem"></div>
+    <div class="sub" id="hint"></div>
+    <div id="list"><div class="empty">Looking…</div></div>
+    <button class="ghost" id="more" type="button">Enter address…</button>
+    <form id="f" hidden>
+      <input id="url" placeholder="Address, e.g. 192.168.178.133:7400" spellcheck="false">
+    </form>
+    <button class="startbtn" id="start" type="button" disabled>Start</button>
+  </div>
+  <div class="foot" id="foot"></div>
+  <script src="splash.js"></script>
+</body></html>

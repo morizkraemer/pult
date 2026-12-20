@@ -1,6 +1,6 @@
-// Pult as its own app. Every window is one Pult screen (?screen=N) of the
-// pultd picked in the Connect window, which lists the pultds announcing
-// themselves on the network. Windows, their places and full screen come back
+// Pult as its own app. It starts with a splash card listing the engines
+// (pultd) announcing themselves on the network; nothing connects until one is
+// clicked. Every window is one Pult screen (?screen=N) of that engine. Windows, their places and full screen come back
 // on the next start. The UI is loaded live from pultd, so a UI change needs
 // no new app. On a Mac the touch driver (scripts/touch-mac.swift, built into
 // the app) runs inside it and hands fingers straight to the Pult window.
@@ -20,12 +20,14 @@ const config = (() => {
   try { return { ...d, ...JSON.parse(fs.readFileSync(configFile, 'utf8')) }; } catch { return d; }
 })();
 let quitting = false;
+/** Set once the windows are opened: before that the saved list stays as it is. */
+let windowsLive = false;
 
 const pultWindows = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.pultScreen);
 const state = (w) => ({ screen: w.pultScreen, bounds: w.pultBounds, fullScreen: w.isFullScreen(), hidePointer: !!w.pultHidePointer });
 
 function save() {
-  if (!quitting) config.windows = pultWindows().map(state);
+  if (!quitting && windowsLive) config.windows = pultWindows().map(state);
   fs.mkdirSync(path.dirname(configFile), { recursive: true });
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
 }
@@ -53,11 +55,13 @@ function onScreen(b) {
 }
 
 const title = (n) => `Pult · Screen ${n}`;
-let firstLoad = true;
+/** True from clicking an engine until its windows have loaded (they stay hidden). */
+let starting = false;
 
-function openWindow(n, saved = {}) {
+function openWindow(n, saved = {}, hidden = false) {
   const b = onScreen(saved.bounds);
-  const w = new BrowserWindow({ ...b, minWidth: 400, minHeight: 300, backgroundColor: '#000000', title: title(n) });
+  const w = new BrowserWindow({ ...b, show: !hidden, minWidth: 400, minHeight: 300, backgroundColor: '#000000', title: title(n) });
+  w.pultFull = !!saved.fullScreen;
   w.pultScreen = n;
   w.pultBounds = b;
   w.pultHidePointer = !!saved.hidePointer;
@@ -75,8 +79,10 @@ function openWindow(n, saved = {}) {
     const s = parseInt(new URL(url).searchParams.get('screen') ?? '');
     if (s >= 1 && s !== w.pultScreen) { w.pultScreen = s; w.setTitle(title(s)); save(); menu(); }
   });
-  wc.on('did-fail-load', (_e, code, desc, _url, main) => { if (main && code !== -3) offline(w, desc); });
-  wc.on('did-finish-load', () => { if (!wc.getURL().startsWith('data:')) firstLoad = false; pointer(w); });
+  // A failed load also "finishes" (with Chromium's error page): not loaded.
+  wc.on('did-start-loading', () => { w.pultFailed = false; });
+  wc.on('did-fail-load', (_e, code, desc, _url, main) => { if (main && code !== -3) { w.pultFailed = true; offline(w, desc); } });
+  wc.on('did-finish-load', () => { pointer(w); if (!w.pultFailed && !wc.getURL().startsWith('data:')) { w.pultLoaded = true; started(); } });
   const keep = () => { if (!w.isFullScreen() && !w.isMinimized()) w.pultBounds = w.getBounds(); save(); touch.rects(); };
   w.on('moved', keep);
   w.on('resized', keep);
@@ -93,7 +99,7 @@ function openWindow(n, saved = {}) {
   // Only a window someone closed leaves the list (not one closed by quitting).
   w.on('closed', () => { if (w.pultClosed && !quitting) save(); touch.rects(); menu(); });
   w.on('focus', menu);
-  if (saved.fullScreen) w.once('ready-to-show', () => w.setFullScreen(true));
+  if (!hidden && saved.fullScreen) w.once('ready-to-show', () => w.setFullScreen(true));
   touch.attach(w);
   wc.loadURL(pultUrl(n));
   menu();
@@ -109,7 +115,7 @@ function freeScreen() {
 }
 
 function newWindow() {
-  if (!config.server) return connect();
+  if (!config.server || starting || !pultWindows().length) return showSplash();
   // A little down from the window in front, else on the display with the mouse.
   const f = BrowserWindow.getFocusedWindow();
   const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
@@ -128,10 +134,16 @@ async function pointer(w) {
 
 const esc = (s) => String(s).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 function offline(w, why) {
-  // Started with a pultd that isn't there: offer the others.
-  if (firstLoad) { firstLoad = false; connect(); }
+  // While starting, the splash card says so and offers the others.
+  if (starting) {
+    splashState.mode = 'pick';
+    splashState.problem = `${engineLabel()} isn't answering`;
+    sendSplash();
+    setTimeout(() => { if (starting && !w.isDestroyed()) w.webContents.loadURL(pultUrl(w.pultScreen)); }, 3000);
+    return;
+  }
   const html = `<body style="background:#000;color:#ccc;font:15px -apple-system,system-ui,sans-serif;display:grid;place-content:center;height:100vh;margin:0;text-align:center;cursor:default">
-    <div><div style="font-size:22px;color:#fff;margin-bottom:8px">Can't reach pultd</div>
+    <div><div style="font-size:22px;color:#fff;margin-bottom:8px">Can't reach the engine</div>
     <div>${esc(config.server)}<br>${esc(why)}</div>
     <div style="margin-top:14px;color:#888">Trying again every 3 seconds. Pult &gt; Connect… picks another one.</div></div></body>`;
   w.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
@@ -143,29 +155,45 @@ function ask(message, yes) {
   if (!config.askQuit) return true;
   return dialog.showMessageBoxSync({
     type: 'question', message, buttons: [yes, 'Cancel'], defaultId: 0, cancelId: 1,
-    detail: 'The show keeps running on pultd.',
+    detail: 'The show keeps running on the engine.',
   }) === 0;
 }
 
-// ---- Connect: pultds found on the network, or an address ----
+// ---- Splash card: start-up steps, and the engines on the network ----
 
-let connectWindow = null;
+let splash = null;
 let stopBrowsing = null;
 const found = new Map();
+/** { mode: 'pick' | 'start', problem } */
+const splashState = { mode: 'pick', problem: null };
 
-function connect() {
-  if (connectWindow) return connectWindow.focus();
-  connectWindow = new BrowserWindow({
-    width: 520, height: 440, resizable: false, minimizable: false, fullscreenable: false,
-    title: 'Connect to pultd', backgroundColor: '#111111',
-    webPreferences: { preload: path.join(__dirname, 'connect-preload.js') },
+/** The engine picked, as the list names it ("BHF on pult-server"), else its address. */
+function engineLabel() {
+  const p = [...found.values()].find((f) => f.url === config.server);
+  if (p?.show) return `${p.show} on ${p.name}`;
+  if (p) return p.name;
+  try { return new URL(config.server).host; } catch { return 'The engine'; }
+}
+
+function showSplash(mode = 'pick') {
+  splashState.mode = mode;
+  if (mode === 'pick') splashState.problem = null;
+  if (splash) { sendSplash(); return splash.focus(); }
+  const a = screen.getPrimaryDisplay().workArea;
+  splash = new BrowserWindow({
+    width: 520, height: 400, x: a.x + Math.round((a.width - 520) / 2), y: a.y + Math.round((a.height - 400) / 2),
+    frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    title: 'Pult', backgroundColor: '#121212', show: false,
+    webPreferences: { preload: path.join(__dirname, 'splash-preload.js') },
   });
-  connectWindow.loadFile(path.join(__dirname, 'connect.html'));
-  connectWindow.webContents.on('did-finish-load', sendFound);
-  connectWindow.on('closed', () => {
-    connectWindow = null;
+  splash.loadFile(path.join(__dirname, 'splash.html'));
+  splash.once('ready-to-show', () => splash?.show());
+  splash.webContents.on('did-finish-load', sendSplash);
+  splash.on('closed', () => {
+    splash = null;
     stopBrowsing?.(); stopBrowsing = null; found.clear();
-    if (!config.server && !pultWindows().length) app.quit();
+    // Closed with nothing on screen: nothing left to do.
+    if (starting || !pultWindows().some((w) => w.isVisible())) quit();
   });
   // pultd announces itself as _pult._tcp (crates/pultd/src/announce.rs).
   const { Bonjour } = require('bonjour-service');
@@ -176,9 +204,9 @@ function connect() {
     const ip = (s.addresses ?? []).find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
     if (!ip) return;
     found.set(s.fqdn, { name: s.name, show: s.txt?.show ?? '', url: `http://${ip}:${s.port}/` });
-    sendFound();
+    sendSplash();
   });
-  b.on('down', (s) => { found.delete(s.fqdn); sendFound(); });
+  b.on('down', (s) => { found.delete(s.fqdn); sendSplash(); });
   findLocal();
 }
 // A pultd on this Mac that listens only on loopback doesn't announce itself
@@ -187,32 +215,72 @@ function connect() {
 async function findLocal() {
   try {
     const r = await fetch('http://127.0.0.1:7400/debug', { signal: AbortSignal.timeout(1500) });
-    if (!connectWindow || !(await r.text()).includes('<title>Pult engine')) return;
+    if (!splash || !(await r.text()).includes('<title>Pult engine')) return;
     found.set('local', { name: 'This Mac', show: '', url: 'http://127.0.0.1:7400/', local: true });
-    sendFound();
+    sendSplash();
   } catch {}
 }
-function sendFound() {
+function sendSplash() {
+  if (!splash) return;
   // One that announces itself from this Mac is already listed under its address.
   const mine = new Set(Object.values(os.networkInterfaces()).flat().map((i) => i.address));
   const list = [...found.values()].filter((p, _i, all) =>
     !p.local || !all.some((q) => !q.local && mine.has(new URL(q.url).hostname)));
-  connectWindow?.webContents.send('pult:found', {
-    current: config.server,
+  // The last used one is always listed, also when it doesn't announce itself.
+  if (config.server && !list.some((p) => p.url === config.server)) {
+    const local = [...found.values()].find((p) => p.local && p.url === config.server);
+    try { list.push(local ?? { name: new URL(config.server).host, show: '', url: config.server, bare: true }); } catch {}
+  }
+  const ws = pultWindows(), loaded = ws.filter((w) => w.pultLoaded).length;
+  const steps = [];
+  if (touch.available()) steps.push(touch.screens.length
+    ? { state: 'ok', text: `Touchscreens: ${touch.screens.map((t) => t.name).join(', ')}` }
+    : { state: touch.proc ? 'ok' : 'wait', text: touch.proc ? 'Touch driver on' : 'Touch driver off' });
+  steps.push(loaded ? { state: 'ok', text: `Connected to ${engineLabel()}` } : { state: 'now', text: `Connecting to ${engineLabel()}…` });
+  steps.push({ state: loaded === ws.length && ws.length ? 'ok' : loaded ? 'now' : 'wait', text: `Opening ${ws.length === 1 ? '1 window' : `${ws.length} windows`}…` });
+  splash.webContents.send('pult:splash', {
+    ...splashState, steps, current: config.server, foot: `Pult app ${app.getVersion()}`,
     found: list.sort((a, b) => (b.local ?? false) - (a.local ?? false) || a.name.localeCompare(b.name)),
   });
+  // The list needs more room than the steps.
+  const h = splashState.mode === 'pick' ? 470 : 340;
+  if (splash.getBounds().height !== h) { const b = splash.getBounds(); splash.setBounds({ ...b, y: b.y + Math.round((b.height - h) / 2), height: h }); }
 }
+
+/** Opens the saved windows hidden; they show, and the card closes, once all have loaded. */
+function startConnect() {
+  starting = true;
+  windowsLive = true;
+  showSplash('start');
+  for (const s of config.windows.length ? config.windows : [{ screen: 1 }]) openWindow(s.screen, s, true);
+  save();
+  sendSplash();
+}
+function started() {
+  if (!starting) return;
+  sendSplash();
+  const ws = pultWindows();
+  if (!ws.every((w) => w.pultLoaded)) return;
+  starting = false;
+  for (const w of ws) { w.show(); if (w.pultFull) w.setFullScreen(true); }
+  setTimeout(() => splash?.close(), 400);
+}
+
+ipcMain.on('pult:splash-close', (e) => { if (splash && e.sender === splash.webContents) splash.close(); });
 ipcMain.on('pult:connect', (e, url) => {
-  if (!connectWindow || e.sender !== connectWindow.webContents) return;
+  if (!splash || e.sender !== splash.webContents) return;
   let u;
   try { u = new URL(/^\w+:\/\//.test(url) ? url : 'http://' + url); } catch { return; }
   if (!/^https?:$/.test(u.protocol)) return;
   if (!u.port && u.protocol === 'http:') u.port = '7400';
   config.server = u.origin + '/';
   save();
-  connectWindow.close();
-  if (u.origin !== origin) { app.relaunch(); quit(); }
-  else for (const w of pultWindows()) w.webContents.loadURL(pultUrl(w.pultScreen));
+  // The secure-origin switch is read at start: another engine restarts the
+  // app, which then connects without asking again.
+  if (u.origin !== origin) { app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== '--connect'), '--connect'] }); return quit(); }
+  if (starting) { splashState.mode = 'start'; splashState.problem = null; sendSplash(); for (const w of pultWindows()) w.webContents.loadURL(pultUrl(w.pultScreen)); return; }
+  if (pultWindows().length) return splash.close();  // already on it
+  startConnect();
 });
 
 // ---- Controllers: MIDI, HID, wake lock, full screen allowed for pultd ----
@@ -289,7 +357,7 @@ const touch = {
   target: null,
   /** { type, first, fingers: [[id, x, y]] } in global points; or a list of touchscreens, or a pairing touch. */
   event({ type, first, fingers, screens, key }) {
-    if (type === 'screens') { this.screens = screens; return menu(); }
+    if (type === 'screens') { this.screens = screens; sendSplash(); return menu(); }
     if (type === 'pairTouch') return this.onPairTouch?.(key);
     if (first) {
       const [, x, y] = fingers[0] ?? [];
@@ -351,7 +419,7 @@ function menu() {
   const f = BrowserWindow.getFocusedWindow();
   const pult = f?.pultScreen ? f : null;
   const open = pultWindows().sort((a, b) => a.pultScreen - b.pultScreen);
-  const connectItem = { label: 'Connect…', accelerator: 'CmdOrCtrl+,', click: connect };
+  const connectItem = { label: 'Connect…', accelerator: 'CmdOrCtrl+,', click: () => showSplash() };
   const askItem = { label: 'Ask Before Quit or Close', type: 'checkbox', checked: config.askQuit, click: (i) => { config.askQuit = i.checked; save(); } };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ label: 'Pult', submenu: [
@@ -426,7 +494,7 @@ else {
   // Opened again (Dock, Finder): show the windows; with none, make one.
   app.on('second-instance', () => {
     const ws = pultWindows();
-    if (!ws.length) return newWindow();
+    if (!ws.length || starting) return showSplash(splashState.mode);
     for (const w of ws) { if (w.isMinimized()) w.restore(); w.show(); }
     ws[0].focus();
   });
@@ -436,11 +504,11 @@ else {
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => { touch.pairs(); touch.rects(); menu(); });
     touch.start();
     menu();
-    if (!config.server) return connect();
-    for (const s of config.windows.length ? config.windows : [{ screen: 1 }]) openWindow(s.screen, s);
-    save();
+    // Always pick the engine first, unless the app just restarted for one.
+    if (config.server && process.argv.includes('--connect')) startConnect();
+    else showSplash();
   });
-  app.on('activate', () => { if (!pultWindows().length && !connectWindow) newWindow(); });
+  app.on('activate', () => { if (!pultWindows().length && !splash) showSplash(); });
   // Closing the last window keeps the app running on a Mac, like other Mac apps.
   app.on('window-all-closed', () => { if (!mac) quit(); });
 }
