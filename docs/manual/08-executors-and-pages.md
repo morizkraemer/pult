@@ -176,6 +176,8 @@ Every sequence has a priority: **Lowest, Low, Normal, High, Highest**.
 - A higher priority always wins, for intensity too.
 - At equal priority, intensity is HTP (the highest level wins) and everything
   else is LTP (the latest Go wins), per attribute.
+- A phaser counts like a value: a Go in another sequence (or a higher
+  priority) takes its attributes, and the phaser stops on them.
 - The programmer is always on top.
 
 Set it in executor settings (Playback) or the sequence settings pop-up (`Edit Sequence n`).
