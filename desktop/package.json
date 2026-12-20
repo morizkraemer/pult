@@ -1,0 +1,16 @@
+{
+  "name": "pult-desktop",
+  "productName": "Pult",
+  "version": "1.0.0",
+  "description": "Pult as its own app: one window per Pult screen, built-in Mac touch driver",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "mac": "./make-mac-app.sh"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}
