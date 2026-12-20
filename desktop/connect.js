@@ -1,7 +1,12 @@
 const list = document.getElementById('list');
 const input = document.getElementById('url');
+const form = document.getElementById('f');
+const more = document.getElementById('more');
 let seen = false;
-setTimeout(() => { if (!seen) empty('No pultd found. Is it running, on this network? Type its address below.'); }, 4000);
+// The address field is only for when the network hides pultd (other subnet, VPN, no multicast).
+function showAddress() { form.hidden = false; more.hidden = true; input.focus(); input.select(); }
+more.addEventListener('click', showAddress);
+setTimeout(() => { if (!seen) empty('No pultd found. Is it running, on this network? Enter address… connects by hand.'); }, 4000);
 
 function empty(text) {
   const d = document.createElement('div');
@@ -30,7 +35,7 @@ window.pultDesktop.onFound(({ current, found }) => {
   }));
 });
 
-document.getElementById('f').addEventListener('submit', (e) => {
+form.addEventListener('submit', (e) => {
   e.preventDefault();
   if (input.value.trim()) window.pultDesktop.connect(input.value.trim());
 });
