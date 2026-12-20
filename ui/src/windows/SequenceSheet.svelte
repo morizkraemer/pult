@@ -728,8 +728,7 @@
 
 {#snippet cueHead(q: Sequence)}
   <!-- The sequence's own row (same height as the Values top row, so the two
-       read as one band): name left, its buttons right. Settings = sequence
-       settings (MA3: Settings in the sheet); Values shows / hides the panel. -->
+       read as one band): name left, Settings (sequence settings) right. -->
   {@const ood = recook.stale.filter((c) => c.sequence === q.id)}
   <div class="qhead">
     <div class="vcue">
@@ -739,25 +738,23 @@
     {#if ood.length}<span class="oodbar"><span class="ood">!</span>{ood.length}<button type="button" class="tb" onclick={() => recook.update(ood)}>Update all</button></span>{/if}
     {#if ui.editing}<button type="button" class="vt yl" onclick={() => ui.endEdit()}>End blind edit</button>{/if}
     <button type="button" class="vt" title="Sequence settings (Edit Sequence {q.id})" onclick={() => (screens.popup = { kind: 'sequence', id: q.id })}>Settings</button>
-    {#if !listOnly}<button type="button" class="vt lit" class:on={side} aria-pressed={side} title="Show or hide the selected cue's Lines, Content and Cue settings"
-      onclick={() => winId && screens.setWindowSettings(winId, { lines: !side })}>Values</button>{/if}
   </div>
 {/snippet}
 
 
 
 {#snippet viewPanel(s: Show, q: Sequence)}
-  <!-- Top row on a fixed grid: the cue left, the tabs centred as one block of
-       equal segments, the toggles (lit green = on) right. -->
+  <!-- Top row (Moriz 20 Dec): the three tabs left, the cue in the middle,
+       the Content toggles right. -->
   <div class="vbar">
-    <div class="vcue">
-      <b>{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="ood" title="Out of date: {why(s, [st])}">!</span>{/if}</b>
-      <span class="vnm">{#if editing}<span class="yl">Blind edit{pb ? ` · output on cue ${cueNum(pb.cue_number)}` : ''}</span>{:else}{cue?.name || ' '}{/if}</span>
-    </div>
     <div class="vtabs" role="tablist" style="--n:{showCueSet ? 3 : 2}">
       <button type="button" role="tab" class="vt" class:on={view === 'lines'} aria-selected={view === 'lines'} onclick={() => setView('lines')}>Lines</button>
       <button type="button" role="tab" class="vt" class:on={view === 'content'} aria-selected={view === 'content'} onclick={() => setView('content')}>Content</button>
       {#if showCueSet}<button type="button" role="tab" class="vt" class:on={view === 'cue'} aria-selected={view === 'cue'} onclick={() => setView('cue')}>{panelW < 560 ? 'Cue' : 'Cue settings'}</button>{/if}
+    </div>
+    <div class="vcue mid">
+      <b>{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}{#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="ood" title="Out of date: {why(s, [st])}">!</span>{/if}</b>
+      <span class="vnm">{#if editing}<span class="yl">Blind edit{pb ? ` · output on cue ${cueNum(pb.cue_number)}` : ''}</span>{:else}{cue?.name || ' '}{/if}</span>
     </div>
     <div class="vtog">
       {#if view === 'content'}
@@ -818,14 +815,15 @@
   .qhead { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 4px; border-bottom: 1px solid #333; background: #1d1d1d; min-width: 0; }
   .qhead .vcue { flex: 1; margin-right: 6px; }
   .qhead .vt { flex: none; min-width: 76px; }
-  .vbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px;
+  .vbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 10px;
     height: 44px; padding: 0 4px; border-bottom: 1px solid #333; background: #1d1d1d; }
-  .vcue { min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; padding-left: 4px; white-space: nowrap; overflow: hidden; }
+  .vcue { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; padding-left: 4px; white-space: nowrap; overflow: hidden; }
   .vcue b { color: #e8e8e8; font-size: 14px; font-weight: 600; }
   .vnm { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
-  /* The tabs: one block of equal segments, centred. */
-  .vtabs { display: grid; grid-template-columns: repeat(var(--n), minmax(84px, 1fr)); gap: 2px; }
-  .vtog { display: flex; gap: 2px; justify-content: flex-end; min-width: 0; }
+  /* The tabs: one block of equal segments, at the left. */
+  .vtabs { justify-self: start; display: grid; grid-template-columns: repeat(var(--n), minmax(84px, 1fr)); gap: 2px; }
+  .vtog { display: flex; gap: 2px; justify-content: flex-end; }
+  .vcue.mid { align-items: center; text-align: center; padding: 0; }
   .vt { height: 34px; padding: 0 12px; border: 1px solid #3a3a3a; background: #222; color: #bdbdbd; border-radius: 2px; font-size: 12px; white-space: nowrap; }
   .vtog .vt { min-width: 84px; }
   .vt.on { background: #2b2a14; color: var(--sel); border-color: #6b6420; }
