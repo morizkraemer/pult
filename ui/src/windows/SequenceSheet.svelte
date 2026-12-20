@@ -574,10 +574,11 @@
   const winCells = cellsContext();
   const W = $derived(layoutPx(winCells, rawW, 0).w);
   const H = $derived(layoutPx(winCells, 0, rawH).h);
-  // Small: the Values panel slides over the list instead of sitting next to it.
   const size = $derived(sizeClass(W, H, 340) === 'small' ? 'small' : 'large');
-  const over = $derived(size === 'small');
-  let allCues = $state(false), allLines = $state(false);
+  // Narrow (under 640 px wide): the Values panel slides over the list
+  // instead of sitting next to it. Height does not matter here.
+  const over = $derived(W < 640);
+  let allLines = $state(false);
   // The divider between list and Values panel (window setting `split` = the
   // list's share of the width, 0 = 36 %). Double-click resets it.
   let dragSplit = $state<number | null>(null);
@@ -606,10 +607,6 @@
   const CUE_ALL: CueCol[] = ['no', 'name', 'trig', 'fade', 'out_fade', 'delay', 'out_delay', 'lines', 'assert', 'release', 'brk', 'note', 'look'];
   const TRACK_COLS = new Set<CueCol>(['assert', 'release', 'brk']);
   const CUE_ORDER = $derived(CUE_ALL.filter((k) => seq?.tracking || !TRACK_COLS.has(k)));
-  const CUE_PRIO: { k: CueCol; need: number }[] = [
-    { k: 'no', need: 46 }, { k: 'name', need: 110 }, { k: 'fade', need: 50 }, { k: 'out_fade', need: 50 }, { k: 'trig', need: 58 },
-    { k: 'delay', need: 54 }, { k: 'out_delay', need: 54 }, { k: 'lines', need: 50 }, { k: 'note', need: 110 }, { k: 'look', need: 84 },
-    { k: 'assert', need: 66 }, { k: 'release', need: 62 }, { k: 'brk', need: 70 }];
   const CUE_HEAD: Record<CueCol, string> = { no: 'Cue', name: 'Name', trig: 'Trig', fade: 'In Fade', out_fade: 'Out Fade', delay: 'In Delay',
     out_delay: 'Out Delay', lines: 'Lines', assert: 'Assert', release: 'Release', brk: 'Break', note: 'Note', look: 'Appearance' };
   // MA3 recipe columns: Selection, Values, MAtricks, Fade, Delay.
@@ -624,11 +621,11 @@
     const keep = new Set(fitColumns(prio.filter((c) => order.includes(c.k)), width - 34, 2).map((c) => c.k));
     return order.filter((k) => keep.has(k));
   };
-  // Width each part gets: the list its share (all of it without the panel,
-  // or under the sliding panel); the panel the rest (86 % when it slides over).
-  const listW = $derived(side && !over ? W * share : W);
+  // Width of the Values panel: the rest of the window (86 % when it slides over).
   const panelW = $derived(over ? W * 0.86 : W * (1 - share));
-  const cueCols = $derived(pickCols(CUE_ORDER, CUE_PRIO, listW, allCues));
+  // The cue list shows every column and scrolls sideways (Moriz 20 Dec);
+  // the cue number stays pinned on the left.
+  const cueCols = $derived(CUE_ORDER);
   const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, panelW, allLines));
 </script>
 
@@ -642,12 +639,12 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scroll" use:scrollbar use:followCurrent={{ key: `${q.id}:${pb?.cue_index}`, auto: settings.follow !== 'off' }}
     onclick={(e) => { if (e.target === e.currentTarget && picked.length > 1) { const n = selNo.v ?? picked[0]; selNos = [n]; anchor = String(n); } }}><table>
-    <thead><tr>{#each cueCols as k (k)}<th>{CUE_HEAD[k]}</th>{/each}{@render moreCols(CUE_ORDER.length - cueCols.length, allCues, () => (allCues = !allCues))}</tr></thead>
+    <thead><tr>{#each cueCols as k (k)}<th class:pin={k === 'no'}>{CUE_HEAD[k]}</th>{/each}</tr></thead>
     <tbody use:listSelect={cueSel}>
       {#each q.cues as c, i (c.number)}
         <tr class:cur={pb?.cue_index === i} class:lrn={picked.includes(c.number)} data-sel={String(c.number)}>
           {#each cueCols as k (k)}
-            {#if k === 'no'}<td class="m">{#if recook.isStale(q.id, c.number)}<span class="ood" title="Out of date: {why(s, [recook.of(q.id, c.number)!])}">!</span>{/if}{#if snap?.state.loaded?.[String(q.id)] === c.number}<span class="ld" title="Loaded: the next Go / Flash / Temp starts here (MA3 Load)">L</span>{/if}{cueNum(c.number)}</td>
+            {#if k === 'no'}<td class="m pin">{#if recook.isStale(q.id, c.number)}<span class="ood" title="Out of date: {why(s, [recook.of(q.id, c.number)!])}">!</span>{/if}{#if snap?.state.loaded?.[String(q.id)] === c.number}<span class="ld" title="Loaded: the next Go / Flash / Temp starts here (MA3 Load)">L</span>{/if}{cueNum(c.number)}</td>
             {:else if k === 'name'}<td class="nm" data-k="name">{#if c.lines.some(isRecipe)}{@render pot()}{/if}{c.name}</td>
             {:else if k === 'trig'}<td class="ed" data-k="trig" class:edt={!tapGoto && picked.includes(c.number)}>{trig(c.trigger)}</td>
             {:else if k === 'fade' || k === 'delay'}<td class="m ed" data-k={k} class:edt={!tapGoto && picked.includes(c.number)}>{cueCols.includes(k === 'fade' ? 'out_fade' : 'out_delay') ? num(c[k]) : tsplit(c, k)}</td>
@@ -659,20 +656,18 @@
             {:else if k === 'look'}{@const l = findLook(s, c.appearance)}<td class="lkc">{#if l}<span class="lks"><Look look={l} inset={1} /></span>{l.name || l.id}{/if}</td>
             {:else}<td class="note">{c.note ?? ''}</td>{/if}
           {/each}
-          {#if CUE_ORDER.length > cueCols.length || allCues}<td></td>{/if}
         </tr>
       {/each}
       <!-- MA3 OffCue: Off plays it; its fade is the off fade. Tap = sequence settings. -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <tr class="offc" data-cur="off" onclick={(e) => { const td = (e.target as Element).closest<HTMLElement>('td'); if (td?.dataset.k === 'fade') offFade(td); else if (td?.dataset.k === 'trig') cycleOffTrigger(q, td); else screens.popup = { kind: 'sequence', id: q.id }; }}>
         {#each cueCols as k (k)}
-          {#if k === 'no'}<td class="m offn">Off</td>{:else if k === 'name'}<td class="dim">Off cue</td>{:else if k === 'trig'}<td data-k="trig" title="Follow / Wait: the sequence turns itself off after the last cue">{offTrig(q)}</td>{:else if k === 'fade'}<td class="m" data-k="fade">{num(q.off_fade)}</td>{:else}<td></td>{/if}
+          {#if k === 'no'}<td class="m offn pin">Off</td>{:else if k === 'name'}<td class="dim">Off cue</td>{:else if k === 'trig'}<td data-k="trig" title="Follow / Wait: the sequence turns itself off after the last cue">{offTrig(q)}</td>{:else if k === 'fade'}<td class="m" data-k="fade">{num(q.off_fade)}</td>{:else}<td></td>{/if}
         {/each}
-        {#if CUE_ORDER.length > cueCols.length || allCues}<td></td>{/if}
       </tr>
       {#if !listOnly}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <tr class="addr" class:arm={armed === 'cue'} data-cur="add" onclick={() => armed2('cue', addCue)}><td></td><td colspan={cueCols.length}><span class="plus">+</span> {armed === 'cue' ? 'Tap again to add a cue' : 'Add cue'}</td></tr>
+        <tr class="addr" class:arm={armed === 'cue'} data-cur="add" onclick={() => armed2('cue', addCue)}><td class="pin"></td><td colspan={cueCols.length - 1}><span class="plus">+</span> {armed === 'cue' ? 'Tap again to add a cue' : 'Add cue'}</td></tr>
       {/if}
     </tbody>
   </table></div>
@@ -741,18 +736,24 @@
 
 
 {#snippet viewPanel(s: Show, q: Sequence)}
+  <!-- Top row: tabs left, the cue in the middle, toggles (lit = on) right. -->
   <div class="vbar">
     <div class="vtog" role="tablist">
       <button type="button" role="tab" class="vt" class:on={view === 'lines'} aria-selected={view === 'lines'} onclick={() => setView('lines')}>Lines</button>
       <button type="button" role="tab" class="vt" class:on={view === 'content'} aria-selected={view === 'content'} onclick={() => setView('content')}>Content</button>
       {#if showCueSet}<button type="button" role="tab" class="vt" class:on={view === 'cue'} aria-selected={view === 'cue'} onclick={() => setView('cue')}>{panelW < 560 ? 'Cue' : 'Cue settings'}</button>{/if}
     </div>
-    <span class="vcue">{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}<span class="dim vnm">{cue?.name ?? ''}</span></span>
-    {#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar" title={why(s, [st])}><span class="ood">!</span>out of date</span>{/if}
-    <span style="flex:1"></span>
-    {#if editing}<span class="yl">Blind edit{panelW >= 560 ? `: output stays ${pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}` : ''}</span>{/if}
-    {#if view === 'content' && q.tracking}<button type="button" class="vt sm" class:on={cueOnly} aria-pressed={cueOnly} title="Edits keep the next cue as it was (MA3 Cue Only)" onclick={() => (cueOnly = !cueOnly)}>Cue only</button>{/if}
-    {#if view === 'content'}<button type="button" class="vt sm" class:on={showTracked} aria-pressed={showTracked} onclick={() => (showTracked = !showTracked)}>{panelW < 560 ? 'Tracked' : 'Show tracked'}</button>{/if}
+    <div class="vcue">
+      <b>{cue ? `Cue ${cueNum(cue.number)}` : 'No cue'}</b><span class="vnm">{cue?.name ?? ''}</span>
+      {#if seq && cue && recook.of(seq.id, cue.number)}{@const st = recook.of(seq.id, cue.number)!}<span class="oodbar" title={why(s, [st])}><span class="ood">!</span>out of date</span>{/if}
+      {#if editing}<span class="yl">Blind edit{panelW >= 560 ? `: output stays ${pb ? `on cue ${cueNum(pb.cue_number)}` : 'as it is'}` : ''}</span>{/if}
+    </div>
+    {#if view === 'content'}
+      <div class="vtog">
+        {#if q.tracking}<button type="button" class="vt lit" class:on={cueOnly} aria-pressed={cueOnly} title="Edits keep the next cue as it was (MA3 Cue Only)" onclick={() => (cueOnly = !cueOnly)}>Cue only</button>{/if}
+        <button type="button" class="vt lit" class:on={showTracked} aria-pressed={showTracked} title="Also show what tracks in from earlier cues" onclick={() => (showTracked = !showTracked)}>Tracked</button>
+      </div>
+    {/if}
   </div>
   {#if view === 'lines'}{@render linesTable(s)}
   {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracked={showTracked} cueOnly={cueOnly && q.tracking} line={selLine} onshowline={(n, i) => { const c = q.cues.find((x) => x.number === n); if (c) { pick(c); selLine = i; setView('lines'); } }} />
@@ -794,7 +795,7 @@
   .root { height: 100%; min-height: 0; position: relative; }
   /* Cue list left, Values panel right (Moriz 20 Dec). */
   .side { height: 100%; display: flex; min-height: 0; position: relative; }
-  .left { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .left { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #161616; }
   /* Small: the panel slides over the list, the cue numbers stay visible. */
   .right.over { position: absolute; top: 0; right: 0; bottom: 0; width: 86%; z-index: 3; border-left: 1px solid #4a4a4a; box-shadow: -8px 0 24px rgba(0, 0, 0, .7); }
@@ -803,13 +804,21 @@
     display: grid; place-items: center; background: linear-gradient(90deg, #0000 4px, #3a3a3a 4px, #3a3a3a 6px, #0000 6px); }
   .split .grip { width: 4px; height: 36px; border-radius: 2px; background: #666; }
   .split:hover .grip, .split.on .grip { background: var(--sel); }
-  .vbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-bottom: 1px solid #333; background: #1d1d1d; }
-  .vtog { display: flex; gap: 2px; }
-  .vt { height: 30px; padding: 0 14px; border: 1px solid #3a3a3a; background: #222; color: #bdbdbd; border-radius: 2px; font-size: 12px; }
+  .vbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px; border-bottom: 1px solid #333; background: #1d1d1d; min-width: 0; }
+  .vtog { display: flex; gap: 2px; flex: none; }
+  .vt { height: 32px; min-width: 76px; padding: 0 12px; border: 1px solid #3a3a3a; background: #222; color: #bdbdbd; border-radius: 2px; font-size: 12px; }
   .vt.on { background: #2b2a14; color: var(--sel); border-color: #6b6420; }
-  .vt.sm { height: 26px; font-size: 11px; padding: 0 10px; }
-  .vcue { color: #e8e8e8; font-weight: 600; white-space: nowrap; }
-  .vnm { margin-left: 8px; font-weight: 400; }
+  /* Toggles: lit green when on (Moriz: lit tiles, not switches). */
+  .vt.lit.on { background: #16201a; color: var(--run); border-color: var(--run-line); }
+  .vcue { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; padding: 0 4px; }
+  .vcue b { color: #e8e8e8; font-weight: 600; }
+  .vnm { color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  /* Cue number column stays put while the list scrolls sideways. */
+  th.pin, td.pin { position: sticky; left: 0; z-index: 1; background: var(--win); }
+  th.pin { z-index: 3; background: #171717; }
+  tr.cur td.pin { background: #16201a; }
+  tr.lrn td.pin { background: var(--sel-bg); }
+  tr.offc td.pin { background: #161616; }
   .root.big { --row: 36px; }
   .root.big :global(td) { height: 36px; font-size: 14px; }
   .root.big :global(th) { height: 30px; font-size: 12px; }
@@ -828,7 +837,7 @@
   tr.ln.drop td { box-shadow: inset 0 2px var(--sel); }
   .sub { height: 24px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 6px; background: #171717; font-size: 11px; white-space: nowrap; overflow: hidden; }
   .sub b { color: #d6d6d6; font-weight: 600; }
-  .scroll { flex: 1; min-height: 0; overflow: auto; touch-action: pan-x pan-y; }
+  .scroll { flex: 1; min-height: 0; min-width: 0; max-width: 100%; overflow: auto; touch-action: pan-x pan-y; }
   tr { cursor: pointer; }
   tr.lrn td { background: var(--sel-bg); color: var(--sel); }
   /* Fade / Delay of the selected cue: tap again to type a time. */
