@@ -57,7 +57,8 @@ Art-Net routes), `--artnet-bind <ip>` (send from this interface, overrides the s
 ### On a touchscreen or tablet
 
 - **Pult app (Mac)**: `desktop/make-mac-app.sh` builds `~/Applications/Pult.app`
-  (Electron): finds pultd on the network (mDNS `_pult._tcp`), one window per
+  (Electron): finds pultd on the network (mDNS `_pult._tcp`) and on this Mac
+  (127.0.0.1:7400), one window per
   screen restored on its display, controllers without prompts, built-in
   touch driver for the iiyama T2234 (`scripts/touch-mac.swift`). The UI is
   loaded from pultd, so UI changes need no new app. `cd desktop && npm i && npm start` runs it from the repo.

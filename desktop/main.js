@@ -7,6 +7,7 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, powerSaveBlocker, screen, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 app.setName('Pult');
@@ -178,11 +179,27 @@ function connect() {
     sendFound();
   });
   b.on('down', (s) => { found.delete(s.fqdn); sendFound(); });
+  findLocal();
+}
+// A pultd on this Mac that listens only on loopback doesn't announce itself
+// (announce.rs), so look for one on the default port: "This Mac". Later this
+// row can also start a pultd when none runs.
+async function findLocal() {
+  try {
+    const r = await fetch('http://127.0.0.1:7400/debug', { signal: AbortSignal.timeout(1500) });
+    if (!connectWindow || !(await r.text()).includes('<title>Pult engine')) return;
+    found.set('local', { name: 'This Mac', show: '', url: 'http://127.0.0.1:7400/', local: true });
+    sendFound();
+  } catch {}
 }
 function sendFound() {
+  // One that announces itself from this Mac is already listed under its address.
+  const mine = new Set(Object.values(os.networkInterfaces()).flat().map((i) => i.address));
+  const list = [...found.values()].filter((p, _i, all) =>
+    !p.local || !all.some((q) => !q.local && mine.has(new URL(q.url).hostname)));
   connectWindow?.webContents.send('pult:found', {
     current: config.server,
-    found: [...found.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    found: list.sort((a, b) => (b.local ?? false) - (a.local ?? false) || a.name.localeCompare(b.name)),
   });
 }
 ipcMain.on('pult:connect', (e, url) => {

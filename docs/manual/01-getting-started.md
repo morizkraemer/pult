@@ -56,7 +56,8 @@ On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing
   local CA instead (`--tls-cert certs/pult.pem --tls-key certs/pult-key.pem`).
 - **Pult app (Mac):** `desktop/make-mac-app.sh` builds `~/Applications/Pult.app`,
   Pult as its own app (no browser around it). On start it lists the pultd
-  servers announcing themselves on the network; tap one, it is remembered.
+  servers announcing themselves on the network, and **This Mac** when a pultd
+  runs on this computer; tap one, it is remembered.
   Every window is one screen: **File > New Window** (Cmd+N) opens the next
   free screen number, and windows come back on their display, in full screen,
   at the next start. Controllers work without the browser's prompts, the
