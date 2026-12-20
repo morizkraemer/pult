@@ -69,6 +69,8 @@
     }
     return out;
   });
+  // First attribute of each feature group -> the group's name.
+  const first = $derived(new Map(groups.map((g, i) => [cols[groups.slice(0, i).reduce((n, x) => n + x.span, 0)], g.name])));
   const rows = $derived.by(() => {
     if (!tc) return [];
     const s = new Set<string>([...Object.keys(tc.own), ...Object.keys(tc.released), ...(tracked ? Object.keys(tc.tracked) : [])]);
@@ -166,14 +168,15 @@
 <div class="scroll" use:scrollbar>
   <table>
     <thead>
-      <tr class="g"><th class="fx" rowspan="2">Fixture</th>{#each groups as g, i (i)}<th colspan={g.span}>{g.name}</th>{/each}</tr>
-      <tr>{#each cols as a (a)}<th class="m">{SHORT[a] ?? a}</th>{/each}</tr>
+      <!-- One header row, as high as the cue list's: the feature group sits
+           small over the first attribute of its group, a line starts each group. -->
+      <tr><th class="fx">Fixture</th>{#each cols as a (a)}<th class:gs={first.has(a)}><small>{first.get(a) ?? ''}</small>{SHORT[a] ?? a}</th>{/each}</tr>
     </thead>
     <tbody>
       {#each rows as f (f)}
         <tr>
           <td class="fx"><span class="id">{f}</span> <span class="nm">{name(f)}</span></td>
-          {#each cols as a (a)}{@const c = cell(f, a)}<td class="m v {c.t}" class:pre={c.p} class:pk={isSel(f, a)} class:ln={fromLine(f, a)}
+          {#each cols as a (a)}{@const c = cell(f, a)}<td class="m v {c.t}" class:gs={first.has(a)} class:pre={c.p} class:pk={isSel(f, a)} class:ln={fromLine(f, a)}
             onclick={(e) => tap(e, f, a)}>{c.v}</td>{/each}
         </tr>
       {:else}
@@ -200,17 +203,19 @@
 
 <style>
   .scroll { flex: 1; min-height: 0; overflow: auto; }
-  table { border-collapse: collapse; width: max-content; min-width: 100%; }
-  th { color: var(--dim); font-weight: 400; text-align: left; padding: 0 10px; height: 26px; white-space: nowrap; position: sticky; top: 0; background: #1c1c1c; }
-  tr.g th { border-bottom: 1px solid #2c2c2c; }
-  thead tr + tr th { top: 26px; }
-  th.m { text-align: right; }
+  /* Columns pack to the left at a fixed width, so values line up in a grid. */
+  table { border-collapse: collapse; width: max-content; }
+  th { color: var(--dim); font-weight: 400; text-align: left; padding: 0 10px; height: 30px; white-space: nowrap; position: sticky; top: 0; background: #171717;
+    border-bottom: 1px solid var(--line); vertical-align: bottom; padding-bottom: 5px; line-height: 1.1; }
+  th small { display: block; font-size: 9px; color: #b8b8b8; text-transform: uppercase; letter-spacing: .04em; min-height: 10px; }
+  /* A line where each feature group starts. */
+  .gs { border-left: 1px solid #333; }
   td { padding: 0 10px; height: var(--row, 30px); white-space: nowrap; border-bottom: 1px solid #242424; }
   .fx { position: sticky; left: 0; background: #181818; z-index: 1; min-width: 150px; }
   th.fx { z-index: 2; background: #1c1c1c; }
   .id { color: var(--dim); font-variant-numeric: tabular-nums; display: inline-block; min-width: 28px; }
   .nm { color: #d8d8d8; }
-  td.v { text-align: right; min-width: 48px; font-variant-numeric: tabular-nums; }
+  td.v { width: 76px; min-width: 76px; max-width: 76px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   .own { color: #f4f4f4; font-weight: 600; }
   .trk { color: #6a6a6a; }
   .rel { color: #e0a050; }
