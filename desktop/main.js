@@ -13,9 +13,9 @@ app.setName('Pult');
 const mac = process.platform === 'darwin';
 const configFile = path.join(app.getPath('userData'), 'pult.json');
 
-/** { server, touch, askQuit, windows: [{ screen, bounds, fullScreen, hidePointer }] } */
+/** { server, touch, askQuit, windows: [{ screen, bounds, fullScreen, hidePointer }], touchPairs: { key: { id, label } } } */
 const config = (() => {
-  const d = { server: '', touch: true, askQuit: true, windows: [] };
+  const d = { server: '', touch: true, askQuit: true, windows: [], touchPairs: {} };
   try { return { ...d, ...JSON.parse(fs.readFileSync(configFile, 'utf8')) }; } catch { return d; }
 })();
 let quitting = false;
@@ -236,15 +236,29 @@ const touch = {
     p.stdin.on('error', () => {});
     for (const w of pultWindows()) this.attach(w);
     this.rects();
+    this.pairs();
   },
-  stop() { const p = this.proc; this.proc = null; p?.kill(); },
+  stop() { const p = this.proc; this.proc = null; this.screens = []; p?.kill(); },
   /** Tells the driver where the Pult pages are: "x y w h;…" in global points. */
   rects() {
     if (!this.proc) return;
     const r = pultWindows().filter((w) => w.isVisible() && !w.isMinimized())
       .map((w) => { const b = w.getContentBounds(); return [b.x, b.y, b.width, b.height].join(' '); });
-    this.proc.stdin.write(r.join(';') + '\n');
+    this.proc.stdin.write('pages ' + r.join(';') + '\n');
   },
+  /** The touchscreen -> display pairs, with today's display ids. */
+  pairs() {
+    if (!this.proc) return;
+    const all = screen.getAllDisplays();
+    const r = Object.entries(config.touchPairs).map(([key, p]) => {
+      const d = all.find((d) => d.id === p.id && d.label === p.label) ?? all.find((d) => d.label === p.label) ?? all.find((d) => d.id === p.id);
+      return d ? `${key}=${d.id}` : null;
+    }).filter(Boolean);
+    this.proc.stdin.write('pairs ' + r.join(';') + '\n');
+  },
+  /** Touchscreens the driver has: [{ key, name, display }]. */
+  screens: [],
+  onPairTouch: null,
   /** Fingers go in through the DevTools protocol as real touches. */
   attach(w) {
     if (!this.proc || w.pultTouch) return;
@@ -256,8 +270,10 @@ const touch = {
     w.webContents.on('did-finish-load', on);
   },
   target: null,
-  /** { type, first, fingers: [[id, x, y]] } in global points. */
-  event({ type, first, fingers }) {
+  /** { type, first, fingers: [[id, x, y]] } in global points; or a list of touchscreens, or a pairing touch. */
+  event({ type, first, fingers, screens, key }) {
+    if (type === 'screens') { this.screens = screens; return menu(); }
+    if (type === 'pairTouch') return this.onPairTouch?.(key);
     if (first) {
       const [, x, y] = fingers[0] ?? [];
       this.target = pultWindows().find((w) => {
@@ -275,6 +291,43 @@ const touch = {
   },
 };
 
+/** Shows "Touch this screen" on each display in turn; the touchscreen touched
+ *  is paired with it. Skip for a display without touch, Esc stops. */
+async function pairTouchscreens() {
+  if (!touch.proc || touch.onPairTouch) return;
+  touch.proc.stdin.write('pairing 1\n');
+  try {
+    for (const d of screen.getAllDisplays()) {
+      const r = await new Promise((done) => {
+        const o = new BrowserWindow({ ...d.bounds, frame: false, alwaysOnTop: true, backgroundColor: '#000000', skipTaskbar: true, focusable: true });
+        o.setAlwaysOnTop(true, 'screen-saver');
+        let result = 'skip';
+        o.on('page-title-updated', (_e, t) => { if (t === 'skip' || t === 'stop') { result = t; o.close(); } });
+        o.on('closed', () => { touch.onPairTouch = null; done(result); });
+        touch.onPairTouch = (key) => { result = key; if (!o.isDestroyed()) o.close(); };
+        const html = `<body style="background:#000;color:#fff;font:20px -apple-system,system-ui,sans-serif;display:grid;place-content:center;height:100vh;margin:0;text-align:center">
+          <div><div style="font-size:40px;font-weight:600;color:#e8c21c">Touch this screen</div>
+          <div style="color:#999;margin:10px 0 28px">${esc(d.label || 'Display')} · ${d.size.width}×${d.size.height}</div>
+          <button id="s" style="font:inherit;font-size:16px;padding:12px 22px;background:#222;color:#fff;border:1px solid #555;border-radius:4px">Not a touchscreen</button>
+          <div style="color:#666;font-size:14px;margin-top:16px">Esc stops pairing</div></div>
+          <script>document.getElementById('s').onclick=()=>document.title='skip';addEventListener('keydown',(e)=>{if(e.key==='Escape')document.title='stop'})</script></body>`;
+        o.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+        o.focus();
+      });
+      if (r === 'stop') break;
+      if (r === 'skip') continue;
+      // One touchscreen per display, one display per touchscreen.
+      for (const [k, p] of Object.entries(config.touchPairs)) if (k === r || p.id === d.id) delete config.touchPairs[k];
+      config.touchPairs[r] = { id: d.id, label: d.label };
+    }
+  } finally {
+    touch.proc?.stdin.write('pairing 0\n');
+    save();
+    touch.pairs();
+    menu();
+  }
+}
+
 // ---- Menu: only these keys stay with the app, every other key goes to Pult ----
 
 function menu() {
@@ -286,9 +339,17 @@ function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ label: 'Pult', submenu: [
       { role: 'about' }, { type: 'separator' }, connectItem,
-      ...(touch.available() ? [{ label: 'Touchscreen Driver', type: 'checkbox', checked: !!touch.proc, click: (i) => {
-        config.touch = i.checked; save(); if (i.checked) touch.start(); else touch.stop(); menu();
-      } }] : []),
+      ...(touch.available() ? [{ label: 'Touchscreens', submenu: [
+        { label: 'Touchscreen Driver', type: 'checkbox', checked: !!touch.proc, click: (i) => {
+          config.touch = i.checked; save(); if (i.checked) touch.start(); else touch.stop(); menu();
+        } },
+        { type: 'separator' },
+        ...(touch.screens.length ? touch.screens.map((t) => ({
+          label: `${t.name} → ${screen.getAllDisplays().find((d) => d.id === t.display)?.label || 'no display'}`, enabled: false,
+        })) : [{ label: touch.proc ? 'No touchscreen connected' : 'Driver off', enabled: false }]),
+        { type: 'separator' },
+        { label: 'Pair Touchscreens…', enabled: !!touch.proc && touch.screens.length > 0, click: pairTouchscreens },
+      ] }] : []),
       askItem,
       { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit' },
     ] }] : []),
@@ -355,6 +416,7 @@ else {
   app.whenReady().then(() => {
     permissions();
     powerSaveBlocker.start('prevent-display-sleep');
+    for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => { touch.pairs(); touch.rects(); menu(); });
     touch.start();
     menu();
     if (!config.server) return connect();

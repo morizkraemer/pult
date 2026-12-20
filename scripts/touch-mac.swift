@@ -19,19 +19,26 @@ import IOKit.hid
 setvbuf(stdout, nil, _IOLBF, 0)
 
 let printOnly = CommandLine.arguments.contains("--print")
+let pult = PultApp()
+var screens: [IOHIDDevice: Touchscreen] = [:]
+/// The touchscreen whose fingers drive the gesture now; others wait until it ends.
+var owner: IOHIDDevice?
+var pairDown: Set<IOHIDDevice> = []
 
 /// Touch controllers whose display is known: USB vendor -> display vendor.
 /// iiyama ProLite T2234 (eGalax), Magedok T101F.
 let knownDisplays: [Int: UInt32] = [0x0EEF: 0x26CD, 0x0712: 0x2194]
 
-/// The display a touch controller sits on: its known display, else the first
-/// external display that no known touchscreen claims, else the main one.
-func display(for vendor: Int) -> CGDirectDisplayID? {
+/// The display a touch controller sits on: the one it was paired with in the
+/// Pult app, else its known display, else the first external display that no
+/// known touchscreen claims, else the main one.
+func display(for t: Touchscreen) -> CGDirectDisplayID? {
     var ids = [CGDirectDisplayID](repeating: 0, count: 16)
     var count: UInt32 = 0
     CGGetOnlineDisplayList(16, &ids, &count)
     let all = Array(ids.prefix(Int(count)))
-    if let v = knownDisplays[vendor], let d = all.first(where: { CGDisplayVendorNumber($0) == v }) { return d }
+    if let d = pult.pairs[t.key], all.contains(d) { return d }
+    if let v = knownDisplays[t.vendor], let d = all.first(where: { CGDisplayVendorNumber($0) == v }) { return d }
     let claimed = Set(knownDisplays.values)
     return all.first { CGDisplayIsBuiltin($0) == 0 && !claimed.contains(CGDisplayVendorNumber($0)) } ?? CGMainDisplayID()
 }
@@ -45,14 +52,19 @@ func screenPoint(_ u: Double, _ v: Double, on display: CGDirectDisplayID) -> CGP
 }
 
 /// The Pult app (desktop/), when it started this driver with --pult. It
-/// writes where its Pult pages are to stdin, one line per change:
-/// "x y w h;x y w h" in global points. Touches on them go back on stdout as
-/// lines "@{json}", which the app hands to that page as real touches.
+/// writes to stdin, one line each:
+///   pages x y w h;x y w h      where its Pult pages are (global points)
+///   pairs <key>=<display id>;… which display each touchscreen is on
+///   pairing 1|0                while on, touches only say which touchscreen
+/// We write lines "@{json}" to stdout: touches on its pages (it hands them to
+/// the page as real touches), the list of touchscreens, and pairing touches.
 final class PultApp {
     let on = CommandLine.arguments.contains("--pult")
     private let pid = getppid()
     private var pages: [CGRect] = []
     private var buffer = ""
+    var pairs: [String: CGDirectDisplayID] = [:]
+    var pairing = false
 
     func start() {
         guard on else { return }
@@ -68,13 +80,40 @@ final class PultApp {
     private func read(_ text: String) {
         buffer += text
         while let nl = buffer.firstIndex(of: "\n") {
-            let line = buffer[..<nl]
+            let line = String(buffer[..<nl])
             buffer.removeSubrange(...nl)
-            pages = line.split(separator: ";").compactMap { r in
-                let v = r.split(separator: " ").compactMap { Double($0) }
-                return v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : nil
+            let (cmd, rest) = line.firstIndex(of: " ").map { (String(line[..<$0]), String(line[line.index(after: $0)...])) } ?? (line, "")
+            switch cmd {
+            case "pages":
+                pages = rest.split(separator: ";").compactMap { r in
+                    let v = r.split(separator: " ").compactMap { Double($0) }
+                    return v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : nil
+                }
+            case "pairs":
+                pairs = Dictionary(rest.split(separator: ";").compactMap { kv -> (String, CGDirectDisplayID)? in
+                    let p = kv.split(separator: "=")
+                    guard p.count == 2, let id = CGDirectDisplayID(p[1]) else { return nil }
+                    return (String(p[0]), id)
+                }, uniquingKeysWith: { a, _ in a })
+                listScreens()
+            case "pairing":
+                pairing = rest == "1"
+                if pairing { release() }
+            default: break
             }
         }
+    }
+
+    func send(_ o: [String: Any]) {
+        guard on, let data = try? JSONSerialization.data(withJSONObject: o) else { return }
+        FileHandle.standardOutput.write(Data("@".utf8) + data + Data("\n".utf8))
+    }
+
+    /// The touchscreens connected now, for the app's Touchscreens menu.
+    func listScreens() {
+        send(["type": "screens", "screens": screens.values.map { t -> [String: Any] in
+            ["key": t.key, "name": t.name, "display": display(for: t).map { Int($0) } ?? 0]
+        }])
     }
 
     /// Whether a Pult page is what is under this point (not another window
@@ -91,11 +130,9 @@ final class PultApp {
 
     func touch(_ type: String, _ fingers: [UInt8: CGPoint], first: Bool = false) {
         let list = fingers.sorted { $0.key < $1.key }.map { [Double($0.key), $0.value.x, $0.value.y] }
-        guard let data = try? JSONSerialization.data(withJSONObject: ["type": type, "first": first, "fingers": list]) else { return }
-        FileHandle.standardOutput.write(Data("@".utf8) + data + Data("\n".utf8))
+        send(["type": type, "first": first, "fingers": list])
     }
 }
-let pult = PultApp()
 var pultFingers: [UInt8: CGPoint] = [:]
 
 enum Mode {
@@ -238,6 +275,8 @@ final class Touchscreen {
     let device: IOHIDDevice
     let vendor: Int, product: Int
     let name: String
+    /// Stays the same across replugs: USB ids and serial (or port).
+    let key: String
     private var slots: [FingerSlot] = []
     private var contacts: [Int: CGPoint] = [:]
 
@@ -247,6 +286,8 @@ final class Touchscreen {
         vendor = (prop(kIOHIDVendorIDKey) as? Int) ?? 0
         product = (prop(kIOHIDProductIDKey) as? Int) ?? 0
         name = (prop(kIOHIDProductKey) as? String) ?? "touch controller"
+        let serial = (prop(kIOHIDSerialNumberKey) as? String).flatMap { $0.isEmpty ? nil : $0 }
+        key = String(format: "%04x:%04x:", vendor, product) + (serial ?? String((prop(kIOHIDLocationIDKey) as? Int) ?? 0))
         let elements = (IOHIDDeviceCopyMatchingElements(device, nil, 0) as? [IOHIDElement]) ?? []
         func usage(_ e: IOHIDElement) -> (Int, Int) { (Int(IOHIDElementGetUsagePage(e)), Int(IOHIDElementGetUsage(e))) }
         let inputs = elements.filter { IOHIDElementGetType($0).rawValue <= kIOHIDElementTypeInput_ScanCodes.rawValue }
@@ -266,7 +307,7 @@ final class Touchscreen {
 
     /// The fingers on the glass after this report, nil if it isn't a touch report.
     func read(_ id: UInt32, _ r: UnsafeBufferPointer<UInt8>) -> [UInt8: CGPoint]? {
-        guard let disp = display(for: vendor) else { return nil }
+        guard let disp = display(for: self) else { return nil }
         if isEgalax, id == 6, r.count >= 10, r[0] == 6 {
             var fingers: [UInt8: CGPoint] = [:]
             for o in stride(from: 2, through: r.count - 10, by: 10) where r[o] & 1 == 1 {
@@ -308,12 +349,16 @@ final class Touchscreen {
     }
 }
 
-var screens: [IOHIDDevice: Touchscreen] = [:]
-/// The touchscreen whose fingers drive the gesture now; others wait until it ends.
-var owner: IOHIDDevice?
+
 
 func handle(_ device: IOHIDDevice, _ id: UInt32, _ r: UnsafeBufferPointer<UInt8>) {
     guard let t = screens[device], let fingers = t.read(id, r) else { return }
+    if pult.pairing {
+        // Only which touchscreen was touched; nothing clicks.
+        if fingers.isEmpty { pairDown.remove(device) }
+        else if pairDown.insert(device).inserted { pult.send(["type": "pairTouch", "key": t.key]) }
+        return
+    }
     if let o = owner, o != device { return }
     owner = device
     update(fingers)
@@ -344,11 +389,13 @@ IOHIDManagerRegisterDeviceMatchingCallback(manager, { _, _, _, device in
     guard t.wanted else { return }
     screens[device] = t
     print(String(format: "touch controller connected: %@ (%04x:%04x)", t.name, t.vendor, t.product))
+    pult.listScreens()
 }, nil)
 IOHIDManagerRegisterDeviceRemovalCallback(manager, { _, _, _, device in
     guard let t = screens.removeValue(forKey: device) else { return }
     if owner == device { release(); owner = nil }
     print("touch controller gone: \(t.name)")
+    pult.listScreens()
 }, nil)
 IOHIDManagerRegisterInputReportCallback(manager, { _, _, sender, _, id, report, length in
     guard let sender else { return }

@@ -65,11 +65,15 @@ On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing
   **View > Move to Next Display** (Cmd+Shift+D), **Pult > Connect…** (Cmd+,)
   for another pultd. Quitting asks first; the show keeps running on pultd.
   The UI comes from pultd, so a new Pult UI needs no new app.
-- **iiyama ProLite T2234 on a Mac:** macOS has no driver for it; the Pult app
-  has one built in (**Pult > Touchscreen Driver**). Allow Pult under Privacy &
-  Security > Accessibility and Input Monitoring. On a Pult window every finger
-  is a real touch (several faders at once); elsewhere one finger works as the
-  mouse and two fingers scroll.
+- **Touchscreens on a Mac:** macOS has no touchscreen driver; the Pult app
+  has one built in (**Pult > Touchscreens**). It reads standard USB
+  touchscreens (10 fingers), the iiyama ProLite T2234 and the Magedok T101F
+  (one finger: its controller never leaves mouse mode). **Pair
+  Touchscreens…** shows "Touch this screen" on each display in turn, so each
+  touchscreen knows its display; the pairs are remembered. Allow Pult under
+  Privacy & Security > Accessibility and Input Monitoring. On a Pult window
+  every finger is a real touch (several faders at once); elsewhere one finger
+  works as the mouse and two fingers scroll.
 - **Touchscreen PC (Linux, Windows):** `scripts/kiosk.sh https://<ip>:7443` or
   `scripts\kiosk.ps1` opens Pult full screen in Chrome kiosk mode, with pinch
   zoom and swipe-back turned off. Leave with Alt+F4.
