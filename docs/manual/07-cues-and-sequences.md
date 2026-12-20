@@ -49,7 +49,7 @@ pop-up:
 
 | Option | Typed | What it does |
 |--------|-------|--------------|
-| **Merge** | `/merge` | Adds the programmer to the cue. Values already in the cue are changed in place. |
+| **Merge** | `/merge` | Adds the programmer to the cue. A value is changed in place when no later line of the cue sets it; otherwise it goes in as a new last line, so the programmer wins. |
 | **Overwrite** | `/overwrite` | The cue holds only the programmer from now on. |
 | **Remove** | `/remove` | Takes every attribute the programmer holds *out of* the cue (the values themselves don't matter, only which fixtures and attributes). Also cuts them out of preset and group lines; the rest of a line stays. |
 | **Create second cue** | `/CreateSecondCue`, `/c` | Only when you Store onto an executor (or `Store Sequence n` without a cue number) whose sequence holds one cue: stores the next whole cue. Merge, Overwrite or Remove picked there is remembered for that sequence (until reload), so the next Store onto it does the same without asking; `/c` still makes cue 2. |
@@ -266,6 +266,11 @@ Every cue line is a recipe (target + content + MAtricks + timing) and, like
 MA3, it is **cooked** when stored: the cue keeps the fixtures the group had
 then and, for a preset line, which attributes the preset gave. Preset
 *values* stay linked: edit a preset and every cue using it follows.
+
+Lines are layers: a later line wins over an earlier one for the attributes
+both set. That holds for phasers too: a static line after a phaser line (in
+the same cue, or in a later cue the phaser tracks into) takes over those
+attributes, and the phaser stops there while it keeps running on the rest.
 
 When you change an ingredient so that a cooked line no longer matches its
 recipe (fixtures added to or removed from a group, attributes added to or
