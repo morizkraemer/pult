@@ -1,38 +1,40 @@
-// Pult as its own app. Every window is one Pult screen (?screen=N) on the
-// pultd set under Pult > Server address. The windows, their places and full
-// screen are restored on the next start. On a Mac the touch driver
-// (scripts/touch-mac.swift, built into the app) runs inside it and hands
-// fingers straight to the Pult window under them.
-const { app, BrowserWindow, Menu, ipcMain, powerSaveBlocker, screen, session, shell } = require('electron');
+// Pult as its own app. Every window is one Pult screen (?screen=N) of the
+// pultd picked in the Connect window, which lists the pultds announcing
+// themselves on the network. Windows, their places and full screen come back
+// on the next start. The UI is loaded live from pultd, so a UI change needs
+// no new app. On a Mac the touch driver (scripts/touch-mac.swift, built into
+// the app) runs inside it and hands fingers straight to the Pult window.
+const { app, BrowserWindow, Menu, dialog, ipcMain, powerSaveBlocker, screen, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
 app.setName('Pult');
+const mac = process.platform === 'darwin';
 const configFile = path.join(app.getPath('userData'), 'pult.json');
 
-/** { server, touch, windows: [{ screen, bounds, fullScreen }] } */
-function readConfig() {
-  try { return { touch: true, windows: [], ...JSON.parse(fs.readFileSync(configFile, 'utf8')) }; }
-  catch { return { server: '', touch: true, windows: [] }; }
-}
-const config = readConfig();
+/** { server, touch, askQuit, windows: [{ screen, bounds, fullScreen, hidePointer }] } */
+const config = (() => {
+  const d = { server: '', touch: true, askQuit: true, windows: [] };
+  try { return { ...d, ...JSON.parse(fs.readFileSync(configFile, 'utf8')) }; } catch { return d; }
+})();
 let quitting = false;
+
+const pultWindows = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.pultScreen);
+const state = (w) => ({ screen: w.pultScreen, bounds: w.pultBounds, fullScreen: w.isFullScreen(), hidePointer: !!w.pultHidePointer });
 
 function save() {
   if (!quitting) config.windows = pultWindows().map(state);
   fs.mkdirSync(path.dirname(configFile), { recursive: true });
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
 }
-const pultWindows = () => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.pultScreen);
-const state = (w) => ({ screen: w.pultScreen, bounds: w.isFullScreen() ? w.pultBounds : w.getBounds(), fullScreen: w.isFullScreen() });
 
 // pultd over plain http on the LAN is not a secure context; Web MIDI, WebHID
-// and wake lock need one. Has to be set before the app is ready.
+// and wake lock need one. Read at start, so a new address restarts the app.
 const origin = (() => { try { return new URL(config.server).origin; } catch { return null; } })();
 if (origin?.startsWith('http:')) app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', origin);
 
-// ---- Windows ----
+// ---- Pult windows ----
 
 function pultUrl(n) {
   const u = new URL(config.server);
@@ -40,46 +42,55 @@ function pultUrl(n) {
   return u.toString();
 }
 
-/** Bounds that are on a connected display, else the middle of the main one. */
+/** Bounds on a connected display, else the middle of the main one. */
 function onScreen(b) {
-  if (b && screen.getAllDisplays().some((d) => {
-    const a = d.workArea;
-    return b.x < a.x + a.width - 50 && b.x + b.width > a.x + 50 && b.y >= a.y - 10 && b.y < a.y + a.height - 50;
-  })) return b;
+  if (b && screen.getAllDisplays().some(({ workArea: a }) =>
+    b.x < a.x + a.width - 50 && b.x + b.width > a.x + 50 && b.y >= a.y - 10 && b.y < a.y + a.height - 50)) return b;
   const a = screen.getPrimaryDisplay().workArea;
   const width = Math.min(1280, a.width), height = Math.min(800, a.height);
   return { x: a.x + Math.round((a.width - width) / 2), y: a.y + Math.round((a.height - height) / 2), width, height };
 }
 
+const title = (n) => `Pult · Screen ${n}`;
+let firstLoad = true;
+
 function openWindow(n, saved = {}) {
   const b = onScreen(saved.bounds);
-  const w = new BrowserWindow({
-    ...b, minWidth: 400, minHeight: 300, backgroundColor: '#000000', title: `Pult · Screen ${n}`,
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
-  });
+  const w = new BrowserWindow({ ...b, minWidth: 400, minHeight: 300, backgroundColor: '#000000', title: title(n) });
   w.pultScreen = n;
   w.pultBounds = b;
+  w.pultHidePointer = !!saved.hidePointer;
   const wc = w.webContents;
   wc.setVisualZoomLevelLimits(1, 1);  // no pinch zoom
   wc.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  wc.on('will-navigate', (e, url) => { if (new URL(url).origin !== origin) { e.preventDefault(); shell.openExternal(url); } });
+  wc.on('will-navigate', (e, url) => {
+    if (new URL(url).origin === origin) return;
+    e.preventDefault();
+    if (/^https?:/.test(url)) shell.openExternal(url);
+  });
   w.on('page-title-updated', (e) => e.preventDefault());
-  // The screen number changes inside Pult too (Menu > Screen).
+  // Pult changes the screen number inside the page too (Menu > Screen).
   wc.on('did-navigate-in-page', (_e, url) => {
     const s = parseInt(new URL(url).searchParams.get('screen') ?? '');
-    if (s >= 1 && s !== w.pultScreen) { w.pultScreen = s; w.setTitle(`Pult · Screen ${s}`); save(); menu(); }
+    if (s >= 1 && s !== w.pultScreen) { w.pultScreen = s; w.setTitle(title(s)); save(); menu(); }
   });
-  wc.on('did-fail-load', (_e, code, desc, url, main) => { if (main && code !== -3) showOffline(w, desc); });
+  wc.on('did-fail-load', (_e, code, desc, _url, main) => { if (main && code !== -3) offline(w, desc); });
+  wc.on('did-finish-load', () => { if (!wc.getURL().startsWith('data:')) firstLoad = false; pointer(w); });
   const keep = () => { if (!w.isFullScreen() && !w.isMinimized()) w.pultBounds = w.getBounds(); save(); touch.rects(); };
   w.on('moved', keep);
   w.on('resized', keep);
-  w.on('enter-full-screen', () => { save(); touch.rects(); });
-  w.on('leave-full-screen', () => { save(); touch.rects(); });
-  w.on('show', () => touch.rects());
-  w.on('hide', () => touch.rects());
-  // Off a Mac, closing the last window quits: it comes back on the next start.
-  w.on('close', () => { if (process.platform !== 'darwin' && pultWindows().length === 1 && !quitting) { save(); quitting = true; } });
-  w.on('closed', () => { if (!quitting) save(); touch.rects(); menu(); });
+  for (const e of ['enter-full-screen', 'leave-full-screen']) w.on(e, keep);
+  for (const e of ['show', 'hide', 'minimize', 'restore']) w.on(e, () => touch.rects());
+  w.on('close', (e) => {
+    if (quitting) return;
+    // Off a Mac, closing the last window quits; it comes back on the next start.
+    const last = !mac && pultWindows().length === 1;
+    if (!ask(last ? 'Quit Pult?' : `Close ${title(w.pultScreen)}?`, last ? 'Quit' : 'Close')) return e.preventDefault();
+    if (last) { save(); quitting = true; }
+    w.pultClosed = true;
+  });
+  // Only a window someone closed leaves the list (not one closed by quitting).
+  w.on('closed', () => { if (w.pultClosed && !quitting) save(); touch.rects(); menu(); });
   w.on('focus', menu);
   if (saved.fullScreen) w.once('ready-to-show', () => w.setFullScreen(true));
   touch.attach(w);
@@ -97,48 +108,97 @@ function freeScreen() {
 }
 
 function newWindow() {
-  if (!config.server) return askServer();
-  // On the display the mouse is on, a little down from the window in front.
+  if (!config.server) return connect();
+  // A little down from the window in front, else on the display with the mouse.
   const f = BrowserWindow.getFocusedWindow();
   const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  const b = f && !f.isFullScreen() ? { ...f.getBounds(), x: f.getBounds().x + 30, y: f.getBounds().y + 30 } : { x: a.x + 60, y: a.y + 40, width: Math.min(1280, a.width - 120), height: Math.min(800, a.height - 80) };
+  const b = f?.pultBounds ? { ...f.pultBounds, x: f.pultBounds.x + 30, y: f.pultBounds.y + 30 }
+    : { x: a.x + 60, y: a.y + 40, width: Math.min(1280, a.width - 120), height: Math.min(800, a.height - 80) };
   openWindow(freeScreen(), { bounds: b }).focus();
   save();
 }
 
-function showOffline(w, why) {
-  const html = `<body style="background:#000;color:#ccc;font:15px -apple-system,sans-serif;display:grid;place-content:center;height:100vh;margin:0;text-align:center">
+/** Hides the mouse pointer over this window (for the touchscreen). */
+async function pointer(w) {
+  const wc = w.webContents;
+  if (w.pultPointerCss) { await wc.removeInsertedCSS(w.pultPointerCss).catch(() => {}); w.pultPointerCss = null; }
+  if (w.pultHidePointer) w.pultPointerCss = await wc.insertCSS('*, *::before, *::after { cursor: none !important; }').catch(() => null);
+}
+
+const esc = (s) => String(s).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+function offline(w, why) {
+  // Started with a pultd that isn't there: offer the others.
+  if (firstLoad) { firstLoad = false; connect(); }
+  const html = `<body style="background:#000;color:#ccc;font:15px -apple-system,system-ui,sans-serif;display:grid;place-content:center;height:100vh;margin:0;text-align:center;cursor:default">
     <div><div style="font-size:22px;color:#fff;margin-bottom:8px">Can't reach pultd</div>
-    <div>${config.server.replace(/[<>&"]/g, '')}<br>${String(why).replace(/[<>&"]/g, '')}</div>
-    <div style="margin-top:14px;color:#888">Trying again every 3 seconds. Pult &gt; Server address… changes it.</div></div></body>`;
+    <div>${esc(config.server)}<br>${esc(why)}</div>
+    <div style="margin-top:14px;color:#888">Trying again every 3 seconds. Pult &gt; Connect… picks another one.</div></div></body>`;
   w.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-  setTimeout(() => { if (!w.isDestroyed()) w.webContents.loadURL(pultUrl(w.pultScreen)); }, 3000);
+  setTimeout(() => { if (!w.isDestroyed() && w.webContents.getURL().startsWith('data:')) w.webContents.loadURL(pultUrl(w.pultScreen)); }, 3000);
 }
 
-// ---- Server address ----
+/** Asks before quitting or closing (Pult > Ask Before Quit or Close turns it off). */
+function ask(message, yes) {
+  if (!config.askQuit) return true;
+  return dialog.showMessageBoxSync({
+    type: 'question', message, buttons: [yes, 'Cancel'], defaultId: 0, cancelId: 1,
+    detail: 'The show keeps running on pultd.',
+  }) === 0;
+}
 
-let askWindow = null;
-function askServer() {
-  if (askWindow) return askWindow.focus();
-  askWindow = new BrowserWindow({
-    width: 460, height: 230, resizable: false, minimizable: false, title: 'Server address', backgroundColor: '#111111',
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+// ---- Connect: pultds found on the network, or an address ----
+
+let connectWindow = null;
+let stopBrowsing = null;
+const found = new Map();
+
+function connect() {
+  if (connectWindow) return connectWindow.focus();
+  connectWindow = new BrowserWindow({
+    width: 520, height: 440, resizable: false, minimizable: false, fullscreenable: false,
+    title: 'Connect to pultd', backgroundColor: '#111111',
+    webPreferences: { preload: path.join(__dirname, 'connect-preload.js') },
   });
-  askWindow.loadFile(path.join(__dirname, 'server.html'), { query: { server: config.server || 'http://192.168.178.133:7400' } });
-  askWindow.on('closed', () => { askWindow = null; if (!config.server && !BrowserWindow.getAllWindows().length) app.quit(); });
+  connectWindow.loadFile(path.join(__dirname, 'connect.html'));
+  connectWindow.webContents.on('did-finish-load', sendFound);
+  connectWindow.on('closed', () => {
+    connectWindow = null;
+    stopBrowsing?.(); stopBrowsing = null; found.clear();
+    if (!config.server && !pultWindows().length) app.quit();
+  });
+  // pultd announces itself as _pult._tcp (crates/pultd/src/announce.rs).
+  const { Bonjour } = require('bonjour-service');
+  const bonjour = new Bonjour();
+  const b = bonjour.find({ type: 'pult' });
+  stopBrowsing = () => { b.stop(); bonjour.destroy(); };
+  b.on('up', (s) => {
+    const ip = (s.addresses ?? []).find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
+    if (!ip) return;
+    found.set(s.fqdn, { name: s.name, show: s.txt?.show ?? '', url: `http://${ip}:${s.port}/` });
+    sendFound();
+  });
+  b.on('down', (s) => { found.delete(s.fqdn); sendFound(); });
 }
-ipcMain.on('pult:server', (e, url) => {
-  if (!askWindow || e.sender !== askWindow.webContents) return;
+function sendFound() {
+  connectWindow?.webContents.send('pult:found', {
+    current: config.server,
+    found: [...found.values()].sort((a, b) => a.name.localeCompare(b.name)),
+  });
+}
+ipcMain.on('pult:connect', (e, url) => {
+  if (!connectWindow || e.sender !== connectWindow.webContents) return;
   let u;
   try { u = new URL(/^\w+:\/\//.test(url) ? url : 'http://' + url); } catch { return; }
+  if (!/^https?:$/.test(u.protocol)) return;
+  if (!u.port && u.protocol === 'http:') u.port = '7400';
   config.server = u.origin + '/';
   save();
-  askWindow.close();
-  // The secure-origin switch is read at start, so a new address restarts.
+  connectWindow.close();
   if (u.origin !== origin) { app.relaunch(); quit(); }
+  else for (const w of pultWindows()) w.webContents.loadURL(pultUrl(w.pultScreen));
 });
 
-// ---- Controllers: allow MIDI, HID, wake lock and full screen for pultd ----
+// ---- Controllers: MIDI, HID, wake lock, full screen allowed for pultd ----
 
 function permissions() {
   const s = session.defaultSession;
@@ -146,9 +206,8 @@ function permissions() {
   s.setPermissionRequestHandler((wc, _perm, cb) => cb(ours(wc.getURL())));
   s.setPermissionCheckHandler((_wc, _perm, requesting) => ours(requesting));
   s.setDevicePermissionHandler((d) => ours(d.origin));
-  // requestDevice: Pult asks only for controllers it knows, so take them all
-  // without a chooser (Electron has none). Electron grants one per call; the
-  // rest come back through getDevices once allowed.
+  // Pult asks only for controllers it knows; Electron has no chooser, so take
+  // the first. Once allowed, the others come back through getDevices.
   s.on('select-hid-device', (e, details, cb) => { e.preventDefault(); cb(details.deviceList[0]?.deviceId ?? ''); });
   // pultd's self-made certificate on https://<ip>:7443.
   app.on('certificate-error', (e, _wc, url, _err, _cert, cb) => { if (ours(url)) { e.preventDefault(); cb(true); } else cb(false); });
@@ -158,8 +217,8 @@ function permissions() {
 
 const touch = {
   proc: null,
-  binary: path.join(process.resourcesPath, 'touch-mac'),
-  available() { return process.platform === 'darwin' && fs.existsSync(this.binary); },
+  get binary() { return path.join(process.resourcesPath, 'touch-mac'); },
+  available() { return mac && fs.existsSync(this.binary); },
   start() {
     if (this.proc || !config.touch || !this.available()) return;
     const p = spawn(this.binary, ['--pult'], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -168,24 +227,27 @@ const touch = {
     p.stdout.on('data', (d) => {
       const lines = (rest + d).split('\n');
       rest = lines.pop();
-      for (const l of lines) if (l.startsWith('@')) this.event(JSON.parse(l.slice(1))); else if (l) console.log('touch:', l);
+      for (const l of lines) {
+        if (!l.startsWith('@')) { if (l) console.log('touch:', l); continue; }
+        try { this.event(JSON.parse(l.slice(1))); } catch (e) { console.warn('touch:', e.message); }
+      }
     });
     p.on('exit', () => { if (this.proc === p) this.proc = null; menu(); });
     p.stdin.on('error', () => {});
-    for (const w of BrowserWindow.getAllWindows()) this.attach(w);
+    for (const w of pultWindows()) this.attach(w);
     this.rects();
   },
-  stop() { this.proc?.kill(); this.proc = null; },
-  /** Tells the driver where the Pult windows' pages are (global points). */
+  stop() { const p = this.proc; this.proc = null; p?.kill(); },
+  /** Tells the driver where the Pult pages are: "x y w h;…" in global points. */
   rects() {
     if (!this.proc) return;
     const r = pultWindows().filter((w) => w.isVisible() && !w.isMinimized())
       .map((w) => { const b = w.getContentBounds(); return [b.x, b.y, b.width, b.height].join(' '); });
     this.proc.stdin.write(r.join(';') + '\n');
   },
-  /** Touches go in through the DevTools protocol, as real touches. */
+  /** Fingers go in through the DevTools protocol as real touches. */
   attach(w) {
-    if (!this.proc || w.pultTouch || !w.pultScreen) return;
+    if (!this.proc || w.pultTouch) return;
     const dbg = w.webContents.debugger;
     try { dbg.attach('1.3'); } catch { return; }
     w.pultTouch = true;
@@ -194,95 +256,112 @@ const touch = {
     w.webContents.on('did-finish-load', on);
   },
   target: null,
-  /** { type, first, fingers: [[id, x, y]] } from the driver, global points. */
+  /** { type, first, fingers: [[id, x, y]] } in global points. */
   event({ type, first, fingers }) {
-    if (first || !this.target || this.target.isDestroyed()) {
+    if (first) {
       const [, x, y] = fingers[0] ?? [];
-      this.target = BrowserWindow.getAllWindows().find((w) => {
+      this.target = pultWindows().find((w) => {
         const b = w.getContentBounds();
         return w.pultTouch && x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
       }) ?? null;
-      if (this.target && first) this.target.focus();
+      this.target?.focus();
     }
     const w = this.target;
-    if (!w) return;
+    if (!w || w.isDestroyed()) return;
     const b = w.getContentBounds(), k = w.webContents.getZoomFactor();
     const touchPoints = fingers.map(([id, x, y]) => ({ id, x: (x - b.x) / k, y: (y - b.y) / k }));
     w.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type, touchPoints }).catch(() => {});
-    if (type === 'touchEnd' && !fingers.length || type === 'touchCancel') this.target = null;
+    if ((type === 'touchEnd' && !fingers.length) || type === 'touchCancel') this.target = null;
   },
 };
 
-// ---- Menu ----
+// ---- Menu: only these keys stay with the app, every other key goes to Pult ----
 
 function menu() {
   const f = BrowserWindow.getFocusedWindow();
-  const mac = process.platform === 'darwin';
+  const pult = f?.pultScreen ? f : null;
   const open = pultWindows().sort((a, b) => a.pultScreen - b.pultScreen);
+  const connectItem = { label: 'Connect…', accelerator: 'CmdOrCtrl+,', click: connect };
+  const askItem = { label: 'Ask Before Quit or Close', type: 'checkbox', checked: config.askQuit, click: (i) => { config.askQuit = i.checked; save(); } };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ label: 'Pult', submenu: [
-      { role: 'about' }, { type: 'separator' },
-      { label: 'Server address…', accelerator: 'Cmd+,', click: askServer },
-      ...(touch.available() ? [{ label: 'Touchscreen driver', type: 'checkbox', checked: !!touch.proc, click: (i) => {
+      { role: 'about' }, { type: 'separator' }, connectItem,
+      ...(touch.available() ? [{ label: 'Touchscreen Driver', type: 'checkbox', checked: !!touch.proc, click: (i) => {
         config.touch = i.checked; save(); if (i.checked) touch.start(); else touch.stop(); menu();
       } }] : []),
+      askItem,
       { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { type: 'separator' }, { role: 'quit' },
     ] }] : []),
     { label: 'File', submenu: [
       { label: 'New Window', accelerator: 'CmdOrCtrl+N', click: newWindow },
       { label: 'Close Window', accelerator: 'CmdOrCtrl+W', role: 'close' },
-      ...(mac ? [] : [{ label: 'Server address…', click: askServer }, { type: 'separator' }, { role: 'quit' }]),
+      ...(mac ? [] : [{ type: 'separator' }, connectItem, askItem, { type: 'separator' }, { role: 'quit' }]),
     ] },
-    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    // Copy and paste in Pult's text fields need these on a Mac.
+    { label: 'Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [
-      { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => f?.pultScreen && f.webContents.loadURL(pultUrl(f.pultScreen)) },
-      { role: 'toggleDevTools' }, { type: 'separator' },
+      { label: 'Reload', accelerator: 'CmdOrCtrl+Shift+R', enabled: !!pult, click: () => pult.webContents.loadURL(pultUrl(pult.pultScreen)) },
+      { label: 'Hide Mouse Pointer', type: 'checkbox', enabled: !!pult, checked: !!pult?.pultHidePointer, click: (i) => {
+        pult.pultHidePointer = i.checked; pointer(pult); save();
+      } },
+      { type: 'separator' },
       { role: 'togglefullscreen' },
-      { label: 'Move to Next Display', accelerator: 'CmdOrCtrl+Shift+D', enabled: !!f && screen.getAllDisplays().length > 1, click: () => nextDisplay(f) },
+      { label: 'Move to Next Display', accelerator: 'CmdOrCtrl+Shift+D', enabled: !!pult && screen.getAllDisplays().length > 1, click: () => nextDisplay(pult) },
+      { type: 'separator' },
+      { role: 'toggleDevTools' },
     ] },
     { label: 'Window', submenu: [
       { role: 'minimize' }, { role: 'zoom' }, ...(mac ? [{ role: 'front' }] : []), { type: 'separator' },
-      ...open.map((w) => ({ label: `Screen ${w.pultScreen}`, type: 'checkbox', checked: w === f, click: () => w.focus() })),
+      ...open.map((w) => ({ label: title(w.pultScreen), type: 'checkbox', checked: w === f, click: () => w.focus() })),
     ] },
   ]));
 }
 
-/** Same size and spot, on the next display; full screen stays full screen. */
+/** Same size and place on the next display; full screen stays full screen. */
 function nextDisplay(w) {
   const all = screen.getAllDisplays();
-  const here = screen.getDisplayMatching(w.getBounds());
+  const here = screen.getDisplayMatching(w.pultBounds);
   const to = all[(all.findIndex((d) => d.id === here.id) + 1) % all.length].workArea, from = here.workArea;
   const b = w.pultBounds;
   const width = Math.min(b.width, to.width), height = Math.min(b.height, to.height);
-  const nb = { x: to.x + Math.min(b.x - from.x, to.width - width), y: to.y + Math.min(b.y - from.y, to.height - height), width, height };
+  const nb = {
+    x: to.x + Math.max(0, Math.min(b.x - from.x, to.width - width)),
+    y: to.y + Math.max(0, Math.min(b.y - from.y, to.height - height)), width, height,
+  };
   const full = w.isFullScreen();
-  const move = () => { w.setBounds(nb); w.pultBounds = nb; if (full) setTimeout(() => w.setFullScreen(true), 50); save(); };
-  if (full) { w.once('leave-full-screen', move); w.setFullScreen(false); } else move();
+  const move = () => { w.setBounds(nb); w.pultBounds = nb; if (full) setTimeout(() => w.setFullScreen(true), 100); save(); };
+  if (full) { w.once('leave-full-screen', () => setTimeout(move, 100)); w.setFullScreen(false); } else move();
 }
 
 // ---- App ----
 
 function quit() { quitting = true; save(); app.quit(); }
-app.on('before-quit', () => { if (!quitting) { save(); quitting = true; } });
+app.on('before-quit', (e) => {
+  if (quitting) return;
+  if (pultWindows().length && !ask('Quit Pult?', 'Quit')) return e.preventDefault();
+  save();
+  quitting = true;
+});
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  // Started again (Dock, Finder): show the windows; none open makes one.
+  // Opened again (Dock, Finder): show the windows; with none, make one.
   app.on('second-instance', () => {
-    const ws = BrowserWindow.getAllWindows();
-    if (ws.length) ws.forEach((w) => { if (w.isMinimized()) w.restore(); w.show(); }), ws[0].focus(); else newWindow();
+    const ws = pultWindows();
+    if (!ws.length) return newWindow();
+    for (const w of ws) { if (w.isMinimized()) w.restore(); w.show(); }
+    ws[0].focus();
   });
   app.whenReady().then(() => {
     permissions();
     powerSaveBlocker.start('prevent-display-sleep');
     touch.start();
     menu();
-    if (!config.server) return askServer();
-    const saved = config.windows.length ? config.windows : [{ screen: 1 }];
-    for (const s of saved) openWindow(s.screen, s);
+    if (!config.server) return connect();
+    for (const s of config.windows.length ? config.windows : [{ screen: 1 }]) openWindow(s.screen, s);
     save();
   });
-  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) newWindow(); });
-  // Closing the last window keeps the app on a Mac, like other Mac apps.
-  app.on('window-all-closed', () => { if (process.platform !== 'darwin') quit(); });
+  app.on('activate', () => { if (!pultWindows().length && !connectWindow) newWindow(); });
+  // Closing the last window keeps the app running on a Mac, like other Mac apps.
+  app.on('window-all-closed', () => { if (!mac) quit(); });
 }

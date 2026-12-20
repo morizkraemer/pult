@@ -1,7 +1,7 @@
 // Touch driver for the iiyama ProLite T2234 (eGalax EXC7910) on macOS, which
 // has none of its own. One finger acts as the left mouse button: tap = click,
 // slide = drag. Two fingers scroll. In a Pult window opened with
-// scripts/kiosk.sh every finger arrives as a real touch instead. Follows the
+// scripts/pult.sh every finger arrives as a real touch instead. Follows the
 // display when it is moved, or rotated to 0 or 180 degrees.
 //
 //   swiftc -O scripts/touch-mac.swift -o target/touch-mac && target/touch-mac
@@ -34,108 +34,63 @@ func screenPoint(_ x: Int, _ y: Int) -> CGPoint? {
     return CGPoint(x: b.minX + u * (b.width - 1), y: b.minY + v * (b.height - 1))
 }
 
-/// The Chrome opened by scripts/kiosk.sh, reached over its DevTools port.
-final class Kiosk {
-    private let profile = ProcessInfo.processInfo.environment["PULT_KIOSK_PROFILE"] ?? NSHomeDirectory() + "/.config/pult-kiosk"
-    private var socket: URLSessionWebSocketTask?
-    private var connecting = false
-    private var pid: pid_t = 0
-    private var inner = CGSize.zero  // the page's size in CSS pixels
-    private var window = CGRect.zero
-    private var nextId = 1
+/// The Pult app (desktop/), when it started this driver with --pult. It
+/// writes where its Pult pages are to stdin, one line per change:
+/// "x y w h;x y w h" in global points. Touches on them go back on stdout as
+/// lines "@{json}", which the app hands to that page as real touches.
+final class PultApp {
+    let on = CommandLine.arguments.contains("--pult")
+    private let pid = getppid()
+    private var pages: [CGRect] = []
+    private var buffer = ""
 
     func start() {
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
-    }
-
-    private func tick() {
-        if socket != nil {
-            send("Runtime.evaluate", ["expression": "[innerWidth, innerHeight]", "returnByValue": true])
-            return
-        }
-        // Chrome writes its port, and "<host>-<pid>" as a link, into its profile.
-        guard !connecting,
-              let port = (try? String(contentsOfFile: profile + "/DevToolsActivePort", encoding: .utf8))?.split(separator: "\n").first.flatMap({ Int($0) }),
-              let lock = try? FileManager.default.destinationOfSymbolicLink(atPath: profile + "/SingletonLock"),
-              let owner = lock.split(separator: "-").last.flatMap({ pid_t($0) }), kill(owner, 0) == 0,
-              let url = URL(string: "http://127.0.0.1:\(port)/json/list") else { return }
-        connecting = true
-        URLSession.shared.dataTask(with: url) { data, _, _ in
-            let pages = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [[String: Any]]
-            let page = pages?.first { $0["type"] as? String == "page" }
+        guard on else { return }
+        FileHandle.standardInput.readabilityHandler = { h in
+            let data = h.availableData
             DispatchQueue.main.async {
-                self.connecting = false
-                guard let s = page?["webSocketDebuggerUrl"] as? String, let ws = URL(string: s), ws.host == "127.0.0.1" else { return }
-                self.pid = owner
-                let task = URLSession.shared.webSocketTask(with: ws)
-                self.socket = task
-                task.resume()
-                self.receive(task)
-                // Tells the page it has a touchscreen.
-                self.send("Emulation.setTouchEmulationEnabled", ["enabled": true, "maxTouchPoints": 10])
-                print("Pult kiosk window connected")
-                self.tick()
-            }
-        }.resume()
-    }
-
-    private func receive(_ task: URLSessionWebSocketTask) {
-        task.receive { result in
-            DispatchQueue.main.async {
-                guard task === self.socket else { return }
-                guard case .success(let message) = result else {
-                    self.socket = nil
-                    self.inner = .zero
-                    print("Pult kiosk window gone")
-                    return
-                }
-                if case .string(let text) = message,
-                   let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] {
-                    if let e = o["error"] { print("Chrome: \(e)") }
-                    let outer = (o["result"] as? [String: Any])?["result"] as? [String: Any]
-                    if let v = outer?["value"] as? [Double], v.count == 2 { self.inner = CGSize(width: v[0], height: v[1]) }
-                }
-                self.receive(task)
+                if data.isEmpty { release(); exit(0) }  // the app is gone
+                self.read(String(decoding: data, as: UTF8.self))
             }
         }
     }
 
-    private func send(_ method: String, _ params: [String: Any]) {
-        guard let data = try? JSONSerialization.data(withJSONObject: ["id": nextId, "method": method, "params": params]) else { return }
-        nextId += 1
-        socket?.send(.string(String(decoding: data, as: UTF8.self))) { _ in }
+    private func read(_ text: String) {
+        buffer += text
+        while let nl = buffer.firstIndex(of: "\n") {
+            let line = buffer[..<nl]
+            buffer.removeSubrange(...nl)
+            pages = line.split(separator: ";").compactMap { r in
+                let v = r.split(separator: " ").compactMap { Double($0) }
+                return v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : nil
+            }
+        }
     }
 
-    /// Whether the kiosk window is the one under this point.
+    /// Whether a Pult page is what is under this point (not another window
+    /// over it, not a title bar).
     func takes(_ p: CGPoint) -> Bool {
-        guard socket != nil, inner.width > 0,
+        guard on, pages.contains(where: { $0.contains(p) }),
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
         for w in list where w[kCGWindowLayer as String] as? Int == 0 {
             guard let d = w[kCGWindowBounds as String] as? NSDictionary, let b = CGRect(dictionaryRepresentation: d), b.contains(p) else { continue }
-            guard w[kCGWindowOwnerPID as String] as? pid_t == pid else { return false }
-            window = b
-            // The title bar, if there is one, stays with the mouse.
-            return p.y >= b.maxY - inner.height * b.width / inner.width
+            return w[kCGWindowOwnerPID as String] as? pid_t == pid
         }
         return false
     }
 
-    func activate() { NSRunningApplication(processIdentifier: pid)?.activate() }
-
-    func touch(_ type: String, _ fingers: [UInt8: CGPoint]) {
-        let k = inner.width / window.width
-        let top = window.maxY - inner.height / k
-        send("Input.dispatchTouchEvent", ["type": type, "touchPoints": fingers.sorted { $0.key < $1.key }.map {
-            ["x": ($0.value.x - window.minX) * k, "y": ($0.value.y - top) * k, "id": Int($0.key)]
-        }])
+    func touch(_ type: String, _ fingers: [UInt8: CGPoint], first: Bool = false) {
+        let list = fingers.sorted { $0.key < $1.key }.map { [Double($0.key), $0.value.x, $0.value.y] }
+        guard let data = try? JSONSerialization.data(withJSONObject: ["type": type, "first": first, "fingers": list]) else { return }
+        FileHandle.standardOutput.write(Data("@".utf8) + data + Data("\n".utf8))
     }
 }
-let kiosk = Kiosk()
-var kioskFingers: [UInt8: CGPoint] = [:]
+let pult = PultApp()
+var pultFingers: [UInt8: CGPoint] = [:]
 
 enum Mode {
     case idle
-    case kiosk  // every finger goes to the Pult window until all are up
+    case pult  // every finger goes to the Pult page until all are up
     case waiting(UInt8)  // one finger down, not clicked yet: a second may follow
     case mouse(UInt8)  // that finger holds the mouse button
     case scroll(UInt8, UInt8)
@@ -175,7 +130,7 @@ func release() {
         post(.leftMouseUp, last)
         print("up     \(Int(last.x)),\(Int(last.y))")
     }
-    if case .kiosk = mode { kiosk.touch("touchCancel", [:]) }
+    if case .pult = mode { pult.touch("touchCancel", [:]) }
     mode = .idle
 }
 
@@ -189,12 +144,11 @@ func update(_ fingers: [UInt8: CGPoint]) {
         start = p
         last = p
         touchCount += 1
-        if !printOnly, kiosk.takes(p) {
-            mode = .kiosk
-            kioskFingers = fingers
+        if !printOnly, pult.takes(p) {
+            mode = .pult
+            pultFingers = fingers
             print("touch  \(Int(p.x)),\(Int(p.y))")
-            kiosk.activate()
-            kiosk.touch("touchStart", fingers)
+            pult.touch("touchStart", fingers, first: true)
             return
         }
         mode = .waiting(id)
@@ -203,19 +157,19 @@ func update(_ fingers: [UInt8: CGPoint]) {
         DispatchQueue.main.asyncAfter(deadline: .now() + secondFingerTime) {
             if case .waiting(let id) = mode, touch == touchCount { press(id); drag(to: last, from: start) }
         }
-    case .kiosk:
-        if fingers == kioskFingers { return }
+    case .pult:
+        if fingers == pultFingers { return }
         // A release names the lifted fingers, the others name every finger down.
-        let lifted = kioskFingers.filter { fingers[$0.key] == nil }
+        let lifted = pultFingers.filter { fingers[$0.key] == nil }
         if fingers.isEmpty {
-            kiosk.touch("touchEnd", [:])
+            pult.touch("touchEnd", [:])
             mode = .idle
         } else {
-            if !lifted.isEmpty { kiosk.touch("touchEnd", lifted) }
-            let more = fingers.keys.contains { kioskFingers[$0] == nil }
-            kiosk.touch(more ? "touchStart" : "touchMove", fingers)
+            if !lifted.isEmpty { pult.touch("touchEnd", lifted) }
+            let more = fingers.keys.contains { pultFingers[$0] == nil }
+            pult.touch(more ? "touchStart" : "touchMove", fingers)
         }
-        kioskFingers = fingers
+        pultFingers = fingers
     case .waiting(let id):
         guard let p = fingers[id] else { press(id); release(); return }  // quick tap
         if let (other, q) = fingers.first(where: { $0.key != id }) {
@@ -274,7 +228,7 @@ if !printOnly, !CGPreflightPostEventAccess() {
     }
     // A running process may not notice the permission, so look again as a new one.
     sleep(3)
-    var args = [CommandLine.unsafeArgv[0], strdup("--waiting"), nil]
+    var args = CommandLine.arguments.filter { $0 != "--waiting" }.map { strdup($0) } + [strdup("--waiting"), nil]
     execv(CommandLine.unsafeArgv[0], &args)
     exit(1)
 }
@@ -301,6 +255,6 @@ let stops = [SIGINT, SIGTERM].map { sig -> DispatchSourceSignal in
     s.resume()
     return s
 }
-kiosk.start()
+pult.start()
 print(printOnly ? "printing touches" : "touch running, Ctrl+C stops it")
 CFRunLoopRun()

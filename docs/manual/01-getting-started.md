@@ -54,15 +54,25 @@ On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing
   open `https://<ip>:7443/pult.crt` and trust it on that device to never see
   the warning. `scripts/make-cert.sh <ip>` with mkcert makes one signed by a
   local CA instead (`--tls-cert certs/pult.pem --tls-key certs/pult-key.pem`).
-- **Touchscreen PC:** `scripts/kiosk.sh https://<ip>:7443` (Linux, macOS) or
-  `scripts\kiosk.ps1` (Windows) opens Pult full screen in Chrome kiosk mode,
-  with pinch zoom and swipe-back turned off. Leave with Alt+F4.
-- **iiyama ProLite T2234 on a Mac:** macOS has no driver for it. Build and
-  start the one in `scripts/touch-mac.swift` (commands at the top of the file)
-  and allow it under Privacy & Security > Accessibility. One finger works as
-  the mouse, two fingers scroll. In the window `scripts/kiosk.sh` opens, every
-  finger is a real touch (several faders at once, pinch).
-  `scripts/make-mac-app.sh http://<ip>:7400` makes a Pult app that opens it.
+- **Pult app (Mac):** `desktop/make-mac-app.sh` builds `~/Applications/Pult.app`,
+  Pult as its own app (no browser around it). On start it lists the pultd
+  servers announcing themselves on the network; tap one, it is remembered.
+  Every window is one screen: **File > New Window** (Cmd+N) opens the next
+  free screen number, and windows come back on their display, in full screen,
+  at the next start. Controllers work without the browser's prompts, the
+  display does not sleep, and every key except the app's own menu keys goes
+  to Pult. **View > Hide Mouse Pointer** for the touchscreen window,
+  **View > Move to Next Display** (Cmd+Shift+D), **Pult > Connect…** (Cmd+,)
+  for another pultd. Quitting asks first; the show keeps running on pultd.
+  The UI comes from pultd, so a new Pult UI needs no new app.
+- **iiyama ProLite T2234 on a Mac:** macOS has no driver for it; the Pult app
+  has one built in (**Pult > Touchscreen Driver**). Allow Pult under Privacy &
+  Security > Accessibility and Input Monitoring. On a Pult window every finger
+  is a real touch (several faders at once); elsewhere one finger works as the
+  mouse and two fingers scroll.
+- **Touchscreen PC (Linux, Windows):** `scripts/kiosk.sh https://<ip>:7443` or
+  `scripts\kiosk.ps1` opens Pult full screen in Chrome kiosk mode, with pinch
+  zoom and swipe-back turned off. Leave with Alt+F4.
 - **Menu > Network > This screen** shows touch support, wake lock and the
   round trip to the engine.
 

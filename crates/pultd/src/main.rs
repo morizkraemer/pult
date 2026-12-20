@@ -1,5 +1,6 @@
 //! pultd: the Pult engine daemon.
 
+mod announce;
 mod api;
 mod decks;
 mod engine;
@@ -236,6 +237,14 @@ async fn main() -> anyhow_free::Result {
             }
         },
     };
+    // Only reachable from this machine: nothing to announce.
+    if !args.listen.ip().is_loopback() {
+        announce::spawn(
+            app_state.engine.clone(),
+            args.listen.port(),
+            tls.as_ref().map(|_| args.https_listen.port()),
+        );
+    }
     let mut router = api::router(app_state, ui_dir);
     if let Some((cert, key)) = &tls {
         // The certificate, for screens that want to trust it for good.

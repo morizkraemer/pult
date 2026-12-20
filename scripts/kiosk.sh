@@ -10,9 +10,8 @@
 # ~/.config/pult-kiosk (separate from your own browsing), so the flags apply
 # even while another Chrome window is open.
 #
-# On a Mac with a touchscreen driven by scripts/touch-mac.swift, Chrome opens a
-# DevTools port (this computer only) through which the driver sends touches.
 # PULT_KIOSK_POSITION=1470,0 opens the window on the screen at that position.
+# On a Mac, the Pult app (desktop/) does all this and more, touch included.
 #
 # For a show machine also: turn off screen blanking / sleep in the OS
 # settings, and map the touchscreen to the right monitor on X11
@@ -55,9 +54,6 @@ esac
 # Native touch under Wayland.
 if [[ "$(uname)" == Linux && -n "${WAYLAND_DISPLAY:-}" ]]; then
   flags+=(--ozone-platform=wayland)
-fi
-if [[ "$(uname)" == Darwin ]]; then
-  flags+=(--remote-debugging-port=0 --remote-debugging-address=127.0.0.1)
 fi
 if [[ -n "${PULT_KIOSK_POSITION:-}" ]]; then
   flags+=("--window-position=$PULT_KIOSK_POSITION")

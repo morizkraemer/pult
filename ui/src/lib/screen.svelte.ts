@@ -85,6 +85,12 @@ class Screens {
   setNumber(n: number) {
     this.number = Math.max(1, Math.min(99, Math.round(n)));
     try { localStorage.setItem(STORAGE_KEY, String(this.number)); } catch { /* private mode */ }
+    // A ?screen= address follows, so a reload (and the Pult app) keep it.
+    if (typeof location !== 'undefined' && screenFromQuery(location.search) !== null) {
+      const u = new URL(location.href);
+      u.searchParams.set('screen', String(this.number));
+      history.replaceState(history.state, '', u);
+    }
     this.popup = null;
   }
 
