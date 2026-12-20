@@ -706,6 +706,8 @@ pub(crate) struct CueValue {
     pub out: (f32, f32),
     /// Index of the cue that stored it.
     pub src: usize,
+    /// Index of the line (in that cue) that set it: the later line wins.
+    pub line: usize,
 }
 
 /// Values of a cue, own and tracked.
@@ -775,7 +777,7 @@ fn lay_cue<'a>(
     mut statics: Option<&mut CueValues>,
     mut phasers: Option<&mut PhaserLayers<'a>>,
 ) {
-    for line in &cue.lines {
+    for (li, line) in cue.lines.iter().enumerate() {
         if let Some(r) = release_keys(show, line) {
             if let Some(out) = statics.as_deref_mut() {
                 apply_release(out, r.clone());
@@ -843,6 +845,7 @@ fn lay_cue<'a>(
                         timing,
                         out: out_t,
                         src: ci,
+                        line: li,
                     },
                 );
             }
@@ -1871,6 +1874,10 @@ pub struct TrackCue {
     pub released: BTreeMap<FixtureId, Vec<Attribute>>,
     /// Attributes this cue's own lines release.
     pub own_release: BTreeMap<FixtureId, Vec<Attribute>>,
+    /// For each own or tracked value, the line that set it: (index of the
+    /// line in its cue, preset id when that line calls a preset). The cue
+    /// is this one for own values, `source` for tracked ones.
+    pub lines: BTreeMap<FixtureId, BTreeMap<Attribute, (usize, Option<crate::model::PresetId>)>>,
     /// The cue's tracking settings.
     #[serde(skip_serializing_if = "Assert::is_none")]
     pub assert: Assert,
@@ -1904,6 +1911,14 @@ pub fn track_sheet(show: &Show, seq: &Sequence) -> Vec<TrackCue> {
             ..Default::default()
         };
         for ((f, a), c) in values.iter() {
+            let preset = match seq.cues[c.src].lines.get(c.line).map(|l| &l.content) {
+                Some(crate::model::LineContent::Preset(p)) => Some(*p),
+                _ => None,
+            };
+            t.lines
+                .entry(*f)
+                .or_default()
+                .insert(a.clone(), (c.line, preset));
             if c.own {
                 t.own.entry(*f).or_default().insert(a.clone(), c.v);
                 if tracked_in
