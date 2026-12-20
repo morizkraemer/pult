@@ -223,8 +223,8 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
   value). A number is written into the line that holds the value, so the
   cue keeps its lines. **Cue only** (tracking sequences) keeps the next cue
   as it was. Values set by the line selected in **Lines** are marked.
-- Title bar: **Values** shows or hides the panel on the right (same as
-  the window setting); **Settings** opens the [sequence settings](#sequence-settings)
+- The sequence's row above the cue list: **Values** shows or hides the
+  panel on the right (same as the window setting); **Settings** opens the [sequence settings](#sequence-settings)
   pop-up.
 
 There are no button rows. As in MA3 you press the command key, then tap: 
@@ -261,7 +261,7 @@ Window settings:
 |---------|---------|
 | Shows | Selected sequence, or one fixed sequence |
 | Panels | Cue list and Values · Cue list and Values without Cue settings · Cue list only (playback) |
-| Values | Show it · Hide it (also the **Values** key in the title bar) |
+| Values | Show it · Hide it (also the **Values** button above the cue list) |
 | Selected cue | Selected (tap a cue) · Last Go (each Go selects the cue it went to, MA3 LastGo) |
 | Rows | Big (touch) · Normal |
 | Tap a selected cue again | Edit the tapped cell · Go to the cue (live) |
@@ -321,8 +321,8 @@ per-fixture values.
 
 ## Sequence settings
 
-Set in the sequence settings pop-up (**Settings** in the *Sequence sheet*'s
-title bar, a tap on the Off row's name, or `Edit Sequence 2`, as in MA3) or in
+Set in the sequence settings pop-up (**Settings** above the *Sequence sheet*'s
+cue list, a tap on the Off row's name, or `Edit Sequence 2`, as in MA3) or in
 [executor settings](08-executors-and-pages.md#executor-settings). In the
 pop-up each setting is one tile, lit green when on; tap to toggle. Value tiles
 (Priority, Off fade, masters) show the value under the name; tap to change it.
