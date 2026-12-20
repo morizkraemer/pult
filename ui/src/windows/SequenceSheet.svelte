@@ -767,7 +767,7 @@
     {#if editing}<span class="yl">Blind edit</span>{/if}
   </div>
   {#if view === 'lines'}{@render linesTable(s)}
-  {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracked={showTracked} />
+  {:else if view === 'content'}<CueContent sequence={q.id} number={cue?.number ?? null} tracked={showTracked} onshowline={(n, i) => { const c = q.cues.find((x) => x.number === n); if (c) { pick(c); selLine = i; view = 'lines'; } }} />
   {:else}<div class="tscroll" use:scrollbar>{@render tiles(cueTiles, side ? 2 : Math.max(4, Math.floor(W / 180)))}</div>{/if}
 {/snippet}
 <!-- A tap anywhere else takes the Add arm away. -->
