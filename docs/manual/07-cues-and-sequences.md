@@ -216,7 +216,7 @@ The *Sequence sheet* window (MA3's name; Pult called the editing version
   Preset values show the preset's name in cyan. **Show tracked** off shows
   only what the cue itself stores. Tap a value to see where it comes from
   (cue, line, preset); **Show line** jumps to that line in **Lines**.
-- Title bar: **Side panel** shows or hides the panel on the right (same as
+- Title bar: **Values** shows or hides the panel on the right (same as
   the window setting); **Settings** opens the [sequence settings](#sequence-settings)
   pop-up.
 
@@ -233,10 +233,10 @@ tap the **Label** tile): when their names differ the field starts empty
 (**Mixed**) and only what you type goes to all of them. Leaving a name field
 without changing it stores nothing.
 
-The cue list sits on the left, the side panel on the right (like MA3's
+The cue list sits on the left, the **Values** panel on the right (like MA3's
 Content sheet with its cue list). The panel shows the selected cue as
 **Lines**, **Content** or **Cue settings**; tap one at the top of the panel.
-With the side panel hidden the cue list takes the whole width and shows more
+With **Values** hidden the cue list takes the whole width and shows more
 columns. Drag the divider between list and panel to share the width your way;
 the window keeps it. Double-click it to go back to 36 %. On a small window the
 panel slides over the list; the cue numbers stay visible on the left.
@@ -249,8 +249,8 @@ Window settings:
 | Setting | Choices |
 |---------|---------|
 | Shows | Selected sequence, or one fixed sequence |
-| Panels | Cue list and side panel · Cue list and side panel without Cue settings · Cue list only (playback) |
-| Side panel | Show it · Hide it (also the **Side panel** key in the title bar) |
+| Panels | Cue list and Values · Cue list and Values without Cue settings · Cue list only (playback) |
+| Values | Show it · Hide it (also the **Values** key in the title bar) |
 | Rows | Big (touch) · Normal |
 | Tap a selected cue again | Edit the tapped cell · Go to the cue (live) |
 | Follow current cue | Auto · Off |
