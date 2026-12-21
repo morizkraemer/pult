@@ -4,6 +4,7 @@
   import { engine } from '../lib/engine.svelte';
   import Window from '../components/Window.svelte';
   import NewShowPopup from '../components/NewShowPopup.svelte';
+  import { psrSource } from '../lib/psrSource.svelte';
 
   type Version = { version: number; path: string };
   type ShowInfo = { slug: string; name: string; latest: number; versions: number };
@@ -19,6 +20,22 @@
   let newShow = $state(false);
   let uploaded = $state<string | null>(null);
   let fileInput: HTMLInputElement;
+  let psrInput: HTMLInputElement;
+  // Partial show read (MA3 Show Creator > Partial Show Read) from a saved show or a file on this device.
+  function importShow(s: ShowInfo) {
+    act(async () => {
+      const r = await engine.send({ cmd: 'read_show', name: s.name });
+      await psrSource.open(r.file, `${s.name} ${vname(r.version)}`);
+      return '';
+    });
+  }
+  async function importFile(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    await act(async () => { await psrSource.open(await file.text(), file.name); return ''; });
+  }
 
   function saveFile(name: string, text: string) {
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -67,7 +84,7 @@
   $effect(() => { if (engine.connected) refresh(); });
 
   async function act(f: () => Promise<string>) {
-    try { msg = { text: await f(), error: false }; }
+    try { const text = await f(); msg = text ? { text, error: false } : null; }
     catch (e) { msg = { text: (e as Error).message, error: true }; }
     await refresh();
   }
@@ -102,6 +119,8 @@
         <button type="button" class="tile c" onclick={downloadCurrent}>Download</button>
         <button type="button" class="tile c" onclick={() => fileInput.click()}>Upload</button>
         <input type="file" accept=".json,application/json" hidden bind:this={fileInput} onchange={upload} />
+        <button type="button" class="tile c" onclick={() => psrInput.click()}>Import from file</button>
+        <input type="file" accept=".json,application/json" hidden bind:this={psrInput} onchange={importFile} />
         {#if msg}<span class={msg.error ? 'err' : 'pb'}>{msg.text}</span>{/if}
       </div>
     </Window>
@@ -112,7 +131,7 @@
           {#each shows as s (s.slug)}
             <tr class={s.name === show?.name ? 'cur' : ''} class:new={uploaded === s.slug}>
               <td>{s.name}</td><td class="m">{vname(s.latest)}</td><td class="m">{s.versions}</td>
-              <td class="act"><div class="acts"><button type="button" class="tile c dl" onclick={() => downloadShow(s)}>Download</button><button type="button" class="tile c load" class:sel={confirmShow === s.slug} onclick={() => loadShow(s)}>{confirmShow === s.slug ? 'Tap again to load' : 'Load latest'}</button></div></td>
+              <td class="act"><div class="acts">{#if s.name !== show?.name}<button type="button" class="tile c dl" onclick={() => importShow(s)}>Import</button>{/if}<button type="button" class="tile c dl" onclick={() => downloadShow(s)}>Download</button><button type="button" class="tile c load" class:sel={confirmShow === s.slug} onclick={() => loadShow(s)}>{confirmShow === s.slug ? 'Tap again to load' : 'Load latest'}</button></div></td>
             </tr>
           {:else}
             <tr><td colspan="4" class="dim">No saved shows yet.</td></tr>
@@ -161,10 +180,10 @@
   .btns span { padding-left: 10px; }
   .act { text-align: right; }
   .acts { display: flex; justify-content: flex-end; }
-  .load { height: 40px; width: 140px; }
+  .load { height: 40px; width: 116px; }
   .kv .name { font-size: 22px; font-weight: 600; line-height: 1.1; }
   .xs { height: 28px; font-size: 11px; padding: 0 8px; }
-  .dl { height: 40px; width: 100px; margin-right: 2px; }
+  .dl { height: 40px; width: 84px; margin-right: 2px; }
   tr.new td { box-shadow: inset 0 0 0 999px rgba(80, 200, 120, 0.12); }
   @media (max-width: 900px) { .page { flex-direction: column; overflow: auto; } }
 </style>

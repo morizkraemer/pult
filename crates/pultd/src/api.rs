@@ -57,6 +57,12 @@ pub enum Command {
     ImportShow {
         file: String,
     },
+    /// Partial show read, first step: another show file's pool objects,
+    /// what each uses and how its fixtures match this show (read only;
+    /// the read itself is the `read_objects` edit).
+    ScanShow {
+        file: String,
+    },
     /// This machine's IPv4 interfaces, for picking the output interface.
     ListInterfaces,
     /// What happens when a group or preset change leaves cooked cues out

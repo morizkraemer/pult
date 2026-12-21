@@ -386,6 +386,12 @@ pub enum Edit {
     /// occupied slot needs `mode` (MA3 Copy /Overwrite or /Merge); the
     /// target keeps its slot, so everything that uses it gets the new
     /// content.
+    /// Partial show read: pool objects from another show file (see
+    /// [`crate::psr`]). Answers what was read and what was left out.
+    ReadObjects {
+        file: String,
+        picks: Vec<crate::psr::Pick>,
+    },
     CopyPoolItem {
         pool: Pool,
         from: u32,
@@ -436,7 +442,7 @@ pub enum Edit {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Pool {
     Group,
@@ -448,7 +454,7 @@ pub enum Pool {
 }
 
 /// What Copy does with an occupied target slot (MA3 asks in a pop-up).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum CopyMode {
     /// Refuse: the target must be empty.
@@ -1567,6 +1573,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         Edit::MovePoolItem { pool, from, to } => {
             copy_pool_item(show, pool, from, to, true, CopyMode::Empty)?
         }
+        Edit::ReadObjects { file, picks } => {
+            let src = crate::psr::parse(file.as_bytes())?;
+            let report = crate::psr::read(show, src, &picks)?;
+            return Ok(json!(report));
+        }
     }
     Ok(Value::Null)
 }
@@ -1580,26 +1591,195 @@ fn copy_pool_item(
     moving: bool,
     mode: CopyMode,
 ) -> Result<(), EditError> {
-    let taken =
-        |what: &str| EditError::Invalid(format!("{what} {to} is not empty: delete it first"));
-    // Copy onto an occupied slot with /Overwrite or /Merge.
-    let into = !moving && mode != CopyMode::Empty;
     if to == 0 {
         return Err(EditError::Invalid("pool slots start at 1".into()));
     }
+    let obj = PoolObject::of(show, pool, from)?;
+    if obj.slot() == to {
+        return Ok(());
+    }
+    if !moving {
+        place(show, obj, to, mode)?;
+        return Ok(());
+    }
+    if obj.slot_taken(show, to) {
+        return Err(PoolObject::taken(pool, to));
+    }
     match pool {
         Pool::Group => {
-            let mut g = show
-                .group(from)
-                .ok_or_else(|| unknown("group", from))?
-                .clone();
-            if from == to {
-                return Ok(());
-            }
-            if let Some(t) = show.groups.iter_mut().find(|x| x.id == to) {
-                if !into {
-                    return Err(taken("group"));
+            remove(&mut show.groups, |x| x.id == from);
+            for_lines(show, |l| {
+                if l.target == Target::Group(from) {
+                    l.target = Target::Group(to);
                 }
+            });
+            for e in &mut show.executors {
+                if e.assignment == Assignment::GroupMaster(from) {
+                    e.assignment = Assignment::GroupMaster(to);
+                }
+            }
+        }
+        Pool::Sequence => {
+            remove(&mut show.sequences, |x| x.id == from);
+            for e in &mut show.executors {
+                if e.assignment == Assignment::Sequence(from) {
+                    e.assignment = Assignment::Sequence(to);
+                }
+            }
+        }
+        Pool::Preset => {
+            // A preset keeps its id (cue lines follow it) and changes number.
+            let number = preset_number(to)?;
+            let p = show
+                .presets
+                .iter_mut()
+                .find(|p| p.id == from)
+                .expect("checked above");
+            p.number = Some(number);
+            return Ok(());
+        }
+        Pool::Shape => {
+            remove(&mut show.shapes, |x| x.id == from);
+            let follow = |p: &mut Phaser| {
+                if p.shape == Some(from) {
+                    p.shape = Some(to);
+                }
+            };
+            for p in &mut show.presets {
+                follow(&mut p.content);
+            }
+            for_lines(show, |l| {
+                if let LineContent::Phaser(ph) = &mut l.content {
+                    follow(ph);
+                }
+            });
+        }
+        Pool::Matricks => {
+            remove(&mut show.matricks, |x| x.id == from);
+            for_lines(show, |l| {
+                if l.matricks_pool == Some(from) {
+                    l.matricks_pool = Some(to);
+                }
+            });
+        }
+        Pool::Appearance => {
+            remove(&mut show.appearances, |x| x.id == from);
+            // Everything that wore it keeps wearing it.
+            show.for_appearance_refs(|r| {
+                if *r == Some(from) {
+                    *r = Some(to);
+                }
+            });
+        }
+    }
+    place(show, obj, to, CopyMode::Empty)?;
+    Ok(())
+}
+
+fn preset_number(to: u32) -> Result<u16, EditError> {
+    u16::try_from(to).map_err(|_| EditError::Invalid(format!("no preset number {to}")))
+}
+
+/// One pool object, taken out of a show to be put into a slot (Copy, Move,
+/// Partial show read).
+#[derive(Debug, Clone)]
+pub(crate) enum PoolObject {
+    Group(Group),
+    Sequence(Sequence),
+    Preset(Preset),
+    Shape(crate::shape::Shape),
+    Matricks(MatricksObject),
+    Appearance(crate::appearance::Appearance),
+}
+
+impl PoolObject {
+    /// A copy of pool object `id` (presets: the preset's id).
+    pub(crate) fn of(show: &Show, pool: Pool, id: u32) -> Result<PoolObject, EditError> {
+        Ok(match pool {
+            Pool::Group => PoolObject::Group(show.group(id).ok_or_else(|| unknown("group", id))?.clone()),
+            Pool::Sequence => PoolObject::Sequence(
+                show.sequence(id).ok_or_else(|| unknown("sequence", id))?.clone(),
+            ),
+            Pool::Preset => PoolObject::Preset(show.preset(id).ok_or_else(|| unknown("preset", id))?.clone()),
+            Pool::Shape => PoolObject::Shape(show.shape(id).ok_or_else(|| unknown("shape", id))?.clone()),
+            Pool::Matricks => PoolObject::Matricks(
+                show.matricks_object(id)
+                    .ok_or_else(|| unknown("MAtricks", id))?
+                    .clone(),
+            ),
+            Pool::Appearance => PoolObject::Appearance(
+                show.appearance(id).ok_or_else(|| unknown("appearance", id))?.clone(),
+            ),
+        })
+    }
+
+    /// The slot it sits in: its number in its pool.
+    pub(crate) fn slot(&self) -> u32 {
+        match self {
+            PoolObject::Group(x) => x.id,
+            PoolObject::Sequence(x) => x.id,
+            PoolObject::Preset(x) => x.pool_number(),
+            PoolObject::Shape(x) => x.id,
+            PoolObject::Matricks(x) => x.id,
+            PoolObject::Appearance(x) => x.id,
+        }
+    }
+
+    /// True when slot `to` of this object's pool holds something.
+    pub(crate) fn slot_taken(&self, show: &Show, to: u32) -> bool {
+        match self {
+            PoolObject::Group(_) => show.group(to).is_some(),
+            PoolObject::Sequence(_) => show.sequence(to).is_some(),
+            PoolObject::Preset(p) => show
+                .presets
+                .iter()
+                .any(|x| x.kind == p.kind && x.pool_number() == to),
+            PoolObject::Shape(_) => show.shape(to).is_some(),
+            PoolObject::Matricks(_) => show.matricks_object(to).is_some(),
+            PoolObject::Appearance(_) => show.appearance(to).is_some(),
+        }
+    }
+
+    fn taken(pool: Pool, to: u32) -> EditError {
+        let what = match pool {
+            Pool::Group => "group",
+            Pool::Sequence => "sequence",
+            Pool::Preset => "preset",
+            Pool::Shape => "shape",
+            Pool::Matricks => "MAtricks",
+            Pool::Appearance => "appearance",
+        };
+        EditError::Invalid(format!("{what} {to} is not empty: delete it first"))
+    }
+
+    fn pool(&self) -> Pool {
+        match self {
+            PoolObject::Group(_) => Pool::Group,
+            PoolObject::Sequence(_) => Pool::Sequence,
+            PoolObject::Preset(_) => Pool::Preset,
+            PoolObject::Shape(_) => Pool::Shape,
+            PoolObject::Matricks(_) => Pool::Matricks,
+            PoolObject::Appearance(_) => Pool::Appearance,
+        }
+    }
+}
+
+/// Puts `obj` into slot `to` of its pool. An empty slot gets it; an
+/// occupied one needs `mode`: Overwrite replaces the content (the target
+/// keeps its name only when `obj` has none), Merge adds to it (groups,
+/// presets, sequences; the other pools hold one thing and overwrite).
+/// Answers the id the object has in `show` (a new preset gets a new id).
+pub(crate) fn place(show: &mut Show, obj: PoolObject, to: u32, mode: CopyMode) -> Result<u32, EditError> {
+    if to == 0 {
+        return Err(EditError::Invalid("pool slots start at 1".into()));
+    }
+    if obj.slot_taken(show, to) && mode == CopyMode::Empty {
+        return Err(PoolObject::taken(obj.pool(), to));
+    }
+    let keep_name = |own: String, old: &str| if own.is_empty() { old.to_string() } else { own };
+    match obj {
+        PoolObject::Group(mut g) => {
+            if let Some(t) = show.groups.iter_mut().find(|x| x.id == to) {
                 if mode == CopyMode::Merge {
                     let grid = t.grid.len() == t.fixtures.len() && g.grid.len() == g.fixtures.len();
                     for (i, f) in g.fixtures.iter().enumerate() {
@@ -1616,83 +1796,35 @@ fn copy_pool_item(
                 } else {
                     t.fixtures = g.fixtures;
                     t.grid = g.grid;
-                    if !g.name.is_empty() {
-                        t.name = g.name;
-                    }
+                    t.name = keep_name(g.name, &t.name);
                 }
-                return Ok(());
+                return Ok(to);
             }
             g.id = to;
-            if moving {
-                remove(&mut show.groups, |x| x.id == from);
-                for_lines(show, |l| {
-                    if l.target == Target::Group(from) {
-                        l.target = Target::Group(to);
-                    }
-                });
-                for e in &mut show.executors {
-                    if e.assignment == Assignment::GroupMaster(from) {
-                        e.assignment = Assignment::GroupMaster(to);
-                    }
-                }
-            }
             show.groups.push(g);
             show.groups.sort_by_key(|x| x.id);
         }
-        Pool::Sequence => {
-            let mut s = show
-                .sequence(from)
-                .ok_or_else(|| unknown("sequence", from))?
-                .clone();
-            if from == to {
-                return Ok(());
-            }
+        PoolObject::Sequence(mut s) => {
             if let Some(t) = show.sequences.iter_mut().find(|x| x.id == to) {
-                if !into {
-                    return Err(taken("sequence"));
-                }
                 if mode == CopyMode::Merge {
                     merge_cues(t, s.cues);
                 } else {
-                    let name = if s.name.is_empty() {
-                        t.name.clone()
-                    } else {
-                        s.name.clone()
-                    };
+                    let name = keep_name(s.name, &t.name);
                     *t = Sequence { id: to, name, ..s };
                 }
-                return Ok(());
+                return Ok(to);
             }
             s.id = to;
-            if moving {
-                remove(&mut show.sequences, |x| x.id == from);
-                for e in &mut show.executors {
-                    if e.assignment == Assignment::Sequence(from) {
-                        e.assignment = Assignment::Sequence(to);
-                    }
-                }
-            }
             show.sequences.push(s);
             show.sequences.sort_by_key(|x| x.id);
         }
-        Pool::Preset => {
-            let src = show
-                .preset(from)
-                .ok_or_else(|| unknown("preset", from))?
-                .clone();
-            let number = u16::try_from(to)
-                .map_err(|_| EditError::Invalid(format!("no preset number {to}")))?;
-            if src.pool_number() == to {
-                return Ok(());
-            }
+        PoolObject::Preset(src) => {
+            let number = preset_number(to)?;
             if let Some(t) = show
                 .presets
                 .iter_mut()
                 .find(|p| p.kind == src.kind && p.pool_number() == to)
             {
-                if moving || !into {
-                    return Err(taken("preset"));
-                }
                 if mode == CopyMode::Merge {
                     // A phaser in the source replaces the target's; the
                     // source's fixed values win over the target's.
@@ -1704,11 +1836,7 @@ fn copy_pool_item(
                         t.put_fixed(&level, &a, v);
                     }
                 } else {
-                    let name = if src.name.is_empty() {
-                        t.name.clone()
-                    } else {
-                        src.name
-                    };
+                    let name = keep_name(src.name, &t.name);
                     *t = Preset {
                         id: t.id,
                         number: t.number,
@@ -1716,134 +1844,48 @@ fn copy_pool_item(
                         ..src
                     };
                 }
-                return Ok(());
+                return Ok(t.id);
             }
-            if moving {
-                let p = show
-                    .presets
-                    .iter_mut()
-                    .find(|p| p.id == from)
-                    .expect("checked above");
-                p.number = Some(number);
-            } else {
-                let id = show.presets.iter().map(|p| p.id).max().unwrap_or(0) + 1;
-                show.presets.push(Preset {
-                    id,
-                    number: Some(number),
-                    ..src
-                });
-            }
+            let id = show.presets.iter().map(|p| p.id).max().unwrap_or(0) + 1;
+            show.presets.push(Preset {
+                id,
+                number: Some(number),
+                ..src
+            });
+            return Ok(id);
         }
-        Pool::Shape => {
-            let mut sh = show
-                .shape(from)
-                .ok_or_else(|| unknown("shape", from))?
-                .clone();
-            if from == to {
-                return Ok(());
-            }
+        PoolObject::Shape(sh) => {
+            // A shape is one curve: Merge has nothing to add, so it overwrites.
             if let Some(t) = show.shapes.iter_mut().find(|x| x.id == to) {
-                if !into {
-                    return Err(taken("shape"));
-                }
-                // A shape is one curve: Merge has nothing to add, so it overwrites.
-                let name = if sh.name.is_empty() {
-                    t.name.clone()
-                } else {
-                    sh.name
-                };
+                let name = keep_name(sh.name, &t.name);
                 *t = crate::shape::Shape { id: to, name, ..sh };
-                return Ok(());
+                return Ok(to);
             }
-            sh.id = to;
-            if moving {
-                remove(&mut show.shapes, |x| x.id == from);
-                let follow = |p: &mut Phaser| {
-                    if p.shape == Some(from) {
-                        p.shape = Some(to);
-                    }
-                };
-                for p in &mut show.presets {
-                    follow(&mut p.content);
-                }
-                for_lines(show, |l| {
-                    if let LineContent::Phaser(ph) = &mut l.content {
-                        follow(ph);
-                    }
-                });
-            }
-            show.shapes.push(sh);
+            show.shapes.push(crate::shape::Shape { id: to, ..sh });
             show.shapes.sort_by_key(|x| x.id);
         }
-        Pool::Matricks => {
-            let mut m = show
-                .matricks_object(from)
-                .ok_or_else(|| unknown("MAtricks", from))?
-                .clone();
-            if from == to {
-                return Ok(());
-            }
+        PoolObject::Matricks(m) => {
+            // One set of settings: Merge has nothing to add, so it overwrites.
             if let Some(t) = show.matricks.iter_mut().find(|x| x.id == to) {
-                if !into {
-                    return Err(taken("MAtricks"));
-                }
-                // One set of settings: Merge has nothing to add, so it overwrites.
-                let name = if m.name.is_empty() {
-                    t.name.clone()
-                } else {
-                    m.name
-                };
+                let name = keep_name(m.name, &t.name);
                 *t = MatricksObject { id: to, name, ..m };
-                return Ok(());
+                return Ok(to);
             }
-            m.id = to;
-            if moving {
-                remove(&mut show.matricks, |x| x.id == from);
-                for_lines(show, |l| {
-                    if l.matricks_pool == Some(from) {
-                        l.matricks_pool = Some(to);
-                    }
-                });
-            }
-            show.matricks.push(m);
+            show.matricks.push(MatricksObject { id: to, ..m });
             show.matricks.sort_by_key(|x| x.id);
         }
-        Pool::Appearance => {
-            let mut a = show
-                .appearance(from)
-                .ok_or_else(|| unknown("appearance", from))?
-                .clone();
-            if from == to {
-                return Ok(());
-            }
+        PoolObject::Appearance(a) => {
+            // One look: Merge has nothing to add, so it overwrites.
             if let Some(t) = show.appearances.iter_mut().find(|x| x.id == to) {
-                if !into {
-                    return Err(taken("appearance"));
-                }
-                // One look: Merge has nothing to add, so it overwrites.
-                let name = if a.name.is_empty() {
-                    t.name.clone()
-                } else {
-                    a.name
-                };
+                let name = keep_name(a.name, &t.name);
                 *t = crate::appearance::Appearance { id: to, name, ..a };
-                return Ok(());
+                return Ok(to);
             }
-            a.id = to;
-            if moving {
-                remove(&mut show.appearances, |x| x.id == from);
-                // Everything that wore it keeps wearing it.
-                show.for_appearance_refs(|r| {
-                    if *r == Some(from) {
-                        *r = Some(to);
-                    }
-                });
-            }
-            show.appearances.push(a);
+            show.appearances.push(crate::appearance::Appearance { id: to, ..a });
             show.appearances.sort_by_key(|x| x.id);
         }
     }
-    Ok(())
+    Ok(to)
 }
 
 /// Copy Sequence a At b /Merge: cues of `b` with a number `a` also has get

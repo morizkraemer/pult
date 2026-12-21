@@ -4,6 +4,7 @@
   import { screens, type Menu } from '../lib/screen.svelte';
   import Patch from '../views/Patch.svelte';
   import Backup from '../views/Backup.svelte';
+  import PartialShowRead from '../views/PartialShowRead.svelte';
   import Output from '../views/Output.svelte';
   import Network from '../views/Network.svelte';
   import Mapping from '../views/Mapping.svelte';
@@ -26,7 +27,9 @@
 <div class="menu">
   <div class="mt">
     <b>Menu</b>
-    {#each TABS as t}<button type="button" class="tab" class:on={screens.menu === t.id} onclick={() => (screens.menu = t.id)}>{t.name}</button>{/each}
+    {#each TABS as t}<button type="button" class="tab" class:on={screens.menu === t.id} onclick={() => (screens.menu = t.id)}>{t.name}</button>
+      <!-- MA3 keeps Partial Show Read inside Show Creator: Pult opens it from Backup, so its tab shows only while it is open. -->
+      {#if t.id === 'backup' && screens.menu === 'psr'}<button type="button" class="tab on">Partial show read</button>{/if}{/each}
     <!-- MA3 Store Settings is a pop-up, not a Menu page: it opens over the screen. -->
     <button type="button" class="tab" onclick={() => { screens.menu = null; storePrefs.open = true; }}>Store settings</button>
     <!-- MA3 locks from the power menu; Pult has none, so Lock sits here (and in the header). -->
@@ -37,6 +40,7 @@
   <div class="mb">
     {#if screens.menu === 'patch'}<Patch />
     {:else if screens.menu === 'backup'}<Backup />
+    {:else if screens.menu === 'psr'}<PartialShowRead />
     {:else if screens.menu === 'output'}<Output />
     {:else if screens.menu === 'network'}<Network />
     {:else if screens.menu === 'mapping'}<Mapping />

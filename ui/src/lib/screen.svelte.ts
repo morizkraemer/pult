@@ -45,7 +45,7 @@ export type Popup =
   /** A view's settings: name, Lock (Edit View n, Settings swipe on the Views pool). */
   | { kind: 'view'; id: number }
   | null;
-export type Menu = 'backup' | 'patch' | 'output' | 'mapping' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
+export type Menu = 'backup' | 'psr' | 'patch' | 'output' | 'mapping' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */
 type Pending = { json: string; value: unknown; until: number };

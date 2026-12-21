@@ -1123,6 +1123,10 @@ impl Engine {
                     "version": info.version,
                 }));
             }
+            Command::ScanShow { file } => {
+                let src = pult_core::psr::parse(file.as_bytes()).map_err(|e| e.to_string())?;
+                return Ok(json!(pult_core::psr::scan(&self.show, &src)));
+            }
             Command::SetRecook { ask } => {
                 self.ask_recook = ask;
                 if !ask {
