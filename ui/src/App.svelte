@@ -152,6 +152,9 @@
 <div class="app">
   {#if scr.bars.header !== false}
   <header>
+    <!-- Status on the left gives way (clips) when the screen is narrow, so the keys on the right,
+         Menu above all, always stay on screen (iPad: Menu was cut off). -->
+    <div class="info">
     <span class="brand">Pult</span>
     <button type="button" class="hl" onclick={() => (screens.menu = 'backup')}>Show <span class="m bright">{snap?.show.name ?? '…'}{snap?.show.version ? `.v${String(snap.show.version).padStart(4, '0')}` : ''}{snap?.show.dirty ? ' *' : ''}</span></button>
     <span>Screen <span class="m bright">{screens.number}</span>{#if !rights.full} <span class="yl">· {RIGHTS.find((r) => r.id === rights.rights)?.name}</span>{/if}</span>
@@ -166,7 +169,7 @@
     {#if snap?.state.blackout}<span class="err">BLACKOUT</span>{/if}
     {#if lock.controls && !lock.screens}<button type="button" class="mode err" onclick={() => (lock.open = true)}>CONTROLS LOCKED</button>{/if}
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
-    <span style="flex:1"></span>
+    </div>
     {#if inputs.length}<button type="button" class="hl" onclick={() => (screens.menu = 'mapping')}>Inputs <span class="bright">{inputs.length} device{inputs.length === 1 ? '' : 's'}</span> <span class={inputs.some((d) => d.online) ? 'pb' : 'dim'}>●</span></button>{/if}
     <button type="button" class="hl" onclick={() => (screens.menu = 'output')}><span class="m">{#if snap && engine.connected}{snap.output.fps.toFixed(0)} Hz{:else}– Hz{/if}</span></button>
     <button type="button" class="hl" onclick={() => (screens.menu = 'network')}><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span></button>
@@ -235,6 +238,8 @@
   .app { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; }
   header { height: 36px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 10px; background: #141414;
     border-bottom: 1px solid var(--line); font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+  header > * { flex: none; }
+  header > .info { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 14px; overflow: hidden; height: 100%; }
   .brand { color: #d6d6d6; font-weight: 600; font-size: 12px; }
   .bright { color: #d6d6d6; }
   .body { flex: 1; min-height: 0; display: flex; gap: 2px; }
