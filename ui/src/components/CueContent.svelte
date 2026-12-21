@@ -177,7 +177,7 @@
         <tr>
           <td class="fx"><span class="id">{f}</span> <span class="nm">{name(f)}</span></td>
           {#each cols as a (a)}{@const c = cell(f, a)}<td class="m v {c.t}" class:gs={first.has(a)} class:pre={c.p} class:pk={isSel(f, a)} class:ln={fromLine(f, a)}
-            onclick={(e) => tap(e, f, a)}>{c.v}</td>{/each}
+            title={c.p ? c.v : undefined} onclick={(e) => tap(e, f, a)}>{c.v}</td>{/each}
         </tr>
       {:else}
         <tr><td class="dim" colspan={cols.length + 1}>{tc ? 'This cue stores nothing.' : 'No cue.'}</td></tr>
@@ -203,7 +203,7 @@
 
 <style>
   .scroll { flex: 1; min-height: 0; overflow: auto; }
-  /* Columns pack to the left at a fixed width, so values line up in a grid. */
+  /* Columns pack to the left instead of stretching over the panel. */
   table { border-collapse: collapse; width: max-content; }
   th { color: var(--dim); font-weight: 400; text-align: left; padding: 0 10px; height: 30px; white-space: nowrap; position: sticky; top: 0; background: #171717;
     border-bottom: 1px solid var(--line); vertical-align: bottom; padding-bottom: 5px; line-height: 1.1; }
@@ -215,7 +215,8 @@
   th.fx { z-index: 2; background: #1c1c1c; }
   .id { color: var(--dim); font-variant-numeric: tabular-nums; display: inline-block; min-width: 28px; }
   .nm { color: #d8d8d8; }
-  td.v { width: 76px; min-width: 76px; max-width: 76px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  /* Columns as wide as their values (preset names), at least 64 px, at most 220 px. */
+  td.v { min-width: 64px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
   .own { color: #f4f4f4; font-weight: 600; }
   .trk { color: #6a6a6a; }
   .rel { color: #e0a050; }
