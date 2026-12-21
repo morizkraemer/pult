@@ -2,6 +2,7 @@
   import { engine } from './lib/engine.svelte';
   import { screens, type Menu as MenuPage } from './lib/screen.svelte';
   import { uiMemory } from './lib/uiMemory.svelte';
+  import './lib/popupRoute.svelte';
   import CommandLine from './components/CommandLine.svelte';
   import PlaybackBar from './components/PlaybackBar.svelte';
   import EncoderBar from './components/EncoderBar.svelte';

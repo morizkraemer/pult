@@ -976,7 +976,7 @@ fn decks_watch(text: &str) -> Option<bool> {
         .then(|| raw.get("on").and_then(Value::as_bool).unwrap_or(false))
 }
 
-/// `identify` and `list_clients`, and the rights check for everything else:
+/// `identify`, `popup_to` and `list_clients`, and the rights check for everything else:
 /// Some(reply) when the request is answered here.
 fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
     let raw: Value = serde_json::from_str(text).ok()?;
@@ -1017,6 +1017,22 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
                 .collect();
             c.rights = screen_rights(&engine.show, c.screen, c.local);
             ok(json!({ "local": c.local, "rights": c.rights, "client": c.id }))
+        }
+        // `popup_to {screen, what}`: a pop-up this screen opened goes to
+        // another screen (Configure display > Pop-ups). Every browser on
+        // that screen number gets `{type: "popup", to, what}`; the reply says
+        // how many there are, so with none the sender opens it itself.
+        "popup_to" => {
+            let to = raw.get("screen").and_then(Value::as_u64).map(|n| n.min(999) as u16);
+            let delivered = clients
+                .values()
+                .filter(|c| c.id != client && to.is_some() && c.screen == to)
+                .count();
+            if delivered > 0 {
+                let msg = json!({ "type": "popup", "to": to, "what": raw.get("what").cloned().unwrap_or(Value::Null) });
+                let _ = state.events.send(msg.to_string());
+            }
+            ok(json!({ "delivered": delivered }))
         }
         "list_clients" => {
             let list: Vec<ClientInfo> = clients

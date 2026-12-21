@@ -30,6 +30,8 @@ class Engine {
   /** pultd asks this screen to offer its controllers again: the screen
    *  that read one let it go, and this one may take it over. */
   onDevicesAgain: (() => void) | null = null;
+  /** A pop-up another screen sent to a screen (lib/popupRoute). */
+  onPopup: ((msg: any) => void) | null = null;
 
   private ws: WebSocket | null = null;
   private nextId = 1;
@@ -141,6 +143,9 @@ class Engine {
         break;
       case 'devices_again':
         this.onDevicesAgain?.();
+        break;
+      case 'popup':
+        this.onPopup?.(msg);
         break;
       case 'reply': {
         const p = this.pending.get(msg.id);

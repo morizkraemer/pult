@@ -110,6 +110,11 @@
     <span class="dim">Where Setup and the page selector sit: a column at the left of the playback bar, a strip over it, or Off: no room taken; hold any executor for Setup.</span>
   </div>
   {/if}
+  <div class="row"><span class="k">Pop-ups</span>
+    <button type="button" class="btn" class:on={!s.bars.popups} onclick={() => screens.setBars({ popups: undefined })}>This screen</button>
+    {#each [1, 2, 3, 4].filter((n) => n !== screens.number) as n}<button type="button" class="btn" class:on={s.bars.popups === n} onclick={() => screens.setBars({ popups: n })}>Screen {n}</button>{/each}
+    <span class="dim">Where pop-ups opened here show: executor and sequence settings, editors, Color picker, Help, Store / Copy / Delete questions. Lists and the calculator stay by your finger. Nobody on that screen: they open here.</span>
+  </div>
   {#if ws}
   <div class="row"><span class="k">Windows</span>
     <button type="button" class="btn" class:on={s.locked} onclick={() => screens.setLocked(!s.locked)}>{s.locked ? 'Locked' : 'Lock windows'}</button>

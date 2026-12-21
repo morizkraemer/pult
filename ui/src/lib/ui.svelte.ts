@@ -74,15 +74,30 @@ class Ui {
    *  and the Tracking sheet show the same cue. Until reload. */
   selectedCue = $state<Record<number, number | null>>({});
   /** Store options pop-up: storing into something that exists. */
-  storeAsk = $state<StoreAsk | null>(null);
+  #storeAsk = $state<StoreAsk | null>(null);
+  get storeAsk() { return this.#storeAsk; }
+  set storeAsk(v: StoreAsk | null) { if (v && screens.sendAway?.({ storeAsk: v })) return; this.#storeAsk = v; }
   /** Merge / Overwrite / Remove picked for a one-cue sequence: the next Store onto it does the same without asking (MA3). Until reload; /c still makes cue 2. */
   oneCueChoice: Record<number, 'merge' | 'overwrite' | 'remove'> = {};
   /** Copy / Move onto a taken slot: the line and what the pop-up offers. */
-  copyAsk = $state<(CopyAsk & { text: string; verb: string }) | null>(null);
+  #copyAsk = $state<(CopyAsk & { text: string; verb: string }) | null>(null);
+  get copyAsk() { return this.#copyAsk; }
+  set copyAsk(v: (CopyAsk & { text: string; verb: string }) | null) { if (v && screens.sendAway?.({ copyAsk: v })) return; this.#copyAsk = v; }
   /** Delete of sequences on executors or running: the pop-up asks first. */
-  deleteAsk = $state<(DeleteAsk & { text: string }) | null>(null);
+  #deleteAsk = $state<(DeleteAsk & { text: string }) | null>(null);
+  get deleteAsk() { return this.#deleteAsk; }
+  set deleteAsk(v: (DeleteAsk & { text: string }) | null) { if (v && screens.sendAway?.({ deleteAsk: v })) return; this.#deleteAsk = v; }
   /** Preset whose settings pop-up is open (Swipey Settings on a preset tile). */
-  presetSettings = $state<number | null>(null);
+  #presetSettings = $state<number | null>(null);
+  get presetSettings() { return this.#presetSettings; }
+  set presetSettings(v: number | null) { if (v != null && screens.sendAway?.({ presetSettings: v })) return; this.#presetSettings = v; }
+  /** A pop-up sent here from another screen (lib/popupRoute): opened whatever this screen's Pop-ups setting says. */
+  askHere(k: 'storeAsk' | 'copyAsk' | 'deleteAsk' | 'presetSettings', v: unknown) {
+    if (k === 'storeAsk') this.#storeAsk = v as StoreAsk;
+    else if (k === 'copyAsk') this.#copyAsk = v as CopyAsk & { text: string; verb: string };
+    else if (k === 'deleteAsk') this.#deleteAsk = v as DeleteAsk & { text: string };
+    else this.#presetSettings = v as number;
+  }
   /** Cue being edited in Blind (Edit Cue). */
   editing = $state<{ sequence: number; number: number } | null>(null);
   /** Encoder bar layer (MA3 layer toolbar): values, timing, or a phaser layer (lib/steps). */
