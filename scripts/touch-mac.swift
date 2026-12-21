@@ -372,6 +372,9 @@ if !printOnly, !CGPreflightPostEventAccess() {
     }
     // A running process may not notice the permission, so look again as a new one.
     sleep(3)
+    // Started by the Pult app, which has quit (we were handed to launchd):
+    // stop too, instead of waiting on for good.
+    if CommandLine.arguments.contains("--pult"), getppid() == 1 { exit(0) }
     var args = CommandLine.arguments.filter { $0 != "--waiting" }.map { strdup($0) } + [strdup("--waiting"), nil]
     execv(CommandLine.unsafeArgv[0], &args)
     exit(1)
