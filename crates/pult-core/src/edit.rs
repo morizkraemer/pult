@@ -860,6 +860,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     position: None,
                     invert_pan: false,
                     invert_tilt: false,
+                    reverse_cells: false,
                     dmx_curves: Default::default(),
                     defaults: Default::default(),
                     default_presets: Default::default(),

@@ -38,6 +38,12 @@ In the table, edit FID, name, mode, address, stage position, groups, and
 the selected rows. Tap a free channel in the universe map to patch the
 selected fixtures there.
 
+**Reverse cells** (fixtures with cells only, a Pult addition) patches the cells
+the other way round, for a bar hung the other way: cell 1 goes out on the last
+cell's channels. Cell ids, selections and effects stay as they are; only the
+output changes, like Pan invert. The unfolded cell rows show each cell's
+address.
+
 From the command line (staged in the draft too):
 
 ```

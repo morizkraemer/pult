@@ -26,6 +26,7 @@ fn show() -> Show {
         position: None,
         invert_pan: false,
         invert_tilt: false,
+        reverse_cells: false,
         dmx_curves: Default::default(),
         defaults: Default::default(),
         default_presets: Default::default(),
@@ -200,6 +201,29 @@ fn fan_on_the_parent_runs_across_cells() {
     assert_eq!(l[0], 0);
     assert_eq!(l[9], 230);
     assert!(l.windows(2).all(|w| w[0] < w[1]), "{l:?}");
+}
+
+#[test]
+fn reverse_cells_patches_the_cells_the_other_way() {
+    let mut show = show();
+    show.fixtures.last_mut().unwrap().reverse_cells = true;
+    let mut st = EngineState::default();
+    st.select(vec![c(1), c(2)]);
+    st.set_attribute(&show, Attribute::Dimmer, 1.0).unwrap();
+    // Cell 1 and 2 go out on the last two lamps; ids and selection stay.
+    assert_eq!(
+        lamps(&show, &st, 0.0),
+        vec![0, 0, 0, 0, 0, 0, 0, 0, 255, 255]
+    );
+    assert_eq!(st.programmer.values[&c(1)][&Attribute::Dimmer], 1.0);
+    // A fan on the whole fixture still runs 1 … 10, so it runs the other
+    // way on stage.
+    let mut st = EngineState::default();
+    st.select(fids([301]));
+    st.fan_attribute(&show, Attribute::Dimmer, 0.0, 0.9)
+        .unwrap();
+    let l = lamps(&show, &st, 0.0);
+    assert_eq!((l[0], l[9]), (230, 0));
 }
 
 #[test]

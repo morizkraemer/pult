@@ -1037,6 +1037,11 @@ pub struct Fixture {
     /// Tilt runs the other way (MA3 patch "Invert Tilt").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub invert_tilt: bool,
+    /// The cells are patched the other way round (Pult addition, for a
+    /// bar hung the other way): cell 1 goes out on the last cell's
+    /// channels and so on. Applied on output only, like Invert Pan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reverse_cells: bool,
     /// MA3 Store Default: this fixture's own default values per unit (0 =
     /// main unit, else a cell), over the fixture type's. What the fixture
     /// rests at when nothing drives it and what `At Default` goes to.

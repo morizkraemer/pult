@@ -634,11 +634,18 @@ pub fn encode(show: &Show, values: &FixtureValues) -> BTreeMap<u16, Universe> {
             Some(c) => c.apply(v),
             None => v,
         };
+        let cells = mode.cells();
         for ch in &mode.channels {
-            let vals = values.get(&f.id.with_cell(ch.cell)).unwrap_or(&empty);
+            // Reverse cells: this channel carries the opposite cell's values.
+            let cell = if f.reverse_cells && ch.cell > 0 {
+                cells + 1 - ch.cell
+            } else {
+                ch.cell
+            };
+            let vals = values.get(&f.id.with_cell(cell)).unwrap_or(&empty);
             let mut v = vals.get(&ch.attribute).copied().unwrap_or_else(|| {
                 f.defaults
-                    .get(&ch.cell)
+                    .get(&cell)
                     .and_then(|d| d.get(&ch.attribute))
                     .copied()
                     .unwrap_or(ch.default)

@@ -61,7 +61,9 @@
     const m = modesOf(f.fixture_type).find((x) => x.name === f.mode);
     const n = cellCount(m);
     return Array.from({ length: n }, (_, i) => {
-      const chs = (m?.channels ?? []).filter((c) => c.cell === i + 1);
+      // Reverse cells: cell 1 sits on the last cell's channels.
+      const own = f.reverse_cells ? n - i : i + 1;
+      const chs = (m?.channels ?? []).filter((c) => c.cell === own);
       const offs = chs.flatMap((c) => (c.fine !== undefined ? [c.offset, c.fine] : [c.offset]));
       const first = offs.length ? Math.min(...offs) : 0;
       const addr = f.patch && offs.length ? { universe: f.patch.universe, address: f.patch.address + first } : null;
@@ -183,9 +185,11 @@
     for (const f of selected) { f.fixture_type = type; f.mode = mode; }
   }
   function setMode(mode: string) { editing = null; touch(); for (const f of selected) f.mode = mode; }
-  // Pan / Tilt invert (MA3 patch columns): tap flips; mixed selections all go on.
-  const inv = (k: 'invert_pan' | 'invert_tilt') => mixed(selected.map((f) => !!f[k]));
-  function toggleInvert(k: 'invert_pan' | 'invert_tilt') {
+  // Pan / Tilt invert (MA3 patch columns) and Reverse cells (Pult): tap
+  // flips; mixed selections all go on.
+  type Flip = 'invert_pan' | 'invert_tilt' | 'reverse_cells';
+  const inv = (k: Flip) => mixed(selected.map((f) => !!f[k]));
+  function toggleInvert(k: Flip) {
     editing = null; touch();
     const on = !(inv(k) ?? false);
     for (const f of selected) { if (on) f[k] = true; else delete f[k]; }
@@ -644,6 +648,10 @@
               <span class="n">PARAMETER LIST</span><span class="l">{selOwn.length ? `Own default: ${selOwn.join(', ')}` : 'Type defaults'}</span></button>
             {#if one && cellsOf(one)}
               <div class="tile ro"><span class="n">CELLS</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
+            {/if}
+            {#if selected.length && selected.every((f) => cellsOf(f) > 0)}
+              {@const v = inv('reverse_cells')}
+              <button type="button" class="tile" class:sel={v === true} onclick={() => toggleInvert('reverse_cells')}><span class="n">REVERSE CELLS</span><span class="l">{v === null ? 'mixed' : v ? 'Yes · last cell first' : 'No'}</span></button>
             {/if}
             {#if one?.position}
               <div class="tile ro"><span class="n">STAGE POSITION</span><span class="l">x {one.position[0].toFixed(1)} · y {one.position[1].toFixed(1)}</span></div>

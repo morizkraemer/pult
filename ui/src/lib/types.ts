@@ -28,6 +28,8 @@ export interface Fixture {
   id: number; name: string; fixture_type: string; mode: string;
   patch: DmxAddress | null; position?: [number, number, number];
   invert_pan?: boolean; invert_tilt?: boolean;
+  /** Cells patched the other way round: cell 1 goes out on the last cell's channels (output only). */
+  reverse_cells?: boolean;
   /** MA3 Parameter List "DMX Curve": own curve id per attribute, over the type's. */
   dmx_curves?: Record<string, number>;
   /** MA3 Store Default: own default values per unit (key = cell, 0 = main unit). */
