@@ -7,7 +7,7 @@
   import { engine } from '../lib/engine.svelte';
   import Window from '../components/Window.svelte';
   import { psrSource } from '../lib/psrSource.svelte';
-  import { PSR_POOLS, TAKEN_NAMES, along, canMerge, keyOf, landings, leftBehind, readEdit, slotName, type PsrPool, type ScanObject, type Taken } from '../lib/psr';
+  import { PSR_POOLS, TAKEN_NAMES, along, canMerge, fixtureLandings, fixtureObjects, keyOf, landings, leftBehind, readEdit, slotName, type PsrPool, type ScanObject, type Taken } from '../lib/psr';
   import { PRESET_POOLS } from '../lib/types';
 
   const scan = $derived(psrSource.scan);
@@ -23,10 +23,12 @@
   const come = $derived(scan ? along(scan, picked, left) : new Set<string>());
   const behind = $derived(scan ? leftBehind(scan, picked, left) : new Set<string>());
   const land = $derived(scan && show ? landings(scan, show, picked, come, dflt, modes) : []);
-  const reads = $derived(land.filter((l) => !l.same).length);
-  const inTab = $derived(scan?.objects.filter((o) => o.pool === tab) ?? []);
-  const count = (p: PsrPool) => scan?.objects.filter((o) => o.pool === p).length ?? 0;
-  const pickedIn = (p: PsrPool) => scan?.objects.filter((o) => o.pool === p && (picked.has(keyOf(o)) || come.has(keyOf(o)))).length ?? 0;
+  const fxLand = $derived(scan && show ? fixtureLandings(scan, show, picked) : []);
+  const reads = $derived(land.filter((l) => !l.same).length + fxLand.length);
+  const objs = $derived(scan && show ? [...fixtureObjects(scan, show), ...scan.objects] : []);
+  const inTab = $derived(objs.filter((o) => o.pool === tab));
+  const count = (p: PsrPool) => objs.filter((o) => o.pool === p).length;
+  const pickedIn = (p: PsrPool) => objs.filter((o) => o.pool === p && (picked.has(keyOf(o)) || come.has(keyOf(o)))).length;
   // Presets: one row per preset pool, as the Presets pools.
   const presetPools = $derived(PRESET_POOLS.map((p) => ({ ...p, objs: inTab.filter((o) => (o.preset_pool ?? 21) === p.pool) })).filter((p) => p.objs.length));
 
@@ -52,7 +54,7 @@
     modes = { ...modes, [k]: opts[(opts.indexOf(cur) + 1) % opts.length] };
   }
   const look = (o: ScanObject) => picked.has(keyOf(o)) ? 'sel' : come.has(keyOf(o)) ? 'along' : left.has(keyOf(o)) ? 'left' : '';
-  const word: Record<PsrPool, string> = { group: 'Group', preset: 'Preset', sequence: 'Sequence', matricks: 'MAtricks', shape: 'Shape', appearance: 'Appearance' };
+  const word: Record<PsrPool, string> = { fixture: 'Fixture', group: 'Group', preset: 'Preset', sequence: 'Sequence', matricks: 'MAtricks', shape: 'Shape', appearance: 'Appearance' };
   const objName = (k: string) => {
     const o = scan?.objects.find((x) => keyOf(x) === k);
     return o ? `${word[o.pool]} ${slotName(o)}` : k;
@@ -62,8 +64,9 @@
     if (!scan || !reads || busy) return;
     busy = true;
     try {
-      const r = await engine.send({ cmd: 'edit', ...readEdit(psrSource.file, land) } as never) as { read: number; left_out: string[] };
-      const out = r.left_out.length ? ` Values of ${r.left_out.length} fixture${r.left_out.length === 1 ? '' : 's'} this show lacks were left out.` : '';
+      const r = await engine.send({ cmd: 'edit', ...readEdit(psrSource.file, land, fxLand) } as never) as { read: number; left_out: string[]; unpatched: number[] };
+      const out = (r.unpatched.length ? ` ${r.unpatched.length} fixture${r.unpatched.length === 1 ? '' : 's'} came unpatched (address taken).` : '')
+        + (r.left_out.length ? ` Values of ${r.left_out.length} fixture${r.left_out.length === 1 ? '' : 's'} this show lacks were left out.` : '');
       msg = { text: `Read ${r.read} object${r.read === 1 ? '' : 's'} from ${scan.name}.${out} Oops undoes it.`, error: false };
       picked = new Set(); left = new Set(); modes = {};
       await psrSource.rescan();
@@ -91,7 +94,7 @@
     <div class="fx" class:warn={scan.missing.length}>
       <b>Fixtures</b>
       <span>{scan.matched} of {scan.fixtures} match by Fixture ID.</span>
-      {#if scan.missing.length}<span class="err">{scan.missing.length} not in this show, their values are left out: <span class="m">{ids(scan.missing)}</span></span>{/if}
+      {#if scan.missing.length}<span class="err">{scan.missing.length} not in this show, their values are left out unless you pick them in Fixtures: <span class="m">{ids(scan.missing)}</span></span>{/if}
       {#if scan.other_type.length}<span class="dim">{scan.other_type.length} are another type here (values apply by attribute): <span class="m">{ids(scan.other_type)}</span></span>{/if}
     </div>
     <div class="tabs">
@@ -111,7 +114,7 @@
     {:else}
       {@render grid(inTab)}
     {/if}
-    <div class="legend dim"><span class="sw sel"></span>picked <span class="sw along"></span>used by a pick, comes along (tap to leave it) <span class="sw left"></span>left behind <span class="eq">=</span> same in this show, cues use this show's</div>
+    <div class="legend dim"><span class="sw sel"></span>picked <span class="sw along"></span>used by a pick, comes along (tap to leave it) <span class="sw left"></span>left behind <span class="eq">=</span> same in this show, cues use this show's (fixtures: this show has that ID, a read copy gets the next free one)</div>
   </Window>
 
   <Window title="Into {show?.name ?? ''}" info="{reads} to read" style="flex:1">
@@ -126,6 +129,15 @@
     <table>
       <thead><tr><th>Object</th><th>Name</th><th>At</th><th>Here now</th><th class="act">If taken</th></tr></thead>
       <tbody>
+        {#each fxLand as f (f.fx.id)}
+          <tr>
+            <td class="m">Fixture {f.fx.id}</td>
+            <td>{f.fx.name} <span class="dim">{f.fx.fixture_type}</span></td>
+            <td class="m" class:yl={f.to !== f.fx.id}>{f.to}</td>
+            <td class={f.taken === undefined ? 'pb' : 'dim'}>{f.taken === undefined ? 'free' : f.taken || '—'}</td>
+            <td class="act m {f.patched ? 'dim' : 'yl'}">{f.fx.patch ? (f.patched ? `DMX ${f.fx.patch.universe}.${f.fx.patch.address}` : `unpatched (DMX ${f.fx.patch.universe}.${f.fx.patch.address} taken)`) : 'unpatched'}</td>
+          </tr>
+        {/each}
         {#each land as l (keyOf(l.obj))}
           <tr class:alg={l.along} class:same={l.same}>
             <td class="m">{word[l.obj.pool]} {slotName(l.obj)}</td>
@@ -135,9 +147,10 @@
             {:else if l.taken === undefined}<td class="pb">free</td><td></td>
             {:else}<td class="dim">{l.taken || '—'}</td><td class="act"><button type="button" class="tile c mode" class:ow={l.mode !== 'next'} onclick={() => cycle(l.obj)}>{TAKEN_NAMES[l.mode ?? 'next']}</button></td>{/if}
           </tr>
-        {:else}
-          <tr><td colspan="5" class="dim">Tap objects on the left to pick them.</td></tr>
         {/each}
+        {#if !land.length && !fxLand.length}
+          <tr><td colspan="5" class="dim">Tap objects on the left to pick them.</td></tr>
+        {/if}
       </tbody>
     </table>
     {#if behind.size}

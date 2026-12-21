@@ -137,8 +137,11 @@ the engine dot for Network.
   slot keeps the object's number; for a taken one pick **Next free**,
   **Overwrite** or **Merge**. Fixtures match by Fixture ID: values of
   fixtures your show lacks are left out. **Read** in the title bar reads
-  them; one **Oops** undoes it all (MA3 can't undo a PSR). Views, macros,
-  layouts and the patch are not read.
+  them; one **Oops** undoes it all (MA3 can't undo a PSR). The **Fixtures**
+  tab reads fixtures too: their type comes along if your show lacks it, a
+  taken Fixture ID moves to the next free one (what the other show stored for
+  it follows), and a DMX address that is taken here lands unpatched. Views,
+  macros and layouts are not read.
 
 **Autosave:** every change is written to `shows/autosave.json` within a second.
 After a crash or restart Pult comes back exactly where it was, including what

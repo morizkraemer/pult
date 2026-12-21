@@ -7,10 +7,11 @@
  */
 import { PRESET_POOLS, presetNumber, type Show } from './types';
 
-export type PsrPool = 'appearance' | 'shape' | 'matricks' | 'group' | 'preset' | 'sequence';
+export type PsrPool = 'fixture' | 'appearance' | 'shape' | 'matricks' | 'group' | 'preset' | 'sequence';
 export interface Ref { pool: PsrPool; id: number }
 export interface ScanObject { pool: PsrPool; id: number; slot: number; preset_pool?: number; name: string; uses: Ref[]; /** This show has the same object in the same slot. */ same: boolean }
-export interface Scan { name: string; objects: ScanObject[]; fixtures: number; matched: number; other_type: string[]; missing: string[] }
+export interface ScanFixture { id: number; name: string; fixture_type: string; mode: string; footprint: number; patch: { universe: number; address: number } | null }
+export interface Scan { name: string; objects: ScanObject[]; fixtures: number; matched: number; other_type: string[]; missing: string[]; fixture_list: ScanFixture[] }
 
 /** What happens when an object's slot is taken here (MA3 Copy asks the same). */
 export type Taken = 'next' | 'overwrite' | 'merge';
@@ -20,7 +21,7 @@ export const canMerge = (pool: PsrPool) => pool === 'group' || pool === 'preset'
 
 /** Pools in the order the page lists them (MA3 pool order: groups, presets, sequences, then data pools). */
 export const PSR_POOLS: { pool: PsrPool; name: string }[] = [
-  { pool: 'group', name: 'Groups' }, { pool: 'preset', name: 'Presets' }, { pool: 'sequence', name: 'Sequences' },
+  { pool: 'fixture', name: 'Fixtures' }, { pool: 'group', name: 'Groups' }, { pool: 'preset', name: 'Presets' }, { pool: 'sequence', name: 'Sequences' },
   { pool: 'matricks', name: 'MAtricks' }, { pool: 'shape', name: 'Shapes' }, { pool: 'appearance', name: 'Appearances' },
 ];
 
@@ -112,11 +113,47 @@ export function landings(scan: Scan, show: Show, keys: Set<string>, alongKeys: S
 }
 
 /** The `read_objects` edit for these landings. */
-export function readEdit(file: string, l: Landing[]) {
+export function readEdit(file: string, l: Landing[], fx: FixtureLanding[] = []) {
   return {
-    op: 'read_objects', file,
+    op: 'read_objects', file, fixtures: fx.map((f) => ({ from: f.fx.id, to: f.to })),
     picks: l.filter((x) => !x.same).map((x) => ({ pool: x.obj.pool, from: x.obj.id, to: x.to, mode: x.mode === 'overwrite' ? 'overwrite' : x.mode === 'merge' ? 'merge' : 'empty' })),
   };
+}
+
+/** The other show's fixtures as tiles; `same` = this show has a fixture with that ID. */
+export function fixtureObjects(scan: Scan, show: Show): ScanObject[] {
+  const here = new Set(show.fixtures.map((f) => Number(f.id)));
+  return scan.fixture_list.map((f) => ({ pool: 'fixture', id: f.id, slot: f.id, name: f.name, uses: [], same: here.has(f.id) }));
+}
+
+export interface FixtureLanding { fx: ScanFixture; to: number; /** Name of this show's fixture with the same ID. */ taken?: string; /** Patch kept, else lands unpatched (address taken here). */ patched: boolean }
+
+/**
+ * Where picked fixtures land (as the engine's psr::read_fixtures): their
+ * own ID when free here, else the next ID free here and in the other show.
+ * The DMX address is kept unless it overlaps a fixture here or one read
+ * before it.
+ */
+export function fixtureLandings(scan: Scan, show: Show, picked: Set<string>): FixtureLanding[] {
+  const ids = new Set(show.fixtures.map((f) => Number(f.id)));
+  const theirs = new Set(scan.fixture_list.map((f) => f.id));
+  const foot = (type: string, mode: string) => show.fixture_types.find((t) => t.id === type)?.modes.find((m) => m.name === mode)?.footprint ?? 1;
+  const used: { u: number; a: number; e: number }[] = show.fixtures.filter((f) => f.patch).map((f) => ({ u: f.patch!.universe, a: f.patch!.address, e: f.patch!.address + Math.max(1, foot(f.fixture_type, f.mode)) - 1 }));
+  const out: FixtureLanding[] = [];
+  for (const fx of scan.fixture_list.filter((f) => picked.has(`fixture:${f.id}`))) {
+    let to = fx.id;
+    const taken = show.fixtures.find((f) => Number(f.id) === fx.id)?.name;
+    if (ids.has(to)) { to++; while (ids.has(to) || theirs.has(to)) to++; }
+    ids.add(to);
+    let patched = !!fx.patch;
+    if (fx.patch) {
+      const a = fx.patch.address, e = a + Math.max(1, fx.footprint) - 1;
+      patched = a > 0 && e <= 512 && !used.some((x) => x.u === fx.patch!.universe && x.a <= e && a <= x.e);
+      if (patched) used.push({ u: fx.patch.universe, a, e });
+    }
+    out.push({ fx, to, taken, patched });
+  }
+  return out;
 }
 
 /** "4.11" for presets, "11" for the rest. */

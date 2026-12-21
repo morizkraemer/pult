@@ -391,6 +391,8 @@ pub enum Edit {
     ReadObjects {
         file: String,
         picks: Vec<crate::psr::Pick>,
+        #[serde(default)]
+        fixtures: Vec<crate::psr::FixturePick>,
     },
     CopyPoolItem {
         pool: Pool,
@@ -1573,9 +1575,9 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         Edit::MovePoolItem { pool, from, to } => {
             copy_pool_item(show, pool, from, to, true, CopyMode::Empty)?
         }
-        Edit::ReadObjects { file, picks } => {
+        Edit::ReadObjects { file, picks, fixtures } => {
             let src = crate::psr::parse(file.as_bytes())?;
-            let report = crate::psr::read(show, src, &picks)?;
+            let report = crate::psr::read(show, src, &picks, &fixtures)?;
             return Ok(json!(report));
         }
     }

@@ -28,6 +28,16 @@ pub struct Pick {
     pub mode: CopyMode,
 }
 
+/// A fixture to read (MA3 PSR's patch import): fixture `from` of the
+/// other show becomes fixture `to` here (an empty Fixture ID). Its type
+/// comes along when this show lacks it; its DMX address is kept when it is
+/// free here, else it lands unpatched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FixturePick {
+    pub from: u32,
+    pub to: u32,
+}
+
 /// What the screen shows before reading: the other show's pool objects,
 /// what each uses, and how its fixtures match this show.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -43,6 +53,19 @@ pub struct Scan {
     pub other_type: Vec<FixtureId>,
     /// Fixture IDs this show does not have: their values are left out.
     pub missing: Vec<FixtureId>,
+    /// The other show's fixtures, for its Fixtures tab.
+    pub fixture_list: Vec<ScanFixture>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ScanFixture {
+    pub id: u32,
+    pub name: String,
+    /// "Manufacturer Name".
+    pub fixture_type: String,
+    pub mode: String,
+    pub footprint: u16,
+    pub patch: Option<DmxAddress>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -173,7 +196,23 @@ pub fn scan(local: &Show, src: &Show) -> Scan {
             None => missing.push(id),
         }
     }
+    let fixture_list = src
+        .fixtures
+        .iter()
+        .map(|f| {
+            let tm = src.fixture_mode(f);
+            ScanFixture {
+                id: f.id.fixture,
+                name: f.name.clone(),
+                fixture_type: tm.map(|(t, _)| format!("{} {}", t.manufacturer, t.name)).unwrap_or_default(),
+                mode: f.mode.clone(),
+                footprint: tm.map(|(_, m)| m.footprint).unwrap_or(0),
+                patch: f.patch,
+            }
+        })
+        .collect();
     Scan {
+        fixture_list,
         name: src.name.clone(),
         objects,
         fixtures: src.fixtures.len(),
@@ -226,6 +265,8 @@ fn shape_ref(s: Option<ShapeId>) -> BTreeSet<Ref> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Report {
     pub read: usize,
+    /// Read fixtures whose DMX address was taken here: they came unpatched.
+    pub unpatched: Vec<u32>,
     /// Fixtures of the other show whose values were left out.
     pub left_out: Vec<FixtureId>,
     /// References to unpicked objects with nothing in that slot here.
@@ -234,14 +275,20 @@ pub struct Report {
 
 /// Reads the picked objects of `src` into `show`. Validate afterwards
 /// (`edit::apply_all` does).
-pub fn read(show: &mut Show, mut src: Show, picks: &[Pick]) -> Result<Report, EditError> {
+pub fn read(
+    show: &mut Show,
+    mut src: Show,
+    picks: &[Pick],
+    fixtures: &[FixturePick],
+) -> Result<Report, EditError> {
+    let unpatched = read_fixtures(show, &mut src, fixtures)?;
     // Fixtures this show does not have leave the other show's objects.
     let gone = |f: &FixtureId| show.unit(*f).is_none();
     let left_out: Vec<FixtureId> = src
         .fixtures
         .iter()
         .map(|f| f.id)
-        .filter(|f| show.fixture(*f).is_none())
+        .filter(|f| show.fixture(*f).is_none() && !fixtures.iter().any(|p| p.from == f.fixture))
         .collect();
     let types: BTreeSet<FixtureTypeId> = show.fixture_types.iter().map(|t| t.id.clone()).collect();
     for g in &mut src.groups {
@@ -346,9 +393,108 @@ pub fn read(show: &mut Show, mut src: Show, picks: &[Pick]) -> Result<Report, Ed
         }
     }
     Ok(Report {
-        read,
+        read: read + fixtures.len(),
+        unpatched,
         left_out,
         dropped_refs: maps.dropped.into_iter().collect(),
+    })
+}
+
+/// Adds the picked fixtures to `show` (with their types when missing here)
+/// and renumbers them in `src`, so what the other show stored for them
+/// follows. Answers the fixtures that came unpatched.
+fn read_fixtures(show: &mut Show, src: &mut Show, picks: &[FixturePick]) -> Result<Vec<u32>, EditError> {
+    let mut map = BTreeMap::new();
+    let mut unpatched = Vec::new();
+    for p in picks {
+        let id = FixtureId::new(p.to);
+        let mut f = src
+            .fixture(FixtureId::new(p.from))
+            .ok_or_else(|| EditError::Invalid(format!("the other show has no fixture {}", p.from)))?
+            .clone();
+        if show.fixture(id).is_some() {
+            return Err(EditError::Invalid(format!("fixture {id} is already used")));
+        }
+        if map.values().any(|&t: &FixtureId| t == id) {
+            return Err(EditError::Invalid(format!("two fixtures would get id {id}")));
+        }
+        let (ft, mode) = src
+            .fixture_mode(&f)
+            .map(|(t, m)| (t.clone(), m.clone()))
+            .ok_or_else(|| EditError::Invalid(format!("fixture {}: unknown type or mode", p.from)))?;
+        match show.fixture_type(&ft.id) {
+            None => show.fixture_types.push(ft),
+            Some(here) if !here.modes.iter().any(|m| m.name == mode.name) => {
+                return Err(EditError::Invalid(format!(
+                    "fixture type {} here has no mode {}",
+                    here.name, mode.name
+                )))
+            }
+            Some(_) => {}
+        }
+        // Where it was patched, unless that clashes here.
+        if let Some(a) = f.patch {
+            if clashes(show, a, mode.footprint) {
+                f.patch = None;
+                unpatched.push(p.to);
+            }
+        }
+        // Defaults came from the other show's presets; curves keep only
+        // those this show has the same.
+        f.default_presets.clear();
+        f.dmx_curves.retain(|_, c| {
+            src.dmx_curves.iter().find(|x| x.id == *c) == show.dmx_curves.iter().find(|x| x.id == *c)
+        });
+        f.id = id;
+        show.fixtures.push(f);
+        map.insert(FixtureId::new(p.from), id);
+    }
+    show.fixtures.sort_by_key(|f| f.id);
+    // What the other show stored for them follows the new numbers. Fixtures
+    // of the other show at those numbers that are not read are left out.
+    let targets: BTreeSet<FixtureId> = map.values().copied().collect();
+    let gone = |f: &FixtureId| targets.contains(&f.main()) && !map.contains_key(&f.main());
+    for g in &mut src.groups {
+        let keep: Vec<bool> = g.fixtures.iter().map(|f| !gone(f)).collect();
+        let mut k = keep.iter();
+        g.fixtures.retain(|_| *k.next().expect("same length"));
+        if g.grid.len() == keep.len() {
+            let mut k = keep.iter();
+            g.grid.retain(|_| *k.next().expect("same length"));
+        }
+    }
+    for p in &mut src.presets {
+        p.forget_fixtures(&gone);
+    }
+    for l in src.sequences.iter_mut().flat_map(|s| &mut s.cues).flat_map(|c| &mut c.lines) {
+        if let Target::Fixtures(fs) = &mut l.target {
+            fs.retain(|f| !gone(f));
+        }
+    }
+    let re = |id: &mut FixtureId| crate::edit::renumbered(&map, id);
+    for g in &mut src.groups {
+        g.fixtures.iter_mut().for_each(re);
+    }
+    for p in &mut src.presets {
+        p.renumber(&re);
+    }
+    for l in src.sequences.iter_mut().flat_map(|s| &mut s.cues).flat_map(|c| &mut c.lines) {
+        l.renumber(&re);
+    }
+    Ok(unpatched)
+}
+
+/// True when `footprint` channels from `a` overlap a patched fixture here
+/// or run past 512.
+fn clashes(show: &Show, a: DmxAddress, footprint: u16) -> bool {
+    let end = a.address as u32 + footprint.max(1) as u32 - 1;
+    if a.address == 0 || end > 512 {
+        return true;
+    }
+    show.fixtures.iter().any(|f| {
+        let (Some(p), Some((_, m))) = (f.patch, show.fixture_mode(f)) else { return false };
+        let e = p.address as u32 + m.footprint.max(1) as u32 - 1;
+        p.universe == a.universe && (p.address as u32) <= end && (a.address as u32) <= e
     })
 }
 
@@ -455,7 +601,7 @@ mod tests {
     }
 
     fn read_into(local: &mut Show, src: &Show, picks: Vec<Pick>) -> Result<Vec<serde_json::Value>, EditError> {
-        apply_all(local, vec![Edit::ReadObjects { file: file(src), picks }])
+        apply_all(local, vec![Edit::ReadObjects { file: file(src), picks, fixtures: vec![] }])
     }
 
     #[test]
@@ -541,6 +687,37 @@ mod tests {
         let theirs: Vec<_> = s.cues.iter().flat_map(|c| &c.lines).filter_map(|l| match l.target { Target::Group(g) => Some(g), _ => None }).collect();
         let ours: Vec<_> = local.sequence(201).unwrap().cues.iter().flat_map(|c| &c.lines).filter_map(|l| match l.target { Target::Group(g) => Some(g), _ => None }).collect();
         assert_eq!(theirs, ours, "same show on both sides: same groups");
+    }
+
+    #[test]
+    fn fixtures_come_with_their_values_and_land_unpatched_on_a_clash() {
+        let src = sample_show();
+        let mut local = sample_show();
+        let f = src.fixtures[0].clone();
+        let g = src.groups.iter().find(|g| g.fixtures.iter().any(|x| x.main() == f.id)).unwrap().clone();
+        // Read fixture f again as 900 (its address is taken here) and a group with it.
+        let res = apply_all(
+            &mut local,
+            vec![Edit::ReadObjects {
+                file: file(&src),
+                picks: vec![pick(Pool::Group, g.id, 90)],
+                fixtures: vec![FixturePick { from: f.id.fixture, to: 900 }],
+            }],
+        )
+        .unwrap();
+        let new = local.fixture(FixtureId::new(900)).expect("read");
+        assert_eq!(new.patch, None, "address was taken");
+        assert_eq!(res[0]["unpatched"], serde_json::json!([900]));
+        let got = local.group(90).unwrap();
+        assert!(got.fixtures.iter().any(|x| x.main() == FixtureId::new(900)));
+        assert!(!got.fixtures.iter().any(|x| x.main() == f.id), "the group follows the new number");
+        // Into a show without the fixture's type: the type comes along, patch kept.
+        let mut empty = Show::empty("Empty");
+        apply_all(&mut empty, vec![Edit::ReadObjects { file: file(&src), picks: vec![], fixtures: vec![FixturePick { from: f.id.fixture, to: f.id.fixture }] }]).unwrap();
+        assert_eq!(empty.fixture(f.id).unwrap().patch, f.patch);
+        assert!(empty.fixture_type(&f.fixture_type).is_some());
+        // A taken id is refused.
+        assert!(apply_all(&mut local, vec![Edit::ReadObjects { file: file(&src), picks: vec![], fixtures: vec![FixturePick { from: f.id.fixture, to: f.id.fixture }] }]).is_err());
     }
 
     #[test]
