@@ -220,6 +220,7 @@ async fn main() -> anyhow_free::Result {
         events,
         library,
         decks: decks::Decks::new(),
+        ui: ui_dir.clone(),
     };
     input::spawn(app_state.engine.clone(), app_state.events.clone());
     link::spawn(app_state.engine.clone());

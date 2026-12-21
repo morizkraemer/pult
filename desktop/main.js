@@ -446,7 +446,7 @@ function menu() {
     // Copy and paste in Pult's text fields need these on a Mac.
     { label: 'Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
     { label: 'View', submenu: [
-      { label: 'Reload', accelerator: 'CmdOrCtrl+Shift+R', enabled: !!pult, click: () => pult.webContents.loadURL(pultUrl(pult.pultScreen)) },
+      { label: 'Reload', accelerator: 'CmdOrCtrl+Shift+R', enabled: !!pult, click: () => session.defaultSession.clearCache().finally(() => pult.webContents.loadURL(pultUrl(pult.pultScreen))) },
       { label: 'Hide Mouse Pointer', type: 'checkbox', enabled: !!pult, checked: !!pult?.pultHidePointer, click: (i) => {
         pult.pultHidePointer = i.checked; pointer(pult); save();
       } },
@@ -498,7 +498,10 @@ else {
     for (const w of ws) { if (w.isMinimized()) w.restore(); w.show(); }
     ws[0].focus();
   });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    // The UI comes live from pultd. Older pultds sent no cache rules, so
+    // Chromium kept an old index.html and showed an old UI: start clean.
+    await session.defaultSession.clearCache().catch(() => {});
     permissions();
     powerSaveBlocker.start('prevent-display-sleep');
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => { touch.pairs(); touch.rects(); menu(); });

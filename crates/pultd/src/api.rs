@@ -649,6 +649,68 @@ pub struct AppState {
     pub library: std::sync::Arc<pult_library::Library>,
     /// linkscope relay for DJ decks windows (`decks.rs`).
     pub decks: std::sync::Arc<crate::decks::Decks>,
+    /// Folder of the built web UI, when pultd serves one (`ui_build`).
+    pub ui: Option<std::path::PathBuf>,
+}
+
+/// Identifies the UI build pultd serves right now: a hash of its
+/// index.html, which names the hashed script and style files. Screens get
+/// it in `hello` and as `{type: "ui"}` when it changes, and reload.
+pub fn ui_build(dir: Option<&std::path::Path>) -> Option<String> {
+    use std::hash::{Hash, Hasher};
+    let html = std::fs::read(dir?.join("index.html")).ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    html.hash(&mut h);
+    Some(format!("{:016x}", h.finish()))
+}
+
+/// How long one message to a screen may take before the screen counts as
+/// gone (a dead Wi-Fi link or a sleeping laptop never answers).
+const SEND_TIMEOUT: Duration = Duration::from_secs(5);
+/// pultd pings every screen this often and drops one that has sent nothing
+/// (not even the browser's automatic pong) for `SILENT_LIMIT`.
+const PING_EVERY: Duration = Duration::from_secs(3);
+const SILENT_LIMIT: Duration = Duration::from_secs(10);
+
+type Tx = futures_util::stream::SplitSink<WebSocket, Message>;
+
+/// Sends one text message; false when the screen is gone or too slow.
+async fn put(tx: &mut Tx, text: String) -> bool {
+    matches!(
+        tokio::time::timeout(SEND_TIMEOUT, tx.send(Message::Text(text.into()))).await,
+        Ok(Ok(()))
+    )
+}
+
+/// The whole show as the `show` message.
+fn show_message(state: &AppState) -> String {
+    let e = crate::engine::lock(&state.engine);
+    json!({ "type": "show", "rev": e.show_rev, "show": e.show }).to_string()
+}
+
+/// Cache rules for the web UI: index.html and other unhashed files are
+/// checked with pultd on every load (a cheap 304 when unchanged), so a new
+/// UI build shows up at once; Vite's hashed files under /assets never
+/// change and are kept for good.
+async fn cache_headers(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::http::{header, HeaderValue};
+    let hashed = req.uri().path().starts_with("/assets/");
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    if !h.contains_key(header::CACHE_CONTROL) {
+        h.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static(if hashed {
+                "public, max-age=31536000, immutable"
+            } else {
+                "no-cache"
+            }),
+        );
+    }
+    res
 }
 
 /// `/ws` is the API, `/debug` the bare debug page. Everything else is the
@@ -663,7 +725,8 @@ pub fn router(state: AppState, ui_dir: Option<std::path::PathBuf>) -> Router {
         Some(dir) => r.fallback_service(tower_http::services::ServeDir::new(dir)),
         None => r.route("/", get(debug)),
     };
-    r.with_state(state)
+    r.layer(axum::middleware::from_fn(cache_headers))
+        .with_state(state)
 }
 
 /// A waveform/track file of linkscope's, for the DJ decks window.
@@ -696,8 +759,24 @@ pub async fn broadcaster(state: AppState) {
     let mut tick = tokio::time::interval(Duration::from_millis(40));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut last_rev = 0;
+    let mut ui = ui_build(state.ui.as_deref());
+    let mut n = 0u32;
     loop {
         tick.tick().await;
+        n = n.wrapping_add(1);
+        // A new UI build (npm run build while pultd runs): every screen
+        // reloads. Missing mid-build counts as no change.
+        if n % 50 == 0 {
+            if let Some(now) = ui_build(state.ui.as_deref()) {
+                if ui.as_ref() != Some(&now) {
+                    tracing::info!("new UI build {now}; screens reload");
+                    let _ = state
+                        .events
+                        .send(json!({ "type": "ui", "ui": now }).to_string());
+                    ui = Some(now);
+                }
+            }
+        }
         if state.events.receiver_count() == 0 {
             continue;
         }
@@ -766,15 +845,14 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
 
     let hello = {
         let e = crate::engine::lock(&state.engine);
-        json!({ "type": "hello", "engine": "pult", "version": env!("CARGO_PKG_VERSION"), "rev": e.show_rev, "show": e.show })
+        json!({ "type": "hello", "engine": "pult", "version": env!("CARGO_PKG_VERSION"), "ui": ui_build(state.ui.as_deref()), "rev": e.show_rev, "show": e.show })
     };
-    if tx
-        .send(Message::Text(hello.to_string().into()))
-        .await
-        .is_err()
-    {
+    if !put(&mut tx, hello.to_string()).await {
         return;
     }
+    let mut ping = tokio::time::interval(PING_EVERY);
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut heard = tokio::time::Instant::now();
 
     // Replies from commands that run on their own task (library downloads),
     // so a slow download never holds up this client's other traffic.
@@ -783,6 +861,7 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
         tokio::select! {
             msg = rx.next() => {
                 let Some(Ok(msg)) = msg else { break };
+                heard = tokio::time::Instant::now();
                 let text = match msg {
                     Message::Text(t) => t.to_string(),
                     Message::Close(_) => break,
@@ -793,7 +872,7 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
                         watch.1 = on;
                         decks_rx = decks_rx.resubscribe();
                         if let Some(last) = state.decks.watch(on) {
-                            if tx.send(Message::Text(last.into())).await.is_err() {
+                            if !put(&mut tx, last).await {
                                 break;
                             }
                         }
@@ -801,14 +880,14 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
                     continue;
                 }
                 if let Some(reply) = screen_command(&state, id, &text) {
-                    if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
+                    if !put(&mut tx, reply.to_string()).await {
                         break;
                     }
                     continue;
                 }
                 if let Some(reply) = controller_command(id, &text, &late_tx) {
                     if let Some(r) = reply {
-                        if tx.send(Message::Text(r.to_string().into())).await.is_err() {
+                        if !put(&mut tx, r.to_string()).await {
                             break;
                         }
                     }
@@ -822,13 +901,13 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
                     continue;
                 }
                 let reply = handle(&state, &text);
-                if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
+                if !put(&mut tx, reply.to_string()).await {
                     break;
                 }
             }
             ev = decks_rx.recv(), if watch.1 => match ev {
                 Ok(text) => {
-                    if tx.send(Message::Text(text.into())).await.is_err() {
+                    if !put(&mut tx, text).await {
                         break;
                     }
                 }
@@ -836,19 +915,35 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
                 Err(_) => break,
             },
             Some(reply) = late_rx.recv() => {
-                if tx.send(Message::Text(reply.to_string().into())).await.is_err() {
+                if !put(&mut tx, reply.to_string()).await {
                     break;
                 }
             }
             ev = events.recv() => match ev {
                 Ok(text) => {
-                    if tx.send(Message::Text(text.into())).await.is_err() {
+                    if !put(&mut tx, text).await {
                         break;
                     }
                 }
-                // A slow client skips snapshots rather than stalling anyone.
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                // A slow client skips snapshots rather than stalling anyone,
+                // but a skipped show change would leave it on an old show:
+                // send the whole show again.
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    if !put(&mut tx, show_message(&state)).await {
+                        break;
+                    }
+                }
                 Err(_) => break,
+            },
+            _ = ping.tick() => {
+                if heard.elapsed() > SILENT_LIMIT {
+                    tracing::info!("screen {id} ({ip}) stopped answering; dropping it");
+                    break;
+                }
+                let sent = tokio::time::timeout(SEND_TIMEOUT, tx.send(Message::Ping(Default::default()))).await;
+                if !matches!(sent, Ok(Ok(()))) {
+                    break;
+                }
             },
         }
     }

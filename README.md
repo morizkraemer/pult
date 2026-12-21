@@ -269,14 +269,23 @@ Send JSON with a `cmd` and an optional `id`; the reply echoes the `id`:
 
 The engine also pushes:
 
-- `hello` on connect (with the show),
-- `show` whenever the show changes,
+- `hello` on connect (with the show and `ui`, the id of the UI build pultd
+  serves),
+- `show` whenever the show changes (and again to a screen that fell behind
+  and skipped messages),
+- `ui` when the UI build in `--ui` changes: screens reload at a quiet moment,
 - `state` 25 times a second: programmer, running playbacks with current
   and next cue, fader levels, grand master, blackout, resolved fixture values,
   DMX for every universe, and output status (interface in use and why the
   configured one is not, Art-Net source port, sACN CID, command-line
   overrides, fps, worst frame lateness, send
   errors).
+
+Connections: pultd pings every screen every 3 s and drops one that sends
+nothing for 10 s or takes over 5 s to take a message. A screen treats 4 s
+without any message as a dead connection and reconnects. index.html is
+served with `Cache-Control: no-cache`, the hashed files under /assets as
+immutable, so a new UI build is never hidden by a browser cache.
 
 | Command | Fields |
 |---|---|

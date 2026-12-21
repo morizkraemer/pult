@@ -32,8 +32,11 @@
   import ShortcutKeys from './components/ShortcutKeys.svelte';
   import LockScreen from './components/LockScreen.svelte';
   import { lock } from './lib/lock.svelte';
+  import { installUiReload } from './lib/uiReload';
 
   engine.connect();
+  engine.watch();
+  installUiReload();
   engine.onInput = (m) => controller.handle(m);
   controller.start();
   webControllers.start();

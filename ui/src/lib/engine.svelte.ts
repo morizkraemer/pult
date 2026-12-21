@@ -32,32 +32,95 @@ class Engine {
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private retry = 500;
+  private url = '';
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Browser ms of the last message from pultd (snapshots come 25 times a second). */
+  private heard = 0;
+  /** The UI build pultd served this page with (from the first hello). */
+  private ui: string | null = null;
+  /** pultd serves a newer UI build than this page runs: reload at a quiet moment. */
+  newUi = $state(false);
   /** Called after every (re)connect, e.g. to tell the engine our screen. */
   onOpen: (() => void)[] = [];
 
   connect(url = defaultUrl()) {
+    this.url = url;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.heard = performance.now();
     const ws = new WebSocket(url);
     this.ws = ws;
-    ws.onopen = () => { this.connected = true; this.retry = 500; for (const f of this.onOpen) f(); };
-    ws.onclose = () => {
-      this.connected = false;
-      for (const p of this.pending.values()) p.reject(new Error('connection lost'));
-      this.pending.clear();
-      // The engine keeps running without us; just keep trying.
-      setTimeout(() => this.connect(url), this.retry);
-      this.retry = Math.min(this.retry * 2, 5000);
+    // pultd can vanish without a goodbye (Wi-Fi drop, laptop asleep, server
+    // gone): the socket then stays "open" for minutes. Snapshots arrive 25
+    // times a second, so silence means the connection is dead.
+    ws.onopen = () => {
+      if (this.ws !== ws) return;
+      this.heard = performance.now();
+      this.connected = true;
+      this.retry = 500;
+      for (const f of this.onOpen) f();
     };
-    ws.onmessage = (ev) => this.receive(JSON.parse(ev.data));
+    ws.onclose = () => { if (this.ws === ws) this.lost(); };
+    ws.onmessage = (ev) => {
+      if (this.ws !== ws) return;
+      this.heard = performance.now();
+      this.receive(JSON.parse(ev.data));
+    };
+  }
+
+  /** The connection is gone: fail what waits for a reply, try again. */
+  private lost() {
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) {
+      ws.onopen = ws.onclose = ws.onmessage = null;
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
+    }
+    this.connected = false;
+    for (const p of this.pending.values()) p.reject(new Error('connection lost'));
+    this.pending.clear();
+    // The engine keeps running without us; just keep trying.
+    this.timer = setTimeout(() => this.connect(this.url), this.retry);
+    this.retry = Math.min(this.retry * 2, 3000);
+  }
+
+  /** Once a second: drop a silent connection; retry at once when the
+   *  network or the screen comes back instead of waiting out the backoff. */
+  watch() {
+    if (typeof window === 'undefined') return;
+    setInterval(() => {
+      if (this.ws?.readyState === WebSocket.OPEN && performance.now() - this.heard > SILENT_MS) this.lost();
+      // A connect that hangs (host asleep) never fires close by itself.
+      if (this.ws?.readyState === WebSocket.CONNECTING && performance.now() - this.heard > CONNECT_MS) this.lost();
+    }, 1000);
+    const now = () => {
+      if (this.connected || !this.timer) return;
+      this.retry = 500;
+      this.connect(this.url);
+    };
+    window.addEventListener('online', now);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) now(); });
+  }
+
+  /** A UI build id from pultd (hello or `ui` message). */
+  private build(ui: string | null | undefined) {
+    if (!ui) return;
+    if (this.ui === null) this.ui = ui;
+    else if (ui !== this.ui) this.newUi = true;
   }
 
   private receive(msg: any) {
     switch (msg.type) {
       case 'hello':
         this.version = msg.version;
+        this.build(msg.ui);
         this.show = msg.show;
         break;
       case 'show':
         this.show = msg.show;
+        break;
+      case 'ui':
+        this.build(msg.ui);
         break;
       case 'state':
         this.snapAt = performance.now() / 1000;
@@ -134,6 +197,11 @@ class Engine {
     this.send(cmd).catch((e) => console.warn(cmd.cmd, e.message));
   }
 }
+
+/** No message for this long on an open connection = dead (snapshots come every 40 ms). */
+const SILENT_MS = 4000;
+/** A connection attempt that has not opened after this long is given up. */
+const CONNECT_MS = 5000;
 
 function defaultUrl() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';

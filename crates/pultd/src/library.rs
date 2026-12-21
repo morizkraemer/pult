@@ -131,6 +131,7 @@ mod tests {
             events: tokio::sync::broadcast::channel(4).0,
             library: Arc::new(Library::new(dir.join("library"))),
             decks: crate::decks::Decks::new(),
+            ui: None,
         }
     }
 
