@@ -24,7 +24,7 @@
   import { presetAddress, type Cue, type CueLine, type FixtureId, type PresetKind, type Sequence, type Show, type Trigger } from '../lib/types';
   import { FEATURE_GROUPS } from '../lib/attributes';
   import { cmpFid, parts } from '../lib/fixtureId';
-  import { fitColumns, sizeClass, cellsContext, layoutPx } from '../lib/winSize';
+  import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { isRecipe, matricksText } from '../lib/recipe';
   import { tick } from 'svelte';
   import RecipeLine from '../components/RecipeLine.svelte';
@@ -580,7 +580,6 @@
   // Narrow (under 640 px wide): the Values panel slides over the list
   // instead of sitting next to it. Height does not matter here.
   const over = $derived(W < 640);
-  let allLines = $state(false);
   // The divider between list and Values panel (window setting `split` = the
   // list's share of the width, 0 = 36 %). Double-click resets it.
   let dragSplit = $state<number | null>(null);
@@ -600,8 +599,7 @@
     bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
   }
 
-  // Columns drop by priority (first = most important) when they do not fit;
-  // the header's +N shows them all again (the table then scrolls sideways).
+  // Every column shows; the tables scroll sideways when they do not fit.
   // In / Out fade and delay as their own columns (MA3 Sequence sheet with
   // condensed timing off, dot2 cue list). Out shows dim while it follows In.
   type CueCol = 'no' | 'name' | 'trig' | 'fade' | 'out_fade' | 'delay' | 'out_delay' | 'lines' | 'assert' | 'release' | 'brk' | 'note' | 'look';
@@ -614,28 +612,16 @@
   // MA3 recipe columns: Selection, Values, MAtricks, Fade, Delay.
   type LineCol = 'no' | 'target' | 'content' | 'mx' | 'fade' | 'delay';
   const LINE_ORDER: LineCol[] = ['no', 'target', 'content', 'mx', 'fade', 'delay'];
-  const LINE_PRIO: { k: LineCol; need: number }[] = [
-    { k: 'no', need: 30 }, { k: 'target', need: 140 }, { k: 'content', need: 140 }, { k: 'mx', need: 110 }, { k: 'fade', need: 64 },
-    { k: 'delay', need: 64 }];
   const LINE_HEAD: Record<LineCol, string> = { no: '#', target: 'Selection', content: 'Values', mx: 'MAtricks', fade: 'Fade', delay: 'Delay' };
-  const pickCols = <K extends string>(order: K[], prio: { k: K; need: number }[], width: number, all: boolean) => {
-    if (all) return order;
-    const keep = new Set(fitColumns(prio.filter((c) => order.includes(c.k)), width - 34, 2).map((c) => c.k));
-    return order.filter((k) => keep.has(k));
-  };
   // Width of the Values panel: the rest of the window (86 % when it slides over).
   const panelW = $derived(over ? W * 0.86 : W * (1 - share));
   // The cue list shows every column and scrolls sideways (Moriz 20 Dec);
   // the cue number stays pinned on the left.
   const cueCols = $derived(CUE_ORDER);
-  const lineCols = $derived(pickCols(LINE_ORDER, LINE_PRIO, panelW, allLines));
+  // Lines show every column too and scroll sideways (no +N button).
+  const lineCols = LINE_ORDER;
 </script>
 
-{#snippet moreCols(hidden: number, all: boolean, flip: () => void)}
-  {#if hidden > 0 || all}
-    <th class="mc"><button type="button" class="tb" title={all ? 'Fewer columns' : 'Show all columns'} onclick={flip}>{all ? '−' : `+${hidden}`}</button></th>
-  {/if}
-{/snippet}
 
 {#snippet cueList(s: Show, q: Sequence)}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -677,7 +663,7 @@
 
 {#snippet linesTable(s: Show)}
   <div class="scroll" use:scrollbar><table>
-    <thead><tr>{#each lineCols as k (k)}<th>{LINE_HEAD[k]}</th>{/each}{@render moreCols(LINE_ORDER.length - lineCols.length, allLines, () => (allLines = !allLines))}</tr></thead>
+    <thead><tr>{#each lineCols as k (k)}<th>{LINE_HEAD[k]}</th>{/each}</tr></thead>
     <tbody use:listSelect={lineSel}>
       {#if cue}
         {#each cue.lines as l, i}
@@ -689,7 +675,6 @@
               {:else if k === 'mx'}<td class="nm pk" data-k="mx">{#if l.matricks_pool !== undefined}<span class="yl">MAtricks {l.matricks_pool} {(s.matricks ?? []).find((x) => x.id === l.matricks_pool)?.name ?? ''}</span>{:else if l.matricks}<span class="yl">{matricksText(l.matricks, !lineCols.includes('delay'))}</span>{:else}<span class="dim">–</span>{/if}</td>
               {:else}<td class="m" data-k={k}>{lineTm(l, k)}</td>{/if}
             {/each}
-            {#if LINE_ORDER.length > lineCols.length || allLines}<td></td>{/if}
           </tr>
         {/each}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -840,7 +825,6 @@
   .tscroll { flex: 1; min-height: 0; overflow: auto; }
   .tb { height: 20px; padding: 0 7px; border: 1px solid #3a3a3a; background: #262626; color: #d6d6d6; border-radius: 2px; font-size: 10px; flex: none; }
   .tb:disabled { opacity: .35; }
-  th.mc { width: 1%; padding: 2px 4px; position: sticky; right: 0; z-index: 2; background: var(--win); }
   td.nm { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
   tr.offc td { background: #161616; border-top: 1px solid #333; color: #a9a9a9; cursor: pointer; }
   tr.offc td.offn { color: #c98b8b; font-size: 11px; }
