@@ -158,6 +158,12 @@ then the next bump plays the last colour again.
 
 ## Programmer and presets
 
+### …take presets or a sequence from another show?
+
+**Menu > Backup**, **Import** on that show in Shows (or **Import from file**).
+Tap what you want, check where it lands on the right, then **Read**. See
+Partial show read in chapter 1.
+
 ### …change what fixtures rest at (Store Default)?
 
 Select the fixtures, give them the values they should rest at, `Store

@@ -128,6 +128,17 @@ the engine dot for Network.
 - **Download** saves the show (or a version from the lists) as a file on the
   device the browser runs on; **Upload** sends a show file to Pult as a new
   version without loading it (load it from Shows). MA3's Save/Load to USB.
+- **Import** (on another show in Shows) and **Import from file** open
+  **Partial show read** (MA3 Show Creator > Partial Show Read): tap groups,
+  presets, sequences, MAtricks, shapes or appearances of the other show to
+  pick them. What a pick uses comes along (purple); tap one to leave it
+  behind, and its cues use your object in the same slot. `=` marks an object
+  that is already the same in your show; it is never copied twice. A free
+  slot keeps the object's number; for a taken one pick **Next free**,
+  **Overwrite** or **Merge**. Fixtures match by Fixture ID: values of
+  fixtures your show lacks are left out. **Read** in the title bar reads
+  them; one **Oops** undoes it all (MA3 can't undo a PSR). Views, macros,
+  layouts and the patch are not read.
 
 **Autosave:** every change is written to `shows/autosave.json` within a second.
 After a crash or restart Pult comes back exactly where it was, including what
