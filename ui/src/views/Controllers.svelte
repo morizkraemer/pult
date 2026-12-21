@@ -21,7 +21,7 @@
   import {
     bindingsFor, controlKey, controlLabel, ctlName, EXEC_COLOR, EXTRA_COLOR, execGroup, groupsOf, nextGroupColor, extraIds, extraPlays, firstSlot, fromTemplate, isTurn, newId, nextNumber,
     readControllers, surfaceExecs, TEMPLATES, type Controller, type Ctl, type CtlKind, type ExtraPlay, type Section,
-    learnedRange, rangeText, autoRing, RING_LABEL,
+    learnedRange, rangeText, autoRing, RING_LABEL, heightOf, bottomOf, covers, MAX_HEIGHT,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
 
@@ -92,7 +92,7 @@
   let tool = $state<'select' | CtlKind>('select');
   let sel = $state<string[]>([]);
   const cols = $derived(Math.max(12, ...(c?.ctls ?? []).map((k) => k.x + 4)));
-  const rows = $derived(Math.max(6, ...(c?.ctls ?? []).map((k) => k.y + 4)));
+  const rows = $derived(Math.max(6, ...(c?.ctls ?? []).map((k) => bottomOf(k) + 4)));
   const extras = $derived(c ? extraIds(c) : new Set<string>());
   const execs = $derived(c ? surfaceExecs(c) : []);
   /** Executor each control plays (its slot), and its partner in the group. */
@@ -144,7 +144,7 @@
   function boardDown(ev: PointerEvent) {
     if (!c || ev.button !== 0) return;
     const at = cellAt(ev);
-    const hit = c.ctls.find((k) => k.x === at.x && k.y === at.y);
+    const hit = c.ctls.find((k) => covers(k, at.x, at.y));
     if (tool !== 'select') {
       if (hit) return;
       const id = newId('c');
@@ -175,20 +175,61 @@
       const { dx, dy } = moving;
       const ids = new Set(sel);
       const moved = c.ctls.map((k) => (ids.has(k.id) ? { ...k, x: k.x + dx, y: k.y + dy } : k));
-      const clash = moved.some((k, i) => k.x < 0 || k.y < 0 || moved.some((o, j) => j !== i && o.x === k.x && o.y === k.y));
-      if (!clash) update((k) => ({ ...k, ctls: moved }));
+      if (!clashes(moved)) update((k) => ({ ...k, ctls: moved }));
     }
     if (lasso && c) {
       const [l, r] = [Math.min(lasso.x0, lasso.x1), Math.max(lasso.x0, lasso.x1)];
       const [t, b] = [Math.min(lasso.y0, lasso.y1), Math.max(lasso.y0, lasso.y1)];
       if (r - l > 6 || b - t > 6) {
-        const inside = c.ctls.filter((k) => (k.x + 0.5) * CELL >= l && (k.x + 0.5) * CELL <= r && (k.y + 0.5) * CELL >= t && (k.y + 0.5) * CELL <= b).map((k) => k.id);
+        const inside = c.ctls.filter((k) => (k.x + 0.5) * CELL >= l && (k.x + 0.5) * CELL <= r && (k.y + heightOf(k) / 2) * CELL >= t && (k.y + heightOf(k) / 2) * CELL <= b).map((k) => k.id);
         sel = [...new Set([...sel, ...inside])];
       }
     }
     moving = null; lasso = null;
   }
-  const shift = (k: Ctl) => (moving && sel.includes(k.id) ? { x: k.x + moving.dx, y: k.y + moving.dy } : k);
+  const shift = (k: Ctl) => (moving && sel.includes(k.id) ? { x: k.x + moving.dx, y: k.y + moving.dy } : sized?.get(k.id) ?? k);
+  /** Off the grid, or two controls on one cell (tall controls cover all their cells). */
+  const clashes = (ctls: Ctl[]) => ctls.some((k, i) => k.x < 0 || k.y < 0 || ctls.some((o, j) => j !== i && o.x === k.x && o.y <= bottomOf(k) && k.y <= bottomOf(o)));
+
+  // ---- height --------------------------------------------------------------
+  // A control can be several cells tall (Moriz): a fader as tall as the column
+  // of keys next to it, so the keys keep their own height on screen. Drag the
+  // handle on its bottom edge, or pick Height; with several selected they all change.
+  /** The controls after giving `ids` height h: a fader / knob's own key right under it moves with its
+   *  bottom edge; each stops short of whatever else is in the way. */
+  function withHeight(ctls: Ctl[], ids: string[], h: number): Ctl[] {
+    let out = ctls;
+    for (const id of ids) {
+      const x = out.find((k) => k.id === id);
+      if (!x) continue;
+      const own = execs.find((e) => e.main?.id === id && e.key && e.key.x === x.x && e.key.y === bottomOf(x) + 1)?.key;
+      for (let n = Math.max(1, Math.min(MAX_HEIGHT, h)); n >= 1; n--) {
+        const next = out.map((k) => (k.id === id ? { ...k, h: n > 1 ? n : undefined } : own && k.id === own.id ? { ...k, y: x.y + n } : k));
+        if (!clashes(next)) { out = next; break; }
+      }
+    }
+    return out;
+  }
+  const setHeight = (ids: string[], h: number) => update((k) => ({ ...k, ctls: withHeight(k.ctls, ids, h) }));
+  let sizing = $state<{ ids: string[]; y: number; h: number } | null>(null);
+  function sizeDown(ev: PointerEvent, k: Ctl) {
+    ev.stopPropagation();
+    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+    sizing = { ids: sel.includes(k.id) ? [...sel] : [k.id], y: k.y, h: heightOf(k) };
+  }
+  function sizeMove(ev: PointerEvent) {
+    if (!sizing || !board) return;
+    const r = board.getBoundingClientRect();
+    const h = Math.max(1, Math.min(MAX_HEIGHT, Math.round((ev.clientY - r.top) / CELL - sizing.y)));
+    if (h !== sizing.h) sizing = { ...sizing, h };
+  }
+  function sizeUp() {
+    if (sizing) setHeight(sizing.ids, sizing.h);
+    sizing = null;
+  }
+  /** While dragging the handle: the controls as they will be. */
+  const sized = $derived(sizing && c ? new Map(withHeight(c.ctls, sizing.ids, sizing.h).map((k) => [k.id, k])) : null);
+  const drawnH = (k: Ctl) => heightOf(sized?.get(k.id) ?? k);
 
   let rowKind = $state<CtlKind>('knob');
   let rowCount = $state(8);
@@ -445,9 +486,10 @@
           <div class="board" bind:this={board} style="width:{cols * CELL}px;height:{rows * CELL}px;--cell:{CELL}px" class:place={tool !== 'select'}
             onpointerdown={boardDown} onpointermove={boardMove} onpointerup={boardUp} onpointercancel={boardUp}>
             {#each execs as e (e.slot)}
-              {#if e.main && e.key && !moving}
+              {#if e.main && e.key && !moving && !sizing}
                 {@const x0 = Math.min(e.main.x, e.key.x)} {@const y0 = Math.min(e.main.y, e.key.y)}
-                <div class="grp" style="left:{x0 * CELL}px;top:{y0 * CELL}px;width:{(Math.abs(e.main.x - e.key.x) + 1) * CELL}px;height:{(Math.abs(e.main.y - e.key.y) + 1) * CELL}px"></div>
+                {@const y1 = Math.max(bottomOf(e.main), bottomOf(e.key))}
+                <div class="grp" style="left:{x0 * CELL}px;top:{y0 * CELL}px;width:{(Math.abs(e.main.x - e.key.x) + 1) * CELL}px;height:{(y1 - y0 + 1) * CELL}px"></div>
               {/if}
             {/each}
             {#each c.ctls as k (k.id)}
@@ -455,12 +497,16 @@
               {@const lv = live(k)}
               {@const ex = execOf.get(k.id)}
               <div class="cx {k.kind}" class:lit={lv.on} class:sel={sel.includes(k.id)} class:learn={queue[0] === k.id} class:unl={!k.control && !!c.device && !c.touch}
-                class:xtra={extras.has(k.id)} style="left:{p.x * CELL + 2}px;top:{p.y * CELL + 2}px;--sc:{colorOf(k.id) || '#3a3a3a'}">
+                class:xtra={extras.has(k.id)} class:tall={drawnH(k) > 1} style="left:{p.x * CELL + 2}px;top:{p.y * CELL + 2}px;height:{drawnH(k) * CELL - 4}px;--sc:{colorOf(k.id) || '#3a3a3a'}">
                 {#if lv.level != null}<i class="lvl" style="height:{lv.level * 100}%"></i>{/if}
                 <span class="m ex" class:nokey={!!ex?.main && !ex.key}>{exLabel(k)}</span>
                 <span class="ic"></span>
                 <span class="m cl">{label(k)}</span>
                 {#if !c.touch}<span class="m cc">{k.control ? controlLabel(k.control) : c.device ? '?' : ''}</span>{/if}
+                {#if sel.includes(k.id) && tool === 'select' && !moving}
+                  <!-- svelte-ignore a11y_no_static_element_interactions -->
+                  <span class="hgrip" title="Drag to make it taller or shorter" onpointerdown={(ev) => sizeDown(ev, k)} onpointermove={sizeMove} onpointerup={sizeUp} onpointercancel={sizeUp}></span>
+                {/if}
               </div>
             {/each}
             {#if lasso}<div class="lasso" style="left:{Math.min(lasso.x0, lasso.x1)}px;top:{Math.min(lasso.y0, lasso.y1)}px;width:{Math.abs(lasso.x1 - lasso.x0)}px;height:{Math.abs(lasso.y1 - lasso.y0)}px"></div>{/if}
@@ -481,6 +527,12 @@
             {#if selCtls.some((k) => !extras.has(k.id))}<button type="button" class="tile c xs" onclick={() => makeExtras(true)}>Make extras</button>{/if}
             {#if selCtls.some((k) => extras.has(k.id))}<button type="button" class="tile c xs" onclick={() => makeExtras(false)}>Executors again</button>{/if}
             <button type="button" class="tile c xs warnb" onclick={deleteSel}>Delete</button>
+            {#if selCtls.length}
+              {@const hs = selCtls}
+              <Select label={hs.length > 1 ? `Height of ${hs.length}` : 'Height'} title="How many cells tall: make a fader as tall as the keys next to it" placeholder="Mixed"
+                value={shared(hs.map((k) => String(heightOf(k))))} onchange={(v) => setHeight(hs.map((k) => k.id), Number(v))}
+                options={Array.from({ length: MAX_HEIGHT }, (_, i) => ({ value: String(i + 1), label: i ? `${i + 1} cells high` : '1 cell high' }))} />
+            {/if}
             {#if one}
               <span class="sp"></span>
               <input class="nmi" value={one.name ?? ''} placeholder={label(one)} aria-label="Control name" onchange={(e) => setCtl(one.id, { name: e.currentTarget.value || undefined })} />
@@ -661,6 +713,12 @@
   .cx.learn { border-color: #e2b93b; box-shadow: 0 0 0 1px #e2b93b; animation: pulse 1.2s ease-in-out infinite; }
   .cx.unl .cc { color: #a86a3a; }
   .ic { width: 18px; height: 18px; flex: none; }
+  /* Tall control: icon grows with it (a long fader); handle on the bottom edge sets the height. */
+  .fader.tall .ic { height: calc(100% - 34px); min-height: 20px; }
+  .cx.sel:has(.hgrip) { padding-bottom: 8px; }
+  .hgrip { position: absolute; left: 6px; right: 6px; bottom: 1px; height: 6px; cursor: ns-resize; touch-action: none; border-radius: 3px 3px 0 0;
+    background: repeating-linear-gradient(90deg, var(--sel-line) 0 2px, transparent 2px 5px); opacity: .85; }
+  .hgrip::before { content: ''; position: absolute; left: -6px; right: -6px; top: -8px; bottom: -6px; }
   .knob .ic, .encoder .ic { border-radius: 50%; border: 2px solid #777; background: #2a2a2a; }
   .encoder .ic { border-style: dotted; }
   .fader .ic { width: 6px; height: 20px; background: #333; border-radius: 2px; box-shadow: inset 0 -8px 0 #888; }

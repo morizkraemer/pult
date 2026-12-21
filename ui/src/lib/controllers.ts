@@ -20,8 +20,10 @@ export type CtlKind = 'knob' | 'fader' | 'key' | 'pad' | 'encoder';
 export interface Ctl {
   id: string;
   kind: CtlKind;
-  /** Cell on the surface grid (0-based). */
+  /** Cell on the surface grid (0-based): its top cell. */
   x: number; y: number;
+  /** Cells tall (unset = 1): a fader as tall as the column of keys next to it. */
+  h?: number;
   /** The hardware message, once learned (or from a built-in controller). */
   control?: InputControl;
   mode?: InputMode;
@@ -127,6 +129,13 @@ export interface SurfaceExec {
 }
 
 const byPos = (a: Ctl, b: Ctl) => a.y - b.y || a.x - b.x;
+/** Cells a control is tall, and its bottom cell. */
+export const heightOf = (k: Ctl) => Math.max(1, Math.round(k.h ?? 1));
+export const bottomOf = (k: Ctl) => k.y + heightOf(k) - 1;
+/** Does control k cover cell (x, y)? */
+export const covers = (k: Ctl, x: number, y: number) => k.x === x && y >= k.y && y <= bottomOf(k);
+/** Tallest a control can be made (cells). */
+export const MAX_HEIGHT = 8;
 export const isTurn = (k: CtlKind) => k === 'fader' || k === 'knob' || k === 'encoder';
 export const extraIds = (c: Controller) => new Set(c.sections.filter((s) => s.kind === 'extras').flatMap((s) => s.ctls));
 export const firstSlot = (c: Controller) => (c.number ?? 1) * 100 + 1;
@@ -150,14 +159,15 @@ export function surfaceExecs(c: Controller): SurfaceExec[] {
     const m = links[k.id] ? mains.find((x) => x.id === links[k.id]) : undefined;
     if (m && !keyOf.has(m.id) && !alone(m.id)) { keyOf.set(m.id, k); used.add(k.id); }
   }
-  const free = (x: number, y: number) => keys.find((k) => k.x === x && k.y === y && !used.has(k.id) && !alone(k.id) && !links[k.id]);
-  const grab = (m: Ctl, dy: number) => {
+  const free = (x: number, test: (k: Ctl) => boolean) => keys.find((k) => k.x === x && test(k) && !used.has(k.id) && !alone(k.id) && !links[k.id]);
+  // Right below a (maybe tall) fader / knob, else right above it.
+  const grab = (m: Ctl, below: boolean) => {
     if (keyOf.has(m.id) || alone(m.id)) return;
-    const k = free(m.x, m.y + dy);
+    const k = free(m.x, below ? (k) => k.y === bottomOf(m) + 1 : (k) => bottomOf(k) === m.y - 1);
     if (k) { keyOf.set(m.id, k); used.add(k.id); }
   };
-  for (const m of mains) grab(m, 1);
-  for (const m of mains) grab(m, -1);
+  for (const m of mains) grab(m, true);
+  for (const m of mains) grab(m, false);
   const units = [
     ...mains.map((m) => ({ at: m, main: m as Ctl | undefined, key: keyOf.get(m.id) })),
     ...keys.filter((k) => !used.has(k.id)).map((k) => ({ at: k, main: undefined as Ctl | undefined, key: k as Ctl | undefined })),
@@ -205,6 +215,8 @@ export interface SurfaceGrid {
   ys: number[];
   /** Per row: fader > knob > key, for its height. */
   rowKind: ExecKind[];
+  /** Per row: the height (px) it needs for its controls; a control taller than one row shares its need over its rows. */
+  rowPx: number[];
   execs: (SurfaceExec & { col: number; row: number; cols: number; rows: number })[];
   extras: { ctl: Ctl; play: ExtraPlay; col: number; row: number }[];
 }
@@ -213,7 +225,7 @@ export interface SurfaceGrid {
 export const CONTROL_ROW_PX: Record<ExecKind, number> = { fader: 150, knob: 72, key: 44 };
 /** Height a surface needs to show as controls (faders, knobs, keys); shorter shows as labels. */
 export function controlsNeed(g: SurfaceGrid): number {
-  return g.rowKind.reduce((n, k) => n + CONTROL_ROW_PX[k], 6) + 4 * Math.max(0, g.rowKind.length - 1);
+  return g.rowPx.reduce((n, k) => n + k, 6) + 4 * Math.max(0, g.rowPx.length - 1);
 }
 /** The display a surface really gets: Controls (or Auto) falls back to Labels when it doesn't fit, so nothing is cut off. */
 export function fitDisplay(want: unknown, g: SurfaceGrid | null, h: number): 'controls' | 'labels' | 'info' {
@@ -228,17 +240,22 @@ export function surfaceGrid(c: Controller): SurfaceGrid {
   // Extras show only when set to (a button on screen); rows and columns come from what is shown.
   const shown = c.ctls.filter((k) => !extras.has(k.id) || (onScreen.has(k.id) && (plays[k.id] ?? 'none') !== 'none'));
   const xs = [...new Set(shown.map((k) => k.x))].sort((a, b) => a - b);
-  const ys = [...new Set(shown.map((k) => k.y))].sort((a, b) => a - b);
-  const rowKind = ys.map((y): ExecKind => {
-    const at = shown.filter((k) => k.y === y).map((k) => k.kind);
-    return at.includes('fader') ? 'fader' : at.some((k) => k === 'knob' || k === 'encoder') ? 'knob' : 'key';
-  });
+  // Every cell a tall control covers is a row, so the keys beside it line up with it.
+  const ys = [...new Set(shown.flatMap((k) => Array.from({ length: heightOf(k) }, (_, i) => k.y + i)))].sort((a, b) => a - b);
+  const kindOf = (k: Ctl): ExecKind => (k.kind === 'fader' ? 'fader' : k.kind === 'knob' || k.kind === 'encoder' ? 'knob' : 'key');
+  const rank = { fader: 0, knob: 1, key: 2 };
+  const rowKind = ys.map((y): ExecKind => shown.filter((k) => covers(k, k.x, y)).map(kindOf).sort((a, b) => rank[a] - rank[b])[0] ?? 'key');
+  // A row needs the most any control on it needs; a tall control spreads its need over the rows it covers.
+  const rowPx = ys.map((y) => Math.max(CONTROL_ROW_PX.key, ...shown.filter((k) => covers(k, k.x, y)).map((k) => {
+    const rows = ys.filter((r) => covers(k, k.x, r)).length;
+    return Math.ceil(CONTROL_ROW_PX[kindOf(k)] / rows);
+  })));
   return {
-    xs, ys, rowKind,
+    xs, ys, rowKind, rowPx,
     execs: surfaceExecs(c).map((e) => {
       const ks = [e.main, e.key].filter((k): k is Ctl => !!k);
-      const cs = ks.map((k) => xs.indexOf(k.x)), rs = ks.map((k) => ys.indexOf(k.y));
-      return { ...e, col: Math.min(...cs), row: Math.min(...rs), cols: Math.max(...cs) - Math.min(...cs) + 1, rows: Math.max(...rs) - Math.min(...rs) + 1 };
+      const cs = ks.map((k) => xs.indexOf(k.x)), top = ks.map((k) => ys.indexOf(k.y)), bot = ks.map((k) => ys.indexOf(bottomOf(k)));
+      return { ...e, col: Math.min(...cs), row: Math.min(...top), cols: Math.max(...cs) - Math.min(...cs) + 1, rows: Math.max(...bot) - Math.min(...top) + 1 };
     }),
     extras: shown.filter((k) => extras.has(k.id)).map((k) => ({ ctl: k, play: plays[k.id] ?? 'none', col: xs.indexOf(k.x), row: ys.indexOf(k.y) })),
   };
