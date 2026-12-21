@@ -27,6 +27,9 @@ class Engine {
   onDecks: ((msg: any) => void) | null = null;
   /** Feedback for controllers this browser reads (lib/webControllers). */
   onControllerOut: ((msg: any) => void) | null = null;
+  /** pultd asks this screen to offer its controllers again: the screen
+   *  that read one let it go, and this one may take it over. */
+  onDevicesAgain: (() => void) | null = null;
 
   private ws: WebSocket | null = null;
   private nextId = 1;
@@ -135,6 +138,9 @@ class Engine {
       case 'midi_out':
       case 'hid_out':
         this.onControllerOut?.(msg);
+        break;
+      case 'devices_again':
+        this.onDevicesAgain?.();
         break;
       case 'reply': {
         const p = this.pending.get(msg.id);

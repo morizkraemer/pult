@@ -57,6 +57,7 @@ class WebControllers {
   start() {
     if (typeof window === 'undefined') return;
     engine.onControllerOut = (m) => this.out(m);
+    engine.onDevicesAgain = () => { if (this.on) this.announce(); };
     const hid = hidApi();
     hid?.addEventListener('connect', () => void this.refreshHid());
     hid?.addEventListener('disconnect', () => void this.refreshHid());

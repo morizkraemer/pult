@@ -405,6 +405,12 @@ fn hid_scanner(engine: Shared, tx: Sender<Msg>, outputs: Outputs) {
 
 type ToScreen = tokio::sync::mpsc::UnboundedSender<serde_json::Value>;
 
+/// Screens that offer devices to read now. Only one reads each device; when
+/// it lets one go (turned off, closed, reloaded) the others are asked to
+/// offer theirs again (`{type: "devices_again"}`), so the next one takes it
+/// over instead of nobody reading it until a screen reconnects.
+static OFFERS: OnceLock<Mutex<HashMap<u64, ToScreen>>> = OnceLock::new();
+
 /// The devices screen `client` reads in its browser (Web MIDI port names,
 /// WebHID devices as vendor and product ids) from now on; none when it
 /// goes. Returns the name each HID device gets (None: not a known device,
@@ -419,6 +425,15 @@ pub fn set_remote(
     let Some((engine, _, outputs)) = INPUT.get() else {
         return vec![None; hid.len()];
     };
+    let offers = OFFERS.get_or_init(Default::default);
+    match send {
+        Some(s) if !midi.is_empty() || !hid.is_empty() => {
+            offers.lock().unwrap().insert(client, s.clone());
+        }
+        _ => {
+            offers.lock().unwrap().remove(&client);
+        }
+    }
     let mut wanted: Vec<(String, Option<&crate::hid::Known>)> = Vec::new();
     for m in midi {
         if !is_own(m) && !wanted.iter().any(|(w, _)| w == m) {
@@ -521,6 +536,16 @@ pub fn set_remote(
         tracing::info!("{n}: no longer read by screen {client}");
         // This machine's own port, if there is one, takes over.
         e.input.resend(n);
+    }
+    drop(e);
+    if !removed.is_empty() {
+        // Another screen offering it was turned down while this one read
+        // it: every other screen offers again, the first answer takes it.
+        for (c, s) in offers.lock().unwrap().iter() {
+            if *c != client {
+                let _ = s.send(serde_json::json!({ "type": "devices_again" }));
+            }
+        }
     }
     hid_names
 }
@@ -664,4 +689,64 @@ fn sacn_listener(universes: &[u16]) -> std::io::Result<UdpSocket> {
         s.join_multicast_v4(&pult_sacn::multicast_addr(u), &Ipv4Addr::UNSPECIFIED)?;
     }
     Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The screen that reads `device` now, if any.
+    fn reader(device: &str) -> Option<u64> {
+        let outputs = &INPUT.get().unwrap().2;
+        let o = outputs.lock().unwrap();
+        o.get(device).and_then(|p| p.remote.as_ref()).map(|r| r.client)
+    }
+
+    fn asked_again(rx: &mut tokio::sync::mpsc::UnboundedReceiver<serde_json::Value>) -> bool {
+        let mut asked = false;
+        while let Ok(m) = rx.try_recv() {
+            asked |= m["type"] == "devices_again";
+        }
+        asked
+    }
+
+    #[test]
+    fn a_controller_one_screen_lets_go_goes_to_the_next_screen() {
+        // No MIDI threads: only what screens forward.
+        let dir = std::env::temp_dir().join(format!("pultd-input-{}", std::process::id()));
+        let engine: Shared = Arc::new(Mutex::new(crate::engine::Engine::new(
+            pult_core::sample::sample_show(),
+            pult_core::showfile::ShowStore::new(dir),
+            None,
+        )));
+        let _ = INPUT.set((engine, mpsc::channel().0, Arc::default()));
+        let (a, mut ra) = tokio::sync::mpsc::unbounded_channel();
+        let (b, mut rb) = tokio::sync::mpsc::unbounded_channel();
+        let dev = vec!["X-TOUCH TEST".to_string()];
+
+        // Both screens offer it: the first one reads it.
+        set_remote(101, &dev, &[], Some(&a));
+        set_remote(102, &dev, &[], Some(&b));
+        assert_eq!(reader("X-TOUCH TEST"), Some(101));
+        assert!(!asked_again(&mut rb));
+
+        // The first lets go (controller input off): the second is asked to
+        // offer again and then reads it.
+        set_remote(101, &[], &[], Some(&a));
+        assert_eq!(reader("X-TOUCH TEST"), None);
+        assert!(asked_again(&mut rb));
+        assert!(!asked_again(&mut ra));
+        set_remote(102, &dev, &[], Some(&b));
+        assert_eq!(reader("X-TOUCH TEST"), Some(102));
+
+        // The first offers again: it waits, the second keeps reading.
+        set_remote(101, &dev, &[], Some(&a));
+        assert_eq!(reader("X-TOUCH TEST"), Some(102));
+
+        // The second disconnects: the first is asked and takes over.
+        set_remote(102, &[], &[], None);
+        assert!(asked_again(&mut ra));
+        set_remote(101, &dev, &[], Some(&a));
+        assert_eq!(reader("X-TOUCH TEST"), Some(101));
+    }
 }
