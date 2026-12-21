@@ -149,11 +149,21 @@ closing it closes it everywhere.
   shows the encoders, an empty selection the playbacks.
 - **Playback bar**: which surface it shows, Auto/Labels/Controls/Display only,
   height 1-4 rows.
+- **Pop-ups**: **This screen** or another screen number. Pop-ups this screen
+  opens (with its keys, command line or the controllers it reads) then show on
+  that screen: executor and sequence settings, the phaser editor, MAtricks,
+  Color picker, Help, macro and appearance editors, and the Store / Copy /
+  Delete questions. Pop-ups about this screen's own windows (Add window, window
+  settings, Store view, Pages) stay, and so do lists, the calculator and the
+  keyboard, which open next to what you tapped. With nobody on that screen the
+  pop-up opens here. Useful for an encoder screen by the desk that should send
+  its pop-ups to the big screen.
 
 Menu, ShCuts, Keys and ABC sit in the header; without a header they go back
 under the view bar and onto the command line.
 
-> **Differs from MA3:** a view covers one screen; multi-screen views and views
+> **Differs from MA3:** MA3 opens a pop-up on the screen it came from; Pult
+> can send it elsewhere (Pop-ups). A view covers one screen; multi-screen views and views
 > on executors are not built. Views live in the show, not in a user profile.
 
 ## Menu

@@ -45,6 +45,20 @@ export type Popup =
   /** A view's settings: name, Lock (Edit View n, Settings swipe on the Views pool). */
   | { kind: 'view'; id: number }
   | null;
+/** A pop-up on its way to another screen, with what it needs from this one. */
+export type Routed = {
+  popup?: Popup;
+  /** Executor settings: the executor picked here. */
+  exec?: number | null;
+  /** Phaser editor: the phaser picked here, and whether it edits the preset directly. */
+  phaser?: { ref: unknown; edit: boolean } | null;
+  /** Help: the search typed with it (Help Store). */
+  help?: string;
+  storeAsk?: unknown;
+  copyAsk?: unknown;
+  deleteAsk?: unknown;
+  presetSettings?: number;
+};
 export type Menu = 'backup' | 'psr' | 'patch' | 'output' | 'mapping' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */
@@ -52,7 +66,15 @@ type Pending = { json: string; value: unknown; until: number };
 
 class Screens {
   number = $state(initialNumber());
-  popup = $state<Popup>(null);
+  #popup = $state<Popup>(null);
+  /** The pop-up on this screen. Setting one may send it to the screen this
+   *  one's pop-ups go to (Configure display > Pop-ups, lib/popupRoute). */
+  get popup(): Popup { return this.#popup; }
+  set popup(p: Popup) { if (p && this.sendAway?.({ popup: p })) return; this.#popup = p; }
+  /** Opens a pop-up here, whatever the Pop-ups setting says. */
+  showHere(p: Popup) { this.#popup = p; }
+  /** Set by lib/popupRoute: sends a pop-up to another screen; true when it went there. */
+  sendAway: ((what: Routed) => boolean) | null = null;
   /** MA3 selected layout (Layouts pool tap, `Layout n`): Layout view windows set to "Selected" show it. Per station. */
   selLayout = $state<number | null>((() => { try { const n = parseInt(localStorage.getItem('pult.selLayout') ?? ''); return Number.isFinite(n) ? n : null; } catch { return null; } })());
   selectLayout(n: number) { this.selLayout = n; try { localStorage.setItem('pult.selLayout', String(n)); } catch { /* private mode */ } }

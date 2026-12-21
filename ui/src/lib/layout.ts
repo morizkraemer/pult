@@ -82,6 +82,9 @@ export interface Bars {
   /** Setup + page selector of the playback bar: unset = column at its left, top = strip over it,
    *  off = none (holding any executor turns on Setup mode). */
   pageKeys?: 'top' | 'off';
+  /** Pop-ups this screen opens (dialogs, editors, Store/Copy/Delete questions) show on
+   *  that screen instead; unset = here. Lists and the calculator stay by the tap. */
+  popups?: number;
 }
 
 export interface ScreenState {
@@ -384,6 +387,7 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
       ...(typeof bars.encoderRows === 'number' ? { encoderRows: clampEncoderRows(bars.encoderRows) } : {}),
       ...(bars.playbackFirst === true ? { playbackFirst: true } : {}),
       ...(bars.pageKeys === 'top' || bars.pageKeys === 'off' ? { pageKeys: bars.pageKeys } : {}),
+      ...(typeof bars.popups === 'number' && bars.popups !== n && bars.popups >= 1 && bars.popups <= 99 ? { popups: Math.round(bars.popups) } : {}),
     },
     locked: s.locked === true,
   };
