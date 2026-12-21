@@ -13,6 +13,16 @@ import {
 
 const STORAGE_KEY = 'pult.screen';
 
+/** The screen number in the address (?screen=), so a reload, the Pult app
+ *  and an iPad's "Add to Home Screen" keep it: a web app on the home screen
+ *  starts from the address it was added from, with storage of its own. */
+function showNumber(n: number) {
+  if (typeof location === 'undefined' || screenFromQuery(location.search) === n) return;
+  const u = new URL(location.href);
+  u.searchParams.set('screen', String(n));
+  history.replaceState(history.state, '', u);
+}
+
 function initialNumber(): number {
   const q = typeof location === 'undefined' ? null : screenFromQuery(location.search);
   if (q) return q;
@@ -66,6 +76,7 @@ type Pending = { json: string; value: unknown; until: number };
 
 class Screens {
   number = $state(initialNumber());
+  constructor() { showNumber(this.number); }
   #popup = $state<Popup>(null);
   /** The pop-up on this screen. Setting one may send it to the screen this
    *  one's pop-ups go to (Configure display > Pop-ups, lib/popupRoute). */
@@ -107,12 +118,7 @@ class Screens {
   setNumber(n: number) {
     this.number = Math.max(1, Math.min(99, Math.round(n)));
     try { localStorage.setItem(STORAGE_KEY, String(this.number)); } catch { /* private mode */ }
-    // A ?screen= address follows, so a reload (and the Pult app) keep it.
-    if (typeof location !== 'undefined' && screenFromQuery(location.search) !== null) {
-      const u = new URL(location.href);
-      u.searchParams.set('screen', String(this.number));
-      history.replaceState(history.state, '', u);
-    }
+    showNumber(this.number);
     this.popup = null;
   }
 

@@ -2,7 +2,6 @@
   "name": "Pult",
   "short_name": "Pult",
   "description": "Pult lighting console",
-  "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
