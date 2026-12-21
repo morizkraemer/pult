@@ -90,7 +90,7 @@
   <div class="col">
     <Window title="Show" info={show?.name ?? ''} style="flex:none">
       <div class="kv">
-        <span class="dim">Name</span><span>{show?.name}</span>
+        <span class="dim">Name</span><span class="name">{show?.name}</span>
         <span class="dim">Saved version</span><span class="m">{snap?.show.version ? vname(snap.show.version) : 'never saved'}</span>
         <span class="dim">Unsaved changes</span><span class={snap?.show.dirty ? 'yl' : ''}>{snap?.show.dirty ? 'yes' : 'no'}</span>
         <span class="dim">Contents</span><span>{show?.fixtures.length} fixtures, {show?.groups.length} groups, {show?.presets.length} presets, {show?.sequences.length} sequences, {show?.executors.length} executors</span>
@@ -120,15 +120,14 @@
         </tbody>
       </table>
     </Window>
+  </div>
+  <div class="col">
     {#if !versionsOpen}
       <Window title="Versions of {show?.name ?? ''}" info="{versions.length} saved" style="flex:none">
         {#snippet right()}<button type="button" class="tile c xs" onclick={() => (versionsOpen = true)}>Show</button>{/snippet}
         {#snippet children()}{/snippet}
       </Window>
-    {/if}
-  </div>
-  {#if versionsOpen}
-  <div class="col">
+    {:else}
     <Window title="Versions of {show?.name ?? ''}" info="every save is a new file; nothing is overwritten" style="flex:1">
       {#snippet right()}<button type="button" class="tile c xs" onclick={() => (versionsOpen = false)}>Hide</button>{/snippet}
       <table>
@@ -145,8 +144,8 @@
         </tbody>
       </table>
     </Window>
+    {/if}
   </div>
-  {/if}
 </div>
 
 {#if newShow}
@@ -163,6 +162,7 @@
   .act { text-align: right; }
   .acts { display: flex; justify-content: flex-end; }
   .load { height: 40px; width: 140px; }
+  .kv .name { font-size: 22px; font-weight: 600; line-height: 1.1; }
   .xs { height: 28px; font-size: 11px; padding: 0 8px; }
   .dl { height: 40px; width: 100px; margin-right: 2px; }
   tr.new td { box-shadow: inset 0 0 0 999px rgba(80, 200, 120, 0.12); }
