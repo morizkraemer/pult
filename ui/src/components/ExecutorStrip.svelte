@@ -125,7 +125,9 @@
   .lcd.lk.sel { box-shadow: inset 0 0 0 2px var(--sel); }
   .lcd.sel { border-color: var(--sel-line); background: var(--sel-bg); }
   .lcd.empty { opacity: .4; }
-  .ghost { flex: 1; min-height: 0; display: flex; flex-direction: column; opacity: .55; pointer-events: none; }
+  /* The empty fader takes a tap (a typed command completes, see faderZone); the stand-in fader in it does not move. */
+  .ghost { flex: 1; min-height: 0; display: flex; flex-direction: column; opacity: .55; }
+  .ghost > :global(*) { pointer-events: none; }
   /* Fixed executors show on every page (board 13: dashed frame, FIX tag). */
   .lcd.fix { border-style: dashed; border-color: #6a6a6a; }
   .keys { display: grid; gap: 2px; }
