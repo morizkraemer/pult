@@ -93,6 +93,24 @@ describe('surfaces', () => {
     expect(surfaceGrid(c).xs).toHaveLength(9);
   });
 
+  it('a tall fader sits next to a column of keys: its key goes under it, rows keep key height', () => {
+    const k = (id: string, x: number, y: number) => ({ id, kind: 'key' as const, x, y });
+    const c: Controller = { id: 't', name: 'T', number: 3, touch: true, device: '', sections: [],
+      ctls: [{ id: 'f', kind: 'fader', x: 0, y: 0, h: 3 }, k('fk', 0, 3), k('a', 1, 0), k('b', 1, 1), k('c', 1, 2), k('d', 1, 3)] };
+    const ex = surfaceExecs(c);
+    expect(ex.find((e) => e.main?.id === 'f')!.key?.id).toBe('fk');
+    const g = surfaceGrid(c);
+    expect(g.ys).toEqual([0, 1, 2, 3]);
+    const f = g.execs.find((e) => e.kind === 'fader')!;
+    expect([f.row, f.rows]).toEqual([0, 4]);
+    expect(g.execs.filter((e) => e.kind === 'key').map((e) => [e.row, e.rows])).toEqual([[0, 1], [1, 1], [2, 1], [3, 1]]);
+    // 150 px of fader over 3 rows = 50 each, key row 44.
+    expect(g.rowPx).toEqual([50, 50, 50, 44]);
+    // A key right above a tall fader is taken only when nothing is below it.
+    const c2: Controller = { ...c, ctls: [k('top', 0, 0), { id: 'f', kind: 'fader', x: 0, y: 1, h: 2 }] };
+    expect(surfaceExecs(c2)[0].key?.id).toBe('top');
+  });
+
   it('surfaces come from the show by number; a slot finds its surface', () => {
     const show = { ui: { controllers: [tpl('buttons', '', 2), { ...tpl('faders'), id: 'faders' }] } } as unknown as Show;
     expect(readControllers(show).map((c) => c.number)).toEqual([1, 2]);

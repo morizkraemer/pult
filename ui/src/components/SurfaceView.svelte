@@ -11,7 +11,7 @@
   import { tick } from 'svelte';
   import { engine } from '../lib/engine.svelte';
   import { execView, type ExecView } from '../lib/executors';
-  import { CONTROL_ROW_PX, extraLabel, firstSlot, PALETTE, surfaceGrid, type Controller } from '../lib/controllers';
+  import { extraLabel, firstSlot, PALETTE, surfaceGrid, type Controller } from '../lib/controllers';
   import { COMMAND_KEYS, CONTROLLER_KEYS } from '../lib/commandKeys';
   import { dragRing, gridWidth, ringDrag, ringFirst, rings, type ShownRing } from '../lib/ring.svelte';
   import { rights } from '../lib/rights.svelte';
@@ -52,7 +52,7 @@
     ? g.execs.filter((e) => labelRows.includes(anchorRow(e))).map((e) => ({ ...e, row: labelRows.indexOf(anchorRow(e)), rows: 1, col: g.xs.indexOf((e.main ?? e.key)!.x), cols: 1 }))
     : g.execs);
   // Controls: rows share the height in proportion to what each needs (callers switch to labels when it is short).
-  const rowsCss = $derived(slim ? `repeat(${labelRows.length}, minmax(0, 1fr))` : g.rowKind.map((k) => `minmax(0, ${CONTROL_ROW_PX[k]}fr)`).join(' '));
+  const rowsCss = $derived(slim ? `repeat(${labelRows.length}, minmax(0, 1fr))` : g.rowPx.map((px) => `minmax(0, ${px}fr)`).join(' '));
   const colsCss = $derived(`repeat(${g.xs.length}, minmax(0, 1fr))`);
   const area = (r: { row: number; col: number; rows?: number; cols?: number }) =>
     `grid-row:${r.row + 1} / span ${r.rows ?? 1};grid-column:${r.col + 1} / span ${r.cols ?? 1}`;
