@@ -55,6 +55,20 @@
     held = i; heldExec = e.id;
     engine.fire({ cmd: 'executor_key', executor: e.id, key: i, pressed: true });
   }
+  // The fader area takes a typed command instead of moving (or typing a value).
+  let zoneTook = false;
+  function faderZone(ev: PointerEvent) {
+    zoneTook = false;
+    if (isMenuPress(ev) || !typing()) return;
+    ev.stopPropagation(); ev.preventDefault();
+    zoneTook = true;
+    ui.object(words);
+  }
+  function faderClick(ev: MouseEvent) {
+    if (!zoneTook) return;
+    zoneTook = false;
+    ev.stopPropagation(); ev.preventDefault();
+  }
   function release(i: number) {
     if (held !== i || heldExec == null) return;
     engine.fire({ cmd: 'executor_key', executor: heldExec, key: i, pressed: false });
@@ -83,6 +97,8 @@
           onpointerdown={(ev) => press(ev, i)} onpointerup={() => release(i)} onpointerleave={() => release(i)} onpointercancel={() => release(i)}>{keyLabel(k)}</button>
       {/each}
     </div>{/if}
+    <!-- With a command typed, the fader area completes it too (as the knobs do), also on an empty executor. -->
+    <div class="fz" role="presentation" onpointerdowncapture={faderZone} onclickcapture={faderClick}>
     {#if e && e.assignment !== 'empty'}
       <Fader value={x.level} onChange={fader} onRelease={e?.release && e.release !== 'stay' ? () => engine.fire({ cmd: 'fader_release', ...ref }) : undefined} label="Executor {page}.{x.slot} fader" {narrow} running={x.running} />
     {:else if shape}
@@ -90,6 +106,7 @@
     {:else}
       <div class="nofader"></div>
     {/if}
+    </div>
   {/if}
 </div>
 
@@ -100,7 +117,7 @@
   .lcd.run { border-top: 3px solid var(--run); }
   /* Short tile: the cue stack / level display gives way first (down to the plain label), then the fader, so the key always shows. */
   .lcd.stack { height: 112px; flex-shrink: 1000; min-height: 48px; overflow: hidden; gap: 1px; }
-  .col.col > :global(.fader) { flex: 1 1 40px; }
+  .col.col > .fz > :global(.fader) { flex: 1 1 40px; }
   /* MA3: the executor label shows its sequence's appearance. */
   .lcd.lk { position: relative; overflow: hidden; }
   .lcd.lk > :global(*) { position: relative; text-shadow: 0 0 2px #000, 0 0 3px #000; }
@@ -115,5 +132,6 @@
   .col.kb .keys { order: 2; }
   .keys .tile { height: 46px; font-size: 11px; touch-action: none; } /* a slide must not cancel a flash */
   .keys .tile:disabled { opacity: 1; color: #8a8a8a; }
+  .fz { display: contents; }
   .nofader { flex: 1; background: #111; border: 1px solid #1d1d1d; }
 </style>
