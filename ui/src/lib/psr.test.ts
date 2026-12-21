@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { along, fixtureLandings, landings, leftBehind, readEdit, type Scan } from './psr';
+import { along, fixtureLandings, lacking, landings, leftBehind, readEdit, type Scan } from './psr';
 import type { Show } from './types';
 
 const scan: Scan = {
@@ -37,6 +37,12 @@ describe('partial show read', () => {
     const o = landings(scan, show, keys, new Set(), 'overwrite', { 'group:1': 'merge' });
     expect(o.find((x) => x.obj.pool === 'group')).toMatchObject({ to: 1, mode: 'merge' });
     expect(readEdit('f', o).picks).toContainEqual({ pool: 'preset', from: 7, to: 3, mode: 'overwrite' });
+  });
+
+  it('counts the fixtures whose values a read would leave out', () => {
+    const o = { pool: 'preset' as const, id: 9, slot: 9, preset_pool: 4, name: 'Red', uses: [], same: false, fixtures: [1, 5, 6] };
+    expect(lacking(o, show, [])).toEqual({ missing: 2, total: 3 });
+    expect(lacking(o, show, fixtureLandings(scan, show, new Set(['fixture:5', 'fixture:6'])))).toEqual({ missing: 0, total: 3 });
   });
 
   it('fixtures keep a free ID and address, else next free ID or unpatched', () => {

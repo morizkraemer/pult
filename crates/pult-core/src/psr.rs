@@ -83,6 +83,9 @@ pub struct ScanObject {
     /// This show has the same object in the same slot: a pick that uses it
     /// can use this show's (MA3 merges matching objects on Auto).
     pub same: bool,
+    /// Fixtures (whole fixtures) it holds values for or lists: the screen
+    /// warns when this show lacks them (their values are left out).
+    pub fixtures: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -113,6 +116,7 @@ pub fn scan(local: &Show, src: &Show) -> Scan {
             name: name.to_string(),
             uses: uses.into_iter().collect(),
             same: false,
+            fixtures: vec![],
         })
     };
     for a in &src.appearances {
@@ -180,6 +184,7 @@ pub fn scan(local: &Show, src: &Show) -> Scan {
 
     for o in &mut objects {
         o.same = same_here(local, src, o.pool, o.id);
+        o.fixtures = fixtures_of(src, o.pool, o.id);
     }
 
     let mains = src.fixtures.iter().map(|f| f.id);
@@ -251,6 +256,35 @@ fn same_here(local: &Show, src: &Show, pool: Pool, id: u32) -> bool {
             theirs.is_some() && theirs == raw(local.sequence(id))
         }
     }
+}
+
+/// Whole fixtures an object holds values for (presets), lists (groups) or
+/// targets directly in cue lines (sequences).
+fn fixtures_of(src: &Show, pool: Pool, id: u32) -> Vec<u32> {
+    let mut out = BTreeSet::new();
+    match pool {
+        Pool::Group => {
+            if let Some(g) = src.group(id) {
+                out.extend(g.fixtures.iter().map(|f| f.fixture));
+            }
+        }
+        Pool::Preset => {
+            if let Some(p) = src.preset(id) {
+                for st in &p.content.steps {
+                    out.extend(st.fixtures.keys().map(|f| f.fixture));
+                }
+            }
+        }
+        Pool::Sequence => {
+            for l in src.sequence(id).iter().flat_map(|s| &s.cues).flat_map(|c| &c.lines) {
+                if let Target::Fixtures(fs) = &l.target {
+                    out.extend(fs.iter().map(|f| f.fixture));
+                }
+            }
+        }
+        _ => {}
+    }
+    out.into_iter().collect()
 }
 
 fn appearance_ref(a: Option<AppearanceId>) -> BTreeSet<Ref> {

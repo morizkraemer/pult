@@ -9,7 +9,7 @@ import { PRESET_POOLS, presetNumber, type Show } from './types';
 
 export type PsrPool = 'fixture' | 'appearance' | 'shape' | 'matricks' | 'group' | 'preset' | 'sequence';
 export interface Ref { pool: PsrPool; id: number }
-export interface ScanObject { pool: PsrPool; id: number; slot: number; preset_pool?: number; name: string; uses: Ref[]; /** This show has the same object in the same slot. */ same: boolean }
+export interface ScanObject { pool: PsrPool; id: number; slot: number; preset_pool?: number; name: string; uses: Ref[]; /** This show has the same object in the same slot. */ same: boolean; /** Fixtures it holds values for or lists. */ fixtures?: number[] }
 export interface ScanFixture { id: number; name: string; fixture_type: string; mode: string; footprint: number; patch: { universe: number; address: number } | null }
 export interface Scan { name: string; objects: ScanObject[]; fixtures: number; matched: number; other_type: string[]; missing: string[]; fixture_list: ScanFixture[] }
 
@@ -154,6 +154,14 @@ export function fixtureLandings(scan: Scan, show: Show, picked: Set<string>): Fi
     out.push({ fx, to, taken, patched });
   }
   return out;
+}
+
+/** Fixtures an object stores values for that will be neither in this show nor read with it: their values are left out. */
+export function lacking(o: ScanObject, show: Show, fx: FixtureLanding[]): { missing: number; total: number } {
+  const here = new Set(show.fixtures.map((f) => Number(f.id)));
+  for (const f of fx) here.add(f.fx.id);
+  const all = o.fixtures ?? [];
+  return { missing: all.filter((f) => !here.has(f)).length, total: all.length };
 }
 
 /** "4.11" for presets, "11" for the rest. */

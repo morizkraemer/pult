@@ -7,7 +7,7 @@
   import { engine } from '../lib/engine.svelte';
   import Window from '../components/Window.svelte';
   import { psrSource } from '../lib/psrSource.svelte';
-  import { PSR_POOLS, TAKEN_NAMES, along, canMerge, fixtureLandings, fixtureObjects, keyOf, landings, leftBehind, readEdit, slotName, type PsrPool, type ScanObject, type Taken } from '../lib/psr';
+  import { PSR_POOLS, TAKEN_NAMES, along, canMerge, fixtureLandings, fixtureObjects, keyOf, lacking, landings, leftBehind, readEdit, slotName, type PsrPool, type ScanObject, type Taken } from '../lib/psr';
   import { PRESET_POOLS } from '../lib/types';
 
   const scan = $derived(psrSource.scan);
@@ -141,7 +141,7 @@
         {#each land as l (keyOf(l.obj))}
           <tr class:alg={l.along} class:same={l.same}>
             <td class="m">{word[l.obj.pool]} {slotName(l.obj)}</td>
-            <td>{l.obj.name || '—'}</td>
+            <td>{l.obj.name || '—'}{#if !l.same && show}{@const lk = lacking(l.obj, show, fxLand)}{#if lk.missing}<div class="lack">{lk.missing === lk.total ? `none of its ${lk.total} fixtures are here: reads empty` : `${lk.missing} of ${lk.total} fixtures not here`}. Pick them in Fixtures.</div>{/if}{/if}</td>
             <td class="m" class:yl={l.to !== l.obj.slot}>{slotName(l.obj, l.to)}</td>
             {#if l.same}<td class="dim">{l.taken || '—'}</td><td class="act pb">Same here, kept</td>
             {:else if l.taken === undefined}<td class="pb">free</td><td></td>
@@ -185,6 +185,7 @@
   .xs { height: 28px; font-size: 11px; padding: 0 8px; }
   tr.alg td { color: var(--phaser); }
   tr.same td { opacity: .6; }
+  .lack { color: var(--warn); font-size: 11px; }
   .act { text-align: right; }
   .mode { height: 32px; width: 100px; display: inline-flex; }
   .mode.ow { border-color: #7a5a2a; color: #e0a25a; }
