@@ -34,7 +34,12 @@
   // Number column as wide as the longest number (1 → narrow, 21.20 → wider).
   const nw = $derived(Math.max(2, ...choices.map((c) => c.no.length)) + 1);
   const left = $derived(Math.max(4, Math.min(innerWidth - W - 4, at.left)));
-  const below = $derived(innerHeight - at.bottom > 260);
+  // Below when there is room (or more room than above); never taller than the
+  // screen space on that side, the list scrolls instead (Moriz: list cut off at the top).
+  const roomBelow = $derived(innerHeight - at.bottom - 6);
+  const roomAbove = $derived(at.top - 6);
+  const below = $derived(roomBelow > 260 || roomBelow >= roomAbove);
+  const maxH = $derived(Math.max(120, below ? roomBelow : roomAbove));
   let input: HTMLInputElement | undefined = $state();
   $effect(() => { if (focus) input?.focus(); });
   // Fixed position only works against the page: a pop-up (transformed) parent
@@ -47,7 +52,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="veil" use:portal onpointerdown={onclose}></div>
-<div class="cp" use:portal style="left:{left}px;{below ? `top:${at.bottom + 2}px` : `bottom:${innerHeight - at.top + 2}px`};width:{W}px" role="dialog" aria-label={title}>
+<div class="cp" use:portal style="left:{left}px;{below ? `top:${at.bottom + 2}px` : `bottom:${innerHeight - at.top + 2}px`};width:{W}px;max-height:{maxH}px" role="dialog" aria-label={title}>
   <div class="hd"><b>{title}</b>
     <input bind:this={input} class="m" placeholder="type to filter" bind:value={filter}
       onkeydown={(e) => { if (e.key === 'Escape') onclose(); else if (e.key === 'Enter') { if (choices.length) onpick(choices[0].words); else if (ontype && filter.trim()) ontype(filter.trim()); } }} />
@@ -75,7 +80,8 @@
   .hd input { flex: 1; min-width: 0; height: 28px; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 6px; font: inherit; }
   .tb { display: flex; gap: 2px; padding: 3px 4px; border-bottom: 1px solid var(--line); }
   .tb .tile { flex: 1; min-width: 0; height: 32px; font-size: 11px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ls { max-height: calc(8 * 32px); overflow-y: auto; }
+  .ls { max-height: calc(8 * 32px); min-height: 0; flex: 0 1 auto; overflow-y: auto; }
+  .hd, .tb { flex: none; }
   .opt { display: grid; grid-template-columns: var(--nw, 6ch) 1fr; gap: 8px; align-items: center; width: 100%; height: 32px; padding: 0 8px; text-align: left;
     background: none; border: 0; border-bottom: 1px solid #1c1c1c; color: var(--text); font: inherit; cursor: pointer; }
   .opt:hover { background: #171717; }
