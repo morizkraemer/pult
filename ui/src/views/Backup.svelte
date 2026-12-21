@@ -12,6 +12,8 @@
   const snap = $derived(engine.snap);
   const show = $derived(engine.show);
   let versions = $state<Version[]>([]);
+  // Versions panel starts collapsed (Moriz, 21 Dec): only its title bar shows until opened.
+  let versionsOpen = $state(false);
   let msg = $state<{ text: string; error: boolean } | null>(null);
   let confirmLoad = $state<number | null>(null);
   let newShow = $state(false);
@@ -118,9 +120,17 @@
         </tbody>
       </table>
     </Window>
+    {#if !versionsOpen}
+      <Window title="Versions of {show?.name ?? ''}" info="{versions.length} saved" style="flex:none">
+        {#snippet right()}<button type="button" class="tile c xs" onclick={() => (versionsOpen = true)}>Show</button>{/snippet}
+        {#snippet children()}{/snippet}
+      </Window>
+    {/if}
   </div>
+  {#if versionsOpen}
   <div class="col">
     <Window title="Versions of {show?.name ?? ''}" info="every save is a new file; nothing is overwritten" style="flex:1">
+      {#snippet right()}<button type="button" class="tile c xs" onclick={() => (versionsOpen = false)}>Hide</button>{/snippet}
       <table>
         <thead><tr><th>Version</th><th>File</th><th></th></tr></thead>
         <tbody>
@@ -136,6 +146,7 @@
       </table>
     </Window>
   </div>
+  {/if}
 </div>
 
 {#if newShow}
@@ -152,6 +163,7 @@
   .act { text-align: right; }
   .acts { display: flex; justify-content: flex-end; }
   .load { height: 40px; width: 140px; }
+  .xs { height: 28px; font-size: 11px; padding: 0 8px; }
   .dl { height: 40px; width: 100px; margin-right: 2px; }
   tr.new td { box-shadow: inset 0 0 0 999px rgba(80, 200, 120, 0.12); }
   @media (max-width: 900px) { .page { flex-direction: column; overflow: auto; } }
