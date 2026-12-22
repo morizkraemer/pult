@@ -32,7 +32,7 @@
 {/if}
 
 <style>
-  .body { width: min(440px, 100%); }
+  .body { width: min(440px, calc(92vw - 62px)); }
   p { font-size: 13px; line-height: 1.45; color: #a8a8a8; margin: 0 0 14px; }
   .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
   .keys button { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
