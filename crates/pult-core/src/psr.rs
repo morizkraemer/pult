@@ -126,15 +126,36 @@ pub fn scan(local: &Show, src: &Show) -> Scan {
         add(Pool::Shape, s.id, s.id, None, &s.name, BTreeSet::new());
     }
     for m in &src.matricks {
-        add(Pool::Matricks, m.id, m.id, None, &m.name, appearance_ref(m.appearance));
+        add(
+            Pool::Matricks,
+            m.id,
+            m.id,
+            None,
+            &m.name,
+            appearance_ref(m.appearance),
+        );
     }
     for g in &src.groups {
-        add(Pool::Group, g.id, g.id, None, &g.name, appearance_ref(g.appearance));
+        add(
+            Pool::Group,
+            g.id,
+            g.id,
+            None,
+            &g.name,
+            appearance_ref(g.appearance),
+        );
     }
     for p in &src.presets {
         let mut uses = appearance_ref(p.appearance);
         uses.extend(shape_ref(p.content.shape));
-        add(Pool::Preset, p.id, p.pool_number(), Some(p.kind.pool()), &p.name, uses);
+        add(
+            Pool::Preset,
+            p.id,
+            p.pool_number(),
+            Some(p.kind.pool()),
+            &p.name,
+            uses,
+        );
     }
     for s in &src.sequences {
         let mut uses = appearance_ref(s.appearance);
@@ -142,17 +163,26 @@ pub fn scan(local: &Show, src: &Show) -> Scan {
             uses.extend(appearance_ref(c.appearance));
             for l in &c.lines {
                 if let Target::Group(g) = l.target {
-                    uses.insert(Ref { pool: Pool::Group, id: g });
+                    uses.insert(Ref {
+                        pool: Pool::Group,
+                        id: g,
+                    });
                 }
                 match &l.content {
                     LineContent::Preset(p) => {
-                        uses.insert(Ref { pool: Pool::Preset, id: *p });
+                        uses.insert(Ref {
+                            pool: Pool::Preset,
+                            id: *p,
+                        });
                     }
                     LineContent::Phaser(ph) => uses.extend(shape_ref(ph.shape)),
                     _ => {}
                 }
                 if let Some(m) = l.matricks_pool {
-                    uses.insert(Ref { pool: Pool::Matricks, id: m });
+                    uses.insert(Ref {
+                        pool: Pool::Matricks,
+                        id: m,
+                    });
                 }
             }
         }
@@ -209,7 +239,9 @@ pub fn scan(local: &Show, src: &Show) -> Scan {
             ScanFixture {
                 id: f.id.fixture,
                 name: f.name.clone(),
-                fixture_type: tm.map(|(t, _)| format!("{} {}", t.manufacturer, t.name)).unwrap_or_default(),
+                fixture_type: tm
+                    .map(|(t, _)| format!("{} {}", t.manufacturer, t.name))
+                    .unwrap_or_default(),
                 mode: f.mode.clone(),
                 footprint: tm.map(|(_, m)| m.footprint).unwrap_or(0),
                 patch: f.patch,
@@ -236,12 +268,20 @@ fn same_here(local: &Show, src: &Show, pool: Pool, id: u32) -> bool {
         Pool::Shape => src.shape(id) == local.shape(id),
         Pool::Appearance => src.appearance(id) == local.appearance(id),
         Pool::Preset => {
-            let Some(theirs) = src.preset(id) else { return false };
+            let Some(theirs) = src.preset(id) else {
+                return false;
+            };
             local
                 .presets
                 .iter()
                 .find(|p| p.kind == theirs.kind && p.pool_number() == theirs.pool_number())
-                .is_some_and(|p| Preset { id: theirs.id, number: theirs.number, ..p.clone() } == *theirs)
+                .is_some_and(|p| {
+                    Preset {
+                        id: theirs.id,
+                        number: theirs.number,
+                        ..p.clone()
+                    } == *theirs
+                })
         }
         Pool::Sequence => {
             let raw = |s: Option<&Sequence>| {
@@ -276,7 +316,12 @@ fn fixtures_of(src: &Show, pool: Pool, id: u32) -> Vec<u32> {
             }
         }
         Pool::Sequence => {
-            for l in src.sequence(id).iter().flat_map(|s| &s.cues).flat_map(|c| &c.lines) {
+            for l in src
+                .sequence(id)
+                .iter()
+                .flat_map(|s| &s.cues)
+                .flat_map(|c| &c.lines)
+            {
                 if let Target::Fixtures(fs) = &l.target {
                     out.extend(fs.iter().map(|f| f.fixture));
                 }
@@ -288,11 +333,21 @@ fn fixtures_of(src: &Show, pool: Pool, id: u32) -> Vec<u32> {
 }
 
 fn appearance_ref(a: Option<AppearanceId>) -> BTreeSet<Ref> {
-    a.map(|id| Ref { pool: Pool::Appearance, id }).into_iter().collect()
+    a.map(|id| Ref {
+        pool: Pool::Appearance,
+        id,
+    })
+    .into_iter()
+    .collect()
 }
 
 fn shape_ref(s: Option<ShapeId>) -> BTreeSet<Ref> {
-    s.map(|id| Ref { pool: Pool::Shape, id }).into_iter().collect()
+    s.map(|id| Ref {
+        pool: Pool::Shape,
+        id,
+    })
+    .into_iter()
+    .collect()
 }
 
 /// What a read did, for the screen's message.
@@ -376,7 +431,11 @@ pub fn read(
         PoolObject::of(&src, p.pool, p.from)?;
     }
     let to_of = |pool: Pool| -> BTreeMap<u32, u32> {
-        picks.iter().filter(|p| p.pool == pool).map(|p| (p.from, p.to)).collect()
+        picks
+            .iter()
+            .filter(|p| p.pool == pool)
+            .map(|p| (p.from, p.to))
+            .collect()
     };
     let mut maps = Maps {
         groups: to_of(Pool::Group),
@@ -437,7 +496,11 @@ pub fn read(
 /// Adds the picked fixtures to `show` (with their types when missing here)
 /// and renumbers them in `src`, so what the other show stored for them
 /// follows. Answers the fixtures that came unpatched.
-fn read_fixtures(show: &mut Show, src: &mut Show, picks: &[FixturePick]) -> Result<Vec<u32>, EditError> {
+fn read_fixtures(
+    show: &mut Show,
+    src: &mut Show,
+    picks: &[FixturePick],
+) -> Result<Vec<u32>, EditError> {
     let mut map = BTreeMap::new();
     let mut unpatched = Vec::new();
     for p in picks {
@@ -450,12 +513,16 @@ fn read_fixtures(show: &mut Show, src: &mut Show, picks: &[FixturePick]) -> Resu
             return Err(EditError::Invalid(format!("fixture {id} is already used")));
         }
         if map.values().any(|&t: &FixtureId| t == id) {
-            return Err(EditError::Invalid(format!("two fixtures would get id {id}")));
+            return Err(EditError::Invalid(format!(
+                "two fixtures would get id {id}"
+            )));
         }
         let (ft, mode) = src
             .fixture_mode(&f)
             .map(|(t, m)| (t.clone(), m.clone()))
-            .ok_or_else(|| EditError::Invalid(format!("fixture {}: unknown type or mode", p.from)))?;
+            .ok_or_else(|| {
+                EditError::Invalid(format!("fixture {}: unknown type or mode", p.from))
+            })?;
         match show.fixture_type(&ft.id) {
             None => show.fixture_types.push(ft),
             Some(here) if !here.modes.iter().any(|m| m.name == mode.name) => {
@@ -477,7 +544,8 @@ fn read_fixtures(show: &mut Show, src: &mut Show, picks: &[FixturePick]) -> Resu
         // those this show has the same.
         f.default_presets.clear();
         f.dmx_curves.retain(|_, c| {
-            src.dmx_curves.iter().find(|x| x.id == *c) == show.dmx_curves.iter().find(|x| x.id == *c)
+            src.dmx_curves.iter().find(|x| x.id == *c)
+                == show.dmx_curves.iter().find(|x| x.id == *c)
         });
         f.id = id;
         show.fixtures.push(f);
@@ -500,7 +568,12 @@ fn read_fixtures(show: &mut Show, src: &mut Show, picks: &[FixturePick]) -> Resu
     for p in &mut src.presets {
         p.forget_fixtures(&gone);
     }
-    for l in src.sequences.iter_mut().flat_map(|s| &mut s.cues).flat_map(|c| &mut c.lines) {
+    for l in src
+        .sequences
+        .iter_mut()
+        .flat_map(|s| &mut s.cues)
+        .flat_map(|c| &mut c.lines)
+    {
         if let Target::Fixtures(fs) = &mut l.target {
             fs.retain(|f| !gone(f));
         }
@@ -512,7 +585,12 @@ fn read_fixtures(show: &mut Show, src: &mut Show, picks: &[FixturePick]) -> Resu
     for p in &mut src.presets {
         p.renumber(&re);
     }
-    for l in src.sequences.iter_mut().flat_map(|s| &mut s.cues).flat_map(|c| &mut c.lines) {
+    for l in src
+        .sequences
+        .iter_mut()
+        .flat_map(|s| &mut s.cues)
+        .flat_map(|c| &mut c.lines)
+    {
         l.renumber(&re);
     }
     Ok(unpatched)
@@ -526,7 +604,9 @@ fn clashes(show: &Show, a: DmxAddress, footprint: u16) -> bool {
         return true;
     }
     show.fixtures.iter().any(|f| {
-        let (Some(p), Some((_, m))) = (f.patch, show.fixture_mode(f)) else { return false };
+        let (Some(p), Some((_, m))) = (f.patch, show.fixture_mode(f)) else {
+            return false;
+        };
         let e = p.address as u32 + m.footprint.max(1) as u32 - 1;
         p.universe == a.universe && (p.address as u32) <= end && (a.address as u32) <= e
     })
@@ -614,7 +694,10 @@ impl Maps {
             .iter()
             .find(|p| p.kind == theirs.kind && p.pool_number() == theirs.pool_number());
         if here.is_none() {
-            self.dropped.insert(Ref { pool: Pool::Preset, id });
+            self.dropped.insert(Ref {
+                pool: Pool::Preset,
+                id,
+            });
         }
         here.map(|p| p.id)
     }
@@ -631,11 +714,27 @@ mod tests {
     }
 
     fn pick(pool: Pool, from: u32, to: u32) -> Pick {
-        Pick { pool, from, to, mode: CopyMode::Empty }
+        Pick {
+            pool,
+            from,
+            to,
+            mode: CopyMode::Empty,
+        }
     }
 
-    fn read_into(local: &mut Show, src: &Show, picks: Vec<Pick>) -> Result<Vec<serde_json::Value>, EditError> {
-        apply_all(local, vec![Edit::ReadObjects { file: file(src), picks, fixtures: vec![] }])
+    fn read_into(
+        local: &mut Show,
+        src: &Show,
+        picks: Vec<Pick>,
+    ) -> Result<Vec<serde_json::Value>, EditError> {
+        apply_all(
+            local,
+            vec![Edit::ReadObjects {
+                file: file(src),
+                picks,
+                fixtures: vec![],
+            }],
+        )
     }
 
     #[test]
@@ -670,14 +769,35 @@ mod tests {
     fn values_of_fixtures_this_show_lacks_are_left_out() {
         let src = sample_show();
         let mut local = sample_show();
-        let g = src.groups.iter().find(|g| g.fixtures.len() > 1).unwrap().clone();
+        let g = src
+            .groups
+            .iter()
+            .find(|g| g.fixtures.len() > 1)
+            .unwrap()
+            .clone();
         let lost = g.fixtures[0];
-        apply_all(&mut local, vec![Edit::DeleteFixtures { ids: vec![lost.main()] }]).unwrap();
+        apply_all(
+            &mut local,
+            vec![Edit::DeleteFixtures {
+                ids: vec![lost.main()],
+            }],
+        )
+        .unwrap();
         let res = read_into(&mut local, &src, vec![pick(Pool::Group, g.id, 77)]).unwrap();
         let got = local.group(77).unwrap();
         assert!(!got.fixtures.contains(&lost));
-        assert_eq!(got.fixtures.len(), g.fixtures.iter().filter(|f| f.main() != lost.main()).count());
-        assert!(res[0]["left_out"].as_array().unwrap().iter().any(|f| f == &serde_json::json!(lost.main())));
+        assert_eq!(
+            got.fixtures.len(),
+            g.fixtures
+                .iter()
+                .filter(|f| f.main() != lost.main())
+                .count()
+        );
+        assert!(res[0]["left_out"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f == &serde_json::json!(lost.main())));
     }
 
     #[test]
@@ -687,11 +807,21 @@ mod tests {
         let s = src
             .sequences
             .iter()
-            .find(|s| s.cues.iter().flat_map(|c| &c.lines).any(|l| matches!(l.content, LineContent::Preset(_)) && matches!(l.target, Target::Group(_))))
+            .find(|s| {
+                s.cues.iter().flat_map(|c| &c.lines).any(|l| {
+                    matches!(l.content, LineContent::Preset(_))
+                        && matches!(l.target, Target::Group(_))
+                })
+            })
             .expect("sample has a sequence with a preset line on a group")
             .clone();
         let scan = scan(&local, &src);
-        let uses = &scan.objects.iter().find(|o| o.pool == Pool::Sequence && o.id == s.id).unwrap().uses;
+        let uses = &scan
+            .objects
+            .iter()
+            .find(|o| o.pool == Pool::Sequence && o.id == s.id)
+            .unwrap()
+            .uses;
         // Read the sequence with everything it uses, all into free slots.
         let mut picks = vec![pick(Pool::Sequence, s.id, 200)];
         for r in uses {
@@ -705,7 +835,10 @@ mod tests {
                 assert!(g >= 300, "group line points at the read group");
             }
             if let LineContent::Preset(p) = l.content {
-                assert!(local.preset(p).unwrap().pool_number() >= 300, "preset line points at the read preset");
+                assert!(
+                    local.preset(p).unwrap().pool_number() >= 300,
+                    "preset line points at the read preset"
+                );
             }
         }
         // Oops-able as one edit: apply_all left a valid show.
@@ -718,8 +851,26 @@ mod tests {
         let mut local = sample_show();
         let s = src.sequences[0].clone();
         read_into(&mut local, &src, vec![pick(Pool::Sequence, s.id, 201)]).unwrap();
-        let theirs: Vec<_> = s.cues.iter().flat_map(|c| &c.lines).filter_map(|l| match l.target { Target::Group(g) => Some(g), _ => None }).collect();
-        let ours: Vec<_> = local.sequence(201).unwrap().cues.iter().flat_map(|c| &c.lines).filter_map(|l| match l.target { Target::Group(g) => Some(g), _ => None }).collect();
+        let theirs: Vec<_> = s
+            .cues
+            .iter()
+            .flat_map(|c| &c.lines)
+            .filter_map(|l| match l.target {
+                Target::Group(g) => Some(g),
+                _ => None,
+            })
+            .collect();
+        let ours: Vec<_> = local
+            .sequence(201)
+            .unwrap()
+            .cues
+            .iter()
+            .flat_map(|c| &c.lines)
+            .filter_map(|l| match l.target {
+                Target::Group(g) => Some(g),
+                _ => None,
+            })
+            .collect();
         assert_eq!(theirs, ours, "same show on both sides: same groups");
     }
 
@@ -728,14 +879,22 @@ mod tests {
         let src = sample_show();
         let mut local = sample_show();
         let f = src.fixtures[0].clone();
-        let g = src.groups.iter().find(|g| g.fixtures.iter().any(|x| x.main() == f.id)).unwrap().clone();
+        let g = src
+            .groups
+            .iter()
+            .find(|g| g.fixtures.iter().any(|x| x.main() == f.id))
+            .unwrap()
+            .clone();
         // Read fixture f again as 900 (its address is taken here) and a group with it.
         let res = apply_all(
             &mut local,
             vec![Edit::ReadObjects {
                 file: file(&src),
                 picks: vec![pick(Pool::Group, g.id, 90)],
-                fixtures: vec![FixturePick { from: f.id.fixture, to: 900 }],
+                fixtures: vec![FixturePick {
+                    from: f.id.fixture,
+                    to: 900,
+                }],
             }],
         )
         .unwrap();
@@ -744,14 +903,39 @@ mod tests {
         assert_eq!(res[0]["unpatched"], serde_json::json!([900]));
         let got = local.group(90).unwrap();
         assert!(got.fixtures.iter().any(|x| x.main() == FixtureId::new(900)));
-        assert!(!got.fixtures.iter().any(|x| x.main() == f.id), "the group follows the new number");
+        assert!(
+            !got.fixtures.iter().any(|x| x.main() == f.id),
+            "the group follows the new number"
+        );
         // Into a show without the fixture's type: the type comes along, patch kept.
         let mut empty = Show::empty("Empty");
-        apply_all(&mut empty, vec![Edit::ReadObjects { file: file(&src), picks: vec![], fixtures: vec![FixturePick { from: f.id.fixture, to: f.id.fixture }] }]).unwrap();
+        apply_all(
+            &mut empty,
+            vec![Edit::ReadObjects {
+                file: file(&src),
+                picks: vec![],
+                fixtures: vec![FixturePick {
+                    from: f.id.fixture,
+                    to: f.id.fixture,
+                }],
+            }],
+        )
+        .unwrap();
         assert_eq!(empty.fixture(f.id).unwrap().patch, f.patch);
         assert!(empty.fixture_type(&f.fixture_type).is_some());
         // A taken id is refused.
-        assert!(apply_all(&mut local, vec![Edit::ReadObjects { file: file(&src), picks: vec![], fixtures: vec![FixturePick { from: f.id.fixture, to: f.id.fixture }] }]).is_err());
+        assert!(apply_all(
+            &mut local,
+            vec![Edit::ReadObjects {
+                file: file(&src),
+                picks: vec![],
+                fixtures: vec![FixturePick {
+                    from: f.id.fixture,
+                    to: f.id.fixture
+                }]
+            }]
+        )
+        .is_err());
     }
 
     #[test]
@@ -765,9 +949,33 @@ mod tests {
         assert_eq!(sc.matched, src.fixtures.len() - 1);
         assert_eq!(sc.missing, vec![f]);
         // Same show: every object but those using the deleted fixture is the same here.
-        let g = sc.objects.iter().find(|o| o.pool == Pool::Group && src.group(o.id).unwrap().fixtures.iter().all(|x| x.main() != f)).unwrap();
+        let g = sc
+            .objects
+            .iter()
+            .find(|o| {
+                o.pool == Pool::Group
+                    && src
+                        .group(o.id)
+                        .unwrap()
+                        .fixtures
+                        .iter()
+                        .all(|x| x.main() != f)
+            })
+            .unwrap();
         assert!(g.same);
-        let h = sc.objects.iter().find(|o| o.pool == Pool::Group && src.group(o.id).unwrap().fixtures.iter().any(|x| x.main() == f)).unwrap();
+        let h = sc
+            .objects
+            .iter()
+            .find(|o| {
+                o.pool == Pool::Group
+                    && src
+                        .group(o.id)
+                        .unwrap()
+                        .fixtures
+                        .iter()
+                        .any(|x| x.main() == f)
+            })
+            .unwrap();
         assert!(!h.same);
     }
 }

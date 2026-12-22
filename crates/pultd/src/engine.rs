@@ -91,6 +91,11 @@ pub struct Engine {
     /// [`pult_core::Frame::programming`] of the blind frame.
     pub blind_programming: Option<pult_core::FixtureValues>,
     pub stats: OutputStats,
+    /// station.json (output switch, lock password); read at start.
+    pub station: crate::station::Station,
+    /// Last time somebody was at Pult (see `output_switch`). Starts now, so
+    /// a restart gives the full time.
+    pub somebody_at: Instant,
     /// Renders in a row that panicked (watchdog, see `frame`).
     render_failures: u32,
     /// Menu > Configure display open on all screens (Command::DisplayConfig).
@@ -98,6 +103,8 @@ pub struct Engine {
     /// Lock pop-up: screens locked (Command::Lock); controls live in
     /// `input.locked`.
     pub lock_screens: bool,
+    /// Wrong lock passwords in a row, and the engine time they may try again.
+    lock_wrong: (u32, f64),
     /// Screens (WebSocket client ids) that asked to take controller keys
     /// and encoders, oldest first. Only the newest one acts on them, so two
     /// screens never run a turn twice (`input_claim`, snapshot `input_owner`).
@@ -182,6 +189,15 @@ pub struct OutputStats {
     pub stalled_s: f64,
 }
 
+/// Snapshot `output`: live stats and the output switch side by side.
+#[derive(serde::Serialize)]
+struct OutputView<'a> {
+    #[serde(flatten)]
+    stats: &'a OutputStats,
+    #[serde(flatten)]
+    switch: &'a crate::output_switch::OutputSetting,
+}
+
 #[derive(Debug, Default, Clone, serde::Serialize)]
 pub struct OutputOverrides {
     pub artnet_dest: Option<String>,
@@ -191,6 +207,7 @@ pub struct OutputOverrides {
 
 impl Engine {
     pub fn new(show: Show, store: ShowStore, version: Option<u32>) -> Engine {
+        let station = crate::station::Station::load(store.root());
         let mut e = Engine {
             show,
             stale_cues: Vec::new(),
@@ -204,9 +221,12 @@ impl Engine {
             blind_fixtures: None,
             blind_programming: None,
             stats: OutputStats::default(),
+            station,
+            somebody_at: Instant::now(),
             render_failures: 0,
             display_config: false,
             lock_screens: false,
+            lock_wrong: (0, 0.0),
             input_claims: Vec::new(),
             cmdline_screens: Vec::new(),
             #[cfg(test)]
@@ -1148,6 +1168,7 @@ impl Engine {
 
             // ---- controller input ----------------------------------------
             Command::Input { event } => {
+                self.somebody();
                 let evs = self.input.event(
                     &self.show,
                     &self.show.input.bindings,
@@ -1196,9 +1217,44 @@ impl Engine {
             Command::InputLearn { on } => self.input.learn(on),
             Command::InputEdit { lights } => self.input.set_edit(lights),
             Command::DisplayConfig { open } => self.display_config = open,
-            Command::Lock { screens, controls } => {
+            Command::Lock {
+                screens,
+                controls,
+                password,
+            } => {
+                let opening = (self.lock_screens && !screens) || (self.input.locked && !controls);
+                if opening {
+                    if let Some(h) = &self.station.lock_password {
+                        let now = self.now();
+                        if now < self.lock_wrong.1 {
+                            return Err(format!(
+                                "too many wrong passwords, try again in {:.0} s",
+                                (self.lock_wrong.1 - now).ceil()
+                            ));
+                        }
+                        if !password.as_deref().is_some_and(|p| h.matches(p)) {
+                            self.lock_wrong.0 += 1;
+                            if self.lock_wrong.0 >= 5 {
+                                self.lock_wrong = (0, now + 30.0);
+                            }
+                            return Err("wrong password".into());
+                        }
+                        self.lock_wrong = (0, 0.0);
+                    }
+                }
                 self.lock_screens = screens;
                 self.input.locked = controls;
+            }
+            Command::LockPassword { password } => {
+                if self.lock_screens || self.input.locked {
+                    return Err("unlock first".into());
+                }
+                self.station.lock_password = password
+                    .filter(|p| !p.is_empty())
+                    .map(|p| crate::station::Hashed::new(&p));
+                self.station
+                    .save(self.store.root())
+                    .map_err(|e| format!("could not save station.json: {e}"))?;
             }
             Command::InputGrab { executor } => self.input.set_grab(executor),
             Command::KeyLights {
@@ -1405,6 +1461,8 @@ impl Engine {
             }
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
+            Command::Output { on } => self.set_output(on),
+            Command::OutputAway { minutes } => self.set_output_away(minutes)?,
 
             Command::GetState => return Ok(self.snapshot()),
             Command::Ping => {}
@@ -1528,11 +1586,11 @@ impl Engine {
             "stale_cues": self.stale_cues,
             "ask_recook": self.ask_recook,
             "dmx": dmx,
-            "output": self.stats,
+            "output": OutputView { stats: &self.stats, switch: &self.station.output },
             "link": self.link,
             "input": self.input_snapshot(),
             "display_config": self.display_config,
-            "lock": { "screens": self.lock_screens, "controls": self.input.locked },
+            "lock": { "screens": self.lock_screens, "controls": self.input.locked, "password": self.station.lock_password.is_some() },
             "input_owner": self.input_owner(),
             "input_keys": self.input_keys(),
         })
@@ -1686,6 +1744,65 @@ mod tests {
             Instant::now()
         ));
         Engine::new(sample_show(), ShowStore::new(dir), None)
+    }
+
+    #[test]
+    fn lock_password_guards_unlock() {
+        let mut e = engine();
+        e.apply(Command::LockPassword {
+            password: Some("4711".into()),
+        })
+        .unwrap();
+        e.apply(Command::Lock {
+            screens: true,
+            controls: true,
+            password: None,
+        })
+        .unwrap();
+        assert!(
+            e.apply(Command::LockPassword { password: None }).is_err(),
+            "no change while locked"
+        );
+        assert!(e
+            .apply(Command::Lock {
+                screens: false,
+                controls: false,
+                password: Some("1".into())
+            })
+            .is_err());
+        assert!(e.lock_screens && e.input.locked);
+        e.apply(Command::Lock {
+            screens: false,
+            controls: false,
+            password: Some("4711".into()),
+        })
+        .unwrap();
+        assert!(!e.lock_screens && !e.input.locked);
+        // Kept in station.json, not in the show.
+        let back = Engine::new(sample_show(), ShowStore::new(e.store.root()), None);
+        assert!(back.station.lock_password.is_some());
+        // Five wrong tries: a wait.
+        e.apply(Command::Lock {
+            screens: true,
+            controls: false,
+            password: None,
+        })
+        .unwrap();
+        for _ in 0..5 {
+            let _ = e.apply(Command::Lock {
+                screens: false,
+                controls: false,
+                password: Some("0".into()),
+            });
+        }
+        let err = e
+            .apply(Command::Lock {
+                screens: false,
+                controls: false,
+                password: Some("4711".into()),
+            })
+            .unwrap_err();
+        assert!(err.contains("try again"), "{err}");
     }
 
     fn cmd(e: &mut Engine, json: &str) -> Result<Value, String> {

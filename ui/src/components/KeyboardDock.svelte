@@ -39,7 +39,8 @@
   function read() {
     const t = keyboard.target;
     if (!t) return;
-    const v = t.value, a = t.selectionStart ?? v.length, b = t.selectionEnd ?? a;
+    // A password shows as dots, as in the field.
+    const v = t.type === 'password' ? '•'.repeat(t.value.length) : t.value, a = t.selectionStart ?? v.length, b = t.selectionEnd ?? a;
     text = { before: v.slice(0, a), sel: v.slice(a, b), after: v.slice(b), empty: v ? '' : (t.placeholder || t.getAttribute('aria-label') || '') };
   }
 

@@ -2458,7 +2458,6 @@ pub struct Sequence {
     pub exclusive_group: Option<u8>,
 }
 
-
 impl Sequence {
     /// Puts cues in playback order and gives every cue a unique number and
     /// a stable id (0 or a duplicate id gets the next free one; the first
@@ -2470,7 +2469,10 @@ impl Sequence {
         let sorted = self.cues.windows(2).all(|w| w[0].number <= w[1].number);
         if !sorted {
             self.cues.sort_by(|a, b| a.number.total_cmp(&b.number));
-            out.push(format!("sequence {} cues were out of order, now sorted", self.id));
+            out.push(format!(
+                "sequence {} cues were out of order, now sorted",
+                self.id
+            ));
         }
         for i in 1..self.cues.len() {
             if self.cues[i].number <= self.cues[i - 1].number {
@@ -2480,7 +2482,10 @@ impl Sequence {
                     n = cue_number(n + 0.001);
                 }
                 self.cues[i].number = n;
-                out.push(format!("sequence {} had cue {was} twice, the second is now {n}", self.id));
+                out.push(format!(
+                    "sequence {} had cue {was} twice, the second is now {n}",
+                    self.id
+                ));
             }
         }
         if out.iter().any(|m| m.contains("twice")) {

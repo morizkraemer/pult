@@ -9,7 +9,9 @@ mod input;
 mod library;
 mod link;
 mod output;
+mod output_switch;
 mod rights;
+mod station;
 mod tls;
 
 use clap::Parser;

@@ -857,6 +857,12 @@ impl InputRuntime {
         out
     }
 
+    /// A hand moved this, not a motor fader reporting where it passes.
+    pub fn by_hand(&self, ev: &InputEvent) -> bool {
+        let key = (ev.device.clone(), ev.control.clone());
+        self.touched.contains(&key) || !self.states.get(&key).is_some_and(|s| s.motor_left > 0.0)
+    }
+
     /// Handles one hardware value: learn, or drive the bound console
     /// control. Returns what the screen has to do.
     pub fn event(

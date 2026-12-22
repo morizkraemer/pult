@@ -68,7 +68,8 @@ class Keyboard {
   /** Capital first letter, as a phone does: empty field or all of it selected. */
   autoShift() {
     const t = this.target;
-    this.shift = !!t && (t.value === '' || (t.selectionStart === 0 && t.selectionEnd === t.value.length));
+    // No capital first letter in a password.
+    this.shift = !!t && t.type !== 'password' && (t.value === '' || (t.selectionStart === 0 && t.selectionEnd === t.value.length));
   }
 
   private edit(fn: (v: string, a: number, b: number) => [string, number]) {

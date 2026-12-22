@@ -1576,7 +1576,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         Edit::MovePoolItem { pool, from, to } => {
             copy_pool_item(show, pool, from, to, true, CopyMode::Empty)?
         }
-        Edit::ReadObjects { file, picks, fixtures } => {
+        Edit::ReadObjects {
+            file,
+            picks,
+            fixtures,
+        } => {
             let src = crate::psr::parse(file.as_bytes())?;
             let report = crate::psr::read(show, src, &picks, &fixtures)?;
             return Ok(json!(report));
@@ -1699,19 +1703,31 @@ impl PoolObject {
     /// A copy of pool object `id` (presets: the preset's id).
     pub(crate) fn of(show: &Show, pool: Pool, id: u32) -> Result<PoolObject, EditError> {
         Ok(match pool {
-            Pool::Group => PoolObject::Group(show.group(id).ok_or_else(|| unknown("group", id))?.clone()),
+            Pool::Group => {
+                PoolObject::Group(show.group(id).ok_or_else(|| unknown("group", id))?.clone())
+            }
             Pool::Sequence => PoolObject::Sequence(
-                show.sequence(id).ok_or_else(|| unknown("sequence", id))?.clone(),
+                show.sequence(id)
+                    .ok_or_else(|| unknown("sequence", id))?
+                    .clone(),
             ),
-            Pool::Preset => PoolObject::Preset(show.preset(id).ok_or_else(|| unknown("preset", id))?.clone()),
-            Pool::Shape => PoolObject::Shape(show.shape(id).ok_or_else(|| unknown("shape", id))?.clone()),
+            Pool::Preset => PoolObject::Preset(
+                show.preset(id)
+                    .ok_or_else(|| unknown("preset", id))?
+                    .clone(),
+            ),
+            Pool::Shape => {
+                PoolObject::Shape(show.shape(id).ok_or_else(|| unknown("shape", id))?.clone())
+            }
             Pool::Matricks => PoolObject::Matricks(
                 show.matricks_object(id)
                     .ok_or_else(|| unknown("MAtricks", id))?
                     .clone(),
             ),
             Pool::Appearance => PoolObject::Appearance(
-                show.appearance(id).ok_or_else(|| unknown("appearance", id))?.clone(),
+                show.appearance(id)
+                    .ok_or_else(|| unknown("appearance", id))?
+                    .clone(),
             ),
         })
     }
@@ -1772,7 +1788,12 @@ impl PoolObject {
 /// keeps its name only when `obj` has none), Merge adds to it (groups,
 /// presets, sequences; the other pools hold one thing and overwrite).
 /// Answers the id the object has in `show` (a new preset gets a new id).
-pub(crate) fn place(show: &mut Show, obj: PoolObject, to: u32, mode: CopyMode) -> Result<u32, EditError> {
+pub(crate) fn place(
+    show: &mut Show,
+    obj: PoolObject,
+    to: u32,
+    mode: CopyMode,
+) -> Result<u32, EditError> {
     if to == 0 {
         return Err(EditError::Invalid("pool slots start at 1".into()));
     }
@@ -1884,7 +1905,8 @@ pub(crate) fn place(show: &mut Show, obj: PoolObject, to: u32, mode: CopyMode) -
                 *t = crate::appearance::Appearance { id: to, name, ..a };
                 return Ok(to);
             }
-            show.appearances.push(crate::appearance::Appearance { id: to, ..a });
+            show.appearances
+                .push(crate::appearance::Appearance { id: to, ..a });
             show.appearances.sort_by_key(|x| x.id);
         }
     }

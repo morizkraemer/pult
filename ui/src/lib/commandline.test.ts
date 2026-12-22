@@ -815,3 +815,10 @@ describe('Delete Sequence asks before it changes the stage output (MA3)', () => 
       expect(run(`Delete Sequence 1 /${o}`, { show: two }).commands).toEqual([{ cmd: 'edit', op: 'delete_sequence', id: 1, force: true }]);
   });
 });
+
+describe('Output On / Off', () => {
+  it('switches the DMX output, so macros can', () => {
+    expect(run('Output Off').commands).toEqual([{ cmd: 'output', on: false }]);
+    expect(run('output on').commands).toEqual([{ cmd: 'output', on: true }]);
+  });
+});

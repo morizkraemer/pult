@@ -652,9 +652,10 @@ pub fn catch_extreme(
         let rel = turning_rel(p, attr, unit);
         let at = |x: f32| unit_layer_value(p, attr, x, rel, unit);
         let was = at(before);
-        if let Some(&(_, s)) = passed.iter().find(|(_, s)| {
-            matches!((at(*s), was), (Some(v), Some(w)) if (v - w).abs() > 1e-6)
-        }) {
+        if let Some(&(_, s)) = passed
+            .iter()
+            .find(|(_, s)| matches!((at(*s), was), (Some(v), Some(w)) if (v - w).abs() > 1e-6))
+        {
             return s;
         }
     }

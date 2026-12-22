@@ -1720,6 +1720,7 @@ dependencies = [
  "pult-library",
  "pult-sacn",
  "rcgen",
+ "ring",
  "serde",
  "serde_json",
  "socket2",

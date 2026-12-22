@@ -119,10 +119,14 @@ fn worker(engine: Shared, rx: Receiver<Msg>, outputs: Outputs, events: broadcast
                                 .is_some_and(|p| p.remote.is_some());
                         if !forwarded {
                             if let Some(ev) = InputEvent::from_midi(&device, &bytes) {
+                                if e.input.by_hand(&ev) {
+                                    e.somebody();
+                                }
                                 e.input_event(&ev);
                             }
                         }
                     }
+                    // Not a sign of somebody at Pult: another console sends it.
                     Msg::Dmx(device, universe, data) => {
                         let evs = e.input.dmx(device, universe, &data);
                         for ev in evs {
@@ -699,7 +703,9 @@ mod tests {
     fn reader(device: &str) -> Option<u64> {
         let outputs = &INPUT.get().unwrap().2;
         let o = outputs.lock().unwrap();
-        o.get(device).and_then(|p| p.remote.as_ref()).map(|r| r.client)
+        o.get(device)
+            .and_then(|p| p.remote.as_ref())
+            .map(|r| r.client)
     }
 
     fn asked_again(rx: &mut tokio::sync::mpsc::UnboundedReceiver<serde_json::Value>) -> bool {
