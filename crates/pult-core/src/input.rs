@@ -623,6 +623,42 @@ impl PadsState {
 /// Shorter than this is a tap of the pads mode key (latches).
 const TAP_SECONDS: f64 = 0.35;
 
+/// A touch that moves its fader less than this (share of the travel) is
+/// still a tap: a finger landing on a motor fader nudges it a little.
+const TAP_TRAVEL: f32 = 0.02;
+
+/// One touch of a touch-sensitive fader, to tell taps from drags.
+#[derive(Debug, Default)]
+struct FaderTouch {
+    down_at: f64,
+    /// Where its first report of this touch said it is. Not the last
+    /// position before: the motor may have moved it without a report.
+    from: Option<f32>,
+    moved: bool,
+    /// When the tap before this one ended, if it was a tap.
+    tapped_at: Option<f64>,
+}
+
+impl FaderTouch {
+    fn down(&mut self, now: f64) {
+        self.tapped_at = self.tapped_at.filter(|t| now - t < TAP_SECONDS);
+        self.down_at = now;
+        self.from = None;
+        self.moved = false;
+    }
+    fn at(&mut self, pos: f32) {
+        let from = *self.from.get_or_insert(pos);
+        self.moved |= (pos - from).abs() > TAP_TRAVEL;
+    }
+    /// The hand left it: true on the second of two quick taps.
+    fn up(&mut self, now: f64) -> bool {
+        let tap = !self.moved && now - self.down_at < TAP_SECONDS;
+        let double = tap && self.tapped_at.is_some();
+        self.tapped_at = (tap && !double).then_some(now);
+        double
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DeviceSeen {
     pub kind: &'static str,
@@ -645,6 +681,8 @@ pub struct InputRuntime {
     learn_values: Vec<i32>,
     /// Motor faders a hand is on, for devices that say so.
     touched: BTreeSet<(String, Control)>,
+    /// The current or last touch of each of those faders.
+    touches: BTreeMap<(String, Control), FaderTouch>,
     /// Devices that reported a fader touch so far.
     touch_seen: BTreeSet<String>,
     /// Devices that sent something.
@@ -859,16 +897,24 @@ impl InputRuntime {
             let fader = (ev.device.clone(), fader);
             self.touch_seen.insert(ev.device.clone());
             if pressed(ev) {
-                self.touched.insert(fader);
+                if self.touched.insert(fader.clone()) {
+                    self.touches.entry(fader).or_default().down(now);
+                }
             } else {
                 if let Some(s) = self.states.get_mut(&fader) {
                     s.settle = 0.0;
                 }
+                let double = self.touches.get_mut(&fader).is_some_and(|t| t.up(now));
                 if self.touched.remove(&fader) && !self.learning {
-                    self.let_go(show, bindings, st, &fader, now);
+                    // Taps are an action, so not while locked or being set up.
+                    let double = double && !self.locked && !self.editing();
+                    self.let_go(show, bindings, st, &fader, double, now);
                 }
             }
             return vec![];
+        }
+        if self.touched.contains(&key) {
+            self.touches.entry(key.clone()).or_default().at(ev.value);
         }
         if self.learning {
             self.learn_event(ev);
@@ -1037,6 +1083,7 @@ impl InputRuntime {
         bindings: &[Binding],
         st: &mut EngineState,
         fader: &(String, Control),
+        double_tap: bool,
         now: f64,
     ) {
         for b in bindings
@@ -1045,7 +1092,7 @@ impl InputRuntime {
         {
             if let InputTarget::ExecutorFader { slot, page } = &b.target {
                 if let Some(id) = exec_for(show, st, *slot, *page) {
-                    let _ = st.release_fader(show, id, now);
+                    let _ = st.release_fader(show, id, double_tap, now);
                 }
             }
         }
@@ -4222,6 +4269,62 @@ mod tests {
             Some(64),
             "motor sent to the middle"
         );
+    }
+
+    /// On release "Double tap": a drag stays, one tap does nothing, two
+    /// quick taps go to 50 % and the motor follows.
+    #[test]
+    fn motor_fader_double_tap_goes_to_the_middle() {
+        let mut show = sample_show();
+        let (slot, id) = first_exec(&show);
+        show.executors
+            .iter_mut()
+            .find(|e| e.id == id)
+            .unwrap()
+            .release = crate::model::FaderRelease::DoubleTap;
+        let mut st = EngineState {
+            page: 1,
+            ..Default::default()
+        };
+        let b = motor_fader(slot);
+        let mut rt = InputRuntime::default();
+        st.set_fader(&show, id, 0.5, 0.0).unwrap();
+        run(&mut rt, &show, &b, &st, 2.0);
+        let drag = |rt: &mut InputRuntime, st: &mut EngineState, t: f64| {
+            rt.event(&show, &b, st, &xt([0x90, 104, 127]), t);
+            rt.event(&show, &b, st, &xt([0xe0, 0, 70]), t + 0.05);
+            rt.event(&show, &b, st, &xt([0xe0, 0, 110]), t + 0.1);
+            rt.event(&show, &b, st, &xt([0x90, 104, 0]), t + 0.15);
+        };
+        let tap = |rt: &mut InputRuntime, st: &mut EngineState, t: f64| {
+            rt.event(&show, &b, st, &xt([0x90, 104, 127]), t);
+            // The finger nudges it a hair.
+            rt.event(&show, &b, st, &xt([0xe0, 0, 110]), t + 0.02);
+            rt.event(&show, &b, st, &xt([0xe0, 0, 111]), t + 0.04);
+            rt.event(&show, &b, st, &xt([0x90, 104, 0]), t + 0.1);
+        };
+        // Two quick drags stay, and a drag is not the first of two taps.
+        drag(&mut rt, &mut st, 1.0);
+        drag(&mut rt, &mut st, 1.3);
+        tap(&mut rt, &mut st, 1.6);
+        assert!(st.fader(id) > 0.8);
+        // Two slow taps stay.
+        tap(&mut rt, &mut st, 3.0);
+        tap(&mut rt, &mut st, 4.0);
+        assert!(st.fader(id) > 0.8);
+        // Locked controls do nothing.
+        rt.locked = true;
+        tap(&mut rt, &mut st, 6.0);
+        tap(&mut rt, &mut st, 6.25);
+        rt.locked = false;
+        assert!(st.fader(id) > 0.8);
+        // A double tap goes back.
+        tap(&mut rt, &mut st, 8.0);
+        assert!(st.fader(id) > 0.8);
+        tap(&mut rt, &mut st, 8.25);
+        assert_eq!(st.fader(id), 0.5);
+        let sent = run(&mut rt, &show, &b, &st, 0.05);
+        assert_eq!(sent.last().map(|m| m[2]), Some(64), "motor follows");
     }
 
     /// Any controller: a fader binding's learned touch message does the same.

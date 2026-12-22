@@ -820,17 +820,19 @@ impl EngineState {
     /// Temp faders always do both, and in between drive the fade by hand.
     /// The hand left the executor's fader (touch fader lifted, motor
     /// fader touch released): it goes where its On release setting says.
+    /// `double_tap`: the second of two quick taps that did not move it.
     /// True if it moved.
     pub fn release_fader(
         &mut self,
         show: &Show,
         exec: ExecutorId,
+        double_tap: bool,
         now: f64,
     ) -> Result<bool, StateError> {
         let e = show
             .executor(exec)
             .ok_or(StateError::Unknown("executor", exec))?;
-        let Some(v) = e.release.level() else {
+        let Some(v) = e.release.level(double_tap) else {
             return Ok(false);
         };
         self.set_fader(show, exec, v, now)?;

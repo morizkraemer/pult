@@ -7,12 +7,12 @@
   // finger relative to where it went down, so touching does not jump. Each
   // fader follows one finger, so several faders can move at once.
   import { latest } from '../lib/frame';
-  import { startDrag, type Drag } from '../lib/drag';
+  import { startDrag, TAP_SLOP, type Drag } from '../lib/drag';
   import { calc } from '../lib/calc.svelte';
   import { focus } from '../lib/focus.svelte';
   // narrow: the window decides from its layout size (grid cells, lib/winSize), so a fader
   // slims the same on every screen; without it the fader's own width in px decides.
-  let { value, onChange, onRelease, label = '', narrow: slim, running = false }: { value: number; onChange: (v: number) => void; /** The finger left the fader (executor On release). */ onRelease?: () => void; label?: string; narrow?: boolean; running?: boolean } = $props();
+  let { value, onChange, onRelease, label = '', narrow: slim, running = false }: { value: number; onChange: (v: number) => void; /** The finger left the fader (executor On release); doubleTap: the second of two quick taps that did not move it. */ onRelease?: (doubleTap: boolean) => void; label?: string; narrow?: boolean; running?: boolean } = $props();
   let fw = $state(0);
   const narrow = $derived(slim ?? (fw > 0 && fw <= 84));
   let track: HTMLDivElement;
@@ -21,25 +21,33 @@
   // While a finger is on it, show the finger, not the engine's echo.
   let held = $state<number | null>(null);
   const shown = $derived(held ?? value);
+  // Two quick taps without a drag between them (executor On release "Double tap").
+  const TAP_MS = 350;
+  let downAt = 0, dragged = false, tappedAt = -Infinity;
   const out = latest((v: number) => onChange(v));
 
   function down(e: PointerEvent) {
     if (drag || e.button !== 0) return; // a second finger on the same fader is ignored
     start = { y: e.clientY, v: value };
     held = value;
+    downAt = e.timeStamp; dragged = false;
     drag = startDrag(track, e, { move, end });
   }
   function move(e: PointerEvent) {
     if (!start) return;
     const h = track.clientHeight;
+    if (Math.abs(e.clientY - start.y) > TAP_SLOP) dragged = true;
     const v = Math.max(0, Math.min(1, start.v + (start.y - e.clientY) / h));
     held = v;
     out.push(v);
   }
-  function end() {
+  function end(e: PointerEvent | null, cancelled: boolean) {
+    const tap = !!e && !cancelled && !dragged && e.timeStamp - downAt < TAP_MS;
+    const double = tap && downAt - tappedAt < TAP_MS;
+    tappedAt = tap && !double ? e.timeStamp : -Infinity;
     out.flush();
     start = null; held = null; drag = null;
-    onRelease?.();
+    onRelease?.(double);
   }
   $effect(() => () => drag?.stop());
   // The number under the fader opens the calculator (MA3 fader pop-up: tap = calculator).

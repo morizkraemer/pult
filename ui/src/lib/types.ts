@@ -182,7 +182,7 @@ export interface Executor { id: number; page: number; slot: number; assignment: 
   /** Turning its encoder / screen knob (MA3 encoder left / right), and with its key held. */ turns?: Turns;
   /** Pult: where the fader goes when let go (touch faders, motor faders that report touch). Missing = stay. */ release?: FaderRelease;
   /** Pult: share of a hardware fader's travel that goes from 0 to full. Missing = 1 (all). */ travel?: number }
-export type FaderRelease = 'stay' | 'middle' | 'zero';
+export type FaderRelease = 'stay' | 'middle' | 'zero' | 'double_tap';
 export type TurnAction = { kind: 'value' } | { kind: 'keys'; left: KeyFunction; right: KeyFunction };
 export interface Turns { turn?: TurnAction; hold?: TurnAction | null }
 /** A named executor page (MA3 Page pool). */

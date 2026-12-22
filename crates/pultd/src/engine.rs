@@ -1327,9 +1327,9 @@ impl Engine {
                 let id = exec_id(show, st, &at)?;
                 st.set_fader(show, id, value, now).map_err(e)?
             }
-            Command::FaderRelease { at } => {
+            Command::FaderRelease { at, double_tap } => {
                 let id = exec_id(show, st, &at)?;
-                st.release_fader(show, id, now).map_err(e)?;
+                st.release_fader(show, id, double_tap, now).map_err(e)?;
             }
             Command::ExecKnob { at, func, value } => {
                 let id = exec_id(show, st, &at)?;

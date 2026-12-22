@@ -160,6 +160,11 @@ works on faders and knobs on screen, and on motor faders that report touch
 fader back. Other hardware faders can't tell Pult that you let go and stay
 where they are: use the **Fader 50 %** key for those.
 
+**Double tap: 50 %** (fourth On release choice, faders only) leaves the fader
+where you let go; two quick taps without moving it send it back to 50 %. It
+works on the same faders as above. One tap does nothing, so brushing a fader
+is safe.
+
 **Hardware travel** (just below On release): **Full**, **3/4**, **2/3** or
 **1/2** of a hardware fader's way goes from 0 to full. Pult addition for long
 faders (X-Touch): a dimmer set to 1/2 is full halfway up; pushed higher it

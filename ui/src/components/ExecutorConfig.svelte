@@ -237,7 +237,7 @@
   {#if e && hw?.kind !== 'key'}
     <div class="r">{@render row('On release', 'where the fader or knob goes when you let go')}
       <div class="seg">
-        {#each [['stay', 'Stay'], ['middle', 'Back to 50 %'], ['zero', 'Back to 0']] as [id, label]}
+        {#each [['stay', 'Stay'], ['middle', 'Back to 50 %'], ['zero', 'Back to 0'], ...(hw?.kind === 'knob' ? [] : [['double_tap', 'Double tap: 50\u00a0%']])] as [id, label]}
           <button type="button" class="tile c" class:sel={(e.release ?? 'stay') === id} onclick={() => send({ cmd: 'edit', op: 'executor_release', page: e.page, slot: e.slot, release: id })}>{label}</button>
         {/each}
       </div>
@@ -255,7 +255,9 @@
         <div class="r">{@render row('', '')}<span class="ro">Full at {Math.round((e.travel ?? 1) * 100)} % of the way up. Above it stays full; a motor fader glides back to that point when you let go. Screen faders keep their whole length.</span></div>
       {/if}
     {/if}
-    {#if (e.release ?? 'stay') !== 'stay'}
+    {#if e.release === 'double_tap'}
+      <div class="r">{@render row('', '')}<span class="ro">Stays where you leave it. Tap it twice quickly without moving it and it goes back to 50 %. Works on screen and on motor faders that report touch (X-Touch).</span></div>
+    {:else if (e.release ?? 'stay') !== 'stay'}
       <div class="r">{@render row('', '')}<span class="ro">Faders and knobs on screen, and motor faders that report touch (X-Touch, or a touch learned in Input mapping). Other hardware faders and knobs stay.</span></div>
     {/if}
   {/if}

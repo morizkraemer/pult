@@ -466,6 +466,9 @@ pub enum Command {
     FaderRelease {
         #[serde(flatten)]
         at: ExecRef,
+        /// The second of two quick taps that did not move the fader.
+        #[serde(default)]
+        double_tap: bool,
     },
     /// A strip knob: the Speed or Rate of the executor's sequence (0..1,
     /// 0.5 = normal).

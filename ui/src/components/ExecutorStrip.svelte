@@ -100,7 +100,7 @@
     <!-- With a command typed, the fader area completes it too (as the knobs do), also on an empty executor. -->
     <div class="fz" role="presentation" onpointerdowncapture={faderZone} onclickcapture={faderClick}>
     {#if e && e.assignment !== 'empty'}
-      <Fader value={x.level} onChange={fader} onRelease={e?.release && e.release !== 'stay' ? () => engine.fire({ cmd: 'fader_release', ...ref }) : undefined} label="Executor {page}.{x.slot} fader" {narrow} running={x.running} />
+      <Fader value={x.level} onChange={fader} onRelease={e?.release && e.release !== 'stay' ? (double_tap) => engine.fire({ cmd: 'fader_release', ...ref, double_tap }) : undefined} label="Executor {page}.{x.slot} fader" {narrow} running={x.running} />
     {:else if shape}
       <div class="ghost" aria-hidden="true"><Fader value={0} onChange={() => {}} label="Executor {page}.{x.slot} fader (empty)" narrow /></div>
     {:else}

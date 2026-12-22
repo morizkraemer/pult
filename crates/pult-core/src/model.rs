@@ -2943,12 +2943,18 @@ pub enum FaderRelease {
     /// 50 % (a speed or rate master's x1).
     Middle,
     Zero,
+    /// Stays where it is let go; two quick taps without moving it send it
+    /// to 50 %.
+    DoubleTap,
 }
 
 impl FaderRelease {
-    pub fn level(self) -> Option<f32> {
+    /// Where the fader goes now that the hand left it. `double_tap`: this
+    /// was the second of two quick taps that did not move it.
+    pub fn level(self, double_tap: bool) -> Option<f32> {
         match self {
             FaderRelease::Stay => None,
+            FaderRelease::DoubleTap => double_tap.then_some(0.5),
             FaderRelease::Middle => Some(0.5),
             FaderRelease::Zero => Some(0.0),
         }

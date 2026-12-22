@@ -97,7 +97,7 @@
         {:else}
           <button type="button" class="tile c learn" onclick={() => set(s, 1)}>Full</button>
         {/if}
-        <Fader value={v} onChange={(x) => set(s, x)} onRelease={s.e?.release && s.e.release !== 'stay' ? () => engine.fire({ cmd: 'fader_release', executor: s.e!.id }) : undefined} label="{nameOf(s)} fader" narrow={W > 0 ? faderNarrow : undefined} />
+        <Fader value={v} onChange={(x) => set(s, x)} onRelease={s.e?.release && s.e.release !== 'stay' ? (double_tap) => engine.fire({ cmd: 'fader_release', executor: s.e!.id, double_tap }) : undefined} label="{nameOf(s)} fader" narrow={W > 0 ? faderNarrow : undefined} />
       </div>
     {/each}
     {#if strips.length === 0}<p class="dim">No masters yet.</p>{/if}
