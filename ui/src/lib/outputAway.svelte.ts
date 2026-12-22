@@ -25,3 +25,11 @@ class OutputAway {
   ask() { this.put = false; }
 }
 export const outputAway = new OutputAway();
+
+// pultd counts screens in the foreground: a page somebody can see, focused or
+// not. A hidden tab, a minimised window or a sleeping screen is not.
+const tellVisible = () => {
+  if (engine.connected) engine.send({ cmd: 'screen_visible', on: document.visibilityState === 'visible' }).catch(() => { /* older engine */ });
+};
+engine.onOpen.push(tellVisible);
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', tellVisible);
