@@ -120,7 +120,7 @@ fn worker(engine: Shared, rx: Receiver<Msg>, outputs: Outputs, events: broadcast
                         if !forwarded {
                             if let Some(ev) = InputEvent::from_midi(&device, &bytes) {
                                 if e.input.by_hand(&ev) {
-                                    e.output.somebody();
+                                    e.somebody();
                                 }
                                 e.input_event(&ev);
                             }

@@ -787,12 +787,11 @@ pub async fn broadcaster(state: AppState) {
         // Once a second: output goes off when nobody is at Pult.
         if n % 25 == 0 {
             // Lock order: engine, then clients.
-            let mut guard = crate::engine::lock(&state.engine);
-            let e = &mut *guard;
+            let mut e = crate::engine::lock(&state.engine);
             if state.clients.lock().unwrap().values().any(|c| c.visible) {
-                e.output.somebody();
+                e.somebody();
             }
-            e.output.tick(std::time::Instant::now(), &e.store);
+            e.check_away(std::time::Instant::now());
         }
         // A new UI build (npm run build while pultd runs): every screen
         // reloads. Missing mid-build counts as no change.
@@ -1048,7 +1047,7 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
         "screen_visible" => {
             let c = clients.get_mut(&client)?;
             c.visible = raw.get("on").and_then(Value::as_bool).unwrap_or(false);
-            engine.output.somebody();
+            engine.somebody();
             ok(Value::Null)
         }
         // `popup_to {screen, what}`: a pop-up this screen opened goes to

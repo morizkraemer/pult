@@ -15,8 +15,7 @@ class OutputAway {
   get asking() { return !this.on && !this.put; }
   /** Minutes without a screen before output goes off; null = never. */
   get after(): number | null { return engine.snap?.output.away_min ?? null; }
-  /** Turned off by the time running out, not by hand. */
-  get byAway() { return engine.snap?.output.off_by === 'away'; }
+  get offBy() { return engine.snap?.output.off_by ?? null; }
   get offAt(): Date | null { const t = engine.snap?.output.off_at; return t ? new Date(t * 1000) : null; }
   setAfter(minutes: number | null) { engine.fire({ cmd: 'output_away', minutes }); }
   turnOn() { engine.fire({ cmd: 'output', on: true }); }

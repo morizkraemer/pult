@@ -91,8 +91,11 @@ pub struct Engine {
     /// [`pult_core::Frame::programming`] of the blind frame.
     pub blind_programming: Option<pult_core::FixtureValues>,
     pub stats: OutputStats,
-    /// DMX output on or off, and when it goes off by itself (`station.rs`).
-    pub output: crate::station::OutputSwitch,
+    /// station.json (output switch); read at start.
+    pub station: crate::station::Station,
+    /// Last time somebody was at Pult (see `output_switch`). Starts now, so
+    /// a restart gives the full time.
+    pub somebody_at: Instant,
     /// Renders in a row that panicked (watchdog, see `frame`).
     render_failures: u32,
     /// Menu > Configure display open on all screens (Command::DisplayConfig).
@@ -190,7 +193,7 @@ struct OutputView<'a> {
     #[serde(flatten)]
     stats: &'a OutputStats,
     #[serde(flatten)]
-    station: &'a crate::station::Station,
+    switch: &'a crate::output_switch::OutputSetting,
 }
 
 #[derive(Debug, Default, Clone, serde::Serialize)]
@@ -202,7 +205,7 @@ pub struct OutputOverrides {
 
 impl Engine {
     pub fn new(show: Show, store: ShowStore, version: Option<u32>) -> Engine {
-        let output = crate::station::OutputSwitch::new(&store);
+        let station = crate::station::Station::load(store.root());
         let mut e = Engine {
             show,
             stale_cues: Vec::new(),
@@ -216,7 +219,8 @@ impl Engine {
             blind_fixtures: None,
             blind_programming: None,
             stats: OutputStats::default(),
-            output,
+            station,
+            somebody_at: Instant::now(),
             render_failures: 0,
             display_config: false,
             lock_screens: false,
@@ -1161,7 +1165,7 @@ impl Engine {
 
             // ---- controller input ----------------------------------------
             Command::Input { event } => {
-                self.output.somebody();
+                self.somebody();
                 let evs = self.input.event(
                     &self.show,
                     &self.show.input.bindings,
@@ -1419,8 +1423,8 @@ impl Engine {
             }
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
-            Command::Output { on } => self.output.set(on, &self.store),
-            Command::OutputAway { minutes } => self.output.set_away(minutes, &self.store)?,
+            Command::Output { on } => self.set_output(on),
+            Command::OutputAway { minutes } => self.set_output_away(minutes)?,
 
             Command::GetState => return Ok(self.snapshot()),
             Command::Ping => {}
@@ -1544,7 +1548,7 @@ impl Engine {
             "stale_cues": self.stale_cues,
             "ask_recook": self.ask_recook,
             "dmx": dmx,
-            "output": OutputView { stats: &self.stats, station: self.output.station() },
+            "output": OutputView { stats: &self.stats, switch: &self.station.output },
             "link": self.link,
             "input": self.input_snapshot(),
             "display_config": self.display_config,

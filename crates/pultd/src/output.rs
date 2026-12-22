@@ -191,7 +191,7 @@ fn render_loop(engine: Shared, slot: Slot, period: Duration) {
             let p = Published {
                 universes: frame.universes.clone(),
                 output: e.show.output.clone(),
-                on: e.output.on(),
+                on: e.station.output.enabled,
                 at: Instant::now(),
             };
             e.last_frame = Some(frame);
@@ -804,7 +804,7 @@ mod sacn_tests {
         });
         let engine = engine_with(show);
         // Its own folder: the switch is saved there, away from other tests.
-        let store = ShowStore::new(
+        crate::engine::lock(&engine).store = ShowStore::new(
             std::env::temp_dir().join(format!("pultd-output-switch-{}", std::process::id())),
         );
         spawn_output(engine.clone(), cfg(Some(Ipv4Addr::LOCALHOST)));
@@ -812,7 +812,7 @@ mod sacn_tests {
         assert!(wait_for(&rx, is_artnet));
 
         let set = |on| {
-            crate::engine::lock(&engine).output.set(on, &store);
+            crate::engine::lock(&engine).set_output(on);
         };
         set(false);
         let mut goodbyes = 0;
