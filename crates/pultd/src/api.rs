@@ -545,6 +545,17 @@ pub enum Command {
     Blackout {
         on: bool,
     },
+    /// All DMX output (Art-Net and sACN) on or off. Off sends no packets at
+    /// all (sACN streams are terminated), so another console can have the
+    /// lights. Kept in `station.json`, not in the show; snapshot `output`.
+    Output {
+        on: bool,
+    },
+    /// Minutes without a screen in the foreground or a controller touched
+    /// before output goes off by itself; null = never.
+    OutputAway {
+        minutes: Option<u32>,
+    },
     GetState,
     // controller input
     /// A value from a controller the browser reads (gamepad).
@@ -783,6 +794,15 @@ pub async fn broadcaster(state: AppState) {
     loop {
         tick.tick().await;
         n = n.wrapping_add(1);
+        // Once a second: output goes off when nobody is at Pult.
+        if n % 25 == 0 {
+            // Lock order: engine, then clients.
+            let mut e = crate::engine::lock(&state.engine);
+            if state.clients.lock().unwrap().values().any(|c| c.visible) {
+                e.somebody();
+            }
+            e.check_away(std::time::Instant::now());
+        }
         // A new UI build (npm run build while pultd runs): every screen
         // reloads. Missing mid-build counts as no change.
         if n % 50 == 0 {
@@ -853,6 +873,7 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
             screen: None,
             device: String::new(),
             rights: Rights::Full,
+            visible: false,
         },
     );
     let _guard = ClientGuard(state.clients.clone(), id, state.engine.clone());
@@ -989,7 +1010,7 @@ fn decks_watch(text: &str) -> Option<bool> {
         .then(|| raw.get("on").and_then(Value::as_bool).unwrap_or(false))
 }
 
-/// `identify`, `popup_to` and `list_clients`, and the rights check for everything else:
+/// `identify`, `screen_visible`, `popup_to` and `list_clients`, and the rights check for everything else:
 /// Some(reply) when the request is answered here.
 fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
     let raw: Value = serde_json::from_str(text).ok()?;
@@ -1030,6 +1051,14 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
                 .collect();
             c.rights = screen_rights(&engine.show, c.screen, c.local);
             ok(json!({ "local": c.local, "rights": c.rights, "client": c.id }))
+        }
+        // `screen_visible {on}`: this screen is in the foreground (the page
+        // can be seen) or not; without one, output goes off after a while.
+        "screen_visible" => {
+            let c = clients.get_mut(&client)?;
+            c.visible = raw.get("on").and_then(Value::as_bool).unwrap_or(false);
+            engine.somebody();
+            ok(Value::Null)
         }
         // `popup_to {screen, what}`: a pop-up this screen opened goes to
         // another screen (Configure display > Pop-ups). Every browser on

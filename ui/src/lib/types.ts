@@ -382,6 +382,8 @@ export interface Snapshot {
   output: {
     frames: number; packets_sent: number; send_errors: number; max_late_ms: number; fps: number;
     interface?: string; interface_error?: string | null; artnet_source_port?: number; sacn_cid?: string;
+    /** Output switch: false sends nothing. Off by the time below ('away') or by hand; off_at in Unix seconds. */
+    enabled?: boolean; away_min?: number | null; off_by?: 'away' | 'hand' | null; off_at?: number | null;
     artpoll_listening?: boolean; artpoll_error?: string | null;
     overrides?: { artnet_dest: string | null; interface: string | null; no_sacn: boolean };
   };

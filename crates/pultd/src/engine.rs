@@ -91,6 +91,11 @@ pub struct Engine {
     /// [`pult_core::Frame::programming`] of the blind frame.
     pub blind_programming: Option<pult_core::FixtureValues>,
     pub stats: OutputStats,
+    /// station.json (output switch, lock password); read at start.
+    pub station: crate::station::Station,
+    /// Last time somebody was at Pult (see `output_switch`). Starts now, so
+    /// a restart gives the full time.
+    pub somebody_at: Instant,
     /// Renders in a row that panicked (watchdog, see `frame`).
     render_failures: u32,
     /// Menu > Configure display open on all screens (Command::DisplayConfig).
@@ -98,8 +103,6 @@ pub struct Engine {
     /// Lock pop-up: screens locked (Command::Lock); controls live in
     /// `input.locked`.
     pub lock_screens: bool,
-    /// station.json (lock password); read at start.
-    pub station: crate::station::Station,
     /// Wrong lock passwords in a row, and the engine time they may try again.
     lock_wrong: (u32, f64),
     /// Screens (WebSocket client ids) that asked to take controller keys
@@ -186,6 +189,15 @@ pub struct OutputStats {
     pub stalled_s: f64,
 }
 
+/// Snapshot `output`: live stats and the output switch side by side.
+#[derive(serde::Serialize)]
+struct OutputView<'a> {
+    #[serde(flatten)]
+    stats: &'a OutputStats,
+    #[serde(flatten)]
+    switch: &'a crate::output_switch::OutputSetting,
+}
+
 #[derive(Debug, Default, Clone, serde::Serialize)]
 pub struct OutputOverrides {
     pub artnet_dest: Option<String>,
@@ -195,6 +207,7 @@ pub struct OutputOverrides {
 
 impl Engine {
     pub fn new(show: Show, store: ShowStore, version: Option<u32>) -> Engine {
+        let station = crate::station::Station::load(store.root());
         let mut e = Engine {
             show,
             stale_cues: Vec::new(),
@@ -208,10 +221,11 @@ impl Engine {
             blind_fixtures: None,
             blind_programming: None,
             stats: OutputStats::default(),
+            station,
+            somebody_at: Instant::now(),
             render_failures: 0,
             display_config: false,
             lock_screens: false,
-            station: crate::station::Station::default(),
             lock_wrong: (0, 0.0),
             input_claims: Vec::new(),
             cmdline_screens: Vec::new(),
@@ -234,7 +248,6 @@ impl Engine {
             input_error: None,
             link: Default::default(),
         };
-        e.station = crate::station::Station::load(e.store.root());
         e.recook();
         e
     }
@@ -1155,6 +1168,7 @@ impl Engine {
 
             // ---- controller input ----------------------------------------
             Command::Input { event } => {
+                self.somebody();
                 let evs = self.input.event(
                     &self.show,
                     &self.show.input.bindings,
@@ -1447,6 +1461,8 @@ impl Engine {
             }
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
+            Command::Output { on } => self.set_output(on),
+            Command::OutputAway { minutes } => self.set_output_away(minutes)?,
 
             Command::GetState => return Ok(self.snapshot()),
             Command::Ping => {}
@@ -1570,7 +1586,7 @@ impl Engine {
             "stale_cues": self.stale_cues,
             "ask_recook": self.ask_recook,
             "dmx": dmx,
-            "output": self.stats,
+            "output": OutputView { stats: &self.stats, switch: &self.station.output },
             "link": self.link,
             "input": self.input_snapshot(),
             "display_config": self.display_config,

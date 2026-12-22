@@ -163,6 +163,29 @@ faders, Go and views; nothing stored).
 > **Differs from MA3:** MA3 has users and user profiles. Pult has screen
 > numbers with rights instead; views and screen layouts live in the show.
 
+## Output off when nobody is there
+
+Pult stops sending Art-Net and sACN when no Pult screen has been in the
+foreground for 5 minutes, so another console on the same network can run the
+lights. A screen counts while its page can be seen; a hidden tab, a minimised
+window or a sleeping screen does not. Touching a controller starts the time
+again. Running cues do not: a show left alone goes off too.
+
+Output never comes back by itself. Every screen shows **Output is off**:
+
+- **Turn output on** sends the current look at once.
+- **Keep off** lets you work without output. The header shows **OUTPUT OFF**;
+  tap it to get the choice back.
+
+**Menu > Output configuration** sets the time (**Never** to **60 min**) and has
+**Turn off now** for handing over by hand; `Output Off` and `Output On` do it from
+the command line or a macro. Use that on a touchscreen that
+always shows Pult, because there the time never runs out. The setting belongs
+to the machine pultd runs on, not to the show, and output stays on or off
+through a pultd restart.
+
+> **Differs from MA3:** MA3 only has Enable Output per DMX protocol, by hand.
+
 ## Lock the screens and controllers
 
 Tap the **padlock** in the header (or **Menu > Lock**, or press **F9** or
@@ -174,11 +197,18 @@ Tap the **padlock** in the header (or **Menu > Lock**, or press **F9** or
   **CONTROLS LOCKED**; tap it to unlock.
 
 A lock is on every screen at once and survives a reload (it is not saved in
-the show). Locked screens stay visible, dimmed. To unlock, tap the corners in
-order: top left, bottom right, top right, bottom left (the numbers light up;
-a wrong corner or 5 s starts over), or press F9. Faders without motors that
-moved while locked pick up again instead of jumping.
+the show). Locked screens stay visible, dimmed. To unlock, **slide** the knob
+to the end of the rail, or press F9. Faders without motors that moved while
+locked pick up again instead of jumping.
+
+**Password:** in the Lock pop-up, while nothing is locked, **Set password**
+(Change, Remove). Then unlocking asks for it after the slide (F9 goes straight
+to the field), and the CONTROLS LOCKED pop-up asks for it too. pultd checks it;
+five wrong tries mean a 30 s wait. It is kept on this pultd in `station.json`
+in the shows folder, not in the show. Forgot it? Restart pultd: it always
+starts unlocked. Then remove it in the Lock pop-up.
 
 > **Differs from MA3:** MA3's desk lock always locks everything and shows a
-> plain lock page. Pult can lock screens or controllers alone, and the
-> locked screen stays see-through.
+> plain lock page; you unlock by tapping the four corners. Pult can lock
+> screens or controllers alone, the locked screen stays see-through, you
+> slide to unlock, and a password is optional.

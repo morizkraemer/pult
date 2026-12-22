@@ -137,6 +137,8 @@ pub fn interfaces() -> Vec<serde_json::Value> {
 struct Published {
     universes: std::collections::BTreeMap<u16, pult_core::Universe>,
     output: pult_core::OutputConfig,
+    /// The output switch; false sends nothing.
+    on: bool,
     at: Instant,
 }
 
@@ -189,6 +191,7 @@ fn render_loop(engine: Shared, slot: Slot, period: Duration) {
             let p = Published {
                 universes: frame.universes.clone(),
                 output: e.show.output.clone(),
+                on: e.station.output.enabled,
                 at: Instant::now(),
             };
             e.last_frame = Some(frame);
@@ -254,7 +257,7 @@ fn output_loop(engine: Shared, slot: Slot, cfg: OutputConfig) {
         let (packets, source_name, iface, artpoll, ports) = {
             let o = &frame.output;
             let mut out = Vec::new();
-            if o.artnet_enabled {
+            if o.artnet_enabled && frame.on {
                 for route in o.artnet.iter().filter(|r| r.enabled) {
                     let dest = cfg
                         .destination_override
@@ -277,7 +280,7 @@ fn output_loop(engine: Shared, slot: Slot, cfg: OutputConfig) {
                 }
             }
             let mut live = HashMap::new();
-            if o.sacn_enabled && !cfg.sacn_off {
+            if o.sacn_enabled && !cfg.sacn_off && frame.on {
                 for route in o.sacn.iter().filter(|r| r.enabled) {
                     let addr = match &route.destination {
                         None => Some(SocketAddr::new(
@@ -783,6 +786,47 @@ mod sacn_tests {
             }
         }
         false
+    }
+
+    #[test]
+    fn output_switch_off_sends_nothing_after_the_sacn_goodbye() {
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+        let dest = rx.local_addr().unwrap().to_string();
+        let mut show = sample_show();
+        show.output.artnet[0].destination = dest.clone();
+        show.output.sacn.push(SacnRoute {
+            universe: 1,
+            sacn_universe: 9,
+            destination: Some(dest),
+            priority: 100,
+            enabled: true,
+        });
+        let engine = engine_with(show);
+        // Its own folder: the switch is saved there, away from other tests.
+        crate::engine::lock(&engine).store = ShowStore::new(
+            std::env::temp_dir().join(format!("pultd-output-switch-{}", std::process::id())),
+        );
+        spawn_output(engine.clone(), cfg(Some(Ipv4Addr::LOCALHOST)));
+        let is_artnet = |b: &[u8]| pult_artnet::parse_art_dmx(b).is_some();
+        assert!(wait_for(&rx, is_artnet));
+
+        let set = |on| {
+            crate::engine::lock(&engine).set_output(on);
+        };
+        set(false);
+        let mut goodbyes = 0;
+        // Reads until nothing comes any more (the socket times out).
+        assert!(!wait_for(&rx, |b| {
+            if pult_sacn::parse_data_packet(b).is_some() && b[112] & STREAM_TERMINATED != 0 {
+                goodbyes += 1;
+            }
+            false
+        }));
+        assert_eq!(goodbyes, 3);
+        assert!(!wait_for(&rx, |_| true), "nothing at all while off");
+        set(true);
+        assert!(wait_for(&rx, is_artnet));
     }
 
     #[test]

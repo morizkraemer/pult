@@ -2,6 +2,7 @@
   // MA3 Menu > Output configuration (DMX protocols): interface, Art-Net and sACN routes, plus live output stats.
   import { engine } from '../lib/engine.svelte';
   import Window from '../components/Window.svelte';
+  import OutputAwaySetting from '../components/OutputAwaySetting.svelte';
   import OutputEditor from '../components/OutputEditor.svelte';
 
   const o = $derived(engine.connected ? engine.snap?.output : undefined);
@@ -10,6 +11,7 @@
 
 <div class="page">
   <Window title="Output configuration" info="routes are part of the show; Apply sends them to the engine" style="flex:1">
+    <OutputAwaySetting />
     <OutputEditor />
   </Window>
   <Window title="Output status" info="live" style="flex:none;width:340px">
