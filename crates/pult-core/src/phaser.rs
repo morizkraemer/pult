@@ -607,7 +607,8 @@ pub fn unit_layer_value(
 /// peak narrower than a frame comes out at 100 % in one cycle and 70 % in
 /// the next. So if the curve turned (reached a step's value as a peak or
 /// dip, or dropped into the rest) since the last frame, this frame shows
-/// that turning point; the last one passed if there were several. The
+/// that turning point. If there were several, the last one passed whose
+/// value differs from the last frame's (else simply the last one). The
 /// frame is still sent on time; only what it shows moves back by less
 /// than a frame. Returns `now` when nothing turned, for Alternate, and
 /// when a whole cycle passed in one frame (nothing sensible to show).
@@ -630,17 +631,42 @@ pub fn catch_extreme(
     if travelled <= 0.0 {
         return now;
     }
-    let mut best: Option<(f32, f32)> = None;
-    for s in turning_points(p, attr, unit) {
-        let back = match p.direction {
-            PhaserDirection::Backward => (s - now).rem_euclid(1.0),
-            _ => (now - s).rem_euclid(1.0),
-        };
-        if back < travelled && best.is_none_or(|(b, _)| back < b) {
-            best = Some((back, s));
+    // Passed since the last frame, the last one passed first.
+    let mut passed: Vec<(f32, f32)> = turning_points(p, attr, unit)
+        .into_iter()
+        .filter_map(|s| {
+            let back = match p.direction {
+                PhaserDirection::Backward => (s - now).rem_euclid(1.0),
+                _ => (now - s).rem_euclid(1.0),
+            };
+            (back < travelled).then_some((back, s))
+        })
+        .collect();
+    passed.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if passed.len() > 1 {
+        // A flash shorter than a frame: one frame passed both its peak and
+        // the drop after it. Show the turn that differs from where the
+        // last frame was, so the flash still gets its frame (what a dot2
+        // does: every flash at least one frame, Moriz 22 Dec, 560 BPM at
+        // 25 % lost a flash in five).
+        let rel = turning_rel(p, attr, unit);
+        let at = |x: f32| unit_layer_value(p, attr, x, rel, unit);
+        let was = at(before);
+        if let Some(&(_, s)) = passed.iter().find(|(_, s)| {
+            matches!((at(*s), was), (Some(v), Some(w)) if (v - w).abs() > 1e-6)
+        }) {
+            return s;
         }
     }
-    best.map(|(_, s)| s).unwrap_or(now)
+    passed.first().map(|&(_, s)| s).unwrap_or(now)
+}
+
+/// Which layer [`turning_points`] reads: the relative one only when no
+/// step has an absolute value for `attr`.
+fn turning_rel(p: &Phaser, attr: &Attribute, unit: Option<UnitKey>) -> bool {
+    !p.steps
+        .iter()
+        .any(|s| layer_of_unit(p, s, attr, false, unit).is_some())
 }
 
 /// Cycle positions (0..1) where `attr`'s curve turns: a step whose value
@@ -648,10 +674,7 @@ pub fn catch_extreme(
 /// whose value differs from the cycle around it. Uses the absolute layer
 /// when the phaser has one for the attribute, else the relative layer.
 fn turning_points(p: &Phaser, attr: &Attribute, unit: Option<UnitKey>) -> Vec<f32> {
-    let rel = !p
-        .steps
-        .iter()
-        .any(|s| layer_of_unit(p, s, attr, false, unit).is_some());
+    let rel = turning_rel(p, attr, unit);
     let Some(first) = p
         .steps
         .iter()
