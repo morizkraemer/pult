@@ -591,8 +591,9 @@ struct BindState {
     flash_left: f32,
     /// Level this (absolute) control itself set, until it is sent back.
     /// Not while it moves (the motor would lag behind the hand), but once
-    /// it rests or is let go: a Mackie fader returns to the last position
-    /// it was sent when released.
+    /// it rests or is let go. A fader that reports touch gets the hand's own
+    /// position all along: let go, a Mackie fader drives to the last
+    /// position it was sent, before Pult can answer the release.
     echo: Option<f32>,
     /// Seconds until the control counts as resting.
     settle: f32,
@@ -902,6 +903,11 @@ impl InputRuntime {
                 }
             } else {
                 if let Some(s) = self.states.get_mut(&fader) {
+                    // Let go in mid-move: until the last position reaches
+                    // it, it drives back to the one before. Not a hand.
+                    if s.settle > 0.0 {
+                        s.motor_left = s.motor_left.max(RELEASE_PULL);
+                    }
                     s.settle = 0.0;
                 }
                 let double = self.touches.get_mut(&fader).is_some_and(|t| t.up(now));
@@ -1302,12 +1308,25 @@ impl InputRuntime {
             let mut own = false;
             let mut look = look;
             if let (Look::Level(l), InputMode::Auto) = (look, b.mode) {
-                // A motor fader a hand is on gets nothing: the motor would
-                // push against the finger.
+                own = s.echo.is_some_and(|v| (v - l).abs() < 0.001);
+                // A motor fader a hand is on only gets the hand's own
+                // position: any other would push against the finger.
                 if touched {
+                    let Some(hw) = s.last_hw.filter(|_| own) else {
+                        continue;
+                    };
+                    let Some(msg) = feedback_message(b, Look::Level(hw), blink_on) else {
+                        continue;
+                    };
+                    if s.fb.as_ref() != Some(&msg) {
+                        s.fb = Some(msg.clone());
+                        fb.push(Feedback {
+                            device: b.device.clone(),
+                            midi: msg,
+                        });
+                    }
                     continue;
                 }
-                own = s.echo.is_some_and(|v| (v - l).abs() < 0.001);
                 if s.echo.is_some() {
                     // It is no longer where it was last sent.
                     s.fb = None;
@@ -1862,6 +1881,10 @@ const RING_FLASH: f32 = 0.15;
 
 /// A control that reported nothing for this long rests, seconds.
 const SETTLE: f32 = 0.2;
+
+/// A motor fader let go in mid-move may drive back this long, seconds: until
+/// the position it was let go at has reached it.
+const RELEASE_PULL: f32 = 0.15;
 
 /// A motor fader is where it was sent after this long, seconds.
 const MOTOR_TRAVEL: f32 = 1.0;
@@ -4132,12 +4155,12 @@ mod tests {
             assert!(run(&mut rt, &show, &b, &st, 0.1).is_empty());
         }
         assert_eq!(run(&mut rt, &show, &b, &st, 1.0), vec![vec![0xe0, 0, 60]]);
-        // Let go while moving: sent at once.
+        // A hand on it: its own position, so it stays there when let go.
         rt.event(&show, &b, &mut st, &xt([0x90, 104, 127]), 0.0);
         rt.event(&show, &b, &mut st, &xt([0xe0, 0, 80]), 0.0);
-        assert!(run(&mut rt, &show, &b, &st, 0.04).is_empty());
+        assert_eq!(run(&mut rt, &show, &b, &st, 0.04), vec![vec![0xe0, 0, 80]]);
         rt.event(&show, &b, &mut st, &xt([0x90, 104, 0]), 0.0);
-        assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 80]]);
+        assert_eq!(run(&mut rt, &show, &b, &st, 0.2), vec![vec![0xe0, 0, 80]]);
         // The console moves it back to where it was sent before the hand.
         rt.event(&show, &b, &mut st, &xt([0xe0, 0, 100]), 0.0);
         run(&mut rt, &show, &b, &st, 0.04);
@@ -4176,7 +4199,7 @@ mod tests {
 
     /// Moriz, 17 Dec: a dimmer at half travel is full halfway up; pushed
     /// higher it stays full, and let go the motor takes it back to the line.
-    /// Nothing goes to the motor while the hand is on it.
+    /// Nothing pulls at the hand while it is on it.
     #[test]
     fn half_travel_is_full_halfway_and_glides_back() {
         let mut show = sample_show();
@@ -4198,10 +4221,11 @@ mod tests {
         // A quarter of the way up = half.
         rt.event(&show, &b, &mut st, &xt([0xe0, 0, 32]), 0.0);
         assert!((st.fader(id) - 0.5).abs() < 0.01);
-        // Above the line: full, and the motor is left alone while held.
+        // Above the line: full, and while held the motor only gets where
+        // the hand is, nothing that pulls.
         rt.event(&show, &b, &mut st, &xt([0xe0, 0, 100]), 0.0);
         assert_eq!(st.fader(id), 1.0);
-        assert!(run(&mut rt, &show, &b, &st, 1.0).is_empty());
+        assert_eq!(run(&mut rt, &show, &b, &st, 1.0), vec![vec![0xe0, 0, 100]]);
         // Let go: back to the line (half of 16383).
         rt.event(&show, &b, &mut st, &xt([0x90, 104, 0]), 0.0);
         assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 64]]);
@@ -4237,6 +4261,110 @@ mod tests {
         let mut rt = InputRuntime::default();
         st.set_fader(&show, id, 1.0, 0.0).unwrap();
         assert_eq!(run(&mut rt, &show, &b, &st, 0.02), vec![vec![0xe0, 0, 64]]);
+    }
+
+    /// An X-Touch fader as the hardware does it: let go, it drives to the
+    /// last position it was sent, reporting where it passes. What Pult
+    /// sends arrives two ticks late (a screen forwards it).
+    struct XTouchFader {
+        pos: u8,
+        target: u8,
+        held: bool,
+        wire: std::collections::VecDeque<Vec<Vec<u8>>>,
+        /// Highest it went since it was last let go.
+        peak: u8,
+    }
+    impl XTouchFader {
+        fn new(at: u8) -> Self {
+            XTouchFader {
+                pos: at,
+                target: at,
+                held: false,
+                wire: vec![vec![], vec![]].into(),
+                peak: 0,
+            }
+        }
+        /// One 20 ms tick; `hand`: where a finger on it is now.
+        fn tick(
+            &mut self,
+            rt: &mut InputRuntime,
+            show: &Show,
+            b: &[Binding],
+            st: &mut EngineState,
+            hand: Option<u8>,
+            now: f64,
+        ) {
+            if hand.is_some() != self.held {
+                self.held = hand.is_some();
+                self.peak = 0;
+                let vel = if self.held { 127 } else { 0 };
+                rt.event(show, b, st, &xt([0x90, 104, vel]), now);
+            }
+            let to = hand.unwrap_or(self.pos + (self.target.saturating_sub(self.pos)).min(8));
+            let to = match hand {
+                None if self.target < self.pos => self.pos - (self.pos - self.target).min(8),
+                _ => to,
+            };
+            if to != self.pos {
+                self.pos = to;
+                rt.event(show, b, st, &xt([0xe0, 0, to]), now);
+            }
+            self.peak = self.peak.max(self.pos);
+            let sent = rt.tick(show, b, st, 0.02, &|_| true).1;
+            self.wire
+                .push_back(sent.into_iter().map(|f| f.midi).collect());
+            for m in self.wire.pop_front().unwrap() {
+                if m[0] == 0xe0 {
+                    self.target = m[2];
+                }
+            }
+        }
+    }
+
+    /// Moriz, 22 Dec: a fader pulled from the top to the bottom ran back up
+    /// by itself and then down again.
+    #[test]
+    fn motor_fader_pulled_down_does_not_run_back_up() {
+        let show = sample_show();
+        let (slot, id) = first_exec(&show);
+        let b = motor_fader(slot);
+        // Ticks the pull takes (slow and fast), and rest before letting go.
+        for (ticks, rest) in [(40u32, 10), (20, 0), (8, 0), (3, 0)] {
+            let mut st = EngineState {
+                page: 1,
+                ..Default::default()
+            };
+            let mut rt = InputRuntime::default();
+            st.set_fader(&show, id, 1.0, 0.0).unwrap();
+            let mut hw = XTouchFader::new(127);
+            let mut now = 0.0;
+            let mut go = |hw: &mut XTouchFader, st: &mut EngineState, hand| {
+                now += 0.02;
+                hw.tick(&mut rt, &show, &b, st, hand, now);
+            };
+            for _ in 0..60 {
+                go(&mut hw, &mut st, None);
+            }
+            for i in 0..=ticks {
+                go(&mut hw, &mut st, Some((127 - 127 * i / ticks) as u8));
+            }
+            for _ in 0..rest {
+                go(&mut hw, &mut st, Some(0));
+            }
+            assert_eq!(st.fader(id), 0.0);
+            let mut top = 0.0f32;
+            for _ in 0..100 {
+                go(&mut hw, &mut st, None);
+                top = top.max(st.fader(id));
+            }
+            println!(
+                "pull {ticks}+{rest}: motor up to {}, console up to {top}",
+                hw.peak
+            );
+            assert_eq!(top, 0.0, "the motor's own way moved the console");
+            assert!(hw.peak <= 24, "ran back up to {}", hw.peak);
+            assert_eq!(hw.pos, 0);
+        }
     }
 
     /// Executor On release: the X-Touch's touch notes say when the hand

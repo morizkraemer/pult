@@ -44,8 +44,9 @@ anything else and for fine-tuning.
 3. Set behaviour (absolute / relative encoder, feedback on or off, motor).
 
 Motor faders stay where you leave them: Pult sends the motor the fader's
-position when you let go or stop moving it. On an X-Touch that reports
-touch, positions the motor passes on its way to a level Pult sent are
+position when you let go or stop moving it. A fader that reports touch gets
+the position of your hand while you move it too, so it doesn't run back to an
+older level when you let go. On an X-Touch that reports touch, positions the motor passes on its way to a level Pult sent are
 ignored unless your hand is on the fader.
 
 **Touch** (fader bindings, when editing one): for a touch-sensitive motor
