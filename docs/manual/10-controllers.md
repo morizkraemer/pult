@@ -112,6 +112,8 @@ executors (MA3 way), for example on a fader and on a button.
 2. **Draw**: *Add a row of* 8 knobs / faders / keys, or pick a **+** tool and
    tap empty cells. Drag controls to move them, drag a box to select several.
    Every control shows the executor it plays.
+   A control can be several cells tall (**Height**, or drag its bottom edge),
+   so a fader can sit next to a column of keys; its key moves with it.
 3. **Link**: select a fader or knob and a key, **Link: one executor**.
    **Key on its own** splits them. *Link like the drawing again* undoes all
    hand linking. A linked pair has a plain frame around it.
