@@ -617,7 +617,10 @@ fn skip_tracked_compares_the_source_not_only_the_number() {
 #[test]
 fn track_sheet_names_the_line_and_preset_of_each_value() {
     let mut c1 = cue(1.0, vec![line(1, &[(DIM, 0.5)])]);
-    c1.lines.push(CueLine::new(Target::Fixtures(fids([31])), LineContent::Preset(2)));
+    c1.lines.push(CueLine::new(
+        Target::Fixtures(fids([31])),
+        LineContent::Preset(2),
+    ));
     let c2 = cue(2.0, vec![line(2, &[(DIM, 0.2)]), line(2, &[(DIM, 0.7)])]);
     let show = show_with(vec![seq(90, true, vec![c1, c2])]);
     let sheet = track_sheet(&show, show.sequence(90).unwrap());
@@ -644,13 +647,21 @@ fn content_edits_write_back_into_the_line() {
     )];
     let base = r#""op":"track_edit","sequence":10,"attributes":["Pan"]"#;
     // Both fixtures of the line: changed in place, still one line.
-    edit(&mut show, &format!(r#"{{{base},"fixtures":[31,32],"cues":[1],"value":0.5}}"#)).unwrap();
+    edit(
+        &mut show,
+        &format!(r#"{{{base},"fixtures":[31,32],"cues":[1],"value":0.5}}"#),
+    )
+    .unwrap();
     let c1 = &show.sequence(10).unwrap().cues[0];
     assert_eq!(c1.lines.len(), 1);
     assert_eq!(c1.lines[0].target, Target::Fixtures(fids([31, 32])));
     assert_eq!(state_at(&show, 10, 1.0)[&(fid(31), PAN)], 0.5);
     // One fixture: the line splits, nothing is appended after it.
-    edit(&mut show, &format!(r#"{{{base},"fixtures":[31],"cues":[1],"value":0.9}}"#)).unwrap();
+    edit(
+        &mut show,
+        &format!(r#"{{{base},"fixtures":[31],"cues":[1],"value":0.9}}"#),
+    )
+    .unwrap();
     assert_eq!(show.sequence(10).unwrap().cues[0].lines.len(), 2);
     assert_eq!(state_at(&show, 10, 1.0)[&(fid(31), PAN)], 0.9);
     assert_eq!(state_at(&show, 10, 1.0)[&(fid(32), PAN)], 0.5);
@@ -664,19 +675,43 @@ fn content_edits_write_back_into_the_line() {
         Default::default(),
         Default::default(),
     ));
-    edit(&mut show, &format!(r#"{{{base},"fixtures":[31],"cues":[1],"value":{{"preset":900}}}}"#)).unwrap();
+    edit(
+        &mut show,
+        &format!(r#"{{{base},"fixtures":[31],"cues":[1],"value":{{"preset":900}}}}"#),
+    )
+    .unwrap();
     assert_eq!(state_at(&show, 10, 1.0)[&(fid(31), PAN)], 0.4);
     let sheet = track_sheet(&show, show.sequence(10).unwrap());
     assert_eq!(sheet[0].lines[&fid(31)][&PAN].1, Some(900));
-    edit(&mut show, &format!(r#"{{{base},"fixtures":[31],"cues":[1],"value":"extract"}}"#)).unwrap();
+    edit(
+        &mut show,
+        &format!(r#"{{{base},"fixtures":[31],"cues":[1],"value":"extract"}}"#),
+    )
+    .unwrap();
     assert_eq!(state_at(&show, 10, 1.0)[&(fid(31), PAN)], 0.4);
     let sheet = track_sheet(&show, show.sequence(10).unwrap());
     assert_eq!(sheet[0].lines[&fid(31)][&PAN].1, None, "no longer linked");
-    assert!(edit(&mut show, &format!(r#"{{{base},"fixtures":[31],"cues":[1],"value":{{"preset":901}}}}"#)).is_err());
+    assert!(edit(
+        &mut show,
+        &format!(r#"{{{base},"fixtures":[31],"cues":[1],"value":{{"preset":901}}}}"#)
+    )
+    .is_err());
 
     // A sequence without tracking takes edits too, but not Cue Only.
-    show.sequences.iter_mut().find(|s| s.id == 10).unwrap().tracking = false;
-    edit(&mut show, &format!(r#"{{{base},"fixtures":[32],"cues":[2],"value":0.3}}"#)).unwrap();
+    show.sequences
+        .iter_mut()
+        .find(|s| s.id == 10)
+        .unwrap()
+        .tracking = false;
+    edit(
+        &mut show,
+        &format!(r#"{{{base},"fixtures":[32],"cues":[2],"value":0.3}}"#),
+    )
+    .unwrap();
     assert_eq!(state_at(&show, 10, 2.0)[&(fid(32), PAN)], 0.3);
-    assert!(edit(&mut show, &format!(r#"{{{base},"fixtures":[32],"cues":[2],"value":0.3,"cue_only":true}}"#)).is_err());
+    assert!(edit(
+        &mut show,
+        &format!(r#"{{{base},"fixtures":[32],"cues":[2],"value":0.3,"cue_only":true}}"#)
+    )
+    .is_err());
 }

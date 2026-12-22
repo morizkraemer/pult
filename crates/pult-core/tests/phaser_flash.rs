@@ -67,9 +67,15 @@ fn every_flash_gets_a_frame_when_it_is_shorter_than_one() {
         let cycles = bpm as f64 / 60.0 * secs;
         let n = flashes(&f) as f64;
         // Every cycle flashes (±1 for the cycles cut at the ends).
-        assert!((n - cycles).abs() <= 1.5, "{bpm} BPM: {n} flashes, {cycles:.1} cycles");
+        assert!(
+            (n - cycles).abs() <= 1.5,
+            "{bpm} BPM: {n} flashes, {cycles:.1} cycles"
+        );
         // Only full or off: a hard flash.
-        assert!(f.iter().all(|v| *v < 1e-6 || (*v - 1.0).abs() < 1e-6), "{bpm} BPM: {f:?}");
+        assert!(
+            f.iter().all(|v| *v < 1e-6 || (*v - 1.0).abs() < 1e-6),
+            "{bpm} BPM: {f:?}"
+        );
     }
 }
 
@@ -94,6 +100,13 @@ fn a_flash_between_other_levels_is_caught_too() {
     let f = frames_of(levels(560.4, 0.6, 0.2), 8.0);
     let ups = f.windows(2).filter(|w| w[0] < 0.4 && w[1] > 0.4).count() as f64;
     let cycles = 560.4 / 60.0 * 8.0;
-    assert!((ups - cycles).abs() <= 1.5, "{ups} flashes, {cycles:.1} cycles");
-    assert!(f.iter().all(|v| (v - 0.2).abs() < 1e-6 || (v - 0.6).abs() < 1e-6), "{f:?}");
+    assert!(
+        (ups - cycles).abs() <= 1.5,
+        "{ups} flashes, {cycles:.1} cycles"
+    );
+    assert!(
+        f.iter()
+            .all(|v| (v - 0.2).abs() < 1e-6 || (v - 0.6).abs() < 1e-6),
+        "{f:?}"
+    );
 }

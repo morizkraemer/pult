@@ -574,11 +574,21 @@ pub enum Command {
     /// lock and takes no touches or keys (unlock: four corners or F9 on a
     /// screen); `controls` = controllers do nothing. Both false = unlocked.
     /// Runtime only, not saved: snapshot `lock`.
+    /// With a lock password set, taking any lock off needs `password`
+    /// (five wrong tries: 30 s wait).
     Lock {
         #[serde(default)]
         screens: bool,
         #[serde(default)]
         controls: bool,
+        #[serde(default)]
+        password: Option<String>,
+    },
+    /// Set (Some) or remove (None / empty) the lock password. Only while
+    /// nothing is locked. Kept in station.json, not in the show.
+    LockPassword {
+        #[serde(default)]
+        password: Option<String>,
     },
     InputGrab {
         #[serde(default)]
@@ -1026,7 +1036,10 @@ fn screen_command(state: &AppState, client: u64, text: &str) -> Option<Value> {
         // that screen number gets `{type: "popup", to, what}`; the reply says
         // how many there are, so with none the sender opens it itself.
         "popup_to" => {
-            let to = raw.get("screen").and_then(Value::as_u64).map(|n| n.min(999) as u16);
+            let to = raw
+                .get("screen")
+                .and_then(Value::as_u64)
+                .map(|n| n.min(999) as u16);
             let delivered = clients
                 .values()
                 .filter(|c| c.id != client && to.is_some() && c.screen == to)

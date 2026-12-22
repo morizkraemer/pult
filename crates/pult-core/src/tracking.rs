@@ -261,7 +261,9 @@ pub enum TrackValue {
     Value(f32),
     Word(TrackWord),
     /// Call a preset for those fixtures (MA3 calculator: pick a preset).
-    Preset { preset: crate::model::PresetId },
+    Preset {
+        preset: crate::model::PresetId,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -325,7 +327,10 @@ pub fn track_edit(
                 let mut per: BTreeMap<FixtureId, AttributeValues> = BTreeMap::new();
                 for k in keys {
                     if let Some(cv) = vals.get(k).filter(|cv| cv.own) {
-                        if matches!(s.cues[idx].lines.get(cv.line).map(|l| &l.content), Some(LineContent::Preset(_))) {
+                        if matches!(
+                            s.cues[idx].lines.get(cv.line).map(|l| &l.content),
+                            Some(LineContent::Preset(_))
+                        ) {
                             per.entry(k.0).or_default().insert(k.1.clone(), cv.v);
                         }
                     }
@@ -345,11 +350,16 @@ pub fn track_edit(
         }
         changed += strip_keys(&snapshot, &mut c.lines, &set);
         let new: Vec<CueLine> = match value {
-            TrackValue::Value(_) | TrackValue::Word(TrackWord::Extract) => unreachable!("written in place above"),
+            TrackValue::Value(_) | TrackValue::Word(TrackWord::Extract) => {
+                unreachable!("written in place above")
+            }
             TrackValue::Preset { preset } => {
                 let mut ids: Vec<FixtureId> = keys.iter().map(|k| k.0).collect();
                 ids.dedup();
-                vec![CueLine::new(crate::model::Target::Fixtures(ids), LineContent::Preset(*preset))]
+                vec![CueLine::new(
+                    crate::model::Target::Fixtures(ids),
+                    LineContent::Preset(*preset),
+                )]
             }
             TrackValue::Word(TrackWord::Release) => {
                 let mut per: BTreeMap<FixtureId, Vec<Attribute>> = BTreeMap::new();
