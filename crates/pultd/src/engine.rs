@@ -93,9 +93,6 @@ pub struct Engine {
     pub stats: OutputStats,
     /// station.json (output switch, lock password); read at start.
     pub station: crate::station::Station,
-    /// Last time somebody was at Pult (see `output_switch`). Starts now, so
-    /// a restart gives the full time.
-    pub somebody_at: Instant,
     /// Renders in a row that panicked (watchdog, see `frame`).
     render_failures: u32,
     /// Menu > Configure display open on all screens (Command::DisplayConfig).
@@ -222,7 +219,6 @@ impl Engine {
             blind_programming: None,
             stats: OutputStats::default(),
             station,
-            somebody_at: Instant::now(),
             render_failures: 0,
             display_config: false,
             lock_screens: false,
@@ -1168,7 +1164,6 @@ impl Engine {
 
             // ---- controller input ----------------------------------------
             Command::Input { event } => {
-                self.somebody();
                 let evs = self.input.event(
                     &self.show,
                     &self.show.input.bindings,
@@ -1462,7 +1457,6 @@ impl Engine {
             Command::GrandMaster { value } => st.set_grand_master(value),
             Command::Blackout { on } => st.blackout = on,
             Command::Output { on } => self.set_output(on),
-            Command::OutputAway { minutes } => self.set_output_away(minutes)?,
 
             Command::GetState => return Ok(self.snapshot()),
             Command::Ping => {}

@@ -33,7 +33,7 @@
   import ShortcutKeys from './components/ShortcutKeys.svelte';
   import LockScreen from './components/LockScreen.svelte';
   import OutputOff from './components/OutputOff.svelte';
-  import { outputAway } from './lib/outputAway.svelte';
+  import { outputSwitch } from './lib/outputSwitch.svelte';
   import { lock } from './lib/lock.svelte';
   import { installUiReload } from './lib/uiReload';
 
@@ -171,7 +171,7 @@
     {#if snap?.state.programmer_fade}<button type="button" class="mode" onclick={() => engine.fire({ cmd: 'programmer_fade', seconds: 0 })}>Prog time {snap.state.programmer_fade}s</button>{/if}
     {#if snap?.state.blackout}<span class="err">BLACKOUT</span>{/if}
     {#if lock.controls && !lock.screens}<button type="button" class="mode err" onclick={() => (lock.open = true)}>CONTROLS LOCKED</button>{/if}
-    {#if !outputAway.on}<button type="button" class="mode err" onclick={() => outputAway.ask()}>OUTPUT OFF</button>{/if}
+    {#if !outputSwitch.on}<button type="button" class="mode err" onclick={() => outputSwitch.ask()}>OUTPUT OFF</button>{/if}
     {#if snap && snap.state.grand_master < 1}<span>Grand <span class="yl m">{Math.round(snap.state.grand_master * 100)}</span></span>{/if}
     </div>
     {#if inputs.length}<button type="button" class="hl" onclick={() => (screens.menu = 'mapping')}>Inputs <span class="bright">{inputs.length} device{inputs.length === 1 ? '' : 's'}</span> <span class={inputs.some((d) => d.online) ? 'pb' : 'dim'}>●</span></button>{/if}

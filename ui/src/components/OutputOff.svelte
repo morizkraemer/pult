@@ -2,16 +2,16 @@
   // "Output is off" card over every screen, in the look of the screen lock.
   // Nothing behind it can be touched until somebody chooses: turn output on,
   // or keep it off and work without output (header shows OUTPUT OFF).
-  import { outputAway } from '../lib/outputAway.svelte';
+  import { outputSwitch } from '../lib/outputSwitch.svelte';
   import LockOverlay from './LockOverlay.svelte';
   import { lock } from '../lib/lock.svelte';
 
-  const time = $derived(outputAway.offAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-  const why = $derived(outputAway.offBy === 'away' ? 'No Pult screen in the foreground' : outputAway.offBy === 'hand' ? 'Turned off by hand' : 'The station settings could not be read');
+  const time = $derived(outputSwitch.offAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  const why = $derived(outputSwitch.offBy === 'hand' ? 'Turned off by hand' : 'The station settings could not be read');
   $effect(() => {
     // The console behind the card gets no keys; F9 / Pause still lock.
     const k = (e: KeyboardEvent) => {
-      if (!outputAway.asking || lock.screens || ['F9', 'Pause', 'Tab', 'Enter', ' '].includes(e.key)) return;
+      if (!outputSwitch.asking || lock.screens || ['F9', 'Pause', 'Tab', 'Enter', ' '].includes(e.key)) return;
       e.preventDefault(); e.stopImmediatePropagation();
     };
     addEventListener('keydown', k, true);
@@ -19,13 +19,13 @@
   });
 </script>
 
-{#if outputAway.asking}
+{#if outputSwitch.asking}
   <LockOverlay icon="output" title="Output is off" subtitle={[why, time && `off since ${time}`].filter(Boolean).join(' · ')}>
     <div class="body">
       <p>Pult sends no Art-Net and no sACN. Another console may be running the lights, so check before you turn it on.</p>
       <div class="keys">
-        <button type="button" onclick={() => outputAway.keepOff()}><b>Keep off</b><small>Work without output</small></button>
-        <button type="button" class="go" onclick={() => outputAway.turnOn()}><b>Turn output on</b><small>Art-Net and sACN</small></button>
+        <button type="button" onclick={() => outputSwitch.keepOff()}><b>Keep off</b><small>Work without output</small></button>
+        <button type="button" class="go" onclick={() => outputSwitch.turnOn()}><b>Turn output on</b><small>Art-Net and sACN</small></button>
       </div>
     </div>
   </LockOverlay>

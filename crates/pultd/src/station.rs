@@ -91,14 +91,10 @@ mod tests {
         assert!(Station::load(&dir).output.enabled, "no file yet: output on");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(path(&dir), r#"{"later": 5}"#).unwrap();
-        let mut s = Station::load(&dir);
+        let s = Station::load(&dir);
         assert_eq!(s.output, OutputSetting::default());
-        s.output.away_min = None;
         s.save(&dir).unwrap();
-        let back = Station::load(&dir);
-        // "Never" is kept, not read back as the 5 minute default.
-        assert_eq!(back.output.away_min, None);
-        assert_eq!(back.other["later"], 5);
+        assert_eq!(Station::load(&dir).other["later"], 5);
         std::fs::write(path(&dir), "{oops").unwrap();
         assert!(!Station::load(&dir).output.enabled);
         let _ = std::fs::remove_dir_all(&dir);
