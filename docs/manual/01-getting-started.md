@@ -163,28 +163,23 @@ faders, Go and views; nothing stored).
 > **Differs from MA3:** MA3 has users and user profiles. Pult has screen
 > numbers with rights instead; views and screen layouts live in the show.
 
-## Output off when nobody is there
+## Turn the output off
 
-Pult stops sending Art-Net and sACN when no Pult screen has been in the
-foreground for 5 minutes, so another console on the same network can run the
-lights. A screen counts while its page can be seen; a hidden tab, a minimised
-window or a sleeping screen does not. Touching a controller starts the time
-again. Running cues do not: a show left alone goes off too.
+When another console on the same network runs the lights, turn Pult's output
+off: **Menu > Output configuration > Turn off**, or `Output Off` from the
+command line or a macro. Pult then sends no Art-Net and no sACN at all.
 
 Output never comes back by itself. Every screen shows **Output is off**:
 
-- **Turn output on** sends the current look at once.
+- **Turn output on** sends the current look at once (`Output On` does too).
 - **Keep off** lets you work without output. The header shows **OUTPUT OFF**;
   tap it to get the choice back.
 
-**Menu > Output configuration** sets the time (**Never** to **60 min**) and has
-**Turn off now** for handing over by hand; `Output Off` and `Output On` do it from
-the command line or a macro. Use that on a touchscreen that
-always shows Pult, because there the time never runs out. The setting belongs
-to the machine pultd runs on, not to the show, and output stays on or off
-through a pultd restart.
+The switch belongs to the machine pultd runs on, not to the show, and output
+stays on or off through a pultd restart.
 
-> **Differs from MA3:** MA3 only has Enable Output per DMX protocol, by hand.
+> **Differs from MA3:** MA3 has Enable Output per DMX protocol. Pult has one
+> switch for both.
 
 ## Lock the screens and controllers
 

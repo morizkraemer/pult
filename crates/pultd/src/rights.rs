@@ -35,8 +35,6 @@ pub struct ClientInfo {
     pub screen: Option<u16>,
     pub device: String,
     pub rights: Rights,
-    /// The page is in the foreground (`screen_visible`).
-    pub visible: bool,
 }
 
 pub type Clients = Arc<Mutex<BTreeMap<u64, ClientInfo>>>;
@@ -125,7 +123,6 @@ const PLAYBACK_CMDS: &[&str] = &[
 /// Commands only Full may send (besides patch edits and `set_ui rights`).
 /// Controller mapping is part of Setup.
 const FULL_CMDS: &[&str] = &[
-    "output_away",
     "put_show",
     "load_show",
     "new_show",
