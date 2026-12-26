@@ -26,6 +26,11 @@ library folder, so the next show finds it without downloading.
 **Import GDTF** takes a `.gdtf` file from disk. **New type by hand** builds a
 simple type channel by channel.
 
+**Remove type from show** takes the selected type out of the show. It works
+only when no fixture uses the type: delete those fixtures or change their type
+first, and **Apply**. **Oops** brings the type back. The type stays in the
+library folder, so you can import it again.
+
 ## Patch fixtures
 
 1. **Add fixtures**, pick type and mode.

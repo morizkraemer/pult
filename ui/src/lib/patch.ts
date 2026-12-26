@@ -114,6 +114,14 @@ export function changeCount(before: Fixture[], after: DraftFixture[]) {
   return { added, changed, deleted: before.filter((f) => !kept.has(f.id)).length };
 }
 
+/** Why a fixture type can't leave the show yet, or null when nothing uses it.
+ *  Both the show and the draft count: a staged delete is not applied yet. */
+export function typeInUse(live: Fixture[], draft: DraftFixture[], type: string): string | null {
+  const n = draft.filter((f) => f.fixture_type === type).length;
+  if (n) return `${n} fixture${n > 1 ? 's use' : ' uses'} it. Delete ${n > 1 ? 'them' : 'it'} or change the type first.`;
+  return live.some((f) => f.fixture_type === type) ? 'press Apply first, its fixtures are still in the show.' : null;
+}
+
 export const fmtAddress = (p: Fixture['patch']) => (p ? `${p.universe}.${String(p.address).padStart(3, '0')}` : '–');
 
 /** Accepts "1.15", "15" (universe from `defUniverse`), or "" / "-" for unpatched. */

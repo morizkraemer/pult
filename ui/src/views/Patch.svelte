@@ -12,7 +12,7 @@
   import Window from '../components/Window.svelte';
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
-  import { backToBack, changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, type DraftFixture } from '../lib/patch';
+  import { backToBack, changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, typeInUse, type DraftFixture } from '../lib/patch';
   import { patchDraft } from '../lib/patchDraft.svelte';
   import { cellCount, mainOf } from '../lib/fixtureId';
   import { applyCurve, curveOf, curvePath, isMonotonic, SHAPES } from '../lib/dmxCurve';
@@ -262,6 +262,18 @@
     input.value = '';
   }
 
+  /** Takes the selected type out of the show (not out of the library). At once, like the imports; Oops undoes it. */
+  async function removeType() {
+    if (!typeOf(typeSel)) return fail('Select a fixture type first');
+    const name = typeName(typeSel);
+    const used = typeInUse(live, pd.draft, typeSel);
+    if (used) return fail(`${name}: ${used}`);
+    try {
+      await engine.send({ cmd: 'edit', op: 'delete_fixture_type', id: typeSel });
+      note = { text: `Removed ${name} from the show. Oops undoes it.`, error: false };
+    } catch (e) { fail((e as Error).message); }
+  }
+
   // ── universe map (draft) ──
   const PALETTE = ['#cdbf9a', '#9a86c2', '#6f8fd6', '#c49364', '#6aa9b0', '#7a7a7a', '#7fb383', '#b56a6a'];
   const colorOf = (type: string) => PALETTE[Math.max(0, types.findIndex((t) => t.id === type)) % PALETTE.length];
@@ -439,6 +451,7 @@
       <button type="button" class="tile c tb" class:sel={panel === 'library'} onclick={() => (panel = panel === 'library' ? 'fixture' : 'library')}>Import from library</button>
       <button type="button" class="tile c tb" onclick={() => fileInput.click()}>Import GDTF</button>
       <button type="button" class="tile c tb emp" disabled title="Not built yet">New type by hand</button>
+      <button type="button" class="tile c tb" disabled={!types.length} onclick={removeType}>Remove type from show</button>
       <button type="button" class="tile c tb" class:sel={panel === 'curves'} onclick={() => (panel = panel === 'curves' ? 'fixture' : 'curves')}>DMX curves</button>
     </div>
   </Window>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backToBack, changeCount, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft } from './patch';
+import { backToBack, changeCount, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft, typeInUse } from './patch';
 import type { Fixture, FixtureType } from './types';
 
 const types: FixtureType[] = [
@@ -21,6 +21,20 @@ describe('conflicts', () => {
   it('flags fixtures that pass channel 512 and unknown modes', () => {
     expect(conflicts(types, [fx(1, 'rgb', '3ch', 511)]).get(1)).toMatch(/passes 512/);
     expect(conflicts(types, [fx(1, 'rgb', '9ch', 1)]).get(1)).toMatch(/no mode/);
+  });
+});
+
+describe('typeInUse', () => {
+  const live = [fx(1, 'rgb', '3ch', 1)];
+  it('is free when no fixture uses the type', () => {
+    expect(typeInUse(live, toDraft(live), 'dim')).toBeNull();
+  });
+  it('counts fixtures in the draft, staged ones too', () => {
+    expect(typeInUse(live, toDraft(live), 'rgb')).toMatch(/^1 fixture uses it/);
+    expect(typeInUse(live, [...toDraft(live), fx(2, 'dim', '1ch'), fx(3, 'dim', '1ch')], 'dim')).toMatch(/^2 fixtures use it/);
+  });
+  it('waits for Apply when the delete is only staged', () => {
+    expect(typeInUse(live, [], 'rgb')).toMatch(/Apply/);
   });
 });
 
