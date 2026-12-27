@@ -27,9 +27,10 @@
   const selKey = $derived(selection.join());
   let error = $state('');
   let post = $state.raw<((m: ToStage, t?: Transferable[]) => void) | null>(null);
-  let W = $state(0), H = $state(0);
+  /** The picture; and the whole window, which the layout goes by (the picture shrinks when Setup's fields come up). */
+  let W = $state(0), H = $state(0), winW = $state(0), winH = $state(0);
   const cells = cellsContext();
-  const L = $derived(layoutPx(cells, W, H));
+  const L = $derived(layoutPx(cells, winW, winH));
   /** Setup's fields beside the picture, or under it when the window is narrow. */
   const beside = $derived(L.w >= 470);
   const roomy = $derived(L.w >= 230 && L.h >= 180);
@@ -338,7 +339,7 @@
   function removeObject() { edit({ op: 'delete_stage_objects', ids: [object] }); object = null; }
 </script>
 
-<div class="s3" class:beside class:setup>
+<div class="s3" class:beside class:setup bind:clientWidth={winW} bind:clientHeight={winH}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="pic" bind:this={el} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={down} oncontextmenu={(e) => e.preventDefault()} {@attach wheel}>
     <canvas {@attach stage}></canvas>
