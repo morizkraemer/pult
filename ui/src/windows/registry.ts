@@ -5,6 +5,7 @@ import { screens } from '../lib/screen.svelte';
 import type { Component } from 'svelte';
 import type { WindowSettings, WindowSpec, WindowType } from '../lib/layout';
 import { PRESET_POOLS, type Show } from '../lib/types';
+import { FEATURE_GROUPS } from '../lib/attributes';
 import FixtureSheet from '../components/FixtureSheet.svelte';
 import FixtureSheetBar from './FixtureSheetBar.svelte';
 import ExecutorConfig from '../components/ExecutorConfig.svelte';
@@ -13,6 +14,7 @@ import { execName } from '../lib/executors';
 import EncoderBar from '../components/EncoderBar.svelte';
 import PoolWindow from './PoolWindow.svelte';
 import PresetsWindow from './PresetsWindow.svelte';
+import FeaturesWindow from './FeaturesWindow.svelte';
 import SequenceSheet from './SequenceSheet.svelte';
 import SequenceSheetBar from './SequenceSheetBar.svelte';
 import TrackSheet from './TrackSheet.svelte';
@@ -88,7 +90,7 @@ const EMPTY: SettingDef = { key: 'empty', label: 'Empty slots', default: true,
 
 // MA3: a pool window can be one cell wide; its objects wrap to one per row and scroll vertically.
 const POOL_MIN = { w: 1, h: 1, cells: 2 };
-const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c', layouts: '#6a4050', appearances: '#3c5a6e' };
+const POOL_COLOR = { groups: '#2b5278', presets: '#55407a', sequences: '#1f6464', views: '#4a5568', macros: '#7a3560', pages: '#6a4a3a', matricks: '#6a5a2c', layouts: '#6a4050', appearances: '#3c5a6e', features: '#2f6350' };
 const pool = (type: WindowType, name: string, kind: keyof typeof POOL_COLOR): WindowDef =>
   ({ type, name, min: POOL_MIN, header: 'tile', color: POOL_COLOR[kind], body: PoolWindow, props: (w) => ({ kind, settings: w.settings ?? {} }), settings: [COLUMNS, EMPTY] });
 
@@ -177,6 +179,11 @@ export const WINDOWS: WindowDef[] = [
       const p = PRESET_POOLS.find((x) => x.kind === k);
       return p ? `Presets ${p.pool} ${p.name}` : 'Presets · dynamic';
     } },
+  // MA3 sMArt: the selection's channel sets (gobos, shutter, prism) from the fixture files.
+  { type: 'features', name: 'Features', min: POOL_MIN, header: 'tile', color: POOL_COLOR.features, body: FeaturesWindow,
+    props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
+    settings: [{ key: 'group', label: 'Shows', default: 'dynamic', hint: 'Follow: the feature group and encoder picked on the encoder bar.',
+      choices: () => [{ value: 'dynamic', label: 'Follow encoder bar' }, ...FEATURE_GROUPS.map((g) => ({ value: g.kind, label: g.name }))] }, COLUMNS] },
   // The old Phasers pool (phasers are presets now): saved views show the All pool there.
   { type: 'phasers', name: 'Presets 21 All', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: { ...(w.settings ?? {}), pool: 'all' } }), title: () => 'Presets 21 All' },
@@ -330,7 +337,7 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
   ] }],
   'Tools': [
     { name: 'Sheets', items: [{ type: 'fixture-sheet' }, { type: 'sequence-sheet' }, { type: 'track-sheet', pult: true }] },
-    { name: 'Programmer Tools', items: [{ type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }] },
+    { name: 'Programmer Tools', items: [{ type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }, { type: 'features', ma3: 'sMArt' }] },
     { name: 'Viewers and Editors', items: [{ type: 'stage-3d', ma3: '3D Viewer' }, { type: 'clock', ma3: 'Clock Viewer' }, { type: 'layout', ma3: 'Layout Viewer' },
       { type: 'matricks', ma3: 'MAtricks Editor' }, { type: 'phaser-editor' }, { type: 'shape-editor', pult: true }] },
   ],
