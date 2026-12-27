@@ -8,7 +8,7 @@ to the machine's local library, Open Fixture Library and GDTF Share.
 
 | Fixture | File | Rev | Tested on hardware |
 |---|---|---|---|
-| Martin RUSH MH 1 Profile Plus | `martin/Martin@Rush_MH_1_Profile_Plus.gdtf` | 2 | no |
+| Martin RUSH MH 1 Profile Plus | `martin/Martin@Rush_MH_1_Profile_Plus.gdtf` | 3 | no |
 | Involight LED MH368ZW | `involight/Involight@LED_MH368ZW.gdtf` | 1 | no |
 | Cameo LED Mini Quad PAR Can 8 W (CLPSTMINIQ8W) | `cameo/Cameo@LED_Mini_Quad_PAR_Can_8W.gdtf` | 1 | no |
 | Generic LED Tube 1.5m RGB x2 (two tubes per housing) | `generic/Generic@LED_Tube_1.5m_RGB_x2.gdtf` | 1 | no |

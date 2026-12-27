@@ -183,7 +183,7 @@ mod tests {
         }
     }
 
-    /// A show that has the Rush from before its gobo pictures gets them.
+    /// A show that has the Rush from before its gobo pictures, or with older ones, gets them.
     #[test]
     fn rush_pictures_reach_an_older_copy() {
         let (_, new) = types()
@@ -195,6 +195,11 @@ mod tests {
             c.ranges.iter_mut().for_each(|r| r.image = None);
         }
         assert!(old.has_gobos() && !old.has_pictures());
+        old.take_pictures(new);
+        assert_eq!(&old, new);
+        let r = old.modes[0].channels.iter_mut().flat_map(|c| &mut c.ranges);
+        r.filter(|r| r.image.is_some())
+            .for_each(|r| r.image = Some("older".into()));
         old.take_pictures(new);
         assert_eq!(&old, new);
         let slots = |a: &str| {

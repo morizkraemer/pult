@@ -97,6 +97,7 @@ fn settings_view(lib: &Library) -> Value {
 fn put_in_show(state: &AppState, entry: Entry) -> Result<Value, String> {
     let ft = entry.fixture_type;
     let mut e = crate::engine::lock(&state.engine);
+    e.library_changed(&ft.id);
     let replaced = e.show.fixture_type(&ft.id).is_some();
     let summary = json!({
         "fixture_type": ft.id,

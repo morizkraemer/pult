@@ -343,15 +343,24 @@ impl Library {
             .or_else(|| ofl::convert(&read("src.json")?, "").ok()?.look)
     }
 
-    /// A type with its gobo pictures, for shows whose copy has none: the local
-    /// entry, else Pult's own.
+    /// The type with the best gobo pictures, for the copies in shows: a file
+    /// the user brought, else Pult's own newest, else the local entry.
     pub fn pictures(&self, id: &str) -> Option<FixtureType> {
+        let local = self.local(id);
         let own = pult::types().iter().find(|(e, _)| e.id == id);
-        self.local(id)
-            .map(|e| e.fixture_type)
-            .into_iter()
-            .chain(own.map(|(_, t)| t.clone()))
-            .find(FixtureType::has_pictures)
+        let brought = local
+            .as_ref()
+            .filter(|e| e.source.kind != SourceKind::Pult)
+            .map(|e| &e.fixture_type);
+        let best = [
+            brought,
+            own.map(|(_, t)| t),
+            local.as_ref().map(|e| &e.fixture_type),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|t| t.has_pictures());
+        best.cloned()
     }
 
     /// The body of a type for the 3D window, from its GDTF file: the one saved

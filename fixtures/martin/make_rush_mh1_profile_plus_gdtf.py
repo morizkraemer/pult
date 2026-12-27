@@ -180,9 +180,9 @@ w('      </Attributes>')
 w('    </AttributeDefinitions>')
 
 w('    <Wheels>')
-# Gobo pictures (wheels/<name>.png): stand-ins from QLC+'s gobo set as
-# linked by QLC+'s Rush MH1 Profile (Apache 2.0); Martin publishes no
-# gobo designs. See rush_mh1_gobos/README.md.
+# Gobo pictures (wheels/<name>.png): drawn by
+# make_rush_mh1_gobos.py; Martin publishes no gobo designs. See
+# rush_mh1_gobos/README.md.
 GOBO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rush_mh1_gobos")
 MEDIA = {}
 def wheel(name, slots, media=None):

@@ -304,7 +304,14 @@ impl Engine {
         self.fill_looks();
     }
 
-    /// Gives fixture types without a look (3D window) or gobo pictures the library's.
+    /// Reads this type from the library again: it was just saved there anew.
+    pub fn library_changed(&mut self, id: &str) {
+        self.looks.remove(id);
+        self.pictures.remove(id);
+    }
+
+    /// Gives fixture types without a look (3D window) the library's, and all
+    /// of them its gobo pictures.
     fn fill_looks(&mut self) {
         let Some(lib) = &self.library else { return };
         for t in self
@@ -319,7 +326,7 @@ impl Engine {
                 .or_insert_with(|| lib.look(&t.id));
         }
         for t in self.show.fixture_types.iter_mut() {
-            if t.has_pictures() || !t.has_gobos() {
+            if !t.has_gobos() {
                 continue;
             }
             if let Some(from) = self

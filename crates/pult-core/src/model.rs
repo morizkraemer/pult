@@ -895,12 +895,14 @@ impl FixtureType {
                 else {
                     continue;
                 };
-                for r in c.ranges.iter_mut().filter(|r| r.image.is_none()) {
-                    r.image = t
+                for r in &mut c.ranges {
+                    let same = t
                         .ranges
                         .iter()
-                        .find(|x| x.name == r.name && (x.from - r.from).abs() < 1e-3)
-                        .and_then(|x| x.image.clone());
+                        .find(|x| x.name == r.name && (x.from - r.from).abs() < 1e-3);
+                    if let Some(x) = same.filter(|x| x.image.is_some() && x.image != r.image) {
+                        r.image = x.image.clone();
+                    }
                 }
             }
         }
