@@ -48,7 +48,7 @@ cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 
 | Group | Windows |
 |-------|---------|
-| Programming | Fixture sheet, Layout view, Selection grid, MAtricks, Color picker, Encoder bar (as a window) |
+| Programming | Fixture sheet, Layout view, Selection grid, MAtricks, Color picker, Features, Encoder bar (as a window) |
 | Pools | Groups, Presets (one pool or *dynamic*, which follows the feature group), Sequences, Pages, Views, Macros, Shapes, Phaser forms, Appearances |
 | Cues | Sequence sheet, Tracking sheet |
 | Playback | Playbacks (one surface), Button executors, Running playbacks, Masters, Executor config |

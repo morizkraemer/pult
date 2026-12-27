@@ -300,6 +300,27 @@ round). Its push opens the calculator for it.
 > **Differs from MA3:** no CIE mode (Pult has no emitter data), no Lee/Rosco
 > books (copyright).
 
+## Features
+
+The *Features* window (Add window › Tools, MA3's sMArt) shows what the
+selected fixtures can do: gobos, wheel colours, shutter, prism, resets, one
+tile each. The names and pictures come from the fixture files. Tap a tile to
+put it in the programmer; the tile the fixtures are on now is lit. With mixed
+fixture types selected, each type gets its own value for that name.
+
+The window follows the feature group picked on the encoder bar. Its setting
+**Shows** keeps it on one group, or on **All groups**. Every attribute has its
+own category, named on the left with its current value. When the categories
+don't all fit, tabs in the top row jump to them; you can also swipe through
+the list. A window one row high shows one category, that of the encoder you
+touched last.
+
+Attributes without named steps in the fixture file (often Zoom and Focus) have
+no tiles: turn their encoder.
+
+> **Differs from MA3:** sMArt shows one attribute at a time; Pult shows all of
+> the group at once. Editing channel sets from the window is not built.
+
 ## Programmer modes
 
 | Key / keyword | What it does |
