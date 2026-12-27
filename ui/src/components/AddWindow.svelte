@@ -4,7 +4,7 @@
   import { screens } from '../lib/screen.svelte';
   import { placeResized, type Rect } from '../lib/layout';
   import { PICKER, PICK_TABS, pickAll, pickColumns, pickLabel, windowDef, type PickEntry, type PickTab } from '../windows/registry';
-  import { windowAccent, windowIcon } from '../lib/windowIcons';
+  import { windowIcon } from '../lib/windowIcons';
   import Icon from './Icon.svelte';
 
   let { rect }: { rect: Rect } = $props();
@@ -49,7 +49,7 @@
           {#if named}<div class="name">{sec.name}</div>{/if}
           <div class="items" style="--n:{spans[i]};--r:{tab === 'All' ? rows : Math.ceil(sec.items.length / spans[i])}">
             {#each sec.items as e}<button type="button" class="it" onclick={() => add(e)}>
-              <span class="ico" style:background={color(e)}><Icon n={windowIcon(e)} size="70%" accent={windowAccent(e, color(e))} /></span>
+              <span class="ico" style:background={color(e)}><Icon n={windowIcon(e)} size="70%" /></span>
               <span class="l">{pickLabel(e)}</span></button>{/each}
           </div>
         </div>

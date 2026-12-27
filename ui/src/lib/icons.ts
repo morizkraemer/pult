@@ -80,7 +80,7 @@ export const ICONS = {
   cube: AS('M12 2.5 20.5 7.2 12 12 3.5 7.2z') + L('M12 2.3 20.7 7v10L12 21.7 3.3 17V7zM3.3 7 12 12l8.7-5M12 12v9.7'),
   clock: '<circle cx="12" cy="12" r="10"/>' + AL('M12 6v6l4 2.5'),
   palette: L('M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z')
-    + [[6.8, 12.5, '#ff6f61'], [9, 7.5, '#ffcf56'], [14, 6.6, '#5fd38a'], [17.5, 10.5, '#5aa9ff']].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="1.7" fill="${c}" stroke="none"/>`).join(''),
+    + dot(6.8, 12.5, 1.7) + dot(9, 7.5, 1.7) + dot(14, 6.6, 1.7) + dot(17.5, 10.5, 1.7),
   features: L('M3 5h18M3 12h18M3 19h18') + dot(15, 5, 3) + dot(7, 12, 3) + dot(13, 19, 3),
   curve: L('M5 16C5 8 10 5 16 5') + dot(5, 18.5, 3) + dot(18.5, 5, 3),
   faders: L('M5 3v18M12 3v18M19 3v18') + AS('M2 13h6v4H2zM9 6h6v4H9zM16 11h6v4h-6z'),
@@ -125,7 +125,7 @@ export const ICONS = {
   forms: L('M2 18h4V6h6M18 18h4') + AL('M12 6v12h6V6'),
   knob: L('M6 19.5a9.5 9.5 0 1 1 12 0') + AL('M12 12.5V7') + dot(12, 13, 2.5),
   gobo: '<circle cx="12" cy="12" r="9.5"/>' + dot(12, 7.3, 2) + dot(16.7, 12, 2) + dot(12, 16.7, 2) + dot(7.3, 12, 2),
-  color: [[12, 8.3, '#ff6f61'], [7.8, 15.3, '#5fd38a'], [16.2, 15.3, '#5aa9ff']].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="5.3" fill="${c}" fill-opacity=".85" stroke-width="1.5"/>`).join(''),
+  color: '<circle cx="12" cy="8.3" r="5.3" fill="var(--acc, currentColor)" stroke="none"/><circle cx="12" cy="8.3" r="5.3"/><circle cx="7.8" cy="15.3" r="5.3"/><circle cx="16.2" cy="15.3" r="5.3"/>',
   // ---- Selection grid tools (Pult's own)
   gridFrom: B(3, 3) + B(16, 5) + B(9.5, 12) + L('M3 21h18'),
   gridById: '<g stroke-width="1.7">' + L('M3 5.5 5 4v7M9.5 5c.8-1.3 4-1.2 4 .8 0 1.7-4 3-4 5.2h4M17.5 4h4L19 7c3.5-.2 3.3 4 .2 4-.9 0-1.6-.4-2-1') + '</g>' + B(2.5, 15.5) + B(9.5, 15.5) + B(16.5, 15.5),

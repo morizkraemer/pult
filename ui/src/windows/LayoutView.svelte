@@ -1109,16 +1109,16 @@
       </div>
     {:else if menu === 'arrange'}
       <div class="bar sub">
-        <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}><span class="iw"><Icon n="line" size={18} accent="var(--sel)" /> Line</span></button>
-        <button type="button" class="tile c tool" onclick={() => arrangeSel('grid')}><span class="iw"><Icon n="grid" size={18} accent="var(--sel)" /> Grid</span></button>
-        <button type="button" class="tile c tool" onclick={() => arrangeSel('circle')}><span class="iw"><Icon n="circle" size={18} accent="var(--sel)" /> Circle</span></button>
-        <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'Top view of the patch\'s 3D positions' : 'No 3D positions in the patch yet'} onclick={arrangeStage}><span class="iw"><Icon n="fromStage" size={18} accent="var(--sel)" /> From stage (3D)</span></button>
+        <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}><span class="iw"><Icon n="line" size={18} /> Line</span></button>
+        <button type="button" class="tile c tool" onclick={() => arrangeSel('grid')}><span class="iw"><Icon n="grid" size={18} /> Grid</span></button>
+        <button type="button" class="tile c tool" onclick={() => arrangeSel('circle')}><span class="iw"><Icon n="circle" size={18} /> Circle</span></button>
+        <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'Top view of the patch\'s 3D positions' : 'No 3D positions in the patch yet'} onclick={arrangeStage}><span class="iw"><Icon n="fromStage" size={18} /> From stage (3D)</span></button>
         <span class="hint dim">{picked.length ? `${picked.length} picked, in pick order` : 'the selected fixtures, in selection order'}</span>
       </div>
       <div class="bar sub">
         <span class="hint">Align</span>
         {#each ALIGN_KEYS as [a, l, icon] (a)}
-          <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a)}><Icon n={icon} size={18} accent="var(--sel)" />{l}</button>
+          <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a)}><Icon n={icon} size={18} />{l}</button>
         {/each}
       </div>
     {:else if menu === 'layout'}
