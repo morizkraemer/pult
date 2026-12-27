@@ -23,6 +23,7 @@ import { KEYPAD_MIN } from '../lib/smallKeys';
 import History from './History.svelte';
 import Clock from './Clock.svelte';
 import Decks from './DecksLazy.svelte';
+import Stage3d from './Stage3dLazy.svelte';
 import PhaserEditor from './PhaserEditor.svelte';
 import PhaserForms from './PhaserForms.svelte';
 import ShapesPool from './ShapesPool.svelte';
@@ -258,6 +259,14 @@ export const WINDOWS: WindowDef[] = [
       choices: () => [{ value: 'hsb', label: 'HSB' }, { value: 'fader', label: 'Fader' }, { value: 'gels', label: 'Gels' }, { value: 'wheels', label: 'Wheels' }] }] },
   // MA3 Help window (Add Window > More > Help): the user manual.
   { type: 'help', name: 'Help (manual)', min: { w: 4, h: 3 }, body: Help, title: () => 'Help' },
+  // MA3 3D Viewer. TEST: measures a small renderer inside the UI, see Stage3d.svelte.
+  { type: 'stage-3d', name: '3D (test)', min: { w: 3, h: 2 }, body: Stage3d,
+    props: (w) => ({ settings: w.settings ?? {} }),
+    settings: [{ key: 'where', label: 'Draw', default: 'background',
+      choices: () => [{ value: 'background', label: 'In the background' }, { value: 'page', label: 'On the page (to compare)' }] },
+      { key: 'fps', label: 'Pictures a second', default: 0,
+        choices: () => [{ value: 0, label: 'As fast as the screen' }, { value: 30, label: '30' }] },
+      { key: 'stats', label: 'Numbers', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
   { type: 'clock', name: 'Clock', min: { w: 2, h: 1 }, body: Clock },
   // Pult addition: the DJ's Pro DJ Link players, as linkscope sees them.
   { type: 'decks', name: 'DJ decks', min: { w: 3, h: 2 }, body: Decks,
@@ -325,7 +334,7 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
   'Tools': [
     { name: 'Sheets', items: [{ type: 'fixture-sheet' }, { type: 'sequence-sheet' }, { type: 'track-sheet', pult: true }] },
     { name: 'Programmer Tools', items: [{ type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }] },
-    { name: 'Viewers and Editors', items: [{ type: 'clock', ma3: 'Clock Viewer' }, { type: 'layout', ma3: 'Layout Viewer' },
+    { name: 'Viewers and Editors', items: [{ type: 'stage-3d', ma3: '3D Viewer' }, { type: 'clock', ma3: 'Clock Viewer' }, { type: 'layout', ma3: 'Layout Viewer' },
       { type: 'matricks', ma3: 'MAtricks Editor' }, { type: 'phaser-editor' }, { type: 'shape-editor', pult: true }] },
   ],
   'More': [
