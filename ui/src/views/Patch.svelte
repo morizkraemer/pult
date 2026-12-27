@@ -12,7 +12,7 @@
   import Window from '../components/Window.svelte';
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
-  import { backToBack, changeCount, clampMove, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, typeInUse, type DraftFixture } from '../lib/patch';
+  import { backToBack, blockOf, changeCount, clampMove, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, typeInUse, type DraftFixture } from '../lib/patch';
   import { startDrag } from '../lib/drag';
   import { patchDraft } from '../lib/patchDraft.svelte';
   import { cellCount, mainOf } from '../lib/fixtureId';
@@ -329,16 +329,46 @@
   /** Tap: a fixture's channel selects it (or takes it out again) and brings it up; a free one is the start address while adding, else the selection is patched to it. */
   function mapClick(i: number) {
     const id = cells[i].id;
+    if (id !== null && secondTap?.id === id) { pickBlock(secondTap); secondTap = null; return; }
     if (id !== null) {
       // Like the Fixture sheet: a tap adds the fixture to the selection or takes it out.
       // Coming from Add fixtures (where the map doesn't show the selection) it starts fresh.
-      sel = panel === 'add' ? [id] : sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+      const before = panel === 'add' ? [] : sel;
+      sel = before.includes(id) ? before.filter((x) => x !== id) : [...before, id];
+      lastTap = { id, before, t: performance.now() };
       anchor = String(id);
       panel = 'fixture'; editing = null; showRow(id);
     }
     else if (panel === 'add') setAddAt(i + 1);
     else if (selected.length) { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
   }
+  // Double tap: the whole block (blockOf) joins the selection, or leaves it when all of it was in.
+  // Caught on the work area, not the map: the first tap may open the Fixture
+  // tab, which moves the map away from under the finger.
+  let lastTap: { id: number; before: number[]; t: number } | null = null;
+  let tapAt = { x: 0, y: 0 };
+  let secondTap: { id: number; before: number[]; t: number } | null = null;
+  let eatClick = false;
+  function workDown(e: PointerEvent) {
+    eatClick = false;
+    const near = Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < (e.pointerType === 'mouse' ? 6 : 16);
+    const tap = lastTap;
+    lastTap = null;
+    tapAt = { x: e.clientX, y: e.clientY };
+    secondTap = null;
+    if (!tap || !near || e.button !== 0 || performance.now() - tap.t > 400) return;
+    const cell = (e.target as Element).closest('.map button');
+    // Still on the fixture: it may become a drag, so mapClick decides on release.
+    if (cell && cells[[...mapEl!.children].indexOf(cell)]?.id === tap.id) { secondTap = tap; return; }
+    e.stopPropagation();
+    eatClick = true;
+    pickBlock(tap);
+  }
+  function pickBlock(tap: { id: number; before: number[] }) {
+    const block = blockOf(types, pd.draft, tap.id);
+    sel = block.every((x) => tap.before.includes(x)) ? tap.before.filter((x) => !block.includes(x)) : [...new Set([...tap.before, ...block])];
+  }
+  function workClick(e: MouseEvent) { if (eatClick) { eatClick = false; e.stopPropagation(); e.preventDefault(); } }
   function setAddAt(address: number) { addAddr = `${universe}.${address}`; addrTouched = true; note = null; }
 
   // Drag in the map: the new block while adding, else the fixture under the
@@ -528,7 +558,8 @@
 </script>
 
 <div class="patch">
-  <section class="win work" aria-label="Patch editor">
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <section class="win work" aria-label="Patch editor" onpointerdowncapture={workDown} onclickcapture={workClick}>
     <div class="tabs">
       {#each TABS as t (t.id)}<button type="button" class="tab" class:on={panel === t.id} onclick={() => (t.id === 'add' ? openAdd() : openPanel(t.id))}>{t.name}</button>{/each}
       <span class="who">{who}</span>
@@ -697,7 +728,7 @@
         {:else}
           <div class="help">Tap fixtures in the table to see and change them (shift-tap for a range). Tap a value to edit it; with several fixtures, FID and Patch count up and patch back to back.</div>
         {/if}
-        <div class="help">Patch changes are staged until you press Apply, so a typo never blacks out the rig. Tap a free channel in the map to patch the selection there, or drag fixtures to move them.</div>
+        <div class="help">Patch changes are staged until you press Apply, so a typo never blacks out the rig. Tap a free channel in the map to patch the selection there, or drag fixtures to move them. Double-tap takes a whole block.</div>
         {@render universeMap()}
       </div>
     {/if}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backToBack, changeCount, clampMove, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft, typeInUse } from './patch';
+import { backToBack, blockOf, changeCount, clampMove, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft, typeInUse } from './patch';
 import type { Fixture, FixtureType } from './types';
 
 const types: FixtureType[] = [
@@ -109,4 +109,15 @@ describe('clampMove', () => {
   it('a block that passes 512 already can only move back', () => {
     expect(clampMove([{ address: 510, size: 10 }], 5)).toBe(-7);
   });
+});
+
+describe('blockOf', () => {
+  const rig = [fx(1, 'rgb', '3ch', 1), fx(3, 'rgb', '3ch', 4), fx(2, 'rgb', '3ch', 7), fx(4, 'dim', '1ch', 10), fx(5, 'rgb', '3ch', 20), fx(6, 'rgb', '3ch', 4, 2), fx(7, 'rgb', '3ch')];
+  it('takes neighbours of the same type, in address order', () => { expect(blockOf(types, rig, 3)).toEqual([1, 3, 2]); });
+  it('stops at a gap, another type and another universe', () => {
+    expect(blockOf(types, rig, 4)).toEqual([4]);
+    expect(blockOf(types, rig, 5)).toEqual([5]);
+    expect(blockOf(types, rig, 6)).toEqual([6]);
+  });
+  it('an unpatched fixture is its own block', () => { expect(blockOf(types, rig, 7)).toEqual([7]); });
 });

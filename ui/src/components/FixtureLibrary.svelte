@@ -105,13 +105,21 @@
     }
   }
 
-  async function openLogin() {
+  // Whose account the engine has saved (the password never comes back).
+  $effect(() => {
+    if (engine.connected) engine.send({ cmd: 'library_settings' }).then((r) => (settings = r as LibrarySettings)).catch(() => {});
+  });
+  function openLogin() {
     showLogin = !showLogin;
-    if (!showLogin) return;
+    user = settings?.gdtf_share.user ?? '';
+    password = '';
+  }
+  async function logOut() {
     try {
-      settings = await engine.send({ cmd: 'library_settings' });
-      user = settings!.gdtf_share.user;
-      password = '';
+      settings = await engine.send({ cmd: 'library_set_settings', gdtf_share_user: '', gdtf_share_password: '' } as any);
+      user = password = '';
+      showLogin = false;
+      search();
     } catch (e) {
       error = (e as Error).message;
     }
@@ -144,9 +152,11 @@
     h.hardware_verified && h.hardware_verified !== 'yes' ? (h.hardware_verified === 'partly' ? 'partly tested' : 'untested') : '',
     h.source === 'pult' && h.in_library ? 'new revision' : '',
   ].filter(Boolean).join(' · ');
-  const noLogin = $derived(result !== null && !result.gdtf_share_configured);
+  const noLogin = $derived(!(settings ? settings.gdtf_share.user && settings.gdtf_share.password_set : result?.gdtf_share_configured));
+  /** The saved login was refused (wrong password …), as opposed to being offline. */
+  const refused = $derived(!noLogin && !!result?.errors?.gdtf_share?.startsWith('GDTF Share:'));
   /** Sources that failed, without the raw error. A missing GDTF Share login is the footer key's job. */
-  const down = $derived((Object.entries(result?.errors ?? {}) as [LibrarySource, string][]).filter(([s]) => !(s === 'gdtf_share' && noLogin)));
+  const down = $derived((Object.entries(result?.errors ?? {}) as [LibrarySource, string][]).filter(([s]) => !(s === 'gdtf_share' && (noLogin || refused))));
 </script>
 
 <div class="lib">
@@ -193,13 +203,15 @@
       <input bind:value={user} placeholder="GDTF Share user" autocomplete="username" spellcheck="false" aria-label="GDTF Share user" />
       <input bind:value={password} type="password" autocomplete="current-password" aria-label="GDTF Share password"
         placeholder={settings?.gdtf_share.password_set ? 'password saved (type to change)' : 'password'} />
-      <button type="button" class="tile c sm" onclick={saveLogin}>Save</button>
+      <button type="button" class="tile c sm" onclick={saveLogin}>{noLogin ? 'Log in' : 'Save'}</button>
+      {#if !noLogin}<button type="button" class="tile c sm" onclick={logOut}>Log out</button>{/if}
     </div>
+    {#if refused}<div class="pad err">{result?.errors?.gdtf_share}</div>{/if}
     <div class="pad dim">Free account at gdtf-share.com. Stored only on this machine, never in a show.</div>
   {/if}
   <div class="foot">
     <button type="button" class="tile c" onclick={() => fileInput.click()} disabled={busy !== null}>{busy === 'file' ? 'Importing…' : 'Import .gdtf file'}</button>
-    <button type="button" class="tile c" class:sel={showLogin} onclick={openLogin}>{noLogin ? 'Log in to GDTF Share' : 'GDTF Share login'}</button>
+    <button type="button" class="tile c" class:sel={showLogin} class:bad={refused} onclick={openLogin}>{noLogin ? 'Log in to GDTF Share' : refused ? 'GDTF Share: login failed' : `GDTF Share: ${settings?.gdtf_share.user ?? 'logged in'}`}</button>
     <input bind:this={fileInput} type="file" accept=".gdtf" hidden onchange={importFile} />
   </div>
 </div>
@@ -234,5 +246,6 @@
   .credit { padding: 10px 8px; font-size: 10px; color: #6a6a6a; }
   /* Same key row as under the patch list, so both line up. */
   .foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; border-top: 1px solid var(--line); flex: none; }
-  .foot .tile { height: 46px; }
+  .foot .tile { height: 46px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .foot .tile.bad { color: var(--warn); border-color: var(--warn); }
 </style>

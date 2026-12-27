@@ -57,6 +57,20 @@ export function clampMove(spans: { address: number; size: number }[], delta: num
   return Math.max(lo, Math.min(Math.max(lo, hi), delta));
 }
 
+/** The fixtures of one type patched back to back with fixture `id` (no free channel between), in address order. */
+export function blockOf(types: FixtureType[], fixtures: Fixture[], id: number): number[] {
+  const me = fixtures.find((f) => f.id === id);
+  if (!me?.patch) return me ? [id] : [];
+  const row = fixtures.filter((f) => f.patch?.universe === me.patch!.universe)
+    .map((f) => ({ id: f.id, type: f.fixture_type, from: f.patch!.address, to: f.patch!.address + Math.max(1, footprint(types, f)) }))
+    .sort((x, y) => x.from - y.from);
+  const joined = (i: number) => row[i - 1].type === row[i].type && row[i - 1].to >= row[i].from;
+  let a = row.findIndex((r) => r.id === id), b = a;
+  while (a > 0 && joined(a)) a--;
+  while (b < row.length - 1 && joined(b + 1)) b++;
+  return row.slice(a, b + 1).map((r) => r.id);
+}
+
 /** First address in `universe` where `count` fixtures of `size` channels fit back to back. */
 export function firstFree(types: FixtureType[], fixtures: Fixture[], universe: number, size: number, count = 1, from = 1, ignore: number[] = []): number | null {
   const used = new Array<boolean>(513).fill(false);
