@@ -7,8 +7,8 @@
       "name": "RUSH MH 1 Profile Plus",
       "file": "martin/Martin@Rush_MH_1_Profile_Plus.gdtf",
       "generator": "martin/make_rush_mh1_profile_plus_gdtf.py",
-      "revision": 1,
-      "date": "2026-12-09",
+      "revision": 2,
+      "date": "2026-12-27",
       "author": "Pult (Claude, for Moriz)",
       "based_on": "Martin RUSH MH 1 Profile Plus user manual, rev. E (DMX protocol, 17 channels). Same protocol as QLC+'s plain \"Rush MH1 Profile\".",
       "why": "No GDTF from Martin, GDTF Share or OFL for this fixture.",
@@ -20,11 +20,12 @@
         ],
         "open": [
           "Not tested on Moriz's fixture yet",
-          "Gobo pictures and 3D body still rough (being improved)"
+          "Gobo pictures are stand-ins from QLC+, not photos of the real gobos"
         ]
       },
       "changes": [
-        "1 (2026-12-09): first version, one 17-channel mode"
+        "1 (2026-12-09): first version, one 17-channel mode",
+    "2 (2026-12-27): gobo pictures on both wheels, 3D models of base, yoke and head; same channels"
       ]
     },
     {

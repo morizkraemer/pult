@@ -131,6 +131,27 @@ mod tests {
         assert_eq!(types().len(), m.fixtures.len());
     }
 
+    /// The generator packs the pictures; a file that wasn't rebuilt lacks them.
+    #[test]
+    fn rush_gobos_have_pictures() {
+        let (_, t) = types()
+            .iter()
+            .find(|(e, _)| e.id == "martin/rush-mh-1-profile-plus")
+            .unwrap();
+        for (attribute, gobos) in [("Gobo", 7), ("Gobo2", 8)] {
+            let c = t.modes[0]
+                .channels
+                .iter()
+                .find(|c| c.attribute.to_string() == attribute)
+                .unwrap();
+            for i in 1..=gobos {
+                let name = format!("Gobo {i}");
+                let r = c.ranges.iter().find(|r| r.name == name).unwrap();
+                assert!(r.image.is_some(), "{attribute} {name} has no picture");
+            }
+        }
+    }
+
     #[test]
     fn every_library_fixture_has_a_look() {
         // The mirror ball motor makes no light.

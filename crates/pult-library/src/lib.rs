@@ -1098,13 +1098,19 @@ mod tests {
             .fetch(SourceKind::Pult, "martin/rush-mh-1-profile-plus")
             .await
             .unwrap();
-        assert_eq!(e.source.revision.as_deref(), Some("1"));
+        let now = pult::entry("martin/rush-mh-1-profile-plus")
+            .unwrap()
+            .revision;
+        assert_eq!(e.source.revision, Some(now.to_string()));
         assert!(lib
             .dir()
             .join("types/martin/rush-mh-1-profile-plus.src.gdtf")
             .is_file());
         // Now the local copy stands for it; the Pult hit goes away until a new revision.
-        let r = lib.search("rush", &[]).await;
+        // Offline sources only: with a network, Open Fixture Library has other Rush fixtures.
+        let r = lib
+            .search("rush", &[SourceKind::Local, SourceKind::Pult])
+            .await;
         assert_eq!(r.hits.len(), 1, "{:?}", r.hits);
         assert_eq!(
             (r.hits[0].source, r.hits[0].origin),
