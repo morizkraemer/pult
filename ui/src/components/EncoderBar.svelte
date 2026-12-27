@@ -560,7 +560,7 @@
     {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
     {@const ks = groupKinds(g)}
     <button type="button" class="tile c fg {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}"
-      title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}><Icon n={presetIcon(g.kind)} size={20} accent={PRESET_ACCENT} />{g.name}{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}><Icon n={presetIcon(g.kind)} size={20} accent={ui.featureGroup === g ? undefined : PRESET_ACCENT} />{g.name}{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
   {/each}
 {/snippet}
 {#snippet groupButtons()}
