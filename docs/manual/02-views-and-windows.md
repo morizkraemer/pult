@@ -122,7 +122,9 @@ fixtures, also when you select them in a sheet or the Groups pool:
 2. Drag them in 0.1 m steps (Alt: free). A drag moves in the plane you look
    at: **Top** for the floor plan, **Front** for sideways and up, **Side** for
    depth and up.
-3. Or tap **X Y Z** (metres) and **Rot X Y Z** (degrees) and type. With
+3. Or drag the numbers sideways: **X Y Z** in 0.1 m steps, **Rot X Y Z** in
+   1° steps (Alt: finer). Several fixtures move together and keep their
+   distances; the field shows how far they went. Tap a number to type it. With
    several fixtures, `-4 Thru 4` spreads them in selection order. **Spread
    evenly** makes even gaps between the first and the last.
 4. **+ Floor** and **+ Box** add a floor, riser or wall. Tap one to pick it,
