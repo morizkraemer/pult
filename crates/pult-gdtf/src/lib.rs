@@ -9,7 +9,7 @@
 //! - channel functions/sets become named ranges (wheel slots with their
 //!   colour and picture), Pan/Tilt PhysicalFrom/To become degrees.
 
-use pult_core::{Attribute, ChannelDef, ChannelRange, FixtureType, Mode};
+use pult_core::{Attribute, ChannelDef, ChannelRange, FixtureLook, FixtureType, Mode};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 
@@ -235,6 +235,46 @@ fn parse(xml: &str, media: &HashMap<String, String>) -> Result<FixtureType, Gdtf
         manufacturer,
         name,
         modes,
+        look: look_of(ft, geometries),
+    })
+}
+
+/// Size and light for the 3D window: the first beam, the model of the
+/// geometry it sits in (the head of a moving light) and the zoom range.
+/// `None` without a beam.
+fn look_of(ft: roxmltree::Node, geometries: Option<roxmltree::Node>) -> Option<FixtureLook> {
+    let num =
+        |n: roxmltree::Node, a: &str| n.attribute(a).and_then(|v| v.trim().parse::<f32>().ok());
+    let beam = geometries?
+        .descendants()
+        .find(|n| n.has_tag_name("Beam") && n.attribute("BeamType") != Some("None"))?;
+    let model = |name: &str| {
+        ft.descendants()
+            .find(|n| n.has_tag_name("Model") && n.attribute("Name") == Some(name))
+    };
+    // GDTF: Length = x, Width = y, Height = z. A lens or a pixel is flat, so
+    // the first real body around the beam counts.
+    let body = beam
+        .ancestors()
+        .skip(1)
+        .filter_map(|g| model(g.attribute("Model")?))
+        .map(|m| [num(m, "Length"), num(m, "Width"), num(m, "Height")].map(|v| v.unwrap_or(0.0)))
+        .find(|s| s.iter().all(|v| *v >= 0.02))
+        .unwrap_or([0.25, 0.25, 0.25]);
+    let zoom = ft
+        .descendants()
+        .filter(|n| n.has_tag_name("ChannelFunction") && n.attribute("Attribute") == Some("Zoom"))
+        .filter_map(|n| Some([num(n, "PhysicalFrom")?, num(n, "PhysicalTo")?]))
+        .find(|z| z.iter().all(|v| (0.5..=179.0).contains(v)) && z[0] != z[1]);
+    let angle = num(beam, "BeamAngle").filter(|a| *a > 0.0);
+    Some(FixtureLook {
+        body,
+        lens: num(beam, "BeamRadius").filter(|r| *r > 0.0).unwrap_or(0.05),
+        beam: angle.unwrap_or(25.0).clamp(0.5, 179.0),
+        zoom,
+        lumens: num(beam, "LuminousFlux")
+            .filter(|l| *l > 0.0)
+            .unwrap_or(5000.0),
     })
 }
 
@@ -771,6 +811,7 @@ mod tests {
             invert_pan: false,
             invert_tilt: false,
             reverse_cells: false,
+            rotation: None,
             dmx_curves: Default::default(),
             defaults: Default::default(),
             default_presets: Default::default(),

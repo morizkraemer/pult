@@ -73,6 +73,7 @@ impl Show {
             if has(ShowPart::Patch) {
                 s.fixture_types = self.fixture_types.clone();
                 s.fixtures = self.fixtures.clone();
+                s.stage = self.stage.clone();
                 // DMX curves are part of the patch in MA3.
                 s.dmx_curves = self.dmx_curves.clone();
             }

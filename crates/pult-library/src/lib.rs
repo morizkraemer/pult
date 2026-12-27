@@ -331,6 +331,18 @@ impl Library {
         serde_json::from_slice(&b).ok()
     }
 
+    /// Size and light of a type for the 3D window, for shows whose types were
+    /// imported before Pult kept them: from the built-in library, the local
+    /// entry or the original file saved next to it.
+    pub fn look(&self, id: &str) -> Option<pult_core::FixtureLook> {
+        let read = |ext: &str| std::fs::read(self.type_path(id, ext)).ok();
+        self.local(id)
+            .and_then(|e| e.fixture_type.look)
+            .or_else(|| pult::types().iter().find(|(e, _)| e.id == id)?.1.look)
+            .or_else(|| pult_gdtf::import(&read("src.gdtf")?).ok()?.look)
+            .or_else(|| ofl::convert(&read("src.json")?, "").ok()?.look)
+    }
+
     /// Saves a type (and its original file) into the local library.
     pub fn save(
         &self,

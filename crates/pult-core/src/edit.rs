@@ -12,6 +12,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+/// One fixture of [`Edit::PlaceFixtures`].
+#[derive(Debug, Clone, Deserialize)]
+pub struct FixturePlace {
+    pub fixture: FixtureId,
+    pub position: Option<[f32; 3]>,
+    #[serde(default)]
+    pub rotation: Option<[f32; 3]>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Edit {
@@ -46,6 +55,23 @@ pub enum Edit {
     },
     PutFixture {
         fixture: Fixture,
+    },
+    /// Position and rotation of fixtures on the stage (3D window, Patch),
+    /// `[{fixture, position, rotation}, …]`; null takes a value away.
+    PlaceFixtures {
+        places: Vec<FixturePlace>,
+    },
+    /// Adds or replaces a stage object (floor, riser, wall).
+    PutStageObject {
+        object: StageObject,
+    },
+    DeleteStageObjects {
+        ids: Vec<u32>,
+    },
+    /// Size and light of a fixture type in the 3D window.
+    SetFixtureLook {
+        fixture_type: FixtureTypeId,
+        look: FixtureLook,
     },
     /// Sets or clears (`patch: null`) a fixture's address.
     Patch {
@@ -682,6 +708,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         Edit::PutFixtureType { mut fixture_type } => {
             // A re-imported type keeps the curves assigned to its modes.
             if let Some(old) = show.fixture_type(&fixture_type.id) {
+                fixture_type.look = fixture_type.look.or(old.look);
                 for m in &mut fixture_type.modes {
                     if m.dmx_curves.is_empty() {
                         if let Some(o) = old.modes.iter().find(|o| o.name == m.name) {
@@ -861,6 +888,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                     invert_pan: false,
                     invert_tilt: false,
                     reverse_cells: false,
+                    rotation: None,
                     dmx_curves: Default::default(),
                     defaults: Default::default(),
                     default_presets: Default::default(),
@@ -875,6 +903,31 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             upsert(&mut show.fixtures, fixture, |f| f.id);
             show.fixtures.sort_by_key(|f| f.id);
             drop_missing_cells(show, id);
+        }
+        Edit::PlaceFixtures { places } => {
+            for p in places {
+                let f = show
+                    .fixtures
+                    .iter_mut()
+                    .find(|f| f.id == p.fixture)
+                    .ok_or_else(|| unknown("fixture", p.fixture))?;
+                f.position = p.position;
+                f.rotation = p.rotation.filter(|r| *r != [0.0; 3]);
+            }
+        }
+        Edit::PutStageObject { mut object } => {
+            for s in &mut object.size {
+                *s = s.clamp(0.01, 1000.0);
+            }
+            upsert(&mut show.stage, object, |o| o.id)
+        }
+        Edit::DeleteStageObjects { ids } => show.stage.retain(|o| !ids.contains(&o.id)),
+        Edit::SetFixtureLook { fixture_type, look } => {
+            show.fixture_types
+                .iter_mut()
+                .find(|t| t.id == fixture_type)
+                .ok_or_else(|| unknown("fixture type", &fixture_type))?
+                .look = Some(look);
         }
         Edit::Patch { fixture, patch } => {
             let f = show

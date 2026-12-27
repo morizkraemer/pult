@@ -204,6 +204,7 @@ async fn main() -> anyhow_free::Result {
         ),
     }
     let library = Arc::new(pult_library::Library::new(&args.library));
+    crate::engine::lock(&engine).set_library(library.clone());
     {
         // Every type the loaded show uses, and the types Pult ships with,
         // become available offline.

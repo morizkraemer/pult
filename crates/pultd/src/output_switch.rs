@@ -43,7 +43,9 @@ impl Engine {
             return;
         }
         tracing::warn!("DMX output {}", if on { "on" } else { "off by hand" });
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs());
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs());
         let o = &mut self.station.output;
         o.enabled = on;
         o.off_by = (!on).then_some(OffBy::Hand);
@@ -89,7 +91,8 @@ mod tests {
     #[test]
     fn old_files_with_the_timer_still_read() {
         let o: OutputSetting =
-            serde_json::from_str(r#"{"enabled":false,"away_min":5,"off_by":"away","off_at":1}"#).unwrap();
+            serde_json::from_str(r#"{"enabled":false,"away_min":5,"off_by":"away","off_at":1}"#)
+                .unwrap();
         assert!(!o.enabled);
         assert_eq!(o.off_by, Some(OffBy::Hand));
     }

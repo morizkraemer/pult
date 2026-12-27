@@ -78,6 +78,10 @@ pub struct Engine {
     pub ask_recook: bool,
     pub state: EngineState,
     pub store: ShowStore,
+    /// Knows the size and light of types that were imported before shows
+    /// kept them; what it said is remembered per type.
+    library: Option<std::sync::Arc<pult_library::Library>>,
+    looks: std::collections::BTreeMap<String, Option<pult_core::FixtureLook>>,
     /// Version the current show was loaded from or last saved as.
     pub version: Option<u32>,
     /// Unsaved changes since `version`.
@@ -211,6 +215,8 @@ impl Engine {
             ask_recook: false,
             state: EngineState::default(),
             store,
+            library: None,
+            looks: Default::default(),
             version,
             dirty: version.is_none(),
             show_rev: 1,
@@ -289,6 +295,27 @@ impl Engine {
         .ok()?;
         self.autosaved = Some((key.0, key.1, key.2, state));
         Some(json)
+    }
+
+    pub fn set_library(&mut self, library: std::sync::Arc<pult_library::Library>) {
+        self.library = Some(library);
+        self.fill_looks();
+    }
+
+    /// Gives fixture types without a look (3D window) the library's.
+    fn fill_looks(&mut self) {
+        let Some(lib) = &self.library else { return };
+        for t in self
+            .show
+            .fixture_types
+            .iter_mut()
+            .filter(|t| t.look.is_none())
+        {
+            t.look = *self
+                .looks
+                .entry(t.id.clone())
+                .or_insert_with(|| lib.look(&t.id));
+        }
     }
 
     /// Comes back to where an autosave left off: show, programmer, running
@@ -588,6 +615,7 @@ impl Engine {
     }
 
     fn show_changed(&mut self) {
+        self.fill_looks();
         self.dirty = true;
         self.show_rev += 1;
         // Cue values resolved from the old show are stale from here on,
@@ -767,6 +795,7 @@ impl Engine {
                 let name = name.unwrap_or_else(|| self.show.name.clone());
                 let (show, info) = self.store.load(&name, version).map_err(|e| e.to_string())?;
                 self.show = show;
+                self.fill_looks();
                 self.state = EngineState::default();
                 // Oops must not bring back a show that is no longer loaded.
                 self.history.clear();

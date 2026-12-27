@@ -791,7 +791,8 @@ mod sacn_tests {
     #[test]
     fn output_switch_off_sends_nothing_after_the_sacn_goodbye() {
         let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
-        rx.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+        rx.set_read_timeout(Some(Duration::from_millis(400)))
+            .unwrap();
         let dest = rx.local_addr().unwrap().to_string();
         let mut show = sample_show();
         show.output.artnet[0].destination = dest.clone();

@@ -130,4 +130,17 @@ mod tests {
         }
         assert_eq!(types().len(), m.fixtures.len());
     }
+
+    #[test]
+    fn every_library_fixture_has_a_look() {
+        // The mirror ball motor makes no light.
+        for (e, t) in types()
+            .iter()
+            .filter(|(e, _)| !e.id.contains("mirror-ball"))
+        {
+            let l = t.look.unwrap_or_else(|| panic!("{}: no look", e.id));
+            println!("{} {l:?}", e.id);
+            assert!(l.body.iter().all(|v| (0.02..3.0).contains(v)), "{}", e.id);
+        }
+    }
 }

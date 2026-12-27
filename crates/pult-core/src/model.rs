@@ -86,6 +86,9 @@ pub struct Show {
     /// MA3 Appearances pool.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub appearances: Vec<crate::appearance::Appearance>,
+    /// Floor, risers and walls of the 3D window.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stage: Vec<StageObject>,
     /// Executor model the show was made with: 0 = before surfaces (fader
     /// executors 1.1 with three keys, button executors 101 and up), 1 =
     /// surfaces (14 Dec 2026): every executor is one key, a fader + key or
@@ -119,6 +122,7 @@ impl Show {
             ui: BTreeMap::new(),
             matricks: vec![],
             appearances: vec![],
+            stage: vec![],
             executor_layout: EXECUTOR_LAYOUT,
         }
         .with_default_surfaces()
@@ -854,6 +858,40 @@ pub struct FixtureType {
     pub manufacturer: String,
     pub name: String,
     pub modes: Vec<Mode>,
+    /// Size and light for the 3D window; `None` = not known (types imported
+    /// before 27 Dec 2026; pultd asks the library).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<FixtureLook>,
+}
+
+/// What the 3D window needs to draw a fixture type. Metres and degrees.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FixtureLook {
+    /// Body (of a moving light: its head) width, depth, height.
+    pub body: [f32; 3],
+    /// Radius of the light opening (of one cell).
+    pub lens: f32,
+    /// Full beam angle.
+    pub beam: f32,
+    /// Beam angle at Zoom 0 and Zoom 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<[f32; 2]>,
+    /// Light output in lumens (of one cell).
+    pub lumens: f32,
+}
+
+/// Something on the stage that is not a fixture (MA3 stage objects): the
+/// floor, a riser, a wall. Only the 3D window uses it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StageObject {
+    pub id: u32,
+    pub name: String,
+    /// Centre, in metres, as [`Fixture::position`].
+    pub position: [f32; 3],
+    #[serde(default)]
+    pub rotation: [f32; 3],
+    /// Width (x), depth (y), height (z).
+    pub size: [f32; 3],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1027,9 +1065,15 @@ pub struct Fixture {
     /// `None` = unpatched (exists in the show, sends nothing).
     #[serde(default)]
     pub patch: Option<DmxAddress>,
-    /// Stage position in metres, for layout views and fans later.
+    /// Where it hangs on the stage (MA3 patch Pos X/Y/Z), in metres: x to
+    /// stage left (the audience's right), y upstage, z up. `None` = not placed, the 3D window leaves
+    /// it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<[f32; 3]>,
+    /// MA3 patch Rot X/Y/Z in degrees. `None` (0, 0, 0) hangs straight
+    /// down; turned about x first, then y, then z.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<[f32; 3]>,
     /// Pan runs the other way (MA3 patch "Invert Pan"). Applied on
     /// output only; values in the programmer and presets stay as they are.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
