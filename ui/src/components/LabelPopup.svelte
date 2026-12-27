@@ -96,7 +96,6 @@
   .btn.ok { background: #3a3212; border-color: var(--sel); color: #f0d77a; font-weight: 600; }
   .btn.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }
   .kbt { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0; }
-  .kbt svg { display: block; }
   .ar { font-size: 10px; }
   .kbin { height: 220px; border-top: 1px solid #3a3a3a; }
 </style>

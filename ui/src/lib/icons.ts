@@ -21,45 +21,34 @@ const X = (d: string) => `<path d="${d}" stroke-width="1.5" stroke-dasharray="2.
 /** Accent line and accent solid shape: the part of an icon that takes the colour. */
 const AL = (d: string) => `<path d="${d}" stroke="var(--acc, currentColor)"/>`;
 const AS = (d: string, o = '') => `<path d="${d}" fill="var(--acc, currentColor)" stroke="none"${o}/>`;
+/** Arrowheads and chevrons are filled triangles: tip at x, y, pointing `a` degrees clockwise from up. */
+const T = (x: number, y: number, a: number, k = 1) =>
+  `<path d="M0 0 4 6.5H-4z" transform="translate(${x} ${y}) rotate(${a}) scale(${k})" fill="currentColor" stroke-width="1"/>`;
 const dot = (x: number, y: number, r = 1.6) => `<circle cx="${x}" cy="${y}" r="${r}" fill="var(--acc, currentColor)" stroke="none"/>`;
 
 export const ICONS = {
   // ---- Small marks (Lucide)
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
-  down: '<path d="m6 9 6 6 6-6"/>',
-  up: '<path d="m18 15-6-6-6 6"/>',
-  left: '<path d="m15 18-6-6 6-6"/>',
-  right: '<path d="m9 18 6-6-6-6"/>',
   menu: '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   moreV: '<circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>',
   grip: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
-  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
-  swap: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
-  expand: '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',
   back: '<path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/>',
-  shift: '<path d="M9 19a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-6a1 1 0 0 1 1-1h3.293a.707.707 0 0 0 .5-1.207l-7.086-7.086a1 1 0 0 0-1.414 0l-7.086 7.086a.707.707 0 0 0 .5 1.207H8a1 1 0 0 1 1 1z"/>',
   target: '<line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
   panel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
-  arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
-  arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
   // ---- Presets (Lucide)
   all: '<path d="M12 5v14"/><path d="m18.065 8.496-12.125 7"/><path d="m5.94 8.504 12.125 7"/>',
   // ---- Actions (Lucide)
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   duplicate: '<line x1="15" x2="15" y1="12" y2="18"/><line x1="12" x2="18" y1="15" y2="15"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
-  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/>',
   save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
-  download: '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
-  upload: '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
   rename: '<path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
-  shuffle: '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>',
   lasso: '<path d="M3.704 14.467a10 8 0 1 1 3.115 2.375"/><path d="M7 22a5 5 0 0 1-2-3.994"/><circle cx="5" cy="16" r="2"/>',
   text: '<path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/>',
   fit: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>',
@@ -68,6 +57,22 @@ export const ICONS = {
   pointer: '<path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z"/>',
   network: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  // ---- Arrows (filled)
+  up: T(12, 6.5, 0, 1.7),
+  right: T(17.5, 12, 90, 1.7),
+  down: T(12, 17.5, 180, 1.7),
+  left: T(6.5, 12, 270, 1.7),
+  arrowUp: L('M12 9v12') + T(12, 2, 0, 1.3),
+  arrowDown: L('M12 3v12') + T(12, 22, 180, 1.3),
+  upDown: T(12, 3, 0, 1.2) + T(12, 21, 180, 1.2),
+  swap: L('M8 7h13M3 17h13') + T(2, 7, 270) + T(22, 17, 90),
+  expand: L('m9 15-3 3M15 9l3-3') + T(21.5, 2.5, 45, 1.15) + T(2.5, 21.5, 225, 1.15),
+  refresh: L('M4 11a8 8 0 0 1 13.5-4.7M20 13a8 8 0 0 1-13.5 4.7') + T(20.8, 8.8, 135) + T(3.2, 15.2, 315),
+  undo: L('M8 8h6.5a5.5 5.5 0 0 1 0 11H9') + T(2, 8, 270, 1.15),
+  download: L('M12 3v7M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4') + T(12, 16.5, 180, 1.1),
+  upload: L('M12 16V9M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4') + T(12, 2, 0, 1.1),
+  shuffle: L('M2 18h2.5c5 0 6-12 11-12h.5M2 6h2.5c2 0 3.3 1.5 4.3 3.5M12 14.5c1 2 2 3.5 4 3.5') + T(22.5, 6, 90) + T(22.5, 18, 90),
+  shift: '<path d="M12 3 21 12.5h-5V20H8v-7.5H3z" fill="currentColor"/>',
   // ---- Pult's own: windows. The coloured part says what the window is about.
   table: '<rect x="3" y="3" width="18" height="18" rx="2"/>' + L('M3 9h18M9 9v12') + AS('M11.5 11.5h7v2.5h-7zM11.5 16h7v2.5h-7z'),
   list: L('M11 5h10M11 12h10M11 19h10M3 5h3M3 19h3') + AS('M2.5 8.2v7.6L8 12z'),
@@ -93,7 +98,7 @@ export const ICONS = {
   brush: '<path d="m14.622 17.897-10.68-2.913"/>' + L('M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z') + AS('M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15') + L('M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15'),
   beam: '<circle cx="12" cy="12" r="10"/><path d="m14.31 8 5.74 9.94"/><path d="M9.69 8h11.48"/><path d="m7.38 12 5.74-9.94"/><path d="M9.69 16 3.95 6.06"/><path d="M14.31 16H2.83"/><path d="m16.62 12-5.74 9.94"/>' + dot(12, 12, 2.8),
   power: L('M18.4 6.6a9 9 0 1 1-12.77.04') + AL('M12 2v10'),
-  position: L('M12 2v5M12 17v5M2 12h5M17 12h5M15 19l-3 3-3-3M19 9l3 3-3 3M5 9l-3 3 3 3M9 5l3-3 3 3') + dot(12, 12, 2.5),
+  position: L('M12 8V7M12 16v1M8 12H7M16 12h1') + T(12, 1.5, 0, .95) + T(22.5, 12, 90, .95) + T(12, 22.5, 180, .95) + T(1.5, 12, 270, .95) + dot(12, 12, 2.5),
   dimmer: '<circle cx="12" cy="12" r="10"/>' + AS('M12 5.5a6.5 6.5 0 0 1 0 13z'),
   focus: L('M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2') + dot(12, 12, 4),
   // ---- Arrange (Layout view): boxes are the picked elements
@@ -124,20 +129,20 @@ export const ICONS = {
   // ---- Selection grid tools (Pult's own)
   gridFrom: B(3, 3) + B(16, 5) + B(9.5, 12) + L('M3 21h18'),
   gridById: '<g stroke-width="1.7">' + L('M3 5.5 5 4v7M9.5 5c.8-1.3 4-1.2 4 .8 0 1.7-4 3-4 5.2h4M17.5 4h4L19 7c3.5-.2 3.3 4 .2 4-.9 0-1.6-.4-2-1') + '</g>' + B(2.5, 15.5) + B(9.5, 15.5) + B(16.5, 15.5),
-  gridByRow: L('M3 6h17L4 18h17M17.5 14.5 21 18l-3.5 3.5'),
-  gridByCol: L('M6 3v17L18 4v17M14.5 17.5 18 21l3.5-3.5'),
-  gridGaps: B(1, 9.5) + B(18, 9.5) + L('M8 9l3 3-3 3M16 9l-3 3 3 3'),
-  gridOrigin: L('M3 21V3h18M14 14 8 8M8 12.5V8h4.5') + B(15.5, 15.5),
+  gridByRow: L('M3 6h17L4 18h11') + T(21.5, 18, 90),
+  gridByCol: L('M6 3v17L18 4v11') + T(18, 21.5, 180),
+  gridGaps: B(.5, 9.5) + B(18.5, 9.5) + T(11.5, 12, 90, .75) + T(12.5, 12, 270, .75),
+  gridOrigin: L('M3 21V3h18M14 14l-2-2') + T(7, 7, 315) + B(15.5, 15.5),
   gridLeft: L('M3 3v18') + B(6, 5) + B(12.5, 5) + B(6, 14),
   gridCentre: L('M12 1v2M12 21v2') + B(6, 5) + B(13, 5) + B(9.5, 14),
   gridRight: L('M21 3v18') + B(13, 5) + B(6.5, 5) + B(13, 14),
-  gridSwap: B(2.5, 2.5) + B(2.5, 9.5) + B(2.5, 16.5) + O(10, 3) + O(17, 3) + L('M19.5 11c0 5-2 7-7 7M15 15l-3 3 3 3'),
-  gridTurnL: B(9.5, 10.5) + L('M4.5 16A8.5 8.5 0 1 1 19.5 16M1.5 12.5l3 4 4-2.5'),
-  gridTurnR: B(9.5, 10.5) + L('M19.5 16A8.5 8.5 0 1 0 4.5 16M22.5 12.5l-3 4-4-2.5'),
+  gridSwap: B(2.5, 2.5) + B(2.5, 9.5) + B(2.5, 16.5) + O(10, 3) + O(17, 3) + L('M19.5 11c0 4.5-1 6.5-3.5 7') + T(10.5, 18.5, 270),
+  gridTurnL: B(9.5, 10.5) + L('M5.5 11.5A7.5 7.5 0 1 1 18.5 16.5') + T(4.5, 18, 185),
+  gridTurnR: B(9.5, 10.5) + L('M18.5 11.5A7.5 7.5 0 1 0 5.5 16.5') + T(19.5, 18, 175),
   gridFlipX: X('M12 2v20') + O(3.5, 6) + O(3.5, 14) + B(15.5, 5.5) + B(15.5, 13.5),
   gridFlipY: X('M2 12h20') + O(6, 3.5) + O(14, 3.5) + B(5.5, 15.5) + B(13.5, 15.5),
-  gridDouble: B(6, 4) + B(13, 4) + L('M2 17h20M5 14l-3 3 3 3M19 14l3 3-3 3'),
-  gridHalve: B(3, 4) + B(16, 4) + L('M2 17h7M6.5 14l3 3-3 3M22 17h-7M17.5 14l-3 3 3 3'),
+  gridDouble: B(6, 4) + B(13, 4) + L('M8 17h8') + T(1.5, 17, 270) + T(22.5, 17, 90),
+  gridHalve: B(3, 4) + B(16, 4) + L('M2 17h2M22 17h-2') + T(10.5, 17, 90) + T(13.5, 17, 270),
   gridSymm: L('M12 1v2.5M12 20.5v2.5') + B(3, 13.5) + B(9.5, 13.5) + B(16, 13.5) + B(6, 5.5) + B(13, 5.5),
 };
 export type IconName = keyof typeof ICONS;

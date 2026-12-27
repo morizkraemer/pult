@@ -345,7 +345,7 @@
     {/if}
     {#if !p}
       <div class="empty dim">
-        No phaser on this feature in the programmer. MA3 way: set a value, press › on the encoder bar's step bar and set another value; step 2 makes it a phaser. Or start one here, or tap a phaser preset.
+        No phaser on this feature in the programmer. MA3 way: set a value, press <Icon n="right" /> on the encoder bar's step bar and set another value; step 2 makes it a phaser. Or start one here, or tap a phaser preset.
         <button type="button" class="chip start" disabled={!engine.snap?.state.programmer.selection.length} onclick={() => pe.startNew().catch((e) => (ui.echo = { text: (e as Error).message, error: true }))}>Start a {pe.featureGroup.name === 'Position' ? 'circle' : 'wave'} on the selection</button>
       </div>
     {:else if twoD}
