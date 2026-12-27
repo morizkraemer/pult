@@ -2,9 +2,9 @@
   import Select from '../components/Select.svelte';
   import { scrollbar } from '../lib/scrollbar';
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
-  // Patch, built from the v4 "Patch" board on the mockups canvas: fixture
-  // types on the left, the universe map and the selected fixture in the middle,
-  // the patch table with its function row on the right (Moriz, 27 Dec).
+  // Patch, built from the v4 "Patch" board on the mockups canvas, rearranged:
+  // work area on the left (selected fixture, Add fixtures with the type list and
+  // import, parameters, curves), the smaller patch list on the right (Moriz, 27 Dec).
   // Changes are staged in a draft; Apply sends one edit_batch (all or
   // nothing, Oops undoes it), Discard drops the draft.
   import { engine } from '../lib/engine.svelte';
@@ -32,7 +32,13 @@
   let sel = $state<number[]>([]);
   let universe = $state(1);
   let typeSel = $state('');
-  let panel = $state<'fixture' | 'add' | 'library' | 'curves' | 'params'>('fixture');
+  type PanelId = 'fixture' | 'add' | 'params' | 'curves';
+  const TABS: { id: PanelId; name: string }[] = [
+    { id: 'fixture', name: 'Fixture' }, { id: 'add', name: 'Add fixtures' }, { id: 'params', name: 'Parameter list' }, { id: 'curves', name: 'DMX curves' },
+  ];
+  const openPanel = (id: PanelId) => { panel = id; editing = null; };
+  let typesOpen = $state(true);
+  let panel = $state<PanelId>('fixture');
   let editing = $state<string | null>(null);
   let note = $state<{ text: string; error: boolean } | null>(null);
   const fail = (text: string) => (note = { text, error: true });
@@ -78,8 +84,9 @@
     const { from: _, ...now } = $state.snapshot(f);
     return JSON.stringify(o) !== JSON.stringify(now) ? 'changed' : '';
   };
+  const who = $derived(one ? `Fixture ${one.id} · ${one.name}${rowState(one) ? ` · ${rowState(one)}` : ''}` : selected.length ? `${selected.length} fixtures` : 'nothing selected');
 
-  // Fixture types column: the selected type feeds Add fixtures and Change type.
+  // The type picked in Add fixtures.
   $effect(() => { if (!types.some((t) => t.id === typeSel)) typeSel = types[0]?.id ?? ''; });
   $effect(() => { if (one) typeSel = one.fixture_type; });
   const typeInfo = (id: string) => {
@@ -122,8 +129,8 @@
   function unpatch() { if (!selected.length) return fail('Select fixtures first'); touch(); for (const f of selected) f.patch = null; }
   function remove() { if (!selected.length) return fail('Select fixtures first'); touch(); pd.draft = pd.draft.filter((f) => !sel.includes(f.id)); sel = []; }
   function changeType() {
-    if (!selected.length) return fail('Select fixtures, then the new type on the left');
-    setType(typeSel);
+    if (!selected.length) return fail('Select fixtures first');
+    panel = 'fixture'; editing = 'type';
   }
   function repatch() { if (!selected.length) return fail('Select fixtures first'); panel = 'fixture'; startEdit('patch'); }
   async function apply() {
@@ -243,23 +250,6 @@
     sel = made.map((f) => f.id);
     if (p) universe = p.universe;
     panel = 'fixture';
-  }
-
-  // ── fixture types: GDTF import ──
-  let fileInput: HTMLInputElement;
-  async function importGdtf(e: Event) {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    try {
-      const r = (await engine.send({ cmd: 'import_gdtf', file_base64: btoa(bin) })) as { fixture_type: string };
-      typeSel = r.fixture_type;
-      note = { text: `Imported ${file.name}`, error: false };
-    } catch (err) { fail(`GDTF import: ${(err as Error).message}`); }
-    input.value = '';
   }
 
   /** Takes the selected type out of the show (not out of the library). At once, like the imports; Oops undoes it. */
@@ -439,47 +429,52 @@
 </script>
 
 <div class="patch">
-  <Window title="Fixture types" info="in this show" style="width:280px;flex:none">
-    <div class="types">
-      {#each types as t (t.id)}
-        <button type="button" class="tile" class:sel={t.id === typeSel} onclick={() => (typeSel = t.id)}>
-          <span class="l">{t.manufacturer} {t.name}</span><span class="n">{typeInfo(t.id)}</span>
-        </button>
-      {/each}
-      <span style="flex:1"></span>
-      <input bind:this={fileInput} type="file" accept=".gdtf" hidden onchange={importGdtf} />
-      <button type="button" class="tile c tb" class:sel={panel === 'library'} onclick={() => (panel = panel === 'library' ? 'fixture' : 'library')}>Import from library</button>
-      <button type="button" class="tile c tb" onclick={() => fileInput.click()}>Import GDTF</button>
-      <button type="button" class="tile c tb emp" disabled title="Not built yet">New type by hand</button>
-      <button type="button" class="tile c tb" disabled={!types.length} onclick={removeType}>Remove type from show</button>
-      <button type="button" class="tile c tb" class:sel={panel === 'curves'} onclick={() => (panel = panel === 'curves' ? 'fixture' : 'curves')}>DMX curves</button>
+  <section class="win work" aria-label="Patch editor">
+    <div class="tabs">
+      {#each TABS as t (t.id)}<button type="button" class="tab" class:on={panel === t.id} onclick={() => (t.id === 'add' ? openAdd() : openPanel(t.id))}>{t.name}</button>{/each}
+      <span class="who">{who}</span>
     </div>
-  </Window>
-
-  <div class="side" use:scrollbar>
-    <Window title="Universe {universe}" info="{used} of 512 used{mapInfo ? ` · ${mapInfo}` : ''}">
-      {#snippet right()}
-        <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>
-        <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
-        <span>{artnetLabel}</span>
-      {/snippet}
-      <div class="map">{#each cells as c, i}<button type="button" style="background:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
-        onpointerdown={() => (mapInfo = c.title || `${universe}.${i + 1} free`)} onclick={() => mapClick(i)}></button>{/each}</div>
-      <div class="legend">
-        {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
-        <span><i style="background:var(--sel)"></i>selected</span>
-        {#if problems.size}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
+    {#if panel === 'add'}
+      <!-- Everything for new fixtures in one place: pick or import a type, then patch it beside it. -->
+      <div class="addp">
+        <div class="col">
+          <div class="cap">
+            <button type="button" class="foldcap" class:open={typesOpen} aria-expanded={typesOpen} onclick={() => (typesOpen = !typesOpen)}>Already in this show <span>{types.length}</span></button>
+            {#if typesOpen}<button type="button" class="kind" disabled={!types.length} onclick={removeType}>Remove type from show</button>{/if}
+          </div>
+          {#if typesOpen}
+            <div class="types" use:scrollbar>
+              {#each types as t (t.id)}
+                <button type="button" class="tile" class:sel={t.id === typeSel} onclick={() => (typeSel = t.id)}>
+                  <span class="l">{t.manufacturer} {t.name}</span><span class="n">{typeInfo(t.id)}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+          <div class="cap">Import a new type</div>
+          <FixtureLibrary onAdded={(id) => (typeSel = id)} />
+        </div>
+        <div class="col">
+          <div class="cap">New fixtures</div>
+        <div class="tiles">
+          <div class="tile ed"><span class="n">TYPE</span><span class="l">{typeOf(typeSel)?.name ?? 'pick a type'}</span></div>
+          <label class="tile ed"><span class="n">MODE</span>
+            <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
+          <label class="tile ed"><span class="n">COUNT</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
+          <label class="tile ed"><span class="n">FIRST FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
+          <label class="tile ed"><span class="n">NAME</span><input bind:value={addName} oninput={() => (nameTouched = true)} spellcheck="false" /></label>
+          <label class="tile ed"><span class="n">PATCH AT</span><input class="m" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
+        </div>
+        <div class="acts">
+          <button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount)} fixture{addCount > 1 ? 's' : ''}</button>
+        </div>
+        <div class="help">{Math.max(1, addCount)} × {addSize} ch{addCount > 1 ? ', patched back to back and numbered by name' : ''}.</div>
+          {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
+          {@render universeMap()}
+        </div>
       </div>
-    </Window>
-
-    {#if panel === 'library'}
-      <Window title="Import fixture type" info="local library, Pult library, Open Fixture Library, GDTF Share" style="flex:1">
-        {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
-        <FixtureLibrary onAdded={(id) => { typeSel = id; openAdd(); }} />
-      </Window>
     {:else if panel === 'curves'}
-      <Window title="DMX curves" info="applied on output only" style="flex:1">
-        {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
+      <div class="wb" use:scrollbar>
         <div class="cpool">
           {#each curves as c (c.id)}
             <button type="button" class="tile cv" class:sel={c.id === curve?.id} class:bad={!isMonotonic(c)} onclick={() => (curveSel = c.id)}>
@@ -491,7 +486,7 @@
         </div>
         {#if curve}
           <div class="graph">
-            <svg viewBox="-28 -6 {GW + 34} {GH + 24}" role="img" aria-label="Curve {curve.name}">
+            <svg viewBox="-28 -6 {GW + 44} {GH + 24}" role="img" aria-label="Curve {curve.name}">
               {#each [0, 0.25, 0.5, 0.75, 1] as t}
                 <line class="gl" x1={t * GW} y1="0" x2={t * GW} y2={GH} /><line class="gl" x1="0" y1={GH - t * GH} x2={GW} y2={GH - t * GH} />
                 <text class="ax" x={t * GW} y={GH + 14} text-anchor="middle">{pct(t)}%</text>
@@ -530,10 +525,9 @@
             <div class="help">Select fixtures in the table to give them this curve, one by one or for their whole fixture type.</div>
           {/if}
         {/if}
-      </Window>
+      </div>
     {:else if panel === 'params'}
-      <Window title="Parameter list" info={one ? `Fixture ${one.id} · ${one.name}` : selected.length ? `${selected.length} fixtures` : ''} style="flex:1">
-        {#snippet right()}<button type="button" class="kind" onclick={() => (panel = 'fixture')}>Close</button>{/snippet}
+      <div class="wb" use:scrollbar>
         {#if !selected.length}
           <div class="help">Select fixtures in the table to see their parameters and defaults.</div>
         {:else if !params.length}
@@ -569,26 +563,9 @@
           </div>
           <div class="help">Tap a Default to type one ({'%'}, degrees for Pan and Tilt). <b>Store Default</b> on the command line stores the programmer's values here; <b>At Default</b> calls them. Empty = the fixture type's default.</div>
         {/if}
-      </Window>
-    {:else if panel === 'add'}
-      <Window title="Add fixtures" info={typeName(typeSel)} style="flex:1">
-        <div class="tiles">
-          <div class="tile ed"><span class="n">TYPE</span><span class="l">{typeOf(typeSel)?.name ?? 'pick one on the left'}</span></div>
-          <label class="tile ed"><span class="n">MODE</span>
-            <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
-          <label class="tile ed"><span class="n">COUNT</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
-          <label class="tile ed"><span class="n">FIRST FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
-          <label class="tile ed"><span class="n">NAME</span><input bind:value={addName} oninput={() => (nameTouched = true)} spellcheck="false" /></label>
-          <label class="tile ed"><span class="n">PATCH AT</span><input class="m" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
-        </div>
-        <div class="acts">
-          <button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount)} fixture{addCount > 1 ? 's' : ''}</button>
-          <button type="button" class="tile c" onclick={() => (panel = 'fixture')}>Cancel</button>
-        </div>
-        <div class="help">{Math.max(1, addCount)} × {addSize} ch{addCount > 1 ? ', patched back to back and numbered by name' : ''}. Pick another type on the left to change it.</div>
-      </Window>
+      </div>
     {:else}
-      <Window title={one ? `Fixture ${one.id}` : selected.length ? `${selected.length} fixtures` : 'Fixture'} info={one ? `${one.name} · ${typeName(one.fixture_type)}${rowState(one) ? ` · ${rowState(one)}` : ''}` : ''} style="flex:1">
+      <div class="wb" use:scrollbar>
         {#if selected.length}
           <div class="tiles">
             {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
@@ -635,11 +612,12 @@
           <div class="help">Tap fixtures in the table to see and change them (shift-tap for a range). Tap a value to edit it; with several fixtures, FID and Patch count up and patch back to back.</div>
         {/if}
         <div class="help">Patch changes are staged until you press Apply, so a typo never blacks out the rig. Tap a free channel in the map to patch the selection there.</div>
-      </Window>
+        {@render universeMap()}
+      </div>
     {/if}
-  </div>
+  </section>
 
-  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:1">
+  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:2 1 0;min-width:300px">
     {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
     <div class="pt">
       <div class="scroll" use:scrollbar>
@@ -664,13 +642,12 @@
             {#each deleted as f (f.id)}
               <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
             {/each}
-            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Open Add fixtures and pick a type.</td></tr>{/if}
           </tbody>
         </table>
       </div>
-      {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
+      {#if note && panel !== 'add'}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
       <div class="fn">
-        <button type="button" class="tile c" class:sel={panel === 'add'} onclick={openAdd}>Add fixtures</button>
         <button type="button" class="tile c" onclick={repatch}>Repatch</button>
         <button type="button" class="tile c" onclick={unpatch}>Unpatch</button>
         <button type="button" class="tile c" onclick={changeType}>Change type</button>
@@ -681,6 +658,22 @@
     </div>
   </Window>
 </div>
+
+{#snippet universeMap()}
+  <div class="uni">
+    <div class="uh"><b>Universe {universe}</b><span>{used} of 512 used{mapInfo ? ` · ${mapInfo}` : ''}</span><span style="flex:1"></span>
+      <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>
+      <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
+      <span>{artnetLabel}</span></div>
+      <div class="map">{#each cells as c, i}<button type="button" style="background:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
+        onpointerdown={() => (mapInfo = c.title || `${universe}.${i + 1} free`)} onclick={() => mapClick(i)}></button>{/each}</div>
+      <div class="legend">
+        {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
+        <span><i style="background:var(--sel)"></i>selected</span>
+        {#if problems.size}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
+      </div>
+  </div>
+{/snippet}
 
 {#snippet field(key: string, label: string, value: string)}
   {#if editing === key}
@@ -694,11 +687,28 @@
 
 <style>
   .patch { flex: 1; min-height: 0; display: flex; gap: 2px; }
-  .side { width: 452px; flex: none; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
-  .types { height: 100%; display: flex; flex-direction: column; gap: 2px; padding: 3px; box-sizing: border-box; }
-  .types .tile { height: 52px; flex: none; }
-  .types .tile .l { font-size: 12px; }
-  .types .tb { height: 46px; }
+  .work { flex: 3 1 0; min-width: 0; container-type: inline-size; }
+  .tabs { display: flex; align-items: center; flex: none; padding: 0 6px; background: #1a1a1a; border-bottom: 1px solid var(--line); overflow: hidden; }
+  .tab { height: 38px; flex: none; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 14px; white-space: nowrap; }
+  .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
+  .who { margin-left: auto; padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #a8a8a8; }
+  .addp { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .col { min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+  .col + .col { border-left: 1px solid var(--line); }
+  .col > :global(.lib) { flex: 1 1 200px; }
+  .foldcap { display: flex; align-items: center; gap: 7px; flex: 1; min-height: 30px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  .foldcap::before { content: ''; border-left: 7px solid #8a8a8a; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+  .foldcap.open::before { transform: rotate(90deg); }
+  .foldcap span { font-weight: 400; color: #8a8a8a; }
+  .cap { flex: none; display: flex; align-items: center; min-height: 30px; padding: 4px 8px; font-size: 12px; font-weight: 700; color: var(--bright); }
+  .addp .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .uni { flex: none; margin-top: 8px; border-top: 1px solid var(--line); }
+  .uh { display: flex; align-items: center; gap: 8px; padding: 6px 8px 0; font-size: 12px; color: #a8a8a8; }
+  .uh b { color: var(--bright); }
+  .types { flex: 0 1 auto; max-height: 40%; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 3px 3px; }
+  .types .tile { height: 36px; flex: none; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+  .types .tile .l { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .types .tile .n { flex: none; }
   .pt { height: 100%; display: flex; flex-direction: column; }
   .scroll { flex: 1; min-height: 0; overflow: auto; }
   tr { cursor: pointer; }
@@ -707,13 +717,14 @@
   tr.gone td { color: #6d4b4b; text-decoration: line-through; cursor: default; }
   tr.gone td.st { text-decoration: none; }
   .st { font-size: 11px; }
-  .fn { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding: 3px; flex: none; }
+  .fn { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 3px; flex: none; }
+  .fn .tile { padding: 0 2px; }
   .fn .tile { height: 46px; }
   .tile:disabled { opacity: .4; }
   .tile.bad { border-color: var(--warn); color: var(--warn); background: #2a1616; }
   .note { padding: 4px 8px; font-size: 11px; flex: none; }
   .map { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 1px; padding: 6px; }
-  .map button { height: 11px; border: 0; padding: 0; border-radius: 0; }
+  .map button { height: 16px; border: 0; padding: 0; border-radius: 0; }
   @media (any-pointer: coarse) { .map button { height: 22px; } }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 8px 8px; font-size: 11px; color: #a8a8a8; }
   .legend span { display: flex; align-items: center; gap: 5px; }
@@ -773,4 +784,13 @@
   .fold:hover { color: #d0d0d0; }
   .kids { margin-left: 6px; font-size: 11px; color: #6a6a6a; }
   .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }
+  @container (max-width: 620px) {
+    .addp { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow-y: auto; }
+    .col { overflow: visible; }
+    .col > :global(.lib) { flex: none; }
+    .types { flex: none; max-height: 160px; }
+    .col + .col { border-left: 0; border-top: 1px solid var(--line); }
+    .tab { padding: 0 9px; }
+    .who { display: none; }
+  }
 </style>
