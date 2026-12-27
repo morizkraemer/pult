@@ -15,6 +15,7 @@ export type ToStage =
   | { objects: StageObject[] } | { selected: number[] } | { setup: Draw['setup'] }
   | { dmx: [number, Uint8Array][] }
   | { size: [number, number] }
+  | { light: Draw['light'] } | { lines: Rig['lines'] }
   | { cam: Camera } | { cap: number } | { visible: boolean };
 export type FromStage = { error: string };
 
@@ -29,6 +30,8 @@ export function tell(d: Draw, rig: Rig, m: ToStage) {
   else if ('setup' in m) d.setup = m.setup;
   else if ('dmx' in m) rig.setDmx(m.dmx);
   else if ('size' in m) d.resize(...m.size);
+  else if ('light' in m) d.light = m.light;
+  else if ('lines' in m) rig.lines = m.lines;
   else if ('cam' in m) d.cam = m.cam;
   else if ('cap' in m) d.cap = m.cap;
   else if ('visible' in m) d.visible = m.visible;

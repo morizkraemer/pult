@@ -3,9 +3,9 @@
 // then both together on the canvas. Knows nothing of the page, so the same
 // code runs in a worker (normal) or on the page (browsers that can't).
 
-import { dot, eyeOf, lens, type Camera, type V3 } from './geo';
+import { cross, dot, eyeOf, lens, type Camera, type V3 } from './geo';
 import type { TypeBody } from './body';
-import type { Beam, Body, Light, MeshPart, Rig } from './rig';
+import type { Aim, Beam, Body, Light, MeshPart, Rig } from './rig';
 
 const MAX_LIGHTS = 96, MAX_BEAMS = 256, MAX_BODIES = 1024;
 /** Gobo pictures: how many, and how many pixels wide. */
@@ -32,10 +32,10 @@ void main(){ vec3 q=p*size; wp=vec3(dot(m0,vec4(q,1.)),dot(m1,vec4(q,1.)),dot(m2
 const SCENE_FS = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec3 wp; in vec3 wn; flat in vec3 col; flat in vec3 em;
-uniform sampler2D lights; uniform int count; uniform vec3 eye; uniform float room; out vec4 o;
+uniform sampler2D lights; uniform int count; uniform vec3 eye; uniform float room, spot; out vec4 o;
 ${GOBO}
 void main(){ vec3 n=normalize(wn); if(dot(n,eye-wp)<0.) n=-n;
-  vec3 sum=vec3(.03,.033,.042)*room*(.6+.4*n.y);
+  vec3 sum=vec3(0.);
   for(int i=0;i<count;i++){
     vec4 a=texelFetch(lights,ivec2(0,i),0), b=texelFetch(lights,ivec2(1,i),0), c=texelFetch(lights,ivec2(2,i),0), d=texelFetch(lights,ivec2(3,i),0);
     vec3 at=a.xyz+d.xyz*clamp(dot(wp-a.xyz,d.xyz),-d.w,d.w);
@@ -47,6 +47,7 @@ void main(){ vec3 n=normalize(wn); if(dot(n,eye-wp)<0.) n=-n;
       edge=mix(smoothstep(1.,.85,rho2)*.7,edge,x.w)*gobo(vec2(dot(v,x.xyz),dot(v,cross(b.xyz,x.xyz)))/R,g,x.w*5.5); }
     float lam=max(0.,dot(n,-v)*inversesqrt(dist2)); lam=lam*.85+.15*step(.001,lam);
     sum+=c.rgb*(b.w*edge*lam*2.2/(R*R+.25)); }
+  sum=sum*spot+vec3(.03,.033,.042)*room*(.6+.4*n.y);
   o=vec4(col*sum+em,1.); }`;
 
 const BEAM_VS = `#version 300 es
@@ -116,6 +117,8 @@ export class Draw {
   cam: Camera = { yaw: 0, pitch: 8, dist: 13, target: [0, 2, 0] };
   /** Setup: a 1 m grid on the floor and the picked stage object lit up. */
   setup: { on: boolean; object: number | null } = { on: false, object: null };
+  /** How bright (1 = normal): beams in the haze, light on surfaces, the room. */
+  light = { beam: 1, spot: 1, room: 3 };
   /** Pictures a second at most; 0 = as many as the screen shows. */
   cap = 0;
   visible = true;
@@ -151,7 +154,7 @@ export class Draw {
     this.hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     this.scene = this.program(SCENE_VS, SCENE_FS); this.beam = this.program(BEAM_VS, BEAM_FS); this.out = this.program(FULL_VS, OUT_FS);
     this.u = {};
-    for (const [k, p, names] of [['s', this.scene, ['vp', 'lights', 'count', 'eye', 'room', 'gobos']], ['b', this.beam, ['vp', 'eye', 'fwd', 'depth', 'nf', 'haze', 'gobos']], ['o', this.out, ['scene', 'beams', 'res']]] as const)
+    for (const [k, p, names] of [['s', this.scene, ['vp', 'lights', 'count', 'eye', 'room', 'spot', 'gobos']], ['b', this.beam, ['vp', 'eye', 'fwd', 'depth', 'nf', 'haze', 'gobos']], ['o', this.out, ['scene', 'beams', 'res']]] as const)
       for (const n of names) this.u[k + n] = gl.getUniformLocation(p, n);
     this.bodyBuf = gl.createBuffer()!; this.beamBuf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bodyBuf); gl.bufferData(gl.ARRAY_BUFFER, this.bodies.byteLength, gl.DYNAMIC_DRAW);
@@ -263,7 +266,7 @@ export class Draw {
     const { eye, fwd } = view;
     const near = 0.1, far = 80, vp = viewProj(view, w / h, near, far);
 
-    const nl = this.fillLights(f.lights), [boxes, cyls, parts] = this.fillBodies(f.bodies, f.meshes, eye), nb = this.fillBeams(f.beams);
+    const nl = this.fillLights(f.lights), [boxes, cyls, parts] = this.fillBodies(f.bodies, f.meshes, f.aims, eye), nb = this.light.beam > 0 ? this.fillBeams(f.beams) : 0;
     gl.bindTexture(gl.TEXTURE_2D, this.lightTex);
     if (nl) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 6, nl, gl.RGBA, gl.FLOAT, this.lights);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bodyBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bodies, 0, (boxes + cyls + parts.reduce((n, p) => n + p.count, 0)) * 21);
@@ -275,7 +278,7 @@ export class Draw {
     gl.useProgram(this.scene);
     gl.uniformMatrix4fv(this.u.svp, false, vp); gl.uniform1i(this.u.scount, nl); gl.uniform3fv(this.u.seye, eye); gl.uniform1i(this.u.slights, 0); gl.uniform1i(this.u.sgobos, 2);
     // Setup: work light on, so dark fixtures, floors and boxes show.
-    gl.uniform1f(this.u.sroom, this.setup.on ? 9 : 1);
+    gl.uniform1f(this.u.sroom, this.setup.on ? Math.max(9, this.light.room) : this.light.room); gl.uniform1f(this.u.sspot, this.light.spot);
     const sizes = [4, 4, 4, 3, 3, 3];
     gl.bindVertexArray(this.boxVao); this.instances(this.bodyBuf, sizes, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.boxN, boxes);
     gl.bindVertexArray(this.cylVao); this.instances(this.bodyBuf, sizes, boxes); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.cylN, cyls);
@@ -291,7 +294,7 @@ export class Draw {
     if (nb) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
       gl.useProgram(this.beam); gl.bindTexture(gl.TEXTURE_2D, this.tex[2]);
-      gl.uniformMatrix4fv(this.u.bvp, false, vp); gl.uniform3fv(this.u.beye, eye); gl.uniform3fv(this.u.bfwd, fwd); gl.uniform1i(this.u.bdepth, 0); gl.uniform2f(this.u.bnf, near, far); gl.uniform1f(this.u.bhaze, 0.05);
+      gl.uniformMatrix4fv(this.u.bvp, false, vp); gl.uniform3fv(this.u.beye, eye); gl.uniform3fv(this.u.bfwd, fwd); gl.uniform1i(this.u.bdepth, 0); gl.uniform2f(this.u.bnf, near, far); gl.uniform1f(this.u.bhaze, 0.05 * this.light.beam);
       gl.bindVertexArray(this.beamVao); gl.uniform1i(this.u.bgobos, 2); this.instances(this.beamBuf, BEAM_IN, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.beamN, nb);
       gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     }
@@ -319,7 +322,7 @@ export class Draw {
     return n;
   }
   /** Boxes first, then cylinders, then the real parts, equal ones together. */
-  private fillBodies(bs: Body[], ms: MeshPart[], eye: V3): [number, number, { key: string; part: number; count: number }[]] {
+  private fillBodies(bs: Body[], ms: MeshPart[], aims: Aim[], eye: V3): [number, number, { key: string; part: number; count: number }[]] {
     let i = 0;
     const put = (pos: number[], rot: number[][], size: number[], color: number[], glow: number[]) => {
       if (i >= MAX_BODIES) return;
@@ -330,6 +333,12 @@ export class Draw {
     if (this.setup.on) for (let k = -10; k <= 10; k++) {
       const c = k ? [0.05, 0.05, 0.055] : [0.16, 0.16, 0.17], t = this.cam.dist * (k ? 0.002 : 0.003);
       put([k, 0.004, 0], flat, [t, 0.004, 20], no, c); put([0, 0.004, k], flat, [20, 0.004, t], no, c);
+    }
+    // Where fixtures point: down to the floor, or a few metres into the air. Yellow = selected, as on MA3.
+    for (const { pos: p, dir: d, selected } of aims) {
+      const len = Math.min(16, d[1] < -0.01 ? Math.max(0.3, -p[1] / d[1]) : 6), t = this.cam.dist * 0.0025;
+      const x = cross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]), n = Math.hypot(...x), u: V3 = [x[0] / n, x[1] / n, x[2] / n];
+      put([p[0] + (d[0] * len) / 2, p[1] + (d[1] * len) / 2, p[2] + (d[2] * len) / 2], [u, d, cross(u, d)], [t, len, t], no, selected ? [0.8, 0.6, 0] : [0.35, 0.05, 0.04]);
     }
     for (const o of this.rig.objects) {
       // A ceiling is left out when looking down on the stage.

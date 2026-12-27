@@ -66,6 +66,8 @@ export interface Beam { pos: V3; dir: V3; color: V3; lens: number; /** tan of th
 export interface Gobo { slots: { key: string; turn: number }[]; blur: number }
 /** Lights a surface; `half` = half a tube's length along `axis` (0 = a point). */
 export interface Light extends Beam { axis: V3; half: number }
+/** Where a fixture points, lit or not (MA3 Show Lines). */
+export interface Aim { pos: V3; dir: V3; selected: boolean }
 /** One part of a real body (see body.ts). */
 export interface MeshPart { key: string; part: number; pos: V3; rot: Rot; color: V3; glow: V3 }
 export interface Body { round: boolean; pos: V3; rot: Rot; size: V3; color: V3; glow: V3 }
@@ -83,6 +85,8 @@ export class Rig {
   objects: { id: number; pos: V3; rot: Rot; size: V3 }[] = [];
   /** Selected fixtures are outlined yellow. */
   selected = new Set<number>();
+  /** Which fixtures show where they point. */
+  lines: 'off' | 'selected' | 'all' = 'off';
   /** Real bodies from GDTF files; a type without one gets a simple shape. */
   bodies = new Map<string, TypeBody>();
   private placed: Placed[] = [];
@@ -217,8 +221,8 @@ export class Rig {
   }
 
   /** What to draw at time t; `dt` seconds since the last frame. */
-  frame(t: number, dt: number): { beams: Beam[]; lights: Light[]; bodies: Body[]; meshes: MeshPart[] } {
-    const beams: Beam[] = [], lights: Light[] = [], bodies: Body[] = [], meshes: MeshPart[] = [];
+  frame(t: number, dt: number): { beams: Beam[]; lights: Light[]; bodies: Body[]; meshes: MeshPart[]; aims: Aim[] } {
+    const beams: Beam[] = [], lights: Light[] = [], bodies: Body[] = [], meshes: MeshPart[] = [], aims: Aim[] = [];
     this.moving = false;
     // DMX comes 25 times a second: glide to it, so 60 pictures a second look smooth.
     const k = 1 - Math.exp(-dt / 0.04);
@@ -226,14 +230,15 @@ export class Rig {
     for (const p of this.placed) {
       p.pan = glide(p.pan, p.toPan); p.tilt = glide(p.tilt, p.toTilt); p.angle = glide(p.angle, p.toAngle);
       const b = beams.length, l = lights.length;
-      this.lamp(p, t, beams, lights, bodies, meshes);
+      const aim = this.lamp(p, t, beams, lights, bodies, meshes), selected = this.selected.has(p.f.id);
+      if (aim && (this.lines === 'all' || (this.lines === 'selected' && selected))) aims.push({ ...aim, selected });
       if (p.units.length === 1 && lights.length > l) this.optics(p, t, dt, beams, b, lights, l);
     }
-    return { beams, lights, bodies, meshes };
+    return { beams, lights, bodies, meshes, aims };
   }
 
-  /** One fixture as it stands and shines now. */
-  private lamp(p: Placed, t: number, beams: Beam[], lights: Light[], bodies: Body[], meshes: MeshPart[]) {
+  /** One fixture as it stands and shines now; gives back where it points. */
+  private lamp(p: Placed, t: number, beams: Beam[], lights: Light[], bodies: Body[], meshes: MeshPart[]): Omit<Aim, 'selected'> | null {
     const { f, size } = p, { lens, lumens } = f.look, flux = lumens * FLUX;
     const on = this.selected.has(f.id);
     const grey: V3 = on ? [0.5, 0.4, 0.02] : [0.055, 0.055, 0.06], dark: V3 = on ? [0.35, 0.27, 0.01] : [0, 0, 0];
@@ -291,9 +296,10 @@ export class Rig {
         const sum = some.reduce((a, b) => add(a, b.color), [0, 0, 0] as V3), gap = sub(last.pos, first.pos), long = Math.hypot(...gap);
         lights.push({ ...first, pos: [first.pos[0] + gap[0] / 2, first.pos[1] + gap[1] / 2, first.pos[2] + gap[2] / 2], color: sum, lens: Math.max(first.lens, long ? 0.1 : 0), axis: long ? [gap[0] / long, gap[1] / long, gap[2] / long] : [1, 0, 0], half: long / 2 });
       }
-      return;
+      const all = cells.flat(), first = all[0];
+      return { dir: mulV(pose[first.part].rot, first.dir), pos: all.map((l) => add(pose[l.part].at, mulV(pose[l.part].rot, l.at))).reduce(add).map((v) => v / all.length) as V3 };
     }
-    if (p.shape === 'box') { box(p.pos, p.rot, size); return; }
+    if (p.shape === 'box') { box(p.pos, p.rot, size); return null; }
     if (p.shape === 'tube' || p.shape === 'bar') {
       const down = mulV(p.rot, [0, -1, 0]), n = colors.length;
       box(p.pos, p.rot, size);
@@ -307,7 +313,7 @@ export class Rig {
           bodies.push({ round: false, pos: at(i), rot: p.rot, size: wide ? [half * 2, 0.02, thick] : [thick, 0.02, half * 2], color: [0.3, 0.3, 0.3], glow: [c[0] * 1.6, c[1] * 1.6, c[2] * 1.6] });
           if (lit(c)) lights.push({ pos: at(i), dir: down, side: p.rot[0], color: c, lens, tan: Math.min(5, tan), flux, axis: long, half });
         });
-        return;
+        return { pos: p.pos, dir: down };
       }
       const d = Math.min(lens * 2.2, Math.max(size[0], size[2]) / n * 0.9);
       colors.forEach((c, i) => {
@@ -320,7 +326,7 @@ export class Rig {
         for (const c of part) for (let j = 0; j < 3; j++) sum[j] += c[j];
         if (lit(sum)) lights.push({ pos: at(i + (part.length - 1) / 2), dir: down, side: p.rot[0], color: sum, lens: 0.1, tan, flux, axis: long, half: (half * part.length) / n });
       }
-      return;
+      return { pos: p.pos, dir: down };
     }
     let rot = p.rot, pivot = p.pos;
     if (p.shape === 'head') {
@@ -341,5 +347,6 @@ export class Rig {
       beams.push(b);
       lights.push({ ...b, axis: [1, 0, 0], half: 0 });
     }
+    return { pos: front, dir };
   }
 }

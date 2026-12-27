@@ -102,8 +102,7 @@ selects rows by accident.
 
 The rig in 3D, live: bodies, beams, colours, zoom, pan and tilt, worked out
 from the DMX that goes out (MA3 **3D Viewer**). It only reads: it can't change
-the output, and it draws only while you can see it. On a small computer set **Pictures a second** to 30 in the
-window settings.
+the output, and it draws only while you can see it.
 
 Each fixture has the parts, lenses and 3D models of its GDTF file; a type
 without them gets a simple shape in its real size. Gobos show in the beam and
@@ -114,6 +113,20 @@ always in focus, and there are no shadows.
 - Drag turns the view. Two fingers, Shift or the right button slide it; pinch
   or the wheel zooms. The view is kept with the window.
 - Tap a fixture to select it. **Lasso** on: dragging selects.
+- **View**: **Fit** gets the whole stage in the picture and **Fit Selected**
+  the selected fixtures, both from where you look now. **Front**, **Side** and
+  **Top** turn to that side.
+- **Preview** appears in Blind and Preview: on shows what you prepare, off
+  shows the stage (MA3 **Follow Preview**).
+
+Window settings (≡), under the same headings as MA3:
+
+- **Rendering**: **Beam** (light in the haze), **Spot** (light on surfaces) and
+  **Ambient** (room light) change only the picture. On a small computer set
+  **Pictures a second** to 30.
+- **Label**: ID, name or both, on the selected or all fixtures.
+- **Misc**: **Direction lines** show where fixtures point, also at dimmer 0;
+  **Follow Preview** as above.
 
 **Setup** (as on MA3) puts things in place. It works on the selected
 fixtures, also when you select them in a sheet or the Groups pool:

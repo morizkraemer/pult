@@ -1629,6 +1629,9 @@ impl Engine {
             },
             "fixtures": self.last_frame.as_ref().map(|f| &f.fixtures),
             "blind_fixtures": self.blind_fixtures,
+            // The same as DMX, for the 3D window's Follow Preview. Never sent out.
+            "blind_dmx": self.blind_fixtures.as_ref().map(|v| pult_core::render::encode(&self.show, v)
+                .iter().map(|(u, buf)| (u.to_string(), json!(buf.to_vec()))).collect::<serde_json::Map<_, _>>()),
             // Cues kept out of date after an ingredient change (cooked cues).
             "stale_cues": self.stale_cues,
             "ask_recook": self.ask_recook,
@@ -2298,12 +2301,15 @@ mod tests {
         );
         e.last_frame = Some(f);
         assert!(e.snapshot()["blind_fixtures"].is_object());
+        assert_ne!(e.snapshot()["blind_dmx"]["1"][0], 0, "the 3D's preview");
+        assert_eq!(e.snapshot()["dmx"]["1"][0], 0);
         cmd(&mut e, r#"{"cmd":"preview","sequence":1,"cue":3}"#).unwrap();
         assert!(cmd(&mut e, r#"{"cmd":"preview","sequence":1,"cue":9}"#).is_err());
         cmd(&mut e, r#"{"cmd":"preview","sequence":null}"#).unwrap();
         cmd(&mut e, r#"{"cmd":"blind","on":false}"#).unwrap();
         e.last_frame = Some(e.frame());
         assert!(e.blind_fixtures.is_none());
+        assert!(e.snapshot()["blind_dmx"].is_null());
         assert_eq!(e.last_frame.as_ref().unwrap().universes[&1][0], 255);
 
         // Freeze holds the frame even when the programmer changes.

@@ -12,6 +12,7 @@
   import { rights } from '../lib/rights.svelte';
   import { screens } from '../lib/screen.svelte';
   import { calc } from '../lib/calc.svelte';
+  import PickDropdown from '../components/PickDropdown.svelte';
   import { patchDraft } from '../lib/patchDraft.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
   import type { WindowSettings } from '../lib/layout';
@@ -72,6 +73,15 @@
   }
 
   $effect(() => { post?.({ cap: Number(settings.fps ?? 0) }); });
+  // MA3 Rendering: Beam, Spot and Ambient (defaults as in registry.ts).
+  const part = (v: unknown, otherwise: number) => Number(v ?? otherwise) / 100;
+  const light = $derived({ beam: part(settings.beam, 100), spot: part(settings.spot, 100), room: part(settings.ambient, 30) * 10 });
+  $effect(() => { post?.({ light: { ...light } }); });
+  const lines = $derived((settings.lines ?? 'off') as Rig['lines']);
+  $effect(() => { post?.({ lines }); });
+  // MA3 Follow Preview: in Blind or Preview the window shows that instead of the stage.
+  const previewing = $derived(!!engine.snap?.blind_dmx);
+  const preview = $derived(settings.preview === true);
   let sentFixtures = '';
   $effect(() => {
     if (!post || !show) return;
@@ -105,7 +115,7 @@
   $effect(() => { post?.({ selected: selKey ? selKey.split(',').map(Number) : [] }); });
   const sentDmx = new Map<string, number[]>();
   $effect(() => {
-    const dmx = engine.snap?.dmx as Record<string, number[]> | undefined;
+    const dmx = (preview && engine.snap?.blind_dmx) || engine.snap?.dmx;
     if (!post || !dmx) return;
     const news: [number, Uint8Array][] = [];
     for (const [u, b] of Object.entries(dmx)) {
@@ -165,6 +175,19 @@
   function saveCam() { saving = undefined; screens.setWindowSettings(id, { cam: [cam.yaw, cam.pitch, cam.dist, ...cam.target].map((v) => Math.round(v * 100) / 100).join() }); }
   onDestroy(() => clearTimeout(saving));
   const view = (yaw: number, pitch: number) => turn(frame(corners, W / H, yaw, pitch));
+  let viewAt = $state<DOMRect | null>(null);
+  const VIEWS: { words: string; name: string; note?: string }[] = [{ words: 'fit', name: 'Fit', note: 'the whole stage' }, { words: 'selected', name: 'Fit Selected' }, { words: 'front', name: 'Front' }, { words: 'side', name: 'Side' }, { words: 'top', name: 'Top' }];
+  function setView(v: string) {
+    viewAt = null;
+    // Fit keeps the direction you look in, as on MA3.
+    if (v === 'fit') turn(frame(corners, W / H, cam.yaw, cam.pitch));
+    else if (v === 'selected') { if (chosenPlaces.length) turn(frame(chosenPlaces.map((p) => toView(p.position)), W / H, cam.yaw, cam.pitch, false)); }
+    else view(...({ front: [0, 8], side: [90, 8], top: [0, 89] } as Record<string, [number, number]>)[v]);
+  }
+  function label(id: number) {
+    const name = byId.get(id)?.name ?? '';
+    return settings.label === 'name' ? name || String(id) : settings.label === 'both' ? `${id} ${name}` : String(id);
+  }
   const zoomed = (f: number, c = cam): Camera => ({ ...c, dist: Math.max(1.5, Math.min(60, c.dist * f)) });
   function slid(dx: number, dy: number, c = cam): Camera {
     const k = c.dist / Math.max(200, H * 1.2), a = (c.yaw * Math.PI) / 180, s = Math.sin((c.pitch * Math.PI) / 180), u = Math.cos((c.pitch * Math.PI) / 180);
@@ -399,14 +422,16 @@
     object = n;
   }
   function removeObject() { edit({ op: 'delete_stage_objects', ids: [object] }); object = null; }
+  const labelled = $derived(setup || settings.labels === 'all' ? spots : settings.labels === 'selected' ? spots.filter((s) => selection.includes(s.p.fixture)) : []);
 </script>
 
+{#if viewAt}<PickDropdown at={viewAt} onclose={() => (viewAt = null)} spec={() => ({ title: 'View', numbers: false, choices: VIEWS.filter((v) => v.words !== 'selected' || chosenPlaces.length).map((v) => ({ ...v, no: '', on: false })), onpick: (w) => w && setView(w) })} />{/if}
 <div class="s3" class:beside class:setup bind:clientWidth={winW} bind:clientHeight={winH}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="pic" bind:this={el} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={down} oncontextmenu={(e) => e.preventDefault()} {@attach wheel}>
     <canvas {@attach stage}></canvas>
-    {#if setup}
-      {#each spots as s (s.p.fixture)}<span class="fid m" class:on={selection.includes(s.p.fixture)} style="transform:translate({s.x}px,{s.y}px) translate(-50%,-50%)">{s.p.fixture}</span>{/each}
+    {#if labelled.length}
+      {#each labelled as s (s.p.fixture)}<span class="fid m" class:on={selection.includes(s.p.fixture)} style="transform:translate({s.x}px,{s.y}px) translate(-50%,-50%)">{label(s.p.fixture)}</span>{/each}
     {/if}
     {#if box}<div class="lasso" style="left:{Math.min(box.x0, box.x1)}px;top:{Math.min(box.y0, box.y1)}px;width:{Math.abs(box.x1 - box.x0)}px;height:{Math.abs(box.y1 - box.y0)}px"></div>{/if}
     {#if error}<div class="msg err">3D can't draw here: {error}</div>
@@ -415,6 +440,8 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="float" onpointerdown={(e) => e.stopPropagation()}>
         <button type="button" class="tile c fk" class:sel={lasso} aria-pressed={lasso} title="On: dragging selects fixtures. Off: dragging turns the view" onclick={() => (lasso = !lasso)}>Lasso</button>
+        <button type="button" class="tile c fk" aria-haspopup="listbox" onclick={(e) => (viewAt = viewAt ? null : e.currentTarget.getBoundingClientRect())}>View ▾</button>
+        {#if previewing}<button type="button" class="tile c fk" class:sel={preview} aria-pressed={preview} title="MA3 Follow Preview. On: shows Blind or Preview. Off: shows the stage" onclick={() => screens.setWindowSettings(id, { preview: !preview })}>Preview</button>{/if}
         {#if rights.canProgram}<button type="button" class="tile c fk" class:sel={setup} aria-pressed={setup} title="MA3 Setup: place fixtures, add floors and boxes" onclick={() => { setup = !setup; object = null; }}>{setup ? 'Done' : 'Setup'}</button>{/if}
       </div>
     {/if}
@@ -447,9 +474,10 @@
   .s3.beside { flex-direction: row; }
   .pic { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; touch-action: none; user-select: none; }
   canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
-  .float { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; }
+  .float { position: absolute; top: 6px; right: 6px; left: 6px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; pointer-events: none; }
+  .float > * { pointer-events: auto; }
   .fk { height: 34px; width: auto; min-width: 60px; padding: 0 12px; opacity: .85; }
-  .fid { position: absolute; left: 0; top: 0; padding: 0 3px; font-size: 10px; line-height: 14px; background: #000a; color: #cfcfcf; border: 1px solid #555; border-radius: 2px; pointer-events: none; }
+  .fid { max-width: 130px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; position: absolute; left: 0; top: 0; padding: 0 3px; font-size: 10px; line-height: 14px; background: #000a; color: #cfcfcf; border: 1px solid #555; border-radius: 2px; pointer-events: none; }
   .fid.on { color: var(--sel); border-color: var(--sel-line); background: var(--sel-bg); z-index: 1; }
   .lasso { position: absolute; border: 1px solid var(--sel); background: #ffd60014; pointer-events: none; }
   .msg { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 44px 12px 12px; color: var(--dim); font-size: 12px; pointer-events: none; }

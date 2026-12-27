@@ -383,6 +383,8 @@ export interface Snapshot {
   fixtures: Record<string, AttributeValues> | null;
   /** While Blind or Preview is on: what the programmer (and preview cue) would look like. */
   blind_fixtures?: Record<string, AttributeValues> | null;
+  /** The same as DMX (3D window: Follow Preview); never sent out. */
+  blind_dmx?: Record<string, number[]> | null;
   /** Cues whose cooked lines no longer match their recipes (a group or preset changed), kept as stored. */
   stale_cues?: StaleCue[];
   ask_recook?: boolean;

@@ -57,7 +57,9 @@ export interface SettingDef { key: string; label: string; choices: (show: Show |
   /** One short line under the setting. */
   hint?: string;
   /** A typed number (opens the calculator) instead of choices only; the choices are quick picks beside it. */
-  number?: { min: number; max: number } }
+  number?: { min: number; max: number };
+  /** A slider in percent (no choices). The pop-up then opens beside the window, so the change is seen. */
+  slider?: { min: number; max: number } }
 
 export interface WindowDef {
   type: WindowType;
@@ -269,8 +271,21 @@ export const WINDOWS: WindowDef[] = [
   // MA3 3D Viewer: the rig live, Setup places fixtures and stage objects. `cam` = the window's own view.
   { type: 'stage-3d', name: '3D', min: { w: 3, h: 2 }, body: Stage3d,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
-    settings: [{ key: 'fps', label: 'Pictures a second', default: 0, hint: '30 is easier on a small computer.',
-      choices: () => [{ value: 0, label: 'As fast as the screen' }, { value: 30, label: '30' }] }] },
+    // MA3 3D Viewer settings: tabs Rendering, Label and Misc.
+    settings: [
+      { key: 'beam', label: 'Beam', section: 'Rendering', default: 100, hint: 'Light in the haze.', slider: { min: 0, max: 200 }, choices: () => [] },
+      { key: 'spot', label: 'Spot', section: 'Rendering', default: 100, hint: 'Light on floors, walls and fixtures.', slider: { min: 0, max: 200 }, choices: () => [] },
+      { key: 'ambient', label: 'Ambient', section: 'Rendering', default: 30, hint: 'Room light. Setup always has it on.', slider: { min: 0, max: 100 }, choices: () => [] },
+      { key: 'fps', label: 'Pictures a second', section: 'Rendering', default: 0, hint: '30 is easier on a small computer.',
+        choices: () => [{ value: 0, label: 'As fast as the screen' }, { value: 30, label: '30' }] },
+      { key: 'labels', label: 'Labels', section: 'Label', default: 'off', hint: 'Setup shows them all.',
+        choices: () => [{ value: 'off', label: 'Off' }, { value: 'selected', label: 'Selected' }, { value: 'all', label: 'All' }] },
+      { key: 'label', label: 'Text', section: 'Label', default: 'id',
+        choices: () => [{ value: 'id', label: 'ID' }, { value: 'name', label: 'Name' }, { value: 'both', label: 'ID + name' }] },
+      { key: 'lines', label: 'Direction lines', section: 'Misc', default: 'off', hint: 'Where fixtures point, also at dimmer 0.',
+        choices: () => [{ value: 'off', label: 'Off' }, { value: 'selected', label: 'Selected' }, { value: 'all', label: 'All' }] },
+      { key: 'preview', label: 'Follow Preview', section: 'Misc', default: false, hint: 'In Blind and Preview: show that, not the stage.',
+        choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On' }] }] },
   { type: 'clock', name: 'Clock', min: { w: 2, h: 1 }, body: Clock },
   // Pult addition: the DJ's Pro DJ Link players, as linkscope sees them.
   { type: 'decks', name: 'DJ decks', min: { w: 3, h: 2 }, body: Decks,

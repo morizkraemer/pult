@@ -17,6 +17,7 @@
   import Help from './Help.svelte';
   import SequenceSettings from './SequenceSettings.svelte';
   import { picker, PICKER_MODES } from '../lib/pickerState.svelte';
+  import { latest } from '../lib/frame';
   import { calc } from '../lib/calc.svelte';
   import { ui } from '../lib/ui.svelte';
 
@@ -49,6 +50,7 @@
   });
 
   // ---- Window settings
+  const slide = latest((s: { id: string; set: WindowSettings }) => screens.setWindowSettings(s.id, s.set));
   const win = $derived(p?.kind === 'settings' ? screens.window(p.window) : undefined);
   const def = $derived(win ? windowDef(win.type) : undefined);
   // The window's own settings first, grouped by section; Title bar / Font size last under "Window".
@@ -116,8 +118,8 @@
     <div class="foot dim">Backup, Patch, Output configuration, Input mapping, Network and Configure display are in the Menu, not windows.</div>
   </div>
 {:else if p?.kind === 'settings' && win}
-  {@const beside = def?.panel ? screens.screen.grid.cols - win.x - win.w - win.x : null}
-  <!-- A window with a panel is seen changing: the pop-up opens beside it. -->
+  {@const beside = def?.panel || def?.settings?.some((d) => d.slider) ? screens.screen.grid.cols - win.x - win.w - win.x : null}
+  <!-- A window with a panel or sliders is seen changing: the pop-up opens beside it. -->
   <div class="pop" class:right={beside !== null && beside > 0} class:left={beside !== null && beside <= 0} role="dialog" aria-label="Window settings">
     <div class="ph">Settings · {def?.title?.(win, engine.show) ?? def?.name ?? win.type}<span style="flex:1"></span>
       <button type="button" class="btn red" onclick={() => screens.deleteWindow(win.id)}>Delete window</button>
@@ -132,6 +134,13 @@
             {#each d.choices(engine.show) as c}
               <button type="button" class="btn" class:on={cur === c.value} onclick={() => screens.setWindowSettings(win.id, { [d.key]: c.value })}>{c.label}</button>
             {/each}
+            {#if d.slider}
+              {@const sl = d.slider}
+              <input type="range" min={sl.min} max={sl.max} step="5" value={Number(cur)} aria-label={d.label} oninput={(e) => slide.push({ id: win.id, set: { [d.key]: +e.currentTarget.value } })} onchange={() => slide.flush()} />
+              <button type="button" class="btn num" aria-label="Type {d.label}"
+                onclick={(e) => calc.open({ title: d.label, unit: '%', value: Number(cur), min: sl.min, max: sl.max, integer: true, anchor: (e.currentTarget as Element).getBoundingClientRect(),
+                  apply: (v) => screens.setWindowSettings(win.id, { [d.key]: Math.min(sl.max, Math.max(sl.min, Math.round(v))) }) })}>{cur} %</button>
+            {/if}
             {#if d.number}
               {@const nr = d.number}
               <button type="button" class="btn num" class:on={!d.choices(engine.show).some((c) => c.value === cur)} aria-label="Type {d.label}"
@@ -264,6 +273,7 @@
   .row .k small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.25; color: var(--dim); }
   .sec { padding: 14px 12px 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); border-bottom: 1px solid #242424; }
   .row.warn { color: var(--sel); }
+  .opts input[type=range] { width: 190px; height: 40px; accent-color: var(--sel); }
   .opts { display: flex; flex-wrap: wrap; gap: 4px; }
   input { height: 36px; flex: 1; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; font-size: 13px; user-select: text; }
   input.num { flex: none; width: 100px; }

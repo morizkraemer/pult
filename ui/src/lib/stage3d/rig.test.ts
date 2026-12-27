@@ -47,4 +47,16 @@ describe('gobos, prism and frost in 3D', () => {
     expect(out[32 * n + 1]).toBe(0);
     expect(out[32 * n + 32]).toBe(255);
   });
+  it('shows where a dark fixture points, for the asked ones', () => {
+    const r = new Rig();
+    r.setFixtures([spot]); r.setDmx([[1, new Uint8Array(8)]]);
+    expect(r.frame(0, 0.02).aims).toEqual([]);
+    r.lines = 'selected';
+    expect(r.frame(0, 0.02).aims).toEqual([]);
+    r.selected.add(1);
+    const { aims, beams } = r.frame(0, 0.02);
+    expect(beams).toEqual([]);
+    expect(aims[0].selected).toBe(true);
+    expect(aims[0].dir[1]).toBeCloseTo(-1);
+  });
 });

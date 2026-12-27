@@ -82,12 +82,13 @@ export function hitBox(r: Ray, pos: V3, rot: Rot, size: V3): number | null {
   return near <= far ? near : null;
 }
 
-/** The view (the audience's when not given) with all these points (drawing coordinates) in the picture. */
-export function frame(points: V3[], aspect: number, yaw = 0, pitch = 8): Camera {
+/** The view (the audience's when not given) with all these points (drawing coordinates) in the picture; `floor`: and the floor below them. */
+export function frame(points: V3[], aspect: number, yaw = 0, pitch = 8, floor = true): Camera {
   const ps: V3[] = points.length ? points : [[-4, 0, 2], [4, 4, -4]];
   const lo = [0, 1, 2].map((i) => Math.min(...ps.map((p) => p[i]))), hi = [0, 1, 2].map((i) => Math.max(...ps.map((p) => p[i])));
-  const cam: Camera = { yaw, pitch, dist: 4, target: [(lo[0] + hi[0]) / 2, (Math.min(lo[1], 0) + hi[1]) / 2, (lo[2] + hi[2]) / 2] };
-  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((k): V3 => [k & 1 ? hi[0] : lo[0], k & 2 ? hi[1] : Math.min(lo[1], 0), k & 4 ? hi[2] : lo[2]]);
+  if (floor) lo[1] = Math.min(lo[1], 0);
+  const cam: Camera = { yaw, pitch, dist: 4, target: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2] };
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((k): V3 => [k & 1 ? hi[0] : lo[0], k & 2 ? hi[1] : lo[1], k & 4 ? hi[2] : lo[2]]);
   const fits = () => corners.every((p) => { const q = project(cam, aspect, 1, p); return !!q && q[0] > 0.06 * aspect && q[0] < 0.94 * aspect && q[1] > 0.08 && q[1] < 0.92; });
   while (!fits() && cam.dist < 60) cam.dist *= 1.08;
   return cam;
