@@ -1083,16 +1083,16 @@
   {#if edit && stored}
     <!-- Setup: one row. Tapping an element picks it and opens its editor on the right. -->
     <div class="bar">
-      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}><span class="iw">+ Add <Icon n="down" /></span></button>
+      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}><span class="iw"><Icon n="plus" /> Add <Icon n="down" /></span></button>
       <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}><span class="iw">Arrange <Icon n="down" /></span></button>
-      <button type="button" class="tile c tool" disabled={!pickedItems.some((i) => !isFixture(i))} title="Copies of the picked elements, placed right of them" onclick={duplicatePicked}>Duplicate</button>
-      <button type="button" class="tile c tool" disabled={!picked.length || layouts.length < 2} title="Copies of the picked elements into another layout" onclick={(e) => (dd = { title: `Copy ${picked.length} to layout`, at: e.currentTarget.getBoundingClientRect(), rows: () => layouts.filter((l) => l.id !== stored.id).map((l) => ({ id: l.id, name: l.name })), isOn: () => false, fn: (n) => copyPickedTo(Number(n)), multi: false, empty: 'No other layout yet.' })}><span class="iw">Copy to <Icon n="down" /></span></button>
+      <button type="button" class="tile c tool" disabled={!pickedItems.some((i) => !isFixture(i))} title="Copies of the picked elements, placed right of them" onclick={duplicatePicked}><span class="iw"><Icon n="duplicate" /> Duplicate</span></button>
+      <button type="button" class="tile c tool" disabled={!picked.length || layouts.length < 2} title="Copies of the picked elements into another layout" onclick={(e) => (dd = { title: `Copy ${picked.length} to layout`, at: e.currentTarget.getBoundingClientRect(), rows: () => layouts.filter((l) => l.id !== stored.id).map((l) => ({ id: l.id, name: l.name })), isOn: () => false, fn: (n) => copyPickedTo(Number(n)), multi: false, empty: 'No other layout yet.' })}><span class="iw"><Icon n="copy" /> Copy to <Icon n="down" /></span></button>
       {#if pickedItems.length === 1 && (pickedItems[0].menu?.length ?? 0) > 1}
         <button type="button" class="tile c tool" title="One element per object again" onclick={splitPicked}>Split menu</button>
       {:else if pickedItems.length > 1 && pickedItems.every((i) => i.obj && i.obj.kind === pickedItems[0].obj?.kind)}
         <button type="button" class="tile c tool" title="The picked elements become one element; a tap opens the list" onclick={combinePicked}>Make menu</button>
       {/if}
-      <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
+      <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}><span class="iw"><Icon n="trash" /> Remove{picked.length > 1 ? ` ${picked.length}` : ''}</span></button>
       <span style="flex:1"></span>
       <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}><span class="iw">Layout <Icon n="down" /></span></button>
       <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; }}>Done</button>
@@ -1109,16 +1109,16 @@
       </div>
     {:else if menu === 'arrange'}
       <div class="bar sub">
-        <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}>Line</button>
-        <button type="button" class="tile c tool" onclick={() => arrangeSel('grid')}>Grid</button>
-        <button type="button" class="tile c tool" onclick={() => arrangeSel('circle')}>Circle</button>
-        <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'Top view of the patch\'s 3D positions' : 'No 3D positions in the patch yet'} onclick={arrangeStage}>From stage (3D)</button>
+        <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}><span class="iw"><Icon n="line" size={18} accent="var(--sel)" /> Line</span></button>
+        <button type="button" class="tile c tool" onclick={() => arrangeSel('grid')}><span class="iw"><Icon n="grid" size={18} accent="var(--sel)" /> Grid</span></button>
+        <button type="button" class="tile c tool" onclick={() => arrangeSel('circle')}><span class="iw"><Icon n="circle" size={18} accent="var(--sel)" /> Circle</span></button>
+        <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'Top view of the patch\'s 3D positions' : 'No 3D positions in the patch yet'} onclick={arrangeStage}><span class="iw"><Icon n="fromStage" size={18} accent="var(--sel)" /> From stage (3D)</span></button>
         <span class="hint dim">{picked.length ? `${picked.length} picked, in pick order` : 'the selected fixtures, in selection order'}</span>
       </div>
       <div class="bar sub">
         <span class="hint">Align</span>
         {#each ALIGN_KEYS as [a, l, icon] (a)}
-          <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a)}><Icon n={icon} size={18} />{l}</button>
+          <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a)}><Icon n={icon} size={18} accent="var(--sel)" />{l}</button>
         {/each}
       </div>
     {:else if menu === 'layout'}
@@ -1158,7 +1158,7 @@
     {#if !edit}
       <!-- Live: no bars, the plan gets the whole window. Which layout = the Layouts pool / Layout n. -->
       <div class="float">
-        {#if manual && !locked}<button type="button" class="tile c fk" title="Fit the layout to the window" onclick={fitView}>Fit</button>{/if}
+        {#if manual && !locked}<button type="button" class="tile c fk" title="Fit the layout to the window" onclick={fitView}><span class="iw"><Icon n="fit" /> Fit</span></button>{/if}
         {#if rights.canProgram && !locked}<button type="button" class="tile c fk" title={locked ? 'Lock Position is on: elements can be picked and edited, not moved' : 'MA3 Setup: add, move and edit elements'} onclick={() => { edit = true; confirmDelete = false; menu = null; }}>Setup{#if locked} <Icon n="lock" />{/if}</button>{/if}
       </div>
     {/if}
