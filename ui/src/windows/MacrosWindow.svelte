@@ -11,7 +11,7 @@
   import type { SwipeTarget } from '../lib/swipey.svelte';
 
   let { settings = {}, head }: { settings?: WindowSettings; head?: PoolHead } = $props();
-  const tiles = $derived<Tile[]>(ui.macros.map((m) => ({ id: m.id, label: m.name || `Macro ${m.id}`, look: findLook(engine.show, m.appearance), cols: [String(m.lines.length), m.lines[0] ?? ''], state: ui.runningMacros.includes(m.id) ? 'run' : '' })));
+  const tiles = $derived<Tile[]>(ui.macros.map((m) => ({ id: m.id, label: m.name || `Macro ${m.id}`, look: findLook(engine.show, m.appearance), cols: [String(m.lines.length), m.lines[0]?.cmd ?? ''], state: ui.runningMacros.includes(m.id) ? 'run' : '' })));
   const columns = $derived(settings.columns === undefined || settings.columns === 'auto' ? 0 : Number(settings.columns));
 
   const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Macro ${t.id}`, name: t.label, empty,

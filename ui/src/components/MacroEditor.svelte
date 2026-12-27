@@ -1,22 +1,23 @@
 <script lang="ts">
   // Edit Macro n: name and command lines, one per row, run top to bottom.
+  import { waitSeconds, type MacroLine } from '../lib/macros';
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
 
   let { id }: { id: number } = $props();
   const stored = $derived(ui.macros.find((m) => m.id === id));
   let name = $state('');
-  let lines = $state<string[]>([]);
+  let lines = $state<MacroLine[]>([]);
   let loaded = $state(-1);
   let msg = $state<{ text: string; error: boolean } | null>(null);
   let confirmDelete = $state(false);
   $effect(() => {
-    if (stored && loaded !== id) { name = stored.name; lines = [...stored.lines]; loaded = id; }
+    if (stored && loaded !== id) { name = stored.name; lines = stored.lines.map((l) => ({ ...l })); loaded = id; }
   });
 
   const dirty = $derived(!!stored && (name !== stored.name || JSON.stringify(lines) !== JSON.stringify(stored.lines)));
   const close = () => (screens.popup = null);
-  const current = () => ({ id, name: name.trim() || `Macro ${id}`, lines: lines.map((l) => l.trim()).filter(Boolean) });
+  const current = () => ({ id, name: name.trim() || `Macro ${id}`, lines: lines.map((l) => ({ ...l, cmd: l.cmd.trim() })).filter((l) => l.cmd) });
   async function save(andClose = false) {
     try {
       await ui.putMacro(current());
@@ -50,10 +51,14 @@
     <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
   <label class="row"><span class="k">Name</span><input type="text" bind:value={name} placeholder="Macro {id}" /></label>
   <div class="lines">
-    {#each lines as _, i}
+    {#each lines as l, i}
       <div class="ln">
         <span class="m dim n">{i + 1}</span>
-        <input class="m" type="text" bind:value={lines[i]} placeholder="Group 4 At Preset 4.11" aria-label="Line {i + 1}" />
+        <input class="m" type="text" bind:value={l.cmd} placeholder="Group 4 At Preset 4.11" aria-label="Line {i + 1}" />
+        {#if waitSeconds(l.cmd) === null}
+          <button type="button" class="btn sm ex" class:on={l.execute} aria-pressed={l.execute} aria-label="Execute line {i + 1}"
+            title={l.execute ? 'Runs right away' : 'Only typed on the command line: finish it or press Please'} onclick={() => (l.execute = !l.execute)}>Execute</button>
+        {:else}<span class="ex"></span>{/if}
         <button type="button" class="btn sm" onclick={() => moveLine(i, -1)} aria-label="Move line {i + 1} up">↑</button>
         <button type="button" class="btn sm" onclick={() => moveLine(i, 1)} aria-label="Move line {i + 1} down">↓</button>
         <button type="button" class="btn sm" onclick={() => (lines = lines.filter((_, k) => k !== i))} aria-label="Delete line {i + 1}">✕</button>
@@ -63,16 +68,16 @@
     {/each}
   </div>
   <div class="acts">
-    <button type="button" class="btn" onclick={() => (lines = [...lines, ''])}>Add line</button>
-    <button type="button" class="btn" disabled={!lastCommand} onclick={() => (lines = [...lines, lastCommand])} title={lastCommand}>Add last command</button>
-    <button type="button" class="btn" onclick={() => (lines = [...lines, 'Wait 1'])}>Add wait</button>
+    <button type="button" class="btn" onclick={() => (lines = [...lines, { cmd: '', execute: true }])}>Add line</button>
+    <button type="button" class="btn" disabled={!lastCommand} onclick={() => (lines = [...lines, { cmd: lastCommand, execute: true }])} title={lastCommand}>Add last command</button>
+    <button type="button" class="btn" onclick={() => (lines = [...lines, { cmd: 'Wait 1', execute: true }])}>Add wait</button>
     <span style="flex:1"></span>
     <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again to delete' : 'Delete'}</button>
     <button type="button" class="btn" onclick={run}>Run</button>
     <button type="button" class="btn on" onclick={() => save(true)}>{dirty ? 'Save' : 'Done'}</button>
   </div>
   {#if msg}<div class="foot {msg.error ? 'err' : 'pb'}">{msg.text}</div>{/if}
-  <div class="foot dim">Any command line works. "Wait 2" pauses two seconds. A line that fails stops the macro.</div>
+  <div class="foot dim">Any command line works. "Wait 2" pauses two seconds. A line that fails stops the macro. Execute off: the line is only typed, to finish with a tap or Please.</div>
 </div>
 
 <style>
@@ -85,9 +90,10 @@
   .lines { padding: 6px 12px; display: flex; flex-direction: column; gap: 4px; }
   .ln { display: flex; gap: 4px; align-items: center; }
   .n { width: 22px; text-align: right; }
-  input { height: 36px; flex: 1; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; font-size: 13px; user-select: text; }
+  input { height: 36px; flex: 1; min-width: 0; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; font-size: 13px; user-select: text; }
   .btn { height: 40px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
   .btn.sm { height: 36px; padding: 0; }
+  .ex { width: 72px; flex: none; }
   .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
   .acts { display: flex; gap: 4px; padding: 8px 12px; flex-wrap: wrap; }

@@ -169,6 +169,7 @@ A macro is a list of command lines run one after another.
 | Make or edit | `Edit Macro 2` or `Store Macro 2`, then type lines in the editor |
 | Run | `Macro 2` or tap its tile in the *Macros* pool |
 | Wait inside a macro | a line `Wait 2` |
+| Only type a line, don't run it | turn **Execute** off on that line; `Group 4 At` then sits on the command line until you tap a preset, or finish it and press **Please** |
 | Rename, delete | `Label Macro 2 "Reset"`, `Delete Macro 2` |
 | Stop a running macro | **Off** in *Running playbacks* |
 

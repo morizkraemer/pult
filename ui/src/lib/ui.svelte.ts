@@ -474,8 +474,8 @@ class Ui {
   }
   async putMacro(m: Macro) { await this.saveMacros(putMacro(this.macros, m)); }
 
-  /** Runs a macro's lines in order; "Wait n" pauses. Stops at the first
-   * error. `depth` counts macros calling macros along one chain. */
+  /** Runs a macro's lines in order; "Wait n" pauses, Execute off only types
+   * the line. Stops at the first error. `depth` counts macros calling macros along one chain. */
   async runMacro(id: number, depth = 0, macro?: Macro) {
     const m = macro ?? this.macros.find((x) => x.id === id);
     if (!m) throw new Error(`no macro ${id}`);
@@ -485,10 +485,13 @@ class Ui {
     try {
       for (const [i, line] of m.lines.entries()) {
         if (this.stopping.has(id)) break;
-        if (!line.trim()) continue;
-        const wait = waitSeconds(line);
+        const cmd = line.cmd.trim();
+        if (!cmd) continue;
+        const wait = waitSeconds(cmd);
         if (wait !== null) { await new Promise((r) => setTimeout(r, wait * 1000)); continue; }
-        if (!(await this.run(line, true, depth + 1))) throw new Error(`Macro ${id} line ${i + 1}: ${this.echo.text}`);
+        // MA3 Execute off: the line waits on the command line for a tap or Please.
+        if (!line.execute) { this.line = cmd; continue; }
+        if (!(await this.run(cmd, true, depth + 1))) throw new Error(`Macro ${id} line ${i + 1}: ${this.echo.text}`);
       }
     } finally {
       const k = this.runningMacros.indexOf(id);
