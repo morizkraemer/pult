@@ -3,10 +3,10 @@
   // Pop-ups on top of the screen: Add window, window settings, Store view.
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
-  import { placeResized, type WindowSettings } from '../lib/layout';
-  import { COMMON_SETTINGS, PICKER, PICK_TABS, pickAll, pickLabel, settingValue, windowDef, type PickEntry, type PickTab } from '../windows/registry';
-  import type { WindowType } from '../lib/layout';
+  import { type WindowSettings } from '../lib/layout';
+  import { COMMON_SETTINGS, settingValue, windowDef } from '../windows/registry';
   import { PRESET_POOLS } from '../lib/types';
+  import AddWindow from './AddWindow.svelte';
   import ExecutorConfig from './ExecutorConfig.svelte';
   import MacroEditor from './MacroEditor.svelte';
   import AppearanceEditor from './AppearanceEditor.svelte';
@@ -24,30 +24,6 @@
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
   let veilDown = false;
-
-  // ---- Add window (tabs and sections as on MA3, see PICKER)
-  let tab = $state<PickTab>('Common');
-  let find = $state('');
-  type Item = { label: string; note: string; pult: boolean; add: () => void };
-  const items = $derived.by<{ name?: string; items: Item[] }[]>(() => {
-    if (p?.kind !== 'add') return [];
-    const rect = p.rect;
-    // A window drawn smaller than its minimum grows to it where there is room
-    // (a 3 × 2 phaser editor is unusable); the drawn size is the floor.
-    const add = (type: WindowType, settings?: WindowSettings) => () => {
-      const min = windowDef(type)?.min ?? { w: 1, h: 1 };
-      const s = screens.screen;
-      const r = rect.w >= min.w && rect.h >= min.h && rect.w * rect.h >= (min.cells ?? 1) ? rect
-        : placeResized(rect, Math.max(rect.w, min.w), Math.max(rect.h, min.h), s.grid, s.windows, { w: rect.w, h: rect.h, cells: min.cells });
-      screens.addWindow(type, r, settings);
-    };
-    const item = (e: PickEntry): Item => ({ label: pickLabel(e), note: e.ma3 ?? (e.pult ? 'Pult' : ''), pult: !!e.pult, add: add(e.type, e.settings) });
-    if (tab === 'All') {
-      const q = find.trim().toLowerCase();
-      return [{ items: pickAll().filter((e) => !q || pickLabel(e).toLowerCase().includes(q) || (e.ma3 ?? '').toLowerCase().includes(q)).map(item) }];
-    }
-    return PICKER[tab].map((sec) => ({ name: sec.name, items: sec.items.map(item) }));
-  });
 
   // ---- Window settings
   const slide = latest((s: { id: string; set: WindowSettings }) => screens.setWindowSettings(s.id, s.set));
@@ -98,25 +74,7 @@
 {/if}
 
 {#if p?.kind === 'add'}
-  <!-- Beside the drawn rectangle, not over it: on the side with more free columns. -->
-  {@const g = screens.screen.grid}
-  <div class="pop add" class:right={p.rect.x < g.cols - p.rect.x - p.rect.w} class:left={p.rect.x > g.cols - p.rect.x - p.rect.w} role="dialog" aria-label="Add window">
-    <div class="ph">Add window <span class="dim">at {p.rect.x + 1},{p.rect.y + 1} · {p.rect.w} × {p.rect.h} cells</span><span style="flex:1"></span>
-      <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
-      <button type="button" class="btn" onclick={() => { screens.popup = null; screens.menu = 'display'; }}>Configure display</button>
-      <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
-    <div class="tabs">{#each PICK_TABS as t}<button type="button" class="tab" class:on={tab === t} onclick={() => (tab = t)}>{t}</button>{/each}
-      {#if tab === 'All'}<span style="flex:1"></span><input class="find" placeholder="Filter" bind:value={find} aria-label="Filter windows" />{/if}</div>
-    <div class="items-wrap" use:scrollbar>
-      {#each items as sec}
-        {#if sec.name}<div class="sec">{sec.name}</div>{/if}
-        <div class="items">
-          {#each sec.items as it}<button type="button" class="tile" class:pult={it.pult} onclick={it.add}><span class="n">{it.note}</span><span class="l">{it.label}</span></button>{/each}
-        </div>
-      {/each}
-    </div>
-    <div class="foot dim">Backup, Patch, Output configuration, Input mapping, Network and Configure display are in the Menu, not windows.</div>
-  </div>
+  <AddWindow rect={p.rect} />
 {:else if p?.kind === 'settings' && win}
   {@const beside = def?.panel || def?.settings?.some((d) => d.slider) ? screens.screen.grid.cols - win.x - win.w - win.x : null}
   <!-- A window with a panel or sliders is seen changing: the pop-up opens beside it. -->
@@ -232,8 +190,6 @@
   .veil { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .35); }
   .pop { position: fixed; z-index: 21; left: 50%; top: 12%; transform: translateX(-50%); width: min(720px, 94vw); max-height: 80vh; overflow: auto;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
-  /* One fixed size: switching tabs never resizes it. */
-  .pop.add { height: min(560px, 80vh); max-height: none; overflow: hidden; }
   .pop.right { left: auto; right: 1%; transform: none; }
   .pop.left { left: 1%; transform: none; }
   .pop.store { width: min(520px, 94vw); }
@@ -258,16 +214,6 @@
   .row .btn { height: 40px; }
   .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
-  .tabs { display: flex; border-bottom: 1px solid #333; padding: 0 6px; }
-  .tab { height: 38px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 12px; }
-  .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
-  .items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px; }
-  .items .tile { height: 56px; }
-  .items .tile.pult .n { color: #7d8fa8; }
-  .items-wrap { flex: 1; min-height: 0; overflow: auto; }
-  .items-wrap .sec { padding: 10px 12px 0; border-bottom: 0; }
-  .tabs input.find { flex: none; width: 160px; height: 30px; align-self: center; }
-  .items-wrap .items + .sec { padding-top: 6px; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
   .row .k { width: 210px; flex: none; color: #d0d0d0; }
   .row .k small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.25; color: var(--dim); }
