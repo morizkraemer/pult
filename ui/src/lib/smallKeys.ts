@@ -12,6 +12,8 @@ export const DIGITS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '.'];
 /** Keys smaller than this are hard to hit: only used when nothing else fits. */
 const MIN_KEY = { w: 38, h: 26 };
 
+/** Smallest window the full keypad fits in, in cells. */
+export const KEYPAD_MIN = { w: 3, h: 4 };
 /** Chosen keys mode is on. */
 export const ownMode = (s: WindowSettings | undefined) => s?.mode === 'own';
 /** The picked keys, in keypad order. */
@@ -64,6 +66,14 @@ export function placeKeys(picked: string[], w: number, h: number): Placement | n
   if (!flow.length) {
     const rows = pad.rows + +please, cols = pad.cols || 1;
     consider(cols, rows, [1], 0, [...pad.keys, ...(please ? [{ l: 'Please', x: 0, y: pad.rows, w: cols }] : [])]);
+  }
+  // Everything in plain rows, Please last: for low windows (one row high), where the number
+  // pad's shape and a row for Please have no room. Digits then run 1 to 9, 0.
+  const line = [...picked.filter((l) => l !== 'Please' && !DIGITS.includes(l)),
+    ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '.', 'Please'].filter((l) => picked.includes(l))];
+  for (let c = 1; c <= Math.min(32, line.length); c++) {
+    const rows = Math.ceil(line.length / c);
+    consider(c, rows, [1], rows * c - line.length + (digits ? 6 : please ? 2 : 0), line.map((l, i) => ({ l, x: i % c, y: Math.floor(i / c), w: 1 })));
   }
   for (let c = 1; c <= Math.min(16, flow.length); c++) {
     const fr = Math.ceil(flow.length / c), holes = fr * c - flow.length;

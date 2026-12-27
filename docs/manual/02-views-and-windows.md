@@ -192,7 +192,8 @@ on MA3: **Store**, then a tap on a pool tile, stores into it.
 - The *Command keys* window is the same keys as a window you can place.
   Tap ≡ on it to choose what it shows. *Full keypad*: every key, on tabs when
   the window is low. *Chosen keys*: only the keys you tap on there, without
-  tabs, sized to fill the window at any size down to 2 × 2 cells. Both belong
+  tabs, sized to fill the window at any size down to one cell (one row high, ≡
+  sits on the left instead of a title bar). Both belong
   to that window and are stored with the view.
 - Only one function keyword sits on the line at a time: pressing **Copy**
   after **Store** replaces it. **Assign** twice gives **Label** (MA3).

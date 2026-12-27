@@ -129,8 +129,9 @@
     {@const def = windowDef(w.type)}
     {@const title = def?.title?.(w, engine.show) ?? def?.name ?? w.type}
     {@const tile = def?.header === 'tile'}
-    {@const bar = !tile && w.settings?.titleBar !== false}
-    <section class="win gw" class:poolwin={tile} class:onerow={tile && w.h === 1} class:moving={drag && 'id' in drag && drag.id === w.id} style="{pos(w)}{tile && def?.color ? `;--pool-c:${def.color}` : ''}" aria-label={title}>
+    {@const side = !tile && !!def?.sideBar?.(w)}
+    {@const bar = !tile && !side && w.settings?.titleBar !== false}
+    <section class="win gw" class:poolwin={tile} class:side class:onerow={tile && w.h === 1} class:moving={drag && 'id' in drag && drag.id === w.id} style="{pos(w)}{tile && def?.color ? `;--pool-c:${def.color}` : ''}" aria-label={title}>
       {#if bar}
         <div class="wt" onpointerdown={(e) => startMove(e, w)}>
           <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => e.stopPropagation()}
@@ -138,6 +139,10 @@
           <b>{title}</b>
           {#if def?.bar}<span class="wbar"><def.bar win={w} /></span>{/if}
         </div>
+      {:else if side}
+        <!-- No room for a title bar: ≡ beside the body. Tap = settings, drag = move (as a pool's title). -->
+        <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w, true)}
+          onclick={(e) => { if (e.detail === 0) screens.popup = { kind: 'settings', window: w.id }; }}>≡</button>
       {:else if !tile}
         <button type="button" class="logo float" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w)}
           onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
@@ -183,6 +188,9 @@
   .wb.pool { container-type: size; scroll-snap-type: y proximity; }
   .wbar { flex: 1; min-width: 0; display: flex; cursor: default; }
   .logo { width: var(--bar-h); height: calc(var(--bar-h) - 1px); flex: none; border: 0; border-right: 1px solid var(--line); background: #232323; color: #a8a8a8; font-size: 13px; padding: 0; }
+  .gw.side { flex-direction: row; }
+  .side .logo { height: auto; cursor: grab; touch-action: none; }
+  .side .wb { min-width: 0; }
   .logo:hover { color: var(--sel); }
   .logo.float { position: absolute; left: 0; top: 0; z-index: 2; width: var(--chip-h); height: var(--chip-h); border: 1px solid var(--line); opacity: .6; }
   .rz { position: absolute; right: 0; bottom: 0; width: var(--chip-h); height: var(--chip-h); cursor: nwse-resize; touch-action: none; z-index: 2;

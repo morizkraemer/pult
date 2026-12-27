@@ -2,14 +2,20 @@
   // Command keys window settings: the full keypad or only chosen keys (lib/smallKeys).
   // Same places as the Keys pop-up, so a key is found where it always is.
   import { screens } from '../lib/screen.svelte';
-  import type { WindowSpec } from '../lib/layout';
+  import { placeResized, type WindowSpec } from '../lib/layout';
   import { LONG, POPUP_PAD, POPUP_PAGES } from '../lib/keysPopup.svelte';
-  import { DIGITS, ownMode, pickedKeys, toggleKeys } from '../lib/smallKeys';
+  import { DIGITS, KEYPAD_MIN, ownMode, pickedKeys, toggleKeys } from '../lib/smallKeys';
 
   let { win }: { win: WindowSpec } = $props();
   const own = $derived(ownMode(win.settings));
   const picked = $derived(pickedKeys(win.settings));
   const set = (keys: string) => screens.setWindowSettings(win.id, { keys });
+  /** Back to the full keypad: a window made small for a few keys grows to where it fits, if there is room. */
+  function full() {
+    screens.setWindowSettings(win.id, { mode: 'full' });
+    const s = screens.screen;
+    screens.moveWindow(win.id, placeResized(win, Math.max(win.w, KEYPAD_MIN.w), Math.max(win.h, KEYPAD_MIN.h), s.grid, s.windows.filter((w) => w.id !== win.id), { w: win.w, h: win.h }));
+  }
   const allDigits = $derived(DIGITS.every((l) => picked.includes(l)));
 </script>
 
@@ -19,7 +25,7 @@
 
 <div class="head">
   <span class="k0">Shows</span>
-  <button type="button" class="q" class:on={!own} onclick={() => screens.setWindowSettings(win.id, { mode: 'full' })}>Full keypad</button>
+  <button type="button" class="q" class:on={!own} onclick={full}>Full keypad</button>
   <button type="button" class="q" class:on={own} onclick={() => screens.setWindowSettings(win.id, { mode: 'own' })}>Chosen keys</button>
 </div>
 {#if own}
