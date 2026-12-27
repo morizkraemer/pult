@@ -14,6 +14,7 @@
   import { storePrefs } from '../lib/storePrefs.svelte';
   import Help from './Help.svelte';
   import { lock } from '../lib/lock.svelte';
+  import Icon from './Icon.svelte';
 
   const TABS: { id: Exclude<Menu, null>; name: string }[] = [
     // Order and names follow MA3's Menu: Backup (show files), Patch, Output configuration (DMX protocols), Network (session).
@@ -35,7 +36,7 @@
     <!-- MA3 locks from the power menu; Pult has none, so Lock sits here (and in the header). -->
     <button type="button" class="tab" onclick={() => { screens.menu = null; lock.open = true; }}>Lock</button>
     <span style="flex:1"></span>
-    <button type="button" class="tab" onclick={() => (screens.menu = null)} aria-label="Close menu">✕ Close</button>
+    <button type="button" class="tab" onclick={() => (screens.menu = null)} aria-label="Close menu"><Icon n="close" /> Close</button>
   </div>
   <div class="mb">
     {#if screens.menu === 'patch'}<Patch />

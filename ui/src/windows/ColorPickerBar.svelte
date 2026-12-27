@@ -9,6 +9,7 @@
   import type { WindowSpec } from '../lib/layout';
   import PickDropdown from '../components/PickDropdown.svelte';
   import { holdAction } from '../lib/swipey.svelte';
+  import Icon from '../components/Icon.svelte';
 
   let { win }: { win?: WindowSpec } = $props();
   const mode = $derived<PickerMode>((win?.settings?.mode as PickerMode) ?? 'hsb');
@@ -30,7 +31,7 @@
     {#if (win?.w ?? 0) >= 9 && (sb.m > 1 || sb.cur > 0)}<span class="step" title="The picker writes to this step">Step {sb.text}</span>{/if}
   {:else}
     <button type="button" class="tile c sel" onclick={cycle} aria-label="Mode {mode}: tap for the next, hold for the list" aria-haspopup="listbox"
-      onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())} use:holdAction={() => (at = holdAt)}>{PICKER_MODES.find((x) => x.id === mode)?.name} ▾</button>
+      onpointerdown={(e) => (holdAt = e.currentTarget.getBoundingClientRect())} use:holdAction={() => (at = holdAt)}>{PICKER_MODES.find((x) => x.id === mode)?.name} <Icon n="down" /></button>
   {/if}
 </div>
 {#if at}

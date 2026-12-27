@@ -12,6 +12,7 @@
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
   import { tokenize } from '../lib/commandline';
+  import Icon from './Icon.svelte';
 
   const s = $derived(screens.screen);
   const label = (id: number | null) => (id == null ? '' : screens.views.find((v) => v.id === id)?.name || `View ${id}`);
@@ -77,7 +78,7 @@
       onpointerdown={() => down(i)} onpointerup={up} onpointerleave={up} onpointercancel={up} onclick={() => tap(i)}
       oncontextmenu={(e) => e.preventDefault()}>
       {#if look}<Look {look} inset={3} below={14} />{/if}
-      <span class="n" class:lkt={!!look}>{screens.number}.{i + 1}{#if screens.isLocked(id)}<span class="pad" title="Locked: Delete and Store leave it alone"> 🔒</span>{/if}</span><span class="l" class:lkt={!!look} class:dk={darkText(look)}>{label(id)}{on && s.changed ? ' *' : ''}</span>
+      <span class="n" class:lkt={!!look}>{screens.number}.{i + 1}{#if screens.isLocked(id)}<span class="pad" title="Locked: Delete and Store leave it alone"> <Icon n="lock" /></span>{/if}</span><span class="l" class:lkt={!!look} class:dk={darkText(look)}>{label(id)}{on && s.changed ? ' *' : ''}</span>
     </button>
   {/each}
   </div>

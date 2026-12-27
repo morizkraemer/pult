@@ -17,6 +17,7 @@
   import { focus } from '../lib/focus.svelte';
   import { calc } from '../lib/calc.svelte';
   import { ui } from '../lib/ui.svelte';
+  import Icon from './Icon.svelte';
 
   let { mode = 'hsb', onMode }: { mode?: PickerMode; onMode?: (m: PickerMode) => void } = $props();
 
@@ -307,7 +308,7 @@
       <div class="flt">
         <input class="in" type="text" placeholder="Filter: name, number or Kelvin…" bind:value={filter} aria-label="Filter gels" />
         {#if size !== 'L'}
-          <button type="button" class="k" onclick={() => (picker.book = picker.book === 'pult' ? 'recent' : picker.book === 'recent' && imported.length ? 'imported' : 'pult')}>{picker.book === 'pult' ? 'Pult' : picker.book === 'recent' ? 'Recent' : 'Imported'} ▾</button>
+          <button type="button" class="k" onclick={() => (picker.book = picker.book === 'pult' ? 'recent' : picker.book === 'recent' && imported.length ? 'imported' : 'pult')}>{picker.book === 'pult' ? 'Pult' : picker.book === 'recent' ? 'Recent' : 'Imported'} <Icon n="down" /></button>
         {/if}
       </div>
     {/if}

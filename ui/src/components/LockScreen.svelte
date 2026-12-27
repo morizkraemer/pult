@@ -8,6 +8,7 @@
   import { lock, type LockKind } from '../lib/lock.svelte';
   import { keyboard } from '../lib/keyboard.svelte';
   import LockOverlay from './LockOverlay.svelte';
+  import Icon from './Icon.svelte';
 
   const KINDS: { id: LockKind; name: string; note: string }[] = [
     { id: 'all', name: 'Screens + controls', note: 'Everything, like MA3 desk lock.' },
@@ -129,7 +130,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="pveil" onclick={() => (lock.open = false)}></div>
   <div class="pop" role="dialog" aria-label="Lock">
-    <div class="ph">Lock<span style="flex:1"></span><button type="button" class="btn" onclick={() => (lock.open = false)} aria-label="Close">✕</button></div>
+    <div class="ph">Lock<span style="flex:1"></span><button type="button" class="btn" onclick={() => (lock.open = false)} aria-label="Close"><Icon n="close" /></button></div>
     <div class="kinds">
       {#each KINDS as k}
         <button type="button" class="kind" class:on={lock.kind === k.id} onclick={() => lock.set(k.id)}>

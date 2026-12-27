@@ -9,6 +9,7 @@
   import { formatTime, parseCalc, TIME_READOUTS, type TimeReadout } from '../lib/calcParse';
   import { stepper } from '../lib/focus.svelte';
   import GoboDisc from './GoboDisc.svelte';
+  import Icon from './Icon.svelte';
 
   const r = $derived(calc.req);
   let input = $state<HTMLInputElement | null>(null);
@@ -154,7 +155,7 @@
       <b>{size === 'small' ? r.title : `Edit ${r.title}`}</b>
       {#if range}<span class="dim m">{range}</span>{/if}
       {#if r.context && size === 'large'}<span class="dim m ctx">· {r.context}</span>{/if}
-      <button type="button" class="x" aria-label="Close" onclick={() => calc.close()}>✕</button>
+      <button type="button" class="x" aria-label="Close" onclick={() => calc.close()}><Icon n="close" /></button>
     </div>
     <div class="inrow">
       {#if r.kind === 'time' || (r.readouts?.length ?? 0) > 1}

@@ -9,6 +9,7 @@
   import { calc } from '../lib/calc.svelte';
   import ScreenKeyboard from './ScreenKeyboard.svelte';
   import { untrack } from 'svelte';
+  import Icon from './Icon.svelte';
 
   const POS = 'pult.keyboard.pos';
   const TITLE = 30;
@@ -105,9 +106,9 @@
   <div class="osk {size}" data-osk-root style="left: {pos.x - W / 2}px; top: {pos.y}px; width: {W}px; height: {H}px"
     onmousedown={(e) => e.preventDefault()}>
     <div class="tb" style="height: {TITLE}px" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
-      <span class="grip" aria-hidden="true">⠿</span>
+      <span class="grip" aria-hidden="true"><Icon n="grip" /></span>
       <div class="echo" aria-hidden="true">{#if text.empty && !text.sel}<span class="caret"></span><span class="ph">{text.empty}</span>{:else}{text.before}<span class="sel" class:caret={!text.sel}>{text.sel}</span>{text.after}{/if}</div>
-      <button type="button" class="x" aria-label="Close the screen keyboard" onclick={close}>✕</button>
+      <button type="button" class="x" aria-label="Close the screen keyboard" onclick={close}><Icon n="close" /></button>
     </div>
     <div class="keys"><ScreenKeyboard {size} /></div>
   </div>

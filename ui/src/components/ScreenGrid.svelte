@@ -12,6 +12,7 @@
   import { windowDef } from '../windows/registry';
   import { rights } from '../lib/rights.svelte';
   import WinCells from './WinCells.svelte';
+  import Icon from './Icon.svelte';
 
   const s = $derived(screens.screen);
   const g = $derived(s.grid);
@@ -135,17 +136,17 @@
       {#if bar}
         <div class="wt" onpointerdown={(e) => startMove(e, w)}>
           <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => e.stopPropagation()}
-            onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
+            onclick={() => (screens.popup = { kind: 'settings', window: w.id })}><Icon n="menu" /></button>
           <b>{title}</b>
           {#if def?.bar}<span class="wbar"><def.bar win={w} /></span>{/if}
         </div>
       {:else if side}
         <!-- No room for a title bar: ≡ beside the body. Tap = settings, drag = move (as a pool's title). -->
         <button type="button" class="logo" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w, true)}
-          onclick={(e) => { if (e.detail === 0) screens.popup = { kind: 'settings', window: w.id }; }}>≡</button>
+          onclick={(e) => { if (e.detail === 0) screens.popup = { kind: 'settings', window: w.id }; }}><Icon n="menu" /></button>
       {:else if !tile}
         <button type="button" class="logo float" aria-label="Settings of {title}" onpointerdown={(e) => startMove(e, w)}
-          onclick={() => (screens.popup = { kind: 'settings', window: w.id })}>≡</button>
+          onclick={() => (screens.popup = { kind: 'settings', window: w.id })}><Icon n="menu" /></button>
       {/if}
       <div class="wb" class:pool={tile} use:scrollbar data-keep={`${s.view ?? '-'}:${w.id}:${w.type}`} use:keepScroll={`${s.view ?? '-'}:${w.id}:${w.type}`} style="zoom:{zoom(w)}">
         {#if def}

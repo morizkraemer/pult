@@ -8,6 +8,7 @@
   import { keyboard } from '../lib/keyboard.svelte';
   import { device } from '../lib/device.svelte';
   import ScreenKeyboard from './ScreenKeyboard.svelte';
+  import Icon from './Icon.svelte';
 
   const l = $derived(swipey.labelling!);
   let input = $state<HTMLInputElement>();
@@ -61,7 +62,7 @@
 <form bind:this={form} class="pop" class:top={dock} style="width: min({width}px, 96vw)" aria-label="Label {l.target.words}"
   onsubmit={(e) => { e.preventDefault(); ok(); }}>
   <div class="pt"><b>Label {l.target.words}</b>
-    <button type="button" class="x" aria-label="Cancel" onclick={cancel}>✕</button></div>
+    <button type="button" class="x" aria-label="Cancel" onclick={cancel}><Icon n="close" /></button></div>
   <div class="body">
     <input bind:this={input} type="text" bind:value={l.name} aria-label="Name" data-osk="off" autocomplete="off" spellcheck="false" onblur={keep}
       inputmode={device.touch && mode !== 'hidden' ? 'none' : 'text'}
@@ -73,10 +74,7 @@
     {:else}<span></span>{/if}
     <button type="button" class="btn kbt" class:on={mode !== 'hidden'} onpointerdown={(e) => e.preventDefault()} onclick={toggle}
       aria-label={mode === 'hidden' ? 'Show the screen keyboard' : 'Hide the screen keyboard'} aria-pressed={mode !== 'hidden'}>
-      <svg width="22" height="14" viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-        <rect x="0.7" y="0.7" width="20.6" height="12.6" rx="2"></rect>
-        <path d="M4 4.5h1.5M8 4.5h1.5M12.5 4.5h1.5M16.5 4.5h1.5M4 7.2h1.5M8 7.2h1.5M12.5 7.2h1.5M16.5 7.2h1.5M6.5 10h9"></path>
-      </svg><span class="ar">{mode === 'hidden' ? '▴' : '▾'}</span></button>
+      <Icon n="keyboard" size={20} /><span class="ar"><Icon n={mode === 'hidden' ? 'up' : 'down'} /></span></button>
   </div>
   {#if inPop}<div class="kbin"><ScreenKeyboard size="compact" /></div>{/if}
 </form>

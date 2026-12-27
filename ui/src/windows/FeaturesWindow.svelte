@@ -16,6 +16,7 @@
   import { scrollbar } from '../lib/scrollbar';
   import PresetPicture from '../components/PresetPicture.svelte';
   import PickDropdown, { type PickSpec } from '../components/PickDropdown.svelte';
+  import Icon from '../components/Icon.svelte';
 
   let { id, settings = {}, head }: { id: string; settings?: WindowSettings; head: PoolHead } = $props();
 
@@ -98,7 +99,7 @@
 <div class="wb pool feat" class:tabbed={lay.tabs} bind:this={box} onscroll={measure} use:scrollbar style="--w:{head.w};--h:{head.h}">
   <div class="g">
     <button type="button" class="tile title" aria-label="Features: tap for settings, drag to move" onpointerdown={head.move}>
-      <span class="n">≡<i>{mark}</i></span><span class="l">Features</span>
+      <span class="n"><Icon n="menu" /><i>{mark}</i></span><span class="l">Features</span>
     </button>
     {#if why && head.w > 1}<p class="why">{why}</p>{/if}
     {#if lay.tabs && head.w > 1}
@@ -106,7 +107,7 @@
         {#if tabsFit}
           {#each sections as s, k (s.attr)}<button type="button" class:on={k === current} onclick={() => go(s.attr)}><b>{name(s.attr)}</b></button>{/each}
         {:else}
-          <button type="button" class="on" onclick={(e) => (dd = e.currentTarget.getBoundingClientRect())}><b>{name(sections[current].attr)} ▾</b></button>
+          <button type="button" class="on" onclick={(e) => (dd = e.currentTarget.getBoundingClientRect())}><b>{name(sections[current].attr)} <Icon n="down" /></b></button>
         {/if}
       </div>
     {/if}

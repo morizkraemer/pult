@@ -18,6 +18,7 @@
   import { setTapValue, tapOf } from '../lib/execTap';
   import AssignList from './AssignList.svelte';
   import { spreadOwner, spreadRun } from '../lib/spread';
+  import Icon from './Icon.svelte';
 
   let { onClose }: { onClose?: () => void } = $props();
 
@@ -357,11 +358,11 @@
         {@const l = layer as 'turn' | 'hold'}
         <div class="sh hk">{title}</div>
         <div class="lr">
-          {#each [['left', '◀ Left'], ['right', 'Right ▶']] as [side, name]}
+          {#each [['left', 'Left'], ['right', 'Right']] as [side, name]}
             {@const sd = side as 'left' | 'right'}
             {@const v = sideOf(l, sd)}
             <button type="button" class="tile ts" class:off={v === 'value' || v === 'none'} onclick={() => openTurn(l, sd)}>
-              <span class="n">{name}</span><span class="l">{sideLabel(v)}</span><span class="ch">›</span>
+              <span class="n"><Icon n={sd} /> {name}</span><span class="l">{sideLabel(v)}</span><span class="ch"><Icon n="right" /></span>
             </button>
           {/each}
         </div>
@@ -379,7 +380,7 @@
       {#if e && show}<span class="name">{execName(show, e)}</span>{/if}
       <span class="sp"></span>
       {@render actions()}
-      <button type="button" class="tile c fx" onclick={onClose} aria-label="Close">✕</button>
+      <button type="button" class="tile c fx" onclick={onClose} aria-label="Close"><Icon n="close" /></button>
     </div>
   {/if}
   {#if !e}

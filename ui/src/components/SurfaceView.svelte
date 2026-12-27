@@ -27,6 +27,7 @@
   import { spreadKind, spreadOwner } from '../lib/spread';
   import { displayOf } from '../lib/execDisplay';
   import { TAP_SLOP } from '../lib/drag';
+  import Icon from './Icon.svelte';
 
   // narrow: executors under 84 layout px (slim faders, tile knobs); tiny: under 56 (keys drop the name).
   // shape: preview in the Surfaces editor, empty faders still look like faders.
@@ -321,7 +322,7 @@
     <div class="ring" class:idle={!(snap?.input?.ring_on ?? []).includes(b.r.device)} class:drag={ringDrag.active && ringDrag.device === b.r.device}
       style="left:{b.left - 2}px;top:{b.top - 2}px;width:{b.width + 4}px;height:{b.height + 4}px;--rc:{b.r.color}">
       <span class="tag" role="slider" tabindex="-1" aria-label="Move the {b.r.tag} ring" aria-valuenow={b.r.origin} title="{b.r.device}: drag onto other buttons"
-        onpointerdown={(ev) => { if (rights.canProgram) dragRing(ev, b.r, grid); }}>{b.r.tag} <span class="gr">⠿</span></span>
+        onpointerdown={(ev) => { if (rights.canProgram) dragRing(ev, b.r, grid); }}>{b.r.tag} <span class="gr"><Icon n="grip" /></span></span>
     </div>
   {/each}
 </div>

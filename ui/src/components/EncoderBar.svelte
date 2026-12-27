@@ -34,6 +34,7 @@
   } from '../lib/steps';
   import PickDropdown, { type PickSpec } from './PickDropdown.svelte';
   import { MARK_COLOR, MARK_LABEL, marksOver, programmerMarks, sortKinds, type MarkKind } from '../lib/marks';
+  import Icon from './Icon.svelte';
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
@@ -670,7 +671,7 @@
         {#if twoD}<button type="button" class="set c pgb" onclick={() => (encPage = (twoDPage + 1) % twoDPages)}>2D Bar {twoDPage + 1} of {twoDPages}</button>{:else}<button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>{/if}
         <button type="button" class="set pgb" onclick={() => (ui.linkValues = ui.linkValues === 'single' ? 'feature' : 'single')}><span class="n">LINK VALUES</span>{ui.linkValues === 'single' ? 'Single' : 'Feature'}</button>
         <div class="grps">{@render groupButtons()}</div>
-        <span class="arw" aria-hidden="true">▸</span>
+        <span class="arw" aria-hidden="true"><Icon n="right" /></span>
         <div class="lays">{#if lgroup.id !== 'twod'}{@render layerButtons()}{:else}<span class="hint dim">MA3 2D Bar: the phaser editor's picked steps</span>{/if}</div>
         {@render stepBlock(true)}
       </div>
@@ -688,12 +689,12 @@
     </div>
   {:else}
     <div class="top">
-      {#if size === 'M'}<button type="button" class="tile c ico" aria-label="Sync, Align, Readout, Link Values" class:sel={menu === 'set'} onclick={() => (menu = menu === 'set' ? null : 'set')}>⚙</button>{/if}
-      <button type="button" class="tile c sel dd" aria-haspopup="listbox" aria-expanded={dd?.k === 'fg'} onclick={(e) => openDd(e, 'fg', fgSpec)}>{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} ▾{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
-      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-haspopup="listbox" aria-expanded={dd?.k === 'layer'} onclick={(e) => openDd(e, 'layer', layerSpec)}>{layerInfo(layer).short} ▾{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
+      {#if size === 'M'}<button type="button" class="tile c ico" aria-label="Sync, Align, Readout, Link Values" class:sel={menu === 'set'} onclick={() => (menu = menu === 'set' ? null : 'set')}><Icon n="settings" /></button>{/if}
+      <button type="button" class="tile c sel dd" aria-haspopup="listbox" aria-expanded={dd?.k === 'fg'} onclick={(e) => openDd(e, 'fg', fgSpec)}>{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} <Icon n="down" />{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-haspopup="listbox" aria-expanded={dd?.k === 'layer'} onclick={(e) => openDd(e, 'layer', layerSpec)}>{layerInfo(layer).short} <Icon n="down" />{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
       <span class="sp"></span>
       {@render stepBlock(size === 'M')}
-      <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>
+      <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}><Icon n="more" /></button>
     </div>
     {#if menu === 'set'}<div class="pick" use:scrollbar>{@render settings(false)}</div>{/if}
     {#if menu === 'more'}<div class="pick" use:scrollbar>{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}

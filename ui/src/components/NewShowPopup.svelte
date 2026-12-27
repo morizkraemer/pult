@@ -9,6 +9,7 @@
   import { keyboard } from '../lib/keyboard.svelte';
   import { device } from '../lib/device.svelte';
   import ScreenKeyboard from './ScreenKeyboard.svelte';
+  import Icon from './Icon.svelte';
 
   let { onclose, ondone }: { onclose: () => void; ondone: (text: string) => void } = $props();
 
@@ -105,17 +106,14 @@
 <div class="veil" onclick={onclose}></div>
 <div class="pop" class:top={dock} role="dialog" aria-label="New Show">
   <div class="pt"><b>New Show</b><span class="dim">from {show?.name}</span>
-    <button type="button" class="x" aria-label="Cancel" onclick={onclose}>✕</button></div>
+    <button type="button" class="x" aria-label="Cancel" onclick={onclose}><Icon n="close" /></button></div>
   <div class="name">
     <input bind:this={input} type="text" bind:value={name} aria-label="Name of the new show" data-osk="off" autocomplete="off" spellcheck="false"
       inputmode={device.touch && mode !== 'hidden' ? 'none' : 'text'}
       onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onclose(); } }} />
     <button type="button" class="btn kbt" class:on={mode !== 'hidden'} onpointerdown={(e) => e.preventDefault()} onclick={kb}
       aria-label={mode === 'hidden' ? 'Show the screen keyboard' : 'Hide the screen keyboard'} aria-pressed={mode !== 'hidden'}>
-      <svg width="22" height="14" viewBox="0 0 22 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-        <rect x="0.7" y="0.7" width="20.6" height="12.6" rx="2"></rect>
-        <path d="M4 4.5h1.5M8 4.5h1.5M12.5 4.5h1.5M16.5 4.5h1.5M4 7.2h1.5M8 7.2h1.5M12.5 7.2h1.5M16.5 7.2h1.5M6.5 10h9"></path>
-      </svg></button>
+      <Icon n="keyboard" size={20} /></button>
   </div>
   {#if inPop}<div class="kbin"><ScreenKeyboard size="compact" /></div>{/if}
   <div class="head"><span>Keep from {show?.name}</span><button type="button" class="btn sm" onclick={all}>Clear all</button></div>

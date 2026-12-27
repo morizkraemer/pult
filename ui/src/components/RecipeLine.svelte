@@ -17,6 +17,7 @@
   import { withCell } from '../lib/lineCells';
   import LineCellDropdown from './LineCellDropdown.svelte';
   import { toMatricks, type CueLine, type FixtureId, type LineMatricks, type MatricksAxis, type Show } from '../lib/types';
+  import Icon from './Icon.svelte';
 
   let { show, sequence, number, index, line, count, compact = false, fresh = false, label, onclose, onnav, onput }: {
     show: Show; sequence: number; number: number; index: number; line: CueLine; count: number;
@@ -209,9 +210,9 @@
   <div class="ph" onpointerdown={drag}>
     <b>Line {index + 1} · Cue {number}</b>{#if !compact}<span class="dim">recipe line</span>{/if}
     <span style="flex:1"></span>
-    <button type="button" class="tb" disabled={index <= 0} onclick={() => onnav(index - 1)}>{compact || index <= 0 ? '◀' : `◀ Line ${index}`}</button>
-    <button type="button" class="tb" disabled={index >= count - 1} onclick={() => onnav(index + 1)}>{compact || index >= count - 1 ? '▶' : `Line ${index + 2} ▶`}</button>
-    <button type="button" class="tile c x" aria-label="Close" onclick={onclose}>✕</button>
+    <button type="button" class="tb" disabled={index <= 0} onclick={() => onnav(index - 1)}><Icon n="left" />{compact || index <= 0 ? '' : `Line ${index}`}</button>
+    <button type="button" class="tb" disabled={index >= count - 1} onclick={() => onnav(index + 1)}>{compact || index >= count - 1 ? '' : `Line ${index + 2}`}<Icon n="right" /></button>
+    <button type="button" class="tile c x" aria-label="Close" onclick={onclose}><Icon n="close" /></button>
   </div>
   {#if compact}
     <div class="tabs" role="tablist">

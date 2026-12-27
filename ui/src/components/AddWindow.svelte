@@ -5,6 +5,7 @@
   import { placeResized, type Rect } from '../lib/layout';
   import { PICKER, PICK_TABS, pickAll, pickColumns, pickLabel, windowDef, type PickEntry, type PickTab } from '../windows/registry';
   import { windowIcon } from '../lib/windowIcons';
+  import Icon from './Icon.svelte';
 
   let { rect }: { rect: Rect } = $props();
   const g = $derived(screens.screen.grid);
@@ -38,7 +39,7 @@
   <div class="ph">Add window <span class="dim">{rect.w} × {rect.h} cells</span><span style="flex:1"></span>
     <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
     <button type="button" class="btn" onclick={() => { screens.popup = null; screens.menu = 'display'; }}>Configure display</button>
-    <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
   <div class="tabs">{#each PICK_TABS as t}<button type="button" class="tab" class:on={tab === t} onclick={() => (tab = t)}>{t}</button>{/each}
     {#if tab === 'All'}<span style="flex:1"></span><input class="find" placeholder="Filter" bind:value={find} aria-label="Filter windows" />{/if}</div>
   <div class="wrap" use:scrollbar>
@@ -48,7 +49,7 @@
           {#if named}<div class="name">{sec.name}</div>{/if}
           <div class="items" style="--n:{spans[i]};--r:{tab === 'All' ? rows : Math.ceil(sec.items.length / spans[i])}">
             {#each sec.items as e}<button type="button" class="it" onclick={() => add(e)}>
-              <span class="ico" style:background={color(e)}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{@html windowIcon(e)}</svg></span>
+              <span class="ico" style:background={color(e)}><Icon n={windowIcon(e)} size="66%" /></span>
               <span class="l">{pickLabel(e)}</span></button>{/each}
           </div>
         </div>
@@ -79,7 +80,6 @@
   .it:active { filter: brightness(1.4); }
   .l { min-width: 0; color: #f0f0f0; font-size: 15px; font-weight: 500; line-height: 1.15; }
   .ico { flex: none; display: grid; place-items: center; width: min(36px, calc(var(--h) - 6px)); aspect-ratio: 1; border-radius: 3px; background: #343434; color: #e6e6e6; }
-  .ico svg { width: 66%; height: 66%; }
   .four .it { gap: 8px; padding: 0 6px; }
   .four .l { font-size: 13px; }
   .four .ico { width: 30px; }

@@ -6,6 +6,7 @@
   import { ui } from '../lib/ui.svelte';
   import { presetAddress, type Preset } from '../lib/types';
   import { fixedLevels, presetMode } from '../lib/presetSteps';
+  import Icon from './Icon.svelte';
 
   const p = $derived(ui.presetSettings == null ? undefined : engine.show?.presets.find((x) => x.id === ui.presetSettings));
   const close = () => (ui.presetSettings = null);
@@ -31,7 +32,7 @@
   <div class="veil" onclick={close}></div>
   <div class="pop" role="dialog" aria-label="Preset settings">
     <div class="ph">Preset {presetAddress(p)} {p.name} <span class="dim">settings</span><span style="flex:1"></span>
-      <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+      <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="row">
       <span class="lab">Preset Mode<small>this preset, over Store settings</small></span>
       <div class="seg">

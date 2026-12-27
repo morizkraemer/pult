@@ -13,6 +13,7 @@
   import { ui } from '../lib/ui.svelte';
   import { cellAt, cellBounds, fit, moveCell, PH, PW, zoomAt, type View } from '../lib/selGrid';
   import type { WindowSettings } from '../lib/layout';
+  import Icon from '../components/Icon.svelte';
 
   let { id = '', settings = {} }: { id?: string; settings?: WindowSettings } = $props();
 
@@ -254,7 +255,7 @@
       <button type="button" class="tile c t setup" class:on={setupOn} aria-pressed={setupOn} disabled={mxView} onclick={() => (setup = !setup)} title={mxView ? 'Turn MAtricks view off to move cells' : 'Drag cells to move them'}>Setup</button>
     {/if}
     {#if wide}{@render rest()}{/if}
-    <button type="button" class="tile c b" class:sel={tools} aria-expanded={tools} aria-label="More tools" onclick={() => (tools = !tools)}>⋯</button>
+    <button type="button" class="tile c b" class:sel={tools} aria-expanded={tools} aria-label="More tools" onclick={() => (tools = !tools)}><Icon n="more" /></button>
   </div>
   {#if tools}
     <div class="bar pop" class:s={size === 'small'} style="top:{barH}px">

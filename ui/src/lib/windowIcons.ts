@@ -1,35 +1,20 @@
-// Icons for the Add window dialog, 24 x 24. A new window type needs one here
-// (windowIcons.test.ts checks it).
-import {
-  mdiTableLarge, mdiFormatListNumbered, mdiTableArrowRight, mdiFloorPlan, mdiCubeOutline, mdiClockOutline, mdiPalette, mdiTuneVariant,
-  mdiDotsGrid, mdiMatrix, mdiSineWave, mdiVectorCurve, mdiTuneVertical, mdiSpeedometer, mdiPlayCircleOutline, mdiCogOutline, mdiAlbum,
-  mdiKnob, mdiDialpad, mdiConsoleLine, mdiHelpCircleOutline, mdiGroup, mdiScriptTextOutline, mdiBookOpenPageVariant, mdiPlaylistPlay,
-  mdiViewDashboard, mdiBrush, mdiSync, mdiAsterisk, mdiViewQuilt, mdiSquareWave,
-} from '@mdi/js';
-import { SYMBOLS } from './symbols';
+// Icons for the Add window dialog. A new window type needs one here
+// (windowIcons.test.ts checks it). A pool and its editor share an icon.
+import type { IconName } from './icons';
 import type { WindowType } from './layout';
 import type { PickEntry } from '../windows/registry';
 
-const ICON: Partial<Record<WindowType, string>> = {
-  'fixture-sheet': mdiTableLarge, 'sequence-sheet': mdiFormatListNumbered, 'track-sheet': mdiTableArrowRight, layout: mdiFloorPlan,
-  'stage-3d': mdiCubeOutline, clock: mdiClockOutline, 'color-picker': mdiPalette, features: mdiTuneVariant, 'selection-grid': mdiDotsGrid,
-  matricks: mdiMatrix, 'phaser-editor': mdiSineWave, 'shape-editor': mdiVectorCurve, playbacks: mdiTuneVertical, masters: mdiSpeedometer,
-  'running-playbacks': mdiPlayCircleOutline, 'executor-config': mdiCogOutline, decks: mdiAlbum, 'encoder-bar': mdiKnob,
-  'command-keys': mdiDialpad, history: mdiConsoleLine, help: mdiHelpCircleOutline, groups: mdiGroup, layouts: mdiViewQuilt,
-  macros: mdiScriptTextOutline, 'matricks-pool': mdiMatrix, pages: mdiBookOpenPageVariant, sequences: mdiPlaylistPlay, views: mdiViewDashboard,
-  appearances: mdiBrush, shapes: mdiVectorCurve, 'phaser-forms': mdiSquareWave,
+const ICON: Partial<Record<WindowType, IconName>> = {
+  'fixture-sheet': 'table', 'sequence-sheet': 'list', sequences: 'list', 'track-sheet': 'tracking', layout: 'layout', layouts: 'layout',
+  'stage-3d': 'cube', clock: 'clock', 'color-picker': 'palette', features: 'features', 'selection-grid': 'selGrid',
+  matricks: 'matricks', 'matricks-pool': 'matricks', 'phaser-editor': 'sine', 'phaser-forms': 'forms', 'shape-editor': 'curve', shapes: 'curve',
+  playbacks: 'faders', masters: 'masters', 'running-playbacks': 'running', 'executor-config': 'settings', decks: 'decks', 'encoder-bar': 'knob',
+  'command-keys': 'keyboard', history: 'terminal', help: 'help', groups: 'groups', macros: 'macro', pages: 'pages', views: 'views', appearances: 'brush',
 };
-const PRESET: Record<string, string> = { dimmer: 'dimmer', position: 'pantilt', gobo: 'gobo', color: 'colorwheel', beam: 'iris', focus: 'focus' };
+const PRESET: Record<string, IconName> = { dynamic: 'refresh', all: 'all', dimmer: 'dimmer', position: 'position', gobo: 'gobo', color: 'color', beam: 'beam', focus: 'focus', control: 'power' };
 
 export const hasIcon = (t: WindowType) => t === 'presets' || t in ICON;
 
-/** SVG body of a window's icon; preset pools use the symbol of their attribute. */
-export function windowIcon(e: PickEntry): string {
-  const k = e.settings?.pool as string | undefined;
-  if (e.type === 'presets') {
-    const s = k && PRESET[k] ? SYMBOLS.find((x) => x.key === PRESET[k]) : undefined;
-    if (s) return s.svg;
-    return `<path d="${k === 'dynamic' ? mdiSync : k === 'all' ? mdiAsterisk : mdiKnob}"/>`;
-  }
-  return `<path d="${ICON[e.type] ?? mdiViewDashboard}"/>`;
-}
+/** A window's icon; preset pools have one per attribute. */
+export const windowIcon = (e: PickEntry): IconName =>
+  (e.type === 'presets' ? PRESET[(e.settings?.pool as string | undefined) ?? 'all'] : ICON[e.type]) ?? 'views';

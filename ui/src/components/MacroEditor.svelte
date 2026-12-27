@@ -2,6 +2,7 @@
   // Edit Macro n: name and command lines, one per row, run top to bottom.
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
+  import Icon from './Icon.svelte';
 
   let { id }: { id: number } = $props();
   const stored = $derived(ui.macros.find((m) => m.id === id));
@@ -47,16 +48,16 @@
 
 <div class="pop" role="dialog" aria-label="Edit macro {id}">
   <div class="ph">Edit Macro {id}<span class="dim">one command line per row, run top to bottom</span><span style="flex:1"></span>
-    <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
   <label class="row"><span class="k">Name</span><input type="text" bind:value={name} placeholder="Macro {id}" /></label>
   <div class="lines">
     {#each lines as _, i}
       <div class="ln">
         <span class="m dim n">{i + 1}</span>
         <input class="m" type="text" bind:value={lines[i]} placeholder="Group 4 At Preset 4.11" aria-label="Line {i + 1}" />
-        <button type="button" class="btn sm" onclick={() => moveLine(i, -1)} aria-label="Move line {i + 1} up">↑</button>
-        <button type="button" class="btn sm" onclick={() => moveLine(i, 1)} aria-label="Move line {i + 1} down">↓</button>
-        <button type="button" class="btn sm" onclick={() => (lines = lines.filter((_, k) => k !== i))} aria-label="Delete line {i + 1}">✕</button>
+        <button type="button" class="btn sm" onclick={() => moveLine(i, -1)} aria-label="Move line {i + 1} up"><Icon n="arrowUp" /></button>
+        <button type="button" class="btn sm" onclick={() => moveLine(i, 1)} aria-label="Move line {i + 1} down"><Icon n="arrowDown" /></button>
+        <button type="button" class="btn sm" onclick={() => (lines = lines.filter((_, k) => k !== i))} aria-label="Delete line {i + 1}"><Icon n="close" /></button>
       </div>
     {:else}
       <div class="dim empty">No lines yet.</div>

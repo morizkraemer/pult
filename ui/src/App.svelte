@@ -36,6 +36,7 @@
   import { outputSwitch } from './lib/outputSwitch.svelte';
   import { lock } from './lib/lock.svelte';
   import { installUiReload } from './lib/uiReload';
+  import Icon from './components/Icon.svelte';
 
   engine.connect();
   engine.watch();
@@ -179,7 +180,7 @@
     <button type="button" class="hl" onclick={() => (screens.menu = 'network')}><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span></button>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
     <ShortcutKeys small />
-    <button type="button" class="hm lk" class:on={lock.open} onclick={() => (lock.open = !lock.open)} aria-label="Lock" title="Lock screens and controls (F9)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="1.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg></button>
+    <button type="button" class="hm lk" class:on={lock.open} onclick={() => (lock.open = !lock.open)} aria-label="Lock" title="Lock screens and controls (F9)"><Icon n="lock" size={16} /></button>
     <button type="button" class="hm" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>
   </header>
   {:else if !scr.bars.viewBar && !screens.menu}
@@ -257,7 +258,6 @@
   .hm.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
   .hm.lk { padding: 0 7px; display: flex; align-items: center; }
-  .hm.lk svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
   .wait { margin: auto; }
   .slot { flex: none; display: flex; flex-direction: column; min-height: 0; }
   .corner { position: fixed; top: 0; right: 0; z-index: 5; }

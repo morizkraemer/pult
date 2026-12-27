@@ -24,6 +24,7 @@
     learnedRange, rangeText, autoRing, RING_LABEL, heightOf, bottomOf, covers, MAX_HEIGHT,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
+  import Icon from '../components/Icon.svelte';
 
   const show = $derived(engine.show);
   const inp = $derived(engine.snap?.input);
@@ -605,7 +606,7 @@
               <button type="button" class="sw" style="background:{g.color}" title="Change colour" aria-label="Change the colour of {g.name}" onclick={() => cycleColor(g)}></button>
               <input class="nmi" value={g.name} aria-label="Group name" onchange={(e) => setGroup(g.id, { name: e.currentTarget.value || g.name })} />
               <button type="button" class="tile c xs" title="Select its controls" onclick={() => (sel = [...g.ctls])}>{g.ctls.length}</button>
-              <button type="button" class="tile c xs" aria-label="Delete {g.name}" onclick={() => deleteGroup(g.id)}>✕</button>
+              <button type="button" class="tile c xs" aria-label="Delete {g.name}" onclick={() => deleteGroup(g.id)}><Icon n="close" /></button>
             {:else}
               <span class="dim l" style="grid-column: 1 / -1">None. Select controls and Make group.</span>
             {/each}

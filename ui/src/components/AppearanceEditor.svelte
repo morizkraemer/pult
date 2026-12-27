@@ -7,6 +7,7 @@
   import { ui } from '../lib/ui.svelte';
   import { IMAGE_MODES, SYMBOLS, SYMBOL_GROUPS, type SymbolGroup, joinColor, splitColor, symbolOf, symbolUrl, type Appearance, type Mirror } from '../lib/appearance';
   import Look from './Look.svelte';
+  import Icon from './Icon.svelte';
 
   let { id, onClose }: { id: number; onClose: () => void } = $props();
 
@@ -55,7 +56,7 @@
 <div class="pop ap" role="dialog" aria-label="Appearance editor">
   <div class="ph">Appearance editor<span class="dim">{id} {a.name} · Edit Appearance {id}</span><span style="flex:1"></span>
     <button type="button" class="btn" onclick={revert} disabled={!stored}>Revert</button>
-    <button type="button" class="btn" onclick={onClose} aria-label="Close">✕</button></div>
+    <button type="button" class="btn" onclick={onClose} aria-label="Close"><Icon n="close" /></button></div>
   <div class="body">
     <div class="left">
       <div class="prev">

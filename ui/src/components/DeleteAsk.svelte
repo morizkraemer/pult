@@ -7,6 +7,7 @@
   // that sits on an executor or is running. Delete re-runs the line with
   // /force; /NoConfirmation (or /force) typed on the line skips this.
   import { ui } from '../lib/ui.svelte';
+  import Icon from './Icon.svelte';
 
   const ask = $derived(ui.deleteAsk);
   const title = $derived(ask ? (ask.sequences.length === 1 ? `Delete Sequence ${ask.sequences[0].id}` : `Delete ${ask.sequences.length} sequences`) : '');
@@ -27,7 +28,7 @@
   <div class="pop" role="dialog" aria-label={title}>
     <div class="ph">{title}
       <span class="dim">changes the stage output</span>
-      <span style="flex:1"></span><button type="button" class="btn" onclick={() => ui.deleteWith(false)} aria-label="Close">✕</button></div>
+      <span style="flex:1"></span><button type="button" class="btn" onclick={() => ui.deleteWith(false)} aria-label="Close"><Icon n="close" /></button></div>
     <div class="list">
       {#each ask.sequences as s (s.id)}
         <div class="row"><span class="n">{s.id}</span><span class="nm">{s.name || `Sequence ${s.id}`}</span><span class="why" class:run={s.running}>{why(s)}</span></div>
