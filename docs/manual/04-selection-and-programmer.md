@@ -274,7 +274,10 @@ as 2D or one row; what a Setup lasso picks), **Plan** (grid, snap, align to elem
 
 > **Differs from MA3:** "Preset on group" elements, the grid generator and the
 > S / M / L tile sizes are Pult additions (on MA3 you build busking grids from
-> macros). No From stage (3D) arrangement yet.
+> macros).
+
+In Setup, Arrange > **From stage (3D)** lays the fixtures out as they hang in
+the [3D window](02-views-and-windows.md#3d), seen from above.
 
 ## Colour picker
 

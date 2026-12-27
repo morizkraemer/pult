@@ -1,9 +1,10 @@
-// 3D window (test): the drawing, plain WebGL 2. Three passes: the stage and
+// 3D window: the drawing, plain WebGL 2. Three passes: the stage and
 // the fixture bodies lit by the lamps, the beams in the haze at half size,
 // then both together on the canvas. Knows nothing of the page, so the same
-// code runs in a worker (normal) or on the page (to compare).
+// code runs in a worker (normal) or on the page (browsers that can't).
 
-import type { Beam, Body, Light, Rig, V3 } from './rig';
+import { dot, eyeOf, lens, type Camera, type V3 } from './geo';
+import type { Beam, Body, Light, Rig } from './rig';
 
 const MAX_LIGHTS = 96, MAX_BEAMS = 256, MAX_BODIES = 512;
 
@@ -20,9 +21,9 @@ void main(){ vec3 q=p*size; wp=vec3(dot(m0,vec4(q,1.)),dot(m1,vec4(q,1.)),dot(m2
 const SCENE_FS = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec3 wp; in vec3 wn; flat in vec3 col; flat in vec3 em;
-uniform sampler2D lights; uniform int count; uniform vec3 eye; out vec4 o;
+uniform sampler2D lights; uniform int count; uniform vec3 eye; uniform float room; out vec4 o;
 void main(){ vec3 n=normalize(wn); if(dot(n,eye-wp)<0.) n=-n;
-  vec3 sum=vec3(.03,.033,.042)*(.6+.4*n.y);
+  vec3 sum=vec3(.03,.033,.042)*room*(.6+.4*n.y);
   for(int i=0;i<count;i++){
     vec4 a=texelFetch(lights,ivec2(0,i),0), b=texelFetch(lights,ivec2(1,i),0), c=texelFetch(lights,ivec2(2,i),0), d=texelFetch(lights,ivec2(3,i),0);
     vec3 at=a.xyz+d.xyz*clamp(dot(wp-a.xyz,d.xyz),-d.w,d.w);
@@ -75,9 +76,6 @@ void main(){ vec2 uv=gl_FragCoord.xy/res; vec3 c=texture(scene,uv).rgb+texture(b
   float m=max(c.r,max(c.g,c.b)); c+=max(0.,m-1.2)*.12; c=pow(1.-exp(-c*1.25),vec3(1./2.2));
   float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); o=vec4(c+(n-.5)/255.,1.); }`;
 
-export interface Camera { yaw: number; pitch: number; dist: number; target: V3 }
-export interface Stats { fps: number; /** Script time per picture. */ cpu: number; /** Graphics card time per picture, when the browser tells. */ gpu: number | null; beams: number; lights: number; fixtures: number; missing: number; w: number; h: number; gl: string }
-
 type Any = HTMLCanvasElement | OffscreenCanvas;
 
 export class Draw {
@@ -91,17 +89,17 @@ export class Draw {
   private sceneFb!: WebGLFramebuffer; private beamFb!: WebGLFramebuffer;
   private tex: WebGLTexture[] = [];
   private w = 0; private h = 0; private hdr = true;
-  private timer: any = null; private query: WebGLQuery | null = null;
-  cam: Camera = { yaw: 24, pitch: 6, dist: 13, target: [-0.5, 2.3, -2.5] };
+  cam: Camera = { yaw: 0, pitch: 8, dist: 13, target: [0, 2, 0] };
+  /** Setup: a 1 m grid on the floor and the picked stage object lit up. */
+  setup: { on: boolean; object: number | null } = { on: false, object: null };
   /** Pictures a second at most; 0 = as many as the screen shows. */
   cap = 0;
   visible = true;
   dirty = true;
   private raf = 0; private last = 0;
-  private n = 0; private cpu = 0; private gpu = 0; private gpuN = 0; private since = performance.now(); private first = false;
-  private lost = false; private seen = { beams: 0, lights: 0 };
+  private lost = false;
 
-  constructor(private canvas: Any, private rig: Rig, private onStats: (s: Stats) => void, private onFirst: () => void) {
+  constructor(private canvas: Any, private rig: Rig) {
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.w = 0; this.init(); this.dirty = true; });
     this.init();
@@ -127,10 +125,9 @@ export class Draw {
     if (!gl) throw new Error('no WebGL 2');
     this.gl = gl;
     this.hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
-    this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.query = null;
     this.scene = this.program(SCENE_VS, SCENE_FS); this.beam = this.program(BEAM_VS, BEAM_FS); this.out = this.program(FULL_VS, OUT_FS);
     this.u = {};
-    for (const [k, p, names] of [['s', this.scene, ['vp', 'lights', 'count', 'eye']], ['b', this.beam, ['vp', 'eye', 'fwd', 'depth', 'nf', 'haze']], ['o', this.out, ['scene', 'beams', 'res']]] as const)
+    for (const [k, p, names] of [['s', this.scene, ['vp', 'lights', 'count', 'eye', 'room']], ['b', this.beam, ['vp', 'eye', 'fwd', 'depth', 'nf', 'haze']], ['o', this.out, ['scene', 'beams', 'res']]] as const)
       for (const n of names) this.u[k + n] = gl.getUniformLocation(p, n);
     this.bodyBuf = gl.createBuffer()!; this.beamBuf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bodyBuf); gl.bufferData(gl.ARRAY_BUFFER, this.bodies.byteLength, gl.DYNAMIC_DRAW);
@@ -193,39 +190,18 @@ export class Draw {
     if (this.visible && !this.lost && (this.dirty || this.rig.moving) && !(this.cap && t - this.last < 1000 / this.cap - 3)) {
       const dt = Math.min(0.1, (t - this.last) / 1000);
       this.last = t; this.dirty = false;
-      const a = performance.now();
       this.picture(t / 1000, dt);
-      const b = performance.now();
-      this.cpu += b - a; this.n++;
-      if (!this.first && this.rig.count) { this.first = true; this.onFirst(); }
-    }
-    const now = performance.now();
-    if (now - this.since >= 1000) {
-      this.onStats({ fps: (this.n * 1000) / (now - this.since), cpu: this.n ? this.cpu / this.n : 0, gpu: this.gpuN ? this.gpu / this.gpuN : null, ...this.seen,
-        fixtures: this.rig.count, missing: this.rig.missing, w: this.canvas.width, h: this.canvas.height, gl: this.name() });
-      this.n = this.cpu = this.gpu = this.gpuN = 0; this.since = now;
     }
   }
-  private name() { const e = this.gl.getExtension('WEBGL_debug_renderer_info'); return e ? String(this.gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; }
 
   private picture(t: number, dt: number) {
     const gl = this.gl, f = this.rig.frame(t, dt);
     this.targets();
-    const { w, h } = this, c = this.cam, D = Math.PI / 180;
-    const fwd: V3 = [-Math.sin(c.yaw * D) * Math.cos(c.pitch * D), -Math.sin(c.pitch * D), -Math.cos(c.yaw * D) * Math.cos(c.pitch * D)];
-    const eye: V3 = [c.target[0] - fwd[0] * c.dist, c.target[1] - fwd[1] * c.dist, c.target[2] - fwd[2] * c.dist];
-    const near = 0.1, far = 80, vp = viewProj(eye, fwd, w / h, near, far);
-
-    // A new query only once the last one answered.
-    if (this.timer && this.query && gl.getQueryParameter(this.query, gl.QUERY_RESULT_AVAILABLE)) {
-      if (!gl.getParameter(this.timer.GPU_DISJOINT_EXT)) { this.gpu += gl.getQueryParameter(this.query, gl.QUERY_RESULT) / 1e6; this.gpuN++; }
-      gl.deleteQuery(this.query); this.query = null;
-    }
-    const timing = this.timer && !this.query;
-    if (timing) { this.query = gl.createQuery(); gl.beginQuery(this.timer.TIME_ELAPSED_EXT, this.query!); }
+    const { w, h } = this, view = eyeOf(this.cam);
+    const { eye, fwd } = view;
+    const near = 0.1, far = 80, vp = viewProj(view, w / h, near, far);
 
     const nl = this.fillLights(f.lights), [boxes, cyls] = this.fillBodies(f.bodies, eye), nb = this.fillBeams(f.beams);
-    this.seen = { beams: nb, lights: nl };
     gl.bindTexture(gl.TEXTURE_2D, this.lightTex);
     if (nl) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, nl, gl.RGBA, gl.FLOAT, this.lights);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bodyBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bodies, 0, (boxes + cyls) * 21);
@@ -236,6 +212,8 @@ export class Draw {
     gl.clearColor(0.003, 0.003, 0.004, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.scene);
     gl.uniformMatrix4fv(this.u.svp, false, vp); gl.uniform1i(this.u.scount, nl); gl.uniform3fv(this.u.seye, eye); gl.uniform1i(this.u.slights, 0);
+    // Setup: work light on, so dark fixtures, floors and boxes show.
+    gl.uniform1f(this.u.sroom, this.setup.on ? 9 : 1);
     const sizes = [4, 4, 4, 3, 3, 3];
     gl.bindVertexArray(this.boxVao); this.instances(this.bodyBuf, sizes, 0); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.boxN, boxes);
     gl.bindVertexArray(this.cylVao); this.instances(this.bodyBuf, sizes, boxes); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.cylN, cyls);
@@ -255,7 +233,6 @@ export class Draw {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tex[1]); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex[0]);
     gl.uniform1i(this.u.oscene, 0); gl.uniform1i(this.u.obeams, 1); gl.uniform2f(this.u.ores, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (timing) gl.endQuery(this.timer.TIME_ELAPSED_EXT);
   }
 
   private fillLights(ls: Light[]) {
@@ -281,10 +258,15 @@ export class Draw {
       this.bodies.set([rot[0][0], rot[1][0], rot[2][0], pos[0], rot[0][1], rot[1][1], rot[2][1], pos[1], rot[0][2], rot[1][2], rot[2][2], pos[2], ...size, ...color, ...glow], i++ * 21);
     };
     const flat = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], no = [0, 0, 0];
+    // Metre lines a hair above the floor; the middle ones brighter.
+    if (this.setup.on) for (let k = -10; k <= 10; k++) {
+      const c = k ? [0.05, 0.05, 0.055] : [0.16, 0.16, 0.17], t = this.cam.dist * (k ? 0.002 : 0.003);
+      put([k, 0.004, 0], flat, [t, 0.004, 20], no, c); put([0, 0.004, k], flat, [20, 0.004, t], no, c);
+    }
     for (const o of this.rig.objects) {
-      if (o.kind === 'box') put(o.pos, flat, o.size, [0.1, 0.1, 0.105], no);
       // A ceiling is left out when looking down on the stage.
-      else if (!(o.down && eye[1] > o.pos[1])) put([o.pos[0], o.pos[1] - (o.down ? 0 : 0.01), o.pos[2]], flat, [o.size[0], 0.02, o.size[1]], [0.16, 0.16, 0.165], no);
+      if (o.size[1] < 0.3 && o.pos[1] > 2 && eye[1] > o.pos[1]) continue;
+      put(o.pos, o.rot, o.size, [0.14, 0.14, 0.145], this.setup.object === o.id ? [0.09, 0.07, 0.005] : no);
     }
     for (const b of bs) if (!b.round) put(b.pos, b.rot, b.size, b.color, b.glow);
     const boxes = i;
@@ -293,15 +275,11 @@ export class Draw {
   }
 }
 
-function viewProj(eye: V3, f: V3, aspect: number, near: number, far: number): Float32Array {
-  const l = Math.hypot(f[0], f[2]), s: V3 = [-f[2] / l, 0, f[0] / l];
-  const u: V3 = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]];
-  const dot = (a: V3) => a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2];
-  // 45° high; in a narrow window 45° wide, so the stage stays in the picture.
-  const g = 1 / Math.tan(Math.PI / 8), y = aspect < 1.2 ? (g * aspect) / 1.2 : g, x = y / aspect;
+function viewProj({ eye, fwd: f, right: s, up: u }: ReturnType<typeof eyeOf>, aspect: number, near: number, far: number): Float32Array {
+  const [x, y] = lens(aspect);
   const a = -(far + near) / (far - near), b = (-2 * far * near) / (far - near);
-  const vz = dot(f);
-  return new Float32Array([s[0] * x, u[0] * y, -f[0] * a, f[0], s[1] * x, u[1] * y, -f[1] * a, f[1], s[2] * x, u[2] * y, -f[2] * a, f[2], -dot(s) * x, -dot(u) * y, vz * a + b, -vz]);
+  const vz = dot(f, eye);
+  return new Float32Array([s[0] * x, u[0] * y, -f[0] * a, f[0], s[1] * x, u[1] * y, -f[1] * a, f[1], s[2] * x, u[2] * y, -f[2] * a, f[2], -dot(s, eye) * x, -dot(u, eye) * y, vz * a + b, -vz]);
 }
 
 function boxMesh() {

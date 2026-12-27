@@ -53,7 +53,7 @@ cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 | Cues | Sequence sheet, Tracking sheet |
 | Playback | Playbacks (one surface), Button executors, Running playbacks, Masters, Executor config |
 | Phasers | Phaser editor, Shape editor |
-| Tools | Command keys, Command line history, Clock |
+| Tools | 3D, Command keys, Command line history, Clock |
 
 Pool tiles are colour-coded by a title block in the pool's colour. Preset
 tiles show a small picture of what they hold, as on MA3: a dimmer disc, the
@@ -97,6 +97,40 @@ list (as in MA3). The second finger can land anywhere over the list, on the
 header or empty space too. A swipe starts selecting only after a short
 moment (0.15 s) without a second finger, so putting two fingers down never
 selects rows by accident.
+
+### 3D
+
+The rig in 3D, live: bodies, beams, colours, zoom, pan and tilt, worked out
+from the DMX that goes out (MA3 **3D Viewer**). It only reads: it can't change
+the output, and it draws only while you can see it. Gobos, prisms and shadows
+are not drawn. On a small computer set **Pictures a second** to 30 in the
+window settings.
+
+- Drag turns the view. Two fingers, Shift or the right button slide it; pinch
+  or the wheel zooms. The view is kept with the window.
+- Tap a fixture to select it. **Lasso** on: dragging selects.
+
+**Setup** (as on MA3) puts things in place. It works on the selected
+fixtures, also when you select them in a sheet or the Groups pool:
+
+1. **Place** hangs fixtures without a position in a row, 4 m up.
+2. Drag them in 0.1 m steps (Alt: free). A drag moves in the plane you look
+   at: **Top** for the floor plan, **Front** for sideways and up, **Side** for
+   depth and up.
+3. Or tap **X Y Z** (metres) and **Rot X Y Z** (degrees) and type. With
+   several fixtures, `-4 Thru 4` spreads them in selection order. **Spread
+   evenly** makes even gaps between the first and the last.
+4. **+ Floor** and **+ Box** add a floor, riser or wall. Tap one to pick it,
+   then drag it or type its place, turn and size.
+
+X goes to stage left (right, seen from the audience), Y upstage, Z up. At
+rotation 0 a fixture hangs and shines straight down; Rot X 180 stands it on
+the floor. **Beam** sets the beam angle of the whole fixture type, if its file
+has none or a wrong one (two numbers with Thru for a zoom). Everything is part
+of the show, and Oops undoes it.
+
+> **Differs from MA3:** one stage, no Camera pool, and the encoder bar does
+> not move fixtures in Setup.
 
 ## Views
 

@@ -156,7 +156,7 @@ fn look_of(fixture: &Map<String, Value>) -> Option<FixtureLook> {
         .into_iter()
         .flat_map(|c| c.values())
         .filter_map(Value::as_object)
-        .flat_map(|d| capabilities_of(d))
+        .flat_map(capabilities_of)
         .find(|c| c.get("type").and_then(Value::as_str) == Some("Zoom"))
         .and_then(|c| {
             c.get("angleStart")

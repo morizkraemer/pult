@@ -259,14 +259,11 @@ export const WINDOWS: WindowDef[] = [
       choices: () => [{ value: 'hsb', label: 'HSB' }, { value: 'fader', label: 'Fader' }, { value: 'gels', label: 'Gels' }, { value: 'wheels', label: 'Wheels' }] }] },
   // MA3 Help window (Add Window > More > Help): the user manual.
   { type: 'help', name: 'Help (manual)', min: { w: 4, h: 3 }, body: Help, title: () => 'Help' },
-  // MA3 3D Viewer. TEST: measures a small renderer inside the UI, see Stage3d.svelte.
-  { type: 'stage-3d', name: '3D (test)', min: { w: 3, h: 2 }, body: Stage3d,
-    props: (w) => ({ settings: w.settings ?? {} }),
-    settings: [{ key: 'where', label: 'Draw', default: 'background',
-      choices: () => [{ value: 'background', label: 'In the background' }, { value: 'page', label: 'On the page (to compare)' }] },
-      { key: 'fps', label: 'Pictures a second', default: 0,
-        choices: () => [{ value: 0, label: 'As fast as the screen' }, { value: 30, label: '30' }] },
-      { key: 'stats', label: 'Numbers', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
+  // MA3 3D Viewer: the rig live, Setup places fixtures and stage objects. `cam` = the window's own view.
+  { type: 'stage-3d', name: '3D', min: { w: 3, h: 2 }, body: Stage3d,
+    props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
+    settings: [{ key: 'fps', label: 'Pictures a second', default: 0, hint: '30 is easier on a small computer.',
+      choices: () => [{ value: 0, label: 'As fast as the screen' }, { value: 30, label: '30' }] }] },
   { type: 'clock', name: 'Clock', min: { w: 2, h: 1 }, body: Clock },
   // Pult addition: the DJ's Pro DJ Link players, as linkscope sees them.
   { type: 'decks', name: 'DJ decks', min: { w: 3, h: 2 }, body: Decks,

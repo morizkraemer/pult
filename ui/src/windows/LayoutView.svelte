@@ -37,7 +37,7 @@
   import { NO_AXIS, NO_MATRICKS } from '../lib/types';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cueNum } from '../lib/execDisplay';
-  import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
+  import { arrange, arrangeItems, bounds, cueRef, duplicate, firstFreeLayout, fitName, freeRow, fromStage, gridAfterLasso, isFixture, itemKey, lassoCells, look, nextElem, objWords, place, readLayouts, sameLayouts, containsBox, sizeOf, snapMove, snap as snapHalf,
     copyElements, type Arrangement, type ElemAction, type ElemObjKind, type Layout, type LayoutItem, type Guide } from '../lib/layouts';
 
   let { id, settings = {} }: { id: string; settings?: WindowSettings } = $props();
@@ -305,7 +305,17 @@
     refit();
   }
   /** From stage (MA3 Camera arrangement): top view of the patch's 3D positions. */
-  const has3d = $derived((show?.fixtures ?? []).some((f) => Array.isArray((f as { position?: unknown }).position)));
+  const has3d = $derived((show?.fixtures ?? []).some((f) => f.position));
+  function arrangeStage() {
+    if (!stored) return;
+    // Picked or selected fixtures; every fixture of the layout when there are none.
+    const some = pickedItems.length ? pickedItems : stored.items.filter((i) => isFixture(i) && selected.has(i.fixture));
+    const list = fromStage((some.length ? some : stored.items).filter(isFixture), (id) => show?.fixtures.find((f) => f.id === parseInt(String(id)))?.position);
+    if (!list.length) { msg = 'None of these fixtures has a place in the 3D window'; return; }
+    saveOne(place(stored, list));
+    menu = null;
+    refit();
+  }
   type Align = 'left' | 'hcentre' | 'right' | 'top' | 'vcentre' | 'bottom' | 'spreadx' | 'spready';
   function align(a: Align) {
     const list = pickedItems;
@@ -1098,7 +1108,7 @@
         <button type="button" class="tile c tool" onclick={() => arrangeSel('row')}>Line</button>
         <button type="button" class="tile c tool" onclick={() => arrangeSel('grid')}>Grid</button>
         <button type="button" class="tile c tool" onclick={() => arrangeSel('circle')}>Circle</button>
-        <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'Top view of the patch\'s 3D positions' : 'No 3D positions in the patch yet'}>From stage (3D)</button>
+        <button type="button" class="tile c tool" disabled={!has3d} title={has3d ? 'Top view of the patch\'s 3D positions' : 'No 3D positions in the patch yet'} onclick={arrangeStage}>From stage (3D)</button>
         <span class="hint dim">{picked.length ? `${picked.length} picked, in pick order` : 'the selected fixtures, in selection order'}</span>
       </div>
       <div class="bar sub">

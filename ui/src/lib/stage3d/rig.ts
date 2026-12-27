@@ -1,62 +1,37 @@
-// 3D window (test): turns DMX into what the lamps do. Pure code, no drawing,
-// so it runs in the worker. It reads the DMX that goes out (curves, inverts
-// and masters are already in it) with the show's own channel lists.
-//
-// TEST: positions come from testRig.json (Moriz's pult-vis file). The real
-// window reads them from the patch.
+// 3D window: turns DMX into what the lamps do. Pure code, no drawing, so it
+// runs in the worker. It reads the DMX that goes out (curves, inverts and
+// masters are already in it) with the show's own channel lists.
 
-import type { ChannelDef, Show } from '../types';
-import placement from './testRig.json';
-
-export type V3 = [number, number, number];
-/** Column vectors of a rotation: x, y, z axis. */
-export type Rot = [V3, V3, V3];
-export interface StageObject { kind: string; pos: number[]; size: number[]; down: boolean }
-
-/** What a fixture type looks like and how wide it shines. Lengths in metres, angles full, in degrees. */
-interface Optics {
-  shape: 'par' | 'head' | 'bar' | 'tube' | 'box';
-  size: V3; lens: number; angle: number; flux: number;
-  /** Beam angle at Zoom 0 and 1. */
-  zoom?: [number, number];
-  /** Head pivot below the clamp. */
-  drop?: number;
-}
-const OPTICS: Record<string, Optics> = {
-  'cameo/led-mini-quad-par-can-8-w': { shape: 'par', size: [0.17, 0.18, 0.17], lens: 0.07, angle: 25, flux: 1.5 },
-  'martin/rush-mh-1-profile-plus': { shape: 'head', size: [0.25, 0.35, 0.25], lens: 0.06, angle: 16, flux: 7, drop: 0.4 },
-  'involight/led-mh368zw': { shape: 'head', size: [0.3, 0.24, 0.3], lens: 0.12, angle: 18, flux: 6, zoom: [55, 18], drop: 0.28 },
-  'remus/remus-quad-zoom-610': { shape: 'par', size: [0.2, 0.24, 0.2], lens: 0.1, angle: 25, flux: 3, zoom: [30, 15] },
-  'involight/profx60': { shape: 'head', size: [0.15, 0.2, 0.15], lens: 0.05, angle: 2.5, flux: 2, zoom: [2.5, 35], drop: 0.26 },
-  'eurolite/led-pix-16-qcl-bar': { shape: 'bar', size: [1.08, 0.085, 0.065], lens: 0.02, angle: 15, flux: 0.2 },
-  'generic/led-tube-1-5m-rgb-x2': { shape: 'tube', size: [1.45, 0.035, 0.035], lens: 0.02, angle: 160, flux: 0.6 },
-  'generic/led-tube-1-5m-rgba-x2': { shape: 'tube', size: [1.45, 0.035, 0.035], lens: 0.02, angle: 160, flux: 0.6 },
-};
+import type { ChannelDef, FixtureLook, Show, StageObject } from '../types';
+import { add, mul, mulV, rotX, rotY, toView, turned, type Rot, type V3 } from './geo';
 
 /** The part of the show the 3D needs, small enough to hand to a worker. */
-export interface RigFixture { id: number; type: string; universe: number; address: number; channels: ChannelDef[] }
+export interface RigFixture { id: number; pos: V3; rot?: V3; look: FixtureLook; universe: number; address: number; channels: ChannelDef[] }
+/** Where one fixture goes, as the engine's place_fixtures takes it. */
+export interface Place { fixture: number; position: V3; rotation: V3 | null }
 export function rigOf(show: Show): RigFixture[] {
   const out: RigFixture[] = [];
   for (const f of show.fixtures) {
-    const mode = show.fixture_types.find((t) => t.id === f.fixture_type)?.modes.find((m) => m.name === f.mode);
-    if (!f.patch || !mode) continue;
-    out.push({ id: Number(f.id), type: f.fixture_type, universe: f.patch.universe, address: f.patch.address,
+    if (!f.position) continue;
+    const type = show.fixture_types.find((t) => t.id === f.fixture_type);
+    const channels = type?.modes.find((m) => m.name === f.mode)?.channels ?? [];
+    // Unpatched (universe 0): the body shows, dark.
+    out.push({ id: Number(f.id), pos: f.position, rot: f.rotation, look: type?.look ?? guessLook(channels), universe: f.patch?.universe ?? 0, address: f.patch?.address ?? 1,
       // Without the gobo pictures: they are big and not drawn here.
-      channels: mode.channels.map((c) => (c.ranges?.length ? { ...c, ranges: c.ranges.map((r) => ({ ...r, image: undefined })) } : { ...c })) });
+      channels: channels.map((c) => (c.ranges?.length ? { ...c, ranges: c.ranges.map((r) => ({ ...r, image: undefined })) } : { ...c })) });
   }
   return out;
 }
 
+/** A type whose file says nothing about its size or beam: a bar when it has many cells, else a small lamp. */
+export function guessLook(channels: ChannelDef[]): FixtureLook {
+  const cells = Math.max(0, ...channels.map((c) => c.cell ?? 0));
+  return cells >= 4 ? { body: [1, 0.1, 0.1], lens: 0.03, beam: 25, lumens: 4000 / cells } : { body: [0.25, 0.25, 0.25], lens: 0.08, beam: 25, lumens: 3000 };
+}
+
 const D2R = Math.PI / 180;
-export const mulV = (m: Rot, v: V3): V3 => [
-  m[0][0] * v[0] + m[1][0] * v[1] + m[2][0] * v[2],
-  m[0][1] * v[0] + m[1][1] * v[1] + m[2][1] * v[2],
-  m[0][2] * v[0] + m[1][2] * v[1] + m[2][2] * v[2]];
-export const mul = (a: Rot, b: Rot): Rot => [mulV(a, b[0]), mulV(a, b[1]), mulV(a, b[2])];
-export const rotX = (d: number): Rot => { const c = Math.cos(d * D2R), s = Math.sin(d * D2R); return [[1, 0, 0], [0, c, s], [0, -s, c]]; };
-export const rotY = (d: number): Rot => { const c = Math.cos(d * D2R), s = Math.sin(d * D2R); return [[c, 0, -s], [0, 1, 0], [s, 0, c]]; };
-export const rotZ = (d: number): Rot => { const c = Math.cos(d * D2R), s = Math.sin(d * D2R); return [[c, s, 0], [-s, c, 0], [0, 0, 1]]; };
-export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+/** How bright the drawing makes one lumen. */
+const FLUX = 0.001;
 
 export interface Beam { pos: V3; dir: V3; color: V3; lens: number; /** tan of the half angle */ tan: number; flux: number }
 /** Lights a surface; `half` = half a tube's length along `axis` (0 = a point). */
@@ -64,7 +39,8 @@ export interface Light extends Beam { axis: V3; half: number }
 export interface Body { round: boolean; pos: V3; rot: Rot; size: V3; color: V3; glow: V3 }
 
 interface Unit { r?: ChannelDef; g?: ChannelDef; b?: ChannelDef; w?: ChannelDef; a?: ChannelDef; uv?: ChannelDef; dim?: ChannelDef }
-interface Placed { f: RigFixture; o: Optics; pos: V3; rot: Rot; main: Map<string, ChannelDef>; units: Unit[]; pan: number; tilt: number; toPan: number; toTilt: number; angle: number; toAngle: number; seen: boolean }
+type Shape = 'par' | 'head' | 'bar' | 'tube' | 'box';
+interface Placed { f: RigFixture; shape: Shape; /** Body in drawing order: width, height, depth. */ size: V3; pos: V3; rot: Rot; main: Map<string, ChannelDef>; units: Unit[]; pan: number; tilt: number; toPan: number; toTilt: number; angle: number; toAngle: number; seen: boolean }
 
 const unit = (cs: ChannelDef[]): Unit => {
   const at = (a: string) => cs.find((c) => c.attribute === a);
@@ -72,32 +48,40 @@ const unit = (cs: ChannelDef[]): Unit => {
 };
 
 export class Rig {
-  objects = placement.objects as StageObject[];
+  objects: { id: number; pos: V3; rot: Rot; size: V3 }[] = [];
+  /** Selected fixtures are outlined yellow. */
+  selected = new Set<number>();
   private placed: Placed[] = [];
   private dmx = new Map<number, Uint8Array>();
-  /** Patched light fixtures that have no position. */
-  missing = 0;
   get count() { return this.placed.length; }
   /** Something still moves by itself: heads on their way, strobes. */
   moving = false;
 
   setFixtures(fs: RigFixture[]) {
     const old = new Map(this.placed.map((p) => [p.f.id, p]));
-    this.missing = 0;
-    this.placed = [];
-    for (const f of fs) {
-      const at = placement.fixtures.find((p) => p.id === f.id && p.type === f.type);
-      const o = OPTICS[f.type];
-      if (!at || !o) { this.missing++; continue; }
-      const cells = Math.max(0, ...f.channels.map((c) => c.cell ?? 0));
+    this.placed = fs.map((f) => {
+      const l = f.look, cells = Math.max(0, ...f.channels.map((c) => c.cell ?? 0));
       const units = Array.from({ length: Math.max(1, cells) }, (_, i) => unit(f.channels.filter((c) => (c.cell ?? 0) === (cells ? i + 1 : 0))));
-      const [rx, ry, rz] = at.rot;
+      const has = (re: RegExp) => f.channels.some((c) => re.test(c.attribute));
+      const shape: Shape = has(/^(Pan|Tilt)$/) ? 'head' : !has(/^(Dimmer|Color)/) ? 'box' : l.beam >= 90 ? 'tube' : cells > 1 ? 'bar' : 'par';
       const was = old.get(f.id);
-      this.placed.push({ f, o, pos: at.pos as V3, rot: mul(mul(rotY(ry), rotX(rx)), rotZ(rz)),
+      return { f, shape, size: [l.body[0], l.body[2], l.body[1]] as V3, pos: toView(f.pos), rot: turned(f.rot),
         main: new Map(f.channels.filter((c) => !c.cell).map((c) => [c.attribute, c])), units,
-        pan: was?.pan ?? 0, tilt: was?.tilt ?? 0, toPan: 0, toTilt: 0, angle: was?.angle ?? o.angle, toAngle: o.angle, seen: !!was });
-    }
+        pan: was?.pan ?? 0, tilt: was?.tilt ?? 0, toPan: 0, toTilt: 0, angle: was?.angle ?? l.beam, toAngle: l.beam, seen: !!was };
+    });
     this.retarget();
+  }
+
+  /** Fixtures on the move (Setup drag): only where they are. */
+  place(ps: Place[]) {
+    for (const { fixture, position, rotation } of ps) {
+      const p = this.placed.find((x) => x.f.id === fixture);
+      if (p) { p.pos = toView(position); p.rot = turned(rotation); }
+    }
+  }
+
+  setObjects(os: StageObject[]) {
+    this.objects = os.map((o) => ({ id: o.id, pos: toView(o.position), rot: turned(o.rotation), size: [o.size[0], o.size[2], o.size[1]] }));
   }
 
   setDmx(us: [number, Uint8Array][]) { for (const [u, b] of us) this.dmx.set(u, b); this.retarget(); }
@@ -114,7 +98,8 @@ export class Rig {
       const deg = (a: string) => { const c = p.main.get(a); return c?.physical ? c.physical[0] + (c.physical[1] - c.physical[0]) * this.read(p.f, c) : 0; };
       p.toPan = deg('Pan'); p.toTilt = deg('Tilt');
       const z = p.main.get('Zoom');
-      let a = z && p.o.zoom ? p.o.zoom[0] + (p.o.zoom[1] - p.o.zoom[0]) * this.read(p.f, z) : p.o.angle;
+      const l = p.f.look;
+      let a = z && l.zoom ? l.zoom[0] + (l.zoom[1] - l.zoom[0]) * this.read(p.f, z) : l.beam;
       const iris = p.main.get('Iris');
       if (iris) a *= 1 - 0.85 * this.read(p.f, iris);
       p.toAngle = a;
@@ -143,10 +128,11 @@ export class Rig {
     // DMX comes 25 times a second: glide to it, so 60 pictures a second look smooth.
     const k = 1 - Math.exp(-dt / 0.04);
     const glide = (from: number, to: number) => { const d = to - from; if (Math.abs(d) < 0.02) return to; this.moving = true; return from + d * k; };
-    const grey: V3 = [0.055, 0.055, 0.06];
     for (const p of this.placed) {
       p.pan = glide(p.pan, p.toPan); p.tilt = glide(p.tilt, p.toTilt); p.angle = glide(p.angle, p.toAngle);
-      const { o, f } = p;
+      const { f, size } = p, { lens, lumens } = f.look, flux = lumens * FLUX;
+      const on = this.selected.has(f.id);
+      const grey: V3 = on ? [0.5, 0.4, 0.02] : [0.055, 0.055, 0.06], dark: V3 = on ? [0.35, 0.27, 0.01] : [0, 0, 0];
       const main = p.main.get('Dimmer');
       const level = (main ? this.read(f, main) : 1) * this.shutter(p, t);
       // Colour wheels tint the light.
@@ -167,46 +153,52 @@ export class Rig {
       const lit = (c: V3) => c[0] + c[1] + c[2] > 0.004;
       const tan = Math.tan((p.angle / 2) * D2R);
 
-      if (o.shape === 'tube') {
-        bodies.push({ round: false, pos: add(p.pos, mulV(p.rot, [0, -0.035, 0])), rot: p.rot, size: [1.55, 0.07, 0.16], color: grey, glow: [0, 0, 0] });
+      const box = (pos: V3, rot: Rot, sz: V3, round = false) => bodies.push({ round, pos, rot, size: sz, color: grey, glow: dark });
+      if (p.shape === 'box') { box(p.pos, p.rot, size); continue; }
+      if (p.shape === 'tube' || p.shape === 'bar') {
+        const down = mulV(p.rot, [0, -1, 0]), n = colors.length;
+        box(p.pos, p.rot, size);
+        // Cells lie along the longer side; a tube's cells are tubes side by side.
+        const wide = size[0] >= size[2], face = -size[1] / 2 - 0.004;
+        const at = (i: number): V3 => { const k = ((i + 0.5) / n - 0.5) * 0.96; return add(p.pos, mulV(p.rot, p.shape === 'tube' === wide ? [0, face, k * size[2]] : [k * size[0], face, 0])); };
+        const long = wide ? p.rot[0] : p.rot[2], half = Math.max(size[0], size[2]) * 0.48;
+        if (p.shape === 'tube') {
+          const thick = Math.min(size[0], size[2]) / n * 0.7;
+          colors.forEach((c, i) => {
+            bodies.push({ round: false, pos: at(i), rot: p.rot, size: wide ? [half * 2, 0.02, thick] : [thick, 0.02, half * 2], color: [0.3, 0.3, 0.3], glow: [c[0] * 1.6, c[1] * 1.6, c[2] * 1.6] });
+            if (lit(c)) lights.push({ pos: at(i), dir: down, color: c, lens, tan: Math.min(5, tan), flux, axis: long, half });
+          });
+          continue;
+        }
+        const d = Math.min(lens * 2.2, Math.max(size[0], size[2]) / n * 0.9);
         colors.forEach((c, i) => {
-          const pos = add(p.pos, mulV(p.rot, [0, -0.085, (i - (colors.length - 1) / 2) * 0.084]));
-          bodies.push({ round: false, pos, rot: p.rot, size: o.size, color: [0.3, 0.3, 0.3], glow: [c[0] * 1.6, c[1] * 1.6, c[2] * 1.6] });
-          if (lit(c)) lights.push({ pos, dir: mulV(p.rot, [0, -1, 0]), color: c, lens: 0.02, tan: 5, flux: o.flux, axis: p.rot[0], half: o.size[0] / 2 });
-        });
-        continue;
-      }
-      if (o.shape === 'bar') {
-        const dir = mulV(p.rot, [0, -1, 0]), n = colors.length;
-        bodies.push({ round: false, pos: add(p.pos, mulV(p.rot, [0, -0.042, 0])), rot: p.rot, size: o.size, color: grey, glow: [0, 0, 0] });
-        const at = (i: number) => add(p.pos, mulV(p.rot, [((i + 0.5) / n - 0.5) * 1.0, -0.087, 0]));
-        colors.forEach((c, i) => {
-          bodies.push({ round: true, pos: at(i), rot: p.rot, size: [0.045, 0.006, 0.045], color: [0.2, 0.2, 0.2], glow: [c[0] * 2, c[1] * 2, c[2] * 2] });
-          if (lit(c)) beams.push({ pos: at(i), dir, color: c, lens: o.lens, tan, flux: o.flux });
+          bodies.push({ round: true, pos: at(i), rot: p.rot, size: [d, 0.006, d], color: [0.2, 0.2, 0.2], glow: [c[0] * 2, c[1] * 2, c[2] * 2] });
+          if (lit(c)) beams.push({ pos: at(i), dir: down, color: c, lens, tan, flux });
         });
         // Four cells share one light on the surfaces; one light each would cost more than it shows.
         for (let i = 0; i < n; i += 4) {
-          const sum: V3 = [0, 0, 0];
-          for (const c of colors.slice(i, i + 4)) for (let j = 0; j < 3; j++) sum[j] += c[j];
-          if (lit(sum)) lights.push({ pos: at(i + 1.5), dir, color: sum, lens: 0.1, tan, flux: o.flux, axis: p.rot[0], half: 0.1 });
+          const sum: V3 = [0, 0, 0], part = colors.slice(i, i + 4);
+          for (const c of part) for (let j = 0; j < 3; j++) sum[j] += c[j];
+          if (lit(sum)) lights.push({ pos: at(i + (part.length - 1) / 2), dir: down, color: sum, lens: 0.1, tan, flux, axis: long, half: (half * part.length) / n });
         }
         continue;
       }
       let rot = p.rot, pivot = p.pos;
-      if (o.shape === 'head') {
-        bodies.push({ round: false, pos: add(p.pos, mulV(p.rot, [0, -0.05, 0])), rot: p.rot, size: [o.size[0] * 1.35, 0.1, o.size[2] * 1.1], color: grey, glow: [0, 0, 0] });
-        const yoke = mul(p.rot, rotY(p.pan));
-        const arm = o.drop! - 0.04;
-        for (const s of [-1, 1]) bodies.push({ round: false, pos: add(p.pos, mulV(yoke, [s * (o.size[0] / 2 + 0.03), -0.08 - arm / 2, 0])), rot: yoke, size: [0.04, arm, o.size[2] * 0.4], color: grey, glow: [0, 0, 0] });
+      if (p.shape === 'head') {
+        // Base at the clamp, two arms, the head between them.
+        const drop = 0.1 + Math.hypot(size[1], size[2]) / 2, arm = drop - 0.04, yoke = mul(p.rot, rotY(p.pan));
+        box(add(p.pos, mulV(p.rot, [0, -0.05, 0])), p.rot, [size[0] * 1.35, 0.1, size[2] * 1.1]);
+        for (const s of [-1, 1]) box(add(p.pos, mulV(yoke, [s * (size[0] / 2 + 0.03), -0.08 - arm / 2, 0])), yoke, [0.04, arm, size[2] * 0.4]);
         rot = mul(yoke, rotX(p.tilt));
-        pivot = add(p.pos, mulV(p.rot, [0, -o.drop!, 0]));
-      } else pivot = add(p.pos, mulV(p.rot, [0, -0.15, 0]));
+        pivot = add(p.pos, mulV(p.rot, [0, -drop, 0]));
+      }
       const c = colors[0], dir = mulV(rot, [0, -1, 0]);
-      const front = add(pivot, mulV(rot, [0, -o.size[1] / 2 - 0.004, 0]));
-      bodies.push({ round: true, pos: pivot, rot, size: o.size, color: grey, glow: [0, 0, 0] });
-      bodies.push({ round: true, pos: front, rot, size: [o.lens * 2, 0.01, o.lens * 2], color: [0.15, 0.15, 0.17], glow: [c[0] * 4, c[1] * 4, c[2] * 4] });
+      const front = add(pivot, mulV(rot, [0, -size[1] / 2 - 0.004, 0]));
+      box(pivot, rot, size, Math.abs(size[0] - size[2]) < 0.03);
+      const d = Math.min(lens * 2, size[0], size[2]);
+      bodies.push({ round: true, pos: front, rot, size: [d, 0.01, d], color: [0.15, 0.15, 0.17], glow: [c[0] * 4, c[1] * 4, c[2] * 4] });
       if (lit(c)) {
-        const b = { pos: front, dir, color: c, lens: o.lens, tan, flux: o.flux };
+        const b = { pos: front, dir, color: c, lens, tan, flux };
         beams.push(b);
         lights.push({ ...b, axis: [1, 0, 0], half: 0 });
       }

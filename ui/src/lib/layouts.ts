@@ -156,6 +156,19 @@ export function arrangeItems(kind: Arrangement, items: LayoutItem[], x = 1, y = 
   });
 }
 
+/** Fixtures as they hang in the 3D window, seen from above (upstage on top), around the middle of where they are now.
+ * Scaled so neighbours don't cover each other. Fixtures without a position stay out. */
+export function fromStage(items: LayoutItem[], at: (fixture: NonNullable<LayoutItem['fixture']>) => [number, number, number] | undefined): LayoutItem[] {
+  const on = items.flatMap((i) => { const p = isFixture(i) ? at(i.fixture) : undefined; return p ? [{ i, x: p[0], y: -p[1] }] : []; });
+  if (!on.length) return [];
+  let gap = Infinity;
+  for (const a of on) for (const b of on) { const d = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)); if (d > 0.05) gap = Math.min(gap, d); }
+  const k = gap < Infinity ? Math.min(6, Math.max(1, 1.5 / gap)) : 1;
+  const mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
+  const cx = mid(on.map((o) => o.i.x)), cy = mid(on.map((o) => o.i.y)), sx = mid(on.map((o) => o.x)), sy = mid(on.map((o) => o.y));
+  return on.map((o) => ({ ...o.i, x: Math.round((cx + (o.x - sx) * k) * 100) / 100, y: Math.round((cy + (o.y - sy) * k) * 100) / 100 }));
+}
+
 /** Pool words for an element's object: "Group 3", "Preset 4.11". */
 export const objWords = (o: { kind: ElemObjKind; id: number | string; group?: number }): string =>
   o.kind === 'matricks' ? `MAtricks ${o.id}` : o.kind === 'cue' ? `Sequence ${cueRef(o.id).seq} Cue ${cueRef(o.id).cue}` : `${o.group !== undefined ? `Group ${o.group} At ` : ''}${o.kind[0].toUpperCase()}${o.kind.slice(1)} ${o.id}`;

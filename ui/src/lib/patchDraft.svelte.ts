@@ -21,6 +21,17 @@ class PatchDraft {
     this.edited = true;
   }
 
+  /** Fixtures were placed in the 3D window: staged edits keep the new places instead of undoing them on Apply. */
+  placed(places: { fixture: number; position: [number, number, number] | null; rotation: [number, number, number] | null }[]) {
+    if (!this.edited) return;
+    for (const p of places) {
+      const f = this.draft.find((x) => (x.from ?? x.id) === p.fixture);
+      if (!f) continue;
+      if (p.position) f.position = p.position; else delete f.position;
+      if (p.rotation?.some((v) => v)) f.rotation = p.rotation; else delete f.rotation;
+    }
+  }
+
   /** Patches fixtures back to back from an address (null = unpatch); a
    *  fixture that does not fit in the rest of a universe starts at 1 of the
    *  next one (same as the engine's add_fixtures). Returns how many changed. */

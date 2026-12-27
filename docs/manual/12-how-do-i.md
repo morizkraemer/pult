@@ -252,6 +252,11 @@ Apply for just these. → [DMX curves](03-patch.md#dmx-curves)
 Tap the pool's title block for its settings, then **First index** >
 **Type…** > `41`. **1** sets it back. → [Window types](02-views-and-windows.md#window-types)
 
+### …see my rig in 3D?
+
+Add window > Tools > **3D**, tap **Setup**, select fixtures and tap **Place**,
+then drag them where they hang. → [3D](02-views-and-windows.md#3d)
+
 ### …go back to an older version?
 
 Menu > Backup > Versions > **Load** (tap twice).

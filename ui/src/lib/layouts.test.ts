@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrange, gridAfterLasso, lasso, lassoCells, layoutTitle, look, place, readLayouts } from './layouts';
-import { cueRef, duplicate, fitName, objWords } from './layouts';
+import { cueRef, duplicate, fitName, fromStage, objWords, type LayoutItem } from './layouts';
 
 describe('layouts', () => {
   it('reads only well-formed layouts', () => {
@@ -150,5 +150,16 @@ describe('copyElements (Copy Layout 1.3 Thru 1.8 At Layout 2)', () => {
     expect(made.map((i) => i.e)).toEqual([2, 3]);
     expect(made[1].y - made[0].y).toBe(2);
     expect(made[0].y).toBeGreaterThan(5);
+  });
+});
+
+describe('From stage (3D)', () => {
+  it('lays fixtures out as seen from above, upstage on top, without overlap', () => {
+    const at: Record<number, [number, number, number]> = { 1: [-0.5, 0, 4], 2: [0.5, 0, 4], 3: [0, 2, 5] };
+    const items = [1, 2, 3, 4].map((f) => ({ fixture: f, x: f, y: 1 })) as LayoutItem[];
+    const r = fromStage(items, (f) => at[Number(f)]);
+    expect(r.map((i) => i.fixture)).toEqual([1, 2, 3]);
+    expect(r[1].x - r[0].x).toBeGreaterThanOrEqual(1.5);
+    expect(r[2].y).toBeLessThan(r[0].y);
   });
 });

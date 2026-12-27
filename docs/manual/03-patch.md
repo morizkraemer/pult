@@ -55,6 +55,14 @@ means they differ. **Repatch**, **Unpatch**, **Change type** and **Delete**
 under the list act on the selected fixtures. **New fixtures…** goes back to the
 types.
 
+### Position on the stage
+
+**Pos** (metres) and **Rot** (degrees) of the selected fixtures say where they
+hang in the [3D window](02-views-and-windows.md#3d), as in MA3's patch columns.
+With several fixtures, `-4 Thru 4` spreads them. **Off the stage** in the
+calculator takes them out of the 3D window. Apply as usual; moving fixtures in
+the 3D window changes the same numbers at once.
+
 ### Universe map
 
 Each bar is one fixture with its FID, 64 channels to a row. Bright yellow is
@@ -163,5 +171,5 @@ defaults** column shows which fixtures have any.
 > the preset keeps the value and drops the link.
 
 > **Differs from MA3:** no DMX tester, no Patch "Live patch" mode switch (Pult
-> always stages), no Universe pool, no stage 3D in the patch. Fixture types
+> always stages), no Universe pool, one stage. Fixture types
 > converted from OFL may lack some channel sets.

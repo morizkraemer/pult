@@ -1,31 +1,46 @@
 <script lang="ts">
-  // 3D window, TEST build: is a small renderer inside Pult fast enough, and do
-  // the faders stay smooth? Only reads the state every screen gets anyway;
-  // sends nothing to pultd. The look of the window itself is not designed yet.
+  // MA3 3D Viewer: the rig in 3D, live. Tap selects a fixture, drag turns the
+  // view (Lasso on: selects). Setup (MA3 Setup) places the selected fixtures
+  // by dragging or typing, and adds floors and boxes. The live picture only
+  // reads the state every screen gets anyway and is drawn in a worker, so it
+  // can't hold up faders or the output.
+  import { onDestroy, untrack } from 'svelte';
   import { engine } from '../lib/engine.svelte';
+  import { scrollbar } from '../lib/scrollbar';
+  import { startDrag } from '../lib/drag';
+  import { ui } from '../lib/ui.svelte';
+  import { rights } from '../lib/rights.svelte';
+  import { screens } from '../lib/screen.svelte';
+  import { calc } from '../lib/calc.svelte';
+  import { patchDraft } from '../lib/patchDraft.svelte';
+  import { cellsContext, layoutPx } from '../lib/winSize';
   import type { WindowSettings } from '../lib/layout';
-  import { Draw, type Camera, type Stats } from '../lib/stage3d/draw';
-  import { Rig, rigOf } from '../lib/stage3d/rig';
+  import type { Command, Fixture, StageObject } from '../lib/types';
+  import { Draw } from '../lib/stage3d/draw';
+  import { add, evenly, facing, frame, hitBox, newRow, onPlane, project, rayAt, snapped, thru, toShow, toView, turned, type Camera, type V3 } from '../lib/stage3d/geo';
+  import { Rig, guessLook, rigOf, type Place } from '../lib/stage3d/rig';
   import { tell, type FromStage, type ToStage } from '../lib/stage3d/worker';
-  let { settings }: { settings: WindowSettings } = $props();
+  let { id, settings }: { id: string; settings: WindowSettings } = $props();
 
-  const where = $derived(settings.where === 'page' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype) ? 'page' : 'background');
-  const cap = $derived(Number(settings.fps ?? 0));
-  let stats = $state<Stats | null>(null);
+  const show = $derived(engine.show);
+  const selection = $derived([...new Set((engine.snap?.state.programmer.selection ?? []).map((f) => parseInt(String(f))))]);
+  const selKey = $derived(selection.join());
   let error = $state('');
-  /** Ms from opening the window to its first picture with the rig in it. */
-  let load = $state(0);
   let post = $state.raw<((m: ToStage, t?: Transferable[]) => void) | null>(null);
-  let cam: Camera = { yaw: 24, pitch: 6, dist: 13, target: [-0.5, 2.3, -2.5] };
+  let W = $state(0), H = $state(0);
+  const cells = cellsContext();
+  const L = $derived(layoutPx(cells, W, H));
+  /** Setup's fields beside the picture, or under it when the window is narrow. */
+  const beside = $derived(L.w >= 470);
+  const roomy = $derived(L.w >= 230 && L.h >= 180);
 
-  // The canvas is made new for each way of drawing: one handed to a worker can't come back.
+  // ---- The picture
+  const inWorker = 'transferControlToOffscreen' in HTMLCanvasElement.prototype;
   function stage(canvas: HTMLCanvasElement) {
     let stop: () => void, send: (m: ToStage, t?: Transferable[]) => void;
-    stats = null; error = ''; load = 0;
-    const began = performance.now(), first = () => { load = performance.now() - began; };
-    if (where === 'background') {
+    if (inWorker) {
       const w = new Worker(new URL('../lib/stage3d/worker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e: MessageEvent<FromStage>) => { if ('stats' in e.data) stats = e.data.stats; else if ('first' in e.data) first(); else error = e.data.error; };
+      w.onmessage = (e: MessageEvent<FromStage>) => { error = e.data.error; };
       w.onerror = (e) => { error = e.message || 'the drawing stopped'; };
       send = (m, t = []) => w.postMessage(m, t);
       const off = canvas.transferControlToOffscreen();
@@ -34,13 +49,11 @@
     } else {
       const rig = new Rig();
       try {
-        const d = new Draw(canvas, rig, (s) => { stats = s; }, first);
+        const d = new Draw(canvas, rig);
         send = (m) => tell(d, rig, m);
         stop = () => d.stop();
       } catch (e) { error = (e as Error).message; return; }
     }
-    lastFixtures = ''; lastDmx.clear();
-    send({ cam: $state.snapshot(cam) });
     post = send;
     const size = new ResizeObserver(() => {
       const r = Math.min(devicePixelRatio, 2);
@@ -56,68 +69,339 @@
     return () => { size.disconnect(); seen.disconnect(); document.removeEventListener('visibilitychange', look); post = null; stop(); };
   }
 
-  $effect(() => { post?.({ cap }); });
-  let lastFixtures = '';
+  $effect(() => { post?.({ cap: Number(settings.fps ?? 0) }); });
+  let sentFixtures = '';
   $effect(() => {
-    if (!post || !engine.show) return;
-    const fixtures = rigOf(engine.show), key = JSON.stringify(fixtures);
-    if (key === lastFixtures) return;
-    lastFixtures = key;
+    if (!post || !show) return;
+    const fixtures = rigOf(show), key = JSON.stringify(fixtures);
+    if (key === sentFixtures) return;
+    sentFixtures = key;
     post({ fixtures });
   });
-  const lastDmx = new Map<string, number[]>();
+  $effect(() => { post?.({ selected: selKey ? selKey.split(',').map(Number) : [] }); });
+  const sentDmx = new Map<string, number[]>();
   $effect(() => {
     const dmx = engine.snap?.dmx as Record<string, number[]> | undefined;
     if (!post || !dmx) return;
     const news: [number, Uint8Array][] = [];
     for (const [u, b] of Object.entries(dmx)) {
-      const was = lastDmx.get(u);
+      const was = sentDmx.get(u);
       if (was && was.every((v, i) => v === b[i])) continue;
-      lastDmx.set(u, b);
+      sentDmx.set(u, b);
       news.push([Number(u), Uint8Array.from(b)]);
     }
     if (news.length) post({ dmx: news });
   });
 
-  // One finger turns, two fingers (or right button / Shift) move and zoom.
+  // ---- What stands where. While something moves, and until the engine's show has it, `moved` / `draftObject` win.
+  let moved = $state.raw<Map<number, Place>>(new Map());
+  let draftObject = $state.raw<StageObject | null>(null);
+  $effect(() => { void show; untrack(() => { if (!dragging) { moved = new Map(); draftObject = null; } }); });
+  const placed = $derived((show?.fixtures ?? []).flatMap((f): Place[] => {
+    const m = moved.get(f.id);
+    return m ? [m] : f.position ? [{ fixture: f.id, position: f.position, rotation: f.rotation ?? null }] : [];
+  }));
+  const objects = $derived((show?.stage ?? []).map((o) => (draftObject?.id === o.id ? draftObject : o)));
+  $effect(() => { post?.({ objects: $state.snapshot(objects) as StageObject[] }); });
+
+  function edit(cmd: Record<string, unknown>) {
+    engine.send({ cmd: 'edit', ...cmd } as unknown as Command).catch((e) => {
+      ui.echo = { text: (e as Error).message, error: true };
+      moved = new Map(); draftObject = null; sentFixtures = '';
+      if (show) post?.({ fixtures: rigOf(show) });
+    });
+  }
+  function putPlaces(places: { fixture: number; position: V3 | null; rotation: V3 | null }[]) {
+    if (!places.length) return;
+    patchDraft.placed(places);
+    edit({ op: 'place_fixtures', places });
+  }
+  const putObject = (object: StageObject) => edit({ op: 'put_stage_object', object });
+
+  // ---- The view: kept with the window
+  const readCam = (s: unknown): Camera | null => {
+    const n = String(s ?? '').split(',').map(Number);
+    return n.length === 6 && n.every(Number.isFinite) ? { yaw: n[0], pitch: n[1], dist: n[2], target: [n[3], n[4], n[5]] } : null;
+  };
+  let cam = $state.raw<Camera>(untrack(() => readCam(settings.cam)) ?? frame([], 1.6));
+  /** False until the user moved the view: it then keeps the whole rig in the picture. */
+  let own = $state(untrack(() => !!readCam(settings.cam)));
+  const corners = $derived([...placed.map((p) => toView(p.position)), ...objects.flatMap((o) => {
+    const c = toView(o.position), r = turned(o.rotation), s: V3 = [o.size[0] / 2, o.size[2] / 2, o.size[1] / 2];
+    return [-1, 1].flatMap((a) => [-1, 1].map((b): V3 => [c[0] + r[0][0] * s[0] * a + r[2][0] * s[2] * b, c[1] + s[1], c[2] + r[0][2] * s[0] * a + r[2][2] * s[2] * b]));
+  })]);
+  $effect(() => { if (!own && W > 0 && H > 0 && !dragging) cam = frame(corners, W / H); });
+  $effect(() => { post?.({ cam }); });
+  let saving: ReturnType<typeof setTimeout> | undefined;
+  function turn(c: Camera) {
+    cam = c; own = true;
+    clearTimeout(saving);
+    saving = setTimeout(saveCam, 1000);
+  }
+  function saveCam() { saving = undefined; screens.setWindowSettings(id, { cam: [cam.yaw, cam.pitch, cam.dist, ...cam.target].map((v) => Math.round(v * 100) / 100).join() }); }
+  onDestroy(() => clearTimeout(saving));
+  const view = (yaw: number, pitch: number) => turn(frame(corners, W / H, yaw, pitch));
+  const zoomed = (f: number, c = cam): Camera => ({ ...c, dist: Math.max(1.5, Math.min(60, c.dist * f)) });
+  function slid(dx: number, dy: number, c = cam): Camera {
+    const k = c.dist / Math.max(200, H * 1.2), a = (c.yaw * Math.PI) / 180, s = Math.sin((c.pitch * Math.PI) / 180), u = Math.cos((c.pitch * Math.PI) / 180);
+    // Along the picture's own right and up.
+    return { ...c, target: [c.target[0] - dx * k * Math.cos(a) - dy * k * s * Math.sin(a), c.target[1] + dy * k * u, c.target[2] + dx * k * Math.sin(a) - dy * k * s * Math.cos(a)] };
+  }
+
+  // ---- Fingers: one taps, turns, lassoes or (Setup) moves things; two, the right button or Shift slide; pinch and wheel zoom.
+  let setup = $state(false);
+  let lasso = $state(false);
+  let object = $state<number | null>(null);
+  const picked = $derived(setup ? objects.find((o) => o.id === object) ?? null : null);
+  $effect(() => { post?.({ setup: { on: setup, object: picked?.id ?? null } }); });
+  // Fixtures picked anywhere (sheet, groups pool, command line) take over from a picked floor or box.
+  $effect(() => { if (selKey) untrack(() => { object = null; }); });
+  let dragging = $state(false);
+  let box = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  let el: HTMLElement | undefined = $state();
+  const at = (e: PointerEvent): [number, number] => { const r = el!.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
+  const spots = $derived(placed.flatMap((p) => { const s = project(cam, W, H, toView(p.position)); return s ? [{ p, x: s[0], y: s[1], z: s[2] }] : []; }));
+  function fixtureAt(x: number, y: number, touch: boolean): Place | null {
+    let best: Place | null = null, d = touch ? 34 : 24;
+    for (const s of spots) { const e = Math.hypot(s.x - x, s.y - y); if (e < d) { d = e; best = s.p; } }
+    return best;
+  }
+  function objectAt(x: number, y: number): StageObject | null {
+    const r = rayAt(cam, W, H, x, y);
+    let best: StageObject | null = null, d = Infinity;
+    for (const o of objects) { const t = hitBox(r, toView(o.position), turned(o.rotation), [o.size[0], o.size[2], o.size[1]]); if (t !== null && t < d) { d = t; best = o; } }
+    return best;
+  }
+
   const fingers = new Map<number, [number, number]>();
-  function down(e: PointerEvent) { (e.currentTarget as Element).setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); }
-  function up(e: PointerEvent) { fingers.delete(e.pointerId); }
-  function slide(dx: number, dy: number) {
-    const k = cam.dist / 700, a = (cam.yaw * Math.PI) / 180;
-    cam.target = [cam.target[0] - dx * k * Math.cos(a), cam.target[1] + dy * k, cam.target[2] + dx * k * Math.sin(a)];
+  let drop: (() => void) | null = null;
+  function down(e: PointerEvent) {
+    const target = e.currentTarget as HTMLElement, p0 = at(e), touch = e.pointerType !== 'mouse';
+    fingers.set(e.pointerId, p0);
+    const second = fingers.size > 1;
+    if (second) { drop?.(); drop = null; }
+    const slide = e.shiftKey || e.button === 1 || e.button === 2;
+    const hit = second || slide ? null : fixtureAt(...p0, touch);
+    const mayMove = setup && rights.canProgram;
+    const onObject = mayMove && !hit && picked && !lasso && objectAt(...p0)?.id === picked.id ? picked : null;
+    let far = false, cancelled = second;
+    const group = hit && mayMove ? (selection.includes(hit.fixture) ? placed.filter((p) => selection.includes(p.fixture)) : [hit]) : [];
+    const from = hit && mayMove ? hit.position : onObject?.position ?? null;
+    const mover = from ? mover3d(from, p0) : null;
+    if (!second && !slide) drop = () => {
+      cancelled = true; box = null; dragging = false;
+      if (group.length && far) post?.({ places: group });
+      moved = new Map(); draftObject = null;
+    };
+    startDrag(target, e, {
+      move: (m) => {
+        const was = fingers.get(m.pointerId), now = at(m);
+        if (!was) return;
+        if (!far && Math.hypot(now[0] - p0[0], now[1] - p0[1]) < (touch ? 14 : 5)) return;
+        if (!far) {
+          far = true;
+          if (!second) fingers.set(m.pointerId, now);
+          if (mover) turn(cam); // from here on the view stays put
+        }
+        const dx = now[0] - was[0], dy = now[1] - was[1];
+        if (fingers.size > 1) {
+          const other = [...fingers].find(([k]) => k !== m.pointerId)![1];
+          const a = Math.hypot(was[0] - other[0], was[1] - other[1]), b = Math.hypot(now[0] - other[0], now[1] - other[1]);
+          turn(slid(dx / 2, dy / 2, a > 0 && b > 0 ? zoomed(a / b) : cam));
+        } else if (cancelled) { /* the other finger of a pinch went up first */ }
+        else if (slide) turn(slid(dx, dy));
+        else if (mover) {
+          dragging = true;
+          const d = mover(now, m.altKey);
+          if (d && group.length) {
+            const ps = group.map((p): Place => ({ ...p, position: add(p.position, d).map((v) => Math.round(v * 100) / 100) as V3 }));
+            moved = new Map(ps.map((p) => [p.fixture, p]));
+            post?.({ places: ps });
+          } else if (d && onObject) draftObject = { ...onObject, position: add(onObject.position, d).map((v) => Math.round(v * 100) / 100) as V3 };
+        } else if (lasso) { dragging = true; box = { x0: p0[0], y0: p0[1], x1: now[0], y1: now[1] }; }
+        else turn({ ...cam, yaw: cam.yaw - dx * 0.3, pitch: Math.max(-80, Math.min(89, cam.pitch + dy * 0.3)) });
+        fingers.set(m.pointerId, now);
+      },
+      end: (_e, lost) => {
+        fingers.delete(e.pointerId);
+        if (cancelled || slide) return;
+        if (lost) { drop?.(); drop = null; return; }
+        drop = null; dragging = false;
+        if (!far) return tap(hit, p0);
+        if (box) { const b = box; box = null; return pickBox(b); }
+        if (moved.size) putPlaces([...moved.values()]);
+        else if (draftObject) putObject(draftObject);
+      },
+    });
   }
-  const zoom = (f: number) => { cam.dist = Math.max(1.5, Math.min(40, cam.dist * f)); };
-  function move(e: PointerEvent) {
-    const was = fingers.get(e.pointerId);
-    if (!was) return;
-    const dx = e.clientX - was[0], dy = e.clientY - was[1];
-    if (fingers.size === 2) {
-      const other = [...fingers].find(([id]) => id !== e.pointerId)![1];
-      const a = Math.hypot(was[0] - other[0], was[1] - other[1]), b = Math.hypot(e.clientX - other[0], e.clientY - other[1]);
-      if (a > 0 && b > 0) zoom(a / b);
-      slide(dx / 2, dy / 2);
-    } else if (e.shiftKey || e.buttons & 6) slide(dx, dy);
-    else { cam.yaw -= dx * 0.3; cam.pitch = Math.max(-80, Math.min(89, cam.pitch + dy * 0.3)); }
-    fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    post?.({ cam });
+  /** How far a thing at `from` (show metres) goes when the pointer goes from `p0` to `p`: in the plane the view faces, in 0.1 m steps (Alt: free). */
+  function mover3d(from: V3, p0: [number, number]) {
+    const axis = facing(cam), v = toView(from), start = onPlane(rayAt(cam, W, H, ...p0), axis, v[axis]);
+    return (p: [number, number], free: boolean): V3 | null => {
+      const now = start && onPlane(rayAt(cam, W, H, ...p), axis, v[axis]);
+      if (!now) return null;
+      const d = toShow([now[0] - start[0], now[1] - start[1], now[2] - start[2]]);
+      const still = toShow([axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0]);
+      return d.map((x, i) => (still[i] ? 0 : free ? x : snapped(from[i] + x) - from[i])) as V3;
+    };
   }
-  function wheel(e: WheelEvent) { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0015)); post?.({ cam }); }
+  function tap(hit: Place | null, p: [number, number]) {
+    if (hit) {
+      object = null;
+      // A tap with something typed completes the command, as on MA3.
+      ui.object(`Fixture ${hit.fixture}`, () => engine.fire({ cmd: 'select', fixtures: [hit.fixture], mode: 'toggle' }));
+    } else if (setup) object = objectAt(...p)?.id ?? null;
+  }
+  function pickBox(b: { x0: number; y0: number; x1: number; y1: number }) {
+    const [lx, hx, ly, hy] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1), Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)];
+    // Selection order = the way it was dragged, as in the Layout view.
+    const dir = b.x1 < b.x0 ? -1 : 1;
+    const ids = spots.filter((s) => s.x >= lx && s.x <= hx && s.y >= ly && s.y <= hy).sort((a, c) => dir * (a.x - c.x)).map((s) => s.p.fixture);
+    if (!ids.length) return;
+    object = null;
+    engine.fire({ cmd: 'select', fixtures: ids, mode: 'add' });
+    ui.echo = { text: `Lasso: + Fixture ${ids.join(' + ')}`, error: false };
+  }
+  function wheel(node: HTMLElement) {
+    const f = (e: WheelEvent) => { e.preventDefault(); turn(zoomed(Math.exp(e.deltaY * 0.0015))); };
+    node.addEventListener('wheel', f, { passive: false });
+    return () => node.removeEventListener('wheel', f);
+  }
+
+  // ---- Setup's fields
+  const byId = $derived(new Map((show?.fixtures ?? []).map((f) => [f.id, f])));
+  const chosen = $derived(selection.flatMap((n) => byId.get(n) ?? []));
+  const homeless = $derived((chosen.length ? chosen : show?.fixtures ?? []).filter((f) => !f.position));
+  const chosenPlaces = $derived(chosen.flatMap((f) => placed.find((p) => p.fixture === f.id) ?? []));
+  const type = $derived(chosen.length && chosen.every((f) => f.fixture_type === chosen[0].fixture_type) ? show?.fixture_types.find((t) => t.id === chosen[0].fixture_type) : undefined);
+  const zooms = $derived(!!type?.modes.some((m) => m.channels.some((c) => c.attribute === 'Zoom')));
+  const lookOf = (t: NonNullable<typeof type>) => t.look ?? guessLook(t.modes[0]?.channels ?? []);
+  const who = $derived(picked ? picked.name : chosen.length === 1 ? `${chosen[0].id} ${chosen[0].name}` : chosen.length ? `${chosen.length} fixtures` : 'Nothing selected');
+
+  type Row = 'position' | 'rotation' | 'size';
+  const ROWS: { row: Row; keys: string[]; unit: string }[] = [
+    { row: 'position', keys: ['X', 'Y', 'Z'], unit: 'm' }, { row: 'rotation', keys: ['Rot X', 'Rot Y', 'Rot Z'], unit: '°' }, { row: 'size', keys: ['Width', 'Depth', 'Height'], unit: 'm' }];
+  const rows = $derived(picked ? ROWS : chosen.length ? ROWS.slice(0, 2) : []);
+  const num = (v: number) => String(Math.round(v * 100) / 100);
+  function values(row: Row, i: number): number[] {
+    if (picked) return [(row === 'position' ? picked.position : row === 'size' ? picked.size : picked.rotation ?? [0, 0, 0])[i]];
+    return chosenPlaces.map((p) => (row === 'position' ? p.position : p.rotation ?? [0, 0, 0])[i]);
+  }
+  function text(row: Row, i: number) {
+    const v = values(row, i);
+    if (!v.length) return '–';
+    return v.every((x) => num(x) === num(v[0])) ? num(v[0]) : `${num(v[0])}…${num(v[v.length - 1])}`;
+  }
+  function type3(row: Row, i: number, title: string, unit: string, e: MouseEvent) {
+    const obj = picked, fs = chosen;
+    calc.open({
+      title, context: who, unit, value: Number(num(values(row, i)[0] ?? 0)), thru: !obj && fs.length > 1, anchor: (e.currentTarget as HTMLElement).getBoundingClientRect(),
+      min: row === 'size' ? 0.01 : row === 'rotation' ? -360 : -100, max: row === 'size' ? 200 : row === 'rotation' ? 360 : 100,
+      apply: (a, b) => {
+        if (obj) {
+          const v = [...(row === 'position' ? obj.position : row === 'size' ? obj.size : obj.rotation ?? [0, 0, 0])] as V3;
+          v[i] = a;
+          return putObject({ ...obj, [row]: v });
+        }
+        const vs = b === undefined ? fs.map(() => a) : thru(a, b, fs.length);
+        putPlaces(fs.map((f, k) => {
+          const p: { fixture: number; position: V3; rotation: V3 } = { fixture: f.id, position: [...(f.position ?? [0, 0, 4])] as V3, rotation: [...(f.rotation ?? [0, 0, 0])] as V3 };
+          p[row === 'position' ? 'position' : 'rotation'][i] = vs[k];
+          return p;
+        }));
+      },
+    });
+  }
+  function spread() {
+    const to = evenly(chosenPlaces.map((p) => p.position));
+    putPlaces(chosenPlaces.map((p, i) => ({ ...p, position: to[i] })));
+  }
+  function placeNew(fs: Fixture[]) {
+    const to = newRow(fs.length, placed.map((p) => p.position));
+    putPlaces(fs.map((f, i) => ({ fixture: f.id, position: to[i], rotation: f.rotation ?? null })));
+    engine.fire({ cmd: 'select', fixtures: fs.map((f) => f.id), mode: 'replace' });
+    object = null;
+  }
+  function beam(e: MouseEvent) {
+    const t = type!, l = lookOf(t);
+    calc.open({
+      title: 'Beam angle', context: t.name, unit: '°', value: zooms && l.zoom ? l.zoom[0] : l.beam, min: 0.5, max: 170, thru: zooms, anchor: (e.currentTarget as HTMLElement).getBoundingClientRect(),
+      text: zooms && l.zoom ? `${l.zoom[0]} Thru ${l.zoom[1]}` : undefined,
+      apply: (a, b) => edit({ op: 'set_fixture_look', fixture_type: t.id, look: { ...l, beam: a, zoom: b === undefined ? null : [a, b] } }),
+    });
+  }
+  function addObject(name: string, size: V3, z: number) {
+    const n = Math.max(0, ...objects.map((o) => o.id)) + 1;
+    putObject({ id: n, name: objects.some((o) => o.name === name) ? `${name} ${n}` : name, position: [0, 0, z], rotation: [0, 0, 0], size });
+    object = n;
+  }
+  function removeObject() { edit({ op: 'delete_stage_objects', ids: [object] }); object = null; }
 </script>
 
-<div class="stage">
-  {#key where}
-    <canvas {@attach stage} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}></canvas>
-  {/key}
-  {#if error}<div class="err">3D can't draw here: {error}</div>
-  {:else if stats && settings.stats !== false}
-    <div class="stats m" data-stats={JSON.stringify({ ...stats, load })}>{#if stats.fps < 0.5}still{:else}{Math.round(stats.fps)} fps · {stats.gpu === null ? `${stats.cpu.toFixed(1)} ms script` : `${stats.gpu.toFixed(1)} ms graphics`}{/if} · {where} · {stats.beams} beams · first picture {Math.round(load)} ms{stats.missing ? ` · ${stats.missing} fixtures without a position` : ''}</div>
+<div class="s3" class:beside class:setup>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="pic" bind:this={el} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={down} oncontextmenu={(e) => e.preventDefault()} {@attach wheel}>
+    <canvas {@attach stage}></canvas>
+    {#if setup}
+      {#each spots as s (s.p.fixture)}<span class="fid m" class:on={selection.includes(s.p.fixture)} style="transform:translate({s.x}px,{s.y}px) translate(-50%,-50%)">{s.p.fixture}</span>{/each}
+    {/if}
+    {#if box}<div class="lasso" style="left:{Math.min(box.x0, box.x1)}px;top:{Math.min(box.y0, box.y1)}px;width:{Math.abs(box.x1 - box.x0)}px;height:{Math.abs(box.y1 - box.y0)}px"></div>{/if}
+    {#if error}<div class="msg err">3D can't draw here: {error}</div>
+    {:else if show && !placed.length && !objects.length && !setup}<div class="msg">No fixture has a place on the stage yet.{#if rights.canProgram && roomy}<br />Setup places them.{/if}</div>{/if}
+    {#if roomy || setup}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="float" onpointerdown={(e) => e.stopPropagation()}>
+        <button type="button" class="tile c fk" class:sel={lasso} aria-pressed={lasso} title="On: dragging selects fixtures. Off: dragging turns the view" onclick={() => (lasso = !lasso)}>Lasso</button>
+        {#if rights.canProgram}<button type="button" class="tile c fk" class:sel={setup} aria-pressed={setup} title="MA3 Setup: place fixtures, add floors and boxes" onclick={() => { setup = !setup; object = null; }}>{setup ? 'Done' : 'Setup'}</button>{/if}
+      </div>
+    {/if}
+  </div>
+  {#if setup}
+    <section class="ed" aria-label="3D Setup" use:scrollbar>
+      <div class="hd"><b>{who}</b></div>
+      {#each rows as r (r.row)}
+        <div class="three">{#each r.keys as k, i (k)}<button type="button" class="tile f" onclick={(e) => type3(r.row, i, k, r.unit, e)}><span class="n">{k} {r.unit}</span><span class="l m">{text(r.row, i)}</span></button>{/each}</div>
+      {/each}
+      {#if picked}
+        <label class="tile f nm"><span class="n">NAME</span><input value={picked.name} onchange={(e) => putObject({ ...picked, name: e.currentTarget.value.trim() || picked.name })} spellcheck="false" /></label>
+        <button type="button" class="tile c k" onclick={removeObject}>Delete {picked.name}</button>
+      {:else}
+        {#if type}{@const l = lookOf(type)}<button type="button" class="tile f" title="Beam angle of every {type.name}" onclick={beam}><span class="n">BEAM ° · {type.name}</span><span class="l m">{zooms && l.zoom ? `${num(l.zoom[0])} Thru ${num(l.zoom[1])}` : num(l.beam)}</span></button>{/if}
+        {#if homeless.length}<button type="button" class="tile c k" onclick={() => placeNew(homeless)}>Place {homeless.length} {chosen.length ? 'selected' : 'new'}<small>in a row, 4 m up</small></button>{/if}
+        {#if chosenPlaces.length > 2}<button type="button" class="tile c k" onclick={spread}>Spread evenly<small>first to last</small></button>{/if}
+        {#if chosenPlaces.length}<button type="button" class="tile c k" onclick={() => putPlaces(chosenPlaces.map((p) => ({ fixture: p.fixture, position: null, rotation: null })))}>Take off the stage</button>{/if}
+      {/if}
+      <div class="two gap"><button type="button" class="tile c k" onclick={() => addObject('Floor', [12, 8, 0.1], -0.05)}>+ Floor</button>
+        <button type="button" class="tile c k" onclick={() => addObject('Box', [2, 1, 1], 0.5)}>+ Box</button></div>
+      <div class="three"><button type="button" class="tile c k" onclick={() => view(0, 8)}>Front</button><button type="button" class="tile c k" onclick={() => view(90, 8)}>Side</button><button type="button" class="tile c k" onclick={() => view(0, 89)}>Top</button></div>
+      <p>Drag moves in the plane you look at: Top for the floor plan, Front for sideways and up.</p>
+    </section>
   {/if}
 </div>
 
 <style>
-  .stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  .stats { position: absolute; left: 6px; bottom: 5px; right: 6px; color: var(--dim); font-size: 11px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .err { position: absolute; inset: 0; display: grid; place-content: center; color: var(--warn); padding: 12px; text-align: center; }
+  .s3 { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: #000; }
+  .s3.beside { flex-direction: row; }
+  .pic { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; touch-action: none; user-select: none; }
+  canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  .float { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; }
+  .fk { height: 34px; width: auto; min-width: 60px; padding: 0 12px; opacity: .85; }
+  .fid { position: absolute; left: 0; top: 0; padding: 0 3px; font-size: 10px; line-height: 14px; background: #000a; color: #cfcfcf; border: 1px solid #555; border-radius: 2px; pointer-events: none; }
+  .fid.on { color: var(--sel); border-color: var(--sel-line); background: var(--sel-bg); z-index: 1; }
+  .lasso { position: absolute; border: 1px solid var(--sel); background: #ffd60014; pointer-events: none; }
+  .msg { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 44px 12px 12px; color: var(--dim); font-size: 12px; pointer-events: none; }
+  .err { color: var(--warn); }
+  .ed { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 3px; background: var(--win); overflow-y: auto; max-height: 50%; border-top: 1px solid var(--line); box-sizing: border-box; }
+  .beside .ed { width: 236px; max-height: none; border-top: 0; border-left: 1px solid var(--line); }
+  .hd { flex: none; height: 24px; line-height: 24px; padding: 0 4px; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--bright); }
+  .three, .two { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+  .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gap { margin-top: 6px; }
+  .f { flex: none; height: 42px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+  .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .f .l { font-size: 12px; color: var(--bright); }
+  .nm input { width: 100%; min-width: 0; background: none; border: 0; color: var(--bright); font: inherit; font-size: 13px; padding: 0; outline: none; }
+  .k { flex: none; height: 40px; font-size: 12px; }
+  .k small { display: block; font-size: 10px; color: var(--dim); }
+  p { margin: 4px; font-size: 11px; line-height: 1.35; color: var(--dim); }
 </style>

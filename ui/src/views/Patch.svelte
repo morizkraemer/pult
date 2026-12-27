@@ -12,6 +12,7 @@
   import Window from '../components/Window.svelte';
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
+  import { thru } from '../lib/stage3d/geo';
   import { backToBack, blockOf, changeCount, clampMove, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, typeInUse, type DraftFixture } from '../lib/patch';
   import { tick } from 'svelte';
   import { addressRequest, advance, calc } from '../lib/calc.svelte';
@@ -118,7 +119,7 @@
   // range, Ctrl/Cmd adds, Shift extends; tap a selected row again (or
   // right-click) edits the column that was tapped, for all selected fixtures.
   let anchor: string | null = null;
-  const COL_EDIT = ['fid', 'name', 'type', 'mode', 'patch', '', '', 'params'];
+  const COL_EDIT = ['fid', 'name', 'type', 'mode', 'patch', '', '', 'params', '', 'position.0', 'rotation.0'];
   function editCol(target: Element) {
     const td = target.closest('td');
     const key = td ? COL_EDIT[td.cellIndex] : undefined;
@@ -186,6 +187,27 @@
       title: 'Patch', context: who, anchor, apply: setPatch, text: selected[0].patch ? fmtAddress(selected[0].patch) : '',
       specials: [{ label: 'Next free', run: nextFree }],
     }));
+    else if (/^(position|rotation)\./.test(key)) {
+      const row = key.startsWith('p') ? 'position' : 'rotation', i = Number(key.at(-1)), far = row === 'position' ? 100 : 360;
+      calc.open({ title: `${row === 'position' ? 'Pos' : 'Rot'} ${'XYZ'[i]}`, context: who, unit: row === 'position' ? 'm' : '°', value: Math.round((selected[0][row]?.[i] ?? 0) * 100) / 100, min: -far, max: far, thru: !one, anchor,
+        apply: (a, b) => setPlace(row, i, thru(a, b ?? a, selected.length)),
+        specials: selected.some((f) => f.position) ? [{ label: 'Off the stage', run: () => { touch(); for (const f of selected) { delete f.position; delete f.rotation; } } }] : undefined });
+    }
+  }
+  /** MA3 Pos / Rot columns: where fixtures hang in the 3D window. The first number typed places a fixture, 4 m up. */
+  function setPlace(row: 'position' | 'rotation', i: number, to: number[]) {
+    touch();
+    selected.forEach((f, k) => {
+      f.position ??= [0, 0, 4];
+      const v = [...(f[row] ?? [0, 0, 0])] as [number, number, number];
+      v[i] = to[k];
+      if (row === 'position' || v.some((x) => x)) f[row] = v; else delete f.rotation;
+    });
+  }
+  const placeText = (v: number[] | undefined) => v?.map((x) => String(Math.round(x * 100) / 100)).join(' / ') ?? '';
+  function placeOf(row: 'position' | 'rotation', i: number): string {
+    const v = selected.map((f) => (f.position ? String(Math.round((f[row]?.[i] ?? 0) * 100) / 100) : '–'));
+    return v.every((x) => x === v[0]) ? v[0] : `${v[0]}…${v[v.length - 1]}`;
   }
   function setName() {
     editing = null; touch();
@@ -626,9 +648,9 @@
                 {#if one && cellsOf(one)}
                   <div class="prow ro"><span class="n">Cells</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
                 {/if}
-                {#if one?.position}
-                  <div class="prow ro"><span class="n">Stage position</span><span class="l">x {one.position[0].toFixed(1)} · y {one.position[1].toFixed(1)}</span></div>
-                {/if}
+                {#each [['position', 'Pos m'], ['rotation', 'Rot °']] as [row, label] (row)}
+                  <div class="prow xyz"><span class="n">{label}</span>{#each ['X', 'Y', 'Z'] as k, i (k)}<button type="button" class="v" data-field="{row}.{i}" aria-label="{label} {k}" onclick={() => startEdit(`${row}.${i}`)}><i>{k}</i>{placeOf(row as 'position' | 'rotation', i)}</button>{/each}</div>
+                {/each}
               </div>
             {/if}
           </div>
@@ -733,7 +755,7 @@
     <div class="pt">
       <div class="scroll" use:scrollbar bind:this={listEl}>
         <table>
-          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th></th></tr></thead>
+          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th>Pos X / Y / Z</th><th>Rot X / Y / Z</th><th></th></tr></thead>
           <tbody use:listSelect={rowSel}>
             {#each sorted as f (f)}
               {@const st = rowState(f)}
@@ -741,19 +763,19 @@
               {@const nc = cellsOf(f)}
               <tr class:hov={hoverId === f.id} class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
                 <td class="m">{f.id}</td><td class="nm">{#if nc}<button type="button" class="fold" class:open={unfolded.has(f.id)} onclick={() => flipCells(f.id)} aria-expanded={unfolded.has(f.id)} aria-label="{unfolded.has(f.id) ? 'Fold' : 'Unfold'} {nc} cells of {f.name}"></button>{/if}{f.name}{#if nc && !unfolded.has(f.id)}<span class="kids">{nc}</span>{/if}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
-                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td class="od">{ownDefaults(f).join(', ')}</td><td>{groupsOf(f.id)}</td>
+                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td class="od">{ownDefaults(f).join(', ')}</td><td>{groupsOf(f.id)}</td><td class="m">{placeText(f.position)}</td><td class="m">{f.position ? placeText(f.rotation ?? [0, 0, 0]) : ''}</td>
                 <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
               </tr>
               {#if unfolded.has(f.id)}
                 {#each cellRows(f) as c (c.id)}
-                  <tr class="sub"><td class="m">{c.id}</td><td class="nm">{c.name}</td><td></td><td></td><td class="m">{fmtAddress(c.addr)}</td><td class="m">{c.ch}</td><td></td><td></td><td></td><td></td></tr>
+                  <tr class="sub"><td class="m">{c.id}</td><td class="nm">{c.name}</td><td></td><td></td><td class="m">{fmtAddress(c.addr)}</td><td class="m">{c.ch}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
                 {/each}
               {/if}
             {/each}
             {#each deleted as f (f.id)}
-              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
+              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
             {/each}
-            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Pick a type on the left.</td></tr>{/if}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="12" class="dim">No fixtures yet. Pick a type on the left.</td></tr>{/if}
           </tbody>
         </table>
       </div>
@@ -832,6 +854,10 @@
   .keys .tile { flex: 1; height: 38px; min-width: 0; padding: 0 6px; font-size: 13px; }
   .keys .tile:not(.sel) { color: #a8a8a8; }
   .keys .tile.mix { border-color: var(--sel-edge); color: var(--sel); }
+  .xyz { gap: 2px; }
+  .xyz .n { width: 110px; }
+  .xyz .v { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 5px; text-align: left; background: #0d0d0d; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--bright); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .xyz .v i { font-style: normal; color: #8a8a8a; margin-right: 5px; }
   .prow .go { color: #8a8a8a; }
   .prow.sel .l { color: var(--sel); }
   .prow.ro .l { color: #a8a8a8; }

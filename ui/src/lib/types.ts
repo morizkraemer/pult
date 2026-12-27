@@ -21,12 +21,18 @@ export interface Mode {
   /** MA3 DMXModes "DMX Curve": curve id per attribute for every fixture of this mode. */
   dmx_curves?: Record<string, number>;
 }
-export interface FixtureType { id: string; manufacturer: string; name: string; modes: Mode[] }
+/** Size and light for the 3D window: metres, degrees, lumens. */
+export interface FixtureLook { /** Width, depth, height. */ body: [number, number, number]; lens: number; beam: number; /** Beam angle at Zoom 0 and 1. */ zoom?: [number, number]; lumens: number }
+export interface FixtureType { id: string; manufacturer: string; name: string; modes: Mode[]; look?: FixtureLook }
+/** Floor, riser or wall of the 3D window; position = its centre. */
+export interface StageObject { id: number; name: string; position: [number, number, number]; rotation?: [number, number, number]; /** Width, depth, height. */ size: [number, number, number] }
 export interface DmxAddress { universe: number; address: number }
 export interface Fixture {
   /** Always a plain number: cells are not fixtures of their own. */
   id: number; name: string; fixture_type: string; mode: string;
-  patch: DmxAddress | null; position?: [number, number, number];
+  patch: DmxAddress | null;
+  /** MA3 Pos / Rot, metres and degrees: x to stage left, y upstage, z up. No position = not in the 3D window. */
+  position?: [number, number, number]; rotation?: [number, number, number];
   invert_pan?: boolean; invert_tilt?: boolean;
   /** Cells patched the other way round: cell 1 goes out on the last cell's channels (output only). */
   reverse_cells?: boolean;
@@ -198,6 +204,8 @@ export interface Show {
   matricks?: { id: number; name: string; matricks: Matricks; appearance?: number | null }[];
   /** MA3 Appearances pool. */
   appearances?: Appearance[];
+  /** Floor, risers and walls of the 3D window. */
+  stage?: StageObject[];
   /** MA3 Patch > DMX Curves (see lib/dmxCurve.ts). */
   dmx_curves?: DmxCurve[];
   sequences: Sequence[]; executors: Executor[];
