@@ -23,7 +23,9 @@
   let searching = $state(false);
   let busy = $state<string | null>(null); // hit key being imported
   let error = $state('');
-  let open = $state(true); // "In this show" unfolded
+  // "In this show" stays folded until a search finds something in it (Moriz); a tap still flips it.
+  let open = $state(false);
+  $effect(() => { open = query.trim() !== ''; });
   let showLogin = $state(false);
   let settings = $state<LibrarySettings | null>(null);
   let user = $state('');
