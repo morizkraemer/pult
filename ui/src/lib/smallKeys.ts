@@ -1,6 +1,6 @@
-// The keys a small Command keys window shows (Moriz, 27 Dec). A window too
-// low for every key shows the keys picked in its settings (window setting
-// `keys`), sized to fill it; nothing picked = every key on tabs.
+// Command keys window modes (Moriz, 27 Dec; window setting `mode`): 'full' =
+// the whole keypad (tabs when low), 'own' = Chosen keys: just the ones picked
+// in its settings (`keys`), at any size, sized to fill the window, no tabs.
 // Pure placement here; drawn by CommandKeys, picked in SmallKeysPicker.
 import { COMMAND_KEYS } from './commandKeys';
 import { LONG, POPUP_PAD } from './keysPopup.svelte';
@@ -9,9 +9,11 @@ import type { WindowSettings } from './layout';
 /** The number block's home places, 5 wide (as on the full keypad). Its last row (Go-, Off …) and Please flow with the commands. */
 const PAD = POPUP_PAD.slice(0, 20);
 export const DIGITS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '.'];
-/** Lowest key that is still easy to hit; more keys than that go on the tabs. */
+/** Keys smaller than this are hard to hit: only used when nothing else fits. */
 const MIN_KEY = { w: 38, h: 26 };
 
+/** Chosen keys mode is on. */
+export const ownMode = (s: WindowSettings | undefined) => s?.mode === 'own';
 /** The picked keys, in keypad order. */
 export function pickedKeys(s: WindowSettings | undefined): string[] {
   const on = new Set(typeof s?.keys === 'string' ? s.keys.split(',') : []);
@@ -43,7 +45,7 @@ function padBlock(ls: string[]): { cols: number; rows: number; keys: Placed[] } 
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
-/** Best places for the picked keys in w x h px, or null when they'd be too small to hit. */
+/** Best places for the picked keys in w x h px; null without keys. */
 export function placeKeys(picked: string[], w: number, h: number): Placement | null {
   const please = picked.includes('Please');
   const digits = picked.some((l) => DIGITS.includes(l));
@@ -51,23 +53,24 @@ export function placeKeys(picked: string[], w: number, h: number): Placement | n
   const flow = picked.filter((l) => l !== 'Please' && !inPad(l));
   const pad = padBlock(picked.filter(inPad));
   let best: { score: number; p: Placement } | null = null;
-  const consider = (cols: number, rows: number, key: number, holes: number, keys: Placed[]) => {
-    const kw = (w * key) / cols, kh = h / rows;
-    if (kw < MIN_KEY.w || kh < MIN_KEY.h) return;
+  const consider = (cols: number, rows: number, widths: number[], holes: number, keys: Placed[]) => {
+    const key = Math.min(...widths), kw = (w * key) / cols, kh = h / rows;
+    const small = Math.max(0, MIN_KEY.w / kw - 1) + Math.max(0, MIN_KEY.h / kh - 1);
     // Keys a little wider than high, few empty places.
-    const score = Math.abs(Math.log(kw / kh / 1.5)) + holes * 0.12;
+    const score = Math.max(...widths.map((n) => Math.abs(Math.log((w * n) / cols / kh / 1.5)))) + holes * 0.12 + small * 20;
     if (!best || score < best.score) best = { score, p: { cols, rows, keys, key } };
   };
+  if (!picked.length) return null;
   if (!flow.length) {
     const rows = pad.rows + +please, cols = pad.cols || 1;
-    consider(cols, rows, 1, 0, [...pad.keys, ...(please ? [{ l: 'Please', x: 0, y: pad.rows, w: cols }] : [])]);
+    consider(cols, rows, [1], 0, [...pad.keys, ...(please ? [{ l: 'Please', x: 0, y: pad.rows, w: cols }] : [])]);
   }
-  for (let c = 1; c <= Math.min(12, flow.length); c++) {
+  for (let c = 1; c <= Math.min(16, flow.length); c++) {
     const fr = Math.ceil(flow.length / c), holes = fr * c - flow.length;
     // Commands on top, numbers below, Please across the bottom.
     const pc = pad.cols || c, cols = (c * pc) / gcd(c, pc), a = cols / c, b = cols / pc;
     const y = fr + pad.rows;
-    consider(cols, y + +please, Math.min(a, b), holes, [
+    consider(cols, y + +please, pad.cols ? [a, b] : [a], holes, [
       ...flow.map((l, i) => ({ l, x: (i % c) * a, y: Math.floor(i / c), w: a })),
       ...pad.keys.map((k) => ({ l: k.l, x: k.x * b, y: k.y + fr, w: k.w * b })),
       ...(please ? [{ l: 'Please', x: 0, y, w: cols }] : [])]);
@@ -77,10 +80,10 @@ export function placeKeys(picked: string[], w: number, h: number): Placement | n
       const nums = pad.keys.map((k) => ({ ...k, x: k.x + c }));
       const gaps = (n: number, rows: number) => rows * c - n + (rows - pad.rows) * pad.cols;
       const rows = Math.max(fr, pad.rows);
-      consider(c + pad.cols, rows + +please, 1, gaps(flow.length, rows), [
+      consider(c + pad.cols, rows + +please, [1], gaps(flow.length, rows), [
         ...side(flow), ...nums, ...(please ? [{ l: 'Please', x: 0, y: rows, w: c + pad.cols }] : [])]);
       // A low window: Please takes the rest of the commands' last row instead of a row of its own.
-      if (please && holes) consider(c + pad.cols, rows, 1, gaps(fr * c, rows), [
+      if (please && holes) consider(c + pad.cols, rows, [1], gaps(fr * c, rows), [
         ...side(flow), ...nums, { l: 'Please', x: c - holes, y: fr - 1, w: holes }]);
     }
   }

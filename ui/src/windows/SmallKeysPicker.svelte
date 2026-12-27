@@ -1,13 +1,13 @@
 <script lang="ts">
-  // Command keys window settings: which keys it shows when it is too low for
-  // all of them (lib/smallKeys). Tap = on / off; the window follows live.
+  // Command keys window settings: the full keypad or only chosen keys (lib/smallKeys).
   // Same places as the Keys pop-up, so a key is found where it always is.
   import { screens } from '../lib/screen.svelte';
   import type { WindowSpec } from '../lib/layout';
   import { LONG, POPUP_PAD, POPUP_PAGES } from '../lib/keysPopup.svelte';
-  import { DIGITS, pickedKeys, toggleKeys } from '../lib/smallKeys';
+  import { DIGITS, ownMode, pickedKeys, toggleKeys } from '../lib/smallKeys';
 
   let { win }: { win: WindowSpec } = $props();
+  const own = $derived(ownMode(win.settings));
   const picked = $derived(pickedKeys(win.settings));
   const set = (keys: string) => screens.setWindowSettings(win.id, { keys });
   const allDigits = $derived(DIGITS.every((l) => picked.includes(l)));
@@ -18,10 +18,14 @@
 {/snippet}
 
 <div class="head">
-  <span class="k0">Keys when small<small>Used when the window is too low for every key.</small></span>
-  <button type="button" class="q" class:on={!picked.length} onclick={() => set('')}>All, on tabs</button>
+  <span class="k0">Shows</span>
+  <button type="button" class="q" class:on={!own} onclick={() => screens.setWindowSettings(win.id, { mode: 'full' })}>Full keypad</button>
+  <button type="button" class="q" class:on={own} onclick={() => screens.setWindowSettings(win.id, { mode: 'own' })}>Chosen keys</button>
+</div>
+{#if own}
+<div class="head">
+  <span class="k0">Keys<small>{picked.length} chosen. Tap a key to show or hide it.</small></span>
   <button type="button" class="q" class:on={allDigits} onclick={() => set(toggleKeys(picked, DIGITS))}>Numbers 0–9</button>
-  <span class="n">{picked.length ? `${picked.length} picked` : ''}</span>
 </div>
 <div class="cols">
   <div class="side">
@@ -33,13 +37,13 @@
     <div class="g">{#each POPUP_PAD as l}{@render key(l, l === 'Please' ? 'wide' : DIGITS.includes(l) ? 'num' : '')}{/each}</div>
   </div>
 </div>
+{/if}
 
 <style>
   .head { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 4px 12px; }
   .k0 { flex: 1; color: #d0d0d0; }
   .k0 small { display: block; margin-top: 2px; font-size: 11px; color: var(--dim); }
   .q { height: 40px; padding: 0 12px; background: #1f1f1f; border: 1px solid #363636; border-radius: 2px; color: #d6d6d6; }
-  .n { width: 58px; text-align: right; color: var(--dim); font-size: 11px; }
   .cols { display: flex; gap: 12px; padding: 4px 12px 12px; border-bottom: 1px solid #242424; }
   .side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .g { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 36px; gap: 2px; }

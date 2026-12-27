@@ -190,12 +190,10 @@ on MA3: **Store**, then a tap on a pool tile, stores into it.
   Fade, Delay, If). It floats above the command line and stays open.
 - **ABC** opens the on-screen keyboard for typing names.
 - The *Command keys* window is the same keys as a window you can place.
-  Too low for every key, it shows them on tabs (Commands, Numbers, and
-  Options when it is very low). To
-  see only the keys you want there, tap ≡ on the window and tap keys on or
-  off under *Keys when small*; they are sized to fill the window, which can
-  then be as small as 2 × 2 cells. *All, on tabs* goes back. The pick
-  belongs to that window and is stored with the view.
+  Tap ≡ on it to choose what it shows. *Full keypad*: every key, on tabs when
+  the window is low. *Chosen keys*: only the keys you tap on there, without
+  tabs, sized to fill the window at any size down to 2 × 2 cells. Both belong
+  to that window and are stored with the view.
 - Only one function keyword sits on the line at a time: pressing **Copy**
   after **Store** replaces it. **Assign** twice gives **Label** (MA3).
 - Hold **Store** to open the Store settings.

@@ -242,8 +242,8 @@ export const WINDOWS: WindowDef[] = [
     } },
   { type: 'encoder-bar', name: 'Encoder bar', min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },
   { type: 'command-keys', name: 'Command keys', min: { w: 3, h: 4 }, body: CommandKeysWindow, panel: SmallKeysPicker,
-    // With its own few keys the window may be as small as 2 x 2.
-    minOf: (w) => (w.settings?.keys ? { w: 2, h: 2 } : { w: 3, h: 4 }),
+    // With chosen keys the window may be as small as 2 x 2.
+    minOf: (w) => (w.settings?.mode === 'own' ? { w: 2, h: 2 } : { w: 3, h: 4 }),
     props: (w) => ({ settings: w.settings ?? {} }) },
   { type: 'history', name: 'Command line history', min: { w: 2, h: 2 }, body: History },
   // MA3 Special Dialog > Color: HSB field, faders, gels, wheel slots. Also the

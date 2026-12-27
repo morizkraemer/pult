@@ -3,7 +3,7 @@
   import CommandKeys from '../components/CommandKeys.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
 
-  import { pickedKeys } from '../lib/smallKeys';
+  import { ownMode, pickedKeys } from '../lib/smallKeys';
   import type { WindowSettings } from '../lib/layout';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
@@ -13,6 +13,7 @@
   let rawH = $state(0);
   const short = $derived(rawH > 0 && layoutPx(winCells, 0, rawH).h <= 520);
 
+  const picked = $derived(ownMode(settings) ? pickedKeys(settings) : null);
   const show = $derived(engine.show);
   const prog = $derived(engine.snap?.state.programmer);
   const sourceText = $derived((prog?.sources ?? []).map((s) => 'group' in s
@@ -26,15 +27,15 @@
 </script>
 
 <div class="wrap" class:short bind:clientHeight={rawH}>
-<div class="kp"><CommandKeys fill picked={pickedKeys(settings)} /></div>
+<div class="kp"><CommandKeys fill {picked} /></div>
 <!-- Fixed four-line status: every line is always there (blank when empty) and never wraps,
      so a line coming or going can't move the keys above. Full text in the tooltip. -->
-<div class="status">
+{#if !picked}<div class="status">
   <div class="ln" title={`${prog?.selection.length ?? 0} selected${sourceText ? ' · ' + sourceText : ''}`}><span class="yl">{prog?.selection.length ?? 0} selected</span>{#if sourceText} · {sourceText}{/if}</div>
   <div class="ln yl" title={stepText}>{stepText || '\u00a0'}</div>
   <div class="ln pgi" title={inactiveText}>{inactiveText || '\u00a0'}</div>
   <div class="ln dim" title={clearHint}>{clearHint}</div>
-</div>
+</div>{/if}
 </div>
 
 <style>

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('./engine.svelte', () => ({ engine: { fire: () => {}, snap: null } }));
+import { COMMAND_KEYS } from './commandKeys';
 import { DIGITS, pickedKeys, placeKeys, toggleKeys, type Placement } from './smallKeys';
 
 const ok = (p: Placement | null, keys: string[]) => {
@@ -14,7 +15,7 @@ const ok = (p: Placement | null, keys: string[]) => {
   }
 };
 
-describe('small Command keys window', () => {
+describe('keys of a Command keys window', () => {
   it('reads and switches the picked keys in keypad order', () => {
     expect(pickedKeys({ keys: 'Clear,Store,Nope' })).toEqual(['Store', 'Clear']);
     expect(pickedKeys(undefined)).toEqual([]);
@@ -32,7 +33,9 @@ describe('small Command keys window', () => {
     expect(at('0')).toMatchObject({ x: 0, w: 2 });
     expect(at('.')).toMatchObject({ x: 2, y: at('0').y });
   });
-  it('gives up when the keys would be too small', () => {
-    expect(placeKeys(['Fixture', 'Group', 'Preset', 'Macro', 'Sequ', 'Cue', 'Exec', 'Page', 'Store', 'Update', ...DIGITS], 130, 90)).toBeNull();
+  it('still places every key when they get tiny', () => {
+    const all = COMMAND_KEYS.map((k) => k.l);
+    ok(placeKeys(all, 260, 160), all);
+    expect(placeKeys([], 260, 160)).toBeNull();
   });
 });
