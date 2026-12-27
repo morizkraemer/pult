@@ -343,6 +343,28 @@ impl Library {
             .or_else(|| ofl::convert(&read("src.json")?, "").ok()?.look)
     }
 
+    /// A type with its gobo pictures, for shows whose copy has none: the local
+    /// entry, else Pult's own.
+    pub fn pictures(&self, id: &str) -> Option<FixtureType> {
+        let own = pult::types().iter().find(|(e, _)| e.id == id);
+        self.local(id)
+            .map(|e| e.fixture_type)
+            .into_iter()
+            .chain(own.map(|(_, t)| t.clone()))
+            .find(FixtureType::has_pictures)
+    }
+
+    /// The body of a type for the 3D window, from its GDTF file: the one saved
+    /// with the local entry, else Pult's own. `None` for types from elsewhere.
+    pub fn body(&self, id: &str, mode: &str) -> Option<pult_gdtf::model::Body> {
+        let saved = std::fs::read(self.type_path(id, "src.gdtf")).ok();
+        let read = |bytes: &[u8]| pult_gdtf::model::body(bytes, mode).ok();
+        saved.as_deref().and_then(read).or_else(|| {
+            let (entry, _) = pult::types().iter().find(|(e, _)| e.id == id)?;
+            read(pult::file(entry))
+        })
+    }
+
     /// Saves a type (and its original file) into the local library.
     pub fn save(
         &self,
@@ -482,11 +504,17 @@ impl Library {
         if want(SourceKind::GdtfShare) {
             match self.share_list().await {
                 Ok(list) => {
-                    for it in latest_revisions(&list.list) {
+                    // The manufacturer's own files first.
+                    let mut found: Vec<_> = latest_revisions(&list.list)
+                        .into_iter()
+                        .filter(|it| matches(&format!("{} {}", it.manufacturer, it.fixture)))
+                        .collect();
+                    found.sort_by_key(|it| it.uploader != "Manuf.");
+                    for it in found {
                         if res.hits.len() >= MAX_HITS {
                             break;
                         }
-                        if matches(&format!("{} {}", it.manufacturer, it.fixture)) {
+                        {
                             let id = it.rid.to_string();
                             res.hits.push(Hit {
                                 source: SourceKind::GdtfShare,

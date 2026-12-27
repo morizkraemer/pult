@@ -1,6 +1,7 @@
 // Draws the 3D window away from the page, so a slow picture never holds up
 // faders and keys. The page hands over the canvas, then sends changes.
 import type { StageObject } from '../types';
+import { readBody } from './body';
 import { Draw } from './draw';
 import type { Camera } from './geo';
 import { Rig, type Place, type RigFixture } from './rig';
@@ -8,6 +9,8 @@ import { Rig, type Place, type RigFixture } from './rig';
 export type ToStage =
   | { canvas: OffscreenCanvas }
   | { fixtures: RigFixture[] }
+  | { body: string; data: ArrayBuffer }
+  | { gobo: string; pixels: Uint8Array }
   | { places: Place[] }
   | { objects: StageObject[] } | { selected: number[] } | { setup: Draw['setup'] }
   | { dmx: [number, Uint8Array][] }
@@ -18,6 +21,8 @@ export type FromStage = { error: string };
 /** One message to the drawing; used by the worker and by drawing on the page. */
 export function tell(d: Draw, rig: Rig, m: ToStage) {
   if ('fixtures' in m) rig.setFixtures(m.fixtures);
+  else if ('body' in m) { const { body, mesh } = readBody(m.data); d.addBody(m.body, body, mesh); rig.bodies.set(m.body, body); }
+  else if ('gobo' in m) d.addGobo(m.gobo, m.pixels);
   else if ('places' in m) rig.place(m.places);
   else if ('objects' in m) rig.setObjects(m.objects);
   else if ('selected' in m) rig.selected = new Set(m.selected);

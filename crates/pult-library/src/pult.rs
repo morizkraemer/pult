@@ -164,4 +164,50 @@ mod tests {
             assert!(l.body.iter().all(|v| (0.02..3.0).contains(v)), "{}", e.id);
         }
     }
+
+    #[test]
+    fn every_library_fixture_has_a_body() {
+        for (e, t) in types() {
+            for m in &t.modes {
+                let b = pult_gdtf::model::body(file(e), &m.name).unwrap();
+                println!(
+                    "{} {}: {} triangles, {} lenses, pan {:?}",
+                    e.id,
+                    m.name,
+                    b.triangles(),
+                    b.lenses.len(),
+                    b.pan.map(|p| p.at)
+                );
+                assert!(b.triangles() > 0, "{}", e.id);
+            }
+        }
+    }
+
+    /// A show that has the Rush from before its gobo pictures gets them.
+    #[test]
+    fn rush_pictures_reach_an_older_copy() {
+        let (_, new) = types()
+            .iter()
+            .find(|(e, _)| e.id == "martin/rush-mh-1-profile-plus")
+            .unwrap();
+        let mut old = new.clone();
+        for c in old.modes.iter_mut().flat_map(|m| &mut m.channels) {
+            c.ranges.iter_mut().for_each(|r| r.image = None);
+        }
+        assert!(old.has_gobos() && !old.has_pictures());
+        old.take_pictures(new);
+        assert_eq!(&old, new);
+        let slots = |a: &str| {
+            let c = new.modes[0]
+                .channels
+                .iter()
+                .find(|c| c.attribute.name() == a);
+            c.unwrap()
+                .ranges
+                .iter()
+                .filter(|r| r.image.is_some())
+                .count()
+        };
+        assert_eq!((slots("Gobo"), slots("Gobo2")), (14, 16)); // still and shaking
+    }
 }

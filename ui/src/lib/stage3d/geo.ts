@@ -22,6 +22,14 @@ export const rotX = (d: number): Rot => { const c = Math.cos(d * D2R), s = Math.
 export const rotY = (d: number): Rot => { const c = Math.cos(d * D2R), s = Math.sin(d * D2R); return [[c, 0, -s], [0, 1, 0], [s, 0, c]]; };
 export const rotZ = (d: number): Rot => { const c = Math.cos(d * D2R), s = Math.sin(d * D2R); return [[c, s, 0], [-s, c, 0], [0, 0, 1]]; };
 
+/** Turned by `d` degrees about `a` (length 1). */
+export const rotAbout = (a: V3, d: number): Rot => {
+  const c = Math.cos(d * D2R), s = Math.sin(d * D2R), k = 1 - c, [x, y, z] = a;
+  return [[c + x * x * k, x * y * k + z * s, x * z * k - y * s], [x * y * k - z * s, c + y * y * k, y * z * k + x * s], [x * z * k + y * s, y * z * k - x * s, c + z * z * k]];
+};
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
 export const toView = (p: V3): V3 => [p[0], p[2], -p[1]];
 export const toShow = (p: V3): V3 => [p[0], -p[2], p[1]];
 /** A show rotation (x first, then y, then z) in drawing coordinates. */

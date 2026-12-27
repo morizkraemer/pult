@@ -1678,6 +1678,8 @@ dependencies = [
  "image",
  "pult-core",
  "roxmltree",
+ "serde",
+ "serde_json",
  "thiserror",
  "zip",
 ]

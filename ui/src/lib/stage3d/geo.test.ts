@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { evenly, facing, frame, hitBox, mulV, newRow, onPlane, project, rayAt, thru, toShow, toView, turned, type Camera, type V3 } from './geo';
+import { posed, type TypeBody } from './body';
+import { add, evenly, facing, frame, hitBox, mulV, newRow, onPlane, project, rayAt, rotX, rotY, thru, toShow, toView, turned, type Camera, type V3 } from './geo';
 
 const cam: Camera = { yaw: 30, pitch: 20, dist: 12, target: [1, 2, -1] };
 const near = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 5));
@@ -33,6 +34,14 @@ describe('3D window geometry', () => {
       const s = project(frame(ps, 1.5, y, p), 900, 600, q)!;
       expect(s[0] > 0 && s[0] < 900 && s[1] > 0 && s[1] < 600).toBe(true);
     }
+  });
+  it('a real head pans and tilts like the simple one, about its own axes', () => {
+    const b: TypeBody = { pan: { at: [0, -0.1, 0], axis: [0, 1, 0] }, tilt: { at: [0, -0.3, 0], axis: [1, 0, 0] }, lenses: [], corners: [] };
+    const [still, yoke, head] = posed(b, 40, 70);
+    near(still.at, [0, 0, 0]);
+    near(add(yoke.at, mulV(yoke.rot, [0, -0.3, 0])), [0, -0.3, 0]); // the tilt axis stays where it is
+    near(mulV(head.rot, [0, -1, 0]), mulV(rotY(40), mulV(rotX(70), [0, -1, 0])));
+    near(add(head.at, mulV(head.rot, [0, -0.3, 0])), [0, -0.3, 0]);
   });
   it('spreads and places rows', () => {
     expect(thru(-3, 3, 4)).toEqual([-3, -1, 1, 3]);

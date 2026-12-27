@@ -746,13 +746,41 @@ pub fn router(state: AppState, ui_dir: Option<std::path::PathBuf>) -> Router {
         .route("/ws", get(ws_handler))
         .route("/debug", get(debug))
         .route("/status", get(status))
-        .route("/decks/asset/{*path}", get(decks_asset));
+        .route("/decks/asset/{*path}", get(decks_asset))
+        .route("/fixture-body", get(fixture_body));
     let r = match ui_dir {
         Some(dir) => r.fallback_service(tower_http::services::ServeDir::new(dir)),
         None => r.route("/", get(debug)),
     };
     r.layer(axum::middleware::from_fn(cache_headers))
         .with_state(state)
+}
+
+#[derive(Deserialize)]
+struct BodyQuery {
+    id: String,
+    #[serde(default)]
+    mode: String,
+}
+
+/// `/fixture-body?id=…&mode=…`: the parts of a fixture type for the 3D window
+/// (see `pult_gdtf::model`), 404 when its file has none. Never touches the
+/// engine, so reading a big file can't hold up the output.
+async fn fixture_body(
+    axum::extract::Query(q): axum::extract::Query<BodyQuery>,
+    State(state): State<AppState>,
+) -> axum::response::Response {
+    let library = state.library.clone();
+    let body =
+        tokio::task::spawn_blocking(move || library.body(&q.id, &q.mode).map(|b| b.to_bytes()));
+    match body.await {
+        Ok(Some(bytes)) => (
+            [(axum::http::header::CONTENT_TYPE, "application/octet-stream")],
+            bytes,
+        )
+            .into_response(),
+        _ => axum::http::StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// `/status`: what the Pult Engine window and Pult's start screen show.

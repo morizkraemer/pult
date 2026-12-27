@@ -102,9 +102,14 @@ selects rows by accident.
 
 The rig in 3D, live: bodies, beams, colours, zoom, pan and tilt, worked out
 from the DMX that goes out (MA3 **3D Viewer**). It only reads: it can't change
-the output, and it draws only while you can see it. Gobos, prisms and shadows
-are not drawn. On a small computer set **Pictures a second** to 30 in the
+the output, and it draws only while you can see it. On a small computer set **Pictures a second** to 30 in the
 window settings.
+
+Each fixture has the parts, lenses and 3D models of its GDTF file; a type
+without them gets a simple shape in its real size. Gobos show in the beam and
+on the floor when the type has gobo pictures, with index, rotation, shake and
+wheel spin; two wheels work together. Prism and frost show too. Gobos are
+always in focus, and there are no shadows.
 
 - Drag turns the view. Two fingers, Shift or the right button slide it; pinch
   or the wheel zooms. The view is kept with the window.

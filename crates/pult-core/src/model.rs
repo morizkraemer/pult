@@ -864,6 +864,49 @@ pub struct FixtureType {
     pub look: Option<FixtureLook>,
 }
 
+impl FixtureType {
+    fn channels(&self) -> impl Iterator<Item = &ChannelDef> {
+        self.modes.iter().flat_map(|m| &m.channels)
+    }
+
+    pub fn has_gobos(&self) -> bool {
+        self.channels()
+            .any(|c| c.attribute.name().starts_with("Gobo") && !c.ranges.is_empty())
+    }
+
+    /// Any wheel slot has a picture.
+    pub fn has_pictures(&self) -> bool {
+        self.channels()
+            .any(|c| c.ranges.iter().any(|r| r.image.is_some()))
+    }
+
+    /// Copies the slot pictures of the same type, as imported later: only onto
+    /// ranges that are the same there, nothing else changes.
+    pub fn take_pictures(&mut self, from: &FixtureType) {
+        for m in &mut self.modes {
+            let Some(theirs) = from.modes.iter().find(|x| x.name == m.name) else {
+                continue;
+            };
+            for c in &mut m.channels {
+                let Some(t) = theirs
+                    .channels
+                    .iter()
+                    .find(|x| x.attribute == c.attribute && x.offset == c.offset)
+                else {
+                    continue;
+                };
+                for r in c.ranges.iter_mut().filter(|r| r.image.is_none()) {
+                    r.image = t
+                        .ranges
+                        .iter()
+                        .find(|x| x.name == r.name && (x.from - r.from).abs() < 1e-3)
+                        .and_then(|x| x.image.clone());
+                }
+            }
+        }
+    }
+}
+
 /// What the 3D window needs to draw a fixture type. Metres and degrees.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct FixtureLook {

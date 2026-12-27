@@ -9,6 +9,8 @@
 //! - channel functions/sets become named ranges (wheel slots with their
 //!   colour and picture), Pan/Tilt PhysicalFrom/To become degrees.
 
+pub mod model;
+
 use pult_core::{Attribute, ChannelDef, ChannelRange, FixtureLook, FixtureType, Mode};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};

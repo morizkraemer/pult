@@ -17,8 +17,9 @@
   import type { WindowSettings } from '../lib/layout';
   import type { Command, Fixture, StageObject } from '../lib/types';
   import { Draw } from '../lib/stage3d/draw';
+  import { goboPixels } from '../lib/stage3d/gobo';
   import { add, evenly, facing, frame, hitBox, newRow, onPlane, project, rayAt, snapped, thru, toShow, toView, turned, type Camera, type V3 } from '../lib/stage3d/geo';
-  import { Rig, guessLook, rigOf, type Place } from '../lib/stage3d/rig';
+  import { Rig, guessLook, pictureList, rigOf, type Place } from '../lib/stage3d/rig';
   import { tell, type FromStage, type ToStage } from '../lib/stage3d/worker';
   let { id, settings }: { id: string; settings: WindowSettings } = $props();
 
@@ -78,7 +79,29 @@
     if (key === sentFixtures) return;
     sentFixtures = key;
     post({ fixtures });
+    for (const f of fixtures) void realBody(f.body, post);
+    for (const p of pictureList()) void gobo(p.key, p.url, post);
   });
+  const drawn = new Set<string>();
+  async function gobo(key: string, url: string, send: NonNullable<typeof post>) {
+    if (drawn.has(key)) return;
+    drawn.add(key);
+    const pixels = await goboPixels(url);
+    if (pixels && post === send) send({ gobo: key, pixels }, [pixels.buffer as ArrayBuffer]);
+  }
+  /** The parts from the type's GDTF file; types without one keep a simple shape. */
+  const asked = new Set<string>();
+  async function realBody(key: string, send: NonNullable<typeof post>) {
+    if (asked.has(key)) return;
+    asked.add(key);
+    try {
+      const [type, mode] = JSON.parse(key) as [string, string];
+      const r = await fetch(`/fixture-body?${new URLSearchParams({ id: type, mode })}`);
+      if (!r.ok || !r.headers.get('content-type')?.includes('octet-stream')) return;
+      const data = await r.arrayBuffer();
+      if (post === send) send({ body: key, data }, [data]);
+    } catch { asked.delete(key); }
+  }
   $effect(() => { post?.({ selected: selKey ? selKey.split(',').map(Number) : [] }); });
   const sentDmx = new Map<string, number[]>();
   $effect(() => {

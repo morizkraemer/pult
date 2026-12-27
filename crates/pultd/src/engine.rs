@@ -82,6 +82,7 @@ pub struct Engine {
     /// kept them; what it said is remembered per type.
     library: Option<std::sync::Arc<pult_library::Library>>,
     looks: std::collections::BTreeMap<String, Option<pult_core::FixtureLook>>,
+    pictures: std::collections::BTreeMap<String, Option<pult_core::FixtureType>>,
     /// Version the current show was loaded from or last saved as.
     pub version: Option<u32>,
     /// Unsaved changes since `version`.
@@ -217,6 +218,7 @@ impl Engine {
             store,
             library: None,
             looks: Default::default(),
+            pictures: Default::default(),
             version,
             dirty: version.is_none(),
             show_rev: 1,
@@ -302,7 +304,7 @@ impl Engine {
         self.fill_looks();
     }
 
-    /// Gives fixture types without a look (3D window) the library's.
+    /// Gives fixture types without a look (3D window) or gobo pictures the library's.
     fn fill_looks(&mut self) {
         let Some(lib) = &self.library else { return };
         for t in self
@@ -315,6 +317,18 @@ impl Engine {
                 .looks
                 .entry(t.id.clone())
                 .or_insert_with(|| lib.look(&t.id));
+        }
+        for t in self.show.fixture_types.iter_mut() {
+            if t.has_pictures() || !t.has_gobos() {
+                continue;
+            }
+            if let Some(from) = self
+                .pictures
+                .entry(t.id.clone())
+                .or_insert_with(|| lib.pictures(&t.id))
+            {
+                t.take_pictures(from);
+            }
         }
     }
 
