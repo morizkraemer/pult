@@ -115,7 +115,9 @@ export class Draw {
   private gobos = new Map<string, { at: number; data: Uint8Array }>();
   private goboTex!: WebGLTexture;
   cam: Camera = { yaw: 0, pitch: 8, dist: 13, target: [0, 2, 0] };
-  /** Setup: a 1 m grid on the floor and the picked stage object lit up. */
+  /** A 1 m grid on the floor, outside Setup too (Setup always has it). */
+  grid = false;
+  /** Setup: work light, the grid, and the picked stage object lit up. */
   setup: { on: boolean; object: number | null } = { on: false, object: null };
   /** How bright (1 = normal): beams in the haze, light on surfaces, the room. */
   light = { beam: 1, spot: 1, room: 3 };
@@ -330,7 +332,7 @@ export class Draw {
     };
     const flat = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], no = [0, 0, 0];
     // Metre lines a hair above the floor; the middle ones brighter.
-    if (this.setup.on) for (let k = -10; k <= 10; k++) {
+    if (this.setup.on || this.grid) for (let k = -10; k <= 10; k++) {
       const c = k ? [0.05, 0.05, 0.055] : [0.16, 0.16, 0.17], t = this.cam.dist * (k ? 0.002 : 0.003);
       put([k, 0.004, 0], flat, [t, 0.004, 20], no, c); put([0, 0.004, k], flat, [20, 0.004, t], no, c);
     }

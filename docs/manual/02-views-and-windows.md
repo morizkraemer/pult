@@ -125,7 +125,8 @@ Window settings (≡), under the same headings as MA3:
   **Ambient** (room light) change only the picture. On a small computer set
   **Pictures a second** to 30.
 - **Label**: ID, name or both, on the selected or all fixtures.
-- **Misc**: **Direction lines** show where fixtures point, also at dimmer 0;
+- **Misc**: **Grid** keeps the 1 m floor grid of Setup visible;
+  **Direction lines** show where fixtures point, also at dimmer 0;
   **Follow Preview** as above.
 
 **Setup** (as on MA3) puts things in place. It works on the selected
@@ -149,7 +150,7 @@ the floor. **Beam** sets the beam angle of the whole fixture type, if its file
 has none or a wrong one (two numbers with Thru for a zoom). Everything is part
 of the show, and Oops undoes it.
 
-> **Differs from MA3:** one stage, no Camera pool, and the encoder bar does
+> **Differs from MA3:** Grid is Pult's own setting; one stage, no Camera pool, and the encoder bar does
 > not move fixtures in Setup.
 
 ## Views
