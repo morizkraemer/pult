@@ -56,8 +56,8 @@ On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing
   local CA instead (`--tls-cert certs/pult.pem --tls-key certs/pult-key.pem`).
 - **Pult app (Mac):** `desktop/make-mac-app.sh` builds `~/Applications/Pult.app`,
   Pult as its own app (no browser around it). It starts with a card listing
-  the engines (pultd) announcing themselves on the network, and **This Mac**
-  when one runs on this computer; the last used is selected. Tap one, then
+  the engines (pultd) announcing themselves on the network, and **This Mac**:
+  the engine built into the app. The last used is selected. Tap one, then
   **Start**: the card shows the steps and closes once the windows are ready.
   If the engine doesn't answer, the card says so and keeps trying; pick
   another, or **Enter address…** when the network hides it (other subnet,
@@ -69,7 +69,21 @@ On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing
   to Pult. **View > Hide Mouse Pointer** for the touchscreen window,
   **View > Move to Next Display** (Cmd+Shift+D), **Pult > Connect…** (Cmd+,)
   for another pultd. Quitting asks first; the show keeps running on pultd.
-  The UI comes from pultd, so a new Pult UI needs no new app.
+  The UI comes from pultd, so a new Pult UI needs no new app (except for the
+  engine on this Mac, which serves the UI built into the app). A crashed
+  window loads again by itself.
+- **The engine on this Mac (Pult Engine):** **This Mac** + **Start** opens
+  Pult Engine, a small app of its own inside Pult.app, which runs the engine.
+  Its window shows the show, DMX output, connected screens and the address
+  other screens (an iPad) use. Pult crashing or quitting doesn't touch it:
+  the lights keep going, and Pult connects again when reopened. Closing its
+  window keeps the engine running (the Dock icon brings it back); the engine
+  stops only with **Stop Engine** or quitting Pult Engine, after a question,
+  or when quitting Pult and choosing **Stop Engine** there. Stopping saves the
+  show first. A crashed engine starts again by itself (up to 3 times a
+  minute). Shows, fixture library and certificate are in
+  `~/Library/Application Support/Pult/engine` (**Show Files**), with the log
+  in `engine.log`.
 - **Touchscreens on a Mac:** macOS has no touchscreen driver; the Pult app
   has one built in (**Pult > Touchscreens**). It reads standard USB
   touchscreens (10 fingers), the iiyama ProLite T2234 and the Magedok T101F

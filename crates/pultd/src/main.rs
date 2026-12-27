@@ -217,7 +217,7 @@ async fn main() -> anyhow_free::Result {
         }
     }
     let app_state = api::AppState {
-        engine,
+        engine: engine.clone(),
         clients: Default::default(),
         events,
         library,
@@ -301,12 +301,40 @@ async fn main() -> anyhow_free::Result {
         args.listen,
         args.listen
     );
-    axum::serve(
+    // Screens stay connected, so this does not wait for them to leave.
+    let serve = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-    )
-    .await?;
+    );
+    tokio::select! {
+        r = serve => r?,
+        _ = stop_asked() => {}
+    }
+    // Asked to stop (Pult Engine quits, Ctrl-C): what the autosave has not
+    // written yet goes to disk first, so nothing from the last second is lost.
+    if let Some(json) = crate::engine::lock(&engine).autosave_json() {
+        if let Err(e) = ShowStore::new(&args.shows).write_autosave(&json) {
+            tracing::error!("last autosave failed: {e}");
+        }
+    }
+    tracing::info!("stopped");
     Ok(())
+}
+
+/// SIGTERM or Ctrl-C.
+async fn stop_asked() {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("SIGTERM handler");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("stopping");
 }
 
 #[cfg(test)]

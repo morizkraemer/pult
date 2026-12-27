@@ -4,11 +4,14 @@
 // on the next start. The UI is loaded live from pultd, so a UI change needs
 // no new app. On a Mac the touch driver (scripts/touch-mac.swift, built into
 // the app) runs inside it and hands fingers straight to the Pult window.
+// "This Mac" on the splash card starts the engine built into the app, in
+// Pult Engine, an app of its own (engine.js), so the lights outlive Pult.
 const { app, BrowserWindow, Menu, dialog, ipcMain, powerSaveBlocker, screen, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { engine } = require('./engine');
 
 app.setName('Pult');
 const mac = process.platform === 'darwin';
@@ -66,7 +69,7 @@ function openWindow(n, saved = {}, hidden = false) {
   w.pultBounds = b;
   w.pultHidePointer = !!saved.hidePointer;
   const wc = w.webContents;
-  wc.setVisualZoomLevelLimits(1, 1);  // no pinch zoom
+  wc.setVisualZoomLevelLimits(1, 1).catch(() => {});  // no pinch zoom
   wc.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   wc.on('will-navigate', (e, url) => {
     if (new URL(url).origin === origin) return;
@@ -78,6 +81,12 @@ function openWindow(n, saved = {}, hidden = false) {
   wc.on('did-navigate-in-page', (_e, url) => {
     const s = parseInt(new URL(url).searchParams.get('screen') ?? '');
     if (s >= 1 && s !== w.pultScreen) { w.pultScreen = s; w.setTitle(title(s)); save(); menu(); }
+  });
+  // The page crashed: load it again; the engine and the show don't notice.
+  wc.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit' || w.isDestroyed()) return;
+    console.warn(`screen ${w.pultScreen}: page ${d.reason}, reloading`);
+    setTimeout(() => { if (!w.isDestroyed()) wc.loadURL(pultUrl(w.pultScreen)); }, 1000);
   });
   // A failed load also "finishes" (with Chromium's error page): not loaded.
   wc.on('did-start-loading', () => { w.pultFailed = false; });
@@ -164,8 +173,8 @@ function ask(message, yes) {
 let splash = null;
 let stopBrowsing = null;
 const found = new Map();
-/** { mode: 'pick' | 'start', problem } */
-const splashState = { mode: 'pick', problem: null };
+/** { mode: 'pick' | 'start', problem, engine: null | 'starting' | 'running' (This Mac's, started by Start) } */
+const splashState = { mode: 'pick', problem: null, engine: null };
 
 /** The engine picked, as the list names it ("BHF on pult-server"), else its address. */
 function engineLabel() {
@@ -209,23 +218,26 @@ function showSplash(mode = 'pick') {
   b.on('down', (s) => { found.delete(s.fqdn); sendSplash(); });
   findLocal();
 }
-// A pultd on this Mac that listens only on loopback doesn't announce itself
-// (announce.rs), so look for one on the default port: "This Mac". Later this
-// row can also start a pultd when none runs.
+// "This Mac": the engine on this Mac when one runs (one listening only on
+// loopback doesn't announce itself), else the one built into the app, which
+// Start starts. Looked at again while the card is open.
 async function findLocal() {
-  try {
-    const r = await fetch('http://127.0.0.1:7400/debug', { signal: AbortSignal.timeout(1500) });
-    if (!splash || !(await r.text()).includes('<title>Pult engine')) return;
-    found.set('local', { name: 'This Mac', show: '', url: 'http://127.0.0.1:7400/', local: true });
+  while (splash) {
+    const s = await engine.status();
+    if (!splash) return;
+    if (s || engine.available()) found.set('local', { name: 'This Mac', show: s?.show ?? '', url: engine.url, local: true, running: !!s });
+    else found.delete('local');
     sendSplash();
-  } catch {}
+    await new Promise((r) => setTimeout(r, 2000));
+  }
 }
 function sendSplash() {
   if (!splash) return;
-  // One that announces itself from this Mac is already listed under its address.
+  // The engine on this Mac is the "This Mac" row, not also its announcement.
   const mine = new Set(Object.values(os.networkInterfaces()).flat().map((i) => i.address));
-  const list = [...found.values()].filter((p, _i, all) =>
-    !p.local || !all.some((q) => !q.local && mine.has(new URL(q.url).hostname)));
+  const hasLocal = found.has('local');
+  const list = [...found.values()].filter((p) =>
+    p.local || !hasLocal || p.url === config.server || !mine.has(new URL(p.url).hostname));
   // The last used one is always listed, also when it doesn't announce itself.
   if (config.server && !list.some((p) => p.url === config.server)) {
     const local = [...found.values()].find((p) => p.local && p.url === config.server);
@@ -233,6 +245,8 @@ function sendSplash() {
   }
   const ws = pultWindows(), loaded = ws.filter((w) => w.pultLoaded).length;
   const steps = [];
+  if (splashState.engine) steps.push(splashState.engine === 'starting'
+    ? { state: 'now', text: 'Starting the engine on this Mac…' } : { state: 'ok', text: 'Engine on this Mac running' });
   if (touch.available()) steps.push(touch.screens.length
     ? { state: 'ok', text: `Touchscreens: ${touch.screens.map((t) => t.name).join(', ')}` }
     : { state: touch.proc ? 'ok' : 'wait', text: touch.proc ? 'Touch driver on' : 'Touch driver off' });
@@ -247,11 +261,26 @@ function sendSplash() {
   if (splash.getBounds().height !== h) { const b = splash.getBounds(); splash.setBounds({ ...b, y: b.y + Math.round((b.height - h) / 2), height: h }); }
 }
 
-/** Opens the saved windows hidden; they show, and the card closes, once all have loaded. */
-function startConnect() {
+/** Opens the saved windows hidden; they show, and the card closes, once all have loaded.
+ * "This Mac" first starts the engine built into the app, when none runs. */
+async function startConnect() {
   starting = true;
   windowsLive = true;
   showSplash('start');
+  if (config.server === engine.url && engine.available() && !(await engine.status())) {
+    splashState.engine = 'starting';
+    sendSplash();
+    try {
+      await engine.start();
+    } catch (err) {
+      starting = false;
+      splashState.engine = null;
+      splashState.mode = 'pick';
+      splashState.problem = `The engine on this Mac didn't start (${err.message})`;
+      return sendSplash();
+    }
+    splashState.engine = 'running';
+  }
   for (const s of config.windows.length ? config.windows : [{ screen: 1 }]) openWindow(s.screen, s, true);
   save();
   sendSplash();
@@ -269,6 +298,7 @@ function started() {
 ipcMain.on('pult:splash-close', (e) => { if (splash && e.sender === splash.webContents) splash.close(); });
 ipcMain.on('pult:connect', (e, url) => {
   if (!splash || e.sender !== splash.webContents) return;
+  if (splashState.engine === 'starting') return;
   let u;
   try { u = new URL(/^\w+:\/\//.test(url) ? url : 'http://' + url); } catch { return; }
   if (!/^https?:$/.test(u.protocol)) return;
@@ -424,6 +454,7 @@ function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ label: 'Pult', submenu: [
       { role: 'about' }, { type: 'separator' }, connectItem,
+      ...(engine.helper() ? [{ label: 'Open Pult Engine', click: () => engine.show() }] : []),
       ...(touch.available() ? [{ label: 'Touchscreens', submenu: [
         { label: 'Touchscreen Driver', type: 'checkbox', checked: !!touch.proc, click: (i) => {
           config.touch = i.checked; save(); if (i.checked) touch.start(); else touch.stop(); menu();
@@ -484,7 +515,16 @@ function nextDisplay(w) {
 function quit() { quitting = true; save(); app.quit(); }
 app.on('before-quit', (e) => {
   if (quitting) return;
-  if (pultWindows().length && !ask('Quit Pult?', 'Quit')) return e.preventDefault();
+  // The engine on this Mac keeps running in Pult Engine unless asked to stop.
+  if (config.askQuit && engine.appRunning()) {
+    const r = dialog.showMessageBoxSync({
+      type: 'question', message: 'Stop the engine on this Mac too?',
+      detail: 'Stopping it saves the show and DMX output stops. Kept running, the lights stay as they are; Pult Engine stops it later.',
+      buttons: ['Keep Engine Running', 'Stop Engine', 'Cancel'], defaultId: 0, cancelId: 2,
+    });
+    if (r === 2) return e.preventDefault();
+    if (r === 1) engine.stop();
+  } else if (pultWindows().length && !ask('Quit Pult?', 'Quit')) return e.preventDefault();
   save();
   quitting = true;
 });

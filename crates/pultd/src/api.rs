@@ -745,6 +745,7 @@ pub fn router(state: AppState, ui_dir: Option<std::path::PathBuf>) -> Router {
     let r = Router::new()
         .route("/ws", get(ws_handler))
         .route("/debug", get(debug))
+        .route("/status", get(status))
         .route("/decks/asset/{*path}", get(decks_asset));
     let r = match ui_dir {
         Some(dir) => r.fallback_service(tower_http::services::ServeDir::new(dir)),
@@ -752,6 +753,22 @@ pub fn router(state: AppState, ui_dir: Option<std::path::PathBuf>) -> Router {
     };
     r.layer(axum::middleware::from_fn(cache_headers))
         .with_state(state)
+}
+
+/// `/status`: what the Pult Engine window and Pult's start screen show.
+/// `pult` says it is a Pult engine and not something else on the port.
+async fn status(State(state): State<AppState>) -> axum::Json<Value> {
+    let (show, output) = {
+        let e = crate::engine::lock(&state.engine);
+        (e.show.name.clone(), e.station.output.enabled)
+    };
+    let screens = state.clients.lock().unwrap().len();
+    axum::Json(json!({
+        "pult": env!("CARGO_PKG_VERSION"),
+        "show": show,
+        "output": output,
+        "screens": screens,
+    }))
 }
 
 /// A waveform/track file of linkscope's, for the DJ decks window.

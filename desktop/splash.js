@@ -44,7 +44,9 @@ function render() {
   $('list').replaceChildren(...found.map((p) => {
     const b = el('button', 'row' + (p.url === selected ? ' sel' : ''));
     const t = el('div');
-    t.append(el('b', null, p.show || p.name), el('span', null, p.bare ? 'Not seen on the network' : `${p.name} · ${p.url.replace(/^https?:\/\/|\/$/g, '')}`));
+    const sub = p.local ? (p.running ? 'This Mac · engine running' : 'Engine built into Pult · starts with Start')
+      : p.bare ? 'Not seen on the network' : `${p.name} · ${p.url.replace(/^https?:\/\/|\/$/g, '')}`;
+    t.append(el('b', null, p.show || p.name), el('span', null, sub));
     b.append(t);
     if (p.url === s.current) b.append(el('span', 'tag', s.problem ? 'Last used · not answering' : 'Last used'));
     b.addEventListener('click', () => { selected = p.url; render(); });
