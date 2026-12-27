@@ -2479,6 +2479,45 @@ impl EngineState {
         Ok(())
     }
 
+    /// Puts every selected fixture into the channel set `name` of an
+    /// attribute (MA3 sMArt): the middle of its own type's range of that
+    /// name, so mixed types each get their own value. Fixtures without
+    /// that set keep what they have.
+    pub fn set_channel_set(
+        &mut self,
+        show: &Show,
+        attr: Attribute,
+        name: &str,
+    ) -> Result<(), StateError> {
+        let all = self.selected_with(show, &attr)?;
+        let targets: Vec<(FixtureId, f32)> = all
+            .iter()
+            .filter_map(|id| {
+                let unit = show.unit(*id)?;
+                let ch = unit
+                    .mode
+                    .channels
+                    .iter()
+                    .find(|c| c.cell == id.cell && c.attribute == attr)?;
+                let r = ch.ranges.iter().find(|r| r.name == name)?;
+                Some((*id, clamp01((r.from + r.to) / 2.0)))
+            })
+            .collect();
+        let ids: Vec<FixtureId> = targets.iter().map(|(id, _)| *id).collect();
+        let (steps, has) = self.split_steps(show, &ids, &attr);
+        let mut writes = Vec::new();
+        for (id, v) in targets {
+            if steps.contains(&id) {
+                writes.push((id, attr.clone(), crate::steps::StepWrite::Set(v)));
+            } else {
+                self.put_value(id, &attr, v);
+            }
+        }
+        self.write_steps(show, &writes, self.last_now)?;
+        self.stomp_by_value(show, &has, &attr);
+        Ok(())
+    }
+
     /// Fans an attribute from `from` to `to` across the selection by
     /// MAtricks position (`At 0 Thru 100`).
     pub fn fan_attribute(

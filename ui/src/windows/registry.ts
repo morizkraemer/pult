@@ -182,8 +182,8 @@ export const WINDOWS: WindowDef[] = [
   // MA3 sMArt: the selection's channel sets (gobos, shutter, prism) from the fixture files.
   { type: 'features', name: 'Features', min: POOL_MIN, header: 'tile', color: POOL_COLOR.features, body: FeaturesWindow,
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
-    settings: [{ key: 'group', label: 'Shows', default: 'dynamic', hint: 'Follow: the feature group and encoder picked on the encoder bar.',
-      choices: () => [{ value: 'dynamic', label: 'Follow encoder bar' }, ...FEATURE_GROUPS.map((g) => ({ value: g.kind, label: g.name }))] }, COLUMNS] },
+    settings: [{ key: 'group', label: 'Shows', default: 'dynamic', hint: 'Follow: the feature group picked on the encoder bar.',
+      choices: () => [{ value: 'dynamic', label: 'Follow encoder bar' }, ...FEATURE_GROUPS.map((g) => ({ value: g.kind, label: g.name })), { value: 'all', label: 'All groups' }] }] },
   // The old Phasers pool (phasers are presets now): saved views show the All pool there.
   { type: 'phasers', name: 'Presets 21 All', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PresetsWindow,
     props: (w) => ({ id: w.id, settings: { ...(w.settings ?? {}), pool: 'all' } }), title: () => 'Presets 21 All' },
@@ -288,7 +288,7 @@ const DISPLAY: SettingDef = { key: 'display', label: 'Display', default: 'tiles'
 const FIRST_INDEX: SettingDef = { key: 'firstIndex', label: 'First index', default: 1, number: { min: 1, max: 9999 },
   hint: 'The pool starts at this number. Search still finds every object.',
   choices: () => [{ value: 1, label: '1' }] };
-for (const d of WINDOWS) if (d.header === 'tile') d.settings = [DISPLAY, FIRST_INDEX, ...(d.settings ?? [])];
+for (const d of WINDOWS) if (d.header === 'tile' && d.type !== 'features') d.settings = [DISPLAY, FIRST_INDEX, ...(d.settings ?? [])];
 
 export const windowDef = (t: WindowType): WindowDef | undefined => WINDOWS.find((w) => w.type === t);
 

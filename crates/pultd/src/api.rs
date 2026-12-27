@@ -112,6 +112,12 @@ pub enum Command {
         attribute: Attribute,
         value: f32,
     },
+    /// Features window (MA3 sMArt): the channel set (named range) `name` of
+    /// an attribute; every selected fixture takes its own type's value.
+    SetChannelSet {
+        attribute: Attribute,
+        name: String,
+    },
     /// Color picker: `hsb` = [hue degrees, saturation, brightness] on the
     /// selection; `to` fans to a second colour (Align); `quality` = MA3 Q
     /// (1 = no white emitter); `wheels` = Wheel Mix Mode; `slot` = a wheel

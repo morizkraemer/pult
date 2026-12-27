@@ -28,6 +28,7 @@ export const SHORT: Record<string, string> = {
   ColorA: 'A', ColorUV: 'UV', ColorWheel: 'CWheel', Shutter: 'Shut', Zoom: 'Zoom', Focus: 'Foc',
   Gobo: 'Gobo', GoboRotation: 'GRot', Prism: 'Prism', Iris: 'Iris', Frost: 'Frost', Speed: 'Speed', Control: 'Ctrl',
   ColorSub_C: 'C', ColorSub_M: 'M', ColorSub_Y: 'Y', CTC: 'CTC', CTO: 'CTO', CTB: 'CTB', Gobo2: 'Gobo2', Color2: 'CWheel2',
+  PositionMSpeed: 'PTSpd', Prism1PosRotate: 'PrRot',
 };
 
 /** Attributes reachable through an id: a fixture's own and its cells', or

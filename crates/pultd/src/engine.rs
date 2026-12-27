@@ -873,6 +873,9 @@ impl Engine {
             Command::SetAttribute { attribute, value } => {
                 st.set_attribute(show, attribute, value).map_err(e)?
             }
+            Command::SetChannelSet { attribute, name } => {
+                st.set_channel_set(show, attribute, &name).map_err(e)?
+            }
             Command::NudgeAttribute { attribute, delta } => {
                 // What the fixtures have before Highlight, masters and
                 // programmer fades (MA3: the Grand Master at half does not
