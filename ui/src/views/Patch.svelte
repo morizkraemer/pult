@@ -578,18 +578,18 @@
             {#if adding}
               <div class="cap"><button type="button" class="kind" onclick={startNew}>‹ Types</button><span class="t">New {typeName(typeSel)}</span></div>
               <div class="props">
+                <label class="prow"><span class="n">Name</span><input bind:value={addName} oninput={() => (nameTouched = true)} onkeydown={(e) => { if (e.key === 'Enter') advance(e.currentTarget); }} spellcheck="false" /></label>
                 <label class="prow"><span class="n">Mode</span>
                   <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
                 <label class="prow"><span class="n">Count</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
                 <label class="prow"><span class="n">First FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
-                <label class="prow"><span class="n">Name</span><input bind:value={addName} oninput={() => (nameTouched = true)} onkeydown={(e) => { if (e.key === 'Enter') advance(e.currentTarget); }} spellcheck="false" /></label>
                 <label class="prow"><span class="n">Patch at</span><input class="m" inputmode="decimal" data-calc-kind="address" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
               </div>
             {:else}
               <div class="cap">{who}</div>
               <div class="props">
-                {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
                 {@render field('name', 'Name', one ? one.name : `${selected[0].name.replace(/\s*\d+$/, '')} 1…${selected.length}`)}
+                {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
                 {@render field('patch', 'Patch', patchText)}
                 <button type="button" class="prow" onclick={changeType}><span class="n">Type</span><span class="l">{selType ? typeName(selType) : 'mixed'}</span><span class="go">›</span></button>
                 {#if editing === 'mode' && selType}
