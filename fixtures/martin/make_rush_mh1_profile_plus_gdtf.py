@@ -180,9 +180,9 @@ w('      </Attributes>')
 w('    </AttributeDefinitions>')
 
 w('    <Wheels>')
-# Gobo pictures (wheels/<name>.png): stand-ins from QLC+'s gobo set as
-# linked by QLC+'s Rush MH1 Profile (Apache 2.0); Martin publishes no
-# gobo designs. See rush_mh1_gobos/README.md.
+# Gobo pictures (wheels/<name>.png): wheel 1 drawn by draw_rush_mh1_gobos.py,
+# wheel 2 stand-ins from QLC+'s gobo set as linked by QLC+'s Rush MH1 Profile
+# (Apache 2.0); Martin publishes no gobo designs. See rush_mh1_gobos/README.md.
 GOBO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rush_mh1_gobos")
 MEDIA = {}
 def wheel(name, slots, media=None):
@@ -268,6 +268,7 @@ w('    </DMXModes>')
 w('    <Revisions>')
 w('      <Revision Date="2026-12-09T12:00:00" ModifiedBy="Pult" Text="Built from Martin RUSH MH 1 Profile Plus user manual rev. E" UserID="0"/>')
 w('      <Revision Date="2026-12-27T12:00:00" ModifiedBy="Pult" Text="Gobo pictures (stand-ins) and 3D models" UserID="0"/>')
+w('      <Revision Date="2026-12-27T17:00:00" ModifiedBy="Pult" Text="Gobo wheel 1 redrawn" UserID="0"/>')
 w('    </Revisions>')
 w('    <FTPresets/>')
 w('    <Protocols/>')
