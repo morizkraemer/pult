@@ -11,14 +11,13 @@
   import { engine } from '../lib/engine.svelte';
   import type { FixtureType, LibraryHit, LibrarySearchResult, LibrarySettings, LibrarySource } from '../lib/types';
 
-  let { types, picked, info, patched, onremove, onpick }: {
-    types: FixtureType[]; picked: string; info: (id: string) => string; patched: (id: string) => number; onremove: (id: string) => void; onpick: (id: string) => void;
+  let { types, query = $bindable(''), picked, info, patched, onremove, onpick }: {
+    types: FixtureType[]; query?: string; picked: string; info: (id: string) => string; patched: (id: string) => number; onremove: (id: string) => void; onpick: (id: string) => void;
   } = $props();
 
   const SOURCE_LABEL: Record<LibrarySource, string> = { local: 'This machine', pult: 'Pult library', ofl: 'Open Fixture Library', gdtf_share: 'GDTF Share', file: 'File' };
   const SOURCES = [{ value: 'all' as LibrarySource | 'all', label: 'All sources' }, ...(['local', 'pult', 'ofl', 'gdtf_share'] as const).map((k) => ({ value: k as LibrarySource | 'all', label: SOURCE_LABEL[k] }))];
 
-  let query = $state('');
   let source = $state<LibrarySource | 'all'>('all');
   let result = $state<LibrarySearchResult | null>(null);
   let searching = $state(false);

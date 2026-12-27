@@ -38,9 +38,13 @@
     { id: 'fixture', name: 'Fixtures' }, { id: 'params', name: 'Parameter list' }, { id: 'curves', name: 'DMX curves' },
   ];
   const openPanel = (id: PanelId) => { panel = id; editing = null; };
-  // The library takes the fixture list's place while a type is chosen: for the
-  // new fixtures, or for the selected ones (Moriz, 27 Dec: one list, not two).
-  let choosing = $state<'new' | 'change' | null>(null);
+  // The left side is one place for three things (Moriz, 27 Dec): the type list,
+  // which a tap on a type turns into the creator for new fixtures, and the
+  // details of the selected fixtures. `changing` = the type list is up to give
+  // the selected fixtures another type.
+  let creating = $state(false);
+  let changing = $state(false);
+  let typeQuery = $state(''); // the library search survives going to the creator and back
   let panel = $state<PanelId>('fixture');
   let editing = $state<string | null>(null);
   let note = $state<{ text: string; error: boolean } | null>(null);
@@ -88,14 +92,14 @@
     return JSON.stringify(o) !== JSON.stringify(now) ? 'changed' : '';
   };
   const who = $derived(one ? `Fixture ${one.id} · ${one.name}${rowState(one) ? ` · ${rowState(one)}` : ''}` : selected.length ? `${selected.length} fixtures` : '');
-  /** Nothing selected = the details list is the form for new fixtures. */
-  const adding = $derived(!selected.length);
-
-  // Selecting fixtures (on the map), clearing them or leaving the page ends the choice.
-  $effect(() => { if (panel !== 'fixture' || (choosing === 'new') !== adding) choosing = null; });
+  /** The creator is up: Add would put the previewed block in. */
+  const adding = $derived(panel === 'fixture' && creating && !selected.length);
+  const listing = $derived(changing || (!selected.length && !creating));
+  $effect(() => { if (panel !== 'fixture' || !selected.length) changing = false; });
   function pickType(id: string) {
-    if (choosing === 'change') setType(id); else typeSel = id;
-    choosing = null;
+    if (changing) { setType(id); changing = false; return; }
+    typeSel = id; idTouched = nameTouched = addrTouched = false;
+    creating = true;
   }
 
   // The type for new fixtures.
@@ -142,7 +146,7 @@
   function remove() { if (!selected.length) return fail('Select fixtures first'); touch(); pd.draft = pd.draft.filter((f) => !sel.includes(f.id)); sel = []; }
   function changeType() {
     if (!selected.length) return fail('Select fixtures first');
-    panel = 'fixture'; editing = null; choosing = 'change';
+    panel = 'fixture'; editing = null; changing = true; typeQuery = '';
   }
   function repatch() { if (!selected.length) return fail('Select fixtures first'); panel = 'fixture'; startEdit('patch'); }
   async function apply() {
@@ -246,8 +250,8 @@
     const a = firstFree(types, pd.draft, universe, addSize, Math.max(1, addCount)) ?? firstFree(types, pd.draft, universe, addSize, 1);
     addAddr = a === null ? '' : `${universe}.${a}`;
   });
-  /** Back to the new-fixtures form. */
-  function startNew() { sel = []; panel = 'fixture'; editing = null; idTouched = nameTouched = addrTouched = false; }
+  /** Back to the type list, where new fixtures start. */
+  function startNew() { sel = []; panel = 'fixture'; editing = null; creating = changing = false; }
   function add() {
     const n = Math.max(1, Math.min(512, Math.floor(addCount)));
     const p = parseAddress(addAddr, universe);
@@ -260,7 +264,7 @@
       patch: p ? at[i] : null,
     }));
     pd.draft = [...pd.draft, ...made];
-    sel = made.map((f) => f.id);
+    sel = made.map((f) => f.id); creating = false; typeQuery = '';
     if (p) universe = p.universe;
     idTouched = nameTouched = addrTouched = false;
   }
@@ -277,6 +281,8 @@
   }
 
   // ── universe map (draft) ──
+  // A wide strip under the fixture list: 64 channels a row.
+  const COLS = 64, ROWS = 512 / COLS;
   const PALETTE = ['#cdbf9a', '#9a86c2', '#6f8fd6', '#c49364', '#6aa9b0', '#7a7a7a', '#7fb383', '#b56a6a'];
   const colorOf = (type: string) => PALETTE[Math.max(0, types.findIndex((t) => t.id === type)) % PALETTE.length];
   // Yellow = what Apply will change (Moriz): bright for the block in hand (the
@@ -313,7 +319,7 @@
       }
     });
     // One bar per fixture: its channels run together, a gap shows where the next one starts.
-    out.forEach((c, i) => { const n = out[i + 1]; c.join = c.fid !== null && i % 32 < 31 && n?.fid === c.fid && n.isNew === c.isNew; });
+    out.forEach((c, i) => { const n = out[i + 1]; c.join = c.fid !== null && i % COLS < COLS - 1 && n?.fid === c.fid && n.isNew === c.isNew; });
     return out;
   });
   const hasStaged = $derived(cells.some((c) => c.color === STAGED));
@@ -358,7 +364,7 @@
       sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
     }
     else if (adding) setAddAt(i + 1);
-    else if (selected.length) { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
+    else if (selected.length && panel === 'fixture') { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
   }
   let lastTap: { id: number; before: number[]; t: number } | null = null;
   function setAddAt(address: number) { addAddr = `${universe}.${address}`; addrTouched = true; note = null; }
@@ -372,7 +378,7 @@
   function channelAt(e: PointerEvent) {
     const a = mapEl!.firstElementChild!.getBoundingClientRect(), z = mapEl!.lastElementChild!.getBoundingClientRect();
     const at = (v: number, lo: number, hi: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(((v - lo) / (hi - lo)) * n)));
-    return at(e.clientY, a.top, z.bottom, 16) * 32 + at(e.clientX, a.left, z.right, 32);
+    return at(e.clientY, a.top, z.bottom, ROWS) * COLS + at(e.clientX, a.left, z.right, COLS);
   }
   function mapDown(e: PointerEvent, i: number) {
     if (e.button !== 0) return;
@@ -556,14 +562,15 @@
       <span class="who">{panel === 'fixture' ? '' : who}</span>
     </div>
     {#if panel === 'fixture'}
-      <!-- Nothing here moves when the selection changes: the map, then one list
-           that is the new-fixtures form or the selected fixtures (Moriz, 27 Dec). -->
-          {@render universeMap()}
+      {#if listing}
+        {#if changing}<div class="cap"><button type="button" class="kind" onclick={() => (changing = false)}>‹ Back</button><span class="t">Type for {who}</span></div>{/if}
+        <FixtureLibrary {types} bind:query={typeQuery} picked={(changing ? selType : null) ?? ''} info={typeInfo} onremove={removeType} onpick={pickType}
+          patched={(id) => pd.draft.filter((f) => f.fixture_type === id).length} />
+      {:else}
           <div class="body" use:scrollbar>
             {#if adding}
-              <div class="cap">New fixtures</div>
+              <div class="cap"><button type="button" class="kind" onclick={startNew}>‹ Types</button><span class="t">New {typeName(typeSel)}</span></div>
               <div class="props">
-                <button type="button" class="prow" class:sel={choosing === 'new'} onclick={() => (choosing = choosing ? null : 'new')}><span class="n">Type</span><span class="l">{typeSel ? typeName(typeSel) : 'pick a type'}</span><span class="go">›</span></button>
                 <label class="prow"><span class="n">Mode</span>
                   <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
                 <label class="prow"><span class="n">Count</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
@@ -577,7 +584,7 @@
                 {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
                 {@render field('name', 'Name', one ? one.name : `${selected[0].name.replace(/\s*\d+$/, '')} 1…${selected.length}`)}
                 {@render field('patch', 'Patch', patchText)}
-                <button type="button" class="prow" class:sel={choosing === 'change'} onclick={() => { if (choosing) choosing = null; else changeType(); }}><span class="n">Type</span><span class="l">{selType ? typeName(selType) : 'mixed'}</span><span class="go">›</span></button>
+                <button type="button" class="prow" onclick={changeType}><span class="n">Type</span><span class="l">{selType ? typeName(selType) : 'mixed'}</span><span class="go">›</span></button>
                 {#if editing === 'mode' && selType}
                   <label class="prow on"><span class="n">Mode</span>
                     <Select label="Mode" autoOpen value={selMode ?? undefined} placeholder="mixed" onchange={(v) => setMode(v)} onclose={() => (editing = null)}
@@ -611,6 +618,7 @@
             {#if adding}<button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount || 1)} fixture{addCount > 1 ? 's' : ''}</button>
             {:else}<button type="button" class="tile c" onclick={startNew}>New fixtures…</button>{/if}
           </div>
+      {/if}
     {:else if panel === 'curves'}
       <div class="wb" use:scrollbar>
         <div class="cpool">
@@ -705,13 +713,6 @@
     {/if}
   </section>
 
-  {#if choosing}
-    <Window title="Fixture type" info={choosing === 'new' ? 'for new fixtures' : `for ${who}`} style="flex:2 1 0;min-width:0">
-      {#snippet right()}<button type="button" class="kind" onclick={() => (choosing = null)}>✕ Back to patch</button>{/snippet}
-      <FixtureLibrary {types} picked={(choosing === 'new' ? typeSel : selType) ?? ''} info={typeInfo} onremove={removeType} onpick={pickType}
-        patched={(id) => pd.draft.filter((f) => f.fixture_type === id).length} />
-    </Window>
-  {:else}
   <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:2 1 0;min-width:0">
     {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
     <div class="pt">
@@ -737,10 +738,11 @@
             {#each deleted as f (f.id)}
               <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
             {/each}
-            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Set them up on the left, then Add.</td></tr>{/if}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Pick a type on the left.</td></tr>{/if}
           </tbody>
         </table>
       </div>
+      {@render universeMap()}
       {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
       <div class="fn">
         <button type="button" class="tile c" onclick={repatch}>Repatch</button>
@@ -752,24 +754,23 @@
       </div>
     </div>
   </Window>
-  {/if}
 </div>
 
 {#snippet universeMap()}
   <div class="uni">
     <div class="uh"><b>Universe {universe}</b><span class="ui">{mapInfo || `${used} of 512 used`}</span>
-      <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>
-      <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
-      <span>{artnetLabel}</span></div>
-      <!-- A press on a used channel is a drag or a tap (mapDown); click is left for free channels and the keyboard. -->
-      <div class="map" role="group" aria-label="Universe {universe} channels" bind:this={mapEl} onpointerleave={() => (hoverId = null)}>{#each cells as c, i}<button type="button" class:grab={c.isNew || c.id !== null} class:join={c.join} class:hov={hoverId !== null && c.id === hoverId} style="background:{c.color};--c:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
-        onpointerenter={(e) => mapHover(e, i)} onpointerdown={(e) => mapDown(e, i)} onclick={(e) => { if (e.detail === 0 || (!c.isNew && c.id === null)) mapClick(i); }}>{#if c.label}<span>{c.label}</span>{/if}</button>{/each}</div>
       <div class="legend">
         {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
         <span><i style="background:var(--sel)"></i>{adding ? 'new' : 'selected'}</span>
         {#if hasStaged}<span><i style="background:{STAGED}"></i>staged</span>{/if}
         {#if hasOverlap}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
       </div>
+      <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>
+      <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
+      <span>{artnetLabel}</span></div>
+      <!-- A press on a used channel is a drag or a tap (mapDown); click is left for free channels and the keyboard. -->
+      <div class="map" role="group" aria-label="Universe {universe} channels" bind:this={mapEl} onpointerleave={() => (hoverId = null)}>{#each cells as c, i}<button type="button" class:grab={c.isNew || c.id !== null} class:join={c.join} class:hov={hoverId !== null && c.id === hoverId} style="background:{c.color};--c:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
+        onpointerenter={(e) => mapHover(e, i)} onpointerdown={(e) => mapDown(e, i)} onclick={(e) => { if (e.detail === 0 || (!c.isNew && c.id === null)) mapClick(i); }}>{#if c.label}<span>{c.label}</span>{/if}</button>{/each}</div>
   </div>
 {/snippet}
 
@@ -786,7 +787,7 @@
 
 <style>
   .patch { flex: 1; min-height: 0; display: flex; gap: 2px; }
-  .patch :global(.lib) { height: 100%; }
+  .work > :global(.lib) { flex: 1; }
   .work { flex: 1 1 0; min-width: 330px; container-type: inline-size; }
   .tabs { display: flex; align-items: center; flex: none; padding: 0 6px; background: #1a1a1a; border-bottom: 1px solid var(--line); overflow: hidden; }
   .tab { height: 38px; flex: none; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 14px; white-space: nowrap; }
@@ -794,11 +795,12 @@
   .who { margin-left: auto; padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #a8a8a8; }
   .cap { flex: none; display: flex; align-items: center; min-height: 30px; padding: 4px 8px; font-size: 12px; font-weight: 700; color: var(--bright); }
   .body { flex: 1; min-height: 0; overflow-y: auto; }
-  .uni { flex: none; border-bottom: 1px solid var(--line); }
+  .uni { flex: none; border-top: 1px solid var(--line); }
   /* Details as a list: name left, value right, the whole row is the target. */
   .prow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; box-sizing: border-box; padding: 0 8px; border: 0; border-top: 1px solid #1f1f1f; background: none; font: inherit; font-size: 13px; text-align: left; color: var(--bright); }
   .prow .n { flex: none; width: 104px; color: #8a8a8a; font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; }
   .prow .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .cap .t { margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .prow .go { color: #8a8a8a; }
   .prow.sel .l { color: var(--sel); }
   .prow.ro .l { color: #a8a8a8; }
@@ -826,7 +828,7 @@
   .tile:disabled { opacity: .4; }
   .tile.bad { border-color: var(--warn); color: var(--warn); background: #2a1616; }
   .note { padding: 4px 8px; font-size: 11px; flex: none; }
-  .map { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 1px; padding: 6px; }
+  .map { display: grid; grid-template-columns: repeat(64, minmax(0, 1fr)); gap: 1px; padding: 6px 8px; }
   .map button { height: 16px; border: 0; padding: 0; border-radius: 0; }
   @media (any-pointer: coarse) { .map button { height: 22px; } }
   /* Cells you can drag keep the finger; free ones still scroll the page. */
@@ -836,7 +838,7 @@
   .map button:has(span) { z-index: 1; } /* the number may run over its next channels */
   .map .join { box-shadow: 1px 0 0 var(--c); }
   .map span { position: absolute; z-index: 1; left: 2px; top: 0; bottom: 0; display: flex; align-items: center; font-size: 9px; font-weight: 700; line-height: 1; color: #000b; pointer-events: none; }
-  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 8px 8px; font-size: 11px; color: #a8a8a8; }
+  .legend { flex: 0 1 auto; min-width: 0; overflow: hidden; display: flex; gap: 12px; font-size: 11px; color: #a8a8a8; }
   .legend span { display: flex; align-items: center; gap: 5px; }
   .legend i { width: 10px; height: 10px; display: inline-block; }
   .kind { height: var(--chip-h); min-width: var(--chip-h); padding: 0 8px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; color: #a8a8a8; }
