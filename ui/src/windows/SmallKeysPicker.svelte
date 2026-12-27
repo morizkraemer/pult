@@ -19,7 +19,7 @@
 
 <div class="head">
   <span class="k0">Keys when small<small>Used when the window is too low for every key.</small></span>
-  <button type="button" class="q" class:on={!picked.length} onclick={() => set('')}>All, on two tabs</button>
+  <button type="button" class="q" class:on={!picked.length} onclick={() => set('')}>All, on tabs</button>
   <button type="button" class="q" class:on={allDigits} onclick={() => set(toggleKeys(picked, DIGITS))}>Numbers 0–9</button>
   <span class="n">{picked.length ? `${picked.length} picked` : ''}</span>
 </div>

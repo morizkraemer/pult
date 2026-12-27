@@ -5,6 +5,7 @@
   import { controller } from '../lib/controller.svelte';
   import { keyLight } from '../lib/keyLights';
   import { keyName, placeKeys, SHORT } from '../lib/smallKeys';
+  import { POPUP_PAGES } from '../lib/keysPopup.svelte';
   import CmdKey from './CmdKey.svelte';
   // Keys light as on a controller (lib/keyLights.ts): Clear with something
   // to clear, the command being typed, Please blinking, modes while on.
@@ -16,7 +17,7 @@
   // fill: in a window the keys share its height instead of scrolling (MA3 scrolls lists, not keypads).
   // picked: the keys to show when they don't all fit (window settings, lib/smallKeys).
   let { fill = false, picked = [] }: { fill?: boolean; picked?: string[] } = $props();
-  // Too short for every row at 28 px: two pages, commands and the number pad, behind tabs.
+  // Too short for every row at 28 px: pages behind tabs.
   let rawH = $state(0);
   // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
   const winCells = cellsContext();
@@ -27,10 +28,16 @@
   const split = $derived(fill && H > 0 && H < Math.ceil(keys.length / 5) * 28 + 40);
   const own = $derived(split && picked.length ? placeKeys(picked, W - 6, H - 6) : null);
   const numAt = keys.findIndex((k) => k.l === '7');
-  let pg = $state<'cmd' | 'num'>('cmd');
-  // Too many picked for this size: the picked ones on the two tabs.
+  // Too many picked for this size: the picked ones on the tabs.
   const some = $derived((ks: Key[]) => (picked.length ? ks.filter((k) => picked.includes(k.l)) : ks));
-  const shown = $derived(!split ? keys : some(pg === 'cmd' ? keys.slice(0, numAt) : keys.slice(numAt)));
+  // Rows under 22 px on the Commands tab: the options (/Remove, Release, Up …) get a tab of
+  // their own, as in the Keys pop-up, so no key is cut off.
+  const three = $derived(split && (H - 36) / Math.ceil(some(keys.slice(0, numAt)).length / 5) < 24);
+  const isOption = (l: string) => POPUP_PAGES.options.some((s) => s.keys.includes(l));
+  let pg = $state<'cmd' | 'opt' | 'num'>('cmd');
+  const page = $derived(pg === 'opt' && !three ? 'cmd' : pg);
+  const shown = $derived(!split ? keys : some(page === 'num' ? keys.slice(numAt)
+    : keys.slice(0, numAt).filter((k) => !three || isOption(k.l) === (page === 'opt'))));
 
   // A key with a hold action (Store) runs it when held HOLD_MS.
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -54,8 +61,9 @@
 {:else}
 {#if split}
   <div class="pgs" role="tablist">
-    <button type="button" role="tab" class="pg" class:on={pg === 'cmd'} aria-selected={pg === 'cmd'} onclick={() => (pg = 'cmd')}>Commands</button>
-    <button type="button" role="tab" class="pg" class:on={pg === 'num'} aria-selected={pg === 'num'} onclick={() => (pg = 'num')}>Numbers</button>
+    {#each [['cmd', 'Commands'], ...(three ? [['opt', 'Options']] : []), ['num', 'Numbers']] as [id, label] (id)}
+      <button type="button" role="tab" class="pg" class:on={page === id} aria-selected={page === id} onclick={() => (pg = id as typeof pg)}>{label}</button>
+    {/each}
   </div>
 {/if}
 <div class="keys">
@@ -89,7 +97,7 @@
   .pgs { display: flex; gap: 2px; padding: 3px 3px 0; flex: none; }
   .pg { flex: 1; height: 26px; border: 1px solid var(--tile-line); background: #151515; color: var(--dim); font-size: 11px; border-radius: 2px; }
   .pg.on { color: var(--sel); border-color: #4a4a4a; background: #1c1c1c; }
-  .fill .keys { height: 100%; box-sizing: border-box; grid-auto-rows: minmax(22px, 1fr); }
+  .fill .keys { height: 100%; box-sizing: border-box; grid-auto-rows: minmax(0, 1fr); }
   .fill .k { height: auto; min-height: 0; }
   .sh { display: none; }
   /* Narrow window: short names, lower keys. */

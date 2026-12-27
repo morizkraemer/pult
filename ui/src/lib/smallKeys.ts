@@ -1,6 +1,6 @@
 // The keys a small Command keys window shows (Moriz, 27 Dec). A window too
 // low for every key shows the keys picked in its settings (window setting
-// `keys`), sized to fill it; nothing picked = every key on two tabs.
+// `keys`), sized to fill it; nothing picked = every key on tabs.
 // Pure placement here; drawn by CommandKeys, picked in SmallKeysPicker.
 import { COMMAND_KEYS } from './commandKeys';
 import { LONG, POPUP_PAD } from './keysPopup.svelte';
@@ -9,7 +9,7 @@ import type { WindowSettings } from './layout';
 /** The number block's home places, 5 wide (as on the full keypad). Its last row (Go-, Off …) and Please flow with the commands. */
 const PAD = POPUP_PAD.slice(0, 20);
 export const DIGITS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '.'];
-/** Lowest key that is still easy to hit; more keys than that go on the two tabs. */
+/** Lowest key that is still easy to hit; more keys than that go on the tabs. */
 const MIN_KEY = { w: 38, h: 26 };
 
 /** The picked keys, in keypad order. */
