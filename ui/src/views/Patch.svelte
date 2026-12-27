@@ -813,19 +813,20 @@
   .tab { height: 38px; flex: none; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 14px; white-space: nowrap; }
   .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
   .who { margin-left: auto; padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #a8a8a8; }
-  .cap { flex: none; display: flex; align-items: center; min-height: 30px; padding: 4px 8px; font-size: 12px; font-weight: 700; color: var(--bright); }
+  .cap { flex: none; display: flex; align-items: center; min-height: 44px; padding: 4px 8px; font-size: 13px; font-weight: 700; color: var(--bright); }
   .body { flex: 1; min-height: 0; overflow-y: auto; }
   .uni { flex: none; border-top: 1px solid var(--line); }
   /* Details as a list: name left, value right, the whole row is the target. */
-  .prow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; box-sizing: border-box; padding: 0 8px; border: 0; border-top: 1px solid #1f1f1f; background: none; font: inherit; font-size: 13px; text-align: left; color: var(--bright); }
+  .prow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 8px; border: 0; border-top: 1px solid #1f1f1f; background: none; font: inherit; font-size: 13px; text-align: left; color: var(--bright); }
   .prow .n { flex: none; width: 104px; color: #8a8a8a; font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; }
   .prow .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .cap .kind { height: 36px; padding: 0 12px; font-size: 12px; }
   .cap .t { margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .prow .go { color: #8a8a8a; }
   .prow.sel .l { color: var(--sel); }
   .prow.ro .l { color: #a8a8a8; }
   button.prow:hover:not(:disabled) { background: #181818; }
-  .prow input, .prow :global(.sdd) { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; margin-left: -7px; padding: 0 6px; background: #0d0d0d; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--bright); font-size: 13px; }
+  .prow input, .prow :global(.sdd) { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; margin-left: -7px; padding: 0 6px; background: #0d0d0d; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--bright); font-size: 13px; }
   .prow input:not(.m) { font-family: inherit; }
   .prow input:focus { border-color: var(--sel-edge); outline: none; }
   .uh { display: flex; align-items: center; gap: 8px; padding: 6px 8px 0; font-size: 12px; color: #a8a8a8; }
@@ -835,6 +836,8 @@
   .pt { height: 100%; display: flex; flex-direction: column; }
   .scroll { flex: 1; min-height: 0; overflow: auto; }
   tr { cursor: pointer; }
+  /* Rows a finger can hit (Moriz, 27 Dec). */
+  .scroll tbody td, .plist tbody td { height: 38px; }
   tr.hov td { background: #2e2e2e; color: var(--bright); }
   tr.lrn td { background: var(--sel-bg); color: var(--sel); }
   tr.bad td { background: #2a1616; }
@@ -907,8 +910,8 @@
   tr.sub td { color: #8a8a8a; cursor: default; }
   tr.sub td:first-child { padding-left: 16px; }
   tr.sub td.nm { padding-left: 40px; }
-  .fold { position: absolute; left: 0; top: 0; bottom: 0; width: 26px; min-height: 0; padding: 0; border: 0; background: none; color: #8a8a8a; cursor: pointer; }
-  .fold::before { content: ''; position: absolute; left: 9px; top: 50%; margin-top: -5px; border-left: 7px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform .12s; }
+  .fold { position: absolute; left: -8px; top: 0; bottom: 0; width: 36px; min-height: 0; padding: 0; border: 0; background: none; color: #8a8a8a; cursor: pointer; }
+  .fold::before { content: ''; position: absolute; left: 17px; top: 50%; margin-top: -5px; border-left: 7px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform .12s; }
   .fold.open::before { transform: rotate(90deg); }
   .fold:hover { color: #d0d0d0; }
   .kids { margin-left: 6px; font-size: 11px; color: #6a6a6a; }
