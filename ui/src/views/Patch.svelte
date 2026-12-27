@@ -3,8 +3,8 @@
   import { scrollbar } from '../lib/scrollbar';
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
   // Patch, built from the v4 "Patch" board on the mockups canvas: fixture
-  // types on the left, the patch table with its function row in the middle,
-  // the universe map and the selected fixture on the right.
+  // types on the left, the universe map and the selected fixture in the middle,
+  // the patch table with its function row on the right (Moriz, 27 Dec).
   // Changes are staged in a draft; Apply sends one edit_batch (all or
   // nothing, Oops undoes it), Discard drops the draft.
   import { engine } from '../lib/engine.svelte';
@@ -456,48 +456,6 @@
     </div>
   </Window>
 
-  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:1">
-    {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
-    <div class="pt">
-      <div class="scroll" use:scrollbar>
-        <table>
-          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th></th></tr></thead>
-          <tbody use:listSelect={rowSel}>
-            {#each sorted as f (f)}
-              {@const st = rowState(f)}
-              {@const bad = problems.get(f.id)}
-              {@const nc = cellsOf(f)}
-              <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
-                <td class="m">{f.id}</td><td class="nm">{#if nc}<button type="button" class="fold" class:open={unfolded.has(f.id)} onclick={() => flipCells(f.id)} aria-expanded={unfolded.has(f.id)} aria-label="{unfolded.has(f.id) ? 'Fold' : 'Unfold'} {nc} cells of {f.name}"></button>{/if}{f.name}{#if nc && !unfolded.has(f.id)}<span class="kids">{nc}</span>{/if}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
-                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td class="od">{ownDefaults(f).join(', ')}</td><td>{groupsOf(f.id)}</td>
-                <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
-              </tr>
-              {#if unfolded.has(f.id)}
-                {#each cellRows(f) as c (c.id)}
-                  <tr class="sub"><td class="m">{c.id}</td><td class="nm">{c.name}</td><td></td><td></td><td class="m">{fmtAddress(c.addr)}</td><td class="m">{c.ch}</td><td></td><td></td><td></td><td></td></tr>
-                {/each}
-              {/if}
-            {/each}
-            {#each deleted as f (f.id)}
-              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
-            {/each}
-            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
-          </tbody>
-        </table>
-      </div>
-      {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
-      <div class="fn">
-        <button type="button" class="tile c" class:sel={panel === 'add'} onclick={openAdd}>Add fixtures</button>
-        <button type="button" class="tile c" onclick={repatch}>Repatch</button>
-        <button type="button" class="tile c" onclick={unpatch}>Unpatch</button>
-        <button type="button" class="tile c" onclick={changeType}>Change type</button>
-        <button type="button" class="tile c" onclick={remove}>Delete</button>
-        <button type="button" class="tile c" disabled={!pd.edited} onclick={discard}>Discard</button>
-        <button type="button" class="tile c" class:sel={dirty} class:bad={dirty && problems.size > 0} disabled={!dirty} onclick={apply}>Apply{dirty ? ` (${nChanges})` : ''}</button>
-      </div>
-    </div>
-  </Window>
-
   <div class="side" use:scrollbar>
     <Window title="Universe {universe}" info="{used} of 512 used{mapInfo ? ` · ${mapInfo}` : ''}">
       {#snippet right()}
@@ -680,6 +638,48 @@
       </Window>
     {/if}
   </div>
+
+  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:1">
+    {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
+    <div class="pt">
+      <div class="scroll" use:scrollbar>
+        <table>
+          <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th></th></tr></thead>
+          <tbody use:listSelect={rowSel}>
+            {#each sorted as f (f)}
+              {@const st = rowState(f)}
+              {@const bad = problems.get(f.id)}
+              {@const nc = cellsOf(f)}
+              <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
+                <td class="m">{f.id}</td><td class="nm">{#if nc}<button type="button" class="fold" class:open={unfolded.has(f.id)} onclick={() => flipCells(f.id)} aria-expanded={unfolded.has(f.id)} aria-label="{unfolded.has(f.id) ? 'Fold' : 'Unfold'} {nc} cells of {f.name}"></button>{/if}{f.name}{#if nc && !unfolded.has(f.id)}<span class="kids">{nc}</span>{/if}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
+                <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td class="od">{ownDefaults(f).join(', ')}</td><td>{groupsOf(f.id)}</td>
+                <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
+              </tr>
+              {#if unfolded.has(f.id)}
+                {#each cellRows(f) as c (c.id)}
+                  <tr class="sub"><td class="m">{c.id}</td><td class="nm">{c.name}</td><td></td><td></td><td class="m">{fmtAddress(c.addr)}</td><td class="m">{c.ch}</td><td></td><td></td><td></td><td></td></tr>
+                {/each}
+              {/if}
+            {/each}
+            {#each deleted as f (f.id)}
+              <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
+            {/each}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Pick a type on the left, then Add fixtures.</td></tr>{/if}
+          </tbody>
+        </table>
+      </div>
+      {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
+      <div class="fn">
+        <button type="button" class="tile c" class:sel={panel === 'add'} onclick={openAdd}>Add fixtures</button>
+        <button type="button" class="tile c" onclick={repatch}>Repatch</button>
+        <button type="button" class="tile c" onclick={unpatch}>Unpatch</button>
+        <button type="button" class="tile c" onclick={changeType}>Change type</button>
+        <button type="button" class="tile c" onclick={remove}>Delete</button>
+        <button type="button" class="tile c" disabled={!pd.edited} onclick={discard}>Discard</button>
+        <button type="button" class="tile c" class:sel={dirty} class:bad={dirty && problems.size > 0} disabled={!dirty} onclick={apply}>Apply{dirty ? ` (${nChanges})` : ''}</button>
+      </div>
+    </div>
+  </Window>
 </div>
 
 {#snippet field(key: string, label: string, value: string)}

@@ -1,7 +1,7 @@
 # 3. Patch
 
-**Menu > Patch.** Fixture types on the left, the patch table in the middle,
-the universe map and the selected fixture's details on the right.
+**Menu > Patch.** Fixture types on the left, the universe map and the
+selected fixture's details in the middle, the patch table on the right.
 
 Patch changes are **staged**: nothing goes out until you press **Apply**, so a
 typo never blacks out the rig. Apply sends everything at once (all or
