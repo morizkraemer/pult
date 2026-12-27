@@ -3,8 +3,8 @@
   import { scrollbar } from '../lib/scrollbar';
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
   // Patch, built from the v4 "Patch" board on the mockups canvas, rearranged:
-  // work area on the left (selected fixture, Add fixtures with the type list and
-  // import, parameters, curves), the smaller patch list on the right (Moriz, 27 Dec).
+  // work area on the left (types and import, universe map, one list for the new or
+  // selected fixtures; parameters and curves as tabs), the smaller patch list on the right (Moriz, 27 Dec).
   // Changes are staged in a draft; Apply sends one edit_batch (all or
   // nothing, Oops undoes it), Discard drops the draft.
   import { engine } from '../lib/engine.svelte';
@@ -33,9 +33,9 @@
   let sel = $state<number[]>([]);
   let universe = $state(1);
   let typeSel = $state('');
-  type PanelId = 'fixture' | 'add' | 'params' | 'curves';
+  type PanelId = 'fixture' | 'params' | 'curves';
   const TABS: { id: PanelId; name: string }[] = [
-    { id: 'fixture', name: 'Fixture' }, { id: 'add', name: 'Add fixtures' }, { id: 'params', name: 'Parameter list' }, { id: 'curves', name: 'DMX curves' },
+    { id: 'fixture', name: 'Fixtures' }, { id: 'params', name: 'Parameter list' }, { id: 'curves', name: 'DMX curves' },
   ];
   const openPanel = (id: PanelId) => { panel = id; editing = null; };
   let panel = $state<PanelId>('fixture');
@@ -84,7 +84,9 @@
     const { from: _, ...now } = $state.snapshot(f);
     return JSON.stringify(o) !== JSON.stringify(now) ? 'changed' : '';
   };
-  const who = $derived(one ? `Fixture ${one.id} · ${one.name}${rowState(one) ? ` · ${rowState(one)}` : ''}` : selected.length ? `${selected.length} fixtures` : 'nothing selected');
+  const who = $derived(one ? `Fixture ${one.id} · ${one.name}${rowState(one) ? ` · ${rowState(one)}` : ''}` : selected.length ? `${selected.length} fixtures` : '');
+  /** Nothing selected = the details list is the form for new fixtures. */
+  const adding = $derived(!selected.length);
 
   // The type picked in Add fixtures.
   $effect(() => { if (!types.some((t) => t.id === typeSel)) typeSel = types[0]?.id ?? ''; });
@@ -233,7 +235,8 @@
     const a = firstFree(types, pd.draft, universe, addSize, Math.max(1, addCount)) ?? firstFree(types, pd.draft, universe, addSize, 1);
     addAddr = a === null ? '' : `${universe}.${a}`;
   });
-  function openAdd() { panel = 'add'; editing = null; idTouched = nameTouched = addrTouched = false; }
+  /** Back to the new-fixtures form: from its key, or by picking a type. */
+  function startNew() { sel = []; panel = 'fixture'; editing = null; idTouched = nameTouched = addrTouched = false; }
   function add() {
     const n = Math.max(1, Math.min(512, Math.floor(addCount)));
     const p = parseAddress(addAddr, universe);
@@ -248,7 +251,7 @@
     pd.draft = [...pd.draft, ...made];
     sel = made.map((f) => f.id);
     if (p) universe = p.universe;
-    panel = 'fixture';
+    idTouched = nameTouched = addrTouched = false;
   }
 
   /** Takes a type out of the show (not out of the library). At once, like the imports; Oops undoes it. */
@@ -272,7 +275,7 @@
   type MapCell = { color: string; title: string; id: number | null; isNew: boolean; fid: number | null; label: string; join: boolean };
   /** Where Add would put the new fixtures right now. */
   const preview = $derived.by(() => {
-    const p = panel === 'add' && addSize ? parseAddress(addAddr, universe) : null;
+    const p = adding && addSize ? parseAddress(addAddr, universe) : null;
     return p ? backToBack(p, Array(Math.max(1, Math.min(512, Math.floor(addCount) || 1))).fill(addSize)) : [];
   });
   const cells = $derived.by(() => {
@@ -280,7 +283,7 @@
     for (const f of pd.draft) {
       const p = f.patch;
       if (!p || p.universe !== universe) continue;
-      const color = panel !== 'add' && sel.includes(f.id) ? 'var(--sel)' : rowState(f) ? STAGED : colorOf(f.fixture_type);
+      const color = sel.includes(f.id) ? 'var(--sel)' : rowState(f) ? STAGED : colorOf(f.fixture_type);
       for (let i = 0; i < footprint(types, f) && p.address - 1 + i < 512; i++) {
         const c = out[p.address - 1 + i];
         out[p.address - 1 + i] = c.id !== null
@@ -329,46 +332,24 @@
   /** Tap: a fixture's channel selects it (or takes it out again) and brings it up; a free one is the start address while adding, else the selection is patched to it. */
   function mapClick(i: number) {
     const id = cells[i].id;
-    if (id !== null && secondTap?.id === id) { pickBlock(secondTap); secondTap = null; return; }
     if (id !== null) {
+      editing = null; anchor = String(id); showRow(id);
+      const again = lastTap?.id === id && performance.now() - lastTap.t < 400 ? lastTap : null;
+      if (again) {
+        // Double tap: the whole block joins the selection, or leaves it when all of it was in.
+        const block = blockOf(types, pd.draft, id);
+        sel = block.every((x) => again.before.includes(x)) ? again.before.filter((x) => !block.includes(x)) : [...new Set([...again.before, ...block])];
+        lastTap = null;
+        return;
+      }
       // Like the Fixture sheet: a tap adds the fixture to the selection or takes it out.
-      // Coming from Add fixtures (where the map doesn't show the selection) it starts fresh.
-      const before = panel === 'add' ? [] : sel;
-      sel = before.includes(id) ? before.filter((x) => x !== id) : [...before, id];
-      lastTap = { id, before, t: performance.now() };
-      anchor = String(id);
-      panel = 'fixture'; editing = null; showRow(id);
+      lastTap = { id, before: sel, t: performance.now() };
+      sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
     }
-    else if (panel === 'add') setAddAt(i + 1);
+    else if (adding) setAddAt(i + 1);
     else if (selected.length) { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
   }
-  // Double tap: the whole block (blockOf) joins the selection, or leaves it when all of it was in.
-  // Caught on the work area, not the map: the first tap may open the Fixture
-  // tab, which moves the map away from under the finger.
   let lastTap: { id: number; before: number[]; t: number } | null = null;
-  let tapAt = { x: 0, y: 0 };
-  let secondTap: { id: number; before: number[]; t: number } | null = null;
-  let eatClick = false;
-  function workDown(e: PointerEvent) {
-    eatClick = false;
-    const near = Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < (e.pointerType === 'mouse' ? 6 : 16);
-    const tap = lastTap;
-    lastTap = null;
-    tapAt = { x: e.clientX, y: e.clientY };
-    secondTap = null;
-    if (!tap || !near || e.button !== 0 || performance.now() - tap.t > 400) return;
-    const cell = (e.target as Element).closest('.map button');
-    // Still on the fixture: it may become a drag, so mapClick decides on release.
-    if (cell && cells[[...mapEl!.children].indexOf(cell)]?.id === tap.id) { secondTap = tap; return; }
-    e.stopPropagation();
-    eatClick = true;
-    pickBlock(tap);
-  }
-  function pickBlock(tap: { id: number; before: number[] }) {
-    const block = blockOf(types, pd.draft, tap.id);
-    sel = block.every((x) => tap.before.includes(x)) ? tap.before.filter((x) => !block.includes(x)) : [...new Set([...tap.before, ...block])];
-  }
-  function workClick(e: MouseEvent) { if (eatClick) { eatClick = false; e.stopPropagation(); e.preventDefault(); } }
   function setAddAt(address: number) { addAddr = `${universe}.${address}`; addrTouched = true; note = null; }
 
   // Drag in the map: the new block while adding, else the fixture under the
@@ -412,7 +393,7 @@
     startDrag(mapEl!, e, {
       move: (m) => {
         if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < slop) return;
-        if (!moved && !c.isNew && !sel.includes(c.id!)) { sel = [c.id!]; if (panel !== 'add') panel = 'fixture'; }
+        if (!moved && !c.isNew && !sel.includes(c.id!)) sel = [c.id!];
         moved = true;
         const d = clampMove(spans, channelAt(m) - i);
         if (d !== last) { last = d; put(d); }
@@ -558,36 +539,80 @@
 </script>
 
 <div class="patch">
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <section class="win work" aria-label="Patch editor" onpointerdowncapture={workDown} onclickcapture={workClick}>
+  <section class="win work" aria-label="Patch editor">
     <div class="tabs">
-      {#each TABS as t (t.id)}<button type="button" class="tab" class:on={panel === t.id} onclick={() => (t.id === 'add' ? openAdd() : openPanel(t.id))}>{t.name}</button>{/each}
-      <span class="who">{who}</span>
+      {#each TABS as t (t.id)}<button type="button" class="tab" class:on={panel === t.id} onclick={() => openPanel(t.id)}>{t.name}</button>{/each}
+      <span class="who">{panel === 'fixture' ? '' : who}</span>
     </div>
-    {#if panel === 'add'}
-      <!-- Everything for new fixtures in one place: pick or import a type, then patch it beside it. -->
+    {#if panel === 'fixture'}
+      <!-- Nothing here moves when the selection changes: types, map, then one list
+           that is the new-fixtures form or the selected fixtures (Moriz, 27 Dec). -->
       <div class="addp">
         <div class="col">
-          <FixtureLibrary {types} bind:picked={typeSel} info={typeInfo} onremove={removeType}
+          <FixtureLibrary {types} bind:picked={typeSel} info={typeInfo} onremove={removeType} onpick={startNew}
             patched={(id) => pd.draft.filter((f) => f.fixture_type === id).length} />
         </div>
-        <div class="col">
-          <div class="cap">New fixtures</div>
-        <div class="tiles">
-          <div class="tile ed"><span class="n">TYPE</span><span class="l">{typeOf(typeSel)?.name ?? 'pick a type'}</span></div>
-          <label class="tile ed"><span class="n">MODE</span>
-            <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
-          <label class="tile ed"><span class="n">COUNT</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
-          <label class="tile ed"><span class="n">FIRST FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
-          <label class="tile ed"><span class="n">NAME</span><input bind:value={addName} oninput={() => (nameTouched = true)} spellcheck="false" /></label>
-          <label class="tile ed"><span class="n">PATCH AT</span><input class="m" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
-        </div>
-        <div class="acts">
-          <button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount)} fixture{addCount > 1 ? 's' : ''}</button>
-        </div>
-        <div class="help">{Math.max(1, addCount)} × {addSize} ch{addCount > 1 ? ', patched back to back and numbered by name' : ''}. Tap a channel to start there, or drag the yellow block.</div>
-          {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
+        <div class="col mid">
           {@render universeMap()}
+          <div class="body" use:scrollbar>
+            {#if adding}
+              <div class="cap">New fixtures</div>
+              <div class="props">
+                <label class="prow"><span class="n">Type</span>
+                  <Select label="Fixture type" bind:value={typeSel} placeholder="pick a type" options={types.map((t) => ({ value: t.id, label: `${t.manufacturer} ${t.name}` }))} /></label>
+                <label class="prow"><span class="n">Mode</span>
+                  <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
+                <label class="prow"><span class="n">Count</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
+                <label class="prow"><span class="n">First FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
+                <label class="prow"><span class="n">Name</span><input bind:value={addName} oninput={() => (nameTouched = true)} spellcheck="false" /></label>
+                <label class="prow"><span class="n">Patch at</span><input class="m" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
+              </div>
+            {:else}
+              <div class="cap">{who}</div>
+              <div class="props">
+                {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
+                {@render field('name', 'Name', one ? one.name : `${selected[0].name.replace(/\s*\d+$/, '')} 1…${selected.length}`)}
+                {@render field('patch', 'Patch', patchText)}
+                {#if editing === 'type'}
+                  <label class="prow on"><span class="n">Type</span>
+                    <Select label="Fixture type" autoOpen value={selType ?? undefined} placeholder="mixed" onchange={(v) => setType(v)} onclose={() => (editing = null)}
+                      options={types.map((t) => ({ value: t.id, label: `${t.manufacturer} ${t.name}` }))} /></label>
+                {:else}
+                  <button type="button" class="prow" onclick={() => (editing = 'type')}><span class="n">Type</span><span class="l">{selType ? typeOf(selType)?.name ?? selType : 'mixed'}</span></button>
+                {/if}
+                {#if editing === 'mode' && selType}
+                  <label class="prow on"><span class="n">Mode</span>
+                    <Select label="Mode" autoOpen value={selMode ?? undefined} placeholder="mixed" onchange={(v) => setMode(v)} onclose={() => (editing = null)}
+                      options={modesOf(selType).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
+                {:else}
+                  <button type="button" class="prow" disabled={!selType} onclick={() => (editing = 'mode')}><span class="n">Mode</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
+                {/if}
+                <div class="prow ro"><span class="n">Groups</span><span class="l">{one ? groupsOf(one.id) || '–' : '…'}</span></div>
+                {#each [['invert_pan', 'Pan invert'], ['invert_tilt', 'Tilt invert']] as const as [k, label]}
+                  {@const v = inv(k)}
+                  <button type="button" class="prow" class:sel={v === true} onclick={() => toggleInvert(k)}><span class="n">{label}</span><span class="l">{v === null ? 'mixed' : v ? 'Yes' : 'No'}</span></button>
+                {/each}
+                <button type="button" class="prow" onclick={() => { curveAttr = 'Dimmer'; const c = one ? curveOf(one, modeOf(one), 'Dimmer') : null; if (c) curveSel = c.id; panel = 'curves'; }}>
+                  <span class="n">Dimmer curve</span><span class="l">{selCurve ?? 'mixed'}</span></button>
+                <button type="button" class="prow" class:sel={selOwn.length > 0} onclick={() => { panel = 'params'; editing = null; }}>
+                  <span class="n">Parameter list</span><span class="l">{selOwn.length ? `Own default: ${selOwn.join(', ')}` : 'Type defaults'}</span></button>
+                {#if one && cellsOf(one)}
+                  <div class="prow ro"><span class="n">Cells</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
+                {/if}
+                {#if selected.length && selected.every((f) => cellsOf(f) > 0)}
+                  {@const v = inv('reverse_cells')}
+                  <button type="button" class="prow" class:sel={v === true} onclick={() => toggleInvert('reverse_cells')}><span class="n">Reverse cells</span><span class="l">{v === null ? 'mixed' : v ? 'Yes · last cell first' : 'No'}</span></button>
+                {/if}
+                {#if one?.position}
+                  <div class="prow ro"><span class="n">Stage position</span><span class="l">x {one.position[0].toFixed(1)} · y {one.position[1].toFixed(1)}</span></div>
+                {/if}
+              </div>
+            {/if}
+          </div>
+          <div class="fn one">
+            {#if adding}<button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount || 1)} fixture{addCount > 1 ? 's' : ''}</button>
+            {:else}<button type="button" class="tile c" onclick={startNew}>New fixtures…</button>{/if}
+          </div>
         </div>
       </div>
     {:else if panel === 'curves'}
@@ -681,56 +706,6 @@
           <div class="help">Tap a Default to type one ({'%'}, degrees for Pan and Tilt). <b>Store Default</b> on the command line stores the programmer's values here; <b>At Default</b> calls them. Empty = the fixture type's default.</div>
         {/if}
       </div>
-    {:else}
-      <div class="wb" use:scrollbar>
-        {#if selected.length}
-          <div class="tiles">
-            {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
-            {@render field('name', 'NAME', one ? one.name : `${selected[0].name.replace(/\s*\d+$/, '')} 1…${selected.length}`)}
-            {@render field('patch', 'PATCH', patchText)}
-            {#if editing === 'type'}
-              <label class="tile ed on"><span class="n">TYPE</span>
-                <Select label="Fixture type" autoOpen value={selType ?? undefined} placeholder="mixed" onchange={(v) => setType(v)} onclose={() => (editing = null)}
-                  options={types.map((t) => ({ value: t.id, label: `${t.manufacturer} ${t.name}` }))} /></label>
-            {:else}
-              <button type="button" class="tile" onclick={() => (editing = 'type')}><span class="n">TYPE</span><span class="l">{selType ? typeOf(selType)?.name ?? selType : 'mixed'}</span></button>
-            {/if}
-            {#if editing === 'mode' && selType}
-              <label class="tile ed on"><span class="n">MODE</span>
-                <Select label="Mode" autoOpen value={selMode ?? undefined} placeholder="mixed" onchange={(v) => setMode(v)} onclose={() => (editing = null)}
-                  options={modesOf(selType).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
-            {:else}
-              <button type="button" class="tile" disabled={!selType} onclick={() => (editing = 'mode')}><span class="n">MODE</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
-            {/if}
-            <div class="tile ro"><span class="n">GROUPS</span><span class="l">{one ? groupsOf(one.id) || '–' : '…'}</span></div>
-            {#each [['invert_pan', 'PAN INVERT'], ['invert_tilt', 'TILT INVERT']] as const as [k, label]}
-              {@const v = inv(k)}
-              <button type="button" class="tile" class:sel={v === true} onclick={() => toggleInvert(k)}><span class="n">{label}</span><span class="l">{v === null ? 'mixed' : v ? 'Yes' : 'No'}</span></button>
-            {/each}
-            <button type="button" class="tile" onclick={() => { curveAttr = 'Dimmer'; const c = one ? curveOf(one, modeOf(one), 'Dimmer') : null; if (c) curveSel = c.id; panel = 'curves'; }}>
-              <span class="n">DIMMER CURVE</span><span class="l">{selCurve ?? 'mixed'}</span></button>
-            <button type="button" class="tile" class:sel={selOwn.length > 0} onclick={() => { panel = 'params'; editing = null; }}>
-              <span class="n">PARAMETER LIST</span><span class="l">{selOwn.length ? `Own default: ${selOwn.join(', ')}` : 'Type defaults'}</span></button>
-            {#if one && cellsOf(one)}
-              <div class="tile ro"><span class="n">CELLS</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
-            {/if}
-            {#if selected.length && selected.every((f) => cellsOf(f) > 0)}
-              {@const v = inv('reverse_cells')}
-              <button type="button" class="tile" class:sel={v === true} onclick={() => toggleInvert('reverse_cells')}><span class="n">REVERSE CELLS</span><span class="l">{v === null ? 'mixed' : v ? 'Yes · last cell first' : 'No'}</span></button>
-            {/if}
-            {#if one?.position}
-              <div class="tile ro"><span class="n">STAGE POSITION</span><span class="l">x {one.position[0].toFixed(1)} · y {one.position[1].toFixed(1)}</span></div>
-            {/if}
-          </div>
-          {#if editing === 'patch'}
-            <div class="acts"><button type="button" class="tile c" onmousedown={(e) => e.preventDefault()} onclick={nextFree}>Next free in universe {universe}</button></div>
-          {/if}
-        {:else}
-          <div class="help">Tap fixtures in the table to see and change them (shift-tap for a range). Tap a value to edit it; with several fixtures, FID and Patch count up and patch back to back.</div>
-        {/if}
-        <div class="help">Patch changes are staged until you press Apply, so a typo never blacks out the rig. Tap a free channel in the map to patch the selection there, or drag fixtures to move them. Double-tap takes a whole block.</div>
-        {@render universeMap()}
-      </div>
     {/if}
   </section>
 
@@ -759,11 +734,11 @@
             {#each deleted as f (f.id)}
               <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
             {/each}
-            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Open Add fixtures and pick a type.</td></tr>{/if}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Pick a type on the left, then Add.</td></tr>{/if}
           </tbody>
         </table>
       </div>
-      {#if note && panel !== 'add'}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
+      {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
       <div class="fn">
         <button type="button" class="tile c" onclick={repatch}>Repatch</button>
         <button type="button" class="tile c" onclick={unpatch}>Unpatch</button>
@@ -787,7 +762,7 @@
         onpointerenter={(e) => mapHover(e, i)} onpointerdown={(e) => mapDown(e, i)} onclick={(e) => { if (e.detail === 0 || (!c.isNew && c.id === null)) mapClick(i); }}>{#if c.label}<span>{c.label}</span>{/if}</button>{/each}</div>
       <div class="legend">
         {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
-        <span><i style="background:var(--sel)"></i>{panel === 'add' ? 'new' : 'selected'}</span>
+        <span><i style="background:var(--sel)"></i>{adding ? 'new' : 'selected'}</span>
         {#if hasStaged}<span><i style="background:{STAGED}"></i>staged</span>{/if}
         {#if hasOverlap}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
       </div>
@@ -796,11 +771,12 @@
 
 {#snippet field(key: string, label: string, value: string)}
   {#if editing === key}
-    <label class="tile ed on"><span class="n">{label}</span>
+    <label class="prow on"><span class="n">{label}</span>
       <input class={key === 'name' ? '' : 'm'} bind:value={text} use:autofocus onkeydown={keyDown} onblur={() => { if (editing !== key) return; if (text === textWas) editing = null; else commit(); }} spellcheck="false"
-        placeholder={key === 'patch' ? 'universe.address, empty = unpatch' : ''} /></label>
+        placeholder={key === 'patch' ? 'universe.address, empty = unpatch' : ''} />
+      {#if key === 'patch'}<button type="button" class="kind" onmousedown={(e) => e.preventDefault()} onclick={nextFree}>Next free</button>{/if}</label>
   {:else}
-    <button type="button" class="tile" onclick={() => startEdit(key)}><span class="n">{label}</span><span class="l">{value}</span></button>
+    <button type="button" class="prow" onclick={() => startEdit(key)}><span class="n">{label}</span><span class="l">{value}</span></button>
   {/if}
 {/snippet}
 
@@ -816,8 +792,19 @@
   .col + .col { border-left: 1px solid var(--line); }
   .col > :global(.lib) { flex: 1; }
   .cap { flex: none; display: flex; align-items: center; min-height: 30px; padding: 4px 8px; font-size: 12px; font-weight: 700; color: var(--bright); }
-  .addp .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .uni { flex: none; margin-top: 8px; border-top: 1px solid var(--line); }
+  .mid { overflow: hidden; }
+  .body { flex: 1; min-height: 0; overflow-y: auto; }
+  .uni { flex: none; border-bottom: 1px solid var(--line); }
+  /* Details as a list: name left, value right, the whole row is the target. */
+  .prow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; box-sizing: border-box; padding: 0 8px; border: 0; border-top: 1px solid #1f1f1f; background: none; font: inherit; font-size: 13px; text-align: left; color: var(--bright); }
+  .prow .n { flex: none; width: 104px; color: #8a8a8a; font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; }
+  .prow .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .prow.sel .l { color: var(--sel); }
+  .prow.ro .l { color: #a8a8a8; }
+  button.prow:hover:not(:disabled) { background: #181818; }
+  .prow input, .prow :global(.sdd) { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; margin-left: -7px; padding: 0 6px; background: #0d0d0d; border: 1px solid var(--tile-line); border-radius: 2px; color: var(--bright); font-size: 13px; }
+  .prow input:not(.m) { font-family: inherit; }
+  .prow input:focus { border-color: var(--sel-edge); outline: none; }
   .uh { display: flex; align-items: center; gap: 8px; padding: 6px 8px 0; font-size: 12px; color: #a8a8a8; }
   .uh { white-space: nowrap; }
   .uh b { color: var(--bright); }
@@ -832,6 +819,7 @@
   tr.gone td.st { text-decoration: none; }
   .st { font-size: 11px; }
   .fn { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 3px; flex: none; }
+  .fn.one { grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
   .fn .tile { padding: 0 2px; }
   .fn .tile { height: 46px; }
   .tile:disabled { opacity: .4; }
@@ -854,9 +842,7 @@
   .kind:disabled { opacity: .35; }
   .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; }
   .tiles .tile { height: 50px; }
-  .tile.ro { opacity: .8; }
   .tile.ed { cursor: text; }
-  .tile.on { border-color: var(--sel-line); background: var(--sel-bg); }
   .tile.ed input { width: 100%; min-width: 0; height: 24px; background: #0d0d0d; border: 1px solid var(--tile-line); color: var(--bright); border-radius: 2px; padding: 0 4px; font-size: 12px; box-sizing: border-box; }
   .tile.ed input:focus { border-color: var(--sel-edge); outline: none; }
   .acts { display: flex; gap: 2px; padding: 0 3px 3px; }
@@ -907,7 +893,8 @@
   .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }
   @container (max-width: 620px) {
     .addp { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow-y: auto; }
-    .col { overflow: visible; }
+    .col, .body { overflow: visible; }
+    .mid { order: -1; }
     .col > :global(.lib) { flex: none; max-height: 340px; }
     .col + .col { border-left: 0; border-top: 1px solid var(--line); }
     .tab { padding: 0 9px; }

@@ -10,8 +10,8 @@
   import { engine } from '../lib/engine.svelte';
   import type { FixtureType, LibraryHit, LibrarySearchResult, LibrarySettings, LibrarySource } from '../lib/types';
 
-  let { types, picked = $bindable(), info, patched, onremove }: {
-    types: FixtureType[]; picked: string; info: (id: string) => string; patched: (id: string) => number; onremove: (id: string) => void;
+  let { types, picked = $bindable(), info, patched, onremove, onpick }: {
+    types: FixtureType[]; picked: string; info: (id: string) => string; patched: (id: string) => number; onremove: (id: string) => void; onpick?: () => void;
   } = $props();
 
   const SOURCE_LABEL: Record<LibrarySource, string> = { local: 'This machine', pult: 'Pult library', ofl: 'Open Fixture Library', gdtf_share: 'GDTF Share', file: 'File' };
@@ -63,7 +63,7 @@
   function announce(id: string) {
     const t0 = Date.now();
     const tick = () => {
-      if (inShow(id) || Date.now() - t0 > 3000) { picked = id; open = true; }
+      if (inShow(id) || Date.now() - t0 > 3000) { picked = id; open = true; onpick?.(); }
       else setTimeout(tick, 50);
     };
     tick();
@@ -172,7 +172,7 @@
       {#if open}
         {#each mine as t (t.id)}
           <div class="row" class:sel={t.id === picked}>
-            <button type="button" class="hit" onclick={() => (picked = t.id)}>
+            <button type="button" class="hit" onclick={() => { picked = t.id; onpick?.(); }}>
               <span class="nm">{t.manufacturer} <b>{t.name}</b></span><span class="d">{info(t.id)}</span>
             </button>
             {#if patched(t.id)}<span class="src">{patched(t.id)} patched</span>
