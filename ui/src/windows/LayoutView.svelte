@@ -1104,7 +1104,7 @@
           <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.`, presets: k === 'preset' })}><span class="iw">{k[0].toUpperCase() + k.slice(1)} <Icon n="down" /></span></button>
         {/each}
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
-        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}>Text</button>
+        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}><span class="iw"><Icon n="text" /> Text</span></button>
         <span class="hint dim">or type Assign Group 3 and tap the plan</span>
       </div>
     {:else if menu === 'arrange'}
@@ -1130,7 +1130,7 @@
             <button type="submit" class="tile c tool sel">OK</button>
           </form>
         {:else}
-          <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}>Rename</button>
+          <button type="button" class="tile c tool" onclick={() => (renaming = stored.name)}><span class="iw"><Icon n="rename" /> Rename</span></button>
         {/if}
         <button type="button" class="tile c tool" onclick={() => openMaker()}>Grid of elements…</button>
         {#if stored.grids?.length}
@@ -1158,7 +1158,7 @@
     {#if !edit}
       <!-- Live: no bars, the plan gets the whole window. Which layout = the Layouts pool / Layout n. -->
       <div class="float">
-        {#if manual && !locked}<button type="button" class="tile c fk" title="Fit the layout to the window" onclick={fitView}><span class="iw"><Icon n="fit" /> Fit</span></button>{/if}
+        {#if manual && !locked}<button type="button" class="tile c fk" title="Fit the layout to the window" aria-label="Fit" onclick={fitView}><Icon n="fit" size={18} /></button>{/if}
         {#if rights.canProgram && !locked}<button type="button" class="tile c fk" title={locked ? 'Lock Position is on: elements can be picked and edited, not moved' : 'MA3 Setup: add, move and edit elements'} onclick={() => { edit = true; confirmDelete = false; menu = null; }}>Setup{#if locked} <Icon n="lock" />{/if}</button>{/if}
       </div>
     {/if}

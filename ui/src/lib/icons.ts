@@ -78,6 +78,11 @@ export const ICONS = {
   list: L('M11 5h10M11 12h10M11 19h10M3 5h3M3 19h3') + AS('M2.5 8.2v7.6L8 12z'),
   tracking: '<rect x="3" y="3" width="18" height="18" rx="2"/>' + AS('M6 6.5h7V9H6zM9 10.75h9v2.5H9zM6 15h5v2.5H6z'),
   cube: AS('M12 2.5 20.5 7.2 12 12 3.5 7.2z') + L('M12 2.3 20.7 7v10L12 21.7 3.3 17V7zM3.3 7 12 12l8.7-5M12 12v9.7'),
+  cubeFront: '<path d="M3.5 7.2 12 12v9.5l-8.5-4.7z" fill="var(--acc, currentColor)" stroke="none"/>' + L('M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2zM3.5 7.2 12 12l8.5-4.8M12 12v9.5'),
+  cubeSide: '<path d="M20.5 7.2 12 12v9.5l8.5-4.7z" fill="var(--acc, currentColor)" stroke="none"/>' + L('M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2zM3.5 7.2 12 12l8.5-4.8M12 12v9.5'),
+  cubeTop: '<path d="M12 2.5 20.5 7.2 12 12 3.5 7.2z" fill="var(--acc, currentColor)" stroke="none"/>' + L('M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2zM3.5 7.2 12 12l8.5-4.8M12 12v9.5'),
+  stop: '<rect x="5.5" y="5.5" width="13" height="13" rx="1.5" fill="currentColor"/>',
+  move: L('M12 8v8M8 12h8') + T(12, 2, 0, .95) + T(22, 12, 90, .95) + T(12, 22, 180, .95) + T(2, 12, 270, .95),
   clock: '<circle cx="12" cy="12" r="10"/>' + AL('M12 6v6l4 2.5'),
   palette: L('M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z')
     + dot(6.8, 12.5, 1.7) + dot(9, 7.5, 1.7) + dot(14, 6.6, 1.7) + dot(17.5, 10.5, 1.7),

@@ -64,12 +64,12 @@
     {/each}
   </div>
   <div class="acts">
-    <button type="button" class="btn" onclick={() => (lines = [...lines, ''])}>Add line</button>
+    <button type="button" class="btn" onclick={() => (lines = [...lines, ''])}><span class="iw"><Icon n="plus" /> Add line</span></button>
     <button type="button" class="btn" disabled={!lastCommand} onclick={() => (lines = [...lines, lastCommand])} title={lastCommand}>Add last command</button>
     <button type="button" class="btn" onclick={() => (lines = [...lines, 'Wait 1'])}>Add wait</button>
     <span style="flex:1"></span>
-    <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again to delete' : 'Delete'}</button>
-    <button type="button" class="btn" onclick={run}>Run</button>
+    <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{#if confirmDelete}Tap again to delete{:else}<span class="iw"><Icon n="trash" /> Delete</span>{/if}</button>
+    <button type="button" class="btn" onclick={run}><span class="iw"><Icon n="running" /> Run</span></button>
     <button type="button" class="btn on" onclick={() => save(true)}>{dirty ? 'Save' : 'Done'}</button>
   </div>
   {#if msg}<div class="foot {msg.error ? 'err' : 'pb'}">{msg.text}</div>{/if}

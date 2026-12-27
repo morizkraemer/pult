@@ -329,11 +329,12 @@
       {#each ['s', 'm', 'l'] as t (t)}{@render chip(t.toUpperCase(), mRow.tile === t, () => mRow && (mRow.tile = t as 's' | 'm' | 'l'))}{/each}</div></div>
     <div class="mi"><span>Appearance</span><AppearanceField value={mRow.appearance} noneLabel="Object's own" onPick={(n) => mRow && (mRow.appearance = n ?? undefined)} /></div>
     <div class="mi"><span>When lit</span><AppearanceField value={mRow.litAppearance} noneLabel="Same" title="Appearance when lit" onPick={(n) => mRow && (mRow.litAppearance = n ?? undefined)} /></div>
-    <div class="hd sub">Row</div>
-    <button type="button" class="opt" disabled={menu.row === 0} onclick={() => moveRow(-1)}>Move up</button>
-    <button type="button" class="opt" disabled={menu.row === r.rows.length - 1} onclick={() => moveRow(1)}>Move down</button>
-    <button type="button" class="opt" onclick={dupRow}>Duplicate row</button>
-    <button type="button" class="opt red" onclick={delRow}>Delete row</button>
+    <div class="mi"><span>Row</span><div class="o">
+      <button type="button" class="c" disabled={menu.row === 0} title="Move up" aria-label="Move up" onclick={() => moveRow(-1)}><Icon n="up" /></button>
+      <button type="button" class="c" disabled={menu.row === r.rows.length - 1} title="Move down" aria-label="Move down" onclick={() => moveRow(1)}><Icon n="down" /></button>
+      <button type="button" class="c" title="Duplicate row" aria-label="Duplicate row" onclick={dupRow}><Icon n="duplicate" /></button>
+      <button type="button" class="c red" title="Delete row" aria-label="Delete row" onclick={delRow}><Icon n="trash" /></button>
+    </div></div>
   </div>
 {/if}
 
@@ -385,7 +386,7 @@
     border-bottom: 1px solid #1e1e1e; color: var(--bright); font: inherit; text-align: left; }
   .opt:disabled { opacity: .4; }
   .opt.cur { background: var(--sel-bg); color: #f2d266; }
-  .opt.red { color: #e07070; }
+  .c.red { color: #e07070; } .c:disabled { opacity: .4; }
   .tk3 { grid-template-columns: 24px 6ch 1fr auto; }
   .n, .ct { color: var(--dim); font-size: 12px; }
   .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

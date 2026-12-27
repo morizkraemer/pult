@@ -15,20 +15,21 @@
   import Help from './Help.svelte';
   import { lock } from '../lib/lock.svelte';
   import Icon from './Icon.svelte';
+  import type { IconName } from '../lib/icons';
 
-  const TABS: { id: Exclude<Menu, null>; name: string }[] = [
+  const TABS: { id: Exclude<Menu, null>; name: string; icon?: IconName }[] = [
     // Order and names follow MA3's Menu: Backup (show files), Patch, Output configuration (DMX protocols), Network (session).
     { id: 'backup', name: 'Backup' }, { id: 'patch', name: 'Patch' }, { id: 'output', name: 'Output configuration' },
-    { id: 'mapping', name: 'Input mapping' }, { id: 'controllers', name: 'Surfaces' }, { id: 'shortcuts', name: 'Keyboard shortcuts' }, { id: 'network', name: 'Network' }, { id: 'display', name: 'Configure display' },
+    { id: 'mapping', name: 'Input mapping' }, { id: 'controllers', name: 'Surfaces' }, { id: 'shortcuts', name: 'Keyboard shortcuts', icon: 'keyboard' }, { id: 'network', name: 'Network', icon: 'network' }, { id: 'display', name: 'Configure display' },
     // Pult addition: the manual as a Menu page too (MA3 has Help key, Help window and pop-up).
-    { id: 'help', name: 'Help' },
+    { id: 'help', name: 'Help', icon: 'help' },
   ];
 </script>
 
 <div class="menu">
   <div class="mt">
     <b>Menu</b>
-    {#each TABS as t}<button type="button" class="tab" class:on={screens.menu === t.id} onclick={() => (screens.menu = t.id)}>{t.name}</button>
+    {#each TABS as t}<button type="button" class="tab" class:on={screens.menu === t.id} onclick={() => (screens.menu = t.id)}>{#if t.icon}<Icon n={t.icon} />&nbsp;{/if}{t.name}</button>
       <!-- MA3 keeps Partial Show Read inside Show Creator: Pult opens it from Backup, so its tab shows only while it is open. -->
       {#if t.id === 'backup' && screens.menu === 'psr'}<button type="button" class="tab on">Partial show read</button>{/if}{/each}
     <!-- MA3 Store Settings is a pop-up, not a Menu page: it opens over the screen. -->

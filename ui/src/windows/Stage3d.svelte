@@ -441,7 +441,7 @@
     {#if roomy || setup}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="float" onpointerdown={(e) => e.stopPropagation()}>
-        <button type="button" class="tile c fk" class:sel={lasso} aria-pressed={lasso} title="On: dragging selects fixtures. Off: dragging turns the view" onclick={() => (lasso = !lasso)}>Lasso</button>
+        <button type="button" class="tile c fk" class:sel={lasso} aria-pressed={lasso} title="On: dragging selects fixtures. Off: dragging turns the view" onclick={() => (lasso = !lasso)}><span class="iw"><Icon n="lasso" /> Lasso</span></button>
         <button type="button" class="tile c fk" aria-haspopup="listbox" onclick={(e) => (viewAt = viewAt ? null : e.currentTarget.getBoundingClientRect())}><span class="iw">View <Icon n="down" /></span></button>
         {#if previewing}<button type="button" class="tile c fk" class:sel={preview} aria-pressed={preview} title="MA3 Follow Preview. On: shows Blind or Preview. Off: shows the stage" onclick={() => screens.setWindowSettings(id, { preview: !preview })}>Preview</button>{/if}
         {#if rights.canProgram}<button type="button" class="tile c fk" class:sel={setup} aria-pressed={setup} title="MA3 Setup: place fixtures, add floors and boxes" onclick={() => { setup = !setup; object = null; }}>{setup ? 'Done' : 'Setup'}</button>{/if}
@@ -452,20 +452,20 @@
     <section class="ed" aria-label="3D Setup" use:scrollbar>
       <div class="hd"><b>{who}</b></div>
       {#each rows as r (r.row)}
-        <div class="three">{#each r.keys as k, i (k)}{@const by = sliding?.row === r.row && sliding.i === i ? sliding.by : null}<button type="button" class="tile f slide" class:sel={by !== null} title="Drag sideways, or tap to type" onpointerdown={(e) => slideNumber(r.row, i, e)} onclick={(e) => { if (slidNumber) slidNumber = false; else type3(r.row, i, k, r.unit, e); }}><span class="n top"><span>{k} {r.unit}</span>{#if by !== null}<b>{by > 0 ? '+' : ''}{num(by)}</b>{:else if values(r.row, i).length}<i aria-hidden="true">‹ ›</i>{/if}</span><span class="l m">{text(r.row, i)}</span></button>{/each}</div>
+        <div class="three">{#each r.keys as k, i (k)}{@const by = sliding?.row === r.row && sliding.i === i ? sliding.by : null}<button type="button" class="tile f slide" class:sel={by !== null} title="Drag sideways, or tap to type" onpointerdown={(e) => slideNumber(r.row, i, e)} onclick={(e) => { if (slidNumber) slidNumber = false; else type3(r.row, i, k, r.unit, e); }}><span class="n top"><span>{k} {r.unit}</span>{#if by !== null}<b>{by > 0 ? '+' : ''}{num(by)}</b>{:else if values(r.row, i).length}<i aria-hidden="true"><Icon n="left" size={9} /><Icon n="right" size={9} /></i>{/if}</span><span class="l m">{text(r.row, i)}</span></button>{/each}</div>
       {/each}
       {#if picked}
         <label class="tile f nm"><span class="n">NAME</span><input value={picked.name} onchange={(e) => putObject({ ...picked, name: e.currentTarget.value.trim() || picked.name })} spellcheck="false" /></label>
-        <button type="button" class="tile c k" onclick={removeObject}>Delete {picked.name}</button>
+        <button type="button" class="tile c k" onclick={removeObject}><span class="iw"><Icon n="trash" /> Delete {picked.name}</span></button>
       {:else}
         {#if type}{@const l = lookOf(type)}<button type="button" class="tile f" title="Beam angle of every {type.name}" onclick={beam}><span class="n">BEAM ° · {type.name}</span><span class="l m">{zooms && l.zoom ? `${num(l.zoom[0])} Thru ${num(l.zoom[1])}` : num(l.beam)}</span></button>{/if}
         {#if homeless.length}<button type="button" class="tile c k" onclick={() => placeNew(homeless)}>Place {homeless.length} {chosen.length ? 'selected' : 'new'}<small>in a row, 4 m up</small></button>{/if}
         {#if chosenPlaces.length > 2}<button type="button" class="tile c k" onclick={spread}>Spread evenly<small>first to last</small></button>{/if}
         {#if chosenPlaces.length}<button type="button" class="tile c k" onclick={() => putPlaces(chosenPlaces.map((p) => ({ fixture: p.fixture, position: null, rotation: null })))}>Take off the stage</button>{/if}
       {/if}
-      <div class="two gap"><button type="button" class="tile c k" onclick={() => addObject('Floor', [12, 8, 0.1], -0.05)}>+ Floor</button>
-        <button type="button" class="tile c k" onclick={() => addObject('Box', [2, 1, 1], 0.5)}>+ Box</button></div>
-      <div class="three"><button type="button" class="tile c k" onclick={() => view(0, 8)}>Front</button><button type="button" class="tile c k" onclick={() => view(90, 8)}>Side</button><button type="button" class="tile c k" onclick={() => view(0, 89)}>Top</button></div>
+      <div class="two gap"><button type="button" class="tile c k" onclick={() => addObject('Floor', [12, 8, 0.1], -0.05)}><span class="iw"><Icon n="plus" /> Floor</span></button>
+        <button type="button" class="tile c k" onclick={() => addObject('Box', [2, 1, 1], 0.5)}><span class="iw"><Icon n="plus" /> Box</span></button></div>
+      <div class="three"><button type="button" class="tile c k" onclick={() => view(0, 8)}><span class="iw"><Icon n="cubeFront" /> Front</span></button><button type="button" class="tile c k" onclick={() => view(90, 8)}><span class="iw"><Icon n="cubeSide" /> Side</span></button><button type="button" class="tile c k" onclick={() => view(0, 89)}><span class="iw"><Icon n="cubeTop" /> Top</span></button></div>
       <p>Drag a number sideways to change it, tap to type. Dragging in the picture moves in the plane you look at: Top for the floor plan, Front for sideways and up.</p>
     </section>
   {/if}
@@ -493,7 +493,7 @@
   .f { flex: none; height: 42px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
   .slide { cursor: ew-resize; touch-action: pan-y; user-select: none; }
   .top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
-  .top i { font: 700 13px/9px sans-serif; color: var(--bright); opacity: .6; }
+  .top i { display: flex; gap: 1px; color: var(--bright); opacity: .6; }
   .slide:hover .top i { opacity: 1; }
   .top b, .slide.sel .l { color: var(--sel); }
   .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

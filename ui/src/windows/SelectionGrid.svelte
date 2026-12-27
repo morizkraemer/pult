@@ -251,7 +251,7 @@
       {@render upOrDown()}
     {/if}
     {#if size !== 'small'}
-      <button type="button" class="tile c t" onclick={() => (manual = null)} disabled={!manual}>Fit</button>
+      <button type="button" class="tile c t" onclick={() => (manual = null)} disabled={!manual} title="Fit" aria-label="Fit"><Icon n="fit" size={18} /></button>
       <button type="button" class="tile c t setup" class:on={setupOn} aria-pressed={setupOn} disabled={mxView} onclick={() => (setup = !setup)} title={mxView ? 'Turn MAtricks view off to move cells' : 'Drag cells to move them'}>Setup</button>
     {/if}
     {#if wide}{@render rest()}{/if}
@@ -263,7 +263,7 @@
         <button type="button" class="tile c b" onclick={() => wrap(cols - 1)} aria-label="Fewer columns" disabled={cols <= 1}>−</button>
         <span class="m val">{cols || '–'}</span>
         <button type="button" class="tile c b" onclick={() => wrap(cols + 1)} aria-label="More columns" disabled={cols >= sel.length}>+</button>
-        <button type="button" class="tile c t" onclick={() => (manual = null)} disabled={!manual}>Fit</button>
+        <button type="button" class="tile c t" onclick={() => (manual = null)} disabled={!manual} title="Fit" aria-label="Fit"><Icon n="fit" size={18} /></button>
         <button type="button" class="tile c t setup" class:on={setupOn} disabled={mxView} onclick={() => (setup = !setup)}>Setup</button>
         <button type="button" class="tile c t" onclick={cycleMode} title="Grid cursor mode (tap to change)">{MODES.find((x) => x[0] === mode)?.[1]}</button>
         {@render upOrDown()}

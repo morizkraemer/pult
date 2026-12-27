@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte';
   // MA3 Menu > Backup: save the show, Oops, load another show or an older version.
   // Download / Upload move show files between pultd and this device (MA3: Save/Load to USB).
   import { engine } from '../lib/engine.svelte';
@@ -113,11 +114,11 @@
         <span class="dim">Contents</span><span>{show?.fixtures.length} fixtures, {show?.groups.length} groups, {show?.presets.length} presets, {show?.sequences.length} sequences, {show?.executors.length} executors</span>
       </div>
       <div class="btns">
-        <button type="button" class="tile c sel" onclick={save}>Save</button>
-        <button type="button" class="tile c" onclick={() => act(async () => { await engine.send({ cmd: 'oops' }); return 'Undid the last show change'; })}>Oops</button>
+        <button type="button" class="tile c sel" onclick={save}><span class="iw"><Icon n="save" /> Save</span></button>
+        <button type="button" class="tile c" onclick={() => act(async () => { await engine.send({ cmd: 'oops' }); return 'Undid the last show change'; })}><span class="iw"><Icon n="undo" /> Oops</span></button>
         <button type="button" class="tile c" onclick={() => (newShow = true)}>New Show</button>
-        <button type="button" class="tile c" onclick={downloadCurrent}>Download</button>
-        <button type="button" class="tile c" onclick={() => fileInput.click()}>Upload</button>
+        <button type="button" class="tile c" onclick={downloadCurrent}><span class="iw"><Icon n="download" /> Download</span></button>
+        <button type="button" class="tile c" onclick={() => fileInput.click()}><span class="iw"><Icon n="upload" /> Upload</span></button>
         <input type="file" accept=".json,application/json" hidden bind:this={fileInput} onchange={upload} />
         <button type="button" class="tile c" onclick={() => psrInput.click()}>Import from file</button>
         <input type="file" accept=".json,application/json" hidden bind:this={psrInput} onchange={importFile} />
@@ -131,7 +132,7 @@
           {#each shows as s (s.slug)}
             <tr class={s.name === show?.name ? 'cur' : ''} class:new={uploaded === s.slug}>
               <td>{s.name}</td><td class="m">{vname(s.latest)}</td><td class="m">{s.versions}</td>
-              <td class="act"><div class="acts">{#if s.name !== show?.name}<button type="button" class="tile c dl" onclick={() => importShow(s)}>Import</button>{/if}<button type="button" class="tile c dl" onclick={() => downloadShow(s)}>Download</button><button type="button" class="tile c load" class:sel={confirmShow === s.slug} onclick={() => loadShow(s)}>{confirmShow === s.slug ? 'Tap again to load' : 'Load latest'}</button></div></td>
+              <td class="act"><div class="acts">{#if s.name !== show?.name}<button type="button" class="tile c dl" onclick={() => importShow(s)}>Import</button>{/if}<button type="button" class="tile c dl" onclick={() => downloadShow(s)}><span class="iw"><Icon n="download" /> Download</span></button><button type="button" class="tile c load" class:sel={confirmShow === s.slug} onclick={() => loadShow(s)}>{confirmShow === s.slug ? 'Tap again to load' : 'Load latest'}</button></div></td>
             </tr>
           {:else}
             <tr><td colspan="4" class="dim">No saved shows yet.</td></tr>
@@ -143,12 +144,12 @@
   <div class="col">
     {#if !versionsOpen}
       <Window title="Versions of {show?.name ?? ''}" info="{versions.length} saved" style="flex:none">
-        {#snippet right()}<button type="button" class="tile c xs" onclick={() => (versionsOpen = true)}>Show</button>{/snippet}
+        {#snippet right()}<button type="button" class="tile c xs" onclick={() => (versionsOpen = true)}><span class="iw"><Icon n="eye" /> Show</span></button>{/snippet}
         {#snippet children()}{/snippet}
       </Window>
     {:else}
     <Window title="Versions of {show?.name ?? ''}" info="every save is a new file; nothing is overwritten" style="flex:1">
-      {#snippet right()}<button type="button" class="tile c xs" onclick={() => (versionsOpen = false)}>Hide</button>{/snippet}
+      {#snippet right()}<button type="button" class="tile c xs" onclick={() => (versionsOpen = false)}><span class="iw"><Icon n="eyeOff" /> Hide</span></button>{/snippet}
       <table>
         <thead><tr><th>Version</th><th>File</th><th></th></tr></thead>
         <tbody>

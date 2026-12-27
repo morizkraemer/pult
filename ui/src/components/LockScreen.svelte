@@ -118,7 +118,7 @@
         <span class="label" style="opacity:{1 - pos * 1.6}">Slide to unlock</span>
         <button type="button" class="knob" class:moving={!!drag} style="transform: translateX({pos * ((track?.clientWidth ?? 320) - KNOB - 8)}px)"
           onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} aria-label="Slide to unlock">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+          <Icon n="right" size={24} />
         </button>
       </div>
       <span class="msg">{lock.password ? 'Then enter the password. ' : ''}F9 works too.</span>
@@ -175,7 +175,6 @@
   .knob { position: absolute; left: 4px; top: 3px; width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--sel-line); background: var(--sel-bg);
     color: var(--sel); display: flex; align-items: center; justify-content: center; padding: 0; touch-action: none; transition: transform .25s ease-out; }
   .knob.moving { transition: none; }
-  .knob svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   .msg { font-size: 12px; color: var(--dim); }
   .msg.err { color: var(--warn); }
   .pwrow { display: flex; gap: 6px; width: min(340px, 78vw); }

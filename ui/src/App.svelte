@@ -181,7 +181,7 @@
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
     <ShortcutKeys small />
     <button type="button" class="hm lk" class:on={lock.open} onclick={() => (lock.open = !lock.open)} aria-label="Lock" title="Lock screens and controls (F9)"><Icon n="lock" size={16} /></button>
-    <button type="button" class="hm" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>
+    <button type="button" class="hm" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')} aria-label="Menu" title="Menu"><Icon n="menu" size={18} /></button>
   </header>
   {:else if !scr.bars.viewBar && !screens.menu}
     <div class="corner"><button type="button" class="hm" onclick={() => (screens.menu = screens.menu ? null : 'display')} aria-label="Menu">Menu</button></div>

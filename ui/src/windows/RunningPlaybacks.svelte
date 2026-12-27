@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte';
   // Running playbacks (board 13 / 13B, MA3 "Running Playbacks"): every
   // running sequence on any page, so a cue list left running on page 1 can
   // be found and stopped from page 3. Macros running on this screen are
@@ -62,15 +63,15 @@
         {#if size === 'l'}
           <span class="lvl"><span class="fill" style="width:{pct(r.level)}"></span><span class="m v">{pct(r.level)}</span></span>
         {/if}
-        {#if size !== 's'}<button type="button" class="tile c k" onclick={() => go(r)}>Go+</button>{/if}
-        <button type="button" class="tile c k red" onclick={() => off(r)}>Off</button>
+        {#if size !== 's'}<button type="button" class="tile c k" onclick={() => go(r)}><span class="iw"><Icon n="running" /> Go+</span></button>{/if}
+        <button type="button" class="tile c k red" onclick={() => off(r)}><span class="iw"><Icon n="stop" /> Off</span></button>
       </div>
     {/each}
     {#each macros as m (m.id)}
       <div class="row mac">
         <span class="tile c ex m">M{m.id}</span>
         <span class="nm"><span>{m.name}</span>{#if !tight}<span class="dim cue">macro on this screen</span>{/if}</span>
-        <button type="button" class="tile c k red" onclick={() => ui.stopMacro(m.id)}>Stop</button>
+        <button type="button" class="tile c k red" onclick={() => ui.stopMacro(m.id)}><span class="iw"><Icon n="stop" /> Stop</span></button>
       </div>
     {/each}
     {#if !shown.length && !macros.length}<p class="dim empty">Nothing running{filter !== 'all' && rows.length ? ' here' : ''}.</p>{/if}

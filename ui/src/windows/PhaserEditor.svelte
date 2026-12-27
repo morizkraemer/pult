@@ -264,9 +264,9 @@
       </span>
       <!-- MA3 Select / Move Point / Move Handles tools. -->
       <span class="seg">
-        <button type="button" class="chip" class:on={pe.tool === 'select'} title="Tap points to pick them, drag on the pad to lasso" onclick={() => (pe.tool = 'select')}>Select</button>
-        <button type="button" class="chip" class:on={pe.tool === 'point'} title="Drag a point; picked points move together" onclick={() => (pe.tool = 'point')}>Move</button>
-        <button type="button" class="chip" class:on={pe.tool === 'handles'} title="Drag a point to move both its handles" onclick={() => (pe.tool = 'handles')}>Handles</button>
+        <button type="button" class="chip" class:on={pe.tool === 'select'} title="Tap points to pick them, drag on the pad to lasso" onclick={() => (pe.tool = 'select')}><span class="iw"><Icon n="pointer" /> Select</span></button>
+        <button type="button" class="chip" class:on={pe.tool === 'point'} title="Drag a point; picked points move together" onclick={() => (pe.tool = 'point')}><span class="iw"><Icon n="move" /> Move</span></button>
+        <button type="button" class="chip" class:on={pe.tool === 'handles'} title="Drag a point to move both its handles" onclick={() => (pe.tool = 'handles')}><span class="iw"><Icon n="handles" /> Handles</span></button>
       </span>
       <button type="button" class="chip" onclick={() => { pe.addPoint(false); pe.flush(); }}>+ Abs point</button>
       <button type="button" class="chip" onclick={() => { pe.addPoint(true); pe.flush(); }}>+ Rel point</button>
@@ -296,10 +296,10 @@
   {#if twoD && more}
     <!-- MA3 2D tools on the picked steps (step bar), and Change Speed. -->
     <div class="tools">
-      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Pan'))}>Mirror X</button>
-      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Tilt'))}>Mirror Y</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Pan'))}><span class="iw"><Icon n="sineFlipX" /> Mirror X</span></button>
+      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Tilt'))}><span class="iw"><Icon n="sineFlipY" /> Mirror Y</span></button>
       <button type="button" class="chip" onclick={() => run(() => pe.mirrorTime())}>Mirror time</button>
-      <button type="button" class="chip" onclick={() => run(() => pe.swapXY())}>Swap XY</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.swapXY())}><span class="iw"><Icon n="swap" /> Swap XY</span></button>
       <button type="button" class="chip" onclick={() => run(() => pe.flip())}>Flip</button>
       <button type="button" class="chip" onclick={() => run(() => pe.resetSpline())}>Reset spline</button>
       <span class="dim lbl">Speed</span>

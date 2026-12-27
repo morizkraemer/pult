@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte';
   import { scrollbar, followCurrent } from '../lib/scrollbar';
   // Sequence sheet (MA3 name; was the Cue sheet of the v4 "Cue sheet" board
   // until 13 Dec, when it replaced the playback-only Sequence sheet too):
@@ -724,7 +725,7 @@
     </div>
     {#if ood.length}<span class="oodbar"><span class="ood">!</span>{ood.length}<button type="button" class="tb" onclick={() => recook.update(ood)}>Update all</button></span>{/if}
     {#if ui.editing}<button type="button" class="vt yl" onclick={() => ui.endEdit()}>End blind edit</button>{/if}
-    <button type="button" class="vt" title="Sequence settings (Edit Sequence {q.id})" onclick={() => (screens.popup = { kind: 'sequence', id: q.id })}>Settings</button>
+    <button type="button" class="vt" title="Sequence settings (Edit Sequence {q.id})" onclick={() => (screens.popup = { kind: 'sequence', id: q.id })}><span class="iw"><Icon n="settings" /> Settings</span></button>
   </div>
 {/snippet}
 
