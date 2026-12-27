@@ -3,6 +3,11 @@
   import CommandKeys from '../components/CommandKeys.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
 
+  import { pickedKeys } from '../lib/smallKeys';
+  import type { WindowSettings } from '../lib/layout';
+
+  let { settings = {} }: { settings?: WindowSettings } = $props();
+
   // Short window (by grid cells, lib/winSize): the keys get the room, the status lines go.
   const winCells = cellsContext();
   let rawH = $state(0);
@@ -21,7 +26,7 @@
 </script>
 
 <div class="wrap" class:short bind:clientHeight={rawH}>
-<div class="kp"><CommandKeys fill /></div>
+<div class="kp"><CommandKeys fill picked={pickedKeys(settings)} /></div>
 <!-- Fixed four-line status: every line is always there (blank when empty) and never wraps,
      so a line coming or going can't move the keys above. Full text in the tooltip. -->
 <div class="status">

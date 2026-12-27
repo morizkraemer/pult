@@ -79,7 +79,7 @@
     } else if (drag.kind === 'resize') {
       const id = drag.id;
       const w = s.windows.find((x) => x.id === id);
-      const min = (w && windowDef(w.type)?.min) || { w: 1, h: 1 };
+      const min = (w && (windowDef(w.type)?.minOf?.(w) ?? windowDef(w.type)?.min)) || { w: 1, h: 1 };
       ghost = { rect: placeResized(drag.start, drag.start.w + dx, drag.start.h + dy, g, others(drag.id), min), bad: false };
     } else {
       const p = cellAt(e);
