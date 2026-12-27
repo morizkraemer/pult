@@ -92,7 +92,7 @@
   .vb { height: 56px; flex: none; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left;
     border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; padding: 4px 5px; -webkit-touch-callout: none; }
   .vb .n { font-family: var(--mono); font-size: 9px; color: var(--dim); }
-  .vb .pad { font-size: 8px; }
+  .vb .pad { font-size: 9px; margin-left: 4px; }
   .vb .l { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vb.emp { border-style: dashed; color: #6f6f6f; }
   .vb.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }

@@ -389,7 +389,7 @@
     <div class="obj">
       {#if !narrow}<span class="k">Holds</span>{/if}
       <button type="button" class="tile val" class:sel={!!holdsAt} onclick={(ev) => (holdsAt = ev.currentTarget.getBoundingClientRect())}>
-        {holds}{#if seq}<span class="sub">{seq.name}</span>{:else if gm != null}<span class="sub">{show?.groups.find((g) => g.id === gm)?.name ?? ''} · group master</span>{/if}<span class="ch">›</span>
+        {holds}{#if seq}<span class="sub">{seq.name}</span>{:else if gm != null}<span class="sub">{show?.groups.find((g) => g.id === gm)?.name ?? ''} · group master</span>{/if}<span class="ch"><Icon n="right" /></span>
       </button>
       {#if !onClose}{@render actions()}{/if}
     </div>

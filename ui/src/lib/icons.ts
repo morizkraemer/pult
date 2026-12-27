@@ -1,7 +1,8 @@
 // Every icon in Pult's own controls comes from here, drawn by components/Icon.svelte.
 //
 // One recipe: 24 x 24 grid, 2 px lines, round ends, one colour (currentColor).
-// B() is the only solid part: a box that stands for a fixture or a pool object.
+// B() is the only solid part: a box that stands for a fixture or a pool object. Where
+// the boxes are the selected fixtures, the button sets --box to the selection yellow.
 // A dashed line is an axis. A pool and its editor share one icon.
 // Not from here: symbols the user puts on tiles (symbols.ts), gobos and preset
 // pictures, because those are show content.
@@ -10,7 +11,7 @@
 // https://lucide.dev/license); the ones made of boxes are Pult's own.
 
 /** A solid box (fixture / object). */
-const B = (x: number, y: number, s = 5) => `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="1" fill="currentColor" stroke="none"/>`;
+const B = (x: number, y: number, s = 5) => `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="1" fill="var(--box, currentColor)" stroke="none"/>`;
 /** Where a box was. */
 const O = (x: number, y: number, s = 4) => `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx=".5" stroke-width="1" opacity=".6"/>`;
 const L = (d: string) => `<path d="${d}"/>`;

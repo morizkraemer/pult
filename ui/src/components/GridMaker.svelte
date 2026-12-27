@@ -281,12 +281,12 @@
         {/each}
       </div>
     {:else if what.step === 'seq'}
-      <div class="hd"><button type="button" class="bk" onclick={() => what && (what.step = 1)}>‹ Cues of a sequence</button></div>
+      <div class="hd"><button type="button" class="bk" onclick={() => what && (what.step = 1)}><Icon n="left" />Cues of a sequence</button></div>
       <div class="ls">
         {#each sequences as s (s.id)}<button type="button" class="opt" style="--pc:{poolCol.sequence}" onclick={() => pickSeq(s.id)}><span>{s.id} {s.name}</span><span class="ct">{lists({ kind: 'cue', seq: s.id }).length}</span></button>{:else}<div class="dim none">No sequences stored yet.</div>{/each}
       </div>
     {:else}
-      <div class="hd"><button type="button" class="bk" onclick={() => what && (what.step = 1)}>‹ {poolName(wRow.what)}</button>
+      <div class="hd"><button type="button" class="bk" onclick={() => what && (what.step = 1)}><Icon n="left" />{poolName(wRow.what)}</button>
         <!-- svelte-ignore a11y_autofocus -->
         <input bind:value={filter} placeholder="filter, or 4.1 Thru 4.8" autofocus onkeydown={(e) => { if (e.key === 'Enter') typed(); else if (e.key === 'Escape') closeWhat(); }} /></div>
       <div class="ls">

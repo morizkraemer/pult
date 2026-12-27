@@ -442,7 +442,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="float" onpointerdown={(e) => e.stopPropagation()}>
         <button type="button" class="tile c fk" class:sel={lasso} aria-pressed={lasso} title="On: dragging selects fixtures. Off: dragging turns the view" onclick={() => (lasso = !lasso)}>Lasso</button>
-        <button type="button" class="tile c fk" aria-haspopup="listbox" onclick={(e) => (viewAt = viewAt ? null : e.currentTarget.getBoundingClientRect())}>View <Icon n="down" /></button>
+        <button type="button" class="tile c fk" aria-haspopup="listbox" onclick={(e) => (viewAt = viewAt ? null : e.currentTarget.getBoundingClientRect())}><span class="iw">View <Icon n="down" /></span></button>
         {#if previewing}<button type="button" class="tile c fk" class:sel={preview} aria-pressed={preview} title="MA3 Follow Preview. On: shows Blind or Preview. Off: shows the stage" onclick={() => screens.setWindowSettings(id, { preview: !preview })}>Preview</button>{/if}
         {#if rights.canProgram}<button type="button" class="tile c fk" class:sel={setup} aria-pressed={setup} title="MA3 Setup: place fixtures, add floors and boxes" onclick={() => { setup = !setup; object = null; }}>{setup ? 'Done' : 'Setup'}</button>{/if}
       </div>

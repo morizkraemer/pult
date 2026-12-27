@@ -1083,10 +1083,10 @@
   {#if edit && stored}
     <!-- Setup: one row. Tapping an element picks it and opens its editor on the right. -->
     <div class="bar">
-      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}>+ Add <Icon n="down" /></button>
-      <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}>Arrange <Icon n="down" /></button>
+      <button type="button" class="tile c tool" class:sel={menu === 'add' || (menu !== null && ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'].includes(menu))} onclick={() => (menu = menu === 'add' ? null : 'add')}><span class="iw">+ Add <Icon n="down" /></span></button>
+      <button type="button" class="tile c tool" class:sel={menu === 'arrange'} onclick={() => (menu = menu === 'arrange' ? null : 'arrange')}><span class="iw">Arrange <Icon n="down" /></span></button>
       <button type="button" class="tile c tool" disabled={!pickedItems.some((i) => !isFixture(i))} title="Copies of the picked elements, placed right of them" onclick={duplicatePicked}>Duplicate</button>
-      <button type="button" class="tile c tool" disabled={!picked.length || layouts.length < 2} title="Copies of the picked elements into another layout" onclick={(e) => (dd = { title: `Copy ${picked.length} to layout`, at: e.currentTarget.getBoundingClientRect(), rows: () => layouts.filter((l) => l.id !== stored.id).map((l) => ({ id: l.id, name: l.name })), isOn: () => false, fn: (n) => copyPickedTo(Number(n)), multi: false, empty: 'No other layout yet.' })}>Copy to <Icon n="down" /></button>
+      <button type="button" class="tile c tool" disabled={!picked.length || layouts.length < 2} title="Copies of the picked elements into another layout" onclick={(e) => (dd = { title: `Copy ${picked.length} to layout`, at: e.currentTarget.getBoundingClientRect(), rows: () => layouts.filter((l) => l.id !== stored.id).map((l) => ({ id: l.id, name: l.name })), isOn: () => false, fn: (n) => copyPickedTo(Number(n)), multi: false, empty: 'No other layout yet.' })}><span class="iw">Copy to <Icon n="down" /></span></button>
       {#if pickedItems.length === 1 && (pickedItems[0].menu?.length ?? 0) > 1}
         <button type="button" class="tile c tool" title="One element per object again" onclick={splitPicked}>Split menu</button>
       {:else if pickedItems.length > 1 && pickedItems.every((i) => i.obj && i.obj.kind === pickedItems[0].obj?.kind)}
@@ -1094,14 +1094,14 @@
       {/if}
       <button type="button" class="tile c tool" disabled={!picked.length && !selected.size} onclick={removePicked}>Remove{picked.length > 1 ? ` ${picked.length}` : ''}</button>
       <span style="flex:1"></span>
-      <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}>Layout <Icon n="down" /></button>
+      <button type="button" class="tile c tool" class:sel={menu === 'layout'} onclick={() => (menu = menu === 'layout' ? null : 'layout')}><span class="iw">Layout <Icon n="down" /></span></button>
       <button type="button" class="tile c tool done" onclick={() => { edit = false; menu = null; }}>Done</button>
     </div>
     {#if menu === 'add'}
       <div class="bar sub">
         <button type="button" class="tile c tool" onclick={() => { addSelection(); menu = null; }}>Selection</button>
         {#each ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'] as const as k (k)}
-          <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.`, presets: k === 'preset' })}>{k[0].toUpperCase() + k.slice(1)} <Icon n="down" /></button>
+          <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.`, presets: k === 'preset' })}><span class="iw">{k[0].toUpperCase() + k.slice(1)} <Icon n="down" /></span></button>
         {/each}
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
         <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}>Text</button>
@@ -1118,7 +1118,7 @@
       <div class="bar sub">
         <span class="hint">Align</span>
         {#each ALIGN_KEYS as [a, l, icon] (a)}
-          <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a)}><Icon n={icon} size={18} />&nbsp;{l}</button>
+          <button type="button" class="tile c tool" disabled={picked.length < 2} onclick={() => align(a)}><Icon n={icon} size={18} />{l}</button>
         {/each}
       </div>
     {:else if menu === 'layout'}
@@ -1390,7 +1390,7 @@
                   <button type="button" class="st" class:wide={t.wide} class:w3={!t.wide && t.k === 'Tap'} class:w2={!t.wide && t.k !== 'Tap'} class:sel={fnList?.key === t.k} style={t.col ? `--pc:${t.col}` : ''} class:pc={!!t.col}
                     aria-haspopup="listbox" onclick={(e) => (t.tap ? t.tap() : openFn(t.k, e.currentTarget, t.dd))}
                     use:holdAction={() => fnHold && (fnList = { key: t.k, spec: t.dd, at: fnHold })} onpointerdown={(e) => (fnHold = e.currentTarget.getBoundingClientRect())}>
-                    <span class="lbl">{t.k}{#if t.sub}<span class="sub">{t.sub}</span>{/if}</span><span class="vv">{t.v}</span><span class="ch">›</span></button>
+                    <span class="lbl">{t.k}{#if t.sub}<span class="sub">{t.sub}</span>{/if}</span><span class="vv">{t.v}</span><span class="ch"><Icon n="right" /></span></button>
                 {/each}
               </div>
             {:else}<div class="sec dim">Pick elements of one kind to set what a tap does.</div>{/if}

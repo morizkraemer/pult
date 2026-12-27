@@ -23,6 +23,7 @@
   import type { CurveShape, DmxCurve } from '../lib/types';
   import { presetAddress } from '../lib/types';
   import { valueText } from '../lib/channels';
+  import Icon from '../components/Icon.svelte';
 
   const show = $derived(engine.show);
   const types = $derived(show?.fixture_types ?? []);
@@ -802,8 +803,8 @@
         {#if hasStaged}<span><i style="background:{STAGED}"></i>staged</span>{/if}
         {#if hasOverlap}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
       </div>
-      <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>
-      <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
+      <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe"><Icon n="left" /></button>
+      <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe"><Icon n="right" /></button>
       <span>{artnetLabel}</span></div>
       <!-- A press on a used channel is a drag or a tap (mapDown); click is left for free channels and the keyboard. -->
       <div class="map" role="group" aria-label="Universe {universe} channels" bind:this={mapEl} onpointerleave={() => (hoverId = null)}>{#each cells as c, i}<button type="button" class:grab={c.isNew || c.id !== null} class:join={c.join} class:hov={hoverId !== null && c.id === hoverId} style="background:{c.color};--c:{c.color}" aria-label={c.title || `Channel ${i + 1}`}

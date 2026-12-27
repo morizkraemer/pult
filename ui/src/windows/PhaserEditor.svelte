@@ -272,12 +272,12 @@
       <button type="button" class="chip" onclick={() => { pe.addPoint(true); pe.flush(); }}>+ Rel point</button>
       {#if mode === 'large'}<button type="button" class="chip" disabled={(p?.steps.length ?? 0) <= 1 || pe.selStep === null} onclick={() => { pe.deleteStep(); pe.flush(); }}>Delete point</button>{/if}
     {/if}
-    <button type="button" class="chip" class:on={dd?.spec.title.startsWith('Form')} onclick={(e) => openDd(e.currentTarget, formSpec())}>Form <Icon n="down" /></button>
+    <button type="button" class="chip" class:on={dd?.spec.title.startsWith('Form')} onclick={(e) => openDd(e.currentTarget, formSpec())}><span class="iw">Form <Icon n="down" /></span></button>
     {#if twoD}
       <!-- The calculator's Spline mode (Proportional / Free). -->
       <button type="button" class="chip" title="Spline: P = handles scale with the step change, F = free (bends any axis)"
         onclick={() => (pe.spline = pe.spline === 'p' ? 'f' : 'p')}>Spline <b>{pe.spline === 'p' ? 'P' : 'F'}</b></button>
-      <button type="button" class="chip" class:on={more} onclick={() => (more = !more)}>Tools <Icon n="down" /></button>
+      <button type="button" class="chip" class:on={more} onclick={() => (more = !more)}><span class="iw">Tools <Icon n="down" /></span></button>
     {/if}
     {#if mode === 'large'}
       {#each [['size', `Size ${pct(p?.size ?? 1)} %`], ['rotate', 'Rotate 0°'], ['width', `Width ${pct(p?.width ?? 1)} %`]] as const as [k, label]}
@@ -327,8 +327,8 @@
       <button type="button" class="chip" aria-label="Previous phaser" onclick={() => cycle(-1)}><Icon n="left" /></button>
       {#if p}<b class="nm"><span class="m">{pe.label}</span> {pe.name}</b>{:else}<b>No phaser</b>{/if}
       <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}><Icon n="right" /></button>
-      {#if p}<button type="button" class="chip" class:on={dd?.spec.title === 'Phaser attributes'} onclick={(e) => openDd(e.currentTarget, attrSpec())}>{twoD ? 'Pan + Tilt' : attr} <Icon n="down" /></button>{/if}
-      {#if p && mode !== 'small'}<button type="button" class="chip" class:on={dd?.spec.title === 'Shape'} class:ph={!!pe.shape} onclick={(e) => openDd(e.currentTarget, shapeSpec())}>{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} <Icon n="down" /></button>{/if}
+      {#if p}<button type="button" class="chip" class:on={dd?.spec.title === 'Phaser attributes'} onclick={(e) => openDd(e.currentTarget, attrSpec())}><span class="iw">{twoD ? 'Pan + Tilt' : attr} <Icon n="down" /></span></button>{/if}
+      {#if p && mode !== 'small'}<button type="button" class="chip" class:on={dd?.spec.title === 'Shape'} class:ph={!!pe.shape} onclick={(e) => openDd(e.currentTarget, shapeSpec())}><span class="iw">{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} <Icon n="down" /></span></button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
       <!-- MA3: a preset changes only by Update / Store (or Edit Preset); here it is not called. -->
       {#if p && pe.readOnly}<span class="hint ro" title="Select fixtures and tap it to call it, then change it and Update; or Edit Preset to change it directly">not called · select fixtures to change it</span>{/if}

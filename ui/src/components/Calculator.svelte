@@ -182,7 +182,7 @@
         <div class="fk">
           <button type="button" class="k f" onclick={back}>Back</button><button type="button" class="k f" onclick={del}>Del</button>
           <button type="button" class="k f" onclick={() => caret(0)}>Home</button><button type="button" class="k f" onclick={() => caret(text.length)}>End</button>
-          <button type="button" class="k f" onclick={() => move(-1)} aria-label="Cursor left">‹</button><button type="button" class="k f" onclick={() => move(1)} aria-label="Cursor right">›</button>
+          <button type="button" class="k f" onclick={() => move(-1)} aria-label="Cursor left"><Icon n="left" /></button><button type="button" class="k f" onclick={() => move(1)} aria-label="Cursor right"><Icon n="right" /></button>
           <button type="button" class="k f" onclick={sign}>+/−</button><button type="button" class="k f" onclick={() => put('%')}>%</button>
           <button type="button" class="k f" onclick={() => put('=')}>=</button><button type="button" class="k f" onclick={() => { text = ''; caret(0); }}>Clear</button>
           <button type="button" class="k pl" onclick={please}>Please</button>

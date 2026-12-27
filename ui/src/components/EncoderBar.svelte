@@ -575,9 +575,9 @@
 {/snippet}
 {#snippet stepBlock(withAll: boolean)}
   <div class="steps">
-    <button type="button" class="step" aria-label="Previous step" disabled={sb.cur === 0 && !sb.all} onclick={() => moveStep('prev')}>‹</button>
+    <button type="button" class="step" aria-label="Previous step" disabled={sb.cur === 0 && !sb.all} onclick={() => moveStep('prev')}><Icon n="left" /></button>
     <button type="button" class="step m cur" class:held={ui.stepHeld} class:ghost={sb.ghost} title="Tap: hold Step (presets fill one step each). Hold: step menu" use:swipeTile={() => stepTarget} onclick={toggleStepHeld}>{sb.text}</button>
-    <button type="button" class="step" aria-label="Next step" onclick={() => moveStep('next')}>›</button>
+    <button type="button" class="step" aria-label="Next step" onclick={() => moveStep('next')}><Icon n="right" /></button>
     {#if withAll}<button type="button" class="step" class:on={sb.all} onclick={() => moveStep('all')}>All</button>{/if}
   </div>
 {/snippet}
@@ -708,9 +708,9 @@
   <div class="popm" style="left:{Math.min(pop.x, innerWidth - 230)}px;bottom:{innerHeight - pop.y + 4}px" role="menu">
       <div class="ph dim">Selection · {selText}</div>
       <div class="row3">
-        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_prev' })}>‹ Prev</button>
+        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_prev' })}><Icon n="left" />Prev</button>
         <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_all' })}>All</button>
-        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_next' })}>Next ›</button>
+        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_next' })}>Next<Icon n="right" /></button>
       </div>
   </div>
 {/if}
