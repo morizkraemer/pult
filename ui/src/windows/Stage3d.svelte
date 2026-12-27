@@ -77,6 +77,7 @@
   const part = (v: unknown, otherwise: number) => Number(v ?? otherwise) / 100;
   const light = $derived({ beam: part(settings.beam, 100), spot: part(settings.spot, 100), room: part(settings.ambient, 30) * 10 });
   $effect(() => { post?.({ light: { ...light } }); });
+  $effect(() => { post?.({ grid: settings.grid === true }); });
   const lines = $derived((settings.lines ?? 'off') as Rig['lines']);
   $effect(() => { post?.({ lines }); });
   // MA3 Follow Preview: in Blind or Preview the window shows that instead of the stage.

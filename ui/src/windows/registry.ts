@@ -282,6 +282,8 @@ export const WINDOWS: WindowDef[] = [
         choices: () => [{ value: 'off', label: 'Off' }, { value: 'selected', label: 'Selected' }, { value: 'all', label: 'All' }] },
       { key: 'label', label: 'Text', section: 'Label', default: 'id',
         choices: () => [{ value: 'id', label: 'ID' }, { value: 'name', label: 'Name' }, { value: 'both', label: 'ID + name' }] },
+      { key: 'grid', label: 'Grid', section: 'Misc', default: false, hint: '1 m squares on the floor. Setup always shows it.',
+        choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On' }] },
       { key: 'lines', label: 'Direction lines', section: 'Misc', default: 'off', hint: 'Where fixtures point, also at dimmer 0.',
         choices: () => [{ value: 'off', label: 'Off' }, { value: 'selected', label: 'Selected' }, { value: 'all', label: 'All' }] },
       { key: 'preview', label: 'Follow Preview', section: 'Misc', default: false, hint: 'In Blind and Preview: show that, not the stage.',
