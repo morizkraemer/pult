@@ -36,11 +36,15 @@
     return trim(R ? R.to(v) : v);
   }
 
+  // Opened on a tap's release, that tap's own click lands on the veil: only a press that began there closes.
+  let veilDown = false;
+
   // A new request: fresh text with the value selected, first tab.
   $effect(() => {
     const q = r;
     if (!q) return;
     untrack(() => {
+      veilDown = false;
       ro = 0; timeRo = 's'; more = false;
       tab = tabs[0]?.[0] ?? 'specials';
       text = q.text ?? shown(q.value);
@@ -95,6 +99,7 @@
     if (!r) return;
     const n = steps(d);
     if (!n) return;
+    if (r.typed) { text = r.typed.step(text, n); calc.error = ''; return; }
     const res = parseCalc(text, { kind: r.kind });
     const by = r.kind === 'time' ? 0.1 : 1;
     const now = res.ok ? res.value : 0;
@@ -142,7 +147,7 @@
 
 {#if r}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="veil" onclick={() => calc.close()}></div>
+  <div class="veil" onpointerdown={() => (veilDown = true)} onclick={() => { if (veilDown) calc.close(); }}></div>
   <div class="calc {size}" class:notabs={!tabs.length} bind:this={el} style="left:{pos.left}px;top:{pos.top}px" role="dialog" aria-label="Calculator: {r.title}">
     <div class="ct">
       {#if r.layer && size !== 'small'}<span class="dim">[{r.layer}]</span>{/if}

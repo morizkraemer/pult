@@ -105,6 +105,8 @@ class Keyboard {
     if (this.onEnter) { this.onEnter(); return; }
     const t = this.target;
     if (t instanceof HTMLInputElement && t.form) { t.form.requestSubmit(); return; }
+    // Let go first: Enter may open the next field, which must keep the focus.
+    if (t) this.detach(t);
     t?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     t?.blur();
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backToBack, blockOf, changeCount, clampMove, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft, typeInUse } from './patch';
+import { addressEntry, backToBack, blockOf, changeCount, clampMove, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft, typeInUse } from './patch';
 import type { Fixture, FixtureType } from './types';
 
 const types: FixtureType[] = [
@@ -120,4 +120,17 @@ describe('blockOf', () => {
     expect(blockOf(types, rig, 6)).toEqual([6]);
   });
   it('an unpatched fixture is its own block', () => { expect(blockOf(types, rig, 7)).toEqual([7]); });
+});
+
+describe('addressEntry', () => {
+  it('takes an address as text, so 1.250 stays channel 250', () => {
+    for (const t of ['1.250', '2.1', '101', '']) expect(addressEntry.check(t)).toBeNull();
+    for (const t of ['1.', '1.2.3', '1.0', '1.513', '0.5', '% 50', '1 Thru 5']) expect(addressEntry.check(t)).not.toBeNull();
+  });
+  it('steps the address inside its universe', () => {
+    expect(addressEntry.step('1.250', 1)).toBe('1.251');
+    expect(addressEntry.step('2.512', 3)).toBe('2.512');
+    expect(addressEntry.step('9', -20)).toBe('1');
+    expect(addressEntry.step('', 1)).toBe('1');
+  });
 });

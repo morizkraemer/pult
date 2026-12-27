@@ -3,8 +3,8 @@
   import { scrollbar } from '../lib/scrollbar';
   import { listSelect, tapSel, type ListSelectOptions } from '../lib/listSelect';
   // Patch, built from the v4 "Patch" board on the mockups canvas, rearranged:
-  // work area on the left (types and import, universe map, one list for the new or
-  // selected fixtures; parameters and curves as tabs), the smaller patch list on the right (Moriz, 27 Dec).
+  // on the left a third for the types, the creator or the selected fixtures (parameters
+  // and curves as tabs), on the right the fixture list with the universe map (Moriz, 27 Dec).
   // Changes are staged in a draft; Apply sends one edit_batch (all or
   // nothing, Oops undoes it), Discard drops the draft.
   import { engine } from '../lib/engine.svelte';
@@ -13,6 +13,8 @@
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
   import { backToBack, blockOf, changeCount, clampMove, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, typeInUse, type DraftFixture } from '../lib/patch';
+  import { tick } from 'svelte';
+  import { addressRequest, advance, calc } from '../lib/calc.svelte';
   import { startDrag } from '../lib/drag';
   import { patchDraft } from '../lib/patchDraft.svelte';
   import { cellCount, mainOf } from '../lib/fixtureId';
@@ -162,45 +164,55 @@
   function discard() { pd.edited = false; note = null; editing = null; sel = sel.filter((id) => live.some((f) => f.id === id)); }
 
   // ── selected fixture tiles ──
+  // Numbers (FID, address) open the calculator like everywhere else; only the name is typed in place.
   let text = $state('');
   /** What the field showed when it opened: a click away with it unchanged stores nothing
-   *  (else a click on Name / FID with several fixtures selected renames / renumbers them all). */
+   *  (else a click on Name with several fixtures selected renames them all). */
   let textWas = '';
-  function startEdit(key: string) {
+  let workEl: HTMLElement | undefined = $state();
+  async function startEdit(key: string) {
     if (!selected.length) return;
-    editing = key;
-    textWas = text = key === 'fid' ? String(selected[0].id) : key === 'name' ? (one ? one.name : selected[0].name.replace(/\s*\d+$/, ''))
-      : key === 'patch' ? (selected[0].patch ? `${selected[0].patch.universe}.${selected[0].patch.address}` : '') : '';
-  }
-  function commit() {
-    const key = editing; editing = null;
     if (key === 'name') {
-      touch();
-      selected.forEach((f, i) => (f.name = one ? text : `${text.trim()} ${i + 1}`));
-    } else if (key === 'fid') {
-      const start = parseInt(text);
-      if (!(start >= 1)) return fail('IDs start at 1');
-      const others = new Set(pd.draft.filter((f) => !sel.includes(f.id)).map((f) => f.id));
-      for (let i = 0; i < selected.length; i++) if (others.has(start + i)) return fail(`Fixture ${start + i} already exists`);
-      touch();
-      const ids = selected.map((_, i) => start + i);
-      selected.forEach((f, i) => (f.id = ids[i]));
-      sel = ids;
-    } else if (key === 'patch') {
-      const p = parseAddress(text, universe);
-      if (p === undefined) return fail('Type universe.address, like 2.101, or just an address');
-      touch();
-      if (!p) { for (const f of selected) f.patch = null; return; }
-      const at = backToBack(p, selected.map((f) => footprint(types, f)));
-      selected.forEach((f, i) => (f.patch = at[i]));
-      universe = p.universe;
+      editing = key;
+      textWas = text = one ? one.name : selected[0].name.replace(/\s*\d+$/, '');
+      return;
     }
+    editing = null; changing = false;
+    await tick(); // its row may only just have come up
+    const anchor = workEl?.querySelector(`[data-field="${key}"]`)?.getBoundingClientRect();
+    if (!selected.length) return;
+    if (key === 'fid') calc.open({ title: one ? 'FID' : 'First FID', context: who, value: selected[0].id, min: 1, integer: true, anchor, apply: setIds });
+    else if (key === 'patch') calc.open(addressRequest({
+      title: 'Patch', context: who, anchor, apply: setPatch, text: selected[0].patch ? fmtAddress(selected[0].patch) : '',
+      specials: [{ label: 'Next free', run: nextFree }],
+    }));
+  }
+  function setName() {
+    editing = null; touch();
+    selected.forEach((f, i) => (f.name = one ? text : `${text.trim()} ${i + 1}`));
+  }
+  function setIds(start: number) {
+    const others = new Set(pd.draft.filter((f) => !sel.includes(f.id)).map((f) => f.id));
+    for (let i = 0; i < selected.length; i++) if (others.has(start + i)) return fail(`Fixture ${start + i} already exists`);
+    touch();
+    const ids = selected.map((_, i) => start + i);
+    selected.forEach((f, i) => (f.id = ids[i]));
+    sel = ids;
+  }
+  function setPatch(address: string) {
+    const p = parseAddress(address, universe);
+    if (p === undefined) return fail('Type universe.address, like 2.101, or just an address');
+    touch();
+    if (!p) { for (const f of selected) f.patch = null; return; }
+    const at = backToBack(p, selected.map((f) => footprint(types, f)));
+    selected.forEach((f, i) => (f.patch = at[i]));
+    universe = p.universe;
   }
   function nextFree() {
     const size = selected.reduce((n, f) => n + Math.max(1, footprint(types, f)), 0);
     const a = firstFree(types, pd.draft, universe, size, 1, 1, sel);
     if (a === null) return fail(`No room for ${size} channels in universe ${universe}`);
-    text = `${universe}.${a}`; editing = 'patch'; commit();
+    setPatch(`${universe}.${a}`);
   }
   function setType(type: string) {
     editing = null; touch();
@@ -217,7 +229,7 @@
     const on = !(inv(k) ?? false);
     for (const f of selected) { if (on) f[k] = true; else delete f[k]; }
   }
-  const keyDown = (e: KeyboardEvent) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') editing = null; };
+  const keyDown = (e: KeyboardEvent) => { if (e.key === 'Enter') setName(); if (e.key === 'Escape') editing = null; };
   const autofocus = (el: HTMLInputElement) => { el.focus(); el.select(); };
 
   const range = (ids: number[]) => (ids.length === 1 ? String(ids[0]) : ids.every((x, i) => i === 0 || x === ids[i - 1] + 1) ? `${ids[0]} thru ${ids[ids.length - 1]}` : `${ids.length} fixtures`);
@@ -364,7 +376,7 @@
       sel = sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
     }
     else if (adding) setAddAt(i + 1);
-    else if (selected.length && panel === 'fixture') { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
+    else if (selected.length && panel === 'fixture') { editing = null; setPatch(`${universe}.${i + 1}`); }
   }
   let lastTap: { id: number; before: number[]; t: number } | null = null;
   function setAddAt(address: number) { addAddr = `${universe}.${address}`; addrTouched = true; note = null; }
@@ -509,15 +521,19 @@
   };
   /** One value for the whole selection, `undefined` = none of them, `null` = they differ. */
   const across = <T,>(xs: (T | undefined)[]) => (xs.every((x) => x === xs[0]) ? xs[0] : null);
-  let paramEdit = $state<string | null>(null);
-  let paramText = $state('');
   const pkey = (p: Param) => `${p.cell}:${p.attr}`;
   /** What you type: degrees for Pan/Tilt, else percent. */
   const toInput = (p: Param, v: number) => (p.ch.physical ? Math.round(p.ch.physical[0] + (p.ch.physical[1] - p.ch.physical[0]) * v) : Math.round(v * 1000) / 10);
-  function startParam(p: Param) {
+  function startParam(p: Param, at: Element) {
     const v = across(selected.map((f) => ownOf(f, p)));
-    paramEdit = pkey(p);
-    paramText = String(toInput(p, typeof v === 'number' ? v : p.ch.default));
+    const ph = p.ch.physical;
+    calc.open({
+      title: `${p.attr} default`, context: who, unit: ph ? '°' : '%', anchor: at.getBoundingClientRect(),
+      value: toInput(p, typeof v === 'number' ? v : p.ch.default),
+      min: ph ? Math.min(...ph) : 0, max: ph ? Math.max(...ph) : 100,
+      apply: (n) => setOwn(p, Math.min(1, Math.max(0, ph ? (n - ph[0]) / (ph[1] - ph[0]) : n / 100))),
+      specials: [{ label: 'Type default', run: () => setOwn(p, null) }],
+    });
   }
   function setOwn(p: Param, v: number | null) {
     touch();
@@ -533,15 +549,6 @@
       if (Object.keys(l).length) f.default_presets = l; else delete f.default_presets;
     }
   }
-  function commitParam(p: Param) {
-    if (paramEdit !== pkey(p)) return;
-    paramEdit = null;
-    const n = parseFloat(paramText.replace(',', '.'));
-    if (!Number.isFinite(n)) return;
-    const ph = p.ch.physical;
-    const v = ph ? (n - ph[0]) / (ph[1] - ph[0]) : n / 100;
-    setOwn(p, Math.min(1, Math.max(0, v)));
-  }
   function resetAll() {
     if (!selected.length) return;
     touch();
@@ -556,7 +563,7 @@
 </script>
 
 <div class="patch">
-  <section class="win work" aria-label="Patch editor">
+  <section class="win work" aria-label="Patch editor" bind:this={workEl} data-advance={adding ? '' : undefined}>
     <div class="tabs">
       {#each TABS as t (t.id)}<button type="button" class="tab" class:on={panel === t.id} onclick={() => openPanel(t.id)}>{t.name}</button>{/each}
       <span class="who">{panel === 'fixture' ? '' : who}</span>
@@ -575,8 +582,8 @@
                   <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
                 <label class="prow"><span class="n">Count</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
                 <label class="prow"><span class="n">First FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
-                <label class="prow"><span class="n">Name</span><input bind:value={addName} oninput={() => (nameTouched = true)} spellcheck="false" /></label>
-                <label class="prow"><span class="n">Patch at</span><input class="m" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
+                <label class="prow"><span class="n">Name</span><input bind:value={addName} oninput={() => (nameTouched = true)} onkeydown={(e) => { if (e.key === 'Enter') advance(e.currentTarget); }} spellcheck="false" /></label>
+                <label class="prow"><span class="n">Patch at</span><input class="m" inputmode="decimal" data-calc-kind="address" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
               </div>
             {:else}
               <div class="cap">{who}</div>
@@ -615,7 +622,8 @@
             {/if}
           </div>
           <div class="fn one">
-            {#if adding}<button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount || 1)} fixture{addCount > 1 ? 's' : ''}</button>
+            {#if adding}<button type="button" class="tile c sel" data-advance-end disabled={!typeSel || !addMode} onclick={add}
+              onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } /* else the command line takes it */ }}>Add {Math.max(1, addCount || 1)} fixture{addCount > 1 ? 's' : ''}</button>
             {:else}<button type="button" class="tile c" onclick={startNew}>New fixtures…</button>{/if}
           </div>
       {/if}
@@ -691,12 +699,7 @@
                     <td>{p.attr}</td>
                     <td class="m dim">{one ? dmxAt(one, p) : `+${p.ch.offset + 1}`}</td>
                     <td class="m dim">{valueText(p.ch, p.ch.default)}</td>
-                    {#if paramEdit === pkey(p)}
-                      <td class="ed"><input class="m" bind:value={paramText} use:autofocus onblur={() => commitParam(p)}
-                        onkeydown={(e) => { if (e.key === 'Enter') commitParam(p); if (e.key === 'Escape') paramEdit = null; }} />{p.ch.physical ? '°' : '%'}</td>
-                    {:else}
-                      <td class="m dv" onclick={() => startParam(p)}>{own === null ? 'mixed' : own === undefined ? '' : valueText(p.ch, own)}</td>
-                    {/if}
+                    <td class="m dv" onclick={(e) => startParam(p, e.currentTarget)}>{own === null ? 'mixed' : own === undefined ? '' : valueText(p.ch, own)}</td>
                     <td class:dim={link === null}>{link === null ? 'mixed' : presetLabel(link)}</td>
                     <td class="rs">{#if own !== undefined}<button type="button" class="kind" onclick={() => setOwn(p, null)} aria-label="Back to the type's default">Reset</button>{/if}</td>
                   </tr>
@@ -777,11 +780,9 @@
 {#snippet field(key: string, label: string, value: string)}
   {#if editing === key}
     <label class="prow on"><span class="n">{label}</span>
-      <input class={key === 'name' ? '' : 'm'} bind:value={text} use:autofocus onkeydown={keyDown} onblur={() => { if (editing !== key) return; if (text === textWas) editing = null; else commit(); }} spellcheck="false"
-        placeholder={key === 'patch' ? 'universe.address, empty = unpatch' : ''} />
-      {#if key === 'patch'}<button type="button" class="kind" onmousedown={(e) => e.preventDefault()} onclick={nextFree}>Next free</button>{/if}</label>
+      <input bind:value={text} use:autofocus onkeydown={keyDown} onblur={() => { if (editing !== key) return; if (text === textWas) editing = null; else setName(); }} spellcheck="false" /></label>
   {:else}
-    <button type="button" class="prow" onclick={() => startEdit(key)}><span class="n">{label}</span><span class="l">{value}</span></button>
+    <button type="button" class="prow" data-field={key} onclick={() => startEdit(key)}><span class="n">{label}</span><span class="l">{value}</span></button>
   {/if}
 {/snippet}
 
@@ -878,8 +879,7 @@
   .plist tr { cursor: default; }
   .plist tr.own td { color: var(--bright); }
   .plist tr.own td.dv { color: var(--sel); }
-  .plist td.dv { cursor: text; min-width: 56px; }
-  .plist td.ed input { width: 56px; height: 22px; background: #0d0d0d; border: 1px solid var(--sel-edge); color: var(--bright); border-radius: 2px; padding: 0 4px; font-size: 12px; }
+  .plist td.dv { cursor: pointer; min-width: 56px; }
   .plist td.rs { width: 1%; padding-top: 0; padding-bottom: 0; }
   .plist td.rs .kind { height: 22px; }
   .plist td { height: 26px; }

@@ -146,6 +146,23 @@ export function typeInUse(live: Fixture[], draft: DraftFixture[], type: string):
 
 export const fmtAddress = (p: Fixture['patch']) => (p ? `${p.universe}.${String(p.address).padStart(3, '0')}` : '–');
 
+/** Typing a DMX address in the calculator. */
+export const addressEntry = {
+  /** What is wrong with a typed address, or null (empty = unpatched is fine). */
+  check(text: string): string | null {
+    const p = parseAddress(text, 1);
+    if (p === undefined) return 'Type universe.address, like 2.101, or just an address';
+    if (p && (p.universe < 1 || p.address < 1 || p.address > 512)) return 'Universes start at 1, addresses go from 1 to 512';
+    return null;
+  },
+  /** A browse encoder steps the address, not the universe. */
+  step(text: string, n: number): string {
+    const p = parseAddress(text, 1) ?? { universe: 1, address: 1 - n };
+    const a = Math.max(1, Math.min(512, p.address + n));
+    return text.includes('.') ? `${p.universe}.${a}` : String(a);
+  },
+};
+
 /** Accepts "1.15", "15" (universe from `defUniverse`), or "" / "-" for unpatched. */
 export function parseAddress(text: string, defUniverse: number): Fixture['patch'] | undefined {
   const t = text.trim();
