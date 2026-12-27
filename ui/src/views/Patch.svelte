@@ -37,7 +37,6 @@
     { id: 'fixture', name: 'Fixture' }, { id: 'add', name: 'Add fixtures' }, { id: 'params', name: 'Parameter list' }, { id: 'curves', name: 'DMX curves' },
   ];
   const openPanel = (id: PanelId) => { panel = id; editing = null; };
-  let typesOpen = $state(true);
   let panel = $state<PanelId>('fixture');
   let editing = $state<string | null>(null);
   let note = $state<{ text: string; error: boolean } | null>(null);
@@ -92,9 +91,8 @@
   const typeInfo = (id: string) => {
     const t = typeOf(id)!;
     const chs = [...new Set(t.modes.map((m) => m.footprint))].join('/');
-    const n = pd.draft.filter((f) => f.fixture_type === id).length;
     const cells = [...new Set(t.modes.map((m) => cellCount(m)).filter((c) => c > 0))].join('/');
-    return `${t.modes.length > 1 ? `${t.modes.length} modes · ` : ''}${chs} ch${cells ? ` · ${cells} cells` : ''} · ${n} patched`;
+    return `${t.modes.length > 1 ? `${t.modes.length} modes · ` : ''}${chs} ch${cells ? ` · ${cells} cells` : ''}`;
   };
 
   // Shared list gestures (lib/listSelect): tap selects one fixture, drag a
@@ -252,14 +250,13 @@
     panel = 'fixture';
   }
 
-  /** Takes the selected type out of the show (not out of the library). At once, like the imports; Oops undoes it. */
-  async function removeType() {
-    if (!typeOf(typeSel)) return fail('Select a fixture type first');
-    const name = typeName(typeSel);
-    const used = typeInUse(live, pd.draft, typeSel);
+  /** Takes a type out of the show (not out of the library). At once, like the imports; Oops undoes it. */
+  async function removeType(id: string) {
+    const name = typeName(id);
+    const used = typeInUse(live, pd.draft, id);
     if (used) return fail(`${name}: ${used}`);
     try {
-      await engine.send({ cmd: 'edit', op: 'delete_fixture_type', id: typeSel });
+      await engine.send({ cmd: 'edit', op: 'delete_fixture_type', id });
       note = { text: `Removed ${name} from the show. Oops undoes it.`, error: false };
     } catch (e) { fail((e as Error).message); }
   }
@@ -438,21 +435,8 @@
       <!-- Everything for new fixtures in one place: pick or import a type, then patch it beside it. -->
       <div class="addp">
         <div class="col">
-          <div class="cap">
-            <button type="button" class="foldcap" class:open={typesOpen} aria-expanded={typesOpen} onclick={() => (typesOpen = !typesOpen)}>Already in this show <span>{types.length}</span></button>
-            {#if typesOpen}<button type="button" class="kind" disabled={!types.length} onclick={removeType}>Remove type from show</button>{/if}
-          </div>
-          {#if typesOpen}
-            <div class="types" use:scrollbar>
-              {#each types as t (t.id)}
-                <button type="button" class="tile" class:sel={t.id === typeSel} onclick={() => (typeSel = t.id)}>
-                  <span class="l">{t.manufacturer} {t.name}</span><span class="n">{typeInfo(t.id)}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-          <div class="cap">Import a new type</div>
-          <FixtureLibrary onAdded={(id) => (typeSel = id)} />
+          <FixtureLibrary {types} bind:picked={typeSel} info={typeInfo} onremove={removeType}
+            patched={(id) => pd.draft.filter((f) => f.fixture_type === id).length} />
         </div>
         <div class="col">
           <div class="cap">New fixtures</div>
@@ -695,20 +679,12 @@
   .addp { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .col { min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
   .col + .col { border-left: 1px solid var(--line); }
-  .col > :global(.lib) { flex: 1 1 200px; }
-  .foldcap { display: flex; align-items: center; gap: 7px; flex: 1; min-height: 30px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
-  .foldcap::before { content: ''; border-left: 7px solid #8a8a8a; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
-  .foldcap.open::before { transform: rotate(90deg); }
-  .foldcap span { font-weight: 400; color: #8a8a8a; }
+  .col > :global(.lib) { flex: 1; }
   .cap { flex: none; display: flex; align-items: center; min-height: 30px; padding: 4px 8px; font-size: 12px; font-weight: 700; color: var(--bright); }
   .addp .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .uni { flex: none; margin-top: 8px; border-top: 1px solid var(--line); }
   .uh { display: flex; align-items: center; gap: 8px; padding: 6px 8px 0; font-size: 12px; color: #a8a8a8; }
   .uh b { color: var(--bright); }
-  .types { flex: 0 1 auto; max-height: 40%; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 0 3px 3px; }
-  .types .tile { height: 36px; flex: none; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
-  .types .tile .l { font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .types .tile .n { flex: none; }
   .pt { height: 100%; display: flex; flex-direction: column; }
   .scroll { flex: 1; min-height: 0; overflow: auto; }
   tr { cursor: pointer; }
@@ -787,8 +763,7 @@
   @container (max-width: 620px) {
     .addp { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow-y: auto; }
     .col { overflow: visible; }
-    .col > :global(.lib) { flex: none; }
-    .types { flex: none; max-height: 160px; }
+    .col > :global(.lib) { flex: none; max-height: 340px; }
     .col + .col { border-left: 0; border-top: 1px solid var(--line); }
     .tab { padding: 0 9px; }
     .who { display: none; }
