@@ -38,6 +38,9 @@
     { id: 'fixture', name: 'Fixtures' }, { id: 'params', name: 'Parameter list' }, { id: 'curves', name: 'DMX curves' },
   ];
   const openPanel = (id: PanelId) => { panel = id; editing = null; };
+  // The library takes the fixture list's place while a type is chosen: for the
+  // new fixtures, or for the selected ones (Moriz, 27 Dec: one list, not two).
+  let choosing = $state<'new' | 'change' | null>(null);
   let panel = $state<PanelId>('fixture');
   let editing = $state<string | null>(null);
   let note = $state<{ text: string; error: boolean } | null>(null);
@@ -88,7 +91,14 @@
   /** Nothing selected = the details list is the form for new fixtures. */
   const adding = $derived(!selected.length);
 
-  // The type picked in Add fixtures.
+  // Selecting fixtures (on the map), clearing them or leaving the page ends the choice.
+  $effect(() => { if (panel !== 'fixture' || (choosing === 'new') !== adding) choosing = null; });
+  function pickType(id: string) {
+    if (choosing === 'change') setType(id); else typeSel = id;
+    choosing = null;
+  }
+
+  // The type for new fixtures.
   $effect(() => { if (!types.some((t) => t.id === typeSel)) typeSel = types[0]?.id ?? ''; });
   $effect(() => { if (one) typeSel = one.fixture_type; });
   const typeInfo = (id: string) => {
@@ -108,7 +118,8 @@
     const key = td ? COL_EDIT[td.cellIndex] : undefined;
     if (key === 'params') { panel = 'params'; editing = null; return; }
     panel = 'fixture';
-    if (key === 'type' || key === 'mode') editing = key;
+    if (key === 'type') changeType();
+    else if (key === 'mode') editing = key;
     else if (key) startEdit(key);
   }
   const rowSel: ListSelectOptions = {
@@ -131,7 +142,7 @@
   function remove() { if (!selected.length) return fail('Select fixtures first'); touch(); pd.draft = pd.draft.filter((f) => !sel.includes(f.id)); sel = []; }
   function changeType() {
     if (!selected.length) return fail('Select fixtures first');
-    panel = 'fixture'; editing = 'type';
+    panel = 'fixture'; editing = null; choosing = 'change';
   }
   function repatch() { if (!selected.length) return fail('Select fixtures first'); panel = 'fixture'; startEdit('patch'); }
   async function apply() {
@@ -235,7 +246,7 @@
     const a = firstFree(types, pd.draft, universe, addSize, Math.max(1, addCount)) ?? firstFree(types, pd.draft, universe, addSize, 1);
     addAddr = a === null ? '' : `${universe}.${a}`;
   });
-  /** Back to the new-fixtures form: from its key, or by picking a type. */
+  /** Back to the new-fixtures form. */
   function startNew() { sel = []; panel = 'fixture'; editing = null; idTouched = nameTouched = addrTouched = false; }
   function add() {
     const n = Math.max(1, Math.min(512, Math.floor(addCount)));
@@ -545,21 +556,14 @@
       <span class="who">{panel === 'fixture' ? '' : who}</span>
     </div>
     {#if panel === 'fixture'}
-      <!-- Nothing here moves when the selection changes: types, map, then one list
+      <!-- Nothing here moves when the selection changes: the map, then one list
            that is the new-fixtures form or the selected fixtures (Moriz, 27 Dec). -->
-      <div class="addp">
-        <div class="col">
-          <FixtureLibrary {types} bind:picked={typeSel} info={typeInfo} onremove={removeType} onpick={startNew}
-            patched={(id) => pd.draft.filter((f) => f.fixture_type === id).length} />
-        </div>
-        <div class="col mid">
           {@render universeMap()}
           <div class="body" use:scrollbar>
             {#if adding}
               <div class="cap">New fixtures</div>
               <div class="props">
-                <label class="prow"><span class="n">Type</span>
-                  <Select label="Fixture type" bind:value={typeSel} placeholder="pick a type" options={types.map((t) => ({ value: t.id, label: `${t.manufacturer} ${t.name}` }))} /></label>
+                <button type="button" class="prow" class:sel={choosing === 'new'} onclick={() => (choosing = choosing ? null : 'new')}><span class="n">Type</span><span class="l">{typeSel ? typeName(typeSel) : 'pick a type'}</span><span class="go">›</span></button>
                 <label class="prow"><span class="n">Mode</span>
                   <Select label="Mode" bind:value={addMode} options={modesOf(typeSel).map((m) => ({ value: m.name, label: `${m.name} · ${m.footprint} ch` }))} /></label>
                 <label class="prow"><span class="n">Count</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
@@ -573,13 +577,7 @@
                 {@render field('fid', 'FID', range(selected.map((f) => f.id)))}
                 {@render field('name', 'Name', one ? one.name : `${selected[0].name.replace(/\s*\d+$/, '')} 1…${selected.length}`)}
                 {@render field('patch', 'Patch', patchText)}
-                {#if editing === 'type'}
-                  <label class="prow on"><span class="n">Type</span>
-                    <Select label="Fixture type" autoOpen value={selType ?? undefined} placeholder="mixed" onchange={(v) => setType(v)} onclose={() => (editing = null)}
-                      options={types.map((t) => ({ value: t.id, label: `${t.manufacturer} ${t.name}` }))} /></label>
-                {:else}
-                  <button type="button" class="prow" onclick={() => (editing = 'type')}><span class="n">Type</span><span class="l">{selType ? typeOf(selType)?.name ?? selType : 'mixed'}</span></button>
-                {/if}
+                <button type="button" class="prow" class:sel={choosing === 'change'} onclick={() => { if (choosing) choosing = null; else changeType(); }}><span class="n">Type</span><span class="l">{selType ? typeName(selType) : 'mixed'}</span><span class="go">›</span></button>
                 {#if editing === 'mode' && selType}
                   <label class="prow on"><span class="n">Mode</span>
                     <Select label="Mode" autoOpen value={selMode ?? undefined} placeholder="mixed" onchange={(v) => setMode(v)} onclose={() => (editing = null)}
@@ -613,8 +611,6 @@
             {#if adding}<button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount || 1)} fixture{addCount > 1 ? 's' : ''}</button>
             {:else}<button type="button" class="tile c" onclick={startNew}>New fixtures…</button>{/if}
           </div>
-        </div>
-      </div>
     {:else if panel === 'curves'}
       <div class="wb" use:scrollbar>
         <div class="cpool">
@@ -709,7 +705,14 @@
     {/if}
   </section>
 
-  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:2 1 0;min-width:300px">
+  {#if choosing}
+    <Window title="Fixture type" info={choosing === 'new' ? 'for new fixtures' : `for ${who}`} style="flex:2 1 0;min-width:0">
+      {#snippet right()}<button type="button" class="kind" onclick={() => (choosing = null)}>✕ Back to patch</button>{/snippet}
+      <FixtureLibrary {types} picked={(choosing === 'new' ? typeSel : selType) ?? ''} info={typeInfo} onremove={removeType} onpick={pickType}
+        patched={(id) => pd.draft.filter((f) => f.fixture_type === id).length} />
+    </Window>
+  {:else}
+  <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:2 1 0;min-width:0">
     {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
     <div class="pt">
       <div class="scroll" use:scrollbar bind:this={listEl}>
@@ -734,7 +737,7 @@
             {#each deleted as f (f.id)}
               <tr class="gone"><td class="m">{f.id}</td><td>{f.name}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td><td class="m">{fmtAddress(f.patch)}</td><td></td><td></td><td></td><td></td><td class="st err">deleted</td></tr>
             {/each}
-            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Pick a type on the left, then Add.</td></tr>{/if}
+            {#if !pd.draft.length && !deleted.length}<tr><td colspan="10" class="dim">No fixtures yet. Set them up on the left, then Add.</td></tr>{/if}
           </tbody>
         </table>
       </div>
@@ -749,6 +752,7 @@
       </div>
     </div>
   </Window>
+  {/if}
 </div>
 
 {#snippet universeMap()}
@@ -782,23 +786,20 @@
 
 <style>
   .patch { flex: 1; min-height: 0; display: flex; gap: 2px; }
-  .work { flex: 3 1 0; min-width: 0; container-type: inline-size; }
+  .patch :global(.lib) { height: 100%; }
+  .work { flex: 1 1 0; min-width: 330px; container-type: inline-size; }
   .tabs { display: flex; align-items: center; flex: none; padding: 0 6px; background: #1a1a1a; border-bottom: 1px solid var(--line); overflow: hidden; }
   .tab { height: 38px; flex: none; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 14px; white-space: nowrap; }
   .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
   .who { margin-left: auto; padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #a8a8a8; }
-  .addp { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .col { min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
-  .col + .col { border-left: 1px solid var(--line); }
-  .col > :global(.lib) { flex: 1; }
   .cap { flex: none; display: flex; align-items: center; min-height: 30px; padding: 4px 8px; font-size: 12px; font-weight: 700; color: var(--bright); }
-  .mid { overflow: hidden; }
   .body { flex: 1; min-height: 0; overflow-y: auto; }
   .uni { flex: none; border-bottom: 1px solid var(--line); }
   /* Details as a list: name left, value right, the whole row is the target. */
   .prow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; box-sizing: border-box; padding: 0 8px; border: 0; border-top: 1px solid #1f1f1f; background: none; font: inherit; font-size: 13px; text-align: left; color: var(--bright); }
   .prow .n { flex: none; width: 104px; color: #8a8a8a; font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; }
   .prow .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .prow .go { color: #8a8a8a; }
   .prow.sel .l { color: var(--sel); }
   .prow.ro .l { color: #a8a8a8; }
   button.prow:hover:not(:disabled) { background: #181818; }
@@ -891,13 +892,11 @@
   .fold:hover { color: #d0d0d0; }
   .kids { margin-left: 6px; font-size: 11px; color: #6a6a6a; }
   .help { padding: 6px 10px; font-size: 11px; line-height: 1.5; color: #a8a8a8; }
-  @container (max-width: 620px) {
-    .addp { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow-y: auto; }
-    .col, .body { overflow: visible; }
-    .mid { order: -1; }
-    .col > :global(.lib) { flex: none; max-height: 340px; }
-    .col + .col { border-left: 0; border-top: 1px solid var(--line); }
-    .tab { padding: 0 9px; }
+  .probe input { min-width: 0; }
+  @container (max-width: 420px) {
+    .tab { padding: 0 8px; font-size: 12px; }
     .who { display: none; }
+    .acts { flex-direction: column; }
+    .acts .tile { flex: none; }
   }
 </style>

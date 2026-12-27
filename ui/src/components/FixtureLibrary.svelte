@@ -4,14 +4,15 @@
   // everything that can be added (this machine, Pult's own library in
   // fixtures/, Open Fixture Library, GDTF Share). One search filters both.
   // Tapping a library row downloads it if needed (the engine does that) and
-  // copies it into the show, so the show never needs the internet again; the
-  // row then moves up to "In this show", picked.
+  // copies it into the show, so the show never needs the internet again, and
+  // hands it to the caller (Patch shows this list while a type is chosen).
+  import { onDestroy } from 'svelte';
   import Select from './Select.svelte';
   import { engine } from '../lib/engine.svelte';
   import type { FixtureType, LibraryHit, LibrarySearchResult, LibrarySettings, LibrarySource } from '../lib/types';
 
-  let { types, picked = $bindable(), info, patched, onremove, onpick }: {
-    types: FixtureType[]; picked: string; info: (id: string) => string; patched: (id: string) => number; onremove: (id: string) => void; onpick?: () => void;
+  let { types, picked, info, patched, onremove, onpick }: {
+    types: FixtureType[]; picked: string; info: (id: string) => string; patched: (id: string) => number; onremove: (id: string) => void; onpick: (id: string) => void;
   } = $props();
 
   const SOURCE_LABEL: Record<LibrarySource, string> = { local: 'This machine', pult: 'Pult library', ofl: 'Open Fixture Library', gdtf_share: 'GDTF Share', file: 'File' };
@@ -59,20 +60,21 @@
     return () => clearTimeout(timer);
   });
 
+  // Closed while a download was running: the type is in the show, but nobody asks for it any more.
+  let gone = false;
+  onDestroy(() => (gone = true));
   /** Waits until the show broadcast carries the new type, then picks it. */
   function announce(id: string) {
     const t0 = Date.now();
     const tick = () => {
-      if (inShow(id) || Date.now() - t0 > 3000) { picked = id; open = true; onpick?.(); }
+      if (gone) return;
+      if (inShow(id) || Date.now() - t0 > 3000) onpick(id);
       else setTimeout(tick, 50);
     };
     tick();
   }
 
-  function done(data: { fixture_type: string }) {
-    announce(data.fixture_type);
-    search(); // the picked type leaves the library part
-  }
+  const done = (data: { fixture_type: string }) => announce(data.fixture_type);
 
   async function use(h: LibraryHit) {
     busy = hitKey(h);
@@ -172,7 +174,7 @@
       {#if open}
         {#each mine as t (t.id)}
           <div class="row" class:sel={t.id === picked}>
-            <button type="button" class="hit" onclick={() => { picked = t.id; onpick?.(); }}>
+            <button type="button" class="hit" onclick={() => onpick(t.id)}>
               <span class="nm">{t.manufacturer} <b>{t.name}</b></span><span class="d">{info(t.id)}</span>
             </button>
             {#if patched(t.id)}<span class="src">{patched(t.id)} patched</span>
