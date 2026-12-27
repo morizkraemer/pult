@@ -182,6 +182,8 @@
     {#if searching}<div class="pad dim">Searching…</div>
     {:else if result && !hits.length}<div class="pad dim">{query.trim() ? 'Nothing more found.' : 'Type a name to search online.'}</div>{/if}
     {#each down as [s, e]}<div class="pad dim" title={e}>{SOURCE_LABEL[s]} can't be reached right now.</div>{/each}
+    <!-- GDTF Share's API terms ask for the credit; it ends the list instead of crowding the keys. -->
+    <div class="credit">Types from Open Fixture Library (MIT) and GDTF Share · Powered by GDTF</div>
   </div>
 
   {#if showLogin}
@@ -194,10 +196,9 @@
     <div class="pad dim">Free account at gdtf-share.com. Stored only on this machine, never in a show.</div>
   {/if}
   <div class="foot">
-    <button type="button" class="tile c sm" onclick={() => fileInput.click()} disabled={busy !== null}>{busy === 'file' ? 'Importing…' : 'Import .gdtf file'}</button>
-    <button type="button" class="tile c sm" class:sel={showLogin} onclick={openLogin}>{noLogin ? 'Log in to GDTF Share' : 'GDTF Share login'}</button>
+    <button type="button" class="tile c" onclick={() => fileInput.click()} disabled={busy !== null}>{busy === 'file' ? 'Importing…' : 'Import .gdtf file'}</button>
+    <button type="button" class="tile c" class:sel={showLogin} onclick={openLogin}>{noLogin ? 'Log in to GDTF Share' : 'GDTF Share login'}</button>
     <input bind:this={fileInput} type="file" accept=".gdtf" hidden onchange={importFile} />
-    <span class="dim">Open Fixture Library (MIT) · Powered by GDTF</span>
   </div>
 </div>
 
@@ -228,6 +229,8 @@
   .pad { padding: 8px; font-size: 11px; }
   .sm { height: 36px; padding: 0 10px; font-size: 12px; flex: none; }
   .tile:disabled { opacity: .35; }
-  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px 6px; border-top: 1px solid var(--line); flex: none; }
-  .foot span { margin-left: auto; padding-left: 8px; font-size: 10px; }
+  .credit { padding: 10px 8px; font-size: 10px; color: #6a6a6a; }
+  /* Same key row as under the patch list, so both line up. */
+  .foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 3px; border-top: 1px solid var(--line); flex: none; }
+  .foot .tile { height: 46px; }
 </style>
