@@ -116,10 +116,13 @@
     <div class="foot dim">Backup, Patch, Output configuration, Input mapping, Network and Configure display are in the Menu, not windows.</div>
   </div>
 {:else if p?.kind === 'settings' && win}
-  <div class="pop" role="dialog" aria-label="Window settings">
+  {@const beside = def?.panel ? screens.screen.grid.cols - win.x - win.w - win.x : null}
+  <!-- A window with a panel is seen changing: the pop-up opens beside it. -->
+  <div class="pop" class:right={beside !== null && beside > 0} class:left={beside !== null && beside <= 0} role="dialog" aria-label="Window settings">
     <div class="ph">Settings · {def?.title?.(win, engine.show) ?? def?.name ?? win.type}<span style="flex:1"></span>
       <button type="button" class="btn red" onclick={() => screens.deleteWindow(win.id)}>Delete window</button>
       <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    {#if def?.panel}{@const Panel = def.panel}<Panel {win} />{/if}
     {#each sections as sec (sec.name)}
       {#if sec.name}<div class="sec">{sec.name}</div>{/if}
       {#each sec.defs as d (d.key)}
@@ -222,8 +225,8 @@
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
   /* One fixed size: switching tabs never resizes it. */
   .pop.add { height: min(560px, 80vh); max-height: none; overflow: hidden; }
-  .pop.add.right { left: auto; right: 1%; transform: none; }
-  .pop.add.left { left: 1%; transform: none; }
+  .pop.right { left: auto; right: 1%; transform: none; }
+  .pop.left { left: 1%; transform: none; }
   .pop.store { width: min(520px, 94vw); }
   /* One fixed size: opening a key list or a master grid never resizes it. */
   .pop.ex { width: min(820px, 96vw); height: min(560px, 88vh); max-height: none; overflow: hidden; }
