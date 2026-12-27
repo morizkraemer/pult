@@ -257,9 +257,10 @@
   let addFlips = $state<Partial<Record<Flip, true>>>({});
   let addCurve = $state(''); // curve id, '' = the type's own
   const addModeDef = $derived(modesOf(typeSel).find((m) => m.name === addMode));
-  const addHas = (attr: string) => !!addModeDef?.channels.some((c) => c.attribute === attr);
-  const addFlipRows = $derived(([['invert_pan', 'Pan invert', addHas('Pan')], ['invert_tilt', 'Tilt invert', addHas('Tilt')], ['reverse_cells', 'Reverse cells', cellCount(addModeDef) > 0]] as [Flip, string, boolean][]).filter((r) => r[2]));
-  const addDims = $derived(!!addModeDef?.virtual_dimmer || addHas('Dimmer'));
+  const has = (m: typeof addModeDef, attr: string) => !!m?.channels.some((c) => c.attribute === attr);
+  /** Which of the flips a mode has any use for. */
+  const canFlip = (m: typeof addModeDef, k: Flip) => (k === 'reverse_cells' ? cellCount(m) > 0 : has(m, k === 'invert_pan' ? 'Pan' : 'Tilt'));
+  const addDims = $derived(!!addModeDef?.virtual_dimmer || has(addModeDef, 'Dimmer'));
   function resetAdd() { idTouched = nameTouched = addrTouched = false; addFlips = {}; addCurve = ''; }
   const addSize = $derived(footprint(types, { fixture_type: typeSel, mode: addMode }));
   $effect(() => { if (!idTouched) addId = freeIds(pd.draft, Math.max(0, ...pd.draft.map((f) => f.id)) + 1, Math.max(1, addCount)); });
@@ -282,7 +283,7 @@
     const made: DraftFixture[] = Array.from({ length: n }, (_, i) => ({
       id: addId + i, name: n > 1 ? `${addName} ${i + 1}` : addName, fixture_type: typeSel, mode: addMode,
       patch: p ? at[i] : null,
-      ...Object.fromEntries(addFlipRows.filter(([k]) => addFlips[k]).map(([k]) => [k, true])),
+      ...Object.fromEntries((Object.keys(addFlips) as Flip[]).filter((k) => canFlip(addModeDef, k)).map((k) => [k, true])),
       ...(addDims && addCurve ? { dmx_curves: { Dimmer: +addCurve } } : {}),
     }));
     pd.draft = [...pd.draft, ...made];
@@ -596,9 +597,7 @@
                 <label class="prow"><span class="n">Count</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
                 <label class="prow"><span class="n">First FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
                 <label class="prow"><span class="n">Patch at</span><input class="m" inputmode="decimal" data-calc-kind="address" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
-                {#each addFlipRows as [k, label] (k)}
-                  <button type="button" class="prow" class:sel={addFlips[k]} onclick={() => { if (addFlips[k]) delete addFlips[k]; else addFlips[k] = true; }}><span class="n">{label}</span><span class="l">{addFlips[k] ? (k === 'reverse_cells' ? 'Yes · last cell first' : 'Yes') : 'No'}</span></button>
-                {/each}
+                {@render flips((k) => canFlip(addModeDef, k), (k) => !!addFlips[k], (k) => { if (addFlips[k]) delete addFlips[k]; else addFlips[k] = true; })}
                 {#if addDims}
                   <label class="prow"><span class="n">Dimmer curve</span>
                     <Select label="Dimmer curve" bind:value={addCurve} options={[{ value: '', label: `${typeCurve} (type)` }, ...curves.map((c) => ({ value: String(c.id), label: c.name }))]} /></label>
@@ -619,20 +618,13 @@
                   <button type="button" class="prow" disabled={!selType} onclick={() => (editing = 'mode')}><span class="n">Mode</span><span class="l">{selMode ? `${selMode} · ${footprint(types, selected[0])} ch` : 'mixed'}</span></button>
                 {/if}
                 <div class="prow ro"><span class="n">Groups</span><span class="l">{one ? groupsOf(one.id) || '–' : '…'}</span></div>
-                {#each [['invert_pan', 'Pan invert'], ['invert_tilt', 'Tilt invert']] as const as [k, label]}
-                  {@const v = inv(k)}
-                  <button type="button" class="prow" class:sel={v === true} onclick={() => toggleInvert(k)}><span class="n">{label}</span><span class="l">{v === null ? 'mixed' : v ? 'Yes' : 'No'}</span></button>
-                {/each}
+                {@render flips((k) => (k === 'reverse_cells' ? selected.every((f) => canFlip(modeOf(f), k)) : selected.some((f) => canFlip(modeOf(f), k))), inv, toggleInvert)}
                 <button type="button" class="prow" onclick={() => { curveAttr = 'Dimmer'; const c = one ? curveOf(one, modeOf(one), 'Dimmer') : null; if (c) curveSel = c.id; panel = 'curves'; }}>
                   <span class="n">Dimmer curve</span><span class="l">{selCurve ?? 'mixed'}</span></button>
                 <button type="button" class="prow" class:sel={selOwn.length > 0} onclick={() => { panel = 'params'; editing = null; }}>
                   <span class="n">Parameter list</span><span class="l">{selOwn.length ? `Own default: ${selOwn.join(', ')}` : 'Type defaults'}</span></button>
                 {#if one && cellsOf(one)}
                   <div class="prow ro"><span class="n">Cells</span><span class="l">{cellsOf(one)} · {one.id}.1 thru {one.id}.{cellsOf(one)}</span></div>
-                {/if}
-                {#if selected.length && selected.every((f) => cellsOf(f) > 0)}
-                  {@const v = inv('reverse_cells')}
-                  <button type="button" class="prow" class:sel={v === true} onclick={() => toggleInvert('reverse_cells')}><span class="n">Reverse cells</span><span class="l">{v === null ? 'mixed' : v ? 'Yes · last cell first' : 'No'}</span></button>
                 {/if}
                 {#if one?.position}
                   <div class="prow ro"><span class="n">Stage position</span><span class="l">x {one.position[0].toFixed(1)} · y {one.position[1].toFixed(1)}</span></div>
@@ -797,6 +789,19 @@
   </div>
 {/snippet}
 
+<!-- Yes / no settings: one row of keys, lit = on, a lit frame only = the selection differs (Moriz, 27 Dec). -->
+{#snippet flips(can: (k: Flip) => boolean, on: (k: Flip) => boolean | null, flip: (k: Flip) => void)}
+  {#each [['Invert', [['invert_pan', 'Pan'], ['invert_tilt', 'Tilt']]], ['Reverse', [['reverse_cells', 'Cells']]]] as [string, [Flip, string][]][] as [label, keys] (label)}
+    {@const shown = keys.filter(([k]) => can(k))}
+    {#if shown.length}
+      <div class="prow"><span class="n">{label}</span>
+        <div class="keys">{#each shown as [k, name] (k)}{@const v = on(k)}
+          <button type="button" class="tile c" class:sel={v === true} class:mix={v === null} aria-pressed={v === null ? 'mixed' : v} aria-label="{label} {name}" onclick={() => flip(k)}>{name}{v === null ? ' · mixed' : ''}</button>{/each}</div>
+      </div>
+    {/if}
+  {/each}
+{/snippet}
+
 {#snippet field(key: string, label: string, value: string)}
   {#if editing === key}
     <label class="prow on"><span class="n">{label}</span>
@@ -823,6 +828,10 @@
   .prow .l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .cap .kind { height: 36px; padding: 0 12px; font-size: 12px; }
   .cap .t { margin-left: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .keys { flex: 1; min-width: 0; display: flex; gap: 2px; margin-left: -7px; }
+  .keys .tile { flex: 1; height: 38px; min-width: 0; padding: 0 6px; font-size: 13px; }
+  .keys .tile:not(.sel) { color: #a8a8a8; }
+  .keys .tile.mix { border-color: var(--sel-edge); color: var(--sel); }
   .prow .go { color: #8a8a8a; }
   .prow.sel .l { color: var(--sel); }
   .prow.ro .l { color: #a8a8a8; }
