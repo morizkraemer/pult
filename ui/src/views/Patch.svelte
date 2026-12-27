@@ -269,14 +269,14 @@
   // new fixtures while adding, else the selection), darker for the rest of
   // what is staged.
   const STAGED = '#8f7a35';
-  type MapCell = { color: string; title: string; id: number | null; isNew: boolean; start: boolean };
+  type MapCell = { color: string; title: string; id: number | null; isNew: boolean; fid: number | null; label: string; join: boolean };
   /** Where Add would put the new fixtures right now. */
   const preview = $derived.by(() => {
     const p = panel === 'add' && addSize ? parseAddress(addAddr, universe) : null;
     return p ? backToBack(p, Array(Math.max(1, Math.min(512, Math.floor(addCount) || 1))).fill(addSize)) : [];
   });
   const cells = $derived.by(() => {
-    const out: MapCell[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null, isNew: false, start: false }));
+    const out: MapCell[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null, isNew: false, fid: null, label: '', join: false }));
     for (const f of pd.draft) {
       const p = f.patch;
       if (!p || p.universe !== universe) continue;
@@ -284,8 +284,8 @@
       for (let i = 0; i < footprint(types, f) && p.address - 1 + i < 512; i++) {
         const c = out[p.address - 1 + i];
         out[p.address - 1 + i] = c.id !== null
-          ? { ...c, color: 'var(--warn)', title: `${p.address + i}: ${c.id} and ${f.id} overlap`, id: f.id }
-          : { ...c, color, title: `${p.address + i}: ${f.id} ${f.name}`, id: f.id };
+          ? { ...c, color: 'var(--warn)', title: `${p.address + i}: ${c.id} and ${f.id} overlap`, id: f.id, fid: f.id, label: i === 0 ? String(f.id) : '' }
+          : { ...c, fid: f.id, label: i === 0 ? String(f.id) : '', color, title: `${p.address + i}: ${f.id} ${f.name}`, id: f.id };
       }
     }
     preview.forEach((p, k) => {
@@ -293,11 +293,13 @@
       for (let i = 0; i < addSize && p.address - 1 + i < 512; i++) {
         const c = out[p.address - 1 + i];
         out[p.address - 1 + i] = {
-          color: c.id !== null ? 'var(--warn)' : 'var(--sel)', id: c.id, isNew: true, start: i === 0 && k > 0,
+          color: c.id !== null ? 'var(--warn)' : 'var(--sel)', id: c.id, isNew: true, fid: addId + k, label: i === 0 ? String(addId + k) : '', join: false,
           title: c.id !== null ? `${p.address + i}: new ${addId + k} overlaps ${c.id}` : `${p.address + i}: new ${addId + k}`,
         };
       }
     });
+    // One bar per fixture: its channels run together, a gap shows where the next one starts.
+    out.forEach((c, i) => { const n = out[i + 1]; c.join = c.fid !== null && i % 32 < 31 && n?.fid === c.fid && n.isNew === c.isNew; });
     return out;
   });
   const hasStaged = $derived(cells.some((c) => c.color === STAGED));
@@ -324,10 +326,16 @@
     hoverId = cells[i].id;
     if (hoverId !== null) showRow(hoverId);
   }
-  /** Tap: a fixture's channel brings the fixture up; a free one is the start address while adding, else the selection is patched to it. */
+  /** Tap: a fixture's channel selects it (or takes it out again) and brings it up; a free one is the start address while adding, else the selection is patched to it. */
   function mapClick(i: number) {
     const id = cells[i].id;
-    if (id !== null) { sel = [id]; panel = 'fixture'; editing = null; showRow(id); }
+    if (id !== null) {
+      // Like the Fixture sheet: a tap adds the fixture to the selection or takes it out.
+      // Coming from Add fixtures (where the map doesn't show the selection) it starts fresh.
+      sel = panel === 'add' ? [id] : sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id];
+      anchor = String(id);
+      panel = 'fixture'; editing = null; showRow(id);
+    }
     else if (panel === 'add') setAddAt(i + 1);
     else if (selected.length) { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
   }
@@ -744,8 +752,8 @@
       <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
       <span>{artnetLabel}</span></div>
       <!-- A press on a used channel is a drag or a tap (mapDown); click is left for free channels and the keyboard. -->
-      <div class="map" role="group" aria-label="Universe {universe} channels" bind:this={mapEl} onpointerleave={() => (hoverId = null)}>{#each cells as c, i}<button type="button" class:grab={c.isNew || c.id !== null} class:start={c.start} class:hov={hoverId !== null && c.id === hoverId} style="background:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
-        onpointerenter={(e) => mapHover(e, i)} onpointerdown={(e) => mapDown(e, i)} onclick={(e) => { if (e.detail === 0 || (!c.isNew && c.id === null)) mapClick(i); }}></button>{/each}</div>
+      <div class="map" role="group" aria-label="Universe {universe} channels" bind:this={mapEl} onpointerleave={() => (hoverId = null)}>{#each cells as c, i}<button type="button" class:grab={c.isNew || c.id !== null} class:join={c.join} class:hov={hoverId !== null && c.id === hoverId} style="background:{c.color};--c:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
+        onpointerenter={(e) => mapHover(e, i)} onpointerdown={(e) => mapDown(e, i)} onclick={(e) => { if (e.detail === 0 || (!c.isNew && c.id === null)) mapClick(i); }}>{#if c.label}<span>{c.label}</span>{/if}</button>{/each}</div>
       <div class="legend">
         {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
         <span><i style="background:var(--sel)"></i>{panel === 'add' ? 'new' : 'selected'}</span>
@@ -803,8 +811,11 @@
   @media (any-pointer: coarse) { .map button { height: 22px; } }
   /* Cells you can drag keep the finger; free ones still scroll the page. */
   .map .grab { touch-action: none; cursor: grab; }
-  .map .hov { filter: brightness(1.35); }
-  .map .start { box-shadow: inset 2px 0 0 #7a6320; }
+  .map .hov { filter: brightness(1.18); }
+  .map button { position: relative; overflow: visible; }
+  .map button:has(span) { z-index: 1; } /* the number may run over its next channels */
+  .map .join { box-shadow: 1px 0 0 var(--c); }
+  .map span { position: absolute; z-index: 1; left: 2px; top: 0; bottom: 0; display: flex; align-items: center; font-size: 9px; font-weight: 700; line-height: 1; color: #000b; pointer-events: none; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 8px 8px; font-size: 11px; color: #a8a8a8; }
   .legend span { display: flex; align-items: center; gap: 5px; }
   .legend i { width: 10px; height: 10px; display: inline-block; }
