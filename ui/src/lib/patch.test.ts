@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backToBack, changeCount, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft, typeInUse } from './patch';
+import { backToBack, changeCount, clampMove, conflicts, firstFree, freeIds, parseAddress, patchEdits, toDraft, typeInUse } from './patch';
 import type { Fixture, FixtureType } from './types';
 
 const types: FixtureType[] = [
@@ -96,5 +96,17 @@ describe('backToBack', () => {
     const at = backToBack({ universe: 3, address: 1 }, Array(52).fill(10));
     expect(at[50]).toEqual({ universe: 3, address: 501 });
     expect(at[51]).toEqual({ universe: 4, address: 1 });
+  });
+});
+
+describe('clampMove', () => {
+  const block = [{ address: 11, size: 10 }, { address: 31, size: 10 }];
+  it('moves the block as one, keeping the gaps', () => { expect(clampMove(block, 5)).toBe(5); });
+  it('stops at channel 1 and at 512', () => {
+    expect(clampMove(block, -50)).toBe(-10);
+    expect(clampMove(block, 900)).toBe(472);
+  });
+  it('a block that passes 512 already can only move back', () => {
+    expect(clampMove([{ address: 510, size: 10 }], 5)).toBe(-7);
   });
 });

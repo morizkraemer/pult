@@ -49,6 +49,14 @@ export function backToBack(at: { universe: number; address: number }, sizes: num
   });
 }
 
+/** How far a block of fixtures in one universe may really move: `delta` channels, stopped at channel 1 and 512. */
+export function clampMove(spans: { address: number; size: number }[], delta: number): number {
+  if (!spans.length) return 0;
+  const lo = 1 - Math.min(...spans.map((s) => s.address));
+  const hi = 512 - Math.max(...spans.map((s) => s.address + Math.max(1, s.size) - 1));
+  return Math.max(lo, Math.min(Math.max(lo, hi), delta));
+}
+
 /** First address in `universe` where `count` fixtures of `size` channels fit back to back. */
 export function firstFree(types: FixtureType[], fixtures: Fixture[], universe: number, size: number, count = 1, from = 1, ignore: number[] = []): number | null {
   const used = new Array<boolean>(513).fill(false);

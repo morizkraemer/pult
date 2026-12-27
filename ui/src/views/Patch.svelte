@@ -12,7 +12,8 @@
   import Window from '../components/Window.svelte';
   import FixtureLibrary from '../components/FixtureLibrary.svelte';
   import type { Fixture } from '../lib/types';
-  import { backToBack, changeCount, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, typeInUse, type DraftFixture } from '../lib/patch';
+  import { backToBack, changeCount, clampMove, conflicts, fmtAddress, firstFree, footprint, freeIds, parseAddress, patchEdits, typeInUse, type DraftFixture } from '../lib/patch';
+  import { startDrag } from '../lib/drag';
   import { patchDraft } from '../lib/patchDraft.svelte';
   import { cellCount, mainOf } from '../lib/fixtureId';
   import { applyCurve, curveOf, curvePath, isMonotonic, SHAPES } from '../lib/dmxCurve';
@@ -264,21 +265,43 @@
   // ── universe map (draft) ──
   const PALETTE = ['#cdbf9a', '#9a86c2', '#6f8fd6', '#c49364', '#6aa9b0', '#7a7a7a', '#7fb383', '#b56a6a'];
   const colorOf = (type: string) => PALETTE[Math.max(0, types.findIndex((t) => t.id === type)) % PALETTE.length];
+  // Yellow = what Apply will change (Moriz): bright for the block in hand (the
+  // new fixtures while adding, else the selection), darker for the rest of
+  // what is staged.
+  const STAGED = '#8f7a35';
+  type MapCell = { color: string; title: string; id: number | null; isNew: boolean; start: boolean };
+  /** Where Add would put the new fixtures right now. */
+  const preview = $derived.by(() => {
+    const p = panel === 'add' && addSize ? parseAddress(addAddr, universe) : null;
+    return p ? backToBack(p, Array(Math.max(1, Math.min(512, Math.floor(addCount) || 1))).fill(addSize)) : [];
+  });
   const cells = $derived.by(() => {
-    const out: { color: string; title: string; id: number | null }[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null }));
+    const out: MapCell[] = Array.from({ length: 512 }, () => ({ color: '#1d1d1d', title: '', id: null, isNew: false, start: false }));
     for (const f of pd.draft) {
       const p = f.patch;
       if (!p || p.universe !== universe) continue;
-      const color = sel.includes(f.id) ? 'var(--sel)' : colorOf(f.fixture_type);
+      const color = panel !== 'add' && sel.includes(f.id) ? 'var(--sel)' : rowState(f) ? STAGED : colorOf(f.fixture_type);
       for (let i = 0; i < footprint(types, f) && p.address - 1 + i < 512; i++) {
         const c = out[p.address - 1 + i];
         out[p.address - 1 + i] = c.id !== null
-          ? { color: 'var(--warn)', title: `${p.address + i}: ${c.id} and ${f.id} overlap`, id: f.id }
-          : { color, title: `${p.address + i}: ${f.id} ${f.name}`, id: f.id };
+          ? { ...c, color: 'var(--warn)', title: `${p.address + i}: ${c.id} and ${f.id} overlap`, id: f.id }
+          : { ...c, color, title: `${p.address + i}: ${f.id} ${f.name}`, id: f.id };
       }
     }
+    preview.forEach((p, k) => {
+      if (p.universe !== universe) return;
+      for (let i = 0; i < addSize && p.address - 1 + i < 512; i++) {
+        const c = out[p.address - 1 + i];
+        out[p.address - 1 + i] = {
+          color: c.id !== null ? 'var(--warn)' : 'var(--sel)', id: c.id, isNew: true, start: i === 0 && k > 0,
+          title: c.id !== null ? `${p.address + i}: new ${addId + k} overlaps ${c.id}` : `${p.address + i}: new ${addId + k}`,
+        };
+      }
+    });
     return out;
   });
+  const hasStaged = $derived(cells.some((c) => c.color === STAGED));
+  const hasOverlap = $derived(cells.some((c) => c.color === 'var(--warn)'));
   const used = $derived(cells.filter((c) => c.id !== null).length);
   const legend = $derived(types.filter((t) => pd.draft.some((f) => f.fixture_type === t.id && f.patch?.universe === universe)));
   const route = $derived(show?.output.artnet.find((r) => r.universe === universe));
@@ -286,10 +309,81 @@
   const lastU = $derived(Math.max(1, ...universesUsed));
   // What the last touched channel holds (there is no hover on touch).
   let mapInfo = $state('');
+  // Mouse over a patched block: its row lights up in the list (scrolled in if needed).
+  let hoverId = $state<number | null>(null);
+  let listEl: HTMLDivElement | undefined = $state();
+  function showRow(id: number) {
+    const row = listEl?.querySelector<HTMLElement>(`tr[data-sel="${id}"]`);
+    if (!listEl || !row) return;
+    const box = listEl.getBoundingClientRect(), r = row.getBoundingClientRect(), head = listEl.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+    if (r.top < box.top + head) listEl.scrollTop -= box.top + head - r.top;
+    else if (r.bottom > box.bottom) listEl.scrollTop += r.bottom - box.bottom;
+  }
+  function mapHover(e: PointerEvent, i: number) {
+    if (e.pointerType !== 'mouse' || cells[i].id === hoverId) return;
+    hoverId = cells[i].id;
+    if (hoverId !== null) showRow(hoverId);
+  }
+  /** Tap: a fixture's channel brings the fixture up; a free one is the start address while adding, else the selection is patched to it. */
   function mapClick(i: number) {
     const id = cells[i].id;
-    if (id !== null) { sel = [id]; panel = 'fixture'; editing = null; }
+    if (id !== null) { sel = [id]; panel = 'fixture'; editing = null; showRow(id); }
+    else if (panel === 'add') setAddAt(i + 1);
     else if (selected.length) { text = `${universe}.${i + 1}`; editing = 'patch'; commit(); }
+  }
+  function setAddAt(address: number) { addAddr = `${universe}.${address}`; addrTouched = true; note = null; }
+
+  // Drag in the map: the new block while adding, else the fixture under the
+  // finger (with the whole selection when it is selected). Only the draft
+  // moves, so nothing goes out before Apply. Dropping on used channels is
+  // allowed and shows red, like typing a taken address.
+  let mapEl: HTMLDivElement | undefined = $state();
+  /** Channel index under the pointer, held inside the map. */
+  function channelAt(e: PointerEvent) {
+    const a = mapEl!.firstElementChild!.getBoundingClientRect(), z = mapEl!.lastElementChild!.getBoundingClientRect();
+    const at = (v: number, lo: number, hi: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(((v - lo) / (hi - lo)) * n)));
+    return at(e.clientY, a.top, z.bottom, 16) * 32 + at(e.clientX, a.left, z.right, 32);
+  }
+  function mapDown(e: PointerEvent, i: number) {
+    if (e.button !== 0) return;
+    const c = cells[i];
+    mapInfo = c.title || `${universe}.${i + 1} free`;
+    // Free channel: a tap only, and a finger can still scroll from here.
+    if (!c.isNew && c.id === null) return;
+    const u = universe;
+    let spans: { address: number; size: number }[];
+    let put: (delta: number) => void;
+    const newAt = c.isNew ? preview[0] : null;
+    if (newAt) {
+      if (newAt.universe !== u) return;
+      spans = preview.filter((p) => p.universe === u).map((p) => ({ address: p.address, size: addSize }));
+      put = (d) => { setAddAt(newAt.address + d); mapInfo = `new at ${fmtAddress({ universe: u, address: newAt.address + d })}`; };
+    } else {
+      const ids = sel.includes(c.id!) ? [...sel] : [c.id!];
+      const moving = pd.draft.filter((f) => ids.includes(f.id) && f.patch?.universe === u).map((f) => ({ id: f.id, address: f.patch!.address, size: footprint(types, f) }));
+      spans = moving;
+      put = (d) => {
+        touch(); editing = null;
+        for (const f of pd.draft) { const m = moving.find((x) => x.id === f.id); if (m) f.patch = { universe: u, address: m.address + d }; }
+        const first = moving.find((x) => x.id === c.id)!;
+        mapInfo = `${c.id} at ${fmtAddress({ universe: u, address: first.address + d })}`;
+      };
+    }
+    const slop = e.pointerType === 'mouse' ? 4 : 10;
+    let moved = false, last = 0;
+    startDrag(mapEl!, e, {
+      move: (m) => {
+        if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < slop) return;
+        if (!moved && !c.isNew && !sel.includes(c.id!)) { sel = [c.id!]; if (panel !== 'add') panel = 'fixture'; }
+        moved = true;
+        const d = clampMove(spans, channelAt(m) - i);
+        if (d !== last) { last = d; put(d); }
+      },
+      end: (_, cancelled) => {
+        if (cancelled) { if (last) put(0); }
+        else if (!moved) mapClick(i);
+      },
+    });
   }
 
   // ── DMX curves (MA3 Patch > DMX Curves) ──
@@ -452,7 +546,7 @@
         <div class="acts">
           <button type="button" class="tile c sel" disabled={!typeSel || !addMode} onclick={add}>Add {Math.max(1, addCount)} fixture{addCount > 1 ? 's' : ''}</button>
         </div>
-        <div class="help">{Math.max(1, addCount)} × {addSize} ch{addCount > 1 ? ', patched back to back and numbered by name' : ''}.</div>
+        <div class="help">{Math.max(1, addCount)} × {addSize} ch{addCount > 1 ? ', patched back to back and numbered by name' : ''}. Tap a channel to start there, or drag the yellow block.</div>
           {#if note}<div class="note {note.error ? 'err' : 'pb'}">{note.text}</div>{/if}
           {@render universeMap()}
         </div>
@@ -595,7 +689,7 @@
         {:else}
           <div class="help">Tap fixtures in the table to see and change them (shift-tap for a range). Tap a value to edit it; with several fixtures, FID and Patch count up and patch back to back.</div>
         {/if}
-        <div class="help">Patch changes are staged until you press Apply, so a typo never blacks out the rig. Tap a free channel in the map to patch the selection there.</div>
+        <div class="help">Patch changes are staged until you press Apply, so a typo never blacks out the rig. Tap a free channel in the map to patch the selection there, or drag fixtures to move them.</div>
         {@render universeMap()}
       </div>
     {/if}
@@ -604,7 +698,7 @@
   <Window title="Patch" info="{show?.name ?? ''} · {pd.draft.length} fixtures · {universesUsed.size} universe{universesUsed.size === 1 ? '' : 's'}{dirty ? ` · ${nChanges} change${nChanges > 1 ? 's' : ''} staged` : ''}" style="flex:2 1 0;min-width:300px">
     {#snippet right()}<span class="yl">■</span><span>selected</span>{/snippet}
     <div class="pt">
-      <div class="scroll" use:scrollbar>
+      <div class="scroll" use:scrollbar bind:this={listEl}>
         <table>
           <thead><tr><th>FID</th><th>Name</th><th>Type</th><th>Mode</th><th>Patch</th><th>Ch</th><th>Dimmer curve</th><th>Own defaults</th><th>Groups</th><th></th></tr></thead>
           <tbody use:listSelect={rowSel}>
@@ -612,7 +706,7 @@
               {@const st = rowState(f)}
               {@const bad = problems.get(f.id)}
               {@const nc = cellsOf(f)}
-              <tr class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
+              <tr class:hov={hoverId === f.id} class:lrn={sel.includes(f.id)} class:bad={!!bad} data-sel={String(f.id)}>
                 <td class="m">{f.id}</td><td class="nm">{#if nc}<button type="button" class="fold" class:open={unfolded.has(f.id)} onclick={() => flipCells(f.id)} aria-expanded={unfolded.has(f.id)} aria-label="{unfolded.has(f.id) ? 'Fold' : 'Unfold'} {nc} cells of {f.name}"></button>{/if}{f.name}{#if nc && !unfolded.has(f.id)}<span class="kids">{nc}</span>{/if}</td><td>{typeName(f.fixture_type)}</td><td>{f.mode}</td>
                 <td class="m">{fmtAddress(f.patch)}</td><td class="m">{footprint(types, f)}</td><td class:dim={curveLabel(f).endsWith('(type)')}>{curveLabel(f)}</td><td class="od">{ownDefaults(f).join(', ')}</td><td>{groupsOf(f.id)}</td>
                 <td class="st">{#if bad}<span class="err">{bad}</span>{:else if st}<span class="yl">{st}</span>{/if}</td>
@@ -645,16 +739,18 @@
 
 {#snippet universeMap()}
   <div class="uni">
-    <div class="uh"><b>Universe {universe}</b><span>{used} of 512 used{mapInfo ? ` · ${mapInfo}` : ''}</span><span style="flex:1"></span>
+    <div class="uh"><b>Universe {universe}</b><span class="ui">{mapInfo || `${used} of 512 used`}</span>
       <button type="button" class="kind" disabled={universe <= 1} onclick={() => universe--} aria-label="Previous universe">‹</button>
       <button type="button" class="kind" disabled={universe > lastU} onclick={() => universe++} aria-label="Next universe">›</button>
       <span>{artnetLabel}</span></div>
-      <div class="map">{#each cells as c, i}<button type="button" style="background:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
-        onpointerdown={() => (mapInfo = c.title || `${universe}.${i + 1} free`)} onclick={() => mapClick(i)}></button>{/each}</div>
+      <!-- A press on a used channel is a drag or a tap (mapDown); click is left for free channels and the keyboard. -->
+      <div class="map" role="group" aria-label="Universe {universe} channels" bind:this={mapEl} onpointerleave={() => (hoverId = null)}>{#each cells as c, i}<button type="button" class:grab={c.isNew || c.id !== null} class:start={c.start} class:hov={hoverId !== null && c.id === hoverId} style="background:{c.color}" aria-label={c.title || `Channel ${i + 1}`}
+        onpointerenter={(e) => mapHover(e, i)} onpointerdown={(e) => mapDown(e, i)} onclick={(e) => { if (e.detail === 0 || (!c.isNew && c.id === null)) mapClick(i); }}></button>{/each}</div>
       <div class="legend">
         {#each legend as t (t.id)}<span><i style="background:{colorOf(t.id)}"></i>{t.name}</span>{/each}
-        <span><i style="background:var(--sel)"></i>selected</span>
-        {#if problems.size}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
+        <span><i style="background:var(--sel)"></i>{panel === 'add' ? 'new' : 'selected'}</span>
+        {#if hasStaged}<span><i style="background:{STAGED}"></i>staged</span>{/if}
+        {#if hasOverlap}<span><i style="background:var(--warn)"></i>overlap</span>{/if}
       </div>
   </div>
 {/snippet}
@@ -684,10 +780,13 @@
   .addp .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .uni { flex: none; margin-top: 8px; border-top: 1px solid var(--line); }
   .uh { display: flex; align-items: center; gap: 8px; padding: 6px 8px 0; font-size: 12px; color: #a8a8a8; }
+  .uh { white-space: nowrap; }
   .uh b { color: var(--bright); }
+  .uh .ui { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pt { height: 100%; display: flex; flex-direction: column; }
   .scroll { flex: 1; min-height: 0; overflow: auto; }
   tr { cursor: pointer; }
+  tr.hov td { background: #2e2e2e; color: var(--bright); }
   tr.lrn td { background: var(--sel-bg); color: var(--sel); }
   tr.bad td { background: #2a1616; }
   tr.gone td { color: #6d4b4b; text-decoration: line-through; cursor: default; }
@@ -702,6 +801,10 @@
   .map { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 1px; padding: 6px; }
   .map button { height: 16px; border: 0; padding: 0; border-radius: 0; }
   @media (any-pointer: coarse) { .map button { height: 22px; } }
+  /* Cells you can drag keep the finger; free ones still scroll the page. */
+  .map .grab { touch-action: none; cursor: grab; }
+  .map .hov { filter: brightness(1.35); }
+  .map .start { box-shadow: inset 2px 0 0 #7a6320; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 8px 8px; font-size: 11px; color: #a8a8a8; }
   .legend span { display: flex; align-items: center; gap: 5px; }
   .legend i { width: 10px; height: 10px; display: inline-block; }
