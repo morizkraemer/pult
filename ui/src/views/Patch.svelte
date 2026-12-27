@@ -100,7 +100,7 @@
   $effect(() => { if (panel !== 'fixture' || !selected.length) changing = false; });
   function pickType(id: string) {
     if (changing) { setType(id); changing = false; return; }
-    typeSel = id; idTouched = nameTouched = addrTouched = false;
+    typeSel = id; resetAdd();
     creating = true;
   }
 
@@ -253,6 +253,14 @@
   let addAddr = $state('');
   let idTouched = $state(false), nameTouched = $state(false), addrTouched = $state(false);
   $effect(() => { const ms = modesOf(typeSel); if (!ms.some((m) => m.name === addMode)) addMode = ms[0]?.name ?? ''; });
+  // The rest of what a fixture can have: only what the picked mode has channels for.
+  let addFlips = $state<Partial<Record<Flip, true>>>({});
+  let addCurve = $state(''); // curve id, '' = the type's own
+  const addModeDef = $derived(modesOf(typeSel).find((m) => m.name === addMode));
+  const addHas = (attr: string) => !!addModeDef?.channels.some((c) => c.attribute === attr);
+  const addFlipRows = $derived(([['invert_pan', 'Pan invert', addHas('Pan')], ['invert_tilt', 'Tilt invert', addHas('Tilt')], ['reverse_cells', 'Reverse cells', cellCount(addModeDef) > 0]] as [Flip, string, boolean][]).filter((r) => r[2]));
+  const addDims = $derived(!!addModeDef?.virtual_dimmer || addHas('Dimmer'));
+  function resetAdd() { idTouched = nameTouched = addrTouched = false; addFlips = {}; addCurve = ''; }
   const addSize = $derived(footprint(types, { fixture_type: typeSel, mode: addMode }));
   $effect(() => { if (!idTouched) addId = freeIds(pd.draft, Math.max(0, ...pd.draft.map((f) => f.id)) + 1, Math.max(1, addCount)); });
   $effect(() => { if (!nameTouched) addName = typeOf(typeSel)?.name ?? ''; });
@@ -274,11 +282,13 @@
     const made: DraftFixture[] = Array.from({ length: n }, (_, i) => ({
       id: addId + i, name: n > 1 ? `${addName} ${i + 1}` : addName, fixture_type: typeSel, mode: addMode,
       patch: p ? at[i] : null,
+      ...Object.fromEntries(addFlipRows.filter(([k]) => addFlips[k]).map(([k]) => [k, true])),
+      ...(addDims && addCurve ? { dmx_curves: { Dimmer: +addCurve } } : {}),
     }));
     pd.draft = [...pd.draft, ...made];
     sel = made.map((f) => f.id); creating = false; typeQuery = '';
     if (p) universe = p.universe;
-    idTouched = nameTouched = addrTouched = false;
+    resetAdd();
   }
 
   /** Takes a type out of the show (not out of the library). At once, like the imports; Oops undoes it. */
@@ -440,6 +450,8 @@
   // rest of the patch.
   const curves = $derived(show?.dmx_curves ?? []);
   const curveById = (id: number) => curves.find((c) => c.id === id);
+  /** The curve a new fixture's dimmer gets from its type. */
+  const typeCurve = $derived(curveById(addModeDef?.dmx_curves?.Dimmer ?? -1)?.name ?? 'Linear');
   let curveSel = $state(2);
   let curveAttr = $state('Dimmer');
   const curve = $derived(curveById(curveSel) ?? curves[0]);
@@ -584,6 +596,13 @@
                 <label class="prow"><span class="n">Count</span><input class="m" type="number" min="1" max="512" bind:value={addCount} /></label>
                 <label class="prow"><span class="n">First FID</span><input class="m" type="number" min="1" bind:value={addId} oninput={() => (idTouched = true)} /></label>
                 <label class="prow"><span class="n">Patch at</span><input class="m" inputmode="decimal" data-calc-kind="address" bind:value={addAddr} oninput={() => (addrTouched = true)} placeholder="unpatched" spellcheck="false" /></label>
+                {#each addFlipRows as [k, label] (k)}
+                  <button type="button" class="prow" class:sel={addFlips[k]} onclick={() => { if (addFlips[k]) delete addFlips[k]; else addFlips[k] = true; }}><span class="n">{label}</span><span class="l">{addFlips[k] ? (k === 'reverse_cells' ? 'Yes · last cell first' : 'Yes') : 'No'}</span></button>
+                {/each}
+                {#if addDims}
+                  <label class="prow"><span class="n">Dimmer curve</span>
+                    <Select label="Dimmer curve" bind:value={addCurve} options={[{ value: '', label: `${typeCurve} (type)` }, ...curves.map((c) => ({ value: String(c.id), label: c.name }))]} /></label>
+                {/if}
               </div>
             {:else}
               <div class="cap">{who}</div>
