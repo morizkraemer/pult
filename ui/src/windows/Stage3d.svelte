@@ -316,6 +316,45 @@
     if (!v.length) return '–';
     return v.every((x) => num(x) === num(v[0])) ? num(v[0]) : `${num(v[0])}…${num(v[v.length - 1])}`;
   }
+  /** Dragging a number sideways changes it live: in 0.1 m or 1° steps, Alt finer. Several fixtures keep their distances. */
+  let slidNumber = false;
+  /** The field being dragged and how far it has gone. */
+  let sliding = $state<{ row: Row; i: number; by: number } | null>(null);
+  function slideNumber(row: Row, i: number, e: PointerEvent) {
+    slidNumber = false;
+    const obj = picked, group = chosenPlaces, from = values(row, i)[0];
+    if (e.button !== 0 || from === undefined) return;
+    const touch = e.pointerType !== 'mouse', turns = row === 'rotation';
+    const [lo, hi] = turns ? [-360, 360] : row === 'size' ? [0.1, 200] : [-100, 100];
+    const all = values(row, i), least = lo - Math.min(...all), most = hi - Math.max(...all);
+    let by = 0;
+    startDrag(e.currentTarget as HTMLElement, e, {
+      move: (m) => {
+        const dx = m.clientX - e.clientX;
+        if (!slidNumber) {
+          if (Math.abs(dx) < (touch ? 10 : 4)) return;
+          slidNumber = dragging = true;
+          turn(cam); // the view stays put
+        }
+        const fine = m.altKey, v = from + dx * (turns ? (fine ? 0.05 : 0.5) : fine ? 0.002 : 0.02);
+        const to = turns ? (fine ? snapped(v) : Math.round(v)) : fine ? v : snapped(v);
+        by = Math.max(least, Math.min(most, to - from));
+        sliding = { row, i, by };
+        const moveIt = (at: V3 | null | undefined) => { const a = [...(at ?? [0, 0, 0])] as V3; a[i] = Math.round((a[i] + by) * 100) / 100; return a; };
+        if (obj) { draftObject = { ...obj, [row]: moveIt(obj[row]) }; return; }
+        const ps = group.map((p): Place => (turns ? { ...p, rotation: moveIt(p.rotation) } : { ...p, position: moveIt(p.position) }));
+        moved = new Map(ps.map((p) => [p.fixture, p]));
+        post?.({ places: ps });
+      },
+      end: (_e, lost) => {
+        if (!slidNumber) return;
+        dragging = false; sliding = null;
+        if (lost || !by) { moved = new Map(); draftObject = null; if (!obj) post?.({ places: group }); }
+        else if (obj) { if (draftObject) putObject(draftObject); }
+        else putPlaces([...moved.values()]);
+      },
+    });
+  }
   function type3(row: Row, i: number, title: string, unit: string, e: MouseEvent) {
     const obj = picked, fs = chosen;
     calc.open({
@@ -384,7 +423,7 @@
     <section class="ed" aria-label="3D Setup" use:scrollbar>
       <div class="hd"><b>{who}</b></div>
       {#each rows as r (r.row)}
-        <div class="three">{#each r.keys as k, i (k)}<button type="button" class="tile f" onclick={(e) => type3(r.row, i, k, r.unit, e)}><span class="n">{k} {r.unit}</span><span class="l m">{text(r.row, i)}</span></button>{/each}</div>
+        <div class="three">{#each r.keys as k, i (k)}{@const by = sliding?.row === r.row && sliding.i === i ? sliding.by : null}<button type="button" class="tile f slide" class:sel={by !== null} title="Drag sideways, or tap to type" onpointerdown={(e) => slideNumber(r.row, i, e)} onclick={(e) => { if (slidNumber) slidNumber = false; else type3(r.row, i, k, r.unit, e); }}><span class="n top"><span>{k} {r.unit}</span>{#if by !== null}<b>{by > 0 ? '+' : ''}{num(by)}</b>{:else if values(r.row, i).length}<i aria-hidden="true">‹ ›</i>{/if}</span><span class="l m">{text(r.row, i)}</span></button>{/each}</div>
       {/each}
       {#if picked}
         <label class="tile f nm"><span class="n">NAME</span><input value={picked.name} onchange={(e) => putObject({ ...picked, name: e.currentTarget.value.trim() || picked.name })} spellcheck="false" /></label>
@@ -398,7 +437,7 @@
       <div class="two gap"><button type="button" class="tile c k" onclick={() => addObject('Floor', [12, 8, 0.1], -0.05)}>+ Floor</button>
         <button type="button" class="tile c k" onclick={() => addObject('Box', [2, 1, 1], 0.5)}>+ Box</button></div>
       <div class="three"><button type="button" class="tile c k" onclick={() => view(0, 8)}>Front</button><button type="button" class="tile c k" onclick={() => view(90, 8)}>Side</button><button type="button" class="tile c k" onclick={() => view(0, 89)}>Top</button></div>
-      <p>Drag moves in the plane you look at: Top for the floor plan, Front for sideways and up.</p>
+      <p>Drag a number sideways to change it, tap to type. Dragging in the picture moves in the plane you look at: Top for the floor plan, Front for sideways and up.</p>
     </section>
   {/if}
 </div>
@@ -422,6 +461,11 @@
   .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gap { margin-top: 6px; }
   .f { flex: none; height: 42px; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+  .slide { cursor: ew-resize; touch-action: pan-y; user-select: none; }
+  .top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+  .top i { font: 700 13px/9px sans-serif; color: var(--bright); opacity: .6; }
+  .slide:hover .top i { opacity: 1; }
+  .top b, .slide.sel .l { color: var(--sel); }
   .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .f .l { font-size: 12px; color: var(--bright); }
   .nm input { width: 100%; min-width: 0; background: none; border: 0; color: var(--bright); font: inherit; font-size: 13px; padding: 0; outline: none; }
