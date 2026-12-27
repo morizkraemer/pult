@@ -34,7 +34,11 @@ swiftc -O engine/PultEngine.swift -o "$eng/MacOS/Pult Engine"
 cp ../target/release/pultd "$eng/Resources/pultd"
 (cd ../ui && npm ci --no-audit --no-fund && npm run build)
 cp -R ../ui/dist "$eng/Resources/ui"
-cp "$work/Pult.icns" "$eng/Resources/Pult.icns"
+mkdir -p "$work/Engine.iconset"
+for s in 16 32 128 256 512; do
+  sips -z $s $s engine/icon.png --out "$work/Engine.iconset/icon_${s}x$s.png" >/dev/null
+done
+iconutil -c icns "$work/Engine.iconset" -o "$eng/Resources/Pult.icns"
 version="$(node -p 'require("./package.json").version')"
 cat > "$eng/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
