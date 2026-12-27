@@ -1,7 +1,9 @@
 # 3. Patch
 
-**Menu > Patch.** Fixture types on the left, the universe map and the
-selected fixture's details in the middle, the patch table on the right.
+**Menu > Patch.** The left third is where you work: the list of fixture types,
+which turns into the form for new fixtures when you tap a type, or the details
+of the fixtures you selected. The right two thirds are the patch list with the
+universe map under it.
 
 Patch changes are **staged**: nothing goes out until you press **Apply**, so a
 typo never blacks out the rig. Apply sends everything at once (all or
@@ -11,7 +13,10 @@ block it.
 
 ## Get fixture types
 
-**Add fixtures > Import from library** searches three sources:
+With nothing selected, the left side lists the fixture types. Types the show
+already has are folded under **In this show** (a search that finds one unfolds
+it), the rest is under **Add from library**. The dropdown beside the search
+picks the source:
 
 | Source | What it is |
 |--------|-----------|
@@ -19,31 +24,51 @@ block it.
 | **Open Fixture Library** | Downloaded on demand and converted by Pult. |
 | **GDTF Share** | Needs your own GDTF Share login (stored on the engine machine only). |
 
-Search ignores spaces and punctuation ("mh1" finds "MH 1"). An imported type
-is copied into the show, so the show works offline, and into the local
-library folder, so the next show finds it without downloading.
+Search ignores spaces and punctuation ("mh1" finds "MH 1"). Tapping a type
+copies it into the show, so the show works offline, and into the local library
+folder, so the next show finds it without downloading.
 
-**Import GDTF** takes a `.gdtf` file from disk. **New type by hand** builds a
-simple type channel by channel.
+**Import .gdtf file** takes a file from disk. **Log in to GDTF Share** saves
+your login; after that the key shows your user name, and tapping it lets you
+change the login or log out.
 
-**Remove type from show** takes the selected type out of the show. It works
-only when no fixture uses the type: delete those fixtures or change their type
-first, and **Apply**. **Oops** brings the type back. The type stays in the
-library folder, so you can import it again.
+**Remove**, beside a type under **In this show**, takes it out of the show. The
+key is there only when no fixture uses the type: delete those fixtures or
+change their type first, and **Apply**. **Oops** brings the type back. The type
+stays in the library folder, so you can add it again.
 
 ## Patch fixtures
 
-1. **Add fixtures**, pick type and mode.
-2. Set **Count**, **First FID**, **Name** and **Patch at** (universe.address,
-   e.g. `1.101`). Several fixtures are patched back to back.
-3. **Apply**.
+1. Tap a type on the left. The list turns into the form for new fixtures.
+2. Set **Name**, **Mode**, **Count**, **First FID** and **Patch at**
+   (universe.address, e.g. `1.101`; empty = unpatched). Several fixtures are
+   patched back to back. **Please** in the calculator, or Enter on the name,
+   goes on to the next field.
+3. If you need them, set **Invert** (Pan, Tilt), **Reverse** (Cells) and the
+   **Dimmer curve**. Only what the mode has is shown.
+4. **Add**, then **Apply**. **Cancel** goes back to the types.
 
-In the table, edit FID, name, mode, address, stage position, groups, and
-**Pan invert** / **Tilt invert** per fixture. **Repatch** and **Unpatch** act on
-the selected rows. Tap a free channel in the universe map to patch the
-selected fixtures there.
+Select fixtures in the list or the map to see and change their details on the
+left: name, FID, patch, type, mode, **Invert** (Pan, Tilt), dimmer curve and
+parameter list. A lit key means on; with several fixtures selected, "mixed"
+means they differ. **Repatch**, **Unpatch**, **Change type** and **Delete**
+under the list act on the selected fixtures. **New fixtures…** goes back to the
+types.
 
-**Reverse cells** (fixtures with cells only, a Pult addition) patches the cells
+### Universe map
+
+Each bar is one fixture with its FID, 64 channels to a row. Bright yellow is
+what you have in hand (the new fixtures or the selection), dark yellow is
+staged and not applied yet, red is an overlap.
+
+- **Drag** the new block, a fixture or the whole selection to move it.
+- **Tap a free channel** to set where the new fixtures start, or to patch the
+  selected fixtures there.
+- **Tap a fixture** to add it to the selection or take it out, **double tap**
+  for the whole block it sits in. With a mouse, its row in the list lights up
+  while you point at it.
+
+**Reverse: Cells** (fixtures with cells only, a Pult addition) patches the cells
 the other way round, for a bar hung the other way: cell 1 goes out on the last
 cell's channels. Cell ids, selections and effects stay as they are; only the
 output changes, like Pan invert. The unfolded cell rows show each cell's
@@ -83,8 +108,8 @@ every fixture; the window remembers what is unfolded. Window setting
 A DMX curve reshapes an attribute's output on the way to DMX. Curves change
 output only; the programmer, presets and cues keep their values.
 
-Open them with **DMX curves** in the Patch window's toolbar, or tap a
-fixture's **Dimmer curve** tile. The panel shows:
+Open them with the **DMX curves** tab on the left, or tap a selected fixture's
+**Dimmer curve**. The panel shows:
 
 - the **curve pool**: Linear, Square, Inverse square and S-curve come with
   every show; **+ New** adds your own. Each tile shows its shape and how many
@@ -120,7 +145,7 @@ To change it for some fixtures (for example heads that should rest at Tilt
 
 ### Parameter list
 
-Select a fixture in the Patch table and tap **Parameter list** (or tap the
+Select a fixture in the Patch table and tap the **Parameter list** tab (or tap the
 **Own defaults** cell of a selected row). Like MA3's Patch > Parameter List,
 it shows one row per attribute and unit: DMX address, the type's default, the
 fixture's own **Default** and the **Default preset** it came from (when
