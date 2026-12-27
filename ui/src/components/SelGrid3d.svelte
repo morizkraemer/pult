@@ -1,0 +1,68 @@
+<script lang="ts">
+  // The Selection grid seen from the side: columns (X), rows (Y) and layers (Z).
+  // Drag turns, pinch or wheel zooms. Boxes always face you, so the IDs stay readable.
+  import type { Cell3 } from '../lib/gridTools';
+  import type { FixtureId } from '../lib/types';
+  let { cells, cursor, picked, off, ontap }: { cells: Cell3[]; cursor: [number, number, number]; picked: ReadonlySet<FixtureId>; off: ReadonlySet<FixtureId>; ontap: (f: FixtureId) => void } = $props();
+  let W = $state(0), H = $state(0);
+  let yaw = $state(-0.5), pitch = $state(0.5), zoom = $state(1);
+  const C = 64, LZ = 92;
+  const all = $derived([...cells.map((c) => [c[1], c[2], c[3]]), [...cursor], [0, 0, 0]]);
+  const lo = $derived([0, 1, 2].map((k) => Math.min(...all.map((a) => a[k]))));
+  const hi = $derived([0, 1, 2].map((k) => Math.max(...all.map((a) => a[k])) + (k < 2 ? 1 : 0)));
+  /** Cell corner / centre to plan px and depth. */
+  function raw(x: number, y: number, z: number) {
+    const X = (x - (lo[0] + hi[0]) / 2) * C, Y = (y - (lo[1] + hi[1]) / 2) * C, Z = (z - (lo[2] + hi[2]) / 2) * LZ;
+    const a = X * Math.cos(yaw) - Y * Math.sin(yaw), b = X * Math.sin(yaw) + Y * Math.cos(yaw);
+    return { x: a, y: b * Math.sin(pitch) - Z * Math.cos(pitch), d: b * Math.cos(pitch) + Z * Math.sin(pitch) };
+  }
+  const corners = $derived([lo[0], hi[0]].flatMap((x) => [lo[1], hi[1]].flatMap((y) => [lo[2], hi[2]].map((z) => raw(x, y, z)))));
+  const box = $derived({ x0: Math.min(...corners.map((c) => c.x)), x1: Math.max(...corners.map((c) => c.x)), y0: Math.min(...corners.map((c) => c.y)), y1: Math.max(...corners.map((c) => c.y)) });
+  const s = $derived(zoom * Math.min(1.5, (W - 110) / Math.max(1, box.x1 - box.x0), (H - 90) / Math.max(1, box.y1 - box.y0)));
+  const P = (x: number, y: number, z: number) => { const r = raw(x, y, z); return { x: W / 2 + (r.x - (box.x0 + box.x1) / 2) * s, y: H / 2 + (r.y - (box.y0 + box.y1) / 2) * s, d: r.d }; };
+  const span = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const planes = $derived(span(lo[2], hi[2]).map((z) => ({ z, lines: [...span(lo[0], hi[0]).map((x) => [P(x, lo[1], z), P(x, hi[1], z)]), ...span(lo[1], hi[1]).map((y) => [P(lo[0], y, z), P(hi[0], y, z)])] })));
+  const quad = (x: number, y: number, z: number) => [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => { const p = P(x + a, y + b, z); return `${p.x},${p.y}`; }).join(' ');
+  const boxes = $derived(cells.map((c) => ({ c, p: P(c[1] + 0.5, c[2] + 0.5, c[3]) })).sort((a, b) => a.p.d - b.p.d));
+  const bw = $derived(Math.max(22, Math.min(46, 42 * s)));
+  let last: { x: number; y: number } | null = null;
+  function move(e: PointerEvent) {
+    if (!last) return;
+    yaw += (e.clientX - last.x) * -0.008; pitch = Math.max(0.12, Math.min(Math.PI / 2, pitch + (e.clientY - last.y) * 0.008));
+    last = { x: e.clientX, y: e.clientY };
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="v" bind:clientWidth={W} bind:clientHeight={H} onpointerdown={(e) => { last = { x: e.clientX, y: e.clientY }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }} onpointermove={move} onpointerup={() => (last = null)} onpointercancel={() => (last = null)}
+  onwheel={(e) => { e.preventDefault(); zoom = Math.max(0.3, Math.min(4, zoom * Math.exp(-e.deltaY * 0.0015))); }}>
+  {#if W && H}
+    <svg width={W} height={H} aria-hidden="true">
+      {#each planes as pl (pl.z)}{#each pl.lines as [a, b], i (i)}<line x1={a.x} y1={a.y} x2={b.x} y2={b.y} class="gl" />{/each}{/each}
+      <polygon points={quad(0, 0, 0)} class="origin" />
+      <polygon points={quad(cursor[0], cursor[1], cursor[2])} class="cur" />
+      {#each [['X', [hi[0], lo[1], lo[2]], '#d0686d'], ['Y', [lo[0], hi[1], lo[2]], '#6f9be8'], ['Z', [lo[0], lo[1], hi[2]], '#6fb98a']] as [n, to, col] (n)}
+        {@const a = P(lo[0], lo[1], lo[2])}{@const b = P(...(to as [number, number, number]))}
+        <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={col as string} stroke-width="2" />
+        <text x={b.x + (b.x >= a.x ? 10 : -10)} y={b.y + (n === 'Z' ? -8 : 14)} fill={col as string} text-anchor="middle">{n}</text>
+      {/each}
+    </svg>
+    {#each boxes as { c, p } (c[0])}
+      <button type="button" class="b m" class:picked={picked.has(c[0])} class:off={off.has(c[0])} style="left:{p.x}px;top:{p.y}px;width:{bw}px;height:{bw * 0.72}px;font-size:{Math.max(10, bw * 0.3)}px" onpointerdown={(e) => e.stopPropagation()} onclick={() => ontap(c[0])}>{c[0]}</button>
+    {/each}
+    <div class="lg dim">Drag turns · pinch zooms</div>
+  {/if}
+</div>
+
+<style>
+  .v { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; background: #0e0e0e; touch-action: none; user-select: none; }
+  svg { position: absolute; inset: 0; }
+  .gl { stroke: #333; stroke-width: 1; }
+  .origin { fill: none; stroke: #e8e8e8; stroke-width: 1.5; }
+  .cur { fill: rgba(111, 155, 232, 0.2); stroke: #6f9be8; stroke-width: 2; }
+  text { font: 700 12px var(--mono, monospace); }
+  .b { position: absolute; transform: translate(-50%, -50%); padding: 0; background: #1b1a14; border: 1px solid var(--sel-line); border-radius: 0; color: var(--sel); min-height: 0; min-width: 0; }
+  .b.picked { border: 2px solid #d8823a; color: #e8a46a; }
+  .b.off { opacity: 0.45; }
+  .lg { position: absolute; left: 8px; bottom: 6px; font-size: 11px; pointer-events: none; }
+</style>
