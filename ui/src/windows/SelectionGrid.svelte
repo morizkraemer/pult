@@ -7,7 +7,7 @@
   import { engine } from '../lib/engine.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { lineOf, readLayouts } from '../lib/layouts';
-  import { activeOf, hasLayers, layer, layerText, LAYERS, places, positionsOf, ROW_COLOURS, transformCells, transforms, weight } from '../lib/matricks';
+  import { activeOf, hasLayers, layer, layerText, LAYERS, places, ROW_COLOURS, transformCells, transforms } from '../lib/matricks';
   import { toMatricks, type FixtureId, type Matricks } from '../lib/types';
   import { screens } from '../lib/screen.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -56,10 +56,8 @@
   // MAtricks place of each fixture (its X unit = its Next step on a tap).
   const ps = $derived(places(m, grid.map(([, x, y]) => [x, y, 0])));
   const info = $derived.by(() => {
-    const act = activeOf(m, ps, prog?.step ?? null);
-    const pos = positionsOf(m, act.map((i) => ps[i][0].unit));
-    const t = new Map(act.map((i, j) => [i, pos[j]]));
-    return grid.map(([f, x, y], i) => ({ f, x, y, step: ps[i][0].unit, on: t.has(i), w: t.has(i) ? (m.align === 'off' ? t.get(i)! : weight(m.align, t.get(i)!)) : 0 }));
+    const act = new Set(activeOf(m, ps, prog?.step ?? null));
+    return grid.map(([f, x, y], i) => ({ f, x, y, step: ps[i][0].unit, on: act.has(i) }));
   });
   // MA3 "MAtricks Transformation" (window setting, on by default): while
   // Block, Group, Wings, Width, Shuffle or Shift change the shape, cells are
@@ -72,16 +70,16 @@
   const setLayers = $derived(LAYERS.filter((l) => m.active && [m.x, m.y, m.z].some((a) => a[l.id])));
   const valOf = (i: number) => (setLayers.length ? setLayers.map((l) => layerText(l.id, layer(m, ps[i], l.id) ?? 0)).join(' ') : undefined);
   const xRows = $derived(m.x.group > 1 || m.x.wings > 1);
-  type Box = { key: string; ids: FixtureId[]; x: number; y: number; step: number; on: boolean; w: number; row: number | null; val?: string };
+  type Box = { key: string; ids: FixtureId[]; x: number; y: number; step: number; on: boolean; row: number | null; val?: string };
   const boxes = $derived.by((): Box[] => {
-    if (!shaped) return info.map((c, i) => ({ key: String(c.f), ids: [c.f], x: c.x, y: c.y, step: c.step, on: c.on, w: c.w, row: null, val: mxView ? valOf(i) : undefined }));
+    if (!shaped) return info.map((c, i) => ({ key: String(c.f), ids: [c.f], x: c.x, y: c.y, step: c.step, on: c.on, row: null, val: mxView ? valOf(i) : undefined }));
     const at = transformCells(m, ps);
     const by = new Map<string, Box>();
     info.forEach((c, i) => {
       const { x, y } = at[i], k = `${x},${y}`;
       const b = by.get(k);
-      if (b) { b.ids.push(c.f); b.on ||= c.on; b.w = Math.max(b.w, c.w); }
-      else by.set(k, { key: k, ids: [c.f], x, y, step: c.step, on: c.on, w: c.w, row: xRows ? ps[i][0].group * Math.max(1, m.x.wings) + ps[i][0].wing : null, val: valOf(i) });
+      if (b) { b.ids.push(c.f); b.on ||= c.on; }
+      else by.set(k, { key: k, ids: [c.f], x, y, step: c.step, on: c.on, row: xRows ? ps[i][0].group * Math.max(1, m.x.wings) + ps[i][0].wing : null, val: valOf(i) });
     });
     return [...by.values()];
   });
@@ -302,7 +300,6 @@
           <div class="cell" class:off={!c.on} class:multi={c.ids.length > 1} class:dragging={g?.kind === 'box' && g.box.key === c.key}
             onpointerdown={(e) => down(e, c)}
             style="left:{c.x * PW}px;top:{c.y * PH}px;transform:{box0(c)}{c.row !== null ? `;border-bottom:3px solid ${ROW_COLOURS[c.row % ROW_COLOURS.length]}` : ''}">
-            <div class="fill" class:neg={c.w < 0} style="height:{Math.round(Math.abs(c.w) * 100)}%"></div>
             <span class="m id">{c.ids.join(' ')}</span>
             {#if c.val !== undefined}<span class="m vl">{c.val}</span>{:else if !small}<span class="m st">{c.step + 1}</span>{/if}
           </div>
@@ -332,9 +329,6 @@
   .cell { position: absolute; width: 64px; height: 52px; box-sizing: border-box; background: #161616; border: 1px solid var(--sel-line); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
   .setup .cell { border-color: #d8823a; box-shadow: 0 0 0 2px rgba(216, 130, 58, 0.22); cursor: grab; }
   .cell.dragging { z-index: 2; opacity: 0.85; cursor: grabbing; }
-  .fill { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(229, 139, 127, 0.45); pointer-events: none; }
-  /* Align / : this fixture moves the other way. */
-  .fill.neg { background: rgba(127, 168, 229, 0.45); }
   .id { position: relative; color: var(--sel); font-size: 12px; pointer-events: none; }
   .st { position: relative; color: var(--dim); font-size: 10px; pointer-events: none; }
   .cell.off { border-color: #4a4128; }
