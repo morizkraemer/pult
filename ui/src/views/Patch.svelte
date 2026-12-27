@@ -582,13 +582,13 @@
     </div>
     {#if panel === 'fixture'}
       {#if listing}
-        {#if changing}<div class="cap"><button type="button" class="kind" onclick={() => (changing = false)}>‹ Back</button><span class="t">Type for {who}</span></div>{/if}
+        {#if changing}<div class="cap"><button type="button" class="kind" onclick={() => (changing = false)}>Cancel</button><span class="t">Type for {who}</span></div>{/if}
         <FixtureLibrary {types} bind:query={typeQuery} picked={(changing ? selType : null) ?? ''} info={typeInfo} onremove={removeType} onpick={pickType}
           patched={(id) => pd.draft.filter((f) => f.fixture_type === id).length} />
       {:else}
           <div class="body" use:scrollbar>
             {#if adding}
-              <div class="cap"><button type="button" class="kind" onclick={startNew}>‹ Types</button><span class="t">New {typeName(typeSel)}</span></div>
+              <div class="cap">New {typeName(typeSel)}</div>
               <div class="props">
                 <label class="prow"><span class="n">Name</span><input bind:value={addName} oninput={() => (nameTouched = true)} onkeydown={(e) => { if (e.key === 'Enter') advance(e.currentTarget); }} spellcheck="false" /></label>
                 <label class="prow"><span class="n">Mode</span>
@@ -640,8 +640,9 @@
               </div>
             {/if}
           </div>
-          <div class="fn one">
-            {#if adding}<button type="button" class="tile c sel" data-advance-end disabled={!typeSel || !addMode} onclick={add}
+          <div class="fn one" class:two={adding}>
+            {#if adding}<button type="button" class="tile c" onclick={() => { addCount = 1; startNew(); }}>Cancel</button>
+            <button type="button" class="tile c sel" data-advance-end disabled={!typeSel || !addMode} onclick={add}
               onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } /* else the command line takes it */ }}>Add {Math.max(1, addCount || 1)} fixture{addCount > 1 ? 's' : ''}</button>
             {:else}<button type="button" class="tile c" onclick={startNew}>New fixtures…</button>{/if}
           </div>
@@ -846,6 +847,7 @@
   .st { font-size: 11px; }
   .fn { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; padding: 3px; flex: none; }
   .fn.one { grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+  .fn.one.two { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .fn .tile { padding: 0 2px; }
   .fn .tile { height: 46px; }
   .tile:disabled { opacity: .4; }
