@@ -355,14 +355,23 @@ impl Library {
     }
 
     /// The body of a type for the 3D window, from its GDTF file: the one saved
-    /// with the local entry, else Pult's own. `None` for types from elsewhere.
+    /// with the local entry, or Pult's own. `None` for types from elsewhere.
     pub fn body(&self, id: &str, mode: &str) -> Option<pult_gdtf::model::Body> {
-        let saved = std::fs::read(self.type_path(id, "src.gdtf")).ok();
         let read = |bytes: &[u8]| pult_gdtf::model::body(bytes, mode).ok();
-        saved.as_deref().and_then(read).or_else(|| {
+        let saved = || read(&std::fs::read(self.type_path(id, "src.gdtf")).ok()?);
+        let own = || {
             let (entry, _) = pult::types().iter().find(|(e, _)| e.id == id)?;
             read(pult::file(entry))
-        })
+        };
+        // A saved copy of Pult's own file may be an older revision, with plainer parts.
+        let from_pult = self
+            .local(id)
+            .is_some_and(|e| e.source.kind == SourceKind::Pult);
+        if from_pult {
+            own().or_else(saved)
+        } else {
+            saved().or_else(own)
+        }
     }
 
     /// Saves a type (and its original file) into the local library.
