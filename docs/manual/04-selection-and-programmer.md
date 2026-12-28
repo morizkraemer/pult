@@ -95,8 +95,7 @@ step 2 or later makes a phaser. See [chapter 6](06-phasers.md).
 
 **Readout** switches values between Natural (degrees, slot names), percent
 and DMX. **RES** switches Coarse (2 % per click of a
-knob or the wheel; MA3 has 1 %) and Fine (0.1 %). Scroll quickly and
-the encoder turns several clicks at once. **Align** cycles the align modes
+knob, 3.5 % per scroll step) and Fine (a twentieth of that). **Align** cycles the align modes
 (see MAtricks below).
 
 **Picker** (top right while Color is the feature group) opens the colour
