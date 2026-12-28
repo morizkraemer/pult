@@ -516,7 +516,7 @@
 {#snippet slider(name: string, unit: string, value: string, by: number | null, slides: boolean, down: (e: PointerEvent) => void, tap: (e: MouseEvent) => void)}
   <button type="button" class="tile f slide" class:sel={by !== null} title="Drag sideways, or tap to type" onpointerdown={down} onclick={(e) => { if (slidNumber) slidNumber = false; else tap(e); }}><span class="n top"><span>{name} {unit}</span>{#if by !== null}<b>{by > 0 ? '+' : ''}{num(by)}</b>{:else if slides}<i aria-hidden="true"><Icon n="left" size={9} /><Icon n="right" size={9} /></i>{/if}</span><span class="l m">{value}</span></button>
 {/snippet}
-{#snippet field(f: Field)}{@render slider(f.name, f.unit, num(f.get()), sliding2?.name === f.name ? sliding2.by : null, true, (e) => slideField(f, e), (e) => typeField(f, e))}{/snippet}
+{#snippet field(f: Field, unit = f.unit)}{@render slider(f.name, unit, num(f.get()), sliding2?.name === f.name ? sliding2.by : null, true, (e) => slideField(f, e), (e) => typeField(f, e))}{/snippet}
 
 {#if viewAt}<PickDropdown at={viewAt} onclose={() => (viewAt = null)} spec={() => ({ title: 'View', numbers: false, choices: VIEWS.filter((v) => v.words !== 'selected' || chosenPlaces.length).map((v) => ({ ...v, no: '', on: false })), onpick: (w) => w && setView(w) })} />{/if}
 <div class="s3" class:beside class:setup bind:clientWidth={winW} bind:clientHeight={winH}>
@@ -545,7 +545,7 @@
       {#if arr}{@const a = arr}
         <div class="two">{#each [['grid', 'Grid', 'grid'], ['circle', 'Circle', 'circle']] as const as [kind, name, icon] (kind)}<button type="button" class="tile c k" class:sel={a.kind === kind} aria-pressed={a.kind === kind} onclick={() => arrange(kind)}><span class="iw"><Icon n={icon} /> {name}</span></button>{/each}</div>
         <div class="three">{#each PLANES as p (p.plane)}<button type="button" class="tile c k" class:sel={a.plane === p.plane} aria-pressed={a.plane === p.plane} title="Which way it lies (MA3 Axis Group Type)" onclick={() => (a.plane = p.plane)}><span class="iw"><Icon n={p.icon} /> {p.name}</span><small>{p.axes.join(' ')}</small></button>{/each}</div>
-        <div class="three">{#each centers as f (f.name)}{@render field(f)}{/each}</div>
+        <div class="three">{#each centers as f (f.name)}{@render field(f, '')}{/each}</div>
         <div class="two">{#each fields as f (f.name)}{@render field(f)}{/each}</div>
         {#if a.kind === 'grid'}
           <div class="three"><button type="button" class="tile c k" title="Which way it fills (MA3 Direction)" onclick={() => (a.down = !a.down)}><span class="iw"><Icon n={a.down ? 'gridByCol' : 'gridByRow'} /> {a.down ? 'Columns' : 'Rows'}</span><small>first</small></button>

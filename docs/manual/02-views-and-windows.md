@@ -152,7 +152,18 @@ fixtures, also when you select them in a sheet or the Groups pool:
    distances; the field shows how far they went. Tap a number to type it. With
    several fixtures, `-4 Thru 4` spreads them in selection order. **Spread
    evenly** makes even gaps between the first and the last.
-4. **+ Floor** and **+ Box** add a floor, riser or wall. Tap one to pick it,
+4. **Grid** and **Circle** arrange two or more selected fixtures, in selection
+   order (MA3 **Arrangement**). The picture shows it live; **Apply** keeps it as
+   one step for Oops, **Cancel** puts them back. Fixtures without a position
+   join in. Drag one of them to move them all.
+   - **Flat**, **Front** or **Side**: which way it lies (MA3 Axis Group Type).
+   - Grid: columns, rows and gaps; **Rows first** or **Columns first**;
+     **Flip** starts at the other end.
+   - Circle: radius, start angle and range (180 makes a half circle).
+     **Radius delta** puts the last one that much further out, for a spiral.
+     **Turn to center** turns the fixtures inwards, each further tap by a
+     quarter more, then off.
+5. **+ Floor** and **+ Box** add a floor, riser or wall. Tap one to pick it,
    then drag it or type its place, turn and size.
 
 X goes to stage left (right, seen from the audience), Y upstage, Z up. At
@@ -161,7 +172,7 @@ the floor. **Beam** sets the beam angle of the whole fixture type, if its file
 has none or a wrong one (two numbers with Thru for a zoom). Everything is part
 of the show, and Oops undoes it.
 
-> **Differs from MA3:** Grid is Pult's own setting; one stage, no Camera pool, and the encoder bar does
+> **Differs from MA3:** Grid is Pult's own setting; Arrangement has no Line (use Thru or Spread evenly); one stage, no Camera pool, and the encoder bar does
 > not move fixtures in Setup.
 
 ## Views
