@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { movable } from '../lib/movable';
   // Edit Macro n: name and command lines, one per row, run top to bottom.
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
@@ -46,7 +47,7 @@
   };
 </script>
 
-<div class="pop" role="dialog" aria-label="Edit macro {id}">
+<div use:movable class="pop" role="dialog" aria-label="Edit macro {id}">
   <div class="ph">Edit Macro {id}<span class="dim">one command line per row, run top to bottom</span><span style="flex:1"></span>
     <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
   <label class="row"><span class="k">Name</span><input type="text" bind:value={name} placeholder="Macro {id}" /></label>
@@ -79,7 +80,7 @@
 <style>
   .pop { position: fixed; z-index: 21; left: 50%; top: 10%; transform: translateX(-50%); width: min(640px, 94vw); max-height: 82vh; overflow: auto;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
-  .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
+  .ph { position: sticky; top: 0; z-index: 2; height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
   .ph .dim { font-weight: 400; font-size: 11px; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
   .row .k { width: 80px; flex: none; color: #a8a8a8; }

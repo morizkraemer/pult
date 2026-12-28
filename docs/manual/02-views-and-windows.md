@@ -35,6 +35,8 @@ views, recalled from view buttons.
 - **Settings:** tap the window's title tile. Each window type has its own
   settings (pool kind, columns, which sequence a sheet follows…) and
   **Delete window**.
+  The settings pop-up, like most pop-ups, moves by its title bar if it covers
+  what you want to see; it opens in its usual place again next time.
 - **Save and load settings** (MA3 window preferences): **Save** in the title
   bar of a window's settings keeps them all under a name, on a 3D window
   the camera view too. Tap a saved name there to **Overwrite** or **Delete**

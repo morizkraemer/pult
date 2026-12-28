@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { movable } from '../lib/movable';
   import { scrollbar } from '../lib/scrollbar';
   // Pop-ups on top of the screen: Add window, window settings, Store view.
   import { engine } from '../lib/engine.svelte';
@@ -101,7 +102,7 @@
 {:else if p?.kind === 'settings' && win}
   {@const beside = def?.panel || def?.settings?.some((d) => d.slider) ? screens.screen.grid.cols - win.x - win.w - win.x : null}
   <!-- A window with a panel or sliders is seen changing: the pop-up opens beside it. -->
-  <div class="pop" class:right={beside !== null && beside > 0} class:left={beside !== null && beside <= 0} role="dialog" aria-label="Window settings">
+  <div use:movable class="pop" class:right={beside !== null && beside > 0} class:left={beside !== null && beside <= 0} role="dialog" aria-label="Window settings">
     <div class="ph">Settings · {def?.title?.(win, engine.show) ?? def?.name ?? win.type}<span style="flex:1"></span>
       {#if rights.canProgram}<button type="button" class="btn" class:on={saving} aria-expanded={saving} title="Save these settings under a name" onclick={() => (saving = !saving)}>Save</button>{/if}
       <button type="button" class="btn" disabled={!saved.length} title={saved.length ? 'Load saved settings into this window' : 'Nothing saved for this kind of window yet'} onclick={(e) => (loadAt = e.currentTarget.getBoundingClientRect())}>Load</button>
@@ -143,37 +144,37 @@
     <div class="foot dim">Settings belong to this window and are stored with the view.</div>
   </div>
 {:else if p?.kind === 'executor'}
-  <div class="pop ex" role="dialog" aria-label="Executor settings">
+  <div use:movable={'.ec > .top'} class="pop ex" role="dialog" aria-label="Executor settings">
     <ExecutorConfig onClose={close} />
   </div>
 {:else if p?.kind === 'phaser'}
-  <div class="pop big" role="dialog" aria-label="Phaser editor">
+  <div use:movable class="pop big" role="dialog" aria-label="Phaser editor">
     <div class="ph">Phaser editor<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body" use:scrollbar><PhaserEditor settings={{ pool: false }} /></div>
   </div>
 {:else if p?.kind === 'matricks'}
-  <div class="pop mx" role="dialog" aria-label="MAtricks">
+  <div use:movable class="pop mx" role="dialog" aria-label="MAtricks">
     <div class="ph">MAtricks<span class="dim">on the selection</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body"><MatricksWindow /></div>
   </div>
 {:else if p?.kind === 'help'}
-  <div class="pop hlp" role="dialog" aria-label="Help">
+  <div use:movable class="pop hlp" role="dialog" aria-label="Help">
     <div class="ph">Help<span class="dim">the Pult manual · tap a command to put it on the command line</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body"><Help autofocus /></div>
   </div>
 {:else if p?.kind === 'sequence'}
   {@const q = engine.show?.sequences.find((x) => x.id === p.id)}
-  <div class="pop sq" role="dialog" aria-label="Sequence settings">
+  <div use:movable class="pop sq" role="dialog" aria-label="Sequence settings">
     <div class="ph">Sequence settings<span class="dim">{p.id} {q?.name ?? ''} · Edit Sequence {p.id}</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body"><SequenceSettings id={p.id} /></div>
   </div>
 {:else if p?.kind === 'pages'}
-  <div class="pop pg" role="dialog" aria-label="Pages">
+  <div use:movable class="pop pg" role="dialog" aria-label="Pages">
     <div class="ph">Pages<span class="dim">tap a page to go there · Label / Delete / Copy first to edit it</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body"><PagesPool onPicked={close} /></div>
   </div>
 {:else if p?.kind === 'color'}
-  <div class="pop cpk" role="dialog" aria-label="Color picker">
+  <div use:movable class="pop cpk" role="dialog" aria-label="Color picker">
     <div class="ph">Color picker
       <span class="cpm">{#each PICKER_MODES as m (m.id)}<button type="button" class="tile c" class:sel={picker.popupMode === m.id} onclick={() => (picker.popupMode = m.id)}>{m.name}</button>{/each}</span>
       <span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
@@ -184,7 +185,7 @@
 {:else if p?.kind === 'appearance'}
   {#key p.id}<AppearanceEditor id={p.id} onClose={close} />{/key}
 {:else if p?.kind === 'store'}
-  <form class="pop store" aria-label="Store view" onsubmit={(e) => { e.preventDefault(); doStore(); }}>
+  <form use:movable class="pop store" aria-label="Store view" onsubmit={(e) => { e.preventDefault(); doStore(); }}>
     <div class="ph">Store view<span style="flex:1"></span>
       {#if overwriting}<button type="button" class="btn" onclick={() => (screens.popup = { kind: 'view', id: storeId })}>View {storeId} settings</button>{/if}
       <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
@@ -197,7 +198,7 @@
     <div class="acts"><button type="button" class="btn" onclick={close}>Cancel</button><button type="submit" class="btn on" disabled={storeLocked}>{overwriting ? 'Overwrite' : 'Store'}</button></div>
   </form>
 {:else if p?.kind === 'view' && vw}
-  <div class="pop store" role="dialog" aria-label="View settings">
+  <div use:movable class="pop store" role="dialog" aria-label="View settings">
     <div class="ph">View {vw.id} settings<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <label class="row"><span class="k">Name</span><input type="text" bind:value={vName} placeholder="View {vw.id}" onchange={saveName} onkeydown={(e) => { if (e.key === 'Enter') saveName(); }} /></label>
     <div class="row"><span class="k">Lock<small>MA3 Lock: no Delete, Store over it or Move. Delete + tap on its view button just switches to it.</small></span>
@@ -237,7 +238,7 @@
   .pop.hlp { width: min(1000px, 96vw); height: min(680px, 82vh); max-height: none; overflow: hidden; }
   .pop.hlp .body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .pop.mx .body { flex: 1; min-height: 0; overflow: auto; }
-  .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
+  .ph { position: sticky; top: 0; z-index: 2; height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
   .ph .dim { font-weight: 400; font-size: 11px; }
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
   .row .btn { height: 40px; }

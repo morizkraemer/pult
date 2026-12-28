@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { movable } from '../lib/movable';
   // Add window dialog: tabs as on MA3 (see PICKER), an icon and a big name per window, sections side by side.
   import { scrollbar } from '../lib/scrollbar';
   import { screens } from '../lib/screen.svelte';
@@ -45,7 +46,7 @@
 
 <svelte:window bind:innerWidth={VW} bind:innerHeight={VH} />
 
-<div class="pop" style="left:{box.x}px;top:{box.y}px;width:{box.w}px;height:{box.h}px" role="dialog" aria-label="Add window">
+<div use:movable class="pop" style="left:{box.x}px;top:{box.y}px;width:{box.w}px;height:{box.h}px" role="dialog" aria-label="Add window">
   <div class="ph">Add window <span class="dim">{rect.w} × {rect.h} cells</span><span style="flex:1"></span>
     <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
     <button type="button" class="btn" onclick={() => { screens.popup = null; screens.menu = 'display'; }}>Configure display</button>
@@ -71,7 +72,7 @@
 <style>
   .pop { position: fixed; z-index: 22; overflow: hidden;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 13px; }
-  .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
+  .ph { position: sticky; top: 0; z-index: 2; height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
   .ph .dim { font-weight: 400; font-size: 12px; }
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; font-size: 12px; white-space: nowrap; }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }

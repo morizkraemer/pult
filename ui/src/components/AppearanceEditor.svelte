@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { movable } from '../lib/movable';
   // MA3 Appearance editor (Edit Appearance n, or tap an empty Appearances pool
   // slot): name, image, image mode, then two colour sections, image colour and
   // background. Every change is stored at once; Revert goes back to how it was
@@ -53,7 +54,7 @@
   const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
 </script>
 
-<div class="pop ap" role="dialog" aria-label="Appearance editor">
+<div use:movable class="pop ap" role="dialog" aria-label="Appearance editor">
   <div class="ph">Appearance editor<span class="dim">{id} {a.name} · Edit Appearance {id}</span><span style="flex:1"></span>
     <button type="button" class="btn" onclick={revert} disabled={!stored}>Revert</button>
     <button type="button" class="btn" onclick={onClose} aria-label="Close"><Icon n="close" /></button></div>
@@ -124,7 +125,7 @@
 <style>
   .pop { position: fixed; z-index: 21; left: 50%; top: 10%; transform: translateX(-50%); width: min(820px, 96vw); height: min(500px, 84vh);
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
-  .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
+  .ph { position: sticky; top: 0; z-index: 2; height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
   .ph .dim { font-weight: 400; font-size: 11px; }
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
   .btn:disabled { opacity: .4; }

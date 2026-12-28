@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { movable } from '../lib/movable';
   // MA3's Store Settings pop-up (hold Store ~1 s, or Menu › Store settings):
   // the defaults every Store starts from. Board A on the thread canvas
   // "Pult: skip tracked values on Store".
@@ -25,7 +26,7 @@
 {#if d}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="veil" onclick={close}></div>
-  <div class="pop" role="dialog" aria-label="Store settings">
+  <div use:movable class="pop" role="dialog" aria-label="Store settings">
     <div class="ph">Store settings <span class="dim">defaults for every Store</span><span style="flex:1"></span>
       <button type="button" class="btn" onclick={() => storePrefs.load()}>Load prefs</button>
       <button type="button" class="btn" onclick={() => storePrefs.save()}>Save prefs</button>
@@ -49,7 +50,7 @@
   .veil { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .35); }
   .pop { position: fixed; z-index: 31; left: 50%; top: 14%; transform: translateX(-50%); width: min(620px, 96vw); max-height: 84vh; overflow: auto;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
-  .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
+  .ph { position: sticky; top: 0; z-index: 2; height: 40px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
   .ph .dim { font-weight: 400; font-size: 11px; }
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 10px; font-size: 11px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; }
