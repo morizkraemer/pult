@@ -190,8 +190,8 @@ closing it closes it everywhere.
   letterbox types turn header, view bar and command line off (switch them back
   on under Show) and only list the settings they use.
 - **Show**: Header, View bar, Command line, Grand master, in any mix.
-  Without Header and View bar a small Menu tab sits in the top right
-  corner. Grand master off hides the Grand Master fader and B.O.
+  Without Header and View bar a small Menu key (the yellow cog) sits in the
+  top right corner. Grand master off hides the Grand Master fader and B.O.
 - **Order** (Both, Auto, Encoders + playbacks): Encoders on top or Playbacks on top.
 - **Encoder bar height**: Standard (200 px) or 3-8 rows of 64 px. On Encoders +
   playbacks this is the divide; the playback bar takes the rest. The bar's two
@@ -224,7 +224,7 @@ under the view bar and onto the command line.
 
 ## Menu
 
-The **Menu** key under the view bar opens full-screen setup pages in MA3
+The **Menu** key (the yellow cog in the header) opens full-screen setup pages in MA3
 order: **Backup**, **Patch**, **Output configuration**, **Input mapping**,
 **Network**, **Configure display**, **Store settings**. The encoder bar and
 playback bar hide while the Menu is open; the command line stays.

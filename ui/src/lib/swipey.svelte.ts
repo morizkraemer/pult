@@ -54,7 +54,7 @@ export interface SwipeKeyDef {
 }
 
 /** One key of the 3 × 3 block as drawn and run. */
-const KEY_ICON: Partial<Record<SwipeKey, IconName>> = { store: 'save', label: 'rename', copy: 'copy', delete: 'trash', settings: 'settings' };
+const KEY_ICON: Partial<Record<SwipeKey, IconName>> = { assign: 'link', store: 'save', edit: 'edit', move: 'move', label: 'rename', copy: 'copy', delete: 'trash', settings: 'settings' };
 export interface SwipeCell { label: string; icon?: IconName; enabled: boolean; danger: boolean; run: () => void }
 
 /** The 9 cells for a target, row by row; index 4 (the middle) is null. */

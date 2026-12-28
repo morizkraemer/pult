@@ -560,7 +560,7 @@
     {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
     {@const ks = groupKinds(g)}
     <button type="button" class="tile c fg {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}"
-      title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}><Icon n={presetIcon(g.kind)} size={20} />{g.name}{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}><span class="fi"><Icon n={presetIcon(g.kind)} size={20} />{g.name}</span>{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
   {/each}
 {/snippet}
 {#snippet groupButtons()}
@@ -691,7 +691,7 @@
   {:else}
     <div class="top">
       {#if size === 'M'}<button type="button" class="tile c ico" aria-label="Sync, Align, Readout, Link Values" class:sel={menu === 'set'} onclick={() => (menu = menu === 'set' ? null : 'set')}><Icon n="settings" /></button>{/if}
-      <button type="button" class="tile c sel dd" aria-haspopup="listbox" aria-expanded={dd?.k === 'fg'} onclick={(e) => openDd(e, 'fg', fgSpec)}>{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} <Icon n="down" />{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      <button type="button" class="tile c sel dd" aria-haspopup="listbox" aria-expanded={dd?.k === 'fg'} onclick={(e) => openDd(e, 'fg', fgSpec)}><span class="fi"><Icon n={presetIcon(ui.featureGroup.kind)} size={20} />{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} <Icon n="down" /></span>{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
       <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-haspopup="listbox" aria-expanded={dd?.k === 'layer'} onclick={(e) => openDd(e, 'layer', layerSpec)}>{layerInfo(layer).short} <Icon n="down" />{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
       <span class="sp"></span>
       {@render stepBlock(size === 'M')}
@@ -764,6 +764,7 @@
   .lay { position: relative; }
   .ld { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 1px; }
   .fg { position: relative; }
+  .fi { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; max-width: 100%; }
   .mk { position: absolute; right: 3px; bottom: 3px; display: flex; gap: 2px; }
   .mk i { width: 6px; height: 6px; border-radius: 1px; display: block; }
   .lay.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }

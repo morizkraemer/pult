@@ -147,7 +147,7 @@
         <button type="button" class="tile c ax" class:on={shown[a]} style="--ac:{AXIS_COLOUR[a]}" onclick={() => (shown[a] = !shown[a])} aria-pressed={shown[a]}>{a.toUpperCase()}</button>
       {/each}
     {/if}
-    {#if size !== 'small'}<button type="button" class="tile c rs" onclick={() => matricks.reset()}><span class="iw"><Icon n="refresh" /> Reset</span></button>{/if}
+    {#if size !== 'small'}<button type="button" class="tile c rs" onclick={() => matricks.reset()}>Reset</button>{/if}
   </div>
 
   <div class="tbl" style="--n:{axes.length}">
@@ -223,7 +223,7 @@
     <button type="button" class="k f" class:go={!anyStep} onclick={allSteps}>All</button>
     <button type="button" class="k f" onclick={() => stepBy(axes[0] ?? 'x', 1)}>Next</button>
     <span class="sp"></span>
-    {#if size !== 'small'}<button type="button" class="tile c shf" onclick={reshuffle}><span class="iw"><Icon n="shuffle" /> Shuffle</span></button>
+    {#if size !== 'small'}<button type="button" class="tile c shf" onclick={reshuffle}>Shuffle</button>
     <span class="alw">
       <button type="button" class="tile c al" class:sel={align !== 'off'} aria-haspopup="listbox" onclick={(e) => (alignAt = e.currentTarget.getBoundingClientRect())}
         oncontextmenu={(e) => { e.preventDefault(); alignAt = e.currentTarget.getBoundingClientRect(); }}>Align <b class="m">{ALIGNS.find((x) => x.id === align)?.sym}</b></button>
@@ -231,7 +231,7 @@
         <PickDropdown at={alignAt} onclose={() => (alignAt = null)} spec={() => ({ title: 'Align', choices: ALIGNS.map((x) => ({ words: x.id, no: x.sym, name: x.name, on: align === x.id })),
           onpick: (w) => w && setAlign(w as Align) })} />
       {/if}
-    </span>{:else}<button type="button" class="tile c rs" onclick={() => matricks.reset()}><span class="iw"><Icon n="refresh" /> Reset</span></button>{/if}
+    </span>{:else}<button type="button" class="tile c rs" onclick={() => matricks.reset()}>Reset</button>{/if}
   </div>
 </div>
 

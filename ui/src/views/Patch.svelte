@@ -786,7 +786,7 @@
         <button type="button" class="tile c" onclick={repatch}>Repatch</button>
         <button type="button" class="tile c" onclick={unpatch}>Unpatch</button>
         <button type="button" class="tile c" onclick={changeType}>Change type</button>
-        <button type="button" class="tile c" onclick={remove}><span class="iw"><Icon n="trash" /> Delete</span></button>
+        <button type="button" class="tile c" onclick={remove}>Delete</button>
         <button type="button" class="tile c" disabled={!pd.edited} onclick={discard}>Discard</button>
         <button type="button" class="tile c" class:sel={dirty} class:bad={dirty && problems.size > 0} disabled={!dirty} onclick={apply}>Apply{dirty ? ` (${nChanges})` : ''}</button>
       </div>

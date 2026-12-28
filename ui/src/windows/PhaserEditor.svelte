@@ -258,9 +258,9 @@
     {#if twoD}
       <!-- MA3 2D Values: Absolute, Relative, or both layers together. -->
       <span class="seg">
-        <button type="button" class="chip" class:on={!pe.both && !pe.relative} onclick={() => { pe.both = false; pe.layer = 'abs'; }}>Abs</button>
-        <button type="button" class="chip" class:on={!pe.both && pe.relative} onclick={() => { pe.both = false; pe.layer = 'rel'; }}>Rel</button>
-        <button type="button" class="chip" class:on={pe.both} onclick={() => (pe.both = !pe.both)}>Abs+Rel</button>
+        <button type="button" class="chip" class:on={!pe.both && !pe.relative} onclick={() => { pe.both = false; pe.layer = 'abs'; }}><span class="iw"><Icon n="abs" /> Abs</span></button>
+        <button type="button" class="chip" class:on={!pe.both && pe.relative} onclick={() => { pe.both = false; pe.layer = 'rel'; }}><span class="iw"><Icon n="rel" /> Rel</span></button>
+        <button type="button" class="chip" class:on={pe.both} onclick={() => (pe.both = !pe.both)}><span class="iw"><Icon n="absRel" /> Abs+Rel</span></button>
       </span>
       <!-- MA3 Select / Move Point / Move Handles tools. -->
       <span class="seg">

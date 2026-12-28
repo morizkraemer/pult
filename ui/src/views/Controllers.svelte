@@ -88,7 +88,7 @@
 
   // ---- drawing -----------------------------------------------------------
   const CELL = 54;
-  const KIND_ICON: Record<string, IconName> = { select: 'pointer', fader: 'faders', knob: 'knob' };
+  const KIND_ICON: Record<'select' | CtlKind, IconName> = { select: 'pointer', knob: 'knob', encoder: 'encoder', fader: 'faders', key: 'key', pad: 'pad' };
   const KINDS: { id: CtlKind; label: string }[] = [
     { id: 'knob', label: 'Knob' }, { id: 'encoder', label: 'Encoder' }, { id: 'fader', label: 'Fader' }, { id: 'key', label: 'Button' }, { id: 'pad', label: 'Pad button' },
   ];
@@ -462,7 +462,7 @@
             options={[{ value: '__touch', label: 'Touch only (no hardware)' }, { value: '', label: 'No device yet (pick it when plugged in)' }, ...devices.map((d) => ({ value: d, label: d }))]} />
           <span class="sp"></span>
           {#each [{ id: 'select', label: 'Select' }, ...KINDS] as t}
-            <button type="button" class="tile c xs" class:sel={tool === t.id} onclick={() => (tool = t.id as typeof tool)}><span class="iw"><Icon n={KIND_ICON[t.id] ?? 'plus'} /> {t.label}</span></button>
+            <button type="button" class="tile c xs" class:sel={tool === t.id} onclick={() => (tool = t.id as typeof tool)}><span class="iw"><Icon n={KIND_ICON[t.id as typeof tool]} /> {t.label}</span></button>
           {/each}
         </div>
         <div class="bar">
