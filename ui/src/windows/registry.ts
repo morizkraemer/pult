@@ -327,7 +327,8 @@ export function settingValue(w: WindowSpec, d: SettingDef): string | number | bo
 // Within a tab: MA3's own order where MA3 has the window, Pult's additions after.
 // `ma3`: MA3's name for it when ours differs (the Filter field finds it too);
 // `pult`: no MA3 window like it. Windows left out stay only for saved views
-// (old Phasers pool; Button executors = Playbacks on a button surface now).
+// (old Phasers pool; Button executors = Playbacks on a button surface now;
+// Executor config = the Executor settings pop-up).
 export interface PickEntry { type: WindowType; label?: string; settings?: WindowSettings; ma3?: string; pult?: boolean;
   /** Name in the All tab when the tab's label needs its tab to make sense. */ allLabel?: string }
 export interface PickSection { name?: string; items: PickEntry[] }
@@ -356,8 +357,7 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
   ],
   'More': [
     { name: 'Bars', items: [{ type: 'encoder-bar' }, { type: 'command-keys', pult: true }] },
-    { name: 'Playback', items: [{ type: 'masters', ma3: 'Custom Master Section' }, { type: 'running-playbacks' }, { type: 'playbacks' }, { type: 'decks', pult: true },
-      { type: 'executor-config', label: 'Executor settings', pult: true }] },
+    { name: 'Playback', items: [{ type: 'masters', ma3: 'Custom Master Section' }, { type: 'running-playbacks' }, { type: 'playbacks' }, { type: 'decks', pult: true }] },
     { name: 'Info and System', items: [{ type: 'history' }, { type: 'help', label: 'Help' }] },
   ],
 };
