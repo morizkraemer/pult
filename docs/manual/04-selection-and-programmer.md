@@ -58,6 +58,10 @@ is left alone. `Store Layout n` with nothing selected makes an empty layout.
 
 Or turn the encoders, use the *Color picker*, or tap a preset tile.
 
+The last call wins, as on MA3: a preset called after a hand value replaces it,
+and a hand value after a preset replaces the preset's. A preset only touches
+its own attributes, so a Pan you set stays when you call a colour.
+
 Values in the programmer are **active** (red, will be stored) or **inactive**
 (stay on stage but are not stored).
 

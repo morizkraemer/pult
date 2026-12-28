@@ -424,7 +424,8 @@ pub struct Programmer {
     pub up: Vec<(Vec<SelectionSource>, Vec<GridCell>, GridPos)>,
     /// Preset and phaser applications (recipe lines), in order.
     pub lines: Vec<CueLine>,
-    /// Values set by hand; these sit on top of `lines`.
+    /// Values set by hand; these sit on top of `lines`. A line called
+    /// later takes its keys out of here (last call wins).
     pub values: BTreeMap<FixtureId, BTreeMap<Attribute, f32>>,
     #[serde(default)]
     pub inactive_lines: Vec<CueLine>,
@@ -2761,6 +2762,26 @@ impl EngineState {
         Ok(())
     }
 
+    /// Puts a called preset or phaser into the programmer. MA3: the last
+    /// call wins, so the static values the line gives replace the hand
+    /// values there. That keeps `values` newer than every line that gives
+    /// the same key, which is why they sit on top. A hand value under
+    /// something moving stays: it is what a relative phaser moves around.
+    fn call_line(&mut self, show: &Show, line: CueLine) {
+        let p = &mut self.programmer;
+        for (id, a, _) in crate::render::line_values(show, &line) {
+            for values in [&mut p.values, &mut p.inactive_values] {
+                if let Some(vals) = values.get_mut(&id) {
+                    vals.remove(&a);
+                    if vals.is_empty() {
+                        values.remove(&id);
+                    }
+                }
+            }
+        }
+        p.lines.push(line);
+    }
+
     /// Applies a preset to the selection as recipe lines: one per selected
     /// group, one for loose fixtures.
     pub fn apply_preset(&mut self, show: &Show, preset: PresetId) -> Result<(), StateError> {
@@ -2836,13 +2857,7 @@ impl EngineState {
             };
             self.programmer.lines.retain(|l| !same_kind(l));
             self.programmer.inactive_lines.retain(|l| !same_kind(l));
-            self.programmer.lines.push(CueLine {
-                target,
-                content: LineContent::Preset(preset),
-                fade: None,
-                delay: None,
-                ..Default::default()
-            });
+            self.call_line(show, CueLine::new(target, LineContent::Preset(preset)));
         }
         Ok(())
     }
@@ -2902,13 +2917,7 @@ impl EngineState {
                 };
                 let rel_mode = p.mode == crate::model::PhaserMode::Relative;
                 let touches = crate::phaser::attributes(&p).iter().any(|a| {
-                    keep(a)
-                        && (!abs_only
-                            || (!rel_mode
-                                && p.steps.iter().any(|s| {
-                                    s.values.contains_key(a)
-                                        || s.fixtures.values().any(|v| v.contains_key(a))
-                                })))
+                    keep(a) && (!abs_only || (!rel_mode && crate::phaser::has_absolute(&p, a)))
                 });
                 let targets = show.line_targets(&line);
                 let (on, off): (Vec<FixtureId>, Vec<FixtureId>) =
@@ -2934,18 +2943,17 @@ impl EngineState {
                 for st in &mut left.steps {
                     if !(abs_only && rel_mode) {
                         st.values.retain(|a, _| !keep(a));
-                        for v in st.fixtures.values_mut() {
+                        for v in st.types.values_mut().chain(st.fixtures.values_mut()) {
                             v.retain(|a, _| !keep(a));
                         }
+                        st.types.retain(|_, v| !v.is_empty());
                         st.fixtures.retain(|_, v| !v.is_empty());
                     }
                     if !abs_only {
                         st.relative.retain(|a, _| !keep(a));
                     }
                 }
-                if left.steps.iter().any(|st| {
-                    !st.values.is_empty() || !st.relative.is_empty() || !st.fixtures.is_empty()
-                }) {
+                if !crate::phaser::attributes(&left).is_empty() {
                     // What is left is a different phaser from the one the
                     // other fixtures keep (or from the preset): its own id,
                     // so editing one does not write over the other. It
@@ -3244,13 +3252,16 @@ impl EngineState {
                     (spread, phase) = st.for_fixtures(&ids);
                 }
             }
-            self.programmer.lines.push(CueLine {
-                target,
-                content: content.clone(),
-                spread,
-                phase,
-                ..Default::default()
-            });
+            self.call_line(
+                show,
+                CueLine {
+                    target,
+                    content: content.clone(),
+                    spread,
+                    phase,
+                    ..Default::default()
+                },
+            );
         }
         Ok(())
     }
@@ -3435,8 +3446,11 @@ impl EngineState {
         };
     }
 
-    /// Turns the active programmer into cue lines: recipe lines first, then
-    /// values lines (one per set of fixtures with the same values).
+    /// Turns the active programmer into cue lines: called presets, then
+    /// values lines (one per set of fixtures with the same values), then
+    /// phasers. In a cue a later static line stops a phaser, and in the
+    /// programmer the phasers run on top of its static values, so they go
+    /// last for the cue to look like the stage.
     pub fn programmer_as_lines(&self, show: &Show) -> Vec<CueLine> {
         // MAtricks layers go in as each fixture's phase, speed and timing.
         let mut lines = self.programmer.lines_with_layers(show).into_owned();
@@ -3486,6 +3500,7 @@ impl EngineState {
                 ..Default::default()
             });
         }
+        lines.sort_by_key(|l| l.phaser(show).is_some());
         // Individual fade / delay go into the lines of the fixtures they
         // belong to (a fixture's timing also covers its cells).
         let timing = &self.programmer.timing_with_layers();
@@ -3607,6 +3622,15 @@ impl EngineState {
         }
         p.values.retain(|_, v| !v.is_empty());
         p.inactive_values.retain(|_, v| !v.is_empty());
+        // Phasers there stop too; what a phaser preset held on other
+        // attributes stays.
+        for (id, a, v) in self.strip_phasers(show, &|f| units.contains(&f), &hit, false) {
+            if !hit(&a) {
+                let vals = self.programmer.values.entry(id).or_default();
+                vals.entry(a).or_insert(v);
+            }
+        }
+        let p = &mut self.programmer;
         let targets = p.targets();
         for target in targets {
             if attrs.is_empty() {

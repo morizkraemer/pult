@@ -609,7 +609,8 @@ impl EngineState {
             vals.extend(taken);
             !all
         });
-        for (id, a, v) in vals {
+        // Two presets on one key: the later call wins.
+        for (id, a, v) in vals.into_iter().rev() {
             self.programmer
                 .values
                 .entry(id)
