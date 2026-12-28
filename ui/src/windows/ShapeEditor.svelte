@@ -10,7 +10,7 @@
   import { CURVES, curveName } from '../lib/shapes';
   import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { startDrag } from '../lib/drag';
-  import type { ShapeStep } from '../lib/types';
+  import type { StepField } from '../lib/types';
   import PickDropdown from '../components/PickDropdown.svelte';
   import { holdAction } from '../lib/swipey.svelte';
   import Icon from '../components/Icon.svelte';
@@ -72,7 +72,7 @@
 
   // ---- sheet
   const pct = (v: number) => Math.round(v * 100);
-  function cell(i: number, k: keyof ShapeStep, text: string) {
+  function cell(i: number, k: StepField, text: string) {
     const n = parseFloat(text);
     if (!Number.isFinite(n)) return;
     se.setField(i, k, n / 100);

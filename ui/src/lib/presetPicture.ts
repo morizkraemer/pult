@@ -65,6 +65,19 @@ export function goboImage(show: Show, p: Preset): string | undefined {
     ?? Object.entries(f.fixtures).map(([id, v]) => look(v, () => (/\./.test(id) ? id : Number(id)))).find(Boolean);
 }
 
+/** The Pan / Tilt path of a phaser over one cycle. */
+export function pathPicture(ph: Phaser): Picture {
+  const pts = xs.map((x) => [both(ph, 'Pan', x) ?? 0, both(ph, 'Tilt', x) ?? 0]);
+  const [x0, x1] = [Math.min(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[0]))];
+  const [y0, y1] = [Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[1]))];
+  // Same scale on both axes (a circle stays round), fitted inside the disc.
+  const span = Math.max(x1 - x0, y1 - y0) || 1;
+  const k = 58 / span, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const at = (q: number[]): [number, number] => [r1(50 + (q[0] - cx) * k), r1(50 - (q[1] - cy) * k)];
+  const d = pts.map((q, i) => `${i ? 'L' : 'M'}${at(q).join(' ')}`).join('');
+  return { kind: 'path', d, start: at(pts[0]) };
+}
+
 export function presetPicture(show: Show, p: Preset): Picture | undefined {
   const ph = presetPhaser(p);
   if (!ph) {
@@ -79,15 +92,7 @@ export function presetPicture(show: Show, p: Preset): Picture | undefined {
   // What the phaser moves; fixed values (one step) do not draw.
   const attrs = moving(ph);
   if (attrs.includes('Pan') || attrs.includes('Tilt')) {
-    const pts = xs.map((x) => [both(ph, 'Pan', x) ?? 0, both(ph, 'Tilt', x) ?? 0]);
-    const [x0, x1] = [Math.min(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[0]))];
-    const [y0, y1] = [Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[1]))];
-    // Same scale on both axes (a circle stays round), fitted inside the disc.
-    const span = Math.max(x1 - x0, y1 - y0) || 1;
-    const k = 58 / span, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const at = (q: number[]): [number, number] => [r1(50 + (q[0] - cx) * k), r1(50 - (q[1] - cy) * k)];
-    const d = pts.map((q, i) => `${i ? 'L' : 'M'}${at(q).join(' ')}`).join('');
-    return { kind: 'path', d, start: at(pts[0]) };
+    return pathPicture(ph);
   }
   const color = attrs.filter((a) => a.startsWith('Color'));
   if (color.length) {

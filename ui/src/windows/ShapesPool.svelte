@@ -4,11 +4,13 @@
   import { engine } from '../lib/engine.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { shapeEdit } from '../lib/shapeEdit.svelte';
-  import { shapePath } from '../lib/shapeCurve';
+  import { shapePath, shapePicture } from '../lib/shapeCurve';
   import { ui } from '../lib/ui.svelte';
+  import { hasValues } from '../lib/shapes';
   import type { SwipeTarget } from '../lib/swipey.svelte';
   import type { PoolHead } from '../lib/layout';
   import type { Tile } from '../lib/types';
+  import PresetPicture from '../components/PresetPicture.svelte';
   import Pool from '../components/Pool.svelte';
 
   let { head }: { head?: PoolHead } = $props();
@@ -24,18 +26,29 @@
   function tap(id: number, empty: boolean) {
     if (!empty) shapeEdit.choose(id);
     ui.poolTap('shape', id, empty, async () => {
-      if (!pe.phaser && hasSel) await pe.startNew();
+      const sh = byId.get(id);
+      if (sh && hasSel && (!pe.phaser || !pe.hasFeaturePhaser)) { await pe.startShape(sh); return; }
       if (pe.phaser) pe.linkShape(id);
     });
   }
 </script>
 
-{#snippet curve(t: Tile)}
+{#snippet picture(t: Tile)}
   {@const s = byId.get(t.id)}
-  {#if s}<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d={shapePath(s, 34, 16, 2, 32)} /></svg>{/if}
+  {#if s && hasValues(s)}
+    {@const pic = shapePicture(s)}
+    <PresetPicture {pic} uid="sh{t.id}" fill={head?.list} />
+  {:else if head?.list}
+    {@render curve(t)}
+  {/if}
 {/snippet}
 
-<Pool title="Shapes" bare {head} {tiles} columns={0} minSlots={12} onTap={tap} {swipe} extra={curve} />
+{#snippet curve(t: Tile)}
+  {@const s = byId.get(t.id)}
+  {#if s && !hasValues(s)}<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d={shapePath(s, 34, 16, 2, 32)} /></svg>{/if}
+{/snippet}
+
+<Pool title="Shapes" bare {head} {tiles} columns={0} minSlots={12} onTap={tap} {swipe} extra={curve} {picture} />
 
 <style>
   path { fill: none; stroke: var(--phaser, #b79be8); stroke-width: 1.5; }

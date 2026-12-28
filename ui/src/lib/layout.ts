@@ -28,6 +28,8 @@ export type WindowSettings = Record<string, string | number | boolean>;
  */
 export function migrateWindow(w: WindowSpec): WindowSpec {
   if ((w.type as string) === 'cue-sheet') return { ...w, type: 'sequence-sheet', settings: { panels: 'all', ...w.settings } };
+  // Forms moved into the Shapes pool (28 Dec 2026).
+  if ((w.type as string) === 'phaser-forms') return { ...w, type: 'shapes' };
   if (w.type === 'sequence-sheet' && w.settings?.panels === undefined) return { ...w, settings: { ...w.settings, panels: 'list', tap: 'goto' } };
   return w;
 }
@@ -337,7 +339,7 @@ export const DEFAULT_VIEWS: View[] = [
     id: 3, name: 'Phaser', grid: DEFAULT_GRID, windows: [
       // Board 19A: fixture sheet, Forms, 2D editor, groups, phaser presets.
       { id: 'w1', type: 'fixture-sheet', x: 0, y: 0, w: 8, h: 5 },
-      { id: 'w2', type: 'phaser-forms', x: 0, y: 5, w: 8, h: 3 },
+      { id: 'w2', type: 'shapes', x: 0, y: 5, w: 8, h: 3 },
       { id: 'w3', type: 'phaser-editor', x: 8, y: 0, w: 12, h: 8, settings: { pool: false } },
       { id: 'w5', type: 'groups', x: 0, y: 8, w: 8, h: 3 },
       { id: 'w4', type: 'presets', x: 8, y: 8, w: 12, h: 3, settings: { pool: 'all' } },

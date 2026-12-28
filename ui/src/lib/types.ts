@@ -83,7 +83,13 @@ export interface PhaserStep {
 }
 export type StepField = 'width' | 'transition' | 'accel' | 'decel';
 /** MA3 Shape step: how values move into the next step. Width in beats. */
-export interface ShapeStep { width: number; transition: number; accel: number; decel: number }
+export interface ShapeStep {
+  width: number; transition: number; accel: number; decel: number;
+  /** Offset per attribute, for a shape that brings its own movement (Circle); missing = curve only. */
+  values?: Record<string, number>;
+  /** Accel / Decel per attribute that go with `values`. */
+  ease?: Record<string, [number, number]>;
+}
 /** MA3 Shape (pool object). Optional parts are copied into a phaser when it links. */
 export interface Shape {
   id: number; name: string; steps: ShapeStep[];

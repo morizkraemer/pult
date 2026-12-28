@@ -13,12 +13,12 @@ import { engine } from './engine.svelte';
 import { speedLevel } from './executors';
 import { attributes, stripFixed, circle, rate, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, presetPhaser, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
-import { linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
+import { hasValues, linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
 import { applyForm, rotate, PAN_TILT_FORMS, type Form } from './phaserForms';
 import { focus } from './focus.svelte';
 import { FEATURE_GROUPS, groupOf, lineFixtures, type FeatureGroup } from './attributes';
 import { untrack } from 'svelte';
-import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep } from './types';
+import { presetAddress, type CueLine, type FixtureId, type Phaser, type PhaserStep, type Shape } from './types';
 import { expandSlots, mainOf } from './fixtureId';
 
 const SEND_MS = 80;
@@ -349,6 +349,29 @@ class PhaserEdit {
     const base: Phaser = rel ? { ...circle(0, ''), steps: [] } : wave(0, '', attrs[0], 0, 0);
     base.steps = [lo, hi].map((v) => ({ values: Object.fromEntries(attrs.map((a) => [a, v])), accel: -1, decel: -1, ...(rel ? { width: 2 } : {}) }));
     applyForm(base, f, attrs, rel);
+    return this.#apply(base, attrs[0]);
+  }
+
+  /**
+   * Starts a phaser from a shape (Shapes pool with only a selection). A shape
+   * with its own movement uses its steps on its attributes; a curve swings the
+   * picked attribute between two values. Built whole and sent once.
+   */
+  async startShape(sh: Shape): Promise<number> {
+    const own = hasValues(sh);
+    const feat = this.featureGroup.attributes, fid = focus.cur?.id ?? '';
+    const focused = fid.startsWith('enc:') ? fid.slice(4) : '';
+    let attrs = own ? (sh.attributes ?? []) : feat.includes(focused) ? [focused] : this.#touched();
+    if (!attrs.length) attrs = [feat[0] ?? 'Dimmer'];
+    const rel = attrs.every((a) => a === 'Pan' || a === 'Tilt');
+    const [lo, hi] = defaultSwing(attrs[0], rel);
+    const base: Phaser = rel ? circle(0, '') : { ...wave(0, '', attrs[0], lo, hi), measure: null };
+    base.steps = sh.steps.map((s, i) => ({
+      values: own ? { ...s.values } : Object.fromEntries(attrs.map((a) => [a, i % 2 ? hi : lo])),
+      accel: s.accel, decel: s.decel, width: s.width, transition: s.transition,
+    }));
+    linkShape(base, sh);
+    if (own) base.steps.forEach((s, i) => (s.ease = { ...sh.steps[i].ease }));
     return this.#apply(base, attrs[0]);
   }
 

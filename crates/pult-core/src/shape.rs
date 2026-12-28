@@ -7,8 +7,10 @@
 //! and every reader see plain numbers) and written again whenever the
 //! shape or the phaser changes ([`Show::reshape_all`]).
 
+use crate::attribute::Attribute;
 use crate::model::{Phaser, PhaserDirection, PhaserStep, Show, StepField};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 pub type ShapeId = u32;
 
@@ -20,6 +22,14 @@ pub struct ShapeStep {
     pub transition: f32,
     pub accel: f32,
     pub decel: f32,
+    /// Offset per attribute at this step, for a shape that brings its own
+    /// movement (Circle, Figure 8); empty = curve only. Copied into the
+    /// phaser when the shape is called.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<Attribute, f32>,
+    /// Accel / Decel per attribute that go with `values`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ease: BTreeMap<Attribute, [f32; 2]>,
 }
 
 /// MA3 Shape.
@@ -67,6 +77,24 @@ fn st(width: f32, transition: f32, accel: f32, decel: f32) -> ShapeStep {
         transition,
         accel,
         decel,
+        values: BTreeMap::new(),
+        ease: BTreeMap::new(),
+    }
+}
+
+/// Steps on Pan / Tilt: (pan, tilt, pan ease, tilt ease) per step.
+fn pan_tilt(id: ShapeId, name: &str, soft: f32, pts: &[(f32, f32, [f32; 2], [f32; 2])]) -> Shape {
+    let steps = pts
+        .iter()
+        .map(|&(p, t, pe, te)| ShapeStep {
+            values: BTreeMap::from([(Attribute::Pan, p), (Attribute::Tilt, t)]),
+            ease: BTreeMap::from([(Attribute::Pan, pe), (Attribute::Tilt, te)]),
+            ..st(1.0, 1.0, soft, soft)
+        })
+        .collect();
+    Shape {
+        attributes: vec![Attribute::Pan, Attribute::Tilt],
+        ..shape(id, name, steps)
     }
 }
 
@@ -87,10 +115,54 @@ fn shape(id: ShapeId, name: &str, steps: Vec<ShapeStep>) -> Shape {
 
 /// The shapes a new show starts with (MA3 ships predefined ones too).
 pub fn builtin_shapes() -> Vec<Shape> {
-    use crate::attribute::Attribute;
-    let mut circle = shape(12, "Circle P/T", vec![st(1.0, 1.0, -1.0, -1.0); 4]);
-    circle.attributes = vec![Attribute::Pan, Attribute::Tilt];
-    circle.sine = true;
+    use crate::model::SINE_EASE as S;
+    let (go, turn) = ([S, S], [-1.0, -1.0]);
+    let r = 0.1;
+    let circle = pan_tilt(
+        12,
+        "Circle",
+        -1.0,
+        &[
+            (0.0, r, go, turn),
+            (r, 0.0, turn, go),
+            (0.0, -r, go, turn),
+            (-r, 0.0, turn, go),
+        ],
+    );
+    let (d, o, i) = (
+        r * std::f32::consts::FRAC_1_SQRT_2,
+        [0.8961, -0.2146],
+        [-0.2146, 0.8961],
+    );
+    let (mid, h) = ([0.1107, 0.1107], r / 2.0);
+    let eight = pan_tilt(
+        13,
+        "Figure 8",
+        -1.0,
+        &[
+            (0.0, 0.0, mid, go),
+            (d, h, o, turn),
+            (r, 0.0, turn, go),
+            (d, -h, i, turn),
+            (0.0, 0.0, mid, go),
+            (-d, h, o, turn),
+            (-r, 0.0, turn, go),
+            (-d, -h, i, turn),
+        ],
+    );
+    let lin = [0.0, 0.0];
+    let square = pan_tilt(
+        14,
+        "Rectangle",
+        0.0,
+        &[
+            (-r, r, lin, lin),
+            (r, r, lin, lin),
+            (r, -r, lin, lin),
+            (-r, -r, lin, lin),
+        ],
+    );
+    let random = shape(15, "Random", vec![st(1.0, 1.0, -1.0, -1.0); 8]);
     let mut bounce = shape(
         10,
         "Bounce",
@@ -127,6 +199,9 @@ pub fn builtin_shapes() -> Vec<Shape> {
             vec![st(1.0, 0.6, 0.0, -1.0), st(1.0, 0.0, 0.0, 0.0)],
         ),
         circle,
+        eight,
+        square,
+        random,
     ]
 }
 

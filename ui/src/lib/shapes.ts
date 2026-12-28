@@ -53,6 +53,9 @@ function sineEase(p: Phaser) {
   }
 }
 
+/** The shape brings its own movement (Circle, Figure 8), so a selection is all it needs. */
+export const hasValues = (sh: Shape) => sh.steps.some((s) => s.values && Object.keys(s.values).length > 0);
+
 /** MA3: calling a shape links it and replaces hand-set curves; optional parts are copied in. */
 export function linkShape(p: Phaser, sh: Shape) {
   p.shape = sh.id;

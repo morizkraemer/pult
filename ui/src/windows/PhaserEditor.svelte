@@ -272,7 +272,6 @@
       <button type="button" class="chip" onclick={() => { pe.addPoint(true); pe.flush(); }}>+ Rel point</button>
       {#if mode === 'large'}<button type="button" class="chip" disabled={(p?.steps.length ?? 0) <= 1 || pe.selStep === null} onclick={() => { pe.deleteStep(); pe.flush(); }}>Delete point</button>{/if}
     {/if}
-    <button type="button" class="chip" class:on={dd?.spec.title.startsWith('Form')} onclick={(e) => openDd(e.currentTarget, formSpec())}><span class="iw">Form <Icon n="down" /></span></button>
     {#if twoD}
       <!-- The calculator's Spline mode (Proportional / Free). -->
       <button type="button" class="chip" title="Spline: P = handles scale with the step change, F = free (bends any axis)"

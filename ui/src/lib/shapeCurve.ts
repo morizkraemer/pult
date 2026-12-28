@@ -1,6 +1,7 @@
 // Sampling a shape as a curve (0 → 1 → 0 … over its steps), for the Shapes
 // pool's mini curves and the Shape editor.
 import { layerValue, timeline } from './phaser';
+import { pathPicture, type Picture } from './presetPicture';
 import type { Phaser, Shape } from './types';
 
 /** A dimmer phaser whose steps alternate 0 / 1 with the shape's timing and curves. */
@@ -27,4 +28,9 @@ export function shapePath(sh: Shape, w: number, h: number, pad = 2, n = 120): st
 export function shapePoints(sh: Shape): { x: number; v: number }[] {
   const p = shapePhaser(sh), [s] = timeline(p);
   return p.steps.map((st, i) => ({ x: s[i], v: st.values.Dimmer }));
+}
+
+/** The path a shape with its own Pan / Tilt movement draws. */
+export function shapePicture(sh: Shape): Picture {
+  return pathPicture({ id: 0, name: '', bpm: 60, timing: 2, mode: 'relative', width: 1, transition: 1, steps: sh.steps.map((s) => ({ ...s, values: s.values ?? {}, ease: s.ease })) });
 }
