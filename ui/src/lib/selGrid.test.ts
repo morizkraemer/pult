@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellAt, cellBounds, fit, moveCell, PH, PW, zoomAt } from './selGrid';
+import { cellAt, cellBounds, fit, PH, PW, zoomAt } from './selGrid';
 
 describe('selection grid geometry', () => {
   it('fit shows all cells and cellAt finds them back', () => {
@@ -13,9 +13,5 @@ describe('selection grid geometry', () => {
     const v = { z: 1, x: 10, y: 20 };
     const before = cellAt(v, 200, 100);
     expect(cellAt(zoomAt(v, 1.7, 200, 100), 200, 100)).toEqual(before);
-  });
-  it('Setup move swaps with the fixture already there', () => {
-    expect(moveCell([[1, 0, 0], [2, 1, 0]], 1, { x: 1, y: 0 })).toEqual([[1, 1, 0], [2, 0, 0]]);
-    expect(moveCell([[1, 0, 0]], 1, { x: -2, y: 3 })).toEqual([[1, -2, 3]]);
   });
 });

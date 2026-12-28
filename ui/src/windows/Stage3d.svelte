@@ -22,6 +22,7 @@
   import { add, evenly, facing, frame, hitBox, newRow, onPlane, project, rayAt, snapped, thru, toShow, toView, turned, type Camera, type V3 } from '../lib/stage3d/geo';
   import { Rig, guessLook, pictureList, rigOf, type Place } from '../lib/stage3d/rig';
   import { tell, type FromStage, type ToStage } from '../lib/stage3d/worker';
+  import { lastView } from '../lib/stage3d/lastView';
   import Icon from '../components/Icon.svelte';
   let { id, settings }: { id: string; settings: WindowSettings } = $props();
 
@@ -168,6 +169,8 @@
   })]);
   $effect(() => { if (!own && W > 0 && H > 0 && !dragging) cam = frame(corners, W / H); });
   $effect(() => { post?.({ cam }); });
+  $effect(() => { lastView.id = id; lastView.cam = cam; });
+  onDestroy(() => { if (lastView.id === id) lastView.cam = null; });
   let saving: ReturnType<typeof setTimeout> | undefined;
   function turn(c: Camera) {
     cam = c; own = true;

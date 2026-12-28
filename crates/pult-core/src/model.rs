@@ -954,6 +954,10 @@ pub struct Mode {
     /// a virtual dimmer included). A fixture's own assignment wins.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dmx_curves: BTreeMap<Attribute, crate::dmx_curve::DmxCurveId>,
+    /// MA3 GridStore: how the cells sit in the selection grid after Down
+    /// (cell 1 first, from 0 / 0); empty = one row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cell_grid: Vec<GridPos>,
 }
 
 impl Mode {
@@ -1210,10 +1214,84 @@ pub struct Group {
     pub appearance: Option<crate::appearance::AppearanceId>,
     /// Order matters for phasers and fans.
     pub fixtures: Vec<FixtureId>,
-    /// Selection-grid cell (x, y) of each fixture, same order; empty = one
+    /// Selection-grid cell of each fixture, same order; empty = one
     /// row. Selecting the group puts it into the grid in this shape (MA3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub grid: Vec<(i32, i32)>,
+    pub grid: Vec<GridPos>,
+}
+
+/// A cell of the selection grid: column, row and layer (MA3 X / Y / Z).
+/// Written as `[x, y]`, with a third number only off layer 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash, Deserialize)]
+#[serde(from = "GridPosFile")]
+pub struct GridPos {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum GridPosFile {
+    Flat(i32, i32),
+    Layer(i32, i32, i32),
+}
+
+impl From<GridPosFile> for GridPos {
+    fn from(p: GridPosFile) -> GridPos {
+        match p {
+            GridPosFile::Flat(x, y) => GridPos { x, y, z: 0 },
+            GridPosFile::Layer(x, y, z) => GridPos { x, y, z },
+        }
+    }
+}
+
+impl Serialize for GridPos {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self.z {
+            0 => (self.x, self.y).serialize(s),
+            z => (self.x, self.y, z).serialize(s),
+        }
+    }
+}
+
+impl GridPos {
+    pub const fn new(x: i32, y: i32, z: i32) -> GridPos {
+        GridPos { x, y, z }
+    }
+
+    /// The corners of the smallest block around these cells.
+    pub fn bounds(cells: impl IntoIterator<Item = GridPos>) -> Option<(GridPos, GridPos)> {
+        cells.into_iter().fold(None, |b, c| {
+            let (lo, hi) = b.unwrap_or((c, c));
+            Some((
+                GridPos::new(lo.x.min(c.x), lo.y.min(c.y), lo.z.min(c.z)),
+                GridPos::new(hi.x.max(c.x), hi.y.max(c.y), hi.z.max(c.z)),
+            ))
+        })
+    }
+
+    /// One row from 0 / 0, in order: the grid nobody arranged.
+    pub fn is_row(cells: impl IntoIterator<Item = GridPos>) -> bool {
+        cells
+            .into_iter()
+            .enumerate()
+            .all(|(k, c)| c == GridPos::new(k as i32, 0, 0))
+    }
+}
+
+impl std::ops::Add for GridPos {
+    type Output = GridPos;
+    fn add(self, o: GridPos) -> GridPos {
+        GridPos::new(self.x + o.x, self.y + o.y, self.z + o.z)
+    }
+}
+
+impl std::ops::Sub for GridPos {
+    type Output = GridPos;
+    fn sub(self, o: GridPos) -> GridPos {
+        GridPos::new(self.x - o.x, self.y - o.y, self.z - o.z)
+    }
 }
 
 /// A MAtricks pool object.

@@ -30,17 +30,3 @@ export function zoomAt(v: View, f: number, px: number, py: number): View {
   const k = z / v.z;
   return { z, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
 }
-
-/**
- * Moves one fixture's cell to `to` in Setup; a fixture already there swaps
- * into the moved one's old cell (MA3 Setup drag).
- */
-export function moveCell<T>(cells: [T, number, number][], f: T, to: { x: number; y: number }): [T, number, number][] {
-  const from = cells.find((c) => c[0] === f);
-  if (!from) return cells;
-  return cells.map(([g, x, y]): [T, number, number] => {
-    if (g === f) return [g, to.x, to.y];
-    if (x === to.x && y === to.y) return [g, from[1], from[2]];
-    return [g, x, y];
-  });
-}

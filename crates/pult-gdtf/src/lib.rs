@@ -227,6 +227,7 @@ fn parse(xml: &str, media: &HashMap<String, String>) -> Result<FixtureType, Gdtf
             channels,
             virtual_dimmer: !has_dimmer && has_color,
             dmx_curves: Default::default(),
+            cell_grid: Default::default(),
         });
     }
     if modes.is_empty() {

@@ -656,9 +656,28 @@ describe('selection grid lines', () => {
   it('Down, Up, Grid cursor and mode', () => {
     expect(r('Down').commands).toEqual([{ cmd: 'select_down' }]);
     expect(r('up').commands).toEqual([{ cmd: 'select_up' }]);
-    expect(r('Grid 0 / 2').commands).toEqual([{ cmd: 'set_grid_cursor', x: 0, y: 2 }]);
+    expect(r('Grid 0 / 2').commands).toEqual([{ cmd: 'set_grid_cursor', x: 0, y: 2, z: 0 }]);
+    expect(r('Grid 1 2 3').commands).toEqual([{ cmd: 'set_grid_cursor', x: 1, y: 2, z: 3 }]);
+    expect(r('GridStore').commands).toEqual([{ cmd: 'grid_store' }]);
     expect(r('Grid "New Line"').commands).toEqual([{ cmd: 'set_grid_cursor', mode: 'new_line' }]);
     expect(r('Off Fixture 3').commands).toEqual([{ cmd: 'select', fixtures: [3], mode: 'remove' }]);
+  });
+});
+
+describe('selection grid areas', () => {
+  const at = (t: string) => plan(parse(t), ctx()).commands[0];
+  it('reads both MA3 forms', () => {
+    const want = { cmd: 'set_grid_cursor', x: 2, y: 2, z: 0, to: [4, 4, 0] };
+    expect(at('Grid 2/2 Thru 4/4')).toEqual(want);
+    expect(at('grid 2 thru 4 / 2 thru 4')).toEqual(want);
+    expect(at('Grid 1 Thru 3 / 2')).toEqual({ cmd: 'set_grid_cursor', x: 1, y: 2, z: 0, to: [3, 2, 0] });
+    expect(at('Grid 0 / 1 Thru 2')).toEqual({ cmd: 'set_grid_cursor', x: 0, y: 1, z: 0, to: [0, 2, 0] });
+    expect(at('Grid 0 Thru 3 / 1 Thru 2 / 1')).toEqual({ cmd: 'set_grid_cursor', x: 0, y: 1, z: 1, to: [3, 2, 1] });
+    expect(at('Grid 0 Thru 3')).toEqual({ cmd: 'set_grid_cursor', x: 0, y: 0, z: 0, to: [3, 0, 0] });
+  });
+  it('refuses what is no area', () => {
+    expect(() => at('Grid 1 / 2 / 3 / 4')).toThrow();
+    expect(() => at('Grid 1 Thru 2 Thru 3 / 1')).toThrow();
   });
 });
 

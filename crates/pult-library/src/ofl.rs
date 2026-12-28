@@ -402,6 +402,7 @@ impl<'a> Converter<'a> {
             channels,
             virtual_dimmer: !has_dimmer && has_color,
             dmx_curves: Default::default(),
+            cell_grid: Default::default(),
         }
     }
 }

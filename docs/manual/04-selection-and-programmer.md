@@ -25,7 +25,7 @@ sheet* or *Layout view*, or group tiles in the *Groups* pool, to do the same.
 Next, Previous, Set). The encoder bar then edits only the stepped fixture.
 
 **Up / Down** (command keys, as on MA3) go one level out of or into the
-fixture structure: Down steps into sub-fixtures and selection grid rows, Up
+fixture structure: Down steps into the fixtures' cells (sub-fixtures), Up
 goes back. **Select** types the Select keyword: `Select Executor 1.5` or
 `Select Sequence 3` makes that sequence the selected one.
 
@@ -142,10 +142,53 @@ MAtricks reset on the first Clear and on a new selection.
 ## Selection grid
 
 The *Selection grid* window shows the selection's order in two dimensions,
-which MAtricks and phasers spread over. Lasso in the *Layout view* sets rows
-and columns from the stage layout. On the command line: `Down` / `Up` start a
-new row, `Grid 0 / 2` moves the cursor, `Grid "New Line"` sets how the next
-fixture is placed.
+which MAtricks and phasers spread over: columns (**X**), rows (**Y**) and
+layers (**Z**). Each fixture has a box with its number and its Next step; tap a
+box to step to it. Lasso in the *Layout view* sets rows and columns from the
+stage layout. Pinch or the wheel zooms, two fingers pan, **Fit** (shown while
+zoomed) fits again.
+
+**Cursor.** The blue cell is where the next selected fixture goes. Tap an empty
+cell to move it, or type `Grid 0 / 2` (column / row, and `/ layer`). **Cursor**
+sets where it goes after a selection: Append X, New Line or None.
+
+**Area.** Pull the corner of the blue cell, or type `Grid 0 Thru 3 / 1 Thru 2`
+(also `Grid 0/1 Thru 3/2`). The next selection fills the area row by row and
+the area is used up. With more fixtures than cells, the rest go in rows below.
+
+**Tools** shows a row of tools (MA3 Tool Bar). They work on the whole selection,
+or in Setup on the picked boxes.
+
+| Tool | Does |
+|---|---|
+| From ▾ | Takes the places from a layout or the 3D window: from above, from the front, all three axes (fills layers), or as the 3D window on this screen looks now |
+| By ID, By row, By col | One line, by fixture number or read off the grid |
+| Gaps | Closes empty columns, rows and layers |
+| To 0 / 0 | Moves the block to the first cell |
+| Left, Center, Right | Aligns every row |
+| Swap, Turn L, Turn R, Flip X, Flip Y | Rows to columns, a quarter turn, mirrored |
+| Double, Halve | Column spacing × 2 or ÷ 2 |
+| Symm. | Centers every row exactly, with wider spacing if a row needs a half column |
+
+**Setup** moves boxes: tap or lasso to pick them, then drag them together or use
+the X, Y and Z keys at the bottom. A box in the way changes places.
+
+**Layers.** The Z keys at the right switch the layer; other layers go faint.
+**3D** shows all layers at once: drag turns it, pinch or the wheel zooms.
+
+**Cells.** **Down** puts the cells of a fixture in a row. To give a fixture type
+its own arrangement, go Down, arrange the cells in Setup and press **Save for
+all**, or type `GridStore`. From then on Down arranges the cells of every fixture of
+that type and mode like that. Store them in one plain row to take it away.
+
+While MAtricks move the boxes, the tools give way to two keys: **Keep these
+places** makes them the real places and resets MAtricks, **Show without
+MAtricks** shows the places underneath.
+
+Groups keep the whole grid, layers included.
+
+> **Differs from MA3:** 3D window places are taken without perspective (MA3
+> "Planar"); `Grid "Perspective" Camera` is not there.
 
 ## Layout view
 

@@ -6,7 +6,8 @@ import type { FixtureId } from './types';
 export type Cell3 = [FixtureId, number, number, number];
 type Move = (cells: Cell3[]) => Cell3[];
 
-const num = (f: FixtureId) => parseFloat(String(f));
+/** Fixture 1.2 before 1.10. */
+const byNumber = (a: FixtureId, b: FixtureId) => { const [p, q] = [a, b].map((f) => String(f).split('.').map(Number)); return p[0] - q[0] || (p[1] ?? 0) - (q[1] ?? 0); };
 const min = (cs: Cell3[], k: 1 | 2 | 3) => Math.min(...cs.map((c) => c[k]));
 const max = (cs: Cell3[], k: 1 | 2 | 3) => Math.max(...cs.map((c) => c[k]));
 const line = (cs: Cell3[]): Cell3[] => cs.map(([f], i) => [f, i, 0, 0]);
@@ -35,7 +36,7 @@ function symmetrical(cs: Cell3[]): Cell3[] {
 
 export type ToolId = 'byId' | 'rows' | 'cols' | 'gaps' | 'offset' | 'left' | 'centre' | 'right' | 'swap' | 'cw' | 'ccw' | 'mirrorX' | 'mirrorY' | 'spread' | 'squeeze' | 'symmetrical';
 export const TOOLS: Record<ToolId, Move> = {
-  byId: (cs) => line([...cs].sort((a, b) => num(a[0]) - num(b[0]))),
+  byId: (cs) => line([...cs].sort((a, b) => byNumber(a[0], b[0]))),
   rows: (cs) => line([...cs].sort((a, b) => a[3] - b[3] || a[2] - b[2] || a[1] - b[1])),
   cols: (cs) => line([...cs].sort((a, b) => a[3] - b[3] || a[1] - b[1] || a[2] - b[2])),
   gaps,
@@ -49,27 +50,26 @@ export const TOOLS: Record<ToolId, Move> = {
   mirrorX: (cs) => { const s = min(cs, 1) + max(cs, 1); return cs.map(([f, x, y, z]) => [f, s - x, y, z]); },
   mirrorY: (cs) => { const s = min(cs, 2) + max(cs, 2); return cs.map(([f, x, y, z]) => [f, x, s - y, z]); },
   spread: (cs) => { const a = min(cs, 1); return cs.map(([f, x, y, z]) => [f, a + (x - a) * 2, y, z]); },
-  squeeze: (cs) => { const a = min(cs, 1); return cs.map(([f, x, y, z]) => [f, a + Math.floor((x - a) / 2), y, z]); },
+  // Boxes with no room between them stay side by side.
+  squeeze: (cs) => { const a = min(cs, 1); return rows(cs).flatMap((r) => { let next = a; return [...r].sort((p, q) => p[1] - q[1]).map(([f, x, y, z]): Cell3 => { const to = Math.max(next, a + Math.floor((x - a) / 2)); next = to + 1; return [f, to, y, z]; }); }); },
   symmetrical,
 };
 
-/** Runs a tool on the picked cells (all when none are picked). */
-export function runTool(id: ToolId, cells: Cell3[], picked: ReadonlySet<FixtureId>): Cell3[] {
-  const on = (c: Cell3) => !picked.size || picked.has(c[0]);
-  const out = new Map(TOOLS[id](cells.filter(on)).map((c) => [c[0], c]));
-  return cells.map((c) => out.get(c[0]) ?? c);
-}
-
-/** Moves the picked cells together; fixtures in the way go to the cells that got free (MA3 Setup). */
-export function moveCells(cells: Cell3[], picked: ReadonlySet<FixtureId>, dx: number, dy: number, dz = 0): Cell3[] {
-  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
-  const target = new Set(cells.filter((c) => picked.has(c[0])).map(([, x, y, z]) => key(x + dx, y + dy, z + dz)));
-  const free = cells.filter((c) => picked.has(c[0]) && !target.has(key(c[1], c[2], c[3])));
-  return cells.map((c): Cell3 => {
-    const [f, x, y, z] = c;
-    if (picked.has(f)) return [f, x + dx, y + dy, z + dz];
-    if (!target.has(key(x, y, z))) return c;
-    const to = free.shift();
-    return to ? [f, to[1], to[2], to[3]] : c;
+/** Puts these cells in place; other fixtures in the way go to the cells that got free (MA3 Setup). */
+function put(cells: Cell3[], moved: Cell3[]): Cell3[] {
+  const key = (c: Cell3) => `${c[1]},${c[2]},${c[3]}`;
+  const to = new Map(moved.map((c) => [c[0], c])), target = new Set(moved.map(key));
+  const free = cells.filter((c) => to.has(c[0]) && !target.has(key(c)));
+  return cells.map((c) => {
+    const at = to.get(c[0]) ?? (target.has(key(c)) ? free.shift() : undefined);
+    return at ? [c[0], at[1], at[2], at[3]] : c;
   });
 }
+
+/** Runs a tool on the picked cells (all when none are picked). */
+export const runTool = (id: ToolId, cells: Cell3[], picked: ReadonlySet<FixtureId>): Cell3[] =>
+  put(cells, TOOLS[id](cells.filter((c) => !picked.size || picked.has(c[0]))));
+
+/** Moves the picked cells together. */
+export const moveCells = (cells: Cell3[], picked: ReadonlySet<FixtureId>, dx: number, dy: number, dz = 0): Cell3[] =>
+  put(cells, cells.filter((c) => picked.has(c[0])).map(([f, x, y, z]) => [f, x + dx, y + dy, z + dz]));

@@ -265,8 +265,9 @@ export interface Programmer {
   sources?: SelectionSource[];
   /** Next/Prev stepping: only this MAtricks step of `selection` is active. */
   step?: number | null;
-  /** MA3 grid cursor [x, y] and Move Grid Cursor. */
-  cursor?: [number, number];
+  /** MA3 grid cursor [x, y] or [x, y, z], the far corner of a grid area, and Move Grid Cursor. */
+  cursor?: [number, number, number?];
+  cursor_to?: [number, number, number?];
   cursor_mode?: 'append_x' | 'new_line' | 'none';
   /** Selections Down came from (Up goes back). */
   up?: unknown[];

@@ -281,3 +281,4 @@ Tests: `crates/pult-core/tests/bughunt_engine.rs` (open ones are `#[ignore]`, ru
 | 151 | Unsorted or duplicate cue numbers load and validate silently. | f11 | fixed: load sorts cues and moves a duplicate number up by 0.001 (reported, no cue lost) |
 | 152 | Go during a sequence's Off fade restarts it from 0 intensity (dip to dark). Flash/Temp/Back same path, untested. | f12 | open |
 | 153 | Known limit of #143: when a Go takes a key from another sequence's phaser, that phaser stops on it at once and the new value fades from the static value under the phaser, not from where the phaser was. | | open |
+| 154 | Selection grid layers (Z) were lost: a selection change dropped them when the boxes read as one row, groups stored only X and Y, and the GridPos encoders and Setup sent the grid back without Z. | tests/grid_cursor.rs | fixed 28 Dec |

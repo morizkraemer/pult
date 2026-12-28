@@ -66,8 +66,8 @@ export interface Parsed {
   phaserStep?: { move: 'next' | 'prev' | 'all' } | { goto: number };
   /** MA3 `Master 3.1 At BPM 120`: the speed readout after At. */
   bpm?: number;
-  /** Selection grid lines (MA3): `Down`, `Up`, `Grid 0 / 2`, `Grid "New Line"`. */
-  grid?: { down?: true; up?: true; x?: number; y?: number; mode?: 'append_x' | 'new_line' | 'none' };
+  /** Selection grid lines (MA3): `Down`, `Up`, `GridStore`, `Grid 0 / 2`, `Grid 0 Thru 3 / 1`, `Grid "New Line"`. */
+  grid?: { down?: true; up?: true; store?: true; at?: GridArea; mode?: 'append_x' | 'new_line' | 'none' };
   /** MA3 `Set Cue 3 Property "Assert" "X-Assert"`: one property and its value. */
   property?: { name: string; value: string };
   /** MA3 Help: the words after it (a search). */
@@ -76,15 +76,41 @@ export interface Parsed {
   output?: boolean;
 }
 
+type GridCellNo = [number, number, number];
+/** A cell, or an area between two cells. */
+interface GridArea { x: number; y: number; z: number; to?: GridCellNo }
+
+/** MA3 `Grid 2/2/1`, `Grid 2/2 Thru 4/4` and `Grid 1 Thru 3 / 2` (each axis with its own Thru); axes left out are 0. */
+function gridArea(text: string): GridArea | null {
+  const cell = (t: string): GridCellNo | null => {
+    const n = t.trim().split(/\s*\/\s*|\s+/);
+    if (n.length > 3 || !n.every((v) => /^-?\d+$/.test(v))) return null;
+    return [Number(n[0]), Number(n[1] ?? 0), Number(n[2] ?? 0)];
+  };
+  const area = (a: GridCellNo, b: GridCellNo): GridArea => ({ x: a[0], y: a[1], z: a[2], ...(a.some((v, i) => v !== b[i]) ? { to: b } : {}) });
+  const thru = /\s+(?:thru|thr|th|t)\s+/i;
+  const whole = text.split(thru);
+  if (whole.length === 1) { const c = cell(text); return c && area(c, c); }
+  if (whole.length === 2) {
+    const [a, b] = [cell(whole[0]), cell(whole[1])];
+    if (a && b && whole.every((t) => t.trim().split(/\s*\/\s*|\s+/).length > 1)) return area(a, b);
+  }
+  const axes = text.split('/').map((t) => t.trim().split(thru));
+  if (axes.length > 3 || !axes.every((r) => r.length <= 2 && r.every((v) => /^-?\d+$/.test(v)))) return null;
+  const end = (k: 0 | 1) => [0, 1, 2].map((i) => Number(axes[i]?.[k] ?? axes[i]?.[0] ?? 0)) as GridCellNo;
+  return area(end(0), end(1));
+}
+
 /** The selection grid's own short lines, which are whole lines on their own. */
 function gridLine(text: string): Parsed['grid'] | null {
   const t = text.trim();
   if (/^down$/i.test(t)) return { down: true };
   // Only a bare "Up": "Up Cue 3" stays Update (MA3 short form).
   if (/^up$/i.test(t)) return { up: true };
-  let m = /^grid\s+(-?\d+)\s*\/\s*(-?\d+)$/i.exec(t);
-  if (m) return { x: parseInt(m[1]), y: parseInt(m[2]) };
-  m = /^grid\s+"?\s*(append ?x|new ?line|none)\s*"?$/i.exec(t);
+  if (/^(gridstore|grids|gs)$/i.test(t)) return { store: true };
+  const at = /^grid\s/i.test(t) ? gridArea(t.slice(5)) : null;
+  if (at) return { at };
+  const m = /^grid\s+"?\s*(append ?x|new ?line|none)\s*"?$/i.exec(t);
   if (m) { const w = m[1].toLowerCase().replace(' ', ''); return { mode: w === 'appendx' ? 'append_x' : w === 'newline' ? 'new_line' : 'none' }; }
   return null;
 }
@@ -1093,7 +1119,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
     const g = p.grid;
     if (g.down) return { commands: [{ cmd: 'select_down' }] };
     if (g.up) return { commands: [{ cmd: 'select_up' }] };
-    return { commands: [{ cmd: 'set_grid_cursor', ...(g.x !== undefined ? { x: g.x, y: g.y } : {}), ...(g.mode ? { mode: g.mode } : {}) }] };
+    if (g.store) return { commands: [{ cmd: 'grid_store' }] };
+    return { commands: [{ cmd: 'set_grid_cursor', ...g.at, ...(g.mode ? { mode: g.mode } : {}) }] };
   }
   switch (p.verb) {
     case 'clear': return { commands: [{ cmd: 'clear' }] };

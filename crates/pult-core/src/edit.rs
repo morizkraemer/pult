@@ -706,14 +706,19 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         Edit::SetOutput { output } => show.output = output,
 
         Edit::PutFixtureType { mut fixture_type } => {
-            // A re-imported type keeps the curves assigned to its modes.
+            // A re-imported type keeps the curves assigned to its modes and
+            // the arrangement of its cells.
             if let Some(old) = show.fixture_type(&fixture_type.id) {
                 fixture_type.look = fixture_type.look.or(old.look);
                 for m in &mut fixture_type.modes {
+                    let Some(o) = old.modes.iter().find(|o| o.name == m.name) else {
+                        continue;
+                    };
                     if m.dmx_curves.is_empty() {
-                        if let Some(o) = old.modes.iter().find(|o| o.name == m.name) {
-                            m.dmx_curves = o.dmx_curves.clone();
-                        }
+                        m.dmx_curves = o.dmx_curves.clone();
+                    }
+                    if m.cell_grid.is_empty() && o.cells() == m.cells() {
+                        m.cell_grid = o.cell_grid.clone();
                     }
                 }
             }

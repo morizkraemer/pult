@@ -462,13 +462,18 @@
   // ---- GridPos layer: the selection grid cell, turned in whole cells ----
   const grid = $derived(snap?.selection?.grid ?? []);
   const gridOf = (f: FixtureId) => grid.find((g) => g[0] === f);
-  let gridTurn = { x: 0, y: 0 };
-  const gridNudge = (axis: 'x' | 'y') => (d: number) => {
+  const GRID_AXES = [['x', 'Grid X', 'column'], ['y', 'Grid Y', 'row'], ['z', 'Grid Z', 'layer']] as const;
+  let gridTurn = { x: 0, y: 0, z: 0 };
+  const gridNudge = (axis: 'x' | 'y' | 'z') => (d: number) => {
     gridTurn[axis] += d;
     if (Math.abs(gridTurn[axis]) < 0.04) return;
     const step = Math.sign(gridTurn[axis]); gridTurn[axis] = 0;
     const act = new Set(activeSel.map(String));
-    const cells = grid.map(([f, x, y]) => ({ fixture: f, x: act.has(String(f)) && axis === 'x' ? Math.max(0, x + step) : x, y: act.has(String(f)) && axis === 'y' ? Math.max(0, y + step) : y }));
+    const cells = grid.map(([fixture, x, y, z]) => {
+      const c = { fixture, x, y, z: z ?? 0 };
+      if (act.has(String(fixture))) c[axis] = Math.max(0, c[axis] + step);
+      return c;
+    });
     engine.fire({ cmd: 'set_grid', cells });
   };
 
@@ -533,7 +538,7 @@
   $effect(() => {
     const fns = timeLayer
       ? [timeNudge(false), timeNudge(true)]
-      : layer === 'gridpos' ? [gridNudge('x'), gridNudge('y')]
+      : layer === 'gridpos' ? GRID_AXES.slice(0, PER_PAGE).map(([a]) => gridNudge(a))
       : twoD ? twoDShown.map((t) => t.nudge)
         : shownAttrs.map((a) => nudge(a));
     if (inWindow && screens.screen.bars.encoderBar) return;
@@ -641,8 +646,9 @@
       <div class="hint dim">Select fixtures to see their selection grid positions.</div>
     {:else}
       {@const g = gridOf(activeSel[0])}
-      <Encoder focused={focus.is('grid:x')} onTap={() => focus.set(plainFocus('grid:x', 'Grid X', () => String(gridOf(activeSel[0])?.[1] ?? '–'), gridNudge('x')))} name="Grid X" fn="GridPos · column" value={undefined} text={g ? String(g[1]) : '–'} active color={lcolor} onNudge={gridNudge('x')} turned={turned(0)} />
-      <Encoder focused={focus.is('grid:y')} onTap={() => focus.set(plainFocus('grid:y', 'Grid Y', () => String(gridOf(activeSel[0])?.[2] ?? '–'), gridNudge('y')))} name="Grid Y" fn="GridPos · row" value={undefined} text={g ? String(g[2]) : '–'} active color={lcolor} onNudge={gridNudge('y')} turned={turned(1)} />
+      {#each GRID_AXES.slice(0, PER_PAGE) as [axis, name, what], i (axis)}
+        <Encoder focused={focus.is(`grid:${axis}`)} onTap={() => focus.set(plainFocus(`grid:${axis}`, name, () => String(gridOf(activeSel[0])?.[i + 1] ?? (gridOf(activeSel[0]) ? 0 : '–')), gridNudge(axis)))} {name} fn="GridPos · {what}" value={undefined} text={g ? String(g[i + 1] ?? 0) : '–'} active color={lcolor} onNudge={gridNudge(axis)} turned={turned(i)} />
+      {/each}
       <div class="hint dim tl">Selection grid position of the {activeSel.length === selection.length ? 'selection' : 'active fixtures'}: turn to move them a cell. MAtricks counts along it.</div>
     {/if}
   {:else if !selection.length}

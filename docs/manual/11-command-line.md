@@ -126,8 +126,10 @@ fill one, press **Store** and tap it (or type `Store Macro 3`).
 
 | Typed | Meaning |
 |-------|---------|
-| `Down`, `Up` | Next / previous grid row |
-| `Grid 0 / 2` | Move the grid cursor |
+| `Down`, `Up` | Into the fixtures' cells (sub-fixtures) and back |
+| `Grid 0 / 2`, `Grid 0 / 2 / 1` | Move the grid cursor (column / row / layer) |
+| `Grid 0 Thru 3 / 1 Thru 2`, `Grid 0/1 Thru 3/2` | An area the next selection fills |
+| `GridStore` | Keep how the cells are arranged for every fixture of this type |
 | `Grid "New Line"`, `Grid "Append X"`, `Grid "None"` | How new fixtures are placed |
 | `Next Step`, `Prev Step`, `Step 3`, `Step All` | Programmer steps |
 | `Delete Step 2` | Remove a step |

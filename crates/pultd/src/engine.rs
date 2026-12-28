@@ -857,15 +857,15 @@ impl Engine {
                 .map_err(e)?,
             Command::SetMatricks { matricks } => st.set_matricks(show, matricks),
             Command::SetGrid { cells } => st.set_grid(cells),
-            Command::SetGridCursor { x, y, mode } => {
-                let at = match (x, y) {
-                    (None, None) => None,
-                    (x, y) => Some((
-                        x.unwrap_or(st.programmer.cursor.0),
-                        y.unwrap_or(st.programmer.cursor.1),
-                    )),
-                };
-                st.set_grid_cursor(at, mode)
+            Command::SetGridCursor { x, y, z, to, mode } => {
+                let c = st.programmer.cursor;
+                let at = pult_core::model::GridPos::new(
+                    x.unwrap_or(c.x),
+                    y.unwrap_or(c.y),
+                    z.unwrap_or(c.z),
+                );
+                let moves = x.is_some() || y.is_some() || z.is_some() || to.is_some();
+                st.set_grid_cursor(moves.then_some((at, to)), mode)
             }
             Command::SelectDown => st.select_down(show).map_err(e)?,
             Command::SelectUp => st.select_up(show).map_err(e)?,
@@ -1063,6 +1063,11 @@ impl Engine {
             Command::StoreGroup { group, name } => {
                 state::store_group(&mut self.show, &self.state, group, name).map_err(e)?;
                 self.show_changed();
+            }
+            Command::GridStore => {
+                let name = state::grid_store(&mut self.show, &self.state).map_err(e)?;
+                self.show_changed();
+                return Ok(json!({ "fixture_type": name }));
             }
             Command::StoreDefault { remove } => {
                 if self.state.programmer.selection.is_empty() {

@@ -70,6 +70,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                 channels: vec![ch(Dimmer, 0)],
                 virtual_dimmer: false,
                 dmx_curves: Default::default(),
+                cell_grid: Default::default(),
             }],
         },
         FixtureType {
@@ -83,6 +84,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                 channels: vec![ch(ColorR, 0), ch(ColorG, 1), ch(ColorB, 2)],
                 virtual_dimmer: true,
                 dmx_curves: Default::default(),
+                cell_grid: Default::default(),
             }],
         },
         FixtureType {
@@ -102,6 +104,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                 ],
                 virtual_dimmer: false,
                 dmx_curves: Default::default(),
+                cell_grid: Default::default(),
             }],
         },
         FixtureType {
@@ -156,6 +159,7 @@ pub fn sample_types() -> Vec<FixtureType> {
                 ],
                 virtual_dimmer: false,
                 dmx_curves: Default::default(),
+                cell_grid: Default::default(),
             }],
         },
     ]

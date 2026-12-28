@@ -15,6 +15,7 @@ fn ty(id: &str, channels: Vec<ChannelDef>) -> FixtureType {
             channels,
             virtual_dimmer: false,
             dmx_curves: Default::default(),
+            cell_grid: Default::default(),
         }],
     }
 }
