@@ -34,7 +34,7 @@
   const stype = $derived(s.bars.windows !== false ? 'workspace' : s.bars.encoderBar && s.bars.playbackBar && rights.canProgram ? 'split' : s.bars.encoderBar && !s.bars.playbackBar ? 'encoder' : 'playback');
   const ws = $derived(stype === 'workspace');
   const panel = $derived(s.bars.encoderBar && s.bars.playbackBar ? (s.bars.autoPanel ? 'auto' : 'both') : s.bars.encoderBar ? 'encoder' : s.bars.playbackBar ? 'playback' : 'none');
-  // Cells are square: only their size is a setting (cells across), the rows follow.
+  // Cells are as square as fits: only their size is a setting (cells across), the rows follow.
   const most = $derived(screens.area ? maxAcross(screens.area) : MAX_GRID);
   const across = $derived(Math.min(s.across ?? (screens.area ? autoAcross(screens.area) : AUTO_ACROSS), most));
   const surfaces = $derived(readControllers(engine.show));
@@ -58,7 +58,7 @@
     <button type="button" class="btn" disabled={across <= 2} onclick={() => screens.setAcross(across - 1)}>Bigger cells</button>
     <button type="button" class="btn" disabled={across >= most} onclick={() => screens.setAcross(across + 1)}>Smaller cells</button>
     <button type="button" class="btn" class:on={s.across === undefined} onclick={() => screens.setAcross()}>Auto</button>
-    <span class="dim">Cells are square; the rows follow from the height. Windows are scaled to the new grid.</span>
+    <span class="dim">Cells stay as square as fits; the rows follow from the height. Windows are scaled to the new grid.</span>
   </div>
   {/if}
   <div class="row"><span class="k">Show</span>

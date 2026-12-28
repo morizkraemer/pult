@@ -189,7 +189,7 @@ closing it closes it everywhere.
   playbacks** (both bars share it, e.g. a small screen under the desk). The
   letterbox types turn header, view bar and command line off (switch them back
   on under Show) and only list the settings they use.
-- **Grid**: cells are always square. **Bigger cells** / **Smaller cells** set
+- **Grid**: cells are as square as filling the screen allows (a few percent off, as on MA3). **Bigger cells** / **Smaller cells** set
   how many fit across; the rows follow from the height. **Auto** makes them
   about 60 px or more, at most 27 across. Views fit themselves to the grid of
   the screen they are called on; showing or hiding a bar never changes a view.

@@ -39,8 +39,8 @@ export const REF_WIDTH = 1354;
 /** Cells smaller than this part of the reference cell get smaller layouts. */
 export const MIN_PART = { w: 0.65, h: 0.72 };
 
-/** The window a body is drawn in, in grid cells, the cells across the screen and their side in px. */
-export interface Cells { w: number; h: number; cols: number; cell: number; zoom: number }
+/** The window a body is drawn in, in grid cells, the cells across the screen and their size in px. */
+export interface Cells { w: number; h: number; cols: number; cw: number; ch: number; zoom: number }
 export const CELLS_KEY = Symbol('pult.cells');
 /** The window's cells, set by ScreenGrid; undefined outside the grid (pop-ups, Menu, bars). Call during component init. */
 export const cellsContext = (): Cells | undefined => getContext<Cells | undefined>(CELLS_KEY);
@@ -51,16 +51,16 @@ export const cellsContext = (): Cells | undefined => getContext<Cells | undefine
  * layout choice; keep real px for drawing. Outside the grid: unchanged.
  */
 export function layoutPx(c: Cells | undefined, W: number, H: number): { w: number; h: number } {
-  if (!c || !(c.cell > 0)) return { w: W, h: H };
+  if (!c || !(c.cw > 0) || !(c.ch > 0)) return { w: W, h: H };
   // The part of the window that is not this element (gutters, title bar, padding) is whole px on
   // every screen, so it is rounded: then the same window gets the same size everywhere, to the px.
   const z = c.zoom || 1;
   const ref = REF_WIDTH / c.cols;
-  const one = (v: number, n: number, min: number) => {
+  const one = (v: number, n: number, cell: number, min: number) => {
     if (!(v > 0)) return v;
-    const chrome = Math.round(n * c.cell - v * z);
-    return Math.max(1, Math.round((n * ref * Math.min(1, c.cell / (ref * min)) - chrome) / z));
+    const chrome = Math.round(n * cell - v * z);
+    return Math.max(1, Math.round((n * ref * Math.min(1, cell / (ref * min)) - chrome) / z));
   };
-  return { w: one(W, c.w, MIN_PART.w), h: one(H, c.h, MIN_PART.h) };
+  return { w: one(W, c.w, c.cw, MIN_PART.w), h: one(H, c.h, c.ch, MIN_PART.h) };
 }
 
