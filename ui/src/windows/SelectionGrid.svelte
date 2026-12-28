@@ -12,7 +12,7 @@
   import { screens } from '../lib/screen.svelte';
   import { ui } from '../lib/ui.svelte';
   import { cellAt, cellBounds, fit, gridLines, PH, PW, zoomAt, type View } from '../lib/selGrid';
-  import { moveCells, runTool, type Cell3, type ToolId } from '../lib/gridTools';
+  import { idleTools, moveCells, runTool, type Cell3, type ToolId } from '../lib/gridTools';
   import SelGridTools from '../components/SelGridTools.svelte';
   import SelGrid3d from '../components/SelGrid3d.svelte';
   import Dropdown from '../components/Dropdown.svelte';
@@ -154,6 +154,7 @@
   const curName = $derived(MODES.find((x) => x[0] === mode)?.[1]);
   // Setup moves real cells, so it is off while MAtricks redraw them.
   const setupOn = $derived(setup && !shaped);
+  const idle = $derived(setupOn ? idleTools(grid, picked) : new Set<ToolId>());
 
   // ---- plan: zoom and pan (pinch / wheel, two fingers / right-drag / drag on empty space)
   let plan = $state<HTMLDivElement | null>(null);
@@ -289,7 +290,7 @@
       <button type="button" class="tile c t" onclick={() => id && screens.setWindowSettings(id, { matricks: false })}>Show without MAtricks</button>
       <span class="sp"></span>
     {:else if setup}
-      <SelGridTools cols={toolCols} disabled={!sel.length} onrun={tool} onfrom={(at) => (fromAt = at)} />
+      <SelGridTools cols={toolCols} any={sel.length > 0} {idle} onrun={tool} onfrom={(at) => (fromAt = at)} />
     {:else}
       <button type="button" class="tile c t two" onclick={(e) => (curAt = e.currentTarget.getBoundingClientRect())} title="Where the cursor goes after a selection"><small>Cursor</small><span>{curName}&nbsp;<Icon n="down" /></span></button>
       {#if small}
@@ -403,6 +404,7 @@
   .bar .mx, .pick { align-items: center; align-self: center; }
   .b { width: 44px; height: 42px; font-size: 16px; }
   .t { flex: none; width: auto; height: 42px; padding: 0 12px; }
+  .t:disabled, .b:disabled { color: #555; }
   .setup.on { border-color: #d8823a; color: #e8a46a; }
   .plan { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; background: #0e0e0e; }
   .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }

@@ -161,7 +161,8 @@ the area is used up. With more fixtures than cells, the rest go in rows below.
 **Setup** arranges the boxes: tap or lasso to pick them, then drag them together
 or use the X, Y and Z keys that appear at the bottom. A box in the way changes
 places. The bar at the top turns into the tools (MA3 Tool Bar), which work on the
-picked boxes, or on the whole selection when none is picked.
+picked boxes, or on the whole selection when none is picked. A tool that would
+change nothing is greyed out.
 
 | Tool | Does |
 |---|---|

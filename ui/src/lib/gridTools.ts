@@ -70,6 +70,13 @@ function put(cells: Cell3[], moved: Cell3[]): Cell3[] {
 export const runTool = (id: ToolId, cells: Cell3[], picked: ReadonlySet<FixtureId>): Cell3[] =>
   put(cells, TOOLS[id](cells.filter((c) => !picked.size || picked.has(c[0]))));
 
+/** Tools that would leave every box where it is now (their keys are greyed out). */
+export const idleTools = (cells: Cell3[], picked: ReadonlySet<FixtureId>): Set<ToolId> =>
+  new Set((Object.keys(TOOLS) as ToolId[]).filter((id) => {
+    const to = new Map(runTool(id, cells, picked).map((c) => [c[0], c]));
+    return cells.every(([f, x, y, z]) => { const c = to.get(f)!; return c[1] === x && c[2] === y && c[3] === z; });
+  }));
+
 /** Moves the picked cells together. */
 export const moveCells = (cells: Cell3[], picked: ReadonlySet<FixtureId>, dx: number, dy: number, dz = 0): Cell3[] =>
   put(cells, cells.filter((c) => picked.has(c[0])).map(([f, x, y, z]) => [f, x + dx, y + dy, z + dz]));

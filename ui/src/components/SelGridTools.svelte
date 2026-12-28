@@ -4,8 +4,8 @@
   import type { IconName } from '../lib/icons';
   import Icon from './Icon.svelte';
 
-  let { cols = 17, disabled = false, onrun, onfrom }: {
-    cols?: number; disabled?: boolean; onrun: (t: ToolId) => void; onfrom: (at: DOMRect) => void;
+  let { cols = 17, any, idle, onrun, onfrom }: {
+    cols?: number; /** Something is selected. */ any: boolean; /** Tools that would change nothing now. */ idle: ReadonlySet<ToolId>; onrun: (t: ToolId) => void; onfrom: (at: DOMRect) => void;
   } = $props();
   type Tool = { id: ToolId | 'from'; name: string; tip: string; i: IconName };
   const T: { name: string; keys: Tool[] }[] = [
@@ -46,7 +46,7 @@
   {#each T as g (g.name)}
     <div class="g" role="group" aria-label={g.name} style="--n:{g.keys.length}">
       {#each g.keys as t (t.id)}
-        <button type="button" class="tile c k" title={t.tip} aria-label={t.tip} {disabled} onclick={(e) => run(t, e)}>
+        <button type="button" class="tile c k" title={t.tip} aria-label={t.tip} disabled={!any || (t.id !== 'from' && idle.has(t.id))} onclick={(e) => run(t, e)}>
           <Icon n={t.i} size={23} /><span>{t.name}{#if t.id === 'from'}&nbsp;<Icon n="down" size={11} />{/if}</span></button>
       {/each}
     </div>
@@ -60,5 +60,7 @@
   .k { flex: 1 1 0; min-width: 0; height: 42px; padding: 0; border-radius: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
   .k + .k { margin-left: -1px; }
   .k:first-child { border-radius: 3px 0 0 3px; } .k:last-child { border-radius: 0 3px 3px 0; }
+  /* Greyed out, yellow part included; the borders stay, so the block keeps its shape. */
+  .k:disabled > :global(*) { opacity: 0.28; filter: grayscale(1); }
   .k span { font-size: 10.5px; line-height: 12px; white-space: nowrap; }
 </style>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveCells, runTool, type Cell3, type ToolId } from './gridTools';
+import { idleTools, moveCells, runTool, type Cell3, type ToolId } from './gridTools';
 
 const all = new Set<number>();
 const run = (id: ToolId, cells: Cell3[], picked: ReadonlySet<number> = all) => runTool(id, cells, picked);
@@ -54,6 +54,18 @@ describe('selection grid tools', () => {
   it('never puts two boxes on one cell when halving', () => {
     const c: Cell3[] = [[1, 0, 0, 0], [2, 1, 0, 0], [3, 2, 0, 0]];
     expect(new Set(run('squeeze', c).map((x) => x.slice(1).join())).size).toBe(3);
+  });
+});
+
+describe('tools that would change nothing', () => {
+  const block: Cell3[] = [[4, 0, 0, 0], [3, 1, 0, 0], [2, 0, 1, 0], [1, 1, 1, 0]];
+  it('are the ones a full block at 0 / 0 has no use for', () => {
+    expect([...idleTools(block, all)].sort()).toEqual(['centre', 'gaps', 'left', 'offset', 'right', 'squeeze', 'symmetrical']);
+  });
+  it('follow the picked boxes and any gap', () => {
+    expect(idleTools(run('spread', block), all).has('squeeze')).toBe(false);
+    expect(idleTools(block, new Set([1])).has('offset')).toBe(false);
+    expect(idleTools([[1, 0, 0, 0]], all).size).toBe(16);
   });
 });
 
