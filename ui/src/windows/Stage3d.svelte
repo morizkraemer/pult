@@ -1,5 +1,5 @@
 <script lang="ts">
-  // MA3 3D Viewer: the rig in 3D, live. Tap selects a fixture, drag turns the
+  // MA3 3D Viewer: the rig in 3D, live. Tap selects a fixture, drag moves the
   // view (Lasso on: selects). Setup (MA3 Setup) places the selected fixtures
   // by dragging or typing, and adds floors and boxes. The live picture only
   // reads the state every screen gets anyway and is drawn in a worker, so it
@@ -198,6 +198,12 @@
   }
   function saveCam() { saving = undefined; known = [cam.yaw, cam.pitch, cam.dist, ...cam.target].map((v) => Math.round(v * 100) / 100).join(); screens.setWindowSettings(id, { cam: known }); }
   onDestroy(() => clearTimeout(saving));
+  /** Back to the view a new window has: from the audience, everything in the picture, also when the rig changes. */
+  function resetView() {
+    clearTimeout(saving); saving = undefined;
+    own = false; known = '';
+    screens.setWindowSettings(id, { cam: '' });
+  }
   const view = (yaw: number, pitch: number) => turn(frame(corners, W / H, yaw, pitch));
   let viewAt = $state<DOMRect | null>(null);
   const VIEWS: { words: string; name: string; note?: string }[] = [{ words: 'fit', name: 'Fit', note: 'the whole stage' }, { words: 'selected', name: 'Fit Selected' }, { words: 'front', name: 'Front' }, { words: 'side', name: 'Side' }, { words: 'top', name: 'Top' }];
@@ -213,13 +219,14 @@
     return settings.label === 'name' ? name || String(id) : settings.label === 'both' ? `${id} ${name}` : String(id);
   }
   const zoomed = (f: number, c = cam): Camera => ({ ...c, dist: Math.max(1.5, Math.min(60, c.dist * f)) });
+  const pivoted = (dx: number, dy: number, c = cam): Camera => ({ ...c, yaw: c.yaw - dx * 0.3, pitch: Math.max(-80, Math.min(89, c.pitch + dy * 0.3)) });
   function slid(dx: number, dy: number, c = cam): Camera {
     const k = c.dist / Math.max(200, H * 1.2), a = (c.yaw * Math.PI) / 180, s = Math.sin((c.pitch * Math.PI) / 180), u = Math.cos((c.pitch * Math.PI) / 180);
     // Along the picture's own right and up.
     return { ...c, target: [c.target[0] - dx * k * Math.cos(a) - dy * k * s * Math.sin(a), c.target[1] + dy * k * u, c.target[2] + dx * k * Math.sin(a) - dy * k * s * Math.cos(a)] };
   }
 
-  // ---- Fingers: one taps, turns, lassoes or (Setup) moves things; two, the right button or Shift slide; pinch and wheel zoom.
+  // ---- Fingers: one (or the left button) taps, slides the view, lassoes or (Setup) moves things; two, the right button or Shift turn the view; pinch and wheel zoom.
   let setup = $state(false);
   let lasso = $state(false);
   let object = $state<number | null>(null);
@@ -251,8 +258,8 @@
     fingers.set(e.pointerId, p0);
     const second = fingers.size > 1;
     if (second) { drop?.(); drop = null; }
-    const slide = e.shiftKey || e.button === 1 || e.button === 2;
-    const hit = second || slide ? null : fixtureAt(...p0, touch);
+    const pivot = (e.shiftKey && e.button === 0) || e.button === 2, slide = e.button === 1;
+    const hit = second || pivot || slide ? null : fixtureAt(...p0, touch);
     const mayMove = setup && rights.canProgram;
     const onObject = mayMove && !hit && picked && !lasso && objectAt(...p0)?.id === picked.id ? picked : null;
     let far = false, cancelled = second;
@@ -261,7 +268,7 @@
     const group = arr ? [] : hit && mayMove ? (selection.includes(hit.fixture) ? placed.filter((p) => selection.includes(p.fixture)) : [hit]) : [];
     const from = arr ? center && hit!.position : hit && mayMove ? hit.position : onObject?.position ?? null;
     const mover = from ? mover3d(from, p0) : null;
-    if (!second && !slide) drop = () => {
+    if (!second && !pivot && !slide) drop = () => {
       cancelled = true; box = null; dragging = false;
       if (arr && center) arr.center = center;
       if (group.length && far) post?.({ places: group });
@@ -281,8 +288,9 @@
         if (fingers.size > 1) {
           const other = [...fingers].find(([k]) => k !== m.pointerId)![1];
           const a = Math.hypot(was[0] - other[0], was[1] - other[1]), b = Math.hypot(now[0] - other[0], now[1] - other[1]);
-          turn(slid(dx / 2, dy / 2, a > 0 && b > 0 ? zoomed(a / b) : cam));
+          turn(pivoted(dx / 2, dy / 2, a > 0 && b > 0 ? zoomed(a / b) : cam));
         } else if (cancelled) { /* the other finger of a pinch went up first */ }
+        else if (pivot) turn(pivoted(dx, dy));
         else if (slide) turn(slid(dx, dy));
         else if (mover) {
           dragging = true;
@@ -294,12 +302,12 @@
             post?.({ places: ps });
           } else if (d && onObject) draftObject = { ...onObject, position: add(onObject.position, d).map((v) => Math.round(v * 100) / 100) as V3 };
         } else if (lasso) { dragging = true; box = { x0: p0[0], y0: p0[1], x1: now[0], y1: now[1] }; }
-        else turn({ ...cam, yaw: cam.yaw - dx * 0.3, pitch: Math.max(-80, Math.min(89, cam.pitch + dy * 0.3)) });
+        else turn(slid(dx, dy));
         fingers.set(m.pointerId, now);
       },
       end: (_e, lost) => {
         fingers.delete(e.pointerId);
-        if (cancelled || slide) return;
+        if (cancelled || pivot || slide) return;
         if (lost) { drop?.(); drop = null; return; }
         drop = null; dragging = false;
         if (!far) return tap(hit, p0);
@@ -532,8 +540,9 @@
     {#if roomy || setup}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="float" onpointerdown={(e) => e.stopPropagation()}>
-        <button type="button" class="tile c fk" class:sel={lasso} aria-pressed={lasso} title="On: dragging selects fixtures. Off: dragging turns the view" onclick={() => (lasso = !lasso)}><span class="iw"><Icon n="lasso" /> Lasso</span></button>
+        <button type="button" class="tile c fk" class:sel={lasso} aria-pressed={lasso} title="On: dragging selects fixtures. Off: dragging moves the view" onclick={() => (lasso = !lasso)}><span class="iw"><Icon n="lasso" /> Lasso</span></button>
         <button type="button" class="tile c fk" aria-haspopup="listbox" onclick={(e) => (viewAt = viewAt ? null : e.currentTarget.getBoundingClientRect())}><span class="iw">View <Icon n="down" /></span></button>
+        <button type="button" class="tile c fk" disabled={!own} title="Back to the whole stage, seen from the audience" onclick={resetView}>Reset</button>
         {#if previewing}<button type="button" class="tile c fk" class:sel={preview} aria-pressed={preview} title="MA3 Follow Preview. On: shows Blind or Preview. Off: shows the stage" onclick={() => screens.setWindowSettings(id, { preview: !preview })}>Preview</button>{/if}
         {#if rights.canProgram}<button type="button" class="tile c fk" class:sel={setup} aria-pressed={setup} title="MA3 Setup: place fixtures, add floors and boxes" onclick={() => { applyArrangement(); setup = !setup; object = null; }}>{setup ? 'Done' : 'Setup'}</button>{/if}
       </div>
@@ -587,6 +596,7 @@
   .float { position: absolute; top: 6px; right: 6px; left: 6px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; pointer-events: none; }
   .float > * { pointer-events: auto; }
   .fk { height: 34px; width: auto; min-width: 60px; padding: 0 12px; opacity: .85; }
+  .fk:disabled { opacity: .4; }
   .fid { max-width: 130px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; position: absolute; left: 0; top: 0; padding: 0 3px; font-size: 10px; line-height: 14px; background: #000a; color: #cfcfcf; border: 1px solid #555; border-radius: 2px; pointer-events: none; }
   .fid.on { color: var(--sel); border-color: var(--sel-line); background: var(--sel-bg); z-index: 1; }
   .lasso { position: absolute; border: 1px solid var(--sel); background: #ffd60014; pointer-events: none; }

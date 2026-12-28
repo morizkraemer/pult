@@ -121,8 +121,9 @@ on the floor when the type has gobo pictures, with index, rotation, shake and
 wheel spin; two wheels work together. Prism and frost show too. Gobos are
 always in focus, and there are no shadows.
 
-- Drag turns the view. Two fingers, Shift or the right button slide it; pinch
-  or the wheel zooms. The view is kept with the window.
+- Drag moves the view. The right button, Shift or two fingers turn it; pinch
+  or the wheel zooms. The view is kept with the window. **Reset** goes back to
+  the whole stage seen from the audience.
 - Tap a fixture to select it. **Lasso** on: dragging selects.
 - **View**: **Fit** gets the whole stage in the picture and **Fit Selected**
   the selected fixtures, both from where you look now. **Front**, **Side** and
