@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { IconName } from '../lib/icons';
   // Menu > Surfaces (canvas "Pult · Surfaces and executors", screen E):
   // the surfaces of the show. A surface is a controller drawn like the
   // hardware (or a built-in one), or a touch-only surface (button page,
@@ -24,6 +25,7 @@
     learnedRange, rangeText, autoRing, RING_LABEL, heightOf, bottomOf, covers, MAX_HEIGHT,
   } from '../lib/controllers';
   import type { InputControl, InputMode } from '../lib/types';
+  import Icon from '../components/Icon.svelte';
 
   const show = $derived(engine.show);
   const inp = $derived(engine.snap?.input);
@@ -86,6 +88,7 @@
 
   // ---- drawing -----------------------------------------------------------
   const CELL = 54;
+  const KIND_ICON: Record<'select' | CtlKind, IconName> = { select: 'pointer', knob: 'knob', encoder: 'encoder', fader: 'faders', key: 'key', pad: 'pad' };
   const KINDS: { id: CtlKind; label: string }[] = [
     { id: 'knob', label: 'Knob' }, { id: 'encoder', label: 'Encoder' }, { id: 'fader', label: 'Fader' }, { id: 'key', label: 'Button' }, { id: 'pad', label: 'Pad button' },
   ];
@@ -447,7 +450,7 @@
   {:else}
     <div class="mid">
     <Window title="{c.number} {c.name}" info={c.touch ? 'touch only' : `${c.device || 'no device'} · ${bound} binding${bound === 1 ? '' : 's'} · controller input paused while this page is open`} style="flex:1">
-      {#snippet right()}<button type="button" class="tile c xs" class:warn={delArmed} onclick={remove}>{delArmed ? 'Tap again: delete' : 'Delete surface'}</button>{/snippet}
+      {#snippet right()}<button type="button" class="tile c xs" class:warn={delArmed} onclick={remove}>{#if delArmed}Tap again: delete{:else}<span class="iw"><Icon n="trash" /> Delete surface</span>{/if}</button>{/snippet}
       <div class="ed">
         <div class="bar">
           <span class="dim">Surface</span>
@@ -459,14 +462,14 @@
             options={[{ value: '__touch', label: 'Touch only (no hardware)' }, { value: '', label: 'No device yet (pick it when plugged in)' }, ...devices.map((d) => ({ value: d, label: d }))]} />
           <span class="sp"></span>
           {#each [{ id: 'select', label: 'Select' }, ...KINDS] as t}
-            <button type="button" class="tile c xs" class:sel={tool === t.id} onclick={() => (tool = t.id as typeof tool)}>{t.id === 'select' ? '⬚ Select' : `+ ${t.label}`}</button>
+            <button type="button" class="tile c xs" class:sel={tool === t.id} onclick={() => (tool = t.id as typeof tool)}><span class="iw"><Icon n={KIND_ICON[t.id as typeof tool]} /> {t.label}</span></button>
           {/each}
         </div>
         <div class="bar">
           <span class="dim">Add a row of</span>
           <input class="n" type="number" min="1" max="32" bind:value={rowCount} aria-label="How many" />
           <Select label="Kind" value={rowKind} onchange={(v) => (rowKind = v)} options={KINDS.map((k) => ({ value: k.id, label: `${k.label}s` }))} />
-          <button type="button" class="tile c xs" onclick={addRow}>Add row</button>
+          <button type="button" class="tile c xs" onclick={addRow}><span class="iw"><Icon n="plus" /> Add row</span></button>
           <span class="sp"></span>
           {#if !c.touch && c.device}
             {#if queue.length}
@@ -605,7 +608,7 @@
               <button type="button" class="sw" style="background:{g.color}" title="Change colour" aria-label="Change the colour of {g.name}" onclick={() => cycleColor(g)}></button>
               <input class="nmi" value={g.name} aria-label="Group name" onchange={(e) => setGroup(g.id, { name: e.currentTarget.value || g.name })} />
               <button type="button" class="tile c xs" title="Select its controls" onclick={() => (sel = [...g.ctls])}>{g.ctls.length}</button>
-              <button type="button" class="tile c xs" aria-label="Delete {g.name}" onclick={() => deleteGroup(g.id)}>✕</button>
+              <button type="button" class="tile c xs" aria-label="Delete {g.name}" onclick={() => deleteGroup(g.id)}><Icon n="close" /></button>
             {:else}
               <span class="dim l" style="grid-column: 1 / -1">None. Select controls and Make group.</span>
             {/each}

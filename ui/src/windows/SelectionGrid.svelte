@@ -17,6 +17,7 @@
   import SelGrid3d from '../components/SelGrid3d.svelte';
   import Dropdown from '../components/Dropdown.svelte';
   import type { WindowSettings } from '../lib/layout';
+  import Icon from '../components/Icon.svelte';
 
   let { id = '', settings = {} }: { id?: string; settings?: WindowSettings } = $props();
 
@@ -275,7 +276,7 @@
   <span class="m val">{cols || '–'}</span>
   <button type="button" class="tile c b" onclick={() => wrap(cols + 1)} aria-label="More columns" disabled={cols >= sel.length}>+</button>
 {/snippet}
-{#snippet cursorKey()}<button type="button" class="tile c t two" onclick={(e) => (curAt = e.currentTarget.getBoundingClientRect())} title="Where the cursor goes after a selection"><small>Cursor</small>{curName} ▾</button>{/snippet}
+{#snippet cursorKey()}<button type="button" class="tile c t two" onclick={(e) => (curAt = e.currentTarget.getBoundingClientRect())} title="Where the cursor goes after a selection"><small>Cursor</small><span>{curName}&nbsp;<Icon n="down" /></span></button>{/snippet}
 {#snippet downUp()}
   <button type="button" class="tile c t" onclick={() => engine.fire({ cmd: 'select_down' })} disabled={!sel.length}>Down</button>
   <button type="button" class="tile c t" onclick={() => engine.fire({ cmd: 'select_up' })} disabled={!canUp}>Up</button>
@@ -297,7 +298,7 @@
     {:else}
       <span class="dim lb">{sel.length} in {cols} × {new Set(grid.map((c) => c[2])).size}{layersZ.length > 1 ? ` × ${layersZ.length}` : ''}</span><span class="sp"></span>{@render toolsKey()}
     {/if}
-    {#if size !== 'large'}<button type="button" class="tile c b" class:sel={tools} aria-expanded={tools} aria-label="More" onclick={() => { tools = !tools; toolsOn = false; }}>⋯</button>{/if}
+    {#if size !== 'large'}<button type="button" class="tile c b" class:sel={tools} aria-expanded={tools} aria-label="More" onclick={() => { tools = !tools; toolsOn = false; }}><Icon n="more" /></button>{/if}
   </div>
   {#if tools && size !== 'large'}
     <div class="bar pop" class:s={size === 'small'} style="top:{barH}px">

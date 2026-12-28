@@ -16,6 +16,7 @@
   import { FEATURE_GROUPS } from '../lib/attributes';
   import { storePrefs } from '../lib/storePrefs.svelte';
   import { cueNum } from '../lib/execDisplay';
+  import Icon from './Icon.svelte';
 
   const ask = $derived(ui.storeAsk);
   const show = $derived(engine.show);
@@ -61,7 +62,7 @@
   <div class="pop" role="dialog" aria-label="Store options">
     <div class="ph">Store options
       <span class="dim">{#if ask.kind === 'cue'}{#if ask.second}Sequence {seq?.id} {seq?.name} holds one cue{:else}Cue {cueNum(ask.number)}{cue?.name ? ` ${cue.name}` : ''} · {seq?.id} {seq?.name} exists{/if}{:else}Preset {ask.preset}{preset ? ` ${preset.name}` : ''} exists{/if}</span>
-      <span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+      <span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="modes" class:five={ask.kind === 'cue' && ask.second}>
       {#if ask.kind === 'cue' && ask.second}
         <button type="button" class="tile" onclick={() => go('second')}><span class="l">Create second cue</span><span class="n">store cue {cueNum(Math.floor(ask.number) + 1)}</span></button>

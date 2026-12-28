@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   // ShCuts, Keys and ABC: in the header, or on the command line when the
   // screen has no header (Moriz, 17 Dec).
   import { device } from '../lib/device.svelte';
@@ -26,7 +27,7 @@
   aria-label="Show the command keys" title="Command keys pop-up">Keys</button>
 {#if device.touch && cmdKeys.abc}
   <button type="button" class="abc" class:small class:on={cmdKeys.abcOn} onpointerdown={(e) => e.preventDefault()} onclick={() => cmdKeys.abc?.()}
-    aria-label="Show the on-screen keyboard">ABC</button>
+    aria-label="Show the on-screen keyboard"><Icon n="keyboard" size={18} /></button>
 {/if}
 
 <style>

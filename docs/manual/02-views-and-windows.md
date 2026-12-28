@@ -25,9 +25,10 @@ views, recalled from view buttons.
 
 - **Add a window:** tap an empty grid cell (or drag across empty cells to
   draw its size). The Add window pop-up lists window types by tab as on MA3
-  (Common, Pools, Presets, Tools, More, All), with MA3's names on the tiles.
-  MA3's Data Pools and Pools are one Pools tab, A-Z; **All** lists every
-  window A-Z with a filter.
+  (Common, Pools, Presets, Tools, More, All), each with an icon, in columns
+  you read downwards. Pool icons have the colour of the pool's title. MA3's
+  Data Pools and Pools are one Pools tab, A-Z; **All** shows every window A-Z
+  with a filter that also finds MA3's names (sMArt, Layout Viewer).
 - **Move:** drag the title bar. **Resize:** drag the bottom-right corner.
   Windows never overlap; a window only grows into free space.
 - **Settings:** tap the window's title tile. Each window type has its own
@@ -125,7 +126,8 @@ Window settings (≡), under the same headings as MA3:
   **Ambient** (room light) change only the picture. On a small computer set
   **Pictures a second** to 30.
 - **Label**: ID, name or both, on the selected or all fixtures.
-- **Misc**: **Direction lines** show where fixtures point, also at dimmer 0;
+- **Misc**: **Grid** keeps the 1 m floor grid of Setup visible;
+  **Direction lines** show where fixtures point, also at dimmer 0;
   **Follow Preview** as above.
 
 **Setup** (as on MA3) puts things in place. It works on the selected
@@ -149,7 +151,7 @@ the floor. **Beam** sets the beam angle of the whole fixture type, if its file
 has none or a wrong one (two numbers with Thru for a zoom). Everything is part
 of the show, and Oops undoes it.
 
-> **Differs from MA3:** one stage, no Camera pool, and the encoder bar does
+> **Differs from MA3:** Grid is Pult's own setting; one stage, no Camera pool, and the encoder bar does
 > not move fixtures in Setup.
 
 ## Views
@@ -188,8 +190,8 @@ closing it closes it everywhere.
   letterbox types turn header, view bar and command line off (switch them back
   on under Show) and only list the settings they use.
 - **Show**: Header, View bar, Command line, Grand master, in any mix.
-  Without Header and View bar a small Menu tab sits in the top right
-  corner. Grand master off hides the Grand Master fader and B.O.
+  Without Header and View bar a small Menu key (the yellow cog) sits in the
+  top right corner. Grand master off hides the Grand Master fader and B.O.
 - **Order** (Both, Auto, Encoders + playbacks): Encoders on top or Playbacks on top.
 - **Encoder bar height**: Standard (200 px) or 3-8 rows of 64 px. On Encoders +
   playbacks this is the divide; the playback bar takes the rest. The bar's two
@@ -222,7 +224,7 @@ under the view bar and onto the command line.
 
 ## Menu
 
-The **Menu** key under the view bar opens full-screen setup pages in MA3
+The **Menu** key (the yellow cog in the header) opens full-screen setup pages in MA3
 order: **Backup**, **Patch**, **Output configuration**, **Input mapping**,
 **Network**, **Configure display**, **Store settings**. The encoder bar and
 playback bar hide while the Menu is open; the command line stays.

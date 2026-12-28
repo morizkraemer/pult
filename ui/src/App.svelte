@@ -36,6 +36,7 @@
   import { outputSwitch } from './lib/outputSwitch.svelte';
   import { lock } from './lib/lock.svelte';
   import { installUiReload } from './lib/uiReload';
+  import Icon from './components/Icon.svelte';
 
   engine.connect();
   engine.watch();
@@ -179,11 +180,11 @@
     <button type="button" class="hl" onclick={() => (screens.menu = 'network')}><span class={engine.connected ? 'pb' : 'err'}>{engine.connected ? '● engine' : '● reconnecting'}</span></button>
     <span class="m bright">{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
     <ShortcutKeys small />
-    <button type="button" class="hm lk" class:on={lock.open} onclick={() => (lock.open = !lock.open)} aria-label="Lock" title="Lock screens and controls (F9)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="1.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg></button>
-    <button type="button" class="hm" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')}>Menu</button>
+    <button type="button" class="hm lk" class:on={lock.open} onclick={() => (lock.open = !lock.open)} aria-label="Lock" title="Lock screens and controls (F9)"><Icon n="lock" size={16} /></button>
+    <button type="button" class="hm mn" class:on={screens.menu !== null} onclick={() => (screens.menu = screens.menu ? null : 'patch')} aria-label="Menu" title="Menu"><Icon n="menuCog" size={20} /></button>
   </header>
   {:else if !scr.bars.viewBar && !screens.menu}
-    <div class="corner"><button type="button" class="hm" onclick={() => (screens.menu = screens.menu ? null : 'display')} aria-label="Menu">Menu</button></div>
+    <div class="corner"><button type="button" class="hm" onclick={() => (screens.menu = screens.menu ? null : 'display')} aria-label="Menu" title="Menu"><Icon n="menuCog" size={18} /></button></div>
   {/if}
   {#if ui.execSetup}
     <!-- Setup mode (hold any executor, or a Setup key): floats while on, Done / Esc leaves it. -->
@@ -256,8 +257,9 @@
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .hm.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .hm { height: 26px; padding: 0 10px; border: 1px solid var(--tile-line); background: var(--tile); border-radius: 2px; font-size: 11px; }
+  /* Menu holds every setting of the desk: wider than its neighbours, cog in yellow. */
+  .hm.mn { width: 48px; padding: 0; display: flex; align-items: center; justify-content: center; }
   .hm.lk { padding: 0 7px; display: flex; align-items: center; }
-  .hm.lk svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
   .wait { margin: auto; }
   .slot { flex: none; display: flex; flex-direction: column; min-height: 0; }
   .corner { position: fixed; top: 0; right: 0; z-index: 5; }

@@ -8,6 +8,7 @@
 // (an encoder, a sheet row …) passes its own `keys` instead, up to eight,
 // in compass order. Executor-style "hold = open something" is `holdAction`.
 
+import type { IconName } from './icons';
 import { ui } from './ui.svelte';
 import { rights } from './rights.svelte';
 
@@ -53,7 +54,8 @@ export interface SwipeKeyDef {
 }
 
 /** One key of the 3 × 3 block as drawn and run. */
-export interface SwipeCell { label: string; enabled: boolean; danger: boolean; run: () => void }
+const KEY_ICON: Partial<Record<SwipeKey, IconName>> = { assign: 'link', store: 'save', edit: 'edit', move: 'move', label: 'rename', copy: 'copy', delete: 'trash', settings: 'settings' };
+export interface SwipeCell { label: string; icon?: IconName; enabled: boolean; danger: boolean; run: () => void }
 
 /** The 9 cells for a target, row by row; index 4 (the middle) is null. */
 export function cells(t: SwipeTarget): (SwipeCell | null)[] {
@@ -62,7 +64,7 @@ export function cells(t: SwipeTarget): (SwipeCell | null)[] {
     k.splice(4, 0, null);
     return k.map((d: SwipeKeyDef | null) => d && { label: d.label, enabled: !d.off, danger: !!d.danger, run: d.run });
   }
-  return LAYOUT.map((k) => k && { label: KEY_LABEL[k], enabled: enabled(t, k), danger: k === 'delete', run: () => void swipey.run(t, k) });
+  return LAYOUT.map((k) => k && { label: KEY_LABEL[k], icon: KEY_ICON[k], enabled: enabled(t, k), danger: k === 'delete', run: () => void swipey.run(t, k) });
 }
 
 /** Whether a keyword applies to the object. */

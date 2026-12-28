@@ -4,6 +4,7 @@
   // "Pult: skip tracked values on Store".
   import { storePrefs } from '../lib/storePrefs.svelte';
   import type { StoreDefaults } from '../lib/commandline';
+  import Icon from './Icon.svelte';
 
   const d = $derived(storePrefs.open ? storePrefs.get() : null);
   const close = () => (storePrefs.open = false);
@@ -28,7 +29,7 @@
     <div class="ph">Store settings <span class="dim">defaults for every Store</span><span style="flex:1"></span>
       <button type="button" class="btn" onclick={() => storePrefs.load()}>Load prefs</button>
       <button type="button" class="btn" onclick={() => storePrefs.save()}>Save prefs</button>
-      <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+      <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     {#each ROWS as r, i}
       {#if i === 1 || i === 4}<div class="sep"></div>{/if}
       <div class="row">

@@ -13,6 +13,7 @@
   import type { ShapeStep } from '../lib/types';
   import PickDropdown from '../components/PickDropdown.svelte';
   import { holdAction } from '../lib/swipey.svelte';
+  import Icon from '../components/Icon.svelte';
 
   let rawW = $state(0), rawH = $state(0);
   // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
@@ -140,9 +141,9 @@
 
 <div class="se {mode}" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   <div class="sub">
-    <button type="button" class="chip" aria-label="Previous shape" onclick={() => se.cycle(-1)}>◀</button>
+    <button type="button" class="chip" aria-label="Previous shape" onclick={() => se.cycle(-1)}><Icon n="left" /></button>
     <b class="nm">{sh ? `${sh.id} ${sh.name}` : 'No shape'}</b>
-    <button type="button" class="chip" aria-label="Next shape" onclick={() => se.cycle(1)}>▶</button>
+    <button type="button" class="chip" aria-label="Next shape" onclick={() => se.cycle(1)}><Icon n="right" /></button>
     {#if mode !== 'small' && sh}<span class="dim">{sh.steps.length} steps · {usedBy}</span>{/if}
   </div>
   {#if !sh}

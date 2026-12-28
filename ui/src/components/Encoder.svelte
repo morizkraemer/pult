@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   // One encoder tile (board A2): function strip on top, ring with the
   // resolution letter, name and value, and the step strip (one entry per
   // programmer step, the current one lit). Drag up/down (or sideways) or
@@ -100,7 +101,7 @@
     <button type="button" class="fn" style="border-top:2px solid {active && !idle ? color ?? 'var(--prog)' : '#2a2a2a'}" disabled={!onFn} onclick={(e) => onFn?.(e)}>{fn}</button>
   {/if}
   <div class="body">
-    <span class="ring" title="Drag to turn" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)"><span class="grip">⇕</span></span>
+    <span class="ring" title="Drag to turn" style="background:conic-gradient({ring} 0 {idle ? 0 : p}%, #2a2a2a {idle ? 0 : p}% 100%)"><span class="grip"><Icon n="upDown" /></span></span>
     <div class="txt">
       <div class="nm dim">{name}{#each marks as c, i (i)}<i class="mk" style="background:{c}"></i>{/each}</div>
       <div class="m v" class:long={shownText.length > 9} class:pg={active && !color} style={active && color ? `color:${color}` : ''} title={shownText}>{shownText}</div>

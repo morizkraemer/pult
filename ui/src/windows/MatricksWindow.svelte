@@ -11,6 +11,7 @@
   import { ALIGNS, AXIS_COLOUR, AXIS_IDS, LAYERS, places, type AxisId } from '../lib/matricks';
   import type { Align, MatricksAxis, MatricksLayer } from '../lib/types';
   import PickDropdown from '../components/PickDropdown.svelte';
+  import Icon from '../components/Icon.svelte';
 
   const m = $derived(matricks.m);
   const prog = $derived(engine.snap?.state.programmer);
@@ -130,7 +131,7 @@
   <div class="bar">
     <button type="button" class="tile c act" class:on={m.active} onclick={() => matricks.set({ ...m, active: !m.active })} aria-pressed={m.active}>{m.active ? 'Active' : 'Inactive'}</button>
     {#if size === 'small'}
-      <button type="button" class="tile c sk sel" onclick={() => (tab = SECS[(SECS.findIndex((x) => x.id === tab) + 1) % SECS.length].id)} aria-label="Next section">{SECS.find((x) => x.id === tab)?.name} ▸</button>
+      <button type="button" class="tile c sk sel" onclick={() => (tab = SECS[(SECS.findIndex((x) => x.id === tab) + 1) % SECS.length].id)} aria-label="Next section">{SECS.find((x) => x.id === tab)?.name} <Icon n="right" /></button>
       <span class="sp"></span>
       {#each AXIS_IDS as a}
         <button type="button" class="tile c ax" class:on={axisTab === a} style="--ac:{AXIS_COLOUR[a]}" onclick={() => (axisTab = a)}>{a.toUpperCase()}</button>
@@ -186,7 +187,7 @@
             {@const r = m[a][l.id]}
             <span class="cell ly">
               <button type="button" class="tile c v" class:sel={!!r} onclick={(e) => layerIn(e, a, l, 0)}>{r ? fmt(r[0], l.id) : '–'}</button>
-              <button type="button" class="sw" disabled={!r} onclick={() => r && setLayer(a, l.id, [r[1], r[0]])} aria-label="Swap From and To">⇄</button>
+              <button type="button" class="sw" disabled={!r} onclick={() => r && setLayer(a, l.id, [r[1], r[0]])} aria-label="Swap From and To"><Icon n="swap" /></button>
               <button type="button" class="tile c v" class:sel={!!r} onclick={(e) => layerIn(e, a, l, 1)}>{r ? fmt(r[1], l.id) : '–'}</button>
             </span>
           {/each}
@@ -200,7 +201,7 @@
         {#each axes as a}
           <span class="cell">
             <button type="button" class="tile c v wide" class:sel={m[a].shuffle > 0} onclick={(e) => typeIn(e, `${a.toUpperCase()}Shuffle`, m[a].shuffle, (v) => setAxis(a, { shuffle: v }), { max: 32767, none: () => setAxis(a, { shuffle: 0 }), ready: keys([['New seed', () => setAxis(a, { shuffle: seed() }), 'another order']]) })}>{m[a].shuffle || '–'}</button>
-            <button type="button" class="k" onclick={() => setAxis(a, { shuffle: seed() })} aria-label="New seed {a}">⟳</button>
+            <button type="button" class="k" onclick={() => setAxis(a, { shuffle: seed() })} aria-label="New seed {a}"><Icon n="refresh" /></button>
           </span>
         {/each}
       </div>

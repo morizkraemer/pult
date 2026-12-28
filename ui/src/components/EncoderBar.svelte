@@ -34,6 +34,8 @@
   } from '../lib/steps';
   import PickDropdown, { type PickSpec } from './PickDropdown.svelte';
   import { MARK_COLOR, MARK_LABEL, marksOver, programmerMarks, sortKinds, type MarkKind } from '../lib/marks';
+  import Icon from './Icon.svelte';
+  import { presetIcon } from '../lib/windowIcons';
 
   const show = $derived(engine.show);
   const snap = $derived(engine.snap);
@@ -558,7 +560,7 @@
     {@const any = [...selAttrs].some((a) => groupOf(a) === g)}
     {@const ks = groupKinds(g)}
     <button type="button" class="tile c fg {ui.featureGroup === g ? 'sel' : ''} {any || !selection.length ? '' : 'emp'}"
-      title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}>{g.name}{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      title={ks.length ? `Programmer: ${ks.map((k) => MARK_LABEL[k]).join(', ')}` : undefined} onclick={() => { pickGroup(g); menu = null; }}><span class="fi"><Icon n={presetIcon(g.kind)} size={20} />{g.name}</span>{#if ks.length}<span class="mk">{#each ks as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
   {/each}
 {/snippet}
 {#snippet groupButtons()}
@@ -574,9 +576,9 @@
 {/snippet}
 {#snippet stepBlock(withAll: boolean)}
   <div class="steps">
-    <button type="button" class="step" aria-label="Previous step" disabled={sb.cur === 0 && !sb.all} onclick={() => moveStep('prev')}>‹</button>
+    <button type="button" class="step" aria-label="Previous step" disabled={sb.cur === 0 && !sb.all} onclick={() => moveStep('prev')}><Icon n="left" /></button>
     <button type="button" class="step m cur" class:held={ui.stepHeld} class:ghost={sb.ghost} title="Tap: hold Step (presets fill one step each). Hold: step menu" use:swipeTile={() => stepTarget} onclick={toggleStepHeld}>{sb.text}</button>
-    <button type="button" class="step" aria-label="Next step" onclick={() => moveStep('next')}>›</button>
+    <button type="button" class="step" aria-label="Next step" onclick={() => moveStep('next')}><Icon n="right" /></button>
     {#if withAll}<button type="button" class="step" class:on={sb.all} onclick={() => moveStep('all')}>All</button>{/if}
   </div>
 {/snippet}
@@ -670,7 +672,7 @@
         {#if twoD}<button type="button" class="set c pgb" onclick={() => (encPage = (twoDPage + 1) % twoDPages)}>2D Bar {twoDPage + 1} of {twoDPages}</button>{:else}<button type="button" class="set c pgb" onclick={() => (encPage = (page + 1) % pages)}>{ui.featureGroup.name} {page + 1} of {pages}</button>{/if}
         <button type="button" class="set pgb" onclick={() => (ui.linkValues = ui.linkValues === 'single' ? 'feature' : 'single')}><span class="n">LINK VALUES</span>{ui.linkValues === 'single' ? 'Single' : 'Feature'}</button>
         <div class="grps">{@render groupButtons()}</div>
-        <span class="arw" aria-hidden="true">▸</span>
+        <span class="arw" aria-hidden="true"><Icon n="right" /></span>
         <div class="lays">{#if lgroup.id !== 'twod'}{@render layerButtons()}{:else}<span class="hint dim">MA3 2D Bar: the phaser editor's picked steps</span>{/if}</div>
         {@render stepBlock(true)}
       </div>
@@ -688,12 +690,12 @@
     </div>
   {:else}
     <div class="top">
-      {#if size === 'M'}<button type="button" class="tile c ico" aria-label="Sync, Align, Readout, Link Values" class:sel={menu === 'set'} onclick={() => (menu = menu === 'set' ? null : 'set')}>⚙</button>{/if}
-      <button type="button" class="tile c sel dd" aria-haspopup="listbox" aria-expanded={dd?.k === 'fg'} onclick={(e) => openDd(e, 'fg', fgSpec)}>{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} ▾{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
-      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-haspopup="listbox" aria-expanded={dd?.k === 'layer'} onclick={(e) => openDd(e, 'layer', layerSpec)}>{layerInfo(layer).short} ▾{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
+      {#if size === 'M'}<button type="button" class="tile c ico" aria-label="Sync, Align, Readout, Link Values" class:sel={menu === 'set'} onclick={() => (menu = menu === 'set' ? null : 'set')}><Icon n="settings" /></button>{/if}
+      <button type="button" class="tile c sel dd" aria-haspopup="listbox" aria-expanded={dd?.k === 'fg'} onclick={(e) => openDd(e, 'fg', fgSpec)}><span class="fi"><Icon n={presetIcon(ui.featureGroup.kind)} size={20} />{ui.featureGroup.name}{#if pages > 1} {page + 1}/{pages}{/if} <Icon n="down" /></span>{#if allKinds.length}<span class="mk">{#each allKinds as k (k)}<i style="background:{MARK_COLOR[k]}"></i>{/each}</span>{/if}</button>
+      <button type="button" class="lay dd on" style="border-bottom:3px solid {lcolor}" aria-haspopup="listbox" aria-expanded={dd?.k === 'layer'} onclick={(e) => openDd(e, 'layer', layerSpec)}>{layerInfo(layer).short} <Icon n="down" />{#each layerKinds as k (k)}<i class="ld" style="background:{MARK_COLOR[k]};right:{3 + (layerKinds.length - 1 - layerKinds.indexOf(k)) * 8}px"></i>{/each}</button>
       <span class="sp"></span>
       {@render stepBlock(size === 'M')}
-      <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}>⋯</button>
+      <button type="button" class="tile c ico" aria-label="More: Stomp, Selection, Phaser, MAtricks" class:sel={menu === 'more'} onclick={() => (menu = menu === 'more' ? null : 'more')}><Icon n="more" /></button>
     </div>
     {#if menu === 'set'}<div class="pick" use:scrollbar>{@render settings(false)}</div>{/if}
     {#if menu === 'more'}<div class="pick" use:scrollbar>{@render tools()}{#if size === 'S'}<button type="button" class="set c" class:on={sb.all} onclick={() => { moveStep('all'); menu = null; }}>All steps</button>{@render settings(false)}{/if}</div>{/if}
@@ -707,9 +709,9 @@
   <div class="popm" style="left:{Math.min(pop.x, innerWidth - 230)}px;bottom:{innerHeight - pop.y + 4}px" role="menu">
       <div class="ph dim">Selection · {selText}</div>
       <div class="row3">
-        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_prev' })}>‹ Prev</button>
+        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_prev' })}><Icon n="left" />Prev</button>
         <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_all' })}>All</button>
-        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_next' })}>Next ›</button>
+        <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_next' })}>Next<Icon n="right" /></button>
       </div>
   </div>
 {/if}
@@ -762,6 +764,7 @@
   .lay { position: relative; }
   .ld { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 1px; }
   .fg { position: relative; }
+  .fi { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; max-width: 100%; }
   .mk { position: absolute; right: 3px; bottom: 3px; display: flex; gap: 2px; }
   .mk i { width: 6px; height: 6px; border-radius: 1px; display: block; }
   .lay.on { border-color: var(--sel); color: var(--sel); background: var(--sel-bg); }

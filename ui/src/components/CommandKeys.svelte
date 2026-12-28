@@ -7,6 +7,7 @@
   import { keyName, placeKeys, SHORT } from '../lib/smallKeys';
   import { POPUP_PAGES } from '../lib/keysPopup.svelte';
   import CmdKey from './CmdKey.svelte';
+  import Icon from './Icon.svelte';
   // Keys light as on a controller (lib/keyLights.ts): Clear with something
   // to clear, the command being typed, Please blinking, modes while on.
   const ls = $derived(controller.lightState);
@@ -57,7 +58,7 @@
     {/each}
   </div>
 {:else if picked}
-  {#if !picked.length}<div class="none">No keys chosen: tap ≡ to pick them</div>{/if}
+  {#if !picked.length}<div class="none">No keys chosen: tap <Icon n="menu" /> to pick them</div>{/if}
 {:else}
 {#if split}
   <div class="pgs" role="tablist">

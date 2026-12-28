@@ -10,6 +10,7 @@
   import { sizeOf, type ElemAction, type ElemObjKind, type Layout } from '../lib/layouts';
   import Dropdown from './Dropdown.svelte';
   import AppearanceField from './AppearanceField.svelte';
+  import Icon from './Icon.svelte';
 
   export type Place = 'below' | 'tap' | 'replace';
   let { layout, start, editing = false, lists, poolCol, swatch, actions, intoChoices, groups, sequences, onmake, onclose }: {
@@ -201,7 +202,7 @@
 <!-- A stray tap must not lose the rows: only ✕ / Cancel close. While What is armed, pool windows around stay tappable. -->
 <div class="gveil" class:thru={!!what}></div>
 <div class="gp" role="dialog" aria-label="Grid of elements">
-  <div class="ph"><b>{editing ? `Edit grid ${r.id}` : 'Grid of elements'}</b><span class="dim">into Layout {layout.id}{layout.name && layout.name !== `Layout ${layout.id}` ? ` · ${layout.name}` : ''}</span><span style="flex:1"></span><button type="button" class="c" aria-label="Close" onclick={onclose}>✕</button></div>
+  <div class="ph"><b>{editing ? `Edit grid ${r.id}` : 'Grid of elements'}</b><span class="dim">into Layout {layout.id}{layout.name && layout.name !== `Layout ${layout.id}` ? ` · ${layout.name}` : ''}</span><span style="flex:1"></span><button type="button" class="c" aria-label="Close" onclick={onclose}><Icon n="close" /></button></div>
   <div class="tabs">
     <span class="dim lbl">Start from</span>
     {@render chip('Empty', from === 'empty', () => startFrom('empty'))}
@@ -218,19 +219,19 @@
         <div class="rr">
           <input class="lb2" placeholder="—" bind:value={row.label} aria-label="Row {i + 1} label" />
           <button type="button" class="dd" class:armed={what?.row === i} style="--pc:{poolCol[row.what.kind]}" onclick={(e) => openWhat(i, e.currentTarget)}>
-            <span>{hasWhat(row) && (row.what.all || row.what.ids.length) ? whatText(row.what, poolName(row.what), ids) : 'Pick…'}</span><b>▾</b>
+            <span>{hasWhat(row) && (row.what.all || row.what.ids.length) ? whatText(row.what, poolName(row.what), ids) : 'Pick…'}</span><b><Icon n="down" /></b>
           </button>
           <button type="button" class="dd" style="--pc:{poolCol[row.what.kind]}" disabled={!hasWhat(row)} onclick={(e) => { closeWhat(); tap = { row: i, at: e.currentTarget.getBoundingClientRect(), into: false }; }}>
-            <span>{tapLabel(row)}</span><b>▾</b>
+            <span>{tapLabel(row)}</span><b><Icon n="down" /></b>
           </button>
-          <button type="button" class="c x" class:on={menu?.row === i} aria-label="Row {i + 1} menu" onclick={(e) => { closeWhat(); menu = { row: i, at: e.currentTarget.getBoundingClientRect() }; }}>⋮</button>
+          <button type="button" class="c x" class:on={menu?.row === i} aria-label="Row {i + 1} menu" onclick={(e) => { closeWhat(); menu = { row: i, at: e.currentTarget.getBoundingClientRect() }; }}><Icon n="moreV" /></button>
         </div>
       {/each}
       <div class="rr"><button type="button" class="c add" onclick={() => (r.rows = [...r.rows, newRow()])}>+ Add row</button></div>
       <div class="sec">Look</div>
       <div class="r"><span class="k">Shape</span><div class="o">
         {#each [['rect', 'Rectangle'], ['square', 'Square'], ['round', 'Round']] as [s, l] (s)}{@render chip(l, r.shape === s, () => (r.shape = s as GridShape))}{/each}
-        <span class="dim note2">per row in ⋮</span></div></div>
+        <span class="dim note2">per row in <Icon n="moreV" /></span></div></div>
       <div class="r"><span class="k">Size</span><div class="o">{#each ['s', 'm', 'l'] as t (t)}{@render chip(t.toUpperCase(), r.tile === t, () => (r.tile = t as 's' | 'm' | 'l'))}{/each}</div></div>
       <div class="r"><span class="k">Show</span><div class="o">
         {@render chip('Row labels', r.labels, () => (r.labels = !r.labels))}
@@ -260,7 +261,7 @@
           {/if}
         {/each}
       </svg>
-      <div class="note">Every row is ordinary elements: change one later in Setup like any other. The grid remembers this recipe: pick one of its elements, then Layout ▾ › Edit grid, or Update grid to add objects stored since (rows set to all of a pool).</div>
+      <div class="note">Every row is ordinary elements: change one later in Setup like any other. The grid remembers this recipe: pick one of its elements, then Layout <Icon n="down" /> › Edit grid, or Update grid to add objects stored since (rows set to all of a pool).</div>
       <div style="flex:1"></div>
       <div class="foot"><button type="button" class="c" onclick={onclose}>Cancel</button><button type="button" class="c on big" onclick={make}>{editing ? 'Update grid' : 'Make grid'}</button></div>
     </div>
@@ -280,12 +281,12 @@
         {/each}
       </div>
     {:else if what.step === 'seq'}
-      <div class="hd"><button type="button" class="bk" onclick={() => what && (what.step = 1)}>‹ Cues of a sequence</button></div>
+      <div class="hd"><button type="button" class="bk" onclick={() => what && (what.step = 1)}><Icon n="left" />Cues of a sequence</button></div>
       <div class="ls">
         {#each sequences as s (s.id)}<button type="button" class="opt" style="--pc:{poolCol.sequence}" onclick={() => pickSeq(s.id)}><span>{s.id} {s.name}</span><span class="ct">{lists({ kind: 'cue', seq: s.id }).length}</span></button>{:else}<div class="dim none">No sequences stored yet.</div>{/each}
       </div>
     {:else}
-      <div class="hd"><button type="button" class="bk" onclick={() => what && (what.step = 1)}>‹ {poolName(wRow.what)}</button>
+      <div class="hd"><button type="button" class="bk" onclick={() => what && (what.step = 1)}><Icon n="left" />{poolName(wRow.what)}</button>
         <!-- svelte-ignore a11y_autofocus -->
         <input bind:value={filter} placeholder="filter, or 4.1 Thru 4.8" autofocus onkeydown={(e) => { if (e.key === 'Enter') typed(); else if (e.key === 'Escape') closeWhat(); }} /></div>
       <div class="ls">
@@ -328,11 +329,12 @@
       {#each ['s', 'm', 'l'] as t (t)}{@render chip(t.toUpperCase(), mRow.tile === t, () => mRow && (mRow.tile = t as 's' | 'm' | 'l'))}{/each}</div></div>
     <div class="mi"><span>Appearance</span><AppearanceField value={mRow.appearance} noneLabel="Object's own" onPick={(n) => mRow && (mRow.appearance = n ?? undefined)} /></div>
     <div class="mi"><span>When lit</span><AppearanceField value={mRow.litAppearance} noneLabel="Same" title="Appearance when lit" onPick={(n) => mRow && (mRow.litAppearance = n ?? undefined)} /></div>
-    <div class="hd sub">Row</div>
-    <button type="button" class="opt" disabled={menu.row === 0} onclick={() => moveRow(-1)}>Move up</button>
-    <button type="button" class="opt" disabled={menu.row === r.rows.length - 1} onclick={() => moveRow(1)}>Move down</button>
-    <button type="button" class="opt" onclick={dupRow}>Duplicate row</button>
-    <button type="button" class="opt red" onclick={delRow}>Delete row</button>
+    <div class="mi"><span>Row</span><div class="o">
+      <button type="button" class="c" disabled={menu.row === 0} title="Move up" aria-label="Move up" onclick={() => moveRow(-1)}><Icon n="up" /></button>
+      <button type="button" class="c" disabled={menu.row === r.rows.length - 1} title="Move down" aria-label="Move down" onclick={() => moveRow(1)}><Icon n="down" /></button>
+      <button type="button" class="c" title="Duplicate row" aria-label="Duplicate row" onclick={dupRow}><Icon n="duplicate" /></button>
+      <button type="button" class="c red" title="Delete row" aria-label="Delete row" onclick={delRow}><Icon n="trash" /></button>
+    </div></div>
   </div>
 {/if}
 
@@ -384,7 +386,7 @@
     border-bottom: 1px solid #1e1e1e; color: var(--bright); font: inherit; text-align: left; }
   .opt:disabled { opacity: .4; }
   .opt.cur { background: var(--sel-bg); color: #f2d266; }
-  .opt.red { color: #e07070; }
+  .c.red { color: #e07070; } .c:disabled { opacity: .4; }
   .tk3 { grid-template-columns: 24px 6ch 1fr auto; }
   .n, .ct { color: var(--dim); font-size: 12px; }
   .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

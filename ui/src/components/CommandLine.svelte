@@ -9,6 +9,7 @@
   import CmdKey from './CmdKey.svelte';
   import { cmdKeys } from '../lib/cmdKeys.svelte';
   import ShortcutKeys from './ShortcutKeys.svelte';
+  import Icon from './Icon.svelte';
   let input = $state<HTMLInputElement>()!;
   let hist = -1;
   // On a touchscreen the on-screen command keys do the typing, so tapping the
@@ -67,7 +68,7 @@
   <span class="m echo {ui.echo.error ? 'err' : 'dim'}">{ui.echo.text}</span>
   {#if focus.cur}
     <!-- What a browse encoder turns (calculator canvas, board D); tap to let go. -->
-    <button type="button" class="foc m" title="The browse encoder turns this. Tap to let go." onclick={() => focus.clear()}>◎ {focus.cur.label} · {focus.cur.text()}</button>
+    <button type="button" class="foc m" title="The browse encoder turns this. Tap to let go." onclick={() => focus.clear()}><Icon n="target" /> {focus.cur.label} · {focus.cur.text()}</button>
   {/if}
   <!-- Auto panel: which bar the shared slot shows; a new selection switches to Encoders. -->
   {#if autoPanel}

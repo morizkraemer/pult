@@ -2,6 +2,7 @@
   // Edit Macro n: name and command lines, one per row, run top to bottom.
   import { ui } from '../lib/ui.svelte';
   import { screens } from '../lib/screen.svelte';
+  import Icon from './Icon.svelte';
 
   let { id }: { id: number } = $props();
   const stored = $derived(ui.macros.find((m) => m.id === id));
@@ -47,28 +48,28 @@
 
 <div class="pop" role="dialog" aria-label="Edit macro {id}">
   <div class="ph">Edit Macro {id}<span class="dim">one command line per row, run top to bottom</span><span style="flex:1"></span>
-    <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
   <label class="row"><span class="k">Name</span><input type="text" bind:value={name} placeholder="Macro {id}" /></label>
   <div class="lines">
     {#each lines as _, i}
       <div class="ln">
         <span class="m dim n">{i + 1}</span>
         <input class="m" type="text" bind:value={lines[i]} placeholder="Group 4 At Preset 4.11" aria-label="Line {i + 1}" />
-        <button type="button" class="btn sm" onclick={() => moveLine(i, -1)} aria-label="Move line {i + 1} up">↑</button>
-        <button type="button" class="btn sm" onclick={() => moveLine(i, 1)} aria-label="Move line {i + 1} down">↓</button>
-        <button type="button" class="btn sm" onclick={() => (lines = lines.filter((_, k) => k !== i))} aria-label="Delete line {i + 1}">✕</button>
+        <button type="button" class="btn sm" onclick={() => moveLine(i, -1)} aria-label="Move line {i + 1} up"><Icon n="arrowUp" /></button>
+        <button type="button" class="btn sm" onclick={() => moveLine(i, 1)} aria-label="Move line {i + 1} down"><Icon n="arrowDown" /></button>
+        <button type="button" class="btn sm" onclick={() => (lines = lines.filter((_, k) => k !== i))} aria-label="Delete line {i + 1}"><Icon n="close" /></button>
       </div>
     {:else}
       <div class="dim empty">No lines yet.</div>
     {/each}
   </div>
   <div class="acts">
-    <button type="button" class="btn" onclick={() => (lines = [...lines, ''])}>Add line</button>
+    <button type="button" class="btn" onclick={() => (lines = [...lines, ''])}><span class="iw"><Icon n="plus" /> Add line</span></button>
     <button type="button" class="btn" disabled={!lastCommand} onclick={() => (lines = [...lines, lastCommand])} title={lastCommand}>Add last command</button>
     <button type="button" class="btn" onclick={() => (lines = [...lines, 'Wait 1'])}>Add wait</button>
     <span style="flex:1"></span>
-    <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{confirmDelete ? 'Tap again to delete' : 'Delete'}</button>
-    <button type="button" class="btn" onclick={run}>Run</button>
+    <button type="button" class="btn red" class:on={confirmDelete} onclick={del}>{#if confirmDelete}Tap again to delete{:else}<span class="iw"><Icon n="trash" /> Delete</span>{/if}</button>
+    <button type="button" class="btn" onclick={run}><span class="iw"><Icon n="running" /> Run</span></button>
     <button type="button" class="btn on" onclick={() => save(true)}>{dirty ? 'Save' : 'Done'}</button>
   </div>
   {#if msg}<div class="foot {msg.error ? 'err' : 'pb'}">{msg.text}</div>{/if}

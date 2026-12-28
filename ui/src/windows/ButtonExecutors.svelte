@@ -28,6 +28,7 @@
   import type { WindowSettings } from '../lib/layout';
   import { cueNum } from '../lib/execDisplay';
   import { screenKey } from '../lib/cueList.svelte';
+  import Icon from '../components/Icon.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -212,7 +213,7 @@
           style="grid-row:{b.row} / span {b.h};grid-column:{b.col} / span {b.w};--rc:{b.r.color}">
           {#if b.handle && mode === 'grid'}
             <span class="tag h" role="slider" tabindex="-1" aria-label="Move the {b.r.tag} ring" aria-valuenow={b.r.origin} title="{b.r.device}: drag onto buttons or faders"
-              onpointerdown={(e) => grab(e, b.r)}>{b.r.tag} <span class="gr">⠿</span></span>
+              onpointerdown={(e) => grab(e, b.r)}>{b.r.tag} <span class="gr"><Icon n="grip" /></span></span>
           {:else if b.handle || mode === 'ring'}
             <span class="tag">{b.r.tag}</span>
           {/if}
@@ -225,17 +226,17 @@
     <!-- Too small for the whole bank: part of it; the buttons keep their places. -->
     <div class="pager">
       {#if parts > 1}
-        <button type="button" disabled={partNow === 0} onclick={() => (part = partNow - 1)} aria-label="Columns to the left">◂</button>
+        <button type="button" disabled={partNow === 0} onclick={() => (part = partNow - 1)} aria-label="Columns to the left"><Icon n="left" /></button>
       {/if}
       {#if rowParts > 1}
-        <button type="button" disabled={rowNow === 0} onclick={() => (rowPart = rowNow - 1)} aria-label="Rows above">▲</button>
+        <button type="button" disabled={rowNow === 0} onclick={() => (rowPart = rowNow - 1)} aria-label="Rows above"><Icon n="up" /></button>
       {/if}
       <span>{top + col0}–{top + (rows - 1) * grid + col0 + cols - 1}</span>
       {#if rowParts > 1}
-        <button type="button" disabled={rowNow >= rowParts - 1} onclick={() => (rowPart = rowNow + 1)} aria-label="Rows below">▼</button>
+        <button type="button" disabled={rowNow >= rowParts - 1} onclick={() => (rowPart = rowNow + 1)} aria-label="Rows below"><Icon n="down" /></button>
       {/if}
       {#if parts > 1}
-        <button type="button" disabled={partNow >= parts - 1} onclick={() => (part = partNow + 1)} aria-label="Columns to the right">▸</button>
+        <button type="button" disabled={partNow >= parts - 1} onclick={() => (part = partNow + 1)} aria-label="Columns to the right"><Icon n="right" /></button>
       {/if}
     </div>
   {/if}

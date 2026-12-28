@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   // The screen keyboard's keys (canvas board A full, B1 compact). Keys never
   // take the focus, so the text field keeps its cursor and selection.
   import { keyboard, keyboardPressed } from '../lib/keyboard.svelte';
@@ -60,7 +61,7 @@
           <button type="button" class="k {k.tone ?? ''}" class:on={k.act === 'shift' && keyboard.shift}
             style="grid-column: span {(k.w ?? 1) * 4}" tabindex="-1"
             onpointerdown={(e) => down(e, k)} onpointerup={up} onpointerleave={up} onpointercancel={up}
-            onclick={() => click(k)}>{k.label}</button>
+            onclick={() => click(k)}>{#if k.act === 'back'}<Icon n="back" size={20} />{:else if k.act === 'shift'}<Icon n="shift" size={20} />{:else}{k.label}{/if}</button>
         {/if}
       {/each}
     </div>

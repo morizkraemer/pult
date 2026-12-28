@@ -282,6 +282,8 @@ export const WINDOWS: WindowDef[] = [
         choices: () => [{ value: 'off', label: 'Off' }, { value: 'selected', label: 'Selected' }, { value: 'all', label: 'All' }] },
       { key: 'label', label: 'Text', section: 'Label', default: 'id',
         choices: () => [{ value: 'id', label: 'ID' }, { value: 'name', label: 'Name' }, { value: 'both', label: 'ID + name' }] },
+      { key: 'grid', label: 'Grid', section: 'Misc', default: false, hint: '1 m squares on the floor. Setup always shows it.',
+        choices: () => [{ value: false, label: 'Off' }, { value: true, label: 'On' }] },
       { key: 'lines', label: 'Direction lines', section: 'Misc', default: 'off', hint: 'Where fixtures point, also at dimmer 0.',
         choices: () => [{ value: 'off', label: 'Off' }, { value: 'selected', label: 'Selected' }, { value: 'all', label: 'All' }] },
       { key: 'preview', label: 'Follow Preview', section: 'Misc', default: false, hint: 'In Blind and Preview: show that, not the stage.',
@@ -322,7 +324,7 @@ export function settingValue(w: WindowSpec, d: SettingDef): string | number | bo
 // ---- Add window dialog, tabs and sections as on MA3 (grandMA3 2.x Add Window),
 // except MA3's Data Pools and Pools are one Pools tab.
 // Within a tab: MA3's own order where MA3 has the window, Pult's additions after.
-// `ma3`: MA3's name for it when ours differs (small label on the tile);
+// `ma3`: MA3's name for it when ours differs (the Filter field finds it too);
 // `pult`: no MA3 window like it. Windows left out stay only for saved views
 // (old Phasers pool; Button executors = Playbacks on a button surface now).
 export interface PickEntry { type: WindowType; label?: string; settings?: WindowSettings; ma3?: string; pult?: boolean;
@@ -339,7 +341,7 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
     { type: 'history' }, { type: 'command-keys', pult: true }, { type: 'encoder-bar' },
   ] }],
   // MA3 splits Data Pools and Pools; one Pools tab here (Moriz, 14 Dec), A–Z.
-  'Pools': [{ items: [
+  'Pools': [{ name: 'Pools', items: [
     { type: 'appearances' }, { type: 'groups' }, { type: 'layouts' }, { type: 'macros' }, { type: 'matricks-pool', label: 'MAtricks', allLabel: 'MAtricks pool' }, { type: 'pages' }, { type: 'sequences' }, { type: 'views' },
   ] }, { name: 'Phasers', items: [
     { type: 'shapes', pult: true }, { type: 'phaser-forms', pult: true },
@@ -374,3 +376,11 @@ export const pickAll = (): PickEntry[] => {
   return [...seen.values()].sort((a, b) => pickLabel(a).localeCompare(pickLabel(b), undefined, { numeric: true }));
 };
 export const pickLabel = (e: PickEntry) => e.label ?? windowDef(e.type)?.name ?? e.type;
+
+/** How many columns each section gets: one each, spare ones to the section with the longest columns. */
+export function pickColumns(secs: PickSection[], cols: number): number[] {
+  const out = secs.map(() => 1);
+  const len = (i: number) => secs[i].items.length / out[i];
+  for (let n = secs.length; n < cols; n++) out[out.reduce((best, _, i) => (len(i) > len(best) ? i : best), 0)]++;
+  return out;
+}

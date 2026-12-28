@@ -5,6 +5,7 @@
   import Look from './Look.svelte';
   import PickDropdown from './PickDropdown.svelte';
   import { appearanceSpec } from '../lib/pickSpecs';
+  import Icon from './Icon.svelte';
 
   let { value, onPick, noneLabel = 'None', title = 'Appearance' }: { value: number | null | undefined; onPick: (id: number | null) => void; noneLabel?: string; title?: string } = $props();
   const cur = $derived(value == null ? undefined : engine.show?.appearances?.find((a) => a.id === value));
@@ -15,7 +16,7 @@
   oncontextmenu={(e) => { e.preventDefault(); at = e.currentTarget.getBoundingClientRect(); }}>
   <span class="sw">{#if cur}<Look look={cur} />{/if}</span>
   <span class="nm">{#if cur}<span class="n">{cur.id}</span> {cur.name}{:else if value != null}<span class="dim">(differs)</span>{:else}<span class="dim">{noneLabel}</span>{/if}</span>
-  <span class="ar">▾</span>
+  <span class="ar"><Icon n="down" /></span>
 </button>
 {#if at}
   <PickDropdown {at} spec={() => appearanceSpec(engine.show, title, value, noneLabel, onPick)} onclose={() => (at = null)} />

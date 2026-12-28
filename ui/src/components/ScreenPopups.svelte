@@ -3,10 +3,10 @@
   // Pop-ups on top of the screen: Add window, window settings, Store view.
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
-  import { placeResized, type WindowSettings } from '../lib/layout';
-  import { COMMON_SETTINGS, PICKER, PICK_TABS, pickAll, pickLabel, settingValue, windowDef, type PickEntry, type PickTab } from '../windows/registry';
-  import type { WindowType } from '../lib/layout';
+  import { type WindowSettings } from '../lib/layout';
+  import { COMMON_SETTINGS, settingValue, windowDef } from '../windows/registry';
   import { PRESET_POOLS } from '../lib/types';
+  import AddWindow from './AddWindow.svelte';
   import ExecutorConfig from './ExecutorConfig.svelte';
   import MacroEditor from './MacroEditor.svelte';
   import AppearanceEditor from './AppearanceEditor.svelte';
@@ -20,34 +20,11 @@
   import { latest } from '../lib/frame';
   import { calc } from '../lib/calc.svelte';
   import { ui } from '../lib/ui.svelte';
+  import Icon from './Icon.svelte';
 
   const p = $derived(screens.popup);
   const close = () => (screens.popup = null);
   let veilDown = false;
-
-  // ---- Add window (tabs and sections as on MA3, see PICKER)
-  let tab = $state<PickTab>('Common');
-  let find = $state('');
-  type Item = { label: string; note: string; pult: boolean; add: () => void };
-  const items = $derived.by<{ name?: string; items: Item[] }[]>(() => {
-    if (p?.kind !== 'add') return [];
-    const rect = p.rect;
-    // A window drawn smaller than its minimum grows to it where there is room
-    // (a 3 × 2 phaser editor is unusable); the drawn size is the floor.
-    const add = (type: WindowType, settings?: WindowSettings) => () => {
-      const min = windowDef(type)?.min ?? { w: 1, h: 1 };
-      const s = screens.screen;
-      const r = rect.w >= min.w && rect.h >= min.h && rect.w * rect.h >= (min.cells ?? 1) ? rect
-        : placeResized(rect, Math.max(rect.w, min.w), Math.max(rect.h, min.h), s.grid, s.windows, { w: rect.w, h: rect.h, cells: min.cells });
-      screens.addWindow(type, r, settings);
-    };
-    const item = (e: PickEntry): Item => ({ label: pickLabel(e), note: e.ma3 ?? (e.pult ? 'Pult' : ''), pult: !!e.pult, add: add(e.type, e.settings) });
-    if (tab === 'All') {
-      const q = find.trim().toLowerCase();
-      return [{ items: pickAll().filter((e) => !q || pickLabel(e).toLowerCase().includes(q) || (e.ma3 ?? '').toLowerCase().includes(q)).map(item) }];
-    }
-    return PICKER[tab].map((sec) => ({ name: sec.name, items: sec.items.map(item) }));
-  });
 
   // ---- Window settings
   const slide = latest((s: { id: string; set: WindowSettings }) => screens.setWindowSettings(s.id, s.set));
@@ -98,32 +75,14 @@
 {/if}
 
 {#if p?.kind === 'add'}
-  <!-- Beside the drawn rectangle, not over it: on the side with more free columns. -->
-  {@const g = screens.screen.grid}
-  <div class="pop add" class:right={p.rect.x < g.cols - p.rect.x - p.rect.w} class:left={p.rect.x > g.cols - p.rect.x - p.rect.w} role="dialog" aria-label="Add window">
-    <div class="ph">Add window <span class="dim">at {p.rect.x + 1},{p.rect.y + 1} · {p.rect.w} × {p.rect.h} cells</span><span style="flex:1"></span>
-      <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
-      <button type="button" class="btn" onclick={() => { screens.popup = null; screens.menu = 'display'; }}>Configure display</button>
-      <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
-    <div class="tabs">{#each PICK_TABS as t}<button type="button" class="tab" class:on={tab === t} onclick={() => (tab = t)}>{t}</button>{/each}
-      {#if tab === 'All'}<span style="flex:1"></span><input class="find" placeholder="Filter" bind:value={find} aria-label="Filter windows" />{/if}</div>
-    <div class="items-wrap" use:scrollbar>
-      {#each items as sec}
-        {#if sec.name}<div class="sec">{sec.name}</div>{/if}
-        <div class="items">
-          {#each sec.items as it}<button type="button" class="tile" class:pult={it.pult} onclick={it.add}><span class="n">{it.note}</span><span class="l">{it.label}</span></button>{/each}
-        </div>
-      {/each}
-    </div>
-    <div class="foot dim">Backup, Patch, Output configuration, Input mapping, Network and Configure display are in the Menu, not windows.</div>
-  </div>
+  <AddWindow rect={p.rect} />
 {:else if p?.kind === 'settings' && win}
   {@const beside = def?.panel || def?.settings?.some((d) => d.slider) ? screens.screen.grid.cols - win.x - win.w - win.x : null}
   <!-- A window with a panel or sliders is seen changing: the pop-up opens beside it. -->
   <div class="pop" class:right={beside !== null && beside > 0} class:left={beside !== null && beside <= 0} role="dialog" aria-label="Window settings">
     <div class="ph">Settings · {def?.title?.(win, engine.show) ?? def?.name ?? win.type}<span style="flex:1"></span>
       <button type="button" class="btn red" onclick={() => screens.deleteWindow(win.id)}>Delete window</button>
-      <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+      <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     {#if def?.panel}{@const Panel = def.panel}<Panel {win} />{/if}
     {#each sections as sec (sec.name)}
       {#if sec.name}<div class="sec">{sec.name}</div>{/if}
@@ -161,35 +120,35 @@
   </div>
 {:else if p?.kind === 'phaser'}
   <div class="pop big" role="dialog" aria-label="Phaser editor">
-    <div class="ph">Phaser editor<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="ph">Phaser editor<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body" use:scrollbar><PhaserEditor settings={{ pool: false }} /></div>
   </div>
 {:else if p?.kind === 'matricks'}
   <div class="pop mx" role="dialog" aria-label="MAtricks">
-    <div class="ph">MAtricks<span class="dim">on the selection</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="ph">MAtricks<span class="dim">on the selection</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body"><MatricksWindow /></div>
   </div>
 {:else if p?.kind === 'help'}
   <div class="pop hlp" role="dialog" aria-label="Help">
-    <div class="ph">Help<span class="dim">the Pult manual · tap a command to put it on the command line</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="ph">Help<span class="dim">the Pult manual · tap a command to put it on the command line</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body"><Help autofocus /></div>
   </div>
 {:else if p?.kind === 'sequence'}
   {@const q = engine.show?.sequences.find((x) => x.id === p.id)}
   <div class="pop sq" role="dialog" aria-label="Sequence settings">
-    <div class="ph">Sequence settings<span class="dim">{p.id} {q?.name ?? ''} · Edit Sequence {p.id}</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="ph">Sequence settings<span class="dim">{p.id} {q?.name ?? ''} · Edit Sequence {p.id}</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body"><SequenceSettings id={p.id} /></div>
   </div>
 {:else if p?.kind === 'pages'}
   <div class="pop pg" role="dialog" aria-label="Pages">
-    <div class="ph">Pages<span class="dim">tap a page to go there · Label / Delete / Copy first to edit it</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="ph">Pages<span class="dim">tap a page to go there · Label / Delete / Copy first to edit it</span><span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body"><PagesPool onPicked={close} /></div>
   </div>
 {:else if p?.kind === 'color'}
   <div class="pop cpk" role="dialog" aria-label="Color picker">
     <div class="ph">Color picker
       <span class="cpm">{#each PICKER_MODES as m (m.id)}<button type="button" class="tile c" class:sel={picker.popupMode === m.id} onclick={() => (picker.popupMode = m.id)}>{m.name}</button>{/each}</span>
-      <span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+      <span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <div class="body"><ColorPicker mode={picker.popupMode} /></div>
   </div>
 {:else if p?.kind === 'macro'}
@@ -200,23 +159,23 @@
   <form class="pop store" aria-label="Store view" onsubmit={(e) => { e.preventDefault(); doStore(); }}>
     <div class="ph">Store view<span style="flex:1"></span>
       {#if overwriting}<button type="button" class="btn" onclick={() => (screens.popup = { kind: 'view', id: storeId })}>View {storeId} settings</button>{/if}
-      <button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+      <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <label class="row"><span class="k">View number</span><input class="m num" type="number" min="1" bind:value={storeId} /></label>
     <label class="row"><span class="k">Name</span><!-- svelte-ignore a11y_autofocus --><input type="text" bind:value={name} placeholder="View {storeId}" autofocus /></label>
     <div class="row"><span class="k">From</span><span>Screen {screens.number}, {screens.screen.windows.length} window{screens.screen.windows.length === 1 ? '' : 's'}</span></div>
     {#if p.button !== undefined}<div class="row"><span class="k">View button</span><span class="m">{screens.number}.{p.button + 1}</span></div>{/if}
-    {#if storeLocked}<div class="row warn"><span class="k">🔒</span><span>View {storeId} is locked and can't be overwritten.</span><button type="button" class="btn" onclick={() => screens.lockViews([storeId], false)}>Unlock</button></div>
+    {#if storeLocked}<div class="row warn"><span class="k"><Icon n="lock" /></span><span>View {storeId} is locked and can't be overwritten.</span><button type="button" class="btn" onclick={() => screens.lockViews([storeId], false)}>Unlock</button></div>
     {:else if overwriting}<div class="row warn"><span class="k"></span><span>View {storeId} exists and will be overwritten.</span></div>{/if}
     <div class="acts"><button type="button" class="btn" onclick={close}>Cancel</button><button type="submit" class="btn on" disabled={storeLocked}>{overwriting ? 'Overwrite' : 'Store'}</button></div>
   </form>
 {:else if p?.kind === 'view' && vw}
   <div class="pop store" role="dialog" aria-label="View settings">
-    <div class="ph">View {vw.id} settings<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close">✕</button></div>
+    <div class="ph">View {vw.id} settings<span style="flex:1"></span><button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
     <label class="row"><span class="k">Name</span><input type="text" bind:value={vName} placeholder="View {vw.id}" onchange={saveName} onkeydown={(e) => { if (e.key === 'Enter') saveName(); }} /></label>
     <div class="row"><span class="k">Lock<small>MA3 Lock: no Delete, Store over it or Move. Delete + tap on its view button just switches to it.</small></span>
       <div class="opts">
         <button type="button" class="btn" class:on={!vw.lock} onclick={() => screens.lockViews([vw.id], false)}>Unlocked</button>
-        <button type="button" class="btn" class:on={!!vw.lock} onclick={() => screens.lockViews([vw.id], true)}>🔒 Locked</button>
+        <button type="button" class="btn" class:on={!!vw.lock} onclick={() => screens.lockViews([vw.id], true)}><Icon n="lock" /> Locked</button>
       </div></div>
     <div class="row"><span class="k">Windows</span><span>{vw.windows.length} on a {vw.grid.cols} × {vw.grid.rows} grid</span></div>
     <div class="acts">
@@ -232,8 +191,6 @@
   .veil { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .35); }
   .pop { position: fixed; z-index: 21; left: 50%; top: 12%; transform: translateX(-50%); width: min(720px, 94vw); max-height: 80vh; overflow: auto;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 12px; }
-  /* One fixed size: switching tabs never resizes it. */
-  .pop.add { height: min(560px, 80vh); max-height: none; overflow: hidden; }
   .pop.right { left: auto; right: 1%; transform: none; }
   .pop.left { left: 1%; transform: none; }
   .pop.store { width: min(520px, 94vw); }
@@ -258,16 +215,6 @@
   .row .btn { height: 40px; }
   .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
-  .tabs { display: flex; border-bottom: 1px solid #333; padding: 0 6px; }
-  .tab { height: 38px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 12px; }
-  .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
-  .items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 8px; }
-  .items .tile { height: 56px; }
-  .items .tile.pult .n { color: #7d8fa8; }
-  .items-wrap { flex: 1; min-height: 0; overflow: auto; }
-  .items-wrap .sec { padding: 10px 12px 0; border-bottom: 0; }
-  .tabs input.find { flex: none; width: 160px; height: 30px; align-self: center; }
-  .items-wrap .items + .sec { padding-top: 6px; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
   .row .k { width: 210px; flex: none; color: #d0d0d0; }
   .row .k small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.25; color: var(--dim); }

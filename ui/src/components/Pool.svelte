@@ -9,6 +9,7 @@
   import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
   import type { PoolHead } from '../lib/layout';
   import type { Snippet } from 'svelte';
+  import Icon from './Icon.svelte';
   const MAX_ID = 9999;
   // columns 0 = as many as fit; showEmpty false = only stored objects.
   // swipe: the tile's object for Swipey commands (hold or drag out); none = no Swipey.
@@ -173,7 +174,7 @@
       {@const rc = virtual ? cellOf(i) : null}
       <button type="button" data-key={t.id} data-vrow={rc?.[0]} style:grid-row={rc ? rc[0] + 1 : null} style:grid-column={rc ? rc[1] + 1 : null} class="tile {t.state ?? ''} {t.cls ?? ''} {t.label || t.look ? '' : 'emp'}" class:lk={!!t.look} class:dk={darkText(t.look)} style={t.swatch ? `border-top:4px solid ${t.swatch}` : ''}
         onclick={() => onTap(t.id, !t.label && !t.look)} use:swipeTile={() => swipe?.(t, !t.label && !t.look) ?? null}>
-        {#if t.look}<Look look={t.look} inset={3} below={15} />{/if}{#if picture && t.label && !t.look?.image}{@render picture(t)}{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes || t.locked}<span class="ph">{#if t.locked}<span class="pad" title="Locked">🔒</span>{/if}{#if t.phaser}<span title="Holds a phaser">∿</span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
+        {#if t.look}<Look look={t.look} inset={3} below={15} />{/if}{#if picture && t.label && !t.look?.image}{@render picture(t)}{/if}<span class="n">{t.id}</span>{#if t.phaser || t.modes || t.locked}<span class="ph">{#if t.locked}<span class="pad" title="Locked"><Icon n="lock" /></span>{/if}{#if t.phaser}<span title="Holds a phaser"><Icon n="sine" /></span>{/if}{#if t.modes}<i title="Preset mode {t.modes.mode}{t.modes.data ? `, also holds ${t.modes.data}` : ''} (U universal, G global, S selective)"><b>{t.modes.mode}</b>{t.modes.data}</i>{/if}</span>{/if}{#if extra && t.label}<span class="ex">{@render extra(t)}</span>{/if}<span class="l">{t.label}</span>
       </button>
     {/each}
   </div>
@@ -181,7 +182,7 @@
 
 {#snippet titleBlock(h: PoolHead)}
   <button type="button" class="tile title" aria-label="{h.title}: tap for settings, drag to move" onpointerdown={h.move}>
-    <span class="n">≡{#if h.mark}<i>{h.mark}</i>{/if}</span><span class="l" style="--ch:{Math.max(4, h.title.length)}">{h.title}</span>
+    <span class="n"><Icon n="menu" />{#if h.mark}<i>{h.mark}</i>{/if}</span><span class="l" style="--ch:{Math.max(4, h.title.length)}">{h.title}</span>
   </button>
 {/snippet}
 
@@ -193,9 +194,9 @@
       {#if !listSide && h.w > 1}<span class="lab">Name</span>{#each colNames.slice(0, listCols) as c}<span class="lab">{c}</span>{/each}{/if}
       {#if canSearch}
         <label class="srch" class:on={searching}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg>
+          <Icon n="search" size={14} />
           <input type="text" bind:value={q} placeholder="Search {h.title}" aria-label="Search {h.title}" autocomplete="off" spellcheck="false" onkeydown={searchKey} />
-          {#if searching}{#if h.w >= 4}<span class="hits">{slots.length}</span>{/if}<button type="button" class="x" aria-label="Clear search" onclick={() => (q = '')}>✕</button>{/if}
+          {#if searching}{#if h.w >= 4}<span class="hits">{slots.length}</span>{/if}<button type="button" class="x" aria-label="Clear search" onclick={() => (q = '')}><Icon n="close" /></button>{/if}
         </label>
       {/if}
     </div>
@@ -204,8 +205,8 @@
     {#each shown as { t, i } (t.id)}
       <button type="button" data-key={t.id} data-vrow={virtual ? i : undefined} class="lrow {t.state ?? ''} {t.cls ?? ''}" class:emp={!t.label}
         onclick={() => onTap(t.id, !t.label)} use:swipeTile={() => swipe?.(t, !t.label) ?? null}>
-        <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if t.look}<span class="lpic lk"><Look look={t.look} /></span>{:else if picture}<span class="lpic">{@render picture(t)}</span>{:else if extra}<span class="lpic">{@render extra(t)}</span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser">∿</span>{/if}{/if}</span>
-        <span class="l">{t.label}{#if t.locked} <span class="pad" title="Locked">🔒</span>{/if}{#if t.modes && t.label}<i class="md">{t.modes.mode}{t.modes.data}</i>{/if}</span>
+        <span class="no"><span class="n">{t.id}</span>{#if t.label}{#if t.look}<span class="lpic lk"><Look look={t.look} /></span>{:else if picture}<span class="lpic">{@render picture(t)}</span>{:else if extra}<span class="lpic">{@render extra(t)}</span>{:else if t.swatch}<span class="sw" style="background:{t.swatch}"></span>{/if}{#if t.phaser}<span class="phz" title="Holds a phaser"><Icon n="sine" /></span>{/if}{/if}</span>
+        <span class="l">{t.label}{#if t.locked} <span class="pad" title="Locked"><Icon n="lock" /></span>{/if}{#if t.modes && t.label}<i class="md">{t.modes.mode}{t.modes.data}</i>{/if}</span>
         {#if t.label}{#each (t.cols ?? []).slice(0, listCols) as v}<span class="c">{v}</span>{/each}{/if}
       </button>
     {/each}
@@ -269,7 +270,6 @@
   .srch { position: absolute; top: 4px; left: calc(var(--cw) + 6px); right: 6px; height: calc(var(--ch-h) / 2 - 4px); min-height: 20px;
     display: flex; align-items: center; gap: 6px; padding: 0 6px; background: #161616; border: 1px solid #2c2c2c; border-radius: 3px; cursor: text; }
   .srch:focus-within, .srch.on { border-color: #5a5a5a; background: #1c1c1c; }
-  .srch svg { width: 12px; height: 12px; flex: none; fill: none; stroke: #8a8a8a; stroke-width: 1.6; }
   .srch input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--bright, #eee); font: inherit; font-size: 12px; padding: 0; }
   .srch input::placeholder { color: #5e5e5e; }
   .srch .hits { font: 10px var(--mono); color: var(--dim); }

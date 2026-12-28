@@ -5,6 +5,7 @@
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
   import { MAX_PAGE, pageName } from '../lib/executors';
+  import Icon from './Icon.svelte';
 
   let { size = 'bar' }: { size?: 'bar' | 'tile' | 'fill' } = $props();
   const page = $derived(engine.snap?.state.page ?? 1);
@@ -14,12 +15,12 @@
 </script>
 
 <div class="ps sz-{size}" onpointerdown={stop} role="group" aria-label="Page selector">
-  <button type="button" class="tile c ar" disabled={page <= 1} onclick={() => go(page - 1)} aria-label="Previous page">◂</button>
+  <button type="button" class="tile c ar" disabled={page <= 1} onclick={() => go(page - 1)} aria-label="Previous page"><Icon n="left" /></button>
   <button type="button" class="tile c sel mid" onclick={() => (screens.popup = { kind: 'pages' })} aria-label="Page {page}{name ? ' ' + name : ''}: open the Pages pool">
     {#if size === 'tile'}<span class="m n">PAGE</span><span class="nm">{page}{name ? ' ' + name : ''}</span>
     {:else}<span><span class="m">{size === 'bar' ? 'Page ' : ''}{page}</span>{#if name}<span class="sep">&nbsp;·&nbsp;</span>{name}{/if}</span>{/if}
   </button>
-  <button type="button" class="tile c ar" disabled={page >= MAX_PAGE} onclick={() => go(page + 1)} aria-label="Next page">▸</button>
+  <button type="button" class="tile c ar" disabled={page >= MAX_PAGE} onclick={() => go(page + 1)} aria-label="Next page"><Icon n="right" /></button>
 </div>
 
 <style>

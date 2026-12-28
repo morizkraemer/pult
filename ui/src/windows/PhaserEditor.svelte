@@ -33,6 +33,7 @@
   import { stepWidth } from '../lib/phaser';
   import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { screens } from '../lib/screen.svelte';
+  import Icon from '../components/Icon.svelte';
 
   let { settings = {} }: { settings?: WindowSettings } = $props();
 
@@ -257,26 +258,26 @@
     {#if twoD}
       <!-- MA3 2D Values: Absolute, Relative, or both layers together. -->
       <span class="seg">
-        <button type="button" class="chip" class:on={!pe.both && !pe.relative} onclick={() => { pe.both = false; pe.layer = 'abs'; }}>Abs</button>
-        <button type="button" class="chip" class:on={!pe.both && pe.relative} onclick={() => { pe.both = false; pe.layer = 'rel'; }}>Rel</button>
-        <button type="button" class="chip" class:on={pe.both} onclick={() => (pe.both = !pe.both)}>Abs+Rel</button>
+        <button type="button" class="chip" class:on={!pe.both && !pe.relative} onclick={() => { pe.both = false; pe.layer = 'abs'; }}><span class="iw"><Icon n="abs" /> Abs</span></button>
+        <button type="button" class="chip" class:on={!pe.both && pe.relative} onclick={() => { pe.both = false; pe.layer = 'rel'; }}><span class="iw"><Icon n="rel" /> Rel</span></button>
+        <button type="button" class="chip" class:on={pe.both} onclick={() => (pe.both = !pe.both)}><span class="iw"><Icon n="absRel" /> Abs+Rel</span></button>
       </span>
       <!-- MA3 Select / Move Point / Move Handles tools. -->
       <span class="seg">
-        <button type="button" class="chip" class:on={pe.tool === 'select'} title="Tap points to pick them, drag on the pad to lasso" onclick={() => (pe.tool = 'select')}>Select</button>
-        <button type="button" class="chip" class:on={pe.tool === 'point'} title="Drag a point; picked points move together" onclick={() => (pe.tool = 'point')}>Move</button>
-        <button type="button" class="chip" class:on={pe.tool === 'handles'} title="Drag a point to move both its handles" onclick={() => (pe.tool = 'handles')}>Handles</button>
+        <button type="button" class="chip" class:on={pe.tool === 'select'} title="Tap points to pick them, drag on the pad to lasso" onclick={() => (pe.tool = 'select')}><span class="iw"><Icon n="pointer" /> Select</span></button>
+        <button type="button" class="chip" class:on={pe.tool === 'point'} title="Drag a point; picked points move together" onclick={() => (pe.tool = 'point')}><span class="iw"><Icon n="move" /> Move</span></button>
+        <button type="button" class="chip" class:on={pe.tool === 'handles'} title="Drag a point to move both its handles" onclick={() => (pe.tool = 'handles')}><span class="iw"><Icon n="handles" /> Handles</span></button>
       </span>
       <button type="button" class="chip" onclick={() => { pe.addPoint(false); pe.flush(); }}>+ Abs point</button>
       <button type="button" class="chip" onclick={() => { pe.addPoint(true); pe.flush(); }}>+ Rel point</button>
       {#if mode === 'large'}<button type="button" class="chip" disabled={(p?.steps.length ?? 0) <= 1 || pe.selStep === null} onclick={() => { pe.deleteStep(); pe.flush(); }}>Delete point</button>{/if}
     {/if}
-    <button type="button" class="chip" class:on={dd?.spec.title.startsWith('Form')} onclick={(e) => openDd(e.currentTarget, formSpec())}>Form ▾</button>
+    <button type="button" class="chip" class:on={dd?.spec.title.startsWith('Form')} onclick={(e) => openDd(e.currentTarget, formSpec())}><span class="iw">Form <Icon n="down" /></span></button>
     {#if twoD}
       <!-- The calculator's Spline mode (Proportional / Free). -->
       <button type="button" class="chip" title="Spline: P = handles scale with the step change, F = free (bends any axis)"
         onclick={() => (pe.spline = pe.spline === 'p' ? 'f' : 'p')}>Spline <b>{pe.spline === 'p' ? 'P' : 'F'}</b></button>
-      <button type="button" class="chip" class:on={more} onclick={() => (more = !more)}>Tools ▾</button>
+      <button type="button" class="chip" class:on={more} onclick={() => (more = !more)}><span class="iw">Tools <Icon n="down" /></span></button>
     {/if}
     {#if mode === 'large'}
       {#each [['size', `Size ${pct(p?.size ?? 1)} %`], ['rotate', 'Rotate 0°'], ['width', `Width ${pct(p?.width ?? 1)} %`]] as const as [k, label]}
@@ -295,10 +296,10 @@
   {#if twoD && more}
     <!-- MA3 2D tools on the picked steps (step bar), and Change Speed. -->
     <div class="tools">
-      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Pan'))}>Mirror X</button>
-      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Tilt'))}>Mirror Y</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Pan'))}><span class="iw"><Icon n="sineFlipX" /> Mirror X</span></button>
+      <button type="button" class="chip" onclick={() => run(() => pe.mirror('Tilt'))}><span class="iw"><Icon n="sineFlipY" /> Mirror Y</span></button>
       <button type="button" class="chip" onclick={() => run(() => pe.mirrorTime())}>Mirror time</button>
-      <button type="button" class="chip" onclick={() => run(() => pe.swapXY())}>Swap XY</button>
+      <button type="button" class="chip" onclick={() => run(() => pe.swapXY())}><span class="iw"><Icon n="swap" /> Swap XY</span></button>
       <button type="button" class="chip" onclick={() => run(() => pe.flip())}>Flip</button>
       <button type="button" class="chip" onclick={() => run(() => pe.resetSpline())}>Reset spline</button>
       <span class="dim lbl">Speed</span>
@@ -323,17 +324,17 @@
 
   <section class="main" aria-label="Phaser curve">
     <div class="sub">
-      <button type="button" class="chip" aria-label="Previous phaser" onclick={() => cycle(-1)}>◀</button>
+      <button type="button" class="chip" aria-label="Previous phaser" onclick={() => cycle(-1)}><Icon n="left" /></button>
       {#if p}<b class="nm"><span class="m">{pe.label}</span> {pe.name}</b>{:else}<b>No phaser</b>{/if}
-      <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}>▶</button>
-      {#if p}<button type="button" class="chip" class:on={dd?.spec.title === 'Phaser attributes'} onclick={(e) => openDd(e.currentTarget, attrSpec())}>{twoD ? 'Pan + Tilt' : attr} ▾</button>{/if}
-      {#if p && mode !== 'small'}<button type="button" class="chip" class:on={dd?.spec.title === 'Shape'} class:ph={!!pe.shape} onclick={(e) => openDd(e.currentTarget, shapeSpec())}>{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} ▾</button>{/if}
+      <button type="button" class="chip" aria-label="Next phaser" onclick={() => cycle(1)}><Icon n="right" /></button>
+      {#if p}<button type="button" class="chip" class:on={dd?.spec.title === 'Phaser attributes'} onclick={(e) => openDd(e.currentTarget, attrSpec())}><span class="iw">{twoD ? 'Pan + Tilt' : attr} <Icon n="down" /></span></button>{/if}
+      {#if p && mode !== 'small'}<button type="button" class="chip" class:on={dd?.spec.title === 'Shape'} class:ph={!!pe.shape} onclick={(e) => openDd(e.currentTarget, shapeSpec())}><span class="iw">{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} <Icon n="down" /></span></button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
       <!-- MA3: a preset changes only by Update / Store (or Edit Preset); here it is not called. -->
       {#if p && pe.readOnly}<span class="hint ro" title="Select fixtures and tap it to call it, then change it and Update; or Edit Preset to change it directly">not called · select fixtures to change it</span>{/if}
       <span style="flex:1"></span>
       {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : pe.view === 'sheet' ? 'tap a cell to type a value' : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
-      {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}>⤢</button>{/if}
+      {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}><Icon n="expand" /></button>{/if}
     </div>
     {#if p && mode !== 'small'}
       <!-- MA3: a button per phaser attribute (the editor's At Filter): yellow = edits change it, grey = left alone. -->
@@ -344,7 +345,7 @@
     {/if}
     {#if !p}
       <div class="empty dim">
-        No phaser on this feature in the programmer. MA3 way: set a value, press › on the encoder bar's step bar and set another value; step 2 makes it a phaser. Or start one here, or tap a phaser preset.
+        No phaser on this feature in the programmer. MA3 way: set a value, press <Icon n="right" /> on the encoder bar's step bar and set another value; step 2 makes it a phaser. Or start one here, or tap a phaser preset.
         <button type="button" class="chip start" disabled={!engine.snap?.state.programmer.selection.length} onclick={() => pe.startNew().catch((e) => (ui.echo = { text: (e as Error).message, error: true }))}>Start a {pe.featureGroup.name === 'Position' ? 'circle' : 'wave'} on the selection</button>
       </div>
     {:else if twoD}
