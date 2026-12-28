@@ -35,6 +35,13 @@ views, recalled from view buttons.
 - **Settings:** tap the window's title tile. Each window type has its own
   settings (pool kind, columns, which sequence a sheet follows…) and
   **Delete window**.
+- **Save and load settings** (MA3 window preferences): **Save** in the title
+  bar of a window's settings keeps them all under a name, on a 3D window
+  the camera view too. Tap a saved name there to **Overwrite** or **Delete**
+  it. **Load** puts saved settings into any window of the same type; they
+  replace all its settings, and a window that is too small for them grows
+  where there is room. They are part of the show, and New Show keeps them
+  with **Views**.
 - **Lock windows:** Menu > Configure display > **Lock windows** stops stray
   touches moving anything during a show.
 
