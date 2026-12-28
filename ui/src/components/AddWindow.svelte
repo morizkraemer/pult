@@ -6,10 +6,19 @@
   import { PICKER, PICK_TABS, pickAll, pickColumns, pickLabel, windowDef, type PickEntry, type PickTab } from '../windows/registry';
   import { windowIcon } from '../lib/windowIcons';
   import Icon from './Icon.svelte';
+  import { placeDialog } from '../lib/dialogPlace';
 
   let { rect }: { rect: Rect } = $props();
   const g = $derived(screens.screen.grid);
   const close = () => (screens.popup = null);
+  // Opens inside the drawn area, or as close to it as it fits.
+  let VW = $state(innerWidth), VH = $state(innerHeight);
+  const box = $derived.by(() => {
+    void screens.area;
+    const a = screens.areaBox?.() ?? { x: 0, y: 0, width: VW, height: VH };
+    const cw = a.width / g.cols, ch = a.height / g.rows;
+    return placeDialog({ x: a.x + rect.x * cw, y: a.y + rect.y * ch, w: rect.w * cw, h: rect.h * ch }, { w: VW, h: VH }, { w: 720, h: 560 }, { w: 600, h: 480 });
+  });
   let tab = $state<PickTab>('Common');
   let find = $state('');
 
@@ -34,8 +43,9 @@
   const named = $derived(secs.some((s) => s.name));
 </script>
 
-<!-- Beside the drawn rectangle, not over it: on the side with more free columns. -->
-<div class="pop" class:right={rect.x < g.cols - rect.x - rect.w} class:left={rect.x > g.cols - rect.x - rect.w} role="dialog" aria-label="Add window">
+<svelte:window bind:innerWidth={VW} bind:innerHeight={VH} />
+
+<div class="pop" style="left:{box.x}px;top:{box.y}px;width:{box.w}px;height:{box.h}px" role="dialog" aria-label="Add window">
   <div class="ph">Add window <span class="dim">{rect.w} × {rect.h} cells</span><span style="flex:1"></span>
     <button type="button" class="btn red" onclick={() => screens.clearScreen()}>Clear screen</button>
     <button type="button" class="btn" onclick={() => { screens.popup = null; screens.menu = 'display'; }}>Configure display</button>
@@ -59,18 +69,16 @@
 </div>
 
 <style>
-  .pop { position: fixed; z-index: 21; left: 50%; top: 12%; transform: translateX(-50%); width: min(720px, 94vw); height: min(560px, 80vh); overflow: hidden;
+  .pop { position: fixed; z-index: 22; overflow: hidden;
     background: #171717; border: 1px solid #444; box-shadow: 0 12px 40px rgba(0, 0, 0, .7); display: flex; flex-direction: column; font-size: 13px; }
-  .pop.right { left: auto; right: 1%; transform: none; }
-  .pop.left { left: 1%; transform: none; }
   .ph { height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; background: #202020; border-bottom: 1px solid #333; font-weight: 600; color: #e0e0e0; }
   .ph .dim { font-weight: 400; font-size: 12px; }
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; font-size: 12px; white-space: nowrap; }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
   .tabs { flex: none; display: flex; border-bottom: 1px solid #333; padding: 0 6px; }
-  .tab { height: 44px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 14px; font-size: 14px; }
+  .tab { flex: none; height: 44px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #a8a8a8; padding: 0 14px; font-size: 14px; }
   .tab.on { color: var(--sel); border-bottom-color: var(--sel); }
-  .find { flex: none; width: 160px; height: 32px; align-self: center; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; user-select: text; }
+  .find { flex: 0 1 160px; min-width: 80px; width: 160px; height: 32px; align-self: center; background: #0f0f0f; border: 1px solid #444; color: var(--bright); padding: 0 10px; font: inherit; user-select: text; }
   /* Tiles shrink on a low screen so the longest column fits. */
   .wrap { flex: 1; min-height: 0; overflow: auto; container-type: size; }
   .cols { --h: clamp(34px, calc((100cqh - 16px - var(--head)) / var(--rows) - 4px), 56px); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 8px; padding: 8px; align-items: start; }

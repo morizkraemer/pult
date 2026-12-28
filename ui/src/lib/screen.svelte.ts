@@ -113,6 +113,8 @@ class Screens {
   readonly views: View[] = $derived(readViews(this.uiMap));
   /** Size of the window area in px (ScreenGrid measures it). */
   area = $state<Area | null>(null);
+  /** Where the window grid is on the page (set by ScreenGrid), measured when asked. */
+  areaBox: (() => DOMRect) | null = null;
   /** This screen as the show has it. Its windows are on the grid they were last placed on. */
   readonly stored: ScreenState = $derived(readScreen(this.uiMap, this.number, this.views));
   /** This screen as shown here: the same windows on this device's square cells.

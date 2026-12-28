@@ -23,6 +23,7 @@
   // so the cells are as square as a full area allows (lib/layout fitGrid).
   let AW = $state(0), AH = $state(0);
   $effect.pre(() => { if (AW && AH) screens.area = { w: AW, h: AH }; });
+  $effect(() => { const box = () => area.getBoundingClientRect(); screens.areaBox = box; return () => { if (screens.areaBox === box) screens.areaBox = null; }; });
 
   type Drag =
     | { kind: 'move'; id: string; start: Rect; px: number; py: number; moved: boolean; tile?: boolean }
