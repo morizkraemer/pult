@@ -7,6 +7,7 @@
   // keeps its own offset, as on MA3. It follows one finger and sends at
   // most once per frame.
   import { summed } from '../lib/frame';
+  import { wheelClicks } from '../lib/wheel';
   import { startDrag, type Drag } from '../lib/drag';
   // `text` replaces the percentage, for encoders that are not 0..100 (BPM,
   // phase). `format` shows the value another way (slot name, degrees) and
@@ -87,7 +88,8 @@
   $effect(() => () => drag?.stop());
   function wheel(e: WheelEvent) {
     e.preventDefault();
-    onNudge(-Math.sign(e.deltaY) * (e.shiftKey ? 0.1 : 0.01));
+    const n = wheelClicks(e);
+    if (n) onNudge(n * 0.01);
   }
   const p = $derived(Math.round(Math.max(0, Math.min(1, shown ?? 0)) * 100));
   // Long values (gobo names) get a smaller font and up to two lines.
