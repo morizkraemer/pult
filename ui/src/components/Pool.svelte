@@ -309,7 +309,7 @@
   .plist.side .lhead .title { height: 100cqh; width: 100%; }
   .plist.side .lrow { width: calc(100% - var(--cw)); margin-left: var(--cw); }
   /* List rows: at the right end of the name column, whatever the name's length. */
-  .lrow .l > .pad { float: right; margin: 0 14px 0 6px; }
+  .lrow .l > .pad { order: 1; margin: 0 14px 0 auto; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--run); }
   /* The padlock stands in the top right corner of the tile, in every pool. */
   .pad { font-size: 9px; color: #d8d8d8; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
