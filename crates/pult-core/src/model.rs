@@ -2941,6 +2941,48 @@ impl CueLine {
             }
         }
     }
+
+    /// Drops everything the line holds for units that are gone, so a new
+    /// fixture with the same number starts clean.
+    pub fn forget_fixtures(&mut self, gone: &dyn Fn(&FixtureId) -> bool) {
+        if let Target::Fixtures(fs) = &mut self.target {
+            fs.retain(|f| !gone(f));
+        }
+        self.timing.retain(|f, _| !gone(f));
+        self.spread.retain(|f, _| !gone(f));
+        self.phase.retain(|f, _| !gone(f));
+        self.speed.retain(|f, _| !gone(f));
+        self.except.retain(|f, _| !gone(f));
+        if let Some(c) = &mut self.cooked {
+            c.forget_fixtures(gone);
+        }
+        if let LineContent::Phaser(p) = &mut self.content {
+            for st in &mut p.steps {
+                st.fixtures.retain(|f, _| !gone(f));
+            }
+        }
+    }
+}
+
+impl Show {
+    /// Units that are gone (a deleted fixture, cells of a changed mode) go
+    /// from every group, preset and cue line; lines left without a target
+    /// go too.
+    pub fn forget_fixtures(&mut self, gone: &dyn Fn(&FixtureId) -> bool) {
+        for g in &mut self.groups {
+            g.fixtures.retain(|f| !gone(f));
+        }
+        for p in &mut self.presets {
+            p.forget_fixtures(gone);
+        }
+        for c in self.sequences.iter_mut().flat_map(|s| &mut s.cues) {
+            for l in &mut c.lines {
+                l.forget_fixtures(gone);
+            }
+            c.lines
+                .retain(|l| !matches!(&l.target, Target::Fixtures(fs) if fs.is_empty()));
+        }
+    }
 }
 
 /// A fixture's own fade and delay; `None` = the line's (or cue's).

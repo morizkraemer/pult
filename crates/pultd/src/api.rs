@@ -6,7 +6,7 @@
 
 use crate::engine::Shared;
 use crate::rights::{screen_rights, ClientInfo, Rights};
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
 use axum::response::{Html, IntoResponse};
 use axum::routing::get;
@@ -17,7 +17,7 @@ use pult_core::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc, watch};
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -688,7 +688,10 @@ pub struct AppState {
     pub engine: Shared,
     /// Connected screens (see `rights`).
     pub clients: crate::rights::Clients,
+    /// Messages every screen must get (show changes, controller events, ...).
     pub events: broadcast::Sender<String>,
+    /// The latest state snapshot; screens that are behind skip older ones.
+    pub snapshot: watch::Sender<Utf8Bytes>,
     pub library: std::sync::Arc<pult_library::Library>,
     /// linkscope relay for DJ decks windows (`decks.rs`).
     pub decks: std::sync::Arc<crate::decks::Decks>,
@@ -715,12 +718,23 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(5);
 const PING_EVERY: Duration = Duration::from_secs(3);
 const SILENT_LIMIT: Duration = Duration::from_secs(10);
 
+/// Snapshots a screen may have on the way before it gets the next one. A
+/// screen that reads slowly gets fewer, newer ones, instead of a growing
+/// backlog that every reply would have to wait behind.
+const IN_FLIGHT: u64 = 2;
+/// A screen sends this for every snapshot it has taken in. No reply.
+const SEEN: &str = r#"{"cmd":"seen"}"#;
+
 type Tx = futures_util::stream::SplitSink<WebSocket, Message>;
 
 /// Sends one text message; false when the screen is gone or too slow.
-async fn put(tx: &mut Tx, text: String) -> bool {
+async fn put(tx: &mut Tx, text: impl Into<Utf8Bytes>) -> bool {
+    send(tx, Message::Text(text.into())).await
+}
+
+async fn send(tx: &mut Tx, msg: Message) -> bool {
     matches!(
-        tokio::time::timeout(SEND_TIMEOUT, tx.send(Message::Text(text.into()))).await,
+        tokio::time::timeout(SEND_TIMEOUT, tx.send(msg)).await,
         Ok(Ok(()))
     )
 }
@@ -881,7 +895,7 @@ pub async fn broadcaster(state: AppState) {
         }
         let mut snapshot = snapshot;
         snapshot["type"] = json!("state");
-        let _ = state.events.send(snapshot.to_string());
+        state.snapshot.send_replace(snapshot.to_string().into());
     }
 }
 
@@ -925,11 +939,90 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
         },
     );
     let _guard = ClientGuard(state.clients.clone(), id, state.engine.clone());
-    let (mut tx, mut rx) = socket.split();
+    let (tx, mut rx) = socket.split();
+    let (replies, replies_rx) = mpsc::unbounded_channel::<Value>();
+    let (decks_on, decks_on_rx) = watch::channel(false);
+    let (seen, seen_rx) = watch::channel(0);
+    // The screen itself says when it has taken in a snapshot (`seen`). A
+    // browser answers pings even while its page is busy, so pings only
+    // count for clients that never say so.
+    let mut says_seen = false;
+    let mut writer = tokio::spawn(write_screen(
+        tx,
+        state.clone(),
+        replies_rx,
+        decks_on_rx,
+        seen_rx,
+    ));
+    loop {
+        // Every screen answers pings, so silence means it is gone.
+        let msg = tokio::select! {
+            msg = tokio::time::timeout(SILENT_LIMIT, rx.next()) => msg,
+            _ = &mut writer => break,
+        };
+        let text = match msg {
+            Ok(Some(Ok(Message::Text(t)))) => t.to_string(),
+            Ok(Some(Ok(Message::Pong(n)))) => {
+                if let (false, Ok(n)) = (says_seen, n.as_ref().try_into()) {
+                    seen.send_replace(u64::from_be_bytes(n));
+                }
+                continue;
+            }
+            Ok(None | Some(Err(_) | Ok(Message::Close(_)))) => break,
+            Ok(Some(Ok(_))) => continue,
+            Err(_) => {
+                tracing::info!("screen {id} ({ip}) stopped answering; dropping it");
+                break;
+            }
+        };
+        if text == SEEN {
+            let before = if says_seen { *seen.borrow() } else { 0 };
+            says_seen = true;
+            seen.send_replace(before + 1);
+            continue;
+        }
+        if let Some(on) = decks_watch(&text) {
+            decks_on.send_if_modified(|was| std::mem::replace(was, on) != on);
+            continue;
+        }
+        let reply = if let Some(reply) = screen_command(&state, id, &text) {
+            Some(reply)
+        } else if let Some(reply) = controller_command(id, &text, &replies) {
+            reply
+        } else if is_slow(&text) {
+            // On its own task (library downloads), so a slow download never
+            // holds up this screen's other commands.
+            let (state, replies) = (state.clone(), replies.clone());
+            tokio::spawn(async move {
+                let _ = replies.send(handle_async(&state, &text).await);
+            });
+            None
+        } else {
+            Some(handle(&state, &text))
+        };
+        if let Some(reply) = reply {
+            let _ = replies.send(reply);
+        }
+    }
+    writer.abort();
+}
+
+/// Sends one screen everything it gets, on a task of its own: however slowly
+/// the screen reads, its commands run at once and their replies go out next.
+/// Ends when the screen is gone or too slow.
+async fn write_screen(
+    mut tx: Tx,
+    state: AppState,
+    mut replies: mpsc::UnboundedReceiver<Value>,
+    mut decks_on: watch::Receiver<bool>,
+    // How many snapshots the screen has taken in.
+    mut seen: watch::Receiver<u64>,
+) {
     let mut events = state.events.subscribe();
+    let mut snapshot = state.snapshot.subscribe();
     // DJ decks feed: only to screens with a DJ decks window open.
-    let mut decks_rx = state.decks.tx.subscribe();
-    let mut watch = DecksWatch(state.decks.clone(), false);
+    let mut decks = state.decks.tx.subscribe();
+    let mut watching = DecksWatch(state.decks.clone(), false);
 
     let hello = {
         let e = crate::engine::lock(&state.engine);
@@ -940,99 +1033,51 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
     }
     let mut ping = tokio::time::interval(PING_EVERY);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut heard = tokio::time::Instant::now();
-
-    // Replies from commands that run on their own task (library downloads),
-    // so a slow download never holds up this client's other traffic.
-    let (late_tx, mut late_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    // Every ping carries how many snapshots went out before it.
+    let mut sent = 0u64;
     loop {
-        tokio::select! {
-            msg = rx.next() => {
-                let Some(Ok(msg)) = msg else { break };
-                heard = tokio::time::Instant::now();
-                let text = match msg {
-                    Message::Text(t) => t.to_string(),
-                    Message::Close(_) => break,
-                    _ => continue,
-                };
-                if let Some(on) = decks_watch(&text) {
-                    if on != watch.1 {
-                        watch.1 = on;
-                        decks_rx = decks_rx.resubscribe();
-                        if let Some(last) = state.decks.watch(on) {
-                            if !put(&mut tx, last).await {
-                                break;
-                            }
-                        }
-                    }
-                    continue;
-                }
-                if let Some(reply) = screen_command(&state, id, &text) {
-                    if !put(&mut tx, reply.to_string()).await {
-                        break;
-                    }
-                    continue;
-                }
-                if let Some(reply) = controller_command(id, &text, &late_tx) {
-                    if let Some(r) = reply {
-                        if !put(&mut tx, r.to_string()).await {
-                            break;
-                        }
-                    }
-                    continue;
-                }
-                if is_slow(&text) {
-                    let (state, late_tx) = (state.clone(), late_tx.clone());
-                    tokio::spawn(async move {
-                        let _ = late_tx.send(handle_async(&state, &text).await);
-                    });
-                    continue;
-                }
-                let reply = handle(&state, &text);
-                if !put(&mut tx, reply.to_string()).await {
-                    break;
-                }
-            }
-            ev = decks_rx.recv(), if watch.1 => match ev {
-                Ok(text) => {
-                    if !put(&mut tx, text).await {
-                        break;
-                    }
-                }
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(_) => break,
+        let room = sent.saturating_sub(*seen.borrow_and_update()) < IN_FLIGHT;
+        let ok = tokio::select! {
+            biased;
+            reply = replies.recv() => match reply {
+                Some(reply) => put(&mut tx, reply.to_string()).await,
+                None => false,
             },
-            Some(reply) = late_rx.recv() => {
-                if !put(&mut tx, reply.to_string()).await {
-                    break;
-                }
-            }
             ev = events.recv() => match ev {
-                Ok(text) => {
-                    if !put(&mut tx, text).await {
-                        break;
-                    }
-                }
-                // A slow client skips snapshots rather than stalling anyone,
-                // but a skipped show change would leave it on an old show:
-                // send the whole show again.
+                Ok(text) => put(&mut tx, text).await,
+                // It missed messages, maybe a show change: send the whole
+                // show again.
                 Err(broadcast::error::RecvError::Lagged(_)) => {
-                    if !put(&mut tx, show_message(&state)).await {
-                        break;
-                    }
+                    put(&mut tx, show_message(&state)).await
                 }
-                Err(_) => break,
+                Err(_) => false,
             },
             _ = ping.tick() => {
-                if heard.elapsed() > SILENT_LIMIT {
-                    tracing::info!("screen {id} ({ip}) stopped answering; dropping it");
-                    break;
+                send(&mut tx, Message::Ping(sent.to_be_bytes().to_vec().into())).await
+            }
+            Ok(()) = decks_on.changed() => {
+                watching.1 = *decks_on.borrow_and_update();
+                decks = decks.resubscribe();
+                match state.decks.watch(watching.1) {
+                    Some(last) => put(&mut tx, last).await,
+                    None => true,
                 }
-                let sent = tokio::time::timeout(SEND_TIMEOUT, tx.send(Message::Ping(Default::default()))).await;
-                if !matches!(sent, Ok(Ok(()))) {
-                    break;
-                }
+            }
+            Ok(()) = snapshot.changed(), if room => {
+                let text = snapshot.borrow_and_update().clone();
+                sent += 1;
+                put(&mut tx, text).await
+                    && send(&mut tx, Message::Ping(sent.to_be_bytes().to_vec().into())).await
+            }
+            ev = decks.recv(), if watching.1 && room => match ev {
+                Ok(text) => put(&mut tx, text).await,
+                Err(broadcast::error::RecvError::Lagged(_)) => true,
+                Err(_) => false,
             },
+            Ok(()) = seen.changed(), if !room => true,
+        };
+        if !ok {
+            return;
         }
     }
 }
@@ -1312,4 +1357,157 @@ fn one_f32() -> f32 {
 pub struct SlotPick {
     pub attribute: Attribute,
     pub value: f32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{lock, Engine};
+    use pult_core::sample::sample_show;
+    use pult_core::showfile::ShowStore;
+    use std::sync::{Arc, Mutex};
+    use std::time::Instant;
+    use tokio_tungstenite::tungstenite::Message as Msg;
+
+    async fn serve(name: &str) -> (AppState, std::net::SocketAddr) {
+        let dir = std::env::temp_dir().join(format!("pultd-api-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let engine = Engine::new(sample_show(), ShowStore::new(dir.join("shows")), None);
+        let state = AppState {
+            clients: Default::default(),
+            engine: Arc::new(Mutex::new(engine)),
+            events: broadcast::channel(64).0,
+            snapshot: Default::default(),
+            library: Arc::new(pult_library::Library::new(dir.join("library"))),
+            decks: crate::decks::Decks::new(),
+            ui: None,
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = router(state.clone(), None)
+            .into_make_service_with_connect_info::<std::net::SocketAddr>();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (state, addr)
+    }
+
+    /// A page too busy to take snapshots in: it gets no more of them until
+    /// it says so, though its browser answers pings.
+    #[tokio::test]
+    async fn a_busy_page_gets_no_backlog() {
+        let (state, addr) = serve("busy").await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws"))
+            .await
+            .unwrap();
+        ws.next().await.unwrap().unwrap();
+        let mut got = 0;
+        for confirm in [true, false, false, false, false, false, true] {
+            state.snapshot.send_replace("{}".into());
+            // Reading also answers pings.
+            while let Ok(msg) = tokio::time::timeout(Duration::from_millis(50), ws.next()).await {
+                got += matches!(msg.unwrap().unwrap(), Msg::Text(_)) as u32;
+            }
+            if confirm {
+                ws.send(Msg::text(SEEN)).await.unwrap();
+            }
+        }
+        assert_eq!(got, 3, "one confirmed, two on the way, then none");
+        let next = tokio::time::timeout(Duration::from_secs(1), async {
+            while !matches!(ws.next().await.unwrap().unwrap(), Msg::Text(_)) {}
+        });
+        next.await.expect("the newest one once it has room");
+    }
+
+    /// A tablet that doesn't keep up: its taps still work at once, and the
+    /// replies don't wait behind a backlog of snapshots.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_slow_screen_still_gets_its_taps_through() {
+        let (state, addr) = serve("slow").await;
+        let (ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws"))
+            .await
+            .unwrap();
+        let (mut tx, mut rx) = ws.split();
+        let hello = rx.next().await.unwrap().unwrap();
+        assert!(hello.to_text().unwrap().contains("\"hello\""));
+
+        // Large snapshots nobody reads for a while.
+        let pushes = state.clone();
+        tokio::spawn(async move {
+            for n in 0u64.. {
+                let text = json!({ "type": "state", "n": n, "pad": "x".repeat(1_000_000) });
+                pushes.snapshot.send_replace(text.to_string().into());
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+
+        tx.send(Msg::text(
+            json!({ "id": 7, "cmd": "go", "sequence": 1 }).to_string(),
+        ))
+        .await
+        .unwrap();
+        let tapped = Instant::now();
+        while !lock(&state.engine).state.playbacks.contains_key(&1) {
+            assert!(
+                tapped.elapsed() < Duration::from_millis(500),
+                "the tap waits for the screen to read"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+
+        // It reads again: the reply is there after what was on the way.
+        let mut old = 0;
+        loop {
+            let msg = tokio::time::timeout(Duration::from_secs(5), rx.next())
+                .await
+                .expect("a reply")
+                .unwrap()
+                .unwrap();
+            let Msg::Text(t) = msg else { continue };
+            if t.contains("\"reply\"") {
+                break;
+            }
+            old += 1;
+        }
+        assert!(old <= IN_FLIGHT + 1, "{old} snapshots before the reply");
+
+        // Keeping up again, it gets new snapshots.
+        let mut last = 0;
+        for _ in 0..10 {
+            let msg = rx.next().await.unwrap().unwrap();
+            let Msg::Text(t) = msg else { continue };
+            let v: Value = serde_json::from_str(&t).unwrap();
+            let n = v["n"].as_u64().unwrap();
+            assert!(n > last, "newer each time");
+            last = n;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_screen_that_leaves_is_forgotten() {
+        let (state, addr) = serve("leave").await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws"))
+            .await
+            .unwrap();
+        ws.next().await.unwrap().unwrap();
+        ws.send(Msg::text(
+            json!({ "cmd": "decks_watch", "on": true }).to_string(),
+        ))
+        .await
+        .unwrap();
+        ws.send(Msg::text(
+            json!({ "id": 1, "cmd": "list_clients" }).to_string(),
+        ))
+        .await
+        .unwrap();
+        ws.next().await.unwrap().unwrap();
+        assert_eq!(state.clients.lock().unwrap().len(), 1);
+        drop(ws);
+        for _ in 0..100 {
+            if state.clients.lock().unwrap().is_empty() && state.events.receiver_count() == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("still counted as connected");
+    }
 }

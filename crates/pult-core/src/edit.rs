@@ -609,23 +609,7 @@ fn drop_missing_cells(show: &mut Show, fixture: FixtureId) {
         .map(|(_, m)| m.cells())
         .unwrap_or(0);
     let gone = |f: &FixtureId| f.main() == fixture && f.cell > cells;
-    for g in &mut show.groups {
-        g.fixtures.retain(|f| !gone(f));
-    }
-    for p in &mut show.presets {
-        p.forget_fixtures(&gone);
-    }
-    for s in &mut show.sequences {
-        for c in &mut s.cues {
-            for l in &mut c.lines {
-                if let Target::Fixtures(fs) = &mut l.target {
-                    fs.retain(|f| !gone(f));
-                }
-            }
-            c.lines
-                .retain(|l| !matches!(&l.target, Target::Fixtures(fs) if fs.is_empty()));
-        }
-    }
+    show.forget_fixtures(&gone);
 }
 
 /// Moves one id by a fixture renumbering map; a cell moves with its
@@ -976,23 +960,7 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             // A deleted fixture takes its cells with it.
             let gone = |f: &FixtureId| ids.contains(&f.main());
             show.fixtures.retain(|f| !gone(&f.id));
-            for g in &mut show.groups {
-                g.fixtures.retain(|f| !gone(f));
-            }
-            for p in &mut show.presets {
-                p.forget_fixtures(&gone);
-            }
-            for s in &mut show.sequences {
-                for c in &mut s.cues {
-                    for l in &mut c.lines {
-                        if let Target::Fixtures(fs) = &mut l.target {
-                            fs.retain(|f| !gone(f));
-                        }
-                    }
-                    c.lines
-                        .retain(|l| !matches!(&l.target, Target::Fixtures(fs) if fs.is_empty()));
-                }
-            }
+            show.forget_fixtures(&gone);
         }
 
         Edit::RenumberFixture { from, to } => renumber_fixtures(show, &[(from, to)])?,

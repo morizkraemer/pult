@@ -103,6 +103,22 @@ pub struct StaleCue {
     pub change: String,
 }
 
+impl Cooked {
+    /// Drops units that are gone.
+    pub fn forget_fixtures(&mut self, gone: &dyn Fn(&FixtureId) -> bool) {
+        let mut kept = self.fixtures.iter().map(|f| !gone(f));
+        self.grid.retain(|_| kept.next().unwrap_or(false));
+        self.fixtures.retain(|f| !gone(f));
+        if let Some(v) = &mut self.values {
+            v.retain(|f, _| !gone(f));
+        }
+        if let Target::Fixtures(fs) = &mut self.from.target {
+            fs.retain(|f| !gone(f));
+        }
+        self.from.except.retain(|f, _| !gone(f));
+    }
+}
+
 impl CueLine {
     /// Does this line get cooked (does it follow a group or a preset)?
     pub fn cooks(&self) -> bool {
@@ -245,18 +261,7 @@ fn refresh_line(show: &Show, line: &mut CueLine, fresh: Option<&Cooked>) -> BTre
     }
     // Deleted fixtures can't play: they drop out without asking.
     if old.fixtures.iter().any(|f| show.unit(*f).is_none()) {
-        let gone: Vec<FixtureId> = old
-            .fixtures
-            .iter()
-            .filter(|f| show.unit(**f).is_none())
-            .copied()
-            .collect();
-        let mut kept = old.fixtures.iter().map(|f| !gone.contains(f));
-        old.grid.retain(|_| kept.next().unwrap_or(false));
-        old.fixtures.retain(|f| !gone.contains(f));
-        if let Some(v) = &mut old.values {
-            v.retain(|f, _| !gone.contains(f) && !gone.contains(&f.main()));
-        }
+        old.forget_fixtures(&|f| show.unit(*f).is_none());
     }
     if old.fixtures != fresh.fixtures {
         why.insert(StaleReason::Fixtures);
