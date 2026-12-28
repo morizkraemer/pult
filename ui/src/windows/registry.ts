@@ -322,7 +322,8 @@ export function settingValue(w: WindowSpec, d: SettingDef): string | number | bo
 }
 
 // ---- Add window dialog, tabs and sections as on MA3 (grandMA3 2.x Add Window),
-// except MA3's Data Pools and Pools are one Pools tab.
+// except: MA3's Data Pools and Pools are one Pools tab, and no Common tab
+// (it only repeated windows of the other tabs; Moriz, 28 Dec).
 // Within a tab: MA3's own order where MA3 has the window, Pult's additions after.
 // `ma3`: MA3's name for it when ours differs (the Filter field finds it too);
 // `pult`: no MA3 window like it. Windows left out stay only for saved views
@@ -330,16 +331,11 @@ export function settingValue(w: WindowSpec, d: SettingDef): string | number | bo
 export interface PickEntry { type: WindowType; label?: string; settings?: WindowSettings; ma3?: string; pult?: boolean;
   /** Name in the All tab when the tab's label needs its tab to make sense. */ allLabel?: string }
 export interface PickSection { name?: string; items: PickEntry[] }
-export const PICK_TABS = ['Common', 'Pools', 'Presets', 'Tools', 'More', 'All'] as const;
+export const PICK_TABS = ['Pools', 'Presets', 'Tools', 'More', 'All'] as const;
 export type PickTab = (typeof PICK_TABS)[number];
 
 const SPECIAL = 'Special Dialog';
 export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
-  'Common': [{ items: [
-    { type: 'fixture-sheet' }, { type: 'sequence-sheet' }, { type: 'phaser-editor' }, { type: 'layout', ma3: 'Layout Viewer' },
-    { type: 'selection-grid' }, { type: 'color-picker', ma3: SPECIAL }, { type: 'matricks', ma3: 'MAtricks Editor' }, { type: 'playbacks' },
-    { type: 'history' }, { type: 'command-keys', pult: true }, { type: 'encoder-bar' },
-  ] }],
   // MA3 splits Data Pools and Pools; one Pools tab here (Moriz, 14 Dec), A–Z.
   'Pools': [{ name: 'Pools', items: [
     { type: 'appearances' }, { type: 'groups' }, { type: 'layouts' }, { type: 'macros' }, { type: 'matricks-pool', label: 'MAtricks', allLabel: 'MAtricks pool' }, { type: 'pages' }, { type: 'sequences' }, { type: 'views' },

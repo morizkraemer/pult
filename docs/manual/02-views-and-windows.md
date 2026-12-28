@@ -25,10 +25,11 @@ views, recalled from view buttons.
 
 - **Add a window:** tap an empty grid cell (or drag across empty cells to
   draw its size). The Add window pop-up lists window types by tab as on MA3
-  (Common, Pools, Presets, Tools, More, All), each with an icon, in columns
+  (Pools, Presets, Tools, More, All), each with an icon, in columns
   you read downwards. Pool icons have the colour of the pool's title. MA3's
-  Data Pools and Pools are one Pools tab, A-Z; **All** shows every window A-Z
-  with a filter that also finds MA3's names (sMArt, Layout Viewer).
+  Data Pools and Pools are one Pools tab, A-Z, and there is no Common
+  tab; **All** shows every window A-Z with a filter that also finds MA3's
+  names (sMArt, Layout Viewer).
 - **Move:** drag the title bar. **Resize:** drag the bottom-right corner.
   Windows never overlap; a window only grows into free space.
 - **Settings:** tap the window's title tile. Each window type has its own

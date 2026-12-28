@@ -19,7 +19,7 @@
     const cw = a.width / g.cols, ch = a.height / g.rows;
     return placeDialog({ x: a.x + rect.x * cw, y: a.y + rect.y * ch, w: rect.w * cw, h: rect.h * ch }, { w: VW, h: VH }, { w: 720, h: 560 }, { w: 600, h: 480 });
   });
-  let tab = $state<PickTab>('Common');
+  let tab = $state<PickTab>('Pools');
   let find = $state('');
 
   // A window drawn smaller than its minimum grows to it where there is room
