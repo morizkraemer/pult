@@ -164,8 +164,8 @@
   const hold = () => { if (!manual) { manual = view; held = true; } };
   const selKey = $derived(sel.join());
   $effect(() => { void selKey; if (held) { held = false; manual = null; } });
-  // Nothing selected: a few free cells around the cursor.
-  const contentBounds = $derived(cellBounds([...(sel.length ? [] : [{ x: 0, y: 0 }, { x: 5, y: 2 }]), ...boxes.map((b) => ({ x: b.x, y: b.y })), ...(mxView ? [] : [{ x: cursor[0], y: cursor[1] }, { x: cursor[0] + engArea[0] - 1, y: cursor[1] + engArea[1] - 1 }])]));
+  // Always from cell 0 / 0, so the grid stays in place from one selection to the next. Nothing selected: a few free cells.
+  const contentBounds = $derived(cellBounds([{ x: 0, y: 0 }, ...(sel.length ? [] : [{ x: 3, y: 1 }]), ...boxes.map((b) => ({ x: b.x, y: b.y })), ...(mxView ? [] : [{ x: cursor[0], y: cursor[1] }, { x: cursor[0] + engArea[0] - 1, y: cursor[1] + engArea[1] - 1 }])]));
   const view = $derived<View>(manual ?? fit(contentBounds, (PWd || 400) - (mxView || small ? 0 : 44), (PHd || 300) - (setupOn && !small ? 46 : 0), 12, mxView && size === 'large' ? 18 : 0));
   const lines = $derived(gridLines(view, PWd, PHd));
   const ROWLAB = 30;

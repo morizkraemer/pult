@@ -14,11 +14,11 @@ export function cellBounds(cells: { x: number; y: number }[]): Bounds {
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs) + 1, y1: Math.max(...ys) + 1 };
 }
 
-/** Zoom and pan that show these bounds in a w × h viewport (never above 1.25 ×). */
+/** Zoom and pan that show these bounds in a w × h viewport (never above 1.2 ×): at the top left, a good cell in; centred when there is less room. */
 export function fit(b: Bounds, w: number, h: number, pad = 12, top = 0): View {
   const cw = (b.x1 - b.x0) * PW, ch = (b.y1 - b.y0) * PH;
-  const z = Math.max(0.04, Math.min(1.25, (w - 2 * pad) / cw, (h - 2 * pad - top) / ch));
-  return { z, x: (w - cw * z) / 2 - b.x0 * PW * z, y: top + (h - top - ch * z) / 2 - b.y0 * PH * z };
+  const z = Math.max(0.04, Math.min(1.2, (w - 2 * pad) / cw, (h - 2 * pad - top) / ch));
+  return { z, x: Math.min(1.25 * PW * z, (w - cw * z) / 2) - b.x0 * PW * z, y: top + Math.min(1.25 * PH * z, (h - top - ch * z) / 2) - b.y0 * PH * z };
 }
 
 /** The cell under a viewport point. */

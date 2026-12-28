@@ -9,6 +9,12 @@ describe('selection grid geometry', () => {
     expect(v.z).toBeLessThanOrEqual(1.25);
     expect(cellAt(v, v.x + 3.5 * PW * v.z, v.y + 1.5 * PH * v.z)).toEqual({ x: 3, y: 1 });
   });
+  it('fit starts at the top left, or in the middle when there is no room', () => {
+    const v = fit({ x0: 0, y0: 0, x1: 4, y1: 2 }, 1000, 800);
+    expect([v.x, v.y]).toEqual([1.25 * PW * v.z, 1.25 * PH * v.z]);
+    const t = fit({ x0: 0, y0: 0, x1: 20, y1: 1 }, 600, 300);
+    expect(t.x).toBeCloseTo(12);
+  });
   it('zoom keeps the point under the pointer', () => {
     const v = { z: 1, x: 10, y: 20 };
     const before = cellAt(v, 200, 100);
