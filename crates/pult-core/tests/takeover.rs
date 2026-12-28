@@ -208,7 +208,10 @@ fn taking_over_a_phaser_starts_from_where_it_is() {
                 "{what}: let go when done"
             );
             if what != "a phaser" {
-                assert!((val(&show, &st, t0 + 4.0, 31, Attribute::Pan) - 0.2).abs() < 1e-3, "{what}");
+                assert!(
+                    (val(&show, &st, t0 + 4.0, 31, Attribute::Pan) - 0.2).abs() < 1e-3,
+                    "{what}"
+                );
             }
             // And with another Go halfway.
             let mut st = EngineState::default();
@@ -241,7 +244,10 @@ fn a_cue_without_fade_still_takes_over_at_once() {
         st.go(&show, OTHER, 0.7).unwrap();
         st.go(&show, SEQ, 10.0).unwrap();
         if what != "a phaser" {
-            assert!((val(&show, &st, 10.0, 31, Attribute::Pan) - 0.2).abs() < 1e-3, "{what}");
+            assert!(
+                (val(&show, &st, 10.0, 31, Attribute::Pan) - 0.2).abs() < 1e-3,
+                "{what}"
+            );
         }
     }
 }

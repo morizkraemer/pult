@@ -130,6 +130,9 @@ class Engine {
       case 'state':
         this.snapAt = performance.now() / 1000;
         this.snap = this.keepUnchanged(msg);
+        // pultd holds back newer snapshots until this screen has kept up
+        // (no reply; must match SEEN in pultd's api.rs).
+        this.ws?.send('{"cmd":"seen"}');
         break;
       case 'input':
         this.onInput?.(msg);

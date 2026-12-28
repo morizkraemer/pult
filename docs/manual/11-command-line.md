@@ -63,6 +63,7 @@ Names go in quotes, or without quotes at the end of a Label command.
 | Release | `Rel` | Release value | `Release`, `Fixture 3 Release`, `Attribute "Pan" At Release` |
 | Invert | `Inv` | Select the other fixtures of the selected groups | `Invert` |
 | Align | `Ali` | Align mode, or cycle | `Align /`, `Align <`, `Align >`, `Align ><`, `Align <>`, `Align Off` |
+| AlignTransition | `Alignt` | How Align spaces the values: Linear, Sinus, Slow, Fast (or 0 to 3), Next, Previous | `AlignTransition "Sinus"` |
 | Block / Unblock | `Blo` / `Unb` | Restate tracked values / drop repeats (tracking sequences) | `Block Cue 5` |
 | Cook | | Freeze recipe lines into fixed values | `Cook Cue 3`, `Cook Sequence 2` |
 | Stomp | `Stom` | Stop phasers, hold their value | `Stomp`, `Group 2 Stomp`, `Stomp Attribute "Pan"` |

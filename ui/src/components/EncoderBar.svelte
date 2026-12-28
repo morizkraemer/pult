@@ -267,13 +267,13 @@
       const n = measureTurn(d);
       if (!n) return;
       const beats = n * (ui.resolution === 'fine' ? 0.125 : 0.25);
-      for (const x of attrs) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: beats });
+      for (const x of attrs) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: beats, linked: attrs });
       return;
     }
     d *= res;
     for (const x of attrs) {
-      if (layer === 'absolute') engine.fire({ cmd: 'nudge_attribute', attribute: x, delta: d });
-      else if (isPhaserLayer(layer)) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: d * (LAYER_SCALE[layer] ?? 1) });
+      if (layer === 'absolute') engine.fire({ cmd: 'nudge_attribute', attribute: x, delta: d, linked: attrs });
+      else if (isPhaserLayer(layer)) engine.fire({ cmd: 'nudge_layer', layer, attribute: x, delta: d * (LAYER_SCALE[layer] ?? 1), linked: attrs });
     }
   }
   const nudge = (a: string) => (d: number) => turn(a, d);

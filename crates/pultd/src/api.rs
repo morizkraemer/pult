@@ -171,10 +171,13 @@ pub enum Command {
     SetMatricks {
         matricks: Matricks,
     },
-    /// Relative change from an encoder, e.g. `delta: 0.01`.
+    /// Relative change from an encoder, e.g. `delta: 0.01`. `linked`: the
+    /// attributes the same turn moves (Link Values), so Align stays on.
     NudgeAttribute {
         attribute: Attribute,
         delta: f32,
+        #[serde(default)]
+        linked: Vec<Attribute>,
     },
     /// `preset`: an id (3) or an MA3 address ("4.11").
     ApplyPreset {
@@ -255,6 +258,8 @@ pub enum Command {
         layer: pult_core::steps::PhaserLayer,
         attribute: Attribute,
         delta: f32,
+        #[serde(default)]
+        linked: Vec<Attribute>,
     },
     /// Calculator on a phaser layer: set the value (nudge_layer's units).
     SetLayer {
@@ -717,6 +722,8 @@ const SILENT_LIMIT: Duration = Duration::from_secs(10);
 /// screen that reads slowly gets fewer, newer ones, instead of a growing
 /// backlog that every reply would have to wait behind.
 const IN_FLIGHT: u64 = 2;
+/// A screen sends this for every snapshot it has taken in. No reply.
+const SEEN: &str = r#"{"cmd":"seen"}"#;
 
 type Tx = futures_util::stream::SplitSink<WebSocket, Message>;
 
@@ -936,6 +943,10 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
     let (replies, replies_rx) = mpsc::unbounded_channel::<Value>();
     let (decks_on, decks_on_rx) = watch::channel(false);
     let (seen, seen_rx) = watch::channel(0);
+    // The screen itself says when it has taken in a snapshot (`seen`). A
+    // browser answers pings even while its page is busy, so pings only
+    // count for clients that never say so.
+    let mut says_seen = false;
     let mut writer = tokio::spawn(write_screen(
         tx,
         state.clone(),
@@ -952,7 +963,7 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
         let text = match msg {
             Ok(Some(Ok(Message::Text(t)))) => t.to_string(),
             Ok(Some(Ok(Message::Pong(n)))) => {
-                if let Ok(n) = n.as_ref().try_into() {
+                if let (false, Ok(n)) = (says_seen, n.as_ref().try_into()) {
                     seen.send_replace(u64::from_be_bytes(n));
                 }
                 continue;
@@ -964,6 +975,12 @@ async fn client(socket: WebSocket, state: AppState, addr: std::net::SocketAddr) 
                 break;
             }
         };
+        if text == SEEN {
+            let before = if says_seen { *seen.borrow() } else { 0 };
+            says_seen = true;
+            seen.send_replace(before + 1);
+            continue;
+        }
         if let Some(on) = decks_watch(&text) {
             decks_on.send_if_modified(|was| std::mem::replace(was, on) != on);
             continue;
@@ -998,7 +1015,7 @@ async fn write_screen(
     state: AppState,
     mut replies: mpsc::UnboundedReceiver<Value>,
     mut decks_on: watch::Receiver<bool>,
-    // Pings answered: the number of the last one that came back.
+    // How many snapshots the screen has taken in.
     mut seen: watch::Receiver<u64>,
 ) {
     let mut events = state.events.subscribe();
@@ -1371,6 +1388,33 @@ mod tests {
             .into_make_service_with_connect_info::<std::net::SocketAddr>();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         (state, addr)
+    }
+
+    /// A page too busy to take snapshots in: it gets no more of them until
+    /// it says so, though its browser answers pings.
+    #[tokio::test]
+    async fn a_busy_page_gets_no_backlog() {
+        let (state, addr) = serve("busy").await;
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws"))
+            .await
+            .unwrap();
+        ws.next().await.unwrap().unwrap();
+        let mut got = 0;
+        for confirm in [true, false, false, false, false, false, true] {
+            state.snapshot.send_replace("{}".into());
+            // Reading also answers pings.
+            while let Ok(msg) = tokio::time::timeout(Duration::from_millis(50), ws.next()).await {
+                got += matches!(msg.unwrap().unwrap(), Msg::Text(_)) as u32;
+            }
+            if confirm {
+                ws.send(Msg::text(SEEN)).await.unwrap();
+            }
+        }
+        assert_eq!(got, 3, "one confirmed, two on the way, then none");
+        let next = tokio::time::timeout(Duration::from_secs(1), async {
+            while !matches!(ws.next().await.unwrap().unwrap(), Msg::Text(_)) {}
+        });
+        next.await.expect("the newest one once it has room");
     }
 
     /// A tablet that doesn't keep up: its taps still work at once, and the

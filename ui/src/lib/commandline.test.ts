@@ -481,6 +481,18 @@ describe('programming depth', () => {
     expect(r('Align /', { matricks: m }).commands[0]).toMatchObject({ matricks: { align: 'fan' } });
     expect(r('Align', { matricks: { ...m, align: 'off' } }).commands[0]).toMatchObject({ matricks: { align: 'fan' } });
   });
+  it('AlignTransition by name, number, Next and Previous', () => {
+    const m = { ...NO_MATRICKS, align: 'rise' as const };
+    const to = (t: string, from: 'linear' | 'slow' | 'fast' = 'linear') => r(t, { matricks: { ...m, align_transition: from } }).commands;
+    expect(to('AlignTransition "Sinus"')).toEqual([{ cmd: 'set_matricks', matricks: { ...m, align_transition: 'sinus' } }]);
+    expect(to('Alignt 3')[0]).toMatchObject({ matricks: { align: 'rise', align_transition: 'fast' } });
+    expect(to('AlignTransition Slow')[0]).toMatchObject({ matricks: { align_transition: 'slow' } });
+    expect(to('AlignTransition Next', 'fast')[0]).toMatchObject({ matricks: { align_transition: 'linear' } });
+    expect(to('AlignTransition Previous', 'slow')[0]).toMatchObject({ matricks: { align_transition: 'sinus' } });
+    expect(() => to('AlignTransition "Curvy"')).toThrow(/no align transition/);
+    // Align itself keeps the transition.
+    expect(r('Align <', { matricks: { ...m, align_transition: 'slow' } }).commands[0]).toMatchObject({ matricks: { align: 'rise', align_transition: 'slow' } });
+  });
   it('If narrows a selection', () => {
     expect(r('Fixture 1 Thru 12 If Group 1').commands).toEqual([{ cmd: 'select', fixtures: [1, 2, 3], mode: 'add' }]);
     expect(r('If Group 2', { selection: [1, 11, 12] }).commands).toEqual([{ cmd: 'select', fixtures: [11, 12], mode: 'replace' }]);

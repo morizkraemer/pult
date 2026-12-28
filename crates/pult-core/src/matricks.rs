@@ -41,15 +41,45 @@ pub enum Align {
 }
 
 impl Align {
-    /// Share of an encoder turn a fixture at position `t` (0..1) gets.
-    pub fn weight(self, t: f32) -> f32 {
+    /// Share of an encoder turn a fixture at position `t` (0..1) gets, with
+    /// the values spaced by `curve`. The range runs from the first fixture to
+    /// the last, for `><` and `<>` from each end to the centre (both halves alike).
+    pub fn weight(self, curve: AlignTransition, t: f32) -> f32 {
+        let half = 1.0 - (2.0 * t - 1.0).abs();
         match self {
             Align::Off => 1.0,
-            Align::Fan => 2.0 * t - 1.0,
-            Align::Rise => t,
-            Align::Fall => 1.0 - t,
-            Align::Edges => (2.0 * t - 1.0).abs(),
-            Align::Centre => 1.0 - (2.0 * t - 1.0).abs(),
+            Align::Fan => 2.0 * curve.at(t) - 1.0,
+            Align::Rise => curve.at(t),
+            Align::Fall => 1.0 - curve.at(t),
+            Align::Edges => 1.0 - curve.at(half),
+            Align::Centre => curve.at(half),
+        }
+    }
+}
+
+/// MA3 AlignTransition: how Align spaces the values along its range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlignTransition {
+    /// Equal gaps.
+    #[default]
+    Linear,
+    /// Along a sine curve: small gaps at both ends, big ones between.
+    Sinus,
+    /// Small gaps at the beginning, growing towards the end.
+    Slow,
+    /// Big gaps at the beginning, shrinking towards the end.
+    Fast,
+}
+
+impl AlignTransition {
+    /// 0..1 along the range to 0..1 of the value.
+    fn at(self, t: f32) -> f32 {
+        match self {
+            AlignTransition::Linear => t,
+            AlignTransition::Sinus => (1.0 - (std::f32::consts::PI * t).cos()) / 2.0,
+            AlignTransition::Slow => t * t,
+            AlignTransition::Fast => t * (2.0 - t),
         }
     }
 }
@@ -191,6 +221,8 @@ pub struct Matricks {
     pub transform: Transform,
     #[serde(default)]
     pub align: Align,
+    #[serde(default)]
+    pub align_transition: AlignTransition,
 }
 
 impl Default for Matricks {
@@ -204,6 +236,7 @@ impl Default for Matricks {
             invert_style: InvertStyle::default(),
             transform: Transform::default(),
             align: Align::default(),
+            align_transition: AlignTransition::default(),
         }
     }
 }
@@ -229,6 +262,8 @@ struct MatricksIn {
     transform: Transform,
     #[serde(default)]
     align: Align,
+    #[serde(default)]
+    align_transition: AlignTransition,
     #[serde(default)]
     blocks: u32,
     #[serde(default)]
@@ -258,6 +293,7 @@ impl From<MatricksIn> for Matricks {
             invert_style: m.invert_style,
             transform: m.transform,
             align: m.align,
+            align_transition: m.align_transition,
         };
         if m.blocks > 1 || m.groups > 1 || m.wings > 1 || m.shuffle != 0 || m.interleave > 1 {
             let a = if m.axis.as_deref() == Some("y") {
@@ -332,6 +368,11 @@ fn layer_t(l: Layer, from: f32, to: f32, pl: &Place) -> f32 {
 }
 
 impl Matricks {
+    /// Share of an encoder turn the Align mode and transition give position `t`.
+    pub fn align_weight(&self, t: f32) -> f32 {
+        self.align.weight(self.align_transition, t)
+    }
+
     /// Plain: nothing splits or spreads the selection (Active off counts).
     pub fn is_off(&self) -> bool {
         !self.active || self.axes().iter().all(|a| a.grid_off() && !a.has_layers())
@@ -708,14 +749,46 @@ mod tests {
         assert_eq!(m.units(&Matricks::row(4)), vec![1, 2, 3, 0]);
     }
 
+    /// MA3: Slow = small gaps first, Fast = big gaps first, Sinus = small
+    /// at both ends; every transition keeps the first and last value.
+    #[test]
+    fn align_transitions_space_the_values() {
+        use AlignTransition::*;
+        let gaps = |a: Align, c| -> Vec<f32> {
+            let w: Vec<f32> = (0..5).map(|i| a.weight(c, i as f32 / 4.0)).collect();
+            w.windows(2).map(|p| (p[1] - p[0]).abs()).collect()
+        };
+        for a in [Align::Fan, Align::Rise, Align::Fall] {
+            for c in [Linear, Sinus, Slow, Fast] {
+                for t in [0.0, 1.0] {
+                    assert!(
+                        (a.weight(c, t) - a.weight(Linear, t)).abs() < 1e-6,
+                        "{a:?} {c:?}"
+                    );
+                }
+            }
+            assert!(gaps(a, Slow).windows(2).all(|g| g[0] < g[1]), "{a:?}");
+            assert!(gaps(a, Fast).windows(2).all(|g| g[0] > g[1]), "{a:?}");
+            let s = gaps(a, Sinus);
+            assert!(s[0] < s[1] && s[3] < s[2], "{a:?}");
+        }
+        // Both halves of >< and <> are spaced alike.
+        for a in [Align::Edges, Align::Centre] {
+            for c in [Linear, Sinus, Slow, Fast] {
+                assert!((a.weight(c, 0.25) - a.weight(c, 0.75)).abs() < 1e-6);
+                assert!((a.weight(c, 0.5) - a.weight(Linear, 0.5)).abs() < 1e-6);
+            }
+        }
+    }
+
     #[test]
     fn align_weights() {
-        assert_eq!(Align::Rise.weight(0.0), 0.0);
-        assert_eq!(Align::Fall.weight(0.0), 1.0);
-        assert_eq!(Align::Edges.weight(0.5), 0.0);
-        assert_eq!(Align::Centre.weight(0.5), 1.0);
-        assert_eq!(Align::Fan.weight(0.0), -1.0);
-        assert_eq!(Align::Fan.weight(0.5), 0.0);
-        assert_eq!(Align::Fan.weight(1.0), 1.0);
+        assert_eq!(Align::Rise.weight(AlignTransition::Linear, 0.0), 0.0);
+        assert_eq!(Align::Fall.weight(AlignTransition::Linear, 0.0), 1.0);
+        assert_eq!(Align::Edges.weight(AlignTransition::Linear, 0.5), 0.0);
+        assert_eq!(Align::Centre.weight(AlignTransition::Linear, 0.5), 1.0);
+        assert_eq!(Align::Fan.weight(AlignTransition::Linear, 0.0), -1.0);
+        assert_eq!(Align::Fan.weight(AlignTransition::Linear, 0.5), 0.0);
+        assert_eq!(Align::Fan.weight(AlignTransition::Linear, 1.0), 1.0);
     }
 }

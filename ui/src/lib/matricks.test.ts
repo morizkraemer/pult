@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { active, activeOf, layer, places, positions, positionsOf, shuffled, stepCount, transformCells, units, weight, row, type Cell } from './matricks';
+import { active, activeOf, layer, places, positions, positionsOf, shuffled, stepCount, transformCells, units, row, type Cell } from './matricks';
 import { NO_MATRICKS, toMatricks, type Matricks, type MatricksAxis } from './types';
 
 const x = (a: Partial<MatricksAxis>): Matricks => ({ ...NO_MATRICKS, x: { ...NO_MATRICKS.x, ...a } });
@@ -60,8 +60,6 @@ describe('matricks (same cases as matricks.rs)', () => {
     expect(units(x({ shift: 1 }), row(4))).toEqual([1, 2, 3, 0]);
   });
   it('align', () => {
-    expect(weight('edges', 0.5)).toBe(0);
-    expect(weight('centre', 0.5)).toBe(1);
   });
 });
 

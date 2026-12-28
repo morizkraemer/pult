@@ -305,6 +305,8 @@ export interface Programmer {
 }
 /** `<` rise, `>` fall, `><` edges, `<>` centre. */
 export type Align = 'off' | 'fan' | 'rise' | 'fall' | 'edges' | 'centre';
+/** MA3 AlignTransition: how Align spaces the values. */
+export type AlignTransition = 'linear' | 'sinus' | 'slow' | 'fast';
 /** MA3 MAtricks, one axis (XBlock, XGroup, ... and the X layers). 0 or 1 = off; `shuffle` is a seed, 0 = off. */
 export interface MatricksAxis {
   block: number; group: number; wings: number;
@@ -327,16 +329,17 @@ export interface Matricks {
   invert_style: 'pan' | 'tilt' | 'pan_tilt' | 'all';
   transform: 'none' | 'mirror';
   align: Align;
+  align_transition: AlignTransition;
 }
 export const NO_AXIS: MatricksAxis = { block: 0, group: 0, wings: 0, width: 0, shuffle: 0, shift: 0, invert: false };
-export const NO_MATRICKS: Matricks = { active: true, x: { ...NO_AXIS }, y: { ...NO_AXIS }, z: { ...NO_AXIS }, shuffle_mode: 'auto', invert_style: 'pan', transform: 'none', align: 'off' };
+export const NO_MATRICKS: Matricks = { active: true, x: { ...NO_AXIS }, y: { ...NO_AXIS }, z: { ...NO_AXIS }, shuffle_mode: 'auto', invert_style: 'pan', transform: 'none', align: 'off', align_transition: 'linear' };
 /** Any MAtricks JSON (engine, line, older shows with blocks / groups / wings / interleave / axis) as a full Matricks. */
 export function toMatricks(v: unknown): Matricks {
   const o = (v ?? {}) as Record<string, any>;
   const ax = (a: unknown): MatricksAxis => ({ ...NO_AXIS, ...((a ?? {}) as Partial<MatricksAxis>) });
   const m: Matricks = {
     active: o.active ?? true, x: ax(o.x), y: ax(o.y), z: ax(o.z),
-    shuffle_mode: o.shuffle_mode ?? 'auto', invert_style: o.invert_style ?? 'pan', transform: o.transform ?? 'none', align: o.align ?? 'off',
+    shuffle_mode: o.shuffle_mode ?? 'auto', invert_style: o.invert_style ?? 'pan', transform: o.transform ?? 'none', align: o.align ?? 'off', align_transition: o.align_transition ?? 'linear',
   };
   if ((o.blocks ?? 0) > 1 || (o.groups ?? 0) > 1 || (o.wings ?? 0) > 1 || (o.shuffle ?? 0) || (o.interleave ?? 0) > 1) {
     const a = o.axis === 'y' ? m.y : m.x;
