@@ -100,8 +100,8 @@ step 2 or later makes a phaser. See [chapter 6](06-phasers.md).
 **Readout** switches values between Natural (degrees, slot names), percent
 and DMX. **RES** switches Coarse (2 % per click of a
 knob; MA3 has 1 %) and Fine (0.1 %). Scrolling over an encoder moves it 1 % per
-scroll event when slow, up to 8 % when quick. **Align** cycles the align modes
-(see MAtricks below).
+scroll event when slow, up to 8 % when quick. **Align** cycles the align modes;
+hold it for all modes and transitions (see MAtricks below).
 
 **Picker** (top right while Color is the feature group) opens the colour
 picker as a pop-up.
@@ -135,7 +135,9 @@ until you turn another attribute; that one then moves evenly again.
 `AlignTransition` sets the gaps between the values: **Linear** (equal),
 **Sinus** (small at both ends, like a sine curve), **Slow** (small at the
 beginning, growing) or **Fast** (big at the beginning, shrinking). `><` and
-`<>` count from each end to the middle.
+`<>` count from each end to the middle. The keys for both are in the *Align bar*
+window, under the *Selection grid* (window setting **Align bar**), and when you
+hold **Align** on the encoder bar.
 
 **MAtricks pool**: press **Store** and tap an empty tile, or type `Store MAtricks 3`, to keep the
 current settings; tap the tile or type `MAtricks 3` to call them back.

@@ -22,8 +22,9 @@
   import { channelOf, degrees, rangeAt, valueText } from '../lib/channels';
   import { controller } from '../lib/controller.svelte';
   import { screens } from '../lib/screen.svelte';
-  import { swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
-  import { ALIGNS } from '../lib/matricks';
+  import { holdAction, swipeTile, type SwipeTarget } from '../lib/swipey.svelte';
+  import { ALIGNS, TRANSITIONS } from '../lib/matricks';
+  import AlignBar from './AlignBar.svelte';
   import { toMatricks, presetAddress, type ChannelDef, type FixtureId, type Preset } from '../lib/types';
   import { calc, type CalcKey } from '../lib/calc.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
@@ -411,7 +412,7 @@
     ({ id, label, text, turn: t, calc: () => (ui.echo = { text: `${label}: turn it; the calculator is for Absolute values`, error: false }) });
 
   // Channel function list (▾ on the function strip): jump to a range.
-  let pop = $state<{ kind: 'sel'; x: number; y: number } | null>(null);
+  let pop = $state<{ kind: 'sel' | 'align'; x: number; y: number } | null>(null);
   // Feature group ▾, layer ▾ (M and S sizes) and an encoder's function list open Pult's Dropdown.
   let dd = $state<{ make: () => PickSpec; at: DOMRect; k: string } | null>(null);
   const openDd = (e: MouseEvent, k: string, make: () => PickSpec) => { menu = null; dd = { make, at: (e.currentTarget as HTMLElement).getBoundingClientRect(), k }; };
@@ -481,6 +482,8 @@
   const syncOn = $derived(!prog?.sync_off);
   const singleStep = $derived(!!prog?.single_step);
   const align = $derived(prog?.matricks?.align ?? 'off');
+  const curve = $derived(prog?.matricks?.align_transition ?? 'linear');
+  let alignAt: DOMRect | null = null;
   const cycleAlign = () => {
     const i = ALIGNS.findIndex((x) => x.id === align);
     engine.fire({ cmd: 'set_matricks', matricks: { ...toMatricks(prog?.matricks), align: ALIGNS[(i + 1) % ALIGNS.length].id } });
@@ -587,6 +590,11 @@
     {#if withAll}<button type="button" class="step" class:on={sb.all} onclick={() => moveStep('all')}>All</button>{/if}
   </div>
 {/snippet}
+{#snippet alignKey()}
+  <!-- MA3: hold opens the modes and transitions. Lit while on, as turning another attribute switches it off. -->
+  <button type="button" class="set" class:on={align !== 'off'} title="MA3 Align across the selection: tap for the next mode, hold for all" aria-haspopup="dialog" onclick={cycleAlign}
+    onpointerdown={(e) => (alignAt = e.currentTarget.getBoundingClientRect())} use:holdAction={() => alignAt && (pop = { kind: 'align', x: alignAt.left, y: alignAt.top })}><span class="n">ALIGN</span><span>{alignSym}{curve === 'linear' ? '' : ` ${TRANSITIONS.find((t) => t.id === curve)?.sym}`}</span></button>
+{/snippet}
 {#snippet settings(vertical: boolean)}
   <button type="button" class="set sync" class:on={syncOn} class:tall={vertical} title="MA3 Sync: programmer phasers share one clock" onclick={() => engine.fire({ cmd: 'programmer_sync', on: !syncOn })}>Sync</button>
   <button type="button" class="set sync" class:on={singleStep} title="MA3 Single Step: programmer phasers stand still on the step the step bar shows" onclick={() => engine.fire({ cmd: 'programmer_single_step', on: !singleStep })}>Single Step</button>
@@ -596,11 +604,11 @@
       <button type="button" class="set" title="MA3 Readout: percent, natural units, DMX" onclick={cycleReadout}><span class="n">READOUT</span>{READOUTS[ui.readout]}</button>
       <button type="button" class="set" class:on={ui.resolution === 'fine'} title="Resolution: Coarse / Fine" onclick={toggleRes}><span class="n">RES</span>{ui.resolution === 'fine' ? 'Fine' : 'Coarse'}</button>
     </div>
-    <button type="button" class="set" title="MA3 Align across the selection" onclick={cycleAlign}><span class="n">ALIGN</span>{alignSym}</button>
+    {@render alignKey()}
   {:else}
     <button type="button" class="set" title="MA3 Readout: percent, natural units, DMX" onclick={cycleReadout}><span class="n">READOUT</span>{READOUTS[ui.readout]}</button>
     <button type="button" class="set" class:on={ui.resolution === 'fine'} title="Resolution: Coarse / Fine" onclick={toggleRes}><span class="n">RES</span>{ui.resolution === 'fine' ? 'Fine' : 'Coarse'}</button>
-    <button type="button" class="set" title="MA3 Align across the selection" onclick={cycleAlign}><span class="n">ALIGN</span>{alignSym}</button>
+    {@render alignKey()}
   {/if}
   {#if !vertical}<button type="button" class="set" onclick={() => (ui.linkValues = ui.linkValues === 'single' ? 'feature' : 'single')}><span class="n">LINK VALUES</span>{ui.linkValues === 'single' ? 'Single' : 'Feature'}</button>{/if}
 {/snippet}
@@ -712,6 +720,9 @@
 {#if pop}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" onclick={() => (pop = null)}></div>
+  {#if pop.kind === 'align'}
+    <div class="popm al" style="left:{Math.max(0, Math.min(pop.x, innerWidth - 348))}px;bottom:{innerHeight - pop.y + 4}px" role="dialog" aria-label="Align"><AlignBar rows={2} /></div>
+  {:else}
   <div class="popm" style="left:{Math.min(pop.x, innerWidth - 230)}px;bottom:{innerHeight - pop.y + 4}px" role="menu">
       <div class="ph dim">Selection · {selText}</div>
       <div class="row3">
@@ -720,6 +731,7 @@
         <button type="button" class="pi c" onclick={() => engine.fire({ cmd: 'select_next' })}>Next<Icon n="right" /></button>
       </div>
   </div>
+  {/if}
 {/if}
 {#if dd}<PickDropdown at={dd.at} spec={dd.make} onclose={() => (dd = null)} />{/if}
 
@@ -792,6 +804,7 @@
   .bar.sS .tl { display: none; }
   .chip { height: var(--chip-h); min-width: 30px; padding: 0 6px; background: var(--tile); border: 1px solid var(--tile-line); border-radius: 2px; flex: none; }
   .scrim { position: fixed; inset: 0; z-index: 30; }
+  .popm.al { width: 340px; height: 108px; padding: 4px; }
   .popm { position: fixed; z-index: 31; min-width: 220px; max-height: 50vh; overflow: auto; background: #171717; border: 1px solid #555; box-shadow: 0 8px 30px rgba(0, 0, 0, .7);
     padding: 3px; display: flex; flex-direction: column; gap: 2px; }
   .pi { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: 1px solid #363636; background: #1f1f1f; color: #e6e6e6; border-radius: 2px; text-align: left; }

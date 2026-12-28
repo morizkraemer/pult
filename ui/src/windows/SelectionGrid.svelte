@@ -14,6 +14,7 @@
   import { cellAt, cellBounds, cellTiles, fit, gridLines, PH, PW, zoomAt, type View } from '../lib/selGrid';
   import { gridKey as key, idleTools, moveCells, pressTool, type Cell3, type Halved, type ToolId } from '../lib/gridTools';
   import { fillOf, lightsOf } from '../lib/cellFill';
+  import AlignBar from '../components/AlignBar.svelte';
   import SelGridTools from '../components/SelGridTools.svelte';
   import SelGrid3d from '../components/SelGrid3d.svelte';
   import Dropdown from '../components/Dropdown.svelte';
@@ -374,6 +375,7 @@
       {/if}
     </div>
   {/if}
+  {#if !small && settings.align !== false}<div class="abr"><AlignBar /></div>{/if}
   {#if setupOn && !small && (picked.size || cellType)}
     <div class="bar pick">
       <span class="pk">{picked.size} picked</span>
@@ -418,6 +420,7 @@
   .t { flex: none; width: auto; height: 42px; padding: 0 12px; }
   .t:disabled, .b:disabled { color: #555; }
   .setup.on { border-color: #d8823a; color: #e8a46a; }
+  .abr { flex: none; height: 48px; padding: 3px; border-top: 1px solid var(--line); }
   .plan { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; background: #0e0e0e; }
   .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .lines { position: absolute; inset: 0; pointer-events: none; } .lines path { stroke: #2e2e2e; stroke-width: 1; shape-rendering: crispEdges; }
