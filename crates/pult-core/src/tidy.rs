@@ -267,6 +267,9 @@ pub fn tidy_lines(show: &Show, lines: &mut Vec<CueLine>) -> usize {
 impl Show {
     /// [`tidy_lines`] over every cue; notes say which cues changed.
     pub fn tidy_cues(&mut self) -> Vec<String> {
+        // Shows from before Delete Fixtures cleaned up after itself.
+        let known: BTreeSet<FixtureId> = self.fixtures.iter().map(|f| f.id).collect();
+        self.forget_fixtures(&|f| !known.contains(&f.main()));
         let snapshot = self.clone();
         let mut notes = Vec::new();
         for s in &mut self.sequences {

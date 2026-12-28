@@ -1,7 +1,6 @@
 //! Engine bug hunt (19 Dec). Each test states what should happen. The
 //! phaser layering ones (f1, f2, f3, f7) pass since the one layering rule
-//! (render::lay_cue), the programmer ones (f5, f8) since the last call wins
-//! there; ignored ones are open bugs, so the suite stays green: `cargo test -p pult-core --test bughunt_engine -- --ignored`.
+//! (render::lay_cue).
 
 use pult_core::edit::{apply_all, Edit};
 use pult_core::sample::sample_show;
@@ -405,7 +404,6 @@ fn f5_preset_called_after_a_hand_value_does_not_take_over() {
 // the deleted one's per-fixture data.
 
 #[test]
-#[ignore = "open bug (fixture delete); run with --ignored"]
 fn f6_deleted_fixture_leaves_per_fixture_line_data_behind() {
     let mut show = sample_show();
     let mut l = line(Target::Group(2), values(Attribute::Dimmer, 1.0));
@@ -558,7 +556,6 @@ fn wave_series(sync: bool, rate: f32) -> Vec<f32> {
 }
 
 #[test]
-#[ignore = "open bug (rate vs phaser clock); run with --ignored"]
 fn f10_rate_changes_phaser_speed_only_with_sync_off() {
     let normal = wave_series(false, 1.0);
     let fast_rate = wave_series(false, 2.0);
@@ -667,7 +664,6 @@ fn f11_duplicate_or_unsorted_cue_numbers_are_sorted_on_load() {
 // new cue fades up from 0, not from where the off fade had got to.
 
 #[test]
-#[ignore = "open bug (off fade); run with --ignored"]
 fn f12_go_during_off_fade_drops_intensity_to_zero() {
     let mut show = sample_show();
     let mut s = seq(
