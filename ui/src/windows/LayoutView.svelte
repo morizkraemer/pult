@@ -1103,8 +1103,8 @@
         {#each ['group', 'preset', 'sequence', 'cue', 'macro', 'view', 'matricks'] as const as k (k)}
           <button type="button" class="tile c tool pk" style="--pc:{POOL_COL[k]}" onclick={(e) => (dd = { title: `Add ${k}`, at: e.currentTarget.getBoundingClientRect(), rows: () => objList(k), isOn: () => false, fn: (id) => addElement({ obj: { kind: k, id } }), multi: true, empty: `No ${k}s stored yet.`, presets: k === 'preset' })}><span class="iw">{k[0].toUpperCase() + k.slice(1)} <Icon n="down" /></span></button>
         {/each}
-        <button type="button" class="tile c tool" title="Box" aria-label="Box" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}><Icon n="box" size={18} /></button>
-        <button type="button" class="tile c tool" title="Text" aria-label="Text" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}><Icon n="text" size={18} /></button>
+        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Box', color: '#1d2a33' })}>Box</button>
+        <button type="button" class="tile c tool" onclick={() => addElement({ text: 'Text', show: { border: false }, h: 0.8 })}><span class="iw"><Icon n="text" /> Text</span></button>
         <span class="hint dim">or type Assign Group 3 and tap the plan</span>
       </div>
     {:else if menu === 'arrange'}
