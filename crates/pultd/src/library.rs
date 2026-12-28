@@ -130,6 +130,7 @@ mod tests {
             clients: Default::default(),
             engine: Arc::new(Mutex::new(engine)),
             events: tokio::sync::broadcast::channel(4).0,
+            snapshot: Default::default(),
             library: Arc::new(Library::new(dir.join("library"))),
             decks: crate::decks::Decks::new(),
             ui: None,

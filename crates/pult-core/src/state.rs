@@ -133,6 +133,67 @@ pub struct EndingPhaser {
     pub seq: Option<SequenceId>,
 }
 
+/// When the phaser lines of a running cue started, in engine seconds (not
+/// scaled by Rate: that is for fades). NShot and Sync off count from it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct PhaserStarts {
+    /// The Go that started the cue; its lines started then ...
+    pub cue: f64,
+    /// ... except those tracked in from an earlier cue, which run on: by
+    /// clock ([`phaser_line_clock`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tracked: BTreeMap<String, f64>,
+}
+
+impl PhaserStarts {
+    pub fn of(&self, line: &CueLine, seq: SequenceId) -> f64 {
+        phaser_line_clock(line, Some(seq))
+            .and_then(|k| self.tracked.get(&k).copied())
+            .unwrap_or(self.cue)
+    }
+
+    /// Moves everything `d` seconds later (a pause ended).
+    fn shift(&mut self, d: f64) {
+        self.cue += d;
+        self.tracked.values_mut().for_each(|t| *t += d);
+    }
+}
+
+/// A phaser line another cue took over: it keeps running and lets go of each
+/// key while the new value fades in, so the takeover starts from where the
+/// phaser is. Held by the sequence that took it, so it doesn't matter if the
+/// one it came from goes off meanwhile.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TakenPhaser {
+    pub line: CueLine,
+    /// Sequence it ran in: its speed settings and clock keep applying.
+    pub seq: SequenceId,
+    /// Engine seconds when the line started.
+    pub started: f64,
+    /// How far that sequence's time was behind (it was paused).
+    pub lag: f64,
+    /// Share of the master its intensity ran at (an Off fade under way).
+    pub level: f32,
+    pub keys: BTreeMap<(FixtureId, Attribute), TakenKey>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TakenKey {
+    /// How strongly it showed when it was taken (0..1).
+    pub weight: f32,
+    /// (fade, delay) of the value that takes over.
+    pub timing: (f32, f32),
+}
+
+impl TakenKey {
+    /// How strongly it still shows `elapsed` seconds into the cue; `share` =
+    /// a crossfade fader is the fade.
+    pub fn weight_at(&self, elapsed: f32, share: Option<f32>) -> f32 {
+        let done = share.or_else(|| crate::render::progress(elapsed, self.timing));
+        self.weight * (1.0 - done.unwrap_or(0.0))
+    }
+}
+
 /// Where a running phaser line comes from, for [`EngineState::running_phasers`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhaserSource {
@@ -243,6 +304,16 @@ pub struct Playback {
     /// value was sent at `trigger_order`. Runtime only.
     #[serde(skip)]
     pub key_order: BTreeMap<(FixtureId, Attribute), u64>,
+    /// When the phaser lines of `cue` started.
+    #[serde(default)]
+    pub starts: PhaserStarts,
+    /// The same for `from_cue`, whose phasers may still be letting go.
+    #[serde(default)]
+    pub from_starts: PhaserStarts,
+    /// Phasers this cue took over, until its values have arrived. Runtime
+    /// only.
+    #[serde(skip)]
+    pub taken: Vec<TakenPhaser>,
 }
 
 fn one() -> f32 {
@@ -1509,6 +1580,9 @@ impl EngineState {
             Some(t) => {
                 let d = now - t;
                 p.started_at += d;
+                p.starts.shift(d);
+                p.from_starts.shift(d);
+                p.taken.iter_mut().for_each(|e| e.started += d);
                 if let Some(r) = &mut p.release {
                     r.started_at += d;
                 }
@@ -1597,9 +1671,15 @@ impl EngineState {
         now: f64,
         assert: bool,
     ) {
-        let from_values = crate::render::fade_source(show, self, seq, from, cue, now);
-        let key_order = self.kept_orders(show, seq, from, cue, assert);
-        if let Some(c) = show.sequence(seq).and_then(|s| s.cues.get(cue)) {
+        let Some(s) = show.sequence(seq) else { return };
+        // While it fades off, a sequence starts fresh; what it still shows
+        // is in the fade source.
+        let running = self.playbacks.get(&seq).filter(|p| p.release.is_none());
+        let from = from.filter(|_| running.is_some());
+        let from_starts = running.map(|p| p.starts.clone()).unwrap_or_default();
+        let source = crate::render::fade_source(show, self, s, cue, now);
+        let (key_order, tracked) = self.kept(show, s, from, cue, assert);
+        if let Some(c) = s.cues.get(cue) {
             self.last_cue.insert(seq, c.number);
             // Playing the loaded cue uses the load up (MA3 Load).
             if self
@@ -1630,9 +1710,12 @@ impl EngineState {
                 temporary: false,
                 rate,
                 manual: None,
-                from_values,
+                from_values: Some(source.values),
                 release_to: BTreeMap::new(),
                 key_order,
+                starts: PhaserStarts { cue: now, tracked },
+                from_starts,
+                taken: source.taken,
             },
         );
         self.off_exclusive(show, seq, now);
@@ -1660,27 +1743,25 @@ impl EngineState {
         }
     }
 
-    /// LTP orders a cue change keeps (see `Playback::key_order`): tracked
-    /// values that are the same before and after the change.
-    fn kept_orders(
+    /// What a cue change keeps, as it is tracked and the same before and
+    /// after: the LTP orders of values (see `Playback::key_order`) and the
+    /// starts of phaser lines (see [`PhaserStarts`]).
+    fn kept(
         &self,
         show: &Show,
-        seq: SequenceId,
+        s: &Sequence,
         from: Option<usize>,
         cue: usize,
         assert: bool,
-    ) -> BTreeMap<(FixtureId, Attribute), u64> {
+    ) -> (BTreeMap<(FixtureId, Attribute), u64>, BTreeMap<String, f64>) {
         let mut out = BTreeMap::new();
-        let (Some(s), Some(from), Some(pb)) = (
-            show.sequence(seq),
-            from,
-            self.playbacks.get(&seq).filter(|p| p.release.is_none()),
-        ) else {
-            return out;
+        let mut starts = BTreeMap::new();
+        let (Some(from), Some(pb)) = (from, self.playbacks.get(&s.id)) else {
+            return (out, starts);
         };
         let asserts = s.cues.get(cue).is_some_and(|c| !c.assert.is_none());
         if assert || asserts || !s.tracking || from >= s.cues.len() {
-            return out;
+            return (out, starts);
         }
         let to = crate::render::cue_values_shared(show, self, s, cue);
         let was = crate::render::cue_values_shared(show, self, s, from);
@@ -1695,14 +1776,19 @@ impl EngineState {
         // Tracked phaser lines the same: their keys keep their order too.
         let was = crate::render::cue_phaser_lines(show, s, from);
         for (l, ci) in crate::render::cue_phaser_lines(show, s, cue) {
+            let Some(clock) = phaser_line_clock(&l, Some(s.id)) else {
+                continue;
+            };
             if ci == cue || !was.iter().any(|(w, _)| crate::render::same_line(w, &l)) {
+                starts.remove(&clock);
                 continue;
             }
+            starts.insert(clock, pb.starts.of(&l, s.id));
             for k in crate::render::phaser_keys(show, &l) {
                 out.insert(k.clone(), pb.order(&k));
             }
         }
-        out
+        (out, starts)
     }
 
     /// MA3 Off when Overridden: after `by` was triggered, sequences with
@@ -1747,6 +1833,15 @@ impl EngineState {
                     .is_some_and(|d| now - e.stopped_at < d)
             })
             .collect();
+        for (id, p) in &mut self.playbacks {
+            if p.taken.is_empty() {
+                continue;
+            }
+            let cue = show.sequence(*id).and_then(|s| s.cues.get(p.cue));
+            let (elapsed, share) = (p.cue_elapsed(cue, now), cue.and_then(|c| p.manual_share(c)));
+            p.taken
+                .retain(|e| e.keys.values().any(|k| k.weight_at(elapsed, share) > 0.0));
+        }
         let ids: Vec<_> = self.playbacks.keys().copied().collect();
         for id in ids {
             let Some(s) = show.sequence(id) else {
@@ -2070,6 +2165,11 @@ impl EngineState {
                         .into_iter()
                         .map(|l| (l, Some(*id))),
                 );
+                lines.extend(
+                    pb.taken
+                        .iter()
+                        .map(|e| (std::borrow::Cow::Borrowed(&e.line), Some(e.seq))),
+                );
             }
         }
         let mut out = BTreeMap::new();
@@ -2143,7 +2243,12 @@ impl EngineState {
             .lines
             .iter_mut()
             .chain(p.inactive_lines.iter_mut())
-            .chain(self.ending_phasers.iter_mut().map(|e| &mut e.line));
+            .chain(self.ending_phasers.iter_mut().map(|e| &mut e.line))
+            .chain(
+                self.playbacks
+                    .values_mut()
+                    .flat_map(|p| p.taken.iter_mut().map(|e| &mut e.line)),
+            );
         match pool {
             Pool::Group => {
                 for l in lines {
@@ -3277,14 +3382,9 @@ impl EngineState {
                 continue;
             };
             let level = crate::render::sequence_level(show, self, *id, pb, now);
-            let since = now - pb.cue_elapsed(seq.cues.get(pb.cue), now) as f64;
             for l in crate::render::sequence_phaser_lines_now(show, seq, pb) {
-                out.push((
-                    PhaserSource::Sequence(*id),
-                    l.into_owned(),
-                    level,
-                    Some(since),
-                ));
+                let since = Some(pb.starts.of(&l, *id));
+                out.push((PhaserSource::Sequence(*id), l.into_owned(), level, since));
             }
         }
         out
@@ -3820,6 +3920,9 @@ impl EngineState {
                         from_values: None,
                         release_to: BTreeMap::new(),
                         key_order: BTreeMap::new(),
+                        starts: PhaserStarts::default(),
+                        from_starts: PhaserStarts::default(),
+                        taken: Vec::new(),
                     },
                 );
             }
