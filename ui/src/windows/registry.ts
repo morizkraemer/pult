@@ -19,6 +19,7 @@ import SequenceSheet from './SequenceSheet.svelte';
 import SequenceSheetBar from './SequenceSheetBar.svelte';
 import TrackSheet from './TrackSheet.svelte';
 import Playbacks from './Playbacks.svelte';
+import AlignBarWindow from './AlignBarWindow.svelte';
 import CommandKeysWindow from './CommandKeysWindow.svelte';
 import SmallKeysPicker from './SmallKeysPicker.svelte';
 import { KEYPAD_MIN } from '../lib/smallKeys';
@@ -141,7 +142,10 @@ export const WINDOWS: WindowDef[] = [
     props: (w) => ({ id: w.id, settings: w.settings ?? {} }),
     // MA3 Selection Grid setting "MAtricks Transformation".
     settings: [{ key: 'matricks', label: 'MAtricks view', default: true,
-      choices: () => [{ value: true, label: 'On (draw cells where MAtricks put them)' }, { value: false, label: 'Off (cells as arranged)' }] }] },
+      choices: () => [{ value: true, label: 'On (draw cells where MAtricks put them)' }, { value: false, label: 'Off (cells as arranged)' }] },
+      // MA3 Selection Grid setting "Align Bar".
+      { key: 'align', label: 'Align bar', default: true, hint: 'Hidden while the window is small.',
+        choices: () => [{ value: true, label: 'On' }, { value: false, label: 'Off' }] }] },
   // MA3 Sequence sheet: the cue list of one sequence and a Values panel with the
   // selected cue's Lines (recipes), Content (MA3 Content sheet) or cue settings. Sequence settings are a pop-up (Settings in the
   // title bar, Edit Sequence n). Panels = cue list only makes the calm playback list.
@@ -252,6 +256,7 @@ export const WINDOWS: WindowDef[] = [
       return e && show ? `Executor ${e.page}.${e.slot} ${execName(show, e)}` : 'Executor config';
     } },
   { type: 'encoder-bar', name: 'Encoder bar', min: { w: 8, h: 2 }, body: EncoderBar, props: () => ({ inWindow: true }) },
+  { type: 'align-bar', name: 'Align bar', min: { w: 4, h: 1, cells: 8 }, body: AlignBarWindow },
   { type: 'command-keys', name: 'Command keys', min: KEYPAD_MIN, body: CommandKeysWindow, panel: SmallKeysPicker,
     // With chosen keys the window may be a single cell; one row high has no title bar.
     minOf: (w) => (w.settings?.mode === 'own' ? { w: 1, h: 1 } : KEYPAD_MIN),
@@ -354,7 +359,7 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
       { type: 'matricks', ma3: 'MAtricks Editor' }, { type: 'phaser-editor' }, { type: 'shape-editor', pult: true }] },
   ],
   'More': [
-    { name: 'Bars', items: [{ type: 'encoder-bar' }, { type: 'command-keys', pult: true }] },
+    { name: 'Bars', items: [{ type: 'align-bar' }, { type: 'encoder-bar' }, { type: 'command-keys', pult: true }] },
     { name: 'Playback', items: [{ type: 'masters', ma3: 'Custom Master Section' }, { type: 'running-playbacks' }, { type: 'playbacks' }, { type: 'decks', pult: true }] },
     { name: 'Info and System', items: [{ type: 'history' }, { type: 'help', label: 'Help' }] },
   ],
