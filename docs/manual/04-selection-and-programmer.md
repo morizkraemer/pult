@@ -145,8 +145,8 @@ The *Selection grid* window shows the selection's order in two dimensions,
 which MAtricks and phasers spread over: columns (**X**), rows (**Y**) and
 layers (**Z**). Each fixture has a box with its number and its Next step; tap a
 box to step to it. Lasso in the *Layout view* sets rows and columns from the
-stage layout. Pinch or the wheel zooms, two fingers pan, **Fit** (shown while
-zoomed) fits again.
+stage layout. Pinch or the wheel zooms, two fingers pan, **Fit** (at the right
+while zoomed) fits again.
 
 **Cursor.** The blue cell is where the next selected fixture goes. Tap an empty
 cell to move it, or type `Grid 0 / 2` (column / row, and `/ layer`). **Cursor**
@@ -156,8 +156,10 @@ sets where it goes after a selection: Append X, New Line or None.
 (also `Grid 0/1 Thru 3/2`). The next selection fills the area row by row and
 the area is used up. With more fixtures than cells, the rest go in rows below.
 
-**Tools** shows a row of tools (MA3 Tool Bar). They work on the whole selection,
-or in Setup on the picked boxes.
+**Setup** arranges the boxes: tap or lasso to pick them, then drag them together
+or use the X, Y and Z keys that appear at the bottom. A box in the way changes
+places. The bar at the top turns into the tools (MA3 Tool Bar), which work on the
+picked boxes, or on the whole selection when none is picked.
 
 | Tool | Does |
 |---|---|
@@ -169,9 +171,6 @@ or in Setup on the picked boxes.
 | Swap, Turn L, Turn R, Flip X, Flip Y | Rows to columns, a quarter turn, mirrored |
 | Double, Halve | Column spacing × 2 or ÷ 2 |
 | Symm. | Centers every row exactly, with wider spacing if a row needs a half column |
-
-**Setup** moves boxes: tap or lasso to pick them, then drag them together or use
-the X, Y and Z keys at the bottom. A box in the way changes places.
 
 **Layers.** The Z keys at the right switch the layer; other layers go faint.
 **3D** shows all layers at once: drag turns it, pinch or the wheel zooms.

@@ -2,8 +2,8 @@
   // MA3 Selection grid: every selected fixture has a cell (x, y). By default
   // the selection is one row in selection order. MAtricks count along the
   // grid's columns (X), rows (Y) or diagonals, so two trusses wrapped into
-  // two rows fan the same way. Cells come from Columns (wrap the selection),
-  // the tools, From (a layout or the 3D window) or Setup (moved by hand).
+  // two rows fan the same way. Cells come from the cursor and its area, or from
+  // Setup: the tools, From (a layout or the 3D window) and moving by hand.
   import { engine } from '../lib/engine.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { lineOf, readLayouts } from '../lib/layouts';
@@ -37,13 +37,6 @@
   const set = (cells: Cell3[]) => engine.fire({ cmd: 'set_grid', cells: cells.map(([fixture, x, y, z]) => ({ fixture, x, y, z })) });
   const layouts = $derived(readLayouts(engine.show?.ui));
 
-  // Width of the grid as it is now (for the Columns buttons).
-  const cols = $derived(grid.length ? Math.max(...grid.map((c) => c[1])) + 1 : 0);
-  function wrap(n: number) {
-    n = Math.max(1, Math.min(sel.length || 1, n));
-    // Wraps in MAtricks-free selection order, so Columns is predictable.
-    set(sel.length && n < sel.length ? sel.map((f, k) => [f, k % n, Math.floor(k / n), 0]) : []);
-  }
   // From ▾: places from a layout or from where the fixtures hang (3D window).
   const FROM3D = [['above', '3D from above', 'X Y'], ['front', '3D from the front', 'X Y'], ['room', '3D, all three axes', 'X Y Z'], ['view', '3D window as it looks now', 'X Y']] as const;
   let fromAt = $state<DOMRect | null>(null);
@@ -111,8 +104,8 @@
   const rows = $derived(Math.max(1, ...boxes.map((c) => c.y - minY + 1)));
   const rowName = $derived(m.x.wings > 1 ? 'W' : 'G');
   const rowLabels = $derived(xRows && rows === Math.max(1, ...ps.map((p) => p[0].group * Math.max(1, m.x.wings) + p[0].wing + 1)));
-  // Sizes (boards 22A/22B): L = all tools, centre lines, outline, legend;
-  // M = Columns, Up/Down, Fit, Setup, rest in ⋯; S = boxes and cursor, all in ⋯.
+  // Sizes (boards 22A/22B): L = centre lines, outline, legend;
+  // M = no outline and legend; S = boxes and cursor. One bar at every size: Setup swaps its keys for the tools.
   let rawW = $state(0), rawH = $state(0);
   // Layout choices follow grid cells, so they match on every screen (lib/winSize layoutPx).
   const winCells = cellsContext();
@@ -120,8 +113,7 @@
   const H = $derived(layoutPx(winCells, 0, rawH).h);
   const size = $derived(W === 0 ? 'large' : W >= 760 && H >= 400 ? 'large' : W >= 470 && H >= 250 ? 'medium' : 'small');
   const small = $derived(size === 'small');
-  let tools = $state(false);
-  let barH = $state(44);
+  const toolCols = $derived(W === 0 || W >= 760 ? 17 : W >= 470 ? 9 : 6);
 
   // ---- grid cursor, Setup, Down / Up
   const cursor = $derived<[number, number]>([prog?.cursor?.[0] ?? sel.length, prog?.cursor?.[1] ?? 0]);
@@ -136,7 +128,6 @@
   const canUp = $derived((prog?.up?.length ?? 0) > 0);
   let setup = $state(false);
   // ---- tool bar, picked boxes (Setup), layers (Z), cursor area, 3D
-  let toolsOn = $state(false);
   let picked = $state<ReadonlySet<FixtureId>>(new Set());
   $effect(() => { const s = new Set(sel); if ([...picked].some((f) => !s.has(f))) picked = new Set([...picked].filter((f) => s.has(f))); });
   const layersZ = $derived([...new Set([0, layerZ, ...grid.map((c) => c[3])])].sort((a, b) => a - b));
@@ -174,7 +165,7 @@
   const selKey = $derived(sel.join());
   $effect(() => { void selKey; if (held) { held = false; manual = null; } });
   const contentBounds = $derived(cellBounds([...boxes.map((b) => ({ x: b.x, y: b.y })), ...(mxView ? [] : [{ x: cursor[0], y: cursor[1] }, { x: cursor[0] + engArea[0] - 1, y: cursor[1] + engArea[1] - 1 }])]));
-  const view = $derived<View>(manual ?? fit(contentBounds, (PWd || 400) - (mxView || small ? 0 : 44), PHd || 300, 12, mxView && size === 'large' ? 18 : 0));
+  const view = $derived<View>(manual ?? fit(contentBounds, (PWd || 400) - (mxView || small ? 0 : 44), (PHd || 300) - (setupOn && !small ? 46 : 0), 12, mxView && size === 'large' ? 18 : 0));
   const lines = $derived(gridLines(view, PWd, PHd));
   const ROWLAB = 30;
 
@@ -289,47 +280,28 @@
   const ob = $derived(cellBounds(boxes.map((b) => ({ x: b.x, y: b.y }))));
 </script>
 
-{#snippet columns()}
-  <span class="dim lb">Columns</span>
-  <button type="button" class="tile c b" onclick={() => wrap(cols - 1)} aria-label="Fewer columns" disabled={cols <= 1}>−</button>
-  <span class="m val">{cols || '–'}</span>
-  <button type="button" class="tile c b" onclick={() => wrap(cols + 1)} aria-label="More columns" disabled={cols >= sel.length}>+</button>
-{/snippet}
-{#snippet cursorKey()}<button type="button" class="tile c t two" onclick={(e) => (curAt = e.currentTarget.getBoundingClientRect())} title="Where the cursor goes after a selection"><small>Cursor</small><span>{curName}&nbsp;<Icon n="down" /></span></button>{/snippet}
-{#snippet downUp()}
-  <button type="button" class="tile c t" onclick={() => engine.fire({ cmd: 'select_down' })} disabled={!sel.length}>Down</button>
-  <button type="button" class="tile c t" onclick={() => engine.fire({ cmd: 'select_up' })} disabled={!canUp}>Up</button>
-{/snippet}
-{#snippet upOrDown()}
-  <button type="button" class="tile c t" onclick={() => engine.fire({ cmd: canUp ? 'select_up' : 'select_down' })} disabled={!sel.length}>{canUp ? 'Up' : 'Down'}</button>
-{/snippet}
-{#snippet view3()}<button type="button" class="tile c t" class:sel={three} aria-pressed={three} onclick={() => setThree(!three)}>3D</button>{/snippet}
-{#snippet fitKey()}<button type="button" class="tile c t" onclick={() => (manual = null)}>Fit</button>{/snippet}
-{#snippet toolsKey()}<button type="button" class="tile c t" class:sel={toolsOn} aria-pressed={toolsOn} onclick={() => { toolsOn = !toolsOn; tools = false; }}>Tools</button>{/snippet}
-{#snippet setupKey()}<button type="button" class="tile c t setup" class:on={setup} aria-pressed={setup} onclick={() => { setup = !setup; picked = new Set(); }} title="Pick boxes, drag them to move">Setup</button>{/snippet}
-
 <div class="sg" bind:clientWidth={rawW} bind:clientHeight={rawH}>
-  <div class="bar" bind:clientHeight={barH}>
-    {#if size === 'large'}
-      {@render columns()}{@render cursorKey()}{@render downUp()}<span class="sp"></span>{@render view3()}{#if manual && !three}{@render fitKey()}{/if}{@render toolsKey()}{@render setupKey()}
-    {:else if size === 'medium'}
-      {@render columns()}<span class="sp"></span>{#if manual && !three}{@render fitKey()}{/if}{@render toolsKey()}{@render setupKey()}
-    {:else}
-      <span class="dim lb">{sel.length} in {cols} × {new Set(grid.map((c) => c[2])).size}{layersZ.length > 1 ? ` × ${layersZ.length}` : ''}</span><span class="sp"></span>{@render toolsKey()}
-    {/if}
-    {#if size !== 'large'}<button type="button" class="tile c b" class:sel={tools} aria-expanded={tools} aria-label="More" onclick={() => { tools = !tools; toolsOn = false; }}><Icon n="more" /></button>{/if}
-  </div>
-  {#if tools && size !== 'large'}
-    <div class="bar pop" class:s={size === 'small'} style="top:{barH}px">
-      {#if size === 'small'}{@render columns()}{#if manual && !three}{@render fitKey()}{/if}{@render setupKey()}{/if}
-      {@render cursorKey()}{@render upOrDown()}{@render view3()}
-    </div>
-  {/if}
-  {#if (toolsOn || setup) && shaped}
-    <div class="mx" class:over={small} style="top:{barH}px"><span>MAtricks are moving the boxes.</span>
+  <div class="bar">
+    {#if setup && shaped}
+      <span class="mx">MAtricks are moving the boxes.</span>
       <button type="button" class="tile c t" onclick={keep}>Keep these places</button>
-      <button type="button" class="tile c t" onclick={() => id && screens.setWindowSettings(id, { matricks: false })}>Show without MAtricks</button></div>
-  {:else if toolsOn}<div class:over={small} style="top:{barH}px"><SelGridTools {size} disabled={!sel.length} onrun={tool} onfrom={(at) => (fromAt = at)} /></div>{/if}
+      <button type="button" class="tile c t" onclick={() => id && screens.setWindowSettings(id, { matricks: false })}>Show without MAtricks</button>
+      <span class="sp"></span>
+    {:else if setup}
+      <SelGridTools cols={toolCols} disabled={!sel.length} onrun={tool} onfrom={(at) => (fromAt = at)} />
+    {:else}
+      <button type="button" class="tile c t two" onclick={(e) => (curAt = e.currentTarget.getBoundingClientRect())} title="Where the cursor goes after a selection"><small>Cursor</small><span>{curName}&nbsp;<Icon n="down" /></span></button>
+      {#if small}
+        <button type="button" class="tile c t" onclick={() => engine.fire({ cmd: canUp ? 'select_up' : 'select_down' })} disabled={!sel.length}>{canUp ? 'Up' : 'Down'}</button>
+      {:else}
+        <button type="button" class="tile c t" onclick={() => engine.fire({ cmd: 'select_down' })} disabled={!sel.length}>Down</button>
+        <button type="button" class="tile c t" onclick={() => engine.fire({ cmd: 'select_up' })} disabled={!canUp}>Up</button>
+      {/if}
+      <span class="sp"></span>
+      <button type="button" class="tile c t" class:sel={three} aria-pressed={three} onclick={() => setThree(!three)}>3D</button>
+    {/if}
+    <button type="button" class="tile c t setup" class:on={setup} aria-pressed={setup} onclick={() => { setup = !setup; picked = new Set(); }} title="Arrange the boxes: tools, or pick and drag them">Setup</button>
+  </div>
   {#if !sel.length}
     <div class="dim empty">Select fixtures to place them in the grid. The next one goes to the cursor (Append X, New Line or None).</div>
   {:else if three}
@@ -369,29 +341,34 @@
         {/each}
       </div>
       {#if g?.kind === 'lasso'}<div class="lasso" style="left:{Math.min(g.sx, g.x)}px;top:{Math.min(g.sy, g.y)}px;width:{Math.abs(g.x - g.sx)}px;height:{Math.abs(g.y - g.sy)}px"></div>{/if}
-      {#if !mxView && (!small || layersZ.length > 1)}
+      {#if manual || (!mxView && (!small || layersZ.length > 1))}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="zs" onpointerdown={(e) => e.stopPropagation()}>
+          {#if !mxView && (!small || layersZ.length > 1)}
           <span class="ax3 Z">Z</span>
           {#each layersZ as z (z)}<button type="button" class="tile c z m" class:sel={z === layerZ} onclick={() => toLayer(z)}>{z}</button>{/each}
           <button type="button" class="tile c z" aria-label="New layer" onclick={() => toLayer(Math.max(...layersZ) + 1)}>+</button>
+          {/if}
+          {#if manual}<button type="button" class="tile c z" title="Show all boxes" onclick={() => (manual = null)}>Fit</button>{/if}
         </div>
       {/if}
-      {#if size === 'large' && !mxView && !setupOn}
+      {#if size === 'large' && setupOn && !picked.size}
+        <div class="legend dim">tap or lasso boxes to pick them, drag to move · tools change the picked boxes, or all</div>
+      {:else if size === 'large' && !mxView && !setupOn}
         <div class="legend dim"><span class="cur-sw"></span>next fixtures go here · tap an empty cell to move it, pull its corner for an area · tap a box = its Next step</div>
       {/if}
     </div>
   {/if}
-  {#if setupOn && !small && sel.length}
+  {#if setupOn && !small && (picked.size || cellType)}
     <div class="bar pick">
-      <span class="pk">{picked.size ? `${picked.size} picked` : 'Tap or lasso boxes'}</span>
+      <span class="pk">{picked.size} picked</span>
       {#each [['X', 1, 0, 0], ['Y', 0, 1, 0], ['Z', 0, 0, 1]] as [n, dx, dy, dz] (n)}
         <span class="ax3 {n}">{n}</span>
         <button type="button" class="tile c b" aria-label="{n} minus 1" disabled={!picked.size} onclick={() => shift(-dx, -dy, -dz)}>−</button>
         <button type="button" class="tile c b" aria-label="{n} plus 1" disabled={!picked.size} onclick={() => shift(+dx, +dy, +dz)}>+</button>
       {/each}
       <span class="sp"></span>
-      {#if cellType && size === 'large'}<button type="button" class="tile c t" title="MA3 GridStore: Down uses this arrangement for every fixture of this type" onclick={storeCells}>Save for all {cellType}</button>{/if}
+      {#if cellType}<button type="button" class="tile c t" title="MA3 GridStore: Down uses this arrangement for every fixture of this type" onclick={storeCells}>Save for all {cellType}</button>{/if}
       <button type="button" class="tile c t" onclick={() => (picked = picked.size === sel.length ? new Set() : new Set(sel))}>{picked.size === sel.length ? 'None' : 'All'}</button>
     </div>
   {/if}
@@ -403,10 +380,10 @@
   .sp { flex: 1; }
   .two { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
   .two small { font-size: 10px; color: var(--dim); }
-  .over { position: absolute; z-index: 5; left: 0; right: 0; box-shadow: 0 6px 16px #0009; }
-  .pick { border-bottom: 0; border-top: 1px solid var(--line); flex-wrap: nowrap; }
+  /* Lies over the plan, so picking the first box doesn't move the grid. */
+  .pick { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; background: var(--win); border-bottom: 0; border-top: 1px solid var(--line); flex-wrap: nowrap; }
   .pick .b { width: 40px; }
-  .mx { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 3px; background: var(--win); border-bottom: 1px solid var(--line); } .mx span { padding: 0 8px; font-size: 13px; }
+  .mx { padding: 0 8px; font-size: 13px; }
   .pick .pk { padding: 0 8px; font-size: 12px; color: #e8a46a; min-width: 70px; }
   .ax3 { font: 700 12px var(--mono, monospace); padding: 0 4px 0 10px; } .ax3.X { color: #d0686d; } .ax3.Y { color: #6f9be8; } .ax3.Z { color: #6fb98a; }
   .setup .cell.picked { border: 2px solid #f0a050; background: #3a2614; box-shadow: 0 0 0 2px rgba(240, 160, 80, 0.4); }
@@ -421,14 +398,11 @@
   .z { width: 40px; height: 40px; }
   .vl { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 11px; color: #e58b7f; white-space: nowrap; overflow: hidden; }
   .sg { position: relative; height: 100%; display: flex; flex-direction: column; min-height: 0; }
-  .pop { position: absolute; z-index: 5; left: 0; right: 0; background: var(--win); box-shadow: 0 6px 16px #0009; }
-  .pop.s .t, .pop.s .b { height: 32px; } .pop.s .t { padding: 0 8px; } .pop.s .b { width: 36px; }
-  .bar { flex: none; display: flex; gap: 2px; padding: 3px; align-items: center; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .lb { padding: 0 6px; font-size: 11px; }
-  .b { width: 44px; height: 40px; font-size: 16px; }
-  .t { width: auto; height: 40px; padding: 0 12px; }
+  .bar { flex: none; display: flex; gap: 2px; padding: 3px; align-items: flex-start; border-bottom: 1px solid var(--line); }
+  .bar .mx, .pick { align-items: center; align-self: center; }
+  .b { width: 44px; height: 42px; font-size: 16px; }
+  .t { flex: none; width: auto; height: 42px; padding: 0 12px; }
   .setup.on { border-color: #d8823a; color: #e8a46a; }
-  .val { min-width: 28px; text-align: center; color: var(--bright); }
   .plan { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; background: #0e0e0e; }
   .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .lines { position: absolute; inset: 0; pointer-events: none; } .lines path { stroke: #2e2e2e; stroke-width: 1; shape-rendering: crispEdges; }

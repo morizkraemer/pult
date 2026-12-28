@@ -1,11 +1,11 @@
 <script lang="ts">
-  // MA3 Selection Grid Tool Bar. Each icon draws what the boxes will do; one row in large windows.
+  // MA3 Selection Grid Tool Bar. Each icon draws what the boxes will do; `cols` keys per row, all in one row when the window is wide enough.
   import type { ToolId } from '../lib/gridTools';
   import type { IconName } from '../lib/icons';
   import Icon from './Icon.svelte';
 
-  let { size = 'large', disabled = false, onrun, onfrom }: {
-    size?: 'large' | 'medium' | 'small'; disabled?: boolean; onrun: (t: ToolId) => void; onfrom: (at: DOMRect) => void;
+  let { cols = 17, disabled = false, onrun, onfrom }: {
+    cols?: number; disabled?: boolean; onrun: (t: ToolId) => void; onfrom: (at: DOMRect) => void;
   } = $props();
   const T: { id: ToolId; name: string; tip: string; i: IconName }[][] = [
     [
@@ -39,21 +39,17 @@
 
 {#snippet key(name: string, tip: string, i: IconName, run: (e: MouseEvent) => void)}
   <button type="button" class="tile c k" title={tip} aria-label={tip} {disabled} onclick={run}>
-    <Icon n={i} size={size === 'small' ? 23 : 28} /><span>{name}{#if i === 'gridFrom'}&nbsp;<Icon n="down" size={11} />{/if}</span></button>
+    <Icon n={i} size={23} /><span>{name}{#if i === 'gridFrom'}&nbsp;<Icon n="down" size={11} />{/if}</span></button>
 {/snippet}
-<div class="tb {size}">
+<div class="tb" class:one={cols === 17} style="grid-template-columns:repeat({cols}, minmax(0, 1fr))">
   {@render key('From', 'Take the places from a layout or the 3D window', 'gridFrom', (e) => onfrom((e.currentTarget as HTMLElement).getBoundingClientRect()))}
   {#each T as g, n (n)}{#each g as t, j (t.id)}<span class="w" class:first={j === 0}>{@render key(t.name, t.tip, t.i, () => onrun(t.id))}</span>{/each}{/each}
 </div>
 
 <style>
-  .tb { display: flex; gap: 2px; padding: 3px; border-bottom: 1px solid var(--line); background: var(--win); }
-  .tb > :global(.k), .w { flex: 1 1 0; min-width: 0; }
-  .w { display: flex; } .w > :global(.k) { flex: 1; min-width: 0; }
-  .large .first { margin-left: 5px; }
-  .k { height: 54px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
-  .k span { font-size: 11px; line-height: 13px; white-space: nowrap; }
-  .medium, .small { display: grid; grid-template-columns: repeat(9, 1fr); }
-  .small { grid-template-columns: repeat(6, 1fr); }
-  .small .k { height: 39px; gap: 0; } .small .k span { font-size: 10px; line-height: 12px; }
+  .tb { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .w { display: flex; min-width: 0; } .w > :global(.k) { flex: 1; min-width: 0; }
+  .one .first { padding-left: 3px; }
+  .k { height: 42px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+  .k span { font-size: 10.5px; line-height: 12px; white-space: nowrap; }
 </style>
