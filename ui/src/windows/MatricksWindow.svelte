@@ -131,7 +131,7 @@
   <div class="bar">
     <button type="button" class="tile c act" class:on={m.active} onclick={() => matricks.set({ ...m, active: !m.active })} aria-pressed={m.active}>{m.active ? 'Active' : 'Inactive'}</button>
     {#if size === 'small'}
-      <button type="button" class="tile c sk sel" onclick={() => (tab = SECS[(SECS.findIndex((x) => x.id === tab) + 1) % SECS.length].id)} aria-label="Next section">{SECS.find((x) => x.id === tab)?.name} <Icon n="right" /></button>
+      <button type="button" class="tile c sk sel" onclick={() => (tab = SECS[(SECS.findIndex((x) => x.id === tab) + 1) % SECS.length].id)} aria-label="Next section"><span class="iw">{SECS.find((x) => x.id === tab)?.name} <Icon n="right" /></span></button>
       <span class="sp"></span>
       {#each AXIS_IDS as a}
         <button type="button" class="tile c ax" class:on={axisTab === a} style="--ac:{AXIS_COLOUR[a]}" onclick={() => (axisTab = a)}>{a.toUpperCase()}</button>
