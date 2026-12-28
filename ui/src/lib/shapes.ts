@@ -27,9 +27,12 @@ const owns = (s: PhaserStep, f: StepField) => !!s.own?.includes(f);
 /** Writes the shape's values into the steps that don't set them themselves (step i takes shape step i % n). */
 export function applyShape(p: Phaser, sh: Shape) {
   if (!sh.steps.length) return;
+  // The steps fill the phaser's Measure (MA3 Adaptive Width), unless the shape brings its own.
+  const sum = p.steps.reduce((n, _, i) => n + sh.steps[i % sh.steps.length].width, 0);
+  const k = p.measure && sh.measure == null && sum > 0 ? p.measure / sum : 1;
   p.steps.forEach((s, i) => {
     const ss = sh.steps[i % sh.steps.length];
-    if (!owns(s, 'width')) s.width = Math.max(0, ss.width);
+    if (!owns(s, 'width')) s.width = Math.max(0, ss.width) * k;
     if (!owns(s, 'transition')) s.transition = clamp(ss.transition, 0, 1);
     if (!owns(s, 'accel')) s.accel = clamp(ss.accel, -1, 2);
     if (!owns(s, 'decel')) s.decel = clamp(ss.decel, -1, 2);
@@ -56,10 +59,39 @@ function sineEase(p: Phaser) {
 /** The shape brings its own values (Circle, Sine -50), so a selection is all it needs. */
 export const hasValues = (sh: Shape) => sh.steps.some((s) => Object.keys(s.values ?? s.relative ?? {}).length > 0);
 
-/** MA3: calling a shape links it and replaces hand-set curves; optional parts are copied in. */
-export function linkShape(p: Phaser, sh: Shape) {
+/**
+ * True if `p` can take a shape's steps next to what it already moves. Pult's
+ * phaser has one step row for all its attributes, so a jump, an uneven step
+ * or fewer steps than it has would bend the attributes already in it.
+ */
+export function joins(p: Phaser, sh: Shape, attrs: string[]): boolean {
+  if (!attributes(p).some((a) => !attrs.includes(a))) return true;
+  const plain = (list: { width?: number | null; transition?: number | null }[]) =>
+    list.every((s) => (s.transition ?? p.transition ?? 1) === 1 && (s.width ?? p.width ?? 1) === (list[0].width ?? p.width ?? 1));
+  return sh.steps.length >= p.steps.length && plain(p.steps) && plain(sh.steps);
+}
+
+/**
+ * MA3: calling a shape links it and replaces hand-set curves; optional parts
+ * are copied in. `attrs` = what the shape is called on; the other attributes
+ * keep their Accel / Decel and handles.
+ */
+export function linkShape(p: Phaser, sh: Shape, attrs = attributes(p)) {
   p.shape = sh.id;
-  for (const s of p.steps) { delete s.own; delete s.ease; delete s.free; delete s.free_rel; }
+  const others = attributes(p).filter((a) => !attrs.includes(a));
+  const keep = <T>(m: Record<string, T> | undefined) => {
+    const e = Object.entries(m ?? {}).filter(([a]) => others.includes(a));
+    return e.length ? Object.fromEntries(e) : undefined;
+  };
+  p.steps.forEach((s, i) => {
+    const own = sh.steps[i % sh.steps.length]?.ease;
+    const ease = { ...Object.fromEntries(others.map((a) => [a, s.ease?.[a] ?? [s.accel ?? -1, s.decel ?? -1]])), ...own } as NonNullable<PhaserStep['ease']>;
+    const free = keep(s.free), rel = keep(s.free_rel);
+    delete s.own; delete s.ease; delete s.free; delete s.free_rel;
+    if (Object.keys(ease).length) s.ease = ease;
+    if (free) s.free = free;
+    if (rel) s.free_rel = rel;
+  });
   if (sh.bpm != null) p.bpm = sh.bpm;
   if (sh.phase) [p.phase_from, p.phase_to] = sh.phase;
   if (sh.measure != null) p.measure = sh.measure;

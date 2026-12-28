@@ -136,6 +136,10 @@ describe('Sequence sheet migration (13 Dec: Cue sheet and Sequence sheet merged)
     const w = readViews(ui([{ id: 'w1', type: 'cue-sheet', x: 0, y: 0, w: 10, h: 6, settings: { sequence: 3 } }]))[0].windows[0];
     expect(w).toMatchObject({ type: 'sequence-sheet', settings: { sequence: 3, panels: 'all' } });
   });
+  it('turns a Forms window into the Shapes pool in the same place', () => {
+    const w = readViews(ui([{ id: 'w1', type: 'phaser-forms', x: 2, y: 5, w: 8, h: 3 }]))[0].windows[0];
+    expect(w).toMatchObject({ type: 'shapes', x: 2, y: 5, w: 8, h: 3 });
+  });
   it('turns an old playback Sequence sheet into the cue list only, tap again = Go to', () => {
     const w = readViews(ui([{ id: 'w1', type: 'sequence-sheet', x: 0, y: 0, w: 6, h: 6 }]))[0].windows[0];
     expect(w.settings).toEqual({ panels: 'list', tap: 'goto' });

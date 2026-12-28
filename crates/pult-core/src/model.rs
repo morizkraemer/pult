@@ -58,6 +58,10 @@ pub struct Show {
     /// MA3 Shapes pool. A show file without it starts with the built-in shapes.
     #[serde(default = "crate::shape::builtin_shapes")]
     pub shapes: Vec<crate::shape::Shape>,
+    /// Which standard shapes the show has been given (see
+    /// [`Show::migrate_shapes`]); 0 = saved before Forms joined the pool.
+    #[serde(default)]
+    pub shape_set: u8,
     /// MA3 Patch > DMX Curves. A show file without it starts with the
     /// built-in curves (Linear, Square, Inverse square, S-curve).
     #[serde(default = "crate::dmx_curve::builtin_dmx_curves")]
@@ -113,6 +117,7 @@ impl Show {
             presets: vec![],
             legacy_phasers: vec![],
             shapes: crate::shape::builtin_shapes(),
+            shape_set: crate::shape::SHAPE_SET,
             dmx_curves: crate::dmx_curve::builtin_dmx_curves(),
             sequences: vec![],
             executors: vec![],
@@ -507,13 +512,7 @@ impl Show {
                 }
             }
         }
-        // Shows saved before shapes knew `sine`: the built-in Circle P/T
-        // drew a diamond.
-        for s in &mut self.shapes {
-            if s.id == 12 && s.name == "Circle P/T" && !s.sine {
-                s.sine = true;
-            }
-        }
+        self.migrate_shapes();
         self.reshape_all();
         for c in &mut self.dmx_curves {
             c.sanitize();

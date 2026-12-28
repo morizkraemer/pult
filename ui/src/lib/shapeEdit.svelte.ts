@@ -40,6 +40,9 @@ class ShapeEdit {
   });
   readonly sel: number = $derived.by(() => Math.max(0, Math.min(this.step, (this.shape?.steps.length ?? 1) - 1)));
 
+  /** MA3 Lock / Unlock. */
+  setLock(lock: boolean) { if (this.id !== null) engine.send({ cmd: 'edit', op: 'lock_shape', id: this.id, lock }).catch((e) => console.warn('lock_shape', e.message)); }
+
   choose(id: number) { this.chosen = id; this.step = 0; }
   cycle(dir: number) {
     const list = (engine.show?.shapes ?? []).map((s) => s.id);
@@ -50,7 +53,7 @@ class ShapeEdit {
 
   update(fn: (s: Shape) => void) {
     const cur = this.shape;
-    if (!cur) return;
+    if (!cur || cur.lock) return;
     if (this.#revertId !== cur.id) { this.#revert = structuredClone($state.snapshot(cur)) as Shape; this.#revertId = cur.id; }
     const next = structuredClone($state.snapshot(cur)) as Shape;
     fn(next);

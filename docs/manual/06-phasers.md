@@ -115,28 +115,43 @@ Medium windows show the curve and steps; small ones the curve and a preview.
 The **2D Bar** layer on the encoder bar moves, scales, rotates and stretches a
 Pan/Tilt shape.
 
-## Phaser forms and shapes
+## Shapes
 
-- *Phaser forms*: tap a form and the edited attributes get new steps that
-  draw it (MA3 Forms). Circle and Figure 8 draw on Pan and Tilt; the other
-  forms go onto each edited attribute alone, so Sine on Pan is a Pan-only
-  sine (two steps). With no phaser yet, the form starts one on the picked
-  attribute: the encoder you tapped last, else the attributes that hold
-  values, else Pan (Sine, Cosine, Sawtooth, Line) or Pan and Tilt.
-  A form joins the programmer phaser already on the selection (one phaser,
-  as on MA3) and keeps the other attributes' Accel/Decel; dimmer steps on a
-  relative position phaser join it too.
-- *Shapes* pool: MA3 shapes, the timing curve of a phaser's steps (12 built
-  in: Linear, Sine, Ease in, Ease out, Snap, Swing, Saw up, Saw down…). `Shape 3` links the edited
-  phaser's timing and curves to shape 3; `Store Shape 13 "Kick"` stores them;
-  `Edit Shape 3` opens the *Shape editor*. Changing a shape changes every
-  phaser linked to it.
+The *Shapes* pool holds MA3 shapes. Select fixtures and tap one (or type
+`Shape 12`):
+
+- **Circle, Figure 8, Rectangle** bring their own Pan and Tilt movement, around
+  where the fixtures point. They work from any feature group.
+- **Sine -50, Sine -100** bring dimmer values: the low step sits at -50 or
+  -100 %, so the light is dark there and each pulse is shorter.
+- **Random** gives new values on every tap.
+- The others (Linear, Sine, Ease in, Snap, Swing, Saw up, Pulse 20 %…) are
+  **curves**: they say how a phaser moves between its steps. With a phaser
+  running on the open feature group, a curve changes that one. With none, it
+  starts two steps on the attribute you picked: the encoder you tapped last,
+  else the attributes that hold values, else the group's first (Pan).
+
+Speed, size and the attributes a shape is not for stay as they were. A shape
+goes into the phaser already running on the selection; if that would bend what
+the phaser does with its other attributes, it starts a phaser of its own.
+
+The phaser stays linked to its shape's curve. If the shape's curve changes,
+every phaser linked to it follows, in presets and cues too; the size of the
+movement does not change. *Unlink shape* in the Phaser editor's Shape list ends
+the link.
+
+The standard shapes are **locked**, as on MA3 (padlock on the tile). To make your
+own, `Copy Shape 2 At 20` and `Edit Shape 20`, or store the edited phaser's
+curves with `Store Shape 20 "Kick"`. `Unlock Shape 2` and `Lock Shape 2` work on
+any shape. A locked shape can't be edited, renamed, moved, deleted or
+overwritten.
 
 ## Stomp
 
 **Stomp** stops running phasers on the selection and holds the value they
 were at. `Stomp FeatureGroup "Position"` or `Stomp Attribute "Pan"` limits it.
 
-> **Differs from MA3:** Pult adds **Size** and **On stop** to phasers. MA3's
+> **Differs from MA3:** Pult adds **Size** and **On stop** to phasers. A curve
+> tapped with no phaser running starts one; MA3 needs steps first. MA3's
 > Auto view in the editor and handles in the Abs+Rel view are not built.
 > Speed Scale per sequence is not built.

@@ -266,8 +266,7 @@ class Ui {
       },
     },
     shape: {
-      // MA3: calling a shape links the edited phaser to it.
-      call: (id) => this.linkShape(id),
+      call: (id) => this.callShape(id),
       // The edited phaser's step timing and curves as a shape.
       store: async (id, name) => { await phaserEdit.storeShape(need(id, 'Shape'), name); shapeEdit.choose(id!); },
       edit: (id) => { if (!shapeOf(engine.show, id)) throw new Error(`no shape ${id}`); shapeEdit.choose(id); },
@@ -405,14 +404,11 @@ class Ui {
     await this.saveLayouts(out);
   }
 
-  /** Shape n: links the edited phaser to it (with no phaser yet, one starts on the selection). */
-  private async linkShape(id: number) {
-    if (!shapeOf(engine.show, id)) throw new Error(`no shape ${id}`);
-    if (!phaserEdit.phaser) {
-      if (!engine.snap?.state.programmer.selection.length) throw new Error('no phaser to link; select fixtures first');
-      await phaserEdit.startNew();
-    }
-    phaserEdit.linkShape(id);
+  /** Shape n: calls the shape on the edited phaser or the selection. */
+  private async callShape(id: number) {
+    const sh = shapeOf(engine.show, id);
+    if (!sh) throw new Error(`no shape ${id}`);
+    if (!(await phaserEdit.callShape(sh))) throw new Error('select fixtures first: a shape starts a phaser on the selection');
     shapeEdit.choose(id);
   }
 

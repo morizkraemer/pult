@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Shapes pool (MA3 2.4, board 20A/20B): tap = link the edited phaser to the
-  // shape (and pick it in the Shape editor). Each tile shows the curve.
+  // Shapes pool (MA3 2.4, board 20A/20B): tap = call the shape
+  // (pe.callShape) and pick it in the Shape editor. A curve shows as a line
+  // in the corner; a shape with its own values shows what it does.
   import { engine } from '../lib/engine.svelte';
   import { phaserEdit as pe } from '../lib/phaserEdit.svelte';
   import { shapeEdit } from '../lib/shapeEdit.svelte';
@@ -17,8 +18,7 @@
 
   const shapes = $derived(engine.show?.shapes ?? []);
   const linked = $derived(pe.phaser?.shape ?? null);
-  const hasSel = $derived((engine.snap?.state.programmer.selection.length ?? 0) > 0);
-  const tiles = $derived<Tile[]>(shapes.map((s) => ({ id: s.id, label: s.name || `Shape ${s.id}`, state: linked === s.id ? 'sel' : '', cls: shapeEdit.id === s.id && linked !== s.id ? 'ed' : '' })));
+  const tiles = $derived<Tile[]>(shapes.map((s) => ({ id: s.id, label: s.name || `Shape ${s.id}`, state: linked === s.id ? 'sel' : '', ...(s.lock ? { locked: true } : {}), cls: shapeEdit.id === s.id && linked !== s.id ? 'ed' : '' })));
   const byId = $derived(new Map(shapes.map((s) => [s.id, s])));
 
   const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Shape ${t.id}`, name: t.label, empty, edit: true });
@@ -27,8 +27,7 @@
     if (!empty) shapeEdit.choose(id);
     ui.poolTap('shape', id, empty, async () => {
       const sh = byId.get(id);
-      if (sh && hasSel && (!pe.phaser || !pe.hasFeaturePhaser)) { await pe.startShape(sh); return; }
-      if (pe.phaser) pe.linkShape(id);
+      if (sh && !(await pe.callShape(sh))) ui.echo = { text: 'Select fixtures first: a shape starts a phaser on the selection', error: true };
     });
   }
 </script>
@@ -45,7 +44,7 @@
 
 {#snippet curve(t: Tile)}
   {@const s = byId.get(t.id)}
-  {#if s && !hasValues(s)}<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d={shapePath(s, 34, 16, 2, 32)} /></svg>{/if}
+  {#if s && !hasValues(s)}<svg class="curve" width="21" height="13" viewBox="0 0 21 13" aria-hidden="true"><path d={shapePath(s, 21, 13, 1.5, 19.5)} /></svg>{/if}
 {/snippet}
 
 <Pool title="Shapes" bare {head} {tiles} columns={0} minSlots={12} onTap={tap} {swipe} extra={curve} {picture} />
@@ -53,4 +52,6 @@
 <style>
   path { fill: none; stroke: var(--phaser, #b79be8); stroke-width: 1.5; }
   :global(.tile.ed) { border-color: var(--phaser, #b79be8) !important; }
+  /* The padlock stands left of the curve, not on it. */
+  :global(.tile:has(> .ex > .curve) > .ph) { right: 26px; }
 </style>

@@ -115,6 +115,11 @@ pub enum Edit {
     PutShape {
         shape: crate::shape::Shape,
     },
+    /// MA3 Lock / Unlock Shape n.
+    LockShape {
+        id: crate::shape::ShapeId,
+        lock: bool,
+    },
     /// Deletes a shape; phasers linked to it keep their values, unlinked.
     DeleteShape {
         id: crate::shape::ShapeId,
@@ -519,6 +524,16 @@ pub enum EditError {
 
 fn unknown(what: &'static str, id: impl ToString) -> EditError {
     EditError::Unknown(what, id.to_string())
+}
+
+/// MA3 Lock: refuses to touch a locked shape.
+fn unlocked_shape(show: &Show, id: u32, what: &str) -> Result<(), EditError> {
+    match show.shape(id) {
+        Some(s) if s.lock => Err(EditError::Invalid(format!(
+            "Shape {id} is locked: Unlock Shape {id} to {what} it"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 /// Moves fixture ids everywhere they are referenced. Refuses unknown
@@ -1022,7 +1037,14 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 f.default_presets.retain(|_, m| !m.is_empty());
             }
         }
-        Edit::PutShape { shape } => upsert(&mut show.shapes, shape, |s| s.id),
+        Edit::PutShape { shape } => {
+            unlocked_shape(show, shape.id, "change")?;
+            upsert(&mut show.shapes, shape, |s| s.id)
+        }
+        Edit::LockShape { id, lock } => {
+            let s = show.shapes.iter_mut().find(|s| s.id == id);
+            s.ok_or_else(|| unknown("shape", id))?.lock = lock;
+        }
         Edit::StoreDefault { values, presets } => {
             for (id, vals) in values {
                 let f = show
@@ -1076,9 +1098,13 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         }
         Edit::DeleteShape { id } => {
             show.shape(id).ok_or_else(|| unknown("shape", id))?;
+            unlocked_shape(show, id, "delete")?;
             remove(&mut show.shapes, |s| s.id == id);
         }
         Edit::Rename { pool, id, name } => {
+            if pool == Pool::Shape {
+                unlocked_shape(show, id, "rename")?;
+            }
             let slot = match pool {
                 Pool::Group => show
                     .groups
@@ -1663,6 +1689,9 @@ fn copy_pool_item(
     if obj.slot() == to {
         return Ok(());
     }
+    if moving && pool == Pool::Shape {
+        unlocked_shape(show, from, "move")?;
+    }
     if !moving {
         place(show, obj, to, mode)?;
         return Ok(());
@@ -1938,6 +1967,8 @@ pub(crate) fn place(
         }
         PoolObject::Shape(sh) => {
             // A shape is one curve: Merge has nothing to add, so it overwrites.
+            unlocked_shape(show, to, "overwrite")?;
+            let sh = crate::shape::Shape { lock: false, ..sh }; // a copy starts unlocked
             if let Some(t) = show.shapes.iter_mut().find(|x| x.id == to) {
                 let name = keep_name(sh.name, &t.name);
                 *t = crate::shape::Shape { id: to, name, ..sh };

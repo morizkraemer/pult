@@ -1,13 +1,11 @@
-// MA3-style Forms for the phaser editor: tap a form, the edited attributes
-// get new steps that draw it. Smooth forms are sampled and each step gets
-// per-attribute Accel / Decel so the Hermite fades follow the true curve
-// (the same trick that makes the engine's circle round).
+// New steps for a phaser: a shape from the Shapes pool put on some of its
+// attributes, and rotating a Pan / Tilt path. Rotated paths are sampled and
+// each step gets per-attribute Accel / Decel so the Hermite fades follow the
+// true curve (the same trick that makes the engine's circle round).
 
-import type { Phaser, PhaserStep } from './types';
+import type { Phaser, PhaserStep, Shape, ShapeStep } from './types';
+import { linkShape } from './shapes';
 import { cycleBeats, layerOf, layerValue, timeline } from './phaser';
-
-export const FORMS = ['Circle', 'Sine', 'Cosine', 'Rectangle', 'Sawtooth', 'Figure 8', 'Line', 'Random'] as const;
-export type Form = (typeof FORMS)[number];
 
 type Fn = (t: number) => number;
 const TAU = Math.PI * 2;
@@ -33,66 +31,14 @@ export function smoothSteps(fns: Record<string, Fn>, n: number): PhaserStep[] {
 }
 const round = (v: number) => Math.round(v * 10000) / 10000;
 
-/** Forms that draw a 2D figure: they need Pan and Tilt together. */
-export const PAN_TILT_FORMS: readonly Form[] = ['Circle', 'Figure 8'];
-
-/**
- * Steps for `form` on `attrs` around `mid` with amplitude `amp` (relative:
- * mid 0). Circle and Figure 8 draw on Pan + Tilt (one attribute alone gets
- * a sine); Rectangle on Pan + Tilt is a square. Every other form goes onto
- * each attribute alike (MA3: a generic shape lands on all the active
- * attributes), so Sine on Pan alone is a Pan-only sine.
- */
-export function formSteps(form: Form, attrs: string[], mid: Record<string, number>, amp: number): PhaserStep[] {
-  const two = attrs.includes('Pan') && attrs.includes('Tilt');
-  const m = (x: string) => mid[x] ?? 0;
-  const lin = (vals: number[], tr?: number[]) => vals.map((v, i) => ({
-    values: Object.fromEntries(attrs.map((x) => [x, round(m(x) + v * amp)])), accel: 0, decel: 0,
-    ...(tr ? { transition: tr[i] } : {}),
-  })) as PhaserStep[];
-  const sin = (t: number) => Math.sin(TAU * t);
-  switch (form) {
-    case 'Circle':
-      if (!two) return formSteps('Sine', attrs, mid, amp);
-      return smoothSteps({ Pan: (t) => m('Pan') + amp * sin(t), Tilt: (t) => m('Tilt') + amp * Math.cos(TAU * t) }, 4);
-    // One attribute needs two steps: low and high, eased flat at both ends
-    // (Accel/Decel -100 %), the MA3 two-step wave. Cosine starts high.
-    case 'Sine':
-      return lin([-1, 1]).map((s) => ({ ...s, accel: -1, decel: -1 }));
-    case 'Cosine':
-      return lin([1, -1]).map((s) => ({ ...s, accel: -1, decel: -1 }));
-    case 'Figure 8':
-      if (!two) return formSteps('Sine', attrs, mid, amp);
-      return smoothSteps({ Pan: (t) => m('Pan') + amp * sin(t), Tilt: (t) => m('Tilt') + (amp / 2) * Math.sin(2 * TAU * t) }, 8);
-    case 'Rectangle':
-      if (two) {
-        const c: [number, number][] = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
-        return c.map(([x, y]) => ({ values: { Pan: round(m('Pan') + x * amp), Tilt: round(m('Tilt') + y * amp) }, accel: 0, decel: 0 }));
-      }
-      return lin([1, -1], [0, 0]);
-    case 'Sawtooth':
-      // Ramp up linearly, then jump back.
-      return lin([-1, 1], [1, 0]);
-    case 'Line':
-      return lin([-1, 1]).map((s) => ({ ...s, accel: -1, decel: -1 }));
-    case 'Random': {
-      const out: PhaserStep[] = [];
-      for (let k = 0; k < 8; k++) {
-        const values: Record<string, number> = {};
-        for (const x of attrs) values[x] = round(m(x) + (Math.random() * 2 - 1) * amp);
-        out.push({ values, accel: -1, decel: -1 });
-      }
-      return out;
-    }
-  }
+/** `n` random values that use the whole -1..1, so rolling again never shrinks the movement. */
+function roll(n: number): number[] {
+  const v = Array.from({ length: n }, () => Math.random()), lo = Math.min(...v), hi = Math.max(...v);
+  return v.map((x) => (hi > lo ? ((x - lo) / (hi - lo)) * 2 - 1 : 0));
 }
 
-/**
- * Applies a form to the edited attributes of `p` in the relative or
- * absolute layer. The cycle keeps its length in beats; attributes the form
- * does not touch keep their curve (sampled at the new steps).
- */
-export function applyForm(p: Phaser, form: Form, attrs: string[], rel: boolean, amp?: number) {
+/** What the steps of `attrs` in one layer swing around, and how far. */
+function swingOf(p: Phaser, attrs: string[], rel: boolean) {
   const mid: Record<string, number> = {};
   let swing = 0;
   for (const a of attrs) {
@@ -101,8 +47,51 @@ export function applyForm(p: Phaser, form: Form, attrs: string[], rel: boolean, 
     mid[a] = rel ? 0 : (lo + hi) / 2;
     swing = Math.max(swing, (hi - lo) / 2);
   }
-  const A = amp ?? (swing > 0.005 ? swing : rel ? 0.1 : 0.25);
-  mergeSteps(p, formSteps(form, attrs, mid, A), attrs, rel);
+  return { mid, swing: swing > 0.005 ? swing : rel ? 0.1 : 0.25 };
+}
+
+/**
+ * Puts a shape's steps on `attrs` of `p` (relative layer or absolute) and
+ * links it. The cycle keeps its length in beats and attributes the shape is
+ * not for keep their curve. A shape with its own movement (Circle) and
+ * Random take the size and middle the attributes had; a curve goes between
+ * the lowest and highest value.
+ */
+export function putShape(p: Phaser, sh: Shape, attrs: string[], rel: boolean) {
+  const beats = cycleBeats(p) || p.steps.length || 1;
+  if (sh.steps.some((s) => s.values)) {
+    // Both layers are the shape's own (Sine -50: the low step under 0).
+    if (p.mode === 'relative') toLayered(p);
+    mergeSteps(p, sh.steps.map((s) => step(s, s.values ?? {})), attrs, false);
+    mergeSteps(p, sh.steps.map((s) => step(s, s.relative ?? {})), attrs, true);
+  } else {
+    if (!rel && p.mode === 'relative') toLayered(p);
+    const { mid, swing } = swingOf(p, attrs, rel);
+    const size = Math.max(...sh.steps.flatMap((s) => Object.values(s.relative ?? {}).map(Math.abs)), 0) || 1;
+    const rolled = sh.random ? Object.fromEntries(attrs.map((a) => [a, roll(sh.steps.length)])) : null;
+    mergeSteps(p, sh.steps.map((s, i) => step(s, Object.fromEntries(attrs.map((a) => {
+      const v = rolled ? rolled[a][i] : s.relative ? (s.relative[a] ?? 0) / size : i % 2 ? 1 : -1;
+      return [a, round(mid[a] + v * swing)];
+    })))), attrs, rel);
+  }
+  // The shape's steps share out the cycle, which stays as long as it was.
+  p.measure = beats;
+  linkShape(p, sh, attrs);
+}
+/** Takes `attrs` out of every step, so another phaser can move them. */
+export function dropAttributes(p: Phaser, attrs: string[]) {
+  for (const s of p.steps) for (const m of [s.values, s.relative, s.ease, s.free, s.free_rel, s.widths]) for (const a of attrs) if (m) delete m[a];
+  for (const s of p.steps) for (const v of Object.values(s.fixtures ?? {})) for (const a of attrs) delete v[a];
+}
+const step = (s: ShapeStep, values: Record<string, number>): PhaserStep => ({
+  values, accel: s.accel, decel: s.decel, ...(s.ease ? { ease: { ...s.ease } } : {}),
+});
+
+/** Turns a relative-mode phaser into an absolute one whose steps keep their values in the relative layer. */
+export function toLayered(q: Phaser) {
+  if (q.mode !== 'relative') return;
+  for (const s of q.steps) { s.relative = { ...s.values, ...(s.relative ?? {}) }; s.values = {}; }
+  q.mode = 'absolute';
 }
 
 /**
@@ -163,6 +152,16 @@ function mergeSteps(p: Phaser, fresh: PhaserStep[], attrs: string[], rel: boolea
   const oldAt = (x: number) => { let i = 0; for (let k = 0; k < oldStarts.length; k++) if (oldStarts[k] <= x + 1e-9) i = k; return i; };
   const keepAbs = rel && p.mode !== 'relative';
   const keepRel = !rel && p.mode !== 'relative';
+  // A new step in the middle of an old fade: leave and arrive with the old
+  // curve's slope there, so the fade keeps its form.
+  const smoothOld = p.steps.every((s) => (s.transition ?? p.transition ?? 1) === 1);
+  const easeOn = (a: string, k: number): [number, number] => {
+    const rel = layerValue(old, a, 0, false) === undefined, h = 1e-4, n = at.length;
+    const f = (t: number) => layerValue(old, a, ((t % 1) + 1) % 1, rel) ?? 0;
+    const t = at[k], next = k + 1 < n ? at[k + 1] : 1 + at[0], prev = k > 0 ? at[k - 1] : at[n - 1] - 1;
+    const e = (dv: number, dt: number, slope: number) => (Math.abs(dv) < 1e-6 ? -1 : round(clampE((slope * dt) / dv - 1)));
+    return [e(f(next) - f(t), next - t, (f(t + h) - f(t)) / h), e(f(t) - f(prev), t - prev, (f(t) - f(t - h)) / h)];
+  };
   const steps: PhaserStep[] = fresh.map((st, k) => {
     const out: PhaserStep = { values: {}, accel: st.accel, decel: st.decel, ...(st.transition !== undefined ? { transition: st.transition } : {}) };
     if (st.ease) out.ease = { ...st.ease };
@@ -175,7 +174,7 @@ function mergeSteps(p: Phaser, fresh: PhaserStep[], attrs: string[], rel: boolea
       // (the new steps would give them the form's ease).
       const j = oldAt(at[k]), exact = Math.abs(oldStarts[j] - at[k]) < 1e-6;
       const sj = p.steps[j], sd = exact ? sj : p.steps[(j + 1) % p.steps.length];
-      (out.ease ??= {})[a] = [sj.ease?.[a]?.[0] ?? sj.accel ?? -1, sd.ease?.[a]?.[1] ?? sd.decel ?? -1];
+      (out.ease ??= {})[a] = smoothOld ? easeOn(a, k) : [sj.ease?.[a]?.[0] ?? sj.accel ?? -1, sd.ease?.[a]?.[1] ?? sd.decel ?? -1];
       const av = layerValue(old, a, at[k], false), rv = layerValue(old, a, at[k], true);
       if (p.mode === 'relative') { if (rv !== undefined) out.values[a] = round(rv); continue; }
       if (av !== undefined) out.values[a] = round(av);

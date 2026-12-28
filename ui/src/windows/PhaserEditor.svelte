@@ -29,7 +29,6 @@
   import { holdAction } from '../lib/swipey.svelte';
   import { speedMasterText } from '../lib/executors';
   import { SHORT } from '../lib/attributes';
-  import { FORMS } from '../lib/phaserForms';
   import { stepWidth } from '../lib/phaser';
   import { sizeClass, cellsContext, layoutPx } from '../lib/winSize';
   import { screens } from '../lib/screen.svelte';
@@ -162,14 +161,12 @@
   // no longer scrolls either.
   const padSize = $derived(Math.floor(mode === 'small' ? Math.min(W - 12, H - 40)
     : Math.min(W * (mode === 'large' ? 0.52 : 0.55), (wrapH || H - 40) - 14)));
-  const formSpec = (): PickSpec => ({ title: `Form · replaces the ${twoD ? 'Pan and Tilt' : attr} steps`, numbers: false,
-    choices: FORMS.map((f) => ({ words: f, no: '', name: f, on: false })), onpick: (f) => { if (f) { pe.form(f as (typeof FORMS)[number]); pe.flush(); } } });
   let transpose = $state(false);
-  // MA3 2.4 Shapes: link the phaser to a shape; shape values show ‹grey›, values set here win.
+  // MA3 2.4 Shapes: call a shape on the phaser; shape values show ‹grey›, values set here win.
   const shapeSpec = (): PickSpec => ({ title: 'Shape',
     choices: (show?.shapes ?? []).map((sh) => ({ words: String(sh.id), no: String(sh.id), name: sh.name, on: p?.shape === sh.id })),
     actions: pe.shape ? [{ label: 'Reset to shape', run: () => pe.resetToShape() }, { label: 'Unlink shape', run: () => pe.unlinkShape() }] : [],
-    onpick: (w) => w != null && pe.linkShape(Number(w)) });
+    onpick: (w) => { const sh = show?.shapes?.find((x) => String(x.id) === w); if (sh) void pe.callShape(sh); } });
   // ‹grey› = from the linked shape, not set here.
   const inh = (i: number, f: StepField) => !!p && inherited(p, i, f);
   const run = (fn: () => void) => { fn(); pe.flush(); };

@@ -13,8 +13,8 @@ import { engine } from './engine.svelte';
 import { speedLevel } from './executors';
 import { attributes, stripFixed, circle, rate, freeOf, isIntensity, layerOf, layerValue, shownOf, lineSlot, motionEnd, phaserPresets, presetPhaser, relLayer, setStarts, stepStarts, stepWidth, timeline, wave } from './phaser';
 import { channelOf } from './channels';
-import { hasValues, linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
-import { applyForm, rotate, PAN_TILT_FORMS, type Form } from './phaserForms';
+import { hasValues, joins, linkShape, markOwn, resetToShape, shapeFrom, shapeOf, unlinkShape } from './shapes';
+import { dropAttributes, putShape, rotate, toLayered } from './phaserSteps';
 import { focus } from './focus.svelte';
 import { FEATURE_GROUPS, groupOf, lineFixtures, type FeatureGroup } from './attributes';
 import { untrack } from 'svelte';
@@ -314,67 +314,59 @@ class PhaserEdit {
   }
 
   /**
-   * Starts a new phaser drawn by `f` (Forms pool with no phaser for the
-   * feature group). The form goes onto the picked attribute: the focused
-   * encoder if it belongs to the feature group, else the attributes with
-   * programmer values (MA3: what is active), else Pan + Tilt for 2D forms
-   * and Pan alone for the others on Position, the group's first attribute
-   * elsewhere. Built whole and sent once, so nothing waits on a snapshot.
+   * MA3 Shapes pool: calls a shape. One that brings its own values (Circle,
+   * Sine -50) goes onto its attributes for the selection, whatever feature
+   * group is open. A curve links to the feature group's phaser; with none
+   * running (MA3 does nothing then) it starts two steps on the picked
+   * attribute: the focused encoder, else the attributes with programmer
+   * values, else the feature group's first. False = nothing to call it on.
    */
-  async startForm(f: Form): Promise<number> {
-    const feat = this.featureGroup.attributes;
-    const fid = focus.cur?.id ?? '';
-    const focused = fid.startsWith('enc:') ? fid.slice(4) : '';
-    const pos = feat.includes('Pan') && feat.includes('Tilt');
-    let attrs = feat.includes(focused) ? [focused] : this.#touched();
-    if (pos && PAN_TILT_FORMS.includes(f)) attrs = ['Pan', 'Tilt'];
-    if (!attrs.length) attrs = pos ? (['Rectangle', 'Random'].includes(f) ? ['Pan', 'Tilt'] : ['Pan']) : [feat[0] ?? 'Dimmer'];
-    // Position: relative around where the fixtures point, 20 BPM, a 4-beat
-    // cycle (the MA3 circle's 12 s). Else an absolute wave, a beat a cycle.
-    const rel = attrs.every((a) => a === 'Pan' || a === 'Tilt');
-    const [lo, hi] = defaultSwing(attrs[0], rel);
-    // MA3 has one phaser in the programmer: a programmer phaser already on
-    // the selection (e.g. Dimmer steps) takes the form, on its own timing.
-    // Its other attributes are read again at the form's step starts.
-    const own = this.#selectionPhaser();
-    if (own !== null) {
-      this.chosen = { prog: own };
+  async callShape(sh: Shape): Promise<boolean> {
+    const own = hasValues(sh), feat = this.featureGroup.attributes;
+    const editsPreset = this.ref !== null && 'preset' in this.ref && this.chosen !== null;
+    const running = !!this.phaser && (this.hasFeaturePhaser || editsPreset);
+    const curve = !own && !sh.random;
+    if (running && curve) {
+      const mine = this.attrs.filter((a) => feat.includes(a));
+      this.update((q) => linkShape(q, sh, mine.length ? mine : undefined));
+      this.flush();
+      return true;
+    }
+    if (!running && !engine.snap?.state.programmer.selection.length) return false;
+    const fid = focus.cur?.id ?? '', focused = fid.startsWith('enc:') ? fid.slice(4) : '';
+    const pos = (a: string) => a === 'Pan' || a === 'Tilt';
+    let attrs: string[];
+    if (own) attrs = sh.attributes ?? [];
+    else if (running) attrs = this.attrs.filter((a) => feat.includes(a) && this.on(a));
+    else attrs = feat.includes(focused) ? [focused] : this.#touched();
+    if (!attrs.length) attrs = sh.random && feat.includes('Pan') ? ['Pan', 'Tilt'] : [feat[0] ?? 'Dimmer'];
+    const moving = attrs.filter((a) => running && this.attrs.includes(a));
+    // Position moves around where the fixtures point, unless it already runs absolute.
+    const rel = moving.length ? this.relOf(moving[0]) : attrs.every(pos);
+    // MA3 has one phaser in the programmer: one already on the selection
+    // takes the shape, unless the shared steps would bend what else it moves.
+    const join = running ? null : this.#selectionPhaser();
+    const target = running ? this.phaser : join === null ? null : this.programmerLines.find((x) => 'prog' in x.ref && x.ref.prog === join)?.phaser;
+    if (!target || !joins(target, sh, attrs)) {
+      if (moving.length) { this.update((q) => dropAttributes(q, attrs)); this.flush(); }
+      const [lo, hi] = defaultSwing(attrs[0], rel);
+      const base: Phaser = rel ? circle(0, '') : wave(0, '', attrs[0], lo, hi);
+      base.steps = [lo, hi].map((v) => ({ values: Object.fromEntries(attrs.map((a) => [a, v])), accel: -1, decel: -1 }));
+      // Position: the MA3 circle's 12 s a cycle; anything else a beat.
+      base.measure = rel ? 4 : 1;
+      putShape(base, sh, attrs, rel);
+      await this.#apply(base, attrs[0]);
+      return true;
+    }
+    if (join !== null) {
+      this.chosen = { prog: join };
       this.#layer = null; this.#view = null; this.#both = null;
       this.chosenAttr = attrs[0];
-      this.update((q) => { if (!rel) toLayered(q); unlinkShape(q); applyForm(q, f, attrs, rel, (hi - lo) / 2); });
-      this.flush();
-      this.step = 0;
-      return own;
     }
-    const base: Phaser = rel ? { ...circle(0, ''), steps: [] } : wave(0, '', attrs[0], 0, 0);
-    base.steps = [lo, hi].map((v) => ({ values: Object.fromEntries(attrs.map((a) => [a, v])), accel: -1, decel: -1, ...(rel ? { width: 2 } : {}) }));
-    applyForm(base, f, attrs, rel);
-    return this.#apply(base, attrs[0]);
-  }
-
-  /**
-   * Starts a phaser from a shape (Shapes pool with only a selection). A shape
-   * with its own movement uses its steps on its attributes; a curve swings the
-   * picked attribute between two values. Built whole and sent once.
-   */
-  async startShape(sh: Shape): Promise<number> {
-    const own = hasValues(sh);
-    const feat = this.featureGroup.attributes, fid = focus.cur?.id ?? '';
-    const focused = fid.startsWith('enc:') ? fid.slice(4) : '';
-    let attrs = own ? (sh.attributes ?? []) : feat.includes(focused) ? [focused] : this.#touched();
-    if (!attrs.length) attrs = [feat[0] ?? 'Dimmer'];
-    const rel = attrs.every((a) => a === 'Pan' || a === 'Tilt');
-    const [lo, hi] = defaultSwing(attrs[0], rel);
-    const base: Phaser = rel ? circle(0, '') : { ...wave(0, '', attrs[0], lo, hi), measure: null };
-    base.steps = sh.steps.map((s, i) => ({
-      // Relative only (Circle): the phaser's own values are the offsets.
-      ...(own && s.values ? { relative: { ...s.relative } } : {}),
-      values: own ? { ...(s.values ?? s.relative) } : Object.fromEntries(attrs.map((a) => [a, i % 2 ? hi : lo])),
-      accel: s.accel, decel: s.decel, width: s.width, transition: s.transition,
-    }));
-    linkShape(base, sh);
-    if (own) base.steps.forEach((s, i) => (s.ease = { ...sh.steps[i].ease }));
-    return this.#apply(base, attrs[0]);
+    this.update((q) => putShape(q, sh, attrs, rel));
+    this.flush();
+    this.step = 0;
+    return true;
   }
 
   /** The phaser as the editor shows it: local edits first, then the engine's. */
@@ -818,29 +810,6 @@ class PhaserEdit {
   }
   /** Adds a point after the selected step in the absolute or relative layer (2D tool row). */
   addPoint(rel: boolean) { this.#layer = rel ? 'rel' : 'abs'; this.addStep(); }
-  /** MA3 Forms: new steps for the edited attributes in the edited layer. */
-  form(f: Form) {
-    // 2D: Circle / Figure 8 draw on Pan + Tilt; other forms only go onto
-    // the axes the phaser moves (MA3: a generic shape lands on the active
-    // attributes), so Sine on a Pan-only phaser stays Pan only.
-    const moved = ['Pan', 'Tilt'].filter((a) => this.attrs.includes(a));
-    const twoD = PAN_TILT_FORMS.includes(f) || !moved.length ? ['Pan', 'Tilt'] : moved;
-    // 1D: only the encoder bar's feature group (a Sine picked on Position
-    // must not reshape the Dimmer steps of the same phaser), and 2D forms
-    // always go onto Pan + Tilt.
-    const feat = this.featureGroup.attributes;
-    const inFeat = this.attrs.filter((a) => feat.includes(a));
-    const oneD = inFeat.length ? inFeat : [this.attr];
-    const pick = this.view === '2d' || PAN_TILT_FORMS.includes(f) ? twoD : this.view === 'curve' ? oneD : [this.attr];
-    const attrs = pick.filter((a) => this.on(a));
-    if (!attrs.length) return;
-    // The layer those attributes run in (a dimmer absolute, a position relative).
-    const moving = attrs.filter((a) => this.attrs.includes(a));
-    const rel = this.view === '2d' ? this.relative : moving.length ? this.relOf(moving[0]) : attrs.every((a) => a === 'Pan' || a === 'Tilt');
-    // New steps with their own curves: a linked shape would write over them.
-    this.update((q) => { if (!rel && q.mode === 'relative') toLayered(q); unlinkShape(q); applyForm(q, f, attrs, rel); });
-    this.step = 0;
-  }
   /** Rotates the Pan/Tilt shape of the edited layer. */
   rotateBy(deg: number) { const rel = this.relative; this.update((q) => rotate(q, deg, rel)); }
   /** Accel / Decel of `a` at step `i` (per attribute if the step has one). */
@@ -1014,14 +983,6 @@ class PhaserEdit {
   }
   /** The shape the edited phaser is linked to, if any. */
   readonly shape = $derived.by(() => shapeOf(engine.show, this.phaser?.shape));
-  /** MA3: calling a shape links the edited phaser to it (hand-set curves are replaced). */
-  linkShape(id: number) {
-    const sh = shapeOf(engine.show, id);
-    if (!sh) return false;
-    this.update((q) => linkShape(q, sh));
-    this.flush();
-    return true;
-  }
   /** Drops what was set by hand in a linked phaser (MA3 Reset to shape). */
   resetToShape() {
     const sh = this.shape;
@@ -1205,13 +1166,6 @@ class PhaserEdit {
   }
 }
 
-const round3 = (v: number) => Math.round(v * 1000) / 1000;
-/** Turns a relative-mode phaser into an absolute one whose steps keep their values in the relative layer. */
-function toLayered(q: Phaser) {
-  if (q.mode !== 'relative') return;
-  for (const s of q.steps) { s.relative = { ...s.values, ...(s.relative ?? {}) }; s.values = {}; }
-  q.mode = 'absolute';
-}
 /** Writes `a` at step `i` in the absolute or relative layer (MA3: one step can hold both). */
 function putLayer(q: Phaser, i: number, a: string, rel: boolean, v: number) {
   const s = q.steps[i];
@@ -1248,3 +1202,5 @@ function defaultSwing(a: string, relative: boolean): [number, number] {
 }
 
 export const phaserEdit = new PhaserEdit();
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000;

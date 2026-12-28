@@ -176,7 +176,7 @@ add(['align', 'ali'], { verb: 'align' });
 add(['block', 'blo'], { verb: 'block' });
 add(['unblock', 'unb'], { verb: 'unblock' });
 add(['cook'], { verb: 'cook' });
-// MA3 Lock / Unlock (pool objects); Pult locks views so far.
+// MA3 Lock / Unlock (pool objects); Pult locks views and shapes so far.
 add(['lock', 'loc'], { verb: 'lock' });
 add(['unlock', 'unl'], { verb: 'unlock' });
 add(['set'], { verb: 'set' });
@@ -1731,7 +1731,8 @@ export function plan(p: Parsed, ctx: Context): Plan {
     }
 
     case 'lock': case 'unlock': {
-      if (first?.kind !== 'view') throw new Error(`${p.verb === 'lock' ? 'Lock' : 'Unlock'} View <n> (Pult locks views so far)`);
+      if (first?.kind === 'shape') return { commands: expand(first).map((id) => ({ cmd: 'edit', op: 'lock_shape', id, lock: p.verb === 'lock' }) as Command) };
+      if (first?.kind !== 'view') throw new Error(`${p.verb === 'lock' ? 'Lock' : 'Unlock'} View <n> or Shape <n> (Pult locks views and shapes so far)`);
       return { commands: [], view: { op: 'lock', ids: expand(first), lock: p.verb === 'lock' } };
     }
 

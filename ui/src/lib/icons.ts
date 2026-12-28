@@ -126,7 +126,6 @@ export const ICONS = {
   matricks: L('M7 3H3v18h4M17 3h4v18h-4') + B(7, 6.5, 4.5) + O(13, 7) + O(7.5, 13.5) + B(12.5, 13, 4.5),
   layout: '<rect x="2.5" y="2.5" width="19" height="19" rx="2"/>' + B(6, 6, 4.5) + B(13.5, 9.75, 4.5) + B(6, 13.5, 4.5),
   sine: L('M2 12c2.2-9.5 6.5-9.5 10 0s7.8 9.5 10 0') + dot(12, 12, 3),
-  forms: L('M2 18h4V6h6M18 18h4') + AL('M12 6v12h6V6'),
   knob: L('M6 19.5a9.5 9.5 0 1 1 12 0') + AL('M12 12.5V7') + dot(12, 13, 2.5),
   gobo: '<circle cx="12" cy="12" r="9.5"/>' + dot(12, 7.3, 2) + dot(16.7, 12, 2) + dot(12, 16.7, 2) + dot(7.3, 12, 2),
   color: '<circle cx="12" cy="8.3" r="5.3" fill="var(--acc, currentColor)" stroke="none"/><circle cx="12" cy="8.3" r="5.3"/><circle cx="7.8" cy="15.3" r="5.3"/><circle cx="16.2" cy="15.3" r="5.3"/>',

@@ -27,7 +27,6 @@ import Clock from './Clock.svelte';
 import Decks from './DecksLazy.svelte';
 import Stage3d from './Stage3dLazy.svelte';
 import PhaserEditor from './PhaserEditor.svelte';
-import PhaserForms from './PhaserForms.svelte';
 import ShapesPool from './ShapesPool.svelte';
 import ShapeEditor from './ShapeEditor.svelte';
 import LayoutView from './LayoutView.svelte';
@@ -194,7 +193,6 @@ export const WINDOWS: WindowDef[] = [
     settings: [{ key: 'pool', label: 'Phaser presets', default: true, choices: () => [{ value: true, label: 'Show' }, { value: false, label: 'Hide' }] }] },
   { type: 'shapes', name: 'Shapes', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: ShapesPool },
   { type: 'shape-editor', name: 'Shape editor', min: { w: 3, h: 3 }, body: ShapeEditor },
-  { type: 'phaser-forms', name: 'Phaser forms', min: POOL_MIN, header: 'tile', color: POOL_COLOR.presets, body: PhaserForms, title: () => 'Forms' },
   pool('sequences', 'Sequences', 'sequences'),
   pool('views', 'Views', 'views'),
   // MA3 Layouts pool: tap = show that layout in this screen's Layout views.
@@ -341,7 +339,7 @@ export const PICKER: Record<Exclude<PickTab, 'All'>, PickSection[]> = {
   'Pools': [{ name: 'Pools', items: [
     { type: 'appearances' }, { type: 'groups' }, { type: 'layouts' }, { type: 'macros' }, { type: 'matricks-pool', label: 'MAtricks', allLabel: 'MAtricks pool' }, { type: 'pages' }, { type: 'sequences' }, { type: 'views' },
   ] }, { name: 'Phasers', items: [
-    { type: 'shapes', pult: true }, { type: 'phaser-forms', pult: true },
+    { type: 'shapes', pult: true },
   ] }],
   'Presets': [{ items: [
     { type: 'presets', label: 'Dynamic', settings: { pool: 'dynamic' }, allLabel: 'Presets Dynamic' },

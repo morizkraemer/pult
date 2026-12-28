@@ -99,6 +99,10 @@ export interface Shape {
   nshot?: number | null; direction?: PhaserDirection | null;
   /** Each attribute eased like a sine through its step values (Circle P/T). */
   sine?: boolean;
+  /** Calling it rolls new step values each time (Random). */
+  random?: boolean;
+  /** MA3 Lock: no changes until unlocked (the standard shapes). */
+  lock?: boolean;
 }
 /** MA3 phaser Direction. */
 export type PhaserDirection = 'forward' | 'backward' | 'alternate';
