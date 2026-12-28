@@ -12,7 +12,7 @@
   import { layerValue, unitPosition } from '../lib/phaser';
   import { expandSlots, typeOf } from '../lib/fixtureId';
   import { engine } from '../lib/engine.svelte';
-  import type { Phaser } from '../lib/types';
+  import type { FixtureId, Phaser } from '../lib/types';
 
   let { size, now, small = false }: { size: number; now: number; small?: boolean } = $props();
 
@@ -127,16 +127,18 @@
     const show = engine.show;
     if (!p || !show) return [];
     const { units: fx, count } = expandSlots(show, pe.target.fixtures, 'Pan'), line = { spread: pe.spread, phase: pe.ownPhase }, speed = pe.speed;
+    // NShot over: the phaser lets go of the fixture, it sits at its base.
+    const val = (a: string, x: number | undefined, r: boolean, id: FixtureId, ty?: string) => (x === undefined ? undefined : layerValue(p, a, x, r, id, ty));
     return fx.map(([id, k]) => {
       // In step with the output: the engine's clock, not the browser's.
-      const xp = unitPosition(p, line, id, k, count, pe.previewTime('Pan', now, speed), speed, 'Pan');
-      const xt = unitPosition(p, line, id, k, count, pe.previewTime('Tilt', now, speed), speed, 'Tilt');
+      const xp = unitPosition(p, line, id, k, count, pe.previewTime('Pan', now, speed), speed, 'Pan', pe.previewShot('Pan'));
+      const xt = unitPosition(p, line, id, k, count, pe.previewTime('Tilt', now, speed), speed, 'Tilt', pe.previewShot('Tilt'));
       const ty = typeOf(show, id);
       if (both) {
         const bp = pe.baseAbs('Pan'), bt = pe.baseAbs('Tilt');
-        return { id, x: X((layerValue(p, 'Pan', xp, false, id, ty) ?? bp) + (layerValue(p, 'Pan', xp, true, id) ?? 0)), y: Y((layerValue(p, 'Tilt', xt, false, id, ty) ?? bt) + (layerValue(p, 'Tilt', xt, true, id) ?? 0)) };
+        return { id, x: X((val('Pan', xp, false, id, ty) ?? bp) + (val('Pan', xp, true, id) ?? 0)), y: Y((val('Tilt', xt, false, id, ty) ?? bt) + (val('Tilt', xt, true, id) ?? 0)) };
       }
-      return { id, x: X(layerValue(p, 'Pan', xp, rel, id, ty) ?? nonePan), y: Y(layerValue(p, 'Tilt', xt, rel, id, ty) ?? noneTilt) };
+      return { id, x: X(val('Pan', xp, rel, id, ty) ?? nonePan), y: Y(val('Tilt', xt, rel, id, ty) ?? noneTilt) };
     });
   });
 

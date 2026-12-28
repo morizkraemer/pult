@@ -1957,6 +1957,7 @@ impl EngineState {
     /// Fixture selection with a mode (Replace, Add `+`, Remove `-`, Toggle).
     pub fn select_fixtures(&mut self, show: &Show, fixtures: Vec<FixtureId>, mode: SelectMode) {
         let mode = self.fresh_mode(mode);
+        let before = self.programmer.selection.clone();
         let p = &mut self.programmer;
         match mode {
             SelectMode::Replace => {
@@ -1975,7 +1976,6 @@ impl EngineState {
             SelectMode::Remove => remove_fixtures(show, &mut p.sources, &fixtures),
             SelectMode::Toggle => {
                 // rebuild_selection compares with the selection before.
-                let before = p.selection.clone();
                 for f in fixtures {
                     // A cell counts as selected when its fixture is.
                     let on = p.selection.contains(&f)
@@ -1987,10 +1987,24 @@ impl EngineState {
                     }
                     p.selection = flatten(show, &p.sources);
                 }
-                p.selection = before;
+                p.selection = before.clone();
             }
         }
         self.rebuild_selection(Some(show));
+        self.first_step_on_new_selection(&before, mode);
+    }
+
+    /// A new selection starts at step 1: the first value on it is a plain
+    /// value, not a phaser by accident. Picking the same fixtures again or
+    /// taking some out keeps the step.
+    fn first_step_on_new_selection(&mut self, before: &[FixtureId], mode: SelectMode) {
+        let p = &mut self.programmer;
+        let was: BTreeSet<&FixtureId> = before.iter().collect();
+        let now: BTreeSet<&FixtureId> = p.selection.iter().collect();
+        if (mode == SelectMode::Replace && now != was) || !now.is_subset(&was) {
+            p.phaser_step = 0;
+            p.all_steps = false;
+        }
     }
 
     /// Group selection with a mode. Groups stay groups in the selection.
@@ -2004,6 +2018,7 @@ impl EngineState {
             .group(group)
             .ok_or(StateError::Unknown("group", group))?;
         let mode = self.fresh_mode(mode);
+        let before = self.programmer.selection.clone();
         let p = &mut self.programmer;
         let src = SelectionSource::Group(group);
         match mode {
@@ -2030,6 +2045,7 @@ impl EngineState {
             }
         }
         self.rebuild_selection(Some(show));
+        self.first_step_on_new_selection(&before, mode);
         Ok(())
     }
 
