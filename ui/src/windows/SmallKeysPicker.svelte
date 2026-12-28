@@ -2,7 +2,7 @@
   // Command keys window settings: the full keypad or only chosen keys (lib/smallKeys).
   // Same places as the Keys pop-up, so a key is found where it always is.
   import { screens } from '../lib/screen.svelte';
-  import { placeResized, type WindowSpec } from '../lib/layout';
+  import type { WindowSpec } from '../lib/layout';
   import { LONG, POPUP_PAD, POPUP_PAGES } from '../lib/keysPopup.svelte';
   import { DIGITS, KEYPAD_MIN, ownMode, pickedKeys, toggleKeys } from '../lib/smallKeys';
 
@@ -13,8 +13,7 @@
   /** Back to the full keypad: a window made small for a few keys grows to where it fits, if there is room. */
   function full() {
     screens.setWindowSettings(win.id, { mode: 'full' });
-    const s = screens.screen;
-    screens.moveWindow(win.id, placeResized(win, Math.max(win.w, KEYPAD_MIN.w), Math.max(win.h, KEYPAD_MIN.h), s.grid, s.windows.filter((w) => w.id !== win.id), { w: win.w, h: win.h }));
+    screens.growWindow(win.id, KEYPAD_MIN);
   }
   const allDigits = $derived(DIGITS.every((l) => picked.includes(l)));
 </script>

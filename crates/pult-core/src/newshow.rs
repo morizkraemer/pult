@@ -44,7 +44,8 @@ impl ShowPart {
 
 /// Which part a key of [`Show::ui`] belongs to. Unknown keys are show data.
 pub fn ui_key_part(key: &str) -> ShowPart {
-    if key == "views" || key.starts_with("screen.") {
+    if key == "views" || key.starts_with("screen.") || key.starts_with("saved.") {
+        // Saved window settings (`saved.window.<type>`) go with the windows.
         ShowPart::Views
     } else if key == "rights" {
         ShowPart::LocalSettings
@@ -109,6 +110,10 @@ mod tests {
         let mut s = sample_show();
         s.ui.insert("views".into(), json!([{"id": 1}]));
         s.ui.insert("screen.1".into(), json!({"grid": {}}));
+        s.ui.insert(
+            "saved.window.clock".into(),
+            json!([{"name": "A", "settings": {}}]),
+        );
         s.ui.insert("rights".into(), json!({"2": "playback"}));
         s.ui.insert("macros".into(), json!([1]));
         s.output.sacn_source_name = "Desk".into();
@@ -138,7 +143,7 @@ mod tests {
         assert!(n.groups.is_empty() && n.sequences.is_empty() && n.presets.is_empty());
         assert_eq!(
             n.ui.keys().collect::<Vec<_>>(),
-            ["controllers", "screen.1", "views"]
+            ["controllers", "saved.window.clock", "screen.1", "views"]
         );
         assert_eq!(n.output, Default::default());
     }

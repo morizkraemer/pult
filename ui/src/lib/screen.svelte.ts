@@ -6,8 +6,9 @@ import { withLook } from './appearance';
 import { shiftMoves } from './commandline';
 import { copyPairs, multiMoves, netMoves } from './pools';
 import { engine } from './engine.svelte';
+import { readSaved, savedKey, windowScope, type Saved } from './saved';
 import {
-  firstFreeView, fitScreen, readScreen, readViews, screenFromQuery, screenKey, storeView, newWindowId, NEW_WINDOW_SETTINGS,
+  firstFreeView, fitScreen, placeResized, readScreen, readViews, screenFromQuery, screenKey, storeView, newWindowId, NEW_WINDOW_SETTINGS,
   type Area, type Bars, type ViewAction, type Rect, type ScreenState, type View, type WindowSettings, type WindowSpec, type WindowType,
 } from './layout';
 
@@ -162,6 +163,19 @@ class Screens {
   setWindowSettings(id: string, patch: WindowSettings) {
     this.edit((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, settings: { ...w.settings, ...patch } } : w)) }));
   }
+  /** Loads saved settings (lib/saved): the window becomes exactly that, nothing of its old settings stays. */
+  loadWindowSettings(id: string, settings: WindowSettings) {
+    this.edit((s) => ({ windows: s.windows.map((w) => (w.id === id ? { ...w, settings: { ...settings } } : w)) }));
+  }
+  /** Grows a window that is smaller than its settings now need, where there is room. */
+  growWindow(id: string, min: { w: number; h: number; cells?: number }) {
+    const s = this.screen, win = this.window(id);
+    if (!win || (win.w >= min.w && win.h >= min.h)) return;
+    this.moveWindow(id, placeResized(win, Math.max(win.w, min.w), Math.max(win.h, min.h), s.grid, s.windows.filter((w) => w.id !== id), { w: win.w, h: win.h }));
+  }
+  /** Saved settings of one scope, and writing them back. */
+  saved(scope: string): Saved[] { return readSaved(this.uiMap, scope); }
+  setSaved(scope: string, list: Saved[]) { this.write(savedKey(scope), list.length ? list : null); }
   deleteWindow(id: string) {
     this.edit((s) => ({ windows: s.windows.filter((w) => w.id !== id) }));
     this.popup = null;
@@ -292,7 +306,7 @@ class Screens {
     return [];
   }
 
-  /** A Move renumbered layouts: Layout windows set to one follow, in every view and on every screen. */
+  /** A Move renumbered layouts: Layout windows set to one follow, in every view, on every screen and in saved settings. */
   followLayouts(m: Map<number, number>) {
     const fix = (ws: WindowSpec[]) => {
       let ch = false;
@@ -302,6 +316,9 @@ class Screens {
     const views = this.views.map((v) => { const w = fix(v.windows); return w ? { ...v, windows: w } : v; });
     if (views.some((v, i) => v !== this.views[i])) this.saveViews(views);
     for (const n of this.screenNumbers()) { const s = this.screenOf(n); const w = fix(s.windows); if (w) this.saveScreen({ ...s, windows: w }, n); }
+    const scope = windowScope('layout'), saved = this.saved(scope);
+    const moved = saved.map((x) => { const n = typeof x.settings.layout === 'number' ? m.get(x.settings.layout) : undefined; return n === undefined ? x : { ...x, settings: { ...x.settings, layout: n } }; });
+    if (moved.some((x, i) => x !== saved[i])) this.setSaved(scope, moved);
     const sel = this.selLayout != null ? m.get(this.selLayout) : undefined;
     if (sel !== undefined) this.selectLayout(sel);
   }

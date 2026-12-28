@@ -163,6 +163,16 @@
   let cam = $state.raw<Camera>(untrack(() => readCam(settings.cam)) ?? frame([], 1.6));
   /** False until the user moved the view: it then keeps the whole rig in the picture. */
   let own = $state(untrack(() => !!readCam(settings.cam)));
+  // A view that didn't come from here: saved settings were loaded into this window.
+  let known = untrack(() => settings.cam);
+  $effect(() => {
+    if (settings.cam === known) return;
+    known = settings.cam;
+    clearTimeout(saving);
+    const c = readCam(known);
+    if (c) cam = c;
+    own = !!c;
+  });
   const corners = $derived([...placed.map((p) => toView(p.position)), ...objects.flatMap((o) => {
     const c = toView(o.position), r = turned(o.rotation), s: V3 = [o.size[0] / 2, o.size[2] / 2, o.size[1] / 2];
     return [-1, 1].flatMap((a) => [-1, 1].map((b): V3 => [c[0] + r[0][0] * s[0] * a + r[2][0] * s[2] * b, c[1] + s[1], c[2] + r[0][2] * s[0] * a + r[2][2] * s[2] * b]));
@@ -177,7 +187,7 @@
     clearTimeout(saving);
     saving = setTimeout(saveCam, 1000);
   }
-  function saveCam() { saving = undefined; screens.setWindowSettings(id, { cam: [cam.yaw, cam.pitch, cam.dist, ...cam.target].map((v) => Math.round(v * 100) / 100).join() }); }
+  function saveCam() { saving = undefined; known = [cam.yaw, cam.pitch, cam.dist, ...cam.target].map((v) => Math.round(v * 100) / 100).join(); screens.setWindowSettings(id, { cam: known }); }
   onDestroy(() => clearTimeout(saving));
   const view = (yaw: number, pitch: number) => turn(frame(corners, W / H, yaw, pitch));
   let viewAt = $state<DOMRect | null>(null);

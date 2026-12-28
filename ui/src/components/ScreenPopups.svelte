@@ -4,9 +4,13 @@
   import { engine } from '../lib/engine.svelte';
   import { screens } from '../lib/screen.svelte';
   import { type WindowSettings } from '../lib/layout';
+  import { findSaved, sameSettings, windowScope, withSaved, withoutSaved } from '../lib/saved';
+  import { rights } from '../lib/rights.svelte';
   import { COMMON_SETTINGS, settingValue, windowDef } from '../windows/registry';
   import { PRESET_POOLS } from '../lib/types';
   import AddWindow from './AddWindow.svelte';
+  import PickDropdown from './PickDropdown.svelte';
+  import SavedSettings from './SavedSettings.svelte';
   import ExecutorConfig from './ExecutorConfig.svelte';
   import MacroEditor from './MacroEditor.svelte';
   import AppearanceEditor from './AppearanceEditor.svelte';
@@ -40,6 +44,24 @@
     }
     return out;
   });
+
+  // Save / Load (MA3 window preferences): every window type has its own list.
+  const scope = $derived(win ? windowScope(win.type) : '');
+  const saved = $derived(win ? screens.saved(scope) : []);
+  const defaults = $derived(Object.fromEntries([...(def?.settings ?? []), ...COMMON_SETTINGS].map((d) => [d.key, d.default])));
+  /** The saved settings this window has right now. */
+  const loaded = $derived(saved.find((s) => sameSettings(s.settings, win?.settings ?? {}, defaults)));
+  let saving = $state(false);
+  let loadAt = $state<DOMRect | null>(null);
+  $effect(() => { void (p?.kind === 'settings' && p.window); saving = false; loadAt = null; });
+  function load(name: string | null) {
+    const s = name !== null ? findSaved(saved, name) : undefined;
+    if (!win || !s) return;
+    const id = win.id;
+    screens.loadWindowSettings(id, s.settings);
+    const now = screens.window(id);
+    if (now && def) screens.growWindow(id, def.minOf?.(now) ?? def.min);
+  }
 
   // ---- Store view
   let name = $state('');
@@ -81,8 +103,14 @@
   <!-- A window with a panel or sliders is seen changing: the pop-up opens beside it. -->
   <div class="pop" class:right={beside !== null && beside > 0} class:left={beside !== null && beside <= 0} role="dialog" aria-label="Window settings">
     <div class="ph">Settings · {def?.title?.(win, engine.show) ?? def?.name ?? win.type}<span style="flex:1"></span>
+      {#if rights.canProgram}<button type="button" class="btn" class:on={saving} aria-expanded={saving} title="Save these settings under a name" onclick={() => (saving = !saving)}>Save</button>{/if}
+      <button type="button" class="btn" disabled={!saved.length} title={saved.length ? 'Load saved settings into this window' : 'Nothing saved for this kind of window yet'} onclick={(e) => (loadAt = e.currentTarget.getBoundingClientRect())}>Load</button>
       <button type="button" class="btn red" onclick={() => screens.deleteWindow(win.id)}>Delete window</button>
       <button type="button" class="btn" onclick={close} aria-label="Close"><Icon n="close" /></button></div>
+    {#if saving}<SavedSettings list={saved} current={win.settings ?? {}} start={loaded?.name}
+      onsave={(n, s) => screens.setSaved(scope, withSaved(saved, n, s))} ondelete={(n) => screens.setSaved(scope, withoutSaved(saved, n))} onclose={() => (saving = false)} />{/if}
+    {#if loadAt}<PickDropdown at={loadAt} onclose={() => (loadAt = null)}
+      spec={{ title: 'Load', numbers: false, choices: saved.map((s) => ({ words: s.name, no: '', name: s.name, on: s === loaded })), onpick: load }} />{/if}
     {#if def?.panel}{@const Panel = def.panel}<Panel {win} />{/if}
     {#each sections as sec (sec.name)}
       {#if sec.name}<div class="sec">{sec.name}</div>{/if}
@@ -214,6 +242,7 @@
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
   .row .btn { height: 40px; }
   .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
+  .ph .btn:disabled { opacity: .35; cursor: default; }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
   .row .k { width: 210px; flex: none; color: #d0d0d0; }
