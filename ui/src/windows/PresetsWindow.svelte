@@ -45,7 +45,7 @@
   function swipe(t: Tile, empty: boolean): SwipeTarget {
     const words = `Preset ${pool!.pool}.${t.id}`;
     const p = show?.presets.find((x) => x.kind === kind && presetNumber(x) === t.id);
-    return { words, name: t.label, empty, edit: t.phaser ? () => { ui.line = ''; ui.run(`Edit ${words}`); } : undefined,
+    return { words, name: t.label, empty, edit: true,
       settings: p ? () => (ui.presetSettings = p.id) : undefined };
   }
   function tap(n: number, empty: boolean) {

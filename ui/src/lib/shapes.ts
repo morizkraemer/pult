@@ -85,6 +85,12 @@ export function shapeFrom(p: Phaser, id: number, name: string): Shape {
   };
 }
 
+/** A new shape with nothing drawn yet: two plain steps. */
+export function emptyShape(id: number): Shape {
+  const step = () => ({ width: 1, transition: 1, accel: -1, decel: -1 });
+  return { id, name: `Shape ${id}`, steps: [step(), step()] };
+}
+
 export const shapeOf = (show: Show | null | undefined, id: number | null | undefined) =>
   id == null ? undefined : show?.shapes?.find((s) => s.id === id);
 

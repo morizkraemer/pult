@@ -29,7 +29,8 @@ export interface PoolDef {
   screen: boolean;
   /** Copy onto a taken slot: what the pop-up offers (Merge only where there is something to merge). */
   copyOver: CopyOption[];
-  /** Edit <word> n does something. */
+  /** Edit <word> n opens something (an editor, settings, or a window that follows). On an
+   * empty slot Edit makes the empty object in every pool, with or without this (MA3). */
   edit?: boolean;
   /** Engine edits that delete these (show pools). */
   remove?: (ids: number[], force: boolean) => Record<string, unknown>[];
@@ -39,14 +40,14 @@ const del = (kind: string) => (ids: number[], force: boolean) => ids.map((id) =>
 
 export const POOLS: Record<PoolKind, PoolDef> = {
   group: { kind: 'group', word: 'Group', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], remove: del('group') },
-  preset: { kind: 'preset', word: 'Preset', home: 'show', screen: false, copyOver: ['merge', 'overwrite'] },
+  preset: { kind: 'preset', word: 'Preset', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], edit: true },
   sequence: { kind: 'sequence', word: 'Sequence', home: 'show', screen: false, copyOver: ['merge', 'overwrite'], edit: true, remove: del('sequence') },
   shape: { kind: 'shape', word: 'Shape', home: 'show', screen: true, copyOver: ['overwrite'], edit: true, remove: (ids) => ids.map((id) => ({ op: 'delete_shape', id })) },
   matricks: { kind: 'matricks', word: 'MAtricks', home: 'show', screen: true, copyOver: ['overwrite'], remove: (ids) => [{ op: 'delete_matricks', ids }] },
   appearance: { kind: 'appearance', word: 'Appearance', home: 'show', screen: true, copyOver: ['overwrite'], edit: true, remove: (ids) => [{ op: 'delete_appearances', ids }] },
   view: { kind: 'view', word: 'View', home: 'ui', screen: true, copyOver: ['overwrite'], edit: true },
   macro: { kind: 'macro', word: 'Macro', home: 'ui', screen: true, copyOver: ['overwrite'], edit: true },
-  layout: { kind: 'layout', word: 'Layout', home: 'ui', screen: true, copyOver: ['overwrite'] },
+  layout: { kind: 'layout', word: 'Layout', home: 'ui', screen: true, copyOver: ['overwrite'], edit: true },
 };
 
 export const POOL_KINDS = Object.keys(POOLS) as PoolKind[];

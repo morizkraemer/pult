@@ -5,7 +5,7 @@
 import type { ViewAction } from './layout';
 import { parseSplitTime, type SplitTime } from './calcParse';
 export { parseSplitTime, type SplitTime };
-import { toMatricks, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
+import { NO_MATRICKS, toMatricks, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
 import { MAX_PAGE, visibleExecutor } from './executors';
 import { allSlots, readControllers } from './controllers';
 import { readLayouts } from './layouts';
@@ -14,6 +14,8 @@ export { shiftMoves, type CopyOption };
 import { FEATURE_GROUPS } from './attributes';
 import { cellCount, fid, isCell, modeOf, parts, unitExists } from './fixtureId';
 import { presetPhaser } from './phaser';
+import { staticContent } from './presetSteps';
+import { emptyShape } from './shapes';
 
 export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | 'executor' | 'page' | 'view' | 'viewbutton' | 'macro' | 'shape' | 'layout' | 'master' | 'matricks' | 'appearance';
 export type Verb =
@@ -554,6 +556,30 @@ function poolId(o: ObjRef): number {
   return id;
 }
 
+/** The edit that makes an empty object in a free slot (MA3: Edit on an empty tile). */
+function emptyObject(ctx: Context, kind: Exclude<PoolKind, 'preset'> | 'page', id: number): Command[] {
+  const edit = (op: string, f: Record<string, unknown>) => [{ cmd: 'edit', op, ...f } as Command];
+  switch (kind) {
+    case 'group': return edit('put_group', { group: { id, name: `Group ${id}`, fixtures: [] } });
+    // Tracking on, as for a sequence made by Store.
+    case 'sequence': return edit('put_sequence', { sequence: { id, name: `Sequence ${id}`, cues: [], tracking: true, wrap: true, off_fade: 0, auto_start: true, auto_stop: true } });
+    case 'shape': return edit('put_shape', { shape: emptyShape(id) });
+    case 'matricks': return edit('put_matricks', { matricks: { id, name: `MAtricks ${id}`, matricks: structuredClone(NO_MATRICKS) } });
+    case 'appearance': return edit('put_appearance', { appearance: { id, name: `Appearance ${id}` } });
+    case 'page': return edit('label_page', { page: id, name: '' });
+    default: return []; // views, macros and layouts: the screen makes them
+  }
+}
+
+/** An empty preset for a free address, in the Store settings' Preset Mode. */
+function emptyPreset(ctx: Context, address: string, id: number): Preset {
+  const [pool, number] = address.split('.').map(Number);
+  const kind = PRESET_POOLS.find((x) => x.pool === pool)?.kind;
+  if (!kind || !Number.isInteger(number) || number < 1) throw new Error(`no preset slot ${address}`);
+  const mode = ctx.storeDefaults?.presetMode;
+  return { id, name: `Preset ${address}`, kind, number, content: staticContent(), ...(mode && mode !== 'selective' ? { mode } : {}) };
+}
+
 // ------------------------------------------------------------------ plan ----
 
 export interface Context {
@@ -622,6 +648,10 @@ export interface Plan {
   appearance?: AppearanceAction;
   /** Delete Appearance: ui-map objects that used these lose them. */
   lookGone?: number[];
+  /** Edit on an empty slot: `commands` make the empty object, then its editor opens. */
+  created?: boolean;
+  /** Edit on a preset without a phaser: open its settings pop-up (preset id). */
+  editPreset?: number;
   /** Open this preset's phaser in the phaser editor (preset id). */
   editPhaser?: number;
   /** Stage a patch change in the Patch draft (Fixture 301 Patch 1.15). */
@@ -1126,7 +1156,23 @@ export function plan(p: Parsed, ctx: Context): Plan {
     case 'clear': return { commands: [{ cmd: 'clear' }] };
     case 'oops': return { commands: [{ cmd: 'oops' }] };
     case 'edit': {
-      if (first && isPool(first.kind) && POOLS[first.kind].screen && POOLS[first.kind].edit) return { commands: [], pool: { kind: first.kind, op: 'edit', id: poolId(first) } };
+      if (first?.kind === 'page') {
+        const page = pageOf(ctx, first, p.label);
+        if (ctx.show.pages?.some((x) => x.number === page) || ctx.show.executors.some((x) => x.page === page)) throw new Error(`Page ${page} has no editor yet`);
+        return { commands: emptyObject(ctx, 'page', page), created: true };
+      }
+      if (first && isPool(first.kind) && first.kind !== 'preset') {
+        const kind = first.kind, id = poolId(first), def = POOLS[kind];
+        // MA3: Edit on an empty slot makes the object, then opens its editor.
+        // Views, macros and layouts are the screen's: it makes them (ui.svelte.ts verbs).
+        const make = def.home === 'show' && !poolItems(kind, ctx.show)?.some((x) => x.id === id);
+        if (!def.edit && !make) throw new Error(`${def.word} ${id} has no editor yet`);
+        return {
+          commands: make ? emptyObject(ctx, kind, id) : [],
+          ...(make ? { created: true } : {}),
+          ...(kind === 'sequence' ? { selectSequence: id, editSequence: id } : def.edit ? { pool: { kind, op: 'edit' as const, id } } : {}),
+        };
+      }
       if (first?.kind === 'executor') {
         const e = findExecutor(ctx, first.spans[0].from);
         if (!e) throw new Error(`executor ${first.spans[0].from} is empty`);
@@ -1138,18 +1184,15 @@ export function plan(p: Parsed, ctx: Context): Plan {
         if (!ctx.show.sequences.find((s) => s.id === sequence)?.cues.some((c) => c.number === number)) throw new Error(`no cue ${number} in sequence ${sequence}`);
         return { commands: [], editCue: { sequence, number } };
       }
-      if (first?.kind === 'sequence') {
-        const id = single(first);
-        if (!ctx.show.sequences.some((s) => s.id === id)) throw new Error(`no sequence ${id}`);
-        return { commands: [], selectSequence: id, editSequence: id };
-      }
-      if (first?.kind !== 'preset') throw new Error('Edit what? Edit Cue <n>, Edit Sequence <n>, Edit Preset <pool.n>, Edit Executor <n> or Edit Macro <n>');
+      if (first?.kind !== 'preset') throw new Error('Edit what? A cue, an executor or a pool object, such as Edit Cue 2 or Edit Macro 3');
       // MA3: phasers are stored in presets; Edit on one opens its phaser.
       const ref = poolRef(presetRef(first), ctx.presetKind);
       const hit = ctx.show.presets.find((x) => presetAddress(x) === ref);
-      if (!hit) throw new Error(`no preset ${ref}`);
-      if (!presetPhaser(hit)) throw new Error(`preset ${ref} holds no phaser; apply it, change values and Update to edit it`);
-      return { commands: [], editPhaser: hit.id };
+      if (!hit) {
+        const id = Math.max(0, ...ctx.show.presets.map((x) => x.id)) + 1;
+        return { commands: [{ cmd: 'edit', op: 'put_preset', preset: emptyPreset(ctx, String(ref), id) }], created: true, editPreset: id };
+      }
+      return { commands: [], ...(presetPhaser(hit) ? { editPhaser: hit.id } : { editPreset: hit.id }) };
     }
 
     case 'store': {

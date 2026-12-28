@@ -12,14 +12,15 @@ describe('Swipey keys', () => {
     expect(keyAt(-500, -500)).toBe('assign');
     expect(keyAt(CELL.w, CELL.h)).toBe('settings');
   });
-  it('an empty slot only stores; the rest depends on the object', () => {
+  it('an empty slot takes Store and Edit (MA3); the rest depends on the object', () => {
     expect(enabled(t({ empty: true }), 'store')).toBe(true);
+    expect(enabled(t({ empty: true }), 'edit')).toBe(true);
     expect(enabled(t({ empty: true }), 'label')).toBe(false);
     expect(enabled(t(), 'delete')).toBe(true);
     expect(enabled(t(), 'assign')).toBe(false);
     expect(enabled(t({ assignable: true }), 'assign')).toBe(true);
     expect(enabled(t(), 'edit')).toBe(false);
-    expect(enabled(t({ edit: () => {} }), 'edit')).toBe(true);
+    expect(enabled(t({ edit: true }), 'edit')).toBe(true);
     expect(enabled(t({ noMove: 'running' }), 'move')).toBe(false);
   });
   it('the block stays on screen', () => {

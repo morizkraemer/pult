@@ -75,8 +75,27 @@ describe('selection', () => {
   it('Edit Preset opens a phaser preset in the editor', () => {
     const withPh = { ...show, presets: [...show.presets, { id: 12, name: 'Wave', kind: 'all' as const, number: 3, content: { id: 0, name: 'Wave', bpm: 60, steps: [{ values: { Dimmer: 1 } }, { values: { Dimmer: 0 } }] } }] };
     expect(plan(parse('Edit Preset 21.3'), ctx({ show: withPh }))).toEqual({ commands: [], editPhaser: 12 });
-    expect(() => run('Edit Preset 4.4')).toThrow('holds no phaser');
-    expect(() => run('Edit Preset 4.9')).toThrow('no preset');
+    // Without a phaser: its settings.
+    expect(run('Edit Preset 4.4')).toEqual({ commands: [], editPreset: 4 });
+  });
+  it('Edit on an empty slot makes the empty object, then opens it (MA3)', () => {
+    const made = (t: string, o?: Partial<Context>) => { const p = run(t, o); expect(p.created).toBe(true); return p; };
+    // Empty whatever is selected.
+    expect(made('Edit Group 5', { selection: [1, 2] }).commands).toEqual([{ cmd: 'edit', op: 'put_group', group: { id: 5, name: 'Group 5', fixtures: [] } }]);
+    expect(() => run('Edit Group 1')).toThrow('no editor');
+    const p = made('Edit Preset 4.9');
+    expect(p.editPreset).toBe(10);
+    expect(p.commands[0]).toMatchObject({ op: 'put_preset', preset: { id: 10, kind: 'color', number: 9 } });
+    const s = made('Edit Sequence 3');
+    expect(s).toMatchObject({ editSequence: 3, selectSequence: 3 });
+    expect(s.commands[0]).toMatchObject({ op: 'put_sequence', sequence: { id: 3, cues: [] } });
+    expect(made('Edit MAtricks 2')).toMatchObject({ commands: [{ op: 'put_matricks' }] });
+    expect(made('Edit Shape 2')).toMatchObject({ commands: [{ op: 'put_shape' }], pool: { kind: 'shape', op: 'edit', id: 2 } });
+    expect(made('Edit Appearance 2')).toMatchObject({ commands: [{ op: 'put_appearance' }], pool: { kind: 'appearance', op: 'edit', id: 2 } });
+    expect(made('Edit Page 4').commands).toEqual([{ cmd: 'edit', op: 'label_page', page: 4, name: '' }]);
+    expect(() => run('Edit Page 2')).toThrow('no editor');
+    // The screen makes these.
+    expect(run('Edit Layout 2')).toEqual({ commands: [], pool: { kind: 'layout', op: 'edit', id: 2 } });
   });
   it('rejects unknown groups', () => {
     expect(() => run('Group 9')).toThrow('no group 9');

@@ -181,7 +181,10 @@ class Ui {
       return false;
     }
     try {
+      const before = engine.show;
       for (const c of p.commands) await engine.send(c);
+      // A new object's editor opens on the object, so wait until the show has it.
+      for (let i = 0; p.created && engine.show === before && i < 50; i++) await new Promise((r) => setTimeout(r, 20));
       if (p.follow) await this.follow(p.follow);
       this.note = undefined;
       if (p.view) this.note = screens.act(p.view) || undefined;
@@ -192,6 +195,7 @@ class Ui {
       if (p.selectSequence !== undefined) this.selectSequence(p.selectSequence);
       if (p.editExecutor !== undefined) screens.popup = { kind: 'executor' };
       if (p.editSequence !== undefined) screens.popup = { kind: 'sequence', id: p.editSequence };
+      if (p.editPreset !== undefined) this.presetSettings = p.editPreset;
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.copyAsk) {
         this.copyAsk = { ...p.copyAsk, text: text.replace(/\s+\/(merge|overwrite|swap)\b/gi, ''), verb: tokenize(text)[0]?.toLowerCase().startsWith('mo') ? 'Move' : 'Copy' };
@@ -254,6 +258,12 @@ class Ui {
       // MA3: selects the layout; Layout views set to "Selected" follow, fixed ones keep theirs.
       call: (id) => { if (!readLayouts(engine.show?.ui).some((l) => l.id === id)) throw new Error(`no layout ${id}`); screens.selectLayout(id); },
       store: (id, name) => this.storeLayout(need(id, 'Layout'), name),
+      // Selects it, so Layout views set to "Selected" show it; an empty slot gets an empty layout first (MA3).
+      edit: async (id) => {
+        const ls = readLayouts(engine.show?.ui);
+        if (!ls.some((l) => l.id === id)) await this.saveLayouts([...ls, { id, name: `Layout ${id}`, items: [] }].sort((x, y) => x.id - y.id));
+        screens.selectLayout(id);
+      },
     },
     shape: {
       // MA3: calling a shape links the edited phaser to it.

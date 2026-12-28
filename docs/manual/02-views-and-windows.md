@@ -344,10 +344,19 @@ keys. Number fields open the calculator instead.
 
 ## Swipey: press and hold on a tile
 
-Hold a pool tile (group, preset, sequence, view, macro, shape) and slide onto
+Hold a pool tile and slide onto
 one of the keys that appear around your finger, then let go: **Assign, Store,
-Edit, Copy, Label, Move, Delete, Settings**. Right-click with a mouse does
-**Edit**. Copy, Move and Assign then wait for a tap on the target.
+Edit, Copy, Label, Move, Delete, Settings**. Copy, Move and Assign then wait for
+a tap on the target.
+
+There are four ways to **Edit** a tile, and all do the same: **Edit** in this
+menu, the **Edit** key and a tap, a right-click with a mouse, or two fingers
+(hold one finger on the tile, tap anywhere with a second, let go of both; a
+second finger on an executor plays it instead). Edit opens the object's editor
+or settings; a layout is selected. Groups, MAtricks and pages have no editor yet.
+
+On an empty tile, Edit makes an empty object first, whatever is selected or in
+the programmer, and then opens it.
 
 Executors have no Swipey: hold an executor to turn on Setup mode (then tap it
 to open its settings), or right-click it to open its settings straight away.

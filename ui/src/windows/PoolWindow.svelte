@@ -65,7 +65,7 @@
   // Swipey: what each keyword means for this pool's objects.
   function swipe(t: Tile, empty: boolean): SwipeTarget {
     const words = `${word} ${t.id}`;
-    const base = { words, name: t.label, empty };
+    const base = { words, name: t.label, empty, edit: POOLS[POOL_OF[kind]].edit };
     switch (kind) {
       case 'groups': {
         const used = prog?.sources?.some((s) => 'group' in s && s.group === t.id);
@@ -76,13 +76,11 @@
         const page = engine.snap?.state.page ?? 1;
         const e = execs.find((x) => x.page === page) ?? execs[0];
         return { ...base, assignable: true, noMove: running.has(t.id) ? 'it is running' : undefined,
-          // Edit: select it; the sequence sheet and tracking sheet follow the selected sequence.
-          edit: () => { ui.selectSequence(t.id); ui.echo = { text: `${words} selected: the Sequence sheet shows it`, error: false }; },
           settings: e ? () => openExecutor(e.id) : undefined };
       }
       case 'views': {
         const view = () => { screens.popup = { kind: 'view', id: t.id }; };
-        return { ...base, assignable: true, edit: view, settings: view, noMove: screens.isLocked(t.id) ? 'it is locked' : undefined };
+        return { ...base, assignable: true, settings: view, noMove: screens.isLocked(t.id) ? 'it is locked' : undefined };
       }
       case 'layouts':
         return { ...base, assignable: true };

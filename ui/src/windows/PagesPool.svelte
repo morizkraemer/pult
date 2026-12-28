@@ -7,6 +7,7 @@
   import { cellsContext, layoutPx } from '../lib/winSize';
   import { engine } from '../lib/engine.svelte';
   import { ui } from '../lib/ui.svelte';
+  import type { SwipeTarget } from '../lib/swipey.svelte';
   import { pageList } from '../lib/executors';
   import PageSelector from '../components/PageSelector.svelte';
   import Pool from '../components/Pool.svelte';
@@ -33,6 +34,8 @@
   const tiles = $derived<Tile[]>(pages.filter((p) => p.executors || p.name || p.number === current)
     .map((p) => ({ id: p.number, label: p.name || `Page ${p.number}`, look: findLook(engine.show, engine.show?.pages?.find((x) => x.number === p.number)?.appearance), state: p.number === current ? 'sel' : '', cls: p.running ? 'running' : '' })));
 
+  const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Page ${t.id}`, name: t.label, empty });
+
   function tap(n: number) {
     ui.object(`Page ${n}`, () => engine.fire({ cmd: 'page', page: n }));
     onPicked?.();
@@ -42,7 +45,7 @@
 {#snippet dot(t: Tile)}{#if t.cls === 'running'}<span class="dot" title="Sequences running on this page"></span>{/if}{/snippet}
 
 {#if head}
-  <Pool title="Pages" bare {head} {tiles} columns={0} onTap={(n) => tap(n)} extra={dot} />
+  <Pool title="Pages" bare {head} {tiles} columns={0} onTap={(n) => tap(n)} {swipe} extra={dot} />
 {:else}
 <div class="pp sz-{size}" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if size === 's'}

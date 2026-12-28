@@ -6,6 +6,7 @@
   import { shapeEdit } from '../lib/shapeEdit.svelte';
   import { shapePath } from '../lib/shapeCurve';
   import { ui } from '../lib/ui.svelte';
+  import type { SwipeTarget } from '../lib/swipey.svelte';
   import type { PoolHead } from '../lib/layout';
   import type { Tile } from '../lib/types';
   import Pool from '../components/Pool.svelte';
@@ -17,6 +18,8 @@
   const hasSel = $derived((engine.snap?.state.programmer.selection.length ?? 0) > 0);
   const tiles = $derived<Tile[]>(shapes.map((s) => ({ id: s.id, label: s.name || `Shape ${s.id}`, state: linked === s.id ? 'sel' : '', cls: shapeEdit.id === s.id && linked !== s.id ? 'ed' : '' })));
   const byId = $derived(new Map(shapes.map((s) => [s.id, s])));
+
+  const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Shape ${t.id}`, name: t.label, empty, edit: true });
 
   function tap(id: number, empty: boolean) {
     if (!empty) shapeEdit.choose(id);
@@ -32,7 +35,7 @@
   {#if s}<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true"><path d={shapePath(s, 34, 16, 2, 32)} /></svg>{/if}
 {/snippet}
 
-<Pool title="Shapes" bare {head} {tiles} columns={0} minSlots={12} onTap={tap} extra={curve} />
+<Pool title="Shapes" bare {head} {tiles} columns={0} minSlots={12} onTap={tap} {swipe} extra={curve} />
 
 <style>
   path { fill: none; stroke: var(--phaser, #b79be8); stroke-width: 1.5; }

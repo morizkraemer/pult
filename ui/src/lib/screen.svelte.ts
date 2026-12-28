@@ -371,7 +371,8 @@ class Screens {
       case 'lock': return this.lockViews(a.ids, a.lock);
       case 'moveButton': case 'copyButton': return this.moveButton(a.from, a.to, a.op === 'copyButton');
       case 'edit':
-        if (!this.views.some((v) => v.id === a.id)) throw new Error(`no view ${a.id}`);
+        // MA3: Edit on an empty slot makes the view, with no windows; the screen stays as it is.
+        if (!this.views.some((v) => v.id === a.id)) this.saveViews(storeView(this.views, a.id, undefined, { ...this.stored, windows: [] }));
         this.popup = { kind: 'view', id: a.id };
         return;
     }

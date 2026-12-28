@@ -35,8 +35,9 @@ export interface SwipeTarget {
   assignable?: boolean;
   /** Why the object can't be moved now (running, in the programmer), if so. */
   noMove?: string;
-  /** What Edit and Settings do for this object, where they mean something. */
-  edit?: () => void;
+  /** `Edit <words>` opens something for this object (POOLS edit). On an empty tile Edit always works: it makes the object (MA3). */
+  edit?: boolean;
+  /** What Settings does for this object, where it means something. */
   settings?: () => void;
   /** Own keys instead of the pool keywords: 8 slots in compass order
    * NW, N, NE, W, E, SW, S, SE; null leaves a slot empty. */
@@ -69,7 +70,7 @@ export function cells(t: SwipeTarget): (SwipeCell | null)[] {
 
 /** Whether a keyword applies to the object. */
 export function enabled(t: SwipeTarget, k: SwipeKey): boolean {
-  if (t.empty) return k === 'store';
+  if (t.empty) return k === 'store' || k === 'edit';
   switch (k) {
     case 'assign': return !!t.assignable;
     case 'edit': return !!t.edit;
@@ -136,7 +137,8 @@ class Swipey {
     if (!enabled(t, k)) return;
     switch (k) {
       case 'store': ui.line = ''; await ui.run(`Store ${t.words}`); return;
-      case 'edit': t.edit?.(); return;
+      // The same command as the Edit key and a tap.
+      case 'edit': ui.line = ''; await ui.run(`Edit ${t.words}`); return;
       case 'settings': t.settings?.(); return;
       case 'label': this.labelling = { target: t, name: t.name }; return;
       case 'delete': this.confirm = t; return;
@@ -174,6 +176,66 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && swipey.open) swipey.close(); });
 }
 
+/** The first finger rests on the tile this long before a second one counts:
+ * two hands tapping tiles quickly stay two taps. */
+export const TWO_FINGER_MS = 150;
+/** A finger that moves further than this drags; it doesn't tap. */
+const TAP_SLOP = 16;
+/** Executor faders, knobs and keys: a second finger there plays the show. */
+const PLAYS = '[data-fslot], [data-kslot], [data-bslot]';
+
+/**
+ * MA3 2 Finger Edit: one finger holds the tile, a second taps anywhere on
+ * the screen, both let go. Call it when the first finger lands; `begin` runs
+ * when the second lands, `done` when both are up. The second finger's touch
+ * does nothing else. Returns a function that stops listening.
+ */
+export function twoFingerEdit(first: PointerEvent, begin: () => void, done: () => void): () => void {
+  const t0 = performance.now();
+  const down = new Set([first.pointerId]);
+  let second: { id: number; x: number; y: number } | null = null;
+  let ok = true;
+  const eat = (e: Event) => { e.stopImmediatePropagation(); e.preventDefault(); };
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch' || e.pointerId === first.pointerId) return;
+    if (!second) {
+      if (performance.now() - t0 < TWO_FINGER_MS || (e.target as Element | null)?.closest?.(PLAYS)) return;
+      second = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      begin();
+    } else ok = false; // a third finger: something else
+    down.add(e.pointerId);
+    eat(e);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!second || !down.has(e.pointerId)) return;
+    const from = e.pointerId === second.id ? second : { x: first.clientX, y: first.clientY };
+    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > TAP_SLOP) ok = false;
+  };
+  const onEnd = (e: PointerEvent) => {
+    if (!down.delete(e.pointerId)) return;
+    if (e.type === 'pointercancel') ok = false;
+    if (down.size) return;
+    const run = second && ok;
+    stop();
+    if (!second) return;
+    // The browser may still send a click for either finger.
+    window.addEventListener('click', eat, true);
+    setTimeout(() => window.removeEventListener('click', eat, true), 100);
+    if (run) done();
+  };
+  const stop = () => {
+    window.removeEventListener('pointerdown', onDown, true);
+    window.removeEventListener('pointermove', onMove, true);
+    window.removeEventListener('pointerup', onEnd, true);
+    window.removeEventListener('pointercancel', onEnd, true);
+  };
+  window.addEventListener('pointerdown', onDown, true);
+  window.addEventListener('pointermove', onMove, true);
+  window.addEventListener('pointerup', onEnd, true);
+  window.addEventListener('pointercancel', onEnd, true);
+  return stop;
+}
+
 /**
  * Svelte action for a pool tile. `get` returns the tile's object, or null
  * where it has no Swipey. A quick tap stays a normal click.
@@ -183,7 +245,13 @@ export function swipeTile(node: HTMLElement, get: () => SwipeTarget | null) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let start: { x: number; y: number; id: number; type: string } | null = null;
   let swallow = false;
+  let endTwo: (() => void) | null = null;
 
+  // Runs even where the menu greys Edit out, so the command line says why.
+  const edit = () => {
+    const t = getT();
+    if (t && !t.keys && rights.canProgram) { ui.line = ''; void ui.run(`Edit ${t.words}`); }
+  };
   const openNow = () => {
     clearTimeout(timer);
     const t = getT();
@@ -195,6 +263,16 @@ export function swipeTile(node: HTMLElement, get: () => SwipeTarget | null) {
     start = { x: e.clientX, y: e.clientY, id: e.pointerId, type: e.pointerType };
     try { node.setPointerCapture(e.pointerId); } catch { /* not supported */ }
     timer = setTimeout(openNow, HOLD_MS);
+    if (e.pointerType === 'touch') {
+      endTwo?.();
+      endTwo = twoFingerEdit(e, () => {
+        // The second finger is down: this is an Edit now, not a tap or a swipe.
+        clearTimeout(timer);
+        start = null;
+        swallow = true;
+        if (swipey.open) swipey.close();
+      }, () => { edit(); });
+    }
   };
   const move = (e: PointerEvent) => {
     if (!start || e.pointerId !== start.id) return;
@@ -213,11 +291,11 @@ export function swipeTile(node: HTMLElement, get: () => SwipeTarget | null) {
   const cancel = () => { clearTimeout(timer); start = null; if (swipey.open) swipey.close(); };
   // After a swipe the browser still sends a click; it isn't a tap.
   const click = (e: MouseEvent) => { if (swallow) { swallow = false; e.stopImmediatePropagation(); e.preventDefault(); } };
-  // Right-click = Edit, as on MA3 onPC (its two-finger edit).
+  // Right-click = Edit, as on MA3 onPC. A long press on touch sends one too: that is the hold, not an Edit.
   const context = (e: MouseEvent) => {
     e.preventDefault();
-    const t = getT();
-    if (t && rights.canProgram && enabled(t, 'edit')) void swipey.run(t, 'edit');
+    if ((e as PointerEvent).pointerType === 'touch') return;
+    edit();
   };
   node.addEventListener('pointerdown', down);
   node.addEventListener('pointermove', move);
@@ -229,6 +307,7 @@ export function swipeTile(node: HTMLElement, get: () => SwipeTarget | null) {
     update(g: () => SwipeTarget | null) { getT = g; },
     destroy() {
       clearTimeout(timer);
+      endTwo?.();
       node.removeEventListener('pointerdown', down);
       node.removeEventListener('pointermove', move);
       node.removeEventListener('pointerup', up);
