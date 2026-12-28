@@ -1,8 +1,8 @@
 // Screens, windows and views, MA3-style. Pure data and geometry, no Svelte,
 // so it can be tested without a browser.
 //
-// A screen is one browser window with a number. It has a grid (cells stretch
-// with the window), the windows placed on it, its view buttons and its bars.
+// A screen is one browser window with a number. It has a grid of square cells
+// (a number of cells across; the rows follow from the height), the windows placed on it, its view buttons and its bars.
 // A view is a stored copy of one screen's windows, kept in the View pool.
 // Both live in the show's `ui` map through the engine's set_ui:
 //   ui.views       -> View[]
@@ -88,7 +88,10 @@ export interface Bars {
 }
 
 export interface ScreenState {
+  /** The grid `windows` are stored on; fitScreen turns both into the grid this device shows. */
   grid: Grid;
+  /** Square cells across the window area (Configure display > Grid); unset = Auto (autoAcross). */
+  across?: number;
   windows: WindowSpec[];
   /** View last recalled or stored here; null after Clear screen. */
   view: number | null;
@@ -114,6 +117,11 @@ export type ViewAction =
   | { op: 'edit'; id: number };
 
 export const DEFAULT_GRID: Grid = { cols: 20, rows: 11 };
+/** Auto grid: cells wide enough for a pool name, and at most this many across a big screen. */
+export const AUTO_CELL_PX = 60;
+export const AUTO_ACROSS = 27;
+/** Cells never get narrower than this many px, so a finger can hit them. */
+export const MIN_CELL_PX = 32;
 export const VIEW_BUTTONS = 10;
 export const MAX_GRID = 40;
 
@@ -210,22 +218,74 @@ export function placeResized(win: Rect, w: number, h: number, g: Grid, others: R
   return best;
 }
 
+/** The cell lines windows start or end on along one axis, with the grid's own two ends. */
+const edgesOf = (ws: Rect[], axis: 'x' | 'y', len: number): number[] =>
+  [...new Set([0, len, ...ws.flatMap((w) => (axis === 'x' ? [w.x, w.x + w.w] : [w.y, w.y + w.h]))])].sort((a, b) => a - b);
+
+/** Moves the lines onto `to` cells, in order and at least one cell apart. Null when there are too few cells. */
+function mapEdges(edges: number[], to: number): Map<number, number> | null {
+  const n = edges.length - 1;
+  if (n > to) return null;
+  const len = edges[n];
+  const out = edges.map((e) => Math.round((e * to) / len));
+  for (let i = 1; i <= n; i++) out[i] = Math.max(out[i], out[i - 1] + 1);
+  out[n] = to;
+  for (let i = n - 1; i >= 0; i--) out[i] = Math.min(out[i], out[i + 1] - 1);
+  return new Map(edges.map((e, i) => [e, out[i]]));
+}
+
 /**
- * Fits windows stored on one grid onto another: scales positions and sizes,
- * snaps to cells, and drops any window that would overlap after rounding
- * (it shrinks first; only a window with no room is dropped).
+ * Fits windows stored on one grid onto another: scales positions and sizes
+ * and snaps to cells. Windows that touch still touch, and none is lost while
+ * the new grid has a cell for every line they need (fitGrid sees to that).
+ * On a smaller grid they shrink, and only a window with no room is dropped.
  */
 export function scaleWindows(ws: WindowSpec[], from: Grid, to: Grid): WindowSpec[] {
   if (from.cols === to.cols && from.rows === to.rows) return ws.map((w) => ({ ...w }));
-  const sx = to.cols / from.cols, sy = to.rows / from.rows;
+  const mx = mapEdges(edgesOf(ws, 'x', from.cols), to.cols), my = mapEdges(edgesOf(ws, 'y', from.rows), to.rows);
+  const px = (v: number) => mx?.get(v) ?? Math.round((v * to.cols) / from.cols);
+  const py = (v: number) => my?.get(v) ?? Math.round((v * to.rows) / from.rows);
   const out: WindowSpec[] = [];
   for (const w of ws) {
-    const x0 = Math.round(w.x * sx), y0 = Math.round(w.y * sy);
-    const x1 = Math.round((w.x + w.w) * sx), y1 = Math.round((w.y + w.h) * sy);
-    const r = placeMoved({ x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) }, to, out);
+    const x = px(w.x), y = py(w.y);
+    const r = placeMoved({ x, y, w: Math.max(1, px(w.x + w.w) - x), h: Math.max(1, py(w.y + w.h) - y) }, to, out);
     if (r) out.push({ ...w, ...r });
   }
   return out;
+}
+
+export interface Area { w: number; h: number }
+
+/** The most cells across an area can have (MIN_CELL_PX). */
+export const maxAcross = (area: Area) => Math.max(2, Math.min(MAX_GRID, Math.floor(area.w / MIN_CELL_PX)));
+
+/** Cells across an area while the screen has no number of its own. */
+export const autoAcross = (area: Area) => Math.max(2, Math.min(AUTO_ACROSS, Math.floor(area.w / AUTO_CELL_PX)));
+
+/** Side of the square cells of a grid in an area, in px. */
+export const cellPx = (g: Grid, area: Area) => Math.min(area.w / g.cols, area.h / g.rows);
+
+/**
+ * The grid of square cells for an area: `across` columns and the rows that
+ * leave the smallest strip free. `need` = cells the windows can't do without
+ * (then the cells get smaller instead).
+ */
+export function fitGrid(across: number | undefined, area: Area, need: Grid = { cols: 1, rows: 1 }): Grid {
+  const cols = Math.max(need.cols, Math.min(across ?? autoAcross(area), maxAcross(area)));
+  const exact = area.h / (area.w / cols);
+  const spare = (rows: number) => { const c = cellPx({ cols, rows }, area); return area.w * area.h - cols * rows * c * c; };
+  const lo = Math.max(1, Math.floor(exact));
+  const rows = spare(lo) <= spare(lo + 1) ? lo : lo + 1;
+  if (rows >= need.rows) return { cols, rows };
+  return { cols: Math.max(cols, Math.floor(area.w / (area.h / need.rows))), rows: need.rows };
+}
+
+/** A stored screen as an area of this size shows it: square cells, the windows moved onto them. */
+export function fitScreen(s: ScreenState, area: Area | null): ScreenState {
+  if (!area || area.w < 1 || area.h < 1) return s;
+  const need = { cols: edgesOf(s.windows, 'x', s.grid.cols).length - 1, rows: edgesOf(s.windows, 'y', s.grid.rows).length - 1 };
+  const grid = fitGrid(s.across, area, need);
+  return { ...s, grid, windows: scaleWindows(s.windows, s.grid, grid) };
 }
 
 /** Removes overlaps and out-of-grid windows, keeping the first one placed. */
@@ -368,6 +428,7 @@ export function readScreen(ui: Record<string, unknown> | undefined, n: number, v
   while (buttons.length < VIEW_BUTTONS) buttons.push(null);
   return {
     grid,
+    ...(typeof s.across === 'number' ? { across: Math.max(2, Math.min(MAX_GRID, Math.round(s.across))) } : {}),
     windows: readWindows(s.windows, grid),
     view: typeof s.view === 'number' ? s.view : null,
     changed: s.changed === true,

@@ -7,8 +7,8 @@ import { shiftMoves } from './commandline';
 import { copyPairs, multiMoves, netMoves } from './pools';
 import { engine } from './engine.svelte';
 import {
-  firstFreeView, readScreen, readViews, scaleWindows, screenFromQuery, screenKey, storeView, newWindowId, NEW_WINDOW_SETTINGS,
-  type Bars, type Grid, type ViewAction, type Rect, type ScreenState, type View, type WindowSettings, type WindowSpec, type WindowType,
+  firstFreeView, fitScreen, readScreen, readViews, screenFromQuery, screenKey, storeView, newWindowId, NEW_WINDOW_SETTINGS,
+  type Area, type Bars, type ViewAction, type Rect, type ScreenState, type View, type WindowSettings, type WindowSpec, type WindowType,
 } from './layout';
 
 const STORAGE_KEY = 'pult.screen';
@@ -111,7 +111,13 @@ class Screens {
   }
 
   readonly views: View[] = $derived(readViews(this.uiMap));
-  readonly screen: ScreenState = $derived(readScreen(this.uiMap, this.number, this.views));
+  /** Size of the window area in px (ScreenGrid measures it). */
+  area = $state<Area | null>(null);
+  /** This screen as the show has it. Its windows are on the grid they were last placed on. */
+  readonly stored: ScreenState = $derived(readScreen(this.uiMap, this.number, this.views));
+  /** This screen as shown here: the same windows on this device's square cells.
+   *  Only placing a window writes that grid back, so showing or hiding a bar changes nothing in the show. */
+  readonly screen: ScreenState = $derived(fitScreen(this.stored, this.area));
   screenOf(n: number): ScreenState { return readScreen(this.uiMap, n, this.views); }
   get currentView(): View | undefined { const id = this.screen.view; return id == null ? undefined : this.views.find((v) => v.id === id); }
 
@@ -133,8 +139,9 @@ class Screens {
   saveScreen(s: ScreenState, n = this.number) { this.write(screenKey(n), s); }
   private saveViews(v: View[]) { this.write('views', v); }
 
+  /** `s` holds the windows on the shown grid when they are placed (layoutChange), else as stored. */
   private edit(f: (s: ScreenState) => Partial<ScreenState>, layoutChange = true) {
-    const s = this.screen;
+    const s = layoutChange ? this.screen : this.stored;
     this.saveScreen({ ...s, ...f(s), ...(layoutChange && s.view != null ? { changed: true } : {}) });
   }
 
@@ -159,14 +166,13 @@ class Screens {
 
   // ---------------------------------------------------------- display ----
 
-  setGrid(g: Grid) {
-    this.edit((s) => ({ grid: g, windows: scaleWindows(s.windows, s.grid, g) }), false);
-  }
+  /** Square cells across the screen; the rows follow. Undefined = Auto. */
+  setAcross(n?: number) { this.edit(() => ({ across: n }), false); }
   setBars(b: Partial<Bars>) { this.edit((s) => ({ bars: { ...s.bars, ...b } }), false); }
   setLocked(locked: boolean) { this.edit(() => ({ locked }), false); }
 
   clearScreen() {
-    this.saveScreen({ ...this.screen, windows: [], view: null, changed: false });
+    this.saveScreen({ ...this.stored, windows: [], view: null, changed: false });
     this.popup = null;
   }
 
@@ -175,8 +181,7 @@ class Screens {
   recall(id: number) {
     const v = this.views.find((x) => x.id === id);
     if (!v) throw new Error(`no view ${id}`);
-    const s = this.screen;
-    this.saveScreen({ ...s, windows: scaleWindows(v.windows, v.grid, s.grid), view: id, changed: false });
+    this.saveScreen({ ...this.stored, grid: v.grid, windows: v.windows, view: id, changed: false });
     this.popup = null;
     this.menu = null;
   }
@@ -196,8 +201,8 @@ class Screens {
   /** Stores this screen as view `id`; puts it on a view button when given (0-based). */
   store(id: number, name?: string, button?: number) {
     this.refuseLocked([id], 'store over');
-    this.saveViews(storeView(this.views, id, name?.trim() || undefined, this.screen));
-    const s = this.screen;
+    this.saveViews(storeView(this.views, id, name?.trim() || undefined, this.stored));
+    const s = this.stored;
     const buttons = [...s.buttons];
     if (button !== undefined) buttons[button] = id;
     this.saveScreen({ ...s, view: id, changed: false, buttons });

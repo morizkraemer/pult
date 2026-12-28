@@ -33,11 +33,11 @@
   const asList = $derived(!!head?.list);
   // A list has one object per row, so the one-row rule (keep a cell free per row) does not apply.
   const oneRow = $derived(!!head && !asList && head.h === 1 && cols > 1);
-  // List columns: number (one cell, with the picture), name (2 parts), then as many extra columns as fit at one cell each.
+  // List columns: number (one cell, at least 66 px so the picture beside it fits), name (2 parts), then as many extra columns as fit at one cell each.
   const listCols = $derived(head ? Math.max(0, Math.min(colNames.length, head.w - 3)) : 0);
   const listSide = $derived(!!head && head.h === 1 && head.w > 1);
   const gtc = $derived(head?.w === 1 ? '2.6em minmax(0,1fr)'
-    : `${listSide ? '3em' : 'var(--cw)'} minmax(0,2fr)${' minmax(0,1fr)'.repeat(listCols)}`);
+    : `${listSide ? '3em' : 'max(var(--cw), 66px)'} minmax(0,2fr)${' minmax(0,1fr)'.repeat(listCols)}`);
   // Pools always scroll (MA3 pools run to 9999): with empty slots shown there is always at least one
   // more window of empty rows below the last stored object, and another is added as you scroll near the end.
   // With empty slots hidden the pool scrolls only when its stored objects do not fit.

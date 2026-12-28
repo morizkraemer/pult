@@ -6,7 +6,7 @@ views, recalled from view buttons.
 ```
 ┌───────────────────────────────────────────────┬──────┐
 │                                               │ 1.1  │
-│      user area: 20 × 11 grid of windows       │ 1.2  │  view bar
+│      user area: a square-celled grid          │ 1.2  │  view bar
 │                                               │ ...  │
 │                                               │ Menu │
 ├───────────────────────────────────────────────┴──────┤
@@ -39,10 +39,10 @@ views, recalled from view buttons.
 
 Every window adapts to its size. Large windows show everything, medium ones
 drop secondary columns, small ones keep only the essentials. The size that
-counts is the window's size in grid cells, not in pixels, so a window keeps
-the same layout on a laptop, a touchscreen and a big monitor; a bigger screen
-only draws it bigger. Only very small screens (cells under about 44 × 36 px,
-below 1024 × 768) step a window down to a smaller layout. Pools can be one
+counts is the share of the screen the window takes, not its pixels, so a window
+keeps the same layout on a laptop, a touchscreen and a big monitor; a bigger
+screen only draws it bigger. Only when the cells are much smaller than on a
+1440 × 900 screen does a window step down to a smaller layout. Pools can be one
 cell wide (min 1 × 2 or 2 × 1); names wrap onto two lines.
 
 ### Window types
@@ -189,6 +189,10 @@ closing it closes it everywhere.
   playbacks** (both bars share it, e.g. a small screen under the desk). The
   letterbox types turn header, view bar and command line off (switch them back
   on under Show) and only list the settings they use.
+- **Grid**: cells are always square. **Bigger cells** / **Smaller cells** set
+  how many fit across; the rows follow from the height. **Auto** makes them
+  about 60 px or more, at most 27 across. Views fit themselves to the grid of
+  the screen they are called on; showing or hiding a bar never changes a view.
 - **Show**: Header, View bar, Command line, Grand master, in any mix.
   Without Header and View bar a small Menu key (the yellow cog) sits in the
   top right corner. Grand master off hides the Grand Master fader and B.O.
