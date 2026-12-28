@@ -1,7 +1,7 @@
 // Screens, windows and views, MA3-style. Pure data and geometry, no Svelte,
 // so it can be tested without a browser.
 //
-// A screen is one browser window with a number. It has a grid of square cells
+// A screen is one browser window with a number. It has a grid of near-square cells
 // (a number of cells across; the rows follow from the height), the windows placed on it, its view buttons and its bars.
 // A view is a stored copy of one screen's windows, kept in the View pool.
 // Both live in the show's `ui` map through the engine's set_ui:
@@ -262,22 +262,29 @@ export const maxAcross = (area: Area) => Math.max(2, Math.min(MAX_GRID, Math.flo
 /** Cells across an area while the screen has no number of its own. */
 export const autoAcross = (area: Area) => Math.max(2, Math.min(AUTO_ACROSS, Math.floor(area.w / AUTO_CELL_PX)));
 
-/** Side of the square cells of a grid in an area, in px. */
-export const cellPx = (g: Grid, area: Area) => Math.min(area.w / g.cols, area.h / g.rows);
+/** How far the cells of a grid in an area are from square: 0 = square, 0.05 = one side about 5 % longer. */
+export const offSquare = (g: Grid, area: Area) => Math.abs(Math.log((area.w / g.cols) / (area.h / g.rows)));
 
 /**
- * The grid of square cells for an area: `across` columns and the rows that
- * leave the smallest strip free. `need` = cells the windows can't do without
- * (then the cells get smaller instead).
+ * The grid for an area: `across` columns and the rows that make its cells
+ * the most square. The grid fills the area, so cells stay a few percent off
+ * square (as in MA3) instead of leaving a black strip beside them. Auto may
+ * take up to two columns fewer when that is closer to square. `need` = cells
+ * the windows can't do without (then the cells get smaller instead).
  */
 export function fitGrid(across: number | undefined, area: Area, need: Grid = { cols: 1, rows: 1 }): Grid {
-  const cols = Math.max(need.cols, Math.min(across ?? autoAcross(area), maxAcross(area)));
-  const exact = area.h / (area.w / cols);
-  const spare = (rows: number) => { const c = cellPx({ cols, rows }, area); return area.w * area.h - cols * rows * c * c; };
-  const lo = Math.max(1, Math.floor(exact));
-  const rows = spare(lo) <= spare(lo + 1) ? lo : lo + 1;
-  if (rows >= need.rows) return { cols, rows };
-  return { cols: Math.max(cols, Math.floor(area.w / (area.h / need.rows))), rows: need.rows };
+  const most = Math.max(need.cols, Math.min(across ?? autoAcross(area), maxAcross(area)));
+  const least = across === undefined ? Math.max(need.cols, 2, most - 2) : most;
+  let best: Grid | null = null;
+  for (let cols = most; cols >= least; cols--) {
+    const exact = area.h / (area.w / cols);
+    for (const rows of [Math.floor(exact), Math.ceil(exact)]) {
+      if (rows < Math.max(1, need.rows)) continue;
+      const g = { cols, rows };
+      if (!best || offSquare(g, area) < offSquare(best, area)) best = g;
+    }
+  }
+  return best ?? { cols: Math.max(most, Math.round(area.w / (area.h / need.rows))), rows: need.rows };
 }
 
 /** A stored screen as an area of this size shows it: square cells, the windows moved onto them. */

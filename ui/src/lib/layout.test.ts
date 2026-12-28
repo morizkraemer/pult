@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cellPx, DEFAULT_GRID, DEFAULT_VIEWS, defaultScreen, fitGrid, fits, fitScreen, growFrom, maximize, placeMoved, placeResized, readScreen, readViews,
+  DEFAULT_GRID, DEFAULT_VIEWS, defaultScreen, fitGrid, fits, fitScreen, growFrom, maximize, offSquare, placeMoved, placeResized, readScreen, readViews,
   sanitize, scaleWindows, screenFromQuery, storeView, firstFreeView, type WindowSpec,
 } from './layout';
 
@@ -50,12 +50,10 @@ describe('grid geometry', () => {
     for (const w of small) expect(fits(w, { cols: 3, rows: 2 }, small.filter((o) => o !== w))).toBe(true);
   });
 
-  it('fits square cells into any area', () => {
-    for (const area of [{ w: 1354, h: 552 }, { w: 1354, h: 754 }, { w: 1834, h: 740 }, { w: 938, h: 420 }, { w: 682, h: 700 }]) {
-      const grid = fitGrid(27, area), c = cellPx(grid, area);
-      expect(c).toBeGreaterThan(30);
-      // Less than one and a half cells stay free, on one side only.
-      expect(area.w - grid.cols * c + area.h - grid.rows * c).toBeLessThan(1.5 * c);
+  it('fills any area with nearly square cells', () => {
+    for (const area of [{ w: 1354, h: 552 }, { w: 1354, h: 618 }, { w: 1354, h: 820 }, { w: 1834, h: 798 }, { w: 2474, h: 1158 }, { w: 938, h: 486 }, { w: 724, h: 798 }]) {
+      expect(offSquare(fitGrid(undefined, area), area)).toBeLessThan(0.03);
+      expect(offSquare(fitGrid(24, area), area)).toBeLessThan(0.08);
     }
     expect(fitGrid(27, { w: 1354, h: 552 })).toEqual({ cols: 27, rows: 11 });
   });
@@ -78,7 +76,7 @@ describe('grid geometry', () => {
 
   it('picks cells that hold a name until a screen has its own number', () => {
     expect(fitGrid(undefined, { w: 1354, h: 618 }).cols).toBe(22);
-    expect(fitGrid(undefined, { w: 1834, h: 798 }).cols).toBe(27);
+    expect(fitGrid(undefined, { w: 1834, h: 798 }).cols).toBe(25);
     expect(fitGrid(undefined, { w: 938, h: 486 }).cols).toBe(15);
     expect(readScreen({ 'screen.1': { grid: DEFAULT_GRID, windows: [] } }, 1, []).across).toBeUndefined();
     expect(readScreen({ 'screen.1': { grid: DEFAULT_GRID, across: 24, windows: [] } }, 1, []).across).toBe(24);

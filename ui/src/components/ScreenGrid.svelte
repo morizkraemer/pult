@@ -1,14 +1,14 @@
 <script lang="ts">
   import { scrollbar } from '../lib/scrollbar';
   import { keepScroll } from '../lib/uiMemory.svelte';
-  // The user-defined area of this screen: a dotted grid of square cells with windows on it.
+  // The user-defined area of this screen: a dotted grid of near-square cells with windows on it.
   // As on MA3: tap an empty cell to add a window (or drag to draw one), drag
   // a title bar to move, drag the corner to resize, double tap a title bar to
   // fill the free space, ≡ opens the window's settings. Windows never overlap.
   import { engine } from '../lib/engine.svelte';
   import { TAP_SLOP, startDrag } from '../lib/drag';
   import { screens } from '../lib/screen.svelte';
-  import { growFrom, maximize, placeMoved, placeResized, fits, cellPx, type Rect, type WindowSpec } from '../lib/layout';
+  import { growFrom, maximize, placeMoved, placeResized, fits, type Rect, type WindowSpec } from '../lib/layout';
   import { windowDef } from '../windows/registry';
   import { rights } from '../lib/rights.svelte';
   import WinCells from './WinCells.svelte';
@@ -19,11 +19,10 @@
   // A Playback-only screen cannot change its windows.
   const locked = $derived(s.locked || !rights.canProgram);
   let area: HTMLDivElement;
-  // Square cells: as many across as the screen is set to, the rows follow from the
-  // height (lib/layout fitGrid). A strip under one cell can stay free around the grid.
+  // As many cells across as the screen is set to; the rows follow from the height,
+  // so the cells are as square as a full area allows (lib/layout fitGrid).
   let AW = $state(0), AH = $state(0);
   $effect.pre(() => { if (AW && AH) screens.area = { w: AW, h: AH }; });
-  const cell = $derived(AW && AH ? cellPx(g, { w: AW, h: AH }) : 0);
 
   type Drag =
     | { kind: 'move'; id: string; start: Rect; px: number; py: number; moved: boolean; tile?: boolean }
@@ -126,10 +125,9 @@
   const zoom = (w: WindowSpec) => (w.settings?.font === 'small' ? 0.85 : w.settings?.font === 'large' ? 1.25 : 1);
 </script>
 
-<div class="room" bind:clientWidth={AW} bind:clientHeight={AH}>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="area" class:locked={locked} class:editing={drag !== null} bind:this={area}
-  style="--cols:{g.cols};--rows:{g.rows};width:{g.cols * cell}px;height:{g.rows * cell}px" onpointerdown={startDraw}>
+  style="--cols:{g.cols};--rows:{g.rows}" bind:clientWidth={AW} bind:clientHeight={AH} onpointerdown={startDraw}>
   {#each s.windows as w (w.id)}
     {@const def = windowDef(w.type)}
     {@const title = def?.title?.(w, engine.show) ?? def?.name ?? w.type}
@@ -154,7 +152,7 @@
       {/if}
       <div class="wb" class:pool={tile} use:scrollbar data-keep={`${s.view ?? '-'}:${w.id}:${w.type}`} use:keepScroll={`${s.view ?? '-'}:${w.id}:${w.type}`} style="zoom:{zoom(w)}">
         {#if def}
-          <WinCells w={w.w} h={w.h} cols={g.cols} {cell} zoom={zoom(w)}>
+          <WinCells w={w.w} h={w.h} cols={g.cols} cw={AW / g.cols} ch={AH / g.rows} zoom={zoom(w)}>
             <def.body {...def.props?.(w) ?? {}} {...(tile ? { head: { title, w: w.w, h: w.h, list: w.settings?.display === 'list', first: typeof w.settings?.firstIndex === 'number' ? w.settings.firstIndex : 1, move: (e: PointerEvent) => startMove(e, w, true) } } : {})} />
           </WinCells>
         {:else}
@@ -176,12 +174,10 @@
     </div>
   {/if}
 </div>
-</div>
 
 <style>
-  .room { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #050505; }
   /* Grid dots sit on the cell corners. A percentage position is taken from (area - one cell), hence cols - 1. */
-  .area { flex: none; position: relative; background-color: #050505; touch-action: none;
+  .area { flex: 1; min-height: 0; position: relative; background-color: #050505; touch-action: none;
     background-image: radial-gradient(circle, #2c2c2c .7px, transparent 1.1px);
     background-size: calc(100% / var(--cols)) calc(100% / var(--rows));
     background-position: calc(-50% / (var(--cols) - 1)) calc(-50% / (var(--rows) - 1)); cursor: copy; }

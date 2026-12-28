@@ -24,7 +24,7 @@ describe('fitColumns', () => {
 });
 
 describe('layoutPx', () => {
-  const at = (cell: number, cols = 27) => ({ w: 8, h: 4, cols, cell, zoom: 1 });
+  const at = (cell: number, cols = 27) => ({ w: 8, h: 4, cols, cw: cell, ch: cell, zoom: 1 });
   const ref = REF_WIDTH / 27;
   it('gives the reference size on every screen from about 1024 x 768 up', () => {
     // 8 x 4 window body: 8 cells minus 6 px gutter, 4 cells minus gutter and 24 px title bar.
