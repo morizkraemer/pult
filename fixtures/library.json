@@ -227,6 +227,38 @@
         "1 (2026-12-12): first version, modes 3, 4, 11, 21-1, 21-2, 64 CH",
         "2 (2026-12-12): light output 90 lm per LED (was 200; Moriz: far too bright in Pult Vis)"
       ]
+    },
+    {
+      "id": "eurolite/led-tmh-w375-matrix",
+      "manufacturer": "Eurolite",
+      "name": "LED TMH-W375 Matrix",
+      "file": "eurolite/Eurolite@LED_TMH-W375_Matrix.gdtf",
+      "generator": "eurolite/make_led_tmh_w375_matrix_gdtf.py",
+      "revision": 1,
+      "date": "2026-12-28",
+      "author": "Pult (Claude, for Moriz)",
+      "based_on": "Eurolite LED TMH-W375 Matrix Moving Head Wash Zoom user manual 00163254 version 1.0 (DE/EN, item no. 51785931): 25 x 15 W RGBW in 5 x 5, modes 11, 22, 109, 122 CH, pan 540 deg, tilt 215 deg, zoom 2-26 deg half peak (8-42 deg 1/10 peak).",
+      "why": "Not on GDTF Share (checked by Moriz), not in QLC+, no GDTF from Eurolite that we could find.",
+      "verified": {
+        "hardware": "no",
+        "checked": [
+          "Imports in Pult and in pygdtf (BlenderDMX's parser)",
+          "All four channel tables against the manual (pages 37-40)",
+          "Cells: 109 CH and 122 CH give 25 cells; the overall RGBW of 122 CH stays on the main fixture"
+        ],
+        "open": [
+          "Not tested on a real fixture yet",
+          "Zoom direction: the DMX table only says 0-100 %; the menu text says 'from big to small', so we read 0 = wide",
+          "P/T speed: manual says 'increasing', so the default is 255 (fastest)",
+          "How overall RGBW, LED RGBW, macros and background colour mix in 22/122 CH is not in the manual",
+          "Static macros: names of 1-36 (digits, letters) read off the manual's picture, the rest are numbered; 0 = no function is assumed",
+          "Pan/tilt directions, and which way up the matrix is when the fixture hangs",
+          "Light output (5000 lm) worked out from the maker's lux figure; sizes of base, yoke and head are estimates"
+        ]
+      },
+      "changes": [
+        "1 (2026-12-28): first version, modes 11, 22, 109, 122 CH"
+      ]
     }
   ]
 }

@@ -16,6 +16,7 @@ to the machine's local library, Open Fixture Library and GDTF Share.
 | Involight ProFX60 | `involight/Involight@ProFX60.gdtf` | 1 | no |
 | Generic mirror ball motor, 1 channel (128 = stop) | `generic/Generic@Mirror_Ball_Motor_1ch.gdtf` | 1 | no |
 | Eurolite LED PIX-16 QCL Bar (51930356, 16 x 4 W RGBW) | `eurolite/Eurolite@LED_PIX-16_QCL_Bar.gdtf` | 1 | no |
+| Eurolite LED TMH-W375 Matrix (51785931, 25 x 15 W RGBW) | `eurolite/Eurolite@LED_TMH-W375_Matrix.gdtf` | 1 | no |
 
 `library.json` is the manifest and the source of truth; this table is only an
 overview.
