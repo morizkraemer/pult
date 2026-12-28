@@ -146,7 +146,9 @@ MAtricks reset on the first Clear and on a new selection.
 The *Selection grid* window shows the selection's order in two dimensions,
 which MAtricks and phasers spread over: columns (**X**), rows (**Y**) and
 layers (**Z**). Each fixture has a box with its number and its Next step; tap a
-box to step to it. Lasso in the *Layout view* sets rows and columns from the
+box to step to it. The box is filled with the fixture's live colour and
+brightness, lamp by lamp for fixtures with several instances (in Blind: what
+the programmer would give). Lasso in the *Layout view* sets rows and columns from the
 stage layout. Pinch or the wheel zooms, two fingers pan, **Fit** (at the right
 while zoomed) fits again.
 

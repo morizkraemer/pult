@@ -11,8 +11,9 @@
   import { toMatricks, type FixtureId, type Matricks } from '../lib/types';
   import { screens } from '../lib/screen.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { cellAt, cellBounds, cellLines, fit, gridLines, PH, PW, zoomAt, type View } from '../lib/selGrid';
+  import { cellAt, cellBounds, cellTiles, fit, gridLines, PH, PW, zoomAt, type View } from '../lib/selGrid';
   import { gridKey as key, idleTools, moveCells, pressTool, type Cell3, type Halved, type ToolId } from '../lib/gridTools';
+  import { fillOf, lightsOf } from '../lib/cellFill';
   import SelGridTools from '../components/SelGridTools.svelte';
   import SelGrid3d from '../components/SelGrid3d.svelte';
   import Dropdown from '../components/Dropdown.svelte';
@@ -97,6 +98,8 @@
     });
     return [...by.values()];
   });
+  // Each box is filled with the light its fixtures give now (in Blind: what the programmer would give).
+  const fill = $derived.by(() => { const s = engine.show, v = engine.seen; return (ids: FixtureId[]) => fillOf(s ? ids.flatMap((f) => lightsOf(s, f, v)) : [[0, 0, 0]]); });
   const minX = $derived(Math.min(0, ...boxes.map((c) => c.x)));
   const minY = $derived(Math.min(0, ...boxes.map((c) => c.y)));
   const w = $derived(Math.max(1, ...boxes.map((c) => c.x - minX + 1)));
@@ -306,7 +309,7 @@
     <button type="button" class="tile c t setup" class:on={setup} aria-pressed={setup} onclick={() => { setup = !setup; picked = new Set(); }} title="Arrange the boxes: tools, or pick and drag them">Setup</button>
   </div>
   {#if three}
-    <SelGrid3d cells={grid} cursor={[cursor[0], cursor[1], layerZ]} {picked} off={new Set(info.filter((c) => !c.on).map((c) => c.f))} {area} ontap={(f) => { const b = boxes.find((x) => x.ids.includes(f)); if (!b) return; if (setupOn) pick(b.ids); else tapBox(b); }} />
+    <SelGrid3d cells={grid} cursor={[cursor[0], cursor[1], layerZ]} {picked} off={new Set(info.filter((c) => !c.on).map((c) => c.f))} {area} {fill} ontap={(f) => { const b = boxes.find((x) => x.ids.includes(f)); if (!b) return; if (setupOn) pick(b.ids); else tapBox(b); }} />
   {:else}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="plan" class:setup={setupOn} bind:this={plan} bind:clientWidth={PWd} bind:clientHeight={PHd}
@@ -335,12 +338,20 @@
           </div>
         {/if}
         {#each boxes as c (c.key)}
+          {@const rows = cellTiles(c.ids)}
+          {@const many = c.ids.length > 1}
+          {@const step = c.val === undefined && !small && rows.length < 4}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="cell" class:off={!c.on} class:picked={setupOn && picked.has(c.ids[0])} class:far={!mxView && (c.z ?? 0) !== layerZ} class:multi={c.ids.length > 1} class:dragging={g?.kind === 'box' && g.box.key === c.key}
             onpointerdown={(e) => down(e, c)} title={c.ids.length > 1 ? c.ids.join(' ') : undefined}
             style="left:{c.x * PW}px;top:{c.y * PH}px;transform:{box0(c)}{c.row !== null ? `;border-bottom:3px solid ${ROW_COLOURS[c.row % ROW_COLOURS.length]}` : ''}">
-            {#if c.ids.length > 1}{@const l = cellLines(c.ids)}<span class="m id" class:pair={c.ids.length === 2}>{#each l as t, i (i)}<span>{t}</span>{/each}</span>{:else}<span class="m id">{c.ids[0]}</span>{/if}
-            {#if c.val !== undefined}<span class="m vl">{c.val}</span>{:else if !small && (c.ids.length === 1 || cellLines(c.ids).length < 4)}<span class="m st">{c.step + 1}</span>{/if}
+            <!-- The MAtricks value, and the step of a shared cell, have their own strip below the fill. -->
+            <div class="fills" class:strip={c.val !== undefined || (many && step)}>
+              {#each rows as r, i (i)}<div class="fr">{#each r as t, k (k)}{@const f = fill(t.ids)}<div class="fl {f.text}" style:background={f.background || null}>
+                {#each t.text as x, n (n)}<span class="m id" class:pair={c.ids.length === 2}>{x}</span>{/each}{#if step && !many}<span class="m st">{c.step + 1}</span>{/if}
+              </div>{/each}</div>{/each}
+            </div>
+            {#if c.val !== undefined}<span class="m vl">{c.val}</span>{:else if many && step}<span class="m vl sh">{c.step + 1}</span>{/if}
           </div>
         {/each}
       </div>
@@ -421,8 +432,13 @@
   .cell.off { border-color: #4a4128; }
   .cell.off .id { color: #8a7530; }
   .setup .cell .id { color: #e8a46a; }
-  .cell.multi .id { display: flex; flex-direction: column; font-size: 10px; text-align: center; line-height: 11.5px; white-space: nowrap; }
-  .cell.multi .id.pair { font-size: 12px; line-height: 14px; }
+  .cell.multi .id { font-size: 10px; line-height: 11.5px; white-space: nowrap; } .cell.multi .id.pair { font-size: 12px; line-height: 14px; }
+  .fills { position: absolute; inset: 0; display: flex; flex-direction: column; } .fills.strip { bottom: 14px; }
+  .vl.sh { color: var(--dim); font-size: 10px; }
+  .fr { flex: 1; min-height: 0; display: flex; }
+  .fl { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+  .fl.lit .id, .fl.lit .st { color: #000; }
+  .fl.mid .id, .fl.mid .st { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; }
   .cursor { position: absolute; box-sizing: border-box; border: 2px solid #6f9be8; background: rgba(111, 155, 232, 0.14); pointer-events: none; }
   .cl { position: absolute; pointer-events: none; }
   .cl.v { width: 0; border-left: 1px solid rgba(214, 90, 80, 0.7); }

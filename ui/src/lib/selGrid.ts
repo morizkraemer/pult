@@ -31,13 +31,14 @@ export function zoomAt(v: View, f: number, px: number, py: number): View {
   return { z, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
 }
 
-/** Fixtures that share a cell, as lines that fit in its box: all of them, or the first and last few and how many. */
-export function cellLines(ids: (string | number)[]): string[] {
-  if (ids.length === 2) return ids.map(String);
-  const row = Math.max(1, Math.floor(11 / (Math.max(...ids.map((f) => String(f).length)) + 1)));
-  const lines: string[] = [];
-  for (let i = 0; i < ids.length; i += row) lines.push(ids.slice(i, i + row).join(' '));
-  return lines.length <= 4 ? lines : [lines[0], '…', String(ids[ids.length - 1]), `${ids.length} fixtures`];
+/** One part of a box: the fixtures it stands for and its text. */
+export interface CellTile<T> { ids: T[]; text: string[] }
+/** The box of a cell in rows of tiles, one per fixture; too many to fit = one tile with the first, the last and how many. */
+export function cellTiles<T extends string | number>(ids: T[]): CellTile<T>[][] {
+  const row = ids.length === 2 ? 1 : Math.max(1, Math.floor(11 / (Math.max(...ids.map((f) => String(f).length)) + 1)));
+  const n = Math.ceil(ids.length / row);
+  if (n > 4) return [[{ ids, text: [ids.slice(0, row).join(' '), '…', String(ids[ids.length - 1]), `${ids.length} fixtures`] }]];
+  return Array.from({ length: n }, (_, i) => ids.slice(i * row, (i + 1) * row).map((f) => ({ ids: [f], text: [String(f)] })));
 }
 
 /** SVG path of the lines between all cells in a w × h viewport; none once the cells get too small to tell apart. */

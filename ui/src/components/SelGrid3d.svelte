@@ -2,8 +2,9 @@
   // The Selection grid seen from the side: columns (X), rows (Y) and layers (Z).
   // Drag turns, pinch or wheel zooms, a tap on a box works as in the flat grid. Boxes always face you, so the IDs stay readable.
   import type { Cell3 } from '../lib/gridTools';
+  import type { Fill } from '../lib/cellFill';
   import type { FixtureId } from '../lib/types';
-  let { cells, cursor, area, picked, off, ontap }: { cells: Cell3[]; cursor: [number, number, number]; /** Columns and rows the cursor spans. */ area: [number, number]; picked: ReadonlySet<FixtureId>; off: ReadonlySet<FixtureId>; ontap: (f: FixtureId) => void } = $props();
+  let { cells, cursor, area, picked, off, fill, ontap }: { cells: Cell3[]; cursor: [number, number, number]; /** Columns and rows the cursor spans. */ area: [number, number]; picked: ReadonlySet<FixtureId>; off: ReadonlySet<FixtureId>; /** Light of these fixtures. */ fill: (ids: FixtureId[]) => Fill; ontap: (f: FixtureId) => void } = $props();
   let W = $state(0), H = $state(0);
   let yaw = $state(-0.5), pitch = $state(0.5), zoom = $state(1);
   const C = 64, LZ = 92;
@@ -25,8 +26,8 @@
   const quad = (x: number, y: number, z: number, w = 1, h = 1) => [[0, 0], [w, 0], [w, h], [0, h]].map(([a, b]) => { const p = P(x + a, y + b, z); return `${p.x},${p.y}`; }).join(' ');
   /** One box per cell; fixtures that share it show as the first and how many more. */
   const boxes = $derived.by(() => {
-    const by = new Map<string, { c: Cell3; n: number }>();
-    for (const c of cells) { const k = `${c[1]},${c[2]},${c[3]}`, b = by.get(k); if (b) b.n++; else by.set(k, { c, n: 0 }); }
+    const by = new Map<string, { c: Cell3; ids: FixtureId[] }>();
+    for (const c of cells) { const k = `${c[1]},${c[2]},${c[3]}`, b = by.get(k); if (b) b.ids.push(c[0]); else by.set(k, { c, ids: [c[0]] }); }
     return [...by.values()].map((b) => ({ ...b, p: P(b.c[1] + 0.5, b.c[2] + 0.5, b.c[3]) })).sort((a, b) => a.p.d - b.p.d);
   });
   const bw = $derived(Math.max(22, Math.min(46, 42 * s)));
@@ -70,8 +71,9 @@
         <text x={b.x + (b.x >= a.x ? 10 : -10)} y={b.y + (n === 'Z' ? -8 : 14)} fill={col as string} text-anchor="middle">{n}</text>
       {/each}
     </svg>
-    {#each boxes as { c, n, p } (c[0])}
-      <button type="button" class="b m" class:picked={picked.has(c[0])} class:off={off.has(c[0])} style="left:{p.x}px;top:{p.y}px;{n ? 'min-width' : 'width'}:{bw}px;height:{bw * 0.72}px;font-size:{Math.max(10, bw * 0.3)}px" onclick={() => { if (!turned) ontap(c[0]); }}>{c[0]}{n ? ` +${n}` : ''}</button>
+    {#each boxes as { c, ids, p } (c[0])}
+      {@const f = fill(ids)}
+      <button type="button" class="b m {f.text}" style:background={f.background || null} class:picked={picked.has(c[0])} class:off={off.has(c[0])} style="left:{p.x}px;top:{p.y}px;{ids.length > 1 ? 'min-width' : 'width'}:{bw}px;height:{bw * 0.72}px;font-size:{Math.max(10, bw * 0.3)}px" onclick={() => { if (!turned) ontap(c[0]); }}>{c[0]}{ids.length > 1 ? ` +${ids.length - 1}` : ''}</button>
     {/each}
     <div class="lg dim">Drag turns · pinch zooms</div>
   {/if}
@@ -85,6 +87,7 @@
   text { font: 700 12px var(--mono, monospace); }
   .b { position: absolute; transform: translate(-50%, -50%); padding: 0 3px; white-space: nowrap; background: #1b1a14; border: 1px solid var(--sel-line); border-radius: 0; color: var(--sel); min-height: 0; min-width: 0; }
   .b.picked { border: 2px solid #d8823a; color: #e8a46a; }
+  .b.lit { color: #000; } .b.mid { color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; }
   .b.off { opacity: 0.45; }
   .lg { position: absolute; left: 8px; bottom: 6px; font-size: 11px; pointer-events: none; }
 </style>

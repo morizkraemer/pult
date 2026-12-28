@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellAt, cellBounds, cellLines, fit, gridLines, PH, PW, zoomAt } from './selGrid';
+import { cellAt, cellBounds, cellTiles, fit, gridLines, PH, PW, zoomAt } from './selGrid';
 
 describe('selection grid geometry', () => {
   it('fit shows all cells and cellAt finds them back', () => {
@@ -25,8 +25,9 @@ describe('selection grid geometry', () => {
     expect(gridLines({ z: 0.05, x: 0, y: 0 }, 500, 300)).toBe('');
   });
   it('lists the fixtures of a shared cell', () => {
-    expect(cellLines([401, 402])).toEqual(['401', '402']);
-    expect(cellLines([401, 402, 403, 404, 405, 406, 407, 408])).toEqual(['401 402', '403 404', '405 406', '407 408']);
-    expect(cellLines(Array.from({ length: 40 }, (_, k) => 401 + k))).toEqual(['401 402', '…', '440', '40 fixtures']);
+    const text = (n: number) => cellTiles(Array.from({ length: n }, (_, k) => 401 + k)).map((r) => r.map((t) => t.text.join('/')).join(' '));
+    expect(text(2)).toEqual(['401', '402']);
+    expect(text(8)).toEqual(['401 402', '403 404', '405 406', '407 408']);
+    expect(text(40)).toEqual(['401 402/…/440/40 fixtures']);
   });
 });
