@@ -7,7 +7,7 @@
   let W = $state(0), H = $state(0);
   let yaw = $state(-0.5), pitch = $state(0.5), zoom = $state(1);
   const C = 64, LZ = 92;
-  const all = $derived([...cells.map((c) => [c[1], c[2], c[3]]), [...cursor], [cursor[0] + area[0] - 1, cursor[1] + area[1] - 1, cursor[2]], [0, 0, 0]]);
+  const all = $derived([...cells.map((c) => [c[1], c[2], c[3]]), [...cursor], [cursor[0] + area[0] - 1, cursor[1] + area[1] - 1, cursor[2]], [0, 0, 0], ...(cells.length ? [] : [[5, 2, 0]])]);
   const lo = $derived([0, 1, 2].map((k) => Math.min(...all.map((a) => a[k]))));
   const hi = $derived([0, 1, 2].map((k) => Math.max(...all.map((a) => a[k])) + (k < 2 ? 1 : 0)));
   /** Cell corner / centre to plan px and depth. */

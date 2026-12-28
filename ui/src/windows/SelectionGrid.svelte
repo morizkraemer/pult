@@ -79,7 +79,7 @@
   // drawn where MAtricks put them: x = X fan slot, one row per X group /
   // wing (and Y line), fixtures that share a slot share a box. Layers
   // (Fade, Delay, Speed, Phase) show each fixture's value in its box.
-  const mxOn = $derived(settings.matricks !== false);
+  const mxOn = $derived(settings.matricks !== false && sel.length > 0);
   const shaped = $derived(mxOn && transforms(m));
   const mxView = $derived(mxOn && (shaped || hasLayers(m)));
   const setLayers = $derived(LAYERS.filter((l) => m.active && [m.x, m.y, m.z].some((a) => a[l.id])));
@@ -164,7 +164,8 @@
   const hold = () => { if (!manual) { manual = view; held = true; } };
   const selKey = $derived(sel.join());
   $effect(() => { void selKey; if (held) { held = false; manual = null; } });
-  const contentBounds = $derived(cellBounds([...boxes.map((b) => ({ x: b.x, y: b.y })), ...(mxView ? [] : [{ x: cursor[0], y: cursor[1] }, { x: cursor[0] + engArea[0] - 1, y: cursor[1] + engArea[1] - 1 }])]));
+  // Nothing selected: a few free cells around the cursor.
+  const contentBounds = $derived(cellBounds([...(sel.length ? [] : [{ x: 0, y: 0 }, { x: 5, y: 2 }]), ...boxes.map((b) => ({ x: b.x, y: b.y })), ...(mxView ? [] : [{ x: cursor[0], y: cursor[1] }, { x: cursor[0] + engArea[0] - 1, y: cursor[1] + engArea[1] - 1 }])]));
   const view = $derived<View>(manual ?? fit(contentBounds, (PWd || 400) - (mxView || small ? 0 : 44), (PHd || 300) - (setupOn && !small ? 46 : 0), 12, mxView && size === 'large' ? 18 : 0));
   const lines = $derived(gridLines(view, PWd, PHd));
   const ROWLAB = 30;
@@ -302,9 +303,7 @@
     {/if}
     <button type="button" class="tile c t setup" class:on={setup} aria-pressed={setup} onclick={() => { setup = !setup; picked = new Set(); }} title="Arrange the boxes: tools, or pick and drag them">Setup</button>
   </div>
-  {#if !sel.length}
-    <div class="dim empty">Select fixtures to place them in the grid. The next one goes to the cursor (Append X, New Line or None).</div>
-  {:else if three}
+  {#if three}
     <SelGrid3d cells={grid} cursor={[cursor[0], cursor[1], layerZ]} {picked} off={new Set(info.filter((c) => !c.on).map((c) => c.f))} {area} ontap={(f) => { const b = boxes.find((x) => x.ids.includes(f)); if (setupOn) pick(f); else if (b) tapBox(b); }} />
   {:else}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -352,10 +351,10 @@
           {#if manual}<button type="button" class="tile c z" title="Show all boxes" onclick={() => (manual = null)}>Fit</button>{/if}
         </div>
       {/if}
-      {#if size === 'large' && setupOn && !picked.size}
+      {#if size === 'large' && setupOn && !picked.size && sel.length}
         <div class="legend dim">tap or lasso boxes to pick them, drag to move · tools change the picked boxes, or all</div>
-      {:else if size === 'large' && !mxView && !setupOn}
-        <div class="legend dim"><span class="cur-sw"></span>next fixtures go here · tap an empty cell to move it, pull its corner for an area · tap a box = its Next step</div>
+      {:else if size === 'large' && !mxView && !(setupOn && sel.length)}
+        <div class="legend dim"><span class="cur-sw"></span>next fixtures go here · tap an empty cell to move it, pull its corner for an area{sel.length ? ' · tap a box = its Next step' : ''}</div>
       {/if}
     </div>
   {/if}
@@ -425,5 +424,4 @@
   .ax { position: absolute; font-size: 10px; color: var(--dim); display: flex; align-items: center; justify-content: center; height: 16px; pointer-events: none; }
   .legend { position: absolute; left: 8px; bottom: 6px; font-size: 11px; pointer-events: none; }
   .cur-sw { display: inline-block; width: 12px; height: 10px; border: 2px solid #6f9be8; vertical-align: -2px; margin-right: 6px; box-sizing: border-box; }
-  .empty { padding: 12px; }
 </style>
