@@ -11,7 +11,7 @@
   import { toMatricks, type FixtureId, type Matricks } from '../lib/types';
   import { screens } from '../lib/screen.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { cellAt, cellBounds, fit, PH, PW, zoomAt, type View } from '../lib/selGrid';
+  import { cellAt, cellBounds, fit, gridLines, PH, PW, zoomAt, type View } from '../lib/selGrid';
   import { moveCells, runTool, type Cell3, type ToolId } from '../lib/gridTools';
   import SelGridTools from '../components/SelGridTools.svelte';
   import SelGrid3d from '../components/SelGrid3d.svelte';
@@ -175,6 +175,7 @@
   $effect(() => { void selKey; if (held) { held = false; manual = null; } });
   const contentBounds = $derived(cellBounds([...boxes.map((b) => ({ x: b.x, y: b.y })), ...(mxView ? [] : [{ x: cursor[0], y: cursor[1] }, { x: cursor[0] + engArea[0] - 1, y: cursor[1] + engArea[1] - 1 }])]));
   const view = $derived<View>(manual ?? fit(contentBounds, (PWd || 400) - (mxView || small ? 0 : 44), PHd || 300, 12, mxView && size === 'large' ? 18 : 0));
+  const lines = $derived(gridLines(view, PWd, PHd));
   const ROWLAB = 30;
 
   type Gesture =
@@ -338,6 +339,7 @@
     <div class="plan" class:setup={setupOn} bind:this={plan} bind:clientWidth={PWd} bind:clientHeight={PHd}
       onpointerdown={(e) => down(e, null)} onpointermove={moveP} onpointerup={(e) => upP(e)} onpointercancel={(e) => upP(e, true)}
       onlostpointercapture={(e) => upP(e, true)} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}>
+      <svg class="lines" width={PWd} height={PHd} aria-hidden="true"><path d={lines} /></svg>
       <div class="world" style="transform:translate({view.x}px,{view.y}px) scale({view.z})">
         {#if mxView && size === 'large'}
           {#each Array(w) as _, i (i)}<span class="ax m" style="left:{(minX + i) * PW}px;top:{(minY) * PH - 18}px;width:{PW - 4}px">X{i + 1}</span>{/each}
@@ -348,11 +350,11 @@
           {@const cy = ((ob.y0 + ob.y1) / 2) * PH - 2}
           <div class="cl v" style="left:{cx}px;top:{ob.y0 * PH - 10}px;height:{(ob.y1 - ob.y0) * PH + 16}px"></div>
           <div class="cl h" style="top:{cy}px;left:{ob.x0 * PW - 10}px;width:{(ob.x1 - ob.x0) * PW + 16}px"></div>
-          {#if size === 'large'}<div class="outline" style="left:{ob.x0 * PW - 5}px;top:{ob.y0 * PH - 5}px;width:{(ob.x1 - ob.x0) * PW + 6}px;height:{(ob.y1 - ob.y0) * PH + 6}px"></div>{/if}
+          {#if size === 'large'}<div class="outline" style="left:{ob.x0 * PW - 3}px;top:{ob.y0 * PH - 3}px;width:{(ob.x1 - ob.x0) * PW + 3}px;height:{(ob.y1 - ob.y0) * PH + 3}px"></div>{/if}
         {/if}
         {#if !mxView}
-          <div class="origin" style="left:-3px;top:-3px" title="0 / 0"></div>
-          <div class="cursor" style="left:{cursor[0] * PW}px;top:{cursor[1] * PH}px;width:{area[0] * PW - 4}px;height:{area[1] * PH - 4}px" title="Grid cursor: the next selected fixtures go here">
+          <div class="origin" title="0 / 0"></div>
+          <div class="cursor" style="left:{cursor[0] * PW}px;top:{cursor[1] * PH}px;width:{area[0] * PW + 1}px;height:{area[1] * PH + 1}px" title="Grid cursor: the next selected fixtures go here">
             {#if !setupOn && !small}<!-- svelte-ignore a11y_no_static_element_interactions --><span class="hd" onpointerdown={(e) => down(e, null, true)}></span>{/if}
           </div>
         {/if}
@@ -410,7 +412,7 @@
   .setup .cell.picked { border: 2px solid #f0a050; background: #3a2614; box-shadow: 0 0 0 2px rgba(240, 160, 80, 0.4); }
   .cell:not(.far) { z-index: 1; }
   .cell.far { opacity: 0.3; pointer-events: none; box-shadow: none !important; }
-  .origin { position: absolute; width: 70px; height: 58px; box-sizing: border-box; border: 1px solid #cfcfcf; pointer-events: none; }
+  .origin { position: absolute; z-index: 2; width: 69px; height: 57px; box-sizing: border-box; border: 1px solid #cfcfcf; pointer-events: none; }
   .hd { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; pointer-events: auto; cursor: nwse-resize; }
   .hd::after { content: ''; position: absolute; inset: 4px; background: #6f9be8; }
   .lasso { position: absolute; border: 1px dashed #f2f2f2; background: rgba(255, 255, 255, 0.05); pointer-events: none; }
@@ -429,7 +431,10 @@
   .val { min-width: 28px; text-align: center; color: var(--bright); }
   .plan { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; background: #0e0e0e; }
   .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  .cell { position: absolute; width: 64px; height: 52px; box-sizing: border-box; background: #161616; border: 1px solid var(--sel-line); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
+  .lines { position: absolute; inset: 0; pointer-events: none; } .lines path { stroke: #2e2e2e; stroke-width: 1; shape-rendering: crispEdges; }
+  /* Neighbours share their border, on the grid line. */
+  .cell, .cursor, .origin { margin: -2px 0 0 -2px; }
+  .cell { position: absolute; width: 69px; height: 57px; box-sizing: border-box; background: #161616; border: 1px solid var(--sel-line); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
   .setup .cell { border-color: #d8823a; box-shadow: 0 0 0 2px rgba(216, 130, 58, 0.22); cursor: grab; }
   .cell.dragging { z-index: 3; opacity: 0.85; cursor: grabbing; }
   .id { position: relative; color: var(--sel); font-size: 12px; pointer-events: none; }
@@ -438,7 +443,7 @@
   .cell.off .id { color: #8a7530; }
   .setup .cell .id { color: #e8a46a; }
   .cell.multi .id { font-size: 10px; text-align: center; line-height: 1.15; padding: 0 2px; }
-  .cursor { position: absolute; width: 64px; height: 52px; box-sizing: border-box; border: 2px solid #6f9be8; background: rgba(111, 155, 232, 0.14); pointer-events: none; }
+  .cursor { position: absolute; box-sizing: border-box; border: 2px solid #6f9be8; background: rgba(111, 155, 232, 0.14); pointer-events: none; }
   .cl { position: absolute; pointer-events: none; }
   .cl.v { width: 0; border-left: 1px solid rgba(214, 90, 80, 0.7); }
   .cl.h { height: 0; border-top: 1px solid rgba(214, 90, 80, 0.7); }
