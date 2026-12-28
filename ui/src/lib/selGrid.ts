@@ -1,7 +1,7 @@
 // Selection grid window geometry (boards 22A/22B): cells on a zoomable,
 // pannable plan. Pure functions, tested.
 
-/** Cell pitch in plan pixels (box 64 × 52 plus a 4 px gap). */
+/** Cell pitch in plan pixels; a cell's lines run 2 px before its corner. */
 export const PW = 68, PH = 56;
 
 export interface View { z: number; x: number; y: number }
@@ -29,4 +29,14 @@ export function zoomAt(v: View, f: number, px: number, py: number): View {
   const z = Math.max(0.04, Math.min(3, v.z * f));
   const k = z / v.z;
   return { z, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+}
+
+/** SVG path of the lines between all cells in a w × h viewport; none once the cells get too small to tell apart. */
+export function gridLines(v: View, w: number, h: number): string {
+  if (Math.min(PW, PH) * v.z < 6) return '';
+  const along = (from: number, pitch: number, size: number) => {
+    const out: number[] = [];
+    for (let k = Math.ceil((-from / v.z + 2) / pitch); ; k++) { const p = from + (k * pitch - 2) * v.z; if (p > size) return out; out.push(Math.round(p) + 0.5); }
+  };
+  return along(v.x, PW, w).map((x) => `M${x} 0V${h}`).join('') + along(v.y, PH, h).map((y) => `M0 ${y}H${w}`).join('');
 }
