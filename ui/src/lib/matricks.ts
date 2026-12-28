@@ -1,7 +1,7 @@
 // TS port of pult-core matricks.rs (MA3 MAtricks with X / Y / Z axes and
 // Layers). Keep the two in step: the shuffle order test pins both.
 
-import type { Align, Matricks, MatricksAxis, MatricksLayer } from './types';
+import type { Align, AlignTransition, Matricks, MatricksAxis, MatricksLayer } from './types';
 import { NO_AXIS } from './types';
 
 export type AxisId = 'x' | 'y' | 'z';
@@ -145,20 +145,14 @@ export function positions(m: Matricks, n: number): number[] {
   return positionsOf(m, Array.from({ length: n }, (_, k) => Math.floor(k / b)));
 }
 
-export function weight(a: Align, t: number): number {
-  switch (a) {
-    case 'off': return 1;
-    case 'fan': return 2 * t - 1;
-    case 'rise': return t;
-    case 'fall': return 1 - t;
-    case 'edges': return Math.abs(2 * t - 1);
-    case 'centre': return 1 - Math.abs(2 * t - 1);
-  }
-}
-
 export const ALIGNS: { id: Align; sym: string; name: string }[] = [
   { id: 'off', sym: 'Off', name: 'no fan' }, { id: 'fan', sym: '/', name: 'fan out' }, { id: 'rise', sym: '<', name: 'ramp up' }, { id: 'fall', sym: '>', name: 'ramp down' },
   { id: 'edges', sym: '><', name: 'edges most' }, { id: 'centre', sym: '<>', name: 'centre most' },
+];
+
+export const TRANSITIONS: { id: AlignTransition; sym: string; name: string }[] = [
+  { id: 'linear', sym: 'Lin', name: 'Linear, equal gaps' }, { id: 'sinus', sym: 'Sin', name: 'Sinus, small gaps at both ends' },
+  { id: 'slow', sym: 'Slow', name: 'Slow, gaps grow' }, { id: 'fast', sym: 'Fast', name: 'Fast, gaps shrink' },
 ];
 
 /** True when MAtricks change the grid's shape (MA3 MAtricks Transformation). */

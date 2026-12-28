@@ -876,7 +876,15 @@ impl Engine {
             Command::SetChannelSet { attribute, name } => {
                 st.set_channel_set(show, attribute, &name).map_err(e)?
             }
-            Command::NudgeAttribute { attribute, delta } => {
+            Command::NudgeAttribute {
+                attribute,
+                delta,
+                linked,
+            } => {
+                // Delta 0 only activates the value.
+                if delta != 0.0 {
+                    st.align_turn(&attribute, &linked);
+                }
                 // What the fixtures have before Highlight, masters and
                 // programmer fades (MA3: the Grand Master at half does not
                 // make a cue's 80 % turn from 40 %); the blind state in Blind.
@@ -907,7 +915,11 @@ impl Engine {
                 layer,
                 attribute,
                 delta,
-            } => st.nudge_layer(show, layer, &attribute, delta).map_err(e)?,
+                linked,
+            } => {
+                st.align_turn(&attribute, &linked);
+                st.nudge_layer(show, layer, &attribute, delta).map_err(e)?
+            }
             Command::SetLayer {
                 layer,
                 attribute,
@@ -2226,6 +2238,60 @@ mod tests {
         e.last_frame = Some(e.frame());
         let s = e.snapshot();
         assert!((s["selection"]["live"]["1"]["Dimmer"].as_f64().unwrap() - 0.1).abs() < 1e-6);
+    }
+
+    /// MA3: Align works until another attribute is adjusted.
+    #[test]
+    fn align_switches_off_on_another_attribute() {
+        let mut e = engine();
+        let movers: Vec<_> = e
+            .show
+            .fixtures
+            .iter()
+            .map(|f| f.id)
+            .filter(|f| e.show.unit(*f).is_some_and(|u| u.has(&Attribute::Pan)))
+            .collect();
+        cmd(
+            &mut e,
+            &json!({"cmd": "select", "fixtures": movers}).to_string(),
+        )
+        .unwrap();
+        let on = r#"{"cmd":"set_matricks","matricks":{"align":"rise","align_transition":"slow"}}"#;
+        let turn = |e: &mut Engine, a: &str, d: f32, linked: &str| {
+            let c = json!({"cmd": "nudge_attribute", "attribute": a, "delta": d,
+                "linked": linked.split_whitespace().collect::<Vec<_>>()});
+            cmd(e, &c.to_string()).unwrap();
+            e.state.programmer.matricks.align
+        };
+        use pult_core::Align;
+        cmd(&mut e, on).unwrap();
+        assert_eq!(turn(&mut e, "Dimmer", 0.1, ""), Align::Rise);
+        assert_eq!(turn(&mut e, "Dimmer", 0.1, ""), Align::Rise);
+        assert_eq!(turn(&mut e, "Pan", 0.0, ""), Align::Rise, "only activated");
+        assert_eq!(turn(&mut e, "Pan", 0.1, ""), Align::Off);
+        // The transition is kept for the next time.
+        assert_eq!(
+            e.state.programmer.matricks.align_transition,
+            pult_core::AlignTransition::Slow
+        );
+        // That turn already moved every fixture alike.
+        let pans: Vec<f32> = e
+            .state
+            .programmer
+            .values
+            .values()
+            .filter_map(|v| v.get(&Attribute::Pan).copied())
+            .collect();
+        assert!(
+            pans.len() > 1 && pans.iter().all(|p| *p == pans[0]),
+            "{pans:?}"
+        );
+        // Switched on again it takes the next attribute; linked ones count as one.
+        cmd(&mut e, on).unwrap();
+        for a in ["Pan", "Tilt", "Pan", "Tilt"] {
+            assert_eq!(turn(&mut e, a, 0.1, "Pan Tilt"), Align::Rise);
+        }
+        assert_eq!(turn(&mut e, "Dimmer", 0.1, ""), Align::Off);
     }
 
     #[test]

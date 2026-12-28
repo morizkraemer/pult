@@ -129,7 +129,13 @@ shows in the *Selection grid* (MAtricks view).
 Align modes: Off, `/` (fan out from the middle: first one way, last the
 other), `<` (most change on the last fixture), `>` (most on the first), `><`
 (both ends), `<>` (the middle). Type `Align /`, `Align <`… or press
-**Align** to cycle. Fans and Align count along X.
+**Align** to cycle. Fans and Align count along X. As on MA3, Align stays on
+until you turn another attribute; that one then moves evenly again.
+
+`AlignTransition` sets the gaps between the values: **Linear** (equal),
+**Sinus** (small at both ends, like a sine curve), **Slow** (small at the
+beginning, growing) or **Fast** (big at the beginning, shrinking). `><` and
+`<>` count from each end to the middle.
 
 **MAtricks pool**: press **Store** and tap an empty tile, or type `Store MAtricks 3`, to keep the
 current settings; tap the tile or type `MAtricks 3` to call them back.
@@ -391,4 +397,4 @@ no tiles: turn their encoder.
 themselves, see [Store Default](05-presets.md#store-default).
 
 > **Not built yet (MA3 has):** Lowlight, Solo selection, Off/Knockout,
-> programmer parts, Align transitions, MA3 Freeze priority, Park.
+> programmer parts, MA3 Freeze priority, Park.

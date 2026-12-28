@@ -714,7 +714,7 @@
   };
   /** MAtricks features (into.rs family()): every setting is its own, on any axis; a mode goes with its setting. */
   const MX_LAYERS = ['fade', 'delay', 'speed', 'phase'];
-  const mxFam = (k: string) => (k === 'shuffle_mode' ? 'shuffle' : k === 'invert_style' ? 'invert' : k);
+  const mxFam = (k: string) => (k === 'shuffle_mode' ? 'shuffle' : k === 'invert_style' ? 'invert' : k === 'align_transition' ? 'align' : k);
   const mxPlain = (k: string) => (MX_LAYERS.includes(k) || k === 'step' ? null : (NO_AXIS as unknown as Record<string, unknown>)[k] ?? null);
   const mxVal = (m: StoredMatricks['matricks'], ax: 'x' | 'y' | 'z', k: string) => JSON.stringify((m[ax] as unknown as Record<string, unknown>)[k] ?? mxPlain(k));
   /** What a MAtricks object sets: the fields that differ from plain (layers that are set). */
@@ -722,7 +722,7 @@
   /** The target holds the source: Merge, every feature the source sets is in the target as the source has it; Overwrite, the same settings. */
   const mxHolds = (a: number, b: number, mode?: 'overwrite') => {
     const s = mxPool.find((m) => m.id === a), d = mxPool.find((m) => m.id === b);
-    const top = ['shuffle_mode', 'invert_style', 'transform', 'align'] as const;
+    const top = ['shuffle_mode', 'invert_style', 'transform', 'align', 'align_transition'] as const;
     const tv = (m: StoredMatricks['matricks'], k: string) => JSON.stringify((m as unknown as Record<string, unknown>)[k] ?? (NO_MATRICKS as unknown as Record<string, unknown>)[k]);
     if (!s || !d) return false;
     const topSet = top.filter((k) => tv(s.matricks, k) !== tv(NO_MATRICKS, k));

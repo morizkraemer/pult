@@ -5,6 +5,7 @@
 import type { ViewAction } from './layout';
 import { parseSplitTime, type SplitTime } from './calcParse';
 export { parseSplitTime, type SplitTime };
+import { TRANSITIONS } from './matricks';
 import { NO_MATRICKS, toMatricks, PRESET_POOLS, presetAddress, type Align, type Command, type Executor, type FixtureId, type Matricks, type PresetKind, type Preset, type Sequence, type Show } from './types';
 import { MAX_PAGE, visibleExecutor } from './executors';
 import { allSlots, readControllers } from './controllers';
@@ -21,7 +22,7 @@ export type ObjectKind = 'fixture' | 'group' | 'preset' | 'sequence' | 'cue' | '
 export type Verb =
   | 'store' | 'update' | 'delete' | 'label' | 'assign' | 'go' | 'goback' | 'off' | 'pause' | 'goto' | 'load'
   | 'clear' | 'oops' | 'edit' | 'copy' | 'move' | 'blind' | 'highlight' | 'freeze' | 'preview' | 'progtime'
-  | 'release' | 'invert' | 'align' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'speed1' | 'rate1' | 'set' | 'lock' | 'unlock';
+  | 'release' | 'invert' | 'align' | 'aligntransition' | 'block' | 'unblock' | 'fix' | 'cook' | 'stomp' | 'learn' | 'speed1' | 'rate1' | 'set' | 'lock' | 'unlock';
 
 /** One number or a range; `sign` -1 removes from a selection. */
 export interface Span { from: string; to?: string; sign: 1 | -1 }
@@ -60,6 +61,8 @@ export interface Parsed {
   phase?: Timing & { reset?: boolean };
   /** `Align >`: the Align symbol typed after Align. */
   align?: string;
+  /** `AlignTransition "Sinus"`: the name, number, Next or Previous typed after it. */
+  transition?: string;
   /** `Stomp FeatureGroup "Position"`: only that feature group's attributes. */
   feature?: string;
   /** `Page +` / `Page -`: step from the current page. */
@@ -173,6 +176,7 @@ add(['progtime', 'programmertime', 'ptime'], { verb: 'progtime' });
 add(['release', 'rel'], { verb: 'release' });
 add(['invert', 'inv'], { verb: 'invert' });
 add(['align', 'ali'], { verb: 'align' });
+add(['aligntransition', 'alignt'], { verb: 'aligntransition' });
 add(['block', 'blo'], { verb: 'block' });
 add(['unblock', 'unb'], { verb: 'unblock' });
 add(['cook'], { verb: 'cook' });
@@ -308,6 +312,7 @@ export function parse(text: string): Parsed {
       if (p.verb || p.objects.length) throw new Error(`"${raw}" must come first`);
       p.verb = w.verb; i++;
       if (w.verb === 'align' && /^(\/|<|>|><|<>|off)$/i.test(toks[i] ?? '')) { p.align = toks[i].toLowerCase(); i++; }
+      if (w.verb === 'aligntransition' && toks[i] !== undefined) { p.transition = toks[i].replace(/^"/, '').toLowerCase(); i++; }
       continue;
     }
     if (w?.word === 'feature') {
@@ -1660,6 +1665,17 @@ export function plan(p: Parsed, ctx: Context): Plan {
       const align = p.align !== undefined ? ALIGN_SYM[p.align]
         : ALIGN_ORDER[(ALIGN_ORDER.indexOf(m.align) + 1) % ALIGN_ORDER.length];
       return { commands: [...sel, { cmd: 'set_matricks', matricks: { ...m, align } }] };
+    }
+
+    case 'aligntransition': {
+      // MA3: a name ("Sinus") or its number from 0; Next / Previous, bare = Next.
+      if (first) throw new Error('AlignTransition takes "Linear", "Sinus", "Slow", "Fast", Next or Previous');
+      const m = toMatricks(ctx.matricks), ids = TRANSITIONS.map((t) => t.id), w = p.transition ?? 'next';
+      const by = w === 'next' ? 1 : w === 'previous' || w === 'prev' ? ids.length - 1 : 0;
+      const to = by ? ids[(ids.indexOf(m.align_transition) + by) % ids.length]
+        : TRANSITIONS.find((t, k) => t.id === w || t.sym.toLowerCase() === w || String(k) === w)?.id;
+      if (!to) throw new Error(`no align transition "${p.transition}": Linear, Sinus, Slow or Fast`);
+      return { commands: [{ cmd: 'set_matricks', matricks: { ...m, align_transition: to } }] };
     }
 
     case 'stomp': {

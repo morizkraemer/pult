@@ -266,6 +266,7 @@ fn family(field: &str) -> &str {
     match field {
         "shuffle_mode" => "shuffle",
         "invert_style" => "invert",
+        "align_transition" => "align",
         _ => field,
     }
 }

@@ -403,6 +403,10 @@ pub struct Programmer {
     /// MAtricks and Align on the selection.
     #[serde(default)]
     pub matricks: Matricks,
+    /// The attribute Align is working on: the first one turned since Align
+    /// was switched on. Turning another one switches Align off (MA3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align_on: Option<Attribute>,
     /// Selection grid cells set by hand (Selection grid window, From
     /// layout); fixtures not in it go in a new row. Empty = one row.
     #[serde(default)]
@@ -2405,6 +2409,9 @@ impl EngineState {
     /// New MAtricks; a Next/Prev step that no longer exists ends stepping.
     pub fn set_matricks(&mut self, show: &Show, m: Matricks) {
         let p = &mut self.programmer;
+        if m.align != p.matricks.align {
+            p.align_on = None;
+        }
         p.matricks = m;
         let n = p.step_count();
         if p.step.is_some_and(|s| s >= n) {
@@ -2713,6 +2720,24 @@ impl EngineState {
         Ok(())
     }
 
+    /// MA3: Align stays on until another attribute is adjusted. Called when
+    /// an encoder turns `attr`; `linked` = the attributes the same turn
+    /// moves (Link Values), which count as one.
+    pub fn align_turn(&mut self, attr: &Attribute, linked: &[Attribute]) {
+        let p = &mut self.programmer;
+        if p.matricks.align == crate::matricks::Align::Off {
+            return;
+        }
+        match &p.align_on {
+            None => p.align_on = Some(attr.clone()),
+            Some(on) if on == attr || linked.contains(on) => {}
+            Some(_) => {
+                p.matricks.align = crate::matricks::Align::Off;
+                p.align_on = None;
+            }
+        }
+    }
+
     /// Moves an attribute by `delta` on every selected fixture (encoders).
     /// Each fixture starts from its programmer value, else from what it
     /// outputs now (`current`, the last rendered values), else its default.
@@ -2724,14 +2749,14 @@ impl EngineState {
         current: &crate::render::FixtureValues,
     ) -> Result<(), StateError> {
         let delta = if delta.is_finite() { delta } else { 0.0 };
-        let mut align = self.programmer.matricks.align;
+        let mut m = self.programmer.matricks;
         let units = self.selected_with(show, &attr)?;
         let fan = self.unit_fan(&units);
         // Align that would leave every fixture still (one fixture, a
         // single Next step, Centre on two) is ignored.
         // A single fixture (one Next step) has nothing to align against.
-        if fan.len() <= 1 || fan.iter().all(|(_, t)| align.weight(*t) == 0.0) {
-            align = crate::matricks::Align::Off;
+        if fan.len() <= 1 || fan.iter().all(|(_, t)| m.align_weight(*t) == 0.0) {
+            m.align = crate::matricks::Align::Off;
         }
         let (steps, statics) = self.split_steps(show, &units, &attr);
         let mut writes = Vec::new();
@@ -2741,7 +2766,7 @@ impl EngineState {
                 .find(|(f, _)| *f == id)
                 .map(|(_, t)| *t)
                 .unwrap_or(0.0);
-            let delta = delta * align.weight(t);
+            let delta = delta * m.align_weight(t);
             if steps.contains(&id) {
                 writes.push((id, attr.clone(), crate::steps::StepWrite::Nudge(delta)));
                 continue;
@@ -3116,13 +3141,13 @@ impl EngineState {
         let mut ordered: Vec<(FixtureId, f32)> = fan.clone();
         ordered.sort_by(|a, b| a.1.total_cmp(&b.1));
         let mut count = 0;
-        let align = self.programmer.matricks.align;
+        let mx = self.programmer.matricks;
         // One fixture (Next / Prev stepping through the selection, MA3's
         // way to set phases one by one) takes the whole turn.
-        let place = |t: f32| match align {
+        let place = |t: f32| match mx.align {
             _ if n <= 1 => 1.0,
             crate::matricks::Align::Off => t * (m - 1) as f32 / m as f32,
-            a => a.weight(t),
+            _ => mx.align_weight(t),
         };
         let p = &mut self.programmer;
         // Inactive phasers (after ClearActive) keep their phase unless the
@@ -3711,16 +3736,17 @@ impl EngineState {
         if positions.is_empty() {
             return Err(StateError::NoSelection);
         }
-        let mut align = self.programmer.matricks.align;
-        if !fan && (positions.len() <= 1 || positions.iter().all(|(_, t)| align.weight(*t) == 0.0))
+        let mut m = self.programmer.matricks;
+        if !fan
+            && (positions.len() <= 1 || positions.iter().all(|(_, t)| m.align_weight(*t) == 0.0))
         {
-            align = crate::matricks::Align::Off;
+            m.align = crate::matricks::Align::Off;
         }
         for (id, t) in positions {
             let d = if fan {
                 delta * t
             } else {
-                delta * align.weight(t)
+                delta * m.align_weight(t)
             };
             let e = self.programmer.timing.entry(id).or_default();
             let slot = if delay { &mut e.delay } else { &mut e.fade };

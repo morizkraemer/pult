@@ -171,10 +171,13 @@ pub enum Command {
     SetMatricks {
         matricks: Matricks,
     },
-    /// Relative change from an encoder, e.g. `delta: 0.01`.
+    /// Relative change from an encoder, e.g. `delta: 0.01`. `linked`: the
+    /// attributes the same turn moves (Link Values), so Align stays on.
     NudgeAttribute {
         attribute: Attribute,
         delta: f32,
+        #[serde(default)]
+        linked: Vec<Attribute>,
     },
     /// `preset`: an id (3) or an MA3 address ("4.11").
     ApplyPreset {
@@ -255,6 +258,8 @@ pub enum Command {
         layer: pult_core::steps::PhaserLayer,
         attribute: Attribute,
         delta: f32,
+        #[serde(default)]
+        linked: Vec<Attribute>,
     },
     /// Calculator on a phaser layer: set the value (nudge_layer's units).
     SetLayer {
