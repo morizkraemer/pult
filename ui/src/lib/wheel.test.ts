@@ -4,14 +4,18 @@ import { wheelClicks } from './wheel';
 const ev = (deltaY: number, o: Partial<WheelEvent> = {}) => ({ deltaX: 0, deltaY, deltaMode: 0, shiftKey: false, ...o });
 
 describe('wheelClicks', () => {
-  it('on a Mac every event counts the same, up is positive', () => {
-    expect(wheelClicks(ev(-4), true)).toBe(1.75);
-    expect(wheelClicks(ev(200), true)).toBe(-1.75);
+  it('a slow scroll is one click per event, up is positive', () => {
+    expect(wheelClicks(ev(-4), true)).toBe(1);
+    expect(wheelClicks(ev(1), true)).toBe(-1);
   });
-  it('elsewhere joined notches all count', () => {
-    expect(wheelClicks(ev(-120), false)).toBe(1.75);
-    expect(wheelClicks(ev(-240), false)).toBe(3.5);
-    expect(wheelClicks(ev(-3, { deltaMode: 1 }), false)).toBe(1.75);
+  it('a quick scroll on a Mac gives more, up to a limit', () => {
+    expect(wheelClicks(ev(-60), true)).toBe(4);
+    expect(wheelClicks(ev(2000), true)).toBe(-7);
+  });
+  it('elsewhere one notch is one click, joined notches all count', () => {
+    expect(wheelClicks(ev(-120), false)).toBe(1);
+    expect(wheelClicks(ev(-360), false)).toBe(4);
+    expect(wheelClicks(ev(-3, { deltaMode: 1 }), false)).toBe(1);
   });
   it('Shift works when macOS sends it sideways; sideways alone does nothing', () => {
     expect(wheelClicks(ev(0, { deltaX: -4, shiftKey: true }), true)).toBe(10);
