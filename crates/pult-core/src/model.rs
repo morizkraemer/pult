@@ -1342,6 +1342,10 @@ pub struct Preset {
     /// the per-fixture result of MAtricks and Change Phase in the preset).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spread: Option<PresetSpread>,
+    /// MA3 Lock: refuses Store, Update, Label, Move and Delete until it is
+    /// unlocked. It can still be called.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lock: bool,
 }
 
 /// A preset as read from a file. Shows from before presets held steps
@@ -1364,6 +1368,8 @@ struct PresetIn {
     mode: Option<crate::edit::PresetScope>,
     #[serde(default)]
     spread: Option<PresetSpread>,
+    #[serde(default)]
+    lock: bool,
     #[serde(default)]
     global: AttributeValues,
     #[serde(default)]
@@ -1395,6 +1401,7 @@ impl From<PresetIn> for Preset {
             content,
             mode: f.mode,
             spread: f.spread,
+            lock: f.lock,
         }
     }
 }
@@ -1475,6 +1482,7 @@ impl Preset {
             content: Preset::empty_content(),
             mode: None,
             spread: None,
+            lock: false,
         }
     }
 

@@ -3,7 +3,7 @@
 
 import { storePrefs } from './storePrefs.svelte';
 import { engine } from './engine.svelte';
-import { screens } from './screen.svelte';
+import { screens, type PoolSettings } from './screen.svelte';
 import { currentName, parse, pressFunction, plan, tokenize, type Context, type CopyAsk, type CopyOption, type DeleteAsk, type StoreAsk, type PresetScope } from './commandline';
 import { FEATURE_GROUPS, type FeatureGroup } from './attributes';
 import { untrack } from 'svelte';
@@ -87,16 +87,16 @@ class Ui {
   #deleteAsk = $state<(DeleteAsk & { text: string }) | null>(null);
   get deleteAsk() { return this.#deleteAsk; }
   set deleteAsk(v: (DeleteAsk & { text: string }) | null) { if (v && screens.sendAway?.({ deleteAsk: v })) return; this.#deleteAsk = v; }
-  /** Preset whose settings pop-up is open (Swipey Settings on a preset tile). */
-  #presetSettings = $state<number | null>(null);
-  get presetSettings() { return this.#presetSettings; }
-  set presetSettings(v: number | null) { if (v != null && screens.sendAway?.({ presetSettings: v })) return; this.#presetSettings = v; }
+  /** Preset or shape whose settings pop-up is open (Swipey Settings on its tile). */
+  #poolSettings = $state<PoolSettings | null>(null);
+  get poolSettings() { return this.#poolSettings; }
+  set poolSettings(v: PoolSettings | null) { if (v != null && screens.sendAway?.({ poolSettings: v })) return; this.#poolSettings = v; }
   /** A pop-up sent here from another screen (lib/popupRoute): opened whatever this screen's Pop-ups setting says. */
-  askHere(k: 'storeAsk' | 'copyAsk' | 'deleteAsk' | 'presetSettings', v: unknown) {
+  askHere(k: 'storeAsk' | 'copyAsk' | 'deleteAsk' | 'poolSettings', v: unknown) {
     if (k === 'storeAsk') this.#storeAsk = v as StoreAsk;
     else if (k === 'copyAsk') this.#copyAsk = v as CopyAsk & { text: string; verb: string };
     else if (k === 'deleteAsk') this.#deleteAsk = v as DeleteAsk & { text: string };
-    else this.#presetSettings = v as number;
+    else this.#poolSettings = v as PoolSettings;
   }
   /** Cue being edited in Blind (Edit Cue). */
   editing = $state<{ sequence: number; number: number } | null>(null);
@@ -195,7 +195,7 @@ class Ui {
       if (p.selectSequence !== undefined) this.selectSequence(p.selectSequence);
       if (p.editExecutor !== undefined) screens.popup = { kind: 'executor' };
       if (p.editSequence !== undefined) screens.popup = { kind: 'sequence', id: p.editSequence };
-      if (p.editPreset !== undefined) this.presetSettings = p.editPreset;
+      if (p.editPreset !== undefined) this.poolSettings = { pool: 'preset', id: p.editPreset };
       if (p.storeAsk) this.storeAsk = p.storeAsk;
       if (p.copyAsk) {
         this.copyAsk = { ...p.copyAsk, text: text.replace(/\s+\/(merge|overwrite|swap)\b/gi, ''), verb: tokenize(text)[0]?.toLowerCase().startsWith('mo') ? 'Move' : 'Copy' };

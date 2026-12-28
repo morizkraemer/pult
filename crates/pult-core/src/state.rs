@@ -4759,6 +4759,10 @@ pub fn store_preset(
     // this phaser), plus the MAtricks themselves.
     let prog_spread = prog_line.map(|line| programmer_spread(show, state, &phaser_key(line)));
     let existing = show.resolve_preset(preset).map(|p| p.id);
+    if let Some(id) = existing {
+        crate::edit::unlocked(show, crate::edit::Pool::Preset, id, "store into")
+            .map_err(|e| StateError::Invalid(e.to_string()))?;
+    }
     // MA3 stores anything empty: with an empty programmer a new preset is
     // made empty; an existing one is left alone. A programmer that holds
     // only other features still stores nothing (see below).
@@ -4957,6 +4961,8 @@ fn remove_from_preset(
         .resolve_preset(preset)
         .map(|p| p.id)
         .ok_or_else(|| StateError::UnknownPreset(preset_label(preset)))?;
+    crate::edit::unlocked(show, crate::edit::Pool::Preset, id, "change")
+        .map_err(|e| StateError::Invalid(e.to_string()))?;
     let prog = &state.programmer;
     let mut active: BTreeSet<(FixtureId, crate::Attribute)> = BTreeSet::new();
     let mut phaser = false;
@@ -5192,6 +5198,8 @@ pub fn update_preset(
         .resolve_preset(preset)
         .map(|p| p.id)
         .ok_or_else(|| StateError::UnknownPreset(preset_label(preset)))?;
+    crate::edit::unlocked(show, crate::edit::Pool::Preset, id, "update")
+        .map_err(|e| StateError::Invalid(e.to_string()))?;
     let snapshot = show.clone();
     let p = show
         .presets

@@ -30,7 +30,7 @@ export function openHere(w: Routed) {
   if (w.phaser) phaserEdit.choose(w.phaser.ref as PhaserRef, w.phaser.edit);
   if (w.help !== undefined) { if (w.help) help.find(w.help); else help.tab = 'search'; }
   if (w.popup) screens.showHere(w.popup);
-  for (const k of ['storeAsk', 'copyAsk', 'deleteAsk', 'presetSettings'] as const) if (w[k] != null) ui.askHere(k, w[k]);
+  for (const k of ['storeAsk', 'copyAsk', 'deleteAsk', 'poolSettings'] as const) if (w[k] != null) ui.askHere(k, w[k]);
 }
 
 screens.sendAway = (w) => {

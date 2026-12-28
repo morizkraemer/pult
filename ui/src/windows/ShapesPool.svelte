@@ -21,7 +21,7 @@
   const tiles = $derived<Tile[]>(shapes.map((s) => ({ id: s.id, label: s.name || `Shape ${s.id}`, state: linked === s.id ? 'sel' : '', ...(s.lock ? { locked: true } : {}), cls: shapeEdit.id === s.id && linked !== s.id ? 'ed' : '' })));
   const byId = $derived(new Map(shapes.map((s) => [s.id, s])));
 
-  const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Shape ${t.id}`, name: t.label, empty, edit: true });
+  const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Shape ${t.id}`, name: t.label, empty, edit: true, settings: empty ? undefined : () => (ui.poolSettings = { pool: 'shape', id: t.id }) });
 
   function tap(id: number, empty: boolean) {
     if (!empty) shapeEdit.choose(id);

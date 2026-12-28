@@ -157,10 +157,17 @@ class PhaserEdit {
     if (p.from_preset != null) return `${p.name} · changed, not stored`;
     return p.name || 'new · not stored';
   });
+  /** Edit Preset is on for preset `id`, and it is not locked. */
+  #direct(id: number) { return this.#editPreset === id && !engine.show?.presets.find((x) => x.id === id)?.lock; }
+  /** The edited phaser is a locked preset (MA3 Lock). */
+  readonly locked: boolean = $derived.by(() => {
+    const r = this.ref;
+    return !!r && 'preset' in r && !!engine.show?.presets.find((x) => x.id === r.preset)?.lock;
+  });
   /** True while the editor edits a preset directly (opened with Edit Preset). */
   readonly editing: boolean = $derived.by(() => {
     const r = this.chosen;
-    return !!r && 'preset' in r && this.#editPreset === r.preset && sameRef(this.ref, r);
+    return !!r && 'preset' in r && this.#direct(r.preset) && sameRef(this.ref, r);
   });
   /**
    * True if edits can't go anywhere: a preset picked in the pool that does
@@ -750,7 +757,7 @@ class PhaserEdit {
     const r = l.ref;
     if ('prog' in r) {
       engine.send({ cmd: 'edit_programmer_phaser', phaser }).catch((e) => console.warn('edit_programmer_phaser', e.message));
-    } else if (this.#editPreset === r.preset) {
+    } else if (this.#direct(r.preset)) {
       // Edit Preset: the preset itself changes (MA3 edit mode).
       const pr = engine.show?.presets.find((p) => p.id === r.preset);
       if (pr) engine.send({ cmd: 'edit', op: 'put_preset', preset: { ...$state.snapshot(pr), content: phaser } }).catch((e) => console.warn('put_preset', e.message));

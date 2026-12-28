@@ -41,7 +41,7 @@ class ShapeEdit {
   readonly sel: number = $derived.by(() => Math.max(0, Math.min(this.step, (this.shape?.steps.length ?? 1) - 1)));
 
   /** MA3 Lock / Unlock. */
-  setLock(lock: boolean) { if (this.id !== null) engine.send({ cmd: 'edit', op: 'lock_shape', id: this.id, lock }).catch((e) => console.warn('lock_shape', e.message)); }
+  setLock(lock: boolean) { if (this.id !== null) engine.send({ cmd: 'edit', op: 'lock', pool: 'shape', id: this.id, lock }).catch((e) => console.warn('lock', e.message)); }
 
   choose(id: number) { this.chosen = id; this.step = 0; }
   cycle(dir: number) {

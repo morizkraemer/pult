@@ -115,9 +115,10 @@ pub enum Edit {
     PutShape {
         shape: crate::shape::Shape,
     },
-    /// MA3 Lock / Unlock Shape n.
-    LockShape {
-        id: crate::shape::ShapeId,
+    /// MA3 Lock / Unlock on a pool object: presets (by id) and shapes.
+    Lock {
+        pool: Pool,
+        id: u32,
         lock: bool,
     },
     /// Deletes a shape; phasers linked to it keep their values, unlinked.
@@ -526,13 +527,24 @@ fn unknown(what: &'static str, id: impl ToString) -> EditError {
     EditError::Unknown(what, id.to_string())
 }
 
-/// MA3 Lock: refuses to touch a locked shape.
-fn unlocked_shape(show: &Show, id: u32, what: &str) -> Result<(), EditError> {
-    match show.shape(id) {
-        Some(s) if s.lock => Err(EditError::Invalid(format!(
-            "Shape {id} is locked: Unlock Shape {id} to {what} it"
+/// MA3 Lock: refuses to touch a locked pool object (presets by id).
+pub(crate) fn unlocked(show: &Show, pool: Pool, id: u32, what: &str) -> Result<(), EditError> {
+    let name = match pool {
+        Pool::Shape => show
+            .shape(id)
+            .filter(|s| s.lock)
+            .map(|_| format!("Shape {id}")),
+        Pool::Preset => show
+            .preset(id)
+            .filter(|p| p.lock)
+            .map(|p| format!("Preset {}", p.address())),
+        _ => None,
+    };
+    match name {
+        Some(n) => Err(EditError::Invalid(format!(
+            "{n} is locked: Unlock {n} to {what} it"
         ))),
-        _ => Ok(()),
+        None => Ok(()),
     }
 }
 
@@ -1002,9 +1014,13 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
                 .retain(|e| e.assignment != Assignment::GroupMaster(id));
             remove(&mut show.groups, |g| g.id == id);
         }
-        Edit::PutPreset { preset } => upsert(&mut show.presets, preset, |p| p.id),
+        Edit::PutPreset { preset } => {
+            unlocked(show, Pool::Preset, preset.id, "change")?;
+            upsert(&mut show.presets, preset, |p| p.id)
+        }
         Edit::DeletePreset { id, force } => {
             show.preset(id).ok_or_else(|| unknown("preset", id))?;
+            unlocked(show, Pool::Preset, id, "delete")?;
             let is = |l: &CueLine| l.content == LineContent::Preset(id);
             check_users(format!("preset {id}"), line_users(show, is), force)?;
             // MA3: cues that used the preset keep its values as hard values
@@ -1038,12 +1054,28 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
             }
         }
         Edit::PutShape { shape } => {
-            unlocked_shape(show, shape.id, "change")?;
+            unlocked(show, Pool::Shape, shape.id, "change")?;
             upsert(&mut show.shapes, shape, |s| s.id)
         }
-        Edit::LockShape { id, lock } => {
-            let s = show.shapes.iter_mut().find(|s| s.id == id);
-            s.ok_or_else(|| unknown("shape", id))?.lock = lock;
+        Edit::Lock { pool, id, lock } => {
+            let slot = match pool {
+                Pool::Preset => show
+                    .presets
+                    .iter_mut()
+                    .find(|p| p.id == id)
+                    .map(|p| &mut p.lock),
+                Pool::Shape => show
+                    .shapes
+                    .iter_mut()
+                    .find(|s| s.id == id)
+                    .map(|s| &mut s.lock),
+                _ => {
+                    return Err(EditError::Invalid(
+                        "only presets and shapes can be locked".into(),
+                    ))
+                }
+            };
+            *slot.ok_or_else(|| unknown("pool item", id))? = lock;
         }
         Edit::StoreDefault { values, presets } => {
             for (id, vals) in values {
@@ -1098,13 +1130,11 @@ pub fn apply(show: &mut Show, edit: Edit) -> Result<Value, EditError> {
         }
         Edit::DeleteShape { id } => {
             show.shape(id).ok_or_else(|| unknown("shape", id))?;
-            unlocked_shape(show, id, "delete")?;
+            unlocked(show, Pool::Shape, id, "delete")?;
             remove(&mut show.shapes, |s| s.id == id);
         }
         Edit::Rename { pool, id, name } => {
-            if pool == Pool::Shape {
-                unlocked_shape(show, id, "rename")?;
-            }
+            unlocked(show, pool, id, "rename")?;
             let slot = match pool {
                 Pool::Group => show
                     .groups
@@ -1689,8 +1719,8 @@ fn copy_pool_item(
     if obj.slot() == to {
         return Ok(());
     }
-    if moving && pool == Pool::Shape {
-        unlocked_shape(show, from, "move")?;
+    if moving {
+        unlocked(show, pool, from, "move")?;
     }
     if !moving {
         place(show, obj, to, mode)?;
@@ -1931,6 +1961,11 @@ pub(crate) fn place(
         }
         PoolObject::Preset(src) => {
             let number = preset_number(to)?;
+            let taken = show.preset_at(src.kind.pool(), to).map(|p| p.id);
+            if let Some(id) = taken {
+                unlocked(show, Pool::Preset, id, "overwrite")?;
+            }
+            let src = Preset { lock: false, ..src }; // a copy starts unlocked
             if let Some(t) = show
                 .presets
                 .iter_mut()
@@ -1967,7 +2002,7 @@ pub(crate) fn place(
         }
         PoolObject::Shape(sh) => {
             // A shape is one curve: Merge has nothing to add, so it overwrites.
-            unlocked_shape(show, to, "overwrite")?;
+            unlocked(show, Pool::Shape, to, "overwrite")?;
             let sh = crate::shape::Shape { lock: false, ..sh }; // a copy starts unlocked
             if let Some(t) = show.shapes.iter_mut().find(|x| x.id == to) {
                 let name = keep_name(sh.name, &t.name);

@@ -67,8 +67,10 @@ export type Routed = {
   storeAsk?: unknown;
   copyAsk?: unknown;
   deleteAsk?: unknown;
-  presetSettings?: number;
+  poolSettings?: PoolSettings;
 };
+/** A preset (by id) or shape whose own settings are open. */
+export type PoolSettings = { pool: 'preset' | 'shape'; id: number };
 export type Menu = 'backup' | 'psr' | 'patch' | 'output' | 'mapping' | 'controllers' | 'shortcuts' | 'network' | 'display' | 'help' | null;
 
 /** A write sent to the engine but not yet seen back in the show. */

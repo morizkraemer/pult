@@ -176,7 +176,7 @@ add(['align', 'ali'], { verb: 'align' });
 add(['block', 'blo'], { verb: 'block' });
 add(['unblock', 'unb'], { verb: 'unblock' });
 add(['cook'], { verb: 'cook' });
-// MA3 Lock / Unlock (pool objects); Pult locks views and shapes so far.
+// MA3 Lock / Unlock (pool objects); Pult locks views, presets and shapes so far.
 add(['lock', 'loc'], { verb: 'lock' });
 add(['unlock', 'unl'], { verb: 'unlock' });
 add(['set'], { verb: 'set' });
@@ -760,6 +760,24 @@ const PRESET_KINDS: PresetKind[] = ['dimmer', 'position', 'gobo', 'color', 'beam
  * Preset 3 is Preset 4.3. Without this a bare number was the engine's
  * internal id, so Store Preset 5 could make a second 4.5.
  */
+/** Ids of the stored presets an object names (`Preset 4.1 Thru 4.6`; `Thru 6` stays in the pool). */
+function presetsIn(o: ObjRef, ctx: Context): number[] {
+  const split = (t: string, pool: string) => (t.includes('.') ? t.split('.') : [pool, t]).map(Number);
+  const dyn = String(poolRef(1, ctx.presetKind)).split('.')[0];
+  const ids: number[] = [];
+  for (const s of o.spans) {
+    const [pool, a] = split(s.from, dyn), [to, b] = s.to ? split(s.to, String(pool)) : [pool, a];
+    if (to !== pool) throw new Error('give presets of one pool, such as Preset 4.1 Thru 4.6');
+    const hit = ctx.show.presets.filter((x) => {
+      const [k, n] = presetAddress(x).split('.').map(Number);
+      return k === pool && n >= Math.min(a, b) && n <= Math.max(a, b);
+    });
+    if (!hit.length) throw new Error(`no preset ${pool}.${a}`);
+    ids.push(...hit.map((x) => x.id));
+  }
+  return ids;
+}
+
 export function poolRef(ref: PresetRef, kind: PresetKind): PresetRef {
   if (typeof ref === 'string') return ref;
   const pool = PRESET_POOLS.find((p) => p.kind === kind)?.pool ?? 21;
@@ -1731,8 +1749,10 @@ export function plan(p: Parsed, ctx: Context): Plan {
     }
 
     case 'lock': case 'unlock': {
-      if (first?.kind === 'shape') return { commands: expand(first).map((id) => ({ cmd: 'edit', op: 'lock_shape', id, lock: p.verb === 'lock' }) as Command) };
-      if (first?.kind !== 'view') throw new Error(`${p.verb === 'lock' ? 'Lock' : 'Unlock'} View <n> or Shape <n> (Pult locks views and shapes so far)`);
+      const locks = (pool: 'shape' | 'preset', ids: number[]) => ({ commands: ids.map((id) => ({ cmd: 'edit', op: 'lock', pool, id, lock: p.verb === 'lock' }) as Command) });
+      if (first?.kind === 'shape') return locks('shape', expand(first));
+      if (first?.kind === 'preset') return locks('preset', presetsIn(first, ctx));
+      if (first?.kind !== 'view') throw new Error(`${p.verb === 'lock' ? 'Lock' : 'Unlock'} View <n>, Preset <n> or Shape <n> (Pult locks views, presets and shapes so far)`);
       return { commands: [], view: { op: 'lock', ids: expand(first), lock: p.verb === 'lock' } };
     }
 

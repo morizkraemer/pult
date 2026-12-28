@@ -56,6 +56,8 @@ export interface Preset {
   mode?: 'selective' | 'global' | 'universal';
   /** Phaser presets: the spread at Store (MA3 keeps each fixture's phase). slots = [slot, slots] per fixture, phase = Change Phase degrees, matricks = Blocks/Groups/Wings/Shuffle for fixtures it does not know. */
   spread?: { slots?: Record<string, [number, number]>; phase?: Record<string, number>; matricks?: Record<string, unknown> } | null;
+  /** MA3 Lock: it can be called, not changed. */
+  lock?: boolean;
 }
 export interface PhaserStep {
   /** Values in the phaser's own layer (relative if the phaser's mode is). */

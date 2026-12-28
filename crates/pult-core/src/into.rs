@@ -18,7 +18,7 @@
 //! is the point, so there is no "Update cues?" question.
 
 use crate::attribute::PresetKind;
-use crate::edit::EditError;
+use crate::edit::{unlocked, EditError, Pool};
 use crate::matricks::Matricks;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -95,6 +95,7 @@ pub fn copy_into(
                 .preset(from)
                 .ok_or_else(|| unknown("preset", from))?
                 .clone();
+            unlocked(show, Pool::Preset, to, "change")?;
             let dst = show
                 .presets
                 .iter_mut()

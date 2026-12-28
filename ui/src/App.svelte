@@ -18,7 +18,7 @@
   import DeleteAsk from './components/DeleteAsk.svelte';
   import RecookPopup from './components/RecookPopup.svelte';
   import StoreSettings from './components/StoreSettings.svelte';
-  import PresetSettings from './components/PresetSettings.svelte';
+  import PoolSettings from './components/PoolSettings.svelte';
   import { ui } from './lib/ui.svelte';
   import { controller } from './lib/controller.svelte';
   import { webControllers } from './lib/webControllers.svelte';
@@ -232,7 +232,7 @@
 <DeleteAsk />
 <RecookPopup />
 <StoreSettings />
-<PresetSettings />
+<PoolSettings />
 <Calculator />
 <KeyboardDock />
 <KeysPopup />

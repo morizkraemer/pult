@@ -327,7 +327,7 @@
       {#if p && mode !== 'small'}<button type="button" class="chip" class:on={dd?.spec.title === 'Shape'} class:ph={!!pe.shape} onclick={(e) => openDd(e.currentTarget, shapeSpec())}><span class="iw">{pe.shape ? `Shape ${pe.shape.id} ${pe.shape.name}` : 'Shape'} <Icon n="down" /></span></button>{/if}
       <span class="dim tgt">{pe.target.label}</span>
       <!-- MA3: a preset changes only by Update / Store (or Edit Preset); here it is not called. -->
-      {#if p && pe.readOnly}<span class="hint ro" title="Select fixtures and tap it to call it, then change it and Update; or Edit Preset to change it directly">not called · select fixtures to change it</span>{/if}
+      {#if p && pe.readOnly && pe.locked}<span class="hint ro" title="Unlock it in its settings (hold the tile), or select fixtures and call it to change a copy in the programmer">locked</span>{:else if p && pe.readOnly}<span class="hint ro" title="Select fixtures and tap it to call it, then change it and Update; or Edit Preset to change it directly">not called · select fixtures to change it</span>{/if}
       <span style="flex:1"></span>
       {#if mode === 'large'}<span class="hint">{twoD ? (pe.tool === 'handles' ? 'drag a point to bend its curve (both handles)' : 'tap a point, drag it; yellow handles = Accel / Decel') : pe.view === 'sheet' ? 'tap a cell to type a value' : 'drag a step up/down, or sideways to move it in time'}</span>{/if}
       {#if mode === 'small' && p}<button type="button" class="chip" aria-label="Open the large editor" onclick={() => (screens.popup = { kind: 'phaser' })}><Icon n="expand" /></button>{/if}

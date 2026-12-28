@@ -313,6 +313,11 @@ describe('views', () => {
     expect(plan(parse('Edit View 4'), ctx).pool).toEqual({ kind: 'view', op: 'edit', id: 4 });
     expect(() => plan(parse('Lock Group 1'), ctx)).toThrow(/views/);
   });
+  it('Lock / Unlock presets by address, also a range', () => {
+    expect(run('Lock Preset 4.4').commands).toEqual([{ cmd: 'edit', op: 'lock', pool: 'preset', id: 4, lock: true }]);
+    expect(run('Unlock Preset 1 Thru 5', { presetKind: 'beam' }).commands).toEqual([{ cmd: 'edit', op: 'lock', pool: 'preset', id: 9, lock: false }]);
+    expect(() => run('Lock Preset 4.99')).toThrow(/no preset/);
+  });
 });
 
 describe('cells and patch', () => {

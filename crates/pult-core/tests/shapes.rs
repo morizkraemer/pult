@@ -2,7 +2,7 @@
 //! Accel / Decel from it, unless set in the phaser; editing the shape
 //! moves every linked phaser.
 
-use pult_core::edit::{apply_all, Edit};
+use pult_core::edit::{apply_all, Edit, Pool};
 use pult_core::model::{Preset, StepField};
 use pult_core::sample::sample_show;
 use pult_core::shape::{builtin_shapes, link_shape, shape_from, unlink_shape};
@@ -13,7 +13,7 @@ fn wave() -> Phaser {
 }
 
 fn unlock(show: &mut Show, id: u32) {
-    apply_all(show, vec![Edit::LockShape { id, lock: false }]).unwrap();
+    apply_all(show, vec![Edit::Lock { pool: Pool::Shape, id, lock: false }]).unwrap();
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn old_shows_get_the_new_standard_shapes_once() {
     apply_all(
         &mut show,
         vec![
-            Edit::LockShape { id, lock: false },
+            Edit::Lock { pool: Pool::Shape, id, lock: false },
             Edit::DeleteShape { id },
         ],
     )
@@ -243,7 +243,7 @@ fn locked_shapes_refuse_changes_until_unlocked() {
     apply_all(
         &mut show,
         vec![
-            Edit::LockShape { id: 2, lock: false },
+            Edit::Lock { pool: Pool::Shape, id: 2, lock: false },
             Edit::PutShape { shape: sine },
         ],
     )

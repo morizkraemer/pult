@@ -143,7 +143,7 @@ the link.
 The standard shapes are **locked**, as on MA3 (padlock on the tile). To make your
 own, `Copy Shape 2 At 20` and `Edit Shape 20`, or store the edited phaser's
 curves with `Store Shape 20 "Kick"`. `Unlock Shape 2` and `Lock Shape 2` work on
-any shape. A locked shape can't be edited, renamed, moved, deleted or
+any shape, as does Lock in the shape's settings (hold the tile > *Settings*). A locked shape can't be edited, renamed, moved, deleted or
 overwritten.
 
 ## Stomp

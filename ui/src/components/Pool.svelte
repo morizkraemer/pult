@@ -310,7 +310,7 @@
   .plist.side .lhead .title { height: 100cqh; width: 100%; }
   .plist.side .lrow { width: calc(100% - var(--cw)); margin-left: var(--cw); }
   .ex { position: absolute; top: 3px; right: 4px; line-height: 0; }
-  .pad { font-size: 9px; }
+  .pad { font-size: 9px; color: #d8d8d8; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
   .ph { position: absolute; top: 2px; right: 4px; color: var(--phaser); font-size: 12px; line-height: 1; display: flex; gap: 3px; align-items: center; }
   .ph i { font: 9px var(--mono); font-style: normal; color: rgba(255, 255, 255, .45); letter-spacing: .5px; }
   .ph i b { font-weight: 400; color: rgba(255, 255, 255, .85); }
