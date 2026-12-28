@@ -12,6 +12,8 @@
   import { rights } from '../lib/rights.svelte';
   import { screens } from '../lib/screen.svelte';
   import { calc } from '../lib/calc.svelte';
+  import SavedSettings from '../components/SavedSettings.svelte';
+  import { findSaved, withSaved, withoutSaved } from '../lib/saved';
   import PickDropdown from '../components/PickDropdown.svelte';
   import { patchDraft } from '../lib/patchDraft.svelte';
   import { cellsContext, layoutPx } from '../lib/winSize';
@@ -196,7 +198,8 @@
     clearTimeout(saving);
     saving = setTimeout(saveCam, 1000);
   }
-  function saveCam() { saving = undefined; known = [cam.yaw, cam.pitch, cam.dist, ...cam.target].map((v) => Math.round(v * 100) / 100).join(); screens.setWindowSettings(id, { cam: known }); }
+  const camText = $derived([cam.yaw, cam.pitch, cam.dist, ...cam.target].map((v) => Math.round(v * 100) / 100).join());
+  function saveCam() { saving = undefined; known = camText; screens.setWindowSettings(id, { cam: known }); }
   onDestroy(() => clearTimeout(saving));
   /** Back to the view a new window has: from the audience, everything in the picture, also when the rig changes. */
   function resetView() {
@@ -207,8 +210,14 @@
   const view = (yaw: number, pitch: number) => turn(frame(corners, W / H, yaw, pitch));
   let viewAt = $state<DOMRect | null>(null);
   const VIEWS: { words: string; name: string; note?: string }[] = [{ words: 'fit', name: 'Fit', note: 'the whole stage' }, { words: 'selected', name: 'Fit Selected' }, { words: 'front', name: 'Front' }, { words: 'side', name: 'Side' }, { words: 'top', name: 'Top' }];
+  /** Stored views (MA3 Camera pool): in the show, for every 3D window on every screen. */
+  const CAMERAS = 'camera';
+  const cameras = $derived(screens.saved(CAMERAS));
+  const atCamera = $derived(cameras.find((s) => s.settings.cam === camText));
+  let storing = $state(false);
   function setView(v: string) {
     viewAt = null;
+    if (v.startsWith('=')) { const c = readCam(findSaved(cameras, v.slice(1))?.settings.cam); if (c) turn(c); return; }
     // Fit keeps the direction you look in, as on MA3.
     if (v === 'fit') turn(frame(corners, W / H, cam.yaw, cam.pitch));
     else if (v === 'selected') { if (chosenPlaces.length) turn(frame(chosenPlaces.map((p) => toView(p.position)), W / H, cam.yaw, cam.pitch, false)); }
@@ -526,13 +535,22 @@
 {/snippet}
 {#snippet field(f: Field, unit = f.unit)}{@render slider(f.name, unit, num(f.get()), sliding2?.name === f.name ? sliding2.by : null, true, (e) => slideField(f, e), (e) => typeField(f, e))}{/snippet}
 
-{#if viewAt}<PickDropdown at={viewAt} onclose={() => (viewAt = null)} spec={() => ({ title: 'View', numbers: false, choices: VIEWS.filter((v) => v.words !== 'selected' || chosenPlaces.length).map((v) => ({ ...v, no: '', on: false })), onpick: (w) => w && setView(w) })} />{/if}
+{#if viewAt}<PickDropdown at={viewAt} onclose={() => (viewAt = null)} spec={() => ({ title: 'View', numbers: false, choices: VIEWS.filter((v) => v.words !== 'selected' || chosenPlaces.length).map((v) => ({ ...v, no: '', on: false })).concat(cameras.map((s) => ({ words: '=' + s.name, no: '', name: s.name, note: 'stored', on: s === atCamera }))),
+  actions: rights.canProgram ? [{ label: 'Store…', run: () => (storing = true) }] : [], onpick: (w) => w && setView(w) })} />{/if}
 <div class="s3" class:beside class:setup bind:clientWidth={winW} bind:clientHeight={winH}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="pic" bind:this={el} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={down} oncontextmenu={(e) => e.preventDefault()} {@attach wheel}>
     <canvas {@attach stage}></canvas>
     {#if labelled.length}
       {#each labelled as s (s.p.fixture)}<span class="fid m" class:on={selection.includes(s.p.fixture)} style="transform:translate({s.x}px,{s.y}px) translate(-50%,-50%)">{label(s.p.fixture)}</span>{/each}
+    {/if}
+    {#if storing}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="store" onpointerdown={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape') storing = false; }}>
+        <div class="sh"><b>Store view</b><button type="button" class="tile c" aria-label="Close" onclick={() => (storing = false)}><Icon n="close" /></button></div>
+        <SavedSettings verb="Store" list={cameras} current={{ cam: camText }} start={atCamera?.name} onclose={() => (storing = false)}
+          onsave={(n, c) => screens.setSaved(CAMERAS, withSaved(cameras, n, c))} ondelete={(n) => screens.setSaved(CAMERAS, withoutSaved(cameras, n))} />
+      </div>
     {/if}
     {#if box}<div class="lasso" style="left:{Math.min(box.x0, box.x1)}px;top:{Math.min(box.y0, box.y1)}px;width:{Math.abs(box.x1 - box.x0)}px;height:{Math.abs(box.y1 - box.y0)}px"></div>{/if}
     {#if error}<div class="msg err">3D can't draw here: {error}</div>
@@ -595,6 +613,9 @@
   canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
   .float { position: absolute; top: 6px; right: 6px; left: 6px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; pointer-events: none; }
   .float > * { pointer-events: auto; }
+  .store { position: absolute; z-index: 3; top: 44px; right: 6px; width: min(340px, calc(100% - 12px)); max-height: calc(100% - 50px); overflow-y: auto; box-sizing: border-box; border: 1px solid #4a4a4a; box-shadow: 0 10px 30px #000c; background: var(--win); touch-action: auto; }
+  .sh { display: flex; align-items: center; justify-content: space-between; height: 34px; padding-left: 12px; font-size: 12px; color: var(--bright); }
+  .sh .tile { width: 40px; height: 34px; }
   .fk { height: 34px; width: auto; min-width: 60px; padding: 0 12px; opacity: .85; }
   .fk:disabled { opacity: .4; }
   .fid { max-width: 130px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; position: absolute; left: 0; top: 0; padding: 0 3px; font-size: 10px; line-height: 14px; background: #000a; color: #cfcfcf; border: 1px solid #555; border-radius: 2px; pointer-events: none; }

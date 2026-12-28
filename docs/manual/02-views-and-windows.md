@@ -127,7 +127,9 @@ always in focus, and there are no shadows.
 - Tap a fixture to select it. **Lasso** on: dragging selects.
 - **View**: **Fit** gets the whole stage in the picture and **Fit Selected**
   the selected fixtures, both from where you look now. **Front**, **Side** and
-  **Top** turn to that side.
+  **Top** turn to that side. **Store…** keeps the view you have under a name,
+  in the show: it is then in this list in every 3D window (MA3 Camera pool).
+  In Store, tap a stored name to overwrite or delete it.
 - **Preview** appears in Blind and Preview: on shows what you prepare, off
   shows the stage (MA3 **Follow Preview**).
 
@@ -173,7 +175,7 @@ the floor. **Beam** sets the beam angle of the whole fixture type, if its file
 has none or a wrong one (two numbers with Thru for a zoom). Everything is part
 of the show, and Oops undoes it.
 
-> **Differs from MA3:** Grid is Pult's own setting; Arrangement has no Line (use Thru or Spread evenly); one stage, no Camera pool, and the encoder bar does
+> **Differs from MA3:** Grid is Pult's own setting; Arrangement has no Line (use Thru or Spread evenly); one stage, stored views are a list instead of a Camera pool, and the encoder bar does
 > not move fixtures in Setup.
 
 ## Views

@@ -4,10 +4,12 @@
   import type { WindowSettings } from '../lib/layout';
   import { findSaved, type Saved } from '../lib/saved';
 
-  let { list, current, start = '', onsave, ondelete, onclose }: {
+  let { list, current, start = '', verb = 'Save', onsave, ondelete, onclose }: {
     list: Saved[]; current: WindowSettings;
     /** Name filled in at the start: the saved one these settings came from. */
     start?: string;
+    /** What the key says: Save, or Store where it makes an object of its own. */
+    verb?: string;
     onsave: (name: string, settings: WindowSettings) => void; ondelete: (name: string) => void; onclose: () => void;
   } = $props();
   // svelte-ignore state_referenced_locally
@@ -20,7 +22,7 @@
   }
 </script>
 
-<form class="sv" aria-label="Save settings" onsubmit={(e) => { e.preventDefault(); save(); }}>
+<form class="sv" aria-label="{verb} settings" onsubmit={(e) => { e.preventDefault(); save(); }}>
   {#if list.length}
     <div class="ls">{#each list as s (s.name)}<button type="button" class="btn" class:on={over === s} aria-pressed={over === s} onclick={() => (name = over === s ? '' : s.name)}>{s.name}</button>{/each}</div>
   {/if}
@@ -28,7 +30,7 @@
     <!-- svelte-ignore a11y_autofocus -->
     <input type="text" bind:value={name} placeholder="Name" aria-label="Name" autocomplete="off" spellcheck="false" autofocus={!list.length} />
     {#if over}<button type="button" class="btn red" onclick={() => { ondelete(name); name = ''; }}>Delete</button>{/if}
-    <button type="submit" class="btn on" disabled={!name.trim()}>{over ? 'Overwrite' : 'Save'}</button>
+    <button type="submit" class="btn on" disabled={!name.trim()}>{over ? 'Overwrite' : verb}</button>
   </div>
 </form>
 
