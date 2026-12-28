@@ -172,7 +172,8 @@ change nothing is greyed out.
 | To 0 / 0 | Moves the block to the first cell |
 | Left, Center, Right | Aligns every row |
 | Swap, Turn L, Turn R, Flip X, Flip Y | Rows to columns, a quarter turn, mirrored |
-| Double, Halve | Column spacing × 2 or ÷ 2 |
+| Halve | Column spacing ÷ 2; columns that meet share a cell, so 8 fixtures become 4 pairs, then 2 × 4, then one cell. Fixtures in one cell act as one step in fans and MAtricks |
+| Double | Column spacing × 2; shared cells split again, so it takes back Halve |
 | Symm. | Centers every row exactly, with wider spacing if a row needs a half column |
 
 **Layers.** The Z keys at the right switch the layer; other layers go faint.
@@ -190,7 +191,8 @@ MAtricks** shows the places underneath.
 Groups keep the whole grid, layers included.
 
 > **Differs from MA3:** 3D window places are taken without perspective (MA3
-> "Planar"); `Grid "Perspective" Camera` is not there.
+> "Planar"); `Grid "Perspective" Camera` is not there. Double splits shared cells
+> (MA3 keeps them together).
 
 ## Layout view
 

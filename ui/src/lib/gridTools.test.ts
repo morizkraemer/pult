@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { idleTools, moveCells, runTool, type Cell3, type ToolId } from './gridTools';
+import { idleTools, moveCells, pressTool, runTool, type Cell3, type ToolId } from './gridTools';
 
 const all = new Set<number>();
 const run = (id: ToolId, cells: Cell3[], picked: ReadonlySet<number> = all) => runTool(id, cells, picked);
@@ -51,19 +51,37 @@ describe('selection grid tools', () => {
     expect(run('mirrorX', [[1, 0, 0, 0], [2, 1, 0, 0], [3, 2, 0, 0], [4, 3, 0, 0]], new Set([1, 3]))).toEqual([[1, 2, 0, 0], [2, 1, 0, 0], [3, 0, 0, 0], [4, 3, 0, 0]]);
     expect(run('spread', [[1, 0, 0, 0], [2, 1, 0, 0], [3, 2, 0, 0]], new Set([1, 2]))).toEqual([[1, 0, 0, 0], [2, 2, 0, 0], [3, 1, 0, 0]]);
   });
-  it('never puts two boxes on one cell when halving', () => {
-    const c: Cell3[] = [[1, 0, 0, 0], [2, 1, 0, 0], [3, 2, 0, 0]];
-    expect(new Set(run('squeeze', c).map((x) => x.slice(1).join())).size).toBe(3);
+  it('halves into shared cells and doubles them apart again', () => {
+    for (const n of [5, 6, 8, 12]) {
+      let c: Cell3[] = Array.from({ length: n }, (_, k) => [401 + k, k, 0, 0]);
+      const seen = [c];
+      while (c.some((q) => q[1])) seen.push(c = run('squeeze', c));
+      if (n === 8) expect(seen.map((q) => q.map((r) => r[1]).join(''))).toEqual(['01234567', '00112233', '00001111', '00000000']);
+      for (const want of seen.reverse().slice(1)) expect(c = run('spread', c)).toEqual(want);
+    }
+  });
+  it('sends a shared cell in the way off as one, and makes room when a cell splits', () => {
+    expect(moveCells([[1, 0, 0, 0], [2, 1, 0, 0], [3, 1, 0, 0]], new Set([1]), 1, 0)).toEqual([[1, 1, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0]]);
+    expect(run('spread', [[1, 0, 0, 0], [2, 0, 0, 0], [3, 1, 0, 0]], new Set([1, 2]))).toEqual([[1, 0, 0, 0], [2, 1, 0, 0], [3, 2, 0, 0]]);
+  });
+  it('Double brings back exactly what Halve moved, for the same boxes', () => {
+    const c: Cell3[] = [[1, 1, 0, 0], [2, 0, 0, 0], [3, 3, 0, 0], [4, 1, 1, 0]];
+    const h = pressTool('squeeze', c, all, []), h2 = pressTool('squeeze', h.cells, all, h.halves);
+    const d = pressTool('spread', h2.cells, all, h2.halves);
+    expect(d.cells).toEqual(h.cells);
+    expect(pressTool('spread', d.cells, new Set([1, 2, 3, 4]), d.halves).cells).toEqual(c);
+    expect(pressTool('spread', h.cells, new Set([1, 2]), h.halves).cells).not.toEqual(c);
   });
 });
 
 describe('tools that would change nothing', () => {
   const block: Cell3[] = [[4, 0, 0, 0], [3, 1, 0, 0], [2, 0, 1, 0], [1, 1, 1, 0]];
   it('are the ones a full block at 0 / 0 has no use for', () => {
-    expect([...idleTools(block, all)].sort()).toEqual(['centre', 'gaps', 'left', 'offset', 'right', 'squeeze', 'symmetrical']);
+    expect([...idleTools(block, all)].sort()).toEqual(['centre', 'gaps', 'left', 'offset', 'right', 'symmetrical']);
   });
   it('follow the picked boxes and any gap', () => {
-    expect(idleTools(run('spread', block), all).has('squeeze')).toBe(false);
+    expect(idleTools(run('squeeze', block), all).has('squeeze')).toBe(true);
+    expect(idleTools(run('squeeze', block), all).has('spread')).toBe(false);
     expect(idleTools(block, new Set([1])).has('offset')).toBe(false);
     expect(idleTools([[1, 0, 0, 0]], all).size).toBe(16);
   });

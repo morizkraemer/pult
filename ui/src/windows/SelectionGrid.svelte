@@ -11,8 +11,8 @@
   import { toMatricks, type FixtureId, type Matricks } from '../lib/types';
   import { screens } from '../lib/screen.svelte';
   import { ui } from '../lib/ui.svelte';
-  import { cellAt, cellBounds, fit, gridLines, PH, PW, zoomAt, type View } from '../lib/selGrid';
-  import { idleTools, moveCells, runTool, type Cell3, type ToolId } from '../lib/gridTools';
+  import { cellAt, cellBounds, cellLines, fit, gridLines, PH, PW, zoomAt, type View } from '../lib/selGrid';
+  import { gridKey as key, idleTools, moveCells, pressTool, type Cell3, type Halved, type ToolId } from '../lib/gridTools';
   import SelGridTools from '../components/SelGridTools.svelte';
   import SelGrid3d from '../components/SelGrid3d.svelte';
   import Dropdown from '../components/Dropdown.svelte';
@@ -32,7 +32,6 @@
   // (else the box flashes back to its old cell for a frame).
   let pending = $state<Cell3[] | null>(null);
   const grid = $derived(pending ?? engGrid);
-  const key = (cs: Cell3[]) => cs.map((c) => c.join(',')).sort().join(';');
   $effect(() => { if (pending && key(pending) === key(engGrid)) pending = null; });
   const set = (cells: Cell3[]) => engine.fire({ cmd: 'set_grid', cells: cells.map(([fixture, x, y, z]) => ({ fixture, x, y, z })) });
   const layouts = $derived(readLayouts(engine.show?.ui));
@@ -87,14 +86,14 @@
   const xRows = $derived(m.x.group > 1 || m.x.wings > 1);
   type Box = { key: string; ids: FixtureId[]; x: number; y: number; z?: number; step: number; on: boolean; row: number | null; val?: string };
   const boxes = $derived.by((): Box[] => {
-    if (!shaped) return info.map((c, i) => ({ key: String(c.f), ids: [c.f], x: c.x, y: c.y, z: c.z, step: c.step, on: c.on, row: null, val: mxView ? valOf(i) : undefined }));
-    const at = transformCells(m, ps);
+    const at = shaped ? transformCells(m, ps) : info;
     const by = new Map<string, Box>();
     info.forEach((c, i) => {
-      const { x, y } = at[i], k = `${x},${y}`;
+      const { x, y } = at[i], k = shaped ? `${x},${y}` : `${x},${y},${c.z}`;
       const b = by.get(k);
       if (b) { b.ids.push(c.f); b.on ||= c.on; }
-      else by.set(k, { key: k, ids: [c.f], x, y, step: c.step, on: c.on, row: xRows ? ps[i][0].group * Math.max(1, m.x.wings) + ps[i][0].wing : null, val: valOf(i) });
+      else if (shaped) by.set(k, { key: k, ids: [c.f], x, y, step: c.step, on: c.on, row: xRows ? ps[i][0].group * Math.max(1, m.x.wings) + ps[i][0].wing : null, val: valOf(i) });
+      else by.set(k, { key: String(c.f), ids: [c.f], x, y, z: c.z, step: c.step, on: c.on, row: null, val: mxView ? valOf(i) : undefined });
     });
     return [...by.values()];
   });
@@ -134,7 +133,8 @@
   const three = $derived(settings.view === '3d');
   const setThree = (on: boolean) => { if (id) screens.setWindowSettings(id, { view: on ? '3d' : 'flat' }); };
   const change = (cells: Cell3[]) => { pending = cells; setTimeout(() => { if (pending === cells) pending = null; }, 1000); set(cells); };
-  const tool = (t: ToolId) => change(runTool(t, grid, setupOn ? picked : new Set()));
+  let halves: Halved[] = [];
+  const tool = (t: ToolId) => { const r = pressTool(t, grid, picked, halves); halves = r.halves; change(r.cells); };
   const shift = (dx: number, dy: number, dz = 0) => { change(moveCells(grid, picked, dx, dy, dz)); if (dz) toLayer(layerZ + dz); };
   /** MA3 Use MAtricks Positions and Reset MAtricks. */
   function keep() {
@@ -197,7 +197,7 @@
     }
     if (e.button === 2) { g = { kind: 'pan', id: e.pointerId, lx: p.x, ly: p.y }; return; }
     if (handle) { pull = area; g = { kind: 'area', id: e.pointerId }; return; }
-    if (box && setupOn && box.ids.length === 1) { g = { kind: 'box', id: e.pointerId, box, sx: p.x, sy: p.y, dx: 0, dy: 0 }; return; }
+    if (box && setupOn) { g = { kind: 'box', id: e.pointerId, box, sx: p.x, sy: p.y, dx: 0, dy: 0 }; return; }
     g = { kind: 'tap', id: e.pointerId, sx: p.x, sy: p.y, box };
   }
   function moveP(e: PointerEvent) {
@@ -231,10 +231,10 @@
     if (d.kind === 'box') {
       const moved = Math.hypot(d.dx, d.dy) > 6;
       const f = d.box.ids[0];
-      if (!moved) return pick(f);
+      if (!moved) return pick(d.box.ids);
       const dx = Math.round(d.dx / view.z / PW), dy = Math.round(d.dy / view.z / PH);
       hold();
-      change(moveCells(grid, picked.has(f) ? picked : new Set([f]), dx, dy));
+      change(moveCells(grid, picked.has(f) ? picked : new Set(d.box.ids), dx, dy));
       return;
     }
     if (d.kind === 'area') {
@@ -258,7 +258,8 @@
       engine.fire({ cmd: 'set_grid_cursor', x: c.x, y: c.y, z: layerZ });
     }
   }
-  function pick(f: FixtureId) { const n = new Set(picked); if (!n.delete(f)) n.add(f); picked = n; }
+  /** Fixtures that share a cell are picked together. */
+  function pick(ids: FixtureId[]) { const n = new Set(picked), off = n.has(ids[0]); for (const f of ids) if (off) n.delete(f); else n.add(f); picked = n; }
   function tapBox(b: Box) {
     // Off / - typed first: the tap completes the command (takes it out).
     // Else: only this fixture's Next step is active (selection and grid stay).
@@ -305,7 +306,7 @@
     <button type="button" class="tile c t setup" class:on={setup} aria-pressed={setup} onclick={() => { setup = !setup; picked = new Set(); }} title="Arrange the boxes: tools, or pick and drag them">Setup</button>
   </div>
   {#if three}
-    <SelGrid3d cells={grid} cursor={[cursor[0], cursor[1], layerZ]} {picked} off={new Set(info.filter((c) => !c.on).map((c) => c.f))} {area} ontap={(f) => { const b = boxes.find((x) => x.ids.includes(f)); if (setupOn) pick(f); else if (b) tapBox(b); }} />
+    <SelGrid3d cells={grid} cursor={[cursor[0], cursor[1], layerZ]} {picked} off={new Set(info.filter((c) => !c.on).map((c) => c.f))} {area} ontap={(f) => { const b = boxes.find((x) => x.ids.includes(f)); if (!b) return; if (setupOn) pick(b.ids); else tapBox(b); }} />
   {:else}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="plan" class:setup={setupOn} bind:this={plan} bind:clientWidth={PWd} bind:clientHeight={PHd}
@@ -336,10 +337,10 @@
         {#each boxes as c (c.key)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="cell" class:off={!c.on} class:picked={setupOn && picked.has(c.ids[0])} class:far={!mxView && (c.z ?? 0) !== layerZ} class:multi={c.ids.length > 1} class:dragging={g?.kind === 'box' && g.box.key === c.key}
-            onpointerdown={(e) => down(e, c)}
+            onpointerdown={(e) => down(e, c)} title={c.ids.length > 1 ? c.ids.join(' ') : undefined}
             style="left:{c.x * PW}px;top:{c.y * PH}px;transform:{box0(c)}{c.row !== null ? `;border-bottom:3px solid ${ROW_COLOURS[c.row % ROW_COLOURS.length]}` : ''}">
-            <span class="m id">{c.ids.join(' ')}</span>
-            {#if c.val !== undefined}<span class="m vl">{c.val}</span>{:else if !small}<span class="m st">{c.step + 1}</span>{/if}
+            {#if c.ids.length > 1}{@const l = cellLines(c.ids)}<span class="m id" class:pair={c.ids.length === 2}>{#each l as t, i (i)}<span>{t}</span>{/each}</span>{:else}<span class="m id">{c.ids[0]}</span>{/if}
+            {#if c.val !== undefined}<span class="m vl">{c.val}</span>{:else if !small && (c.ids.length === 1 || cellLines(c.ids).length < 4)}<span class="m st">{c.step + 1}</span>{/if}
           </div>
         {/each}
       </div>
@@ -420,7 +421,8 @@
   .cell.off { border-color: #4a4128; }
   .cell.off .id { color: #8a7530; }
   .setup .cell .id { color: #e8a46a; }
-  .cell.multi .id { font-size: 10px; text-align: center; line-height: 1.15; padding: 0 2px; }
+  .cell.multi .id { display: flex; flex-direction: column; font-size: 10px; text-align: center; line-height: 11.5px; white-space: nowrap; }
+  .cell.multi .id.pair { font-size: 12px; line-height: 14px; }
   .cursor { position: absolute; box-sizing: border-box; border: 2px solid #6f9be8; background: rgba(111, 155, 232, 0.14); pointer-events: none; }
   .cl { position: absolute; pointer-events: none; }
   .cl.v { width: 0; border-left: 1px solid rgba(214, 90, 80, 0.7); }

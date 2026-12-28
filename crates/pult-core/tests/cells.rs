@@ -205,6 +205,41 @@ fn fan_on_the_parent_runs_across_cells() {
 }
 
 #[test]
+fn fixtures_that_share_a_grid_cell_fan_alike() {
+    // Halve in the Selection grid: 301 + 302 in one cell, 303 in the next.
+    let mut show = show();
+    for (id, address) in [(302, STRIP + 20), (303, STRIP + 40)] {
+        let mut f = show.fixtures.last().unwrap().clone();
+        f.id = id.into();
+        f.patch = Some(DmxAddress {
+            universe: 1,
+            address: address as u16,
+        });
+        show.fixtures.push(f);
+    }
+    let mut st = EngineState::default();
+    st.select(fids([301, 302, 303]));
+    let at = |fixture: u32, x| state::GridCell {
+        fixture: fixture.into(),
+        x,
+        y: 0,
+        z: 0,
+    };
+    st.set_grid(&show, vec![at(301, 0), at(302, 0), at(303, 1)]);
+    st.fan_attribute(&show, Attribute::Dimmer, 0.0, 1.0)
+        .unwrap();
+    let u = &render(&show, &st, 0.0).universes[&1];
+    let (a, b, c) = (
+        &u[STRIP - 1..STRIP + 9],
+        &u[STRIP + 19..STRIP + 29],
+        &u[STRIP + 39..STRIP + 49],
+    );
+    assert_eq!(a, b, "the shared cell is one step");
+    assert_eq!((a[0], c[9]), (0, 255));
+    assert!(a[9] < c[0]);
+}
+
+#[test]
 fn reverse_cells_patches_the_cells_the_other_way() {
     let mut show = show();
     show.fixtures.last_mut().unwrap().reverse_cells = true;

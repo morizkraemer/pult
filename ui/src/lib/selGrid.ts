@@ -31,6 +31,15 @@ export function zoomAt(v: View, f: number, px: number, py: number): View {
   return { z, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
 }
 
+/** Fixtures that share a cell, as lines that fit in its box: all of them, or the first and last few and how many. */
+export function cellLines(ids: (string | number)[]): string[] {
+  if (ids.length === 2) return ids.map(String);
+  const row = Math.max(1, Math.floor(11 / (Math.max(...ids.map((f) => String(f).length)) + 1)));
+  const lines: string[] = [];
+  for (let i = 0; i < ids.length; i += row) lines.push(ids.slice(i, i + row).join(' '));
+  return lines.length <= 4 ? lines : [lines[0], '…', String(ids[ids.length - 1]), `${ids.length} fixtures`];
+}
+
 /** SVG path of the lines between all cells in a w × h viewport; none once the cells get too small to tell apart. */
 export function gridLines(v: View, w: number, h: number): string {
   if (Math.min(PW, PH) * v.z < 6) return '';

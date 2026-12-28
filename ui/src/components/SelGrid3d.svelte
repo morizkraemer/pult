@@ -23,7 +23,12 @@
   const span = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const planes = $derived(span(lo[2], hi[2]).map((z) => ({ z, lines: [...span(lo[0], hi[0]).map((x) => [P(x, lo[1], z), P(x, hi[1], z)]), ...span(lo[1], hi[1]).map((y) => [P(lo[0], y, z), P(hi[0], y, z)])] })));
   const quad = (x: number, y: number, z: number, w = 1, h = 1) => [[0, 0], [w, 0], [w, h], [0, h]].map(([a, b]) => { const p = P(x + a, y + b, z); return `${p.x},${p.y}`; }).join(' ');
-  const boxes = $derived(cells.map((c) => ({ c, p: P(c[1] + 0.5, c[2] + 0.5, c[3]) })).sort((a, b) => a.p.d - b.p.d));
+  /** One box per cell; fixtures that share it show as the first and how many more. */
+  const boxes = $derived.by(() => {
+    const by = new Map<string, { c: Cell3; n: number }>();
+    for (const c of cells) { const k = `${c[1]},${c[2]},${c[3]}`, b = by.get(k); if (b) b.n++; else by.set(k, { c, n: 0 }); }
+    return [...by.values()].map((b) => ({ ...b, p: P(b.c[1] + 0.5, b.c[2] + 0.5, b.c[3]) })).sort((a, b) => a.p.d - b.p.d);
+  });
   const bw = $derived(Math.max(22, Math.min(46, 42 * s)));
   // One finger turns, two zoom. The view takes the pointer only once it moves, so a tap still reaches a box.
   const fingers = new Map<number, { x: number; y: number }>();
@@ -65,8 +70,8 @@
         <text x={b.x + (b.x >= a.x ? 10 : -10)} y={b.y + (n === 'Z' ? -8 : 14)} fill={col as string} text-anchor="middle">{n}</text>
       {/each}
     </svg>
-    {#each boxes as { c, p } (c[0])}
-      <button type="button" class="b m" class:picked={picked.has(c[0])} class:off={off.has(c[0])} style="left:{p.x}px;top:{p.y}px;width:{bw}px;height:{bw * 0.72}px;font-size:{Math.max(10, bw * 0.3)}px" onclick={() => { if (!turned) ontap(c[0]); }}>{c[0]}</button>
+    {#each boxes as { c, n, p } (c[0])}
+      <button type="button" class="b m" class:picked={picked.has(c[0])} class:off={off.has(c[0])} style="left:{p.x}px;top:{p.y}px;{n ? 'min-width' : 'width'}:{bw}px;height:{bw * 0.72}px;font-size:{Math.max(10, bw * 0.3)}px" onclick={() => { if (!turned) ontap(c[0]); }}>{c[0]}{n ? ` +${n}` : ''}</button>
     {/each}
     <div class="lg dim">Drag turns · pinch zooms</div>
   {/if}
@@ -78,7 +83,7 @@
   .gl { stroke: #333; stroke-width: 1; }
   .cur { fill: rgba(111, 155, 232, 0.2); stroke: #6f9be8; stroke-width: 2; }
   text { font: 700 12px var(--mono, monospace); }
-  .b { position: absolute; transform: translate(-50%, -50%); padding: 0; background: #1b1a14; border: 1px solid var(--sel-line); border-radius: 0; color: var(--sel); min-height: 0; min-width: 0; }
+  .b { position: absolute; transform: translate(-50%, -50%); padding: 0 3px; white-space: nowrap; background: #1b1a14; border: 1px solid var(--sel-line); border-radius: 0; color: var(--sel); min-height: 0; min-width: 0; }
   .b.picked { border: 2px solid #d8823a; color: #e8a46a; }
   .b.off { opacity: 0.45; }
   .lg { position: absolute; left: 8px; bottom: 6px; font-size: 11px; pointer-events: none; }

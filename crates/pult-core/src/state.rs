@@ -2461,7 +2461,31 @@ impl EngineState {
         if units.iter().all(|u| fan.iter().any(|(f, _)| f == u)) {
             return fan.into_iter().filter(|(f, _)| units.contains(f)).collect();
         }
-        let pos = self.programmer.matricks.positions(units.len());
+        let p = &self.programmer;
+        if p.grid.is_empty() {
+            let pos = p.matricks.positions(units.len());
+            return units.iter().copied().zip(pos).collect();
+        }
+        // Arranged by hand: each fixture's grid cell widens into its cells
+        // (like Down), so fixtures on one X line fan alike.
+        let at: BTreeMap<FixtureId, (i32, i32, i32)> =
+            p.selection.iter().copied().zip(p.grid_cells()).collect();
+        let mut seen: BTreeMap<FixtureId, i32> = BTreeMap::new();
+        let inside: Vec<((i32, i32, i32), i32)> = units
+            .iter()
+            .map(|u| {
+                let own = if at.contains_key(u) { *u } else { u.main() };
+                let k = seen.entry(own).or_default();
+                *k += 1;
+                (at.get(&own).copied().unwrap_or_default(), *k - 1)
+            })
+            .collect();
+        let room = seen.values().copied().max().unwrap_or(1);
+        let cells: Vec<(i32, i32, i32)> = inside
+            .into_iter()
+            .map(|((x, y, z), k)| (x * room + k, y, z))
+            .collect();
+        let pos = p.matricks.positions_of(&p.matricks.units(&cells));
         units.iter().copied().zip(pos).collect()
     }
 
