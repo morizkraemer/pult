@@ -310,7 +310,11 @@
     <div class="plan" class:setup={setupOn} bind:this={plan} bind:clientWidth={PWd} bind:clientHeight={PHd}
       onpointerdown={(e) => down(e, null)} onpointermove={moveP} onpointerup={(e) => upP(e)} onpointercancel={(e) => upP(e, true)}
       onlostpointercapture={(e) => upP(e, true)} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}>
-      <svg class="lines" width={PWd} height={PHd} aria-hidden="true"><path d={lines} /></svg>
+      <svg class="lines" width={PWd} height={PHd} aria-hidden="true"><path d={lines} />
+        {#if !mxView}{@const x0 = Math.round(view.x - 2 * view.z) + 0.5}{@const y0 = Math.round(view.y - 2 * view.z) + 0.5}
+          <!-- The axes cross at cell 0 / 0. -->
+          <path class="x" d="M0 {y0}H{PWd}" /><path class="y" d="M{x0} 0V{PHd}" />{/if}
+      </svg>
       <div class="world" style="transform:translate({view.x}px,{view.y}px) scale({view.z})">
         {#if mxView && size === 'large'}
           {#each Array(w) as _, i (i)}<span class="ax m" style="left:{(minX + i) * PW}px;top:{(minY) * PH - 18}px;width:{PW - 4}px">X{i + 1}</span>{/each}
@@ -324,7 +328,6 @@
           {#if size === 'large'}<div class="outline" style="left:{ob.x0 * PW - 3}px;top:{ob.y0 * PH - 3}px;width:{(ob.x1 - ob.x0) * PW + 3}px;height:{(ob.y1 - ob.y0) * PH + 3}px"></div>{/if}
         {/if}
         {#if !mxView}
-          <div class="origin" title="0 / 0"></div>
           <div class="cursor" style="left:{cursor[0] * PW}px;top:{cursor[1] * PH}px;width:{area[0] * PW + 1}px;height:{area[1] * PH + 1}px" title="Grid cursor: the next selected fixtures go here">
             {#if !setupOn && !small}<!-- svelte-ignore a11y_no_static_element_interactions --><span class="hd" onpointerdown={(e) => down(e, null, true)}></span>{/if}
           </div>
@@ -388,7 +391,6 @@
   .setup .cell.picked { border: 2px solid #f0a050; background: #3a2614; box-shadow: 0 0 0 2px rgba(240, 160, 80, 0.4); }
   .cell:not(.far) { z-index: 1; }
   .cell.far { opacity: 0.3; pointer-events: none; box-shadow: none !important; }
-  .origin { position: absolute; z-index: 2; width: 69px; height: 57px; box-sizing: border-box; border: 1px solid #cfcfcf; pointer-events: none; }
   .hd { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; pointer-events: auto; cursor: nwse-resize; }
   .hd::after { content: ''; position: absolute; inset: 4px; background: #6f9be8; }
   .lasso { position: absolute; border: 1px dashed #f2f2f2; background: rgba(255, 255, 255, 0.05); pointer-events: none; }
@@ -405,8 +407,9 @@
   .plan { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; background: #0e0e0e; }
   .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   .lines { position: absolute; inset: 0; pointer-events: none; } .lines path { stroke: #2e2e2e; stroke-width: 1; shape-rendering: crispEdges; }
+  .lines .x { stroke: #6b3a3d; } .lines .y { stroke: #3a5078; }
   /* Neighbours share their border, on the grid line. */
-  .cell, .cursor, .origin { margin: -2px 0 0 -2px; }
+  .cell, .cursor { margin: -2px 0 0 -2px; }
   .cell { position: absolute; width: 69px; height: 57px; box-sizing: border-box; background: #161616; border: 1px solid var(--sel-line); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
   .setup .cell { border-color: #d8823a; box-shadow: 0 0 0 2px rgba(216, 130, 58, 0.22); cursor: grab; }
   .cell.dragging { z-index: 3; opacity: 0.85; cursor: grabbing; }

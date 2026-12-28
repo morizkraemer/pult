@@ -58,7 +58,6 @@
   {#if W && H}
     <svg width={W} height={H} aria-hidden="true">
       {#each planes as pl (pl.z)}{#each pl.lines as [a, b], i (i)}<line x1={a.x} y1={a.y} x2={b.x} y2={b.y} class="gl" />{/each}{/each}
-      <polygon points={quad(0, 0, 0)} class="origin" />
       <polygon points={quad(...cursor, ...area)} class="cur" />
       {#each [['X', [hi[0], lo[1], lo[2]], '#d0686d'], ['Y', [lo[0], hi[1], lo[2]], '#6f9be8'], ['Z', [lo[0], lo[1], hi[2]], '#6fb98a']] as [n, to, col] (n)}
         {@const a = P(lo[0], lo[1], lo[2])}{@const b = P(...(to as [number, number, number]))}
@@ -77,7 +76,6 @@
   .v { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; background: #0e0e0e; touch-action: none; user-select: none; }
   svg { position: absolute; inset: 0; }
   .gl { stroke: #333; stroke-width: 1; }
-  .origin { fill: none; stroke: #e8e8e8; stroke-width: 1.5; }
   .cur { fill: rgba(111, 155, 232, 0.2); stroke: #6f9be8; stroke-width: 2; }
   text { font: 700 12px var(--mono, monospace); }
   .b { position: absolute; transform: translate(-50%, -50%); padding: 0; background: #1b1a14; border: 1px solid var(--sel-line); border-radius: 0; color: var(--sel); min-height: 0; min-width: 0; }
