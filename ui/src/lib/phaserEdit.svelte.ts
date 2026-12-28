@@ -367,7 +367,9 @@ class PhaserEdit {
     const [lo, hi] = defaultSwing(attrs[0], rel);
     const base: Phaser = rel ? circle(0, '') : { ...wave(0, '', attrs[0], lo, hi), measure: null };
     base.steps = sh.steps.map((s, i) => ({
-      values: own ? { ...s.values } : Object.fromEntries(attrs.map((a) => [a, i % 2 ? hi : lo])),
+      // Relative only (Circle): the phaser's own values are the offsets.
+      ...(own && s.values ? { relative: { ...s.relative } } : {}),
+      values: own ? { ...(s.values ?? s.relative) } : Object.fromEntries(attrs.map((a) => [a, i % 2 ? hi : lo])),
       accel: s.accel, decel: s.decel, width: s.width, transition: s.transition,
     }));
     linkShape(base, sh);

@@ -22,11 +22,15 @@ pub struct ShapeStep {
     pub transition: f32,
     pub accel: f32,
     pub decel: f32,
-    /// Offset per attribute at this step, for a shape that brings its own
-    /// movement (Circle, Figure 8); empty = curve only. Copied into the
-    /// phaser when the shape is called.
+    /// Absolute value per attribute at this step, for a shape that brings its
+    /// own values; empty in both layers = curve only. Copied into the phaser
+    /// when the shape is called.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub values: BTreeMap<Attribute, f32>,
+    /// Relative value per attribute, on top of `values` or, without them, of
+    /// where the fixtures stand (Circle, Figure 8).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub relative: BTreeMap<Attribute, f32>,
     /// Accel / Decel per attribute that go with `values`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ease: BTreeMap<Attribute, [f32; 2]>,
@@ -78,6 +82,7 @@ fn st(width: f32, transition: f32, accel: f32, decel: f32) -> ShapeStep {
         accel,
         decel,
         values: BTreeMap::new(),
+        relative: BTreeMap::new(),
         ease: BTreeMap::new(),
     }
 }
@@ -87,7 +92,7 @@ fn pan_tilt(id: ShapeId, name: &str, soft: f32, pts: &[(f32, f32, [f32; 2], [f32
     let steps = pts
         .iter()
         .map(|&(p, t, pe, te)| ShapeStep {
-            values: BTreeMap::from([(Attribute::Pan, p), (Attribute::Tilt, t)]),
+            relative: BTreeMap::from([(Attribute::Pan, p), (Attribute::Tilt, t)]),
             ease: BTreeMap::from([(Attribute::Pan, pe), (Attribute::Tilt, te)]),
             ..st(1.0, 1.0, soft, soft)
         })
@@ -110,6 +115,20 @@ fn shape(id: ShapeId, name: &str, steps: Vec<ShapeStep>) -> Shape {
         nshot: None,
         direction: None,
         sine: false,
+    }
+}
+
+/// A dimmer sine whose low step sits `below` under 0: the output stays dark
+/// there, so each pulse is shorter than a plain sine's.
+fn short_sine(id: ShapeId, name: &str, below: f32) -> Shape {
+    let step = |v, rel| ShapeStep {
+        values: BTreeMap::from([(Attribute::Dimmer, v)]),
+        relative: BTreeMap::from([(Attribute::Dimmer, rel)]),
+        ..st(1.0, 1.0, -1.0, -1.0)
+    };
+    Shape {
+        attributes: vec![Attribute::Dimmer],
+        ..shape(id, name, vec![step(0.0, -below), step(1.0, 0.0)])
     }
 }
 
@@ -202,6 +221,8 @@ pub fn builtin_shapes() -> Vec<Shape> {
         eight,
         square,
         random,
+        short_sine(16, "Sine -50", 0.5),
+        short_sine(17, "Sine -100", 1.0),
     ]
 }
 

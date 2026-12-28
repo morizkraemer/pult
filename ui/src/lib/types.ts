@@ -85,8 +85,10 @@ export type StepField = 'width' | 'transition' | 'accel' | 'decel';
 /** MA3 Shape step: how values move into the next step. Width in beats. */
 export interface ShapeStep {
   width: number; transition: number; accel: number; decel: number;
-  /** Offset per attribute, for a shape that brings its own movement (Circle); missing = curve only. */
+  /** Absolute value per attribute, for a shape that brings its own values; missing in both layers = curve only. */
   values?: Record<string, number>;
+  /** Relative value per attribute, on top of `values` or of where the fixtures stand (Circle). */
+  relative?: Record<string, number>;
   /** Accel / Decel per attribute that go with `values`. */
   ease?: Record<string, [number, number]>;
 }

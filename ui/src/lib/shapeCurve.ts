@@ -30,7 +30,12 @@ export function shapePoints(sh: Shape): { x: number; v: number }[] {
   return p.steps.map((st, i) => ({ x: s[i], v: st.values.Dimmer }));
 }
 
-/** The path a shape with its own Pan / Tilt movement draws. */
+/** What a shape with its own values does: the Pan / Tilt path, or the dimmer's output (dark below 0). */
 export function shapePicture(sh: Shape): Picture {
-  return pathPicture({ id: 0, name: '', bpm: 60, timing: 2, mode: 'relative', width: 1, transition: 1, steps: sh.steps.map((s) => ({ ...s, values: s.values ?? {}, ease: s.ease })) });
+  if (sh.attributes?.includes('Dimmer')) {
+    const p: Phaser = { ...shapePhaser(sh), steps: sh.steps.map((s) => ({ ...s, values: { Dimmer: (s.values?.Dimmer ?? 0) + (s.relative?.Dimmer ?? 0) } })) };
+    const y = (x: number) => 100 - 100 * Math.max(0, layerValue(p, 'Dimmer', Math.min(x, 0.99999), false) ?? 0);
+    return { kind: 'dimmer', level: 1, fill: `M0 100 ${Array.from({ length: 49 }, (_, k) => `L${((k * 100) / 48).toFixed(1)} ${y(k / 48).toFixed(1)}`).join('')} L100 100 Z` };
+  }
+  return pathPicture({ id: 0, name: '', bpm: 60, timing: 2, mode: 'relative', width: 1, transition: 1, steps: sh.steps.map((s) => ({ ...s, values: s.relative ?? {}, relative: undefined, ease: s.ease })) });
 }
