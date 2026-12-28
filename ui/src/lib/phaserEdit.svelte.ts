@@ -42,17 +42,38 @@ class PhaserEdit {
   #step = $state<number | null>(0);
   get step(): number | null { return this.#step; }
   set step(v: number | null) { this.#step = v; this.#extra = []; this.#syncStep(); }
+  /**
+   * The edited phaser runs in the programmer on the selection (or nothing is
+   * selected): the encoder bar's step bar is about this phaser too.
+   */
+  readonly linked: boolean = $derived.by(() => {
+    const show = engine.show, pr = engine.snap?.state.programmer;
+    if (!show || !pr || !this.ref) return false;
+    const sel = new Set(pr.selection.map((f) => String(mainOf(f))));
+    return pr.lines.some((l) => this.runs(l) && (!sel.size || lineFixtures(show, l).some((f) => sel.has(String(mainOf(f))))));
+  });
+  /** On the new, empty step past the last one (MA3 "3 / 2"): no step of the phaser is picked. */
+  readonly ghost: boolean = $derived.by(() => {
+    const n = this.phaser?.steps.length ?? 0;
+    return this.linked && this.#step !== null && n > 0 && this.#step >= n;
+  });
   /** MA3 links the editor's step bar and the encoder bar's: a step picked here is the programmer's step (BUGS 108). */
   #syncStep() {
     const r = this.ref, pr = engine.snap?.state.programmer;
-    if (!r || !('prog' in r) || !pr) return;
-    const all = this.#step === null;
-    if (all) { if (!pr.all_steps) engine.fire({ cmd: 'phaser_step', move: 'all' }); }
-    else if (pr.all_steps || (pr.phaser_step ?? 0) !== this.#step) engine.fire({ cmd: 'phaser_step', move: { goto: (this.#step ?? 0) + 1 } });
-    this.#seen = all ? 'all' : String(this.#step);
+    if (!r || !pr || !this.linked) return;
+    const want = this.#step === null ? 'all' : String(this.#step);
+    // What the engine has, or is about to have.
+    const has = this.#asked && performance.now() < this.#asked.until ? this.#asked.step : pr.all_steps ? 'all' : String(pr.phaser_step ?? 0);
+    this.#seen = this.#stepKey(r, want);
+    if (want === has) return;
+    engine.fire({ cmd: 'phaser_step', move: this.#step === null ? 'all' : { goto: this.#step + 1 } });
+    this.#asked = { step: want, until: performance.now() + HOLD_MS };
   }
-  /** Last programmer step seen ("all" or the index), so only a change made elsewhere moves the editor. */
+  #stepKey(r: PhaserRef, step: string) { return `${'prog' in r ? `p${r.prog}` : `s${r.preset}`}:${step}`; }
+  /** Last phaser and programmer step seen, so only a change made elsewhere (or another phaser) moves the editor. */
   #seen: string | null = null;
+  /** Step just sent: snapshots from before it arrived must not pull the editor back. */
+  #asked: { step: string; until: number } | null = null;
   /** MA3 2D view Values: the absolute and the relative layer drawn together; null = follow the phaser. */
   #both = $state<boolean | null>(null);
   /** Abs+Rel on the 2D pad: as chosen, else on when Pan / Tilt hold both layers (so neither is hidden). */
@@ -178,7 +199,6 @@ class PhaserEdit {
     if (!r || 'prog' in r || this.editing) return false;
     return !this.programmerLines.some((x) => sameRef(x.ref, r));
   });
-  /** True if `l` runs the edited phaser. */
   /**
    * Time for the live preview of `attr` so it runs in step with the output:
    * the engine's clock of the edited phaser (cycles now, from the snapshot)
@@ -186,17 +206,26 @@ class PhaserEdit {
    * (the browser clock) when the phaser does not run in the programmer.
    */
   previewTime(attr: string, local: number, speed: number): number {
+    const c = this.#clock(attr), own = this.phaser ? rate(this.phaser, speed, attr) : 0;
+    return c && own > 0 ? c.cycles / own : local;
+  }
+  /** Cycles `attr` ran since its phaser started, for NShot; undefined when it does not run in the programmer. */
+  previewShot(attr: string): number | undefined { return this.#clock(attr)?.shot; }
+  /** The engine's clock of `attr` in the edited phaser: cycles now, and cycles since its start. */
+  #clock(attr: string): { cycles: number; shot?: number } | null {
     const p = this.phaser, r = this.ref, now = engine.engineNow();
     const clocks = (engine.snap as unknown as { clocks?: Record<string, [number, number]> } | null)?.clocks;
-    if (!p || !r || now === null || !clocks) return local;
+    if (!p || !r || now === null || !clocks) return null;
     const line = 'prog' in r ? `p${r.prog}` : `s${r.preset}`;
     const c = clocks[p.layers?.[attr]?.bpm != null ? `${line}/${attr}` : line];
-    const own = rate(p, speed, attr);
-    if (!c || own <= 0) return local;
-    const [cycles, perSec] = c;
-    return (cycles + (now - engine.snap!.time) * perSec) / own;
+    if (!c) return null;
+    const [cycles, perSec] = c, t0 = engine.snap!.state.programmer.phaser_started?.[line];
+    const shot = t0 === undefined ? undefined : Math.max(0, now - t0) * perSec;
+    // Sync off: the cycle itself counts from the start (render.rs).
+    return { cycles: p.sync === false && shot !== undefined ? shot : cycles + (now - engine.snap!.time) * perSec, shot };
   }
 
+  /** True if `l` runs the edited phaser. */
   runs(l: CueLine, r: PhaserRef | null = this.ref): boolean {
     if (!r) return false;
     return 'prog' in r ? 'phaser' in l.content && l.content.phaser.id === r.prog : 'preset' in l.content && l.content.preset === r.preset;
@@ -239,23 +268,29 @@ class PhaserEdit {
           }
           // A preset picked on purpose stays (the editor's own pool calls it too).
           const c = this.chosen;
-          if (c && !sameRef(c, fresh.ref)) { this.chosen = null; this.#step = 0; this.#extra = []; this.#layer = null; this.#view = null; this.#both = null; }
+          if (c && !sameRef(c, fresh.ref)) { this.chosen = null; this.#extra = []; this.#layer = null; this.#view = null; this.#both = null; }
           const attrs = attributes(fresh.phaser);
           if (!attrs.some((a) => this.featureGroup.attributes.includes(a)) && attrs.length) this.onFeature?.(groupOf(attrs[0]));
           if (this.chosenAttr && !attrs.includes(this.chosenAttr)) this.chosenAttr = null;
         });
       });
-      // The encoder bar's step bar moved (‹ › All, Step n): the editor follows.
-      $effect(() => {
-        const pr = engine.snap?.state.programmer, r = this.ref;
-        if (!pr || !r || !('prog' in r)) return;
-        const now = pr.all_steps ? 'all' : String(pr.phaser_step ?? 0);
-        if (now === this.#seen) return;
-        this.#seen = now;
-        this.#step = pr.all_steps ? null : (pr.phaser_step ?? 0);
-        this.#extra = [];
-      });
+      $effect(() => this.followBar());
     });
+  }
+
+  /** The encoder bar's step bar moved (‹ › All, Step n, a new selection): the editor follows. */
+  followBar() {
+    const pr = engine.snap?.state.programmer, r = this.ref;
+    if (!pr || !r || !this.linked) return;
+    const step = pr.all_steps ? 'all' : String(pr.phaser_step ?? 0), now = this.#stepKey(r, step);
+    if (this.#asked) {
+      if (step !== this.#asked.step && performance.now() < this.#asked.until) return;
+      this.#asked = null;
+    }
+    if (now === this.#seen) return;
+    this.#seen = now;
+    this.#step = pr.all_steps ? null : (pr.phaser_step ?? 0);
+    this.#extra = [];
   }
 
   /**
@@ -472,6 +507,7 @@ class PhaserEdit {
   /** True if step `i` is picked (All, the current step, or one tapped on with it). */
   picked(i: number): boolean {
     const s = this.selStep;
+    if (this.ghost) return false;
     return s === null || s === i || this.#extra.includes(i);
   }
   /** Picked steps in order (every step with All). */
@@ -484,9 +520,9 @@ class PhaserEdit {
   /** MA3 step bar tap: toggles step `i` (the last picked step stays). */
   togglePick(i: number) {
     const s = this.selStep;
-    if (s === null) { this.step = i; return; }
+    if (s === null || this.ghost) { this.step = i; return; }
     if (i === s) {
-      if (this.#extra.length) { const [next, ...rest] = this.#extra; this.#step = next; this.#extra = rest; }
+      if (this.#extra.length) { const [next, ...rest] = this.#extra; this.step = next; this.#extra = rest; }
       return;
     }
     this.#extra = this.#extra.includes(i) ? this.#extra.filter((x) => x !== i) : [...this.#extra, i];
@@ -616,6 +652,7 @@ class PhaserEdit {
   stepBy(d: number) {
     const n = this.phaser?.steps.length ?? 0;
     if (!n) return;
+    if (this.ghost) { this.step = d > 0 ? 0 : n - 1; return; }
     this.step = (((this.selStep ?? (d > 0 ? -1 : 0)) + d) % n + n) % n;
   }
 
@@ -1069,7 +1106,7 @@ class PhaserEdit {
   }
   deleteStep() {
     const p = this.phaser, i = this.selStep;
-    if (!p || i === null || p.steps.length <= 1) return;
+    if (!p || i === null || this.ghost || p.steps.length <= 1) return;
     this.update((q) => {
       const h = i > 0 ? i - 1 : 1;
       const w = stepWidth(q, h) + stepWidth(q, i);

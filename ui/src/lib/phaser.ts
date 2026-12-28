@@ -244,7 +244,7 @@ export function slotPosition(p: Phaser, t: number, speed: number, i: number, n: 
   return place(p, t * rate(p, speed, attr) + (from + spread) / 360);
 }
 
-/** Cycle position after Direction (phaser.rs place; the preview loops, NShot is left out). */
+/** Cycle position after Direction, looping (phaser.rs place without NShot). */
 export function place(p: Phaser, c: number): number {
   const x = mod1(c);
   if (p.direction === 'backward') return mod1(1 - x);
@@ -258,12 +258,28 @@ export function place(p: Phaser, c: number): number {
   return x;
 }
 
-/** Cycle position of a unit on a line: its own phase (MA3 Change Phase), else its spread slot. */
-export function unitPosition(p: Phaser, line: Pick<CueLine, 'spread' | 'phase'> | undefined, id: FixtureId, index: number, count: number, t: number, speed: number, attr?: string): number {
+/**
+ * Cycle position with NShot (phaser.rs place): every unit runs its own N
+ * cycles from step 1, delayed by its phase (turns). `shot` = cycles since the
+ * phaser started. undefined = done without Stay, the phaser lets go.
+ */
+export function placeShot(p: Phaser, phase: number, shot: number): number | undefined {
+  const n = p.nshot ?? 0, own = shot - mod1(1 - mod1(phase));
+  if (own >= n) return p.stay ? place(p, n - 1e-6) : undefined;
+  return place(p, Math.max(0, own));
+}
+
+/** Cycle position of a unit on a line: its own phase (MA3 Change Phase), else its spread slot.
+ * `shot` (cycles since the start) makes NShot count; undefined = NShot is over for this unit. */
+export function unitPosition(p: Phaser, line: Pick<CueLine, 'spread' | 'phase'> | undefined, id: FixtureId, index: number, count: number, t: number, speed: number, attr?: string, shot?: number): number | undefined {
   const own = line?.phase?.[String(id)] ?? line?.phase?.[String(mainOf(id))];
-  if (own !== undefined) return place(p, t * rate(p, speed, attr) + own / 360);
-  const [i, n] = lineSlot(p, line?.spread, id, index, count);
-  return slotPosition(p, t, speed, i, n, attr);
+  let deg = own;
+  if (deg === undefined) {
+    const [i, n] = lineSlot(p, line?.spread, id, index, count), [from, to] = phaseRange(p, attr);
+    deg = from + (n === 0 ? 0 : ((to - from) * i) / n);
+  }
+  if (shot !== undefined && (p.nshot ?? 0) > 0) return placeShot(p, deg / 360, shot);
+  return place(p, t * rate(p, speed, attr) + deg / 360);
 }
 
 /** MA3 Accel / Decel as a Hermite fade 0 → 1 (pult-core phaser::fade). */

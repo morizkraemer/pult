@@ -229,10 +229,16 @@ impl EngineState {
     }
 
     /// How many steps the selection's programmer phasers have (1 when
-    /// there are none): the "m" of the step bar's "n / m".
+    /// there are none): the "m" of the step bar's "n / m". With nothing
+    /// selected: any programmer phaser's (the phaser editor still edits it).
     pub fn phaser_step_count(&self, show: &Show) -> usize {
         let units = self.step_units(show);
-        self.phaser_lines(show, &units)
+        let lines = if units.is_empty() {
+            (0..self.programmer.lines.len()).collect()
+        } else {
+            self.phaser_lines(show, &units)
+        };
+        lines
             .into_iter()
             .filter_map(|i| self.programmer.lines[i].phaser(show))
             .map(|p| p.steps.len())

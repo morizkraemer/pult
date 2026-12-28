@@ -17,6 +17,9 @@ With **Step** held (tap the step number to latch it), each preset you tap
 goes into its own step: tap Red, Blue, Green for a three-colour chase. A
 latched Step lets go on Clear and on a new selection.
 
+Selecting new fixtures goes back to step 1, so their first value is a plain
+value. Selecting the same fixtures again, or taking some out, keeps the step.
+
 | Typed | Result |
 |-------|--------|
 | `Next Step`, `Prev Step` | Move through the steps |
@@ -63,7 +66,8 @@ The *Phaser editor* window edits the programmer's phasers. Calling a phaser
 preset shows it in the editor at once and brings its feature group to the
 encoder bar (MA3). At large sizes it has:
 
-- **Step bar** with step selection.
+- **Step bar** with step selection. It is the same step as the encoder bar's
+  step bar.
 - **2D view** for Pan/Tilt: drag points, **Move handles** for the curve
   handles, **Select / lasso**, Mirror X/Y/Time, Swap XY, Flip, Reset spline.
 - **1D view** stacked per attribute. Dragging a point up or down changes

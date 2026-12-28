@@ -294,6 +294,8 @@ export interface Programmer {
   timing?: Record<string, FixtureTiming>;
   /** MA3 step bar: the step encoders write (0 = step 1); `all_steps` = All. */
   phaser_step?: number;
+  /** Engine seconds each programmer phaser started, by line key ("p<id>", preset "s<id>"). */
+  phaser_started?: Record<string, number>;
   all_steps?: boolean;
   /** MA3 Sync off: new programmer phasers start at step 1. */
   sync_off?: boolean;

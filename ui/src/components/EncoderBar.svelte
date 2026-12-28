@@ -503,7 +503,7 @@
       { id: 'my', name: 'MoveY', fn: '2D · Tilt of the picked steps', text: pctOf(avg('Tilt')), nudge: (d) => on(() => pe.moveBy(0, d * span * res)) },
       { id: 'size', name: 'Size', fn: '2D · scale from their middle', text: pe.spanText, nudge: (d) => on(() => pe.scaleBy(Math.exp(d * res))) },
       { id: 'rot', name: 'Rotate', fn: '2D · turn around their middle', text: '↻', nudge: (d) => on(() => pe.turnBy(-d * 360 * res)) },
-      { id: 'step', name: 'Select Step', fn: '2D · one step at a time', text: pe.selStep === null ? `All / ${pe.phaser!.steps.length}` : `${pe.pickedSteps.map((i) => i + 1).join('+')} / ${pe.phaser!.steps.length}`, nudge: stepTurn },
+      { id: 'step', name: 'Select Step', fn: '2D · one step at a time', text: pe.ghost ? `${pe.phaser!.steps.length + 1} / ${pe.phaser!.steps.length}` : pe.selStep === null ? `All / ${pe.phaser!.steps.length}` : `${pe.pickedSteps.map((i) => i + 1).join('+')} / ${pe.phaser!.steps.length}`, nudge: stepTurn },
       { id: 'hdl', name: 'Handle', fn: '2D · Accel + Decel together', text: `${Math.round(pe.ease('accel') * 100)} %`, nudge: (d) => on(() => pe.handleBy(d * 3 * res)) },
       { id: 'asp', name: 'Aspect', fn: '2D · wider / taller', text: pe.spanText, nudge: (d) => on(() => pe.aspectBy(Math.exp(d * res))) },
     ];

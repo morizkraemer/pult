@@ -17,6 +17,7 @@
   const n = $derived(p?.steps.length ?? 0);
   const readout = $derived.by(() => {
     if (pe.selStep === null) return `*/${n}`;
+    if (pe.ghost) return `${n + 1}/${n}`;
     const k = pe.pickedSteps;
     return k.length > 1 ? `${k[0] + 1}../${n}` : `${(pe.selStep ?? 0) + 1}/${n}`;
   });
@@ -44,7 +45,7 @@
             <span class="ic">{pe.picked(i) ? '●' : '○'}</span>{i + 1}
           </button>
         {/each}
-        <button type="button" class="st empty" title="New step after the current one" onclick={() => { pe.addStep(); pe.flush(); }}>+</button>
+        <button type="button" class="st empty" class:on={pe.ghost} title="New step after the current one" onclick={() => { pe.addStep(); pe.flush(); }}>+</button>
       </div>
     {/if}
     <button type="button" class="k ar" aria-label="Next step" onclick={() => pe.stepBy(1)}><Icon n="right" /></button>
