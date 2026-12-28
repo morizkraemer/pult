@@ -9,7 +9,7 @@ const ICON: Partial<Record<WindowType, IconName>> = {
   'stage-3d': 'cube', clock: 'clock', 'color-picker': 'palette', features: 'features', 'selection-grid': 'selGrid',
   matricks: 'matricks', 'matricks-pool': 'matricks', 'phaser-editor': 'sine', 'shape-editor': 'curve', shapes: 'curve',
   playbacks: 'faders', masters: 'masters', 'running-playbacks': 'running', decks: 'decks', 'encoder-bar': 'knob',
-  'command-keys': 'keyboard', history: 'terminal', help: 'help', groups: 'groups', macros: 'macro', pages: 'pages', views: 'views', appearances: 'brush',
+  'command-keys': 'keyboard', 'align-bar': 'alignBar', history: 'terminal', help: 'help', groups: 'groups', macros: 'macro', pages: 'pages', views: 'views', appearances: 'brush',
 };
 const PRESET: Record<string, IconName> = { dynamic: 'refresh', all: 'all', dimmer: 'dimmer', position: 'position', gobo: 'gobo', color: 'color', beam: 'beam', focus: 'focus', control: 'power' };
 
