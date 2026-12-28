@@ -96,7 +96,7 @@ export function frame(points: V3[], aspect: number, yaw = 0, pitch = 8, floor = 
 
 // ---- Setup: placing several fixtures. Show coordinates.
 
-const cm = (v: number) => Math.round(v * 100) / 100;
+const cm = (v: number) => Math.round(v * 100) / 100 + 0; // no -0
 /** n values from a to b, both ends included (Thru over a selection). */
 export const thru = (a: number, b: number, n: number): number[] => Array.from({ length: n }, (_, i) => cm(n > 1 ? a + ((b - a) * i) / (n - 1) : a));
 /** The positions in one straight line with even gaps between the first and the last. */
@@ -114,3 +114,44 @@ export function newRow(n: number, taken: V3[]): V3[] {
 }
 /** 0.1 m steps for dragging. */
 export const snapped = (v: number) => Math.round(v * 10) / 10;
+
+/** Which two axes an arrangement uses (MA3 Axis Group Type): lying flat, upright across the stage, upright along its depth. */
+export type Plane = 'floor' | 'front' | 'side';
+/** MA3 Setup > Arrangement: the selected fixtures as a grid or a circle around `center`. */
+export interface Arrangement {
+  kind: 'grid' | 'circle'; plane: Plane; center: V3;
+  /** Grid: fixtures in a row, metres between them and between rows; which way it fills. */
+  columns: number; gapX: number; gapY: number; down: boolean; flipX: boolean; flipY: boolean;
+  /** Circle: metres, how much further out the last one is (spiral), degrees counter-clockwise from the right. */
+  radius: number; grow: number; start: number; range: number;
+  /** Circle: bases turned to the centre, plus so many degrees; null = left as they are. */
+  face: number | null;
+}
+const AXES: Record<Plane, [0 | 1 | 2, 0 | 1 | 2]> = { floor: [0, 1], front: [0, 2], side: [1, 2] };
+const upright = (d: number) => { const r = ((cm(d) % 360) + 360) % 360; return r > 180 ? r - 360 : r; };
+/** Where n fixtures go, in selection order. A grid starts at the top left (floor: upstage, stage right). */
+export function arranged(a: Arrangement, rotations: (V3 | null | undefined)[]): { position: V3; rotation: V3 | null }[] {
+  const n = rotations.length, [u, v] = AXES[a.plane];
+  const put = (x: number, y: number): V3 => { const p = [...a.center] as V3; p[u] = cm(p[u] + x); p[v] = cm(p[v] + y); return p; };
+  if (a.kind === 'grid') {
+    const columns = Math.max(1, Math.min(n, a.columns)), rows = Math.ceil(n / columns);
+    return rotations.map((r, i) => {
+      let x = a.down ? Math.floor(i / rows) : i % columns, y = a.down ? i % rows : Math.floor(i / columns);
+      if (a.flipX) x = columns - 1 - x;
+      if (a.flipY) y = rows - 1 - y;
+      return { position: put((x - (columns - 1) / 2) * a.gapX, ((rows - 1) / 2 - y) * a.gapY), rotation: r ?? null };
+    });
+  }
+  // Whole turns close the circle: the last one doesn't land on the first.
+  const steps = a.range % 360 === 0 ? n : Math.max(1, n - 1);
+  return rotations.map((r, i) => {
+    const angle = a.start + (a.range * i) / steps, out = a.radius + (n > 1 ? (a.grow * i) / (n - 1) : 0);
+    let rotation = r ?? null;
+    if (a.face !== null) {
+      const old = r ?? [0, 0, 0];
+      // Flat: turned about its hanging point. Upright: it shines at the centre.
+      rotation = a.plane === 'floor' ? [old[0], old[1], upright(angle - 90 + a.face)] : a.plane === 'front' ? [0, upright(90 - angle + a.face), 0] : [upright(angle - 90 + a.face), 0, 0];
+    }
+    return { position: put(out * Math.cos(angle * D2R), out * Math.sin(angle * D2R)), rotation };
+  });
+}

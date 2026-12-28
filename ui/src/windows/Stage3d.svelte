@@ -19,7 +19,7 @@
   import type { Command, Fixture, StageObject } from '../lib/types';
   import { Draw } from '../lib/stage3d/draw';
   import { goboPixels } from '../lib/stage3d/gobo';
-  import { add, evenly, facing, frame, hitBox, newRow, onPlane, project, rayAt, snapped, thru, toShow, toView, turned, type Camera, type V3 } from '../lib/stage3d/geo';
+  import { add, arranged, evenly, facing, frame, hitBox, newRow, onPlane, project, rayAt, snapped, thru, toShow, toView, turned, type Arrangement, type Camera, type Plane, type V3 } from '../lib/stage3d/geo';
   import { Rig, guessLook, pictureList, rigOf, type Place } from '../lib/stage3d/rig';
   import { tell, type FromStage, type ToStage } from '../lib/stage3d/worker';
   import { lastView } from '../lib/stage3d/lastView';
@@ -88,7 +88,9 @@
   let sentFixtures = '';
   $effect(() => {
     if (!post || !show) return;
-    const fixtures = rigOf(show), key = JSON.stringify(fixtures);
+    // Fixtures an arrangement is about to put on the stage show already.
+    const fresh = new Set(arriving.split(',').map(Number));
+    const fixtures = rigOf(arriving ? { ...show, fixtures: show.fixtures.map((f) => (fresh.has(Number(f.id)) ? { ...f, position: [0, 0, 4] as V3 } : f)) } : show), key = JSON.stringify(fixtures);
     if (key === sentFixtures) return;
     sentFixtures = key;
     post({ fixtures });
@@ -135,9 +137,16 @@
   let draftObject = $state.raw<StageObject | null>(null);
   $effect(() => { void show; untrack(() => { if (!dragging) { moved = new Map(); draftObject = null; } }); });
   const placed = $derived((show?.fixtures ?? []).flatMap((f): Place[] => {
-    const m = moved.get(f.id);
+    const m = moved.get(f.id) ?? arranging?.get(f.id);
     return m ? [m] : f.position ? [{ fixture: f.id, position: f.position, rotation: f.rotation ?? null }] : [];
   }));
+  const arriving = $derived(placed.filter((p) => !byId.get(p.fixture)?.position).map((p) => p.fixture).join());
+  let wasArranging = false;
+  $effect(() => {
+    void show;
+    if (arr || wasArranging) post?.({ places: placed });
+    wasArranging = !!arr;
+  });
   const objects = $derived((show?.stage ?? []).map((o) => (draftObject?.id === o.id ? draftObject : o)));
   $effect(() => { post?.({ objects: $state.snapshot(objects) as StageObject[] }); });
 
@@ -247,11 +256,14 @@
     const mayMove = setup && rights.canProgram;
     const onObject = mayMove && !hit && picked && !lasso && objectAt(...p0)?.id === picked.id ? picked : null;
     let far = false, cancelled = second;
-    const group = hit && mayMove ? (selection.includes(hit.fixture) ? placed.filter((p) => selection.includes(p.fixture)) : [hit]) : [];
-    const from = hit && mayMove ? hit.position : onObject?.position ?? null;
+    // While arranging, dragging one of them moves the whole arrangement.
+    const center = arr && hit && mayMove && selection.includes(hit.fixture) ? arr.center : null;
+    const group = arr ? [] : hit && mayMove ? (selection.includes(hit.fixture) ? placed.filter((p) => selection.includes(p.fixture)) : [hit]) : [];
+    const from = arr ? center && hit!.position : hit && mayMove ? hit.position : onObject?.position ?? null;
     const mover = from ? mover3d(from, p0) : null;
     if (!second && !slide) drop = () => {
       cancelled = true; box = null; dragging = false;
+      if (arr && center) arr.center = center;
       if (group.length && far) post?.({ places: group });
       moved = new Map(); draftObject = null;
     };
@@ -275,7 +287,8 @@
         else if (mover) {
           dragging = true;
           const d = mover(now, m.altKey);
-          if (d && group.length) {
+          if (d && arr && center) arr.center = add(center, d).map((v) => Math.round(v * 100) / 100) as V3;
+          else if (d && group.length) {
             const ps = group.map((p): Place => ({ ...p, position: add(p.position, d).map((v) => Math.round(v * 100) / 100) as V3 }));
             moved = new Map(ps.map((p) => [p.fixture, p]));
             post?.({ places: ps });
@@ -312,7 +325,7 @@
       object = null;
       // A tap with something typed completes the command, as on MA3.
       ui.object(`Fixture ${hit.fixture}`, () => engine.fire({ cmd: 'select', fixtures: [hit.fixture], mode: 'toggle' }));
-    } else if (setup) object = objectAt(...p)?.id ?? null;
+    } else if (setup && !arr) object = objectAt(...p)?.id ?? null;
   }
   function pickBox(b: { x0: number; y0: number; x1: number; y1: number }) {
     const [lx, hx, ly, hy] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1), Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)];
@@ -417,6 +430,66 @@
     const to = evenly(chosenPlaces.map((p) => p.position));
     putPlaces(chosenPlaces.map((p, i) => ({ ...p, position: to[i] })));
   }
+  // ---- MA3 Setup > Arrangement: a grid or a circle, shown live, one edit on Apply.
+  let arr = $state<Arrangement | null>(null);
+  const arranging = $derived.by(() => {
+    if (!arr) return null;
+    const to = arranged(arr, chosen.map((f) => f.rotation));
+    return new Map(chosen.map((f, i): [number, Place] => [f.id, { fixture: f.id, ...to[i] }]));
+  });
+  $effect(() => { if (!chosen.length) untrack(() => { arr = null; }); });
+  const PLANES: { plane: Plane; name: string; axes: [string, string]; icon: 'cubeTop' | 'cubeFront' | 'cubeSide' }[] = [
+    { plane: 'floor', name: 'Flat', axes: ['X', 'Y'], icon: 'cubeTop' }, { plane: 'front', name: 'Front', axes: ['X', 'Z'], icon: 'cubeFront' }, { plane: 'side', name: 'Side', axes: ['Y', 'Z'], icon: 'cubeSide' }];
+  const axes = $derived(PLANES.find((p) => p.plane === arr?.plane)?.axes ?? ['X', 'Y']);
+  function arrange(kind: Arrangement['kind']) {
+    if (arr) { arr.kind = kind; return; }
+    const ps = chosenPlaces.map((p) => p.position), n = chosen.length;
+    const center = [0, 1, 2].map((i) => (ps.length ? snapped(ps.reduce((a, p) => a + p[i], 0) / ps.length) : i === 2 ? 4 : 0)) as V3;
+    object = null;
+    arr = { kind, plane: 'floor', center, columns: Math.ceil(Math.sqrt(n)), gapX: 1, gapY: 1, down: false, flipX: false, flipY: false, radius: Math.max(1, Math.round(n / Math.PI) / 2), grow: 0, start: 0, range: 360, face: null };
+  }
+  function applyArrangement() {
+    if (!arranging) return;
+    moved = arranging; arr = null;
+    putPlaces([...moved.values()]);
+  }
+  interface Field { name: string; unit: string; get: () => number; set: (v: number) => void; min: number; max: number; /** Per step of the drag; how many pixels a step takes. */ step: number; px: number }
+  const fields = $derived.by((): Field[] => {
+    const a = arr;
+    if (!a) return [];
+    const m = { unit: 'm', step: 0.1, px: 5 }, deg = { unit: '°', step: 5, px: 5 }, n = Math.max(1, chosen.length);
+    if (a.kind === 'grid') return [
+      { name: 'Columns', unit: '', get: () => Math.min(n, a.columns), set: (v) => (a.columns = v), min: 1, max: n, step: 1, px: 14 },
+      { name: 'Rows', unit: '', get: () => Math.ceil(n / Math.min(n, a.columns)), set: (v) => (a.columns = Math.ceil(n / v)), min: 1, max: n, step: 1, px: 14 },
+      { name: `Gap ${axes[0]}`, ...m, get: () => a.gapX, set: (v) => (a.gapX = v), min: 0, max: 50 },
+      { name: `Gap ${axes[1]}`, ...m, get: () => a.gapY, set: (v) => (a.gapY = v), min: 0, max: 50 }];
+    return [
+      { name: 'Radius', ...m, get: () => a.radius, set: (v) => (a.radius = v), min: 0, max: 50 },
+      { name: 'Radius delta', ...m, get: () => a.grow, set: (v) => (a.grow = v), min: -50, max: 50 },
+      { name: 'Angle start', ...deg, get: () => a.start, set: (v) => (a.start = v), min: -360, max: 360 },
+      { name: 'Angle range', ...deg, get: () => a.range, set: (v) => (a.range = v), min: -3600, max: 3600 }];
+  });
+  const centers = $derived.by((): Field[] => { const a = arr; return a ? ['X', 'Y', 'Z'].map((k, i) => ({ name: `Center ${k}`, unit: 'm', step: 0.1, px: 5, get: () => a.center[i], set: (v) => (a.center[i] = v), min: -100, max: 100 })) : []; });
+  let sliding2 = $state<{ name: string; by: number } | null>(null);
+  function slideField(f: Field, e: PointerEvent) {
+    slidNumber = false;
+    if (e.button !== 0) return;
+    const from = f.get(), touch = e.pointerType !== 'mouse';
+    startDrag(e.currentTarget as HTMLElement, e, {
+      move: (m) => {
+        const dx = m.clientX - e.clientX;
+        if (!slidNumber) { if (Math.abs(dx) < (touch ? 10 : 4)) return; slidNumber = true; turn(cam); }
+        const step = m.altKey && f.unit ? f.step / 10 : f.step, to = Math.round((from + Math.round(dx / f.px) * step) * 100) / 100;
+        f.set(Math.max(f.min, Math.min(f.max, to)));
+        sliding2 = { name: f.name, by: f.get() - from };
+      },
+      end: (_e, lost) => { sliding2 = null; if (lost && slidNumber) f.set(from); },
+    });
+  }
+  function typeField(f: Field, e: MouseEvent) {
+    calc.open({ title: f.name, context: who, unit: f.unit, value: f.get(), min: f.min, max: f.max, integer: !f.unit, anchor: (e.currentTarget as HTMLElement).getBoundingClientRect(), apply: (v) => f.set(f.unit ? v : Math.round(v)) });
+  }
+
   function placeNew(fs: Fixture[]) {
     const to = newRow(fs.length, placed.map((p) => p.position));
     putPlaces(fs.map((f, i) => ({ fixture: f.id, position: to[i], rotation: f.rotation ?? null })));
@@ -440,6 +513,11 @@
   const labelled = $derived(setup || settings.labels === 'all' ? spots : settings.labels === 'selected' ? spots.filter((s) => selection.includes(s.p.fixture)) : []);
 </script>
 
+{#snippet slider(name: string, unit: string, value: string, by: number | null, slides: boolean, down: (e: PointerEvent) => void, tap: (e: MouseEvent) => void)}
+  <button type="button" class="tile f slide" class:sel={by !== null} title="Drag sideways, or tap to type" onpointerdown={down} onclick={(e) => { if (slidNumber) slidNumber = false; else tap(e); }}><span class="n top"><span>{name} {unit}</span>{#if by !== null}<b>{by > 0 ? '+' : ''}{num(by)}</b>{:else if slides}<i aria-hidden="true"><Icon n="left" size={9} /><Icon n="right" size={9} /></i>{/if}</span><span class="l m">{value}</span></button>
+{/snippet}
+{#snippet field(f: Field)}{@render slider(f.name, f.unit, num(f.get()), sliding2?.name === f.name ? sliding2.by : null, true, (e) => slideField(f, e), (e) => typeField(f, e))}{/snippet}
+
 {#if viewAt}<PickDropdown at={viewAt} onclose={() => (viewAt = null)} spec={() => ({ title: 'View', numbers: false, choices: VIEWS.filter((v) => v.words !== 'selected' || chosenPlaces.length).map((v) => ({ ...v, no: '', on: false })), onpick: (w) => w && setView(w) })} />{/if}
 <div class="s3" class:beside class:setup bind:clientWidth={winW} bind:clientHeight={winH}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -457,15 +535,30 @@
         <button type="button" class="tile c fk" class:sel={lasso} aria-pressed={lasso} title="On: dragging selects fixtures. Off: dragging turns the view" onclick={() => (lasso = !lasso)}><span class="iw"><Icon n="lasso" /> Lasso</span></button>
         <button type="button" class="tile c fk" aria-haspopup="listbox" onclick={(e) => (viewAt = viewAt ? null : e.currentTarget.getBoundingClientRect())}><span class="iw">View <Icon n="down" /></span></button>
         {#if previewing}<button type="button" class="tile c fk" class:sel={preview} aria-pressed={preview} title="MA3 Follow Preview. On: shows Blind or Preview. Off: shows the stage" onclick={() => screens.setWindowSettings(id, { preview: !preview })}>Preview</button>{/if}
-        {#if rights.canProgram}<button type="button" class="tile c fk" class:sel={setup} aria-pressed={setup} title="MA3 Setup: place fixtures, add floors and boxes" onclick={() => { setup = !setup; object = null; }}>{setup ? 'Done' : 'Setup'}</button>{/if}
+        {#if rights.canProgram}<button type="button" class="tile c fk" class:sel={setup} aria-pressed={setup} title="MA3 Setup: place fixtures, add floors and boxes" onclick={() => { applyArrangement(); setup = !setup; object = null; }}>{setup ? 'Done' : 'Setup'}</button>{/if}
       </div>
     {/if}
   </div>
   {#if setup}
     <section class="ed" aria-label="3D Setup" use:scrollbar>
       <div class="hd"><b>{who}</b></div>
+      {#if arr}{@const a = arr}
+        <div class="two">{#each [['grid', 'Grid', 'grid'], ['circle', 'Circle', 'circle']] as const as [kind, name, icon] (kind)}<button type="button" class="tile c k" class:sel={a.kind === kind} aria-pressed={a.kind === kind} onclick={() => arrange(kind)}><span class="iw"><Icon n={icon} /> {name}</span></button>{/each}</div>
+        <div class="three">{#each PLANES as p (p.plane)}<button type="button" class="tile c k" class:sel={a.plane === p.plane} aria-pressed={a.plane === p.plane} title="Which way it lies (MA3 Axis Group Type)" onclick={() => (a.plane = p.plane)}><span class="iw"><Icon n={p.icon} /> {p.name}</span><small>{p.axes.join(' ')}</small></button>{/each}</div>
+        <div class="three">{#each centers as f (f.name)}{@render field(f)}{/each}</div>
+        <div class="two">{#each fields as f (f.name)}{@render field(f)}{/each}</div>
+        {#if a.kind === 'grid'}
+          <div class="three"><button type="button" class="tile c k" title="Which way it fills (MA3 Direction)" onclick={() => (a.down = !a.down)}><span class="iw"><Icon n={a.down ? 'gridByCol' : 'gridByRow'} /> {a.down ? 'Columns' : 'Rows'}</span><small>first</small></button>
+            <button type="button" class="tile c k" class:sel={a.flipX} aria-pressed={a.flipX} title="Start at the other end of each row (MA3 Column Order)" onclick={() => (a.flipX = !a.flipX)}><span class="iw"><Icon n="gridFlipX" /> Flip {axes[0]}</span></button>
+            <button type="button" class="tile c k" class:sel={a.flipY} aria-pressed={a.flipY} title="Start with the last row (MA3 Row Order)" onclick={() => (a.flipY = !a.flipY)}><span class="iw"><Icon n="gridFlipY" /> Flip {axes[1]}</span></button></div>
+        {:else}
+          <button type="button" class="tile c k" class:sel={a.face !== null} title="Turns the fixtures to the center; again: a quarter further (MA3 Rotate to Circle Center)" onclick={() => (a.face = a.face === null ? 0 : a.face === 270 ? null : a.face + 90)}>Turn to center<small>{a.face === null ? 'off' : a.face ? `+${a.face}°` : 'on'}</small></button>
+        {/if}
+        <div class="two gap foot"><button type="button" class="tile c k" onclick={() => (arr = null)}>Cancel</button><button type="button" class="tile c k go" onclick={applyArrangement}><span class="iw"><Icon n="check" /> Apply</span></button></div>
+        <p>The picture shows where they go, in selection order. Drag one of them to move them all.</p>
+      {:else}
       {#each rows as r (r.row)}
-        <div class="three">{#each r.keys as k, i (k)}{@const by = sliding?.row === r.row && sliding.i === i ? sliding.by : null}<button type="button" class="tile f slide" class:sel={by !== null} title="Drag sideways, or tap to type" onpointerdown={(e) => slideNumber(r.row, i, e)} onclick={(e) => { if (slidNumber) slidNumber = false; else type3(r.row, i, k, r.unit, e); }}><span class="n top"><span>{k} {r.unit}</span>{#if by !== null}<b>{by > 0 ? '+' : ''}{num(by)}</b>{:else if values(r.row, i).length}<i aria-hidden="true"><Icon n="left" size={9} /><Icon n="right" size={9} /></i>{/if}</span><span class="l m">{text(r.row, i)}</span></button>{/each}</div>
+        <div class="three">{#each r.keys as k, i (k)}{@const by = sliding?.row === r.row && sliding.i === i ? sliding.by : null}{@render slider(k, r.unit, text(r.row, i), by, values(r.row, i).length > 0, (e) => slideNumber(r.row, i, e), (e) => type3(r.row, i, k, r.unit, e))}{/each}</div>
       {/each}
       {#if picked}
         <label class="tile f nm"><span class="n">NAME</span><input value={picked.name} onchange={(e) => putObject({ ...picked, name: e.currentTarget.value.trim() || picked.name })} spellcheck="false" /></label>
@@ -474,12 +567,14 @@
         {#if type}{@const l = lookOf(type)}<button type="button" class="tile f" title="Beam angle of every {type.name}" onclick={beam}><span class="n">BEAM ° · {type.name}</span><span class="l m">{zooms && l.zoom ? `${num(l.zoom[0])} Thru ${num(l.zoom[1])}` : num(l.beam)}</span></button>{/if}
         {#if homeless.length}<button type="button" class="tile c k" onclick={() => placeNew(homeless)}>Place {homeless.length} {chosen.length ? 'selected' : 'new'}<small>in a row, 4 m up</small></button>{/if}
         {#if chosenPlaces.length > 2}<button type="button" class="tile c k" onclick={spread}>Spread evenly<small>first to last</small></button>{/if}
+        {#if chosen.length > 1}<div class="two"><button type="button" class="tile c k" onclick={() => arrange('grid')}><span class="iw"><Icon n="grid" /> Grid</span></button><button type="button" class="tile c k" onclick={() => arrange('circle')}><span class="iw"><Icon n="circle" /> Circle</span></button></div>{/if}
         {#if chosenPlaces.length}<button type="button" class="tile c k" onclick={() => putPlaces(chosenPlaces.map((p) => ({ fixture: p.fixture, position: null, rotation: null })))}>Take off the stage</button>{/if}
       {/if}
       <div class="two gap"><button type="button" class="tile c k" onclick={() => addObject('Floor', [12, 8, 0.1], -0.05)}><span class="iw"><Icon n="plus" /> Floor</span></button>
         <button type="button" class="tile c k" onclick={() => addObject('Box', [2, 1, 1], 0.5)}><span class="iw"><Icon n="plus" /> Box</span></button></div>
       <div class="three"><button type="button" class="tile c k" onclick={() => view(0, 8)}><span class="iw"><Icon n="cubeFront" /> Front</span></button><button type="button" class="tile c k" onclick={() => view(90, 8)}><span class="iw"><Icon n="cubeSide" /> Side</span></button><button type="button" class="tile c k" onclick={() => view(0, 89)}><span class="iw"><Icon n="cubeTop" /> Top</span></button></div>
       <p>Drag a number sideways to change it, tap to type. Dragging in the picture moves in the plane you look at: Top for the floor plan, Front for sideways and up.</p>
+      {/if}
     </section>
   {/if}
 </div>
@@ -514,5 +609,8 @@
   .nm input { width: 100%; min-width: 0; background: none; border: 0; color: var(--bright); font: inherit; font-size: 13px; padding: 0; outline: none; }
   .k { flex: none; height: 40px; font-size: 12px; }
   .k small { display: block; font-size: 10px; color: var(--dim); }
+  /* Always in reach, also when the fields scroll. */
+  .foot { position: sticky; bottom: -3px; padding: 2px 0 3px; background: var(--win); }
+  .go { color: var(--sel); border-color: var(--sel-line); }
   p { margin: 4px; font-size: 11px; line-height: 1.35; color: var(--dim); }
 </style>
