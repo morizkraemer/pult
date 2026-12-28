@@ -321,8 +321,8 @@ class PhaserEdit {
   }
 
   /**
-   * MA3 Shapes pool: calls a shape. One that brings its own values (Circle,
-   * Sine -50) goes onto its attributes for the selection, whatever feature
+   * MA3 Shapes pool: calls a shape. One that brings its own movement
+   * (Circle) goes onto its attributes for the selection, whatever feature
    * group is open. A curve links to the feature group's phaser; with none
    * running (MA3 does nothing then) it starts two steps on the picked
    * attribute: the focused encoder, else the attributes with programmer

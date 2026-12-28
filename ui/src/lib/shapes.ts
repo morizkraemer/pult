@@ -56,8 +56,8 @@ function sineEase(p: Phaser) {
   }
 }
 
-/** The shape brings its own values (Circle, Sine -50), so a selection is all it needs. */
-export const hasValues = (sh: Shape) => sh.steps.some((s) => Object.keys(s.values ?? s.relative ?? {}).length > 0);
+/** The shape brings its own values (Circle), so a selection is all it needs. */
+export const hasValues = (sh: Shape) => sh.steps.some((s) => Object.keys(s.values ?? {}).length > 0);
 
 /**
  * True if `p` can take a shape's steps next to what it already moves. Pult's

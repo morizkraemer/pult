@@ -122,8 +122,6 @@ The *Shapes* pool holds MA3 shapes. Select fixtures and tap one (or type
 
 - **Circle, Figure 8, Rectangle** bring their own Pan and Tilt movement, around
   where the fixtures point. They work from any feature group.
-- **Sine -50, Sine -100** bring dimmer values: the low step sits at -50 or
-  -100 %, so the light is dark there and each pulse is shorter.
 - **Random** gives new values on every tap.
 - The others (Linear, Sine, Ease in, Snap, Swing, Saw up, Pulse 20 %…) are
   **curves**: they say how a phaser moves between its steps. With a phaser

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { putShape, rotate } from './phaserSteps';
 import { circle, cycleBeats, layerValue, value, wave } from './phaser';
-import { CIRCLE, SINE, SINE_50 } from './shapeFixtures';
+import { CIRCLE, SINE } from './shapeFixtures';
 
 const radius = (p: ReturnType<typeof circle>, rel = true) => {
   let lo = 9, hi = 0;
@@ -46,12 +46,6 @@ describe('shape steps', () => {
     expect(layerValue(p, 'Tilt', 0, true)).toBeCloseTo(0.1);
     [0.1, 0.4, 0.7].forEach((t, i) => expect(Math.abs(layerValue(p, 'Dimmer', t, false)! - before[i])).toBeLessThan(0.005));
   });
-  it('Sine -50 runs from -50 to 100 %', () => {
-    const p = wave(1, '', 'Dimmer', 0, 1);
-    putShape(p, SINE_50, ['Dimmer'], false);
-    const sum = (t: number) => layerValue(p, 'Dimmer', t, false)! + layerValue(p, 'Dimmer', t, true)!;
-    expect(sum(0)).toBeCloseTo(-0.5); expect(sum(0.5)).toBeCloseTo(1); expect(sum(0.25)).toBeCloseTo(0.25);
-  });
   it('a curve on Pan alone is two steps on Pan only', () => {
     const p = wave(1, '', 'Pan', -0.1, 0.1);
     p.mode = 'relative';
@@ -65,12 +59,5 @@ describe('shape steps', () => {
       const [lo, hi] = radius(p);
       expect(lo).toBeGreaterThan(0.096); expect(hi).toBeLessThan(0.104);
     }
-  });
-  it('Sine -50 on a phaser that moves Pan and Tilt keeps the value 0 in both layers', () => {
-    const p = circle(0, '', 0.1);
-    p.steps = p.steps.slice(0, 2);
-    putShape(p, SINE_50, ['Dimmer'], false);
-    expect(value(p, 'Dimmer', 0.5)).toBeDefined();
-    expect(p.steps[1].relative?.Pan).toBeDefined();
   });
 });

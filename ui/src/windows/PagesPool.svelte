@@ -32,7 +32,7 @@
   const current = $derived(engine.snap?.state.page ?? 1);
 
   const tiles = $derived<Tile[]>(pages.filter((p) => p.executors || p.name || p.number === current)
-    .map((p) => ({ id: p.number, label: p.name || `Page ${p.number}`, look: findLook(engine.show, engine.show?.pages?.find((x) => x.number === p.number)?.appearance), state: p.number === current ? 'sel' : '', cls: p.running ? 'running' : '' })));
+    .map((p) => ({ id: p.number, label: p.name || `Page ${p.number}`, look: findLook(engine.show, engine.show?.pages?.find((x) => x.number === p.number)?.appearance), state: p.number === current ? 'sel' : '', running: !!p.running })));
 
   const swipe = (t: Tile, empty: boolean): SwipeTarget => ({ words: `Page ${t.id}`, name: t.label, empty });
 
@@ -42,10 +42,8 @@
   }
 </script>
 
-{#snippet dot(t: Tile)}{#if t.cls === 'running'}<span class="dot" title="Sequences running on this page"></span>{/if}{/snippet}
-
 {#if head}
-  <Pool title="Pages" bare {head} {tiles} columns={0} onTap={(n) => tap(n)} {swipe} extra={dot} />
+  <Pool title="Pages" bare {head} {tiles} columns={0} onTap={(n) => tap(n)} {swipe} />
 {:else}
 <div class="pp sz-{size}" bind:clientWidth={rawW} bind:clientHeight={rawH}>
   {#if size === 's'}

@@ -87,10 +87,8 @@ export type StepField = 'width' | 'transition' | 'accel' | 'decel';
 /** MA3 Shape step: how values move into the next step. Width in beats. */
 export interface ShapeStep {
   width: number; transition: number; accel: number; decel: number;
-  /** Absolute value per attribute, for a shape that brings its own values; missing in both layers = curve only. */
+  /** Offset per attribute around where the fixtures stand, for a shape that brings its own movement (Circle); missing = curve only. */
   values?: Record<string, number>;
-  /** Relative value per attribute, on top of `values` or of where the fixtures stand (Circle). */
-  relative?: Record<string, number>;
   /** Accel / Decel per attribute that go with `values`. */
   ease?: Record<string, [number, number]>;
 }
@@ -431,7 +429,7 @@ export interface Snapshot {
 export type Command = { cmd: string; [field: string]: unknown };
 
 /** A pool tile on screen. */
-export interface Tile { id: number; label: string; /** MA3 appearance drawn on the tile. */ look?: Appearance; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** MA3 Lock: drawn with a padlock. */ locked?: boolean; /** Extra CSS class. */ cls?: string; /** Pool list display: values for the pool's extra columns (Pool colNames). */ cols?: string[] }
+export interface Tile { id: number; label: string; /** MA3 appearance drawn on the tile. */ look?: Appearance; state?: 'sel' | 'run' | ''; swatch?: string; /** Holds a phaser (preset tiles). */ phaser?: boolean; /** MA3 preset mode letter, then the other data it holds (U, G, S). */ modes?: { mode: string; data: string }; /** MA3 Lock: drawn with a padlock. */ locked?: boolean; /** Something on it runs (pages): a green dot. */ running?: boolean; /** Extra CSS class. */ cls?: string; /** Pool list display: values for the pool's extra columns (Pool colNames). */ cols?: string[] }
 
 /** MA3 preset pool numbers (Preset 4.11 = pool 4 Color, number 11). */
 export const PRESET_POOLS: { kind: PresetKind; pool: number; name: string; short: string }[] = [

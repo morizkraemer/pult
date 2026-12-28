@@ -23,7 +23,7 @@ fn new_shows_and_old_files_get_the_builtin_shapes() {
     let mut j: serde_json::Value = serde_json::to_value(&show).unwrap();
     j.as_object_mut().unwrap().remove("shapes");
     let old: Show = serde_json::from_value(j).unwrap();
-    assert_eq!(old.shapes.len(), 17);
+    assert_eq!(old.shapes.len(), 15);
     assert!(old.shapes.iter().all(|s| s.lock));
 }
 
@@ -150,7 +150,7 @@ fn old_show() -> Show {
     show.shapes.truncate(12);
     for s in &mut show.shapes {
         s.lock = false;
-        s.steps.iter_mut().for_each(|x| x.relative.clear());
+        s.steps.iter_mut().for_each(|x| x.values.clear());
     }
     show.shapes[11].name = "Circle P/T".into();
     show
@@ -182,8 +182,6 @@ fn old_shows_get_the_new_standard_shapes_once() {
         "Figure 8",
         "Rectangle",
         "Random",
-        "Sine -50",
-        "Sine -100",
     ] {
         assert_eq!(n.iter().filter(|x| *x == want).count(), 1, "{want}");
     }

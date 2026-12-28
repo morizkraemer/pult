@@ -59,21 +59,14 @@ function swingOf(p: Phaser, attrs: string[], rel: boolean) {
  */
 export function putShape(p: Phaser, sh: Shape, attrs: string[], rel: boolean) {
   const beats = cycleBeats(p) || p.steps.length || 1;
-  if (sh.steps.some((s) => s.values)) {
-    // Both layers are the shape's own (Sine -50: the low step under 0).
-    if (p.mode === 'relative') toLayered(p);
-    mergeSteps(p, sh.steps.map((s) => step(s, s.values ?? {})), attrs, false);
-    mergeSteps(p, sh.steps.map((s) => step(s, s.relative ?? {})), attrs, true);
-  } else {
-    if (!rel && p.mode === 'relative') toLayered(p);
-    const { mid, swing } = swingOf(p, attrs, rel);
-    const size = Math.max(...sh.steps.flatMap((s) => Object.values(s.relative ?? {}).map(Math.abs)), 0) || 1;
-    const rolled = sh.random ? Object.fromEntries(attrs.map((a) => [a, roll(sh.steps.length)])) : null;
-    mergeSteps(p, sh.steps.map((s, i) => step(s, Object.fromEntries(attrs.map((a) => {
-      const v = rolled ? rolled[a][i] : s.relative ? (s.relative[a] ?? 0) / size : i % 2 ? 1 : -1;
-      return [a, round(mid[a] + v * swing)];
-    })))), attrs, rel);
-  }
+  if (!rel && p.mode === 'relative') toLayered(p);
+  const { mid, swing } = swingOf(p, attrs, rel);
+  const size = Math.max(...sh.steps.flatMap((s) => Object.values(s.values ?? {}).map(Math.abs)), 0) || 1;
+  const rolled = sh.random ? Object.fromEntries(attrs.map((a) => [a, roll(sh.steps.length)])) : null;
+  mergeSteps(p, sh.steps.map((s, i) => step(s, Object.fromEntries(attrs.map((a) => {
+    const v = rolled ? rolled[a][i] : s.values ? (s.values[a] ?? 0) / size : i % 2 ? 1 : -1;
+    return [a, round(mid[a] + v * swing)];
+  })))), attrs, rel);
   // The shape's steps share out the cycle, which stays as long as it was.
   p.measure = beats;
   linkShape(p, sh, attrs);
