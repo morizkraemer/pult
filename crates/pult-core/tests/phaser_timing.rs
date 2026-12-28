@@ -255,7 +255,7 @@ fn a_speed_change_carries_on_from_the_current_phase() {
     // ... and it runs faster from there.
     let x0 = st.phaser_cycles(&key, t, 1.0);
     let rates2 = st.phaser_rates(&show);
-    assert!(st.phaser_cycles(&key, t + 1.0, rates2[&key]) > x0);
+    assert!(st.phaser_cycles(&key, t + 1.0, rates2[&key].rate) > x0);
     // A speed master move (fader, Learn) is the same.
     let fx = show
         .executors

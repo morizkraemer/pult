@@ -1615,8 +1615,8 @@ impl Engine {
             .phaser_rates(&self.show)
             .into_iter()
             .map(|(k, r)| {
-                let c = self.state.phaser_cycles(&k, now, r);
-                (k, json!([c, r]))
+                let c = self.state.phaser_cycles(&k, now, r.rate);
+                (k, json!([c, r.rate]))
             })
             .collect();
         json!({

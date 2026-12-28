@@ -100,11 +100,11 @@ pub struct EngineState {
     #[serde(skip)]
     pub ending_phasers: Vec<EndingPhaser>,
     /// Where each phaser's cycle was when its speed last changed:
-    /// key ([`phaser_clock_key`]) → (engine seconds, cycles). A speed change
+    /// key ([`phaser_clock_key`]) . A speed change
     /// continues from the current position instead of jumping (MA3). No
     /// entry = the speed never changed: cycles = time × rate.
     #[serde(skip)]
-    pub phaser_clocks: BTreeMap<String, (f64, f64)>,
+    pub phaser_clocks: BTreeMap<String, ClockMark>,
     /// Engine seconds of the last [`Self::tick`]: when a programmer step
     /// edit needs to know what the stage shows without a time of its own.
     #[serde(skip)]
@@ -114,6 +114,28 @@ pub struct EngineState {
     /// frames still goes out: see [`crate::phaser::catch_extreme`].
     #[serde(skip)]
     pub frame_span: f64,
+}
+
+/// Where a phaser's cycle was when its speed last changed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ClockMark {
+    /// Engine seconds, and the cycles run by then.
+    pub at: f64,
+    pub cycles: f64,
+    /// The same counted from the line's start (Sync off, NShot). A mark from
+    /// before the start is an earlier run's.
+    pub since_start: Option<(f64, f64)>,
+}
+
+/// A running phaser's speed, for [`EngineState::phaser_rates`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PhaserRate {
+    /// Cycles per second.
+    pub rate: f64,
+    /// Engine seconds when the line started, if known.
+    pub start: Option<f64>,
+    /// Its sequence is paused since then.
+    pub paused_at: Option<f64>,
 }
 
 /// A phaser line that has stopped but still shows: fading out or running
@@ -1588,6 +1610,12 @@ impl EngineState {
                 p.starts.shift(d);
                 p.from_starts.shift(d);
                 p.taken.iter_mut().for_each(|e| e.started += d);
+                let own = format!("q{seq}:");
+                for (k, m) in &mut self.phaser_clocks {
+                    if let (true, Some(s)) = (k.starts_with(&own), &mut m.since_start) {
+                        s.0 += d;
+                    }
+                }
                 if let Some(r) = &mut p.release {
                     r.started_at += d;
                 }
@@ -2147,39 +2175,58 @@ impl EngineState {
     /// per second), continuing from its last speed change.
     pub fn phaser_cycles(&self, key: &str, t: f64, rate: f64) -> f64 {
         match self.phaser_clocks.get(key) {
-            Some(&(t0, c0)) => c0 + (t - t0) * rate,
+            Some(m) => m.cycles + (t - m.at) * rate,
             None => t * rate,
         }
     }
 
-    /// Cycles per second of every phaser now (speed masters, Learn, BPM).
-    pub fn phaser_rates(&self, show: &Show) -> BTreeMap<String, f64> {
+    /// The same counted from the line's `start` (Sync off, NShot).
+    pub fn phaser_cycles_since(&self, key: &str, start: f64, t: f64, rate: f64) -> f64 {
+        match self.phaser_clocks.get(key).and_then(|m| m.since_start) {
+            Some((at, c)) if at >= start => c + (t - at) * rate,
+            _ => (t - start).max(0.0) * rate,
+        }
+    }
+
+    /// Speed of every phaser now (speed masters, Learn, BPM).
+    pub fn phaser_rates(&self, show: &Show) -> BTreeMap<String, PhaserRate> {
         // Every running phaser line, keyed as the render keys its clocks
         // (one per line, plus one per attribute with its own speed).
         let p = &self.programmer;
-        let mut lines: Vec<(std::borrow::Cow<CueLine>, Option<SequenceId>)> = p
+        type Running<'a> = (
+            std::borrow::Cow<'a, CueLine>,
+            Option<SequenceId>,
+            Option<f64>,
+            Option<f64>,
+        );
+        let mut lines: Vec<Running> = p
             .inactive_lines
             .iter()
             .chain(&p.lines)
-            .map(|l| (std::borrow::Cow::Borrowed(l), None))
+            .map(|l| {
+                let start = phaser_key(l).and_then(|k| p.phaser_started.get(&k).copied());
+                (std::borrow::Cow::Borrowed(l), None, start, None)
+            })
             .collect();
         for (id, pb) in &self.playbacks {
             if let Some(seq) = show.sequence(*id) {
                 lines.extend(
                     crate::render::sequence_phaser_lines_now(show, seq, pb)
                         .into_iter()
-                        .map(|l| (l, Some(*id))),
+                        .map(|l| {
+                            let start = pb.starts.of(&l, *id);
+                            (l, Some(*id), Some(start), pb.paused_at)
+                        }),
                 );
-                lines.extend(
-                    pb.taken
-                        .iter()
-                        .map(|e| (std::borrow::Cow::Borrowed(&e.line), Some(e.seq))),
-                );
+                lines.extend(pb.taken.iter().map(|e| {
+                    let line = std::borrow::Cow::Borrowed(&e.line);
+                    (line, Some(e.seq), Some(e.started), pb.paused_at)
+                }));
             }
         }
         let mut out = BTreeMap::new();
-        for (l, seq) in &lines {
-            let seq = *seq;
+        for (l, seq, start, paused_at) in &lines {
+            let (seq, start, paused_at) = (*seq, *start, *paused_at);
             let (Some(ph), Some(key)) = (l.phaser(show), phaser_line_clock(l, seq)) else {
                 continue;
             };
@@ -2187,7 +2234,11 @@ impl EngineState {
             for a in crate::phaser::attributes(ph) {
                 out.insert(
                     phaser_clock_key(&key, ph, &a),
-                    crate::phaser::attr_rate(ph, &a, speed),
+                    PhaserRate {
+                        rate: crate::phaser::attr_rate(ph, &a, speed),
+                        start,
+                        paused_at,
+                    },
                 );
             }
         }
@@ -2197,13 +2248,25 @@ impl EngineState {
     /// After a command or controller move: phasers whose rate changed carry
     /// on from where they were at `now` (`before` = [`Self::phaser_rates`]
     /// from before the change).
-    pub fn rebase_phaser_clocks(&mut self, before: &BTreeMap<String, f64>, show: &Show, now: f64) {
+    pub fn rebase_phaser_clocks(
+        &mut self,
+        before: &BTreeMap<String, PhaserRate>,
+        show: &Show,
+        now: f64,
+    ) {
         let after = self.phaser_rates(show);
-        for (key, &old) in before {
+        for (key, old) in before {
             match after.get(key) {
-                Some(&new) if new != old => {
-                    let c = self.phaser_cycles(key, now, old);
-                    self.phaser_clocks.insert(key.clone(), (now, c));
+                Some(new) if new.rate != old.rate => {
+                    let at = new.paused_at.unwrap_or(now);
+                    let mark = ClockMark {
+                        at,
+                        cycles: self.phaser_cycles(key, at, old.rate),
+                        since_start: new
+                            .start
+                            .map(|s| (at, self.phaser_cycles_since(key, s, at, old.rate))),
+                    };
+                    self.phaser_clocks.insert(key.clone(), mark);
                 }
                 Some(_) => {}
                 None => {
@@ -3114,7 +3177,7 @@ impl EngineState {
             if let Some(t) = self.programmer.phaser_started.get(&old).copied() {
                 self.programmer.phaser_started.insert(new.clone(), t);
             }
-            let clocks: Vec<(String, (f64, f64))> = self
+            let clocks: Vec<(String, ClockMark)> = self
                 .phaser_clocks
                 .iter()
                 .filter_map(|(k, v)| {
@@ -3413,7 +3476,8 @@ impl EngineState {
                 }
             }
         }
-        for (id, pb) in &self.playbacks {
+        // Not of sequences fading off: the Off fade takes their phasers out.
+        for (id, pb) in self.playbacks.iter().filter(|(_, p)| p.release.is_none()) {
             let Some(seq) = show.sequence(*id) else {
                 continue;
             };

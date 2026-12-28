@@ -400,3 +400,124 @@ fn a_new_fixture_with_a_deleted_ones_number_starts_clean() {
     old.tidy_cues();
     clean(&old);
 }
+
+#[test]
+fn a_phaser_fades_off_with_its_sequence() {
+    // Over nothing, over a value, and over another phaser.
+    for under in ["nothing", "a value", "a phaser"] {
+        for finish in [false, true] {
+            let mut show = sample_show();
+            let mut p = wave(Attribute::Pan);
+            if finish {
+                p.on_stop = OnStop::Finish;
+            }
+            add(&mut show, SEQ, vec![(0.0, vec![phaser(31, p)])]);
+            seq(&mut show, SEQ).off_fade = 3.0;
+            let mut other = wave(Attribute::Pan);
+            other.bpm = 12.0;
+            let below = match under {
+                "a phaser" => phaser(31, other),
+                _ => values(31, &[(Attribute::Pan, 0.9)]),
+            };
+            add(&mut show, OTHER, vec![(0.0, vec![below])]);
+            let mut st = EngineState::default();
+            if under != "nothing" {
+                st.go(&show, OTHER, 0.0).unwrap();
+            }
+            let alone = st.clone();
+            st.go(&show, SEQ, 1.0).unwrap();
+            for t0 in [10.0, 11.3, 12.0] {
+                let mut st = st.clone();
+                let before = val(&show, &st, t0 - DT, 31, Attribute::Pan);
+                st.off(&show, SEQ, t0);
+                // Like pultd: phasers that stop may finish their cycle.
+                let (mut last, mut t) = (before, t0);
+                while t < t0 + 5.0 {
+                    let running = st.running_phasers(&show, t);
+                    st.tick(&show, t);
+                    st.end_phasers(&show, running, t);
+                    let v = val(&show, &st, t, 31, Attribute::Pan);
+                    let gone = |v: f32| if v < 0.0 { 0.5 } else { v };
+                    let step = (gone(v) - gone(last)).abs();
+                    assert!(step < 0.05, "over {under}, {t:.2}: jumps by {step:.2}");
+                    last = v;
+                    t += DT;
+                }
+                let want = val(&show, &alone, t, 31, Attribute::Pan);
+                assert!((val(&show, &st, t, 31, Attribute::Pan) - want).abs() < 1e-3);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_go_while_a_value_fades_off_over_a_phaser_does_not_jump() {
+    let mut show = takeover(
+        vec![values(31, &[(Attribute::Pan, 0.2)])],
+        wave(Attribute::Pan),
+    );
+    add(
+        &mut show,
+        92,
+        vec![(0.0, vec![values(31, &[(Attribute::Pan, 0.95)])])],
+    );
+    seq(&mut show, 92).off_fade = 3.0;
+    let mut st = EngineState::default();
+    st.go(&show, OTHER, 0.0).unwrap();
+    st.go(&show, 92, 5.0).unwrap();
+    st.off(&show, 92, 10.0);
+    let before = val(&show, &st, 11.5 - DT, 31, Attribute::Pan);
+    st.go(&show, SEQ, 11.5).unwrap();
+    let step = worst_step(&show, &mut st, before, 11.5, 15.0, 31, Attribute::Pan);
+    assert!(step < 0.05, "jumps by {step:.2}");
+}
+
+#[test]
+fn a_speed_change_carries_on_from_where_the_phaser_is() {
+    let mut on = wave(Attribute::Pan);
+    on.sync = true;
+    let mut cases = own_time().to_vec();
+    cases.push(("Sync on", on));
+    for (what, p) in cases {
+        for own_speed in [false, true] {
+            let mut show = tracked(p.clone());
+            if own_speed {
+                let l = &mut seq(&mut show, SEQ).cues[0].lines[1];
+                l.speed.insert(fid(31), 20.0);
+            }
+            let mut st = EngineState::default();
+            st.go(&show, SEQ, 0.3).unwrap();
+            let pan = |st: &EngineState, t| val(&show, st, t, 31, Attribute::Pan);
+            // Up, to a stop, and on again.
+            for (t, v) in [(2.0, 0.9), (3.0, 0.0), (4.0, 0.6)] {
+                let before = pan(&st, t);
+                let rates = st.phaser_rates(&show);
+                st.set_knob(&show, KnobFunction::Speed, SEQ, v, t);
+                st.rebase_phaser_clocks(&rates, &show, t);
+                let after = pan(&st, t);
+                assert!(
+                    (before - after).abs() < 1e-3,
+                    "{what}, own speed {own_speed}, at {t}: {before:.2} to {after:.2}"
+                );
+            }
+            // Speed moved while paused, then on.
+            if what == "Sync off" {
+                st.pause(SEQ, 5.0);
+                let held = pan(&st, 5.0);
+                let rates = st.phaser_rates(&show);
+                st.set_knob(&show, KnobFunction::Speed, SEQ, 0.8, 6.0);
+                st.rebase_phaser_clocks(&rates, &show, 6.0);
+                assert!((pan(&st, 6.5) - held).abs() < 1e-3, "paused");
+                st.pause(SEQ, 7.0);
+                assert!((pan(&st, 7.0) - held).abs() < 1e-3, "on again");
+            }
+            // A new start begins at step 1, whatever the speed did before.
+            st.goto(&show, SEQ, 0, 9.0).unwrap();
+            if what != "Sync on" {
+                let mut fresh = EngineState::default();
+                fresh.go(&show, SEQ, 9.0).unwrap();
+                assert!((pan(&st, 9.0) - pan(&fresh, 9.0)).abs() < 1e-3);
+            }
+        }
+    }
+}

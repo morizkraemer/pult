@@ -382,7 +382,7 @@ impl EngineState {
         if let Some(t) = self.programmer.phaser_started.get(old).copied() {
             self.programmer.phaser_started.insert(new.to_string(), t);
         }
-        let clocks: Vec<(String, (f64, f64))> = self
+        let clocks: Vec<(String, crate::state::ClockMark)> = self
             .phaser_clocks
             .iter()
             .filter_map(|(k, v)| {
