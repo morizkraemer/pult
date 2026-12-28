@@ -107,8 +107,11 @@ class Ui {
   readout = $state<'percent' | 'natural' | 'dmx'>('natural');
   /** MA3 Link Values: Feature = one encoder turns every attribute on the bar. */
   linkValues = $state<'single' | 'feature'>('single');
-  /** Encoder resolution (C coarse, F fine = a tenth). */
+  /** Encoder resolution (RES key, double push of a knob). */
   resolution = $state<'coarse' | 'fine'>('coarse');
+  /** What a turn is multiplied by. One click is 0.01 of the range, so
+   *  Coarse = 2 % (MA3 has 1 %, too fine for Moriz, 28 Dec), Fine = 0.1 %. */
+  get encoderScale(): number { return this.resolution === 'fine' ? 0.1 : 2; }
   /** MA3 hold Step + tap presets: each preset fills its own step. Latched
    * from the step bar, or held from a mapped key. */
   stepHeld = $state(false);

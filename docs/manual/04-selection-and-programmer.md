@@ -94,7 +94,8 @@ The **step bar** (`‹ 1/1 ›  All`) is MA3's programmer steps: a value given i
 step 2 or later makes a phaser. See [chapter 6](06-phasers.md).
 
 **Readout** switches values between Natural (degrees, slot names), percent
-and DMX. **RES** switches coarse and fine. **Align** cycles the align modes
+and DMX. **RES** switches Coarse (2 % per click of a
+knob or the wheel; MA3 has 1 %) and Fine (0.1 %). **Align** cycles the align modes
 (see MAtricks below).
 
 **Picker** (top right while Color is the feature group) opens the colour
@@ -336,7 +337,7 @@ Align works in the picker: the fan goes across the selection in HSB.
 
 Touching a fader (or the B and Q bars in HSB) also makes it the focused
 value, with a yellow frame: the select encoder (a browse knob, or a knob set
-to *Select encoder* in Encoders mode) then turns it, 1 % per step (Hue wraps
+to *Select encoder* in Encoders mode) then turns it, 2 % per step, 0.1 % in Fine (Hue wraps
 round). Its push opens the calculator for it.
 
 > **Differs from MA3:** no CIE mode (Pult has no emitter data), no Lee/Rosco

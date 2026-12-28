@@ -178,7 +178,7 @@
   }
   const READOUTS = { percent: '%', natural: 'Natural', dmx: 'DMX' } as const;
   const cycleReadout = () => (ui.readout = ui.readout === 'percent' ? 'natural' : ui.readout === 'natural' ? 'dmx' : 'percent');
-  const res = $derived(ui.resolution === 'fine' ? 0.1 : 1);
+  const res = $derived(ui.encoderScale);
   const toggleRes = () => (ui.resolution = ui.resolution === 'fine' ? 'coarse' : 'fine');
 
   const unitsWith = (a: string) => (show ? expandUnits(show, selection, a) : []);
@@ -455,7 +455,7 @@
       apply: (x, thru) => engine.fire({ cmd: 'programmer_timing', delay, from: x, to: thru ?? x }),
     });
   }
-  const SECONDS = 5; // a full encoder turn (250 px) = 5 s
+  const SECONDS = 5; // a full encoder turn (250 px) = 5 s, times Coarse / Fine
   const timeNudge = (fan: boolean) => (d: number) =>
     engine.fire({ cmd: 'nudge_timing', delay: timeLayer === 'delay', delta: d * SECONDS * res, fan });
 
@@ -494,18 +494,18 @@
   const pctOf = (v: number) => `${v > 0 && pe.relative ? '+' : ''}${Math.round(v * 100)}`;
   const twoDEncs = $derived.by<TwoD[]>(() => {
     if (!pe.phaser || !pe.panTilt) return [];
-    const k = pe.pickedSteps, fine = ui.resolution === 'fine' ? 0.1 : 1, span = pe.relative ? pe.range : 1;
+    const k = pe.pickedSteps, span = pe.relative ? pe.range : 1;
     const avg = (a: string) => { const v = pe.valuesOf(a); return k.length ? k.reduce((s, i) => s + v[i], 0) / k.length : 0; };
     const after = () => pe.flush();
     const on = (fn: () => void) => { fn(); after(); };
     return [
-      { id: 'mx', name: 'MoveX', fn: '2D · Pan of the picked steps', text: pctOf(avg('Pan')), nudge: (d) => on(() => pe.moveBy(d * span * fine, 0)) },
-      { id: 'my', name: 'MoveY', fn: '2D · Tilt of the picked steps', text: pctOf(avg('Tilt')), nudge: (d) => on(() => pe.moveBy(0, d * span * fine)) },
-      { id: 'size', name: 'Size', fn: '2D · scale from their middle', text: pe.spanText, nudge: (d) => on(() => pe.scaleBy(Math.exp(d * fine))) },
-      { id: 'rot', name: 'Rotate', fn: '2D · turn around their middle', text: '↻', nudge: (d) => on(() => pe.turnBy(-d * 360 * fine)) },
+      { id: 'mx', name: 'MoveX', fn: '2D · Pan of the picked steps', text: pctOf(avg('Pan')), nudge: (d) => on(() => pe.moveBy(d * span * res, 0)) },
+      { id: 'my', name: 'MoveY', fn: '2D · Tilt of the picked steps', text: pctOf(avg('Tilt')), nudge: (d) => on(() => pe.moveBy(0, d * span * res)) },
+      { id: 'size', name: 'Size', fn: '2D · scale from their middle', text: pe.spanText, nudge: (d) => on(() => pe.scaleBy(Math.exp(d * res))) },
+      { id: 'rot', name: 'Rotate', fn: '2D · turn around their middle', text: '↻', nudge: (d) => on(() => pe.turnBy(-d * 360 * res)) },
       { id: 'step', name: 'Select Step', fn: '2D · one step at a time', text: pe.selStep === null ? `All / ${pe.phaser!.steps.length}` : `${pe.pickedSteps.map((i) => i + 1).join('+')} / ${pe.phaser!.steps.length}`, nudge: stepTurn },
-      { id: 'hdl', name: 'Handle', fn: '2D · Accel + Decel together', text: `${Math.round(pe.ease('accel') * 100)} %`, nudge: (d) => on(() => pe.handleBy(d * 3 * fine)) },
-      { id: 'asp', name: 'Aspect', fn: '2D · wider / taller', text: pe.spanText, nudge: (d) => on(() => pe.aspectBy(Math.exp(d * fine))) },
+      { id: 'hdl', name: 'Handle', fn: '2D · Accel + Decel together', text: `${Math.round(pe.ease('accel') * 100)} %`, nudge: (d) => on(() => pe.handleBy(d * 3 * res)) },
+      { id: 'asp', name: 'Aspect', fn: '2D · wider / taller', text: pe.spanText, nudge: (d) => on(() => pe.aspectBy(Math.exp(d * res))) },
     ];
   });
   // Select Step: one notch per 1/12 turn.
@@ -617,7 +617,7 @@
 {#snippet encoderRow()}
   {#if layoutEnc.title}
     {#each layoutEnc.encs as t, i (t.id)}
-      <Encoder turned={turned(i)} focused={focus.is(`lay:${t.id}`)} onTap={() => focus.set(plainFocus(`lay:${t.id}`, t.name, () => layoutEnc.encs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color="#c9a227" onNudge={t.nudge} fine={ui.resolution === 'fine'} />
+      <Encoder turned={turned(i)} focused={focus.is(`lay:${t.id}`)} onTap={() => focus.set(plainFocus(`lay:${t.id}`, t.name, () => layoutEnc.encs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color="#c9a227" onNudge={t.nudge} scale={ui.encoderScale} />
     {/each}
   {:else if timeLayer}
     {#if !selection.length}
@@ -625,8 +625,8 @@
     {:else}
       {@const r = timeRange}
       {@const name = timeLayer === 'fade' ? 'Fade' : 'Delay'}
-       <Encoder focused={focus.is(`time:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`time:${timeLayer}`, name, () => secs(timeRange?.lo ?? 0), timeNudge(false)), calc: () => timeCalc(false) })} onDouble={(el) => timeCalc(false, el)} name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} fine={ui.resolution === 'fine'} />
-      <Encoder focused={focus.is(`fan:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`fan:${timeLayer}`, `${name} fan`, () => `${secs(timeRange?.first ?? 0)} → ${secs(timeRange?.last ?? 0)}`, timeNudge(true)), calc: () => timeCalc(true) })} onDouble={(el) => timeCalc(true, el)} name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} fine={ui.resolution === 'fine'} />
+       <Encoder focused={focus.is(`time:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`time:${timeLayer}`, name, () => secs(timeRange?.lo ?? 0), timeNudge(false)), calc: () => timeCalc(false) })} onDouble={(el) => timeCalc(false, el)} name={name} fn="{name} · every fixture" value={Math.min(1, (r?.hi ?? 0) / 10)} text={r && r.lo !== r.hi ? `${secs(r.lo)}–${secs(r.hi)}` : secs(r?.lo ?? 0)} active color={lcolor} onNudge={timeNudge(false)} turned={turned(0)} scale={ui.encoderScale} />
+      <Encoder focused={focus.is(`fan:${timeLayer}`)} onTap={() => focus.set({ ...plainFocus(`fan:${timeLayer}`, `${name} fan`, () => `${secs(timeRange?.first ?? 0)} → ${secs(timeRange?.last ?? 0)}`, timeNudge(true)), calc: () => timeCalc(true) })} onDouble={(el) => timeCalc(true, el)} name="{name} fan" fn="{name} · fan by MAtricks" value={Math.min(1, Math.abs((r?.last ?? 0) - (r?.first ?? 0)) / 10)} text="{secs(r?.first ?? 0)} → {secs(r?.last ?? 0)}" active color={lcolor} onNudge={timeNudge(true)} turned={turned(1)} scale={ui.encoderScale} />
       <div class="hint dim tl">
         <button type="button" class="chip" onclick={() => engine.fire({ cmd: 'clear_timing', delay: timeLayer === 'delay' })}>Reset</button>
         Individual {timeLayer} per fixture: phasers ripple in by it, Store writes it into the cue.
@@ -637,7 +637,7 @@
       <div class="hint dim">2D Bar: open a Pan / Tilt phaser in the phaser editor (Position, Phaser) to shape it here.</div>
     {:else}
       {#each twoDShown as t, i (t.id)}
-        <Encoder turned={turned(i)} focused={focus.is(`2d:${t.id}`)} onTap={() => focus.set(plainFocus(`2d:${t.id}`, t.name, () => twoDEncs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color={lcolor} onNudge={t.nudge} fine={ui.resolution === 'fine'} />
+        <Encoder turned={turned(i)} focused={focus.is(`2d:${t.id}`)} onTap={() => focus.set(plainFocus(`2d:${t.id}`, t.name, () => twoDEncs.find((x) => x.id === t.id)?.text ?? '', t.nudge))} name={t.name} fn={t.fn} value={undefined} text={t.text} active color={lcolor} onNudge={t.nudge} scale={ui.encoderScale} />
       {/each}
       {#each Array(Math.max(0, PER_PAGE - twoDShown.length)) as _, i (i)}<div class="encx" aria-hidden="true"></div>{/each}
     {/if}
@@ -659,7 +659,7 @@
     {#each encs as e, i (e.a)}
       <Encoder turned={turned(i)} focused={focus.is(encId(e.a))} onTap={() => tapEnc(e.a)} onDouble={(el) => doubleEnc(e.a, el)} name={e.name} value={e.value} text={e.text} format={e.format} active={e.active} inactive={e.inactive} onNudge={nudge(e.a)}
         fn={e.fn} onFn={e.ranges ? (ev) => openDd(ev, 'fn', () => rangeSpec(e.a)) : undefined}
-        fine={ui.resolution === 'fine'} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} marks={e.kinds.map((k) => MARK_COLOR[k])} />
+        scale={ui.encoderScale} steps={e.steps} phased={e.phased} idle={e.idle} color={e.color} marks={e.kinds.map((k) => MARK_COLOR[k])} />
     {/each}
     {#each Array(Math.max(0, PER_PAGE - encs.length)) as _, i (i)}<div class="encx" aria-hidden="true"></div>{/each}
   {/if}

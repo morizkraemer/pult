@@ -178,7 +178,7 @@
     }
     tAt = now; tN = n;
     if (!r.raw) { dragging = true; clearTimeout(tTimer); tTimer = setTimeout(() => (dragging = false), 400); }
-    if (ui.resolution === 'fine') d /= 10;
+    d *= ui.encoderScale;
     tBase = n === 'H' ? (((tBase + d) % 1) + 1) % 1 : Math.max(0, Math.min(1, tBase + d));
     r.set(tBase);
   }
