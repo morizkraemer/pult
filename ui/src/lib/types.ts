@@ -43,7 +43,7 @@ export interface Fixture {
   /** MA3 Parameter List "Default Preset": the preset a stored default came from (same keys). */
   default_presets?: Record<string, Record<string, number>>;
 }
-export interface Group { id: number; name: string; fixtures: FixtureId[]; /** MA3 Appearance (pool number). */ appearance?: number | null; }
+export interface Group { id: number; name: string; fixtures: FixtureId[]; /** Selection grid cell per fixture ([x, y] or [x, y, z]); missing = one row. */ grid?: [number, number, number?][]; /** MA3 Appearance (pool number). */ appearance?: number | null; }
 export type PresetKind = 'dimmer' | 'position' | 'gobo' | 'color' | 'beam' | 'focus' | 'control' | 'all';
 export interface Preset {
   id: number; name: string; kind: PresetKind; /** MA3 Appearance (pool number). */ appearance?: number | null;
@@ -140,6 +140,8 @@ export interface CueLine {
   matricks?: LineMatricks;
   /** A MAtricks pool object the line follows live instead of `matricks`. */
   matricks_pool?: number;
+  /** What a group or preset line was cooked into (pult-core cook.rs): the fixtures it plays and their grid. */
+  cooked?: { from: { target: Target }; fixtures: FixtureId[]; grid?: [number, number, number?][] };
 }
 /** Line MAtricks: the MAtricks (X Block/Group/Wings/Shuffle) plus fade / delay fans [from, to]. */
 export type LineMatricks = Partial<Matricks> & { fade?: [number, number] | null; delay?: [number, number] | null };
@@ -455,7 +457,7 @@ export interface StaleCue {
   sequence: number; number: number;
   /** Line indexes (0-based). */
   lines: number[];
-  reasons: ('fixtures' | 'preset_keys')[];
+  reasons: ('fixtures' | 'grid' | 'preset_keys')[];
   groups?: number[]; presets?: number[];
   /** Fingerprint of the change: new when another change hits the same cue. */
   change?: string;

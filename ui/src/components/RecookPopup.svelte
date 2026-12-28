@@ -37,7 +37,7 @@
           <span class="sq">{c.sequence} {seqName(c.sequence)}</span>
           <span class="cu">Cue {cueNum(c.number)}&nbsp;<span class="dim">{cueName(c.sequence, c.number)}</span></span>
           <span class="ln dim">line{c.lines.length === 1 ? '' : 's'} {c.lines.map((i) => i + 1).join(', ')}</span>
-          <span class="rs">{c.reasons.map((r) => (r === 'fixtures' ? 'fixtures' : 'attributes')).join(' + ')}</span>
+          <span class="rs">{c.reasons.map((r) => ({ fixtures: 'fixtures', grid: 'grid', preset_keys: 'attributes' })[r]).join(' + ')}</span>
         </button>
       {/each}
     </div>

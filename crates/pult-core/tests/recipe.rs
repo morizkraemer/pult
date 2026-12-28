@@ -191,3 +191,97 @@ fn store_keeps_matricks_on_a_group_phaser_line() {
     assert!(l.spread.is_empty());
     assert_eq!(l.live(&show).spread[&fid(14)], (0, 2));
 }
+
+/// Group 1 (11-14) as a 2 x 2 square.
+fn square(show: &mut Show) {
+    let g = show.groups.iter_mut().find(|g| g.id == 1).unwrap();
+    g.grid = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .map(|(x, y)| model::GridPos::new(x, y, 0))
+        .to_vec();
+}
+
+fn delays(show: &Show, l: &CueLine) -> Vec<Option<f32>> {
+    let live = l.live(show);
+    [11, 12, 13, 14]
+        .map(|f| live.timing.get(&fid(f)).and_then(|t| t.delay))
+        .to_vec()
+}
+
+#[test]
+fn line_matricks_count_along_the_groups_grid() {
+    let mut show = sample_show();
+    square(&mut show);
+    let l = rgb_line(LineMatricks {
+        delay: Some([0.0, 3.0]),
+        ..Default::default()
+    });
+    // Columns: both rows run the same way.
+    let columns = vec![Some(0.0), Some(3.0), Some(0.0), Some(3.0)];
+    assert_eq!(delays(&show, &l), columns);
+}
+
+#[test]
+fn a_cue_keeps_its_spread_until_it_is_updated() {
+    let mut show = sample_show();
+    let spread = rgb_line(LineMatricks {
+        delay: Some([0.0, 3.0]),
+        ..Default::default()
+    });
+    let plain = CueLine::new(Target::Group(1), LineContent::Preset(2));
+    let s = &mut show.sequences[0];
+    s.cues.truncate(1);
+    s.cues[0].lines = vec![spread, plain];
+    show.sequences.truncate(1);
+    assert!(show.refresh_cooked().is_empty());
+    square(&mut show);
+    let stale = show.refresh_cooked();
+    assert_eq!(stale.len(), 1);
+    assert_eq!(
+        stale[0].lines,
+        [0],
+        "a line without MAtricks follows quietly"
+    );
+    assert_eq!(stale[0].reasons, [cook::StaleReason::Grid]);
+    assert_eq!(stale[0].groups, [1]);
+    let line = |show: &Show| show.sequences[0].cues[0].lines[0].clone();
+    let row = vec![Some(0.0), Some(1.0), Some(2.0), Some(3.0)];
+    assert_eq!(delays(&show, &line(&show)), row);
+    assert_eq!(show.update_cooked(None), 1);
+    let columns = vec![Some(0.0), Some(3.0), Some(0.0), Some(3.0)];
+    assert_eq!(delays(&show, &line(&show)), columns);
+    assert!(show.refresh_cooked().is_empty());
+}
+
+#[test]
+fn store_keeps_matricks_only_when_the_grid_is_the_groups() {
+    let mut show = sample_show();
+    square(&mut show);
+    let mut st = EngineState::default();
+    st.select_group(&show, 1).unwrap();
+    let wings = pult_core::matricks::AxisMatricks {
+        wings: 2,
+        ..Default::default()
+    };
+    st.set_matricks(
+        &show,
+        Matricks {
+            x: wings,
+            ..Default::default()
+        },
+    );
+    let preset = show.phaser_presets()[0];
+    st.apply_preset(&show, preset).unwrap();
+    let kept = |st: &EngineState| {
+        let lines = st.programmer_as_lines(&show);
+        let l = lines.iter().find(|l| l.phaser(&show).is_some()).unwrap();
+        (l.matricks.is_some(), l.live(&show).spread.clone())
+    };
+    let (follows, spread) = kept(&st);
+    assert!(follows);
+    assert_eq!(spread[&fid(11)], spread[&fid(13)]);
+    // Put in one row by hand: the stored spread is that row's.
+    st.set_grid(&show, vec![]);
+    let (follows, spread) = kept(&st);
+    assert!(!follows);
+    assert_ne!(spread[&fid(11)], spread[&fid(12)]);
+}

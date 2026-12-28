@@ -27,9 +27,9 @@ use crate::FixtureId;
 /// A cue line's own MAtricks (MA3 recipe MAtricks).
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct LineMatricks {
-    /// Blocks, Groups, Wings, Shuffle over the target in its order (a
-    /// group's own fixture order; no selection grid). Interleave and Align
-    /// have no meaning on a line and are ignored.
+    /// Blocks, Groups, Wings, Shuffle along the selection grid the group
+    /// was stored with, else over the target in its order. Interleave and
+    /// Align have no meaning on a line and are ignored.
     #[serde(flatten)]
     pub matricks: Matricks,
     /// Fade fanned [from, to] seconds across the target.
@@ -41,10 +41,14 @@ pub struct LineMatricks {
 }
 
 impl LineMatricks {
-    /// (slot, slots) and fan position 0..1 of each fixture, in order.
-    pub fn slots(&self, ids: &[FixtureId]) -> Vec<(FixtureId, (u32, u32), f32)> {
-        let cells = Matricks::row(ids.len());
-        let units = self.matricks.units(&cells);
+    /// (slot, slots) and fan position 0..1 of each fixture, in order, by
+    /// its selection grid cell.
+    pub fn slots(
+        &self,
+        ids: &[FixtureId],
+        cells: &[(i32, i32, i32)],
+    ) -> Vec<(FixtureId, (u32, u32), f32)> {
+        let units = self.matricks.units(cells);
         let slots = self.matricks.slots_of(&units);
         ids.iter()
             .zip(slots)
@@ -70,18 +74,25 @@ fn round(v: f32) -> f32 {
 }
 
 impl CueLine {
+    /// The MAtricks the line plays with: its pool object's, else its own;
+    /// None when they change nothing.
+    pub fn line_matricks(&self, show: &Show) -> Option<LineMatricks> {
+        let pooled = self.matricks_pool.and_then(|n| pool_matricks(show, n));
+        pooled.or(self.matricks).filter(|m| !m.is_off())
+    }
+
     /// The line as it plays now: with line MAtricks, the phaser spread and
     /// fanned fade / delay worked out over the target's current fixtures.
     /// A fixture's own timing (Fade / Delay layer at Store) still wins over
     /// the fan. Without line MAtricks, the line itself.
     pub fn live(&self, show: &Show) -> Cow<'_, CueLine> {
-        let pooled = self.matricks_pool.and_then(|n| pool_matricks(show, n));
-        let Some(m) = pooled.or(self.matricks).filter(|m| !m.is_off()) else {
+        let Some(m) = self.line_matricks(show) else {
             return Cow::Borrowed(self);
         };
         let ids = show.line_targets(self);
         let mut l = self.clone();
-        let slots = m.slots(&ids);
+        let cells = show.line_cells(self);
+        let slots = m.slots(&ids, &cells);
         if !m.matricks.is_off() {
             l.spread = slots.iter().map(|(f, s, _)| (*f, *s)).collect();
         }
@@ -89,7 +100,7 @@ impl CueLine {
         // phaser line. Like the programmer's MAtricks, they win over the
         // phases the line or its phaser preset brings.
         if m.matricks.has_layers() && l.phaser(show).is_some() {
-            let places = m.matricks.places(&Matricks::row(ids.len()));
+            let places = m.matricks.places(&cells);
             for (f, p) in ids.iter().zip(&places) {
                 if let Some(ph) = m.matricks.layer(p, Layer::Phase) {
                     l.phase.insert(*f, ph.rem_euclid(360.0));

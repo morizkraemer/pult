@@ -62,12 +62,10 @@ fn selection_grid_columns_share_a_phase() {
         y,
         z: 0,
     };
-    st.set_grid(vec![
-        cell(1, 0, 0),
-        cell(2, 1, 0),
-        cell(21, 0, 1),
-        cell(22, 1, 1),
-    ]);
+    st.set_grid(
+        &show,
+        vec![cell(1, 0, 0), cell(2, 1, 0), cell(21, 0, 1), cell(22, 1, 1)],
+    );
     st.apply_preset_at(&show, wave(&show), 0.0).unwrap();
     let t = 0.3;
     assert_eq!(dim(&show, &st, t, 1), dim(&show, &st, t, 21));

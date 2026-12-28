@@ -1449,7 +1449,11 @@ impl PresetSpread {
                 matricks: m,
                 ..Default::default()
             };
-            let slots = lm.slots(ids).into_iter().map(|(f, s, _)| (f, s)).collect();
+            let slots = lm
+                .slots(ids, &crate::matricks::Matricks::row(ids.len()))
+                .into_iter()
+                .map(|(f, s, _)| (f, s))
+                .collect();
             return (slots, BTreeMap::new());
         }
         let slots = ids

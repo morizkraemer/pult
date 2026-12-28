@@ -856,7 +856,7 @@ impl Engine {
                 )
                 .map_err(e)?,
             Command::SetMatricks { matricks } => st.set_matricks(show, matricks),
-            Command::SetGrid { cells } => st.set_grid(cells),
+            Command::SetGrid { cells } => st.set_grid(show, cells),
             Command::SetGridCursor { x, y, z, to, mode } => {
                 let c = st.programmer.cursor;
                 let at = pult_core::model::GridPos::new(

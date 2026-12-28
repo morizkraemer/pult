@@ -8,6 +8,13 @@ import { toMatricks, type CueLine, type FixtureId, type LineMatricks, type Matri
 export const targetFixtures = (show: Show, l: CueLine): FixtureId[] =>
   'group' in l.target ? [...(show.groups.find((g) => g.id === (l.target as { group: number }).group)?.fixtures ?? [])] : [...l.target.fixtures];
 
+/** Selection grid cells the line's MAtricks count along: the group's as cooked, else as it is now; one row without a grid. */
+function cellsOf(show: Show, l: CueLine, ids: FixtureId[]): [number, number, number][] {
+  const g = 'group' in l.target ? show.groups.find((x) => x.id === (l.target as { group: number }).group) : undefined;
+  const from = l.cooked && JSON.stringify(l.cooked.from.target) === JSON.stringify(l.target) && l.cooked.fixtures.join() === ids.join() ? l.cooked : g;
+  return from?.grid && from.grid.length === ids.length ? from.grid.map(([x, y, z]) => [x, y, z ?? 0]) : row(ids.length);
+}
+
 const asMatricks = (m: LineMatricks): Matricks => ({ ...toMatricks(m), align: 'off' });
 
 /** Is the line a recipe (follows a group, a preset or its own MAtricks)? */
@@ -28,7 +35,7 @@ export interface FanRow { fixture: FixtureId; pos: number; fade?: number; delay?
 export function lineFan(show: Show, l: CueLine): FanRow[] {
   const ids = targetFixtures(show, l);
   const m = asMatricks(l.matricks ?? {});
-  const pos = positionsOf(m, units(m, row(ids.length)));
+  const pos = positionsOf(m, units(m, cellsOf(show, l, ids)));
   const fan = (r: [number, number] | null | undefined, t: number) => (r ? round(r[0] + (r[1] - r[0]) * t) : undefined);
   return ids.map((f, i) => {
     const own = l.timing?.[String(f)];

@@ -71,6 +71,7 @@ fn a_group_keeps_its_grid() {
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1, 2, 3, 4]), SelectMode::Replace);
     st.set_grid(
+        &show,
         [(1, 0, 0), (2, 1, 0), (3, 0, 1), (4, 1, 1)]
             .map(|(f, x, y)| state::GridCell {
                 fixture: fid(f),
@@ -120,6 +121,7 @@ fn down_spreads_cells_inside_each_fixture_and_up_goes_back() {
     let mut st = EngineState::default();
     st.select_fixtures(&show, fids([1, 2]), SelectMode::Replace);
     st.set_grid(
+        &show,
         [(1, 0, 0), (2, 0, 1)]
             .map(|(f, x, y)| state::GridCell {
                 fixture: fid(f),
@@ -230,7 +232,7 @@ fn the_cursor_places_on_its_layer_and_groups_keep_layers() {
     assert_eq!(cells3(&st), want);
     // A stack on one spot is not a plain row.
     st.select_fixtures(&show, fids([1, 2]), SelectMode::Replace);
-    st.set_grid(at(&[(1, 0, 0, 0), (2, 1, 0, 1)]));
+    st.set_grid(&show, at(&[(1, 0, 0, 0), (2, 1, 0, 1)]));
     st.select_fixtures(&show, fids([1, 2]), SelectMode::Add);
     assert_eq!(cells3(&st), [(0, 0, 0), (1, 0, 1)]);
 }
@@ -255,6 +257,7 @@ fn grid_store_gives_every_fixture_of_the_type_the_shape() {
     // Ten lamps as 5 x 2, anywhere in the grid.
     let bent = |k: i32| (2 + k % 5, 1 + k / 5);
     st.set_grid(
+        &show,
         (0..10)
             .map(|k| state::GridCell {
                 fixture: fid(1).with_cell(k as u16 + 1),
@@ -266,7 +269,7 @@ fn grid_store_gives_every_fixture_of_the_type_the_shape() {
     );
     state::grid_store(&mut show, &st).unwrap();
     st.select_fixtures(&show, fids([2, 3, 4]), SelectMode::Replace);
-    st.set_grid(at(&[(2, 0, 0, 0), (3, 1, 0, 0), (4, 0, 1, 0)]));
+    st.set_grid(&show, at(&[(2, 0, 0, 0), (3, 1, 0, 0), (4, 0, 1, 0)]));
     st.select_down(&show).unwrap();
     let c = cells3(&st);
     assert_eq!(
@@ -282,7 +285,7 @@ fn grid_store_gives_every_fixture_of_the_type_the_shape() {
     // Back in a row and stored: the arrangement is gone.
     st.select_fixtures(&show, fids([1]), SelectMode::Replace);
     st.select_down(&show).unwrap();
-    st.set_grid(vec![]);
+    st.set_grid(&show, vec![]);
     state::grid_store(&mut show, &st).unwrap();
     st.select_fixtures(&show, fids([2]), SelectMode::Replace);
     st.select_down(&show).unwrap();

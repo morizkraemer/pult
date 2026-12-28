@@ -2280,7 +2280,7 @@ impl EngineState {
 
     /// Sets the selection grid (empty = one row). Cells of fixtures that
     /// are not selected are dropped.
-    pub fn set_grid(&mut self, cells: Vec<GridCell>) {
+    pub fn set_grid(&mut self, show: &Show, cells: Vec<GridCell>) {
         let p = &mut self.programmer;
         p.grid = cells
             .into_iter()
@@ -2302,6 +2302,7 @@ impl EngineState {
                 a.step = None;
             }
         }
+        self.respread_phasers(show);
     }
 
     /// MA3 grid cursor: where the next selected fixture goes, and how the
@@ -2419,8 +2420,12 @@ impl EngineState {
                 a.step = None;
             }
         }
-        // Phasers already running on this selection take the new spread
-        // (Blocks 4 after the phaser was applied still makes blocks of 4).
+        self.respread_phasers(show);
+    }
+
+    /// Phasers already running on this selection take its spread as it is
+    /// now (Blocks 4 or a turned grid after the phaser was applied).
+    fn respread_phasers(&mut self, show: &Show) {
         let slots = self.programmer.phaser_slots();
         let targets = self.programmer.targets();
         for l in &mut self.programmer.lines {
@@ -3413,15 +3418,16 @@ impl EngineState {
         let mut lines = self.programmer.lines_with_layers(show).into_owned();
         // A phaser on a group keeps the MAtricks it was spread with as line
         // MAtricks (MA3 recipe), so the spread follows later group changes.
-        // Only when the group was the whole selection and had no selection
-        // grid, so the live spread is the same as the one set up.
+        // Only when the group was the whole selection and sat in the grid
+        // as it was stored, so the live spread is the same as the one set up.
         let p = &self.programmer;
-        if !p.matricks.is_off() && p.grid.is_empty() {
+        if !p.matricks.is_off() {
             for l in &mut lines {
                 if matches!(l.target, Target::Group(_))
                     && l.phaser(show).is_some()
                     && l.matricks.is_none()
                     && show.line_targets(l) == p.selection
+                    && p.matricks.places(&show.line_cells(l)) == p.places()
                 {
                     l.matricks = Some(crate::recipe::LineMatricks {
                         matricks: p.matricks,
