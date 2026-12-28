@@ -242,6 +242,7 @@
   .btn { height: 32px; min-width: 40px; background: #1f1f1f; border: 1px solid #363636; color: #d6d6d6; border-radius: 2px; padding: 0 12px; }
   .row .btn { height: 40px; }
   .btn.on { border-color: var(--sel-line); color: var(--sel); background: var(--sel-bg); }
+  @media (max-width: 480px) { .ph { gap: 4px; } .ph .btn { flex: none; padding: 0 8px; } }
   .ph .btn:disabled { opacity: .35; cursor: default; }
   .btn.red { border-color: #5a2a2a; color: #f0a49a; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #242424; padding: 4px 12px; }
