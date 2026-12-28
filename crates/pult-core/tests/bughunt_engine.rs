@@ -1,7 +1,7 @@
 //! Engine bug hunt (19 Dec). Each test states what should happen. The
 //! phaser layering ones (f1, f2, f3, f7) pass since the one layering rule
-//! (render::lay_cue); the rest are open bugs, ignored so the suite stays
-//! green: `cargo test -p pult-core --test bughunt_engine -- --ignored`.
+//! (render::lay_cue), the programmer ones (f5, f8) since the last call wins
+//! there; ignored ones are open bugs, so the suite stays green: `cargo test -p pult-core --test bughunt_engine -- --ignored`.
 
 use pult_core::edit::{apply_all, Edit};
 use pult_core::sample::sample_show;
@@ -382,12 +382,10 @@ fn f4c_a_loaded_cue_is_lost_when_it_is_renumbered() {
 }
 
 // ---------------------------------------------------------------- 5 ----
-// Programmer: lines (presets, phasers) and hand values are two layers,
-// hand values always on top. Calling a preset after a hand value does not
-// take the value over (MA3: the last call wins).
+// Programmer: the last call wins (MA3). A preset called after a hand value
+// takes the value over.
 
 #[test]
-#[ignore = "open bug (programmer layers); run with --ignored"]
 fn f5_preset_called_after_a_hand_value_does_not_take_over() {
     let show = sample_show();
     let mut st = EngineState::default();
@@ -504,11 +502,9 @@ fn f7b_break_does_not_stop_a_phaser_from_an_earlier_cue() {
 // ---------------------------------------------------------------- 8 ----
 // Cause 3 again: the same two-layer programmer, as Store sees it. Store
 // writes the programmer's lines, then its hand values as the last line,
-// so the cue copies the stage. But the stage was already wrong (f5):
-// the cue keeps 30 % although Full was called last.
+// so the cue copies the stage: Full called after 30 % is stored as Full.
 
 #[test]
-#[ignore = "open bug (programmer layers); run with --ignored"]
 fn f8_store_keeps_the_hand_value_under_a_later_preset_call() {
     let mut show = sample_show();
     let mut st = EngineState::default();
@@ -744,4 +740,169 @@ fn g1_cue_only_static_over_a_phaser_gives_the_phaser_back_next_cue() {
     }
     let cue3 = &show.sequence(90).unwrap().cues[2];
     assert!(cue3.lines.len() <= 3, "cue 3 lines: {:#?}", cue3.lines);
+}
+
+// ---------------------------------------------------------- 5 / 8 ----
+// The last call wins in the programmer: more of the same rule.
+
+/// What Store Cue makes of the programmer.
+fn stored(show: &Show, st: &EngineState) -> (Show, EngineState) {
+    let mut show = show.clone();
+    pult_core::state::store_cue(
+        &mut show,
+        st,
+        90,
+        Some(1.0),
+        None,
+        None,
+        pult_core::edit::StoreMode::Create,
+        false,
+        &[],
+        pult_core::tracking::Shield::Off,
+    )
+    .unwrap();
+    show.refresh_cooked();
+    let mut run = EngineState::default();
+    run.go(&show, 90, 0.0).unwrap();
+    (show, run)
+}
+
+#[test]
+fn f5b_a_preset_replaces_only_its_own_attributes_and_fixtures() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([31, 32]), SelectMode::Replace);
+    st.set_attribute(&show, Attribute::Dimmer, 0.3).unwrap();
+    st.set_attribute(&show, Attribute::Pan, 0.7).unwrap();
+    st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+    st.apply_preset(&show, 1).unwrap(); // Full on 31 only
+    assert_eq!(val(&show, &st, 1.0, 31, Attribute::Dimmer), 1.0);
+    assert_eq!(val(&show, &st, 1.0, 31, Attribute::Pan), 0.7);
+    assert_eq!(val(&show, &st, 1.0, 32, Attribute::Dimmer), 0.3);
+    // And a hand value after the preset wins again.
+    st.set_attribute(&show, Attribute::Dimmer, 0.4).unwrap();
+    assert_eq!(val(&show, &st, 1.0, 31, Attribute::Dimmer), 0.4);
+}
+
+#[test]
+fn f5c_the_order_holds_after_clear_active() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([1]), SelectMode::Replace);
+    st.set_attribute(&show, Attribute::Dimmer, 0.3).unwrap();
+    st.clear_active();
+    st.apply_preset(&show, 1).unwrap();
+    st.clear_active();
+    assert_eq!(val(&show, &st, 1.0, 1, Attribute::Dimmer), 1.0);
+}
+
+#[test]
+fn f8b_store_keeps_a_phaser_called_after_a_hand_value() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+    st.set_attribute(&show, Attribute::Pan, 0.3).unwrap();
+    st.apply_phaser(&show, pan_wave(0), 0.0).unwrap();
+    let (lo, hi) = span(&show, &st, 1.0, 31, Attribute::Pan);
+    assert!(hi - lo > 0.7, "programmer: Pan {lo}..{hi}");
+    let (show, run) = stored(&show, &st);
+    let (lo, hi) = span(&show, &run, 1.0, 31, Attribute::Pan);
+    assert!(hi - lo > 0.7, "stored cue: Pan {lo}..{hi}");
+}
+
+/// Middle and size of what Pan does on fixture 31.
+fn swing(show: &Show, st: &EngineState) -> (f32, f32) {
+    let (lo, hi) = span(show, st, 1.0, 31, Attribute::Pan);
+    ((lo + hi) / 2.0, hi - lo)
+}
+
+fn circle() -> Phaser {
+    let mut p = Phaser::circle(0, "", 0.1);
+    p.bpm = 60.0;
+    p
+}
+
+fn assert_stored_as_shown(show: &Show, st: &EngineState, mid: f32) {
+    let (m, size) = swing(show, st);
+    assert!(
+        (m - mid).abs() < 0.02 && size > 0.1,
+        "programmer: {m} ±{size}"
+    );
+    let (show, run) = stored(show, st);
+    let (m, size) = swing(&show, &run);
+    assert!((m - mid).abs() < 0.02 && size > 0.1, "cue: {m} ±{size}");
+}
+
+#[test]
+fn f8c_a_relative_phaser_keeps_the_hand_value_it_moves_around() {
+    let show = sample_show();
+    // Either order: the circle moves around the value (MA3).
+    for value_first in [true, false] {
+        let mut st = EngineState::default();
+        st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+        if value_first {
+            st.set_attribute(&show, Attribute::Pan, 0.3).unwrap();
+        }
+        st.apply_phaser(&show, circle(), 0.0).unwrap();
+        if !value_first {
+            st.set_attribute(&show, Attribute::Pan, 0.3).unwrap();
+        }
+        assert_stored_as_shown(&show, &st, 0.3);
+    }
+}
+
+#[test]
+fn f8d_a_relative_phaser_keeps_the_preset_it_moves_around() {
+    let mut show = sample_show();
+    let mut p = Preset::new(990, "Pos", pult_core::attribute::PresetKind::Position);
+    p.put_fixed(&pult_core::model::Level::Shared, &Attribute::Pan, 0.3);
+    show.presets.push(p);
+    for preset_first in [true, false] {
+        let mut st = EngineState::default();
+        st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+        if preset_first {
+            st.apply_preset(&show, 990).unwrap();
+        }
+        st.apply_phaser(&show, circle(), 0.0).unwrap();
+        if !preset_first {
+            st.apply_preset(&show, 990).unwrap();
+        }
+        assert_stored_as_shown(&show, &st, 0.3);
+    }
+}
+
+#[test]
+fn f8e_release_stops_a_phaser_called_before_it() {
+    let show = sample_show();
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+    st.apply_phaser(&show, pan_wave(0), 0.0).unwrap();
+    st.release(&show, vec![Attribute::Pan]).unwrap();
+    assert!(swing(&show, &st).1 < 1e-3, "programmer: Pan still moves");
+    let (show, run) = stored(&show, &st);
+    assert!(swing(&show, &run).1 < 1e-3, "cue: Pan still moves");
+}
+
+#[test]
+fn f8f_a_static_preset_stops_a_phaser_preset_stored_per_type() {
+    let mut show = sample_show();
+    let ty = show.fixture(31).unwrap().fixture_type.clone();
+    let mut wave = pan_wave(0);
+    for s in &mut wave.steps {
+        let v = std::mem::take(&mut s.values);
+        s.types.insert(ty.clone(), v);
+    }
+    let mut p = Preset::new(990, "Sway", pult_core::attribute::PresetKind::Position);
+    p.set_phaser(wave);
+    show.presets.push(p);
+    let mut p = Preset::new(991, "Pos", pult_core::attribute::PresetKind::Position);
+    p.put_fixed(&pult_core::model::Level::Shared, &Attribute::Pan, 0.3);
+    show.presets.push(p);
+    let mut st = EngineState::default();
+    st.select_fixtures(&show, fids([31]), SelectMode::Replace);
+    st.apply_preset(&show, 990).unwrap();
+    assert!(swing(&show, &st).1 > 0.7, "setup");
+    st.apply_preset(&show, 991).unwrap();
+    let (mid, size) = swing(&show, &st);
+    assert!((mid - 0.3).abs() < 1e-3 && size < 1e-3, "Pan {mid} ±{size}");
 }

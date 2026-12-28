@@ -403,6 +403,10 @@ pub struct Programmer {
     /// MAtricks and Align on the selection.
     #[serde(default)]
     pub matricks: Matricks,
+    /// The attribute Align is working on: the first one turned since Align
+    /// was switched on. Turning another one switches Align off (MA3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align_on: Option<Attribute>,
     /// Selection grid cells set by hand (Selection grid window, From
     /// layout); fixtures not in it go in a new row. Empty = one row.
     #[serde(default)]
@@ -424,7 +428,8 @@ pub struct Programmer {
     pub up: Vec<(Vec<SelectionSource>, Vec<GridCell>, GridPos)>,
     /// Preset and phaser applications (recipe lines), in order.
     pub lines: Vec<CueLine>,
-    /// Values set by hand; these sit on top of `lines`.
+    /// Values set by hand; these sit on top of `lines`. A line called
+    /// later takes its keys out of here (last call wins).
     pub values: BTreeMap<FixtureId, BTreeMap<Attribute, f32>>,
     #[serde(default)]
     pub inactive_lines: Vec<CueLine>,
@@ -2420,6 +2425,9 @@ impl EngineState {
     /// New MAtricks; a Next/Prev step that no longer exists ends stepping.
     pub fn set_matricks(&mut self, show: &Show, m: Matricks) {
         let p = &mut self.programmer;
+        if m.align != p.matricks.align {
+            p.align_on = None;
+        }
         p.matricks = m;
         let n = p.step_count();
         if p.step.is_some_and(|s| s >= n) {
@@ -2728,6 +2736,24 @@ impl EngineState {
         Ok(())
     }
 
+    /// MA3: Align stays on until another attribute is adjusted. Called when
+    /// an encoder turns `attr`; `linked` = the attributes the same turn
+    /// moves (Link Values), which count as one.
+    pub fn align_turn(&mut self, attr: &Attribute, linked: &[Attribute]) {
+        let p = &mut self.programmer;
+        if p.matricks.align == crate::matricks::Align::Off {
+            return;
+        }
+        match &p.align_on {
+            None => p.align_on = Some(attr.clone()),
+            Some(on) if on == attr || linked.contains(on) => {}
+            Some(_) => {
+                p.matricks.align = crate::matricks::Align::Off;
+                p.align_on = None;
+            }
+        }
+    }
+
     /// Moves an attribute by `delta` on every selected fixture (encoders).
     /// Each fixture starts from its programmer value, else from what it
     /// outputs now (`current`, the last rendered values), else its default.
@@ -2739,14 +2765,14 @@ impl EngineState {
         current: &crate::render::FixtureValues,
     ) -> Result<(), StateError> {
         let delta = if delta.is_finite() { delta } else { 0.0 };
-        let mut align = self.programmer.matricks.align;
+        let mut m = self.programmer.matricks;
         let units = self.selected_with(show, &attr)?;
         let fan = self.unit_fan(&units);
         // Align that would leave every fixture still (one fixture, a
         // single Next step, Centre on two) is ignored.
         // A single fixture (one Next step) has nothing to align against.
-        if fan.len() <= 1 || fan.iter().all(|(_, t)| align.weight(*t) == 0.0) {
-            align = crate::matricks::Align::Off;
+        if fan.len() <= 1 || fan.iter().all(|(_, t)| m.align_weight(*t) == 0.0) {
+            m.align = crate::matricks::Align::Off;
         }
         let (steps, statics) = self.split_steps(show, &units, &attr);
         let mut writes = Vec::new();
@@ -2756,7 +2782,7 @@ impl EngineState {
                 .find(|(f, _)| *f == id)
                 .map(|(_, t)| *t)
                 .unwrap_or(0.0);
-            let delta = delta * align.weight(t);
+            let delta = delta * m.align_weight(t);
             if steps.contains(&id) {
                 writes.push((id, attr.clone(), crate::steps::StepWrite::Nudge(delta)));
                 continue;
@@ -2775,6 +2801,26 @@ impl EngineState {
         self.write_steps(show, &writes, self.last_now)?;
         self.stomp_by_value(show, &statics, &attr);
         Ok(())
+    }
+
+    /// Puts a called preset or phaser into the programmer. MA3: the last
+    /// call wins, so the static values the line gives replace the hand
+    /// values there. That keeps `values` newer than every line that gives
+    /// the same key, which is why they sit on top. A hand value under
+    /// something moving stays: it is what a relative phaser moves around.
+    fn call_line(&mut self, show: &Show, line: CueLine) {
+        let p = &mut self.programmer;
+        for (id, a, _) in crate::render::line_values(show, &line) {
+            for values in [&mut p.values, &mut p.inactive_values] {
+                if let Some(vals) = values.get_mut(&id) {
+                    vals.remove(&a);
+                    if vals.is_empty() {
+                        values.remove(&id);
+                    }
+                }
+            }
+        }
+        p.lines.push(line);
     }
 
     /// Applies a preset to the selection as recipe lines: one per selected
@@ -2852,13 +2898,7 @@ impl EngineState {
             };
             self.programmer.lines.retain(|l| !same_kind(l));
             self.programmer.inactive_lines.retain(|l| !same_kind(l));
-            self.programmer.lines.push(CueLine {
-                target,
-                content: LineContent::Preset(preset),
-                fade: None,
-                delay: None,
-                ..Default::default()
-            });
+            self.call_line(show, CueLine::new(target, LineContent::Preset(preset)));
         }
         Ok(())
     }
@@ -2918,13 +2958,7 @@ impl EngineState {
                 };
                 let rel_mode = p.mode == crate::model::PhaserMode::Relative;
                 let touches = crate::phaser::attributes(&p).iter().any(|a| {
-                    keep(a)
-                        && (!abs_only
-                            || (!rel_mode
-                                && p.steps.iter().any(|s| {
-                                    s.values.contains_key(a)
-                                        || s.fixtures.values().any(|v| v.contains_key(a))
-                                })))
+                    keep(a) && (!abs_only || (!rel_mode && crate::phaser::has_absolute(&p, a)))
                 });
                 let targets = show.line_targets(&line);
                 let (on, off): (Vec<FixtureId>, Vec<FixtureId>) =
@@ -2950,18 +2984,17 @@ impl EngineState {
                 for st in &mut left.steps {
                     if !(abs_only && rel_mode) {
                         st.values.retain(|a, _| !keep(a));
-                        for v in st.fixtures.values_mut() {
+                        for v in st.types.values_mut().chain(st.fixtures.values_mut()) {
                             v.retain(|a, _| !keep(a));
                         }
+                        st.types.retain(|_, v| !v.is_empty());
                         st.fixtures.retain(|_, v| !v.is_empty());
                     }
                     if !abs_only {
                         st.relative.retain(|a, _| !keep(a));
                     }
                 }
-                if left.steps.iter().any(|st| {
-                    !st.values.is_empty() || !st.relative.is_empty() || !st.fixtures.is_empty()
-                }) {
+                if !crate::phaser::attributes(&left).is_empty() {
                     // What is left is a different phaser from the one the
                     // other fixtures keep (or from the preset): its own id,
                     // so editing one does not write over the other. It
@@ -3124,13 +3157,13 @@ impl EngineState {
         let mut ordered: Vec<(FixtureId, f32)> = fan.clone();
         ordered.sort_by(|a, b| a.1.total_cmp(&b.1));
         let mut count = 0;
-        let align = self.programmer.matricks.align;
+        let mx = self.programmer.matricks;
         // One fixture (Next / Prev stepping through the selection, MA3's
         // way to set phases one by one) takes the whole turn.
-        let place = |t: f32| match align {
+        let place = |t: f32| match mx.align {
             _ if n <= 1 => 1.0,
             crate::matricks::Align::Off => t * (m - 1) as f32 / m as f32,
-            a => a.weight(t),
+            _ => mx.align_weight(t),
         };
         let p = &mut self.programmer;
         // Inactive phasers (after ClearActive) keep their phase unless the
@@ -3260,13 +3293,16 @@ impl EngineState {
                     (spread, phase) = st.for_fixtures(&ids);
                 }
             }
-            self.programmer.lines.push(CueLine {
-                target,
-                content: content.clone(),
-                spread,
-                phase,
-                ..Default::default()
-            });
+            self.call_line(
+                show,
+                CueLine {
+                    target,
+                    content: content.clone(),
+                    spread,
+                    phase,
+                    ..Default::default()
+                },
+            );
         }
         Ok(())
     }
@@ -3451,8 +3487,11 @@ impl EngineState {
         };
     }
 
-    /// Turns the active programmer into cue lines: recipe lines first, then
-    /// values lines (one per set of fixtures with the same values).
+    /// Turns the active programmer into cue lines: called presets, then
+    /// values lines (one per set of fixtures with the same values), then
+    /// phasers. In a cue a later static line stops a phaser, and in the
+    /// programmer the phasers run on top of its static values, so they go
+    /// last for the cue to look like the stage.
     pub fn programmer_as_lines(&self, show: &Show) -> Vec<CueLine> {
         // MAtricks layers go in as each fixture's phase, speed and timing.
         let mut lines = self.programmer.lines_with_layers(show).into_owned();
@@ -3502,6 +3541,7 @@ impl EngineState {
                 ..Default::default()
             });
         }
+        lines.sort_by_key(|l| l.phaser(show).is_some());
         // Individual fade / delay go into the lines of the fixtures they
         // belong to (a fixture's timing also covers its cells).
         let timing = &self.programmer.timing_with_layers();
@@ -3623,6 +3663,15 @@ impl EngineState {
         }
         p.values.retain(|_, v| !v.is_empty());
         p.inactive_values.retain(|_, v| !v.is_empty());
+        // Phasers there stop too; what a phaser preset held on other
+        // attributes stays.
+        for (id, a, v) in self.strip_phasers(show, &|f| units.contains(&f), &hit, false) {
+            if !hit(&a) {
+                let vals = self.programmer.values.entry(id).or_default();
+                vals.entry(a).or_insert(v);
+            }
+        }
+        let p = &mut self.programmer;
         let targets = p.targets();
         for target in targets {
             if attrs.is_empty() {
@@ -3703,16 +3752,17 @@ impl EngineState {
         if positions.is_empty() {
             return Err(StateError::NoSelection);
         }
-        let mut align = self.programmer.matricks.align;
-        if !fan && (positions.len() <= 1 || positions.iter().all(|(_, t)| align.weight(*t) == 0.0))
+        let mut m = self.programmer.matricks;
+        if !fan
+            && (positions.len() <= 1 || positions.iter().all(|(_, t)| m.align_weight(*t) == 0.0))
         {
-            align = crate::matricks::Align::Off;
+            m.align = crate::matricks::Align::Off;
         }
         for (id, t) in positions {
             let d = if fan {
                 delta * t
             } else {
-                delta * align.weight(t)
+                delta * m.align_weight(t)
             };
             let e = self.programmer.timing.entry(id).or_default();
             let slot = if delay { &mut e.delay } else { &mut e.fade };
