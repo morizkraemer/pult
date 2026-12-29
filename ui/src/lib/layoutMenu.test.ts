@@ -88,6 +88,10 @@ describe('layout menu: a pick closes the list only when the entries replace each
     expect(nextEntry(off())).toBe('a');
     expect(nextEntry(off('b'), 'c')).toBe('');
     expect(nextEntry(off('c'), '')).toBe('a');
+    // Backwards: the same list the other way round.
+    expect(nextEntry(off('b').reverse())).toBe('a');
+    expect(nextEntry(off('a').reverse())).toBe('');
+    expect(nextEntry(off().reverse())).toBe('c');
   });
   it('cues, sequences, views, macros', () => {
     expect(stays('cue', ['1.1', '1.2'])).toBe(false);

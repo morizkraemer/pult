@@ -176,6 +176,8 @@
   let one: { stop(): void } | null = null;
   // Two fingers tapping a menu element that steps on touch: opens its list. Fingers that move zoom / pan as ever.
   const TAP_SLOP = 16;
+  /** A sideways swipe on a Next entry menu: this far (px), and clearly more sideways than up or down. */
+  const SWIPE = 28;
   let held1: { key: string; at: Element } | null = null; // the element the first finger is on
   let twoTap: { key: string; at: Element; from: Map<number, { x: number; y: number }> } | null = null;
   function touchDown(e: PointerEvent) {
@@ -845,12 +847,13 @@
     return it.menu && it.action !== 'goto' ? all.filter((c) => canLight(it, c.words, show!, mxPool) && objName({ kind: it.obj!.kind, id: it.obj!.kind === 'preset' || it.obj!.kind === 'cue' ? c.words : Number(c.words) })) : all;
   }
   let sent: { key: string; words: string; at: number } | null = null;
-  function stepMenu(key: string) {
+  function stepMenu(key: string, back = false) {
     const it = itemOf(key);
     if (!it || !show) return;
     const spec = menuSpecOf(it), last = sent?.key === key && performance.now() - sent.at < 400 ? sent.words : undefined;
     // Off (words '') comes after the last entry.
-    const w = nextEntry([...stepList(it), ...(spec.none ? [{ words: '', on: !!spec.noneOn }] : [])], last);
+    const list = [...stepList(it), ...(spec.none ? [{ words: '', on: !!spec.noneOn }] : [])];
+    const w = nextEntry(back ? list.reverse() : list, last);
     if (w === undefined) return;
     sent = { key, words: w, at: performance.now() };
     if (w) spec.onpick(w);
@@ -984,7 +987,13 @@
     e.stopPropagation();
     const p = pt(e);
     let step: string | undefined; // steps on release: a second finger may still follow
-    one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else { up(); if (step !== undefined && ev && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) <= TAP_SLOP) stepMenu(step); } } });
+    let far = 0; // how far the finger ever got: out and back again is neither a tap nor a swipe
+    const release = (ev: PointerEvent) => {
+      const x = ev.clientX - e.clientX, y = ev.clientY - e.clientY;
+      if (Math.max(far, Math.hypot(x, y)) <= TAP_SLOP) stepMenu(step!);
+      else if (Math.abs(x) >= SWIPE && Math.abs(x) > 1.5 * Math.abs(y)) stepMenu(step!, x < 0);
+    };
+    one = startDrag(svg, e, { move: (ev) => { far = Math.max(far, Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY)); move(ev); }, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else { up(); if (step !== undefined && ev) release(ev); } } });
     msg = '';
     if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: p.x, y: p.y }); return; }
     if (drawing && edit) { const x = snapTo(p.x, e), y = snapTo(p.y, e); drawing = false; frozen = { ...box }; drag = { kind: 'box', pointer: e.pointerId, x0: x, y0: y, x1: x, y1: y }; return; }
