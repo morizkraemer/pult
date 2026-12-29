@@ -12,6 +12,8 @@ export interface Choice {
   look?: import('./appearance').Appearance; color?: string; image?: string; dots?: string[]; note?: string;
   /** A preset's picture (the disc its pool tile shows). */
   pic?: import('./presetPicture').Picture;
+  /** Coloured border (left on a row, top on a tile), split evenly when there are several colours. */
+  edge?: string[];
 }
 
 const byAddress = (a: string, b: string) => {

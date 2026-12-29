@@ -784,7 +784,7 @@
     // A mixed menu shows what replaces what: entries with the same mark are one at a time.
     // Several marks show no words: they would squeeze the name out of the row.
     const marks = show ? menuMarks(it, show, mxPool) : null;
-    const choices = it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x), dots: marks?.get(x)?.colors, note: marks?.get(x)?.names.length === 1 ? marks.get(x)!.names[0] : undefined }));
+    const choices = it.menu!.map((x) => ({ words: String(x), no: String(x), name: objName({ kind: o.kind, id: x }) ?? '(missing)', on: litOf(withId(it, x)), look: elemLook(withId({ ...it, appearance: undefined }, x)), pic: picOf(o.kind, x), edge: marks?.get(x)?.colors, note: marks?.get(x)?.names.length === 1 ? marks.get(x)!.names[0] : undefined }));
     return { title: inText(it) || (it.action === 'into' && it.into ? `Copy into ${KIND[o.kind]} ${it.into}` : `${KIND[o.kind]}s`), tiles: it.menuShow === 'tiles', choices,
       none: off, noneLabel: 'Off', noneOn: off && !lit.length,
       // Entries that can be on together: the list stays open. A waiting Store / Delete … takes one entry and closes it.

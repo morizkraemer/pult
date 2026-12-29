@@ -275,7 +275,7 @@ sequence, colours, fades, views. When some of them can be on together (groups,
 a dimmer and a colour, Wings and Block, several sequences) the list stays open:
 tap as many as you like, then tap outside to close it. The element then shows
 all active names, and **Off** takes all of them out. In such a list,
-entries with the same colour mark (Color, Dimmer, Fade, ...) replace each other.
+entries with the same coloured border (Color, Dimmer, Fade, ...) replace each other.
 
 **Setup** (MA3 Setup): the element editor stays open as a sidebar beside the
 plan the whole time; tap or lasso picks elements to edit, in four tabs: **Function** (lit tiles **Object**,
