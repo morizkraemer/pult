@@ -45,6 +45,13 @@ const pick = (on: (x: number, y: number) => boolean) => range(12).map((i) => {
   const x = i % 4, y = Math.floor(i / 4);
   return `<rect x="${(1 + x * 5.8).toFixed(1)}" y="${(3.7 + y * 5.8).toFixed(1)}" width="4.6" height="4.6" rx="1"${on(x, y) ? '' : ' opacity=".28"'}/>`;
 }).join('');
+/** A row of beams from the floor (or hanging, `down`): [where the lamp is, where the beam ends], left to right. */
+const beams = (list: [number, number][], down = false, w = 1.5) => {
+  const y = (v: number) => (down ? 24 - v : v);
+  return `<path d="M1 ${down ? 1 : 20.5}h22v2.5H1z"/>` + list.map(([a, b]) => `<path d="M${a - 0.6} ${y(20)}h1.2L${b + w} ${y(1)}h${-2 * w}z" opacity=".7"/>`).join('');
+};
+/** A person at (12, y) that a beam falls on. */
+const lit = (beam: string, y = 13) => `<g opacity=".5">${beam}</g><circle cx="12" cy="${y}" r="2.7"/><path d="M7 ${y + 8.5}a5 5 0 0 1 10 0z"/>`;
 
 const OWN: Symbol[] = [
   // ---- fixtures
@@ -86,6 +93,29 @@ const OWN: Symbol[] = [
   { group: 'Beams', key: 'audience', name: 'Audience', svg: S('<circle cx="12" cy="9" r="4"/>' + L('M12 1v2M4.5 4l1.4 1.4M19.5 4l-1.4 1.4M2 10h2M20 10h2', 1.8) + '<path d="M2 23a4 4 0 0 1 6 0zM9 23a4 4 0 0 1 6 0zM16 23a4 4 0 0 1 6 0z"/><circle cx="5" cy="18.5" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/><circle cx="19" cy="18.5" r="1.8"/>') },
   { group: 'Beams', key: 'tight', name: 'Tight beam', svg: S('<path d="M11 1h2v19h-2z"/><ellipse cx="12" cy="21.5" rx="3" ry="1.5"/>') },
   { group: 'Beams', key: 'widebeam', name: 'Wide beam', svg: S('<path d="M10 1h4l9 19H1z" opacity=".45"/><ellipse cx="12" cy="21" rx="11" ry="2"/>') },
+  { group: 'Beams', key: 'beamup', name: 'Up', svg: beams([[3.5, 3.5], [9.2, 9.2], [14.8, 14.8], [20.5, 20.5]]) },
+  { group: 'Beams', key: 'beamsleft', name: 'Slant left', svg: beams([[8, 2.5], [12.5, 7], [17, 11.5], [21.5, 16]]) },
+  { group: 'Beams', key: 'beamsright', name: 'Slant right', svg: beams([[2.5, 8], [7, 12.5], [11.5, 17], [16, 21.5]]) },
+  { group: 'Beams', key: 'beamopen', name: 'Open fan', svg: beams([[6, 2], [10, 8.7], [14, 15.3], [18, 22]]) },
+  { group: 'Beams', key: 'beamv', name: 'V', svg: beams([[11, 3], [13, 21]], false, 2) },
+  { group: 'Beams', key: 'beamdouble', name: 'Double cross', svg: beams([[2.5, 9.5], [9.5, 2.5], [14.5, 21.5], [21.5, 14.5]], false, 1.2) },
+  { group: 'Beams', key: 'beamwall', name: 'Beam wall', svg: beams(range(8).map((i) => [2 + i * 2.86, 2 + i * 2.86] as [number, number]), false, 0.6) },
+  { group: 'Beams', key: 'fandown', name: 'Fan down', svg: beams([[12, 2.5], [12, 7.2], [12, 12], [12, 16.8], [12, 21.5]], true) },
+  { group: 'Beams', key: 'fanindown', name: 'Fan in down', svg: beams([[2, 12], [7, 12], [12, 12], [17, 12], [22, 12]], true, 0.6) },
+  { group: 'Beams', key: 'crossdown', name: 'Cross down', svg: beams([[3.5, 21], [20.5, 3]], true) },
+  { group: 'Beams', key: 'beamdleft', name: 'Down left', svg: beams([[8, 2.5], [12.5, 7], [17, 11.5], [21.5, 16]], true) },
+  { group: 'Beams', key: 'beamdright', name: 'Down right', svg: beams([[2.5, 8], [7, 12.5], [11.5, 17], [16, 21.5]], true) },
+  { group: 'Beams', key: 'beamopendown', name: 'Open down', svg: beams([[6, 2], [10, 8.7], [14, 15.3], [18, 22]], true) },
+  { group: 'Beams', key: 'beamupdown', name: 'Up and down', svg: S('<path d="M1 1h22v2H1zM1 21h22v2H1z"/><path d="M3 3.5h1.2l1.4 17H1.6zM12.8 3.5H14l1.4 17h-4zM8 20.5h1.2l1.4-17h-4zM18.8 20.5H20l1.4-17h-4z" opacity=".7"/>') },
+  { group: 'Beams', key: 'beamsides', name: 'From the sides', svg: S('<path d="M1 1h2.5v22H1zM20.5 1H23v22h-2.5z"/><path d="M4 4.4 18 3v4L4 5.6zM4 14.4 18 13v4L4 15.6zM20 9.4 6 8v4l14-1.4zM20 19.4 6 18v4l14-1.4z" opacity=".7"/>') },
+  { group: 'Beams', key: 'beampoint', name: 'One point', svg: L('M2 2 9.5 9.5M22 2l-7.5 7.5M2 22l7.5-7.5M22 22l-7.5-7.5', 2.2, ' opacity=".7"') + '<circle cx="12" cy="12" r="3.2"/>' },
+  { group: 'Beams', key: 'beamburst', name: 'Burst', svg: S('<circle cx="12" cy="12" r="2.6"/>' + range(8).map((i) => `<path d="M11.3 8 10 .5h4L12.7 8z" opacity=".7" transform="rotate(${i * 45} 12 12)"/>`).join('')) },
+  { group: 'Beams', key: 'beamsheet', name: 'Light sheet', svg: S('<circle cx="3.5" cy="12" r="2.5"/><path d="M6.5 11.3 23 3v18L6.5 12.7z" opacity=".35"/>' + '<path d="M6.5 11.3 23 3v1.8L7 11.8zM6.5 12.7 23 21v-1.8L7 12.2z"/>') },
+  { group: 'Beams', key: 'beamgobo', name: 'Gobo beam', svg: S('<path d="M10 1h4l7 15H3z" opacity=".4"/>') + '<path fill-rule="evenodd" d="M1 19a11 4 0 1 0 22 0 11 4 0 1 0-22 0zM5 19a2 1.2 0 1 0 4 0 2 1.2 0 1 0-4 0zM15 19a2 1.2 0 1 0 4 0 2 1.2 0 1 0-4 0zM10 17.2a2 1 0 1 0 4 0 2 1 0 1 0-4 0zM10 20.9a2 1 0 1 0 4 0 2 1 0 1 0-4 0z"/>' },
+  { group: 'Beams', key: 'litfront', name: 'Front light', svg: lit('<path d="M0 3.5 3.5 0 21 12 9 24z"/>') },
+  { group: 'Beams', key: 'littop', name: 'Top light', svg: lit('<path d="M10 1h4l6 22H4z"/>') },
+  { group: 'Beams', key: 'litside', name: 'Side light', svg: lit('<path d="M0 11v4l22 7.5v-17z"/>') },
+  { group: 'Beams', key: 'litback', name: 'Back light', svg: lit(range(7).map((i) => `<path d="M11 10 9.8 0h4.4L13 10z" transform="rotate(${-90 + i * 30} 12 13)"/>`).join('')) },
   // ---- attributes
   { group: 'Attributes', key: 'dimmer', name: 'Dimmer', svg: H(C(12, 12, 10) + C(12, 12, 8)) + '<path d="M12 4a8 8 0 0 1 0 16z"/>' },
   { group: 'Attributes', key: 'shutter', name: 'Shutter', svg: S('<path d="M2 4h9v16H2z"/><path d="M13 4h9v16h-9z" opacity=".4"/>') },
