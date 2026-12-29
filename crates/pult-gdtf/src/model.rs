@@ -52,6 +52,10 @@ pub struct Lens {
     /// come after the three rigid parts and move with `part`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mesh: Option<usize>,
+    /// Cells whose dimmer and shutter also work on it (GDTF Relations, a
+    /// ring's dimmer over its pixels).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub masters: Vec<u16>,
 }
 
 #[derive(Debug, Clone)]
@@ -182,6 +186,16 @@ pub fn body(gdtf: &[u8], mode: &str) -> Result<Body, GdtfError> {
             .unwrap_or_default(),
     };
     w.geometry(root, None, Frame::default(), 0, 0, 0);
+    if let Some(m) = mode {
+        let over = masters(m, &w.cells);
+        for (_, l) in &mut w.lenses {
+            l.masters = l
+                .cell
+                .and_then(|c| over.get(&c))
+                .cloned()
+                .unwrap_or_default();
+        }
+    }
     let Walk {
         mut body,
         mut lenses,
@@ -197,6 +211,30 @@ pub fn body(gdtf: &[u8], mode: &str) -> Result<Body, GdtfError> {
         }
     }
     Ok(body)
+}
+
+/// Which cells work on which: the mode's Relations of type Multiply, whose
+/// ends are channel names, "geometry_attribute" and maybe ".function".
+fn masters(mode: Node, cells: &HashMap<String, u16>) -> HashMap<u16, Vec<u16>> {
+    let cell = |link: Option<&str>| -> Option<u16> {
+        let link = link?;
+        let named = |g: &str| link.strip_prefix(g).is_some_and(|r| r.starts_with('_'));
+        let geometry = cells.iter().filter(|(g, _)| named(g));
+        geometry.max_by_key(|(g, _)| g.len()).map(|(_, c)| *c)
+    };
+    let mut out: HashMap<u16, Vec<u16>> = HashMap::new();
+    let relations = mode.descendants().filter(|n| n.has_tag_name("Relation"));
+    for r in relations.filter(|r| r.attribute("Type") == Some("Multiply")) {
+        let (Some(m), Some(f)) = (cell(r.attribute("Master")), cell(r.attribute("Follower")))
+        else {
+            continue;
+        };
+        let over = out.entry(f).or_default();
+        if m != f && !over.contains(&m) {
+            over.push(m);
+        }
+    }
+    out
 }
 
 enum Shape<'a> {
@@ -344,6 +382,7 @@ impl<'x> Walk<'_, 'x> {
                 }),
                 glow,
                 mesh: own,
+                masters: Vec::new(),
             };
             self.lenses.push((cell, l));
         }

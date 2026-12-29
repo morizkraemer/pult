@@ -6,7 +6,7 @@ import { add, mul, mulV, rotAbout, sub, type Rot, type V3 } from './geo';
 export interface Joint { at: V3; axis: V3 }
 /** A light opening; `part`: 0 hangs still, 1 pans, 2 tilts. `size` = its lit face, when the file gives one.
  *  `cell` = whose channels light it, when the file says so. `glow`: shines without a beam (an LED ring), by its own shape `mesh`. */
-export interface Lens { part: number; at: V3; dir: V3; side: V3; radius: number; size?: V3; cell?: number; glow?: boolean; mesh?: number }
+export interface Lens { part: number; at: V3; dir: V3; side: V3; radius: number; size?: V3; cell?: number; glow?: boolean; mesh?: number; /** Cells whose dimmer and shutter also work on it. */ masters?: number[] }
 export interface TypeBody { pan: Joint | null; tilt: Joint | null; lenses: Lens[]; /** Corners per part, then per lit shape. */ corners: number[] }
 
 /** Splits the engine's answer: the description, and position + normal per corner. */
@@ -26,9 +26,9 @@ export function posed(b: TypeBody, pan: number, tilt: number): { rot: Rot; at: V
 /** The lenses of each cell. Null when the file has fewer lenses than cells: then it says nothing about them. */
 export function lensesOf(b: TypeBody, cells: number): Lens[][] | null {
   const n = b.lenses.length;
-  if (n < cells) return null;
-  // The file says which lens is whose, and leaves no cell without one.
+  // The file says which lens is whose. A cell may have none: a dimmer over other cells.
   const told = Array.from({ length: cells }, (_, c) => b.lenses.filter((l) => l.cell === c + 1));
-  if (told.every((l) => l.length) && told.flat().length === n) return told;
+  if (n && told.flat().length === n) return told;
+  if (n < cells) return null;
   return Array.from({ length: cells }, (_, c) => b.lenses.filter((_, i) => Math.floor((i * cells) / n) === c));
 }

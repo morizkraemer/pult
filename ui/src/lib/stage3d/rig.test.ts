@@ -91,4 +91,18 @@ describe('a lamp with a ring', () => {
     expect(f.beams).toEqual([]);
     expect(f.meshes.find((m) => m.part === 3)!.glow[2]).toBeGreaterThan(1);
   });
+  it('dims pixels with the cell over them, which has no lens itself', () => {
+    const px: RigFixture = { ...wash, channels: [own('Dimmer', 0, 1), own('ColorAdd_GY', 1, 1), own('ColorR', 2, 1), own('Dimmer', 3, 2), own('ColorR', 4, 3), own('ColorR', 5, 4)] };
+    const r = new Rig();
+    r.bodies.set('x', { ...body, corners: [3, 3, 3], lenses: [lens(0, { cell: 1 }), lens(0.1, { cell: 3, glow: true, masters: [2] }), lens(0.2, { cell: 4, glow: true, masters: [2] })] } as unknown as TypeBody);
+    r.setFixtures([px]);
+    const at = (dmx: number[]) => { r.setDmx([[1, Uint8Array.from([...dmx, 0, 0])]]); const f = r.frame(0, 0.02); return { lit: f.bodies.map((b) => +b.glow[0].toFixed(2)), beams: f.beams }; };
+    expect(at([0, 0, 0, 0, 255, 255]).lit).toEqual([0, 0, 0]);
+    expect(at([0, 0, 0, 255, 255, 0]).lit).toEqual([0, 2, 0]);
+    // The ring's dimmer leaves the main light alone, which shows its lime.
+    const lime = at([255, 255, 0, 0, 255, 255]);
+    expect(lime.beams).toHaveLength(1);
+    expect(lime.beams[0].color[1]).toBeGreaterThan(lime.beams[0].color[0]);
+    expect(lime.lit.slice(1)).toEqual([0, 0]);
+  });
 });

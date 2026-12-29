@@ -72,13 +72,13 @@ export interface Aim { pos: V3; dir: V3; selected: boolean }
 export interface MeshPart { key: string; part: number; pos: V3; rot: Rot; color: V3; glow: V3 }
 export interface Body { round: boolean; pos: V3; rot: Rot; size: V3; color: V3; glow: V3 }
 
-interface Unit { /** Channels only this cell has (empty without cells). */ own: Map<string, ChannelDef>; r?: ChannelDef; g?: ChannelDef; b?: ChannelDef; w?: ChannelDef; a?: ChannelDef; uv?: ChannelDef; dim?: ChannelDef }
+interface Unit { /** Channels only this cell has (empty without cells). */ own: Map<string, ChannelDef>; r?: ChannelDef; g?: ChannelDef; b?: ChannelDef; w?: ChannelDef; a?: ChannelDef; uv?: ChannelDef; lime?: ChannelDef; dim?: ChannelDef }
 type Shape = 'par' | 'head' | 'bar' | 'tube' | 'box';
 interface Placed { f: RigFixture; shape: Shape; /** Body in drawing order: width, height, depth. */ size: V3; pos: V3; rot: Rot; main: Map<string, ChannelDef>; units: Unit[]; pan: number; tilt: number; toPan: number; toTilt: number; /** Beam angle of each unit. */ angle: number[]; toAngle: number[]; seen: boolean; /** How far what turns by itself has come, by attribute (turns). */ spun: Map<string, number> }
 
 const unit = (cs: ChannelDef[]): Unit => {
   const at = (a: string) => cs.find((c) => c.attribute === a);
-  return { own: new Map(cs.filter((c) => c.cell).map((c) => [c.attribute, c])), r: at('ColorR'), g: at('ColorG'), b: at('ColorB'), w: at('ColorW'), a: at('ColorA'), uv: at('ColorUV'), dim: at('Dimmer') };
+  return { own: new Map(cs.filter((c) => c.cell).map((c) => [c.attribute, c])), r: at('ColorR'), g: at('ColorG'), b: at('ColorB'), w: at('ColorW'), a: at('ColorA'), uv: at('ColorUV'), lime: at('ColorAdd_GY'), dim: at('Dimmer') };
 };
 
 export class Rig {
@@ -261,8 +261,8 @@ export class Rig {
       const tint = wheels(u.own, mainTint);
       const own = level * (u.dim && u.dim !== main ? this.read(f, u.dim) : 1) * this.shutter(p, t, u.own.get('Shutter'));
       if (!u.r && !u.w) return [tint[0] * own, tint[1] * own, tint[2] * own];
-      const w = this.read(f, u.w), a = this.read(f, u.a), uv = this.read(f, u.uv);
-      return [(this.read(f, u.r) + w + a + uv * 0.2) * own, (this.read(f, u.g) + w * 0.95 + a * 0.45) * own, (this.read(f, u.b) + w * 0.85 + uv * 0.7) * own];
+      const w = this.read(f, u.w), a = this.read(f, u.a), uv = this.read(f, u.uv), y = this.read(f, u.lime);
+      return [(this.read(f, u.r) + w + a + uv * 0.2 + y * 0.6) * own, (this.read(f, u.g) + w * 0.95 + a * 0.45 + y) * own, (this.read(f, u.b) + w * 0.85 + uv * 0.7) * own];
     });
     const lit = (c: V3) => c[0] + c[1] + c[2] > 0.004;
     const tans = p.angle.map((a) => Math.tan((a / 2) * D2R));
@@ -275,7 +275,10 @@ export class Rig {
       real.corners.slice(0, 3).forEach((n, part) => { if (n) meshes.push({ key: f.body, part, pos: pose[part].at, rot: pose[part].rot, color: grey, glow: dark }); });
       const inCell: Beam[] = [];
       cells.forEach((ls, i) => {
-        const c = colors[i], glow = (k: number): V3 => [c[0] * k, c[1] * k, c[2] * k];
+        if (!ls.length) return;
+        // Another cell's dimmer and shutter may work on this one.
+        const under = (ls[0].masters ?? []).map((m) => p.units[m - 1]).reduce((v, u) => (u ? v * (u.dim ? this.read(f, u.dim) : 1) * this.shutter(p, t, u.own.get('Shutter')) : v), 1);
+        const c = colors[i].map((v) => v * under) as V3, glow = (k: number): V3 => [c[0] * k, c[1] * k, c[2] * k];
         const q = pose[ls[0].part], dir = mulV(q.rot, ls[0].dir), at = ls.map((l) => add(pose[l.part].at, mulV(pose[l.part].rot, l.at)));
         let tube = false;
         ls.forEach((l, k) => {

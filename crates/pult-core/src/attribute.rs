@@ -114,6 +114,7 @@ impl Attribute {
             // Names imported fixture types use (MA3 / OFL conventions).
             Attribute::Other(name) => {
                 if name.starts_with("ColorSub_")
+                    || name.starts_with("ColorAdd_")
                     || name.starts_with("ColorMix")
                     || name.starts_with("CTC")
                     || name.starts_with("CTO")
