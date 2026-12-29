@@ -85,12 +85,14 @@ On Linux, building needs `libasound2-dev` and `libudev-dev`. macOS needs nothing
   `~/Library/Application Support/Pult/engine` (**Show Files**), with the log
   in `engine.log`.
 - **Touchscreens on a Mac:** macOS has no touchscreen driver; the Pult app
-  has one built in (**Pult > Touchscreens**). It reads standard USB
+  has one built in: **Touchscreens** on the start card, or **Pult >
+  Touchscreens** in the menu bar. It reads standard USB
   touchscreens (10 fingers), the iiyama ProLite T2234 and the Magedok T101F
   (one finger: its controller never leaves mouse mode). **Pair
   Touchscreens…** shows "Touch this screen" on each display in turn, so each
   touchscreen knows its display; the pairs are remembered. Allow Pult under
-  Privacy & Security > Accessibility and Input Monitoring. On a Pult window
+  Privacy & Security > Accessibility and Input Monitoring; when one is
+  missing, the start card says which and opens it. On a Pult window
   every finger is a real touch (several faders at once); elsewhere one finger
   works as the mouse and two fingers scroll.
 - **Touchscreen PC (Linux, Windows):** `scripts/kiosk.sh https://<ip>:7443` or

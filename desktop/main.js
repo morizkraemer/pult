@@ -247,17 +247,20 @@ function sendSplash() {
   const steps = [];
   if (splashState.engine) steps.push(splashState.engine === 'starting'
     ? { state: 'now', text: 'Starting the engine on this Mac…' } : { state: 'ok', text: 'Engine on this Mac running' });
-  if (touch.available()) steps.push(touch.screens.length
+  if (touch.available()) steps.push(touch.blocked ? { state: 'bad', text: 'Touchscreens: macOS permission missing' } : touch.screens.length
     ? { state: 'ok', text: `Touchscreens: ${touch.screens.map((t) => t.name).join(', ')}` }
     : { state: touch.proc ? 'ok' : 'wait', text: touch.proc ? 'Touch driver on' : 'Touch driver off' });
   steps.push(loaded ? { state: 'ok', text: `Connected to ${engineLabel()}` } : { state: 'now', text: `Connecting to ${engineLabel()}…` });
   steps.push({ state: loaded === ws.length && ws.length ? 'ok' : loaded ? 'now' : 'wait', text: `Opening ${ws.length === 1 ? '1 window' : `${ws.length} windows`}…` });
   splash.webContents.send('pult:splash', {
-    ...splashState, steps, current: config.server, foot: `Pult app ${app.getVersion()}`,
+    ...splashState, steps, touch: touch.available() ? {
+      on: config.touch, blocked: touch.blocked, ready: !!touch.proc && !touch.blocked,
+      screens: touch.screens.map((t) => ({ name: t.name, display: displayName(t.display) })),
+    } : null, current: config.server, foot: `Pult app ${app.getVersion()}`,
     found: list.sort((a, b) => (b.local ?? false) - (a.local ?? false) || a.name.localeCompare(b.name)),
   });
   // The list needs more room than the steps.
-  const h = splashState.mode === 'pick' ? 470 : 340;
+  const h = splashState.mode === 'pick' ? (touch.available() ? 500 : 470) : 340;
   if (splash.getBounds().height !== h) { const b = splash.getBounds(); splash.setBounds({ ...b, y: b.y + Math.round((b.height - h) / 2), height: h }); }
 }
 
@@ -313,6 +316,16 @@ ipcMain.on('pult:connect', (e, url) => {
   startConnect();
 });
 
+// The card's Touchscreens page.
+ipcMain.on('pult:touch', (e, what) => {
+  if (!splash || e.sender !== splash.webContents || !touch.available()) return;
+  if (what === 'on' || what === 'off') touch.turn(what === 'on');
+  if (what === 'pair') pairTouchscreens();
+  // Only these two pages of System Settings.
+  const page = { accessibility: 'Privacy_Accessibility', input: 'Privacy_ListenEvent' }[what];
+  if (page) shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${page}`);
+});
+
 // ---- Controllers: MIDI, HID, wake lock, full screen allowed for pultd ----
 
 function permissions() {
@@ -330,8 +343,12 @@ function permissions() {
 
 // ---- Touch driver (Mac) ----
 
+const displayName = (id) => screen.getAllDisplays().find((d) => d.id === id)?.label || 'no display';
+
 const touch = {
   proc: null,
+  /** The macOS permission the driver waits for: 'accessibility' or 'input' (Input Monitoring). */
+  blocked: null,
   get binary() { return path.join(process.resourcesPath, 'touch-mac'); },
   available() { return mac && fs.existsSync(this.binary); },
   start() {
@@ -347,13 +364,22 @@ const touch = {
         try { this.event(JSON.parse(l.slice(1))); } catch (e) { console.warn('touch:', e.message); }
       }
     });
-    p.on('exit', () => { if (this.proc === p) this.proc = null; menu(); });
+    p.on('exit', () => {
+      if (this.proc === p) {
+        this.proc = null;
+        // Without Input Monitoring the driver stops: look again until it is allowed.
+        if (this.blocked === 'input') setTimeout(() => this.start(), 5000);
+      }
+      menu(); sendSplash();
+    });
     p.stdin.on('error', () => {});
     for (const w of pultWindows()) this.attach(w);
     this.rects();
     this.pairs();
   },
-  stop() { const p = this.proc; this.proc = null; this.screens = []; p?.kill(); },
+  stop() { const p = this.proc; this.proc = null; this.screens = []; this.blocked = null; p?.kill(); },
+  /** The driver switch, in the menu and on the splash card. */
+  turn(on) { config.touch = on; save(); if (on) this.start(); else this.stop(); menu(); sendSplash(); },
   /** Tells the driver where the Pult pages are: "x y w h;…" in global points. */
   rects() {
     if (!this.proc) return;
@@ -385,9 +411,10 @@ const touch = {
     w.webContents.on('did-finish-load', on);
   },
   target: null,
-  /** { type, first, fingers: [[id, x, y]] } in global points; or a list of touchscreens, or a pairing touch. */
-  event({ type, first, fingers, screens, key }) {
-    if (type === 'screens') { this.screens = screens; sendSplash(); return menu(); }
+  /** { type, first, fingers: [[id, x, y]] } in global points; or a list of touchscreens, a pairing touch, or the permission missing. */
+  event({ type, first, fingers, screens, key, by }) {
+    if (type === 'screens') { this.screens = screens; this.blocked = null; sendSplash(); return menu(); }
+    if (type === 'blocked') { this.screens = []; this.blocked = by; sendSplash(); return menu(); }
     if (type === 'pairTouch') return this.onPairTouch?.(key);
     if (first) {
       const [, x, y] = fingers[0] ?? [];
@@ -456,13 +483,11 @@ function menu() {
       { role: 'about' }, { type: 'separator' }, connectItem,
       ...(engine.helper() ? [{ label: 'Open Pult Engine', click: () => engine.show() }] : []),
       ...(touch.available() ? [{ label: 'Touchscreens', submenu: [
-        { label: 'Touchscreen Driver', type: 'checkbox', checked: !!touch.proc, click: (i) => {
-          config.touch = i.checked; save(); if (i.checked) touch.start(); else touch.stop(); menu();
-        } },
+        { label: 'Touchscreen Driver', type: 'checkbox', checked: config.touch, click: (i) => touch.turn(i.checked) },
         { type: 'separator' },
         ...(touch.screens.length ? touch.screens.map((t) => ({
-          label: `${t.name} → ${screen.getAllDisplays().find((d) => d.id === t.display)?.label || 'no display'}`, enabled: false,
-        })) : [{ label: touch.proc ? 'No touchscreen connected' : 'Driver off', enabled: false }]),
+          label: `${t.name} → ${displayName(t.display)}`, enabled: false,
+        })) : [{ label: touch.blocked ? 'macOS permission missing' : touch.proc ? 'No touchscreen connected' : 'Driver off', enabled: false }]),
         { type: 'separator' },
         { label: 'Pair Touchscreens…', enabled: !!touch.proc && touch.screens.length > 0, click: pairTouchscreens },
       ] }] : []),

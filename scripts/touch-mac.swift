@@ -57,7 +57,8 @@ func screenPoint(_ u: Double, _ v: Double, on display: CGDirectDisplayID) -> CGP
 ///   pairs <key>=<display id>;… which display each touchscreen is on
 ///   pairing 1|0                while on, touches only say which touchscreen
 /// We write lines "@{json}" to stdout: touches on its pages (it hands them to
-/// the page as real touches), the list of touchscreens, and pairing touches.
+/// the page as real touches), the list of touchscreens, pairing touches, and
+/// which permission is missing.
 final class PultApp {
     let on = CommandLine.arguments.contains("--pult")
     private let pid = getppid()
@@ -369,6 +370,7 @@ if !printOnly, !CGPreflightPostEventAccess() {
     if !CommandLine.arguments.contains("--waiting") {
         CGRequestPostEventAccess()
         print("Waiting for permission: System Settings > Privacy & Security > Accessibility")
+        pult.send(["type": "blocked", "by": "accessibility"])
     }
     // A running process may not notice the permission, so look again as a new one.
     sleep(3)
@@ -410,6 +412,7 @@ var opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeSeizeDevice
 if opened != kIOReturnSuccess { opened = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone)) }
 guard opened == kIOReturnSuccess else {
     print(String(format: "Can't open the touch controllers (0x%08x). Allow Input Monitoring in System Settings > Privacy & Security, then start this again.", UInt32(bitPattern: opened)))
+    pult.send(["type": "blocked", "by": "input"])
     exit(1)
 }
 
