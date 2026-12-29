@@ -72,13 +72,13 @@ export interface Aim { pos: V3; dir: V3; selected: boolean }
 export interface MeshPart { key: string; part: number; pos: V3; rot: Rot; color: V3; glow: V3 }
 export interface Body { round: boolean; pos: V3; rot: Rot; size: V3; color: V3; glow: V3 }
 
-interface Unit { r?: ChannelDef; g?: ChannelDef; b?: ChannelDef; w?: ChannelDef; a?: ChannelDef; uv?: ChannelDef; dim?: ChannelDef }
+interface Unit { /** Channels only this cell has (empty without cells). */ own: Map<string, ChannelDef>; r?: ChannelDef; g?: ChannelDef; b?: ChannelDef; w?: ChannelDef; a?: ChannelDef; uv?: ChannelDef; dim?: ChannelDef }
 type Shape = 'par' | 'head' | 'bar' | 'tube' | 'box';
-interface Placed { f: RigFixture; shape: Shape; /** Body in drawing order: width, height, depth. */ size: V3; pos: V3; rot: Rot; main: Map<string, ChannelDef>; units: Unit[]; pan: number; tilt: number; toPan: number; toTilt: number; angle: number; toAngle: number; seen: boolean; /** How far what turns by itself has come, by attribute (turns). */ spun: Map<string, number> }
+interface Placed { f: RigFixture; shape: Shape; /** Body in drawing order: width, height, depth. */ size: V3; pos: V3; rot: Rot; main: Map<string, ChannelDef>; units: Unit[]; pan: number; tilt: number; toPan: number; toTilt: number; /** Beam angle of each unit. */ angle: number[]; toAngle: number[]; seen: boolean; /** How far what turns by itself has come, by attribute (turns). */ spun: Map<string, number> }
 
 const unit = (cs: ChannelDef[]): Unit => {
   const at = (a: string) => cs.find((c) => c.attribute === a);
-  return { r: at('ColorR'), g: at('ColorG'), b: at('ColorB'), w: at('ColorW'), a: at('ColorA'), uv: at('ColorUV'), dim: at('Dimmer') };
+  return { own: new Map(cs.filter((c) => c.cell).map((c) => [c.attribute, c])), r: at('ColorR'), g: at('ColorG'), b: at('ColorB'), w: at('ColorW'), a: at('ColorA'), uv: at('ColorUV'), dim: at('Dimmer') };
 };
 
 export class Rig {
@@ -105,7 +105,7 @@ export class Rig {
       const was = old.get(f.id);
       return { f, shape, size: [l.body[0], l.body[2], l.body[1]] as V3, pos: toView(f.pos), rot: turned(f.rot),
         main: new Map(f.channels.filter((c) => !c.cell).map((c) => [c.attribute, c])), units,
-        pan: was?.pan ?? 0, tilt: was?.tilt ?? 0, toPan: 0, toTilt: 0, angle: was?.angle ?? l.beam, toAngle: l.beam, seen: !!was, spun: was?.spun ?? new Map() };
+        pan: was?.pan ?? 0, tilt: was?.tilt ?? 0, toPan: 0, toTilt: 0, angle: units.map((_, i) => was?.angle[i] ?? l.beam), toAngle: units.map(() => l.beam), seen: !!was, spun: was?.spun ?? new Map() };
     });
     this.retarget();
   }
@@ -135,19 +135,18 @@ export class Rig {
     for (const p of this.placed) {
       const deg = (a: string) => { const c = p.main.get(a); return c?.physical ? c.physical[0] + (c.physical[1] - c.physical[0]) * this.read(p.f, c) : 0; };
       p.toPan = deg('Pan'); p.toTilt = deg('Tilt');
-      const z = p.main.get('Zoom');
       const l = p.f.look;
-      let a = z && l.zoom ? l.zoom[0] + (l.zoom[1] - l.zoom[0]) * this.read(p.f, z) : l.beam;
-      const iris = p.main.get('Iris');
-      if (iris) a *= 1 - 0.85 * this.read(p.f, iris);
-      p.toAngle = a;
-      if (!p.seen && this.dmx.has(p.f.universe)) { p.pan = p.toPan; p.tilt = p.toTilt; p.angle = a; p.seen = true; }
+      p.toAngle = p.units.map(({ own }) => {
+        const z = own.get('Zoom') ?? p.main.get('Zoom'), iris = own.get('Iris') ?? p.main.get('Iris');
+        const a = z && l.zoom ? l.zoom[0] + (l.zoom[1] - l.zoom[0]) * this.read(p.f, z) : l.beam;
+        return iris ? a * (1 - 0.85 * this.read(p.f, iris)) : a;
+      });
+      if (!p.seen && this.dmx.has(p.f.universe)) { p.pan = p.toPan; p.tilt = p.toTilt; p.angle = p.toAngle; p.seen = true; }
     }
   }
 
   /** Shutter: 0..1 at time t (seconds). */
-  private shutter(p: Placed, t: number): number {
-    const c = p.main.get('Shutter');
+  private shutter(p: Placed, t: number, c: ChannelDef | undefined): number {
     if (!c?.ranges?.length) return 1;
     const v = this.read(p.f, c), e = 0.5 / 255;
     const r = [...c.ranges].reverse().find((x) => x.from <= v + e && v <= x.to + e);
@@ -228,7 +227,7 @@ export class Rig {
     const k = 1 - Math.exp(-dt / 0.04);
     const glide = (from: number, to: number) => { const d = to - from; if (Math.abs(d) < 0.02) return to; this.moving = true; return from + d * k; };
     for (const p of this.placed) {
-      p.pan = glide(p.pan, p.toPan); p.tilt = glide(p.tilt, p.toTilt); p.angle = glide(p.angle, p.toAngle);
+      p.pan = glide(p.pan, p.toPan); p.tilt = glide(p.tilt, p.toTilt); p.angle = p.toAngle.map((a, i) => glide(p.angle[i], a));
       const b = beams.length, l = lights.length;
       const aim = this.lamp(p, t, beams, lights, bodies, meshes), selected = this.selected.has(p.f.id);
       if (aim && (this.lines === 'all' || (this.lines === 'selected' && selected))) aims.push({ ...aim, selected });
@@ -243,50 +242,60 @@ export class Rig {
     const on = this.selected.has(f.id);
     const grey: V3 = on ? [0.5, 0.4, 0.02] : [0.055, 0.055, 0.06], dark: V3 = on ? [0.35, 0.27, 0.01] : [0, 0, 0];
     const main = p.main.get('Dimmer');
-    const level = (main ? this.read(f, main) : 1) * this.shutter(p, t);
+    const level = (main ? this.read(f, main) : 1) * this.shutter(p, t, p.main.get('Shutter'));
     // Colour wheels tint the light.
-    const tint: V3 = [1, 1, 1];
-    for (const w of ['ColorWheel', 'Color2']) {
-      const c = p.main.get(w);
-      if (!c) continue;
-      const v = this.read(f, c);
-      const hex = c.ranges?.find((r) => v >= r.from - 0.002 && v <= r.to + 0.002)?.color;
-      if (hex) for (let i = 0; i < 3; i++) tint[i] *= (parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255) ** 2.2;
-    }
+    const wheels = (cs: Map<string, ChannelDef>, start: V3 = [1, 1, 1]): V3 => {
+      const out: V3 = [...start];
+      for (const w of ['ColorWheel', 'Color2']) {
+        const c = cs.get(w);
+        if (!c) continue;
+        const v = this.read(f, c);
+        const hex = c.ranges?.find((r) => v >= r.from - 0.002 && v <= r.to + 0.002)?.color;
+        if (hex) for (let i = 0; i < 3; i++) out[i] *= (parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255) ** 2.2;
+      }
+      return out;
+    };
+    const mainTint = wheels(p.main);
     const colors = p.units.map((u): V3 => {
-      const own = level * (u.dim && u.dim !== main ? this.read(f, u.dim) : 1);
+      // A cell's own shutter and wheel only touch that cell.
+      const tint = wheels(u.own, mainTint);
+      const own = level * (u.dim && u.dim !== main ? this.read(f, u.dim) : 1) * this.shutter(p, t, u.own.get('Shutter'));
       if (!u.r && !u.w) return [tint[0] * own, tint[1] * own, tint[2] * own];
       const w = this.read(f, u.w), a = this.read(f, u.a), uv = this.read(f, u.uv);
       return [(this.read(f, u.r) + w + a + uv * 0.2) * own, (this.read(f, u.g) + w * 0.95 + a * 0.45) * own, (this.read(f, u.b) + w * 0.85 + uv * 0.7) * own];
     });
     const lit = (c: V3) => c[0] + c[1] + c[2] > 0.004;
-    const tan = Math.tan((p.angle / 2) * D2R);
+    const tans = p.angle.map((a) => Math.tan((a / 2) * D2R));
 
     const box = (pos: V3, rot: Rot, sz: V3, round = false) => bodies.push({ round, pos, rot, size: sz, color: grey, glow: dark });
     // The real thing from the GDTF file.
     const real = this.bodies.get(f.body), cells = real && (p.shape === 'box' ? [] : lensesOf(real, colors.length));
     if (real && cells) {
       const pose = posed(real, p.pan, p.tilt).map((q) => ({ rot: mul(p.rot, q.rot), at: add(p.pos, mulV(p.rot, q.at)) }));
-      real.corners.forEach((n, part) => { if (n) meshes.push({ key: f.body, part, pos: pose[part].at, rot: pose[part].rot, color: grey, glow: dark }); });
+      real.corners.slice(0, 3).forEach((n, part) => { if (n) meshes.push({ key: f.body, part, pos: pose[part].at, rot: pose[part].rot, color: grey, glow: dark }); });
       const inCell: Beam[] = [];
       cells.forEach((ls, i) => {
         const c = colors[i], glow = (k: number): V3 => [c[0] * k, c[1] * k, c[2] * k];
         const q = pose[ls[0].part], dir = mulV(q.rot, ls[0].dir), at = ls.map((l) => add(pose[l.part].at, mulV(pose[l.part].rot, l.at)));
         let tube = false;
         ls.forEach((l, k) => {
-          const w = pose[l.part].rot, long = l.size && Math.max(l.size[0], l.size[2]) > 4 * Math.min(l.size[0], l.size[2]);
+          const w = pose[l.part].rot;
+          if (l.mesh !== undefined) { meshes.push({ key: f.body, part: l.mesh, pos: pose[l.part].at, rot: w, color: [0.15, 0.15, 0.17], glow: glow(2) }); return; }
+          const long = l.size && Math.max(l.size[0], l.size[2]) > 4 * Math.min(l.size[0], l.size[2]);
           bodies.push({ round: !l.size, pos: add(at[k], mulV(w, [l.dir[0] * 0.004, l.dir[1] * 0.004, l.dir[2] * 0.004])), rot: w, size: l.size ?? [l.radius * 2, 0.01, l.radius * 2], color: [0.15, 0.15, 0.17], glow: glow(long ? 1.6 : cells.length > 1 ? 2 : 4) });
-          if (long && f.look.beam >= 90) {
+          if (long && !l.glow && f.look.beam >= 90) {
             tube = true;
             const x = l.size![0] >= l.size![2];
-            if (lit(c)) lights.push({ pos: at[k], dir, side: mulV(w, l.side), color: c, lens: l.radius, tan: Math.min(5, tan), flux, axis: x ? mulV(w, l.side) : w[2], half: Math.max(l.size![0], l.size![2]) / 2 });
+            if (lit(c)) lights.push({ pos: at[k], dir, side: mulV(w, l.side), color: c, lens: l.radius, tan: Math.min(5, tans[i]), flux, axis: x ? mulV(w, l.side) : w[2], half: Math.max(l.size![0], l.size![2]) / 2 });
           }
         });
-        if (tube || !lit(c)) return;
+        // A glowing ring is seen, but throws no beam.
+        const mids = ls.flatMap((l, k) => (l.glow ? [] : [{ at: at[k], radius: l.radius }]));
+        if (tube || !lit(c) || !mids.length) return;
         // Several lenses of one cell shine as one beam as wide as all of them.
-        const mid = at.reduce(add).map((v) => v / at.length) as V3;
-        const wide = Math.max(...at.map((a, k) => Math.hypot(a[0] - mid[0], a[1] - mid[1], a[2] - mid[2]) + ls[k].radius));
-        inCell.push({ pos: mid, dir, side: mulV(q.rot, ls[0].side), color: c, lens: wide, tan, flux: flux * ls.length });
+        const mid = mids.map((m) => m.at).reduce(add).map((v) => v / mids.length) as V3;
+        const wide = Math.max(...mids.map((m) => Math.hypot(m.at[0] - mid[0], m.at[1] - mid[1], m.at[2] - mid[2]) + m.radius));
+        inCell.push({ pos: mid, dir, side: mulV(q.rot, ls[0].side), color: c, lens: wide, tan: tans[i], flux: flux * mids.length });
       });
       beams.push(...inCell);
       // On the surfaces, up to four neighbours share one light; one each would cost more than it shows.
@@ -296,7 +305,7 @@ export class Rig {
         const sum = some.reduce((a, b) => add(a, b.color), [0, 0, 0] as V3), gap = sub(last.pos, first.pos), long = Math.hypot(...gap);
         lights.push({ ...first, pos: [first.pos[0] + gap[0] / 2, first.pos[1] + gap[1] / 2, first.pos[2] + gap[2] / 2], color: sum, lens: Math.max(first.lens, long ? 0.1 : 0), axis: long ? [gap[0] / long, gap[1] / long, gap[2] / long] : [1, 0, 0], half: long / 2 });
       }
-      const all = cells.flat(), first = all[0];
+      const every = cells.flat(), beaming = every.filter((l) => !l.glow), all = beaming.length ? beaming : every, first = all[0];
       return { dir: mulV(pose[first.part].rot, first.dir), pos: all.map((l) => add(pose[l.part].at, mulV(pose[l.part].rot, l.at))).reduce(add).map((v) => v / all.length) as V3 };
     }
     if (p.shape === 'box') { box(p.pos, p.rot, size); return null; }
@@ -311,20 +320,20 @@ export class Rig {
         const thick = Math.min(size[0], size[2]) / n * 0.7;
         colors.forEach((c, i) => {
           bodies.push({ round: false, pos: at(i), rot: p.rot, size: wide ? [half * 2, 0.02, thick] : [thick, 0.02, half * 2], color: [0.3, 0.3, 0.3], glow: [c[0] * 1.6, c[1] * 1.6, c[2] * 1.6] });
-          if (lit(c)) lights.push({ pos: at(i), dir: down, side: p.rot[0], color: c, lens, tan: Math.min(5, tan), flux, axis: long, half });
+          if (lit(c)) lights.push({ pos: at(i), dir: down, side: p.rot[0], color: c, lens, tan: Math.min(5, tans[i]), flux, axis: long, half });
         });
         return { pos: p.pos, dir: down };
       }
       const d = Math.min(lens * 2.2, Math.max(size[0], size[2]) / n * 0.9);
       colors.forEach((c, i) => {
         bodies.push({ round: true, pos: at(i), rot: p.rot, size: [d, 0.006, d], color: [0.2, 0.2, 0.2], glow: [c[0] * 2, c[1] * 2, c[2] * 2] });
-        if (lit(c)) beams.push({ pos: at(i), dir: down, side: p.rot[0], color: c, lens, tan, flux });
+        if (lit(c)) beams.push({ pos: at(i), dir: down, side: p.rot[0], color: c, lens, tan: tans[i], flux });
       });
       // Four cells share one light on the surfaces; one light each would cost more than it shows.
       for (let i = 0; i < n; i += 4) {
         const sum: V3 = [0, 0, 0], part = colors.slice(i, i + 4);
         for (const c of part) for (let j = 0; j < 3; j++) sum[j] += c[j];
-        if (lit(sum)) lights.push({ pos: at(i + (part.length - 1) / 2), dir: down, side: p.rot[0], color: sum, lens: 0.1, tan, flux, axis: long, half: (half * part.length) / n });
+        if (lit(sum)) lights.push({ pos: at(i + (part.length - 1) / 2), dir: down, side: p.rot[0], color: sum, lens: 0.1, tan: tans[i], flux, axis: long, half: (half * part.length) / n });
       }
       return { pos: p.pos, dir: down };
     }
@@ -343,7 +352,7 @@ export class Rig {
     const d = Math.min(lens * 2, size[0], size[2]);
     bodies.push({ round: true, pos: front, rot, size: [d, 0.01, d], color: [0.15, 0.15, 0.17], glow: [c[0] * 4, c[1] * 4, c[2] * 4] });
     if (lit(c)) {
-      const b = { pos: front, dir, side: rot[0], color: c, lens, tan, flux };
+      const b = { pos: front, dir, side: rot[0], color: c, lens, tan: tans[0], flux };
       beams.push(b);
       lights.push({ ...b, axis: [1, 0, 0], half: 0 });
     }

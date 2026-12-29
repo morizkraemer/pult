@@ -120,16 +120,8 @@ fn parse(xml: &str, media: &HashMap<String, String>) -> Result<FixtureType, Gdtf
         .unwrap_or("Unknown")
         .to_string();
 
-    // Geometry tree: parent of every geometry, by name.
     let geometries = ft.children().find(|n| n.has_tag_name("Geometries"));
-    let mut parent_of: HashMap<String, String> = HashMap::new();
-    for g in geometries.iter().flat_map(|g| g.descendants()) {
-        if let (Some(name), Some(parent)) = (g.attribute("Name"), g.parent_element()) {
-            if let Some(pn) = parent.attribute("Name") {
-                parent_of.insert(name.to_string(), pn.to_string());
-            }
-        }
-    }
+    let parent_of = parents(geometries);
 
     let wheels = ft.children().find(|n| n.has_tag_name("Wheels"));
     let mut modes = Vec::new();
@@ -248,9 +240,13 @@ fn parse(xml: &str, media: &HashMap<String, String>) -> Result<FixtureType, Gdtf
 fn look_of(ft: roxmltree::Node, geometries: Option<roxmltree::Node>) -> Option<FixtureLook> {
     let num =
         |n: roxmltree::Node, a: &str| n.attribute(a).and_then(|v| v.trim().parse::<f32>().ok());
-    let beam = geometries?
+    let mut beams: Vec<_> = geometries?
         .descendants()
-        .find(|n| n.has_tag_name("Beam") && n.attribute("BeamType") != Some("None"))?;
+        .filter(|n| n.has_tag_name("Beam") && n.attribute("BeamType") != Some("None"))
+        .collect();
+    // A Glow throws no beam: it only counts when there is nothing else.
+    beams.sort_by_key(|n| n.attribute("BeamType") == Some("Glow"));
+    let beam = *beams.first()?;
     let model = |name: &str| {
         ft.descendants()
             .find(|n| n.has_tag_name("Model") && n.attribute("Name") == Some(name))
@@ -279,6 +275,19 @@ fn look_of(ft: roxmltree::Node, geometries: Option<roxmltree::Node>) -> Option<F
             .filter(|l| *l > 0.0)
             .unwrap_or(5000.0),
     })
+}
+
+/// Geometry tree: parent of every geometry, by name.
+fn parents(geometries: Option<roxmltree::Node>) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    for g in geometries.iter().flat_map(|g| g.descendants()) {
+        if let (Some(name), Some(parent)) = (g.attribute("Name"), g.parent_element()) {
+            if let Some(pn) = parent.attribute("Name") {
+                out.insert(name.to_string(), pn.to_string());
+            }
+        }
+    }
+    out
 }
 
 /// Per template geometry: each reference to it (document order) with its
@@ -336,7 +345,7 @@ fn geometry_references(geometries: Option<roxmltree::Node>, root: Option<&str>) 
 /// another geometry (ten "Dimmer" channels on Lamp1 … Lamp10) and it is
 /// not a parent of another such geometry (a master dimmer on the body
 /// stays on the main unit). Cells are numbered by their first channel.
-fn assign_cells(raw: Vec<RawChannel>, parent_of: &HashMap<String, String>) -> Vec<ChannelDef> {
+fn cells_of(raw: &[RawChannel], parent_of: &HashMap<String, String>) -> HashMap<String, u16> {
     let mut attrs_by_geo: HashMap<&str, Vec<&Attribute>> = HashMap::new();
     for c in raw.iter().filter(|c| c.unit.is_none()) {
         attrs_by_geo
@@ -375,30 +384,63 @@ fn assign_cells(raw: Vec<RawChannel>, parent_of: &HashMap<String, String>) -> Ve
         .copied()
         .filter(|g| !repeated.iter().any(|o| o != g && is_ancestor(g, o)))
         .collect();
-    let unit_key = |c: &RawChannel| -> Option<String> {
-        c.unit.clone().or_else(|| {
-            cell_geos
-                .contains(&c.geometry.as_str())
-                .then(|| format!("geo:{}", c.geometry))
-        })
-    };
     let mut order: Vec<&RawChannel> = raw.iter().collect();
     order.sort_by_key(|c| c.offsets[0]);
     let mut cell_of: HashMap<String, u16> = HashMap::new();
-    for c in &order {
-        if let Some(k) = unit_key(c) {
+    for c in order {
+        if c.unit.is_some() || cell_geos.contains(&c.geometry.as_str()) {
             let next = cell_of.len() as u16 + 1;
-            cell_of.entry(k).or_insert(next);
+            cell_of.entry(unit_key(c)).or_insert(next);
         }
     }
-    order
+    cell_of
+}
+
+/// Names the unit a channel would be: its geometry reference or its geometry.
+fn unit_key(c: &RawChannel) -> String {
+    let geo = || format!("geo:{}", c.geometry);
+    c.unit.clone().unwrap_or_else(geo)
+}
+
+/// The cell of every geometry that is one, in a mode without geometry
+/// references (for the lenses of the 3D window).
+fn geometry_cells(
+    mode: roxmltree::Node,
+    geometries: Option<roxmltree::Node>,
+) -> HashMap<String, u16> {
+    let raw: Vec<RawChannel> = mode
+        .descendants()
+        .filter(|n| n.has_tag_name("DMXChannel") && n.attribute("DMXBreak").unwrap_or("1") == "1")
+        .filter_map(|ch| {
+            let logical = ch.children().find(|n| n.has_tag_name("LogicalChannel"))?;
+            Some(RawChannel {
+                attribute: map_attribute(logical.attribute("Attribute")?),
+                offsets: parse_offsets(ch.attribute("Offset").unwrap_or(""))?,
+                default: 0.0,
+                unit: None,
+                geometry: ch.attribute("Geometry").unwrap_or("").to_string(),
+                ranges: Vec::new(),
+                physical: None,
+            })
+        })
+        .collect();
+    cells_of(&raw, &parents(geometries))
         .into_iter()
+        .filter_map(|(k, c)| Some((k.strip_prefix("geo:")?.to_string(), c)))
+        .collect()
+}
+
+/// Gives every channel its cell (see [`cells_of`]), in DMX order.
+fn assign_cells(mut raw: Vec<RawChannel>, parent_of: &HashMap<String, String>) -> Vec<ChannelDef> {
+    let cell_of = cells_of(&raw, parent_of);
+    raw.sort_by_key(|c| c.offsets[0]);
+    raw.iter()
         .map(|c| ChannelDef {
             attribute: c.attribute.clone(),
             offset: c.offsets[0],
             fine: c.offsets.get(1).copied(),
             default: c.default,
-            cell: unit_key(c).map(|k| cell_of[&k]).unwrap_or(0),
+            cell: cell_of.get(&unit_key(c)).copied().unwrap_or(0),
             ranges: c.ranges.clone(),
             physical: c.physical,
         })

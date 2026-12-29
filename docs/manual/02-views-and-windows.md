@@ -121,6 +121,10 @@ on the floor when the type has gobo pictures, with index, rotation, shake and
 wheel spin; two wheels work together. Prism and frost show too. Gobos are
 always in focus, and there are no shadows.
 
+A lamp with several lights (cells) shows each with its own colour, zoom, iris
+and shutter, on the lenses its GDTF file names for it. A light the file calls
+*Glow*, such as an LED ring around the lens, lights up but throws no beam.
+
 - Drag moves the view. The right button, Shift or two fingers turn it; pinch
   or the wheel zooms. The view is kept with the window. **Reset** goes back to
   the whole stage seen from the audience.

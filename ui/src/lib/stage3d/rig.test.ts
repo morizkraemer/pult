@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChannelDef, ChannelRange } from '../types';
+import type { TypeBody } from './body';
 import { disc } from './gobo';
 import { Rig, spinAt, type RigFixture } from './rig';
 
@@ -58,5 +59,36 @@ describe('gobos, prism and frost in 3D', () => {
     expect(beams).toEqual([]);
     expect(aims[0].selected).toBe(true);
     expect(aims[0].dir[1]).toBeCloseTo(-1);
+  });
+});
+
+describe('a lamp with a ring', () => {
+  const own = (a: string, offset: number, cell: number, r?: ChannelRange[]) => ({ ...ch(a, offset, r), cell }) as ChannelDef;
+  const wash: RigFixture = { ...spot, look: { body: [0.2, 0.2, 0.2], lens: 0.02, beam: 26, zoom: [55, 4], lumens: 1000 }, channels: [
+    own('Dimmer', 0, 1), own('ColorR', 1, 1), own('Zoom', 2, 1), own('Shutter', 3, 1, ranges([0, 3, 'Closed'], [4, 255, 'Open'])), own('Dimmer', 4, 2), own('ColorB', 5, 2), own('ColorR', 6, 2)] };
+  const lens = (x: number, more: object) => ({ part: 2, at: [x, 0, 0], dir: [0, -1, 0], side: [1, 0, 0], radius: 0.02, ...more });
+  const body = { pan: null, tilt: null, corners: [3, 3, 3, 6], lenses: [lens(-0.1, { cell: 1 }), lens(0, { cell: 1 }), lens(0.1, { cell: 1 }), lens(0, { cell: 2, glow: true, mesh: 3 })] } as unknown as TypeBody;
+  const light = (dmx: number[], real = true) => { const r = new Rig(); if (real) r.bodies.set('x', body); r.setFixtures([wash]); r.setDmx([[1, Uint8Array.from([...dmx, 0, 0])]]); return r.frame(0, 0.02); };
+  const deg = (tan: number) => (Math.atan(tan) * 360) / Math.PI;
+
+  it('zooms with the zoom of its cell', () => {
+    for (const real of [true, false]) {
+      expect(deg(light([255, 255, 0, 255, 0, 0, 0], real).beams[0].tan)).toBeCloseTo(55);
+      expect(deg(light([255, 255, 255, 255, 0, 0, 0], real).beams[0].tan)).toBeCloseTo(4);
+    }
+  });
+  it('gives the ring its own colour, without a beam', () => {
+    const f = light([0, 0, 0, 255, 255, 255, 0]), ring = f.meshes.find((m) => m.part === 3)!;
+    expect(f.beams).toEqual([]);
+    expect(f.lights).toEqual([]);
+    expect(ring.glow[2]).toBeGreaterThan(1);
+    // The housing stays three parts, and all main LEDs stay dark.
+    expect(f.meshes.map((m) => m.part).sort()).toEqual([0, 1, 2, 3]);
+    expect(f.bodies.every((b) => b.glow.every((v) => v === 0))).toBe(true);
+  });
+  it('closes the shutter of the main light only', () => {
+    const f = light([255, 255, 0, 0, 255, 255, 0]);
+    expect(f.beams).toEqual([]);
+    expect(f.meshes.find((m) => m.part === 3)!.glow[2]).toBeGreaterThan(1);
   });
 });

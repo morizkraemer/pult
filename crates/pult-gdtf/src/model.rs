@@ -42,20 +42,41 @@ pub struct Lens {
     /// Width, height, depth of its model when that has no file (a pixel, a tube).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<V3>,
+    /// The cell whose channels light it, when the file says so (0 = the main unit).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cell: Option<u16>,
+    /// BeamType Glow: it shines itself but throws no beam (an LED ring).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub glow: bool,
+    /// Which part is its own lit shape (a Glow with a model); its corners
+    /// come after the three rigid parts and move with `part`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<usize>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Body {
     pub pan: Option<Joint>,
     pub tilt: Option<Joint>,
     /// In the order of the cells.
     pub lenses: Vec<Lens>,
-    parts: [Vec<Tri>; 3],
+    /// Hangs still, pans, tilts; then the lit shapes of glowing lenses.
+    parts: Vec<Vec<Tri>>,
     /// Some of it comes from a 3D file, not only from named shapes.
     pub from_files: bool,
 }
 
 impl Body {
+    fn new(from_files: bool) -> Self {
+        Body {
+            pan: None,
+            tilt: None,
+            lenses: Vec::new(),
+            parts: vec![Vec::new(); 3],
+            from_files,
+        }
+    }
+
     pub fn triangles(&self) -> usize {
         self.parts.iter().map(Vec::len).sum()
     }
@@ -65,7 +86,7 @@ impl Body {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut head = serde_json::to_vec(&serde_json::json!({
             "pan": self.pan, "tilt": self.tilt, "lenses": self.lenses,
-            "corners": self.parts.each_ref().map(|p| p.len() * 3),
+            "corners": self.parts.iter().map(|p| p.len() * 3).collect::<Vec<_>>(),
         }))
         .expect("plain data");
         head.resize(head.len().next_multiple_of(4), b' ');
@@ -148,11 +169,17 @@ pub fn body(gdtf: &[u8], mode: &str) -> Result<Body, GdtfError> {
         models: &models,
         pan: mover("Pan"),
         tilt: mover("Tilt"),
-        body: Body {
-            from_files: files > 0,
-            ..Default::default()
-        },
+        body: Body::new(files > 0),
         lenses: Vec::new(),
+        // With references the lenses are put in cell order instead.
+        cells: mode
+            .filter(|_| {
+                !root
+                    .descendants()
+                    .any(|n| n.has_tag_name("GeometryReference"))
+            })
+            .map(|m| crate::geometry_cells(m, tagged("Geometries").next()))
+            .unwrap_or_default(),
     };
     w.geometry(root, None, Frame::default(), 0, 0, 0);
     let Walk {
@@ -230,6 +257,8 @@ struct Walk<'a, 'x> {
     body: Body,
     /// With the DMX offset of its cell, to put them in cell order.
     lenses: Vec<(i64, Lens)>,
+    /// Geometries that are a cell; empty when there are none or the file uses references.
+    cells: HashMap<String, u16>,
 }
 impl<'x> Walk<'_, 'x> {
     /// `refer` = the reference this geometry stands in for: its place and model win.
@@ -279,8 +308,15 @@ impl<'x> Walk<'_, 'x> {
             .or(g.attribute("Model"))
             .and_then(|m| self.models.get(m));
         let lens = g.has_tag_name("Beam") && g.attribute("BeamType") != Some("None");
-        let mut size = None;
+        let glow = lens && g.attribute("BeamType") == Some("Glow");
+        let (mut size, mut own) = (None, None);
         match model {
+            // A Glow is seen by its own shape, so that lights up.
+            Some(Shape::File(mesh)) if glow => {
+                own = Some(self.body.parts.len());
+                self.body.parts.push(Vec::new());
+                self.put(self.body.parts.len() - 1, &f, mesh);
+            }
             Some(Shape::File(mesh)) => self.put(part, &f, mesh),
             // The lit face stands in for a lens without a file.
             Some(Shape::Named(_, s)) if lens => {
@@ -301,6 +337,13 @@ impl<'x> Walk<'_, 'x> {
                     .filter(|r| *r > 0.0)
                     .unwrap_or(0.05),
                 size,
+                cell: (!self.cells.is_empty()).then(|| {
+                    // Its own channels, or those of the geometry it sits in.
+                    let mut around = g.ancestors().filter_map(|a| a.attribute("Name"));
+                    around.find_map(|n| self.cells.get(n)).copied().unwrap_or(0)
+                }),
+                glow,
+                mesh: own,
             };
             self.lenses.push((cell, l));
         }
@@ -843,6 +886,10 @@ mod tests {
             <DMXChannel Geometry="Yoke"><LogicalChannel Attribute="Pan"/></DMXChannel>
             <DMXChannel Geometry="Head"><LogicalChannel Attribute="Tilt"/></DMXChannel></DMXChannels></DMXMode></DMXModes>
           </FixtureType></GDTF>"#;
+        zipped(xml, models)
+    }
+
+    fn zipped(xml: &str, models: &[(&str, Vec<u8>)]) -> Vec<u8> {
         let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let o = zip::write::SimpleFileOptions::default();
         z.start_file("description.xml", o).unwrap();
@@ -873,6 +920,36 @@ mod tests {
         near(b.lenses[0].at, [-0.1, -0.4, 0.0]);
         near(b.lenses[0].dir, [0.0, -1.0, 0.0]);
         assert_eq!(b.lenses[0].part, 2);
+    }
+
+    /// Two lights in one head, each with its own channels: four LEDs and a ring.
+    const RING: &str = r#"<GDTF><FixtureType Name="x" Manufacturer="y">
+      <Models><Model Name="Ring" File="ring" Length="0.2" Width="0.2" Height="0.01"/></Models>
+      <Geometries><Geometry Name="Base"><Axis Name="Head">
+        <Beam Name="Ring" Model="Ring" BeamType="Glow" BeamAngle="120"/>
+        <Geometry Name="Main"><Beam Name="1" BeamAngle="30"/><Beam Name="2"/><Beam Name="3"/><Beam Name="4"/></Geometry>
+      </Axis></Geometry></Geometries>
+      <DMXModes><DMXMode Name="m" Geometry="Base"><DMXChannels>
+        <DMXChannel Offset="1" Geometry="Head"><LogicalChannel Attribute="Tilt"/></DMXChannel>
+        <DMXChannel Offset="2" Geometry="Main"><LogicalChannel Attribute="Dimmer"/></DMXChannel>
+        <DMXChannel Offset="3" Geometry="Ring"><LogicalChannel Attribute="Dimmer"/></DMXChannel>
+      </DMXChannels></DMXMode></DMXModes></FixtureType></GDTF>"#;
+
+    #[test]
+    fn lenses_know_their_cell_and_a_glow_has_its_own_shape() {
+        let models = [("models/gltf/ring.glb", triangle_glb())];
+        let b = body(&zipped(RING, &models), "m").unwrap();
+        let told: Vec<_> = b.lenses.iter().map(|l| (l.cell, l.glow)).collect();
+        assert_eq!(told.iter().filter(|l| **l == (Some(1), false)).count(), 4);
+        let ring = b.lenses.iter().find(|l| l.glow).unwrap();
+        // It tilts with the head, but is not part of the grey housing.
+        assert_eq!((ring.cell, ring.part, ring.mesh), (Some(2), 2, Some(3)));
+        assert_eq!((b.parts[2].len(), b.parts[3].len()), (0, 1));
+        // The type's look is that of the light with a beam, in cells 1 and 2.
+        let ft = crate::parse_description(RING).unwrap();
+        assert_eq!(ft.look.unwrap().beam, 30.0);
+        let cells: Vec<_> = ft.modes[0].channels.iter().map(|c| c.cell).collect();
+        assert_eq!(cells, [0, 1, 2]);
     }
 
     #[test]
