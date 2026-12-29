@@ -210,7 +210,7 @@ function showSplash(mode = 'pick') {
   const b = bonjour.find({ type: 'pult' });
   stopBrowsing = () => { b.stop(); bonjour.destroy(); };
   b.on('up', (s) => {
-    const ip = (s.addresses ?? []).find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
+    const ips = (s.addresses ?? []).filter((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a)), ip = ips.find((a) => near(a)) ?? ips[0];
     if (!ip) return;
     found.set(s.fqdn, { name: s.name, show: s.txt?.show ?? '', url: `http://${ip}:${s.port}/` });
     sendSplash();
@@ -231,13 +231,20 @@ async function findLocal() {
     await new Promise((r) => setTimeout(r, 2000));
   }
 }
+/** Whether this machine has an address in the same network as `ip`. */
+function near(ip, own = Object.values(os.networkInterfaces()).flat()) {
+  const n = (a) => a.split('.').reduce((v, b) => v * 256 + Number(b), 0) >>> 0;
+  return own.some((i) => i.family === 'IPv4' && ((n(i.address) ^ n(ip)) & n(i.netmask)) === 0);
+}
 function sendSplash() {
   if (!splash) return;
   // The engine on this Mac is the "This Mac" row, not also its announcement.
   const mine = new Set(Object.values(os.networkInterfaces()).flat().map((i) => i.address));
   const hasLocal = found.has('local');
-  const list = [...found.values()].filter((p) =>
-    p.local || !hasLocal || p.url === config.server || !mine.has(new URL(p.url).hostname));
+  // An engine with a second network port (for the DMX node) announces itself
+  // there too, as "name (2)", at an address this machine may not reach.
+  const list = [...found.values()].filter((p) => p.local
+    || (near(new URL(p.url).hostname) && (!hasLocal || p.url === config.server || !mine.has(new URL(p.url).hostname))));
   // The last used one is always listed, also when it doesn't announce itself.
   if (config.server && !list.some((p) => p.url === config.server)) {
     const local = [...found.values()].find((p) => p.local && p.url === config.server);
