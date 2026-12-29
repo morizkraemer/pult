@@ -1302,11 +1302,13 @@
         {@const full = sizeOf(it)}
         <!-- A border of its own takes its room from the tile, so it never covers the ID, name or colour edge. -->
         {@const inset = it.obj && it.shape !== 'round' && ownLine(it) ? Math.min(borderWidth(it), full.w / 4, full.h / 4) : 0}
-        {@const sz = { w: full.w - 2 * inset, h: full.h - 2 * inset }}
+        {@const stk = (mock === 'f' || mock === 'g') && markOf(raw)?.step === false ? 0.18 : 0}
+        {@const stx = mock === 'f' ? stk : 0}
+        {@const sz = { w: full.w - 2 * inset - stx, h: full.h - 2 * inset - stk }}
         {@const pk = edit && pickedSet.has(k)}
         {@const elk = elemLook(it)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <g class="el" class:thru={isDrawing(it) && (!edit || hollow(it))} class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x} {it.y}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
+        <g class="el" class:thru={isDrawing(it) && (!edit || hollow(it))} class:lkd={!!elk || it.litAppearance != null} transform="translate({it.x - stx / 2} {it.y - stk / 2}) rotate({it.rot ?? 0})" onpointerdown={(e) => down(e, k)}>
         <!-- The whole box takes taps, not only the drawn shape (circles left the corners dead). -->
         <rect class="hit" x={-full.w / 2} y={-full.h / 2} width={full.w} height={full.h} />
         {#if isFixture(it)}
@@ -1440,6 +1442,9 @@
           {@const mk = markOf(raw)}
           {@const mr = mk ? (mock === 'c' ? 0.36 : 0) : 0}
           {@const nr = mk ? (mock === 'c' ? 0.36 : mock === 'e' ? (mk.step ? 0 : 0.34) : mock === 'b' ? (mk.step ? 0.14 + 0.12 * `${mk.at + 1}/${mk.n}`.length : 0.34) : 0) : 0}
+          {#if stk}
+            {#each [1, 0.5] as q (q)}<rect x={-sz.w / 2 + stx * q + 0.02} y={-sz.h / 2 + stk * q - 0.02} width={sz.w - 0.04} height={sz.h} rx="0.06" fill="#2a2a2a" stroke={rel === 'all' ? '#b8962f' : '#777'} stroke-width="0.04" />{/each}
+          {/if}
           {#if mk && mock === 'a' && !mk.step}
             {#each [0.2, 0.1] as o2 (o2)}<rect x={-sz.w / 2 + o2} y={-sz.h / 2 + o2} width={sz.w} height={sz.h} rx="0.06" fill="#161616" stroke={rel === 'all' ? '#8a7530' : '#555'} stroke-width="0.035" />{/each}
           {/if}
@@ -1453,7 +1458,7 @@
           {:else if rel || pb}<rect x={-sz.w / 2 + 0.035} y={-sz.h / 2 + 0.035} width={sz.w - 0.07} height={sz.h - 0.07} rx="0.05" fill="none"
             stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.07" />{/if}
           {#if showText}
-            {#if mk && mock === 'd'}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.27} class="oid" style="font-family:inherit;fill:#b5b5b5">{fit(mk.step ? `next ${mk.next}` : `${mk.n} ${mk.what}`, sz.w - (mk.step ? 0.3 : 0.62), 0.2)}</text>
+            {#if mk && mock === 'd'}{#if lk}<rect x={-sz.w / 2 + 0.07} y={-sz.h / 2 + 0.07} width={sz.w - 0.14} height="0.28" fill="#000b" />{/if}<text x={-sz.w / 2 + 0.14} y={-sz.h / 2 + 0.28} class="oid" style="font-family:inherit;fill:#b5b5b5">{fit(mk.step ? `next ${mk.next}` : `${mk.n} ${mk.what}`, sz.w - (mk.step ? 0.3 : 0.62), 0.2)}</text>
               {#if !mk.step}<path d="M {sz.w / 2 - 0.36} {-sz.h / 2 + 0.17} l 0.09 0.09 l 0.09 -0.09" fill="none" stroke="#b5b5b5" stroke-width="0.04" />{/if}
             {:else if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
             {#if o.kind === 'sequence'}
@@ -1466,8 +1471,15 @@
             {:else}
               {#if flag('name', it) && !nameOut(it)}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}{@render nm(name, sz.w - 0.3 - nr, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, pl ? pl.y : sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
               {#if mk}
-                {@const on = rel === 'all' ? '#e3c04d' : '#9a9a9a'}
-                {#if (mock === 'a' || mock === 'e') && mk.step}
+                {@const on = rel === 'all' ? '#e3c04d' : lk ? '#e6e6e6' : '#9a9a9a'}
+                <!-- On an appearance the mark gets a dark ground, or it drowns in the colour. -->
+                {#if lk}
+                  {#if 'aefg'.includes(mock) && mk.step}<rect x={-sz.w / 2 + 0.07} y={sz.h / 2 - 0.22} width={sz.w - 0.14} height="0.15" fill="#000b" />
+                  {:else if mock === 'b' && mk.step}{@const bw = 0.12 + 0.12 * `${mk.at + 1}/${mk.n}`.length}<rect x={sz.w / 2 - 0.07 - bw} y={sz.h / 2 - 0.4} width={bw} height="0.33" fill="#000b" />
+                  {:else if mock === 'b' || mock === 'e'}<rect x={sz.w / 2 - 0.45} y={sz.h / 2 - 0.45} width="0.38" height="0.38" fill="#000b" />
+                  {:else if mock === 'c'}<rect x={sz.w / 2 - 0.36} y={-sz.h / 2 + 0.07} width="0.29" height={sz.h - 0.14} fill="#000b" />{/if}
+                {/if}
+                {#if 'aefg'.includes(mock) && mk.step}
                   {@const x0 = -sz.w / 2 + 0.22}{@const tw = sz.w - 0.36}{@const gap = 0.05}{@const sw = (tw - gap * (mk.n - 1)) / mk.n}
                   {#if sw >= 0.12}{#each Array(mk.n) as _, q (q)}<rect x={x0 + q * (sw + gap)} y={sz.h / 2 - 0.14} width={sw} height="0.05" fill={q === mk.at ? '#e3c04d' : '#5c5c5c'} />{/each}
                   {:else}<rect x={x0} y={sz.h / 2 - 0.14} width={tw} height="0.05" fill="#5c5c5c" />{#if mk.at >= 0}{@const th = 0.16}<rect x={x0 + (tw - th) * mk.at / (mk.n - 1)} y={sz.h / 2 - 0.14} width={th} height="0.05" fill="#e3c04d" />{/if}{/if}
