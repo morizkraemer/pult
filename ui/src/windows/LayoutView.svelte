@@ -1457,6 +1457,13 @@
           {#if ownLine(it)}{@render line(it, full, rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : pb ? '#7fb383' : undefined, rel === 'some')}
           {:else if rel || pb}<rect x={-sz.w / 2 + 0.035} y={-sz.h / 2 + 0.035} width={sz.w - 0.07} height={sz.h - 0.07} rx="0.05" fill="none"
             stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.07" />{/if}
+          <!-- Stack drawn over the full-size tile: name, icon and text stay where they are without a menu. -->
+          {#if mk && mock === 'h' && !mk.step}
+            {@const c = rel === 'all' ? '#e3c04d' : '#8a8a8a'}
+            <rect x={-sz.w / 2} y={sz.h / 2 - 0.13} width={sz.w} height="0.14" fill="#0b0b0b" />
+            {#if !rel}<rect x={-sz.w / 2} y={sz.h / 2 - 0.16} width={sz.w} height="0.03" fill="#6a6a6a" />{:else}<rect x={-sz.w / 2} y={sz.h / 2 - 0.17} width={sz.w} height="0.045" fill={c} />{/if}
+            {#each [0.095, 0.035] as q (q)}<rect x={-sz.w / 2} y={sz.h / 2 - q} width={sz.w} height="0.035" fill={c} opacity="0.75" />{/each}
+          {/if}
           {#if showText}
             {#if mk && mock === 'd'}{#if lk}<rect x={-sz.w / 2 + 0.07} y={-sz.h / 2 + 0.07} width={sz.w - 0.14} height="0.28" fill="#000b" />{/if}<text x={-sz.w / 2 + 0.14} y={-sz.h / 2 + 0.28} class="oid" style="font-family:inherit;fill:#b5b5b5">{fit(mk.step ? `next ${mk.next}` : `${mk.n} ${mk.what}`, sz.w - (mk.step ? 0.3 : 0.62), 0.2)}</text>
               {#if !mk.step}<path d="M {sz.w / 2 - 0.36} {-sz.h / 2 + 0.17} l 0.09 0.09 l 0.09 -0.09" fill="none" stroke="#b5b5b5" stroke-width="0.04" />{/if}
@@ -1474,12 +1481,12 @@
                 {@const on = rel === 'all' ? '#e3c04d' : lk ? '#e6e6e6' : '#9a9a9a'}
                 <!-- On an appearance the mark gets a dark ground, or it drowns in the colour. -->
                 {#if lk}
-                  {#if 'aefg'.includes(mock) && mk.step}<rect x={-sz.w / 2 + 0.07} y={sz.h / 2 - 0.22} width={sz.w - 0.14} height="0.15" fill="#000b" />
+                  {#if 'aefgh'.includes(mock) && mk.step}<rect x={-sz.w / 2 + 0.07} y={sz.h / 2 - 0.22} width={sz.w - 0.14} height="0.15" fill="#000b" />
                   {:else if mock === 'b' && mk.step}{@const bw = 0.12 + 0.12 * `${mk.at + 1}/${mk.n}`.length}<rect x={sz.w / 2 - 0.07 - bw} y={sz.h / 2 - 0.4} width={bw} height="0.33" fill="#000b" />
                   {:else if mock === 'b' || mock === 'e'}<rect x={sz.w / 2 - 0.45} y={sz.h / 2 - 0.45} width="0.38" height="0.38" fill="#000b" />
                   {:else if mock === 'c'}<rect x={sz.w / 2 - 0.36} y={-sz.h / 2 + 0.07} width="0.29" height={sz.h - 0.14} fill="#000b" />{/if}
                 {/if}
-                {#if 'aefg'.includes(mock) && mk.step}
+                {#if 'aefgh'.includes(mock) && mk.step}
                   {@const x0 = -sz.w / 2 + 0.22}{@const tw = sz.w - 0.36}{@const gap = 0.05}{@const sw = (tw - gap * (mk.n - 1)) / mk.n}
                   {#if sw >= 0.12}{#each Array(mk.n) as _, q (q)}<rect x={x0 + q * (sw + gap)} y={sz.h / 2 - 0.14} width={sw} height="0.05" fill={q === mk.at ? '#e3c04d' : '#5c5c5c'} />{/each}
                   {:else}<rect x={x0} y={sz.h / 2 - 0.14} width={tw} height="0.05" fill="#5c5c5c" />{#if mk.at >= 0}{@const th = 0.16}<rect x={x0 + (tw - th) * mk.at / (mk.n - 1)} y={sz.h / 2 - 0.14} width={th} height="0.05" fill="#e3c04d" />{/if}{/if}
