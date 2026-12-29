@@ -183,6 +183,33 @@ mod tests {
         }
     }
 
+    /// Six LEDs with the zoom are cell 1, the glowing ring is cell 2, in both modes.
+    #[test]
+    fn stryker_max_ring_is_its_own_light() {
+        let (e, t) = types()
+            .iter()
+            .find(|(e, _)| e.id == "eliminator-lighting/stryker-max")
+            .unwrap();
+        assert_eq!(t.look.unwrap().zoom, Some([55.0, 4.0]));
+        for (m, footprint) in t.modes.iter().zip([26, 20]) {
+            assert_eq!(m.footprint, footprint);
+            let cell = |a: &str| -> Vec<u16> {
+                let with = m.channels.iter().filter(|c| c.attribute.name() == a);
+                with.map(|c| c.cell).collect()
+            };
+            assert_eq!(cell("Zoom"), [1]);
+            assert_eq!(cell("Dimmer"), [2, 1]);
+            let shutter = m.channels.iter().find(|c| c.attribute.name() == "Shutter");
+            let shutter = shutter.unwrap();
+            assert_eq!(shutter.range_at(shutter.default).unwrap().name, "Open");
+            let b = pult_gdtf::model::body(file(e), &m.name).unwrap();
+            let main = b.lenses.iter().filter(|l| l.cell == Some(1) && !l.glow);
+            assert_eq!(main.count(), 6);
+            let ring: Vec<_> = b.lenses.iter().filter(|l| l.cell == Some(2)).collect();
+            assert!(ring.len() == 1 && ring[0].glow && ring[0].mesh.is_some());
+        }
+    }
+
     /// A show that has the Rush from before its gobo pictures, or with older ones, gets them.
     #[test]
     fn rush_pictures_reach_an_older_copy() {
