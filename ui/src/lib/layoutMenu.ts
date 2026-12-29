@@ -4,6 +4,7 @@
 
 import { groupOf } from './attributes';
 import { cueRef, type LayoutItem } from './layouts';
+import { ROW_COLOURS } from './matricks';
 import type { StoredMatricks } from './matricksState.svelte';
 import { presetPhaser } from './phaser';
 import { presetAttributes } from './presetSteps';
@@ -51,19 +52,16 @@ function slots(it: LayoutItem, id: number | string, show: Show, pool: StoredMatr
 
 const NAMES: Record<string, string> = { moving: 'Phaser' };
 const title = (slot: string) => NAMES[slot] ?? slot[0].toUpperCase() + slot.slice(1);
-/** Headings for a menu that stays open: entries under one heading replace each other
- * ("Color"); one that takes more says so ("Dimmer + Color"). Null: nothing to tell
- * apart (every entry stands alone, or the menu is exclusive anyway). */
-export function menuSections(it: LayoutItem, show: Show, pool: StoredMatricks[]): Map<number | string, string> | null {
-  if (!menuStays(it, show, pool)) return null;
-  const by = new Map<number | string, string>();
-  for (const id of it.menu ?? []) {
-    const s = slots(it, id, show, pool);
-    const free = it.obj!.kind === 'sequence' && !!s?.has(`sequence ${id}`);
-    by.set(id, !s ? 'Empty' : free ? 'Not exclusive' : [...s].sort().map(title).join(' + '));
-  }
-  const names = [...by.values()].filter((n) => n !== 'Empty' && n !== 'Not exclusive');
-  return new Set(names).size < names.length ? by : null;
+/** Marks for a menu that stays open: entries that share a mark replace each other
+ * ("Color"); one that takes more has several. No mark: goes together with everything. */
+export function menuMarks(it: LayoutItem, show: Show, pool: StoredMatricks[]): Map<number | string, { names: string[]; colors: string[] }> {
+  if (!menuStays(it, show, pool)) return new Map();
+  const all = (it.menu ?? []).map((id) => ({ id, s: [...(slots(it, id, show, pool) ?? [])] }));
+  const shared = [...new Set(all.flatMap((x) => x.s))].filter((k) => all.filter((x) => x.s.includes(k)).length > 1);
+  return new Map(all.map(({ id, s }) => {
+    const mine = shared.filter((k) => s.includes(k));
+    return [id, { names: mine.map(title), colors: mine.map((k) => ROW_COLOURS[shared.indexOf(k) % ROW_COLOURS.length]) }];
+  }));
 }
 
 /** True: two entries of this menu can be on together, so a pick leaves the list open. */

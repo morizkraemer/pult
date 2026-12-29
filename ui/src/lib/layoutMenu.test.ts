@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { menuSections, menuStays } from './layoutMenu';
+import { menuMarks, menuStays } from './layoutMenu';
 import type { ElemAction, ElemObjKind, LayoutItem } from './layouts';
 import type { StoredMatricks } from './matricksState.svelte';
 import { NO_MATRICKS, type Show } from './types';
@@ -35,17 +35,17 @@ describe('layout menu: a pick closes the list only when the entries replace each
     expect(stays('matricks', [1, 3], 'into')).toBe(true);
     expect(stays('matricks', [1, 3])).toBe(false);
   });
-  it('headings name what replaces each other, only in mixed menus', () => {
+  it('marks name what replaces each other, only in mixed menus', () => {
     const sec = (kind: ElemObjKind, menu: (number | string)[], action?: ElemAction) => {
-      const m = menuSections({ e: 1, x: 0, y: 0, obj: { kind, id: menu[0] }, menu, action, into: '20' }, show, pool);
-      return m && [...m.values()];
+      const m = menuMarks({ e: 1, x: 0, y: 0, obj: { kind, id: menu[0] }, menu, action, into: '20' }, show, pool);
+      return [...m.values()].map((x) => x.names.join(' + '));
     };
-    expect(sec('preset', ['4.1', '1.3', '4.2'])).toEqual(['Color', 'Dimmer', 'Color']);
-    expect(sec('preset', ['4.1', '4.2'])).toBeNull();
-    expect(sec('preset', ['4.1', '1.3'])).toBeNull(); // one of each: nothing to tell apart
-    expect(sec('matricks', [1, 2, 3], 'into')).toEqual(['Fade', 'Fade', 'Wings']);
-    expect(sec('group', [1, 2], 'into')).toBeNull();
-    expect(sec('sequence', [1, 2, 3], 'toggle')).toEqual(['Exclusive group 1', 'Exclusive group 1', 'Not exclusive']);
+    expect(sec('preset', ['4.1', '1.3', '4.2'])).toEqual(['Color', '', 'Color']);
+    expect(sec('preset', ['4.1', '4.2'])).toEqual([]);
+    expect(sec('preset', ['4.1', '1.3'])).toEqual(['', '']); // one of each: nothing to tell apart
+    expect(sec('matricks', [1, 2, 3], 'into')).toEqual(['Fade', 'Fade', '']);
+    expect(sec('group', [1, 2], 'into')).toEqual(['', '']);
+    expect(sec('sequence', [1, 2, 3], 'toggle')).toEqual(['Exclusive group 1', 'Exclusive group 1', '']);
   });
   it('cues, sequences, views, macros', () => {
     expect(stays('cue', ['1.1', '1.2'])).toBe(false);

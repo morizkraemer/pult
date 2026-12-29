@@ -12,8 +12,6 @@ export interface Choice {
   look?: import('./appearance').Appearance; color?: string; image?: string; dots?: string[]; note?: string;
   /** A preset's picture (the disc its pool tile shows). */
   pic?: import('./presetPicture').Picture;
-  /** Heading over this and the following choices with the same one. */
-  section?: string;
 }
 
 const byAddress = (a: string, b: string) => {
