@@ -7,8 +7,8 @@ import {
   mdiSpotlight, mdiSpotlightBeam, mdiTrackLight, mdiLightFloodDown, mdiLightFloodUp, mdiStringLights, mdiLedStripVariant, mdiLightbulbOn, mdiCeilingLight, mdiGlobeLight, mdiLavaLamp, mdiFloorLampTorchiere, mdiDeskLamp, mdiFlashlight, mdiLighthouseOn, mdiFan, mdiPalette, mdiEyedropper, mdiInvertColors, mdiGradientHorizontal, mdiContrastCircle, mdiBrightness6, mdiCameraIris, mdiBlur, mdiRotate3dVariant, mdiKnob, mdiTuneVertical, mdiSineWave, mdiSquareWave, mdiSawtoothWave, mdiTriangleWave, mdiSync, mdiMotionPlay, mdiLightningBolt, mdiFirework, mdiTimerSand, mdiSmoke, mdiWeatherFog, mdiWeatherHazy, mdiWeatherLightning, mdiWeatherSnowyHeavy, mdiSnowflake, mdiWeatherNight, mdiWeatherSunset, mdiWeatherWindy, mdiWater, mdiCandle, mdiPartyPopper, mdiTheater, mdiDramaMasks, mdiProjector, mdiMovieRoll, mdiTicket, mdiMusic, mdiGuitarElectric, mdiPiano, mdiMicrophoneVariant, mdiHeadphones, mdiSpeaker, mdiMetronome, mdiRecordPlayer, mdiDiscPlayer, mdiDanceBallroom, mdiHumanFemaleDance, mdiAccountGroup, mdiHumanGreeting, mdiHandWave, mdiHeartPulse, mdiCrown, mdiSkull, mdiGhost, mdiRocketLaunch, mdiBalloon, mdiGlassCocktail, mdiBeer, mdiPineTree, mdiFlower, mdiEmoticonHappy, mdiHome, mdiFireCircle, mdiCloud, mdiLightningBoltCircle, mdiPan, mdiImageFilterCenterFocus,
 } from '@mdi/js';
 
-export type SymbolGroup = 'Fixtures' | 'Beams' | 'Attributes' | 'Effects' | 'Atmosphere' | 'Show' | 'Signs & shapes' | 'More';
-export const SYMBOL_GROUPS: SymbolGroup[] = ['Fixtures', 'Beams', 'Attributes', 'Effects', 'Atmosphere', 'Show', 'Signs & shapes', 'More'];
+export type SymbolGroup = 'Fixtures' | 'Beams' | 'Attributes' | 'Effects' | 'MAtricks' | 'Atmosphere' | 'Show' | 'Signs & shapes' | 'More';
+export const SYMBOL_GROUPS: SymbolGroup[] = ['Fixtures', 'Beams', 'Attributes', 'Effects', 'MAtricks', 'Atmosphere', 'Show', 'Signs & shapes', 'More'];
 export type Symbol = { key: string; name: string; svg: string; group: SymbolGroup };
 
 const S = (body: string) => body;
@@ -105,16 +105,23 @@ const OWN: Symbol[] = [
   { group: 'Effects', key: 'steps', name: 'Steps', svg: S('<path d="M1 22v-5h5.5v-5H12V7h5.5V2H23v20z"/>') },
   { group: 'Effects', key: 'pulse', name: 'Pulse', svg: L('M1 13h5l2.5-7 4 14 3-9 1.5 2H23') },
   { group: 'Effects', key: 'random', name: 'Random', svg: S('<rect x="2" y="2" width="20" height="20" rx="4" opacity=".35"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="7" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>') },
+  // ---- MAtricks
   // MAtricks wings: a ramp like a fan over the fixtures, the mirrored wing in half tone.
-  { group: 'Effects', key: 'wings', name: 'Wings', svg: S('<path d="M1 20h10.6V4z"/><path d="M12.4 4v16H23z" opacity=".5"/>') },
-  { group: 'Effects', key: 'wingsin', name: 'Wings in', svg: S('<path d="M11 3h2v18h-2z"/><path d="M1 10.5h3.5v-4L10 12l-5.5 5.5v-4H1z"/><path d="M23 10.5h-3.5v-4L14 12l5.5 5.5v-4H23z" opacity=".5"/>') },
-  { group: 'Effects', key: 'wingsout', name: 'Wings out', svg: S('<path d="M11 3h2v18h-2z"/><path d="M10 10.5H6.5v-4L1 12l5.5 5.5v-4H10z"/><path d="M14 10.5h3.5v-4L23 12l-5.5 5.5v-4H14z" opacity=".5"/>') },
+  { group: 'MAtricks', key: 'wings', name: 'Wings', svg: S('<path d="M1 20h10.6V4z"/><path d="M12.4 4v16H23z" opacity=".5"/>') },
+  { group: 'MAtricks', key: 'tocentre', name: 'To centre', svg: S('<path d="M11 3h2v18h-2z"/><path d="M1 10.5h3.5v-4L10 12l-5.5 5.5v-4H1z"/><path d="M23 10.5h-3.5v-4L14 12l5.5 5.5v-4H23z" opacity=".5"/>') },
+  { group: 'MAtricks', key: 'fromcentre', name: 'From centre', svg: S('<path d="M11 3h2v18h-2z"/><path d="M10 10.5H6.5v-4L1 12l5.5 5.5v-4H10z"/><path d="M14 10.5h3.5v-4L23 12l-5.5 5.5v-4H14z" opacity=".5"/>') },
   // MAtricks blocks and groups: one bar per fixture, the fixtures that repeat a value in half tone.
-  { group: 'Effects', key: 'blocks', name: 'Blocks', svg: bars([6, 6, 11, 11, 16, 16], (i) => i % 2 > 0, 2) },
-  { group: 'Effects', key: 'groups', name: 'Groups', svg: bars([6, 11, 16, 6, 11, 16], (i) => i >= 3, 3) },
+  { group: 'MAtricks', key: 'blocks', name: 'Blocks', svg: bars([6, 6, 11, 11, 16, 16], (i) => i % 2 > 0, 2) },
+  { group: 'MAtricks', key: 'groups', name: 'Groups', svg: bars([6, 11, 16, 6, 11, 16], (i) => i >= 3, 3) },
+  // Width folds the selection into rows, Shift moves every value on (the last one wraps round), Shuffle mixes the order.
+  { group: 'MAtricks', key: 'mawidth', name: 'Width', svg: S('<path d="M1 4.5 5.5 1v2.5h13V1L23 4.5 18.5 8V5.5h-13V8z"/>' + range(8).map((i) => `<rect x="${1 + (i % 4) * 5.8}" y="${i < 4 ? 10 : 15.8}" width="4.6" height="4.6"${i < 4 ? '' : ' opacity=".5"'}/>`).join('')) },
+  { group: 'MAtricks', key: 'mashift', name: 'Shift', svg: S('<path d="M5 3h9V.5L19.5 4.25 14 8V5.5H5z"/>' + [10.5, 3, 5.5, 8].map((h, i) => `<rect x="${1 + i * 5.8}" y="${20.5 - h}" width="4.6" height="${h}"${i ? '' : ' opacity=".5"'}/>`).join('')) },
+  { group: 'MAtricks', key: 'mashuffle', name: 'Shuffle', svg: L('M1.5 17.5h3.5c5 0 8-11 13-11', 2.4) + S('<g opacity=".5">' + L('M1.5 6.5h3.5c5 0 8 11 13 11', 2.4) + '<path d="M17 13.5v8l6-4z"/></g><path d="M17 2.5v8l6-4z"/>') },
   // MAtricks times: a row per fixture. Fades start together and get longer, delays start later and later.
-  { group: 'Effects', key: 'fadespread', name: 'Fade', svg: S('<path d="M1 8.5 9 3.5v5zM1 14.5l14-5v5zM1 20.5l22-5v5z"/>') },
-  { group: 'Effects', key: 'delayspread', name: 'Delay', svg: S('<path d="M1 6h9v4H1zM7.5 11.2h9v4h-9zM14 16.4h9v4h-9z"/><path d="M1 12.4h5.5V14H1zM1 17.6h12v1.6H1z" opacity=".5"/>') },
+  { group: 'MAtricks', key: 'fadespread', name: 'Fade', svg: S('<path d="M1 8.5 9 3.5v5zM1 14.5l14-5v5zM1 20.5l22-5v5z"/>') },
+  { group: 'MAtricks', key: 'delayspread', name: 'Delay', svg: S('<path d="M1 6h9v4H1zM7.5 11.2h9v4h-9zM14 16.4h9v4h-9z"/><path d="M1 12.4h5.5V14H1zM1 17.6h12v1.6H1z" opacity=".5"/>') },
+  { group: 'MAtricks', key: 'speedspread', name: 'Speed', svg: S(range(6).map((i) => { const row = i < 1 ? 0 : i < 3 ? 1 : 2, n = i - [0, 1, 3][row]; return `<path d="M${2 + n * 7} ${2.5 + row * 6.3}v5.2l6-2.6z"/>`; }).join('')) },
+  { group: 'MAtricks', key: 'phasespread', name: 'Phase', svg: `<g opacity=".5">${L('M7 12c2-9 4.5-9 6.5 0s4.5 9 6.5 0c.8-3.5 1.6-5.5 2.5-6.3', 2.2)}</g>` + L('M1.5 12c2-9 4.5-9 6.5 0s4.5 9 6.5 0 4.5-9 6.5 0', 2.2) },
   // ---- atmosphere
   { group: 'Atmosphere', key: 'haze', name: 'Haze', svg: S('<path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>') },
   { group: 'Atmosphere', key: 'hazer', name: 'Hazer', svg: S('<rect x="1" y="14" width="10" height="8" rx="1"/><path d="M11 16h2v3h-2z"/><path d="M15 17.5a3 3 0 0 1 3-5 3.5 3.5 0 0 1 5 3.5 2.5 2.5 0 0 1-2 3h-5a1.5 1.5 0 0 1-1-1.5zM9 9.5a3 3 0 0 1 4-4 4 4 0 0 1 7 2 2 2 0 0 1-1 4H11a2 2 0 0 1-2-2z" opacity=".5"/>') },
