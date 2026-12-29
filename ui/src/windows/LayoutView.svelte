@@ -848,10 +848,15 @@
   function stepMenu(key: string) {
     const it = itemOf(key);
     if (!it || !show) return;
-    const w = nextEntry(stepList(it), sent?.key === key && performance.now() - sent.at < 400 ? sent.words : undefined);
+    const spec = menuSpecOf(it), last = sent?.key === key && performance.now() - sent.at < 400 ? sent.words : undefined;
+    // Off (words '') comes after the last entry.
+    const w = nextEntry([...stepList(it), ...(spec.none ? [{ words: '', on: !!spec.noneOn }] : [])], last);
     if (w === undefined) return;
     sent = { key, words: w, at: performance.now() };
-    menuSpecOf(it).onpick(w);
+    if (w) spec.onpick(w);
+    // A quick touch: what the last one put in isn't shown as lit yet.
+    else if (last) void takeOut(it, [last]);
+    else spec.onpick(null);
   }
   const openMenu = (key: string, at: Element) => { if (itemOf(key)) menuAt = { key, at: at.getBoundingClientRect() }; };
   /** What a menu element shows at its bottom edge: a stack (a touch opens the list), or one segment per entry (a touch steps). */
