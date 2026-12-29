@@ -37,6 +37,14 @@ const wings = (n: number) => {
     return i % 2 ? `<path d="M${a} 4v16H${b}z" opacity=".5"/>` : `<path d="M${a} 20H${b}V4z"/>`;
   }).join('');
 };
+/** Six fixtures as bars, with a wider gap after every `set` bars; `copy` ones in half tone. */
+const bars = (heights: number[], copy: (i: number) => boolean, set: number) => {
+  const gaps = 6 / set - 1, w = (22 - (5 - gaps) * 0.6 - gaps * 2) / 6;
+  return heights.map((h, i) => {
+    const x = 1 + i * (w + 0.6) + Math.floor(i / set) * 1.4;
+    return `<rect x="${x.toFixed(2)}" y="${20 - h}" width="${w.toFixed(2)}" height="${h}"${copy(i) ? ' opacity=".5"' : ''}/>`;
+  }).join('');
+};
 
 const OWN: Symbol[] = [
   // ---- fixtures
@@ -111,6 +119,14 @@ const OWN: Symbol[] = [
   { group: 'Effects', key: 'wings4', name: 'Wings 4', svg: wings(4) },
   { group: 'Effects', key: 'wingsin', name: 'Wings in', svg: S('<path d="M11 3h2v18h-2z"/><path d="M1 10.5h3.5v-4L10 12l-5.5 5.5v-4H1z"/><path d="M23 10.5h-3.5v-4L14 12l5.5 5.5v-4H23z" opacity=".5"/>') },
   { group: 'Effects', key: 'wingsout', name: 'Wings out', svg: S('<path d="M11 3h2v18h-2z"/><path d="M10 10.5H6.5v-4L1 12l5.5 5.5v-4H10z"/><path d="M14 10.5h3.5v-4L23 12l-5.5 5.5v-4H14z" opacity=".5"/>') },
+  // MAtricks blocks and groups: one bar per fixture, the fixtures that repeat a value in half tone.
+  { group: 'Effects', key: 'block2', name: 'Block 2', svg: bars([6, 6, 11, 11, 16, 16], (i) => i % 2 > 0, 2) },
+  { group: 'Effects', key: 'block3', name: 'Block 3', svg: bars([8, 8, 8, 16, 16, 16], (i) => i % 3 > 0, 3) },
+  { group: 'Effects', key: 'group2', name: 'Group 2', svg: bars([8, 16, 8, 16, 8, 16], (i) => i >= 2, 2) },
+  { group: 'Effects', key: 'group3', name: 'Group 3', svg: bars([6, 11, 16, 6, 11, 16], (i) => i >= 3, 3) },
+  // MAtricks times: a row per fixture. Fades start together and get longer, delays start later and later.
+  { group: 'Effects', key: 'fadespread', name: 'Fade', svg: S('<path d="M1 8.5 9 3.5v5zM1 14.5l14-5v5zM1 20.5l22-5v5z"/>') },
+  { group: 'Effects', key: 'delayspread', name: 'Delay', svg: S('<path d="M1 6h9v4H1zM7.5 11.2h9v4h-9zM14 16.4h9v4h-9z"/><path d="M1 12.4h5.5V14H1zM1 17.6h12v1.6H1z" opacity=".5"/>') },
   // ---- atmosphere
   { group: 'Atmosphere', key: 'haze', name: 'Haze', svg: S('<path d="M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>') },
   { group: 'Atmosphere', key: 'hazer', name: 'Hazer', svg: S('<rect x="1" y="14" width="10" height="8" rx="1"/><path d="M11 16h2v3h-2z"/><path d="M15 17.5a3 3 0 0 1 3-5 3.5 3.5 0 0 1 5 3.5 2.5 2.5 0 0 1-2 3h-5a1.5 1.5 0 0 1-1-1.5zM9 9.5a3 3 0 0 1 4-4 4 4 0 0 1 7 2 2 2 0 0 1-1 4H11a2 2 0 0 1-2-2z" opacity=".5"/>') },
