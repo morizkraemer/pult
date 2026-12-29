@@ -282,6 +282,12 @@ entries with the same coloured border (Color, Dimmer, Fade, ...) replace each ot
 The **Order** tile in the Function tab lists them **Unsorted** (as added) or
 **By category** (Dimmer, Position, ... or Fade, Wings, ...).
 
+Where only one entry can be on, the **Touch** tile sets what a touch does:
+**Opens menu**, or **Next entry**: each touch runs the entry after the lit one,
+in the list's order, and starts again after the last. Two fingers on the
+element (or a right-click) then open the list. It is offered for Copy into,
+cues and sequences, where the element shows which entry is on.
+
 **Setup** (MA3 Setup): the element editor stays open as a sidebar beside the
 plan the whole time; tap or lasso picks elements to edit, in four tabs: **Function** (lit tiles **Object**,
 **Tap**, **Into**, **Copy as** Merge / Overwrite, **On group**; each opens a

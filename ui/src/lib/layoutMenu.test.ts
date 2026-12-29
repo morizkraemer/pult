@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { menuMarks, menuOrder, menuSortable, menuStays } from './layoutMenu';
+import { menuMarks, menuOrder, menuSortable, menuSteps, nextEntry, menuStays } from './layoutMenu';
 import type { ElemAction, ElemObjKind, LayoutItem } from './layouts';
 import type { StoredMatricks } from './matricksState.svelte';
 import { NO_MATRICKS, type Show } from './types';
@@ -58,6 +58,29 @@ describe('layout menu: a pick closes the list only when the entries replace each
     expect(menuSortable(of('preset', menu), show, pool)).toBe(true);
     expect(menuSortable(of('preset', ['4.1', '4.2']), show, pool)).toBe(false);
     expect(menuSortable(of('group', [1, 2]), show, pool)).toBe(false);
+  });
+  it('Next entry: only one-at-a-time menus that show what is on', () => {
+    const steps = (kind: ElemObjKind, menu: (number | string)[], action?: ElemAction) => menuSteps({ e: 1, x: 0, y: 0, obj: { kind, id: menu[0] }, menu, action, into: '20' }, show, pool);
+    expect(steps('preset', ['4.1', '4.2'], 'into')).toBe(true);
+    expect(steps('preset', ['4.1', '1.3'], 'into')).toBe(false);
+    expect(steps('preset', ['4.1', '4.2'])).toBe(false);
+    expect(steps('matricks', [1, 2], 'into')).toBe(true);
+    expect(steps('cue', ['1.1', '1.2'])).toBe(true);
+    expect(steps('cue', ['1.1', '1.2'], 'load')).toBe(false);
+    expect(steps('sequence', [1, 2], 'toggle')).toBe(true);
+    expect(steps('sequence', [1, 2], 'off')).toBe(false);
+    expect(steps('sequence', [1], 'goto')).toBe(true);
+    expect(steps('view', [1, 2])).toBe(false);
+  });
+  it('Next entry: after the lit one, around, past lit ones, on from a step still on its way', () => {
+    const l = (...on: string[]) => ['a', 'b', 'c'].map((words) => ({ words, on: on.includes(words) }));
+    expect(nextEntry(l())).toBe('a');
+    expect(nextEntry(l('a'))).toBe('b');
+    expect(nextEntry(l('c'))).toBe('a');
+    expect(nextEntry(l('a', 'b'))).toBe('c');
+    expect(nextEntry(l('a', 'b', 'c'))).toBeUndefined();
+    expect(nextEntry(l('a'), 'b')).toBe('c');
+    expect(nextEntry([])).toBeUndefined();
   });
   it('cues, sequences, views, macros', () => {
     expect(stays('cue', ['1.1', '1.2'])).toBe(false);

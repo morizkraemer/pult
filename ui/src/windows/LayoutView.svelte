@@ -34,7 +34,7 @@
   import GridMaker, { type Place } from '../components/GridMaker.svelte';
   import { emptyRecipe, nextGrid, putGrid, type GridRecipe, type GridWhat, type PoolLists } from '../lib/grids';
   import { matricks, type StoredMatricks } from '../lib/matricksState.svelte';
-  import { menuMarks, menuOrder, menuSortable, menuStays, MX_LAYERS, MX_TOP, mxFam, mxFams, mxPlain, mxTop } from '../lib/layoutMenu';
+  import { canLight, menuMarks, menuOrder, menuSortable, menuStays, menuSteps, nextEntry, MX_LAYERS, MX_TOP, mxFam, mxFams, mxPlain, mxTop } from '../lib/layoutMenu';
   import { layoutEnc } from '../lib/layoutEnc.svelte';
   import { cueNum } from '../lib/execDisplay';
   import Icon from '../components/Icon.svelte';
@@ -174,21 +174,35 @@
   const touches = new Map<number, { x: number; y: number }>();
   let pinch: { d: number; mid: { x: number; y: number }; b: Box; u: number } | null = null;
   let one: { stop(): void } | null = null;
+  // Two fingers tapping a menu element that steps on touch: opens its list. Fingers that move zoom / pan as ever.
+  const TAP_SLOP = 16;
+  let held1: { key: string; at: Element } | null = null; // the element the first finger is on
+  let twoTap: { key: string; at: Element; from: Map<number, { x: number; y: number }> } | null = null;
   function touchDown(e: PointerEvent) {
     if (e.pointerType !== 'touch') return;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size > 2) twoTap = null;
+    if (touches.size === 1) held1 = null;
     if (touches.size === 2) {
       one?.stop(); one = null; drag = null; moving = null; frozen = null;
       const [a, b] = [...touches.values()];
-      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b: { ...box }, u: unitPx() };
+      pinch = pinchFrom(a, b);
+      twoTap = held1 && { ...held1, from: new Map(touches) };
       for (const id of touches.keys()) try { svg?.setPointerCapture(id); } catch { /* gone */ }
     }
   }
+  const pinchFrom = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b: { ...box }, u: unitPx() });
   function touchMove(e: PointerEvent) {
     if (!touches.has(e.pointerId)) return;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!pinch || touches.size < 2 || !svg) return;
     const [a, b] = [...touches.values()];
+    if (twoTap) {
+      const f = twoTap.from.get(e.pointerId);
+      if (f && Math.hypot(e.clientX - f.x, e.clientY - f.y) <= TAP_SLOP) return;
+      twoTap = null; // it moves: a zoom / pan, from here on
+      pinch = pinchFrom(a, b);
+    }
     const k = pinch.d / (Math.hypot(a.x - b.x, a.y - b.y) || 1);
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const r = svg.getBoundingClientRect();
@@ -202,12 +216,17 @@
   function touchUp(e: PointerEvent) {
     touches.delete(e.pointerId);
     if (touches.size < 2) pinch = null;
+    if (touches.size) return;
+    if (twoTap && e.type === 'pointerup') openMenu(twoTap.key, twoTap.at);
+    twoTap = null; held1 = null;
   }
   // Right (or middle) button drag pans.
-  function panDown(e: PointerEvent) {
+  function panDown(e: PointerEvent, tap?: () => void) {
     if (!svg) return;
     const b0 = { ...box }, u = unitPx(), x0 = e.clientX, y0 = e.clientY;
-    startDrag(svg, e, { move: (ev) => setView({ ...b0, x: b0.x - (ev.clientX - x0) * u, y: b0.y - (ev.clientY - y0) * u }) });
+    let moved = !tap;
+    startDrag(svg, e, { move: (ev) => { if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return; moved = true; setView({ ...b0, x: b0.x - (ev.clientX - x0) * u, y: b0.y - (ev.clientY - y0) * u }); },
+      end: (ev, cancelled) => { if (tap && !cancelled && !moved) tap(); } });
   }
   // MA3 Selection Mode: '2d' keeps the lasso's rows and columns in the
   // selection grid, 'linear' makes the lasso one row.
@@ -437,6 +456,8 @@
     onpick: (w) => change((i) => ({ ...i, obj: { ...i.obj!, group: w == null ? undefined : Number(w) } })) });
   const menuSortSpec = (): PickSpec => ({ title: 'Menu order', numbers: false, choices: [{ words: 'none', no: '', name: 'Unsorted', note: 'as added', on: pickedItems.every((i) => !i.menuSort) }, { words: 'category', no: '', name: 'By category', note: 'Dimmer, Color ...', on: pickedItems.every((i) => i.menuSort === 'category') }],
     onpick: (w) => w && change((i) => ({ ...i, menuSort: w === 'category' ? 'category' : undefined })) });
+  const menuTouchSpec = (): PickSpec => ({ title: 'Touch', numbers: false, choices: [{ words: 'menu', no: '', name: 'Opens menu', on: pickedItems.every((i) => !i.menuTouch) }, { words: 'next', no: '', name: 'Next entry', note: '2 fingers: menu', on: pickedItems.every((i) => i.menuTouch === 'next') }],
+    onpick: (w) => w && change((i) => ({ ...i, menuTouch: w === 'next' ? 'next' : undefined })) });
   const menuShowSpec = (): PickSpec => ({ title: 'Menu shows', numbers: false, choices: [{ words: 'list', no: '', name: 'List', note: 'rows, small picture', on: pickedItems.every((i) => i.menuShow !== 'tiles') }, { words: 'tiles', no: '', name: 'Tiles', note: 'like pool tiles', on: pickedItems.every((i) => i.menuShow === 'tiles') }],
     onpick: (w) => w && change((i) => ({ ...i, menuShow: w === 'tiles' ? 'tiles' : undefined })) });
   const fnTiles = $derived.by((): FnTile[] => {
@@ -451,6 +472,11 @@
       const m = allSame((i) => i.menuShow ?? 'list');
       out.push({ k: 'Menu', dd: menuShowSpec, v: m === undefined ? '–' : m === 'tiles' ? 'Tiles' : 'List',
         tap: () => change((i) => ({ ...i, menuShow: m === 'tiles' ? undefined : 'tiles' })) });
+      if (show && pickedItems.some((i) => menuSteps(i, show, mxPool))) {
+        const t = allSame((i) => i.menuTouch ?? 'menu');
+        out.push({ k: 'Touch', dd: menuTouchSpec, v: t === undefined ? '–' : t === 'next' ? 'Next entry' : 'Opens menu',
+          tap: () => change((i) => ({ ...i, menuTouch: t === 'next' ? undefined : 'next' })) });
+      }
       if (show && pickedItems.some((i) => menuSortable(i, show, mxPool))) {
         const s = allSame((i) => i.menuSort ?? 'none');
         out.push({ k: 'Order', dd: menuSortSpec, v: s === undefined ? '–' : s === 'category' ? 'By category' : 'Unsorted',
@@ -773,8 +799,8 @@
   /** A preset's picture (as on its pool tile), for lists of presets. */
   const picOf = (kind: ElemObjKind, id: number | string) => { if (kind !== 'preset' || !show) return undefined; const p = presetOf(String(id)); return p ? presetPicture(show, p) : undefined; };
   let menuAt = $state<{ key: string; at: DOMRect } | null>(null);
-  function menuSpec(): PickSpec {
-    const it = menuAt ? itemOf(menuAt.key) : undefined;
+  const menuSpec = (): PickSpec => menuSpecOf(menuAt ? itemOf(menuAt.key) : undefined);
+  function menuSpecOf(it: LayoutItem | undefined): PickSpec {
     const o = it?.obj;
     if (!it || !o) return { title: '', choices: [], onpick: () => {} };
     if (o.kind === 'sequence' && it.action === 'goto') {
@@ -797,6 +823,28 @@
       // Entries that can be on together: the list stays open. A waiting Store / Delete … takes one entry and closes it.
       multi: !ui.line.trim() && !!show && menuStays(it, show, mxPool),
       onpick: (w) => { if (w === null) { if (off) void takeOut(it, lit); return; } const x = it.menu!.find((m) => String(m) === w); if (x !== undefined) press(withId(it, x)); } };
+  }
+  /** Touch = Next entry on this element (a waiting Store / Delete ... needs the list to say which one). */
+  const stepsOnTouch = (it: LayoutItem | undefined): it is LayoutItem => !!it && !edit && it.menuTouch === 'next' && !!show && menuSteps(it, show, mxPool) && !ui.line.trim();
+  let sent: { key: string; words: string; at: number } | null = null;
+  function stepMenu(key: string) {
+    const it = itemOf(key);
+    if (!it || !show) return;
+    const spec = menuSpecOf(it);
+    const list = it.menu && it.action !== 'goto' ? spec.choices.filter((c) => canLight(it, c.words, show, mxPool) && objName({ kind: it.obj!.kind, id: it.obj!.kind === 'preset' || it.obj!.kind === 'cue' ? c.words : Number(c.words) })) : spec.choices;
+    const w = nextEntry(list, sent?.key === key && performance.now() - sent.at < 400 ? sent.words : undefined);
+    if (w === undefined) return;
+    sent = { key, words: w, at: performance.now() };
+    spec.onpick(w);
+  }
+  const openMenu = (key: string, at: Element) => { if (itemOf(key)) menuAt = { key, at: at.getBoundingClientRect() }; };
+  /** MOCK-UP ONLY: which look menu elements get (?menulook=a..d). */
+  const mock = new URLSearchParams(location.search).get('menulook') ?? '';
+  type Mark = { n: number; at: number; step: boolean; next: string; what: string };
+  function markOf(i: LayoutItem): Mark | null {
+    if (!mock || !show || !isMenu(i)) return null;
+    const c = menuSpecOf(i).choices, w = nextEntry(c);
+    return { n: c.length, at: c.findIndex((x) => x.on), step: i.menuTouch === 'next' && menuSteps(i, show, mxPool), next: c.find((x) => x.words === w)?.name ?? '', what: i.obj!.kind === 'matricks' ? 'MAtricks' : `${i.obj!.kind}s` };
   }
   /** Menu Off: one after the other, because each edit builds on the last. */
   async function takeOut(it: LayoutItem, ids: (number | string)[]) {
@@ -905,11 +953,17 @@
     return i < 0 ? null : { i };
   }
   function down(e: PointerEvent, key?: string) {
-    if ((e.button === 1 || e.button === 2) && stored) { e.stopPropagation(); e.preventDefault(); panDown(e); return; }
+    if ((e.button === 1 || e.button === 2) && stored) { e.stopPropagation(); e.preventDefault();
+      // Right-click on a menu element that steps on touch opens its list; a right-drag pans.
+      const el = e.currentTarget as Element, k = key;
+      panDown(e, e.button === 2 && k !== undefined && stepsOnTouch(itemOf(k)) ? () => openMenu(k, el) : undefined);
+      return;
+    }
     if (e.button !== 0 || drag || !svg || pinch) return;
     e.stopPropagation();
     const p = pt(e);
-    one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else up(); } });
+    let step: string | undefined; // steps on release: a second finger may still follow
+    one = startDrag(svg, e, { move, end: (ev, cancelled) => { one = null; if (cancelled) cancel(); else { up(); if (step !== undefined && ev && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) <= TAP_SLOP) stepMenu(step); } } });
     msg = '';
     if (placing && edit) { const r = placing; placing = null; msg = ''; putRecipe({ ...r, x: p.x, y: p.y }); return; }
     if (drawing && edit) { const x = snapTo(p.x, e), y = snapTo(p.y, e); drawing = false; frozen = { ...box }; drag = { kind: 'box', pointer: e.pointerId, x0: x, y0: y, x1: x, y1: y }; return; }
@@ -920,7 +974,11 @@
     if (key === undefined) { drag = { kind: 'lasso', pointer: e.pointerId, x0: p.x, y0: p.y, x1: p.x, y1: p.y }; return; }
     const it = itemOf(key)!;
     // Outside Setup a pool element acts on press (Flash needs the release).
-    if (!edit && !isFixture(it)) { if (isMenu(it)) menuAt = { key, at: (at ?? svg).getBoundingClientRect() }; else press(it); }
+    if (!edit && !isFixture(it)) {
+      if (stepsOnTouch(it)) { step = key; if (e.pointerType === 'touch') held1 = { key, at: at ?? svg }; }
+      else if (isMenu(it)) openMenu(key, at ?? svg);
+      else press(it);
+    }
     // In Setup, dragging a picked element moves every picked one with it;
     // outside Setup, dragging a selected fixture moves nothing (it lassoes).
     const group = edit ? (pickedSet.has(key) ? items.filter((i) => pickedSet.has(itemKey(i))) : [it]) : [it];
@@ -1379,6 +1437,12 @@
           <!-- Function label: top right beside the ID when both fit, else under the ID. -->
           {@const actText = intoG ? `→ G ${intoG.id}` : prInto ? `→ P ${it.into}` : o.kind === 'matricks' && it.action === 'into' && it.into ? `→ MX ${it.into}` : ACTION_LABEL[it.action ?? 'default'] ?? ''}
           {@const aw = 0.22 + (flag('id', it) ? (SHORT[o.kind].length + String(o.id).length + 1) * 0.12 + 0.12 : 0) + actText.length * 0.11 + 0.1 <= sz.w}
+          {@const mk = markOf(raw)}
+          {@const mr = mk ? (mock === 'c' ? 0.36 : 0) : 0}
+          {@const nr = mk ? (mock === 'c' ? 0.36 : mock === 'e' ? (mk.step ? 0 : 0.34) : mock === 'b' ? (mk.step ? 0.14 + 0.12 * `${mk.at + 1}/${mk.n}`.length : 0.34) : 0) : 0}
+          {#if mk && mock === 'a' && !mk.step}
+            {#each [0.2, 0.1] as o2 (o2)}<rect x={-sz.w / 2 + o2} y={-sz.h / 2 + o2} width={sz.w} height={sz.h} rx="0.06" fill="#161616" stroke={rel === 'all' ? '#8a7530' : '#555'} stroke-width="0.035" />{/each}
+          {/if}
           <rect x={-sz.w / 2} y={-sz.h / 2} width={sz.w} height={sz.h} rx="0.06" class="pool"
             fill={rel === 'all' ? '#3b3317' : '#1c1c1c'} stroke={!rel && !pb && flag('border', it) ? '#3a3a3a' : 'none'} stroke-width="0.03" />
           {@const lk = litLook(it, rel === 'all' || !!pb, elk)}
@@ -1389,7 +1453,9 @@
           {:else if rel || pb}<rect x={-sz.w / 2 + 0.035} y={-sz.h / 2 + 0.035} width={sz.w - 0.07} height={sz.h - 0.07} rx="0.05" fill="none"
             stroke={rel === 'all' ? '#e3c04d' : rel === 'some' ? '#8a7530' : '#7fb383'} stroke-dasharray={rel === 'some' ? '0.12 0.08' : 'none'} stroke-width="0.07" />{/if}
           {#if showText}
-            {#if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
+            {#if mk && mock === 'd'}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.27} class="oid" style="font-family:inherit;fill:#b5b5b5">{fit(mk.step ? `next ${mk.next}` : `${mk.n} ${mk.what}`, sz.w - (mk.step ? 0.3 : 0.62), 0.2)}</text>
+              {#if !mk.step}<path d="M {sz.w / 2 - 0.36} {-sz.h / 2 + 0.17} l 0.09 0.09 l 0.09 -0.09" fill="none" stroke="#b5b5b5" stroke-width="0.04" />{/if}
+            {:else if flag('id', it)}<text x={-sz.w / 2 + 0.22} y={-sz.h / 2 + 0.26} class="oid">{SHORT[o.kind]} {o.id}</text>{/if}
             {#if o.kind === 'sequence'}
               {@const ip = inPos(it)}{@const pl = ip && !nameOut(it) ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}
               {#if !nameOut(it)}<text x={pl ? pl.x : -sz.w / 2 + 0.22} y={pl ? pl.y : -sz.h / 2 + 0.56} text-anchor={pl ? pl.anchor : 'start'} class="oname" fill={pb ? '#7fb383' : '#e6e6e6'} style="font-size:{nameSize(it, 0.3)}px">{fit(name, sz.w - 0.3, nameSize(it, 0.3))}</text>{/if}
@@ -1398,11 +1464,29 @@
               {#if flag('bar', it)}<rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={sz.w - 0.12} height="0.1" fill="#202020" /><rect x={-sz.w / 2 + 0.12} y={sz.h / 2 - 0.1} width={(sz.w - 0.12) * (pb ? pb.crossfade ?? 1 : 0)} height="0.1" fill="#7fb383" />{/if}
               {#if (it.action ?? 'default') !== 'default' && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{ACTION_LABEL[it.action ?? 'default']}</text>{/if}
             {:else}
-              {#if flag('name', it) && !nameOut(it)}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}{@render nm(name, sz.w - 0.3, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, pl ? pl.y : sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
-              {#if (raw.menu?.length ?? 0) > 1}<path d="M {sz.w / 2} {sz.h / 2 - 0.3} L {sz.w / 2} {sz.h / 2} L {sz.w / 2 - 0.3} {sz.h / 2} z" fill={rel === 'all' ? '#e3c04d' : '#9a9a9a'} />{/if}
+              {#if flag('name', it) && !nameOut(it)}{@const ip = inPos(it)}{@const pl = ip ? placeIn(ip, name, sz.w, sz.h, nameSize(it, 0.3)) : null}{@render nm(name, sz.w - 0.3 - nr, nameSize(it, 0.3), pl ? pl.x : it.shape === 'square' ? 0 : -sz.w / 2 + 0.22, pl ? pl.y : sz.h / 2 - 0.2, 'oname', rel === 'all' ? '#e3c04d' : '#e6e6e6', pl ? pl.anchor : it.shape === 'square' ? 'middle' : 'start')}{/if}
+              {#if mk}
+                {@const on = rel === 'all' ? '#e3c04d' : '#9a9a9a'}
+                {#if (mock === 'a' || mock === 'e') && mk.step}
+                  {@const x0 = -sz.w / 2 + 0.22}{@const tw = sz.w - 0.36}{@const gap = 0.05}{@const sw = (tw - gap * (mk.n - 1)) / mk.n}
+                  {#if sw >= 0.12}{#each Array(mk.n) as _, q (q)}<rect x={x0 + q * (sw + gap)} y={sz.h / 2 - 0.14} width={sw} height="0.05" fill={q === mk.at ? '#e3c04d' : '#5c5c5c'} />{/each}
+                  {:else}<rect x={x0} y={sz.h / 2 - 0.14} width={tw} height="0.05" fill="#5c5c5c" />{#if mk.at >= 0}{@const th = 0.16}<rect x={x0 + (tw - th) * mk.at / (mk.n - 1)} y={sz.h / 2 - 0.14} width={th} height="0.05" fill="#e3c04d" />{/if}{/if}
+                {:else if mock === 'b' || mock === 'e'}
+                  {#if mk.step}<text x={sz.w / 2 - 0.13} y={sz.h / 2 - 0.2} text-anchor="end" class="oid" fill={on} style="font-size:0.2px">{mk.at >= 0 ? mk.at + 1 : '–'}/{mk.n}</text>
+                  {:else}<path d="M {sz.w / 2 - 0.36} {sz.h / 2 - 0.33} l 0.11 0.11 l 0.11 -0.11" fill="none" stroke={on} stroke-width="0.05" />{/if}
+                {:else if mock === 'c'}
+                  {@const rx = sz.w / 2 - 0.36}
+                  <line x1={rx} x2={rx} y1={-sz.h / 2 + 0.08} y2={sz.h / 2 - 0.08} stroke={rel === 'all' ? '#6d5c22' : '#3a3a3a'} stroke-width="0.03" />
+                  {#if mk.step}
+                    {@const th = sz.h - 0.3}{@const gp = th / mk.n}
+                    {#if gp >= 0.11}{#each Array(mk.n) as _, q (q)}<rect x={rx + 0.08} y={-sz.h / 2 + 0.15 + q * gp + (gp - 0.05) / 2} width="0.18" height="0.05" fill={q === mk.at ? '#e3c04d' : '#5c5c5c'} />{/each}
+                    {:else}<rect x={rx + 0.15} y={-sz.h / 2 + 0.15} width="0.04" height={th} fill="#5c5c5c" />{#if mk.at >= 0}<rect x={rx + 0.08} y={-sz.h / 2 + 0.15 + (th - 0.06) * mk.at / (mk.n - 1)} width="0.18" height="0.06" fill="#e3c04d" />{/if}{/if}
+                  {:else}<path d="M {rx + 0.08} -0.045 l 0.09 0.09 l 0.09 -0.09" fill="none" stroke={on} stroke-width="0.05" />{/if}
+                {/if}
+              {:else if (raw.menu?.length ?? 0) > 1}<path d="M {sz.w / 2} {sz.h / 2 - 0.3} L {sz.w / 2} {sz.h / 2} L {sz.w / 2 - 0.3} {sz.h / 2} z" fill={rel === 'all' ? '#e3c04d' : '#9a9a9a'} />{/if}
               {#if o.kind === 'macro'}<text x={sz.w / 2 - 0.12} y={-sz.h / 2 + 0.28} text-anchor="end" class="oid">▶</text>{/if}
               {#if o.kind === 'matricks' && it.action === 'into' && it.into && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
-              {#if prInto && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
+              {#if prInto && flag('action', it) && !(mk && mock === 'd')}<text x={aw ? sz.w / 2 - 0.1 - mr : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">{actText}</text>{/if}
               {#if intoG && flag('action', it)}<text x={aw ? sz.w / 2 - 0.1 : -sz.w / 2 + 0.22} y={aw ? -sz.h / 2 + 0.26 : -sz.h / 2 + 0.52} text-anchor={aw ? "end" : "start"} class="oact">→ G {intoG.id}</text>{/if}
             {/if}
           {/if}

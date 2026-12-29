@@ -90,3 +90,25 @@ export function menuStays(it: LayoutItem, show: Show, pool: StoredMatricks[]): b
   const all = (it.menu ?? []).map((id) => slots(it, id, show, pool)).filter((s) => s !== null);
   return all.some((a, i) => all.slice(i + 1).some((b) => ![...a].some((x) => b.has(x))));
 }
+
+/** Touch = Next entry fits this menu: one entry at a time, and Pult can tell which one is on.
+ * Calls (a view, macro, preset, MAtricks) leave nothing lit to count on from; Load and Off don't light their entry. */
+export function menuSteps(it: LayoutItem, show: Show, pool: StoredMatricks[]): boolean {
+  const kind = it.obj?.kind, a = it.action ?? 'default';
+  if (kind === 'sequence' && a === 'goto') return true;
+  if ((it.menu?.length ?? 0) < 2 || menuStays(it, show, pool)) return false;
+  return a === 'into' || (kind === 'cue' && (a === 'default' || a === 'toggle')) || (kind === 'sequence' && (a === 'go' || a === 'toggle'));
+}
+
+/** Entries that can't light up (an empty preset, plain MAtricks) are passed over, or stepping would stick there. */
+export const canLight = (it: LayoutItem, id: number | string, show: Show, pool: StoredMatricks[]) => slots(it, id, show, pool) !== null;
+
+/** The entry a touch runs: the one after the lit one, around to the first; none lit: the first.
+ * `sent` = the last step while its echo is still on the way (quick touches). Lit entries are
+ * passed over: Copy into would take them out again. */
+export function nextEntry(list: { words: string; on: boolean }[], sent?: string): string | undefined {
+  const at = list.findIndex((c) => c.words === sent);
+  if (at >= 0) return list[(at + 1) % list.length].words;
+  const lit = list.findIndex((c) => c.on);
+  return [...list.slice(lit + 1), ...list.slice(0, lit + 1)].find((c) => !c.on)?.words;
+}

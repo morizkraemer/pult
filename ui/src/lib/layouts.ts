@@ -62,6 +62,9 @@ export interface LayoutItem {
   menuShow?: 'tiles';
   /** Order of the menu's list: as `menu` has it (missing) or sorted by category (Dimmer, Color, Fade ...). */
   menuSort?: 'category';
+  /** A touch on the menu element: opens the list (missing) or runs the entry after the lit one
+   * (two fingers or a right-click then open the list). */
+  menuTouch?: 'next';
   /** Made by Grid of elements: grid number and row (Edit grid / Update grid find it by this). */
   grid?: { id: number; row: number };
 }
